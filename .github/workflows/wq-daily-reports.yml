@@ -40,6 +40,18 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.repository }}
   cancel-in-progress: false
 
+env:
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}
+  OTEL_EXPORTER_OTLP_PROTOCOL: ${{ vars.OTEL_EXPORTER_OTLP_PROTOCOL }}
+  GH_AW_OTEL_METRICS: ${{ vars.GH_AW_OTEL_METRICS || 'true' }}
+  OTEL_SERVICE_NAME: gh-aw.wq-daily-reports
+  OTEL_RESOURCE_ATTRIBUTES: 'gh-aw.workflow.name=Work%20Queue%20Dispatcher%20%28daily-reports%29,gh-aw.repository=${{ github.repository }},gh-aw.run.id=${{ github.run_id }},github.run_id=${{ github.run_id }}'
+  OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}
+  GH_AW_OTLP_LOGS_ENABLED: ${{ vars.GH_AW_OTLP_LOGS_ENABLED }}
+  GH_AW_OTLP_LOGS_MAX_BYTES: ${{ vars.GH_AW_OTLP_LOGS_MAX_BYTES }}
+  GH_AW_OTLP_ENDPOINTS: '[{"url":"${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}","headers":"${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}"}]'
+  GH_AW_OTLP_IF_MISSING: ignore
+
 jobs:
   dispatch:
     name: Dispatch work queue pool daily-reports
@@ -65,13 +77,23 @@ jobs:
         uses: ./actions/setup
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+        env:
+          GH_AW_SETUP_WORKFLOW_NAME: "Work Queue Dispatcher (daily-reports)"
+          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/wq-daily-reports.yml@${{ github.ref }}
+
+      - name: Mask OTLP telemetry headers
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh"
+
+      - name: Check OTLP telemetry configuration
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/check_otlp_default_credentials.sh"
 
       - name: Dispatch work queue pool daily-reports
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "wq-daily-reports"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"macos-grower\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"windows-grower\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"max_attempts\":2},\"daily-reports\":{\"concurrency\":3,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":3,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":6,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"macos-grower\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"windows-grower\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"max_attempts\":2,\"deadline\":4320},\"daily-reports\":{\"concurrency\":3,\"max_attempts\":3,\"deadline\":4320},\"default\":{\"concurrency\":3,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"max_attempts\":3,\"deadline\":4320},\"eslint-factory\":{\"concurrency\":21,\"max_attempts\":3,\"deadline\":4320},\"scooby-doo\":{\"concurrency\":3,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":3,\"max_attempts\":3}}}"
           GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"daily-reports\",\"parallel\":3,\"retry\":3,\"frequency\":\"daily around 12:00\"}"
         with:
           script: |

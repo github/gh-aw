@@ -8,9 +8,9 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.17.0\
+**Version**: 1.19.0\
 **Status**: Draft\
-**Publication Date**: 2026-11-30\
+**Publication Date**: 2026-12-12\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [model-alias-specification](/gh-aw/specs/model-alias-specification/)\
 **Latest Published Version**: This document
@@ -546,7 +546,7 @@ When `engine.model` is absent or empty, alias resolution targets `""` (the empty
 Resolution runs at runtime, in the engine harness, before the harness launches the engine CLI. The compiler validates the alias map (Section 11) and passes the merged map to the runtime; it does not choose a concrete model. Every engine harness that supports aliases (Copilot, Claude, Codex, Pi main and sub-agent models, and Agy) MUST run the same "resolve configured model" step (`resolveEngineModel` in `actions/setup/js/resolve_model_alias.cjs`) against the AWF `/reflect` catalogue, with these rules:
 
 1. A configured model MAY carry a provider prefix (`copilot/opus`). When it does, the part after the prefix is looked up as the alias key, and only catalogue entries for that provider are considered. The harness's configured provider scopes an unprefixed alias in the same way.
-2. An alias, and any glob inside its entries, resolves to the newest live match (Section 8.4), skipping models that are not automatically selectable (Section 8.4.4).
+2. An alias, and any glob inside its entries, resolves to the newest live match (Section 8.4), skipping models that are not automatically selectable (Section 8.4.4). For Codex (main agent, threat detection, and sub-agents), when the active provider's `/reflect` endpoint publishes per-model `supported_endpoints`, alias expansion also excludes models whose complete metadata confirms they omit `/responses`, while models with missing or incomplete endpoint metadata remain eligible for main and threat-detection runs; an exact live model or alias whose matches have complete metadata without `/responses` fails before launch with cause `unsupported_endpoint`.
 3. An exact model id MUST NOT be rewritten. A configured value whose id, after removing its provider prefix, exactly matches a live model id in that provider's `/reflect` catalogue is an exact id, even when an alias has the same name (for example `gpt-5-mini` or `gemini-3.8-flash`); the alias map is used only when there is no exact live match. Harnesses that check exact ids before launch fail with `model_unavailable` when the id is not listed, unless the main-agent harness can bind the unlisted pin unambiguously to a configured provider and wire API and AWF has active runtime recovery or an explicit `apiProxy.fallbackModels` chain for that provider; other harnesses pass it to the engine unchanged.
 4. Parameters such as `?effort=` carry through as in Section 8.5.
 5. Automatic selection for unshadowed `auto` spellings and omitted models, along with compatibility-path fallback when automatic selection does not apply, is governed by the [Automatic Model Selection Specification §§5.1–5.2](/gh-aw/specs/automatic-model-selection-specification/#5-triggering-and-precedence).
@@ -602,7 +602,8 @@ AWF ships the following builtin aliases. Workflow frontmatter definitions (and i
 | `small` | `mini` |
 | `mini` | `haiku`, `gpt-5-mini`, `gpt-5-nano`, `gemini-flash-lite` |
 | `detection` | `small`, `copilot/gpt-*-luna`, `openai/gpt-*-luna`, `small-agent`, `agent` |
-| `large` | `sonnet`, `gpt-5`, `gemini-pro` |
+| `medium` | `sonnet`, `gpt-6`, `gpt-5-pro`, `gpt-5`, `gemini-pro` |
+| `large` | `sonnet`, `gpt-6`, `gpt-5-pro`, `gpt-5`, `gemini-pro` |
 | `auto` | `copilot/auto`, `large` |
 | `any` | `copilot/*`, `anthropic/*`, `openai/*`, `google/*`, `gemini/*` |
 | `agent` | `sonnet-6x`, `gpt-5.4`, `gpt-5`, `gemini-pro`, `haiku`, `any` |
@@ -612,6 +613,8 @@ AWF ships the following builtin aliases. Workflow frontmatter definitions (and i
 | `gemini` | `agent`, `gemini-pro`, `gemini-flash`, `any` |
 
 Meta-aliases reference other aliases and are resolved recursively. They allow workflow authors to express capability tiers (`mini`, `large`) without committing to a specific vendor.
+
+For eligible main agents and inline sub-agents, a directly authored bare `small`, `medium`, or `large` MUST select `router/economy`, `router/balanced`, or `router/robust`, respectively. These names are not reserved. An imported or local definition of that name, a query parameter, or an indirect reference (including `detection` referencing `small`) MUST retain normal alias resolution. The table above gives the compatibility chains, not constraints on a routed pick.
 
 `detection` is the builtin lightweight threat-detection default. It prefers small models, then Luna-tier models (`gpt-*-luna`), then `small-agent`, then `agent`, so threat detection selects an available model rather than failing when the catalog has no small model. The Luna patterns end at `luna`, so suffixed variants such as `gpt-5.6-luna-utility` do not match; when several Luna generations are available, the highest version wins (for example `gpt-6-luna` over `gpt-5.6-luna`). `mini` and `small` do not include Luna. For detection-phase automatic selection triggers, see [Automatic Model Selection Specification §8.2](/gh-aw/specs/automatic-model-selection-specification/#82-threat-detection).
 
@@ -630,13 +633,13 @@ The builtin alias set does NOT define a `""` entry. When a workflow also omits `
 | `router/balanced` | Model routing with `goal: cost` and `mode: balanced` |
 | `router/robust` | Model routing with `goal: cost` and `mode: robust` |
 
-A router value is accepted only as the main agent's model (top-level `model`, `engine.model`, or an imported workflow's model). The compiler MUST normalize it into the equivalent `engine.model-routing` configuration and MUST NOT pass it to the engine as a model identifier. Implementations MUST reject:
+A router value is accepted as the main agent's model (top-level `model`, `engine.model`, or an imported workflow's model) and in inline sub-agent frontmatter (`## agent:`) on eligible built-in engines (Copilot, Claude, Codex, and Pi; see [Automatic Model Selection Specification §8.3](/gh-aw/specs/automatic-model-selection-specification/#83-sub-agents)). For the main agent, the compiler MUST normalize it into the equivalent `engine.model-routing` configuration; for inline sub-agents, the compiler stages host-side startup classification and resolves each child through AWF's router-backed `POST /select-model` endpoint. In all cases, implementations MUST NOT pass a router value upstream as a literal model identifier. Implementations MUST reject:
 
 - any other identifier in the reserved namespace (for example `router/fast` or `router/Economy`), listing the valid router values;
 - router values with parameters, such as `router/economy?effort=high`;
 - a `models:` alias named `router`, and router values in alias entries, `models.allowed`, `models.blocked`, `engine.model-routing.allowed-models`, or `engine.fallback-models`;
-- router values for sub-agents, threat detection, evals, or other jobs;
-- a router value combined with `engine.model-routing` or `engine.fallback-models`.
+- router values for non-inline sub-agent files, threat detection, evals, enclaves, or other jobs;
+- a main-agent router value combined with `engine.model-routing` or `engine.fallback-models`.
 
 Routing behavior, shortlists (`model-routing.allowed-models`), top-level opt-out (`model-routing: false`), `cost-speed` rejection, and runtime expression resolution of router values are specified in the [Automatic Model Selection Specification §6](/gh-aw/specs/automatic-model-selection-specification/#6-routed-selection). See also [Model Routing](/gh-aw/reference/model-routing/).
 
@@ -725,6 +728,7 @@ At compile time, an implementation MUST:
 - **V-MAF-010**: Detect and report all circular alias references using the DFS algorithm described in Section 8.6.1. Compilation MUST be aborted on any detected cycle.
 - **V-MAF-011**: Emit a warning for unrecognized parameter keys (after applying Section 6 known parameters).
 - **V-MAF-012**: Emit a warning when `effort` is attached to a model known not to support extended reasoning.
+- For `engine.fallback-models`, a primary size alias with an unchanged built-in chain resolves within the configured provider. Its other vendor patterns do not request additional providers. Overrides and retry entries remain subject to same-provider validation.
 - **V-MAF-014**: During `engine.fallback-models` validation, treat an unshadowed automatic primary (`auto`, `copilot/auto`, `github-copilot/auto`, with or without query parameters such as `?effort=...`) as belonging to the resolved backend without expanding it through built-in multi-provider chains (such as `large`), and reject any automatic retry entry (`auto` or `<provider>/auto`, with or without query parameters) independently of the built-in alias table.
 
 At runtime, an implementation MUST:
@@ -1071,6 +1075,14 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.19.0 (Draft)
+
+- **Added**: §8.8 defines `/responses` compatibility for non-routed Codex main and threat-detection aliases, preserving live exact-ID precedence, incomplete-metadata behavior, and the catalogue opt-out.
+
+### Version 1.18.0 (Draft)
+
+- **Added**: §9.4 documents acceptance of explicit `router`, `router/economy`, `router/balanced`, and `router/robust` values in inline sub-agent frontmatter on eligible built-in engines with AWF and `apiProxy` v0.29.25+, including router-backed `POST /select-model` resolution and rejection of unsupported router values or parameters.
 
 ### Version 1.17.0 (Draft)
 

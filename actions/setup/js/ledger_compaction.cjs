@@ -18,6 +18,9 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { keys: wireKeys } = require("./wire_shapes.cjs");
+
+const COMPACTION_KEYS = wireKeys("workflow.LedgerCompaction");
 const cp = require("node:child_process");
 const crypto = require("node:crypto");
 const { Ledger, buildSegment, canonicalJSON, configuredLedgerLimits, SEGMENT_ID } = require("./ledger_store.cjs");
@@ -126,7 +129,7 @@ function parseCompactionConfig(value = process.env.GH_AW_LEDGER_COMPACTION_CONFI
   const minSegments = compaction.min_segments ?? DEFAULT_MIN_SEGMENTS;
   const maxSegments = compaction.max_segments ?? Math.max(DEFAULT_MAX_SEGMENTS, minSegments);
   if (
-    Object.keys(compaction).some(key => !["max_segments", "min_segments", "schedule"].includes(key)) ||
+    Object.keys(compaction).some(key => !COMPACTION_KEYS.includes(key)) ||
     !Object.hasOwn(SCHEDULE_INTERVALS_MS, schedule) ||
     !isIntegerInRange(minSegments, 2, MAX_PLAN_SOURCES) ||
     !isIntegerInRange(maxSegments, minSegments, MAX_PLAN_SOURCES)

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,12 +16,14 @@ import (
 
 func TestRecoveryEnvelopeValidationFollowsAllSecretMasks(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{SecretMasking: &SecretMaskingConfig{Steps: []map[string]any{
-		{"id": "custom_mask", "run": "echo masking"},
-		{"run": "echo second mask"},
-	}}}
+	data := &WorkflowData{
+		SecretMasking: secretmasking.Config{Steps: []map[string]any{
+			{"id": "custom_mask", "run": "echo masking"},
+			{"run": "echo second mask"},
+		}},
+	}
 	var output strings.Builder
-	compiler.generateTrackedSecretRedactionStep(&output, "", data, false)
+	compiler.generateTrackedSecretRedactionStep(&output, "", data, nil)
 	content := output.String()
 	assert.Less(t, strings.Index(content, "id: custom_mask"), strings.Index(content, "id: validate_recovery_envelopes"))
 	assert.Less(t, strings.Index(content, "id: redact_secrets_custom_1"), strings.Index(content, "id: validate_recovery_envelopes"))
@@ -59,12 +63,12 @@ func TestFinalRecoveryEnvelopeValidationGatesBothAgentUploads(t *testing.T) {
 
 func TestRecoveryEnvelopeValidationGatesMemoryUploads(t *testing.T) {
 	data := &WorkflowData{
-		SafeOutputs:      &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes"}}},
-		CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{
-			{ID: "notes"},
-		}},
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes"}}}, Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{
+				{ID: "notes"},
+			}}, Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}},
+		},
 	}
 
 	pin := func(action string) string { return action + "@test-pin" }
@@ -105,7 +109,9 @@ func TestRecoveryEnvelopeValidationGatesMemoryUploads(t *testing.T) {
 
 func TestRecoveryEnvelopeValidationDoesNotApproveConfiguredDriveAliases(t *testing.T) {
 	data := &WorkflowData{
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes", RestoreOnly: true}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes", RestoreOnly: true}}}},
+		},
 	}
 	var output strings.Builder
 	generateRecoveryEnvelopeValidationStep(&output, "test_guard", data, func(name string) string { return name + "@pin" })

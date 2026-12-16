@@ -71,3 +71,15 @@ if [ -d "$SRC" ]; then
 else
   echo "[restore-sub-agents] source directory not found — no inline sub-agents to restore"
 fi
+
+if [ -n "${GH_AW_ROUTING_SUBAGENTS_FILE:-}" ]; then
+  GH_AW_NODE_EXEC="${GH_AW_NODE_BIN:-}"
+  if [ -z "$GH_AW_NODE_EXEC" ] || [ ! -x "$GH_AW_NODE_EXEC" ]; then
+    GH_AW_NODE_EXEC="$(command -v node 2>/dev/null || true)"
+  fi
+  if [ -z "$GH_AW_NODE_EXEC" ]; then
+    echo "[restore-sub-agents] node runtime missing on this runner; cannot stage routed sub-agents" >&2
+    exit 127
+  fi
+  GH_AW_SUB_AGENT_SRC_DIR="$SRC" "$GH_AW_NODE_EXEC" "${RUNNER_TEMP}/gh-aw/actions/stage_routing_subagents.cjs"
+fi

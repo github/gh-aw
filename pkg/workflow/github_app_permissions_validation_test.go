@@ -5,6 +5,8 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 )
 
 func TestValidateGitHubAppOnlyPermissions(t *testing.T) {
@@ -185,13 +187,13 @@ func TestValidateGitHubAppOnlyPermissions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Permissions:         tt.permissions,
-				ParsedTools:         tt.parsedTools,
-				SafeOutputs:         tt.safeOutputs,
-				ActivationGitHubApp: tt.activationApp,
+				Permissions: NewPermissionsParser(tt.permissions).ToPermissions(),
+				Tools:       tt.parsedTools,
+				SafeOutputs: tt.safeOutputs,
+				Triggers:    TriggerSummary{ActivationCredentials: activationcredentials.Config{GitHubApp: tt.activationApp}},
 			}
 
-			err := validateGitHubAppOnlyPermissions(workflowData, NewPermissionsParser(workflowData.Permissions).ToPermissions())
+			err := validateGitHubAppOnlyPermissions(workflowData, workflowData.Permissions)
 
 			if tt.shouldError {
 				if err == nil {

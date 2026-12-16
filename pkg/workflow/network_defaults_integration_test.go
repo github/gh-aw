@@ -15,12 +15,11 @@ func TestNetworkDefaultsIntegration(t *testing.T) {
 			},
 		}
 
-		compiler := &Compiler{}
-		networkPermissions := compiler.extractNetworkPermissions(frontmatter)
-
-		if networkPermissions == nil {
-			t.Fatal("Expected networkPermissions to be parsed, got nil")
+		decoded, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Expected networkPermissions to be decoded, got error: %v", err)
 		}
+		networkPermissions := &decoded
 
 		// Check that the allowed list contains the original entries
 		expectedAllowed := []string{"defaults", "good.com", "api.example.org"}
@@ -86,8 +85,11 @@ func TestNetworkDefaultsIntegration(t *testing.T) {
 			},
 		}
 
-		compiler := &Compiler{}
-		networkPermissions := compiler.extractNetworkPermissions(frontmatter)
+		decoded, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Expected networkPermissions to be decoded, got error: %v", err)
+		}
+		networkPermissions := &decoded
 		domains := GetAllowedDomains(networkPermissions)
 		defaultDomains := getEcosystemDomains("defaults")
 
@@ -110,8 +112,11 @@ func TestNetworkDefaultsIntegration(t *testing.T) {
 			},
 		}
 
-		compiler := &Compiler{}
-		networkPermissions := compiler.extractNetworkPermissions(frontmatter)
+		decoded, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Expected networkPermissions to be decoded, got error: %v", err)
+		}
+		networkPermissions := &decoded
 		domains := GetAllowedDomains(networkPermissions)
 
 		// Should only have the 2 custom domains

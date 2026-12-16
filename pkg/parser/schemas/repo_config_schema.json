@@ -85,6 +85,11 @@
       "properties": {
         "concurrency": { "type": "integer", "minimum": 1, "maximum": 4096 },
         "pending_limit": { "type": "integer", "minimum": 1, "maximum": 4096 },
+        "prune_claim_branches": {
+          "type": "boolean",
+          "default": false,
+          "description": "Delete unchanged Claim snapshot branches when maintenance checkpoints their completed Claims out of the ledger."
+        },
         "retry": { "$ref": "#/definitions/workQueueRetry" },
         "runs_on": {
           "description": "The runner or runners for the dispatch job of every generated wq-<pool>.yml work queue dispatcher. Defaults to maintenance.runs_on, then ubuntu-slim; it is the only way to select a runner when maintenance is disabled. Accepts a single label string or an array of labels.",
@@ -112,6 +117,10 @@
           "enum": ["issue", "project"],
           "default": "issue",
           "description": "Repository default tracker mode for every pool. issue tracks Work with task Issues and a board Issue per pool when issues projection is enabled; project tracks Work with task Issues labelled <label>:<pool> for a GitHub Project that follows their issue statuses, with no board Issue, and turns on issues projection with its defaults when issues is absent."
+        },
+        "deadline": {
+          "oneOf": [{ "const": false }, { "type": "string", "pattern": "^[1-9][0-9]{0,5} ?(m|minutes?|h|hours?|d|days?|w|weeks?)$" }],
+          "description": "How long Work may wait before the pool dispatcher cancels it, counted from submission: a duration such as \"3 days\" or \"12h\", or false for none. Pools with a daily frequency default to 3 days."
         },
         "issues": {
           "description": "Best-effort backing Issue projection: one labelled Issue per pending Work, closed when the Work completes or is cancelled. Omitted or false disables projection; true uses label work and title prefix [WQ]. orphaned_after_days is accepted but unused.",
@@ -149,6 +158,10 @@
                 "maxLength": 128,
                 "pattern": "^[A-Za-z0-9:+*/, -]{1,128}$",
                 "description": "When the generated wq-<pool>.yml dispatcher workflow claims and launches this pool's Work, in on.schedule syntax: a fuzzy schedule such as \"every 10m\", \"hourly\", \"daily\", \"daily around 9:00\", or \"weekly on monday\", scattered deterministically per repository, or a 5-field cron expression. Defaults to \"every 1h\". The compiler validates schedule syntax and interval constraints."
+              },
+              "deadline": {
+                "oneOf": [{ "const": false }, { "type": "string", "pattern": "^[1-9][0-9]{0,5} ?(m|minutes?|h|hours?|d|days?|w|weeks?)$" }],
+                "description": "How long Work may wait before the pool dispatcher cancels it, counted from submission: a duration such as \"3 days\" or \"12h\", or false for none. Pools with a daily frequency default to 3 days."
               }
             }
           }

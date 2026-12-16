@@ -12,7 +12,7 @@ import (
 const gatewayProvenanceJobName = "gateway_provenance"
 
 func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
-	if len(data.WebhookSubscriptions) == 0 {
+	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
 	if _, exists := data.Jobs[gatewayProvenanceJobName]; exists {
@@ -23,13 +23,13 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 		return errors.New("setup action reference is required for gateway provenance verification")
 	}
 	// Identity verification must not mint user-configured App or OTLP credentials.
-	setupData := &WorkflowData{Name: data.Name, WorkflowID: data.WorkflowID, ParsedFrontmatter: &FrontmatterConfig{}}
+	setupData := &WorkflowData{DisplayName: data.DisplayName, WorkflowID: data.WorkflowID}
 	steps := c.generateCheckoutActionsFolder(data)
 	steps = append(steps, c.generateSetupStepForJob(gatewayProvenanceJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")...)
 	steps = append(steps,
 		"      - name: Verify CAO App provenance\n",
 		"        id: verify-gateway-provenance\n",
-		"        uses: "+getCachedActionPin("actions/github-script", data)+"\n",
+		"        uses: "+c.getCachedActionPin("actions/github-script", data)+"\n",
 		"        env:\n",
 		"          GH_AW_GATEWAY_APP_ID: ${{ secrets.GH_AW_GATEWAY_APP_ID || vars.GH_AW_GATEWAY_APP_ID }}\n",
 		"          GH_AW_GATEWAY_APP_BOT_ID: ${{ secrets.GH_AW_GATEWAY_APP_BOT_ID || vars.GH_AW_GATEWAY_APP_BOT_ID }}\n",
@@ -43,14 +43,14 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 		"          script: |\n",
 		generateGitHubScriptWithRequire("check_gateway_provenance.cjs"),
 	)
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
 	}
 	return c.jobManager.AddJob(&Job{
 		Name:           gatewayProvenanceJobName,
 		DisplayName:    "Verify CAO App provenance",
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
-		Permissions:    NewPermissionsContentsRead().RenderToYAML(),
+		Permissions:    NewPermissionsContentsRead(),
 		TimeoutMinutes: 5,
 		Steps:          steps,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-provenance.outputs.verified }}"},
@@ -65,7 +65,7 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 // Apply after job augmentation and typed condition lowering so no author-defined
 // job, status function, or activation output can bypass either gateway gate.
 func (c *Compiler) guardGatewayProvenanceJobs(data *WorkflowData) error {
-	if len(data.WebhookSubscriptions) == 0 {
+	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
 	for name, job := range c.jobManager.GetAllJobs() {

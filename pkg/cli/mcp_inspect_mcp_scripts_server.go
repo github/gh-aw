@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/types"
 	"github.com/github/gh-aw/pkg/workflow"
@@ -97,12 +98,17 @@ func waitForServerReady(ctx context.Context, port int, timeout time.Duration, ve
 }
 
 // startMCPScriptsHTTPServer starts the mcp-scripts HTTP MCP server
-func startMCPScriptsHTTPServer(dir string, port int, verbose bool) (*exec.Cmd, error) {
+func startMCPScriptsHTTPServer(ctx context.Context, dir string, port int, verbose bool) (*exec.Cmd, error) {
 	mcpInspectLog.Printf("Starting mcp-scripts HTTP server on port %d", port)
 
 	mcpServerPath := filepath.Join(dir, "mcp-server.cjs")
 
-	cmd := exec.Command("node", mcpServerPath)
+	cmd, err := nodejs.Command(context.WithoutCancel(ctx), mcpServerPath)
+	if err != nil {
+		errMsg := fmt.Sprintf("failed to start server: %v", err)
+		fmt.Fprintln(os.Stderr, console.FormatErrorMessage(errMsg))
+		return nil, fmt.Errorf("failed to start server: %w", err)
+	}
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		fmt.Sprintf("GH_AW_MCP_SCRIPTS_PORT=%d", port),
@@ -132,7 +138,7 @@ func startMCPScriptsServer(ctx context.Context, mcpScriptsConfig *workflow.MCPSc
 	mcpInspectLog.Printf("Starting mcp-scripts server with %d tools", len(mcpScriptsConfig.Tools))
 
 	// Check if node is available
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		errMsg := "node not found. Please install Node.js to run the mcp-scripts MCP server"
 		fmt.Fprintln(os.Stderr, console.FormatErrorMessage(errMsg))
 		return nil, nil, "", fmt.Errorf("node not found. Please install Node.js to run the mcp-scripts MCP server: %w", err)
@@ -183,7 +189,7 @@ func startMCPScriptsServer(ctx context.Context, mcpScriptsConfig *workflow.MCPSc
 	}
 
 	// Start the HTTP server
-	serverCmd, err := startMCPScriptsHTTPServer(tmpDir, port, verbose)
+	serverCmd, err := startMCPScriptsHTTPServer(ctx, tmpDir, port, verbose)
 	if err != nil {
 		// Clean up temporary directory on error
 		if rmErr := os.RemoveAll(tmpDir); rmErr != nil && verbose {

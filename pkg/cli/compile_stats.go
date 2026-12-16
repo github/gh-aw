@@ -21,6 +21,8 @@ type WorkflowFailure struct {
 	Path          string   // File path of the workflow
 	ErrorCount    int      // Number of errors in this workflow
 	ErrorMessages []string // Actual error messages to display to the user
+	// ConnectorRemediation holds connector trigger prompts to print after errors.
+	ConnectorRemediation []workflow.ConnectorRemediationMetadata
 }
 
 // CompilationStats tracks the results of workflow compilation
@@ -205,6 +207,10 @@ func printCompilationSummary(stats *CompilationStats, showAllErrors bool) {
 					for i, step := range report.RecoveryPlan.Steps {
 						fmt.Fprintln(os.Stderr, console.FormatListItemStderr(fmt.Sprintf("%d. %s", i+1, step)))
 					}
+				}
+
+				if len(failure.ConnectorRemediation) != 0 {
+					fmt.Fprint(os.Stderr, workflow.RenderConnectorRemediation(failure.ConnectorRemediation))
 				}
 
 				if report.SuppressedCount > 0 {

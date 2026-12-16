@@ -58,7 +58,7 @@ async function main(options = {}) {
   const outputPath = options.snapshotPath || process.env.GH_AW_WORK_QUEUE_SNAPSHOT || SNAPSHOT_PATH;
   const runtime = resolveWorkQueueRuntime(context.payload, { role: options.role, requireAssignment: options.requireAssignment });
   const target = { githubClient, context, core: coreApi, ...(options.branch === undefined ? {} : { branch: options.branch }) };
-  let latest = await loadQueue({ ...target, role: runtime.role });
+  let latest = await loadQueue({ ...target, role: runtime.role, readOnly: true });
   /** @type {ReturnType<typeof assignmentForDispatch> | null} */
   let worker = null;
   let settled = false;
@@ -84,7 +84,7 @@ async function main(options = {}) {
     coreApi.info(`Work queue activation: ${runtime.role} snapshot at ${latest.sha ?? "an empty queue"}`);
   }
   const snapshot = {
-    version: 5,
+    version: 6,
     sha: latest.sha,
     transactionLog: latest.transactions.length ? serializeTransactionLog(latest.transactions) : "",
     origin: actorFromContext(context, runtime.role),

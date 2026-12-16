@@ -7,10 +7,20 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/require"
 )
 
 func TestDisplayCentralizedSlashCommandRecommendation(t *testing.T) {
+	slashWorkflow := func(name string, centralized bool) *workflow.WorkflowData {
+		return &workflow.WorkflowData{
+			Triggers: workflow.TriggerSummary{
+				Commands: commands.Config{
+					Slash: commands.SlashConfig{Names: []string{name}, Centralized: centralized},
+				},
+			},
+		}
+	}
 	tests := []struct {
 		name              string
 		workflows         []*workflow.WorkflowData
@@ -21,9 +31,9 @@ func TestDisplayCentralizedSlashCommandRecommendation(t *testing.T) {
 		{
 			name: "warns when three slash commands include non centralized workflows",
 			workflows: []*workflow.WorkflowData{
-				{Command: []string{"a"}, CommandCentralized: false},
-				{Command: []string{"b"}, CommandCentralized: false},
-				{Command: []string{"c"}, CommandCentralized: true},
+				slashWorkflow("a", false),
+				slashWorkflow("b", false),
+				slashWorkflow("c", true),
 			},
 			expectWarning:     true,
 			expectedWarnCount: 1,
@@ -31,9 +41,9 @@ func TestDisplayCentralizedSlashCommandRecommendation(t *testing.T) {
 		{
 			name: "uses singular grammar for one non centralized command",
 			workflows: []*workflow.WorkflowData{
-				{Command: []string{"a"}, CommandCentralized: false},
-				{Command: []string{"b"}, CommandCentralized: true},
-				{Command: []string{"c"}, CommandCentralized: true},
+				slashWorkflow("a", false),
+				slashWorkflow("b", true),
+				slashWorkflow("c", true),
 			},
 			expectWarning:     true,
 			expectedWarnCount: 1,
@@ -41,8 +51,8 @@ func TestDisplayCentralizedSlashCommandRecommendation(t *testing.T) {
 		{
 			name: "does not warn when fewer than three slash commands exist",
 			workflows: []*workflow.WorkflowData{
-				{Command: []string{"a"}, CommandCentralized: false},
-				{Command: []string{"b"}, CommandCentralized: false},
+				slashWorkflow("a", false),
+				slashWorkflow("b", false),
 			},
 			expectWarning:     false,
 			expectedWarnCount: 0,
@@ -50,9 +60,9 @@ func TestDisplayCentralizedSlashCommandRecommendation(t *testing.T) {
 		{
 			name: "does not warn when all slash commands are centralized",
 			workflows: []*workflow.WorkflowData{
-				{Command: []string{"a"}, CommandCentralized: true},
-				{Command: []string{"b"}, CommandCentralized: true},
-				{Command: []string{"c"}, CommandCentralized: true},
+				slashWorkflow("a", true),
+				slashWorkflow("b", true),
+				slashWorkflow("c", true),
 			},
 			expectWarning:     false,
 			expectedWarnCount: 0,
@@ -60,9 +70,9 @@ func TestDisplayCentralizedSlashCommandRecommendation(t *testing.T) {
 		{
 			name: "does not warn for json output mode",
 			workflows: []*workflow.WorkflowData{
-				{Command: []string{"a"}, CommandCentralized: false},
-				{Command: []string{"b"}, CommandCentralized: false},
-				{Command: []string{"c"}, CommandCentralized: false},
+				slashWorkflow("a", false),
+				slashWorkflow("b", false),
+				slashWorkflow("c", false),
 			},
 			jsonOutput:        true,
 			expectWarning:     false,
@@ -72,10 +82,18 @@ func TestDisplayCentralizedSlashCommandRecommendation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := workflow.NewCompiler()
+			var results []ValidationResult
+			stage := compilePipelineStage{
+				compiler: workflow.NewCompiler(), workflows: tt.workflows,
+				config: CompileConfig{JSONOutput: tt.jsonOutput, DryRun: true},
+				stats:  &CompilationStats{}, results: &results,
+			}
+			var report workflow.BatchReport
 
 			stderrOutput := testutil.CaptureStderr(t, func() {
-				displayCentralizedSlashCommandRecommendation(compiler, tt.workflows, tt.jsonOutput)
+				var err error
+				report, err = stage.reportDirectoryNotices()
+				require.NoError(t, err)
 			})
 
 			if tt.expectWarning {
@@ -88,7 +106,11 @@ func TestDisplayCentralizedSlashCommandRecommendation(t *testing.T) {
 				require.NotContains(t, stderrOutput, "on.slash_command.strategy: centralized")
 			}
 
-			require.Equal(t, tt.expectedWarnCount, compiler.GetWarningCount())
+			require.Equal(t, tt.expectedWarnCount, report.WarningCount)
+			require.Equal(t, tt.expectedWarnCount, stage.stats.Warnings)
+			if tt.expectWarning {
+				require.ErrorContains(t, enforceDevelopmentDiagnostics(stage.config, report, stage.stats, &results), "compiler reported warnings")
+			}
 		})
 	}
 }

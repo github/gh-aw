@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,8 +15,12 @@ func TestScriptModeUnlockCleanupCarriesGenAIAttribution(t *testing.T) {
 	findCleanupStep := func(t *testing.T, engine *EngineConfig) string {
 		t.Helper()
 		compiler := NewCompiler(WithVersion("1.0.0"))
-		compiler.SetActionMode(ActionModeScript)
-		job, err := compiler.buildUnlockJob(&WorkflowData{Name: "Test", LockForAgent: true, EngineConfig: engine}, false)
+		compiler.actionMode = ActionModeScript
+		job, err := compiler.buildUnlockJob(&WorkflowData{
+			DisplayName: "Test",
+			Triggers:    TriggerSummary{ActivationFeedback: activationfeedback.Config{LockForAgent: true}},
+			Engine:      engine,
+		}, false)
 		require.NoError(t, err)
 		require.NotNil(t, job)
 		for _, step := range job.Steps {

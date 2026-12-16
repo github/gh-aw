@@ -63,7 +63,6 @@ imports:
   - shared/graders.md
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: docs_reviewed
     question: Did the agent review the project documentation from the perspective of a Claude Code user?
@@ -147,7 +146,7 @@ Execute your review systematically and provide a comprehensive report that helps
 ## agent: `doc-reader`
 ---
 description: Extracts structured documentation facts, tool classifications, and auth setup details from six core docs
-model: small
+model: router/economy
 ---
 Read only these six files once each with Read. No Bash, Grep, Glob, or other searches. Report unreadable/missing files in JSON; no retries or replacements.
 - README.md
@@ -177,7 +176,7 @@ Cap each list at 8 one-line items; use `file:line` references for documentation 
 ## agent: `engine-example-counter`
 ---
 description: Counts workflow examples by engine and lists representative files
-model: small
+model: router/economy
 ---
 Count top-level `.github/workflows/*.md` engines for:
 - `claude`

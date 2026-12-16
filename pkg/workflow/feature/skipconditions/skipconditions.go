@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/botalias"
+	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
 
 // Config holds pre-activation skip conditions decoded from the on: section.
@@ -50,14 +51,14 @@ type CheckFailingConfig struct {
 // Decode decodes pre-activation skip conditions from a workflow's on: section.
 // Scalar, list, and nil trigger sections have no skip keys and return the zero Config.
 func Decode(on any) (Config, error) {
-	switch onVal := on.(type) {
-	case nil, string, []any, []string:
-		return Config{}, nil
-	case map[string]any:
-		return decodeOnMap(onVal)
-	default:
+	onMap, ok, err := slicedecode.OnMap(on)
+	if err != nil {
 		return Config{}, errors.New("invalid on: section format. Expected a string or an object of triggers. Example:\non:\n  issues:\n    types: [opened]")
 	}
+	if !ok {
+		return Config{}, nil
+	}
+	return decodeOnMap(onMap)
 }
 
 // Resolve merges imported skip conditions into main and expands Copilot bot aliases.
@@ -167,21 +168,11 @@ func decodeBoundObject(skip map[string]any, key, boundField, exampleQuery string
 	return boundConfig{query: query, bound: bound, scope: scope}, nil
 }
 
-// coerceBound accepts int, int64, uint64, and float64 bounds, truncates
-// fractional floats, and enforces a minimum of 1.
+// coerceBound strictly decodes an integer bound and enforces a minimum of 1.
 func coerceBound(raw any, key, boundField, exampleQuery string) (int, error) {
-	var bound int
-	switch value := raw.(type) {
-	case int:
-		bound = value
-	case int64:
-		bound = int(value)
-	case uint64:
-		bound = int(value)
-	case float64:
-		bound = int(value)
-	default:
-		return 0, fmt.Errorf("%s '%s' field must be an integer, got %T. Example: %s: 3", key, boundField, raw, boundField)
+	bound, err := slicedecode.Int(raw, fmt.Sprintf("%s '%s' field", key, boundField))
+	if err != nil {
+		return 0, fmt.Errorf("%w. Example: %s: 3", err, boundField)
 	}
 	if bound < 1 {
 		return 0, fmt.Errorf("%s '%s' field must be at least 1, got %d. Example:\n  %s:\n    query: %q\n    %s: 3", key, boundField, bound, key, exampleQuery, boundField)
@@ -223,22 +214,14 @@ func decodeCheckFailing(raw any) (*CheckFailingConfig, error) {
 func decodeCheckFailingObject(skip map[string]any) (*CheckFailingConfig, error) {
 	cfg := &CheckFailingConfig{}
 	if includeRaw, hasInclude := skip["include"]; hasInclude {
-		include, err := decodeStrictStringList(
-			includeRaw,
-			"skip-if-check-failing 'include' field must be a list of strings. Example:\n  skip-if-check-failing:\n    include:\n      - build\n      - test",
-			"skip-if-check-failing 'include' list items must be strings, got %T. Example:\n  skip-if-check-failing:\n    include:\n      - build",
-		)
+		include, err := decodeCheckFailingList(includeRaw, "include", "      - build\n      - test", "build")
 		if err != nil {
 			return nil, err
 		}
 		cfg.Include = include
 	}
 	if excludeRaw, hasExclude := skip["exclude"]; hasExclude {
-		exclude, err := decodeStrictStringList(
-			excludeRaw,
-			"skip-if-check-failing 'exclude' field must be a list of strings. Example:\n  skip-if-check-failing:\n    exclude:\n      - lint",
-			"skip-if-check-failing 'exclude' list items must be strings, got %T. Example:\n  skip-if-check-failing:\n    exclude:\n      - lint",
-		)
+		exclude, err := decodeCheckFailingList(excludeRaw, "exclude", "      - lint", "lint")
 		if err != nil {
 			return nil, err
 		}
@@ -261,23 +244,20 @@ func decodeCheckFailingObject(skip map[string]any) (*CheckFailingConfig, error) 
 	return cfg, nil
 }
 
-func decodeStrictStringList(raw any, notListMsg, badItemFmt string) ([]string, error) {
-	switch items := raw.(type) {
-	case []string:
-		return append([]string(nil), items...), nil
-	case []any:
-		var out []string
-		for _, item := range items {
-			s, ok := item.(string)
-			if !ok {
-				return nil, fmt.Errorf(badItemFmt, item)
-			}
-			out = append(out, s)
-		}
-		return out, nil
+func decodeCheckFailingList(raw any, field, listExample, itemExample string) ([]string, error) {
+	switch raw.(type) {
+	case []string, []any:
 	default:
-		return nil, errors.New(notListMsg)
+		return nil, fmt.Errorf("skip-if-check-failing '%s' field must be a list of strings. Example:\n  skip-if-check-failing:\n    %s:\n%s", field, field, listExample)
 	}
+	items, err := slicedecode.StringList(raw, fmt.Sprintf("skip-if-check-failing '%s'", field))
+	if err != nil {
+		return nil, fmt.Errorf("%w. Example:\n  skip-if-check-failing:\n    %s:\n      - %s", err, field, itemExample)
+	}
+	if len(items) == 0 {
+		return nil, nil
+	}
+	return items, nil
 }
 
 func decodeAuthorAssociations(raw any) (map[string][]string, error) {
@@ -313,16 +293,10 @@ func decodeAuthorAssociations(raw any) (map[string][]string, error) {
 }
 
 func decodeOptionalStringSlice(raw any, field string) ([]string, error) {
-	if value, ok := raw.(string); ok {
-		if value == "" {
-			return nil, nil
-		}
-		return []string{value}, nil
+	if raw == nil {
+		return nil, fmt.Errorf("%s must be a string or list of strings, got <nil>", field)
 	}
-	values, err := decodeStrictStringList(raw,
-		fmt.Sprintf("%s must be a string or list of strings, got %T", field, raw),
-		field+" list items must be strings, got %T",
-	)
+	values, err := slicedecode.StringOrList(raw, field)
 	if err != nil {
 		return nil, err
 	}

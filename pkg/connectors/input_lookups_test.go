@@ -3,10 +3,10 @@ package connectors
 import (
 	"context"
 	"errors"
-	"os/exec"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,7 +34,7 @@ func inputLookupPlan(t *testing.T) *Plan {
 }
 
 func TestInputLookupDeclarationRejectionsInBothHosts(t *testing.T) {
-	node, runtime := connectorNodeRuntime(t)
+	runtime := connectorNodeRuntime(t)
 	for _, scenario := range []string{
 		"too-long", "duplicate", "write", "different-endpoint", "unknown-endpoint",
 		"missing-alias-grant", "same-alias-grant", "missing-result-grant", "missing-identity",
@@ -98,11 +98,7 @@ func TestInputLookupDeclarationRejectionsInBothHosts(t *testing.T) {
 			require.NoError(t, err)
 			encoded, err := frozen.Encode()
 			require.NoError(t, err)
-			command := exec.CommandContext(t.Context(), node, "-e", `
-const runtime = require(process.argv[1]);
-try { runtime.decodePlan(require("node:fs").readFileSync(0, "utf8")); process.exitCode = 1; }
-catch { process.stdout.write("rejected"); }
-`, runtime)
+			command := nodejstest.Command(t, nodejstest.Fixture(t, "input_lookups_input_lookup_declaration_rejections_in_both_hosts.cjs"), runtime)
 			command.Stdin = strings.NewReader(encoded)
 			output, err := command.CombinedOutput()
 			require.NoError(t, err, "%s", output)

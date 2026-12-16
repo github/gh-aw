@@ -10,9 +10,22 @@ import (
 	"testing"
 
 	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/testutil"
 )
+
+func TestPullRequestTargetChangedAfterParsing(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nengine: copilot\n---\nReview.\n"
+	path := filepath.Join(t.TempDir(), "review.md")
+	data, err := NewCompiler().ParseWorkflowString(source, path)
+	require.NoError(t, err)
+	data.Triggers.YAML = "on: pull_request_target"
+	_, err = NewCompiler().CompileToYAML(data, path)
+	require.ErrorContains(t, err, "pull_request_target changed after parsing")
+	require.ErrorContains(t, NewCompiler().CompileWorkflowData(data, path), "pull_request_target changed after parsing")
+	require.NoFileExists(t, filepath.Join(filepath.Dir(path), "review.lock.yml"))
+}
 
 // TestPullRequestTargetValidation tests security validation for the pull_request_target trigger.
 func TestPullRequestTargetValidation(t *testing.T) {
@@ -390,9 +403,7 @@ Test workflow content.`,
 				t.Fatal(err)
 			}
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(tt.strictMode)
-			compiler.SetNoEmit(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: tt.strictMode, NoEmit: true})
 
 			err := compiler.CompileWorkflow(mdFile)
 
@@ -408,8 +419,8 @@ Test workflow content.`,
 				}
 			}
 
-			if compiler.GetWarningCount() != tt.warningCount {
-				t.Errorf("Expected %d warnings but got %d", tt.warningCount, compiler.GetWarningCount())
+			if compiler.BatchReport().WarningCount != tt.warningCount {
+				t.Errorf("Expected %d warnings but got %d", tt.warningCount, compiler.BatchReport().WarningCount)
 			}
 		})
 	}
@@ -518,9 +529,7 @@ Read the source PR as data; update only the trusted documentation checkout.
 			if err := os.WriteFile(mdFile, []byte(content), 0644); err != nil {
 				t.Fatal(err)
 			}
-			compiler := NewCompiler()
-			compiler.SetStrictMode(!tt.nonStrict)
-			compiler.SetApprove(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: !tt.nonStrict, Approve: true})
 			err := compiler.CompileWorkflow(mdFile)
 			if tt.errorContains != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.errorContains) {
@@ -529,8 +538,8 @@ Read the source PR as data; update only the trusted documentation checkout.
 			} else if err != nil {
 				t.Fatalf("Unexpected error: %v", err)
 			}
-			if compiler.GetWarningCount() != tt.warnings {
-				t.Errorf("Expected %d warnings, got %d", tt.warnings, compiler.GetWarningCount())
+			if compiler.BatchReport().WarningCount != tt.warnings {
+				t.Errorf("Expected %d warnings, got %d", tt.warnings, compiler.BatchReport().WarningCount)
 			}
 			if err != nil {
 				return
@@ -624,8 +633,7 @@ Analyze the pull request.
 					if err := os.WriteFile(mdFile, []byte(content), 0600); err != nil {
 						t.Fatal(err)
 					}
-					compiler := NewCompiler()
-					compiler.SetNoEmit(true)
+					compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 					var err error
 					output := captureStderr(func() {
 						err = compiler.CompileWorkflow(mdFile)
@@ -646,8 +654,8 @@ Analyze the pull request.
 							t.Errorf("Missing role safety warning: %s", output)
 						}
 					}
-					if compiler.GetWarningCount() != wantWarnings {
-						t.Errorf("Expected %d warnings, got %d", wantWarnings, compiler.GetWarningCount())
+					if compiler.BatchReport().WarningCount != wantWarnings {
+						t.Errorf("Expected %d warnings, got %d", wantWarnings, compiler.BatchReport().WarningCount)
 					}
 				})
 			}
@@ -690,9 +698,7 @@ Analyze the pull request.
 			if err := os.WriteFile(mdFile, []byte(content), 0600); err != nil {
 				t.Fatal(err)
 			}
-			compiler := NewCompiler()
-			compiler.SetStrictMode(tt.cliStrict)
-			compiler.SetNoEmit(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: tt.cliStrict, NoEmit: true})
 			err := compiler.CompileWorkflow(mdFile)
 			if tt.wantError {
 				if err == nil || !strings.Contains(err.Error(), "on.roles containing 'all' or 'read'") {
@@ -701,8 +707,8 @@ Analyze the pull request.
 			} else if err != nil {
 				t.Fatalf("Unexpected compilation error: %v", err)
 			}
-			if compiler.GetWarningCount() != tt.warnings {
-				t.Errorf("Expected %d warnings, got %d", tt.warnings, compiler.GetWarningCount())
+			if compiler.BatchReport().WarningCount != tt.warnings {
+				t.Errorf("Expected %d warnings, got %d", tt.warnings, compiler.BatchReport().WarningCount)
 			}
 		})
 	}
@@ -745,9 +751,7 @@ Analyze the pull request.
 			if err := os.WriteFile(mdFile, []byte(content), 0600); err != nil {
 				t.Fatal(err)
 			}
-			compiler := NewCompiler()
-			compiler.SetStrictMode(tt.cliStrict)
-			compiler.SetNoEmit(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: tt.cliStrict, NoEmit: true})
 			err := compiler.CompileWorkflow(mdFile)
 			if tt.wantError != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantError) {
@@ -756,8 +760,8 @@ Analyze the pull request.
 			} else if err != nil {
 				t.Fatalf("Unexpected compilation error: %v", err)
 			}
-			if compiler.GetWarningCount() != tt.wantWarnings {
-				t.Errorf("Expected %d warnings, got %d", tt.wantWarnings, compiler.GetWarningCount())
+			if compiler.BatchReport().WarningCount != tt.wantWarnings {
+				t.Errorf("Expected %d warnings, got %d", tt.wantWarnings, compiler.BatchReport().WarningCount)
 			}
 		})
 	}
@@ -776,11 +780,11 @@ func TestAllowedPullRequestTargetCheckoutFailsClosed(t *testing.T) {
 		{Repository: "dotnet/AspNetCore.Docs", Ref: ""},
 		{Repository: "dotnet/AspNetCore.Docs", Ref: "main", Wiki: true},
 	} {
-		pair := map[string]any{}
+		var pair checkoutPair
 		if cfg != nil {
-			pair["repository"], pair["ref"] = cfg.Repository, cfg.Ref
+			pair.Repository, pair.Ref = cfg.Repository, cfg.Ref
 		}
-		if isAllowedPullRequestTargetCheckout(cfg, []any{pair}) {
+		if isAllowedPullRequestTargetCheckout(cfg, []checkoutPair{pair}) {
 			t.Errorf("Unexpectedly allowed checkout %+v", cfg)
 		}
 	}

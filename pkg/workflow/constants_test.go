@@ -57,16 +57,16 @@ Summarize the repository.
 		require.NotContains(t, string(content), "*fleet-model")
 		data, err := compiler.ParseWorkflowString(source, path)
 		require.NoError(t, err)
-		require.Equal(t, "${{ inputs.model }}", data.RawFrontmatter["engine"].(map[string]any)["model"])
+		require.Equal(t, "${{ inputs.model }}", data.Document.Source.Frontmatter()["engine"].(map[string]any)["model"])
 		generated, err := compiler.CompileToYAML(data, path)
 		require.NoError(t, err)
 		require.Contains(t, generated, "default: "+model)
-		require.Contains(t, data.FrontmatterYAML, "timeout: &timeout 17")
+		require.Contains(t, data.Document.FrontmatterYAML, "timeout: &timeout 17")
 	}
 	explicitSource := strings.Replace(source, "default: *fleet-model", "default: gpt-4.1", 1)
 	data, err := compiler.ParseWorkflowString(explicitSource, path)
 	require.NoError(t, err)
-	inputs := data.RawFrontmatter["on"].(map[string]any)["workflow_call"].(map[string]any)["inputs"].(map[string]any)
+	inputs := data.Document.Source.Frontmatter()["on"].(map[string]any)["workflow_call"].(map[string]any)["inputs"].(map[string]any)
 	require.Equal(t, "gpt-4.1", inputs["model"].(map[string]any)["default"])
 }
 

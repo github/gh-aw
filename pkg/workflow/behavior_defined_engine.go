@@ -122,7 +122,7 @@ func (e *BehaviorDefinedEngine) GetModelEnvVarName() string {
 	return behavior.Execution.ModelEnvVarName
 }
 
-func (e *BehaviorDefinedEngine) GetRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *BehaviorDefinedEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	var backend UniversalLLMBackend
 	if e.usesUniversalLLMConsumer() {
 		backend = e.resolveBackend(workflowData)
@@ -130,7 +130,7 @@ func (e *BehaviorDefinedEngine) GetRequiredSecretNames(workflowData *WorkflowDat
 	return e.getRequiredSecretNamesForBackend(workflowData, backend)
 }
 
-func (e *BehaviorDefinedEngine) getRequiredSecretNamesForBackend(workflowData *WorkflowData, backend UniversalLLMBackend) []string {
+func (e *BehaviorDefinedEngine) getRequiredSecretNamesForBackend(workflowData *EngineRun, backend UniversalLLMBackend) []string {
 	if e.usesUniversalLLMConsumer() {
 		return e.getUniversalRequiredSecretNamesForBackend(workflowData, backend)
 	}
@@ -150,11 +150,11 @@ func (e *BehaviorDefinedEngine) getRequiredSecretNamesForBackend(workflowData *W
 	for _, secret := range collectCommonMCPSecrets(workflowData) {
 		addSecret(secret)
 	}
-	parsedTools, tools := extractToolsConfig(workflowData)
-	if hasGitHubTool(parsedTools) {
+	tools := workflowData.EffectiveTools()
+	if hasGitHubTool(tools) {
 		addSecret("GITHUB_MCP_SERVER_TOKEN")
 	}
-	for varName := range collectHTTPMCPHeaderSecrets(tools) {
+	for varName := range collectHTTPMCPHeaderSecrets(tools.MCPConnectionTools()) {
 		addSecret(varName)
 	}
 	return secrets
@@ -215,19 +215,23 @@ func (e *BehaviorDefinedEngine) GetSecretValidationStep(workflowData *WorkflowDa
 	})
 }
 
+func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
+	return e.getInstallationSteps(workflowData, actionPinServices{})
+}
+
 //nolint:largefunc // Existing installation steps assembly is kept in generated order.
-func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	behavior := e.behavior()
 	if behavior == nil {
 		return nil
 	}
 	requiresNode := behavior.HarnessScript != "" || isSkipIfDecisionEnabled(workflowData)
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
+	if workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
 		var steps []GitHubActionStep
 		if requiresNode {
-			steps = append(steps, generateNodeJsSetupStep(workflowData))
+			steps = append(steps, generateNodeJsSetupStepWithPins(workflowData, pins))
 		}
-		return buildNpmEngineInstallStepsWithAWF(steps, workflowData, false)
+		return buildNpmEngineInstallStepsWithAWF(steps, workflowData, false, pins)
 	}
 
 	// Behavior-defined engines that execute via a harness script (e.g. Goose) run the
@@ -239,32 +243,32 @@ func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *WorkflowData)
 			// Engines that install their CLI through `pre-agent-steps`
 			// declare no installation block at all, but the agent still runs inside the
 			// firewall sandbox, so the AWF binary must be installed.
-			return BuildNpmEngineInstallStepsWithAWF(nil, workflowData)
+			return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false, pins)
 		}
-		return BuildNpmEngineInstallStepsWithAWF([]GitHubActionStep{generateNodeJsSetupStep(workflowData)}, workflowData)
+		return buildNpmEngineInstallStepsWithAWF([]GitHubActionStep{generateNodeJsSetupStepWithPins(workflowData, pins)}, workflowData, false, pins)
 	}
 
 	install := behavior.Installation
 	if e.pipInstallation() != nil {
 		var steps []GitHubActionStep
 		if requiresNode {
-			steps = append(steps, generateNodeJsSetupStep(workflowData))
+			steps = append(steps, generateNodeJsSetupStepWithPins(workflowData, pins))
 		}
 		steps = append(steps, e.buildPipInstallationSteps(install, workflowData)...)
-		return BuildNpmEngineInstallStepsWithAWF(steps, workflowData)
+		return buildNpmEngineInstallStepsWithAWF(steps, workflowData, false, pins)
 	}
 	if install.PackageManager != "npm" {
 		// Non-npm installations are performed by the engine's own steps, but the AWF
 		// binary is still required to run the agent inside the firewall sandbox.
 		var steps []GitHubActionStep
 		if isSkipIfDecisionEnabled(workflowData) {
-			steps = append(steps, generateNodeJsSetupStep(workflowData))
+			steps = append(steps, generateNodeJsSetupStepWithPins(workflowData, pins))
 		}
-		return BuildNpmEngineInstallStepsWithAWF(steps, workflowData)
+		return buildNpmEngineInstallStepsWithAWF(steps, workflowData, false, pins)
 	}
 	version := install.Version
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Version != "" {
-		version = workflowData.EngineConfig.Version
+	if workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().Version != "" {
+		version = workflowData.EngineConfig().Version
 	}
 
 	cooldownDays := resolveEngineCooldownDays(workflowData)
@@ -302,13 +306,17 @@ func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *WorkflowData)
 			"        run: " + install.VerifyCommand,
 		})
 	}
-	return BuildNpmEngineInstallStepsWithAWF(npmSteps, workflowData)
+	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false, pins)
 }
 
 // GetPluginInstallationSteps checks out pinned Agent Plugins and makes them available to
 // the engine, either by staging them in the engine's plugin folder or by running the
 // engine CLI's plugin installation command, as declared in the plugins behavior.
 func (e *BehaviorDefinedEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.getPluginInstallationSteps(workflowData, actionPinServices{})
+}
+
+func (e *BehaviorDefinedEngine) getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
 	behavior := e.behavior()
 	if behavior == nil || behavior.Plugins == nil {
 		return nil
@@ -318,15 +326,15 @@ func (e *BehaviorDefinedEngine) GetPluginInstallationSteps(workflowData *Workflo
 	if commandName == "" && behavior.Execution != nil {
 		commandName = behavior.Execution.CommandName
 	}
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		commandName = workflowData.EngineConfig.Command
+	if workflowData != nil && workflowData.Engine != nil && workflowData.Engine.Command != "" {
+		commandName = workflowData.Engine.Command
 	}
 
 	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{
 		Command:     commandName,
 		InstallArgs: behavior.Plugins.InstallArgs,
 		Directory:   behavior.Plugins.Directory,
-	})
+	}, pins)
 }
 
 func (e *BehaviorDefinedEngine) GetAgentManifestFiles() []string {

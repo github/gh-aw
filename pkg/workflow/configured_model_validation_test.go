@@ -8,6 +8,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,10 +16,10 @@ import (
 func TestWarnUnknownConfiguredModels(t *testing.T) {
 	// This test redirects the process-wide stderr stream and cannot run in parallel.
 	compiler := NewCompiler()
-	compiler.SetConfiguredModelValidator(func(data *WorkflowData) []string {
+	compiler.configuredModelValidator = func(data *WorkflowData) []string {
 		assert.Equal(t, "test", data.WorkflowID)
 		return []string{"Model missing was not found in the active model inventory"}
-	})
+	}
 
 	oldStderr := os.Stderr
 	reader, writer, err := os.Pipe()
@@ -33,7 +34,7 @@ func TestWarnUnknownConfiguredModels(t *testing.T) {
 	output, err := io.ReadAll(reader)
 	require.NoError(t, err)
 
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 	assert.Contains(t, string(bytes.TrimSpace(output)), "test.md: warning: Model missing")
 }
 
@@ -42,7 +43,7 @@ func TestWarnUnknownConfiguredModelsWithoutInventory(t *testing.T) {
 
 	compiler := NewCompiler()
 	compiler.warnUnknownConfiguredModels(&WorkflowData{}, "test.md")
-	assert.Zero(t, compiler.GetWarningCount())
+	assert.Zero(t, compiler.BatchReport().WarningCount)
 }
 
 func TestWarnCopilotIntegrationModelAvailability(t *testing.T) {
@@ -73,18 +74,18 @@ func TestWarnCopilotIntegrationModelAvailability(t *testing.T) {
 			os.Stderr = writer
 			defer func() { os.Stderr = oldStderr }()
 			compiler.warnCopilotIntegrationModelAvailability(&WorkflowData{
-				Model:        tt.model,
-				EngineConfig: &EngineConfig{ID: tt.engine, Env: tt.env},
+				Model:  tt.model,
+				Engine: &EngineConfig{ID: tt.engine, Env: tt.env},
 			}, "test.md")
 			require.NoError(t, writer.Close())
 			output, err := io.ReadAll(reader)
 			require.NoError(t, err)
 			if tt.wantWarning {
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 				assert.Contains(t, string(output), "agentic-workflows integration")
 				assert.Contains(t, string(output), "available to the agentic-workflows integration")
 			} else {
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 				assert.Empty(t, output)
 			}
 		})
@@ -101,30 +102,30 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 		{
 			name: "general-purpose Copilot model",
 			data: &WorkflowData{
-				Model:        "copilot/mai-code-1.1-flash",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "copilot/mai-code-1.1-flash",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 			wantWarning: true,
 		},
 		{
 			name: "Copilot auto model",
 			data: &WorkflowData{
-				Model:        "copilot/auto",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "copilot/auto",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 		},
 		{
 			name: "bare auto with GitHub provider",
 			data: &WorkflowData{
-				Model:        "auto",
-				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: LLMProviderGitHub},
+				Model:  "auto",
+				Engine: &EngineConfig{ID: "codex", LLMProvider: LLMProviderGitHub},
 			},
 		},
 		{
 			name: "explicit GitHub provider",
 			data: &WorkflowData{
 				Model: "gpt-5.4",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:          "codex",
 					LLMProvider: LLMProviderGitHub,
 				},
@@ -134,15 +135,15 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 		{
 			name: "Codex Copilot model",
 			data: &WorkflowData{
-				Model:        "copilot/gpt-5.3-codex?effort=high",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "copilot/gpt-5.3-codex?effort=high",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 		},
 		{
 			name: "unknown GPT Copilot model",
 			data: &WorkflowData{
-				Model:        "copilot/gpt-6-unknown",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "copilot/gpt-6-unknown",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 			wantWarning: true,
 		},
@@ -150,7 +151,7 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 			name: "explicit GitHub provider with a modern Codex model",
 			data: &WorkflowData{
 				Model: "gpt-6-sol",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:          "codex",
 					LLMProvider: LLMProviderGitHub,
 				},
@@ -159,29 +160,29 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 		{
 			name: "modern Codex model with normalized prefix and effort",
 			data: &WorkflowData{
-				Model:        " Copilot/GPT-6.1-SOL?effort=high ",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  " Copilot/GPT-6.1-SOL?effort=high ",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 		},
 		{
 			name: "runtime expression",
 			data: &WorkflowData{
-				Model:        "copilot/${{ inputs.model }}",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "copilot/${{ inputs.model }}",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 		},
 		{
 			name: "OpenAI model",
 			data: &WorkflowData{
-				Model:        "openai/gpt-5.4",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "openai/gpt-5.4",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 		},
 		{
 			name: "Copilot engine",
 			data: &WorkflowData{
-				Model:        "copilot/mai-code-1.1-flash",
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Model:  "copilot/mai-code-1.1-flash",
+				Engine: &EngineConfig{ID: "copilot"},
 			},
 		},
 	}
@@ -193,8 +194,8 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 		tests = append(tests, testCase{
 			name: "modern Codex Copilot model " + model,
 			data: &WorkflowData{
-				Model:        "copilot/" + model,
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "copilot/" + model,
+				Engine: &EngineConfig{ID: "codex"},
 			},
 		})
 	}
@@ -216,10 +217,10 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 			require.NoError(t, err)
 
 			if tt.wantWarning {
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 				assert.Contains(t, string(output), "Select a supported Codex model such as copilot/gpt-6.1-sol")
 			} else {
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 				assert.Empty(t, output)
 			}
 		})
@@ -291,25 +292,25 @@ func TestWarnsWhenEngineCannotResolveAlias(t *testing.T) {
 			if aliases == nil {
 				aliases = builtins
 			}
-			var network *NetworkPermissions
+			var network NetworkPermissions
 			if tt.firewallVersion != "" {
-				network = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.firewallVersion}}
+				network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.firewallVersion}}
 			}
 			compiler.warnEngineCannotResolveModelAlias(&WorkflowData{
-				Model:              tt.model,
-				EngineConfig:       &EngineConfig{ID: tt.engine, ModelCatalogDisabled: tt.catalogOff},
-				NetworkPermissions: network,
-				ModelMappings:      aliases,
+				Model:       tt.model,
+				Engine:      &EngineConfig{ID: tt.engine, ModelCatalogDisabled: tt.catalogOff},
+				Network:     network,
+				ModelPolicy: modelpolicy.Resolved{Aliases: aliases},
 			}, "test.md")
 			require.NoError(t, writer.Close())
 			output, err := io.ReadAll(reader)
 			require.NoError(t, err)
 			if tt.wantWarning {
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 				assert.Contains(t, string(output), `engine "`+tt.engine+`" does not resolve gh-aw model aliases`)
 				assert.Contains(t, string(output), `uses alias "`)
 			} else {
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 				assert.Empty(t, output)
 			}
 		})

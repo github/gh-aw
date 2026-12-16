@@ -42,6 +42,17 @@ func ExtractExpressions(source string) ([]Interpolation, error) {
 	return result, firstErr
 }
 
+// IsWholeExpression reports whether source consists of a single complete
+// ${{ ... }} interpolation spanning the entire string, without parsing the
+// inner expression syntax. Use WrappedExpression when an AST is needed.
+func IsWholeExpression(source string) bool {
+	if !strings.HasPrefix(source, "${{") {
+		return false
+	}
+	end, err := expressionEnd(source, 3)
+	return err == nil && end+2 == len(source)
+}
+
 // template follows the upstream quote-aware interpolation scanner. Braces and
 // doubled single quotes inside string literals do not end an expression.
 func (p *workflowParser) template(node *yaml.Node, context []string) (bool, *string, error) {

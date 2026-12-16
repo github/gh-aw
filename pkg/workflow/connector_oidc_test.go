@@ -118,7 +118,7 @@ func TestConnectorTokenRouteAndOIDCValidation(t *testing.T) {
 			}
 
 			require.NoError(t, err)
-			assert.Equal(t, []string{"EXAMPLE_READ_TOKEN"}, data.Connectors["tracker"].Agent.Secrets())
+			assert.Equal(t, []string{"EXAMPLE_READ_TOKEN"}, data.Connectors.Resolved["tracker"].Agent.Secrets())
 			output, err := c.CompileToYAML(data, root+"/proof.md")
 			require.NoError(t, err)
 			assert.Contains(t, output, "${{ secrets.EXAMPLE_READ_TOKEN }}")

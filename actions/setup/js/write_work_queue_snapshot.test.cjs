@@ -4,7 +4,9 @@ import fs from "fs";
 import os from "node:os";
 import path from "path";
 import { main } from "./write_work_queue_snapshot.cjs";
+import { loadQueue } from "./work_queue_binding.cjs";
 import { readClaimScopeContext } from "./work_queue_claim_scope.cjs";
+import { replayTransactionLog } from "./work_queue_replay.cjs";
 import { readWorkQueueLog } from "./work_queue_store.cjs";
 import { WORKER_REVISION, dispatchNext, dispatcher, fakeQueueGitHub, launch, ledgerText, release, submit, work, workflowRun } from "./work_queue_test_helpers.cjs";
 import { workerContext, workerQueue } from "./work_queue_worker.test_helpers.cjs";
@@ -47,7 +49,7 @@ describe("worker activation snapshot", () => {
     expect(binds).toHaveLength(1);
     expect(binds[0].operations).toEqual([{ kind: "Bound", dispatch_id: queue.dispatchId, run_id: "200", run_attempt: 1 }]);
     expect(bound.state.dispatches.get(queue.dispatchId)).toMatchObject({ state: "bound", run: { run_id: "200", run_attempt: 1 } });
-    expect(snapshot).toMatchObject({ version: 5, sha: bound.sha, role: "worker", worker: queue.assignment, origin: { role: "worker", run_id: "200", run_attempt: 1 } });
+    expect(snapshot).toMatchObject({ version: 6, sha: bound.sha, role: "worker", worker: queue.assignment, origin: { role: "worker", run_id: "200", run_attempt: 1 } });
     expect(snapshot).not.toHaveProperty("captured_at");
     expect(options.core.setOutput).toHaveBeenCalledWith("work_queue_assignment_settled", "false");
 
@@ -177,19 +179,39 @@ describe("worker launch provenance", () => {
 });
 
 describe("nonworker activation snapshot", () => {
+  it("previews v5 for a dispatcher and leaves migration to the writer", async () => {
+    const role = "dispatcher";
+    vi.stubEnv("GITHUB_WORKFLOW_REF", `owner/repo/${dispatcher.workflow}@refs/heads/main`);
+    const item = work("a");
+    const v5 = ledgerText(submit([], [item]).map(commit => ({ ...commit, version: 5 })));
+    const fake = fakeQueueGitHub(v5);
+    const head = fake.refs.get("work-queue");
+    const options = { githubClient: fake.githubClient, context: { repo: { owner: "owner", repo: "repo" }, runId: 100, runAttempt: 1, payload: {} }, core: core(), role };
+
+    const snapshot = await main({ ...options, snapshotPath: snapshotPath() });
+    expect(snapshot).toMatchObject({ version: 6, sha: head, role, worker: null });
+    expect(replayTransactionLog(snapshot.transactionLog).works.get(item.work_id)).toMatchObject({ state: "available" });
+    expect(fake.state.writes).toBe(0);
+    expect(fake.contents()).toBe(v5);
+
+    await loadQueue(options);
+    expect((await ledger(fake.githubClient)).protocol).toBe(6);
+    expect(fake.state.updates).toBe(1);
+  });
+
   it("captures a read-only dispatcher snapshot without writing", async () => {
     const queue = workerQueue({ bound: false });
     vi.stubEnv("GITHUB_WORKFLOW_REF", `owner/repo/${dispatcher.workflow}@refs/heads/main`);
     const before = await ledger(queue.githubClient);
     const snapshot = await main({ githubClient: queue.githubClient, context: { repo: { owner: "owner", repo: "repo" }, runId: 100, runAttempt: 1, payload: {} }, core: core(), snapshotPath: snapshotPath() });
-    expect(snapshot).toMatchObject({ version: 5, sha: before.sha, role: "dispatcher", worker: null, origin: { role: "dispatcher" } });
+    expect(snapshot).toMatchObject({ version: 6, sha: before.sha, role: "dispatcher", worker: null, origin: { role: "dispatcher" } });
     expect((await ledger(queue.githubClient)).sha).toBe(before.sha);
   });
 
   it("captures an absent queue for an observer", async () => {
     const fake = fakeQueueGitHub();
     const snapshot = await main({ githubClient: fake.githubClient, context: { repo: { owner: "owner", repo: "repo" }, payload: {} }, core: core(), role: "observer", snapshotPath: snapshotPath() });
-    expect(snapshot).toMatchObject({ version: 5, sha: null, transactionLog: "", role: "observer", worker: null });
+    expect(snapshot).toMatchObject({ version: 6, sha: null, transactionLog: "", role: "observer", worker: null });
   });
 
   it("rejects an observer that was handed an assignment", async () => {

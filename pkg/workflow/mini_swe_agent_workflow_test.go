@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -130,7 +131,7 @@ func TestMiniSweAgentSampleExecution(t *testing.T) {
 	assert.True(t, def.Experimental)
 	assert.False(t, engine.GetCapabilities().MCP)
 	assert.True(t, engine.GetCapabilities().MaxTurns)
-	for _, step := range engine.GetInstallationSteps(&WorkflowData{}) {
+	for _, step := range engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{})) {
 		assert.NotContains(t, strings.Join(step, "\n"), "pip install")
 		assert.NotContains(t, strings.Join(step, "\n"), "minisweagent")
 	}
@@ -141,8 +142,8 @@ func TestMiniSweAgentSampleExecution(t *testing.T) {
 		{"anthropic/claude-sonnet-4-5", "anthropic"},
 	} {
 		t.Run(test.model, func(t *testing.T) {
-			data := &WorkflowData{Name: "mini-SWE-agent", Model: test.model, EngineConfig: &EngineConfig{Version: def.Version}}
-			steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+			data := &WorkflowData{DisplayName: "mini-SWE-agent", Model: test.model, Engine: &EngineConfig{Version: def.Version}}
+			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
 			assert.Contains(t, execution, "GH_AW_MINI_MODEL: "+test.model)
@@ -164,7 +165,7 @@ func miniSweAgentHarnessCommand(t *testing.T, dir string, args ...string) *exec.
 	source := "module.exports = { ...require(" + string(encodedPath) + `),
 fetchAWFReflect: async () => JSON.parse(process.env.MINI_TEST_REFLECT) };`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_reflect.cjs"), []byte(source), 0o600))
-	cmd := exec.Command("node", append([]string{harness}, args...)...)
+	cmd := nodejstest.Command(t, harness, args...)
 	cmd.Env = append(os.Environ(),
 		"GH_AW_MINI_MODEL=copilot/test-model", "GH_AW_LLM_PROVIDER=github",
 		"GH_AW_MAX_TURNS=20", "AWF_REFLECT_ENABLED=1",

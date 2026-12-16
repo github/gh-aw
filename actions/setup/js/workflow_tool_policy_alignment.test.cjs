@@ -292,7 +292,8 @@ describe("workflow native MCP permission alignment", () => {
           PATH: process.env.PATH,
           HOME: directory,
           RUNNER_TEMP: directory,
-          GH_AW_SAFE_OUTPUTS_TOOLS_SOURCE_PATH: resolve(root, "pkg/workflow/js/safe_outputs_tools.json"),
+          GH_AW_SAFE_OUTPUTS_TOOLS_SOURCE_PATH: resolve(root, "actions/setup/js/safe_outputs_tools.json"),
+
           GH_AW_SAFE_OUTPUTS_CONFIG_PATH: configPath,
           GH_AW_SAFE_OUTPUTS_TOOLS_META_PATH: resolve(directory, "tools_meta.json"),
           GH_AW_SAFE_OUTPUTS_TOOLS_PATH: toolsOutput,

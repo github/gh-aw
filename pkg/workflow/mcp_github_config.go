@@ -70,19 +70,20 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var githubConfigLog = logger.New("workflow:mcp_github_config")
 
 // PRTriggerExposesPullRequestRead reports whether a PR-triggered workflow exposes
 // the GitHub MCP pull_request_read tool to the primary agent.
-func (data *WorkflowData) PRTriggerExposesPullRequestRead() bool {
+func PRTriggerExposesPullRequestRead(data *WorkflowData) bool {
 	return primaryGitHubMCPEnabled(data) &&
-		configuredMCPToolAvailable(data.Tools, "github", "pull_request_read") &&
-		onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment")
+		configuredMCPToolAvailable(data.Tools.ToMap(), "github", "pull_request_read") &&
+		onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment")
 }
 
 func dynamicEnclaveGitHubGuardRepos(workflowData *WorkflowData) []string {
@@ -161,7 +162,16 @@ func githubBackendIsEnclaveOnly(workflowData *WorkflowData) bool {
 
 func githubGuardPoliciesFromStep(workflowData *WorkflowData, explicitGuardPolicies map[string]any) bool {
 	if len(explicitGuardPolicies) > 0 {
-		return false
+		policy, ok := explicitGuardPolicies["allow-only"].(map[string]any)
+		if !ok {
+			return false
+		}
+		_, hasLimits := policy["tool-call-limits"]
+		_, hasIntegrity := policy["min-integrity"]
+		// Call limits alone must not replace the repository's automatic guard scope.
+		if !hasLimits || hasIntegrity || policy["repos"] != "all" {
+			return false
+		}
 	}
 	if workflowData == nil {
 		return true
@@ -169,8 +179,11 @@ func githubGuardPoliciesFromStep(workflowData *WorkflowData, explicitGuardPolici
 	if githubBackendIsEnclaveOnly(workflowData) {
 		return false
 	}
-	githubTool, hasGitHub := workflowData.Tools["github"]
-	if !hasGitHub {
+	tools := workflowData.EffectiveTools()
+	if tools.GitHub == nil {
+		if !tools.DefaultsApplied && tools.IsDisabled("github") {
+			return false
+		}
 		// Default-tool resolution removes the "github" key when tools.github is false. The
 		// static/dynamic enclave-only backends that could otherwise cause
 		// githubLockdownDetectionStepEnabled to return true here (via its own enclave checks)
@@ -180,7 +193,7 @@ func githubGuardPoliciesFromStep(workflowData *WorkflowData, explicitGuardPolici
 		// determine-automatic-lockdown step is actually generated.
 		return githubLockdownDetectionStepEnabled(workflowData)
 	}
-	return githubTool != false
+	return true
 }
 
 // dynamicEnclaveWriteSinkGuardPolicy builds a write-sink guard policy for data returned
@@ -209,7 +222,7 @@ func staticEnclaveWriteSinkGuardPolicy(workflowData *WorkflowData) map[string]an
 	if enclave == nil {
 		return nil
 	}
-	repos := enclaveGitHubAllowedRepos(enclave)
+	repos := enclave.GitHubAllowedRepos()
 	if len(repos) == 0 {
 		return nil
 	}
@@ -233,7 +246,7 @@ func writeSinkGuardPolicy(accept []string) map[string]any {
 	}
 }
 
-// hasGitHubTool checks if the GitHub tool is configured (using ParsedTools)
+// hasGitHubTool checks whether the effective GitHub tool is configured.
 func hasGitHubTool(parsedTools *Tools) bool {
 	if parsedTools == nil {
 		return false
@@ -249,38 +262,20 @@ func hasGitHubApp(githubTool map[string]any) bool {
 
 // isGitHubCLIModeEnabled returns true when GitHub prompt/runtime mode is explicitly set
 // to `tools.github.mode: gh-proxy`.
-func isGitHubCLIModeEnabled(data *WorkflowData) bool {
+func isGitHubCLIModeEnabled(input engineInput) bool {
+	data := engineSettings(input)
 	if data == nil {
 		return false
 	}
-	githubTool, hasGitHub := data.Tools["github"]
-	if hasGitHub && githubTool == false {
-		return false
-	}
-	if hasGitHub {
-		if toolConfig, ok := githubTool.(map[string]any); ok {
-			if modeSetting, exists := toolConfig["mode"]; exists {
-				if stringValue, ok := modeSetting.(string); ok {
-					switch GitHubMCPMode(strings.ToLower(strings.TrimSpace(stringValue))) {
-					case GitHubMCPModeGHProxy, GitHubMCPModeCLI:
-						return true
-					case GitHubMCPModeLocal, GitHubMCPModeRemote:
-						return false
-					default:
-						githubConfigLog.Printf("Unrecognized tools.github.mode value: %s, treating as MCP mode", stringValue)
-					}
-				}
-			}
-		}
-	}
-	return false
+	github := data.EffectiveTools().GitHub
+	return github != nil && isCLIProxyMode(string(github.Mode))
 }
 
 func isGitHubAppTokenForCLIProxy(data *WorkflowData) bool {
 	if usesTokenBrokerGitHubTool(data) {
 		return isGitHubCLIModeEnabled(data)
 	}
-	if data == nil || data.ParsedTools == nil || data.ParsedTools.GitHub == nil || data.ParsedTools.GitHub.GitHubApp == nil {
+	if data == nil || data.Tools == nil || data.Tools.GitHub == nil || data.Tools.GitHub.GitHubApp == nil {
 		return false
 	}
 	return isGitHubCLIModeEnabled(data)
@@ -373,48 +368,7 @@ func getGitHubToolsets(githubTool map[string]any) string {
 	return strings.Join(ActionFriendlyGitHubToolsets, ",")
 }
 
-// expandDefaultToolset expands "default" and "action-friendly" keywords to individual toolsets.
-// This ensures that "default" and "action-friendly" in the source expand to action-friendly toolsets
-// (excluding "users" which GitHub Actions tokens don't support).
-func expandDefaultToolset(toolsetsStr string) string {
-	if toolsetsStr == "" {
-		return strings.Join(ActionFriendlyGitHubToolsets, ",")
-	}
-
-	// Split by comma and check if "default" or "action-friendly" is present
-	toolsets := strings.Split(toolsetsStr, ",")
-	var result []string
-	seenToolsets := make(map[string]struct {
-	})
-
-	for _, toolset := range toolsets {
-		toolset = strings.TrimSpace(toolset)
-		if toolset == "" {
-			continue
-		}
-
-		if toolset == "default" || toolset == "action-friendly" {
-			githubConfigLog.Printf("Expanding %q keyword to action-friendly toolsets", toolset)
-			// Expand "default" or "action-friendly" to action-friendly toolsets (excludes "users")
-			for _, dt := range ActionFriendlyGitHubToolsets {
-				if !setutil.Contains(seenToolsets, dt) {
-					result = append(result, dt)
-					seenToolsets[dt] = struct {
-					}{}
-				}
-			}
-		} else {
-			// Keep other toolsets as-is (including "all", individual toolsets, etc.)
-			if !setutil.Contains(seenToolsets, toolset) {
-				result = append(result, toolset)
-				seenToolsets[toolset] = struct {
-				}{}
-			}
-		}
-	}
-
-	return strings.Join(result, ",")
-}
+func expandDefaultToolset(toolsetsStr string) string { return model.ExpandDefaultToolset(toolsetsStr) }
 
 // getGitHubAllowedTools extracts the allowed tools list from GitHub tool configuration
 // Returns the list of allowed tools, or nil if no allowed list is specified (which means all tools are allowed)
@@ -553,7 +507,7 @@ func hasReactionFieldsInToolConfig(toolConfig map[string]any) bool {
 //   - disapproval-reactions: ["THUMBS_DOWN", "CONFUSED"]
 //
 // No-op when the feature flag is disabled or the MCPG version is too old.
-func injectIntegrityReactionFields(policy map[string]any, toolConfig map[string]any, data *WorkflowData, gatewayConfig *MCPGatewayRuntimeConfig) {
+func injectIntegrityReactionFields(policy map[string]any, toolConfig map[string]any, data *WorkflowData, gatewayConfig *sandbox.MCPConfig) {
 	if !isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data) {
 		return
 	}
@@ -587,7 +541,7 @@ func injectIntegrityReactionFields(policy map[string]any, toolConfig map[string]
 //   - Any semver string >= MCPGIntegrityReactionsMinVersion: returns true.
 //   - Any semver string < MCPGIntegrityReactionsMinVersion: returns false.
 //   - Non-semver string (e.g. a branch name): returns false (conservative).
-func mcpgSupportsIntegrityReactions(gatewayConfig *MCPGatewayRuntimeConfig) bool {
+func mcpgSupportsIntegrityReactions(gatewayConfig *sandbox.MCPConfig) bool {
 	var version string
 	if gatewayConfig != nil && gatewayConfig.Version != "" {
 		version = gatewayConfig.Version
@@ -712,21 +666,19 @@ func deriveWriteSinkGuardPolicyFromWorkflow(workflowData *WorkflowData) map[stri
 	if workflowData == nil || workflowData.Tools == nil {
 		return dynamicEnclaveWriteSinkGuardPolicy(workflowData)
 	}
-	rawGithubTool, hasGitHub := workflowData.Tools["github"]
-	if !hasGitHub {
+	github := workflowData.Tools.GitHub
+	if github == nil {
 		if policy := staticEnclaveWriteSinkGuardPolicy(workflowData); policy != nil {
 			return policy
 		}
 		return dynamicEnclaveWriteSinkGuardPolicy(workflowData)
 	}
 
-	toolConfig, _ := rawGithubTool.(map[string]any) //nolint:typeassertionokdiscarded // A non-map tool has no explicit guard policy.
+	toolConfig := github.ToMap()
 
 	// Detect blanket opt-out: private-to-public-flows: allow.
 	// Per Section 10.9.3, allow disables sink-visibility enforcement in addition to forcePublicRepos.
-	blanketAllow := workflowData.ParsedTools != nil &&
-		workflowData.ParsedTools.GitHub != nil &&
-		workflowData.ParsedTools.GitHub.PrivateToPublicFlows == "allow"
+	blanketAllow := github.PrivateToPublicFlows == "allow"
 
 	// Try to derive from explicit guard policy first
 	policy := deriveSafeOutputsGuardPolicyFromGitHub(toolConfig)
@@ -746,7 +698,7 @@ func deriveWriteSinkGuardPolicyFromWorkflow(workflowData *WorkflowData) map[stri
 	// substitute for the DIFC sink labels enforced by the MCP gateway.
 	// sink-visibility is set as a runtime expression so that the write-sink guard can enforce
 	// public/private/internal semantics based on the actual repository visibility at workflow execution time.
-	if rawGithubTool != false && len(getGitHubGuardPolicies(toolConfig)) == 0 {
+	if len(getGitHubGuardPolicies(toolConfig)) == 0 {
 		writeSink := map[string]any{
 			"accept": []string{"*"},
 		}
@@ -756,13 +708,6 @@ func deriveWriteSinkGuardPolicyFromWorkflow(workflowData *WorkflowData) map[stri
 		return map[string]any{
 			"write-sink": writeSink,
 		}
-	}
-
-	if rawGithubTool == false {
-		if policy := staticEnclaveWriteSinkGuardPolicy(workflowData); policy != nil {
-			return policy
-		}
-		return dynamicEnclaveWriteSinkGuardPolicy(workflowData)
 	}
 
 	return nil

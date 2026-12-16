@@ -65,6 +65,50 @@ esac
 	return argsLog
 }
 
+func TestLocalExperimentConfigsAndForecastMetadata(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.MkdirAll(getWorkflowsDir(), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(getWorkflowsDir(), "trial.md"), []byte(`---
+experiments:
+  storage: cache
+  quality:
+    variants: [control, candidate]
+    weight: [70, 30]
+    metric: adoption:accepted
+    adoption_window: 3d
+  style: [short, long]
+---
+# Trial
+`), 0o600))
+
+	configs := loadLocalExperimentConfigs("trial").ExperimentConfigs
+	require.Len(t, configs, 2)
+	require.NotNil(t, configs["quality"])
+	assert.Equal(t, "3d", configs["quality"].OutcomeWindow)
+	assert.Equal(t, []int{70, 30}, configs["quality"].Weight)
+	assert.Equal(t, []ForecastVariantResult{
+		{ExperimentName: "quality", Variant: "candidate"},
+		{ExperimentName: "quality", Variant: "control"},
+		{ExperimentName: "style", Variant: "long"},
+		{ExperimentName: "style", Variant: "short"},
+	}, loadWorkflowMeta("trial", false).variants)
+}
+
+func TestExperimentLoadersIgnoreInvalidFrontmatter(t *testing.T) {
+	for _, invalid := range []string{"tracker-id: short", "import-schema: invalid-shape"} {
+		t.Run(invalid, func(t *testing.T) {
+			source := "---\n" + invalid + "\nexperiments:\n  style: [concise, detailed]\n---\n# Workflow\n"
+			t.Chdir(t.TempDir())
+			require.NoError(t, os.MkdirAll(getWorkflowsDir(), 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(getWorkflowsDir(), "ci-coach.md"), []byte(source), 0o600))
+			installExperimentFetchFakeGH(t, source, "")
+
+			assert.Empty(t, loadLocalExperimentConfigs("cicoach"))
+			assert.Empty(t, loadRemoteExperimentConfigs("octo/repo", "cicoach"))
+		})
+	}
+}
+
 func TestLoadRemoteExperimentConfigsResolvesWorkflowFilename(t *testing.T) {
 	argsLog := installExperimentFetchFakeGH(t, `---
 experiments:

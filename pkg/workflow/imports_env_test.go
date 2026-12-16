@@ -5,6 +5,7 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,7 +16,7 @@ func TestMergeEnvWithNoImports(t *testing.T) {
 		"KEY2": "value2",
 	}
 
-	result, err := mergeEnv(topEnv, "")
+	result, err := mergeEnv(topEnv, nil)
 	require.NoError(t, err, "mergeEnv should not error with empty imports")
 	assert.Equal(t, topEnv, result, "Should return top-level env unchanged when no imports")
 }
@@ -23,9 +24,19 @@ func TestMergeEnvWithNoImports(t *testing.T) {
 func TestMergeEnvWithImportedEnvVars(t *testing.T) {
 	topEnv := map[string]any{}
 
-	importedJSON := `{"TARGET_REPOSITORY":"owner/repo","SHARED_VAR":"shared-value"}`
+	frontmatters := []parser.ImportedFrontmatter{
+		{
+			Path: "shared/target.md",
+			Frontmatter: map[string]any{
+				"env": map[string]any{
+					"TARGET_REPOSITORY": "owner/repo",
+					"SHARED_VAR":        "shared-value",
+				},
+			},
+		},
+	}
 
-	result, err := mergeEnv(topEnv, importedJSON)
+	result, err := mergeEnv(topEnv, frontmatters)
 	require.NoError(t, err, "mergeEnv should not error with valid imports")
 	assert.Equal(t, "owner/repo", result["TARGET_REPOSITORY"], "Should contain imported TARGET_REPOSITORY")
 	assert.Equal(t, "shared-value", result["SHARED_VAR"], "Should contain imported SHARED_VAR")
@@ -37,9 +48,19 @@ func TestMergeEnvTopLevelTakesPrecedence(t *testing.T) {
 		"MAIN_ONLY":  "main",
 	}
 
-	importedJSON := `{"SHARED_KEY":"import-value","IMPORT_ONLY":"imported"}`
+	frontmatters := []parser.ImportedFrontmatter{
+		{
+			Path: "shared/env.md",
+			Frontmatter: map[string]any{
+				"env": map[string]any{
+					"SHARED_KEY":  "import-value",
+					"IMPORT_ONLY": "imported",
+				},
+			},
+		},
+	}
 
-	result, err := mergeEnv(topEnv, importedJSON)
+	result, err := mergeEnv(topEnv, frontmatters)
 	require.NoError(t, err, "mergeEnv should not error")
 	assert.Equal(t, "main-value", result["SHARED_KEY"], "Main workflow env var should override imported")
 	assert.Equal(t, "main", result["MAIN_ONLY"], "Main-only var should be present")
@@ -49,15 +70,26 @@ func TestMergeEnvTopLevelTakesPrecedence(t *testing.T) {
 func TestMergeEnvWithMultipleImports(t *testing.T) {
 	topEnv := map[string]any{}
 
-	// Two imports with distinct keys — import-to-import conflicts are caught earlier in the
-	// importAccumulator before mergeEnv is called (see TestEnvFieldConflictBetweenImports in
-	// pkg/parser/import_field_extractor_test.go). The JSON passed to mergeEnv is therefore
-	// guaranteed to have no duplicate keys across different import lines.
-	importedJSON := `{"KEY1":"val1","KEY2":"val2"}
-{"KEY3":"val3","KEY4":"val4"}`
+	// Two imports with distinct keys — import-to-import conflicts are caught earlier at the
+	// shared import boundary before mergeEnv is called (see TestEnvFieldConflictBetweenImports in
+	// pkg/parser/import_field_extractor_test.go).
+	frontmatters := []parser.ImportedFrontmatter{
+		{
+			Path: "shared/first.md",
+			Frontmatter: map[string]any{
+				"env": map[string]any{"KEY1": "val1", "KEY2": "val2"},
+			},
+		},
+		{
+			Path: "shared/second.md",
+			Frontmatter: map[string]any{
+				"env": map[string]any{"KEY3": "val3", "KEY4": "val4"},
+			},
+		},
+	}
 
-	result, err := mergeEnv(topEnv, importedJSON)
-	require.NoError(t, err, "mergeEnv should not error with multiple import lines")
+	result, err := mergeEnv(topEnv, frontmatters)
+	require.NoError(t, err, "mergeEnv should not error with multiple imports")
 	assert.Equal(t, "val1", result["KEY1"], "KEY1 from first import should be present")
 	assert.Equal(t, "val2", result["KEY2"], "KEY2 from first import should be present")
 	assert.Equal(t, "val3", result["KEY3"], "KEY3 from second import should be present")
@@ -65,25 +97,63 @@ func TestMergeEnvWithMultipleImports(t *testing.T) {
 }
 
 func TestMergeEnvWithNilTopLevel(t *testing.T) {
-	importedJSON := `{"IMPORTED_VAR":"imported-value"}`
+	frontmatters := []parser.ImportedFrontmatter{
+		{
+			Path: "shared/env.md",
+			Frontmatter: map[string]any{
+				"env": map[string]any{"IMPORTED_VAR": "imported-value"},
+			},
+		},
+	}
 
-	result, err := mergeEnv(nil, importedJSON)
+	result, err := mergeEnv(nil, frontmatters)
 	require.NoError(t, err, "mergeEnv should not error with nil top-level")
 	assert.Equal(t, "imported-value", result["IMPORTED_VAR"], "Imported var should be present")
 }
 
-func TestMergeEnvWithInvalidJSON(t *testing.T) {
+func TestMergeEnvSkipsNonMapImportedEnv(t *testing.T) {
 	topEnv := map[string]any{"KEY": "value"}
+	frontmatters := []parser.ImportedFrontmatter{
+		{Path: "shared/non-map.md", Frontmatter: map[string]any{"env": "${{ inputs.env }}"}},
+		{Path: "shared/nil.md", Frontmatter: map[string]any{"env": nil}},
+		{Path: "shared/empty.md", Frontmatter: map[string]any{"env": map[string]any{}}},
+	}
 
-	_, err := mergeEnv(topEnv, `{invalid json}`)
-	require.Error(t, err, "mergeEnv should return an error for invalid JSON")
-	require.ErrorContains(t, err, "failed to parse imported env JSON", "Error message should be descriptive")
+	result, err := mergeEnv(topEnv, frontmatters)
+	require.NoError(t, err, "mergeEnv should skip non-map or empty imported env sections")
+	assert.Equal(t, topEnv, result)
+	assert.Nil(t, collectImportedEnvSources(frontmatters))
+}
+
+func TestCollectImportedEnvSources(t *testing.T) {
+	frontmatters := []parser.ImportedFrontmatter{
+		{Path: "shared/no-env.md", Frontmatter: map[string]any{}},
+		{Path: "shared/first.md", Frontmatter: map[string]any{"env": map[string]any{"A": "1"}}},
+		{Path: "shared/second.md", Frontmatter: map[string]any{"env": map[string]any{"B": "2"}}},
+	}
+
+	assert.Equal(t, map[string]string{
+		"A": "shared/first.md",
+		"B": "shared/second.md",
+	}, collectImportedEnvSources(frontmatters))
 }
 
 func TestMergeEnvNormalizesImportedWorkflowEnvReferences(t *testing.T) {
-	importedJSON := `{"CENTRAL_AGENTIC_OPS_MODE":"${{ vars.CENTRAL_AGENTIC_OPS_MODE || '' }}","GH_AW_SAFE_OUTPUT_MODE":"${{ github.event.inputs.safe_output_mode || vars.CENTRAL_AGENTIC_OPS_MODE || 'preview' }}","REVIEW_OUTPUT_REPO":"${{ github.event.inputs.safe_output_repo || vars.CENTRAL_AGENTIC_OPS_REVIEW_REPO || '' }}","SAFE_OUTPUT_REPO":"${{ (github.event.inputs.safe_output_mode || vars.CENTRAL_AGENTIC_OPS_MODE || 'preview') == 'review' && env.REVIEW_OUTPUT_REPO || '' }}"}`
+	frontmatters := []parser.ImportedFrontmatter{
+		{
+			Path: "shared/control.md",
+			Frontmatter: map[string]any{
+				"env": map[string]any{
+					"CENTRAL_AGENTIC_OPS_MODE": "${{ vars.CENTRAL_AGENTIC_OPS_MODE || '' }}",
+					"GH_AW_SAFE_OUTPUT_MODE":   "${{ github.event.inputs.safe_output_mode || vars.CENTRAL_AGENTIC_OPS_MODE || 'preview' }}",
+					"REVIEW_OUTPUT_REPO":       "${{ github.event.inputs.safe_output_repo || vars.CENTRAL_AGENTIC_OPS_REVIEW_REPO || '' }}",
+					"SAFE_OUTPUT_REPO":         "${{ (github.event.inputs.safe_output_mode || vars.CENTRAL_AGENTIC_OPS_MODE || 'preview') == 'review' && env.REVIEW_OUTPUT_REPO || '' }}",
+				},
+			},
+		},
+	}
 
-	result, err := mergeEnv(nil, importedJSON)
+	result, err := mergeEnv(nil, frontmatters)
 	require.NoError(t, err, "mergeEnv should inline references to other merged workflow env vars")
 	assert.Equal(
 		t,

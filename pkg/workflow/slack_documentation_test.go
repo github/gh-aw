@@ -151,7 +151,7 @@ func slackDocumentationCompiler(t *testing.T, content, relativePath string) (*Co
 	compiler := NewCompiler(WithNoEmit(true))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.version = "v0.0.0-1-gdc0f368c6c"
 	data, err := compiler.ParseWorkflowFile(path)
 	return compiler, data, path, err
@@ -167,14 +167,14 @@ func TestSlackDocumentationConsumerCompilation(t *testing.T) {
 			}
 			compiler, data, path, err := slackDocumentationCompiler(t, content, relativePath)
 			require.NoError(t, err)
-			config := data.Connectors["slack"]
+			config := data.Connectors.Resolved["slack"]
 			require.NotNil(t, config)
 			require.NotNil(t, config.Agent)
 			require.NotNil(t, config.SafeOutputs)
 			require.Nil(t, config.Context)
 			require.Equal(t, []string{"read-thread"}, config.Agent.ToolNames())
-			require.Contains(t, data.Tools, "slack")
-			require.NotContains(t, data.Tools, "connector-slack")
+			require.Contains(t, data.Tools.ToMap(), "slack")
+			require.NotContains(t, data.Tools.ToMap(), "connector-slack")
 			require.Equal(t, []string{"SLACK_READ_TOKEN"}, config.Agent.Secrets())
 			require.Equal(t, []string{"SLACK_WRITE_TOKEN"}, config.SafeOutputs.Secrets())
 			output, err := compiler.CompileToYAML(data, path)
@@ -205,10 +205,10 @@ func TestSlackDocumentationIndependentSelections(t *testing.T) {
 			compiler, data, path, err := slackDocumentationCompiler(t, content, relativePath)
 			require.NoError(t, err)
 			if mode == "registration" {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 				return
 			}
-			config := data.Connectors["slack"]
+			config := data.Connectors.Resolved["slack"]
 			require.NotNil(t, config)
 			require.Equal(t, mode == "read" || mode == "combined", config.Agent != nil)
 			require.Equal(t, mode == "write" || mode == "combined", config.SafeOutputs != nil)
@@ -270,7 +270,7 @@ func slackDocumentationPlan(t *testing.T) *WorkflowConnector {
 	path, sample := slackDocumentationConsumer(t)
 	_, data, _, err := slackDocumentationCompiler(t, sample, path)
 	require.NoError(t, err)
-	return data.Connectors["slack"]
+	return data.Connectors.Resolved["slack"]
 }
 
 func slackDocumentationRuntime(t *testing.T, phase, response string, calls *int) connectors.Runtime {

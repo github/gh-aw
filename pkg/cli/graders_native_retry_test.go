@@ -3,22 +3,19 @@ package cli
 import (
 	"encoding/json"
 	"maps"
-	"os/exec"
 	"slices"
 	"strconv"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/require"
 )
 
 func TestNativeBuiltinGradersMatchJavaScriptRetry(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
-	flag, err := graderNodePermissionFlag(t.Context(), node)
-	require.NoError(t, err)
 
 	var definitions []graderRunDefinition
 	for _, id := range nativeRetryGraderIDs {
@@ -38,7 +35,7 @@ func TestNativeBuiltinGradersMatchJavaScriptRetry(t *testing.T) {
 		require.NoError(t, err)
 		fixtures = append(fixtures, nativeGraderParityFixture{name: c.name, session: string(payload)})
 	}
-	results := runJavaScriptBuiltinGraders(t, node, flag, fixtures, definitions)
+	results := runJavaScriptBuiltinGraders(t, fixtures, definitions)
 	for i, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			for j, def := range definitions {

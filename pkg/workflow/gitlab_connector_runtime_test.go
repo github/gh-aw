@@ -69,9 +69,9 @@ func TestGitLabConnectorRESTReadsAndStagedNote(t *testing.T) {
 			map[string]any{"project": "42", "merge-request": "7", "body": "Coordination review requested."}, []string{"note", "project", "merge-request"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			plan := data.Connectors["gitlab"].Agent
+			plan := data.Connectors.Resolved["gitlab"].Agent
 			if test.phase == "safe-output" {
-				plan = data.Connectors["gitlab"].SafeOutputs
+				plan = data.Connectors.Resolved["gitlab"].SafeOutputs
 			}
 			calls, secrets := 0, 0
 			runtime := gitLabRuntimeFixture(t, test.phase, func(request *http.Request) (*http.Response, error) {
@@ -127,7 +127,7 @@ func TestGitLabConnectorRejectsArgumentsAndAuthorityBeforeCredentials(t *testing
 	_, data, _, err := parseGitLabConsumer(t, gitLabConsumerSource(t,
 		"tools:\n  gitlab: [get-merge-request, get-pipeline]\nsafe-outputs:\n  gitlab-add-merge-request-note:\n"))
 	require.NoError(t, err)
-	read, write := data.Connectors["gitlab"].Agent, data.Connectors["gitlab"].SafeOutputs
+	read, write := data.Connectors.Resolved["gitlab"].Agent, data.Connectors.Resolved["gitlab"].SafeOutputs
 	calls, secrets := 0, 0
 	runtime := gitLabRuntimeFixture(t, "safe-output", func(*http.Request) (*http.Response, error) {
 		calls++
@@ -207,9 +207,9 @@ func TestGitLabConnectorProviderErrorsAreNotRetried(t *testing.T) {
 		plan                             *connectors.Plan
 		args                             map[string]any
 	}{
-		{"get-merge-request", "merge-request", "mcp", "agent", data.Connectors["gitlab"].Agent, map[string]any{"project": "42", "merge-request": "7"}},
-		{"get-pipeline", "pipeline", "mcp", "agent", data.Connectors["gitlab"].Agent, map[string]any{"project": "42", "pipeline": "900"}},
-		{"add-merge-request-note", "note", "safe-output", "safe-output", data.Connectors["gitlab"].SafeOutputs, map[string]any{"project": "42", "merge-request": "7", "body": "Coordination note."}},
+		{"get-merge-request", "merge-request", "mcp", "agent", data.Connectors.Resolved["gitlab"].Agent, map[string]any{"project": "42", "merge-request": "7"}},
+		{"get-pipeline", "pipeline", "mcp", "agent", data.Connectors.Resolved["gitlab"].Agent, map[string]any{"project": "42", "pipeline": "900"}},
+		{"add-merge-request-note", "note", "safe-output", "safe-output", data.Connectors.Resolved["gitlab"].SafeOutputs, map[string]any{"project": "42", "merge-request": "7", "body": "Coordination note."}},
 	} {
 		body := gitLabResponseFixture(t, operation.fixture)
 		for _, failure := range []struct {
@@ -252,7 +252,7 @@ func TestGitLabConnectorProviderErrorsAreNotRetried(t *testing.T) {
 func TestGitLabConnectorNoteResponseAndTransportFailures(t *testing.T) {
 	_, data, _, err := parseGitLabConsumer(t, gitLabConsumerSource(t, "safe-outputs:\n  gitlab-add-merge-request-note:\n"))
 	require.NoError(t, err)
-	plan := data.Connectors["gitlab"].SafeOutputs
+	plan := data.Connectors.Resolved["gitlab"].SafeOutputs
 	body := gitLabResponseFixture(t, "note")
 	for _, responseBody := range []string{
 		strings.Replace(body, `"noteable_type": "MergeRequest"`, `"noteable_type": "Issue"`, 1), //nolint:misspell // GitLab's wire field is noteable_type.
@@ -283,7 +283,7 @@ func TestGitLabConnectorNoteResponseAndTransportFailures(t *testing.T) {
 func TestGitLabConnectorMCPNamesAndNoCredentialFallback(t *testing.T) {
 	_, data, _, err := parseGitLabConsumer(t, gitLabConsumerSource(t, "tools:\n  gitlab: [get-merge-request, get-pipeline]\n"))
 	require.NoError(t, err)
-	plan := data.Connectors["gitlab"].Agent
+	plan := data.Connectors.Resolved["gitlab"].Agent
 	require.Equal(t, []string{"gitlab_get_merge_request", "gitlab_get_pipeline"}, plan.ToolNames())
 	calls := 0
 	runtime := gitLabRuntimeFixture(t, "agent", func(request *http.Request) (*http.Response, error) {

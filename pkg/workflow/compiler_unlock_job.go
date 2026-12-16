@@ -20,7 +20,7 @@ var compilerUnlockJobLog = logger.New("workflow:compiler_unlock_job")
 func (c *Compiler) buildUnlockJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
 	compilerUnlockJobLog.Print("Building dedicated unlock job")
 
-	if !data.LockForAgent {
+	if !data.Triggers.ActivationFeedback.LockForAgent {
 		compilerUnlockJobLog.Print("Lock-for-agent not enabled, skipping unlock job")
 		return nil, nil
 	}
@@ -29,7 +29,7 @@ func (c *Compiler) buildUnlockJob(data *WorkflowData, threatDetectionEnabled boo
 
 	// Add setup step to copy scripts
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.actionMode.IsScript() {
+	if setupActionRef == "" && !c.GetActionMode().IsScript() {
 		return nil, errors.New("setup action reference is required but could not be resolved")
 	}
 
@@ -59,7 +59,7 @@ func (c *Compiler) buildUnlockJob(data *WorkflowData, threatDetectionEnabled boo
 	steps = append(steps, "      - name: Unlock issue after agentic workflow\n")
 	steps = append(steps, "        id: unlock-issue\n")
 	steps = append(steps, fmt.Sprintf("        if: %s\n", RenderCondition(unlockCondition)))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        with:\n")
 	steps = append(steps, "          script: |\n")
 	steps = append(steps, generateGitHubScriptWithRequire("unlock-issue.cjs"))
@@ -88,24 +88,15 @@ func (c *Compiler) buildUnlockJob(data *WorkflowData, threatDetectionEnabled boo
 	}
 
 	// Determine permissions - need contents: read for dev mode checkout, issues: write for unlocking
-	var permissions string
-	needsContentsRead := (c.actionMode.IsDev() || c.actionMode.IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0
-	if needsContentsRead {
-		perms := NewPermissionsContentsRead()
-		// Add issues write permission for unlocking
-		perms.Set(PermissionIssues, PermissionWrite)
-		permissions = perms.RenderToYAML()
-	} else {
-		// Only need issues write permission
-		perms := NewPermissions()
-		perms.Set(PermissionIssues, PermissionWrite)
-		permissions = perms.RenderToYAML()
+	permissions := NewPermissionsIssuesWrite()
+	if (c.GetActionMode().IsDev() || c.GetActionMode().IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0 {
+		permissions.Set(PermissionContents, PermissionRead)
 	}
 
 	compilerUnlockJobLog.Printf("Job built successfully: dependencies=%v", needs)
 
 	// In script mode, explicitly add a cleanup step (mirrors post.js in dev/release/action mode).
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 

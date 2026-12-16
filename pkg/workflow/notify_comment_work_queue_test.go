@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/stretchr/testify/require"
 )
 
@@ -13,9 +16,11 @@ func TestConclusionWorkQueueSummary(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
 		t.Run(map[bool]string{true: "enabled", false: "disabled"}[enabled], func(t *testing.T) {
 			data := &WorkflowData{
-				Name:        "Work queue worker",
-				Tools:       map[string]any{"work-queue": enabled},
+				DisplayName: "Work queue worker",
 				SafeOutputs: &SafeOutputsConfig{},
+			}
+			if enabled {
+				data.Tools = &ToolsConfig{WorkQueue: workQueueObserverSlice()}
 			}
 			compiler := NewCompiler()
 			job, err := compiler.buildConclusionJob(data, "agent", []string{"safe_outputs"})
@@ -27,7 +32,7 @@ func TestConclusionWorkQueueSummary(t *testing.T) {
 				require.NotContains(t, steps, "Download activation artifact for work queue summary")
 				return
 			}
-			require.Contains(t, job.Permissions, "contents: read")
+			require.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
 			require.Contains(t, job.Needs, "safe_outputs")
 			require.Contains(t, steps, "Download activation artifact for work queue summary\n        if: always()")
 			require.Contains(t, steps, "Summarize work queue activity\n        if: always()")
@@ -42,7 +47,7 @@ func TestConclusionWorkQueueSummary(t *testing.T) {
 
 func TestConclusionWorkQueueTerminationUsesOnlyQueuePermissions(t *testing.T) {
 	data := &WorkflowData{
-		Tools: map[string]any{"work-queue": map[string]any{"worker": true}},
+		Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{},
 		},
@@ -55,11 +60,11 @@ func TestConclusionWorkQueueTerminationUsesOnlyQueuePermissions(t *testing.T) {
 	actions, ok := computeConclusionJobPermissions(data).Get(PermissionActions)
 	require.True(t, ok)
 	require.Equal(t, PermissionRead, actions)
-	data.RawFrontmatter = map[string]any{"observability": map[string]any{"otlp": map[string]any{"github-app": map[string]any{"audience": "https://otel.example.com"}}}}
+	data.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{Audience: "https://otel.example.com"}}
 	oidc, ok := computeConclusionJobPermissions(data).Get(PermissionIdToken)
 	require.True(t, ok)
 	require.Equal(t, PermissionWrite, oidc)
-	delete(data.Tools, "work-queue")
+	data.Tools.WorkQueue = workqueueslice.Resolved{}
 	level, ok = computeConclusionJobPermissions(data).Get(PermissionContents)
 	require.True(t, ok)
 	require.Equal(t, PermissionWrite, level)
@@ -68,7 +73,7 @@ func TestConclusionWorkQueueTerminationUsesOnlyQueuePermissions(t *testing.T) {
 func TestConclusionWorkerTerminationIsInlineAndAlwaysRuns(t *testing.T) {
 	for _, required := range []bool{true, false} {
 		data := &WorkflowData{
-			Tools:       map[string]any{"work-queue": map[string]any{"worker": required, "issues": true}},
+			Tools:       &ToolsConfig{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"worker": required, "issues": true})},
 			SafeOutputs: &SafeOutputsConfig{},
 		}
 		compiler := NewCompiler()
@@ -86,28 +91,27 @@ func TestConclusionWorkerTerminationIsInlineAndAlwaysRuns(t *testing.T) {
 		require.Contains(t, steps, "reconcile_work_queue_run.cjs")
 		require.NotContains(t, steps, "work_queue_issues.cjs")
 		require.Less(t, strings.Index(steps, "reconcile_work_queue_run.cjs"), strings.Index(steps, "work_queue_summary.cjs"))
-		require.Contains(t, job.Permissions, "issues: write")
+		require.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
 	}
 }
 
 func TestConclusionWorkQueueReferencesOnlyGeneratedSteps(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
-		queue       any
+		queue       workqueueslice.Resolved
 		dispatch    bool
 		participant bool
 	}{
-		{name: "ordinary", queue: false},
-		{name: "observer", queue: true},
-		{name: "worker", queue: map[string]any{"worker": true}, participant: true},
-		{name: "dispatcher", queue: true, dispatch: true, participant: true},
+		{name: "ordinary"},
+		{name: "observer", queue: workQueueObserverSlice()},
+		{name: "worker", queue: workQueueWorkerSlice(), participant: true},
+		{name: "dispatcher", queue: workQueueObserverSlice(), dispatch: true, participant: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				AdmissionEnabled: true,
-				FrontmatterHash:  strings.Repeat("a", 64),
-				BodyHash:         strings.Repeat("b", 64),
-				Tools:            map[string]any{"work-queue": tc.queue},
+				Triggers: TriggerSummary{RunGating: rungating.Resolved{Admission: true}},
+				Tools:    &ToolsConfig{WorkQueue: tc.queue},
+				Document: WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 				SafeOutputs: &SafeOutputsConfig{
 					NoOp:             &NoOpConfig{},
 					MissingTool:      &MissingToolConfig{},
@@ -148,7 +152,7 @@ func TestConclusionWorkQueueObserverPreservesOrdinaryPermissions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Tools:       map[string]any{"work-queue": true},
+				Tools:       &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 				SafeOutputs: tc.safeOutputs,
 			}
 			require.False(t, isWorkQueueParticipant(data))
@@ -169,8 +173,8 @@ func TestConclusionWorkQueueSummaryArtifactPrefix(t *testing.T) {
 	} {
 		t.Run(tc.trigger, func(t *testing.T) {
 			data := &WorkflowData{
-				On:          tc.trigger,
-				Tools:       map[string]any{"work-queue": true},
+				Triggers:    TriggerSummary{YAML: tc.trigger},
+				Tools:       &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 				SafeOutputs: &SafeOutputsConfig{},
 			}
 			job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})

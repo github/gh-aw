@@ -5,9 +5,7 @@ sidebar:
   badge: { text: 'Multi-Repo', variant: 'note' }
 ---
 
-This example uses the [central control plane pattern](/gh-aw/patterns/central-repo-ops/#using-a-central-control-repository) to roll out Dependabot across 100 repositories. An **orchestrator** workflow filters and prioritizes target repositories, then dispatches a **worker** workflow that analyzes each repo and creates a customized pull request.
-
-Both workflows live in one private control repository.
+This example uses the [central control plane pattern](/gh-aw/patterns/central-repo-ops/#using-a-central-control-repository) to roll out Dependabot across 100 repositories. An **orchestrator** filters and prioritizes target repositories, then dispatches a **worker** that analyzes each repo and creates a customized pull request. Both workflows live in one private control repository.
 
 ## How It Works
 
@@ -20,9 +18,6 @@ flowchart LR
     Orchestrator -->|dispatch_workflow| WorkerRepoB[Worker: Repo B\ncreate PR]
     Orchestrator -->|dispatch_workflow| WorkerRepoN[Worker: Repo N\ncreate PR]
 ```
-
-1. The orchestrator runs weekly, scans organization repositories, skips ones that already have Dependabot configured, and dispatches up to 5 workers per run.
-2. Each worker checks out its target repository, analyzes the structure, and either creates a customized `dependabot.yml` pull request or opens an issue when Renovate or another conflict is detected.
 
 ## Setup
 
@@ -69,11 +64,9 @@ Categorize and orchestrate Dependabot rollout across repositories.
 5. **Summarize** - Report total candidates, categorization breakdown, selected repos with rationale
 ```
 
-Compile this workflow: `gh aw compile`. Then create the `GH_AW_READ_ORG_TOKEN` secret — a fine-grained PAT with `Contents: Read-only` scoped to all target repositories. See [Authentication](/gh-aw/reference/auth/) for PAT and GitHub App setup.
-
 ### 2. Create the Worker
 
-Create the worker workflow `.github/workflows/dependabot-rollout.md` in the same central repository. It checks out each target repo via `checkout:` and creates a customized PR (or issue) via cross-repo safe outputs:
+Create `.github/workflows/dependabot-rollout.md` in the same repository. It checks out each target repo with `checkout:` and creates a customized PR (or issue) through cross-repo safe outputs:
 
 ````aw wrap
 ---
@@ -123,13 +116,9 @@ safe-outputs:
 
 # Intelligent Dependabot Configuration
 
-You are creating a **customized** Dependabot configuration based on analyzing this specific repository.
+You are creating a **customized** Dependabot configuration for this repository, not a generic template.
 
 **Target Repository**: ${{ github.event.inputs.target_repo }}
-
-## Why AI is Required
-
-You must analyze the repository structure and create an intelligent, customized configuration - not a generic template.
 
 ## Step 1: Analyze Repository
 
@@ -148,27 +137,13 @@ For **npm** (if package.json exists):
 - Simple: <20 dependencies, single package.json
 - Complex: >100 dependencies OR monorepo structure
 
-For **Python** (requirements.txt, setup.py, pyproject.toml):
+For **Python** (requirements.txt, setup.py, pyproject.toml), count dependencies and check for multiple requirement files. For **Go** (go.mod), note its presence. For **GitHub Actions** (.github/workflows/*.yml), count workflow files.
 
-- Count dependencies
-- Check for multiple requirement files
-
-For **Go** (go.mod):
-
-- Note if present
-
-For **GitHub Actions** (.github/workflows/*.yml):
-
-- Count workflow files
-
-**Security context:**
-
-- Use GitHub tools to check for open security alerts
-- If critical alerts exist, prioritize security updates
+**Security context:** use GitHub tools to check for open security alerts. If critical alerts exist, prioritize security updates.
 
 ## Step 2: Create Customized Configuration
 
-Based on your analysis, create an appropriate config:
+Create a config that matches your analysis:
 
 ### Simple Repository (<20 npm deps, no monorepo)
 
@@ -228,23 +203,22 @@ updates:
 
 **If Renovate detected:**
 
-- Create issue explaining migration benefits and proposed config
-- Include generated config in issue body
+- Create issue explaining migration benefits and including the proposed config
 
 **If no package managers found:**
 
 - Create issue: "No supported package managers detected"
 
-## Key: Explain Your Reasoning
+## Explain Your Reasoning
 
-In the PR/issue body, explain **why** you chose this specific configuration (not a generic template).
+In the PR or issue body, explain **why** you chose this configuration.
 ````
 
-Compile: `gh aw compile`.
+Compile both workflows with `gh aw compile`, then create the secrets below.
 
 ### 3. Create Secrets
 
-Create two fine-grained PATs scoped to target repositories (see [Authentication](/gh-aw/reference/auth/) for full setup):
+Create these fine-grained PATs, scoped to the target repositories (see [Authentication](/gh-aw/reference/auth/) for full setup):
 
 | Secret | Permissions | Purpose |
 |--------|-------------|---------|
@@ -254,7 +228,7 @@ Create two fine-grained PATs scoped to target repositories (see [Authentication]
 
 ## Running the Rollout
 
-After setup, the orchestrator runs every Monday and processes up to 5 repositories per run. You can also trigger it manually:
+The orchestrator runs every Monday and dispatches up to 5 workers per run. To trigger it manually:
 
 ```bash
 gh workflow run dependabot-rollout-orchestrator.lock.yml
@@ -264,8 +238,8 @@ Monitor progress in Actions and in the PRs or issues created in each target repo
 
 ## Best Practices
 
-Keep `max: 5` during the initial rollout, add the `[dependabot]` title prefix so PRs are easy to filter, use `concurrency` groups to prevent duplicate worker runs for the same repository, and manually review a few worker PRs before expanding the rollout.
+During the initial rollout, keep `max: 5`, use the `[dependabot]` title prefix so PRs are easy to filter, rely on `concurrency` groups to prevent duplicate worker runs, and review a few worker PRs before expanding.
 
 ## Learn More
 
-See [MultiRepoOps](/gh-aw/patterns/multi-repo-ops/) for other control-plane topologies, [Feature Synchronization](/gh-aw/gallery/multi-repo/feature-sync/) for upstream-to-downstream sync, [Cross-Repository Issue Tracking](/gh-aw/gallery/multi-repo/issue-tracking/) for a hub-and-spoke example, [Cross-Repository Operations](/gh-aw/reference/cross-repository/) for checkout and `target-repo` configuration, [Authentication](/gh-aw/reference/auth/) for PAT and GitHub App setup, and [Safe Outputs](/gh-aw/reference/safe-outputs/) for secure write operations.
+See [MultiRepoOps](/gh-aw/patterns/multi-repo-ops/) (other control-plane topologies), [Feature Synchronization](/gh-aw/gallery/multi-repo/feature-sync/) (upstream-to-downstream sync), [Cross-Repository Issue Tracking](/gh-aw/gallery/multi-repo/issue-tracking/) (hub-and-spoke), [Cross-Repository Operations](/gh-aw/reference/cross-repository/) (checkout and `target-repo`), [Authentication](/gh-aw/reference/auth/) (PATs and GitHub Apps), and [Safe Outputs](/gh-aw/reference/safe-outputs/).

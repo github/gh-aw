@@ -14,9 +14,9 @@ func TestComputeAllowedDomainsForSanitizationCacheReplacesByPath(t *testing.T) {
 	compiler.markdownPath = "/tmp/workflow-a.md"
 
 	data := &WorkflowData{
-		FrontmatterHash:    "hash-1",
-		AI:                 "copilot",
-		NetworkPermissions: &NetworkPermissions{Allowed: []string{"copilot"}},
+		Document: WorkflowDocument{FrontmatterHash: "hash-1"},
+		Engine:   &EngineConfig{ID: "copilot"},
+		Network:  NetworkPermissions{Allowed: []string{"copilot"}},
 	}
 
 	first, err := compiler.computeAllowedDomainsForSanitization(data)
@@ -26,9 +26,9 @@ func TestComputeAllowedDomainsForSanitizationCacheReplacesByPath(t *testing.T) {
 	require.Equal(t, "hash-1", compiler.allowedDomainsCache["/tmp/workflow-a.md"].frontmatterHash)
 
 	data2 := &WorkflowData{
-		FrontmatterHash:    "hash-2",
-		AI:                 "copilot",
-		NetworkPermissions: &NetworkPermissions{Allowed: []string{"copilot"}},
+		Document: WorkflowDocument{FrontmatterHash: "hash-2"},
+		Engine:   &EngineConfig{ID: "copilot"},
+		Network:  NetworkPermissions{Allowed: []string{"copilot"}},
 	}
 	second, err := compiler.computeAllowedDomainsForSanitization(data2)
 	require.NoError(t, err)
@@ -39,9 +39,9 @@ func TestComputeAllowedDomainsForSanitizationCacheReplacesByPath(t *testing.T) {
 
 	compiler.markdownPath = "/tmp/workflow-b.md"
 	data3 := &WorkflowData{
-		FrontmatterHash:    "hash-3",
-		AI:                 "copilot",
-		NetworkPermissions: &NetworkPermissions{Allowed: []string{"copilot"}},
+		Document: WorkflowDocument{FrontmatterHash: "hash-3"},
+		Engine:   &EngineConfig{ID: "copilot"},
+		Network:  NetworkPermissions{Allowed: []string{"copilot"}},
 	}
 	_, err = compiler.computeAllowedDomainsForSanitization(data3)
 	require.NoError(t, err)
@@ -80,14 +80,14 @@ tools:
 
 	compiler := NewCompiler()
 	require.NoError(t, compiler.CompileWorkflow(testFile))
-	require.Positive(t, compiler.GetWarningCount())
+	require.Positive(t, compiler.BatchReport().WarningCount)
 
 	compiler.ResetWarningCount()
 	require.NoError(t, compiler.CompileWorkflow(testFile))
-	require.Positive(t, compiler.GetWarningCount())
+	require.Positive(t, compiler.BatchReport().WarningCount)
 
 	require.NoError(t, os.WriteFile(testFile, []byte(content2), 0o644))
 	compiler.ResetWarningCount()
 	require.NoError(t, compiler.CompileWorkflow(testFile))
-	require.Positive(t, compiler.GetWarningCount())
+	require.Positive(t, compiler.BatchReport().WarningCount)
 }

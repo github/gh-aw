@@ -14,7 +14,7 @@ import (
 func TestLinkSubIssueHandlerConfigIncludesTarget(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			LinkSubIssue: &LinkSubIssueConfig{
 				BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: strPtr("5")},

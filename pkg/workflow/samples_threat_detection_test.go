@@ -27,19 +27,26 @@ func TestExtractSafeOutputsConfig_UseSamplesDisablesThreatDetection(t *testing.T
 		}
 	})
 
-	t.Run("use-samples disables threat-detection (default)", func(t *testing.T) {
-		c := NewCompiler()
-		c.SetUseSamples(true)
+	t.Run("use-samples preserves parsed threat-detection and suppresses it at compile time (default)", func(t *testing.T) {
+		c := NewFileCompiler(CompilerOptions{UseSamples: true})
 		cfg := c.extractSafeOutputsConfig(frontmatter)
 		if cfg == nil {
 			t.Fatal("expected non-nil SafeOutputsConfig")
 		}
-		if cfg.ThreatDetection != nil {
-			t.Fatal("expected threat-detection to be force-disabled under --use-samples")
+		if cfg.ThreatDetection == nil {
+			t.Fatal("expected parse-time extraction to preserve authored threat-detection")
+		}
+		data := &WorkflowData{SafeOutputs: cfg}
+		compiled := c.applyCompileTimeSamplesPolicy(data)
+		if compiled.SafeOutputs.ThreatDetection != nil {
+			t.Fatal("expected threat-detection to be force-disabled on the compile copy under --use-samples")
+		}
+		if data.SafeOutputs.ThreatDetection == nil {
+			t.Fatal("expected caller-owned SafeOutputs.ThreatDetection to remain intact")
 		}
 	})
 
-	t.Run("use-samples disables threat-detection (explicit true)", func(t *testing.T) {
+	t.Run("use-samples preserves parsed threat-detection and suppresses it at compile time (explicit true)", func(t *testing.T) {
 		fm := map[string]any{
 			"safe-outputs": map[string]any{
 				"threat-detection": true,
@@ -50,14 +57,21 @@ func TestExtractSafeOutputsConfig_UseSamplesDisablesThreatDetection(t *testing.T
 				},
 			},
 		}
-		c := NewCompiler()
-		c.SetUseSamples(true)
+		c := NewFileCompiler(CompilerOptions{UseSamples: true})
 		cfg := c.extractSafeOutputsConfig(fm)
 		if cfg == nil {
 			t.Fatal("expected non-nil SafeOutputsConfig")
 		}
-		if cfg.ThreatDetection != nil {
-			t.Fatal("expected explicit threat-detection: true to be force-disabled under --use-samples")
+		if cfg.ThreatDetection == nil {
+			t.Fatal("expected parse-time extraction to preserve explicit threat-detection")
+		}
+		data := &WorkflowData{SafeOutputs: cfg}
+		compiled := c.applyCompileTimeSamplesPolicy(data)
+		if compiled.SafeOutputs.ThreatDetection != nil {
+			t.Fatal("expected explicit threat-detection: true to be force-disabled on the compile copy under --use-samples")
+		}
+		if data.SafeOutputs.ThreatDetection == nil {
+			t.Fatal("expected caller-owned SafeOutputs.ThreatDetection to remain intact")
 		}
 	})
 }
@@ -65,34 +79,39 @@ func TestExtractSafeOutputsConfig_UseSamplesDisablesThreatDetection(t *testing.T
 // TestSamplesFeatureFlagEnablesReplay verifies that the per-workflow
 // `features: samples: true` opt-in behaves like the hidden --use-samples flag.
 func TestSamplesFeatureFlagEnablesReplay(t *testing.T) {
-	frontmatter := map[string]any{
-		"features": map[string]any{"samples": true},
-		"safe-outputs": map[string]any{
-			"create-issue": map[string]any{
-				"samples": []any{
-					map[string]any{"title": "x", "body": "y"},
-				},
-			},
-		},
-	}
-
 	c := NewCompiler()
-	if !c.samplesEnabled(frontmatter) {
+	data, err := c.ParseWorkflowString(`---
+on: workflow_dispatch
+features:
+  samples: true
+safe-outputs:
+  create-issue:
+    samples:
+      - title: x
+        body: y
+---
+
+Replay sample outputs.
+`, "samples-feature.md")
+	if err != nil {
+		t.Fatalf("ParseWorkflowString failed: %v", err)
+	}
+	if !data.WorkflowPolicy.SamplesEnabled() {
 		t.Fatal("expected features.samples: true to enable samples replay")
 	}
-
-	cfg := c.extractSafeOutputsConfig(frontmatter)
-	if cfg == nil {
+	if data.SafeOutputs == nil {
 		t.Fatal("expected non-nil SafeOutputsConfig")
 	}
-	if cfg.ThreatDetection != nil {
+	if data.SafeOutputs.ThreatDetection != nil {
 		t.Fatal("expected threat-detection to be force-disabled under features.samples: true")
 	}
 
-	if c.samplesEnabled(map[string]any{"features": map[string]any{"samples": false}}) {
-		t.Fatal("expected features.samples: false to leave samples replay disabled")
+	disabledPolicy, err := resolveWorkflowPolicy(map[string]any{"features": map[string]any{"samples": false}}, nil)
+	if err != nil || disabledPolicy.SamplesEnabled() {
+		t.Fatalf("expected features.samples: false to leave samples replay disabled (useSamples=%v, err=%v)", disabledPolicy.SamplesEnabled(), err)
 	}
-	if c.samplesEnabled(map[string]any{}) {
-		t.Fatal("expected missing features.samples to leave samples replay disabled")
+	emptyPolicy, err := resolveWorkflowPolicy(map[string]any{}, nil)
+	if err != nil || emptyPolicy.SamplesEnabled() {
+		t.Fatalf("expected missing features.samples to leave samples replay disabled (useSamples=%v, err=%v)", emptyPolicy.SamplesEnabled(), err)
 	}
 }

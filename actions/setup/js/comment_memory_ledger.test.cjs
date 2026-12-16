@@ -77,6 +77,35 @@ function remote() {
 }
 
 test.each([
+  ["workflow_dispatch", { inputs: { aw_context: JSON.stringify({ item_type: "pull_request", item_number: "42" }) } }],
+  ["repository_dispatch", { client_payload: { aw_context: { item_type: "issue", item_number: 42 } } }],
+])("comment-backed ledger restores and persists for %s relayed targets", async (eventName, payload) => {
+  global.context.eventName = eventName;
+  global.context.payload = payload;
+  const { githubClient, comments } = remote();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "comment-ledger-dispatch-"));
+  try {
+    await materializeCommentLedger({ githubClient, config, sourceDir: root, commentMemoryConfig });
+    await persistCommentLedgerAppends({ appends: requests(config, [{ operation: "append", value: "test" }]), config, githubClient, commentMemoryConfig });
+    assert.equal(comments.length, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test.each([
+  { item_type: "discussion", item_number: 42 },
+  { item_type: "pull_request", item_number: "42x" },
+  { item_type: "issue", item_number: 0 },
+  { item_type: "issue", item_number: true },
+  { item_type: "issue", item_number: 1.5 },
+])("comment-backed ledger rejects invalid relayed targets", async awContext => {
+  global.context.eventName = "workflow_dispatch";
+  global.context.payload = { inputs: { aw_context: JSON.stringify(awContext) } };
+  await assert.rejects(materializeCommentLedger({ githubClient: remote().githubClient, config, sourceDir: ".", commentMemoryConfig }), /no target issue\/PR/);
+});
+
+test.each([
   ["log", [{ operation: "append", value: { text: "@user <tag> \n``````\n</details> \u00e9" } }], "state", 1],
   [
     "set",

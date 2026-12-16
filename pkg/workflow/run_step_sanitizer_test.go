@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -777,8 +778,7 @@ func TestRunStepShellEvaluationCompilationBoundary(t *testing.T) {
 				source := "---\nengine: copilot\npermissions:\n  contents: read\nnetwork:\n  allowed: [defaults]\n" + authored + "---\nTest.\n"
 				path := filepath.Join(t.TempDir(), "test.md")
 				require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-				compiler := NewCompiler()
-				compiler.SetSkipValidation(skipValidation)
+				compiler := NewFileCompiler(CompilerOptions{Validate: !(skipValidation)})
 				err := compiler.CompileWorkflow(path)
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), "CTR-006")
@@ -796,7 +796,7 @@ func TestRunStepShellEvaluationImportedSteps(t *testing.T) {
 			step := map[string]any{"run": `bash -c "${{ vars.VALUE }}"`}
 			switch field {
 			case "custom":
-				data.CustomSteps = steps
+				data.Steps = steps
 			case "pre":
 				data.PreSteps = steps
 			case "pre-agent":
@@ -810,7 +810,7 @@ func TestRunStepShellEvaluationImportedSteps(t *testing.T) {
 			case "detection-post":
 				data.SafeOutputs = &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{PostSteps: []any{step}}}
 			case "secret-masking":
-				data.SecretMasking = &SecretMaskingConfig{Steps: []map[string]any{step}}
+				data.SecretMasking = secretmasking.Config{Steps: []map[string]any{step}}
 			}
 			require.Error(t, validateAuthoredShellCodeEvaluation(data))
 		})

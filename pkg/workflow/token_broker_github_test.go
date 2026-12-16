@@ -4,6 +4,8 @@ package workflow
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -79,10 +81,11 @@ func TestTokenBrokerGitHubCompileConsumers(t *testing.T) {
 				mode = "mode: gh-proxy"
 			}
 			data, output, jobs := compileGitHubBrokerTest(t, "tools:\n  github:\n    "+mode+"\n    token-broker: true\nsafe-outputs:\n  token-broker: true\n  threat-detection: false\n  create-issue:\n")
-			assert.True(t, data.TokenBrokerEnabled)
-			assert.True(t, data.ParsedTools.GitHub.TokenBroker)
+			assert.True(t, data.TokenBroker.Enabled())
+			assert.True(t, data.Tools.GitHub.TokenBroker)
 			assert.True(t, data.SafeOutputs.TokenBroker)
 			assertGitHubBrokerConsumer(t, jobs["agent"], "github-mcp-app-token")
+			assert.Contains(t, output, "\n    permissions:\n          contents: read\n          id-token: write")
 			assertGitHubBrokerConsumer(t, jobs["safe_outputs"], "safe-outputs-app-token")
 			assertGitHubBrokerConsumer(t, jobs["conclusion"], "safe-outputs-app-token")
 			assert.NotEqual(t, "write", jobs["safe_outputs"].Permissions["issues"])
@@ -175,10 +178,10 @@ func TestTokenBrokerGitHubExperimentalWarning(t *testing.T) {
 
 			if tc.enabled {
 				assert.Contains(t, output.String(), warning)
-				assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 			} else {
 				assert.NotContains(t, output.String(), warning)
-				assert.Zero(t, compiler.GetExperimentalWarningCount())
+				assert.Zero(t, compiler.BatchReport().ExperimentalWarnings)
 			}
 		})
 	}
@@ -200,7 +203,7 @@ func TestTokenBrokerGitHubOptInIsolation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fields := tc.fields + "safe-outputs:\n  threat-detection: false\n  token-broker:" + map[bool]string{true: "", false: " false"}[tc.safeBroker] + "\n  create-issue:\n"
 			data, output, jobs := compileGitHubBrokerTest(t, fields)
-			assert.Equal(t, tc.agentBroker || tc.safeBroker, data.TokenBrokerEnabled)
+			assert.Equal(t, tc.agentBroker || tc.safeBroker, data.TokenBroker.Enabled())
 			if tc.agentBroker {
 				assertGitHubBrokerConsumer(t, jobs["agent"], "github-mcp-app-token")
 			} else {
@@ -243,7 +246,7 @@ func TestTokenBrokerGitHubCredentialConflicts(t *testing.T) {
 
 func TestTokenBrokerGitHubTopLevelAppFallback(t *testing.T) {
 	data, output, _ := compileGitHubBrokerTest(t, "github-app:\n  client-id: ${{ vars.APP_ID }}\n  private-key: ${{ secrets.APP_KEY }}\ntools:\n  github:\n    token-broker: true\nsafe-outputs:\n  token-broker: true\n  threat-detection: false\n  create-issue:\n")
-	assert.Nil(t, data.ParsedTools.GitHub.GitHubApp)
+	assert.Nil(t, data.Tools.GitHub.GitHubApp)
 	assert.Nil(t, data.SafeOutputs.GitHubApp)
 	assert.NotContains(t, output, "id: github-mcp-app-token\n        uses: actions/create-github-app-token")
 	assert.NotContains(t, output, "id: safe-outputs-app-token\n        uses: actions/create-github-app-token")
@@ -253,7 +256,7 @@ func TestTokenBrokerGitHubCheckoutAndOverrides(t *testing.T) {
 	data, output, jobs := compileGitHubBrokerTest(t, "safe-outputs:\n  token-broker: true\n  threat-detection: false\n  create-pull-request:\n  update-issue:\n    github-token: ${{ secrets.ISSUE_TOKEN }}\n")
 	assertGitHubBrokerConsumer(t, jobs["safe_outputs"], "safe-outputs-app-token")
 	assert.Contains(t, output, "token: ${{ steps.safe-outputs-app-token.outputs.token }}")
-	assert.Equal(t, "${{ secrets.ISSUE_TOKEN }}", handlerRegistry["update_issue"](data.SafeOutputs)["github-token"])
+	assert.Equal(t, "${{ secrets.ISSUE_TOKEN }}", runtimeSafeOutputBuilder("update_issue")(data.SafeOutputs)["github-token"])
 	token, custom := resolvePRCheckoutToken(data.SafeOutputs, nil)
 	assert.True(t, custom)
 	assert.Equal(t, "${{ steps.safe-outputs-app-token.outputs.token }}", token)
@@ -332,6 +335,35 @@ func TestTokenBrokerGitHubImport(t *testing.T) {
 	}
 }
 
+func TestTokenBrokerImportedSafeOutputsEnablesSlice(t *testing.T) {
+	dir := t.TempDir()
+	sharedDir := filepath.Join(dir, "shared")
+	require.NoError(t, os.MkdirAll(sharedDir, 0o755))
+	require.NoError(t, os.WriteFile(
+		filepath.Join(sharedDir, "broker.md"),
+		[]byte("---\nsafe-outputs:\n  token-broker: true\n  create-issue:\n---\n"),
+		0o644,
+	))
+	mainPath := filepath.Join(dir, "main.md")
+	require.NoError(t, os.WriteFile(
+		mainPath,
+		[]byte("---\non: workflow_dispatch\nstrict: false\nengine: claude\nimports:\n  - shared/broker.md\nsafe-outputs:\n  threat-detection: false\n---\nTest imported broker.\n"),
+		0o644,
+	))
+
+	compiler := NewCompiler()
+	data, err := compiler.ParseWorkflowFile(mainPath)
+	require.NoError(t, err)
+	assert.True(t, data.TokenBroker.Enabled())
+	assert.True(t, data.SafeOutputs.TokenBroker)
+	assert.False(t, data.TokenBroker.HasCopilotCapability())
+	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), tokenBrokerURLEnv)
+
+	var warningOut strings.Builder
+	compiler.emitExperimentalFeatureWarningsTo(data, &warningOut)
+	assert.Contains(t, warningOut.String(), "Using experimental feature: token-broker")
+}
+
 func TestTokenBrokerGitHubImportConflictingCredentials(t *testing.T) {
 	compiler := NewCompiler()
 	for _, imported := range []string{
@@ -355,7 +387,7 @@ func TestTokenBrokerGitHubStrictCopilotAndModelRouting(t *testing.T) {
 	assert.True(t, isModelRoutingImplicit(compiled.data))
 	assert.False(t, usesTokenBrokerInference(compiled.data))
 	env := make(map[string]string)
-	NewCopilotEngine().addCopilotGitHubToolEnv(env, compiled.data)
+	NewCopilotEngine().addCopilotGitHubToolEnv(env, NewMainEngineRun(compiled.data))
 	assert.Equal(t, "${{ steps.github-mcp-app-token.outputs.token }}", env["GITHUB_MCP_SERVER_TOKEN"])
 	assert.NotContains(t, compiled.lock, "getBrokerToken('copilot-request'")
 }
@@ -385,7 +417,7 @@ func TestTokenBrokerGitHubImportOmittedFlagPreservesChoice(t *testing.T) {
 	assert.NotNil(t, result.CreateIssues)
 	assert.NotNil(t, result.UpdateIssues)
 	// Also exercise the single-config merger without the caller's accumulated raw keys.
-	result, err = mergeSafeOutputConfig(result, map[string]any{"add-comment": map[string]any{}}, nil, nil, compiler)
+	result, err = mergeSafeOutputConfig(result, map[string]any{"add-comment": map[string]any{}}, nil, compiler)
 	require.NoError(t, err)
 	assert.True(t, result.TokenBroker)
 }

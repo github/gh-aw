@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/stretchr/testify/require"
 )
 
@@ -93,7 +95,7 @@ func TestIssueOnlyAddCommentPermissions(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				On: tt.on,
+				Triggers: TriggerSummary{YAML: tt.on},
 				SafeOutputs: &SafeOutputsConfig{
 					AddComments: &AddCommentsConfig{Target: tt.target, PullRequests: &disabled},
 				},
@@ -135,7 +137,7 @@ func TestIssueOnlyAddCommentBrokeredPROutput(t *testing.T) {
 	for _, withPROutput := range []bool{false, true} {
 		t.Run(strconv.FormatBool(withPROutput), func(t *testing.T) {
 			data := &WorkflowData{
-				On: "on: workflow_dispatch",
+				Triggers: TriggerSummary{YAML: "on: workflow_dispatch"},
 				SafeOutputs: &SafeOutputsConfig{
 					TokenBroker: true,
 					AddComments: &AddCommentsConfig{Target: "123", PullRequests: &disabled},
@@ -157,7 +159,7 @@ func TestIssueOnlyAddCommentBrokeredPROutput(t *testing.T) {
 			compiler.addJobLevelSafeOutputConfig(env, data)
 			_, issueOnly := env["GH_AW_ISSUE_ONLY"]
 			require.Equal(t, !withPROutput, issueOnly)
-			steps, err := compiler.buildAgentFailureStep(data, "agent", "", "", false)
+			steps, err := compiler.buildAgentFailureStep(data, "agent", conclusionFailureInputs{})
 			require.NoError(t, err)
 			require.Equal(t, !withPROutput, strings.Contains(strings.Join(steps, ""), "GH_AW_ISSUE_ONLY"))
 		})
@@ -168,22 +170,19 @@ func TestConclusionJobPermissionsIndependentOfAdmission(t *testing.T) {
 	for _, worker := range []bool{false, true} {
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}
 		if worker {
-			data.Tools = map[string]any{"work-queue": map[string]any{"worker": true}}
+			data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
 		}
 
 		permissions := computeConclusionJobPermissions(data)
 		level, ok := permissions.Get(PermissionIdToken)
 		require.True(t, ok)
 		require.Equal(t, PermissionWrite, level)
-		data.AdmissionEnabled = true
+		data.Triggers.RunGating.Admission = true
 		require.Equal(t, permissions.RenderToYAML(), computeConclusionJobPermissions(data).RenderToYAML())
 
-		data.RawFrontmatter = map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"github-app": map[string]any{"audience": "https://otel.example.com"},
-				},
-			},
+		data.Observability = observability.Resolved{
+			State:     observability.StateConfigured,
+			GitHubApp: &observability.GitHubAppAuth{Audience: "https://otel.example.com"},
 		}
 
 		level, ok = computeConclusionJobPermissions(data).Get(PermissionIdToken)
@@ -205,7 +204,7 @@ func TestConclusionIssueReportingDiagnosticPermissions(t *testing.T) {
 		{"reusable workflow", "on: workflow_call", true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{On: tt.on, SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled}}
+			data := &WorkflowData{Triggers: TriggerSummary{YAML: tt.on}, SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled}}
 			perms := computeConclusionJobPermissions(data)
 			checks, ok := perms.Get(PermissionChecks)
 			require.True(t, ok)
@@ -225,7 +224,7 @@ func TestConclusionIssueReportingDiagnosticPermissions(t *testing.T) {
 
 func TestLimitConclusionIssuePermissionsPreservesOtherScopes(t *testing.T) {
 	disabled := false
-	data := &WorkflowData{On: "on: workflow_dispatch", SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled}}
+	data := &WorkflowData{Triggers: TriggerSummary{YAML: "on: workflow_dispatch"}, SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled}}
 	perms := NewPermissions()
 	perms.Set(PermissionIssues, PermissionWrite)
 	perms.Set(PermissionChecks, PermissionWrite)
@@ -249,10 +248,25 @@ func TestConclusionIssueReportingCompatibility(t *testing.T) {
 		want string
 	}{
 		{"steering", WorkflowData{SafeOutputs: &SafeOutputsConfig{Steer: true}}, "steer"},
-		{"issue queue worker", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{"work-queue": map[string]any{"worker": true, "issues": true}}}, "work queue"},
-		{"queue without issues", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}, ""},
-		{"issue status", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", StatusComment: &enabled}, "status comments"},
-		{"issue reaction", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", AIReaction: "eyes", ReactionRemoveOnComplete: true}, "reaction cleanup"},
+		{"issue queue worker", WorkflowData{
+			SafeOutputs: &SafeOutputsConfig{},
+			Tools:       &ToolsConfig{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"worker": true, "issues": true})},
+		}, "work queue"},
+		{"queue without issues", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}, ""},
+		{"issue status", WorkflowData{
+			SafeOutputs: &SafeOutputsConfig{},
+			Triggers: TriggerSummary{
+				YAML:               "issues:\n  types: [opened]",
+				ActivationFeedback: activationfeedback.Config{StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled}},
+			},
+		}, "status comments"},
+		{"issue reaction", WorkflowData{
+			SafeOutputs: &SafeOutputsConfig{},
+			Triggers: TriggerSummary{
+				YAML:               "issues:\n  types: [opened]",
+				ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}},
+			},
+		}, "reaction cleanup"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

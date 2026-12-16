@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	featurememory "github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -36,7 +38,7 @@ func TestRepoMemoryWikiPushAllowedRepos(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		RepoMemoryConfig: config,
+		Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}},
 	}
 
 	compiler := NewCompiler()
@@ -61,7 +63,7 @@ func TestRepoMemoryNonWikiPushNoAllowedRepos(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		RepoMemoryConfig: config,
+		Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}},
 	}
 
 	compiler := NewCompiler()
@@ -79,11 +81,13 @@ func TestRepoMemoryNonWikiPushNoAllowedRepos(t *testing.T) {
 // push can replay only this run's changes onto rows other runs saved in the meantime.
 func TestRepoMemoryPushReceivesAgentStartingCommit(t *testing.T) {
 	data := &WorkflowData{
-		RepoMemoryConfig: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{ID: "default", BranchName: "memory/my-workflow"},
-				{ID: "notes", BranchName: "memory/notes"},
-			},
+		Tools: &ToolsConfig{
+			Memory: featurememory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{ID: "default", BranchName: "memory/my-workflow"},
+					{ID: "notes", BranchName: "memory/notes"},
+				},
+			}},
 		},
 	}
 	compiler := NewCompiler()
@@ -93,7 +97,7 @@ func TestRepoMemoryPushReceivesAgentStartingCommit(t *testing.T) {
 	compiler.generateRepoMemorySteps(&preActivationSteps, data, "pre_activation")
 	outputs := compiler.buildMainJobOutputs(data)
 
-	for _, memory := range data.RepoMemoryConfig.Memories {
+	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		assert.Contains(t, agentSteps.String(), "        id: clone_repo_memory_"+memory.ID+"\n", "Agent clone step should be addressable")
 		assert.Equal(t, "${{ steps.clone_repo_memory_"+memory.ID+".outputs.head }}", outputs["repo_memory_base_commit_"+memory.ID], "Agent job should expose the cloned commit")
 		step := compiler.buildSinglePushRepoMemoryStep(data, memory, true, false)
@@ -106,26 +110,28 @@ func TestRepoMemoryDailyAICWriterFilterExemption(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		backend   string
-		credits   *string
+		credits   string
 		memoryIDs []string
 		writerID  string
 	}{
 		{name: "ordinary memory", memoryIDs: []string{"default"}},
-		{name: "artifact backend", credits: strPtr("10000"), memoryIDs: []string{"default"}},
-		{name: "default selected", backend: maxDailyAICBackendRepoMemory, memoryIDs: []string{"other", "default"}, writerID: "default"},
-		{name: "first selected", backend: maxDailyAICBackendRepoMemory, memoryIDs: []string{"first", "other"}, writerID: "first"},
+		{name: "artifact backend", credits: "10000", memoryIDs: []string{"default"}},
+		{name: "default selected", backend: dailyaicredits.BackendRepoMemory, memoryIDs: []string{"other", "default"}, writerID: "default"},
+		{name: "first selected", backend: dailyaicredits.BackendRepoMemory, memoryIDs: []string{"first", "other"}, writerID: "first"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				MaxDailyAICBackend: tc.backend,
-				MaxDailyAICredits:  tc.credits,
-				RepoMemoryConfig:   &RepoMemoryConfig{},
+				DailyAICredits: dailyaicredits.Resolved{
+					Backend: tc.backend,
+					Limit:   tc.credits,
+				},
+				Tools: &ToolsConfig{Memory: featurememory.Config{Repo: &RepoMemoryConfig{}}},
 			}
 			for _, id := range tc.memoryIDs {
-				data.RepoMemoryConfig.Memories = append(data.RepoMemoryConfig.Memories, RepoMemoryEntry{ID: id})
+				data.Tools.Memory.Repo.Memories = append(data.EffectiveTools().Memory.Repo.Memories, RepoMemoryEntry{ID: id})
 			}
 			compiler := NewCompiler()
-			for _, memory := range data.RepoMemoryConfig.Memories {
+			for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 				step := compiler.buildSinglePushRepoMemoryStep(data, memory, true, false)
 				if memory.ID == tc.writerID {
 					assert.Contains(t, step, "GH_AW_DAILY_AIC_REPO_MEMORY_WRITER: ${{ steps.daily-aic-repo-memory-reset.outcome == 'success' }}",
@@ -145,11 +151,13 @@ func TestRepoMemoryDailyAICWriterFilterExemption(t *testing.T) {
 // converges with a compare-and-swap retry loop instead.
 func TestPushRepoMemoryJobHasNoConcurrencyGroup(t *testing.T) {
 	data := &WorkflowData{
-		RepoMemoryConfig: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{ID: "default", BranchName: "memory/my-workflow"},
-				{ID: "remote", BranchName: "memory/shared", TargetRepo: "other-org/other-repo"},
-			},
+		Tools: &ToolsConfig{
+			Memory: featurememory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{ID: "default", BranchName: "memory/my-workflow"},
+					{ID: "remote", BranchName: "memory/shared", TargetRepo: "other-org/other-repo"},
+				},
+			}},
 		},
 	}
 
@@ -166,10 +174,12 @@ func TestPushRepoMemoryJobHasNoConcurrencyGroup(t *testing.T) {
 // enabled detection also gates the agent and detection results.
 func TestPushRepoMemoryJobConditions(t *testing.T) {
 	data := &WorkflowData{
-		RepoMemoryConfig: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{ID: "default", BranchName: "memory/my-workflow"},
-			},
+		Tools: &ToolsConfig{
+			Memory: featurememory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{ID: "default", BranchName: "memory/my-workflow"},
+				},
+			}},
 		},
 	}
 
@@ -219,7 +229,7 @@ func TestRepoMemoryFormatJSONPushStepEnvVar(t *testing.T) {
 				},
 			},
 		}
-		data := &WorkflowData{RepoMemoryConfig: config}
+		data := &WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}}}
 
 		compiler := NewCompiler()
 		pushJob, err := compiler.buildPushRepoMemoryJob(data, false)
@@ -245,7 +255,7 @@ func TestRepoMemoryFormatJSONPushStepEnvVar(t *testing.T) {
 				},
 			},
 		}
-		data := &WorkflowData{RepoMemoryConfig: config}
+		data := &WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}}}
 
 		compiler := NewCompiler()
 		pushJob, err := compiler.buildPushRepoMemoryJob(data, false)

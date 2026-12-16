@@ -4,11 +4,11 @@ package workflow
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -112,19 +112,7 @@ func runGooseSmokeChecker(t *testing.T, dir, checker, execution string) (string,
 	t.Helper()
 	scriptPath := filepath.Join(dir, "checker.cjs")
 	require.NoError(t, os.WriteFile(scriptPath, []byte(checker), 0o600))
-	runner := `const fs = require("node:fs");
-const path = require("node:path");
-const wrapper = name => name === "node:fs" ? {
-	...fs,
-	readFileSync: (file, ...args) => fs.readFileSync(["/tmp/gh-aw/agent-stdio.log", "/tmp/gh-aw/agent-session.jsonl"].includes(file) ? path.join(process.env.SMOKE_ROOT, path.basename(file)) : file, ...args)
-} : require(name);
-const github = { rest: { pulls: { get: async ({pull_number}) => ({data: {merged_at: "2026-10-01", title: "PR " + pull_number}}) } } };
-const summary = {addHeading() {return this;}, addRaw() {return this;}, async write() {}};
-const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
-new AsyncFunction("require", "github", "context", "core", fs.readFileSync(process.argv[1], "utf8"))(
-	wrapper, github, {repo: {owner: "test", repo: "test"}}, {summary}
-).catch(error => {console.error(error.message); process.exitCode = 1;});`
-	cmd := exec.Command("node", "-e", runner, scriptPath)
+	cmd := nodejstest.Command(t, nodejstest.Fixture(t, "goose_smoke_run_goose_smoke_checker.cjs"), scriptPath)
 	cmd.Env = append(os.Environ(), "SMOKE_ROOT="+dir, "SMOKE_STATE="+dir,
 		"GITHUB_WORKSPACE="+dir, "SMOKE_RUN_ID=123", "SMOKE_EXECUTION="+execution)
 	output, err := cmd.CombinedOutput()
@@ -142,7 +130,7 @@ func TestGooseSmokeRuntimeProbeTrimsNativeVersionOutput(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "goose"), []byte("#!/bin/sh\nprintf ' 1.54.0\\n'\n"), 0o700))
 	config := filepath.Join(dir, "config.json")
 	require.NoError(t, os.WriteFile(config, []byte(`{"extensions":{"github":{"type":"streamable_http","uri":"http://awmg-mcpg:8080/mcp/github","headers":{"Authorization":"Bearer test-only"}}}}`), 0o600))
-	cmd := exec.Command("node", "-e", probe)
+	cmd := nodejstest.Command(t, nodejstest.Inline(t, probe))
 	cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"GH_AW_ENGINE_VERSION=1.54.0", "GOOSE_PROVIDER=openai", "GOOSE_MODEL=gpt-5.4",
 		"OPENAI_HOST=http://test-proxy", "OPENAI_BASE_PATH=chat/completions",

@@ -91,8 +91,12 @@ func TestResolveRefToSHAViaGit(t *testing.T) {
 		wantErr string
 	}{
 		{"branch", "main", commitSHA + "\trefs/heads/main\n", ""},
+		{"branch after suffix match", "main", tagSHA + "\trefs/heads/feature/main\n" + commitSHA + "\trefs/heads/main\n", ""},
+		{"only suffix match", "v1", tagSHA + "\trefs/tags/release/v1\n", "no matching ref"},
+		{"ambiguous branch and tag", "v1", commitSHA + "\trefs/heads/v1\n" + tagSHA + "\trefs/tags/v1\n", "ambiguous"},
 		{"lightweight tag", "v1", commitSHA + "\trefs/tags/v1\n", ""},
 		{"annotated tag", "v1", tagSHA + "\trefs/tags/v1\n" + commitSHA + "\trefs/tags/v1^{}\n", ""},
+		{"qualified tag", "refs/tags/v1", tagSHA + "\trefs/tags/v1\n" + commitSHA + "\trefs/tags/v1^{}\n", ""},
 		{"peeled first", "v1", commitSHA + "\trefs/tags/v1^{}\n" + tagSHA + "\trefs/tags/v1\n", ""},
 		{"missing ref", "missing", "", "no matching ref"},
 		{"invalid peeled SHA", "v1", tagSHA + "\trefs/tags/v1\ninvalid\trefs/tags/v1^{}\n", "invalid SHA format"},
@@ -144,28 +148,6 @@ func TestBuildContentsAPIPath(t *testing.T) {
 		want := "repos/owner/repo/contents/skills/path%20with%20spaces/file%23100%25.md?ref=main"
 		if got != want {
 			t.Fatalf("buildContentsAPIPath() = %q, want %q", got, want)
-		}
-	})
-}
-
-func TestGitFallbackRequiresNonEmptyRef(t *testing.T) {
-	t.Run("all files fallback validates ref", func(t *testing.T) {
-		_, err := listDirAllFilesViaGitForHost(context.Background(), "owner", "repo", "", "skills/demo", "")
-		if err == nil {
-			t.Fatal("expected error for empty ref")
-		}
-		if !strings.Contains(err.Error(), "non-empty ref") {
-			t.Fatalf("expected non-empty ref error, got %q", err)
-		}
-	})
-
-	t.Run("subdirs fallback validates ref", func(t *testing.T) {
-		_, err := listDirSubdirsViaGitForHost(context.Background(), "owner", "repo", "   ", "skills", "")
-		if err == nil {
-			t.Fatal("expected error for empty ref")
-		}
-		if !strings.Contains(err.Error(), "non-empty ref") {
-			t.Fatalf("expected non-empty ref error, got %q", err)
 		}
 	})
 }

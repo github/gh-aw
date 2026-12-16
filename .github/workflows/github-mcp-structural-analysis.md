@@ -43,8 +43,6 @@ imports:
 
 
   - shared/otlp.md
-features:
-  gh-aw-detection: true
 ---
 
 # GitHub MCP Structural Analysis

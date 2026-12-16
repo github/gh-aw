@@ -1,16 +1,19 @@
 // @ts-check
 "use strict";
 
-const { canonical, canonicalBytes, closed, digest, identity, integer, queueError, utf8Compare, validString } = require("./work_queue_codec.cjs");
-const { ASSIGNMENT_BYTES, EFFECTS_BYTES, GRAPH_NODES, MAX_PENDING_WORK, PAYLOAD_BYTES, PREDECESSORS, boundedBytes } = require("./work_queue_limits.cjs");
+const { canonical, canonicalBytes, closed, digest, fields, identity, integer, queueError, utf8Compare, validString } = require("./work_queue_codec.cjs");
+const { ASSIGNMENT_BYTES, DEADLINE_MINUTES_MAX, EFFECTS_BYTES, GRAPH_NODES, MAX_PENDING_WORK, PAYLOAD_BYTES, PREDECESSORS, boundedBytes } = require("./work_queue_limits.cjs");
 const { decimal } = require("./work_queue_policy.cjs");
 const { expectedGitHubHost } = require("./work_queue_host.cjs");
 
-const WORK_REQUIRED = ["kind", "work_id", "graph_id", "node_key", "pool", "priority", "worker_profile", "payload", "depends_on"];
-const WORK_OPTIONAL = ["subject", "tracker", "replacement_of", "continuation"];
-const RESOURCE_FIELDS = ["kind", "host", "repository", "repository_id", "resource_id", "number"];
+const [WORK_REQUIRED, WORK_OPTIONAL] = fields("Work");
+const RESOURCE_FIELDS = fields("Resource");
+const WORK_EDGE_FIELDS = fields("WorkEdge");
+const EXTERNAL_EDGE_FIELDS = fields("ExternalEdge");
+const CONTINUATION_FIELDS = fields("WorkContinuation");
+const STEERING_FIELDS = fields("WorkSteering");
+const REPLACEMENT_FIELDS = fields("Replacement");
 const ISSUE_CONDITIONS = ["completed", "closed", "approved"];
-const CONTINUATION_FIELDS = ["route", "message", "remaining"];
 const CONTINUATION_ROUTES = ["workqueue", "issue"];
 // A continuation message is bounded remaining-work context, never a payload extension.
 const CONTINUATION_MESSAGE_BYTES = 16384;
@@ -20,7 +23,7 @@ const STEER_MESSAGE_BYTES = 1024;
 const STEER_MESSAGES = 8;
 // A cancellation message is the worker's stated reason for one failed attempt, rejected rather than truncated.
 const CANCELLATION_MESSAGE_BYTES = 1024;
-// JavaScript `\s`; pkg/workqueue mirrors this exact set.
+// JavaScript `\s` whitespace matching for nonblank message validation.
 const BLANK = /^\s*$/u;
 
 function nodeId(graph_id, node_key) {
@@ -36,7 +39,7 @@ function issueKey(resource) {
 }
 
 function validateResource(resource) {
-  closed(resource, RESOURCE_FIELDS, [], "resource", "resource_invalid");
+  closed(resource, ...RESOURCE_FIELDS, "resource", "resource_invalid");
   if (!["issue", "pull_request"].includes(resource.kind)) throw queueError("resource_invalid", "resource kind must be Issue or Pull Request");
   for (const field of ["host", "repository"]) identity(resource[field], field);
   if (resource.host !== expectedGitHubHost() || !/^[^/\s]+\/[^/\s]+$/.test(resource.repository)) throw queueError("resource_unauthorized", "resource host/repository must be the configured GitHub server and owner/name");
@@ -50,7 +53,7 @@ function validateResource(resource) {
  * never all digits, so Issue and item trackers share one `issueKey` space.
  */
 function validateTracker(tracker) {
-  closed(tracker, RESOURCE_FIELDS, [], "tracker", "resource_invalid");
+  closed(tracker, ...RESOURCE_FIELDS, "tracker", "resource_invalid");
   if (tracker.kind === "issue") return validateResource(tracker);
   if (tracker.kind !== "project_item") throw queueError("resource_invalid", "tracker must be an Issue or a project item");
   for (const field of ["host", "repository"]) identity(tracker[field], field);
@@ -64,11 +67,11 @@ function validateTracker(tracker) {
 
 function validateDependency(dependency) {
   if (dependency?.kind === "work") {
-    closed(dependency, ["kind", "work_id"], [], "Work edge", "dependency_invalid");
+    closed(dependency, ...WORK_EDGE_FIELDS, "Work edge", "dependency_invalid");
     identity(dependency.work_id, "predecessor Work");
     return;
   }
-  closed(dependency, ["kind", "resource", "condition"], [], "external edge", "dependency_invalid");
+  closed(dependency, ...EXTERNAL_EDGE_FIELDS, "external edge", "dependency_invalid");
   validateResource(dependency.resource);
   if (dependency.kind !== dependency.resource.kind || !(dependency.kind === "issue" ? ISSUE_CONDITIONS : ["merged"]).includes(dependency.condition)) {
     throw queueError("dependency_invalid", "typed external condition does not match resource");
@@ -86,7 +89,7 @@ function approvalGate(work) {
 
 /** Structural validation of the optional Work `continuation` member. */
 function validateContinuation(continuation) {
-  closed(continuation, CONTINUATION_FIELDS, [], "continuation", "request_invalid");
+  closed(continuation, ...CONTINUATION_FIELDS, "continuation", "request_invalid");
   if (!CONTINUATION_ROUTES.includes(continuation.route)) throw queueError("request_invalid", `continuation route must be one of ${CONTINUATION_ROUTES.join(", ")}`);
   validString(continuation.message);
   if (BLANK.test(continuation.message)) throw queueError("request_invalid", "continuation message must be nonblank");
@@ -120,7 +123,7 @@ function validateSteering(entries) {
   if (!Array.isArray(entries) || entries.length < 1 || entries.length > STEER_MESSAGES) throw queueError("checkpoint_invalid", `checkpoint Work steering must hold 1..${STEER_MESSAGES} messages`);
   const seen = new Set();
   for (const entry of entries) {
-    closed(entry, ["comment_id", "message"], [], "checkpoint Work steering", "checkpoint_invalid");
+    closed(entry, ...STEERING_FIELDS, "checkpoint Work steering", "checkpoint_invalid");
     identity(entry.comment_id, "comment_id");
     validateSteerMessage(entry.message);
     if (seen.has(entry.comment_id)) throw queueError("checkpoint_invalid", "checkpoint Work steering repeats a comment");
@@ -162,10 +165,11 @@ function validateWork(node) {
   if (Object.hasOwn(node, "subject")) validateResource(node.subject);
   if (Object.hasOwn(node, "tracker")) validateTracker(node.tracker);
   if (Object.hasOwn(node, "replacement_of")) {
-    closed(node.replacement_of, ["work_id"], [], "replacement", "request_invalid");
+    closed(node.replacement_of, ...REPLACEMENT_FIELDS, "replacement", "request_invalid");
     identity(node.replacement_of.work_id, "replaced Work");
     if (node.replacement_of.work_id === node.work_id) throw queueError("work_invalid", "Work cannot replace itself");
   }
+  if (Object.hasOwn(node, "deadline")) integer(node.deadline, 1, DEADLINE_MINUTES_MAX, "deadline");
   // A worker receives its payload and continuation plus each predecessor's recorded effects.
   if (workBytes + workEdges * EFFECTS_BYTES > ASSIGNMENT_BYTES) throw queueError("assignment_limit", "Work payload and predecessor effects cannot fit one assignment");
   return node;
@@ -195,6 +199,7 @@ function continuationChild(parent, { route, message, remaining }, approval = und
     continuation: { route, message, remaining },
   };
   if (Object.hasOwn(parent, "subject")) child.subject = structuredClone(parent.subject);
+  if (Object.hasOwn(parent, "deadline")) child.deadline = parent.deadline;
   return validateWork(child);
 }
 
@@ -349,6 +354,11 @@ function dependencyStatus(state, work) {
   return { ready: true, reason: "ready" };
 }
 
+/** Whether `work` has any Work predecessor that is missing or cancelled. */
+function hasFailedDependency(state, work) {
+  return work.depends_on.some(edge => edge.kind === "work" && (state.works.get(edge.work_id)?.state ?? "cancelled") === "cancelled");
+}
+
 function resultReferences(state, work) {
   return work.depends_on
     .filter(edge => edge.kind === "work")
@@ -367,12 +377,11 @@ module.exports = {
   ISSUE_CONDITIONS,
   STEER_MESSAGES,
   STEER_MESSAGE_BYTES,
-  WORK_OPTIONAL,
-  WORK_REQUIRED,
   approvalGate,
   trackerOwner,
   continuationChild,
   dependencyStatus,
+  hasFailedDependency,
   gateKey,
   issueKey,
   nodeId,

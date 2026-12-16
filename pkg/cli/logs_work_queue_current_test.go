@@ -51,8 +51,7 @@ func logsWQWorkerFixture(t *testing.T) (map[string]any, logsWQFixture) {
 	log.launch(dispatchID, "201")
 	worker := workQueueTestWorker("201")
 	log.bind(dispatchID, worker)
-	assignment, err := workqueue.AssignmentForDispatch(log.state(), dispatchID)
-	require.NoError(t, err)
+	assignment := log.assignment(dispatchID)
 	require.Len(t, assignment.Claims, 1)
 	fixture := logsWQFixture{log: log, dispatchID: dispatchID, worker: worker, assignment: assignment}
 	return logsWQEnvelope("worker", worker, &assignment, log.jsonl()), fixture
@@ -115,7 +114,7 @@ func TestWorkQueueCurrentReport(t *testing.T) {
 	require.NoError(t, err)
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, workQueueSnapshotFile), data, 0o600))
-	logsWQWriteFinish(t, dir, `{"version":5,"claim_handle":"h1","outcome":"completed"}`)
+	logsWQWriteFinish(t, dir, `{"version":6,"claim_handle":"h1","outcome":"completed"}`)
 	report, err := extractWorkQueueReport(dir)
 	require.NoError(t, err)
 	require.NotNil(t, report.Snapshot.Current)
@@ -124,7 +123,7 @@ func TestWorkQueueCurrentReport(t *testing.T) {
 	current := report.Snapshot.Current
 	assert.Equal(t, "worker", current.Role)
 	assert.Equal(t, 4, current.CommitCount)
-	assert.Equal(t, fixture.log.commits[3].ID, current.Tip)
+	assert.Equal(t, workQueueParseCommits(t, fixture.log.jsonl())[3].ID, current.Tip)
 	member := fixture.assignment.Claims[0]
 	assert.Equal(t, &WorkQueueAssignmentReceipt{
 		DispatchID: fixture.dispatchID, State: "bound", Run: &workqueue.RunBinding{RunID: "201", RunAttempt: 1},
@@ -139,7 +138,7 @@ func TestWorkQueueCurrentReport(t *testing.T) {
 	var output bytes.Buffer
 	require.NoError(t, renderWorkQueueToWriter(&output, report))
 	text := output.String()
-	assert.Contains(t, text, "snapshot: protocol=5 role=worker commits=4 (captured ledger, not live state)")
+	assert.Contains(t, text, "snapshot: protocol=6 role=worker commits=4 (captured ledger, not live state)")
 	assert.Contains(t, text, "queue_tip: "+current.Tip)
 	assert.Contains(t, text, fmt.Sprintf("assignment: %s dispatch=bound run=201/1", fixture.dispatchID))
 	assert.Contains(t, text, fmt.Sprintf("claim: h1 work=%s state=open", member.WorkID))
@@ -155,7 +154,7 @@ func TestWorkQueueUnsupportedProtocolSnapshot(t *testing.T) {
 	t.Parallel()
 	envelope, _ := logsWQWorkerFixture(t)
 	envelope["version"] = 3
-	envelope["transactionLog"] = "not a v5 ledger\n"
+	envelope["transactionLog"] = "not a v6 ledger\n"
 	data, err := json.Marshal(envelope)
 	require.NoError(t, err)
 	dir := t.TempDir()
@@ -202,7 +201,7 @@ func TestWorkQueueCurrentSnapshotRejectsMalformed(t *testing.T) {
 			case "fork":
 				var commit map[string]any
 				require.NoError(t, json.Unmarshal([]byte(lines[3]), &commit))
-				commit["previous"] = fixture.log.commits[1].ID
+				commit["previous"] = workQueueParseCommits(t, fixture.log.jsonl())[1].ID
 				data, err := json.Marshal(commit)
 				require.NoError(t, err)
 				lines[3] = string(data) + "\n"
@@ -212,7 +211,7 @@ func TestWorkQueueCurrentSnapshotRejectsMalformed(t *testing.T) {
 			case "duplicate-key":
 				data, err := json.Marshal(envelope)
 				require.NoError(t, err)
-				_, err = parseWorkQueueSnapshot(append([]byte(`{"version":5,`), data[1:]...))
+				_, err = parseWorkQueueSnapshot(append([]byte(`{"version":6,`), data[1:]...))
 				require.Error(t, err)
 				return
 			case "missing-worker-field":
@@ -341,7 +340,7 @@ func TestWorkQueueCurrentEmptyQueueSnapshot(t *testing.T) {
 			assert.Empty(t, current.Diagnostics.Pools)
 			var output bytes.Buffer
 			require.NoError(t, renderWorkQueueToWriter(&output, &WorkQueueReport{Snapshot: snapshot}))
-			assert.Contains(t, output.String(), fmt.Sprintf("snapshot: protocol=5 role=%s commits=0", origin.Role))
+			assert.Contains(t, output.String(), fmt.Sprintf("snapshot: protocol=6 role=%s commits=0", origin.Role))
 			assert.NotContains(t, output.String(), "snapshot_sha:")
 		})
 	}
@@ -424,16 +423,30 @@ func TestWorkQueueCurrentOriginExcludesRuntimeContext(t *testing.T) {
 	}
 }
 
+func readTestWorkQueueFinishIntents(t *testing.T, path string, snapshot *WorkQueueCurrentSnapshot) ([]WorkQueueFinishReceipt, error) {
+	t.Helper()
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	emptySnap, err := json.Marshal(logsWQEnvelope("observer", logsWQObserver(), nil, ""))
+	require.NoError(t, err)
+	replay, err := replayCurrentWorkQueueSnapshot(t.Context(), emptySnap, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	return currentWorkQueueFinishReceipts(replay.FinishIntents, snapshot)
+}
+
 func TestWorkQueueCurrentFinishIntents(t *testing.T) {
 	t.Parallel()
 	snapshot := &WorkQueueCurrentSnapshot{Assignment: &WorkQueueAssignmentReceipt{Claims: []WorkQueueClaimReceipt{{Handle: "h1"}, {Handle: "h2"}}}}
-	valid := `{"version":5,"claim_handle":"h1","outcome":"completed"}`
+	valid := `{"version":6,"claim_handle":"h1","outcome":"completed"}`
 	for name, lines := range map[string][]string{
 		"not json":           {`not json`},
 		"null":               {`null`},
 		"missing version":    {`{"claim_handle":"h1","outcome":"completed"}`},
-		"v3 version":         {strings.Replace(valid, `"version":5`, `"version":3`, 1)},
-		"missing handle":     {`{"version":5,"outcome":"completed"}`},
+		"v3 version":         {strings.Replace(valid, `"version":6`, `"version":3`, 1)},
+		"missing handle":     {`{"version":6,"outcome":"completed"}`},
 		"empty handle":       {strings.Replace(valid, `"h1"`, `""`, 1)},
 		"null handle":        {strings.Replace(valid, `"h1"`, `null`, 1)},
 		"foreign handle":     {strings.Replace(valid, `"h1"`, `"foreign"`, 1)},
@@ -445,24 +458,24 @@ func TestWorkQueueCurrentFinishIntents(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := logsWQWriteFinish(t, t.TempDir(), lines...)
-			_, err := readCurrentWorkQueueFinishIntents(path, snapshot)
+			_, err := readTestWorkQueueFinishIntents(t, path, snapshot)
 			require.Error(t, err)
 			assert.NotContains(t, err.Error(), "secret")
 		})
 	}
 	dir := t.TempDir()
 	path := logsWQWriteFinish(t, dir, "", valid, valid, strings.Replace(valid, `"h1","outcome":"completed"`, `"h2","outcome":"failed"`, 1))
-	receipts, err := readCurrentWorkQueueFinishIntents(path, snapshot)
+	receipts, err := readTestWorkQueueFinishIntents(t, path, snapshot)
 	require.NoError(t, err)
 	assert.Equal(t, []WorkQueueFinishReceipt{{Handle: "h1", Outcome: "completed"}, {Handle: "h2", Outcome: "failed"}}, receipts, "repeated identical intents collapse")
 	serialized, err := json.Marshal(receipts[0])
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"claim_handle":"h1","outcome":"completed"}`, string(serialized))
 	for _, unassigned := range []*WorkQueueCurrentSnapshot{nil, {}} {
-		_, err = readCurrentWorkQueueFinishIntents(path, unassigned)
+		_, err = readTestWorkQueueFinishIntents(t, path, unassigned)
 		require.ErrorContains(t, err, "foreign to the captured assignment")
 	}
-	receipts, err = readCurrentWorkQueueFinishIntents(filepath.Join(dir, "missing.jsonl"), snapshot)
+	receipts, err = readTestWorkQueueFinishIntents(t, filepath.Join(dir, "missing.jsonl"), snapshot)
 	require.NoError(t, err)
 	assert.Nil(t, receipts)
 }
@@ -477,7 +490,7 @@ func TestWorkQueueCurrentUnassignedSnapshotRejectsStagedFinish(t *testing.T) {
 			require.NoError(t, err)
 			dir := t.TempDir()
 			require.NoError(t, os.WriteFile(filepath.Join(dir, workQueueSnapshotFile), data, 0o600))
-			logsWQWriteFinish(t, dir, `{"version":5,"claim_handle":"h1","outcome":"completed"}`)
+			logsWQWriteFinish(t, dir, `{"version":6,"claim_handle":"h1","outcome":"completed"}`)
 			_, err = extractWorkQueueReport(dir)
 			require.ErrorContains(t, err, "foreign to the captured assignment")
 		})
@@ -537,8 +550,8 @@ func TestWorkQueueCurrentValidationDoesNotExportValues(t *testing.T) {
 	t.Parallel()
 	for _, raw := range []string{
 		`{"private-token-value":1,"private-token-value":2}`,
-		`{"version":5,"sha":null,"worker":null,"transactionLog":"","role":"dispatcher","origin":{"role":"dispatcher","repository":"owner/repo","private-token-value":"x"}}`,
-		`{"version":5,"sha":null,"worker":null,"transactionLog":"{\"private-token-value\":true}\n","role":"dispatcher","origin":{"role":"dispatcher","repository":"owner/repo"}}`,
+		`{"version":6,"sha":null,"worker":null,"transactionLog":"","role":"dispatcher","origin":{"role":"dispatcher","repository":"owner/repo","private-token-value":"x"}}`,
+		`{"version":6,"sha":null,"worker":null,"transactionLog":"{\"private-token-value\":true}\n","role":"dispatcher","origin":{"role":"dispatcher","repository":"owner/repo"}}`,
 	} {
 		_, err := parseCurrentWorkQueueSnapshot([]byte(raw))
 		require.Error(t, err)

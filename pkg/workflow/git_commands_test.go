@@ -92,8 +92,8 @@ func TestApplyDefaultGitCommandsForSafeOutputs(t *testing.T) {
 			tools = compiler.applyDefaultTools(tools, tt.safeOutputs, nil, nil)
 
 			// Extract cache-memory config
-			cacheMemoryConfig, _ := compiler.extractCacheMemoryConfigFromMap(tools)
-			result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(tools, tt.safeOutputs, cacheMemoryConfig, nil, nil, nil, false)
+			cacheMemoryConfig, _ := testDecodeCacheMemory(tools)
+			result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(tools, tt.safeOutputs != nil, cacheMemoryConfig, nil, nil, nil, false)
 
 			// Parse the result string into individual tools
 			resultTools := []string{}
@@ -198,8 +198,8 @@ func TestAdditionalClaudeToolsForSafeOutputs(t *testing.T) {
 			tools = compiler.applyDefaultTools(tools, tt.safeOutputs, nil, nil)
 
 			// Extract cache-memory config
-			cacheMemoryConfig, _ := compiler.extractCacheMemoryConfigFromMap(tools)
-			result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(tools, tt.safeOutputs, cacheMemoryConfig, nil, nil, nil, false)
+			cacheMemoryConfig, _ := testDecodeCacheMemory(tools)
+			result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(tools, tt.safeOutputs != nil, cacheMemoryConfig, nil, nil, nil, false)
 
 			// Parse the result string into individual tools
 			resultTools := []string{}

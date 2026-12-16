@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 )
 
 // compiler_activation_permissions contains activation permission calculation and app-token minting gates.
@@ -15,7 +17,7 @@ func (c *Compiler) maybeAddActivationAppTokenMintStep(ctx *activationJobBuildCon
 	}
 	compilerActivationJobLog.Print("Adding activation app-token mint step")
 	appPerms := buildActivationAppTokenPermissions(ctx)
-	ctx.steps = append(ctx.steps, c.buildActivationAppTokenMintStep(ctx.data.ActivationGitHubApp, appPerms)...)
+	ctx.steps = append(ctx.steps, c.buildActivationAppTokenMintStep(ctx.data.Triggers.ActivationCredentials.GitHubApp, appPerms)...)
 	ctx.outputs["activation_app_token_minting_failed"] = "${{ steps.activation-app-token.outcome == 'failure' }}"
 }
 
@@ -26,7 +28,7 @@ func (c *Compiler) maybeAddActivationAppTokenMintStep(ctx *activationJobBuildCon
 // or runtime 403s from missing scopes. TestActivationJobNeedsAppToken locks the
 // gate behavior for these triggers.
 func activationJobNeedsAppToken(ctx *activationJobBuildContext) bool {
-	if ctx.data.ActivationGitHubApp == nil {
+	if ctx.data.Triggers.ActivationCredentials.GitHubApp == nil {
 		return false
 	}
 	return ctx.hasReaction ||
@@ -39,6 +41,7 @@ func activationJobNeedsAppToken(ctx *activationJobBuildContext) bool {
 // interactionPermissionsOptions builds the reaction/status-comment options for the
 // given "on" section (empty when the trigger is unknown, e.g. workflow_call).
 func (ctx *activationJobBuildContext) interactionPermissionsOptions(onSection string) activationInteractionPermissionsOptions {
+	sc := ctx.data.Triggers.ActivationFeedback.StatusComment
 	return activationInteractionPermissionsOptions{
 		onSection:                         onSection,
 		hasReaction:                       ctx.hasReaction,
@@ -46,9 +49,9 @@ func (ctx *activationJobBuildContext) interactionPermissionsOptions(onSection st
 		reactionIncludesPullRequests:      ctx.reactionPullRequests,
 		reactionIncludesDiscussions:       ctx.reactionDiscussions,
 		hasStatusComment:                  ctx.hasStatusComment,
-		statusCommentIncludesIssues:       ctx.statusCommentIssues,
-		statusCommentIncludesPullRequests: ctx.statusCommentPRs,
-		statusCommentIncludesDiscussions:  ctx.statusCommentDiscussions,
+		statusCommentIncludesIssues:       sc.IncludesIssues(),
+		statusCommentIncludesPullRequests: sc.IncludesPullRequests(),
+		statusCommentIncludesDiscussions:  sc.IncludesDiscussions(),
 	}
 }
 
@@ -63,10 +66,10 @@ func buildActivationAppTokenPermissions(ctx *activationJobBuildContext) *Permiss
 func addActivationAppInteractionPermissions(appPerms *Permissions, ctx *activationJobBuildContext) {
 	addActivationInteractionPermissions(
 		appPerms,
-		ctx.interactionPermissionsOptions(ctx.data.On),
+		ctx.interactionPermissionsOptions(ctx.data.Triggers.YAML),
 	)
-	if ctx.data.CommandCentralized && (ctx.hasReaction || ctx.hasStatusComment) {
-		syntheticOn := buildCentralizedCommandOnSection(ctx.data.CommandEvents)
+	if ctx.data.Triggers.Commands.Slash.Centralized && (ctx.hasReaction || ctx.hasStatusComment) {
+		syntheticOn := buildCentralizedCommandOnSection(ctx.data.Triggers.Commands.Slash.Events)
 		if syntheticOn != "" {
 			addActivationInteractionPermissions(
 				appPerms,
@@ -74,7 +77,7 @@ func addActivationAppInteractionPermissions(appPerms *Permissions, ctx *activati
 			)
 		}
 	}
-	if hasWorkflowCallTrigger(ctx.data.On) && (ctx.hasReaction || ctx.hasStatusComment) {
+	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) && (ctx.hasReaction || ctx.hasStatusComment) {
 		addActivationInteractionPermissions(
 			appPerms,
 			ctx.interactionPermissionsOptions(""),
@@ -109,16 +112,16 @@ func addActivationAppInferredPermissions(appPerms *Permissions, ctx *activationJ
 
 // buildActivationPermissions builds activation job permissions from workflow features and selected interactions.
 // Returns an error if any activation job step section contains write gh CLI commands that would require write permissions.
-func (c *Compiler) buildActivationPermissions(ctx *activationJobBuildContext) (string, error) {
+func (c *Compiler) buildActivationPermissions(ctx *activationJobBuildContext) (*Permissions, error) {
 	permsMap := c.buildActivationBasePermissions(ctx)
 	c.addCentralizedCommandActivationPermissions(permsMap, ctx)
 	c.addWorkflowCallActivationPermissions(permsMap, ctx)
 	c.addActivationLabelPermissions(permsMap, ctx)
 	if err := c.addActivationScriptPermissions(permsMap, ctx); err != nil {
-		return "", err
+		return nil, err
 	}
 	compilerActivationJobLog.Printf("Computed activation job permissions across %d scope(s)", len(permsMap))
-	return NewPermissionsFromMap(permsMap).RenderToYAML(), nil
+	return NewPermissionsFromMap(permsMap), nil
 }
 
 func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext) map[PermissionScope]PermissionLevel {
@@ -127,13 +130,13 @@ func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext
 	}
 	// Preserve existing activation permissions outside broker mode. Broker previews
 	// use only the local picker and must not receive broker OIDC credentials.
-	if ctx.data.ExperimentsStorage != ExperimentsStorageBroker || usesExperimentsBroker(ctx.data) || ctx.data.AdmissionEnabled || usesTokenBrokerSafeOutputs(ctx.data) {
+	if ctx.data.Experiments.EffectiveStorage() != experiments.StorageBroker || usesExperimentsBroker(ctx.data) || c.admissionEnabled(ctx.data) || usesTokenBrokerSafeOutputs(ctx.data) {
 		permsMap[PermissionIdToken] = PermissionWrite
 	}
 	if workQueueRequiresAssignment(ctx.data) {
 		permsMap[PermissionContents] = PermissionWrite
 	}
-	if isWorkQueueEnabled(ctx.data) || !ctx.data.StaleCheckDisabled || hasMaxDailyAICGuardrail(ctx.data) {
+	if isWorkQueueEnabled(ctx.data) || ctx.data.Triggers.ActivationChecks.StaleCheckEnabled() || hasMaxDailyAICGuardrail(ctx.data) {
 		permsMap[PermissionActions] = PermissionRead
 	}
 	if isSteeringIssueEnabled(ctx.data) {
@@ -142,7 +145,7 @@ func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext
 	if c.activationBlockedVersionIssueEnabled(ctx) {
 		permsMap[PermissionIssues] = PermissionWrite
 	}
-	addActivationInteractionPermissionsMap(permsMap, ctx.interactionPermissionsOptions(ctx.data.On))
+	addActivationInteractionPermissionsMap(permsMap, ctx.interactionPermissionsOptions(ctx.data.Triggers.YAML))
 	return permsMap
 }
 
@@ -157,11 +160,12 @@ func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext
 // downstream conclusion job and are not available this early in the
 // workflow. A workflow that only wants to suppress blocked-version
 // notifications must set report-failure-as-issue to a literal false, or set
-// on.report-blocked-version: false (see ReportBlockedVersionDisabled), which
-// is a narrower toggle that only affects this notification and does not
-// disable check-for-updates or its hard failure.
+// on.report-blocked-version: false, which is a narrower toggle that only
+// affects this notification and does not disable check-for-updates or its
+// hard failure.
 func (c *Compiler) activationBlockedVersionIssueEnabled(ctx *activationJobBuildContext) bool {
-	return !ctx.data.UpdateCheckDisabled && !ctx.data.ReportBlockedVersionDisabled && IsReleasedVersion(c.version) && conclusionReportFailureAsIssueEnabled(ctx.data)
+	checks := ctx.data.Triggers.ActivationChecks
+	return checks.UpdateCheckEnabled() && checks.ReportBlockedVersionEnabled() && c.release && conclusionReportFailureAsIssueEnabled(ctx.data)
 }
 
 // activationBlockedVersionReportAsIssueValue returns the templatable
@@ -176,7 +180,7 @@ func (c *Compiler) activationBlockedVersionIssueEnabled(ctx *activationJobBuildC
 // report-failure-as-issue value, since that flag is a dedicated off-switch for
 // this notification.
 func activationBlockedVersionReportAsIssueValue(ctx *activationJobBuildContext) *string {
-	if ctx.data.ReportBlockedVersionDisabled {
+	if !ctx.data.Triggers.ActivationChecks.ReportBlockedVersionEnabled() {
 		v := "false"
 		return &v
 	}
@@ -189,8 +193,9 @@ func activationBlockedVersionReportAsIssueValue(ctx *activationJobBuildContext) 
 }
 
 func (c *Compiler) addCentralizedCommandActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
-	if ctx.data.CommandCentralized && ctx.data.NeedsTextOutput {
-		for _, event := range FilterCommentEvents(ctx.data.CommandEvents) {
+	slash := ctx.data.Triggers.Commands.Slash
+	if slash.Centralized && ctx.data.NeedsTextOutput {
+		for _, event := range FilterCommentEvents(slash.Events) {
 			var scope PermissionScope
 			switch event.EventName {
 			case "issues", "issue_comment":
@@ -211,8 +216,8 @@ func (c *Compiler) addCentralizedCommandActivationPermissions(permsMap map[Permi
 	// workflow_dispatch, so addActivationInteractionPermissionsMap above cannot detect the
 	// original event types and skips write permissions. Supplement with a synthetic section
 	// built from the declared command events so reactions and status-comments work correctly.
-	if ctx.data.CommandCentralized && (ctx.hasReaction || ctx.hasStatusComment) {
-		syntheticOn := buildCentralizedCommandOnSection(ctx.data.CommandEvents)
+	if slash.Centralized && (ctx.hasReaction || ctx.hasStatusComment) {
+		syntheticOn := buildCentralizedCommandOnSection(slash.Events)
 		if syntheticOn != "" {
 			addActivationInteractionPermissionsMap(permsMap, ctx.interactionPermissionsOptions(syntheticOn))
 		}
@@ -231,7 +236,7 @@ func (c *Compiler) addCentralizedCommandActivationPermissions(permsMap map[Permi
 // Because the caller event type is unknown at compile time, this path always uses the broad
 // fallback (addBroadActivationInteractionPermissions) instead of event-aware trigger parsing.
 func (c *Compiler) addWorkflowCallActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
-	if !hasWorkflowCallTrigger(ctx.data.On) {
+	if !hasWorkflowCallTrigger(ctx.data.Triggers.YAML) {
 		return
 	}
 	if !ctx.hasReaction && !ctx.hasStatusComment {
@@ -242,10 +247,10 @@ func (c *Compiler) addWorkflowCallActivationPermissions(permsMap map[PermissionS
 }
 
 func (c *Compiler) addActivationLabelPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
-	if ctx.data.LockForAgent {
+	if ctx.data.Triggers.ActivationFeedback.LockForAgent {
 		permsMap[PermissionIssues] = PermissionWrite
 	}
-	if ctx.shouldRemoveLabel && ctx.data.ActivationGitHubApp == nil {
+	if ctx.shouldRemoveLabel && ctx.data.Triggers.ActivationCredentials.GitHubApp == nil {
 		if slices.Contains(ctx.filteredLabelEvents, "issues") || slices.Contains(ctx.filteredLabelEvents, "pull_request") {
 			permsMap[PermissionIssues] = PermissionWrite
 		}

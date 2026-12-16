@@ -38,7 +38,7 @@ func parseJiraMigrationWorkflow(t *testing.T, header string) (*Compiler, *Workfl
 	c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	c.gitRoot = root
 	installConnectorTestSources(t, root)
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 	c.version = "v0.0.0-1-g683ddf9617"
 	data, err := c.ParseWorkflowFile(path)
 	return c, data, path, err
@@ -60,10 +60,10 @@ func TestJiraMigrationIndependentPhases(t *testing.T) {
 			c, data, path, err := parseJiraMigrationWorkflow(t, jiraEmbeddedImport+test.selection)
 			require.NoError(t, err)
 			if !test.read && !test.write {
-				assert.Empty(t, data.Connectors)
+				assert.Empty(t, data.Connectors.Resolved)
 				return
 			}
-			config := data.Connectors["jira"]
+			config := data.Connectors.Resolved["jira"]
 			require.NotNil(t, config)
 			assert.Equal(t, test.read, config.Agent != nil)
 			assert.Equal(t, test.write, config.SafeOutputs != nil)
@@ -157,7 +157,7 @@ func TestJiraMigrationLocalWriteRequests(t *testing.T) {
 			header := strings.Replace(jiraEmbeddedImport, "https://approved.atlassian.net", server.URL, 1)
 			_, data, _, err := parseJiraMigrationWorkflow(t, header+"safe-outputs:\n  jira-"+test.operation+":\n")
 			require.NoError(t, err)
-			plan := data.Connectors["jira"].SafeOutputs
+			plan := data.Connectors.Resolved["jira"].SafeOutputs
 			request, err := plan.PrepareSafeOutput(test.operation, test.args)
 			require.NoError(t, err)
 			assert.Zero(t, calls)
@@ -183,7 +183,7 @@ func TestJiraMigrationLocalWriteRequests(t *testing.T) {
 func TestJiraMigrationEffectInputBoundaries(t *testing.T) {
 	_, data, _, err := parseJiraMigrationWorkflow(t, jiraEmbeddedImport+"safe-outputs:\n  jira-create-issue:\n  jira-update-issue:\n  jira-add-comment:\n  jira-add-label:\n")
 	require.NoError(t, err)
-	plan := data.Connectors["jira"].SafeOutputs
+	plan := data.Connectors.Resolved["jira"].SafeOutputs
 	for _, test := range []struct {
 		operation string
 		args      map[string]any

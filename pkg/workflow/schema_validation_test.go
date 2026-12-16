@@ -192,7 +192,7 @@ func TestValidateGitHubActionsSchemaWithExamples(t *testing.T) {
 	// We'll test the integration by using the actual compiler method
 
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(false) // Enable validation for this test
+	compiler.skipValidation = false // Enable validation for this test
 
 	tests := []struct {
 		name          string

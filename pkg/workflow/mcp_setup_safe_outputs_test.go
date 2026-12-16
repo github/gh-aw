@@ -15,12 +15,12 @@ import (
 func TestSafeOutputsMCPGatewayOptionalTargetRepo(t *testing.T) {
 	tools := map[string]any{"safe-outputs": map[string]any{}}
 	workflowData := &WorkflowData{
-		Tools:       tools,
+		Tools:       NewTools(tools),
 		SafeOutputs: &SafeOutputsConfig{AddComments: &AddCommentsConfig{}},
 	}
 	var yaml strings.Builder
 	compiler := &Compiler{}
-	require.NoError(t, compiler.generateMCPSetup(&yaml, tools, NewCopilotEngine(), workflowData))
+	require.NoError(t, compiler.generateMCPSetup(&yaml, NewCopilotEngine(), workflowData, nil))
 	output := yaml.String()
 	const export = `export GH_AW_TARGET_REPO_SLUG="${GH_AW_TARGET_REPO_SLUG:-}"`
 	require.Contains(t, output, export)

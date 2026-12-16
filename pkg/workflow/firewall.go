@@ -6,27 +6,18 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
 )
 
 var firewallLog = logger.New("workflow:firewall")
 
-// FirewallConfig represents AWF (gh-aw-firewall) configuration for network egress control.
-// These settings are specific to the AWF sandbox and do not apply to Sandbox Runtime (SRT).
-type FirewallConfig struct {
-	Enabled   bool     `yaml:"enabled,omitempty"`    // Enable/disable AWF (default: true for copilot when network restrictions present)
-	Version   string   `yaml:"version,omitempty"`    // AWF version (empty = latest)
-	Args      []string `yaml:"args,omitempty"`       // Additional arguments to pass to AWF
-	LogLevel  string   `yaml:"log_level,omitempty"`  // AWF log level (default: "info")
-	SSLBump   bool     `yaml:"ssl_bump,omitempty"`   // AWF-only: Enable SSL Bump for HTTPS content inspection (allows URL path filtering)
-	AllowURLs []string `yaml:"allow_urls,omitempty"` // AWF-only: URL patterns to allow for HTTPS (requires SSLBump), e.g., "https://github.com/githubnext/*"
-}
+// FirewallConfig is an alias for network.FirewallConfig.
+type FirewallConfig = network.FirewallConfig
 
 // isFirewallDisabledBySandboxAgent checks if the firewall is disabled via sandbox.agent: false
-func isFirewallDisabledBySandboxAgent(workflowData *WorkflowData) bool {
-	return workflowData != nil &&
-		workflowData.SandboxConfig != nil &&
-		workflowData.SandboxConfig.Agent != nil &&
-		workflowData.SandboxConfig.Agent.Disabled
+func isFirewallDisabledBySandboxAgent(input engineInput) bool {
+	workflowData := engineSettings(input)
+	return workflowData != nil && workflowData.Sandbox().AgentDisabled()
 }
 
 // isFirewallEnabled checks if AWF firewall is enabled for the workflow
@@ -34,7 +25,8 @@ func isFirewallDisabledBySandboxAgent(workflowData *WorkflowData) bool {
 // - network.firewall is explicitly set to true or an object
 // - sandbox is enabled (via sandbox.agent or legacy sandbox.type field)
 // Firewall is disabled if sandbox.agent is explicitly set to false
-func isFirewallEnabled(workflowData *WorkflowData) bool {
+func isFirewallEnabled(input engineInput) bool {
+	workflowData := engineSettings(input)
 	// Check if sandbox.agent: false (new way to disable firewall)
 	if isFirewallDisabledBySandboxAgent(workflowData) {
 		firewallLog.Print("Firewall disabled via sandbox.agent: false")
@@ -42,15 +34,15 @@ func isFirewallEnabled(workflowData *WorkflowData) bool {
 	}
 
 	// Check network.firewall configuration (deprecated)
-	if workflowData != nil && workflowData.NetworkPermissions != nil && workflowData.NetworkPermissions.Firewall != nil {
-		enabled := workflowData.NetworkPermissions.Firewall.Enabled
+	if workflowData != nil && workflowData.Network().Firewall != nil {
+		enabled := workflowData.Network().Firewall.Enabled
 		firewallLog.Printf("Firewall enabled check: %v", enabled)
 		return enabled
 	}
 
 	// Check if sandbox is enabled (via sandbox.agent or legacy sandbox.type field)
 	// When sandbox is enabled, the firewall is implicitly enabled
-	if workflowData != nil && isSandboxEnabled(workflowData.SandboxConfig, workflowData.NetworkPermissions) {
+	if workflowData != nil && isSandboxEnabled(new(workflowData.Sandbox()), new(workflowData.Network())) {
 		firewallLog.Print("Firewall implicitly enabled via sandbox configuration")
 		return true
 	}
@@ -60,7 +52,8 @@ func isFirewallEnabled(workflowData *WorkflowData) bool {
 }
 
 // getFirewallConfig returns the firewall configuration from network permissions
-func getFirewallConfig(workflowData *WorkflowData) *FirewallConfig {
+func getFirewallConfig(input engineInput) *FirewallConfig {
+	workflowData := engineSettings(input)
 	if workflowData == nil {
 		return nil
 	}
@@ -72,8 +65,8 @@ func getFirewallConfig(workflowData *WorkflowData) *FirewallConfig {
 	}
 
 	// Check resolved firewall configuration from network permissions
-	if workflowData.NetworkPermissions != nil && workflowData.NetworkPermissions.Firewall != nil {
-		config := workflowData.NetworkPermissions.Firewall
+	if workflowData.Network().Firewall != nil {
+		config := workflowData.Network().Firewall
 		if agentVersion != "" {
 			if config.Version == agentVersion {
 				return config
@@ -107,17 +100,19 @@ func getFirewallConfig(workflowData *WorkflowData) *FirewallConfig {
 }
 
 // getAgentConfig returns the agent sandbox configuration from sandbox config
-func getAgentConfig(workflowData *WorkflowData) *AgentSandboxConfig {
-	if workflowData == nil || workflowData.SandboxConfig == nil {
+func getAgentConfig(input engineInput) *AgentSandboxConfig {
+	workflowData := engineSettings(input)
+	if workflowData == nil {
 		return nil
 	}
 
-	return workflowData.SandboxConfig.Agent
+	return workflowData.Sandbox().Agent
 }
 
 // isCloudHypervisorRuntime returns true when the agent should run inside a Cloud
 // Hypervisor microVM (preview).
-func isCloudHypervisorRuntime(workflowData *WorkflowData) bool {
+func isCloudHypervisorRuntime(input engineInput) bool {
+	workflowData := engineSettings(input)
 	agentConfig := getAgentConfig(workflowData)
 	if agentConfig == nil || agentConfig.Disabled {
 		return false
@@ -125,7 +120,8 @@ func isCloudHypervisorRuntime(workflowData *WorkflowData) bool {
 	return agentConfig.Runtime == AgentRuntimeCloudHypervisor
 }
 
-func isNVXRuntime(workflowData *WorkflowData) bool {
+func isNVXRuntime(input engineInput) bool {
+	workflowData := engineSettings(input)
 	agentConfig := getAgentConfig(workflowData)
 	if agentConfig == nil || agentConfig.Disabled {
 		return false
@@ -148,13 +144,14 @@ func declaresIgnoredFilesystemAllowWrite(workflowData *WorkflowData) bool {
 	return agentConfig.Config.Filesystem.AllowWrite != nil
 }
 
-func isAWFNetworkIsolationEnabled(workflowData *WorkflowData) bool {
+func isAWFNetworkIsolationEnabled(input engineInput) bool {
+	workflowData := engineSettings(input)
 	if isNVXRuntime(workflowData) {
 		return true
 	}
-	// Inline threat detection and evals run a standalone AWF with no MCP sidecars, so
+	// Threat detection and evals run a standalone AWF with no MCP sidecars, so
 	// there is nothing to attach to the isolated topology.
-	if workflowData != nil && (workflowData.IsDetectionRun || workflowData.IsEvalsRun) {
+	if workflowData != nil && (workflowRunPhase(workflowData) == runPhaseDetection || workflowRunPhase(workflowData) == runPhaseEvals) {
 		return false
 	}
 	return isAWFAgentOnNetworkIsolationTopology(workflowData)
@@ -162,11 +159,11 @@ func isAWFNetworkIsolationEnabled(workflowData *WorkflowData) bool {
 
 // isAWFAgentOnNetworkIsolationTopology reports whether AWF places the agent on its
 // network-isolation topology, which depends only on the sandbox runtime profile.
-// Unlike isAWFNetworkIsolationEnabled it does not exempt inline threat detection
+// Unlike isAWFNetworkIsolationEnabled it does not exempt threat detection
 // and evals: those runs attach no sidecars, but AWF still runs the agent on the
 // isolated topology, so addresses the agent must reach (such as the LLM gateway on
 // the api-proxy container) must follow it.
-func isAWFAgentOnNetworkIsolationTopology(workflowData *WorkflowData) bool {
+func isAWFAgentOnNetworkIsolationTopology(workflowData *EngineRun) bool {
 	agentConfig := getAgentConfig(workflowData)
 	if agentConfig == nil || agentConfig.Disabled {
 		return false
@@ -187,13 +184,13 @@ func isAWFAgentOnNetworkIsolationTopology(workflowData *WorkflowData) bool {
 // - allowed contains "*" (unrestricted network access)
 // - sandbox.agent is explicitly set to false
 // - SRT sandbox is configured
-func enableFirewallByDefaultForCopilot(engineID string, networkPermissions *NetworkPermissions, sandboxConfig *SandboxConfig) {
+func enableFirewallByDefaultForCopilot(engineID string, networkCfg network.Config, sandboxConfig *SandboxConfig) network.Config {
 	// Only apply to copilot and codex engines
 	if engineID != string(constants.CopilotEngine) && engineID != string(constants.CodexEngine) {
-		return
+		return networkCfg
 	}
 
-	enableFirewallByDefaultForEngine(engineID, networkPermissions, sandboxConfig)
+	return enableFirewallByDefaultForEngine(engineID, networkCfg, sandboxConfig)
 }
 
 // enableFirewallByDefaultForClaude enables firewall by default for Claude engine
@@ -203,13 +200,13 @@ func enableFirewallByDefaultForCopilot(engineID string, networkPermissions *Netw
 // The firewall is enabled by default for Claude UNLESS:
 // - allowed contains "*" (unrestricted network access)
 // - sandbox.agent is explicitly set to false
-func enableFirewallByDefaultForClaude(engineID string, networkPermissions *NetworkPermissions, sandboxConfig *SandboxConfig) {
+func enableFirewallByDefaultForClaude(engineID string, networkCfg network.Config, sandboxConfig *SandboxConfig) network.Config {
 	// Only apply to claude engine
 	if engineID != string(constants.ClaudeEngine) {
-		return
+		return networkCfg
 	}
 
-	enableFirewallByDefaultForEngine(engineID, networkPermissions, sandboxConfig)
+	return enableFirewallByDefaultForEngine(engineID, networkCfg, sandboxConfig)
 }
 
 // enableFirewallByDefaultForPi enables firewall by default for Pi engine
@@ -219,13 +216,13 @@ func enableFirewallByDefaultForClaude(engineID string, networkPermissions *Netwo
 // The firewall is enabled by default for Pi UNLESS:
 // - allowed contains "*" (unrestricted network access)
 // - sandbox.agent is explicitly set to false
-func enableFirewallByDefaultForPi(engineID string, networkPermissions *NetworkPermissions, sandboxConfig *SandboxConfig) {
+func enableFirewallByDefaultForPi(engineID string, networkCfg network.Config, sandboxConfig *SandboxConfig) network.Config {
 	// Only apply to pi engine
 	if engineID != string(constants.PiEngine) {
-		return
+		return networkCfg
 	}
 
-	enableFirewallByDefaultForEngine(engineID, networkPermissions, sandboxConfig)
+	return enableFirewallByDefaultForEngine(engineID, networkCfg, sandboxConfig)
 }
 
 // enableFirewallByDefaultForGemini enables firewall by default for Gemini engine
@@ -235,13 +232,13 @@ func enableFirewallByDefaultForPi(engineID string, networkPermissions *NetworkPe
 // The firewall is enabled by default for Gemini UNLESS:
 // - allowed contains "*" (unrestricted network access)
 // - sandbox.agent is explicitly set to false
-func enableFirewallByDefaultForGemini(engineID string, networkPermissions *NetworkPermissions, sandboxConfig *SandboxConfig) {
+func enableFirewallByDefaultForGemini(engineID string, networkCfg network.Config, sandboxConfig *SandboxConfig) network.Config {
 	// Only apply to gemini engine
 	if engineID != string(constants.GeminiEngine) {
-		return
+		return networkCfg
 	}
 
-	enableFirewallByDefaultForEngine(engineID, networkPermissions, sandboxConfig)
+	return enableFirewallByDefaultForEngine(engineID, networkCfg, sandboxConfig)
 }
 
 // enableFirewallByDefaultForEngine enables firewall by default for a given engine
@@ -253,41 +250,38 @@ func enableFirewallByDefaultForGemini(engineID string, networkPermissions *Netwo
 // - allowed contains "*" (unrestricted network access)
 // - sandbox.agent is explicitly set to false
 // - SRT sandbox is configured (Copilot only)
-func enableFirewallByDefaultForEngine(engineID string, networkPermissions *NetworkPermissions, sandboxConfig *SandboxConfig) {
-	// Check if network permissions exist
-	if networkPermissions == nil {
-		return
+func enableFirewallByDefaultForEngine(engineID string, networkCfg network.Config, sandboxConfig *SandboxConfig) network.Config {
+	// Check if network permissions exist (zero-value config without explicit definition or defaults)
+	if !networkCfg.ExplicitlyDefined && len(networkCfg.Allowed) == 0 {
+		return networkCfg
 	}
 
 	// Check if sandbox.agent: false is set (disables firewall)
 	// Use a minimal check here since we don't have WorkflowData
 	if sandboxConfig != nil && sandboxConfig.Agent != nil && sandboxConfig.Agent.Disabled {
 		firewallLog.Print("sandbox.agent: false is set, skipping AWF auto-enablement")
-		return
+		return networkCfg
 	}
 
-	// SRT has been removed, all sandboxes should use AWF now
-	// This section is no longer needed
-
 	// Check if firewall is already configured
-	if networkPermissions.Firewall != nil {
+	if networkCfg.Firewall != nil {
 		firewallLog.Print("Firewall already configured, skipping default enablement")
-		return
+		return networkCfg
 	}
 
 	// Check if allowed contains "*" (unrestricted network access)
 	// If it does, do NOT enable the firewall by default
-	if slices.Contains(networkPermissions.Allowed, "*") {
+	if slices.Contains(networkCfg.Allowed, "*") {
 		firewallLog.Print("Wildcard '*' in allowed domains, skipping AWF auto-enablement")
-		return
+		return networkCfg
 	}
 
 	// Enable firewall by default for the engine (copilot, claude, codex)
 	// This applies to all cases EXCEPT when allowed = "*"
-	networkPermissions.Firewall = &FirewallConfig{
-		Enabled: true,
-	}
 	firewallLog.Printf("Enabled firewall by default for %s engine", engineID)
+	return networkCfg.WithFirewall(&FirewallConfig{
+		Enabled: true,
+	})
 }
 
 // getAWFImageTag returns the AWF Docker image tag to use for the --image-tag flag.

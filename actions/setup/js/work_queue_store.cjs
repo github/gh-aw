@@ -149,10 +149,12 @@ async function readWorkQueueLogImpl({ githubClient, owner, repo, branch = WORK_Q
   if (!contents) return { sha, treeSha, contents, protocol: PROTOCOL_VERSION, transactions: [], state: newState(), branch, logPath: WORK_QUEUE_LOG_PATH };
   const protocol = ledgerProtocol(contents);
   if (protocol !== null && protocol < PROTOCOL_VERSION) {
-    if (allowLegacy && protocol < 4) return { sha, treeSha, contents, protocol, transactions: [], state: null, branch, logPath: WORK_QUEUE_LOG_PATH };
+    if (allowLegacy && (protocol === 3 || protocol === 5)) return { sha, treeSha, contents, protocol, transactions: [], state: null, branch, logPath: WORK_QUEUE_LOG_PATH };
     throw queueError(
       "unsupported_protocol",
-      protocol === 4 ? "the work queue ledger is protocol v4 and v5 has no converter: archive and delete the queue branch, then let producers resubmit" : "work queue protocol v5 required; run the v3 converter"
+      protocol === 4
+        ? "the work queue ledger is protocol v4 and v6 has no converter: archive and delete the queue branch, then let producers resubmit"
+        : "work queue protocol v6 required; the next dispatcher, producer or maintenance run converts the ledger"
     );
   }
   const state = replayTransactionLog(contents);
@@ -262,20 +264,24 @@ async function publishWorkQueueRequestImpl({ githubClient, owner, repo, branch =
 
 /**
  * Replace the log with one Checkpoint commit (Git history keeps the prior content).
- * @param {QueueReadOptions & {actor: import("./work_queue_policy.cjs").QueueActor, minimumLines?: number, now?: () => number}} options
- * @returns {Promise<{checkpointed: boolean, sha: string | null, state: any}>}
+ * @param {QueueReadOptions & {actor: import("./work_queue_policy.cjs").QueueActor, minimumLines?: number, now?: () => number, beforeCheckpoint?: (snapshot: {state: any, retainedClaims: Record<string, unknown>}) => Promise<{pending?: boolean} | void>}} options
+ * @returns {Promise<{checkpointed: false, sha: string | null, state: any, lines: number, tip: string, cleanupPending?: true} | {checkpointed: true, sha: string, state: any, lines: number, tip: string, retainedClaims: Record<string, unknown>}>}
  */
-async function publishWorkQueueCheckpoint({ githubClient, owner, repo, branch = WORK_QUEUE_BRANCH, actor, minimumLines = 0, core: coreApi = undefined, now = Date.now }) {
+async function publishWorkQueueCheckpoint({ githubClient, owner, repo, branch = WORK_QUEUE_BRANCH, actor, minimumLines = 0, core: coreApi = undefined, now = Date.now, beforeCheckpoint }) {
   validateBranch(branch);
   validateActor(actor);
   for (let attempt = 1; attempt <= CAS_ATTEMPTS; attempt++) {
     const current = await readWorkQueueLog({ githubClient, owner, repo, branch, core: coreApi });
-    if (!current.sha || current.state.transactions.length <= Math.max(1, minimumLines)) return { checkpointed: false, sha: current.sha, state: current.state };
+    const lines = current.state.transactions.length;
+    if (!current.sha || lines <= Math.max(1, minimumLines)) return { checkpointed: false, sha: current.sha, state: current.state, lines, tip: current.state.tip };
     const checkpoint = checkpointCommit(current.state, actor, now());
+    if ((await beforeCheckpoint?.({ state: current.state, retainedClaims: checkpoint.operations[0].state.claims }))?.pending) {
+      return { checkpointed: false, sha: current.sha, state: current.state, lines, tip: current.state.tip, cleanupPending: true };
+    }
     try {
       const sha = await writeQueueContent({ githubClient, owner, repo, branch, parent: current.sha, treeSha: current.treeSha, content: canonical(checkpoint) + "\n", message: "work queue: checkpoint" });
-      coreApi?.info?.(`Work queue: checkpointed ${current.state.transactions.length} lines`);
-      return { checkpointed: true, sha, state: current.state };
+      coreApi?.info?.(`Work queue: checkpointed ${lines} lines`);
+      return { checkpointed: true, sha, state: current.state, lines, tip: checkpoint.id, retainedClaims: checkpoint.operations[0].state.claims };
     } catch (error) {
       if (!refConflict(error) && !ambiguousWrite(error)) throw error;
     }

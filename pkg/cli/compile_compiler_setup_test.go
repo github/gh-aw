@@ -18,7 +18,7 @@ import (
 func TestCreateAndConfigureCompiler_ReadOnly(t *testing.T) {
 	t.Parallel()
 	for _, config := range []CompileConfig{{}, {NoEmit: true}, {ReadOnly: true}} {
-		compiler := createAndConfigureCompiler(config)
+		compiler := createAndConfigureCompiler(config, 1)
 		state := reflect.ValueOf(compiler).Elem()
 		require.Equal(t, config.ReadOnly, state.FieldByName("readOnly").Bool())
 		require.Equal(t, config.NoEmit || config.ReadOnly, state.FieldByName("noEmit").Bool())
@@ -28,7 +28,7 @@ func TestCreateAndConfigureCompiler_ReadOnly(t *testing.T) {
 func TestCreateAndConfigureCompiler_SkipLint(t *testing.T) {
 	t.Parallel()
 	for _, skip := range []bool{false, true} {
-		compiler := createAndConfigureCompiler(CompileConfig{SkipLint: skip})
+		compiler := createAndConfigureCompiler(CompileConfig{SkipLint: skip}, 1)
 		require.Equal(t, !skip, reflect.ValueOf(compiler).Elem().FieldByName("lint").Bool())
 	}
 	require.ErrorContains(t, validateDevelopmentCompileMode(CompileConfig{DryRun: true, SkipLint: true}), "--no-lint")
@@ -54,7 +54,7 @@ jobs:
 ---
 Test.
 `), 0o600))
-			compiler := createAndConfigureCompiler(CompileConfig{SkipLint: skip, ReadOnly: true})
+			compiler := createAndConfigureCompiler(CompileConfig{SkipLint: skip, ReadOnly: true}, 1)
 			err := compiler.CompileWorkflow(path)
 			if skip {
 				require.NoError(t, err)
@@ -77,7 +77,7 @@ permissions:
 ---
 Test.
 `), 0o600))
-	compiler := createAndConfigureCompiler(CompileConfig{SkipLint: true, ReadOnly: true, Strict: true})
+	compiler := createAndConfigureCompiler(CompileConfig{SkipLint: true, ReadOnly: true, Strict: true}, 1)
 	require.ErrorContains(t, compiler.CompileWorkflow(path), "strict mode: write permission 'contents: write' is not allowed")
 }
 
@@ -142,10 +142,10 @@ max-ai-credits: 1500
 Check model pricing.
 `, tt.engine, tt.model, tt.overlay)
 			require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
-			data, err := createAndConfigureCompiler(CompileConfig{}).ParseWorkflowFile(workflowPath)
+			data, err := createAndConfigureCompiler(CompileConfig{}, 1).ParseWorkflowFile(workflowPath)
 			require.NoError(t, err)
 			configJSON, err := workflow.BuildAWFConfigJSON(workflow.AWFCommandConfig{
-				EngineName: tt.engine, WorkflowData: data,
+				EngineName: tt.engine, Run: workflow.NewMainEngineRun(data),
 			})
 			require.NoError(t, err)
 			var config struct {
@@ -156,7 +156,7 @@ Check model pricing.
 				} `json:"apiProxy"`
 			}
 			require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
-			modelCostsJSON, err := json.Marshal(data.ModelCosts)
+			modelCostsJSON, err := json.Marshal(data.ModelPolicy.Costs)
 			require.NoError(t, err)
 			var modelCosts modelsCatalogData
 			require.NoError(t, json.Unmarshal(modelCostsJSON, &modelCosts))
@@ -199,12 +199,11 @@ Check model pricing.
 // cannot overwrite it.
 func TestSetupRepositoryContext_ValidScheduleSeedLocksSlug(t *testing.T) {
 	t.Parallel()
-	compiler := workflow.NewCompiler()
 	config := CompileConfig{
 		ScheduleSeed: "github/gh-aw",
 	}
 
-	setupRepositoryContext(compiler, config)
+	compiler := createAndConfigureCompiler(config, 1)
 
 	if got := compiler.GetRepositorySlug(); got != "github/gh-aw" {
 		t.Fatalf("expected slug github/gh-aw, got %q", got)
@@ -225,12 +224,11 @@ func TestSetupRepositoryContext_ValidScheduleSeedLocksSlug(t *testing.T) {
 // detection; the slug is NOT locked so per-file detection can still set it.
 func TestSetupRepositoryContext_InvalidScheduleSeedDoesNotLock(t *testing.T) {
 	t.Parallel()
-	compiler := workflow.NewCompiler()
 	config := CompileConfig{
 		ScheduleSeed: "not-valid", // missing slash
 	}
 
-	setupRepositoryContext(compiler, config)
+	compiler := createAndConfigureCompiler(config, 1)
 
 	if compiler.IsRepositorySlugLocked() {
 		t.Fatal("slug should not be locked when --schedule-seed value is invalid")
@@ -241,12 +239,11 @@ func TestSetupRepositoryContext_InvalidScheduleSeedDoesNotLock(t *testing.T) {
 // --schedule-seed leaves the slug unlocked so per-file git-remote detection applies.
 func TestSetupRepositoryContext_EmptyScheduleSeedDoesNotLock(t *testing.T) {
 	t.Parallel()
-	compiler := workflow.NewCompiler()
 	config := CompileConfig{
 		ScheduleSeed: "",
 	}
 
-	setupRepositoryContext(compiler, config)
+	compiler := createAndConfigureCompiler(config, 1)
 
 	if compiler.IsRepositorySlugLocked() {
 		t.Fatal("slug should not be locked when --schedule-seed is not provided")
@@ -258,11 +255,10 @@ func TestSetupRepositoryContext_EmptyScheduleSeedDoesNotLock(t *testing.T) {
 // SetRepositorySlugIfUnlocked, the slug remains the one from --schedule-seed.
 func TestSetupRepositoryContext_ScheduleSeedTakesPrecedenceOverPerFileRemote(t *testing.T) {
 	t.Parallel()
-	compiler := workflow.NewCompiler()
 
 	// Simulate setupRepositoryContext with a valid --schedule-seed.
 	config := CompileConfig{ScheduleSeed: "upstream/repo"}
-	setupRepositoryContext(compiler, config)
+	compiler := createAndConfigureCompiler(config, 1)
 
 	// Simulate the per-file detection path in compileWorkflowFile.
 	compiler.SetRepositorySlugIfUnlocked("fork/repo")

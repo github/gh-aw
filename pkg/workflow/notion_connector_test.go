@@ -48,7 +48,7 @@ func parseNotionConsumer(t *testing.T, source string) (*Compiler, *WorkflowData,
 func TestNotionConnectorDocumentedConsumer(t *testing.T) {
 	compiler, data, path, err := parseNotionConsumer(t, notionConsumerExample(t))
 	require.NoError(t, err)
-	config := data.Connectors["notion"]
+	config := data.Connectors.Resolved["notion"]
 	require.NotNil(t, config)
 	require.Nil(t, config.Context)
 	require.Equal(t, []string{"NOTION_READ_TOKEN"}, config.Agent.Secrets())
@@ -75,8 +75,8 @@ func TestNotionConnectorDocumentedConsumer(t *testing.T) {
 	require.NotContains(t, agent, "${{ secrets.NOTION_COMMENT_WRITE_TOKEN }}")
 	require.Contains(t, effects, "${{ secrets.NOTION_COMMENT_WRITE_TOKEN }}")
 	require.NotContains(t, effects, "${{ secrets.NOTION_READ_TOKEN }}")
-	require.Contains(t, data.Tools, "notion")
-	require.NotContains(t, data.Tools, "connector-notion")
+	require.Contains(t, data.Tools.ToMap(), "notion")
+	require.NotContains(t, data.Tools.ToMap(), "connector-notion")
 	require.Contains(t, output, "notion_add_comment")
 	require.NotContains(t, output, "connector_6_notion")
 	require.NotContains(t, output, "Checkout trusted connector runtime")
@@ -106,10 +106,10 @@ func TestNotionConnectorIndependentSelections(t *testing.T) {
 			_, data, _, err := parseNotionConsumer(t, consumer)
 			require.NoError(t, err)
 			if !selection.read && !selection.write {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 				return
 			}
-			config := data.Connectors["notion"]
+			config := data.Connectors.Resolved["notion"]
 			require.NotNil(t, config)
 			require.Equal(t, selection.read, config.Agent != nil)
 			require.Equal(t, selection.write, config.SafeOutputs != nil)
@@ -145,8 +145,8 @@ func TestNotionConnectorCustomSecretNames(t *testing.T) {
 	source := strings.Replace(notionConsumerExample(t), "      pages:", "      reader-secret: CUSTOM_NOTION_READER\n      writer-secret: CUSTOM_NOTION_WRITER\n      pages:", 1)
 	_, data, _, err := parseNotionConsumer(t, source)
 	require.NoError(t, err)
-	require.Equal(t, []string{"CUSTOM_NOTION_READER"}, data.Connectors["notion"].Agent.Secrets())
-	require.Equal(t, []string{"CUSTOM_NOTION_WRITER"}, data.Connectors["notion"].SafeOutputs.Secrets())
+	require.Equal(t, []string{"CUSTOM_NOTION_READER"}, data.Connectors.Resolved["notion"].Agent.Secrets())
+	require.Equal(t, []string{"CUSTOM_NOTION_WRITER"}, data.Connectors.Resolved["notion"].SafeOutputs.Secrets())
 }
 
 func notionFrozenPlans(t *testing.T) (*connectors.Plan, *connectors.Plan) {
@@ -154,7 +154,7 @@ func notionFrozenPlans(t *testing.T) (*connectors.Plan, *connectors.Plan) {
 	_, data, _, err := parseNotionConsumer(t, notionConsumerExample(t))
 	require.NoError(t, err)
 	plans := make([]*connectors.Plan, 0, 2)
-	for _, plan := range []*connectors.Plan{data.Connectors["notion"].Agent, data.Connectors["notion"].SafeOutputs} {
+	for _, plan := range []*connectors.Plan{data.Connectors.Resolved["notion"].Agent, data.Connectors.Resolved["notion"].SafeOutputs} {
 		encoded, err := plan.Encode()
 		require.NoError(t, err)
 		frozen, err := connectors.DecodePlan(encoded)

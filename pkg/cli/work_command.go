@@ -21,7 +21,7 @@ func NewWorkCommand() *cobra.Command {
 	var root *cobra.Command
 	root = &cobra.Command{
 		Use: "work-queue", Aliases: []string{"work"}, Short: "Inspect and operate the Git-backed priority-FIFO work queue",
-		Long: "Inspect and operate the Git-backed work queue (protocol v5).\n\n" +
+		Long: "Inspect and operate the Git-backed work queue (protocol v6).\n\n" +
 			"Dispatchers claim and launch Work; workers bind and finish their own Claims;\n" +
 			"agentics-maintenance releases dispatches whose runs ended. Operator commands\n" +
 			"publish as the administrator of the target repository: cancel-work, release,\n" +
@@ -57,7 +57,7 @@ func workBranch(cmd *cobra.Command) workqueue.Branch {
 }
 
 // workActor is the operator actor: write access to the queue branch is the only
-// authority v5 relies on, so no API self-authentication is performed.
+// authority v6 relies on, so no API self-authentication is performed.
 func workActor(cmd *cobra.Command) workqueue.Actor {
 	repo, _ := cmd.Flags().GetString("repo")
 	return workqueue.Actor{Role: "administrator", Repository: repo}
@@ -88,7 +88,7 @@ func workRead(cmd *cobra.Command) (workqueue.Projection, error) {
 
 // workMaxAttempts resolves each pool's compiled max_attempts from the checkout's
 // .github/workflows/aw.json (the source of the compiled policy environment).
-func workMaxAttempts() func(string) int {
+func workMaxAttempts() workqueue.MaxAttempts {
 	settings, _ := workqueue.ParseSettings(nil)
 	if root, err := gitutil.FindGitRoot(); err == nil {
 		if config, err := workflow.LoadRepoConfig(root); err == nil && config != nil {
@@ -97,16 +97,15 @@ func workMaxAttempts() func(string) int {
 			}
 		}
 	}
-	pools := settings.ResolvedPools()
-	return func(pool string) int {
-		if configured, ok := pools[pool]; ok {
-			return configured.Retry.MaxAttempts
-		}
-		return settings.Retry.MaxAttempts
+	resolved := settings.ResolvedPools()
+	pools := make(map[string]int, len(resolved))
+	for name, configured := range resolved {
+		pools[name] = configured.Retry.MaxAttempts
 	}
+	return workqueue.MaxAttempts{Default: settings.Retry.MaxAttempts, Pools: pools}
 }
 
-func workReadJSON(cmd *cobra.Command) (data []byte, retErr error) {
+func workReadInput(cmd *cobra.Command) (data []byte, retErr error) {
 	path, _ := cmd.Flags().GetString("file")
 	if path == "" {
 		return nil, errors.New("--file is required")
@@ -133,7 +132,7 @@ func workReadJSON(cmd *cobra.Command) (data []byte, retErr error) {
 	if len(data) > 4<<20 {
 		return nil, errors.New("resource_limit: input exceeds 4 MiB")
 	}
-	return workqueue.Canonical(data)
+	return data, nil
 }
 
 func workReplayCommand() *cobra.Command {
@@ -185,11 +184,7 @@ func workReplayCommand() *cobra.Command {
 
 // workQueueProjectionJSON is the canonical projection (the checkpoint state format) plus stats.
 func workQueueProjectionJSON(state workqueue.Projection) any {
-	data, err := workqueue.SerializeProjection(state)
-	if err != nil {
-		return map[string]any{"error": err.Error()}
-	}
-	return map[string]any{"projection": json.RawMessage(data), "stats": state.Stats}
+	return map[string]any{"projection": state.Canonical, "stats": state.Stats}
 }
 
 func workStatsCommand() *cobra.Command {
@@ -221,7 +216,7 @@ func workCompactCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			summary := map[string]any{"checkpointed": result.Checkpointed, "head": result.Head, "lines": result.Lines, "tip": result.State.Tip}
+			summary := map[string]any{"checkpointed": result.Checkpointed, "head": result.Head, "lines": result.Lines, "tip": result.Tip}
 			if !result.Checkpointed {
 				return workPrint(cmd, summary, fmt.Sprintf("No checkpoint: the ledger has %d lines (threshold %d)", result.Lines, minimum))
 			}

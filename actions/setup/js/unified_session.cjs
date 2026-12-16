@@ -27,9 +27,12 @@ const { ARTIFACT_FILE: STRUCTURAL_DIFF_FILE, COMPONENT: STRUCTURAL_DIFF_COMPONEN
 const { isLegacyAgyCheckpointData } = require("./session_checkpoint.cjs");
 
 const SESSION_FILE_FORMAT_VERSION = 1;
-/** @typedef {{directory?: string}} StructuralDiffInput */
+/** @typedef {{directory?: string, crossRunFingerprints?: boolean}} StructuralDiffInput */
 // The conclusion's sanitized detection result; only it carries a trusted conclusion reason.
 const DETECTION_RESULT_PATH = "usage/detection/detection_result.json";
+const FIREWALL_LOG_LAYOUTS = ["sandbox/firewall/logs", "sandbox/firewall/audit", "sandbox/firewall-audit-logs", "firewall-logs", "firewall-audit-logs"];
+const ROUTING_PAIR_LOGS = new Set(["model-routing.jsonl", "token-usage.jsonl"]);
+const ROUTING_PAIR_LOG_PATHS = FIREWALL_LOG_LAYOUTS.flatMap(layout => [...ROUTING_PAIR_LOGS].flatMap(file => [`${layout}/${file}`, `${layout}/api-proxy-logs/${file}`]));
 const SAFE_OUTPUT_REPORT_PATH = "safe-output-errors.json";
 const SAFE_OUTPUT_EXECUTIONS_PATH = "safe-output-executions.jsonl";
 const UPSTREAM_ERROR_REQUEST_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
@@ -270,8 +273,13 @@ function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackR
   const agentResult = jobResults.find(event => event.data?.jobId === "agent")?.data?.result;
   const safeOutputsResult = jobResults.find(event => event.data?.jobId === "safe_outputs")?.data?.result;
   const detectionJob = jobResults.find(event => event.data?.jobId === "detection")?.data?.result;
+  const pairLogPaths = sources
+    .filter(source => source.component === "firewall" && source.phase === "agent")
+    .filter(source => ROUTING_PAIR_LOGS.has(path.basename(source.path)) || source.events.some(event => event.type === "firewall.model_routing" || event.type === "firewall.token_usage"))
+    .map(source => source.path.replace(/\\/g, "/"));
+  const pairEvidenceIncomplete = warnings.some(event => warningAffectsFirewallPaths(event.data?.path, [...ROUTING_PAIR_LOG_PATHS, ...pairLogPaths]));
   return routingOutcome({
-    pair: run.pair,
+    pair: run.pair === "match" && pairEvidenceIncomplete ? "unknown" : run.pair,
     agentResult: typeof agentResult === "string" ? agentResult : undefined,
     safeOutputsResult: typeof safeOutputsResult === "string" ? safeOutputsResult : undefined,
     safeOutputsContractRejected: safeOutputsResult === "failure" && safeOutputsContractRejected(safeOutputEvidence(SAFE_OUTPUT_REPORT_PATH), safeOutputEvidence(SAFE_OUTPUT_EXECUTIONS_PATH)),
@@ -933,7 +941,7 @@ function collectUnifiedSession({
     const seen = new Set();
     /** @type {Array<{file: string, relative: string}>} */
     const firewallFiles = [];
-    for (const layout of ["sandbox/firewall/logs", "sandbox/firewall/audit", "sandbox/firewall-audit-logs", "firewall-logs", "firewall-audit-logs"]) {
+    for (const layout of FIREWALL_LOG_LAYOUTS) {
       const directory = path.join(rootDir, prefix, layout);
       for (const file of walk(directory)) {
         const relative = path.relative(directory, file);
@@ -1404,7 +1412,7 @@ function collectUnifiedSession({
     sources.push({ component: "memory", phase: "conclusion", path: "usage/aw_session.jsonl", events: memorySaves.map(data => ({ type: "memory.push", data: { ...data } })) });
   }
   if (structuralDiffs !== undefined) {
-    const events = collectStructuralDiffEvents(structuralDiffs.directory, [...masks], reason => report(path.join(rootDir, STRUCTURAL_DIFF_FILE), `structural_diff_${reason}`, undefined));
+    const events = collectStructuralDiffEvents(structuralDiffs.directory, [...masks], reason => report(path.join(rootDir, STRUCTURAL_DIFF_FILE), `structural_diff_${reason}`, undefined), structuralDiffs.crossRunFingerprints === true);
     sources.push({ component: STRUCTURAL_DIFF_COMPONENT, phase: "conclusion", path: STRUCTURAL_DIFF_FILE, events });
   }
   return finalizeUnifiedSession({ sources, warnings, routingEstimates, routingObservations, masks, engine, canonicalCopilot });

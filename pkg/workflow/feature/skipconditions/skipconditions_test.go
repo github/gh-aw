@@ -4,6 +4,7 @@ package skipconditions
 
 import (
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -88,7 +89,7 @@ func TestDecodeBoundedSearchGates(t *testing.T) {
 				{name: "int64", raw: object(int64(4)), wantQuery: "custom query", wantBound: 4, wantScope: "none"},
 				{name: "uint64", raw: object(uint64(5)), wantQuery: "custom query", wantBound: 5, wantScope: "none"},
 				{name: "float64", raw: object(float64(6)), wantQuery: "custom query", wantBound: 6, wantScope: "none"},
-				{name: "fractional coercion", raw: object(3.9), wantQuery: "custom query", wantBound: 3, wantScope: "none"},
+				{name: "fractional float rejected", raw: object(3.9), err: fmt.Sprintf("%s '%s' field must be an integer, got fractional number 3.9. Example: %s: 3", key, field, field)},
 				{name: "other bound ignored", raw: map[string]any{"query": "custom query", "max": 7, "min": 8}, wantQuery: "custom query", wantBound: map[string]int{"max": 7, "min": 8}[field]},
 				{name: "other bound alone ignored", raw: map[string]any{"query": "custom query", otherField: 9}, wantQuery: "custom query", wantBound: 1},
 				{name: "missing query", raw: map[string]any{}, err: fmt.Sprintf("%s object must have a 'query' field. Example:\n  %s:\n    query: %q\n    %s: 3", key, key, example, field)},
@@ -98,8 +99,10 @@ func TestDecodeBoundedSearchGates(t *testing.T) {
 				{name: "null bound", raw: object(nil), err: fmt.Sprintf("%s '%s' field must be an integer, got <nil>. Example: %s: 3", key, field, field)},
 				{name: "zero bound", raw: object(0), err: fmt.Sprintf("%s '%s' field must be at least 1, got 0. Example:\n  %s:\n    query: %q\n    %s: 3", key, field, key, example, field)},
 				{name: "negative bound", raw: object(-2), err: fmt.Sprintf("%s '%s' field must be at least 1, got -2. Example:\n  %s:\n    query: %q\n    %s: 3", key, field, key, example, field)},
-				{name: "uint64 overflow coerced", raw: object(^uint64(0)), err: fmt.Sprintf("%s '%s' field must be at least 1, got -1. Example:\n  %s:\n    query: %q\n    %s: 3", key, field, key, example, field)},
-				{name: "fraction coerces to zero", raw: object(0.9), err: fmt.Sprintf("%s '%s' field must be at least 1, got 0. Example:\n  %s:\n    query: %q\n    %s: 3", key, field, key, example, field)},
+				{name: "uint64 overflow rejected", raw: object(^uint64(0)), err: fmt.Sprintf("%s '%s' field integer value %d is out of range. Example: %s: 3", key, field, ^uint64(0), field)},
+				{name: "small fractional float rejected", raw: object(0.9), err: fmt.Sprintf("%s '%s' field must be an integer, got fractional number 0.9. Example: %s: 3", key, field, field)},
+				{name: "inexact float rejected", raw: object(float64(1 << 54)), err: fmt.Sprintf("%s '%s' field integer value %g is out of range. Example: %s: 3", key, field, float64(1<<54), field)},
+				{name: "NaN bound rejected", raw: object(math.NaN()), err: fmt.Sprintf("%s '%s' field must be an integer, got NaN. Example: %s: 3", key, field, field)},
 				{name: "invalid scope type", raw: map[string]any{"query": "custom query", "scope": true}, err: key + " 'scope' field must be a string, got bool. Example: scope: none"},
 				{name: "invalid scope", raw: map[string]any{"query": "custom query", "scope": "repo"}, err: key + " 'scope' field must be \"none\" or omitted, got \"repo\". Example: scope: none"},
 				{name: "invalid condition", raw: true, err: fmt.Sprintf("%s value must be a string or object, got bool. Example:\n  %s: %q\n  %s:\n    query: \"is:pr is:open\"\n    %s: 3", key, key, example, key, field)},

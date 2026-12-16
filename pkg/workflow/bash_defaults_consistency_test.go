@@ -93,17 +93,16 @@ func TestBashDefaultsConsistency(t *testing.T) {
 			copilotTools = compiler.applyDefaultTools(copilotTools, tt.safeOutputs, nil, nil)
 
 			// Extract cache-memory config for Claude
-			cacheMemoryConfig, _ := compiler.extractCacheMemoryConfigFromMap(claudeTools)
+			cacheMemoryConfig, _ := testDecodeCacheMemory(claudeTools)
 
 			workflowData := &WorkflowData{
-				Tools:       copilotTools,
 				SafeOutputs: tt.safeOutputs,
-				ParsedTools: NewTools(copilotTools),
+				Tools:       NewTools(copilotTools),
 			}
 
 			// Get results from both engines
-			claudeResult := claudeEngine.computeAllowedClaudeToolsStringWithDynamicWorkflows(claudeTools, tt.safeOutputs, cacheMemoryConfig, nil, nil, nil, false)
-			copilotResult := copilotEngine.computeCopilotToolArguments(copilotTools, tt.safeOutputs, nil, workflowData)
+			claudeResult := claudeEngine.computeAllowedClaudeToolsStringWithDynamicWorkflows(claudeTools, tt.safeOutputs != nil, cacheMemoryConfig, nil, nil, nil, false)
+			copilotResult := copilotEngine.computeCopilotToolArguments(NewMainEngineRun(workflowData))
 
 			t.Logf("Claude tools after defaults: %+v", claudeTools)
 			t.Logf("Copilot tools after defaults: %+v", copilotTools)

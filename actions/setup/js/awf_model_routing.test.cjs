@@ -737,7 +737,7 @@ describe("AWF POST /select-model tier selector core", () => {
         ["shadowed models.auto", { engine: "aider", configuredModel: "copilot/auto", provider: "github", aliasMap: { auto: ["copilot/claude-haiku-5.5"] }, reflectData, env }],
         ["older AWF without model_selector", { engine: "aider", configuredModel: "copilot/auto", provider: "github", reflectData: { endpoints: [] }, env }],
         ["disabled model catalog", { engine: "aider", configuredModel: "copilot/auto", provider: "github", reflectData, env: { ...env, GH_AW_MODEL_CATALOG: "false" } }],
-        ["detection phase", { engine: "aider", configuredModel: "copilot/auto", provider: "github", reflectData, env: { ...env, GH_AW_PHASE: "detection" } }],
+        ["evals phase", { engine: "aider", configuredModel: "copilot/auto", provider: "github", reflectData, env: { ...env, GH_AW_PHASE: "evals" } }],
       ]) {
         const skipped = await selectDeclarativeModelFromAWF({ ...opts, fetchImpl: unusedFetch });
         expect(skipped, label).toEqual({ status: "skipped" });
@@ -1072,6 +1072,333 @@ describe("AWF POST /select-model tier selector core", () => {
           }),
         })
       ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("selectSubagentModelFromAWF resolves explicit router values with objective+role and fails closed when unavailable or invalid", async () => {
+    const { selectSubagentModelFromAWF, parseRouterModelSelector, hasAWFRouterBackedSelector } = require("./awf_model_routing.cjs");
+    expect(parseRouterModelSelector("router")).toMatchObject({ objective: "auto", isRouter: true });
+    expect(parseRouterModelSelector("router/economy")).toMatchObject({ objective: "economy", isRouter: true });
+    expect(parseRouterModelSelector("router/balanced")).toMatchObject({ objective: "balanced", isRouter: true });
+    expect(parseRouterModelSelector("router/robust")).toMatchObject({ objective: "robust", isRouter: true });
+    expect(parseRouterModelSelector("router/economy?effort=high")).toBeNull();
+    expect(parseRouterModelSelector("router/fast")).toBeNull();
+    expect(parseRouterModelSelector("Router/Economy")).toBeNull();
+
+    const routerReflect = { model_selector: { endpoint: "/select-model", method: "POST", router_backed: true } };
+    const plainReflect = { model_selector: { endpoint: "/select-model", method: "POST" } };
+    expect(hasAWFRouterBackedSelector(routerReflect)).toBe(true);
+    expect(hasAWFRouterBackedSelector(plainReflect)).toBe(false);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-subagent-router-"));
+    try {
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_TMP_DIR: tmpDir, GH_AW_PHASE: "agent" };
+      const recordPath = path.join(tmpDir, "agent", "model-resolution.json");
+
+      /** @type {any[]} */
+      const bodies = [];
+      const handle = await selectSubagentModelFromAWF({
+        engine: "codex",
+        role: "failure-classifier",
+        configuredModel: "router/economy",
+        provider: "openai",
+        reflectData: routerReflect,
+        allowNoEffort: false,
+        env,
+        fetchImpl: async (_url, init) => {
+          bodies.push(JSON.parse(String(init?.body || "{}")));
+          return /** @type {any} */ {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              status: "selected",
+              provider: "openai",
+              wire_model: "gpt-5.4-mini",
+              endpoint: "/responses",
+              effort: "low",
+              tier: "lightweight",
+              selection_source: "router",
+            }),
+          };
+        },
+      });
+      expect(handle.status).toBe("selected");
+      expect(bodies).toEqual([
+        expect.objectContaining({
+          provider: "openai",
+          endpoints: ["/responses"],
+          objective: "economy",
+          role: "failure-classifier",
+          allow_no_effort: false,
+        }),
+      ]);
+      if (handle.status === "selected") {
+        expect(handle.selection.selection_source).toBe("router");
+        expect(handle.publish("resolved")).toBe(true);
+      }
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toEqual([
+        expect.objectContaining({
+          engine: "codex",
+          role: "failure-classifier",
+          configured_model: "router/economy",
+          resolved_model: "gpt-5.4-mini",
+          selection_source: "router",
+          status: "resolved",
+        }),
+      ]);
+
+      // Without router_backed: true, explicit router value fails closed (never skips).
+      fs.unlinkSync(recordPath);
+      await expect(
+        selectSubagentModelFromAWF({
+          engine: "codex",
+          role: "failure-classifier",
+          configuredModel: "router/economy",
+          provider: "openai",
+          reflectData: plainReflect,
+          env,
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ role: "failure-classifier", configured_model: "router/economy", status: "failed", cause: "catalog_unavailable", selection_source: "router" }]);
+
+      // unsupported_provider fails closed for explicit router values rather than falling through.
+      fs.unlinkSync(recordPath);
+      await expect(
+        selectSubagentModelFromAWF({
+          engine: "codex",
+          role: "failure-classifier",
+          configuredModel: "router",
+          provider: "openai",
+          reflectData: routerReflect,
+          env,
+          fetchImpl: async () => /** @type {any} */ ({ ok: true, status: 200, json: async () => ({ status: "unsupported_provider", provider: "openai" }) }),
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "model_unavailable" });
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ role: "failure-classifier", configured_model: "router", status: "failed", cause: "model_unavailable", selection_source: "router" }]);
+
+      fs.unlinkSync(recordPath);
+      await expect(
+        selectSubagentModelFromAWF({
+          engine: "codex",
+          role: "failure-classifier",
+          configuredModel: "router/economy",
+          provider: "openai",
+          reflectData: routerReflect,
+          env,
+          fetchImpl: async () => Response.error(),
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ role: "failure-classifier", configured_model: "router/economy", status: "failed", cause: "catalog_unavailable", selection_source: "router" }]);
+
+      // Query params and unknown router values fail closed without fetching.
+      const unexpectedFetch = vi.fn();
+      await expect(
+        selectSubagentModelFromAWF({
+          engine: "codex",
+          role: "failure-classifier",
+          configuredModel: "router/economy?effort=high",
+          provider: "openai",
+          reflectData: routerReflect,
+          env,
+          fetchImpl: unexpectedFetch,
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "model_unavailable" });
+      expect(unexpectedFetch).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["transport", "preflight"])("does not attribute an automatic sub-agent %s failure to a router selection", async failure => {
+    const { selectSubagentModelFromAWF } = require("./awf_model_routing.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-subagent-auto-failure-"));
+    const fetchImpl = vi.fn(async () => Response.error());
+    try {
+      await expect(
+        selectSubagentModelFromAWF({
+          engine: "codex",
+          role: "checker",
+          configuredModel: "auto",
+          provider: "openai",
+          reflectData: { model_selector: { endpoint: "/select-model", method: "POST", router_backed: true } },
+          env: { AWF_REFLECT_ENABLED: "1", GH_AW_TMP_DIR: tmpDir },
+          fetchImpl,
+          ...(failure === "preflight"
+            ? {
+                buildRequest: () => {
+                  throw new ModelAliasResolutionError("auto", "catalog_unavailable", { provider: "openai" });
+                },
+              }
+            : {}),
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "model-resolution.json"), "utf8"))).toMatchObject([{ role: "checker", status: "failed", cause: "catalog_unavailable", selection_source: "tier_fallback" }]);
+      expect(fetchImpl).toHaveBeenCalledTimes(failure === "transport" ? 1 : 0);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["small", "economy"],
+    ["medium", "balanced"],
+    ["large", "robust"],
+  ])("routes staged %s by role even during a router outage", async (configuredModel, objective) => {
+    const { selectSubagentModelFromAWF } = require("./awf_model_routing.cjs");
+    const env = { AWF_REFLECT_ENABLED: "1", GH_AW_ROUTED_SIZE_ALIASES: `helper=${configuredModel}` };
+    const reflectData = { model_selector: { endpoint: "/select-model", method: "POST", router_backed: true } };
+    const bodies = [];
+    const options = {
+      engine: "codex",
+      role: "helper",
+      provider: "openai",
+      configuredModel,
+      env,
+      reflectData,
+      fetchImpl: async (_url, init) => {
+        bodies.push(JSON.parse(init.body));
+        return { ok: true, status: 200, json: async () => ({ status: "selected", provider: "openai", wire_model: "gpt-5.4", endpoint: "/responses", selection_source: "tier_fallback" }) };
+      },
+    };
+    for (const override of [
+      { role: "unstaged" },
+      { configuredModel: `${configuredModel}?effort=low` },
+      { env: { ...env, GH_AW_MODEL_ROUTING_DISABLED: "1" } },
+      { reflectData: { model_selector: { endpoint: "/select-model", method: "POST" } } },
+      { enabled: false },
+    ]) {
+      expect(await selectSubagentModelFromAWF({ ...options, ...override })).toEqual({ status: "skipped" });
+    }
+    const result = await selectSubagentModelFromAWF(options);
+    expect(result.status).toBe("selected");
+    expect(bodies).toEqual([expect.objectContaining({ objective, role: "helper", provider: "openai" })]);
+  });
+
+  it("selectSubagentModelFromAWF unifies unshadowed auto with router objective+role when router_backed is active and respects model-routing opt-out", async () => {
+    const { selectSubagentModelFromAWF } = require("./awf_model_routing.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-subagent-auto-router-"));
+    try {
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_TMP_DIR: tmpDir };
+      const routerReflect = { model_selector: { endpoint: "/select-model", method: "POST", router_backed: true } };
+      const recordPath = path.join(tmpDir, "agent", "model-resolution.json");
+
+      // 1. Unshadowed auto?effort=high on router_backed sends objective="auto", role, and effort_override.
+      /** @type {any[]} */
+      const bodies = [];
+      const handle = await selectSubagentModelFromAWF({
+        engine: "codex",
+        role: "checker",
+        configuredModel: "openai/auto?effort=high",
+        provider: "openai",
+        reflectData: routerReflect,
+        env,
+        fetchImpl: async (_url, init) => {
+          bodies.push(JSON.parse(String(init?.body || "{}")));
+          return /** @type {any} */ {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              status: "selected",
+              provider: "openai",
+              wire_model: "gpt-5.4-mini",
+              endpoint: "/responses",
+              effort: "high",
+              tier: "lightweight",
+              selection_source: "router",
+            }),
+          };
+        },
+      });
+      expect(handle.status).toBe("selected");
+      if (handle.status === "selected") handle.publish("resolved");
+      expect(bodies).toEqual([
+        expect.objectContaining({
+          provider: "openai",
+          objective: "auto",
+          role: "checker",
+          effort_override: "high",
+        }),
+      ]);
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ role: "checker", configured_model: "openai/auto?effort=high", resolved_model: "gpt-5.4-mini", selection_source: "router", status: "resolved" }]);
+
+      // 2. Repository agent with spaces in role name still sends objective="auto" while omitting invalid AWF role.
+      bodies.length = 0;
+      const spaceHandle = await selectSubagentModelFromAWF({
+        engine: "copilot",
+        role: "Code Reviewer",
+        configuredModel: "auto",
+        provider: "copilot",
+        reflectData: routerReflect,
+        env,
+        fetchImpl: async (_url, init) => {
+          bodies.push(JSON.parse(String(init?.body || "{}")));
+          return /** @type {any} */ {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              status: "selected",
+              provider: "copilot",
+              wire_model: "claude-sonnet-5",
+              endpoint: "/responses",
+              effort: "medium",
+              tier: "standard",
+              selection_source: "router",
+            }),
+          };
+        },
+      });
+      expect(spaceHandle.status).toBe("selected");
+      expect(bodies[0].objective).toBe("auto");
+      expect(bodies[0].role).toBeUndefined();
+
+      // 3. GH_AW_MODEL_ROUTING_DISABLED=1 keeps auto on pure tier fallback (omits objective and role).
+      bodies.length = 0;
+      const optOutHandle = await selectSubagentModelFromAWF({
+        engine: "copilot",
+        role: "helper",
+        configuredModel: "auto",
+        provider: "copilot",
+        reflectData: routerReflect,
+        env: { ...env, GH_AW_MODEL_ROUTING_DISABLED: "1" },
+        fetchImpl: async (_url, init) => {
+          bodies.push(JSON.parse(String(init?.body || "{}")));
+          return /** @type {any} */ {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              status: "selected",
+              provider: "copilot",
+              wire_model: "gpt-5.4",
+              endpoint: "/responses",
+              effort: "medium",
+              tier: "standard",
+              selection_source: "tier_fallback",
+            }),
+          };
+        },
+      });
+      expect(optOutHandle.status).toBe("selected");
+      expect(bodies[0].objective).toBeUndefined();
+      expect(bodies[0].role).toBeUndefined();
+
+      // 4. Unsupported provider on auto degrades cleanly (never fails closed like explicit router).
+      const unsupported = await selectSubagentModelFromAWF({
+        engine: "pi",
+        role: "helper",
+        configuredModel: "auto",
+        provider: "google",
+        reflectData: routerReflect,
+        env,
+        fetchImpl: async (_url, init) => {
+          const parsed = JSON.parse(String(init?.body || "{}"));
+          expect(parsed.objective).toBeUndefined();
+          expect(parsed.role).toBeUndefined();
+          return /** @type {any} */ { ok: true, status: 200, json: async () => ({ status: "unsupported_provider", provider: "google" }) };
+        },
+      });
+      expect(unsupported).toEqual({ status: "unsupported_provider", provider: "google" });
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

@@ -6,68 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestResolveRunInstallScripts(t *testing.T) {
-	tests := []struct {
-		name                    string
-		runtimes                map[string]any
-		mergedRunInstallScripts bool
-		expectedRunScript       bool
-	}{
-		{
-			name:                    "default: run_scripts is false",
-			runtimes:                map[string]any{},
-			mergedRunInstallScripts: false,
-			expectedRunScript:       false,
-		},
-		{
-			name: "per-runtime node run-install-scripts: true",
-			runtimes: map[string]any{
-				"node": map[string]any{
-					"run-install-scripts": true,
-				},
-			},
-			mergedRunInstallScripts: false,
-			expectedRunScript:       true,
-		},
-		{
-			name: "per-runtime python run-install-scripts: true (no effect for npm installs)",
-			runtimes: map[string]any{
-				"python": map[string]any{
-					"run-install-scripts": true,
-				},
-			},
-			mergedRunInstallScripts: false,
-			expectedRunScript:       false,
-		},
-		{
-			name:                    "merged run-install-scripts from imported shared workflow",
-			runtimes:                map[string]any{},
-			mergedRunInstallScripts: true,
-			expectedRunScript:       true,
-		},
-		{
-			name: "merged and node-level: both true",
-			runtimes: map[string]any{
-				"node": map[string]any{
-					"run-install-scripts": true,
-				},
-			},
-			mergedRunInstallScripts: true,
-			expectedRunScript:       true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := resolveRunInstallScripts(tt.runtimes, tt.mergedRunInstallScripts)
-			assert.Equal(t, tt.expectedRunScript, result, "resolveRunInstallScripts() result mismatch")
-		})
-	}
-}
 
 func TestGenerateNpmInstallSteps_IgnoreScriptsByDefault(t *testing.T) {
 	steps := GenerateNpmInstallSteps(
@@ -165,17 +107,17 @@ func TestValidateRunInstallScripts_Warning(t *testing.T) {
 	c := &Compiler{strictMode: false}
 	c.ResetWarningCount()
 
-	workflowData := &WorkflowData{RunInstallScripts: true}
+	workflowData := &WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}}
 	err := c.validateRunInstallScripts(workflowData)
 
 	require.NoError(t, err, "Should not return error in non-strict mode")
-	assert.Equal(t, 1, c.GetWarningCount(), "Should increment warning count")
+	assert.Equal(t, 1, c.BatchReport().WarningCount, "Should increment warning count")
 }
 
 func TestValidateRunInstallScripts_StrictModeError(t *testing.T) {
 	c := &Compiler{strictMode: true}
 
-	workflowData := &WorkflowData{RunInstallScripts: true}
+	workflowData := &WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}}
 	err := c.validateRunInstallScripts(workflowData)
 
 	require.Error(t, err, "Should return error in strict mode")
@@ -187,11 +129,11 @@ func TestValidateRunInstallScripts_NotSet(t *testing.T) {
 	c := &Compiler{strictMode: false}
 	c.ResetWarningCount()
 
-	workflowData := &WorkflowData{RunInstallScripts: false}
+	workflowData := &WorkflowData{}
 	err := c.validateRunInstallScripts(workflowData)
 
 	require.NoError(t, err, "Should not return error when run-install-scripts is not set")
-	assert.Equal(t, 0, c.GetWarningCount(), "Should not increment warning count")
+	assert.Equal(t, 0, c.BatchReport().WarningCount, "Should not increment warning count")
 }
 
 func TestFrontmatterConfig_RunInstallScripts_TopLevel_Ignored(t *testing.T) {
@@ -207,19 +149,4 @@ func TestFrontmatterConfig_RunInstallScripts_TopLevel_Ignored(t *testing.T) {
 	config, err := ParseFrontmatterConfig(frontmatter)
 	require.NoError(t, err, "Should parse frontmatter without error")
 	require.NotNil(t, config, "Config should not be nil")
-}
-
-func TestRuntimeConfig_RunInstallScripts(t *testing.T) {
-	runtimes := map[string]any{
-		"node": map[string]any{
-			"version":             "24",
-			"run-install-scripts": true,
-		},
-	}
-
-	config, err := parseRuntimesConfig(runtimes)
-	require.NoError(t, err, "Should parse runtimes config without error")
-	require.NotNil(t, config.Node, "Node config should be set")
-	require.NotNil(t, config.Node.RunInstallScripts, "Node RunInstallScripts should be set")
-	assert.True(t, *config.Node.RunInstallScripts, "Node RunInstallScripts should be true")
 }

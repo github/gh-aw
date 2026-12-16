@@ -6,9 +6,9 @@
 package workflow
 
 import (
-	"errors"
 	"fmt"
-	"slices"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
 )
 
 // validateStrictNetwork validates network configuration in strict mode and refuses "*" wildcard
@@ -16,31 +16,10 @@ import (
 // applies defaults (Allowed: ["defaults"]) when no network configuration is specified in frontmatter.
 // This automatic default application means users don't need to explicitly declare network in strict mode.
 func (c *Compiler) validateStrictNetwork(networkPermissions *NetworkPermissions) error {
-	// This check should never trigger in production since the compiler orchestrator
-	// always applies defaults before calling validation. However, we keep it for defensive programming
-	// and to handle direct unit test calls.
-	if networkPermissions == nil {
-		strictModeValidationLog.Printf("Network configuration unexpectedly nil (defaults should have been applied)")
-		return errors.New("internal error: network permissions not initialized (this should not happen in normal operation)")
+	if err := network.ValidateStrict(networkPermissions); err != nil {
+		strictModeValidationLog.Printf("Network validation failed: %v", err)
+		return wrapNetworkValidationError(err)
 	}
-
-	// If allowed list contains "defaults", that's acceptable (this is the automatic default)
-	if slices.Contains(networkPermissions.Allowed, "defaults") {
-		strictModeValidationLog.Printf("Network validation passed: allowed list contains 'defaults'")
-		return nil
-	}
-
-	// Check for wildcard "*" in allowed domains
-	if slices.Contains(networkPermissions.Allowed, "*") {
-		strictModeValidationLog.Printf("Network validation failed: wildcard detected")
-		return NewValidationError(
-			"network.allowed",
-			"*",
-			"strict mode: wildcard '*' is not allowed in network.allowed domains to prevent unrestricted internet access; expected explicit domains or ecosystem identifiers",
-			"Use specific domains or supported ecosystem identifiers:\n\nnetwork:\n  allowed:\n    - github.com\n    - api.github.com\n    - python",
-		)
-	}
-
 	strictModeValidationLog.Printf("Network validation passed: allowed_count=%d", len(networkPermissions.Allowed))
 	return nil
 }
@@ -229,10 +208,10 @@ func validateStrictCacheMemoryTools(toolsMap map[string]any) error {
 // validatePrivateToPublicFlowsStringValue validates that the string form of
 // private-to-public-flows uses the only supported value: "allow".
 func validatePrivateToPublicFlowsStringValue(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.ParsedTools == nil || workflowData.ParsedTools.GitHub == nil {
+	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
 		return nil
 	}
-	value, ok := workflowData.ParsedTools.GitHub.PrivateToPublicFlows.(string)
+	value, ok := workflowData.Tools.GitHub.PrivateToPublicFlows.(string)
 	if !ok || value == "" || value == "allow" {
 		return nil
 	}
@@ -249,18 +228,29 @@ func validatePrivateToPublicFlowsStringValue(workflowData *WorkflowData) error {
 // private-to-public-flows matches a declared MCP server in the workflow's tools list.
 // Per MCP Gateway Specification Section 10.9.2, unknown IDs must be rejected at compile time.
 func validatePrivateToPublicFlowsServerIDs(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.ParsedTools == nil || workflowData.ParsedTools.GitHub == nil {
+	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
 		return nil
 	}
 
-	servers, ok := workflowData.ParsedTools.GitHub.PrivateToPublicFlows.([]string)
+	servers, ok := workflowData.Tools.GitHub.PrivateToPublicFlows.([]string)
 	if !ok || len(servers) == 0 {
 		return nil
 	}
-	// Collect valid server IDs from the merged tools map.
-	validIDs := make(map[string]struct{}, len(workflowData.Tools))
-	for id := range workflowData.Tools {
-		validIDs[id] = struct{}{}
+	validIDs := workflowData.Tools.ToMap()
+	// Feature-owned declarations are no longer in Tools. Check declaration
+	// presence, not dry-run suppression or the generated backend list.
+	memory := workflowData.EffectiveTools().Memory
+	for name, declared := range map[string]bool{
+		"work-queue":     workflowData.EffectiveTools().WorkQueue.Config.Enabled,
+		"cache-memory":   memory.Cache != nil,
+		"drive-memory":   memory.Drive != nil,
+		"comment-memory": memory.Comment != nil,
+		"repo-memory":    memory.Repo != nil,
+		"ledger":         memory.Ledger != nil,
+	} {
+		if declared {
+			validIDs[name] = true
+		}
 	}
 	var unknown []string
 	for _, id := range servers {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -100,14 +101,19 @@ Check the triggering item.
 
 			if tt.routed {
 				assert.Contains(t, status.If, "github.event_name == 'workflow_dispatch'", "notification must recognize routed dispatches")
-				mode := true
 				workflow := &WorkflowData{
-					WorkflowID: "check", AIReaction: "eyes", StatusComment: &mode, StatusCommentFailureOnly: true,
+					WorkflowID: "check",
+					Triggers: TriggerSummary{
+						ActivationFeedback: activationfeedback.Config{
+							Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
+							StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentFailureOnly},
+						},
+					},
 				}
 				if tt.slash {
-					workflow.Command, workflow.CommandCentralized = []string{"check"}, true
+					workflow.Triggers.Commands.Slash.Names, workflow.Triggers.Commands.Slash.Centralized = []string{"check"}, true
 				} else {
-					workflow.LabelCommand, workflow.LabelCommandDecentralized = []string{"check"}, true
+					workflow.Triggers.Commands.Label.Names, workflow.Triggers.Commands.Label.Decentralized = []string{"check"}, true
 				}
 				slashRoutes, labelRoutes, _ := collectCentralCommandRoutes([]*WorkflowData{workflow})
 				routes := slashRoutes["check"]
@@ -191,11 +197,11 @@ engine: copilot
 Check the triggering item.
 `), 0644))
 	compiler := NewCompiler()
-	require.NoError(t, compiler.CompileWorkflow(path))
+	require.NoError(t, compiler.compileWorkflow(path))
 	_, hasLiveStatus := compiler.jobManager.GetJob(commandFailureStatusJob)
 	require.True(t, hasLiveStatus, "failure-only works without explicit safe outputs")
-	compiler.SetDryRun(true)
-	require.NoError(t, compiler.CompileWorkflow(path))
+	compiler.dryRun = true
+	require.NoError(t, compiler.compileWorkflow(path))
 	_, hasDryRunStatus := compiler.jobManager.GetJob(commandFailureStatusJob)
 	assert.False(t, hasDryRunStatus, "dry run must not post a failure comment")
 }

@@ -90,7 +90,7 @@ func TestAuthorizationReusableLaunchDependenciesAndEvidence(t *testing.T) {
 			"authorization": authorizationTestAuthority("https://authority.example/a"),
 		},
 	})
-	data := &WorkflowData{SafeOutputs: config, On: "\"on\":\n  workflow_call:\n"}
+	data := &WorkflowData{SafeOutputs: config, Triggers: TriggerSummary{YAML: "\"on\":\n  workflow_call:\n"}}
 	require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
 	compiler := NewCompiler()
 	_, err := compiler.buildCallWorkflowJobs(data, "")

@@ -49,15 +49,15 @@ func TestPagerDutyConnectorLocalImportConsumer(t *testing.T) {
 			compiler, data, path, err := parsePagerDutySource(t, consumer)
 			require.NoError(t, err)
 			require.Equal(t, staged, templatableBoolIsTrue(data.SafeOutputs.Staged))
-			config := data.Connectors["pagerduty"]
+			config := data.Connectors.Resolved["pagerduty"]
 			require.NotNil(t, config)
 			require.Nil(t, config.Context)
 			require.Equal(t, []string{"PAGERDUTY_READ_AUTHORIZATION"}, config.Agent.Secrets())
 			require.Equal(t, []string{"PAGERDUTY_WRITE_AUTHORIZATION"}, config.SafeOutputs.Secrets())
 			require.Equal(t, []string{"pagerduty_get_incident"}, config.Agent.ToolNames())
 			require.Equal(t, []string{"add-note"}, config.SafeOutputs.SafeOutputNames())
-			require.Contains(t, data.Tools, "pagerduty")
-			require.NotContains(t, data.Tools, "connector-pagerduty")
+			require.Contains(t, data.Tools.ToMap(), "pagerduty")
+			require.NotContains(t, data.Tools.ToMap(), "connector-pagerduty")
 			require.Contains(t, data.SafeOutputs.Scripts["pagerduty-add-note"].Script, "process.execPath")
 			require.Contains(t, data.SafeOutputs.Scripts["pagerduty-add-note"].Script, "connector_runtime.cjs")
 			output, err := compiler.CompileToYAML(data, path)
@@ -95,11 +95,11 @@ func TestPagerDutyConnectorIndependentSelections(t *testing.T) {
 			_, data, _, err := parsePagerDutyWorkflow(t, pagerdutyConnectorImport, test.selection)
 			require.NoError(t, err)
 			if !test.read && !test.write {
-				require.Empty(t, data.Connectors)
-				require.NotContains(t, data.Tools, "connector-pagerduty")
+				require.Empty(t, data.Connectors.Resolved)
+				require.NotContains(t, data.Tools.ToMap(), "connector-pagerduty")
 				return
 			}
-			config := data.Connectors["pagerduty"]
+			config := data.Connectors.Resolved["pagerduty"]
 			require.NotNil(t, config)
 			require.Equal(t, test.read, config.Agent != nil)
 			require.Equal(t, test.write, config.SafeOutputs != nil)
@@ -112,7 +112,7 @@ func TestPagerDutyConnectorStagedWorkflowOmitsWriterSecrets(t *testing.T) {
 	compiler, data, path, err := parsePagerDutyWorkflow(t, pagerdutyConnectorImport,
 		"safe-outputs:\n  staged: true\n  pagerduty-add-note:\n")
 	require.NoError(t, err)
-	require.Nil(t, data.Connectors["pagerduty"].Agent)
+	require.Nil(t, data.Connectors.Resolved["pagerduty"].Agent)
 	output, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
 	require.NotContains(t, output, "${{ secrets.PAGERDUTY_READ_AUTHORIZATION }}")
@@ -152,8 +152,8 @@ func TestPagerDutyConnectorNoteAuthorityIsIndependent(t *testing.T) {
 `
 	_, data, _, err := parsePagerDutyWorkflow(t, imports, "safe-outputs:\n  pagerduty-add-note:\n")
 	require.NoError(t, err)
-	require.Nil(t, data.Connectors["pagerduty"].Agent)
-	require.Equal(t, []string{"CUSTOM_PAGERDUTY_WRITER"}, data.Connectors["pagerduty"].SafeOutputs.Secrets())
+	require.Nil(t, data.Connectors.Resolved["pagerduty"].Agent)
+	require.Equal(t, []string{"CUSTOM_PAGERDUTY_WRITER"}, data.Connectors.Resolved["pagerduty"].SafeOutputs.Secrets())
 	_, _, _, err = parsePagerDutyWorkflow(t, imports, "tools:\n  pagerduty: [get-incident]\n")
 	require.Error(t, err, "incident write grants do not imply service/team read grants")
 }

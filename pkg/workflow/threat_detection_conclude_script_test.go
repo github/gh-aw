@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,7 +23,7 @@ func writeConclusionInput(t *testing.T, path, text string) {
 
 func stageConclusionScript(t *testing.T) string {
 	t.Helper()
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required")
 	}
 	dir := t.TempDir()
@@ -243,8 +245,9 @@ func TestConcludeThreatDetectionScript_V053RoundTrip(t *testing.T) {
 				if policy == "true" && tc.reason != "" {
 					// The downstream manager uses this helper before applying its
 					// hard failure gate or the warn-mode policy.
-					gate := exec.CommandContext(t.Context(), "node", "-e", `console.log(require(process.argv[1]).getEffectiveDetectionConclusion(process.argv[2], process.argv[3]))`,
+					gate := nodejstest.Command(t, nodejstest.Fixture(t, "threat_detection_conclude_script_conclude_threat_detection_script_v053_round_trip.cjs"),
 						filepath.Join(filepath.Dir(script), "threat_detection_warning.cjs"), got.outputs["conclusion"], got.outputs["reason"])
+
 					effective, err := gate.CombinedOutput()
 					require.NoError(t, err, "%s", effective)
 					require.Equal(t, "warning", strings.TrimSpace(string(effective)))
@@ -283,6 +286,9 @@ func TestConcludeThreatDetectionScript_HostOutcomes(t *testing.T) {
 }
 
 func TestConcludeThreatDetectionScript_MissingNode(t *testing.T) {
+	// Resolve the supported Bash before the child PATH is cleared to hide Node.
+	bash, err := exec.LookPath("bash")
+	require.NoError(t, err)
 	script := stageConclusionScript(t)
 	result := filepath.Join(t.TempDir(), "detection_result.json")
 	for _, tc := range []struct {
@@ -303,7 +309,7 @@ func TestConcludeThreatDetectionScript_MissingNode(t *testing.T) {
 				writeConclusionInput(t, result, tc.verdict)
 			}
 			env := append([]string{"PATH="}, tc.env...)
-			got := runConclusion(t, "/bin/bash", []string{script, result}, env...)
+			got := runConclusion(t, bash, []string{script, result}, env...)
 			require.Equal(t, tc.exit, got.exit, got.log)
 			require.Equal(t, tc.conclusion, got.outputs["conclusion"])
 			require.Equal(t, tc.reason, got.outputs["reason"])

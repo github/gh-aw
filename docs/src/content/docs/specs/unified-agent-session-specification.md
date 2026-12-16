@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.20.2"
+version: "2.21.0"
 status: Draft
-publication_date: "2026-12-10"
+publication_date: "2026-12-15"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.20.2<br>
+**Version**: 2.21.0<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-10<br>
+**Publication Date**: 2026-12-15<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.20.2 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.21.0 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -530,7 +530,7 @@ For `detection.result`, the sanitized conclusion result at
 `usage/detection/detection_result.json` MUST take precedence over the raw
 `threat-detection/detection_result.json` verdict. The conclusion result combines
 trusted job outputs with verdict flags extracted from structured results or
-inline detector logs. These files MUST NOT produce duplicate detection results.
+custom-only scanner logs or historical inline detector logs. These files MUST NOT produce duplicate detection results.
 The raw structured verdict MAY be used when the conclusion result is absent.
 Provenance MUST identify the selected file; detection-log timestamps MUST NOT be
 invented for an extracted verdict.
@@ -1112,6 +1112,8 @@ source for opaque fields.
 | `session.collection_warning`, `session.collection` | Explicit collection diagnostics and coverage. |
 | `session.format` | Leading collector-owned file-format metadata, distinct from source-native events with the same type. |
 
+Structural analysis computes a cross-run digest for each retained, feature-backed edit with a known language. The Unified Agent Session MUST omit it unless the workflow explicitly opts in with `tools.lsp.structural-diff.cross-run-fingerprints: true`. With opt-in, an eligible edit in `sdiff.observation` can carry `xfp: {version: 1, sha256: "<64 lowercase hex characters>"}`. This additive field is absent from legacy reports and textual edits; the event types, existing fields, and per-analysis `fp` and `pathId` semantics do not change. Consumers that do not need cross-run correlation can ignore `xfp`. Consumers that reject unknown properties must update their schema before reading opted-in sessions. Digest comparisons must use the same algorithm version. Unlike `fp`, `xfp` is unkeyed and can link records across runs and repositories and confirm guesses about changed source. See the [LSP integration specification](/gh-aw/specs/lsp-integration-specification/#52-trust-bounds-and-uas) for the canonical input.
+
 Pull-request creation and branch-push outcomes also retain `data.execution_trace`,
 an ordered sequence of self-describing four-letter branch mnemonics joined by
 underscores, such as `init_bund_push_publ_capt_done`. Traces contain at most
@@ -1170,8 +1172,8 @@ imply that an engine selected the wrong skill.
 
 `firewall.token_usage` and its `usage.report` alias expose the following
 source-dependent fields: `provider`, `model`, `purpose` (for example `agent`,
-`subagent`, or `routing_classification`), `agentName`, `callerSource`, `path`,
-`xInitiator`, `requestId`,
+`subagent`, `routing_classification`, `evals`, or `routing_judge`), `agentName`,
+`callerSource`, `path`, `xInitiator`, `requestId`,
 `status`, `durationMs`, `aic`, `totalAic`, `premiumRequests`, `steering`,
 `steeringDelivery`, and `usage`. `firewall.token_usage` additionally exposes
 `modelFallback`, an identifier-only projection of AWF's per-request
@@ -1358,7 +1360,7 @@ automatic model selections when present and are omitted on legacy records; on
 `failed` records `effort` and `tier` MUST be omitted or `null`.
 `unsupported_endpoint` means the model is live, but its `/reflect`
 `supported_endpoints` on the configured provider do not include the endpoint the
-engine calls (for example `/responses` for Codex sub-agents), or the alias
+engine calls (for example `/responses` for Codex), or the alias
 resolves only to such models. `no_eligible_candidate` means the provider's model
 catalogue is ready, but no available model satisfies the engine, policy,
 endpoint, effort, and preflight constraints (see [Automatic Model Selection Specification](/gh-aw/specs/automatic-model-selection-specification/)). Unknown source fields are
@@ -1459,6 +1461,8 @@ does not need to distinguish the main agent from a sub-agent that used the same
 pair. At least one agent request must be recorded as `routed: as_selected`.
 The verdict excludes classifier requests but also considers request records
 without usage. Missing, un-ID'd, or conflicting request evidence is unattributed.
+A collection warning affecting agent-phase routing or token-usage logs also
+prevents the remaining records from confirming a selected-pair match.
 A request marked `as_selected` is also unattributed when AWF records per-request
 model fallback (`model_fallback` / `modelFallback`) on either its
 `firewall.model_routing` or `firewall.token_usage` record, or when those records
@@ -1477,10 +1481,9 @@ a broad pattern. Other declared sub-agent deviations are ignored.
 | `outcome` | `success`, `failure`, or `skip`. |
 | `reason` | Present only with `skip`: `cancelled`, `infrastructure`, `rate_limited`, `pair_mismatch`, or `unknown_evidence`. |
 
-The agent phase succeeded when the agent job succeeded, its validated safe outputs include at
+The agent phase succeeded when the agent job succeeded and its validated safe outputs include at
 least one terminal output (a valid `noop` counts; a continuation request does not)
-with no validation errors and no incomplete report, and threat detection, if it
-ran, reached a clean result. Rules apply in order:
+with no validation errors and no incomplete report. Rules apply in order:
 
 1. `skip` with `cancelled` when the agent job, its final harness attempt, or the
    `safe_outputs` job was cancelled, when AWF's protected host-owned runtime
@@ -1540,9 +1543,15 @@ ran, reached a clean result. Rules apply in order:
    re-examined for transient errors it recovered from, even if applying outputs later failed.
 3. `skip` with `pair_mismatch` when an agent request ran another model or effort,
    and `skip` with `unknown_evidence` when the requests cannot be attributed.
-4. `skip` with `unknown_evidence` when threat detection flagged the output.
+4. `failure` when threat detection confirmed a threat (`reason: "threat_detected"`
+   from the conclusion's sanitized detection result, or any confirmed threat
+   flag), even if `safe_outputs` was skipped or failed or a passing agent phase
+   recovered from earlier upstream 5xx or 429 errors. As in the published
+   `detection.result`, only the conclusion's own result supplies a trusted reason.
 5. If the agent phase succeeded, `success` when `safe_outputs` was absent, skipped, or
-   succeeded. If `safe_outputs` failed, `failure` only when a normal fatal completion
+   succeeded, including when threat detection was inconclusive (a warning or
+   failure conclusion, a detector failure, or a failed or cancelled detection
+   job). If `safe_outputs` failed, `failure` only when a normal fatal completion
    report and matching per-item execution evidence establish that every job-fatal
    failure was a deterministic local contract rejection, such as modifying files
    outside `allowed-files`. Otherwise `skip` with `infrastructure`, including
@@ -1556,10 +1565,7 @@ ran, reached a clean result. Rules apply in order:
    with or without output), or the validator rejected its outputs or found no
    terminal output.
 7. Otherwise `skip` with `unknown_evidence`, including an agent job that failed
-   after valid terminal output, and a run whose threat detection could not reach a
-   result: a warning or failure conclusion, a detector failure, or a failed or
-   cancelled detection job. As in the published `detection.result`, only the
-   conclusion's own result supplies a reason.
+   after valid terminal output or an unclassifiable agent failure.
 
 The verdict is evidence of validated terminal completion, not of answer quality.
 It uses only engine-neutral evidence (AWF's records, the job results, harness and
@@ -3233,6 +3239,21 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.21.0 - Draft (2026-12-15)
+
+- **Added**: Documented `evals` and `routing_judge` as usage purposes, preserving purpose on `usage.report` events, including compact unified sessions, while keeping untagged historical records separate and unattributed.
+- **Retained**: Serialization-format version 1.
+
+### Version 2.20.4 - Draft (2026-12-14)
+
+- Updated T-UAS-094 so attributed confirmed threat-detection findings record `failure` (even if `safe_outputs` was skipped or failed or a passing agent phase recovered from earlier upstream 5xx or 429 errors, while preserving cancellations, failed-agent platform and rate-limit skips, and pair attribution), and inconclusive threat detection does not block an otherwise passing agent phase with valid terminal safe outputs.
+- Retained serialization-format version 1.
+
+### Version 2.20.3 - Draft (2026-12-12)
+
+- Clarified that `unsupported_endpoint` also covers Codex main and threat-detection aliases when complete catalogue metadata rules out the required endpoint.
+- Retained serialization-format version 1.
 
 ### Version 2.20.2 - Draft (2026-12-10)
 

@@ -5,23 +5,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/require"
 )
 
 func TestNativeBuiltinGradersMatchJavaScriptFirewall(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
-	flag, err := graderNodePermissionFlag(t.Context(), node)
-	require.NoError(t, err)
 
 	// Select this family explicitly: the Lean oracle is scoped to the original ten.
 	ids := []string{"peak-context-input-tokens", "token-accounting-coverage", "subagent-token-ratio",
@@ -45,7 +42,7 @@ func TestNativeBuiltinGradersMatchJavaScriptFirewall(t *testing.T) {
 	for _, c := range sessionCases {
 		fixtures = append(fixtures, nativeGraderParityFixture{name: c.name, session: c.session})
 	}
-	jsResults := runJavaScriptBuiltinGraders(t, node, flag, fixtures, definitions)
+	jsResults := runJavaScriptBuiltinGraders(t, fixtures, definitions)
 	for i, c := range sessionCases {
 		t.Run(c.name, func(t *testing.T) {
 			for j, definition := range definitions {
@@ -281,7 +278,7 @@ Test.
 		require.ErrorContains(t, err, "is disabled")
 	})
 	t.Run("configured-definition-uses-js", func(t *testing.T) {
-		if _, err := exec.LookPath("node"); err != nil {
+		if _, err := nodejs.Executable(); err != nil {
 			t.Skip("node unavailable")
 		}
 		output, err := replay(t, "token-accounting-coverage")

@@ -56,6 +56,12 @@ func TestValidatePlaywrightMode(t *testing.T) {
 			expectError: true,
 			errorSubstr: "mode must be a literal value; expressions are not allowed",
 		},
+		{
+			name:        "non-string browser is rejected",
+			tools:       map[string]any{"playwright": map[string]any{"browsers": []any{"firefox", 123}}},
+			expectError: true,
+			errorSubstr: "unsupported browser",
+		},
 	}
 
 	for _, tt := range tests {
@@ -63,7 +69,7 @@ func TestValidatePlaywrightMode(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Tools: tt.tools,
+				Tools: NewTools(tt.tools),
 			}
 
 			err := compiler.validatePlaywrightMode(workflowData)
@@ -212,14 +218,14 @@ func TestValidatePlaywrightModeNilWorkflow(t *testing.T) {
 
 func TestValidatePlaywrightBrowsers(t *testing.T) {
 	compiler := NewCompiler()
-	err := compiler.validatePlaywrightMode(&WorkflowData{Tools: map[string]any{
+	err := compiler.validatePlaywrightMode(&WorkflowData{Tools: NewTools(map[string]any{
 		"playwright": map[string]any{"browsers": []any{"chrome", "chrome-for-testing", "firefox"}},
-	}})
+	})})
 	require.NoError(t, err)
 
-	err = compiler.validatePlaywrightMode(&WorkflowData{Tools: map[string]any{
+	err = compiler.validatePlaywrightMode(&WorkflowData{Tools: NewTools(map[string]any{
 		"playwright": map[string]any{"browsers": []any{"safari"}},
-	}})
+	})})
 	require.Error(t, err)
 }
 
@@ -310,9 +316,9 @@ func TestEmitPlaywrightBrowserInstallWarning(t *testing.T) {
 			compiler := NewCompiler()
 			output := testutil.CaptureStderr(t, func() {
 				compiler.emitPlaywrightBrowserInstallWarning(&WorkflowData{
-					Tools:         tt.tools,
+					Tools:         NewTools(tt.tools),
 					PreSteps:      tt.preSteps,
-					CustomSteps:   tt.customSteps,
+					Steps:         tt.customSteps,
 					PreAgentSteps: tt.preAgentSteps,
 					PostSteps:     tt.postSteps,
 				}, "test.md")
@@ -320,10 +326,10 @@ func TestEmitPlaywrightBrowserInstallWarning(t *testing.T) {
 
 			if tt.wantWarning {
 				assert.Contains(t, output, "use `tools.playwright.browsers` instead")
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			} else {
 				assert.Empty(t, output)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
 		})
 	}
@@ -355,7 +361,7 @@ steps:
 	})
 
 	assert.Contains(t, output, "use `tools.playwright.browsers` instead")
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 	lockContent, err := os.ReadFile(filepath.Join(tmpDir, "test-workflow.lock.yml"))
 	require.NoError(t, err)
 	assert.Contains(t, string(lockContent), `install_playwright_browsers.sh" chromium`)

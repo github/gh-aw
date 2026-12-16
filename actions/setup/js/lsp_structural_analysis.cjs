@@ -8,7 +8,7 @@ const { promisify } = require("node:util");
 const { startLspEvidenceSession } = require("./lsp_client.cjs");
 const { diffStructuralSnapshots } = require("./lsp_structural_diff.cjs");
 const { MAX_TRANSFER_BYTES } = require("./lsp_snapshot_capture.cjs");
-const { MAX_FILE_BYTES, MAX_FILES, MAX_ARTIFACT_BYTES } = require("./structural_diff_limits.cjs");
+const { MAX_FILE_BYTES, MAX_FILES, MAX_ARTIFACT_BYTES, MAX_CROSS_RUN_ARTIFACT_BYTES } = require("./structural_diff_limits.cjs");
 const { readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
 
 const DEADLINE_MS = 90000;
@@ -159,7 +159,7 @@ function readTransfer(file, languages) {
 }
 
 /** @typedef {{warn: (message: string) => void, startSession?: typeof startSandboxSession, preflight?: () => void, now?: () => number, key?: Buffer}} AnalysisOptions */
-/** @typedef {{languages: import("./lsp_snapshot_capture.cjs").Language[], runnerTemp: string, goRoot: string, image: string}} AnalysisConfig */
+/** @typedef {{languages: import("./lsp_snapshot_capture.cjs").Language[], runnerTemp: string, goRoot: string, image: string, crossRunFingerprints?: boolean}} AnalysisConfig */
 
 /** @param {AnalysisConfig & {input: string}} config @param {AnalysisOptions} options */
 async function analyze({ input, ...config }, options) {
@@ -176,7 +176,7 @@ async function analyze({ input, ...config }, options) {
 }
 
 /** @param {ReturnType<typeof readTransfer>} transfer @param {AnalysisConfig} config @param {AnalysisOptions} options */
-async function analyzeTransfer(transfer, { languages, runnerTemp, goRoot, image }, { warn, startSession = startSandboxSession, preflight, now = Date.now, key = randomBytes(32) }) {
+async function analyzeTransfer(transfer, { languages, runnerTemp, goRoot, image, crossRunFingerprints }, { warn, startSession = startSandboxSession, preflight, now = Date.now, key = randomBytes(32) }) {
   if (transfer.status === "unavailable") return report([], "unavailable", transfer.skippedFiles, key);
   const lookup = new Map(languages.map(language => [language.extension, language]));
   let offline = true;
@@ -254,7 +254,7 @@ async function analyzeTransfer(transfer, { languages, runnerTemp, goRoot, image 
     }
   }
   if (exhaustedBudget) warn("Structural analysis deadline reached; using textual fallback for the remaining snapshots");
-  return report(changes, "ready", transfer.skippedFiles, key);
+  return report(changes, "ready", transfer.skippedFiles, key, crossRunFingerprints);
 }
 
 /** @param {string} runnerTemp @param {string} image */
@@ -265,9 +265,14 @@ function prepareSandbox(runnerTemp, image) {
   execFileSync("/usr/bin/docker", ["pull", image], { cwd: "/", env: dockerEnv, timeout: 60000, stdio: "ignore" });
 }
 
-/** @param {Parameters<typeof diffStructuralSnapshots>[0]} changes @param {string} captureStatus @param {number} skippedFiles @param {Buffer} key */
-function report(changes, captureStatus, skippedFiles, key) {
+/** @param {Parameters<typeof diffStructuralSnapshots>[0]} changes @param {string} captureStatus @param {number} skippedFiles @param {Buffer} key @param {boolean} [crossRunFingerprints] */
+function report(changes, captureStatus, skippedFiles, key, crossRunFingerprints) {
   const result = diffStructuralSnapshots(changes, key);
+  if (!crossRunFingerprints) {
+    for (const { edits } of result.observations) {
+      for (const edit of edits) delete edit.crossRunFingerprint;
+    }
+  }
   const incomplete =
     skippedFiles ||
     Object.values(result.coverage).some(feature => feature.missing || feature.partial || feature.unsupported) ||
@@ -296,6 +301,7 @@ function analysisLogSummary({ status, summary, capture, coverage }) {
 async function main() {
   const runnerTemp = process.env.RUNNER_TEMP;
   if (!runnerTemp) throw new Error("Missing runner temp directory");
+  const crossRunFingerprints = process.argv[2] === "--cross-run-fingerprints";
   const result = await analyze(
     {
       languages: JSON.parse(process.env.GH_AW_LSP_LANGUAGES ?? ""),
@@ -303,11 +309,12 @@ async function main() {
       runnerTemp,
       goRoot: process.env.GH_AW_LSP_GO_ROOT ?? "",
       image: process.env.GH_AW_LSP_IMAGE ?? "",
+      crossRunFingerprints,
     },
     { warn: message => console.log(`::warning::${message}`) }
   );
   const bytes = Buffer.from(JSON.stringify(result));
-  if (bytes.length > MAX_ARTIFACT_BYTES) {
+  if (bytes.length > (crossRunFingerprints ? MAX_CROSS_RUN_ARTIFACT_BYTES : MAX_ARTIFACT_BYTES)) {
     console.error("::error::Structural diff report exceeds the artifact size limit");
     process.exitCode = 1;
     return;

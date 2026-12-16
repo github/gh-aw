@@ -64,11 +64,11 @@ This workflow imports the top-level github-app from the shared workflow.
 	require.NoError(t, err)
 
 	// The top-level github-app from the shared workflow should be resolved
-	require.NotNil(t, data.TopLevelGitHubApp, "TopLevelGitHubApp should be populated from import")
-	assert.Equal(t, "${{ vars.SHARED_APP_ID }}", data.TopLevelGitHubApp.AppID,
-		"TopLevelGitHubApp.AppID should come from the shared workflow")
-	assert.Equal(t, "${{ secrets.SHARED_APP_SECRET }}", data.TopLevelGitHubApp.PrivateKey,
-		"TopLevelGitHubApp.PrivateKey should come from the shared workflow")
+	require.NotNil(t, data.GitHubApp, "GitHubApp should be populated from import")
+	assert.Equal(t, "${{ vars.SHARED_APP_ID }}", data.GitHubApp.AppID,
+		"GitHubApp.AppID should come from the shared workflow")
+	assert.Equal(t, "${{ secrets.SHARED_APP_SECRET }}", data.GitHubApp.PrivateKey,
+		"GitHubApp.PrivateKey should come from the shared workflow")
 
 	// The fallback should also propagate to safe-outputs (since safe-outputs has no explicit github-app)
 	require.NotNil(t, data.SafeOutputs, "SafeOutputs should be populated")
@@ -130,10 +130,10 @@ This workflow's own top-level github-app takes precedence over the imported one.
 	require.NoError(t, err)
 
 	// The current workflow's top-level github-app should win
-	require.NotNil(t, data.TopLevelGitHubApp, "TopLevelGitHubApp should be populated")
-	assert.Equal(t, "${{ vars.LOCAL_APP_ID }}", data.TopLevelGitHubApp.AppID,
+	require.NotNil(t, data.GitHubApp, "GitHubApp should be populated")
+	assert.Equal(t, "${{ vars.LOCAL_APP_ID }}", data.GitHubApp.AppID,
 		"Current workflow's github-app should take precedence over the imported one")
-	assert.Equal(t, "${{ secrets.LOCAL_APP_SECRET }}", data.TopLevelGitHubApp.PrivateKey,
+	assert.Equal(t, "${{ secrets.LOCAL_APP_SECRET }}", data.GitHubApp.PrivateKey,
 		"Current workflow's github-app should take precedence over the imported one")
 }
 
@@ -179,14 +179,14 @@ When tools.github.github-token is set, the top-level github-app fallback should 
 	require.NoError(t, err)
 
 	// The top-level github-app should be resolved at the top level
-	require.NotNil(t, data.TopLevelGitHubApp, "TopLevelGitHubApp should be populated")
+	require.NotNil(t, data.GitHubApp, "GitHubApp should be populated")
 
 	// But it must NOT be injected into tools.github because github-token takes precedence
-	require.NotNil(t, data.ParsedTools, "ParsedTools should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub, "ParsedTools.GitHub should be populated")
-	assert.Equal(t, "${{ secrets.CUSTOM_PAT }}", data.ParsedTools.GitHub.GitHubToken,
+	require.NotNil(t, data.Tools, "Tools should be populated")
+	require.NotNil(t, data.Tools.GitHub, "Tools.GitHub should be populated")
+	assert.Equal(t, "${{ secrets.CUSTOM_PAT }}", data.Tools.GitHub.GitHubToken,
 		"tools.github.github-token should be preserved")
-	assert.Nil(t, data.ParsedTools.GitHub.GitHubApp,
+	assert.Nil(t, data.Tools.GitHub.GitHubApp,
 		"tools.github.github-app should NOT be set when github-token is configured")
 }
 
@@ -228,12 +228,12 @@ When tools.github is set to false, the top-level github-app fallback should NOT 
 	require.NoError(t, err)
 
 	// The top-level github-app should be resolved at the top level
-	require.NotNil(t, data.TopLevelGitHubApp, "TopLevelGitHubApp should be populated")
+	require.NotNil(t, data.GitHubApp, "GitHubApp should be populated")
 
 	// tools.github should remain disabled — applyDefaultTools removes the key when false.
-	// After compilation, ParsedTools.GitHub should be nil (no GitHub MCP tool enabled).
-	assert.Nil(t, data.ParsedTools.GitHub,
-		"ParsedTools.GitHub should be nil when tools.github: false — fallback must not re-enable it")
+	// After compilation, Tools.GitHub should be nil (no GitHub MCP tool enabled).
+	assert.Nil(t, data.Tools.GitHub,
+		"Tools.GitHub should be nil when tools.github: false — fallback must not re-enable it")
 }
 
 // workflow is propagated to the activation job (reactions/status comments).
@@ -284,9 +284,9 @@ safe-outputs:
 	require.NoError(t, err)
 
 	// The imported top-level github-app should propagate to activation
-	require.NotNil(t, data.ActivationGitHubApp,
-		"ActivationGitHubApp should be populated from the imported top-level github-app")
-	assert.Equal(t, "${{ vars.SHARED_APP_ID }}", data.ActivationGitHubApp.AppID,
+	require.NotNil(t, data.Triggers.ActivationCredentials.GitHubApp,
+		"ActivationCredentials.GitHubApp should be populated from the imported top-level github-app")
+	assert.Equal(t, "${{ vars.SHARED_APP_ID }}", data.Triggers.ActivationCredentials.GitHubApp.AppID,
 		"Activation should use the imported top-level github-app")
 }
 
@@ -332,14 +332,14 @@ When on.github-app is explicitly set, it takes precedence over the top-level git
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.NotNil(t, data.TopLevelGitHubApp, "TopLevelGitHubApp should be populated")
-	assert.Equal(t, "${{ vars.TOP_LEVEL_APP_ID }}", data.TopLevelGitHubApp.AppID,
-		"TopLevelGitHubApp should hold the top-level app")
+	require.NotNil(t, data.GitHubApp, "GitHubApp should be populated")
+	assert.Equal(t, "${{ vars.TOP_LEVEL_APP_ID }}", data.GitHubApp.AppID,
+		"GitHubApp should hold the top-level app")
 
 	// on.github-app should win over the top-level fallback
-	require.NotNil(t, data.ActivationGitHubApp, "ActivationGitHubApp should be populated")
-	assert.Equal(t, "${{ vars.ACTIVATION_APP_ID }}", data.ActivationGitHubApp.AppID,
-		"ActivationGitHubApp should use the section-specific on.github-app, not the top-level fallback")
+	require.NotNil(t, data.Triggers.ActivationCredentials.GitHubApp, "ActivationCredentials.GitHubApp should be populated")
+	assert.Equal(t, "${{ vars.ACTIVATION_APP_ID }}", data.Triggers.ActivationCredentials.GitHubApp.AppID,
+		"ActivationCredentials.GitHubApp should use the section-specific on.github-app, not the top-level fallback")
 }
 
 // TestTopLevelGitHubAppActivationTokenSkip tests that the top-level github-app fallback
@@ -384,11 +384,11 @@ When on.github-token is set, the top-level github-app must NOT be applied to act
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.NotNil(t, data.TopLevelGitHubApp, "TopLevelGitHubApp should be populated")
-	assert.Equal(t, "${{ secrets.CUSTOM_ACTIVATION_TOKEN }}", data.ActivationGitHubToken,
-		"ActivationGitHubToken should be preserved")
-	assert.Nil(t, data.ActivationGitHubApp,
-		"ActivationGitHubApp must be nil when on.github-token is set — fallback must not override it")
+	require.NotNil(t, data.GitHubApp, "GitHubApp should be populated")
+	assert.Equal(t, "${{ secrets.CUSTOM_ACTIVATION_TOKEN }}", data.Triggers.ActivationCredentials.GitHubToken,
+		"ActivationCredentials.GitHubToken should be preserved")
+	assert.Nil(t, data.Triggers.ActivationCredentials.GitHubApp,
+		"ActivationCredentials.GitHubApp must be nil when on.github-token is set — fallback must not override it")
 }
 
 // TestTopLevelGitHubAppSafeOutputsFallback tests that the top-level github-app is applied
@@ -554,10 +554,10 @@ engine: copilot
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.Len(t, data.CheckoutConfigs, 1, "Should have one checkout config")
-	require.NotNil(t, data.CheckoutConfigs[0].GitHubApp,
+	require.Len(t, data.Checkout.Entries, 1, "Should have one checkout config")
+	require.NotNil(t, data.Checkout.Entries[0].GitHubApp,
 		"CheckoutConfig.GitHubApp should be populated from top-level fallback")
-	assert.Equal(t, "${{ vars.APP_ID }}", data.CheckoutConfigs[0].GitHubApp.AppID,
+	assert.Equal(t, "${{ vars.APP_ID }}", data.Checkout.Entries[0].GitHubApp.AppID,
 		"Checkout should use the top-level github-app fallback")
 }
 
@@ -601,9 +601,9 @@ engine: copilot
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.Len(t, data.CheckoutConfigs, 1, "Should have one checkout config")
-	require.NotNil(t, data.CheckoutConfigs[0].GitHubApp, "CheckoutConfig.GitHubApp should be populated")
-	assert.Equal(t, "${{ vars.CHECKOUT_APP_ID }}", data.CheckoutConfigs[0].GitHubApp.AppID,
+	require.Len(t, data.Checkout.Entries, 1, "Should have one checkout config")
+	require.NotNil(t, data.Checkout.Entries[0].GitHubApp, "CheckoutConfig.GitHubApp should be populated")
+	assert.Equal(t, "${{ vars.CHECKOUT_APP_ID }}", data.Checkout.Entries[0].GitHubApp.AppID,
 		"Checkout should use its own section-specific github-app, not the top-level fallback")
 }
 
@@ -645,10 +645,10 @@ engine: copilot
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.Len(t, data.CheckoutConfigs, 1, "Should have one checkout config")
-	assert.Equal(t, "${{ secrets.CHECKOUT_PAT }}", data.CheckoutConfigs[0].GitHubToken,
+	require.Len(t, data.Checkout.Entries, 1, "Should have one checkout config")
+	assert.Equal(t, "${{ secrets.CHECKOUT_PAT }}", data.Checkout.Entries[0].GitHubToken,
 		"CheckoutConfig.GitHubToken should be preserved")
-	assert.Nil(t, data.CheckoutConfigs[0].GitHubApp,
+	assert.Nil(t, data.Checkout.Entries[0].GitHubApp,
 		"CheckoutConfig.GitHubApp must be nil when checkout.github-token is configured")
 }
 
@@ -690,13 +690,13 @@ engine: copilot
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.NotNil(t, data.ParsedTools, "ParsedTools should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub, "ParsedTools.GitHub should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub.GitHubApp,
-		"ParsedTools.GitHub.GitHubApp should be populated from top-level fallback")
-	assert.Equal(t, "${{ vars.APP_ID }}", data.ParsedTools.GitHub.GitHubApp.AppID,
+	require.NotNil(t, data.Tools, "Tools should be populated")
+	require.NotNil(t, data.Tools.GitHub, "Tools.GitHub should be populated")
+	require.NotNil(t, data.Tools.GitHub.GitHubApp,
+		"Tools.GitHub.GitHubApp should be populated from top-level fallback")
+	assert.Equal(t, "${{ vars.APP_ID }}", data.Tools.GitHub.GitHubApp.AppID,
 		"tools.github should use the top-level github-app fallback")
-	assert.False(t, data.ParsedTools.GitHub.GitHubApp.IgnoreIfMissing,
+	assert.False(t, data.Tools.GitHub.GitHubApp.IgnoreIfMissing,
 		"ignore-if-missing should default to false")
 }
 
@@ -737,11 +737,11 @@ engine: copilot
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.NotNil(t, data.ParsedTools, "ParsedTools should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub, "ParsedTools.GitHub should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub.GitHubApp,
-		"ParsedTools.GitHub.GitHubApp should be populated from top-level fallback")
-	assert.True(t, data.ParsedTools.GitHub.GitHubApp.IgnoreIfMissing,
+	require.NotNil(t, data.Tools, "Tools should be populated")
+	require.NotNil(t, data.Tools.GitHub, "Tools.GitHub should be populated")
+	require.NotNil(t, data.Tools.GitHub.GitHubApp,
+		"Tools.GitHub.GitHubApp should be populated from top-level fallback")
+	assert.True(t, data.Tools.GitHub.GitHubApp.IgnoreIfMissing,
 		"tools.github fallback should preserve top-level github-app.ignore-if-missing")
 }
 
@@ -786,9 +786,9 @@ engine: copilot
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.NotNil(t, data.ParsedTools, "ParsedTools should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub, "ParsedTools.GitHub should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub.GitHubApp, "ParsedTools.GitHub.GitHubApp should be populated")
-	assert.Equal(t, "${{ vars.MCP_APP_ID }}", data.ParsedTools.GitHub.GitHubApp.AppID,
+	require.NotNil(t, data.Tools, "Tools should be populated")
+	require.NotNil(t, data.Tools.GitHub, "Tools.GitHub should be populated")
+	require.NotNil(t, data.Tools.GitHub.GitHubApp, "Tools.GitHub.GitHubApp should be populated")
+	assert.Equal(t, "${{ vars.MCP_APP_ID }}", data.Tools.GitHub.GitHubApp.AppID,
 		"tools.github should use its own section-specific github-app, not the top-level fallback")
 }

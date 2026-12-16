@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-findings-that-land
-description: Recompute the measured data on the cracktro "Findings that land" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Findings that land" slide and update deck/findings-that-land.js.
 ---
 
 # Refresh: Findings that land
 
-Recompute with `findings-that-land.mjs`, then patch `deck.js`. Read-only on GitHub; edit only the files listed in step 5.
+Recompute with `findings-that-land.mjs`, then patch `deck/findings-that-land.js`. Read-only on GitHub; edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -25,7 +25,7 @@ For every issue: merged closing PRs (`closedByPullRequestsReferences`), their au
 ## 1. Slide
 
 - Heading: **Findings that land** (`group: "data"`), right after Multi-device tester.
-- Marker: `grep -n "// Findings that land" docs/public/cracktro/deck.js`, then use `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// Findings that land" docs/public/cracktro/deck/findings-that-land.js`, then use `view_range`.
 - CSS prefix `ftl-` (table, bars, cards). The KPI strip reuses `.dhm`, `.dhm-k` and `.dhm-cap` from Docs that heal.
 - Data lives in the slide block:
   - `const AUD = [[name, fixed, filed, assignedPct], ...]`, ranked by fixed share. `name` drops the `daily-` prefix. A dashed line is drawn above the first row with `assignedPct` 0.
@@ -87,9 +87,9 @@ Multi-device (61/39/35) and doc-healer (13 fixed) must agree with `multi-device-
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/findings-that-land.js
 python3 -m http.server 4339 --bind 127.0.0.1 --directory docs/public   # async; open http://127.0.0.1:4339/cracktro/#findings-that-land
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/findings-that-land.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 

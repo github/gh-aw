@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/goccy/go-yaml"
 )
@@ -43,11 +44,11 @@ func TestUpdateIssueArtifactLimits(t *testing.T) {
 				t.Fatal(err)
 			}
 			cfg := NewCompiler().parseUpdateIssuesConfig(outputMap)
-			if cfg == nil || cfg.artifactSizeParseError != nil {
+			if cfg == nil || cfg.ArtifactSizeParseError != nil {
 				t.Fatalf("Expected valid update-issue configuration, got %+v", cfg)
 			}
-			if cfg.maxIssueArtifacts() != tc.count || cfg.maxIssueArtifactSize() != tc.size {
-				t.Fatalf("Parsed limits = %d, %d; want %d, %d", cfg.maxIssueArtifacts(), cfg.maxIssueArtifactSize(), tc.count, tc.size)
+			if cfg.EffectiveMaxIssueArtifacts() != tc.count || cfg.EffectiveMaxIssueArtifactSize() != tc.size {
+				t.Fatalf("Parsed limits = %d, %d; want %d, %d", cfg.EffectiveMaxIssueArtifacts(), cfg.EffectiveMaxIssueArtifactSize(), tc.count, tc.size)
 			}
 
 			dir := testutil.TempDir(t, "update-artifact-limits")
@@ -146,7 +147,7 @@ func TestUpdateIssueArtifactSizeParseError(t *testing.T) {
 	cfg := NewCompiler().parseUpdateIssuesConfig(map[string]any{
 		"update-issue": map[string]any{"max-issue-artifact-size": "0.1kb"},
 	})
-	if cfg == nil || cfg.artifactSizeParseError == nil {
+	if cfg == nil || cfg.ArtifactSizeParseError == nil {
 		t.Fatal("Invalid human size must retain a parse error")
 	}
 	err := validateSafeOutputsMax(&SafeOutputsConfig{UpdateIssues: cfg})
@@ -169,7 +170,7 @@ func TestUpdateIssueArtifactOnlyToolEnabled(t *testing.T) {
 	if _, enabled := computeEnabledToolNames(data)["update_issue"]; !enabled {
 		t.Fatal("Artifact-only update_issue tool must remain enabled")
 	}
-	metaJSON, err := generateToolsMetaJSON(data, "")
+	metaJSON, err := generateToolsMetaJSON(new(workflowReadRecorder), data, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +188,8 @@ func TestUpdateIssueArtifactOnlyToolEnabled(t *testing.T) {
 			Required   []string       `json:"required"`
 		} `json:"inputSchema"`
 	}
-	if err := json.Unmarshal([]byte(safeOutputsToolsJSONContent), &tools); err != nil {
+	if err := json.Unmarshal([]byte(setup.SafeOutputsTools), &tools); err != nil {
+
 		t.Fatal(err)
 	}
 	found := false

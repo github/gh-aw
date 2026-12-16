@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -52,7 +53,7 @@ func TestRewriteTmpGhAwPathsForArcDind(t *testing.T) {
 }
 
 func TestArcDindPostAgentStepsUseRunnerTempPaths(t *testing.T) {
-	data := &WorkflowData{RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind}}
+	data := &WorkflowData{Runner: runner.Config{Topology: runner.TopologyArcDind}}
 	compiler := &Compiler{}
 
 	var output strings.Builder
@@ -73,11 +74,11 @@ func TestArcDindPostAgentStepsUseRunnerTempPaths(t *testing.T) {
 
 func TestArcDindFailureHandlerUsesDownloadedArtifactPaths(t *testing.T) {
 	data := &WorkflowData{
-		AI:           "copilot",
-		SafeOutputs:  &SafeOutputsConfig{},
-		RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+		Engine:      &EngineConfig{ID: "copilot"},
+		SafeOutputs: &SafeOutputsConfig{},
+		Runner:      runner.Config{Topology: runner.TopologyArcDind},
 	}
-	steps, err := NewCompiler().buildAgentFailureStep(data, "agent", "", "", false)
+	steps, err := NewCompiler().buildAgentFailureStep(data, "agent", conclusionFailureInputs{})
 	require.NoError(t, err)
 	assert.NotContains(t, strings.Join(steps, ""), "GH_AW_TMP_DIR:")
 }
@@ -85,10 +86,10 @@ func TestArcDindFailureHandlerUsesDownloadedArtifactPaths(t *testing.T) {
 func TestArcDindDetectionHarnessRetryTelemetryCollection(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		RunnerConfig:  &RunnerConfig{Topology: RunnerTopologyArcDind},
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: true}},
+		Runner:  runner.Config{Topology: runner.TopologyArcDind},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: true}},
 	}
-	detectionData := buildThreatDetectionWorkflowData(data, "")
+	detectionData := newDetectionBase(data, "", actionPinServices{})
 	assert.False(t, isFirewallEnabled(data))
 	assert.True(t, isFirewallEnabled(detectionData))
 	detection := strings.Join(compiler.buildCopyDetectionFirewallLogsStep(detectionData), "")

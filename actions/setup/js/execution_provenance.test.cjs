@@ -102,6 +102,7 @@ describe("execution provenance", () => {
 
   it("retains PR-description provenance in the simulated persisted cross-repository API body", async () => {
     let persisted;
+    const signedPush = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue("a".repeat(40));
     vi.stubGlobal("core", { debug: vi.fn(), info: vi.fn(), warning: vi.fn(), error: vi.fn(), setOutput: vi.fn(), setFailed: vi.fn(), summary: { addRaw: vi.fn().mockReturnThis(), write: vi.fn().mockResolvedValue(undefined) } });
     vi.stubGlobal("context", { eventName: "workflow_dispatch", repo: { owner: "test-owner", repo: "test-repo" }, payload: {} });
     vi.stubGlobal("exec", { exec: vi.fn().mockResolvedValue(0), getExecOutput: vi.fn().mockResolvedValue({ exitCode: 0, stdout: "", stderr: "" }) });
@@ -127,6 +128,7 @@ describe("execution provenance", () => {
       expect(persisted).not.toContain('"run_id":"999"');
       expectExecutionProvenance(persisted);
     } finally {
+      signedPush.mockRestore();
       vi.unstubAllGlobals();
     }
   });

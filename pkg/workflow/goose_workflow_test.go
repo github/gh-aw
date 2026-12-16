@@ -15,6 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -42,10 +45,12 @@ func TestGooseSampleExecution(t *testing.T) {
 	assert.True(t, engine.GetCapabilities().MCP)
 	assert.True(t, engine.GetCapabilities().MaxTurns)
 	assert.True(t, engine.GetCapabilities().ToolsAllowlist)
-	steps := engine.GetExecutionSteps(&WorkflowData{
-		Name: "Goose", Model: "copilot/auto",
-		EngineConfig: &EngineConfig{ID: "goose", Version: def.Version, MaxTurns: "30"},
-	}, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{
+		DisplayName: "Goose",
+		Model:       "copilot/auto",
+		Engine:      &EngineConfig{ID: "goose", Version: def.Version},
+		Budgets:     budgets.Config{MaxTurns: "30"},
+	}), "/tmp/gh-aw/agent-stdio.log")
 	execution := strings.Join(steps[len(steps)-1], "\n")
 	assert.Contains(t, execution, "GH_AW_ENGINE_VERSION: 1.54.0")
 	assert.Contains(t, execution, "GH_AW_MAX_TURNS: 30")
@@ -166,21 +171,11 @@ func gooseReleaseDownloadCommand(t *testing.T, dir, harness string) *exec.Cmd {
 	reflect := `exports.fetchAWFReflect = async () => { throw new Error("unexpected endpoint discovery"); };`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_reflect.cjs"), []byte(reflect), 0o600))
 	// Intercept the process boundary, retaining the real harness checksum and cleanup.
-	runner := `const fs = require("fs");
-const calls = [];
-require("child_process").spawnSync = (command, args) => {
-  calls.push({command, args});
-  if (command !== "curl") throw new Error("unexpected extraction or binary execution");
-  const status = Number(process.env.TEST_CURL_STATUS);
-  if (status === 0) fs.writeFileSync(args[args.indexOf("--output") + 1], "corrupt redirected archive");
-  return {status};
-};
-process.on("exit", () => fs.writeFileSync(process.env.TEST_TRACE, JSON.stringify(calls)));
-process.argv = ["node", process.argv[1], "goose"];
-require(process.argv[1]);`
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
-	return exec.CommandContext(ctx, "node", "-e", runner, harnessPath)
+	cmd, err := nodejs.Command(ctx, nodejstest.Fixture(t, "goose_workflow_goose_release_download_command.cjs"), harnessPath)
+	require.NoError(t, err)
+	return cmd
 }
 
 func TestGooseMCPAdapterUsesContainerGateway(t *testing.T) {
@@ -202,7 +197,7 @@ func TestGooseMCPAdapterUsesContainerGateway(t *testing.T) {
 
 	for _, domain := range []string{"awmg-mcpg", "host.docker.internal"} {
 		t.Run(domain, func(t *testing.T) {
-			cmd := exec.Command("node", adapter)
+			cmd := nodejstest.Command(t, adapter)
 			cmd.Env = append(os.Environ(), "MCP_GATEWAY_OUTPUT="+gateway,
 				"GITHUB_WORKSPACE="+dir, "MCP_GATEWAY_DOMAIN="+domain,
 				"MCP_GATEWAY_HOST_DOMAIN=localhost", "MCP_GATEWAY_PORT=8080",
@@ -274,7 +269,7 @@ process.exit(Number(process.env.TEST_EXIT || 0));
 `
 	require.NoError(t, os.WriteFile(binary, []byte(fixture), 0o700))
 	run = func(extra ...string) ([]byte, error) {
-		cmd := exec.Command("node", harness, binary)
+		cmd := nodejstest.Command(t, harness, binary)
 		cmd.Env = append(os.Environ(),
 			"GH_AW_ENGINE_VERSION="+def.Version,
 			"GH_AW_MCP_CONFIG="+config,
@@ -387,7 +382,7 @@ Warning: Failed to start extension 'broken' (connection error)
 {"type":"message","message":{"id":"c","role":"assistant","content":[{"type":"text","text":"Done"}]}}
 {"type":"complete","input_tokens":123,"output_tokens":45,"cache_read_input_tokens":67}
 `
-	cmd := exec.Command("node", "-e", script)
+	cmd := nodejstest.Command(t, nodejstest.Inline(t, script))
 	cmd.Dir = "../../actions/setup/js"
 	cmd.Stdin = strings.NewReader(log)
 	output, err := cmd.CombinedOutput()
@@ -415,12 +410,12 @@ func TestGooseDetectionDoesNotInheritCLIVersion(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.engineCatalog.Register(loadGooseSample(t))
 	data := &WorkflowData{
-		AI: "goose", Model: "copilot/auto",
-		EngineConfig: &EngineConfig{ID: "goose", Version: "1.53.0"},
-		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "copilot"}}},
+		Model:       "copilot/auto",
+		Engine:      &EngineConfig{ID: "goose", Version: "1.53.0"},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "copilot"}}},
 	}
 	for name, steps := range map[string][]string{
-		"inline":   compiler.buildDetectionEngineExecutionStep(data),
+
 		"external": compiler.buildInstallDetectionEngineForExternalDetectorStep(data),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -429,7 +424,7 @@ func TestGooseDetectionDoesNotInheritCLIVersion(t *testing.T) {
 			assert.NotContains(t, content, "1.53.0")
 		})
 	}
-	assert.Equal(t, "1.53.0", data.EngineConfig.Version)
+	assert.Equal(t, "1.53.0", data.Engine.Version)
 }
 
 func TestGooseHarnessTierSelector(t *testing.T) {

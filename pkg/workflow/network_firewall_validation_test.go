@@ -211,15 +211,12 @@ func TestValidateNetworkAllowedDomains_EcosystemIdentifiers(t *testing.T) {
 
 func TestValidateNetworkFirewallConfig_Integration(t *testing.T) {
 	t.Run("compiler rejects workflow with allow-urls but no ssl-bump", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(false) // Test in non-strict mode
-
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled:   true,
 					SSLBump:   false,
@@ -229,22 +226,19 @@ func TestValidateNetworkFirewallConfig_Integration(t *testing.T) {
 		}
 
 		// Manually call validation (simulating what happens in CompileWorkflowData)
-		err := validateNetworkFirewallConfig(workflowData.NetworkPermissions)
+		err := validateNetworkFirewallConfig(&workflowData.Network)
 
 		require.Error(t, err, "Compiler should reject workflow with allow-urls but no ssl-bump")
 		require.ErrorContains(t, err, "allow-urls requires ssl-bump: true", "Error should explain the requirement")
 	})
 
 	t.Run("compiler accepts workflow with allow-urls and ssl-bump", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(false)
-
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled:   true,
 					SSLBump:   true,
@@ -254,7 +248,7 @@ func TestValidateNetworkFirewallConfig_Integration(t *testing.T) {
 		}
 
 		// Manually call validation
-		err := validateNetworkFirewallConfig(workflowData.NetworkPermissions)
+		err := validateNetworkFirewallConfig(&workflowData.Network)
 
 		assert.NoError(t, err, "Compiler should accept workflow with allow-urls and ssl-bump enabled")
 	})
@@ -389,7 +383,7 @@ func TestValidateHostedWebPolicy(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			network := &NetworkPermissions{
+			network := NetworkPermissions{
 				HostedWeb:         tt.policy,
 				ExplicitlyDefined: tt.explicitNetwork,
 			}
@@ -401,8 +395,8 @@ func TestValidateHostedWebPolicy(t *testing.T) {
 				compiler.engineCatalog.Register(&EngineDefinition{ID: tt.engine, RuntimeID: tt.runtime})
 			}
 			err := compiler.validateHostedWebPolicy(&WorkflowData{
-				EngineConfig:       &EngineConfig{ID: tt.engine, IsInlineDefinition: tt.inline, LLMProvider: tt.provider},
-				NetworkPermissions: network,
+				Engine:  &EngineConfig{ID: tt.engine, IsInlineDefinition: tt.inline, LLMProvider: tt.provider},
+				Network: network,
 			})
 			if tt.wantErr == "" {
 				assert.NoError(t, err)

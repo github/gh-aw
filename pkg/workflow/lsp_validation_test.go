@@ -5,6 +5,7 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,16 +24,16 @@ func TestValidateLSPSupport(t *testing.T) {
 
 	t.Run("copilot engine accepts lsp", func(t *testing.T) {
 		err := compiler.validateLSPSupport(&WorkflowData{
-			AI:  "copilot",
-			LSP: validLSP,
+			Engine: &EngineConfig{ID: "copilot"},
+			Tools:  &ToolsConfig{LSP: lsp.Resolved{AgentServers: validLSP}},
 		})
 		require.NoError(t, err)
 	})
 
 	t.Run("non-copilot engine rejects lsp", func(t *testing.T) {
 		err := compiler.validateLSPSupport(&WorkflowData{
-			AI:  "codex",
-			LSP: validLSP,
+			Engine: &EngineConfig{ID: "codex"},
+			Tools:  &ToolsConfig{LSP: lsp.Resolved{AgentServers: validLSP}},
 		})
 		require.Error(t, err)
 		require.ErrorContains(t, err, "only supported for engine: copilot")
@@ -42,15 +43,15 @@ func TestValidateLSPSupport(t *testing.T) {
 
 	t.Run("invalid lsp config fails validation", func(t *testing.T) {
 		err := compiler.validateLSPSupport(&WorkflowData{
-			AI: "copilot",
-			LSP: map[string]LSPServerConfig{
+			Engine: &EngineConfig{ID: "copilot"},
+			Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 				"python": {
 					Command: "",
 					FileExtensions: map[string]string{
 						".py": "python",
 					},
 				},
-			},
+			}}},
 		})
 		require.Error(t, err)
 		require.ErrorContains(t, err, "lsp.python.command is required")
@@ -67,16 +68,16 @@ func TestValidateTypeScriptLSPLockedVersion(t *testing.T) {
 				Version:        version,
 			}
 
-			data := &WorkflowData{LSP: map[string]LSPServerConfig{"TypeScript": config}}
+			data := &WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"TypeScript": config}}}}
 			err := NewCompiler().validateLSPSupport(data)
 			if version == unsupported {
 				require.ErrorContains(t, err, "lsp.typescript.version")
 				require.ErrorContains(t, err, `version: "`+typescriptLSPVersion+`"`)
 				require.ErrorContains(t, err, "Omit the version")
 				config.Version = ""
-				data.LSP = map[string]LSPServerConfig{"custom-server": config}
+				data.Tools.LSP.AgentServers = map[string]LSPServerConfig{"custom-server": config}
 				require.NoError(t, NewCompiler().validateLSPSupport(data))
-				require.Empty(t, NewLSPManager(data.LSP).GenerateInstallSteps(data))
+				require.Empty(t, NewLSPManager(data.Tools.LSP.AgentServers).GenerateInstallSteps(data))
 				return
 			}
 			require.NoError(t, err)
@@ -85,13 +86,16 @@ func TestValidateTypeScriptLSPLockedVersion(t *testing.T) {
 }
 
 func TestValidateLSPInstallVersionWithoutTypeScript(t *testing.T) {
-	data := &WorkflowData{AI: "copilot", lspAgentConfigPath: "tools.lsp.servers", LSP: map[string]LSPServerConfig{
-		"yaml": {
-			Command:        "yaml-language-server",
-			FileExtensions: map[string]string{".yaml": "yaml"},
-			Version:        "latest",
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Tools: &ToolsConfig{LSP: lsp.Resolved{
+		AgentConfigPath: "tools.lsp.servers",
+		AgentServers: map[string]LSPServerConfig{
+			"yaml": {
+				Command:        "yaml-language-server",
+				FileExtensions: map[string]string{".yaml": "yaml"},
+				Version:        "latest",
+			},
 		},
-	}}
+	}}}
 	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "tools.lsp.servers.yaml.version")
 }
 
@@ -108,21 +112,24 @@ func TestValidateJavaLSPProvisioning(t *testing.T) {
 		{name: "custom", command: "other-jdtls", runsOn: "windows-latest"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{AI: "copilot", RunsOn: tt.runsOn, lspAgentConfigPath: "tools.lsp.servers", LSP: map[string]LSPServerConfig{
-				"java": {Command: tt.command, Args: tt.args, Version: tt.version, FileExtensions: map[string]string{".java": "java"}},
-			}}
+			data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, RunsOn: tt.runsOn, Tools: &ToolsConfig{LSP: lsp.Resolved{
+				AgentConfigPath: "tools.lsp.servers",
+				AgentServers: map[string]LSPServerConfig{
+					"java": {Command: tt.command, Args: tt.args, Version: tt.version, FileExtensions: map[string]string{".java": "java"}},
+				},
+			}}}
 			err := NewCompiler().validateLSPSupport(data)
 			if tt.wantError != "" {
 				require.ErrorContains(t, err, tt.wantError)
 				return
 			}
 			require.NoError(t, err)
-			steps := NewLSPManager(data.LSP).GenerateInstallSteps(data)
+			steps := NewLSPManager(data.Tools.LSP.AgentServers).GenerateInstallSteps(data)
 			if tt.install {
 				require.Len(t, steps, 1)
 			} else {
 				require.Empty(t, steps)
-				require.Equal(t, "copilot", prependJavaLSPPath(data, "copilot"))
+				require.Equal(t, "copilot", prependJavaLSPPath(NewMainEngineRun(data), "copilot"))
 			}
 		})
 	}

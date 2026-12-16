@@ -164,7 +164,7 @@ This workflow dispatches to test workflow.
 	require.NoError(t, err, "Failed to write dispatcher workflow")
 
 	// Test that findWorkflowFile finds the one in .github/workflows only (not .github/aw)
-	fileResult, err := findWorkflowFile("test", dispatcherFile)
+	fileResult, err := findWorkflowFile(new(workflowReadRecorder), "test", dispatcherFile)
 	require.NoError(t, err, "findWorkflowFile should succeed")
 	assert.True(t, fileResult.lockExists, "Lock file should exist")
 
@@ -230,7 +230,7 @@ Run the worker.
 	dispatcherPath := filepath.Join(awDir, "dispatcher.md")
 	require.NoError(t, os.WriteFile(dispatcherPath, []byte("---\non: workflow_dispatch\n---\n"), 0600))
 	data := &WorkflowData{
-		Tools: map[string]any{"work-queue": true},
+		Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 		SafeOutputs: &SafeOutputsConfig{
 			DispatchWorkflow: &DispatchWorkflowConfig{
 				Workflows: []string{"worker", "ordinary-worker", "stale-worker"},
@@ -238,7 +238,7 @@ Run the worker.
 		},
 	}
 
-	populateDispatchWorkflowFiles(data, dispatcherPath)
+	populateDispatchWorkflowFiles(new(workflowReadRecorder), data, dispatcherPath)
 
 	assert.Equal(t, []string{"worker", "ordinary-worker", "stale-worker"}, data.SafeOutputs.DispatchWorkflow.AwContextWorkflows)
 	assert.Equal(t, []string{"worker"}, data.SafeOutputs.DispatchWorkflow.WorkQueueWorkflows)
@@ -439,7 +439,7 @@ This workflow dispatches to different workflow types.
 	require.NoError(t, err, "Failed to parse workflow")
 
 	// Populate workflow files (this is what the fix does)
-	populateDispatchWorkflowFiles(workflowData, dispatcherFile)
+	populateDispatchWorkflowFiles(new(workflowReadRecorder), workflowData, dispatcherFile)
 
 	// Verify WorkflowFiles map has correct extensions after populate
 	require.NotNil(t, workflowData.SafeOutputs.DispatchWorkflow.WorkflowFiles,
@@ -450,7 +450,7 @@ This workflow dispatches to different workflow types.
 		"yml-test should use .yml extension")
 
 	// Generate safe outputs config to verify workflow_files is included
-	configJSON, err := generateSafeOutputsConfig(workflowData)
+	configJSON, err := generateSafeOutputsConfig(workflowData, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, configJSON, "Config JSON should not be empty")
 

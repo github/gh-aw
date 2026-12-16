@@ -65,8 +65,7 @@ Trivial workflow whose only job is to be compiled with --use-samples.
 	})
 
 	t.Run("Use Samples Mode", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetUseSamples(true)
+		compiler := NewFileCompiler(CompilerOptions{UseSamples: true})
 		if err := compiler.CompileWorkflow(tmpFile.Name()); err != nil {
 			t.Fatalf("compile failed: %v", err)
 		}
@@ -74,8 +73,11 @@ Trivial workflow whose only job is to be compiled with --use-samples.
 		if err != nil {
 			t.Fatalf("ParseWorkflowFile failed: %v", err)
 		}
-		if !workflowData.UseSamples {
-			t.Fatal("Expected workflowData.UseSamples to be true after SetUseSamples(true)")
+		if !compiler.effectiveUseSamples(workflowData) {
+			t.Fatal("Expected compiler.effectiveUseSamples to be true with UseSamples: true")
+		}
+		if workflowData.WorkflowPolicy.SamplesEnabled() {
+			t.Fatal("Expected CLI UseSamples not to persist on WorkflowPolicy")
 		}
 		lockPath := strings.TrimSuffix(tmpFile.Name(), ".md") + ".lock.yml"
 		defer os.Remove(lockPath)
@@ -142,8 +144,7 @@ Report the task as incomplete.
 	require.NoError(t, err)
 	require.NoError(t, tmpFile.Close())
 
-	compiler := NewCompiler()
-	compiler.SetUseSamples(true)
+	compiler := NewFileCompiler(CompilerOptions{UseSamples: true})
 	require.NoError(t, compiler.CompileWorkflow(tmpFile.Name()))
 
 	lockPath := strings.TrimSuffix(tmpFile.Name(), ".md") + ".lock.yml"
@@ -198,8 +199,8 @@ Trivial workflow that opts into samples replay via features.samples.
 	if err != nil {
 		t.Fatalf("ParseWorkflowFile failed: %v", err)
 	}
-	if !workflowData.UseSamples {
-		t.Fatal("Expected workflowData.UseSamples to be true from features.samples: true, without SetUseSamples")
+	if !workflowData.WorkflowPolicy.SamplesEnabled() {
+		t.Fatal("Expected workflowData.Slices.WorkflowPolicy.SamplesEnabled() to be true from features.samples: true, without SetUseSamples")
 	}
 
 	lockPath := strings.TrimSuffix(tmpFile.Name(), ".md") + ".lock.yml"
@@ -289,8 +290,8 @@ Test that features.samples: true from an import enables samples replay.
 	if err != nil {
 		t.Fatalf("ParseWorkflowFile failed: %v", err)
 	}
-	if !workflowData.UseSamples {
-		t.Fatal("Expected workflowData.UseSamples to be true from imported features.samples: true")
+	if !workflowData.WorkflowPolicy.SamplesEnabled() {
+		t.Fatal("Expected workflowData.Slices.WorkflowPolicy.SamplesEnabled() to be true from imported features.samples: true")
 	}
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
 		t.Fatal("Expected threat-detection to be force-disabled when samples replay is enabled via imports")
@@ -359,8 +360,7 @@ Trivial workflow exercising create-pull-request via --use-samples.
 	}
 	tmpFile.Close()
 
-	compiler := NewCompiler()
-	compiler.SetUseSamples(true)
+	compiler := NewFileCompiler(CompilerOptions{UseSamples: true})
 	if err := compiler.CompileWorkflow(tmpFile.Name()); err != nil {
 		t.Fatalf("compile failed: %v", err)
 	}
@@ -521,8 +521,7 @@ emit a valid empty-array GH_AW_SAMPLES under --use-samples.
 	}
 	tmpFile.Close()
 
-	compiler := NewCompiler()
-	compiler.SetUseSamples(true)
+	compiler := NewFileCompiler(CompilerOptions{UseSamples: true})
 	if err := compiler.CompileWorkflow(tmpFile.Name()); err != nil {
 		t.Fatalf("compile failed: %v", err)
 	}
@@ -586,8 +585,7 @@ Runtime-templated sample for workflow_dispatch-driven testing.
 	}
 	tmpFile.Close()
 
-	compiler := NewCompiler()
-	compiler.SetUseSamples(true)
+	compiler := NewFileCompiler(CompilerOptions{UseSamples: true})
 	if err := compiler.CompileWorkflow(tmpFile.Name()); err != nil {
 		t.Fatalf("compile failed: %v", err)
 	}
@@ -647,8 +645,7 @@ Multi-checkout workflow exercising the per-repo token map.
 	}
 	tmpFile.Close()
 
-	compiler := NewCompiler()
-	compiler.SetUseSamples(true)
+	compiler := NewFileCompiler(CompilerOptions{UseSamples: true})
 	if err := compiler.CompileWorkflow(tmpFile.Name()); err != nil {
 		t.Fatalf("compile failed: %v", err)
 	}
@@ -705,8 +702,7 @@ Default-auth workflow — should not need the per-repo token map.
 	}
 	tmpFile.Close()
 
-	compiler := NewCompiler()
-	compiler.SetUseSamples(true)
+	compiler := NewFileCompiler(CompilerOptions{UseSamples: true})
 	require.NoError(t, compiler.CompileWorkflow(tmpFile.Name()))
 	lockPath := strings.TrimSuffix(tmpFile.Name(), ".md") + ".lock.yml"
 	defer os.Remove(lockPath)
@@ -766,8 +762,7 @@ Workflow whose safe-outputs config references workflow_dispatch inputs.
 	}
 	tmpFile.Close()
 
-	compiler := NewCompiler()
-	compiler.SetUseSamples(true)
+	compiler := NewFileCompiler(CompilerOptions{UseSamples: true})
 	if err := compiler.CompileWorkflow(tmpFile.Name()); err != nil {
 		t.Fatalf("compile failed: %v", err)
 	}
@@ -866,8 +861,7 @@ Replace-label workflow replayed deterministically from samples.
 	}
 	tmpFile.Close()
 
-	compiler := NewCompiler()
-	compiler.SetUseSamples(true)
+	compiler := NewFileCompiler(CompilerOptions{UseSamples: true})
 	if err := compiler.CompileWorkflow(tmpFile.Name()); err != nil {
 		t.Fatalf("compile failed: %v", err)
 	}

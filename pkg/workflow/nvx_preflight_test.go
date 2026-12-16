@@ -28,7 +28,7 @@ func nvxPreflightFixtureManifest(artifacts map[string][]byte) string {
 	for role, content := range artifacts {
 		digest := sha256.Sum256(content)
 		manifestArtifacts[role] = nvxFixtureArtifact{
-			File:      map[string]string{"openvmm": "openvmm", "kernel": "vmlinux", "initramfs": "initramfs.cpio.gz"}[role],
+			File:      map[string]string{"nvx": "nvx", "openvmm": "openvmm", "kernel": "vmlinux", "initramfs": "initramfs.cpio.gz"}[role],
 			SizeBytes: len(content),
 			SHA256:    hex.EncodeToString(digest[:]),
 		}
@@ -75,6 +75,7 @@ func setupNVXPreflightFixture(t *testing.T, manifest string) (string, []string) 
 	artifactsDir := filepath.Join(root, "artifacts")
 	require.NoError(t, os.MkdirAll(artifactsDir, 0o755))
 	artifactFiles := map[string][]byte{
+		"nvx":               []byte("fixture-nvx"),
 		"openvmm":           []byte("fixture-openvmm"),
 		"vmlinux":           []byte("fixture-kernel"),
 		"initramfs.cpio.gz": []byte("fixture-initramfs"),
@@ -178,7 +179,7 @@ case "$format" in
   %a) [[ "$path" == "$NVX_TEST_BIN"/* ]] && echo 755 || exec /usr/bin/stat "$@" ;;
   %u:%a)
     case "${path##*/}" in
-      openvmm) echo 0:555 ;;
+      openvmm|nvx) echo 0:555 ;;
       gh-aw-nvx.*) echo 0:555 ;;
       *) echo 0:444 ;;
     esac
@@ -217,6 +218,7 @@ esac
 	require.NoError(t, os.WriteFile(fixtureScriptPath, []byte(fixtureScript), 0o600))
 
 	env := []string{
+		"RUNNER_ENVIRONMENT=github-hosted",
 		"GH_AW_AWF_VERSION=v0.28.49",
 		"GH_AW_NVX_LAYER_SOURCE=" + layerDir,
 		"GH_AW_NVX_OPENVMM_SOURCE=" + filepath.Join(artifactsDir, "openvmm"),
@@ -255,6 +257,49 @@ func TestNVXHostPreflightExecutesAgainstFixtures(t *testing.T) {
 		"initramfs": []byte("fixture-initramfs"),
 	}
 	manifest := nvxPreflightFixtureManifest(artifactBytes)
+
+	t.Run("supervised runtime verifies the adjacent launcher", func(t *testing.T) {
+		artifactBytes["nvx"] = []byte("fixture-nvx")
+		current := strings.NewReplacer(
+			"v0.28.49", "v0.29.28",
+			"be859aa77ffa7a20f9ef50f68c5386acdfca9955", "33efcb4536c653a861330412507d3dc2926947b1",
+			"v0.1.0-dev.be859aa77ffa", "v0.1.0-dev.33efcb4536c6",
+			"762bc1c7a203b16aee752324d6a4ab0bde1a713a", "ebcca3a633e641d82df546d3a10a2378c3a6b869",
+		).Replace(nvxPreflightFixtureManifest(artifactBytes))
+		delete(artifactBytes, "nvx")
+		scriptPath, env := setupNVXPreflightFixture(t, current)
+		env = append(env, "GH_AW_AWF_VERSION=v0.29.28")
+		output, err := runNVXPreflightFixture(t, scriptPath, env)
+		require.NoError(t, err, output)
+
+		require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(scriptPath), "artifacts", "nvx"), []byte("tampered"), 0o644))
+		output, err = runNVXPreflightFixture(t, scriptPath, env)
+		require.Error(t, err)
+		assert.Contains(t, output, "nvx artifact size or SHA-256 does not match")
+	})
+
+	t.Run("self-hosted stages verified files without changing KVM permissions", func(t *testing.T) {
+		current := strings.NewReplacer(
+			"v0.28.49", "v0.29.26",
+			"be859aa77ffa7a20f9ef50f68c5386acdfca9955", "8fb0f1d64f2f67e0017a4f94693244297852ed1f",
+			"v0.1.0-dev.be859aa77ffa", "v0.1.0-dev.8fb0f1d64f2f",
+			"762bc1c7a203b16aee752324d6a4ab0bde1a713a", "0ac254109ed32fc5fa2b1a6fc526a10593b1f986",
+		).Replace(manifest)
+		scriptPath, env := setupNVXPreflightFixture(t, current)
+		output, err := runNVXPreflightFixture(t, scriptPath, append(env, "GH_AW_AWF_VERSION=v0.29.26", "RUNNER_ENVIRONMENT=self-hosted", "NVX_TEST_ACL_FAIL=1"))
+		require.NoError(t, err, output)
+		githubEnv, err := os.ReadFile(filepath.Join(filepath.Dir(scriptPath), "github_env"))
+		require.NoError(t, err)
+		assert.Contains(t, string(githubEnv), "GH_AW_NVX_STAGE_DIR=")
+		assert.NotContains(t, string(githubEnv), "GH_AW_NVX_KVM_ACL_")
+	})
+
+	t.Run("new release rejects old upstream even with matching release tag", func(t *testing.T) {
+		scriptPath, env := setupNVXPreflightFixture(t, strings.ReplaceAll(manifest, "v0.28.49", "v0.29.26"))
+		output, err := runNVXPreflightFixture(t, scriptPath, append(env, "GH_AW_AWF_VERSION=v0.29.26"))
+		require.Error(t, err)
+		assert.Contains(t, output, "pinned upstream artifact contract")
+	})
 
 	t.Run("verified files are staged before attestation", func(t *testing.T) {
 		scriptPath, env := setupNVXPreflightFixture(t, manifest)

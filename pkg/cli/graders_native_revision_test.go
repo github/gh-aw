@@ -5,10 +5,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -207,12 +208,9 @@ func nativeRevisionCases() []nativeRevisionCase {
 }
 
 func TestNativeRevisionGradersMatchJavaScript(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
-	flag, err := graderNodePermissionFlag(t.Context(), node)
-	require.NoError(t, err)
 	runtimeDir, err := stageGraderRuntime(t.TempDir())
 	require.NoError(t, err)
 
@@ -223,21 +221,11 @@ func TestNativeRevisionGradersMatchJavaScript(t *testing.T) {
 	}
 	input, err := json.Marshal(sessions)
 	require.NoError(t, err)
-	const oracle = `
-const path = require("node:path");
-const root = process.argv[1];
-const { createSessionLookups } = require(path.join(root, "grader_session.cjs"));
-const { analyzeRevisionEvidence } = require(path.join(root, "revision_evidence_graders.cjs"));
-const sessions = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-process.stdout.write(JSON.stringify(sessions.map(encoded => {
-  try {
-    return analyzeRevisionEvidence(createSessionLookups(JSON.parse(new TextDecoder().decode(Buffer.from(encoded, "base64")))));
-  } catch (error) {
-    return { error: String(error) };
-  }
-})));
-`
-	command := exec.Command(node, flag, "--allow-fs-read="+runtimeDir, "--eval", oracle, runtimeDir)
+	command := nodejstest.Program(t, nodejs.Program{
+		File:        nodejstest.Fixture(t, "graders_native_revision_native_revision_graders_match_java_script.cjs"),
+		Args:        []string{runtimeDir},
+		Permissions: &nodejs.Permissions{FSRead: []string{runtimeDir}},
+	})
 	command.Env = []string{}
 	command.Stdin = bytes.NewReader(input)
 	output, err := command.CombinedOutput()

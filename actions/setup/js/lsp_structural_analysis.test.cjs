@@ -114,6 +114,26 @@ test("allows Go cold starts more time without changing sandbox resource limits",
   expect(budget).toEqual({ ...sandboxBudget("yaml"), documentTimeoutMs: 15000 });
 });
 
+test("publishes cross-run fingerprints only on opt-in without collecting more LSP evidence", async () => {
+  const text = "const value = 42;";
+  const range = { start: { line: 0, character: 0 }, end: { line: 0, character: text.length } };
+  const collect = vi.fn(async () => ({ symbols: [{ name: "value", kind: 14, range }] }));
+  const startSession = vi.fn(() => ({ alive: () => true, stopReason: () => undefined, collect, close: async () => {} }));
+  const changes = [{ path: "a".repeat(64), extension: ".ts", before: null, after: { text } }];
+  const transfer = { status: "ready", skippedFiles: 0, changes };
+  const config = { runnerTemp: "", goRoot: "", image, languages: [language] };
+  const options = { startSession, preflight: vi.fn(), warn: vi.fn(), key: Buffer.alloc(32, 1) };
+  const defaultReport = await analyzeTransfer(transfer, config, options);
+  const optInReport = await analyzeTransfer(transfer, { ...config, crossRunFingerprints: true }, options);
+  expect(startSession).toHaveBeenCalledTimes(2);
+  expect(collect).toHaveBeenCalledTimes(2);
+  const { crossRunFingerprint, ...legacyEdit } = optInReport.observations[0].edits[0];
+  expect(crossRunFingerprint).toEqual({ version: 1, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) });
+  expect(JSON.stringify(optInReport)).not.toContain(text);
+  optInReport.observations[0].edits[0] = legacyEdit;
+  expect(optInReport).toEqual(defaultReport);
+});
+
 test("retries a timed-out Markdown document in a fresh session", async () => {
   const markdown = { extension: ".md", languageId: "markdown", command: "/tools/bin/marksman", args: ["server"] };
   const closed = vi.fn();

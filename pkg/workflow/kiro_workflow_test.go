@@ -5,11 +5,11 @@ package workflow
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -42,10 +42,11 @@ func TestKiroNetworkDefaultsExcludeOptionalVendorServices(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(&definition)
 	require.NoError(t, err)
 	data := &WorkflowData{
-		Model: "kiro/auto", EngineConfig: &EngineConfig{},
-		NetworkPermissions: &NetworkPermissions{Allowed: []string{}},
+		Model:   "kiro/auto",
+		Engine:  &EngineConfig{},
+		Network: NetworkPermissions{Allowed: []string{}},
 	}
-	domains := domainSet(t, engine.allowedDomains(data))
+	domains := domainSet(t, engine.allowedDomains(NewMainEngineRun(data)))
 	for _, host := range []string{
 		"host.docker.internal", "github.com", "api.github.com",
 		"raw.githubusercontent.com", "objects.githubusercontent.com",
@@ -70,13 +71,13 @@ func TestKiroNetworkDefaultsExcludeOptionalVendorServices(t *testing.T) {
 			assert.False(t, awfDomainAllowsHost(rule, host), "rule %q must not allow optional host %q", rule, host)
 		}
 	}
-	data.NetworkPermissions.Allowed = []string{"kiro-vendor"}
-	optedIn := domainSet(t, engine.allowedDomains(data))
+	data.Network.Allowed = []string{"kiro-vendor"}
+	optedIn := domainSet(t, engine.allowedDomains(NewMainEngineRun(data)))
 	for _, host := range vendorDomains {
 		assert.Contains(t, optedIn, host, "vendor hosts must remain available through explicit opt-in")
 	}
-	data.NetworkPermissions.Allowed = telemetry
-	telemetryOptedIn := domainSet(t, engine.allowedDomains(data))
+	data.Network.Allowed = telemetry
+	telemetryOptedIn := domainSet(t, engine.allowedDomains(NewMainEngineRun(data)))
 	for _, host := range telemetry {
 		assert.Contains(t, telemetryOptedIn, host, "telemetry must remain available through explicit opt-in")
 		for rule := range optedIn {
@@ -171,7 +172,7 @@ func TestKiroWorkflowLogParser(t *testing.T) {
 const fs = require("fs");
 console.log(JSON.stringify(parseLog(fs.readFileSync(0, "utf8"))));
 `
-	cmd := exec.Command("node", "-e", script)
+	cmd := nodejstest.Command(t, nodejstest.Inline(t, script))
 	cmd.Dir = "../../actions/setup/js"
 	cmd.Stdin = strings.NewReader("kiro-cli 2.27.1\n[tool] Running: printf example\n[tool] status: Completed\nExample complete.")
 	output, err := cmd.CombinedOutput()
@@ -248,7 +249,7 @@ func runKiroAdapter(t *testing.T, adapter, workspace, gateway, cliServers string
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.Command("node", scriptPath)
+	cmd := nodejstest.Command(t, scriptPath)
 	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"),
 		"GITHUB_WORKSPACE=" + workspace,
@@ -323,7 +324,7 @@ func TestKiroHarness(t *testing.T) {
 		"checksum", "download", "missing-binary", "verification", "exit3", "exit7", "signal", "spawn",
 	} {
 		t.Run(scenario, func(t *testing.T) {
-			cmd := exec.Command("node", "-e", kiroHarnessTestDriver, scriptPath, scenario)
+			cmd := nodejstest.Command(t, nodejstest.Fixture(t, "kiro_harness_test_driver.cjs"), scriptPath, scenario)
 			output, err := cmd.CombinedOutput()
 			if err != nil {
 				t.Fatalf("Kiro harness scenario failed: %v\n%s", err, output)
@@ -331,150 +332,3 @@ func TestKiroHarness(t *testing.T) {
 		})
 	}
 }
-
-const kiroHarnessTestDriver = `
-	const assert = require("node:assert/strict");
-	const fs = require("node:fs");
-	const vm = require("node:vm");
-	const [scriptPath, scenario] = process.argv.slice(1);
-	const calls = [];
-	const logs = [];
-	let cleaned = false;
-	const prompt = "--fixture-private-prompt";
-	const apiKey = "fixture-api-key";
-	const mcpSecret = "fixture-mcp-secret";
-	const arch = scenario === "arm64" ? "arm64" : scenario === "unsupported-arch" ? "riscv64" : "x64";
-	const checksum = arch === "arm64"
-	  ? "cf3fc7681cca9677e18c0d22371fe60d7921ca73ea9d751d78f9cb470c0dce6d"
-	  : "22eef4c19c42782316b0e24cdd3399024760eec9056b4298751cb99f33795ace";
-	const env = {
-	  KIRO_API_KEY: apiKey, KIRO_MODEL: "kiro/auto", GH_AW_ENGINE_VERSION: "2.31.1",
-	  GH_AW_PROMPT: "/prompt.md", GITHUB_WORKSPACE: "/workspace",
-	  GH_AW_MCP_CONFIG: "/workspace/.kiro/settings/mcp.json", PATH: "/usr/bin",
-	};
-	if (scenario === "secret-fallback") {
-	  delete env.KIRO_API_KEY;
-	  env.SECRET_KIRO_API_KEY = apiKey;
-	}
-	if (scenario === "missing-key") delete env.KIRO_API_KEY;
-	if (scenario === "missing-prompt") delete env.GH_AW_PROMPT;
-	if (scenario === "invalid-model") env.KIRO_MODEL = "openai/auto";
-	if (scenario === "empty-model") env.KIRO_MODEL = "kiro/ ";
-	if (scenario === "version-mismatch") env.GH_AW_ENGINE_VERSION = "2.16.1";
-	if (scenario === "no-mcp") delete env.GH_AW_MCP_CONFIG;
-	const mockFS = {
-	  mkdtempSync: () => "/tmp/kiro-fixture",
-	  existsSync: () => scenario !== "missing-binary",
-	  readFileSync: path => {
-	    if (path === "/prompt.md") return scenario === "empty-prompt" ? " \n" : prompt;
-	    if (path.endsWith("mcp.json")) {
-	      if (scenario === "invalid-mcp") return '{"secret":"' + mcpSecret;
-	      if (scenario === "missing-mcp-servers") return "{}";
-	      return JSON.stringify({mcpServers: {github: {
-	        url: "http://host.docker.internal:8080/mcp/github",
-	        headers: {Authorization: "Bearer " + mcpSecret},
-	      }}});
-	    }
-	    assert.equal(path, "/tmp/kiro-fixture/kiro-cli.tar.gz");
-	    return Buffer.from("fixture-archive");
-	  },
-	  rmSync: (path, options) => {
-	    assert.equal(path, "/tmp/kiro-fixture");
-	    assert.equal(options.recursive, true);
-	    cleaned = true;
-	  },
-	};
-	const spawnSync = (command, args, options) => {
-	  calls.push({command, args, options});
-	  assert.equal(options.shell, undefined);
-	  assert.equal(options.stdio, "inherit");
-	  if (scenario === "download" && command === "curl") return {status: 22};
-	  if (scenario === "verification" && args[0] === "--version") return {status: 9};
-	  if (args[0] === "chat") {
-	    if (scenario === "exit3") return {status: 3};
-	    if (scenario === "exit7") return {status: 7};
-	    if (scenario === "signal") return {status: null, signal: "SIGTERM"};
-	    if (scenario === "spawn") return {error: new Error("spawn ENOENT"), status: null};
-	  }
-	  return {status: 0};
-	};
-	const mockProcess = {
-	  argv: ["node", scriptPath, "kiro-cli", "chat", "--v2", "--no-interactive", "--trust-all-tools", "--require-mcp-startup"],
-	  env, arch, stderr: {write: text => logs.push(text)},
-	};
-	vm.runInNewContext(fs.readFileSync(scriptPath, "utf8"), {
-	  require: name => {
-	    if (name === "fs") return mockFS;
-	    if (name === "child_process") return {spawnSync};
-	    if (name === "crypto") return {createHash: algorithm => {
-	      assert.equal(algorithm, "sha256");
-	      return {update: data => {
-	        assert.equal(data.toString(), "fixture-archive");
-	        return {digest: encoding => {
-	          assert.equal(encoding, "hex");
-	          return scenario === "checksum" ? "bad-checksum" : checksum;
-	        }};
-	      }};
-	    }};
-	    return require(name);
-	  },
-	  process: mockProcess, Buffer,
-	});
-	assert.equal(cleaned, true);
-	const output = logs.join("");
-	for (const secret of [prompt, apiKey, mcpSecret, "Authorization"]) {
-	  assert.equal(output.includes(secret), false, "logs exposed " + secret);
-	}
-	assert.ok(output.includes("[kiro-harness] Starting Kiro CLI 2.31.1"));
-	assert.ok(output.includes("Cleaned up Kiro CLI installation; total duration="));
-	const failures = {
-	  "missing-key": [1, "KIRO_API_KEY is required"],
-	  "missing-prompt": [1, "GH_AW_PROMPT is required"],
-	  "empty-prompt": [1, "non-empty instruction"],
-	  "invalid-model": [1, "kiro/model format"],
-	  "empty-model": [1, "must include a model name"],
-	  "version-mismatch": [1, "supports only engine.version 2.31.1"],
-	  "unsupported-arch": [1, "Unsupported Kiro CLI architecture"],
-	  "invalid-mcp": [1, "GH_AW_MCP_CONFIG must contain valid JSON"],
-	  "missing-mcp-servers": [1, "must contain an mcpServers object"],
-	  "checksum": [1, "checksum did not match"],
-	  "download": [22, "download failed with exit code 22"],
-	  "missing-binary": [1, "executable was not found"],
-	  "verification": [9, "verification failed with exit code 9"],
-	  "exit3": [3, "required MCP server startup failed"],
-	  "exit7": [7, "execution failed with exit code 7"],
-	  "signal": [1, "execution failed with signal SIGTERM"],
-	  "spawn": [1, "spawn ENOENT"],
-	};
-	if (failures[scenario]) {
-	  const [code, detail] = failures[scenario];
-	  assert.equal(mockProcess.exitCode, code);
-	  assert.ok(output.includes(detail), output);
-	  assert.equal(output.includes("Kiro CLI execution completed"), false);
-	  if (["missing-key", "missing-prompt", "empty-prompt", "invalid-model", "empty-model",
-	       "version-mismatch", "unsupported-arch", "invalid-mcp", "missing-mcp-servers"].includes(scenario)) {
-	    assert.equal(calls.length, 0, "invalid input must fail before downloading");
-	  }
-	} else {
-	  assert.equal(mockProcess.exitCode || 0, 0);
-	  assert.equal(calls.length, 4);
-	  assert.equal(calls[0].command, "curl");
-	  assert.ok(calls[0].args.at(-1).endsWith(
-	    "/2.31.1/kirocli-" + (arch === "arm64" ? "aarch64" : "x86_64") + "-linux.tar.gz"
-	  ));
-	  assert.deepEqual(Array.from(calls[1].args), ["-xzf", "/tmp/kiro-fixture/kiro-cli.tar.gz", "-C", "/tmp/kiro-fixture"]);
-	  assert.deepEqual(Array.from(calls[2].args), ["--version"]);
-	  assert.deepEqual(Array.from(calls[3].args), [
-	    "chat", "--v2", "--no-interactive", "--trust-all-tools", "--require-mcp-startup",
-	    "--model", "auto", "--", prompt,
-	  ]);
-	  assert.equal(calls[3].options.cwd, "/workspace");
-	  assert.equal(calls[3].options.env.KIRO_API_KEY, apiKey);
-	  assert.equal(calls[3].options.env.PATH, "/tmp/kiro-fixture/kirocli/bin:/usr/bin");
-	  assert.ok(output.includes("Kiro CLI SHA-256 checksum verified"));
-	  assert.ok(output.includes("Kiro CLI execution completed in "));
-	  assert.ok(output.includes("Prompt loaded ("));
-	  assert.ok(output.includes(scenario === "no-mcp"
-	    ? "No GH_AW_MCP_CONFIG path supplied" : "Native MCP configuration loaded (1 server(s))"));
-	}
-	`

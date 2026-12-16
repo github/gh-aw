@@ -5,8 +5,8 @@ have no verified, eligible fix. It is maintained by the daily Go dependency
 security scan. An OSV match does not by itself show that vulnerable code is
 reachable or exploitable.
 
-**Checked 2026-12-11**: All five open monitor entries state removal conditions;
-the root `go.mod` specifies Go 1.27.4 and `gonum.org/v1/gonum` v0.17.0.
+**Checked 2026-12-12**: All four open monitor entries state removal conditions;
+the root `go.mod` specifies Go 1.27.5 and `gonum.org/v1/gonum` v0.17.0.
 
 ## `rsc.io/pdf` v0.1.1
 
@@ -44,7 +44,7 @@ the root `go.mod` specifies Go 1.27.4 and `gonum.org/v1/gonum` v0.17.0.
 | Affected range | `introduced: 0`; the highest fixed version is 4.1.6 |
 | Dependency chain | `google.golang.org/grpc@v1.83.2` → `go-jose/v4@v4.1.4` (module graph only) |
 | Reachability | Not reachable. `go list -deps` for `./...` (with tests) and for the `tool` entries lists no package from this module. |
-| Available fix | `go-jose/v4` v4.1.6 and later exist. No eligible parent release requires them: `grpc` v1.84.0 and v1.85.0 require v4.1.4, and only the pre-release `grpc` v1.87.0-dev requires v4.1.5, which is still affected by GHSA-mgcc-cww5-fp2q. |
+| Available fix | `go-jose/v4` v4.1.6 and later exist. No eligible parent release requires them: `grpc` v1.85.0 and v1.85.1 require v4.1.4. `grpc` v1.86.0 (Go proxy time 2026-12-11T09:00:37Z, inside the 72-hour cooldown for the 2026-12-12T06:57Z run) requires v4.1.5, which is still affected by GHSA-mgcc-cww5-fp2q (fixed 4.1.6). |
 | Blocker | No stable parent release brings in v4.1.6 or later. Directly pinning the transitive module is not permitted. |
 | Status | Open, monitor. Remove this entry when a stable `grpc` (or other parent) release requiring `go-jose/v4` >= v4.1.6 is published and passes the 72-hour cooldown. |
 
@@ -60,20 +60,6 @@ the root `go.mod` specifies Go 1.27.4 and `gonum.org/v1/gonum` v0.17.0.
 | Available fix | `x/image` v0.45.0 and later exist. The latest `gonum` release, v0.17.0 (already in use), still requires v0.25.0. |
 | Blocker | No `gonum` release brings in a fixed `x/image`. Directly pinning the transitive module is not permitted. |
 | Status | Open, monitor. Remove this entry when a `gonum` release requiring `x/image` >= v0.45.0 is published and passes the 72-hour cooldown. |
-
-## `golang.org/x/net` v0.63.0
-
-| Field | Value |
-| --- | --- |
-| Advisories | [GO-2026-7051](https://api.osv.dev/v1/vulns/GO-2026-7051) (`x/net/idna`), [GO-2026-7052](https://api.osv.dev/v1/vulns/GO-2026-7052) |
-| Aliases | CVE-2026-97044, CVE-2026-97047 |
-| Affected range | `introduced: 0`, `fixed: 0.64.0` (both advisories) |
-| References | <https://go.dev/issue/82374>, <https://go.dev/issue/82948>, <https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI> |
-| Dependency chain | Direct requirement of the root `go.mod` (`golang.org/x/net v0.63.0`) |
-| Reachability | Uncertain. `go list -deps -test ./...` lists `golang.org/x/net/idna`, `golang.org/x/net/html` and `golang.org/x/net/http/httpguts`, so the affected `idna` package is built. Symbol-level reachability was not assessed. |
-| Available fix | `v0.64.0` (Go proxy time 2026-12-08T21:49:24Z) and `v0.65.0` (2026-12-09T17:49:23Z) exist. |
-| Blocker | 72-hour cooldown. The cutoff for this run was 2026-12-08T07:04Z (run time 2026-12-11T07:04Z); both versions are newer than the cutoff, and the Go proxy `Time` is the only publication evidence. |
-| Status | Open. `v0.64.0` becomes eligible after 2026-12-11T21:49Z; the next scan can then run `go get golang.org/x/net@v0.64.0`. Remove this entry once upgraded. |
 
 ## Cross-path replacement
 

@@ -1269,7 +1269,7 @@ func TestFuzzyScheduleScatteringWarningWithoutRepoSlug(t *testing.T) {
 	// Explicitly NOT setting repository slug
 
 	// Get initial warning count
-	initialWarnings := compiler.GetWarningCount()
+	initialWarnings := compiler.BatchReport().WarningCount
 
 	err := compiler.preprocessScheduleFields(frontmatter, "", "")
 	if err != nil {
@@ -1287,13 +1287,13 @@ func TestFuzzyScheduleScatteringWarningWithoutRepoSlug(t *testing.T) {
 	}
 
 	// Verify warning was added
-	finalWarnings := compiler.GetWarningCount()
+	finalWarnings := compiler.BatchReport().WarningCount
 	if finalWarnings <= initialWarnings {
 		t.Errorf("expected warning count to increase, got initial=%d, final=%d", initialWarnings, finalWarnings)
 	}
 
 	// Verify warning message was added
-	warnings := compiler.GetScheduleWarnings()
+	warnings := compiler.BatchReport().ScheduleWarnings
 	foundWarning := false
 	for _, warning := range warnings {
 		if strings.Contains(warning, "repository context") && strings.Contains(warning, "Fuzzy schedule scattering") {
@@ -1606,7 +1606,7 @@ func TestFuzzyScheduleDevModeDifferentFromReleaseMode(t *testing.T) {
 // TestLabelTriggerShorthandPreprocessing verifies that preprocessScheduleFields correctly
 // expands label trigger shorthands (e.g. "on: pull_request labeled my-label") into a
 // structured frontmatter with workflow_dispatch.inputs.item_number. These tests cover
-// the parsing side of the HasDispatchItemNumber feature so that extractDispatchItemNumber
+// the parsing side of the HasDispatchItemNumber feature so that HasDispatchItemNumber
 // can reliably detect the presence of item_number from the in-memory map.
 func TestLabelTriggerShorthandPreprocessing(t *testing.T) {
 	tests := []struct {
@@ -1615,7 +1615,7 @@ func TestLabelTriggerShorthandPreprocessing(t *testing.T) {
 		wantTriggerKey   string   // e.g. "pull_request", "issues", "discussion"
 		wantLabelNames   []string // label names expected in trigger config
 		wantEntitySubstr string   // substring expected in item_number description
-		wantItemNumber   bool     // whether extractDispatchItemNumber should return true
+		wantItemNumber   bool     // whether HasDispatchItemNumber should return true
 	}{
 		{
 			name:             "pull_request labeled single label",
@@ -1738,10 +1738,10 @@ func TestLabelTriggerShorthandPreprocessing(t *testing.T) {
 				t.Errorf("expected item_number description to contain %q, got %q", tt.wantEntitySubstr, desc)
 			}
 
-			// Full pipeline: extractDispatchItemNumber must return true
-			got := extractDispatchItemNumber(frontmatter)
+			// Full pipeline: HasDispatchItemNumber must return true
+			got := summarizeTriggers(frontmatter).HasDispatchItemNumber
 			if got != tt.wantItemNumber {
-				t.Errorf("extractDispatchItemNumber() = %v, want %v", got, tt.wantItemNumber)
+				t.Errorf("HasDispatchItemNumber = %v, want %v", got, tt.wantItemNumber)
 			}
 		})
 	}
@@ -1769,7 +1769,7 @@ func TestLabelTriggerShorthandPreprocessingErrors(t *testing.T) {
 		// "pull_request labeled" has only 2 tokens so it doesn't match the
 		// label trigger shorthand (which needs >= 3). It is parsed instead as a
 		// plain pull_request activity-type trigger (types: [labeled]) with a bare
-		// workflow_dispatch (no inputs). extractDispatchItemNumber must return false.
+		// workflow_dispatch (no inputs). HasDispatchItemNumber must return false.
 		frontmatter := map[string]any{"on": "pull_request labeled"}
 		compiler := NewCompiler()
 		err := compiler.preprocessScheduleFields(frontmatter, "", "")
@@ -1785,9 +1785,9 @@ func TestLabelTriggerShorthandPreprocessingErrors(t *testing.T) {
 		if _, hasWD := onMap["workflow_dispatch"]; !hasWD {
 			t.Error("expected workflow_dispatch in 'on' map")
 		}
-		// extractDispatchItemNumber must be false — no item_number input was added
-		if extractDispatchItemNumber(frontmatter) {
-			t.Error("extractDispatchItemNumber() should be false: workflow_dispatch has no item_number inputs")
+		// HasDispatchItemNumber must be false — no item_number input was added
+		if summarizeTriggers(frontmatter).HasDispatchItemNumber {
+			t.Error("HasDispatchItemNumber should be false: workflow_dispatch has no item_number inputs")
 		}
 	})
 }

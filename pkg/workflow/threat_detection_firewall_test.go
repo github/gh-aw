@@ -11,6 +11,9 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,7 +26,7 @@ func TestCleanFirewallDirsStepPresent(t *testing.T) {
 		},
 	}
 
-	steps := compiler.buildDetectionJobSteps(data)
+	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 	stepsString := strings.Join(steps, "")
 
 	// The cleanup step should be present
@@ -52,7 +55,7 @@ func TestCleanFirewallDirsStepOrdering(t *testing.T) {
 		},
 	}
 
-	steps := compiler.buildDetectionJobSteps(data)
+	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 	stepsString := strings.Join(steps, "")
 
 	cleanIdx := strings.Index(stepsString, "Clean stale firewall files from agent artifact")
@@ -80,14 +83,14 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
 		}
-		if steps := compiler.buildCopyDetectionFirewallLogsStep(data); steps != nil {
+		if steps := compiler.buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)); steps != nil {
 			t.Fatalf("expected nil steps when firewall is disabled, got %v", steps)
 		}
 	})
 
 	t.Run("default topology copies from tmp paths and directory contents", func(t *testing.T) {
 		data := &WorkflowData{
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
 			SafeOutputs: &SafeOutputsConfig{
@@ -95,7 +98,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 			},
 		}
 
-		steps := strings.Join(compiler.buildCopyDetectionFirewallLogsStep(data), "")
+		steps := strings.Join(compiler.buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)), "")
 		if !strings.Contains(steps, "Copy detection firewall logs") {
 			t.Fatalf("expected copy step to be present, got:\n%s", steps)
 		}
@@ -118,8 +121,8 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 
 	t.Run("arc-dind topology copies from runner_temp paths", func(t *testing.T) {
 		data := &WorkflowData{
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
-			NetworkPermissions: &NetworkPermissions{
+			Runner: runner.Config{Topology: runner.TopologyArcDind},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
 			SafeOutputs: &SafeOutputsConfig{
@@ -127,7 +130,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 			},
 		}
 
-		steps := strings.Join(compiler.buildCopyDetectionFirewallLogsStep(data), "")
+		steps := strings.Join(compiler.buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)), "")
 		if !strings.Contains(steps, `${RUNNER_TEMP}/gh-aw/sandbox/firewall/logs`) {
 			t.Fatalf("expected arc-dind logs source path under ${RUNNER_TEMP}/gh-aw, got:\n%s", steps)
 		}
@@ -155,12 +158,12 @@ func TestCopilotDetectionGitHubPackageEffectiveRules(t *testing.T) {
 	for _, tt := range githubTransportNetworkConfigs {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:                 "copilot",
-				Features:           map[string]any{string(constants.GHAWDetectionFeatureFlag): false},
-				SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-				NetworkPermissions: &NetworkPermissions{Allowed: tt.allowed, Blocked: tt.blocked, ExplicitlyDefined: true},
+				Engine:         &EngineConfig{ID: "copilot"},
+				SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				Network:        NetworkPermissions{Allowed: tt.allowed, Blocked: tt.blocked, ExplicitlyDefined: true},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false}},
 			}
-			command := strings.Join(NewCompiler().buildDetectionEngineExecutionStep(data), "")
+			command := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
 			allowed := firewallDomainRules(t, command, "allowDomains")
 			for _, host := range githubPackageRegistryDomains {
 				if slices.Contains(allowed, host) {
@@ -177,7 +180,7 @@ func TestCopilotDetectionGitHubPackageEffectiveRules(t *testing.T) {
 					t.Fatalf("block rules = %v, want %v", blocked, tt.blocked)
 				}
 			}
-			assertGitHubTransportReachability(t, allowed, blocked)
+			require.Empty(t, allowed, "bundled Copilot inference uses the API proxy without direct egress")
 		})
 	}
 }
@@ -187,7 +190,7 @@ func TestExternalDetectorRuntimeOverridesDoNotChangeFirewall(t *testing.T) {
 		t.Run(engine, func(t *testing.T) {
 			compiler := NewCompiler()
 			data := &WorkflowData{
-				AI:          engine,
+				Engine:      &EngineConfig{ID: engine},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			}
 			allowedDomains := func() []string {
@@ -202,7 +205,7 @@ func TestExternalDetectorRuntimeOverridesDoNotChangeFirewall(t *testing.T) {
 				return firewallDomainRules(t, command, "allowDomains")
 			}
 			want := allowedDomains()
-			data.Runtimes = map[string]any{"node": map[string]any{"version": "24.21.0"}}
+			data.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "24.21.0"}}
 			got := allowedDomains()
 			if !slices.Equal(got, want) {
 				t.Errorf("Node.js version pin changed detector firewall rules: got %v, want %v", got, want)
@@ -212,13 +215,13 @@ func TestExternalDetectorRuntimeOverridesDoNotChangeFirewall(t *testing.T) {
 					t.Errorf("Node.js version pin allowed npm registry via %q", rule)
 				}
 			}
-			data.NetworkPermissions = &NetworkPermissions{Allowed: []string{"copilot-vendor"}}
-			data.Runtimes = nil
+			data.Network = NetworkPermissions{Allowed: []string{"copilot-vendor"}}
+			data.Runtimes.Merged = nil
 			optIn := allowedDomains()
 			if !slices.Equal(optIn, want) {
 				t.Fatalf("main network opt-in must not change detector allowlist, got %v", optIn)
 			}
-			data.Runtimes = map[string]any{"node": map[string]any{"version": "24.21.0"}}
+			data.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "24.21.0"}}
 			if got := allowedDomains(); !slices.Equal(got, optIn) {
 				t.Errorf("Node.js version pin changed opted-in detector firewall rules: got %v, want %v", got, optIn)
 			}
@@ -234,10 +237,10 @@ func TestExternalDetectorPreservesBlocksWithoutAllowDomains(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude"} {
 		t.Run(engine, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:                 engine,
-				SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-				NetworkPermissions: &NetworkPermissions{Blocked: []string{"blocked.example.com"}},
-				Runtimes:           map[string]any{"node": map[string]any{"version": "24.21.0"}},
+				Engine:      &EngineConfig{ID: engine},
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				Network:     NetworkPermissions{Blocked: []string{"blocked.example.com"}},
+				Runtimes:    runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "24.21.0"}}},
 			}
 			command := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
 			require.Empty(t, firewallDomainRules(t, command, "allowDomains"), "expected an explicitly empty detector allowlist")
@@ -252,16 +255,16 @@ func TestThreatDetectionExecutionPreservesBlockedVendorDomains(t *testing.T) {
 	compiler := NewCompiler()
 	for _, blocked := range []string{"auth.openai.com", "openai.com"} {
 		for name, build := range map[string]func(*WorkflowData) []string{
-			"inline":   compiler.buildDetectionEngineExecutionStep,
+
 			"external": compiler.buildExternalDetectorExecutionStep,
 		} {
 			t.Run(name+"/"+blocked, func(t *testing.T) {
 				data := &WorkflowData{
-					AI: "codex",
+					Engine: &EngineConfig{ID: "codex"},
 					SafeOutputs: &SafeOutputsConfig{
 						ThreatDetection: &ThreatDetectionConfig{},
 					},
-					NetworkPermissions: &NetworkPermissions{
+					Network: NetworkPermissions{
 						Allowed: []string{"codex-vendor"},
 						Blocked: []string{blocked},
 					},
@@ -279,43 +282,12 @@ func TestThreatDetectionExecutionPreservesBlockedVendorDomains(t *testing.T) {
 				if !awfDomainAllowsHost(blockedRules[0], "auth.openai.com") {
 					t.Fatal("inherited block rule must deny the opted-in auth host")
 				}
-				if !reflect.DeepEqual(data.NetworkPermissions.Blocked, []string{blocked}) {
+				if !reflect.DeepEqual(data.Network.Blocked, []string{blocked}) {
 					t.Fatal("building detection must not mutate source block rules")
 				}
 			})
 		}
 	}
-}
-
-func TestAppendThreatDetectionRWMount(t *testing.T) {
-	threatDetectionMount := constants.ThreatDetectionDir + ":" + constants.ThreatDetectionDir + ":rw"
-
-	t.Run("appends missing mount without clobbering existing mounts", func(t *testing.T) {
-		existingMounts := []string{
-			"/tmp/existing:/tmp/existing:ro",
-			"/tmp/other:/tmp/other:rw",
-		}
-
-		got := appendThreatDetectionRWMount(append([]string(nil), existingMounts...))
-
-		want := append(append([]string(nil), existingMounts...), threatDetectionMount)
-		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("expected mounts %v, got %v", want, got)
-		}
-	})
-
-	t.Run("does not duplicate existing threat-detection mount", func(t *testing.T) {
-		existingMounts := []string{
-			"/tmp/existing:/tmp/existing:ro",
-			threatDetectionMount,
-		}
-
-		got := appendThreatDetectionRWMount(append([]string(nil), existingMounts...))
-
-		if !reflect.DeepEqual(got, existingMounts) {
-			t.Fatalf("expected mounts %v, got %v", existingMounts, got)
-		}
-	})
 }
 
 func TestThreatDetectionNetworkIsolation(t *testing.T) {
@@ -330,20 +302,17 @@ func TestThreatDetectionNetworkIsolation(t *testing.T) {
 			literalModel = "anthropic/claude-sonnet-4.5"
 		}
 		for _, model := range []string{"", literalModel, "${{ inputs.model }}"} {
-			for name, build := range map[string]func(*WorkflowData) []string{"inline": compiler.buildDetectionEngineExecutionStep, "bundled": compiler.buildExternalDetectorExecutionStep} {
-				// Imported engines use the bundled harness; inline detection falls back
-				// to a built-in engine with a separate provider configuration.
-				if engine == "fixture-agent" && name == "inline" {
-					continue
-				}
+			for name, build := range map[string]func(*WorkflowData) []string{"bundled": compiler.buildExternalDetectorExecutionStep} {
 				t.Run(engine+"/"+model+"/"+name, func(t *testing.T) {
-					data := &WorkflowData{AI: engine, Model: model, Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"}, EngineConfig: &EngineConfig{ID: engine}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
+					data := &WorkflowData{
+						Model:          model,
+						WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"}},
+						Engine:         &EngineConfig{ID: engine},
+						SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+					}
 					rules := func() []string {
 						command := strings.Join(build(data), "")
 						require.Contains(t, command, "awf-config.json")
-						if engine == "copilot" && name == "inline" {
-							require.NotContains(t, command, "--allow-all-tools", "empty detector grants must remain an explicit network restriction")
-						}
 						require.Contains(t, strings.ReplaceAll(command, `\"`, `"`), `"apiProxy":{"enabled":true`)
 						if !strings.Contains(command, "allowDomains") {
 							return nil
@@ -351,15 +320,15 @@ func TestThreatDetectionNetworkIsolation(t *testing.T) {
 						return firewallDomainRules(t, command, "allowDomains")
 					}
 					baseline := rules()
-					if engine == "codex" && name == "inline" {
-						require.Empty(t, baseline, "legacy Codex must not gain transport domains")
+					if engine == "codex" {
+						require.ElementsMatch(t, CodexDefaultDomains, baseline)
 					}
 					grants := []string{"copilot-vendor", "codex-vendor", "cursor-vendor", "node", "api.githubcopilot.com", "https://api.openai.com", "*.anthropic.com", "registry.npmjs.org", "router.example.com", "unrelated.example.com"}
-					data.NetworkPermissions = &NetworkPermissions{Allowed: grants, Blocked: []string{"blocked.example.com"}}
-					data.Tools = map[string]any{"playwright": map[string]any{}}
-					data.Runtimes = map[string]any{"node": map[string]any{"version": "24"}}
-					data.EngineConfig.APITarget = "router.example.com"
-					data.EngineConfig.Env = map[string]string{"OPENAI_BASE_URL": "https://router.example.com/v1", "ANTHROPIC_BASE_URL": "https://router.example.com/v1", "COPILOT_PROVIDER_BASE_URL": "https://router.example.com/v1"}
+					data.Network = NetworkPermissions{Allowed: grants, Blocked: []string{"blocked.example.com"}}
+					data.Tools = NewTools(map[string]any{"playwright": map[string]any{}})
+					data.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "24"}}
+					data.Engine.APITarget = "router.example.com"
+					data.Engine.Env = map[string]string{"OPENAI_BASE_URL": "https://router.example.com/v1", "ANTHROPIC_BASE_URL": "https://router.example.com/v1", "COPILOT_PROVIDER_BASE_URL": "https://router.example.com/v1"}
 					require.Equal(t, baseline, rules(), "main-agent grants, tools and custom targets must not expand detector access")
 					for _, rule := range baseline {
 						for _, host := range []string{"api.githubcopilot.com", "api.openai.com", "api.anthropic.com", "registry.npmjs.org", "router.example.com", "browsing.example"} {
@@ -369,7 +338,7 @@ func TestThreatDetectionNetworkIsolation(t *testing.T) {
 					command := strings.Join(build(data), "")
 					require.Equal(t, []string{"blocked.example.com"}, firewallDomainRules(t, command, "blockDomains"))
 					require.Contains(t, strings.ReplaceAll(command, `\"`, `"`), `"host":"router.example.com"`, "custom inference target must remain available to the proxy")
-					require.Equal(t, grants, data.NetworkPermissions.Allowed, "detector construction must not mutate the main policy")
+					require.Equal(t, grants, data.Network.Allowed, "detector construction must not mutate the main policy")
 				})
 			}
 		}

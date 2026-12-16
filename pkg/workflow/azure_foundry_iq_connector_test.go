@@ -11,13 +11,14 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -32,8 +33,8 @@ func foundryIQPlan(t *testing.T) *connectors.Plan {
 	compiler, path := prepareConnectorScenario(t, azureFoundryIQCompilerScenario, false, nil)
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.Nil(t, data.Connectors["azure-foundry-iq"].SafeOutputs)
-	return data.Connectors["azure-foundry-iq"].Agent
+	require.Nil(t, data.Connectors.Resolved["azure-foundry-iq"].SafeOutputs)
+	return data.Connectors.Resolved["azure-foundry-iq"].Agent
 }
 
 func TestAzureFoundryIQDocumentationConsumer(t *testing.T) {
@@ -76,6 +77,90 @@ func TestAzureFoundryIQGrantLength(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAzureFoundryIQFederatedSelection(t *testing.T) {
+	compiler, path := prepareConnectorScenario(t, azureFoundryIQCompilerScenario, false, func(consumer, _ map[string]any) {
+		consumer["tools"].(map[string]any)["azure-foundry-iq"] = map[string]any{"knowledge-base-federated": []any{"knowledge_base_retrieve"}}
+	})
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	config := data.Connectors.Resolved["azure-foundry-iq"]
+	require.Equal(t, []string{"knowledge-base-federated__knowledge_base_retrieve"}, config.Agent.ToolNames())
+	require.NotContains(t, config.Agent.Secrets(), "FOUNDRY_IQ_SEARCH_ACCESS_TOKEN", "federation must not provision the stored-token reader")
+	env, err := connectorEnv(config.Agent, config)
+	require.NoError(t, err)
+	require.Contains(t, env, connectorAzureSocketPrefix+connectorAppSecret(config.Alias, "federated-reader"))
+	output, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Contains(t, output, "id-token: write")
+	require.Contains(t, output, "https://search.azure.com/.default")
+	require.Contains(t, output, "name: Start connector Azure OIDC broker azure-foundry-iq/federated-reader")
+	require.Contains(t, output, `GH_AW_AZURE_SCOPE: "https://search.azure.com/.default"`)
+	require.Contains(t, output, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_URL")
+	require.Contains(t, output, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+	require.NotContains(t, output, "FOUNDRY_IQ_SEARCH_ACCESS_TOKEN")
+}
+
+func TestAzureFoundryIQRejectsBothServers(t *testing.T) {
+	compiler, path := prepareConnectorScenario(t, azureFoundryIQCompilerScenario, false, func(consumer, _ map[string]any) {
+		consumer["tools"].(map[string]any)["azure-foundry-iq"] = map[string]any{
+			"knowledge-base":           []any{"knowledge_base_retrieve"},
+			"knowledge-base-federated": []any{"knowledge_base_retrieve"},
+		}
+	})
+	_, err := compiler.ParseWorkflowFile(path)
+	require.ErrorContains(t, err, "select either knowledge-base or knowledge-base-federated, not both")
+}
+
+func TestAzureFoundryIQRenameAliasSelection(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		servers []string
+	}{
+		{"stored token", []string{"knowledge-base"}},
+		{"federated", []string{"knowledge-base-federated"}},
+		{"both", []string{"knowledge-base", "knowledge-base-federated"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			compiler, path := prepareConnectorScenario(t, azureFoundryIQCompilerScenario, false, func(consumer, _ map[string]any) {
+				tools := consumer["tools"].(map[string]any)
+				delete(tools, "azure-foundry-iq")
+				servers := map[string]any{}
+				for _, server := range test.servers {
+					servers[server] = []any{"knowledge_base_retrieve"}
+				}
+				tools["renamed-foundry"] = servers
+			})
+			declarationPath := filepath.Join(filepath.Dir(path), "connectors", "azure-foundry-iq.md")
+			declaration, err := os.ReadFile(declarationPath)
+			require.NoError(t, err)
+			require.Contains(t, string(declaration), "\n  azure-foundry-iq:\n")
+			renamed := strings.Replace(string(declaration), "\n  azure-foundry-iq:\n", "\n  renamed-foundry:\n", 1)
+			require.NoError(t, os.WriteFile(declarationPath, []byte(renamed), 0600))
+
+			data, err := compiler.ParseWorkflowFile(path)
+			if len(test.servers) == 2 {
+				require.ErrorContains(t, err, "select either knowledge-base or knowledge-base-federated, not both")
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, []string{test.servers[0] + "__knowledge_base_retrieve"}, data.Connectors.Resolved["renamed-foundry"].Agent.ToolNames())
+		})
+	}
+}
+
+func TestAzureFoundryIQStoredTokenCompatibility(t *testing.T) {
+	compiler, path := prepareConnectorScenario(t, azureFoundryIQCompilerScenario, false, nil)
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	config := data.Connectors.Resolved["azure-foundry-iq"]
+	require.Equal(t, []string{"knowledge-base__knowledge_base_retrieve"}, config.Agent.ToolNames())
+	require.Equal(t, []string{"FOUNDRY_IQ_SEARCH_ACCESS_TOKEN"}, config.Agent.Secrets())
+	require.Equal(t, []string{"https://example-search.search.windows.net"}, config.Agent.Origins())
+	output, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.NotContains(t, output, "Start connector Azure OIDC broker azure-foundry-iq/")
 }
 
 func TestAzureFoundryIQInvalidCallsBeforeCredentials(t *testing.T) {
@@ -223,94 +308,42 @@ func TestAzureFoundryIQBundledNodeRuntime(t *testing.T) {
 	plan := foundryIQPlan(t)
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
-	node, err := exec.LookPath("node")
+	_, err = nodejs.Executable()
 	require.NoError(t, err)
 	runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 	require.NoError(t, err)
 	input, err := json.Marshal(map[string]any{"plan": encoded, "question": foundryIQQuestion, "endpoint": foundryIQEndpoint})
 	require.NoError(t, err)
-	driver := `
-const assert = require("node:assert/strict");
-const {callMCP, decodePlan, serve} = require(process.argv[1]);
-const {Readable, Writable} = require("node:stream");
-const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-let secretReads = 0;
-const noSecrets = new Proxy({}, {get() { secretReads++; throw new Error("credential access forbidden"); }});
-let network = 0;
-const noNetwork = async () => { network++; throw new Error("network access forbidden"); };
-(async () => {
-  for (const [args, message] of [
-    [{}, "Required connector argument is missing"],
-    [{queries:[input.question]}, "Unknown connector argument"],
-    [{query_variants:null}, "Connector argument must be a bounded string array"],
-    [{query_variants:input.question}, "Connector argument must be a bounded string array"],
-    [{query_variants:[]}, "Connector argument must be a bounded string array"],
-    [{query_variants:[input.question,input.question]}, "Connector argument must be a bounded string array"],
-    [{query_variants:[1]}, "Connector argument must be a bounded Unicode string"],
-    [{query_variants:[[input.question]]}, "Connector argument must be a bounded Unicode string"],
-    [{query_variants:["Unapproved"]}, "Connector argument is outside approved resources"],
-    [{query_variants:["x".repeat(151)]}, "Connector argument must be a bounded Unicode string"],
-    [{query_variants:[input.question],knowledgeBase:"other-kb"}, "Unknown connector argument"]
-  ]) await assert.rejects(callMCP(input.plan, "knowledge-base", "knowledge_base_retrieve", args,
-    {env:noSecrets, fetchImpl:noNetwork}), {message});
-  assert.equal(secretReads, 0, "invalid arguments must not resolve credentials");
-  assert.equal(network, 0);
-  const messages = [];
-  const wire = JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{}}) + "\n";
-  await serve(input.plan, Readable.from([wire]), new Writable({write(chunk, _, done) {messages.push(String(chunk));done();}}));
-  const tools = JSON.parse(messages.join("").trim()).result.tools;
-  assert.equal(tools.length, 1);
-  assert.equal(tools[0].name, "knowledge-base__knowledge_base_retrieve");
-  assert.deepEqual(tools[0].inputSchema.properties.query_variants, {
-    type:"array", minItems:1, maxItems:1, items:{type:"string", minLength:1, maxLength:150}
-  });
-  for (const mode of ["success","oversize","tool-error","private-tool-error","interactive","denied"]) {
-    let calls = 0, requests = 0;
-    const fetchImpl = async (url, options) => {
-      requests++;
-      assert.equal(url, input.endpoint);
-      assert.equal(options.headers.Authorization, "Bearer fixture-search-token");
-      assert.equal(options.redirect, "manual");
-      if (mode === "denied") return new Response("denied", {status:403});
-      const request = JSON.parse(options.body);
-      let result;
-      if (request.method === "initialize") result = {
-        protocolVersion:"2025-03-26",capabilities:{tools:{}},serverInfo:{name:"offline",version:"1"}
-      };
-      else if (request.method === "notifications/initialized") return new Response(null, {status:202});
-      else {
-        calls++;
-        assert.equal(request.method, "tools/call");
-        assert.deepEqual(request.params, {name:"knowledge_base_retrieve",arguments:{query_variants:[input.question]}});
-        const text = mode === "tool-error"
-          ? "private fixture diagnostic: The 'arguments.query_variants' field for the tool call is required and must be a JSON array."
-          : mode === "private-tool-error" ? "private fixture diagnostic" : "x".repeat(mode === "oversize" ? 262145 : 100);
-        result = mode === "interactive"
-          ? {resultType:"input_required",requestState:"fixture-input-required"}
-          : {content:[{type:"text",text}],isError:mode === "tool-error" || mode === "private-tool-error"};
-      }
-      return new Response(JSON.stringify({jsonrpc:"2.0",id:request.id,result}), {headers:{"content-type":"application/json"}});
-    };
-    const options = {env:{GH_AW_CONNECTOR_SECRET_FOUNDRY_IQ_SEARCH_ACCESS_TOKEN:"fixture-search-token"},fetchImpl};
-    const call = callMCP(input.plan, "knowledge-base", "knowledge_base_retrieve", {query_variants:[input.question]}, options);
-    if (mode === "success") assert.equal((await call).content[0].text.length,100);
-    else if (mode === "tool-error") await assert.rejects(call, error => {
-      assert.match(error.message, /argument "query_variants" is required and must be a JSON array/);
-      assert.doesNotMatch(error.message, /private fixture diagnostic/);
-      return true;
-    });
-    else if (mode === "private-tool-error") await assert.rejects(call, /upstream tool error; provider details withheld/);
-    else if (mode === "interactive") await assert.rejects(call, /requires unsupported interactive input/);
-    else await assert.rejects(call);
-    assert.equal(calls, mode === "denied" ? 0 : 1);
-    if (mode === "denied") assert.equal(requests,1);
-  }
-  assert.equal(decodePlan(input.plan).spec.safeOutputs, undefined);
-})().catch(error => {console.error(error);process.exit(1);});
-`
-	command := exec.CommandContext(t.Context(), node, "-e", driver, runtime)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "azure_foundry_iq_connector_azure_foundry_iq_bundled_node_runtime.cjs"), runtime)
+
 	command.Env = []string{}
 	command.Stdin = strings.NewReader(string(input))
+	output, err := command.CombinedOutput()
+	require.NoError(t, err, "%s", output)
+}
+
+func TestAzureFoundryIQFederatedBundledNodeRuntime(t *testing.T) {
+	compiler, path := prepareConnectorScenario(t, azureFoundryIQCompilerScenario, false, func(consumer, _ map[string]any) {
+		consumer["tools"].(map[string]any)["azure-foundry-iq"] = map[string]any{"knowledge-base-federated": []any{"knowledge_base_retrieve"}}
+	})
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	config := data.Connectors.Resolved["azure-foundry-iq"]
+	encoded, err := config.Agent.Encode()
+	require.NoError(t, err)
+	env, err := connectorEnv(config.Agent, config)
+	require.NoError(t, err)
+	socketKey := connectorAzureSocketPrefix + connectorAppSecret(config.Alias, "federated-reader")
+	require.Contains(t, env, socketKey)
+	payload, err := json.Marshal(map[string]any{
+		"plan": encoded, "question": foundryIQQuestion, "endpoint": foundryIQEndpoint, "socketKey": socketKey,
+	})
+	require.NoError(t, err)
+	runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
+	require.NoError(t, err)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "azure_foundry_iq_connector_azure_foundry_iq_federated_bundled_node_runtime.cjs"), runtime)
+	command.Env = []string{}
+	command.Stdin = strings.NewReader(string(payload))
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)
 }

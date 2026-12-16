@@ -12,12 +12,24 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/require"
 )
 
+func centralSlashConfig(name string, events ...string) commands.Config {
+	return commands.Config{
+		Slash: commands.SlashConfig{
+			Names:       []string{name},
+			Events:      events,
+			Centralized: true,
+		},
+	}
+}
+
 func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "central-slash-workflow-test")
-	statusComment := true
+	statusComment := activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled}
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	originalVersion := compilerVersion
 	originalIsRelease := isReleaseBuild
@@ -30,48 +42,71 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 
 	data := []*WorkflowData{
 		{
-			WorkflowID:         "triage-issue",
-			Command:            []string{"triage"},
-			CommandEvents:      []string{"issue_comment", "issues"},
-			CommandCentralized: true,
-			AIReaction:         "eyes",
-			FrontmatterEmoji:   "🤖",
-			StatusComment:      &statusComment,
+			WorkflowID: "triage-issue",
+			Triggers: TriggerSummary{
+				Commands: centralSlashConfig("triage", "issue_comment", "issues"),
+				ActivationFeedback: activationfeedback.Config{
+					Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
+					StatusComment: statusComment,
+				},
+			},
+			Emoji: "🤖",
 		},
 		{
-			WorkflowID:         "triage-pr",
-			Command:            []string{"triage"},
-			CommandEvents:      []string{"pull_request", "pull_request_comment"},
-			CommandCentralized: true,
-			AIReaction:         "rocket",
-			StatusComment:      &statusComment,
+			WorkflowID: "triage-pr",
+			Triggers: TriggerSummary{
+				Commands: centralSlashConfig("triage", "pull_request", "pull_request_comment"),
+				ActivationFeedback: activationfeedback.Config{
+					Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket},
+					StatusComment: statusComment,
+				},
+			},
 		},
 		{
-			WorkflowID:         "cloclo",
-			Command:            []string{"cloclo"},
-			CommandEvents:      []string{"discussion_comment"},
-			CommandCentralized: true,
-			AIReaction:         "heart",
-			StatusComment:      &statusComment,
+			WorkflowID: "cloclo",
+			Triggers: TriggerSummary{
+				Commands: centralSlashConfig("cloclo", "discussion_comment"),
+				ActivationFeedback: activationfeedback.Config{
+					Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionHeart},
+					StatusComment: statusComment,
+				},
+			},
 		},
 		{
-			WorkflowID:                "ci-doctor",
-			LabelCommand:              []string{"ci-doctor"},
-			LabelCommandEvents:        []string{"pull_request"},
-			LabelCommandDecentralized: true,
-			AIReaction:                "eyes",
-			FrontmatterEmoji:          "🏷️",
-			StatusComment:             &statusComment,
+			WorkflowID: "ci-doctor",
+			Triggers: TriggerSummary{
+				Commands: commands.Config{
+					Label: commands.LabelConfig{
+						Names:         []string{"ci-doctor"},
+						Events:        []string{"pull_request"},
+						Decentralized: true,
+					},
+				},
+				ActivationFeedback: activationfeedback.Config{
+					Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
+					StatusComment: statusComment,
+				},
+			},
+			Emoji: "🏷️",
 		},
 		{
-			WorkflowID:         "daily-summary",
-			Command:            []string{"summary"},
-			CommandCentralized: false,
-			Description:        "Summarize recent updates",
+			WorkflowID: "daily-summary",
+			Triggers: TriggerSummary{
+				Commands: commands.Config{
+					Slash: commands.SlashConfig{
+						Names:       []string{"summary"},
+						Centralized: false,
+					},
+				},
+			},
+			Description: "Summarize recent updates",
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+	}))
 
 	generatedPath := filepath.Join(tmpDir, centralSlashCommandWorkflowFilename)
 	content, err := os.ReadFile(generatedPath)
@@ -145,21 +180,20 @@ func TestGenerateCentralSlashCommandWorkflow_PinsSetupActionWithResolver(t *test
 	resolver := NewActionResolver(cache)
 	data := []*WorkflowData{
 		{
-			WorkflowID:         "without-resolver",
-			Command:            []string{"triage"},
-			CommandEvents:      []string{"issue_comment"},
-			CommandCentralized: true,
+			WorkflowID: "without-resolver",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "issue_comment")},
 		},
 		{
-			WorkflowID:         "with-resolver",
-			Command:            []string{"triage"},
-			CommandEvents:      []string{"pull_request_comment"},
-			CommandCentralized: true,
-			ActionResolver:     resolver,
+			WorkflowID: "with-resolver",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "pull_request_comment")},
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+		Resolver:         resolver,
+	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	text := string(content)
@@ -174,14 +208,23 @@ func TestGenerateCentralSlashCommandWorkflow_DeletesWhenUnused(t *testing.T) {
 
 	data := []*WorkflowData{
 		{
-			WorkflowID:         "regular",
-			Command:            []string{"regular"},
-			CommandEvents:      []string{"issue_comment"},
-			CommandCentralized: false,
+			WorkflowID: "regular",
+			Triggers: TriggerSummary{
+				Commands: commands.Config{
+					Slash: commands.SlashConfig{
+						Names:       []string{"regular"},
+						Events:      []string{"issue_comment"},
+						Centralized: false,
+					},
+				},
+			},
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+	}))
 	_, err := os.Stat(generatedPath)
 	require.Error(t, err)
 	require.True(t, os.IsNotExist(err))
@@ -191,14 +234,23 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesForDecentralizedLabelsOnly
 	tmpDir := testutil.TempDir(t, "central-label-workflow-test")
 	data := []*WorkflowData{
 		{
-			WorkflowID:                "ci-doctor",
-			LabelCommand:              []string{"ci-doctor"},
-			LabelCommandEvents:        []string{"pull_request"},
-			LabelCommandDecentralized: true,
+			WorkflowID: "ci-doctor",
+			Triggers: TriggerSummary{
+				Commands: commands.Config{
+					Label: commands.LabelConfig{
+						Names:         []string{"ci-doctor"},
+						Events:        []string{"pull_request"},
+						Decentralized: true,
+					},
+				},
+			},
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	text := string(content)
@@ -216,14 +268,15 @@ func TestGenerateCentralSlashCommandWorkflow_IncludesPullRequestsPermissionForIs
 	tmpDir := testutil.TempDir(t, "central-slash-workflow-issue-comment-perms")
 	data := []*WorkflowData{
 		{
-			WorkflowID:         "triage",
-			Command:            []string{"triage"},
-			CommandEvents:      []string{"issue_comment"},
-			CommandCentralized: true,
+			WorkflowID: "triage",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "issue_comment")},
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	text := string(content)
@@ -234,13 +287,21 @@ func TestGenerateCentralSlashCommandWorkflow_IncludesPullRequestsPermissionForIs
 func TestCollectCentralLabelCommandRoutes_IncludesSlashCentralizedLabelCommands(t *testing.T) {
 	data := []*WorkflowData{
 		{
-			WorkflowID:         "triage",
-			Command:            []string{"triage"},
-			CommandEvents:      []string{"issue_comment"},
-			CommandCentralized: true,
-			LabelCommand:       []string{"triage"},
-			LabelCommandEvents: []string{"issues"},
-			AIReaction:         "eyes",
+			WorkflowID: "triage",
+			Triggers: TriggerSummary{
+				Commands: commands.Config{
+					Slash: commands.SlashConfig{
+						Names:       []string{"triage"},
+						Events:      []string{"issue_comment"},
+						Centralized: true,
+					},
+					Label: commands.LabelConfig{
+						Names:  []string{"triage"},
+						Events: []string{"issues"},
+					},
+				},
+				ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}},
+			},
 		},
 	}
 
@@ -268,22 +329,24 @@ func TestRemoveIfExists(t *testing.T) {
 func TestCollectCentralSlashCommandRoutes_UnionizesMergedEvents(t *testing.T) {
 	data := []*WorkflowData{
 		{
-			WorkflowID:         "triage-issue",
-			Command:            []string{"triage"},
-			CommandEvents:      []string{"issues", "issue_comment"},
-			CommandCentralized: true,
+			WorkflowID: "triage-issue",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "issues", "issue_comment")},
 		},
 		{
-			WorkflowID:         "triage-pr",
-			Command:            []string{"triage"},
-			CommandEvents:      []string{"pull_request", "pull_request_comment"},
-			CommandCentralized: true,
+			WorkflowID: "triage-pr",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "pull_request", "pull_request_comment")},
 		},
 		{
-			WorkflowID:         "non-centralized",
-			Command:            []string{"triage"},
-			CommandEvents:      []string{"discussion"},
-			CommandCentralized: false,
+			WorkflowID: "non-centralized",
+			Triggers: TriggerSummary{
+				Commands: commands.Config{
+					Slash: commands.SlashConfig{
+						Names:       []string{"triage"},
+						Events:      []string{"discussion"},
+						Centralized: false,
+					},
+				},
+			},
 		},
 	}
 
@@ -300,49 +363,53 @@ func TestCollectCentralSlashCommandRoutes_UnionizesMergedEvents(t *testing.T) {
 	require.NotContains(t, mergedEvents, "discussion")
 }
 
-func TestCollectCentralSlashCommandRoutes_RespectsReactionEventTargets(t *testing.T) {
-	disable := false
-	enable := true
+func TestCollectCentralSlashCommandRoutes_RespectsFeedbackEventTargets(t *testing.T) {
 	data := []*WorkflowData{
 		{
-			WorkflowID:                "issue-only",
-			Command:                   []string{"triage"},
-			CommandEvents:             []string{"issue_comment", "pull_request_comment"},
-			CommandCentralized:        true,
-			AIReaction:                "eyes",
-			StatusComment:             &enable,
-			ReactionIssues:            &enable,
-			ReactionPullRequests:      &disable,
-			StatusCommentIssues:       &enable,
-			StatusCommentPullRequests: &disable,
+			WorkflowID: "split-feedback",
+			Triggers: TriggerSummary{
+				Commands: centralSlashConfig("triage", "issue_comment", "pull_request_comment"),
+				ActivationFeedback: activationfeedback.Config{
+					Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, PullRequestsDisabled: true},
+					StatusComment: activationfeedback.StatusCommentConfig{
+						Mode:           activationfeedback.StatusCommentEnabled,
+						IssuesDisabled: true,
+					},
+				},
+			},
 		},
 		{
-			WorkflowID:                "pr-only-disabled",
-			Command:                   []string{"triage"},
-			CommandEvents:             []string{"pull_request_comment"},
-			CommandCentralized:        true,
-			AIReaction:                "rocket",
-			StatusComment:             &enable,
-			ReactionPullRequests:      &disable,
-			StatusCommentPullRequests: &disable,
+			WorkflowID: "pr-only-disabled",
+			Triggers: TriggerSummary{
+				Commands: centralSlashConfig("triage", "pull_request_comment"),
+				ActivationFeedback: activationfeedback.Config{
+					Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket, PullRequestsDisabled: true},
+					StatusComment: activationfeedback.StatusCommentConfig{
+						Mode:                 activationfeedback.StatusCommentEnabled,
+						PullRequestsDisabled: true,
+					},
+				},
+			},
 		},
 		{
-			WorkflowID:               "discussion-enabled",
-			Command:                  []string{"triage"},
-			CommandEvents:            []string{"discussion_comment"},
-			CommandCentralized:       true,
-			AIReaction:               "heart",
-			StatusComment:            &enable,
-			ReactionDiscussions:      &enable,
-			StatusCommentDiscussions: &enable,
+			WorkflowID: "discussion-enabled",
+			Triggers: TriggerSummary{
+				Commands: centralSlashConfig("triage", "discussion_comment"),
+				ActivationFeedback: activationfeedback.Config{
+					Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionHeart},
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+				},
+			},
 		},
 		{
-			WorkflowID:         "none-reaction",
-			Command:            []string{"triage"},
-			CommandEvents:      []string{"issue_comment"},
-			CommandCentralized: true,
-			AIReaction:         "none",
-			StatusComment:      &enable,
+			WorkflowID: "none-reaction",
+			Triggers: TriggerSummary{
+				Commands: centralSlashConfig("triage", "issue_comment"),
+				ActivationFeedback: activationfeedback.Config{
+					Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionNone},
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+				},
+			},
 		},
 	}
 
@@ -352,7 +419,7 @@ func TestCollectCentralSlashCommandRoutes_RespectsReactionEventTargets(t *testin
 	for _, route := range routesByCommand["triage"] {
 		routeReactions[route.Workflow] = append(routeReactions[route.Workflow], route.AIReaction+"|"+strconv.FormatBool(route.StatusComment)+"|"+strings.Join(route.Events, ","))
 	}
-	require.ElementsMatch(t, []string{"eyes|true|issue_comment", "|false|pull_request_comment"}, routeReactions["issue-only"])
+	require.ElementsMatch(t, []string{"eyes|false|issue_comment", "|true|pull_request_comment"}, routeReactions["split-feedback"])
 	require.Equal(t, []string{"|false|pull_request_comment"}, routeReactions["pr-only-disabled"])
 	require.Equal(t, []string{"heart|true|discussion_comment"}, routeReactions["discussion-enabled"])
 	require.Equal(t, []string{"|true|issue_comment"}, routeReactions["none-reaction"])
@@ -362,33 +429,26 @@ func TestGenerateCentralSlashCommandWorkflow_UsesCentralizedRunsOnResolution(t *
 	tmpDir := testutil.TempDir(t, "central-slash-workflow-runs-on-test")
 	data := []*WorkflowData{
 		{
-			WorkflowID:         "one",
-			Command:            []string{"one"},
-			CommandEvents:      []string{"issue_comment"},
-			CommandCentralized: true,
-			RunsOnSlim:         "runs-on: ubuntu-latest",
+			WorkflowID: "one",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("one", "issue_comment")},
+			RunsOnSlim: "runs-on: ubuntu-latest",
 		},
 		{
-			WorkflowID:         "two",
-			Command:            []string{"two"},
-			CommandEvents:      []string{"issue_comment"},
-			CommandCentralized: true,
-			SafeOutputs: &SafeOutputsConfig{
-				RunsOn: "self-hosted",
-			},
+			WorkflowID:  "two",
+			Triggers:    TriggerSummary{Commands: centralSlashConfig("two", "issue_comment")},
+			SafeOutputs: &SafeOutputsConfig{RunsOn: "self-hosted"},
 		},
 		{
-			WorkflowID:         "three",
-			Command:            []string{"three"},
-			CommandEvents:      []string{"issue_comment"},
-			CommandCentralized: true,
-			SafeOutputs: &SafeOutputsConfig{
-				RunsOn: "self-hosted",
-			},
+			WorkflowID:  "three",
+			Triggers:    TriggerSummary{Commands: centralSlashConfig("three", "issue_comment")},
+			SafeOutputs: &SafeOutputsConfig{RunsOn: "self-hosted"},
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	require.Contains(t, string(content), "runs-on: self-hosted")
@@ -459,14 +519,16 @@ func TestGenerateCentralSlashCommandWorkflow_DisablesHelpCommandViaRepoConfig(t 
 	disabled := false
 	data := []*WorkflowData{
 		{
-			WorkflowID:         "triage",
-			Command:            []string{"triage"},
-			CommandEvents:      []string{"issue_comment"},
-			CommandCentralized: true,
+			WorkflowID: "triage",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "issue_comment")},
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, &RepoConfig{HelpCommand: &disabled}))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+		RepoConfig:       &RepoConfig{HelpCommand: &disabled},
+	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	require.Contains(t, string(content), `GH_AW_HELP_COMMAND_ENABLED: 'false'`)
@@ -475,30 +537,47 @@ func TestGenerateCentralSlashCommandWorkflow_DisablesHelpCommandViaRepoConfig(t 
 func TestBuildHelpCommandEntries(t *testing.T) {
 	data := []*WorkflowData{
 		{
-			WorkflowID:         "triage",
-			Command:            []string{"triage", "helpful"},
-			CommandCentralized: true,
-			Description:        "Triage work items",
+			WorkflowID: "triage",
+			Triggers: TriggerSummary{
+				Commands: commands.Config{
+					Slash: commands.SlashConfig{Names: []string{"triage", "helpful"}, Centralized: true},
+				},
+			},
+			Description: "Triage work items",
 		},
 		{
-			WorkflowID:         "triage-inline",
-			Command:            []string{"triage"},
-			CommandCentralized: false,
+			WorkflowID: "triage-inline",
+			Triggers: TriggerSummary{
+				Commands: commands.Config{
+					Slash: commands.SlashConfig{Names: []string{"triage"}, Centralized: false},
+				},
+			},
 		},
 		{
-			WorkflowID:         "summary",
-			Command:            []string{"summary"},
-			CommandCentralized: false,
-			Description:        "Summarize latest updates",
+			WorkflowID: "summary",
+			Triggers: TriggerSummary{
+				Commands: commands.Config{
+					Slash: commands.SlashConfig{Names: []string{"summary"}, Centralized: false},
+				},
+			},
+			Description: "Summarize latest updates",
 		},
 		{
-			WorkflowID:   "label-triage",
-			LabelCommand: []string{"triage-label", "urgent"},
-			Description:  "Triage via label",
+			WorkflowID: "label-triage",
+			Triggers: TriggerSummary{
+				Commands: commands.Config{
+					Label: commands.LabelConfig{Names: []string{"triage-label", "urgent"}},
+				},
+			},
+			Description: "Triage via label",
 		},
 		{
-			WorkflowID:   "label-duplicate",
-			LabelCommand: []string{"triage-label"},
+			WorkflowID: "label-duplicate",
+			Triggers: TriggerSummary{
+				Commands: commands.Config{
+					Label: commands.LabelConfig{Names: []string{"triage-label"}},
+				},
+			},
 		},
 	}
 
@@ -514,8 +593,16 @@ func TestBuildHelpCommandEntries(t *testing.T) {
 func TestBuildHelpCommandEntries_ConflictingDescriptions(t *testing.T) {
 	// Two workflows register the same command with different descriptions — first-wins.
 	data := []*WorkflowData{
-		{WorkflowID: "deploy-a", Command: []string{"deploy"}, CommandCentralized: true, Description: "Deploy service A"},
-		{WorkflowID: "deploy-b", Command: []string{"deploy"}, CommandCentralized: true, Description: "Deploy service B"},
+		{
+			WorkflowID:  "deploy-a",
+			Triggers:    TriggerSummary{Commands: centralSlashConfig("deploy")},
+			Description: "Deploy service A",
+		},
+		{
+			WorkflowID:  "deploy-b",
+			Triggers:    TriggerSummary{Commands: centralSlashConfig("deploy")},
+			Description: "Deploy service B",
+		},
 	}
 	entries := buildHelpCommandEntries(data)
 	require.Len(t, entries, 1)
@@ -527,7 +614,7 @@ func TestBuildHelpCommandEntries_ReservedHelpCommandName(t *testing.T) {
 	// The 'help' command name is reserved for the builtin handler; it should still be
 	// included in entries so the metadata accurately reflects the registered commands.
 	data := []*WorkflowData{
-		{WorkflowID: "custom-help", Command: []string{"help"}, CommandCentralized: true},
+		{WorkflowID: "custom-help", Triggers: TriggerSummary{Commands: centralSlashConfig("help")}},
 	}
 	entries := buildHelpCommandEntries(data)
 	require.Len(t, entries, 1)
@@ -546,18 +633,105 @@ func TestGenerateCentralSlashCommandWorkflow_CheckoutDoesNotPersistCredentials(t
 	tmpDir := testutil.TempDir(t, "central-slash-workflow-persist-creds")
 	data := []*WorkflowData{
 		{
-			WorkflowID:         "triage",
-			Command:            []string{"triage"},
-			CommandEvents:      []string{"issue_comment"},
-			CommandCentralized: true,
+			WorkflowID: "triage",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "issue_comment")},
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	text := string(content)
 
 	require.Contains(t, text, "      - name: Checkout repository\n        uses: "+getActionPin("actions/checkout")+"\n        with:\n          persist-credentials: false\n")
 	require.NotContains(t, text, "persist-credentials: true")
+}
+
+func TestBatchCompileAndCentralSlashCommandSharePinsAndWarnings(t *testing.T) {
+	tmpDir := testutil.TempDir(t, "batch-compile-central-slash-shared-pins")
+	t.Setenv("GH_AW_ACTION_MODE", "action")
+	originalVersion := compilerVersion
+	originalIsRelease := isReleaseBuild
+	t.Cleanup(func() {
+		compilerVersion = originalVersion
+		isReleaseBuild = originalIsRelease
+	})
+	SetVersion("v1.2.3")
+	SetIsRelease(true)
+
+	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+
+	const setupSHA = "0123456789abcdef0123456789abcdef01234567"
+	const mirrorCheckoutSHA = "1111111111111111111111111111111111111111"
+	const githubScriptSHA = "2222222222222222222222222222222222222222"
+	checkoutKey := "actions/checkout@" + latestActionVersionForRepo(t, "actions/checkout")
+	repoConfig := &RepoConfig{
+		ActionPins: map[string]string{
+			checkoutKey: "mirror/checkout@v9",
+		},
+	}
+
+	awJSON, err := json.Marshal(map[string]any{
+		"action_pins": repoConfig.ActionPins,
+	})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, RepoConfigFileName), awJSON, 0o600))
+
+	wfContent := func(name, cmd string) string {
+		return "---\nname: " + name + "\non:\n  slash_command:\n    name: " + cmd + "\n    strategy: centralized\nengine: copilot\n---\n\nRun " + cmd + ".\n"
+	}
+	wf1Path := filepath.Join(workflowsDir, "wf-one.md")
+	wf2Path := filepath.Join(workflowsDir, "wf-two.md")
+	require.NoError(t, os.WriteFile(wf1Path, []byte(wfContent("Workflow One", "one")), 0o600))
+	require.NoError(t, os.WriteFile(wf2Path, []byte(wfContent("Workflow Two", "two")), 0o600))
+
+	compiler := NewCompiler(WithVersion("v1.2.3"))
+	compiler.gitRoot = tmpDir
+	compiler.actionMode = ActionModeAction
+	compiler.skipValidation = true
+	cache := compiler.GetSharedActionCache()
+	require.True(t, cache.Set("github/gh-aw-actions/setup", "v1.2.3", setupSHA))
+	require.True(t, cache.Set("mirror/checkout", "v9", mirrorCheckoutSHA))
+	require.True(t, cache.Set("actions/github-script", "v999.0.0", githubScriptSHA))
+
+	var workflowDataList []*WorkflowData
+	stderr := captureStderrOutput(t, func() {
+		for _, wfPath := range []string{wf1Path, wf2Path} {
+			data, parseErr := compiler.ParseWorkflowFile(wfPath)
+			require.NoError(t, parseErr)
+			require.NoError(t, compiler.CompileWorkflowData(data, wfPath))
+			workflowDataList = append(workflowDataList, data)
+		}
+
+		require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+			WorkflowDataList: workflowDataList,
+			WorkflowDir:      workflowsDir,
+			RepoConfig:       repoConfig,
+			Resolver:         compiler.GetSharedActionResolver(),
+			PinWarnings:      compiler.GetSharedActionPinWarnings(),
+		}))
+	})
+
+	// Both compiled workflows and the centralized slash-command workflow reuse the
+	// cached setup and mapped checkout pins from the compiler's shared cache/resolver.
+	for _, lockPath := range []string{
+		filepath.Join(workflowsDir, "wf-one.lock.yml"),
+		filepath.Join(workflowsDir, "wf-two.lock.yml"),
+		filepath.Join(workflowsDir, centralSlashCommandWorkflowFilename),
+	} {
+		raw, readErr := os.ReadFile(lockPath)
+		require.NoError(t, readErr, lockPath)
+		text := string(raw)
+		require.Contains(t, text, "github/gh-aw-actions/setup@"+setupSHA+" # v1.2.3", lockPath)
+		require.Contains(t, text, "mirror/checkout@"+mirrorCheckoutSHA, lockPath)
+		require.Contains(t, text, "actions/github-script@"+githubScriptSHA+" # v999.0.0", lockPath)
+	}
+
+	// The action-pin mapping notice is deduplicated once across both workflows and the
+	// standalone centralized slash-command workflow generator.
+	require.Equal(t, 1, strings.Count(stderr, "Action pin mapping applied: "+checkoutKey+" →"), stderr)
 }

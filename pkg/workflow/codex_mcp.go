@@ -19,6 +19,14 @@ const (
 
 // RenderMCPConfig generates MCP server configuration for Codex
 func (e *CodexEngine) RenderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
+	return e.renderMCPConfig(yaml, tools, mcpTools, workflowData, actionPinServices{})
+}
+
+func (e *CodexEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, pins actionPinServices) error {
+	return renderCodexGatewayConfig(yaml, tools, mcpTools, workflowData, buildMCPGatewayConfig(workflowData), pins)
+}
+
+func renderCodexGatewayConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, gateway *MCPGatewayRuntimeConfig, pins actionPinServices) error {
 	if codexMCPLog.Enabled() {
 		codexMCPLog.Printf("Rendering MCP config for Codex: mcp_tools=%v, tool_count=%d", mcpTools, len(tools))
 	}
@@ -26,14 +34,13 @@ func (e *CodexEngine) RenderMCPConfig(yaml *strings.Builder, tools map[string]an
 	yaml.WriteString(codexRunBlockIndent + "export GH_AW_CODEX_CONFIG=\"${RUNNER_TEMP}/gh-aw/mcp-config/codex-config.json\"\n")
 	yaml.WriteString(codexRunBlockIndent + "\n")
 	yaml.WriteString(codexRunBlockIndent + "# Generate JSON config for MCP gateway\n")
-	if err := renderStandardJSONMCPConfig(yaml, renderStandardJSONMCPConfigOptions{
-		tools:        tools,
-		mcpTools:     mcpTools,
-		workflowData: workflowData,
-		configPath:   constants.ShellMcpServersJsonPath,
-		renderCustom: func(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error {
-			return e.renderCodexJSONMCPConfigWithContext(yaml, toolName, toolConfig, isLast, workflowData)
-		},
+	createRenderer := buildMCPRendererFactory(workflowData, "json", false, false, pins)
+	if err := RenderJSONMCPConfig(yaml, tools, mcpTools, workflowData, JSONMCPConfigOptions{
+		diagnosticSink: pins.diagnosticSink,
+		ConfigPath:     constants.ShellMcpServersJsonPath, GatewayConfig: gateway,
+		Renderers: buildStandardJSONMCPRenderers(workflowData, createRenderer, func(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error {
+			return NewCodexEngine().renderCodexJSONMCPConfigWithContext(yaml, toolName, toolConfig, isLast, workflowData, pins)
+		}),
 	}); err != nil {
 		return err
 	}
@@ -45,7 +52,8 @@ func (e *CodexEngine) RenderMCPConfig(yaml *strings.Builder, tools map[string]an
 	return nil
 }
 
-func (e *CodexEngine) getOpenAIProxyProviderBaseURL(workflowData *WorkflowData) string {
+func (e *CodexEngine) getOpenAIProxyProviderBaseURL(input engineInput) string {
+	workflowData := engineSettings(input)
 	// AWF exposes each provider on its own gateway port. GitHub-hosted inference
 	// (copilot/ models) is only served on the Copilot port (10002); the shared
 	// OpenAI/Responses gateway port (10000) answers with a 404 "OpenAI proxy not
@@ -59,7 +67,7 @@ func (e *CodexEngine) getOpenAIProxyProviderBaseURL(workflowData *WorkflowData) 
 
 // renderCodexJSONMCPConfigWithContext generates custom MCP server configuration in JSON format for gateway
 // This is used to generate the JSON config file that the MCP gateway reads
-func (e *CodexEngine) renderCodexJSONMCPConfigWithContext(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool, workflowData *WorkflowData) error {
+func (e *CodexEngine) renderCodexJSONMCPConfigWithContext(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool, workflowData *WorkflowData, pins actionPinServices) error {
 	// Determine if localhost URLs should be rewritten to host.docker.internal
 	rewriteLocalhost := shouldRewriteLocalhostToDocker(workflowData)
 	codexMCPLog.Printf("Rendering JSON MCP config for gateway tool: %s (isLast=%v, rewrite_localhost=%v)", toolName, isLast, rewriteLocalhost)
@@ -70,7 +78,8 @@ func (e *CodexEngine) renderCodexJSONMCPConfigWithContext(yaml *strings.Builder,
 		IndentLevel:              "              ",
 		RewriteLocalhostToDocker: rewriteLocalhost,
 		GuardPolicies:            deriveWriteSinkGuardPolicyFromWorkflow(workflowData),
-		ContainerPinMappings:     workflowData.getContainerPinMappings(),
+		ContainerPinMappings:     pins.containers,
+		actionPins:               pins,
 	}
 
 	yaml.WriteString("              \"" + toolName + "\": {\n")

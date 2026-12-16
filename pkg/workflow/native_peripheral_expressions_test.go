@@ -5,6 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -29,8 +33,8 @@ func TestNativePeripheralCredentialPolicies(t *testing.T) {
 	} {
 		t.Run(test.value, func(t *testing.T) {
 			assert.Equal(t, test.secrets, secretsExpressionPattern.MatchString(test.value))
-			assert.Equal(t, test.skills, skillsGitHubTokenExpressionRegexp.MatchString(test.value))
-			assert.Equal(t, test.plugins, pluginGitHubTokenExpressionRegexp.MatchString(test.value))
+			assert.Equal(t, test.skills, skills.IsValidGitHubTokenExpression(test.value))
+			assert.Equal(t, test.plugins, plugins.GitHubTokenExpressionPattern.MatchString(test.value))
 		})
 	}
 }
@@ -40,10 +44,10 @@ func TestNativePeripheralReferencesIgnoreLiterals(t *testing.T) {
 	assert.Equal(t, []string{"build"}, extractNeedsJobReferencesFromPrompt(source))
 	assert.False(t, containsPostStepSecret(source))
 	assert.True(t, containsPostStepSecret("${{ format('}}', secrets['TOKEN']) }}"))
-	assert.False(t, otlpResourceAttributeSecretRefPattern.MatchString("${{ 'secrets.TOKEN vars.TOKEN' }}"))
-	assert.True(t, otlpResourceAttributeSecretRefPattern.MatchString("${{ format('}}', vars['TOKEN']) }}"))
-	require.NoError(t, validateNoCacheKeyRunID("github.run_id-${{ 'github.run_id' }}"))
-	require.Error(t, validateNoCacheKeyRunID("${{ github['run_id'] }}"))
+	require.NoError(t, (observability.Resolved{ResourceAttributes: map[string]string{"k": "${{ 'secrets.TOKEN vars.TOKEN' }}"}}).ValidateResourceAttributes())
+	require.Error(t, (observability.Resolved{ResourceAttributes: map[string]string{"k": "${{ format('}}', vars['TOKEN']) }}"}}).ValidateResourceAttributes())
+	require.NoError(t, memory.ValidateNoCacheKeyRunID("github.run_id-${{ 'github.run_id' }}"))
+	require.Error(t, memory.ValidateNoCacheKeyRunID("${{ github['run_id'] }}"))
 	assert.Equal(t, []string{"runner"}, findUnavailableContextsInExpression("${{ format('}} matrix.os', runner['temp']) }}"))
 	assert.True(t, runnerToolCacheInRunPattern.MatchString("${{ format('}}', runner['tool_cache']) }}"))
 	assert.False(t, runnerToolCacheInRunPattern.MatchString("${{ 'runner.tool_cache' }}"))
@@ -52,11 +56,11 @@ func TestNativePeripheralReferencesIgnoreLiterals(t *testing.T) {
 
 func TestNativePeripheralPromptStepReferences(t *testing.T) {
 	data := &WorkflowData{
-		CustomSteps:     "steps:\n  - id: build\n    run: echo ok\n",
-		MarkdownContent: "${{ format('}} steps.fake.outputs.value', steps['build'].outputs['value']) }}",
+		Steps:  "steps:\n  - id: build\n    run: echo ok\n",
+		Prompt: PromptConfig{MarkdownContent: "${{ format('}} steps.fake.outputs.value', steps['build'].outputs['value']) }}"},
 	}
 	require.ErrorContains(t, validateStepsOutputsNotInPrompt(data), "build")
-	data.MarkdownContent = "${{ 'steps.build.outputs.value' }}"
+	data.Prompt.MarkdownContent = "${{ 'steps.build.outputs.value' }}"
 	require.NoError(t, validateStepsOutputsNotInPrompt(data))
 }
 

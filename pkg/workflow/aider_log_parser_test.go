@@ -5,12 +5,12 @@ package workflow
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -67,7 +67,7 @@ process.stdout.write(JSON.stringify({
 `
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
-	cmd := exec.Command("node", "-e", source, logPath)
+	cmd := nodejstest.Command(t, nodejstest.Inline(t, source), logPath)
 	cmd.Dir = actionsDir
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, "%s", output)
@@ -306,7 +306,7 @@ global.core = {
 `
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
-	cmd := exec.Command("node", "-e", source, logPath, strconv.FormatBool(hasConversation))
+	cmd := nodejstest.Command(t, nodejstest.Inline(t, source), logPath, strconv.FormatBool(hasConversation))
 	cmd.Args = append(cmd.Args, expected...)
 	cmd.Dir = actionsDir
 	output, err := cmd.CombinedOutput()
@@ -389,7 +389,7 @@ assert.equal(mixed.markdown, parseLog(JSON.stringify(reply)).markdown, "unknown 
 `
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
-	cmd := exec.Command("node", "-e", source)
+	cmd := nodejstest.Command(t, nodejstest.Inline(t, source))
 	cmd.Dir = actionsDir
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, "%s", output)
@@ -524,7 +524,7 @@ assert.ok(results.some(event => event.data.errors?.[0]?.message === "native fail
 `
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
-	cmd := exec.Command("node", "-e", source)
+	cmd := nodejstest.Command(t, nodejstest.Inline(t, source))
 	cmd.Dir = actionsDir
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, "%s", output)
@@ -548,7 +548,7 @@ process.stdout.write(JSON.stringify(interpretedTestTypes.map(type => ({
 `
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
-	cmd := exec.Command("node", "-e", source)
+	cmd := nodejstest.Command(t, nodejstest.Inline(t, source))
 	cmd.Dir = actionsDir
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, "%s", output)
@@ -624,7 +624,7 @@ assert.deepEqual(parseLog(header + JSON.stringify(message)).logEntries, [message
 `
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
-	cmd := exec.Command("node", "-e", source)
+	cmd := nodejstest.Command(t, nodejstest.Inline(t, source))
 	cmd.Dir = actionsDir
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, "%s", output)

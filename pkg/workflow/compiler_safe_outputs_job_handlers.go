@@ -41,56 +41,20 @@ type safeOutputsHandlerOutputsAndActionState struct {
 // hasHandlerManagerTypes reports whether the workflow configures any safe-output type that is
 // processed by the consolidated handler manager step (as opposed to a dedicated job/step).
 func hasHandlerManagerTypes(data *WorkflowData) bool {
+	for _, handler := range safeOutputHandlers {
+		if !handler.typed.managerOptional && handler.typed.enabled(data.SafeOutputs) {
+			return true
+		}
+	}
 	return isWorkQueueParticipant(data) ||
-		data.SafeOutputs.CreateSecurityAdvisory != nil ||
-		data.SafeOutputs.AddSecurityAdvisoryComment != nil ||
-		data.SafeOutputs.CreateIssues != nil ||
-		data.SafeOutputs.CreateIssueArtifact != nil ||
-		data.SafeOutputs.AddComments != nil ||
-		data.SafeOutputs.CreateDiscussions != nil ||
-		data.SafeOutputs.CreateProjectStatusUpdates != nil ||
-		data.SafeOutputs.CloseIssues != nil ||
-		data.SafeOutputs.CloseDiscussions != nil ||
-		data.SafeOutputs.AddLabels != nil ||
-		data.SafeOutputs.RemoveLabels != nil ||
-		data.SafeOutputs.UpdateIssues != nil ||
-		data.SafeOutputs.UpdateDiscussions != nil ||
-		data.SafeOutputs.LinkSubIssue != nil ||
-		data.SafeOutputs.UpdateRelease != nil ||
-		data.SafeOutputs.CreatePullRequestReviewComments != nil ||
-		data.SafeOutputs.SubmitPullRequestReview != nil ||
-		data.SafeOutputs.ReplyToPullRequestReviewComment != nil ||
-		data.SafeOutputs.ResolvePullRequestReviewThread != nil ||
-		data.SafeOutputs.CreatePullRequests != nil ||
-		data.SafeOutputs.PushToPullRequestBranch != nil ||
-		data.SafeOutputs.UpdatePullRequests != nil ||
-		data.SafeOutputs.ClosePullRequests != nil ||
-		data.SafeOutputs.MergePullRequest != nil ||
-		data.SafeOutputs.MarkPullRequestAsReadyForReview != nil ||
-		data.SafeOutputs.ApproveWorkflowRun != nil ||
-		data.SafeOutputs.HideComment != nil ||
-		data.SafeOutputs.SetIssueStatus != nil ||
-		data.SafeOutputs.SetIssueType != nil ||
-		data.SafeOutputs.SetIssueField != nil ||
-		data.SafeOutputs.DispatchWorkflow != nil ||
-		data.SafeOutputs.CallWorkflow != nil ||
-		data.SafeOutputs.CreateCodeScanningAlerts != nil ||
-		data.SafeOutputs.AutofixCodeScanningAlert != nil ||
-		data.SafeOutputs.CreateCheckRun != nil ||
-		data.SafeOutputs.MissingTool != nil ||
-		data.SafeOutputs.MissingData != nil ||
 		isRoutedRequestContinuation(data.SafeOutputs) || // Process Safe Outputs is the only route consumer
-		data.SafeOutputs.AssignToAgent != nil || // assign_to_agent is now handled by the handler manager
-		data.SafeOutputs.CreateAgentSessions != nil || // create_agent_session is now handled by the handler manager
-		data.SafeOutputs.UploadArtifact != nil || // upload_artifact is handled inline in the handler loop
-		data.SafeOutputs.UploadCodeCoverage != nil || // upload_code_coverage is handled inline in the handler loop
 		len(data.SafeOutputs.Scripts) > 0 || // Custom scripts run in the handler loop
 		len(data.SafeOutputs.Actions) > 0 || // Custom actions need handler to export their payloads
-		(data.LedgerConfig != nil && data.LedgerConfig.Enabled())
+		(data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled())
 }
 
 func (c *Compiler) appendLedgerTransactionsArtifactUpload(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) {
-	if data.LedgerConfig == nil || !data.LedgerConfig.Enabled() {
+	if data.EffectiveTools().Memory.Ledger == nil || !data.EffectiveTools().Memory.Ledger.Enabled() {
 		return
 	}
 	state.steps = append(state.steps,
@@ -107,8 +71,8 @@ func (c *Compiler) appendLedgerTransactionsArtifactUpload(data *WorkflowData, st
 // appendCustomScriptFilesStep appends the setup step(s) for writing custom safe-output scripts to
 // disk, when the workflow declares any, to the accumulated job state.
 func (c *Compiler) appendCustomScriptFilesStep(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) error {
-	for _, alias := range sliceutil.SortedKeys(data.Connectors) {
-		if data.Connectors[alias].SafeOutputs != nil {
+	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
+		if data.Connectors.Resolved[alias].SafeOutputs != nil {
 			if isWorkQueueParticipant(data) {
 				return fmt.Errorf("connectors.%s.safe-outputs is not supported for work-queue participants; independent connector effect verification is required", alias)
 			}
@@ -224,78 +188,36 @@ func addHandlerManagerOutputs(data *WorkflowData, outputs map[string]string) {
 // addConditionalHandlerManagerOutputs exposes trusted queue-control and handler-manager
 // outputs only when the corresponding queue role or safe-output type is configured.
 func addConditionalHandlerManagerOutputs(data *WorkflowData, outputs map[string]string) {
-	if isWorkQueueParticipant(data) && data.WorkQueuePolicy != nil {
+	if isWorkQueueParticipant(data) && data.EffectiveTools().WorkQueue.HasPolicy() {
 		outputs["work_queue_requests"] = "${{ steps.work_queue_controls.outputs.work_queue_requests }}"
 	}
 	if workQueueRequiresAssignment(data) {
 		outputs["work_queue_outcome"] = "${{ steps.work_queue_finish.outputs.work_queue_outcome }}"
 	}
-	if data.SafeOutputs.AssignToAgent != nil {
-		consolidatedSafeOutputsJobLog.Print("Exposing assign_to_agent outputs from handler manager")
-		outputs["assign_to_agent_assigned"] = "${{ steps.process_safe_outputs.outputs.assign_to_agent_assigned }}"
-		outputs["assign_to_agent_assignment_errors"] = "${{ steps.process_safe_outputs.outputs.assign_to_agent_assignment_errors }}"
-		outputs["assign_to_agent_assignment_error_count"] = "${{ steps.process_safe_outputs.outputs.assign_to_agent_assignment_error_count }}"
-	}
-	if data.SafeOutputs.CreateAgentSessions != nil {
-		consolidatedSafeOutputsJobLog.Print("Exposing create_agent_session outputs from handler manager")
-		outputs["create_agent_session_session_number"] = "${{ steps.process_safe_outputs.outputs.session_number }}"
-		outputs["create_agent_session_session_url"] = "${{ steps.process_safe_outputs.outputs.session_url }}"
-	}
 	if data.SafeOutputs.UploadArtifact != nil {
-		consolidatedSafeOutputsJobLog.Print("Exposing upload_artifact outputs from handler manager")
-		outputs["upload_artifact_count"] = "${{ steps.process_safe_outputs.outputs.upload_artifact_count }}"
 		for i := range data.SafeOutputs.UploadArtifact.MaxUploads {
 			outputs[fmt.Sprintf("upload_artifact_slot_%d_tmp_id", i)] = fmt.Sprintf("${{ steps.process_safe_outputs.outputs.slot_%d_tmp_id }}", i)
 		}
 	}
-	if data.SafeOutputs.UploadCodeCoverage != nil {
-		consolidatedSafeOutputsJobLog.Print("Exposing upload_code_coverage outputs from handler manager")
-		outputs["upload_code_coverage_file"] = "${{ steps.process_safe_outputs.outputs.upload_code_coverage_file }}"
-		outputs["upload_code_coverage_language"] = "${{ steps.process_safe_outputs.outputs.upload_code_coverage_language }}"
-		outputs["upload_code_coverage_label"] = "${{ steps.process_safe_outputs.outputs.upload_code_coverage_label }}"
-	}
+
 }
 
 func addNamedSafeOutputHandlerOutputs(data *WorkflowData, outputs map[string]string) {
-	if data.SafeOutputs.AddReviewer != nil {
-		outputs["add_reviewer_reviewers_added"] = "${{ steps.process_safe_outputs.outputs.reviewers_added }}"
-	}
-	if data.SafeOutputs.AssignMilestone != nil {
-		outputs["assign_milestone_milestone_assigned"] = "${{ steps.process_safe_outputs.outputs.milestone_assigned }}"
-	}
-	if data.SafeOutputs.AssignToUser != nil {
-		outputs["assign_to_user_assigned"] = "${{ steps.process_safe_outputs.outputs.assigned }}"
-	}
-	if data.SafeOutputs.CreateIssues != nil {
-		outputs["created_issue_number"] = "${{ steps.process_safe_outputs.outputs.created_issue_number }}"
-		outputs["created_issue_url"] = "${{ steps.process_safe_outputs.outputs.created_issue_url }}"
-	}
 
-	if data.SafeOutputs.CreatePullRequests != nil {
-		outputs["created_pr_number"] = "${{ steps.process_safe_outputs.outputs.created_pr_number }}"
-		outputs["created_pr_url"] = "${{ steps.process_safe_outputs.outputs.created_pr_url }}"
+	for _, h := range safeOutputHandlers {
+		if h.typed.outputs == nil || !h.typed.enabled(data.SafeOutputs) {
+			continue
+		}
+		for name, source := range h.typed.outputs {
+			outputs[name] = "${{ steps.process_safe_outputs.outputs." + source + " }}"
+		}
 	}
-
-	if data.SafeOutputs.AddComments != nil {
-		outputs["comment_id"] = "${{ steps.process_safe_outputs.outputs.comment_id }}"
-		outputs["comment_url"] = "${{ steps.process_safe_outputs.outputs.comment_url }}"
-	}
-
 	if exportsActivationCommentLinks(data) {
 		outputs["activation_comment_links"] = "${{ steps.process_safe_outputs.outputs.activation_comment_links }}"
 	}
 
-	if data.SafeOutputs.PushToPullRequestBranch != nil {
-		outputs["push_commit_sha"] = "${{ steps.process_safe_outputs.outputs.push_commit_sha }}"
-		outputs["push_commit_url"] = "${{ steps.process_safe_outputs.outputs.push_commit_url }}"
-	}
-
-	if data.SafeOutputs.CallWorkflow != nil {
-		outputs["call_workflow_name"] = "${{ steps.process_safe_outputs.outputs.call_workflow_name }}"
-		outputs["call_workflow_payload"] = "${{ steps.process_safe_outputs.outputs.call_workflow_payload }}"
-		if data.SafeOutputs.AuthorizationRequirements["call_workflow"] != nil {
-			outputs["call_workflow_record_index"] = "${{ steps.process_safe_outputs.outputs.call_workflow_record_index }}"
-		}
+	if data.SafeOutputs.CallWorkflow != nil && data.SafeOutputs.AuthorizationRequirements["call_workflow"] != nil {
+		outputs["call_workflow_record_index"] = "${{ steps.process_safe_outputs.outputs.call_workflow_record_index }}"
 	}
 }
 

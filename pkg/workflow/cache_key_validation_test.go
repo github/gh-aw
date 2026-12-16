@@ -63,8 +63,7 @@ func TestCacheKeyRunIDValidationObject(t *testing.T) {
 			toolsConfig, err := ParseToolsConfig(toolsMap)
 			require.NoError(t, err, "Should parse tools config")
 
-			compiler := NewCompiler()
-			_, err = compiler.extractCacheMemoryConfig(toolsConfig)
+			_, err = testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 
 			if tt.wantError {
 				require.Error(t, err, "Should return error for key containing run_id")
@@ -112,8 +111,7 @@ func TestCacheKeyRunIDValidationArray(t *testing.T) {
 			toolsConfig, err := ParseToolsConfig(toolsMap)
 			require.NoError(t, err, "Should parse tools config")
 
-			compiler := NewCompiler()
-			_, err = compiler.extractCacheMemoryConfig(toolsConfig)
+			_, err = testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 
 			if tt.wantError {
 				require.Error(t, err, "Should return error for key containing run_id")

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	featurememory "github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,10 +35,12 @@ func TestRepoMemoryAppTargetAndCondition(t *testing.T) {
 }
 
 func TestRepoMemoryAppReadExpressionGatesCloneAndMint(t *testing.T) {
-	memory := newDefaultRepoMemoryEntry("test", "memory")
+	memory := testDefaultRepoMemoryEntry("test")
 	memory.TargetRepo = "${{ inputs.repo }}"
 	memory.GitHubAppRead = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
-	data := &WorkflowData{RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}}}
+	data := &WorkflowData{
+		Tools: &ToolsConfig{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}}}},
+	}
 
 	var steps strings.Builder
 	NewCompiler().generateRepoMemorySteps(&steps, data, "agent")

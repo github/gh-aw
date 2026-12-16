@@ -13,11 +13,11 @@ import (
 func TestFirewallBlockedDomainsInCopilotEngine(t *testing.T) {
 	t.Run("blocked domains are added to AWF command", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Allowed: []string{"defaults", "github"},
 				Blocked: []string{"tracker.example.com", "analytics.example.com"},
 				Firewall: &FirewallConfig{
@@ -27,7 +27,7 @@ func TestFirewallBlockedDomainsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -44,11 +44,11 @@ func TestFirewallBlockedDomainsInCopilotEngine(t *testing.T) {
 
 	t.Run("no blocked domains means no blockDomains field in config JSON", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Allowed: []string{"defaults", "github"},
 				Firewall: &FirewallConfig{
 					Enabled: true,
@@ -57,7 +57,7 @@ func TestFirewallBlockedDomainsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -70,11 +70,11 @@ func TestFirewallBlockedDomainsInCopilotEngine(t *testing.T) {
 
 	t.Run("ecosystem identifiers are expanded in blocked domains", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Allowed: []string{"defaults", "github"},
 				Blocked: []string{"python"},
 				Firewall: &FirewallConfig{
@@ -84,7 +84,7 @@ func TestFirewallBlockedDomainsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -112,11 +112,11 @@ func TestFirewallBlockedDomainsInCopilotEngine(t *testing.T) {
 func TestFirewallBlockedDomainsInClaudeEngine(t *testing.T) {
 	t.Run("blocked domains are added to Claude AWF command", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "claude",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Allowed: []string{"defaults"},
 				Blocked: []string{"tracker.example.com"},
 				Firewall: &FirewallConfig{
@@ -126,7 +126,7 @@ func TestFirewallBlockedDomainsInClaudeEngine(t *testing.T) {
 		}
 
 		engine := NewClaudeEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		assert.NotEmpty(t, steps, "Expected at least one execution step")
 
@@ -142,11 +142,11 @@ func TestFirewallBlockedDomainsInClaudeEngine(t *testing.T) {
 func TestFirewallBlockedDomainsInCodexEngine(t *testing.T) {
 	t.Run("blocked domains are added to Codex AWF command", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "codex",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Allowed: []string{"defaults"},
 				Blocked: []string{"tracker.example.com"},
 				Firewall: &FirewallConfig{
@@ -156,7 +156,7 @@ func TestFirewallBlockedDomainsInCodexEngine(t *testing.T) {
 		}
 
 		engine := NewCodexEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		assert.NotEmpty(t, steps, "Expected at least one execution step")
 

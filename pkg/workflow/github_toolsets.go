@@ -5,6 +5,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var toolsetsLog = logger.New("workflow:github_toolsets")
@@ -14,10 +15,8 @@ var toolsetsLog = logger.New("workflow:github_toolsets")
 // These match the documented default toolsets in github-mcp-server.md
 var DefaultGitHubToolsets = []string{"context", "repos", "issues", "pull_requests"}
 
-// ActionFriendlyGitHubToolsets defines the default toolsets that work with GitHub Actions tokens.
-// This excludes "users" toolset because GitHub Actions tokens do not support user operations.
-// Use this when the workflow will run in GitHub Actions with GITHUB_TOKEN.
-var ActionFriendlyGitHubToolsets = []string{"context", "repos", "issues", "pull_requests"}
+// ActionFriendlyGitHubToolsets are available with a GitHub Actions token.
+var ActionFriendlyGitHubToolsets = model.ActionFriendlyGitHubToolsets
 
 // GitHubToolsetsExcludedFromAll defines toolsets that are NOT included when "all" is specified.
 // These toolsets are opt-in only to avoid granting unnecessary permissions by default.

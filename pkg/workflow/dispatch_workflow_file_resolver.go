@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/parser"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/goccy/go-yaml"
 )
 
@@ -44,6 +45,56 @@ func isPathWithinDir(path, dir string) bool {
 	return !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != ".."
 }
 
+// Keep this outside compileState so even a failed compile can be replayed
+// when an earlier workflow changes a lock file that was stale or missing.
+type workflowReadRecorder struct {
+	paths      map[string]struct{}
+	namedLock  bool
+	unresolved bool
+}
+
+// ReadOtherWorkflow reports explicit lock lookups, including missing targets.
+// Plain source files can still alias a written lock by identity during replay.
+func (c *Compiler) ReadOtherWorkflow() bool {
+	return c.workflowReads.namedLock || c.workflowReads.unresolved
+}
+
+func (reads *workflowReadRecorder) recordPath(path string) {
+	if reads.paths == nil {
+		reads.paths = make(map[string]struct{})
+	}
+	// Stat must follow directory symlinks before resolving any subsequent "..".
+	reads.paths[path] = struct{}{}
+}
+
+func (reads *workflowReadRecorder) recordRuntimeImport(path string) {
+	// Check each alias before following it: a lock may be missing or itself be a symlink.
+	const maxSymlinkHops = 255 // Match filepath.EvalSymlinks' limit.
+	for range maxSymlinkHops {
+		reads.recordPath(path)
+		if strings.HasSuffix(strings.ToLower(path), ".lock.yml") {
+			reads.namedLock = true
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return
+		}
+		if !filepath.IsAbs(target) {
+			dir, _ := filepath.Split(path)
+			target = dir + target
+		}
+		path = target
+	}
+	// An unresolved chain (including a cycle) must not rule out replay.
+	reads.unresolved = true
+}
+
+// Hashing scans raw Markdown, including imports skipped by prompt validation.
+func (reads *workflowReadRecorder) readHashFile(path string) ([]byte, error) {
+	reads.recordRuntimeImport(path)
+	return parser.DefaultFileReader(path)
+}
+
 // findWorkflowFileResult holds the result of finding a workflow file
 type findWorkflowFileResult struct {
 	mdPath     string
@@ -56,7 +107,7 @@ type findWorkflowFileResult struct {
 
 // findWorkflowFile searches for a workflow file in the configured workflows directory only.
 // Returns paths and existence flags for .md, .lock.yml, and .yml files
-func findWorkflowFile(workflowName string, currentWorkflowPath string) (*findWorkflowFileResult, error) {
+func findWorkflowFile(reads *workflowReadRecorder, workflowName string, currentWorkflowPath string) (*findWorkflowFileResult, error) {
 	dispatchWorkflowValidationLog.Printf("Finding workflow file: name=%s, current_path=%s", workflowName, currentWorkflowPath)
 	result := &findWorkflowFileResult{}
 
@@ -85,22 +136,24 @@ func findWorkflowFile(workflowName string, currentWorkflowPath string) (*findWor
 	}
 
 	// Check which files exist
+	reads.recordRuntimeImport(lockPath)
+	reads.recordPath(mdPath)
 	result.mdPath = mdPath
 	result.lockPath = lockPath
 	result.mdExists = fileutil.FileExists(mdPath)
 	result.lockExists = fileutil.FileExists(lockPath)
 
-	// Prefer .yml over .yaml; fall back to .yaml when only that exists.
-	// Both extensions are valid GitHub Actions workflow file extensions.
-	if fileutil.FileExists(ymlPath) {
-		result.ymlPath = ymlPath
-		result.ymlExists = true
-	} else if fileutil.FileExists(yamlPath) {
-		result.ymlPath = yamlPath
-		result.ymlExists = true
-	} else {
-		result.ymlPath = ymlPath // default to .yml path when neither exists
-		result.ymlExists = false
+	result.ymlPath = ymlPath
+	for _, candidate := range []string{ymlPath, yamlPath} {
+		if !result.lockExists {
+			// A fallback YAML workflow can itself be an alias of another lock.
+			reads.recordPath(candidate)
+		}
+		if fileutil.FileExists(candidate) {
+			result.ymlPath = candidate
+			result.ymlExists = true
+			break
+		}
 	}
 
 	dispatchWorkflowValidationLog.Printf("Workflow file search results: md_exists=%v, lock_exists=%v, yml_exists=%v (path=%s)", result.mdExists, result.lockExists, result.ymlExists, result.ymlPath)
@@ -136,44 +189,36 @@ func mdHasWorkflowDispatch(mdPath string, caches ...*parser.ImportCache) (bool, 
 	return containsWorkflowDispatch(onSection), nil
 }
 
-// mdHasWorkQueueTools reports whether a workflow source enables the work-queue tool.
-func mdHasWorkQueueTools(mdPath string, caches ...*parser.ImportCache) (bool, error) {
+// mdWorkQueueDeclaration inspects a workflow source's raw tools.work-queue
+// declaration once, returning whether work-queue is enabled and whether it
+// declares worker: true.
+func mdWorkQueueDeclaration(mdPath string, caches ...*parser.ImportCache) (enabled, worker bool, err error) {
 	content, err := os.ReadFile(mdPath) // #nosec G304 -- mdPath is validated via isPathWithinDir in findWorkflowFile
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), optionalImportCache(caches)))
 	if err != nil || result == nil {
-		return false, err
+		return false, false, err
 	}
 	tools, ok := result.Frontmatter["tools"].(map[string]any)
 	if !ok {
-		return false, nil
+		return false, false, nil
 	}
-	value, configured := tools["work-queue"]
-	return configured && value != false, nil
+	enabled, worker = workqueueslice.InspectToolsDeclaration(tools)
+	return enabled, worker, nil
+}
+
+// mdHasWorkQueueTools reports whether a workflow source enables the work-queue tool.
+func mdHasWorkQueueTools(mdPath string, caches ...*parser.ImportCache) (bool, error) {
+	enabled, _, err := mdWorkQueueDeclaration(mdPath, caches...)
+	return enabled, err
 }
 
 // mdHasWorkQueueWorker reports whether a workflow source declares itself as a queue worker.
 func mdHasWorkQueueWorker(mdPath string, caches ...*parser.ImportCache) (bool, error) {
-	content, err := os.ReadFile(mdPath) // #nosec G304 -- mdPath is validated via isPathWithinDir in findWorkflowFile
-	if err != nil {
-		return false, err
-	}
-	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), optionalImportCache(caches)))
-	if err != nil || result == nil {
-		return false, err
-	}
-	tools, ok := result.Frontmatter["tools"].(map[string]any)
-	if !ok {
-		return false, nil
-	}
-	workQueue, ok := tools["work-queue"].(map[string]any)
-	if !ok {
-		return false, nil
-	}
-	worker, ok := workQueue["worker"].(bool)
-	return ok && worker, nil
+	_, worker, err := mdWorkQueueDeclaration(mdPath, caches...)
+	return worker, err
 }
 
 // lockHasWorkQueueProtocol reports whether a compiled workflow includes both the queue snapshot and the worker finish step.

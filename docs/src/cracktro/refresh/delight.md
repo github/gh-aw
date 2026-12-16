@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-delight
-description: Recompute the measured issue-template generations on the cracktro "Delight" slide and update deck.js.
+description: Recompute the measured issue-template generations on the cracktro "Delight" slide and update deck/delight.js.
 ---
 
 # Refresh: Delight
 
-Re-mine the Delight issues, discussions and closing PRs, then patch `deck.js`. Read-only on GitHub; edit only the files listed in step 5.
+Re-mine the Delight issues, discussions and closing PRs, then patch `deck/delight.js`. Read-only on GitHub; edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -18,7 +18,7 @@ Re-mine the Delight issues, discussions and closing PRs, then patch `deck.js`. R
 ## 1. Slide
 
 - Heading: **Delight** (`group: "process"`, `under: "improvers"`, id `#delight`); not illustrative (no Notes field in `slides.md`).
-- Markers: `grep -n "// Delight: a daily UX agent" docs/public/cracktro/deck.js`, then use `view_range`. Never read deck.js whole. CSS: `dlt-` rules after `.pol-dot`.
+- Marker: `grep -n "// Delight: a daily UX agent" docs/public/cracktro/deck/delight.js`, then use `view_range`. Shared CSS: `dlt-` rules after `.pol-dot` in `deck.js`.
 - Data lives in the slide block:
   - `GEN`: one card per template generation: `tag` (generation and date range), `title` (a real issue title of that generation, shortened, two lines of ≤ 32 characters), `labels`, `body` (heading skeleton; lines starting `>` render as footer/meta lines), `scope`, `out` (outcome text) and `ck`: one character per real issue in filing order (`m` = closed by a merged Copilot PR, drawn as a cracked blue cookie; `x` = closed unfixed/expired, dashed orange; `o` = still open, grey outline). More than 7 cookies wrap to two rows.
   - `SLIP`: one entry per gen-3 cookie, same order: `[filed, [PR title line 1, line 2], hours to merge, additions, deletions, files]`; an open cookie has only `[filed, [two explanatory lines]]`; the last step cracks the first one and clicking any gen-3 cookie shows its slip. Open cookies show "expires after 2 days unless a PR merges".

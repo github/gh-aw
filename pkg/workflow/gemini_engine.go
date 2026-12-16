@@ -6,7 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 )
 
 var geminiLog = logger.New("workflow:gemini_engine")
@@ -27,22 +27,31 @@ func NewGeminiEngine() *GeminiEngine {
 			experimental:     false,
 			ghSkillAgentName: "gemini-cli",
 			capabilities: EngineCapabilities{
-				ToolsAllowlist:       true,
-				MCP:                  true,
-				WebFetchFallback:     true,
-				MaxTurns:             true,
-				MaxContinuations:     false, // Gemini CLI does not support --max-autopilot-continues-style continuation mode
-				WebSearch:            false,
-				NativeAgentFile:      false, // Gemini does not support agent file natively; the compiler prepends the agent file content to prompt.txt
-				BashCommandAllowlist: true,  // Gemini enforces tools.bash allowlist via tools.core: [run_shell_command(cmd)]
+				ToolsAllowlist:         true,
+				MCP:                    true,
+				MCPGatewayTopologyHost: true,
+				WebFetchFallback:       true,
+				MaxTurns:               true,
+				MaxContinuations:       false, // Gemini CLI does not support --max-autopilot-continues-style continuation mode
+				WebSearch:              false,
+				NativeAgentFile:        false, // Gemini does not support agent file natively; the compiler prepends the agent file content to prompt.txt
+				BashCommandAllowlist:   true,  // Gemini enforces tools.bash allowlist via tools.core: [run_shell_command(cmd)]
 			},
 			dedicatedLLMGatewayPort: constants.GeminiLLMGatewayPort,
 		},
 	}
 }
 
-func (e *GeminiEngine) UsesWebFetchFallback(data *WorkflowData) bool {
+func (e *GeminiEngine) UsesWebFetchFallback(data *EngineRun) bool {
 	return isFirewallEnabled(data)
+}
+
+func configureGeminiDetection(opts *detectorSettings, data *WorkflowData) {
+	opts.BashCommand = "threat_detection_result"
+	run := agentrun.NewDetection(data, *opts)
+	opts.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
+	// Preserve the upstream API target while forcing the CLI through AWF.
+	opts.EngineConfig.Env["GH_AW_GEMINI_PROXY_URL"] = llmGatewayBaseURL(constants.GeminiLLMGatewayPort, run)
 }
 
 // GetModelEnvVarName returns the native environment variable name that the Gemini CLI uses
@@ -56,7 +65,7 @@ func (e *GeminiEngine) GetModelEnvVarName() string {
 // HTTP MCP header secrets, and mcp-scripts secrets.
 // When Google/Vertex WIF (github-oidc + provider=google) is configured, no static API key
 // is needed and only common MCP secrets are returned.
-func (e *GeminiEngine) GetRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *GeminiEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	geminiLog.Print("Collecting required secrets for Gemini engine")
 
 	var secrets []string
@@ -68,13 +77,13 @@ func (e *GeminiEngine) GetRequiredSecretNames(workflowData *WorkflowData) []stri
 	secrets = append(secrets, collectCommonMCPSecrets(workflowData)...)
 
 	// Add GitHub token for GitHub MCP server if present
-	if hasGitHubTool(workflowData.ParsedTools) {
+	if hasGitHubTool(workflowData.Tools()) {
 		geminiLog.Print("Adding GITHUB_MCP_SERVER_TOKEN secret")
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
 
 	// Add HTTP MCP header secret names
-	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools)
+	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools().MCPConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}
@@ -100,48 +109,56 @@ func (e *GeminiEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHu
 		SecretNames: []string{"GEMINI_API_KEY"},
 		EngineName:  "Gemini CLI",
 		DocsURL:     "https://geminicli.com/docs/get-started/authentication/",
-		Skip:        isGeminiVertexWIF,
+		Skip:        func(w *WorkflowData) bool { return isGeminiVertexWIF(workflowEngineSettings(w)) },
 	})
 }
 
 // isGeminiVertexWIF returns true when the workflow is configured to use Google
 // Workload Identity Federation (github-oidc auth type with provider=gcp) and
 // has the required fields set (workload-identity-provider, service-account, project).
-func isGeminiVertexWIF(workflowData *WorkflowData) bool {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Auth == nil {
+func isGeminiVertexWIF(workflowData *EngineRun) bool {
+	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().Auth == nil {
 		return false
 	}
-	auth := workflowData.EngineConfig.Auth
+	auth := workflowData.EngineConfig().Auth
 	return auth.Type == "github-oidc" && auth.Provider == "gcp" &&
 		auth.GoogleWorkloadIdentityProvider != "" &&
 		auth.GoogleServiceAccount != "" &&
 		auth.GoogleProject != ""
 }
 
-func (e *GeminiEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	geminiLog.Printf("Generating installation steps for Gemini engine: workflow=%s", workflowData.Name)
+func geminiInstallRun(run *EngineRun) *EngineRun {
+	if cfg := run.EngineConfig(); cfg != nil && cfg.Command == "" && cfg.Version == "" {
+		return run.WithVersion(string(constants.DefaultGeminiVersion))
+	}
+	return run
+}
+
+func (e *GeminiEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
+	return e.getInstallationSteps(workflowData, actionPinServices{})
+}
+
+func (e *GeminiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
+	geminiLog.Printf("Generating installation steps for Gemini engine: workflow=%s", workflowData.Name())
 
 	// Skip installation if custom command is specified
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		geminiLog.Printf("Skipping Gemini CLI installation: custom command specified (%s)", workflowData.EngineConfig.Command)
-		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false)
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
+		geminiLog.Printf("Skipping Gemini CLI installation: custom command specified (%s)", workflowData.EngineConfig().Command)
+		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false, pins)
 	}
 
-	// Normalize engine config version when not explicitly set, so downstream consumers
-	// (e.g. execution steps) observe the effective installed version.
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Version == "" {
-		workflowData.EngineConfig.Version = string(constants.DefaultGeminiVersion)
-		geminiLog.Printf("No engine.version specified, using default Gemini CLI version: %s", workflowData.EngineConfig.Version)
-	}
+	workflowData = geminiInstallRun(workflowData)
 
-	npmSteps := BuildStandardNpmEngineInstallSteps(
+	npmSteps := buildStandardNpmEngineInstallSteps(
 		geminiNpmPackageName,
 		string(constants.DefaultGeminiVersion),
 		"Install Gemini CLI",
 		"gemini",
 		workflowData,
+		true,
+		pins,
 	)
-	return BuildNpmEngineInstallStepsWithAWF(npmSteps, workflowData)
+	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false, pins)
 }
 
 // GetDeclaredOutputFiles returns the output files that Gemini may produce.
@@ -193,8 +210,12 @@ func (e *GeminiEngine) GetPreBundleSteps(workflowData *WorkflowData) []GitHubAct
 }
 
 // GetExecutionSteps returns the GitHub Actions steps for executing Gemini
-func (e *GeminiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
-	geminiLog.Printf("Generating execution steps for Gemini engine: workflow=%s, firewall=%v", workflowData.Name, isFirewallEnabled(workflowData))
+func (e *GeminiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
+	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+}
+
+func (e *GeminiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
+	geminiLog.Printf("Generating execution steps for Gemini engine: workflow=%s, firewall=%v", workflowData.Name(), isFirewallEnabled(workflowData))
 
 	var steps []GitHubActionStep
 
@@ -211,7 +232,7 @@ func (e *GeminiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile str
 	// configured. When not configured, the Gemini CLI uses its built-in default model.
 	// This avoids embedding the value directly in the shell command (which fails template injection
 	// validation for GitHub Actions expressions like ${{ inputs.model }}).
-	modelConfigured := workflowData.Model != ""
+	modelConfigured := workflowData.Model() != ""
 
 	// Gemini CLI reads MCP config from .gemini/settings.json (project-level)
 	// The conversion script (convert_gateway_config_gemini.sh) writes settings.json
@@ -238,34 +259,32 @@ func (e *GeminiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile str
 
 	// Build the command
 	commandName := "gemini"
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		commandName = workflowData.EngineConfig.Command
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
+		commandName = workflowData.EngineConfig().Command
 	}
 
 	// Append the prompt arg raw (not through shellJoinArgs) to preserve shell expansion
 	geminiCommand := fmt.Sprintf(`%s %s --prompt "$(cat /tmp/gh-aw/aw-prompts/prompt.txt)"`, commandName, shellJoinArgs(geminiArgs))
-	geminiCommand = getWorkspaceCommandPrefixFor(workflowData.EngineConfig) + geminiCommand
+	geminiCommand = getWorkspaceCommandPrefixFor(workflowData.EngineConfig()) + geminiCommand
 
 	// Build the full command with AWF wrapping if enabled
 	var command string
 	firewallEnabled := isFirewallEnabled(workflowData)
 	if firewallEnabled {
-		// Get allowed domains: prefer the pre-warmed cache on WorkflowData to avoid
+		// Get allowed domains: prefer the pre-warmed per-compile cache to avoid
 		// re-running the expensive map+sort operation.
-		var allowedDomains string
-		if workflowData.CachedAllowedDomainsComputed {
-			allowedDomains = workflowData.CachedAllowedDomainsStr
-		} else {
+		allowedDomains, ok := workflowData.CachedAllowedDomains()
+		if !ok {
 			allowedDomains = GetAllowedDomainsForEngine(constants.GeminiEngine,
-				workflowData.NetworkPermissions,
-				workflowData.Tools,
-				workflowData.Runtimes,
+				new(workflowData.Network()),
+				workflowData.EngineVisibleTools(),
+				workflowData.Runtimes().Merged,
 			)
 		}
 		allowedDomains = mergeAPITargetDomains(allowedDomains, extractAPITargetHost(workflowData, "GEMINI_API_BASE_URL"))
 		// Add GHES/custom API target domains to the firewall allow-list when engine.api-target is set
-		if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
-			allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig.APITarget)
+		if workflowData.EngineConfig() != nil && workflowData.EngineConfig().APITarget != "" {
+			allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig().APITarget)
 		}
 
 		npmPathSetup := GetNpmBinPathSetup()
@@ -282,7 +301,7 @@ func (e *GeminiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile str
 			EngineName:     "gemini",
 			EngineCommand:  buildShellHarnessCommand("gemini", geminiCommandWithPath),
 			LogFile:        logFile,
-			WorkflowData:   workflowData,
+			Run:            workflowData,
 			UsesTTY:        false,
 			AllowedDomains: allowedDomains,
 			// Create the agent step summary file before AWF starts so it is accessible
@@ -292,6 +311,7 @@ func (e *GeminiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile str
 			// Exclude every env var whose step-env value is a secret so the agent
 			// cannot read raw token values via bash tools (env / printenv).
 			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, e.GetRequiredSecretNames(workflowData)),
+			actionPins:         pins,
 		})
 	} else {
 		command = fmt.Sprintf(`set -o pipefail
@@ -318,7 +338,7 @@ touch %s
 		// Enable verbose debug logging from Gemini CLI for better diagnostics.
 		// Gemini CLI uses the npm 'debug' package, and 'gemini-cli:*' enables all
 		// internal Gemini CLI debug channels (see: https://gemini-cli-docs.pages.dev/cli/configuration).
-		// Non-JSON debug lines are gracefully skipped by ParseLogMetrics.
+		// The Gemini log decoder skips non-JSON debug lines.
 		"DEBUG": "gemini-cli:*",
 		// Trust the workspace to prevent Gemini CLI v1.x from overriding --yolo to default
 		// approval mode when the workspace is untrusted, which causes exit code 55.
@@ -336,11 +356,7 @@ touch %s
 	// and "evals" for the eval harness execution.
 	// Include the compiler version so agents can identify which gh-aw version generated the workflow
 	env["GH_AW_PHASE"] = workflowRunPhase(workflowData)
-	if IsRelease() {
-		env["GH_AW_VERSION"] = GetVersion()
-	} else {
-		env["GH_AW_VERSION"] = "dev"
-	}
+	env["GH_AW_VERSION"] = workflowData.EmittedVersion()
 
 	// Add MCP config env var if needed (points to .gemini/settings.json for Gemini)
 	if HasMCPServers(workflowData) {
@@ -359,18 +375,14 @@ touch %s
 	}
 
 	// Add safe outputs env
-	applySafeOutputEnvToMap(env, workflowData)
+	maps.Copy(env, workflowData.SafeOutputEnv())
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
 
 	// Propagate W3C trace context so engine spans nest under the gh-aw.agent.setup span.
 	applyTraceContextEnvToMap(env)
 
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.MaxTurns != "" {
-		env["GH_AW_MAX_TURNS"] = workflowData.EngineConfig.MaxTurns
-	} else {
-		env["GH_AW_MAX_TURNS"] = compilerenv.BuildDefaultMaxTurnsExpression()
-	}
+	applyEngineMaxTurnsEnv(env, workflowData)
 
 	// Set the model environment variable only when explicitly configured.
 	// When model is configured, use the native GEMINI_MODEL env var - the Gemini CLI reads it
@@ -378,8 +390,8 @@ touch %s
 	// template injection validation for GitHub Actions expressions like ${{ inputs.model }}).
 	// When model is not configured, let the Gemini CLI use its built-in default model.
 	if modelConfigured {
-		geminiLog.Printf("Setting %s env var for model: %s", constants.GeminiCLIModelEnvVar, workflowData.Model)
-		env[constants.GeminiCLIModelEnvVar] = workflowData.Model
+		geminiLog.Printf("Setting %s env var for model: %s", constants.GeminiCLIModelEnvVar, workflowData.Model())
+		env[constants.GeminiCLIModelEnvVar] = workflowData.Model()
 	}
 
 	// Add custom environment variables from engine config.
@@ -387,8 +399,8 @@ touch %s
 	// GEMINI_API_KEY: ${{ secrets.MY_ORG_GEMINI_KEY }}) via engine.env.
 	applyEngineCwdEnv(env, workflowData)
 	applyHarnessRetryPolicyEnv(env, workflowData)
-	if workflowData.EngineConfig != nil && len(workflowData.EngineConfig.Env) > 0 {
-		maps.Copy(env, workflowData.EngineConfig.Env)
+	if workflowData.EngineConfig() != nil && len(workflowData.EngineConfig().Env) > 0 {
+		maps.Copy(env, workflowData.EngineConfig().Env)
 	}
 
 	// Add custom environment variables from agent config
@@ -401,7 +413,7 @@ touch %s
 	// Apply Vertex AI WIF env vars AFTER engine.env and agent.env merges to ensure
 	// they cannot be overridden by user-provided engine.env values.
 	if vertexWIF {
-		auth := workflowData.EngineConfig.Auth
+		auth := workflowData.EngineConfig().Auth
 		// Gemini CLI v0.39+ selects Vertex AI backend when this is set to "true".
 		env["GOOGLE_GENAI_USE_VERTEXAI"] = "true"
 		env["GOOGLE_CLOUD_PROJECT"] = auth.GoogleProject
@@ -426,6 +438,7 @@ touch %s
 	// Filter environment variables for security
 	allowedSecrets := e.GetRequiredSecretNames(workflowData)
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 
 	// Inject GH_TOKEN for CLI proxy (added after filtering since it uses a special
 	// fallback expression that is always allowed when cli-proxy is enabled)
@@ -436,4 +449,9 @@ touch %s
 
 	steps = append(steps, GitHubActionStep(stepLines))
 	return steps
+}
+
+// GetLogParserScriptId returns the script ID for parsing Gemini logs
+func (e *GeminiEngine) GetLogParserScriptId() string {
+	return "parse_gemini_log"
 }

@@ -18,13 +18,18 @@ func TestExtractDetectionPrerequisitesRejectsConflictingDuplicateIDs(t *testing.
 		}
 	}
 
-	if err := acc.extractDetectionPrerequisites(frontmatter("3.12")); err != nil {
+	acc.frontmatters = []ImportedFrontmatter{
+		{Frontmatter: frontmatter("3.12")},
+		{Frontmatter: frontmatter("3.12")},
+		{Frontmatter: frontmatter("3.13")},
+	}
+	if err := acc.extractDetectionPrerequisites(0); err != nil {
 		t.Fatalf("first definition: %v", err)
 	}
-	if err := acc.extractDetectionPrerequisites(frontmatter("3.12")); err != nil {
+	if err := acc.extractDetectionPrerequisites(1); err != nil {
 		t.Fatalf("identical duplicate definition: %v", err)
 	}
-	if err := acc.extractDetectionPrerequisites(frontmatter("3.13")); err == nil {
+	if err := acc.extractDetectionPrerequisites(2); err == nil {
 		t.Fatal("expected conflicting duplicate definition to fail")
 	}
 }

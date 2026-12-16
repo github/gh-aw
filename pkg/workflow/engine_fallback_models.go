@@ -33,7 +33,7 @@ func automaticFallbackModelProvider(model string, primary LLMProvider) (LLMProvi
 	}
 }
 
-func isUnshadowedAutoAlias(mappings map[string][]string) bool {
+func isUnshadowedBuiltinChain(name string, mappings map[string][]string) bool {
 	if len(mappings) == 0 || isBuiltinOnlyAliasMap(mappings) {
 		return true
 	}
@@ -47,7 +47,7 @@ func isUnshadowedAutoAlias(mappings map[string][]string) bool {
 		visited[alias] = struct{}{}
 		entries, exists := mappings[alias]
 		if !exists {
-			return alias == "auto"
+			return alias == name
 		}
 		if !slices.Equal(entries, builtins[alias]) {
 			return false
@@ -62,22 +62,21 @@ func isUnshadowedAutoAlias(mappings map[string][]string) bool {
 		}
 		return true
 	}
-	return check("auto")
+	return check(name)
 }
 
-func fallbackModelProviders(data *WorkflowData) []LLMProvider {
-	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.FallbackModels) == 0 {
+func fallbackModelProviders(input engineInput) []LLMProvider {
+	data := engineSettings(input)
+	if data == nil || data.EngineConfig() == nil || len(data.EngineConfig().FallbackModels) == 0 {
 		return nil
 	}
-	engine, err := GetGlobalEngineRegistry().GetEngine(data.EngineConfig.ID)
-	if err != nil {
+	engine := data.ResolvedRuntime()
+	if engine == nil {
 		return nil
 	}
-	resolver, ok := engine.(interface {
-		ResolveLLMProvider(*WorkflowData) LLMProvider
-	})
+	resolver, ok := engine.(InferenceProviderResolver)
 	var primary LLMProvider
-	if data.EngineConfig.ID == "gemini" {
+	if engine.GetID() == "gemini" {
 		primary = "gemini"
 	} else if ok {
 		primary = resolver.ResolveLLMProvider(data)
@@ -88,8 +87,9 @@ func fallbackModelProviders(data *WorkflowData) []LLMProvider {
 		return nil
 	}
 	providers := []LLMProvider{primary}
+	aliases := data.ModelPolicy().Aliases
 	appendProviders := func(model string) {
-		entries := expandModelPatterns(model, data.ModelMappings, string(primary))
+		entries := expandModelPatterns(model, aliases, string(primary))
 		if len(entries) == 0 {
 			entries = []string{model}
 		}
@@ -100,20 +100,24 @@ func fallbackModelProviders(data *WorkflowData) []LLMProvider {
 			}
 		}
 	}
-	if provider, isAuto := automaticFallbackModelProvider(data.Model, primary); isAuto && isUnshadowedAutoAlias(data.ModelMappings) {
+	// Built-in sizes resolve within the current provider's catalogue. Their
+	// other vendor patterns are not cross-provider retry targets.
+	base, _, _ := strings.Cut(data.Model(), "?")
+	if provider, isAuto := automaticFallbackModelProvider(data.Model(), primary); isAuto && isUnshadowedBuiltinChain("auto", aliases) {
 		if !slices.Contains(providers, provider) {
 			providers = append(providers, provider)
 		}
-	} else {
-		appendProviders(data.Model)
+	} else if sizeAliasMode(base) == "" || !isUnshadowedBuiltinChain(base, aliases) {
+		appendProviders(data.Model())
 	}
-	for _, model := range data.EngineConfig.FallbackModels {
+	for _, model := range data.EngineConfig().FallbackModels {
 		appendProviders(model)
 	}
 	return providers
 }
 
-func fallbackProviderSecretNames(data *WorkflowData) []string {
+func fallbackProviderSecretNames(input engineInput) []string {
+	data := engineSettings(input)
 	var names []string
 	for _, provider := range fallbackModelProviders(data) {
 		if provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) ||
@@ -125,7 +129,7 @@ func fallbackProviderSecretNames(data *WorkflowData) []string {
 	return names
 }
 
-func applyFallbackProviderEnv(env map[string]string, data *WorkflowData) {
+func applyFallbackProviderEnv(env map[string]string, data *EngineRun) {
 	for _, provider := range fallbackModelProviders(data) {
 		if provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) ||
 			provider == LLMProviderOpenAI && usesOIDCForOpenAI(data) {
@@ -140,11 +144,11 @@ func applyFallbackProviderEnv(env map[string]string, data *WorkflowData) {
 	}
 }
 
-func usesOIDCForOpenAI(data *WorkflowData) bool {
-	if data == nil || data.EngineConfig == nil {
+func usesOIDCForOpenAI(data *EngineRun) bool {
+	if data == nil || data.EngineConfig() == nil {
 		return false
 	}
-	switch data.EngineConfig.ID {
+	switch data.EngineConfig().ID {
 	case "codex":
 		return isCodexAzureOIDC(data) || isCodexOpenAIWIF(data)
 	case "pi":
@@ -160,7 +164,7 @@ func fallbackProviderValidationStepID(provider LLMProvider) string {
 
 func buildFallbackProviderValidationSteps(data *WorkflowData) []GitHubActionStep {
 	providers := fallbackModelProviders(data)
-	if len(providers) < 2 || data.EngineConfig.Command != "" || strings.TrimSpace(data.Environment) != "" {
+	if len(providers) < 2 || data.Engine.Command != "" || strings.TrimSpace(data.Environment) != "" {
 		return nil
 	}
 	var steps []GitHubActionStep
@@ -188,10 +192,19 @@ func isAutomaticFallbackRetryModel(model string) bool {
 }
 
 func validateEngineFallbackModels(data *WorkflowData) error {
-	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.FallbackModels) == 0 {
+	return validateEngineFallbackModelsWithPins(data, actionPinServices{})
+}
+
+func (c *Compiler) validateEngineFallbackModels(data *WorkflowData) error {
+	return validateEngineFallbackModelsWithPins(data, c.pinServices())
+}
+
+func validateEngineFallbackModelsWithPins(input engineInput, pins actionPinServices) error {
+	data := pins.settings(input)
+	if data == nil || data.EngineConfig() == nil || len(data.EngineConfig().FallbackModels) == 0 {
 		return nil
 	}
-	cfg := data.EngineConfig
+	cfg := data.EngineConfig()
 	if cfg.ModelRouting != nil {
 		return errors.New("engine.fallback-models cannot be combined with engine.model-routing; use fixed models for fallback")
 	}
@@ -206,5 +219,5 @@ func validateEngineFallbackModels(data *WorkflowData) error {
 			return fmt.Errorf("%s", errs[0])
 		}
 	}
-	return validateAWFFallbackModels(data)
+	return validateAWFFallbackModelsWithPins(data, pins)
 }

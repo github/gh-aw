@@ -233,6 +233,55 @@ imports:
 	assert.Contains(t, err.Error(), "https://github.github.com/gh-aw/reference/safe-outputs/")
 }
 
+func TestPostStepsSafeOutputsGuidedErrorCodemod_ApplyWithContext_NestedDependencyOrder(t *testing.T) {
+	t.Parallel()
+	codemod := getPostStepsSafeOutputsGuidedErrorCodemod()
+
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "base.md"), []byte(`---
+post-steps:
+  - name: Base cleanup
+    run: echo base
+---
+`), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "child.md"), []byte(`---
+imports:
+  - base.md
+post-steps:
+  - name: Child violation
+    run: cat $GH_AW_SAFE_OUTPUTS
+---
+`), 0o644))
+
+	mainContent := `---
+on: workflow_dispatch
+imports:
+  - child.md
+post-steps:
+  - name: Main cleanup
+    run: echo main
+---
+
+# Agent
+`
+	mainPath := filepath.Join(dir, "workflow.md")
+	require.NoError(t, os.WriteFile(mainPath, []byte(mainContent), 0o644))
+
+	frontmatter := map[string]any{
+		"on":      "workflow_dispatch",
+		"imports": []any{"child.md"},
+		"post-steps": []any{
+			map[string]any{"name": "Main cleanup", "run": "echo main"},
+		},
+	}
+
+	_, applied, err := codemod.ApplyWithContext(mainContent, frontmatter, mainPath)
+	assert.False(t, applied)
+	require.Error(t, err)
+	// Order is main (1), base dependency (2), child importer (3).
+	assert.Contains(t, err.Error(), `post-steps step 3 ("Child violation")`)
+}
+
 func TestPostStepsSafeOutputsGuidedErrorCodemod_ApplyWithContext_NoImportedViolation(t *testing.T) {
 	t.Parallel()
 	codemod := getPostStepsSafeOutputsGuidedErrorCodemod()

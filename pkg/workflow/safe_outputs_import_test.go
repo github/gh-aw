@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -772,22 +773,17 @@ func TestMergeSafeOutputsCreatePullRequestDefaults(t *testing.T) {
 	})
 
 	t.Run("local defaults take precedence", func(t *testing.T) {
-		topConfig := &SafeOutputsConfig{
-			CreatePullRequests: &CreatePullRequestsConfig{
-				TitlePrefix: "[local] ",
-				Expires:     72,
-				Draft:       strPtr("true"),
+		topConfig := compiler.extractSafeOutputsConfig(map[string]any{
+			"safe-outputs": map[string]any{
+				"create-pull-request": map[string]any{
+					"title-prefix": "[local] ",
+					"expires":      "3d",
+					"draft":        true,
+				},
 			},
-		}
-		topRawSafeOutputs := map[string]any{
-			"create-pull-request": map[string]any{
-				"title-prefix": "[local] ",
-				"expires":      "3d",
-				"draft":        true,
-			},
-		}
+		})
 
-		result, err := compiler.MergeSafeOutputs(topConfig, imported, topRawSafeOutputs)
+		result, err := compiler.MergeSafeOutputs(topConfig, imported, nil)
 
 		require.NoError(t, err)
 		require.NotNil(t, result.CreatePullRequests)
@@ -2412,9 +2408,11 @@ func TestSafeOutputsImportPreservesDisabledDiagnostics(t *testing.T) {
 		require.NoError(t, err)
 		data := &WorkflowData{
 			SafeOutputs: safeOutputs,
-			RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
-				ID: "events", Ledger: &RepoMemoryLedgerConfig{},
-			}}},
+			Tools: &ToolsConfig{
+				Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
+					ID: "events", Ledger: &RepoMemoryLedgerConfig{},
+				}}}},
+			},
 		}
 
 		applyDefaultCreateIssue(data)
@@ -2935,5 +2933,5 @@ safe-outputs:
 	require.NotNil(t, workflowData.SafeOutputs.ReportIncomplete)
 	require.NotNil(t, workflowData.SafeOutputs.ReportIncomplete.CreateIssue)
 	assert.Equal(t, "false", *workflowData.SafeOutputs.ReportIncomplete.CreateIssue, "ReportIncomplete.CreateIssue should be recomputed to false after merging the imported Linear-only handler")
-	assert.Empty(t, computePermissionsForSafeOutputs(workflowData.SafeOutputs, false).permissions, "Linear-only merged configuration should not request GitHub write permissions")
+	assert.Empty(t, computePermissionsForSafeOutputs(workflowData.SafeOutputs, false).Permissions, "Linear-only merged configuration should not request GitHub write permissions")
 }

@@ -15,7 +15,7 @@ func TestGenerateMaintenanceWorkflow_PushTrigger(t *testing.T) {
 
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{
 					Expires: 48,
@@ -248,7 +248,7 @@ func TestGenerateMaintenanceWorkflow_PushTrigger(t *testing.T) {
 func TestGenerateMaintenanceWorkflow_ActionTag(t *testing.T) {
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{
 					Expires: 48,
@@ -290,11 +290,9 @@ func TestGenerateMaintenanceWorkflow_ActionTag(t *testing.T) {
 		cache.Set("github/gh-aw/actions/setup", "v0.47.4", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 		resolver := NewActionResolver(cache)
 
-		workflowDataListWithResolver := []*WorkflowData{
+		workflowDataList := []*WorkflowData{
 			{
-				Name:              "test-workflow",
-				ActionResolver:    resolver,
-				ActionPinWarnings: make(map[string]bool),
+				DisplayName: "test-workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues: &CreateIssuesConfig{
 						Expires: 48,
@@ -304,13 +302,15 @@ func TestGenerateMaintenanceWorkflow_ActionTag(t *testing.T) {
 		}
 
 		err := GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-			WorkflowDataList: workflowDataListWithResolver,
+			WorkflowDataList: workflowDataList,
 			WorkflowDir:      tmpDir,
 			Version:          "v1.0.0",
 			ActionMode:       ActionModeRelease,
 			ActionTag:        "v0.47.4",
 			RepoConfig:       nil,
 			RepoSlug:         "",
+			Resolver:         resolver,
+			PinWarnings:      make(map[string]bool),
 		})
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)

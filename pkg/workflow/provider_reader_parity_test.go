@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -16,6 +15,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/require"
 )
@@ -353,7 +354,7 @@ func TestProviderReaderParityDeclarationsAndGoRuntime(t *testing.T) {
 }
 
 func TestProviderReaderParityBundledNode(t *testing.T) {
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err)
 	runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 	require.NoError(t, err)
@@ -402,31 +403,7 @@ func TestProviderReaderParityBundledNode(t *testing.T) {
 				cases = append(cases, map[string]any{"args": unknown, "response": response, "success": false, "calls": 0})
 				input, err := json.Marshal(map[string]any{"plan": encoded, "name": name, "cases": cases})
 				require.NoError(t, err)
-				command := exec.CommandContext(t.Context(), node, "-e", `
-const { executeConnector } = require(process.argv[1]);
-const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-const env = new Proxy({}, { get: () => "fixture-read-only" });
-(async () => {
-  for (const test of input.cases) {
-    let calls = 0, success = false;
-    try {
-      await executeConnector(input.plan, "mcp", input.name, test.args, {
-        allowedOrigins: ["https://api.linear.app", "https://approved.atlassian.net"], env,
-        fetchImpl: async (url, init) => {
-          calls++;
-          if (!["GET", "POST"].includes(init.method)) throw new Error("Unexpected mutation");
-          return new Response(JSON.stringify(test.response), { status: 200 });
-        }
-      });
-      success = true;
-    } catch (error) {
-      if (test.success) throw error;
-    }
-    if (success !== test.success || calls !== test.calls) throw new Error("Reader boundary case failed");
-  }
-  process.stdout.write("ok");
-})().catch(error => { process.stderr.write(error.message); process.exitCode = 1; });
-`, runtime)
+				command := nodejstest.Command(t, nodejstest.Fixture(t, "provider_reader_parity_provider_reader_parity_bundled_node.cjs"), runtime)
 				command.Stdin = strings.NewReader(string(input))
 				output, err := command.CombinedOutput()
 				require.NoError(t, err, "%s", output)

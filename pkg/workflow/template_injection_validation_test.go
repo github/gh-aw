@@ -89,9 +89,8 @@ func TestTemplateInjectionNativeParserFailClosed(t *testing.T) {
 			assert.Equal(t, test.unsafe, validateRunScriptTemplateInjection(workflow, true) != nil)
 			assert.Equal(t, test.disallowed, validateRunScriptExpressions(workflow, true) != nil)
 
-			compiler := NewCompiler(WithNoEmit(true))
 			for _, parsed := range []map[string]any{workflow, nil} {
-				err := compiler.validateTemplateInjection(string(content), "test.lock.yml", "test.md", parsed)
+				err := validateTemplateInjection(string(content), "test.md", parsed)
 				if test.unsafe || test.disallowed {
 					require.Error(t, err)
 				} else {

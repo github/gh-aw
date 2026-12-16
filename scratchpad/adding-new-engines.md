@@ -80,13 +80,12 @@ type MCPConfigProvider interface {
 ```
 
 #### 5. LogParser (Required via BaseEngine)
-Log parsing interface - extracts metrics from engine logs.
+Compiler metadata for JavaScript log parsing in generated workflows.
 
 ```go
 type LogParser interface {
-    ParseLogMetrics(logContent string, verbose bool) LogMetrics  // Extract metrics
-    GetLogParserScriptId() string                                // JavaScript parser ID
-    GetLogFileForParsing() string                                // Log file path
+    GetLogParserScriptId() string // JavaScript parser ID
+    GetLogFileForParsing() string // Log file path
 }
 ```
 
@@ -162,7 +161,7 @@ type MyEngine struct {
 
 ### Phase 5: Log Parsing
 
-- [ ] Implement `ParseLogMetrics()` to extract metrics from logs
+- [ ] If native metrics are needed, add a decoder under the exact engine ID in `pkg/agentlogs/decoder.go` and test it with log fixtures
 - [ ] Implement `GetLogParserScriptId()` to return JavaScript parser ID
 - [ ] Implement `GetLogFileForParsing()` to return log file path (optional - defaults to `/tmp/gh-aw/agent-stdio.log`)
 - [ ] Create JavaScript log parser in `actions/setup/js/` (optional)
@@ -437,18 +436,13 @@ func (e *MyEngine) RenderMCPConfig(yaml *strings.Builder, tools map[string]any, 
 
 ### Step 6: Implement Log Parsing (Optional)
 
-Override log parsing methods if needed:
+Native metrics for `gh aw audit` and `gh aw logs` come from a package-level
+`Decoder` in `pkg/agentlogs`, not a compiler engine method. Add the decoder to
+the built-in map in `pkg/agentlogs/decoder.go` under the exact engine ID.
+
+If generated workflows use a JavaScript parser, override its metadata methods:
 
 ```go
-func (e *MyEngine) ParseLogMetrics(logContent string, verbose bool) LogMetrics {
-    myEngineLog.Printf("Parsing log metrics: log_size=%d bytes", len(logContent))
-
-    var metrics LogMetrics
-    // Parse engine-specific log format
-    // Extract turns, token usage, errors, etc.
-    return metrics
-}
-
 func (e *MyEngine) GetLogParserScriptId() string {
     return "parse_my_engine_log"
 }

@@ -134,7 +134,7 @@ test("PageIndex lock and source changes trigger an independent hash-locked insta
   assert.match(job, /^      run: make test-pageindex-workflow$/m);
 });
 
-test("LangGraph source and lock changes trigger an independent pinned-wheel smoke", () => {
+test("LangGraph source and lock changes trigger independent agent and detector pinned-wheel smokes", () => {
   const triggers = workflow.split("\njobs:\n")[0];
   for (const event of ["push", "pull_request"]) {
     const trigger = triggers.match(new RegExp(`^  ${event}:\\n((?: {4}.*\\n)+)`, "m"))[1];
@@ -147,7 +147,7 @@ test("LangGraph source and lock changes trigger an independent pinned-wheel smok
   assert.doesNotMatch(job, /continue-on-error:/);
   assert.match(job, /^        python-version: "3\.12"$/m);
   assert.match(job, /^        GH_AW_LANGGRAPH_REAL_SMOKE: "1"$/m);
-  assert.match(job, /^      run: go test \.\/pkg\/workflow -run '\^TestLangGraphPinnedPackageSmoke\$' -count=1 -timeout=10m$/m);
+  assert.match(job, /^      run: go test \.\/pkg\/workflow -run '\^TestLangGraph\(PinnedPackageSmoke\|DetectionScratch\)\$' -count=1 -timeout=10m$/m);
 });
 
 test("CGO unit tests use 12 disjoint shards with complete test-name coverage", () => {
@@ -307,7 +307,7 @@ test("benchmarks are isolated from PR checks, including selector fallback", () =
   }
 });
 
-test("benchmark shards cover every benchmark package once and bound expensive replay iterations", t => {
+test("benchmark shards cover every benchmark package once", t => {
   const benchmarks = fs.readFileSync(path.join(__dirname, "../.github/workflows/benchmarks.yml"), "utf8");
   const script = benchmarks
     .split("    - name: Run benchmarks\n")[1]
@@ -323,7 +323,7 @@ test("benchmark shards cover every benchmark package once and bound expensive re
   const files = execFileSync(realGit, ["grep", "-l", "^func Benchmark", "--", "pkg/*_test.go"], { cwd: root, encoding: "utf8" }).trim().split("\n");
   const expected = [...new Set(files.map(file => `./${path.dirname(file)}`))].sort();
   const selected = [];
-  for (const shard of ["cli", "workflow", "workqueue", "other"]) {
+  for (const shard of ["cli", "workflow", "other"]) {
     const capture = path.join(directory, `${shard}.args`);
     execFileSync("bash", ["-c", script], {
       cwd: directory,
@@ -336,7 +336,7 @@ test("benchmark shards cover every benchmark package once and bound expensive re
         .slice("BENCH_PACKAGES=".length)
         .split(" ")
     );
-    assert.ok(args.includes(`BENCH_TIME=${shard === "workqueue" ? "1x" : "100ms"}`));
+    assert.ok(args.includes("BENCH_TIME=100ms"));
     assert.ok(args.includes("BENCH_COUNT=6"));
   }
   assert.deepEqual(selected.sort(), expected);

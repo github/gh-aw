@@ -157,3 +157,22 @@ func TestIsFuzzyCron(t *testing.T) {
 		})
 	}
 }
+
+func TestIsDailyScheduleWeekdays(t *testing.T) {
+	tests := []struct {
+		cron string
+		want bool
+	}{
+		{"0 9 * * *", true},
+		{"FUZZY:DAILY * * *", true},
+		{"FUZZY:DAILY_AROUND:9:0 * * *", true},
+		{"FUZZY:DAILY_WEEKDAYS * * *", false},
+		{"FUZZY:DAILY_AROUND_WEEKDAYS:9:0 * * *", false},
+		{"FUZZY:DAILY_BETWEEN_WEEKDAYS:9:0:17:0 * * *", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.cron, func(t *testing.T) {
+			assert.Equal(t, tt.want, IsDailySchedule(tt.cron))
+		})
+	}
+}

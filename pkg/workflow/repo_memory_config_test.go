@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,8 +22,7 @@ func TestRepoMemoryConfigDefault(t *testing.T) {
 		t.Fatalf("Failed to parse tools config: %v", err)
 	}
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "my-workflow")
+	config, err := testDecodeRepoMemory(toolsConfig, "my-workflow")
 	if err != nil {
 		t.Fatalf("Failed to extract repo-memory config: %v", err)
 	}
@@ -73,8 +73,7 @@ func TestRepoMemoryConfigObject(t *testing.T) {
 		t.Fatalf("Failed to parse tools config: %v", err)
 	}
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+	config, err := testDecodeRepoMemory(toolsConfig, "")
 	if err != nil {
 		t.Fatalf("Failed to extract repo-memory config: %v", err)
 	}
@@ -126,8 +125,7 @@ func TestRepoMemoryConfigArray(t *testing.T) {
 		t.Fatalf("Failed to parse tools config: %v", err)
 	}
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+	config, err := testDecodeRepoMemory(toolsConfig, "")
 	if err != nil {
 		t.Fatalf("Failed to extract repo-memory config: %v", err)
 	}
@@ -182,8 +180,7 @@ func TestRepoMemoryConfigDuplicateIDs(t *testing.T) {
 		t.Fatalf("Failed to parse tools config: %v", err)
 	}
 
-	compiler := NewCompiler()
-	_, err = compiler.extractRepoMemoryConfig(toolsConfig, "")
+	_, err = testDecodeRepoMemory(toolsConfig, "")
 	if err == nil {
 		t.Fatal("Expected error for duplicate memory IDs, got nil")
 	}
@@ -255,8 +252,7 @@ func TestRepoMemoryMaxFileSizeValidation(t *testing.T) {
 				t.Fatalf("Failed to parse tools config: %v", err)
 			}
 
-			compiler := NewCompiler()
-			config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+			config, err := testDecodeRepoMemory(toolsConfig, "")
 
 			if tt.wantError {
 				if err == nil {
@@ -325,8 +321,7 @@ func TestRepoMemoryMaxFileSizeValidationArray(t *testing.T) {
 				t.Fatalf("Failed to parse tools config: %v", err)
 			}
 
-			compiler := NewCompiler()
-			config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+			config, err := testDecodeRepoMemory(toolsConfig, "")
 
 			if tt.wantError {
 				if err == nil {
@@ -414,8 +409,7 @@ func TestRepoMemoryMaxFileCountValidation(t *testing.T) {
 				t.Fatalf("Failed to parse tools config: %v", err)
 			}
 
-			compiler := NewCompiler()
-			config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+			config, err := testDecodeRepoMemory(toolsConfig, "")
 
 			if tt.wantError {
 				if err == nil {
@@ -484,8 +478,7 @@ func TestRepoMemoryMaxFileCountValidationArray(t *testing.T) {
 				t.Fatalf("Failed to parse tools config: %v", err)
 			}
 
-			compiler := NewCompiler()
-			config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+			config, err := testDecodeRepoMemory(toolsConfig, "")
 
 			if tt.wantError {
 				if err == nil {
@@ -520,8 +513,7 @@ func TestRepoMemoryMaxPatchSizeDefault(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Should parse tools config")
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "my-workflow")
+	config, err := testDecodeRepoMemory(toolsConfig, "my-workflow")
 	require.NoError(t, err, "Should extract repo-memory config")
 	require.NotNil(t, config, "Config should not be nil")
 	require.Len(t, config.Memories, 1, "Should have 1 memory")
@@ -598,8 +590,7 @@ func TestRepoMemoryMaxPatchSizeValidation(t *testing.T) {
 			toolsConfig, err := ParseToolsConfig(toolsMap)
 			require.NoError(t, err, "Should parse tools config")
 
-			compiler := NewCompiler()
-			config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+			config, err := testDecodeRepoMemory(toolsConfig, "")
 
 			if tt.wantError {
 				require.Error(t, err, "Should return an error")
@@ -662,8 +653,7 @@ func TestRepoMemoryMaxPatchSizeValidationArray(t *testing.T) {
 			toolsConfig, err := ParseToolsConfig(toolsMap)
 			require.NoError(t, err, "Should parse tools config")
 
-			compiler := NewCompiler()
-			config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+			config, err := testDecodeRepoMemory(toolsConfig, "")
 
 			if tt.wantError {
 				require.Error(t, err, "Should return an error")
@@ -785,7 +775,7 @@ func TestBranchPrefixValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateBranchPrefix(tt.prefix)
+			err := memory.ValidateBranchPrefix(tt.prefix)
 			if tt.wantErr {
 				require.Error(t, err, "Expected error for prefix: %s", tt.prefix)
 				require.ErrorContains(t, err, tt.errMsg, "Error message should contain: %s", tt.errMsg)
@@ -807,8 +797,7 @@ func TestBranchPrefixInConfig(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Failed to parse tools config")
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "my-workflow")
+	config, err := testDecodeRepoMemory(toolsConfig, "my-workflow")
 	require.NoError(t, err, "Failed to extract repo-memory config")
 	require.NotNil(t, config, "Expected non-nil config")
 
@@ -836,8 +825,7 @@ func TestBranchPrefixInArrayConfig(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Failed to parse tools config")
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+	config, err := testDecodeRepoMemory(toolsConfig, "")
 	require.NoError(t, err, "Failed to extract repo-memory config")
 	require.NotNil(t, config, "Expected non-nil config")
 
@@ -859,8 +847,7 @@ func TestRepoMemoryCustomIDDerivesBranchName(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Failed to parse tools config")
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "my-workflow")
+	config, err := testDecodeRepoMemory(toolsConfig, "my-workflow")
 	require.NoError(t, err, "Failed to extract repo-memory config")
 	require.NotNil(t, config, "Expected non-nil config")
 	require.Len(t, config.Memories, 1, "Expected a single repo memory entry")
@@ -882,8 +869,7 @@ func TestBranchPrefixWithExplicitBranchName(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Failed to parse tools config")
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+	config, err := testDecodeRepoMemory(toolsConfig, "")
 	require.NoError(t, err, "Failed to extract repo-memory config")
 	require.NotNil(t, config, "Expected non-nil config")
 
@@ -916,8 +902,7 @@ func TestInvalidBranchPrefixRejectsConfig(t *testing.T) {
 			toolsConfig, err := ParseToolsConfig(toolsMap)
 			require.NoError(t, err, "Failed to parse tools config")
 
-			compiler := NewCompiler()
-			config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+			config, err := testDecodeRepoMemory(toolsConfig, "")
 			require.Error(t, err, "Expected error for invalid branch-prefix: %s", tt.prefix)
 			assert.Nil(t, config, "Expected nil config on error")
 		})
@@ -935,8 +920,7 @@ func TestRepoMemoryWikiObjectConfig(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Failed to parse tools config")
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "my-workflow")
+	config, err := testDecodeRepoMemory(toolsConfig, "my-workflow")
 	require.NoError(t, err, "Failed to extract repo-memory config")
 	require.NotNil(t, config, "Expected non-nil config")
 	require.Len(t, config.Memories, 1, "Expected 1 memory")
@@ -961,8 +945,7 @@ func TestRepoMemoryWikiArrayConfig(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Failed to parse tools config")
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "my-workflow")
+	config, err := testDecodeRepoMemory(toolsConfig, "my-workflow")
 	require.NoError(t, err, "Failed to extract repo-memory config")
 	require.NotNil(t, config, "Expected non-nil config")
 	require.Len(t, config.Memories, 1, "Expected 1 memory")
@@ -986,8 +969,7 @@ func TestRepoMemoryWikiCustomBranchName(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Failed to parse tools config")
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+	config, err := testDecodeRepoMemory(toolsConfig, "")
 	require.NoError(t, err, "Failed to extract repo-memory config")
 	require.NotNil(t, config, "Expected non-nil config")
 
@@ -1035,7 +1017,7 @@ func TestRepoMemoryBranchNameValidation(t *testing.T) {
 					raw = []any{map[string]any{"id": "first"}, entry}
 					field = "tools.repo-memory[1].branch-name"
 				}
-				config, err := NewCompiler().extractRepoMemoryConfig(&ToolsConfig{
+				config, err := testDecodeRepoMemory(&ToolsConfig{
 					RepoMemory: &RepoMemoryToolConfig{Raw: raw},
 				}, "test-workflow")
 				if test.wantErr {
@@ -1088,8 +1070,7 @@ func TestRepoMemoryFormatJSONObjectConfig(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Failed to parse tools config")
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+	config, err := testDecodeRepoMemory(toolsConfig, "")
 	require.NoError(t, err, "Failed to extract repo-memory config")
 	require.NotNil(t, config)
 	require.Len(t, config.Memories, 1)
@@ -1109,8 +1090,7 @@ func TestRepoMemoryFormatJSONObjectConfigFalse(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Failed to parse tools config")
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+	config, err := testDecodeRepoMemory(toolsConfig, "")
 	require.NoError(t, err, "Failed to extract repo-memory config")
 	require.NotNil(t, config)
 	require.Len(t, config.Memories, 1)
@@ -1138,8 +1118,7 @@ func TestRepoMemoryFormatJSONArrayConfig(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Failed to parse tools config")
 
-	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+	config, err := testDecodeRepoMemory(toolsConfig, "")
 	require.NoError(t, err, "Failed to extract repo-memory config")
 	require.NotNil(t, config)
 	require.Len(t, config.Memories, 2)
@@ -1203,7 +1182,7 @@ func TestValidateFileGlobPatterns(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateFileGlobPatterns(tt.patterns)
+			err := memory.ValidateFileGlobPatterns(tt.patterns)
 			if tt.wantErr {
 				require.Error(t, err, "Expected error for patterns: %v", tt.patterns)
 				require.ErrorContains(t, err, tt.errMsg, "Error message should contain: %s", tt.errMsg)
@@ -1228,8 +1207,7 @@ func TestFileGlobPatternValidationInConfig(t *testing.T) {
 		}
 		toolsConfig, err := ParseToolsConfig(toolsMap)
 		require.NoError(t, err)
-		compiler := NewCompiler()
-		_, err = compiler.extractRepoMemoryConfig(toolsConfig, "test-workflow")
+		_, err = testDecodeRepoMemory(toolsConfig, "test-workflow")
 		require.Error(t, err)
 		require.ErrorContains(t, err, "must not start with '/'")
 	})
@@ -1242,8 +1220,7 @@ func TestFileGlobPatternValidationInConfig(t *testing.T) {
 		}
 		toolsConfig, err := ParseToolsConfig(toolsMap)
 		require.NoError(t, err)
-		compiler := NewCompiler()
-		_, err = compiler.extractRepoMemoryConfig(toolsConfig, "test-workflow")
+		_, err = testDecodeRepoMemory(toolsConfig, "test-workflow")
 		require.Error(t, err)
 		require.ErrorContains(t, err, "must not start with '/'")
 	})
@@ -1259,8 +1236,7 @@ func TestFileGlobPatternValidationInConfig(t *testing.T) {
 		}
 		toolsConfig, err := ParseToolsConfig(toolsMap)
 		require.NoError(t, err)
-		compiler := NewCompiler()
-		config, err := compiler.extractRepoMemoryConfig(toolsConfig, "test-workflow")
+		config, err := testDecodeRepoMemory(toolsConfig, "test-workflow")
 		require.NoError(t, err)
 		require.NotNil(t, config)
 		assert.Equal(t, []string{"*.json", "*.md"}, config.Memories[0].FileGlob)

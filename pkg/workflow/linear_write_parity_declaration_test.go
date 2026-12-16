@@ -27,7 +27,7 @@ func TestLinearWriteParitySparseDeclarations(t *testing.T) {
 	compiled, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
 	require.Contains(t, compiled, "linear_clear_issue_body")
-	plan := data.Connectors["linear"].SafeOutputs
+	plan := data.Connectors.Resolved["linear"].SafeOutputs
 	require.Equal(t, []string{"LINEAR_WRITE_API_KEY"}, plan.Secrets())
 	response := `{"data":{"issueUpdate":{"success":true,"issue":{"id":"` + linearParityIssue + `","identifier":"ENG-123","title":"Existing title"}}}}`
 	for _, test := range []struct {
@@ -105,7 +105,7 @@ func TestLinearWriteParityProjectlessCreation(t *testing.T) {
 `
 	_, data, _, err := parseLinearConnectorWorkflow(t, imports, "safe-outputs:\n  linear-create-issue-in-team:\n")
 	require.NoError(t, err, "team-only creation requires neither projects nor project-slugs")
-	plan := data.Connectors["linear"].SafeOutputs
+	plan := data.Connectors.Resolved["linear"].SafeOutputs
 	args := map[string]any{"team-id": linearParityTeam, "title": linearParityTitle, "body": "Reviewed description"}
 	intent, err := plan.PrepareSafeOutput("create-issue-in-team", args)
 	require.NoError(t, err)
@@ -136,7 +136,7 @@ func TestLinearWriteParityAliasBoundaries(t *testing.T) {
 	_, data, _, err := parseLinearConnectorWorkflow(t, imports,
 		"safe-outputs:\n  linear-create-issue-in-team:\n  linear-clear-issue-body:\n")
 	require.NoError(t, err)
-	plan := data.Connectors["linear"].SafeOutputs
+	plan := data.Connectors.Resolved["linear"].SafeOutputs
 	for _, operation := range []string{"create-issue-in-team", "clear-issue-body"} {
 		t.Run(operation, func(t *testing.T) {
 			args := map[string]any{"issue-id": "ENG-123"}
@@ -192,7 +192,7 @@ func TestLinearWriteParityExactResponseIdentity(t *testing.T) {
 	_, data, _, err := parseLinearConnectorWorkflow(t, imports,
 		"safe-outputs:\n  linear-update-issue-title:\n  linear-update-issue-body:\n  linear-clear-issue-body:\n  linear-create-issue-in-team:\n")
 	require.NoError(t, err)
-	plan := data.Connectors["linear"].SafeOutputs
+	plan := data.Connectors.Resolved["linear"].SafeOutputs
 	for _, test := range []struct {
 		name, response string
 		args           map[string]any

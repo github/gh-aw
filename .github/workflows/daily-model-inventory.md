@@ -417,8 +417,6 @@ imports:
   - shared/reporting.md
   - shared/lock-safe-pull-request.md
   - shared/otlp.md
-features:
-  gh-aw-detection: true
 evals:
   - id: model_lists_queried
     question: Did the agent query model inventories from OpenAI, Anthropic, Google, and Copilot APIs? Return UNKNOWN when the output records a skip-if-decision no-op before agent execution.

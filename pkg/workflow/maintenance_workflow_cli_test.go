@@ -98,7 +98,7 @@ func TestGetCLICmdPrefix(t *testing.T) {
 func TestGenerateMaintenanceWorkflow_RunOperationCLICodegen(t *testing.T) {
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{
 					Expires: 48,
@@ -199,19 +199,15 @@ func TestGenerateMaintenanceWorkflow_RunOperationCLICodegen(t *testing.T) {
 func TestGenerateMaintenanceWorkflow_SetupCLISHAPinning(t *testing.T) {
 	setupCLISHA := "cccccccccccccccccccccccccccccccccccccccc"
 
-	workflowDataListWithResolver := func(resolver *ActionResolver) []*WorkflowData {
-		return []*WorkflowData{
-			{
-				Name:              "test-workflow",
-				ActionResolver:    resolver,
-				ActionPinWarnings: make(map[string]bool),
-				SafeOutputs: &SafeOutputsConfig{
-					CreateIssues: &CreateIssuesConfig{
-						Expires: 48,
-					},
+	workflowDataList := []*WorkflowData{
+		{
+			DisplayName: "test-workflow",
+			SafeOutputs: &SafeOutputsConfig{
+				CreateIssues: &CreateIssuesConfig{
+					Expires: 48,
 				},
 			},
-		}
+		},
 	}
 
 	t.Run("release mode with resolver SHA-pins setup-cli in run_operation", func(t *testing.T) {
@@ -225,13 +221,15 @@ func TestGenerateMaintenanceWorkflow_SetupCLISHAPinning(t *testing.T) {
 		resolver := NewActionResolver(cache)
 
 		err := GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-			WorkflowDataList: workflowDataListWithResolver(resolver),
+			WorkflowDataList: workflowDataList,
 			WorkflowDir:      tmpDir,
 			Version:          "v1.0.0",
 			ActionMode:       ActionModeRelease,
 			ActionTag:        "v1.0.0",
 			RepoConfig:       nil,
 			RepoSlug:         "",
+			Resolver:         resolver,
+			PinWarnings:      make(map[string]bool),
 		})
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)
@@ -258,7 +256,7 @@ func TestGenerateMaintenanceWorkflow_RepoConfig(t *testing.T) {
 	makeList := func() []*WorkflowData {
 		return []*WorkflowData{
 			{
-				Name: "test-workflow",
+				DisplayName: "test-workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues: &CreateIssuesConfig{Expires: 24},
 				},
@@ -374,7 +372,7 @@ func TestGenerateMaintenanceWorkflow_RepoConfig(t *testing.T) {
 		// Workflow with expires configured – maintenance is disabled in aw.json.
 		list := []*WorkflowData{
 			{
-				Name: "my-workflow",
+				DisplayName: "my-workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues: &CreateIssuesConfig{Expires: 48},
 				},

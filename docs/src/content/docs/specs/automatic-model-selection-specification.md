@@ -8,9 +8,9 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.9.0\
+**Version**: 1.11.0\
 **Status**: Draft\
-**Publication Date**: 2026-12-10\
+**Publication Date**: 2026-12-11\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [automatic-model-selection-specification](/gh-aw/specs/automatic-model-selection-specification/)\
 **Latest Published Version**: This document
@@ -150,9 +150,10 @@ Precedence is evaluated per role against that role's effective model (for exampl
 1. **Authored default policy (`models[""]`)**: An authored `models: { "": [...] }` entry in the main workflow frontmatter or an imported workflow counts as an explicit model choice for omitted models. It MUST suppress implicit default routing in every phase (including threat detection) and MUST bypass omitted-model `POST /select-model` selection. It does NOT shadow an explicit `auto` for any role.
 2. **Shadowed `models.auto`**: Any authored `models.auto` declaration suppresses the compile-time `auto`-to-`router` rewrite. At runtime, an effective `models.auto` list that differs from the built-in `["copilot/auto", "large"]` definition shadows built-in `auto` and routes `auto` through explicit alias resolution ([Model Alias Format Specification](/gh-aw/specs/model-alias-specification/#8-fallback-resolution-algorithm)) with zero `POST /select-model` calls. On a modern non-routed Claude main launch, a qualified shadowed `auto` resolves against the configured endpoint; the selector prefix does not change providers. Restating the identical built-in `models.auto` list does not shadow runtime selection because unchanged built-in entries are omitted from the runtime alias overlay.
 3. **Compile-time `auto` normalization to routing**: On a main-agent workflow eligible for routing on AWF and `apiProxy` v0.29.21+ without an authored `models.auto` or existing routing config, bare `auto` or `copilot/auto` normalizes at compile time to explicit-style routing (`model: router`, preserving GitHub Copilot inference for `copilot/auto` on Claude and Codex when no explicit `engine.model-provider` is set). Workflows that fail routing eligibility or validation roll back to their non-routed `auto` behavior and are evaluated under rules 4 and 5 below.
-4. **Concrete pins and runtime overrides**: For the role they target, concrete model IDs, non-`auto` aliases, and concrete runtime overrides (`GH_AW_MODEL_AGENT_*`, `GH_AW_DEFAULT_MODEL_*`, `COPILOT_PROVIDER_WIRE_MODEL`, concrete CLI `-m` / `--model` / `-c model=` flags, or a top-level Codex `config.toml` `model`) bypass automatic selection. A runtime model override may take precedence over implicit default routing, but MUST NOT bypass an explicit `model: router`.
+4. **Concrete pins and runtime overrides**: For the role they target, concrete model IDs, non-routed aliases other than `auto`, and concrete runtime overrides (`GH_AW_MODEL_AGENT_*`, `GH_AW_DEFAULT_MODEL_*`, `COPILOT_PROVIDER_WIRE_MODEL`, concrete CLI `-m` / `--model` / `-c model=` flags, or a top-level Codex `config.toml` `model`) bypass automatic selection. A runtime model override may take precedence over implicit default routing, but MUST NOT bypass an explicit `model: router`.
 5. **Unshadowed automatic inputs**: When none of the applicable bypasses in rules 1 through 4 applies to that role's effective model, automatic selection is triggered by:
-   - An explicit router value (`router`, `router/economy`, `router/balanced`, `router/robust`) or implicit default routing on the main agent (Section 6);
+   - An explicit router value (`router`, `router/economy`, `router/balanced`, `router/robust`) on the main agent or a supported sub-agent, or implicit default routing on the main agent (Sections 6 and 8.3);
+   - An eligible, bare, unshadowed size alias on a main agent or inline sub-agent (Section 6);
    - An omitted main model (without `models[""]`) on a non-routed built-in engine (Section 8.1); or
    - An unshadowed `auto` spelling (`auto`, `copilot/auto`, `github-copilot/auto`, `github/auto`, or `<engineProvider>/auto` for native `openai` or `anthropic`, with optional `?effort=...`) for main agent, threat detection, or supported sub-agents (Sections 7 through 9).
 
@@ -182,7 +183,11 @@ Routed eligibility and routed AWF version gates are separate from this non-route
 
 ## 6. Routed Selection
 
-Routed selection applies to the **main agent** only. Router values MUST be rejected for sub-agents, threat detection, evals, and other jobs ([Model Alias Format Specification §9.4](/gh-aw/specs/model-alias-specification/#94-reserved-router-values)).
+On supported built-in launchers with AWF and `apiProxy` v0.29.25+, direct `small`, `medium`, and `large` choices map to `economy`, `balanced`, and `robust`. The compiler MUST retain alias resolution on opt-out, shadowing, parameters, configured fallback chains or failed sidecar eligibility. Main agents MUST pass explicit routing validation before normalization and then follow the same startup gates. This does not apply to threat detection, evals or enclaves.
+
+Only compiler-admitted size roles that fit the final staged payload may send `role` and the corresponding `objective` to `POST /select-model`. A supported launcher and provider MUST keep using this path when `model_selector.router_backed` is true even during a router outage, allowing tier fallback. Older proxies and unstaged size roles MUST use alias resolution even when another role enables routing.
+
+Routed selection applies to the main agent and to sub-agents that meet the requirements in Section 8.3. Threat detection, evals, and other jobs MUST reject reserved router values. Implementations MUST NOT forward these values as literal model identifiers ([Model Alias Format Specification §9.4](/gh-aw/specs/model-alias-specification/#94-reserved-router-values)).
 
 ### 6.1 Router Selectors, Eligibility, and Opt-Out
 
@@ -206,7 +211,7 @@ Routed selection applies to the **main agent** only. Router values MUST be rejec
 - **Endpoints (`apiProxy.routing.endpoints`)**: On AWF and `apiProxy` v0.29.21+, the compiler MUST emit `apiProxy.routing.endpoints` from Section 4 (with workflow narrowing) so AWF excludes incompatible models before router ranking or fallback. Older AWF or `apiProxy` pins MUST omit this field for strict config-schema compatibility.
 - **Claude and Codex endpoint binding**: For a selected `/reflect` result, the runtime MUST load the AWF configuration before routed Claude or Codex startup. When `apiProxy.routing.endpoints` is a nonempty list, endpoint override reconciliation MUST be disabled, and any AWF-selected endpoint not in the configured list MUST be rejected before launch. Claude MUST remain bound to the Messages endpoint (`/v1/messages`), and Codex MUST remain bound to the Responses endpoint (`/responses`). A selection conflicting with the configured constraints or the engine's fixed wire API MUST stop launch, even when the model also advertises an engine-compatible endpoint. A configuration with no endpoint constraints retains legacy reconciliation. If the runtime AWF configuration is missing, the harness MUST preserve legacy reconciliation and emit a warning. A malformed or unreadable runtime AWF configuration MUST reject the selected launch without masking a routing failure already reported by AWF.
 - **Supported efforts (`apiProxy.routing.supportedEfforts`)**: On AWF and `apiProxy` v0.29.22+, the compiler MUST emit `apiProxy.routing.supportedEfforts` from Section 4 (applying `effort_min_versions`). Naturally effort-free models remain eligible. Older pins MUST omit this field.
-- **Native providers**: Copilot and Pi route on GitHub Copilot; Claude and Codex route on GitHub Copilot with `model-provider: github`, or on native `anthropic` (Claude) and `openai` (Codex) when given an explicit router value. Native routing uses the configured provider (`apiProxy.routing.provider`) and MUST NOT switch accounts or providers.
+- **Native providers**: Copilot and Pi route on GitHub Copilot; Claude and Codex route on GitHub Copilot with `model-provider: github`, or on native `anthropic` (Claude) and `openai` (Codex) when given an explicit router value or an eligible bare size alias. Native routing uses the configured provider (`apiProxy.routing.provider`) and MUST NOT switch accounts or providers.
 - **Router fallback**: When both AWF and `apiProxy` are v0.29.21+, if no eligible model is in AWF's router tables or the router cannot choose, AWF falls back deterministically to the highest-tier eligible model and records `selection_source: "fallback"` with the triggering `fallback_reason` (for example `router_unavailable` when the router cannot respond, or `no_route` when no eligible model is in the router tables or no more specific reason applies). AWF fallback fails only when no compatible model exists.
 - **Declarative binding**: The compiler MUST emit each engine's table constraints for both ranking and fallback. Aider, Crush, and OpenCode bind `/chat/completions`; DeepSeek Harness binds `/v1/messages`, `/responses`, or `/chat/completions` and does not support explicit `none` effort. The launcher MUST apply the Copilot wire model, endpoint, and selected effort (or preserve its omission) from `/reflect`. It MUST reject a missing or incompatible selection before spawning the engine, without rewriting the endpoint or calling `/select-model`. The applied tuple and AWF selection provenance are recorded in `usage/aw_session.jsonl`.
 - **OpenCode effort omission**: When `/reflect` supplies no effort, the outbound Chat Completions request MUST omit `reasoning_effort`. The launcher may set the internal `reasoningEffort` setting to `null` to clear a repository default; that setting is not the outbound request field.
@@ -229,9 +234,10 @@ When the compatibility gate in Section 5.2 is satisfied, the selector helper bui
 | `candidate_models` | Optional | Glob patterns restricting eligible model IDs (for example `["claude-*"]`) |
 | `allow_no_effort` | Optional | Sent as `false` when an omitted (`null`) effort is disallowed; defaults to `true` when omitted |
 | `effort_override` | Optional | Canonical selector effort requested explicitly (engine spellings such as Pi `off` are mapped back before sending; `?effort=auto` requests no override) |
-| `objective` | Optional | Selection objective when applicable |
+| `objective` | Optional | Selection objective (`auto`, `economy`, `balanced`, `robust`) when routing-backed selection is requested |
+| `role` | Optional | Sub-agent role name for cached startup classification lookup and proxy-side `subagent_selection` audit logging (AWF v0.29.25+ when `model_selector.router_backed: true`) |
 
-The execution role (`main`, `detection`, or sub-agent name) is NOT a field in the AWF request body.
+For non-routed `auto` selection without `objective`, `role` is omitted from the AWF request body for compatibility with pre-v0.29.25 proxies. For explicit router values (`router`, `router/economy`, `router/balanced`, `router/robust`) and router-backed `auto` selection on sub-agents when `model_selector.router_backed: true`, `objective` MUST be sent alongside `role` whenever the role name satisfies the AWF sub-agent role grammar (1 to 128 characters, not `main`, matching `[A-Za-z0-9][A-Za-z0-9_.:/-]*`).
 
 ### 7.2 Answer Validation and Failure Handling
 
@@ -301,7 +307,9 @@ Shared bypasses and compatibility paths follow Sections 5.1 and 5.2. Automatic s
 - **Reserved name `main`**: Workflow-declared sub-agents named `main` MUST be rejected, including when they declare no model.
 - **Parent inheritance**: A sub-agent with no model declaration (or Claude/Codex explicit `inherit`) inherits the resolved parent model and MUST make zero `POST /select-model` calls.
 - **Gating and scoping**: Enforces the Section 5.2 gate, `models.auto` shadowing, and provider-prefix matching against the parent's configured provider before calling AWF.
-- **Answer validation and deferred provenance**: Applies Section 7.2 validation on every answer and lets each engine supply only its request constraints, apply the selected model and effort to the child definition, and publish `resolved` provenance under `role: <child-name>` only after applying or staging succeeds.
+- **Answer validation and deferred provenance**: Applies Section 7.2 validation on every answer and lets each engine supply only its request constraints, apply the selected model and effort to the child definition, and publish `resolved` provenance (preserving AWF's `selection_source`, `"router"` or `"tier_fallback"`) under `role: <child-name>` only after applying or staging succeeds.
+- **Explicit router values on inline sub-agents (AWF v0.29.25+)**: Inline sub-agents on built-in engines (`copilot` CLI and SDK, `claude`, `codex`, and `pi`) MAY declare `router` (`objective: "auto"`), `router/economy` (`"economy"`), `router/balanced` (`"balanced"`), or `router/robust` (`"robust"`). The compiler MUST enforce AWF sandboxing, an enabled model catalogue, AWF and `apiProxy` v0.29.25+, compatible runtime/auth/provider/launcher (excluding token-broker auth, connector inference wire-model overrides, custom native targets, unsupported providers, and custom launchers), a closed `sandbox.agent.images` `router` role when configured, non-empty prompt content, at most 16 distinct non-`main` roles, and rejection of query parameters or unknown `router/*` values. The existing inline sub-agent host setup step stages each routed inline sub-agent's static prompt conversation and effective provider (`copilot`, `openai`, or `anthropic`) into a private host file referenced by `apiProxy.routing.subagentsFile` with `experimental.modelRouting: true`, whether the main agent is routed or pinned. At launch, `selectSubagentModelFromAWF` MUST recognize explicit router values before engine provider-prefix checks, require `model_selector.router_backed: true` with an enabled catalogue and supported provider, send `objective` and `role` to `POST /select-model`, and fail closed (including on `unsupported_provider` or disabled selector) rather than forwarding a literal `router/...` string upstream. When `awf-router` is already active, repository-tracked sub-agents declaring explicit router values MAY use router-backed `POST /select-model` without enabling `experimental.modelRouting` at compile time, while Claude repository agents MUST remain warned and skipped.
+- **Unifying `model: auto` on sub-agents with router selection (AWF v0.29.25+)**: On eligible workflows without `model-routing: false` and without a shadowed `models.auto` alias, unshadowed `auto` (including matching `<provider>/auto` and `auto?effort=...`) on inline sub-agents follows the same router-backed path as `model: router`: the compiler enables `experimental.modelRouting: true`, stages eligible `auto` sub-agents' static prompt conversations and providers in `apiProxy.routing.subagentsFile` (after any explicit router sub-agents within the 16-role cap), and `selectSubagentModelFromAWF` sends `objective: "auto"`, valid `role`, and any `effort_override` to `POST /select-model` when `model_selector.router_backed: true` and `model-routing: false` is not set. When `model-routing: false` is set, `models.auto` is shadowed, or the workflow or role is ineligible for sub-agent routing, the compiler MUST roll back cleanly to non-routed `auto` behavior without compilation errors, and runtime selection MUST omit `objective` and `role` when `model-routing: false` is active or `model_selector.router_backed` is not true. When `awf-router` is already active and `model-routing: false` is not set, repository-tracked sub-agents declaring unshadowed `auto` MUST also send `objective: "auto"` (and `role` when valid) without enabling `experimental.modelRouting` at compile time, while Claude repository agents MUST remain warned and skipped.
 
 ---
 
@@ -500,6 +508,14 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.11.0 (Draft)
+
+- **Changed**: Unified unshadowed `model: auto` (including matching `<provider>/auto` and `auto?effort=...`) on inline and repository-tracked sub-agents with router-backed `POST /select-model` (`objective: "auto"` and valid `role`) on eligible AWF v0.29.25+ workflows without `model-routing: false`, with clean rollback to tier-only or compatibility behavior when opted out, shadowed, or ineligible (§7.1, §8.3).
+
+### Version 1.10.0 (Draft)
+
+- **Added**: Explicit `router`, `router/economy`, `router/balanced`, and `router/robust` support on inline sub-agents across Copilot CLI, Copilot SDK, Claude, Codex, and Pi (`AWF v0.29.25+`), including the single compiler-side eligibility contract, host-staged `apiProxy.routing.subagentsFile`, `objective` + `role` forwarding on router-backed `POST /select-model`, fail-closed runtime guards against literal `router/...` passthrough, and repository-tracked router sub-agent handling (§7.1, §8.3).
 
 ### Version 1.9.0 (Draft)
 

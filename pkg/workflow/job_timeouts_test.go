@@ -79,7 +79,8 @@ func TestResolveDetectionJobTimeoutValue(t *testing.T) {
 			},
 		}
 		assert.Equal(t, "25", resolveDetectionJobTimeoutValue(data))
-		assert.Equal(t, "25", resolveStepTimeoutValue(&WorkflowData{IsDetectionRun: true, Jobs: data.Jobs}))
+		run := newDetectionBase(data, "copilot", actionPinServices{})
+		assert.Equal(t, "25", resolveStepTimeoutValue(run))
 	})
 }
 
@@ -216,8 +217,8 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 			name: "default timeout",
 			build: func(engineID string) *WorkflowData {
 				return &WorkflowData{
-					Name:         "default-timeout-" + engineID,
-					EngineConfig: &EngineConfig{ID: engineID},
+					DisplayName: "default-timeout-" + engineID,
+					Engine:      &EngineConfig{ID: engineID},
 				}
 			},
 			expected: defaultTimeout,
@@ -226,8 +227,8 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 			name: "explicit literal timeout",
 			build: func(engineID string) *WorkflowData {
 				return &WorkflowData{
-					Name:           "literal-timeout-" + engineID,
-					EngineConfig:   &EngineConfig{ID: engineID},
+					DisplayName:    "literal-timeout-" + engineID,
+					Engine:         &EngineConfig{ID: engineID},
 					TimeoutMinutes: "timeout-minutes: " + literalTimeout.String(),
 				}
 			},
@@ -237,8 +238,8 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 			name: "expression timeout",
 			build: func(engineID string) *WorkflowData {
 				return &WorkflowData{
-					Name:           "expr-timeout-" + engineID,
-					EngineConfig:   &EngineConfig{ID: engineID},
+					DisplayName:    "expr-timeout-" + engineID,
+					Engine:         &EngineConfig{ID: engineID},
 					TimeoutMinutes: "timeout-minutes: " + exprTimeout.String(),
 				}
 			},
@@ -248,8 +249,7 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 			name: "dynamic enclave workflow",
 			build: func(engineID string) *WorkflowData {
 				data := dynamicEnclaveWorkflowData()
-				data.AI = engineID
-				data.EngineConfig = &EngineConfig{ID: engineID}
+				data.Engine = &EngineConfig{ID: engineID}
 				data.TimeoutMinutes = "timeout-minutes: 25"
 				return data
 			},
@@ -260,7 +260,7 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 	for _, eng := range engines {
 		for _, tc := range cases {
 			t.Run(eng.id+"/"+tc.name, func(t *testing.T) {
-				steps := eng.engine.GetExecutionSteps(tc.build(eng.id), "test-log")
+				steps := eng.engine.GetExecutionSteps(NewMainEngineRun(tc.build(eng.id)), "test-log")
 				require.Len(t, steps, 1)
 				stepContent := strings.Join([]string(steps[0]), "\n")
 				assert.Contains(t, stepContent, "timeout-minutes: "+tc.expected)
@@ -425,8 +425,8 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			name:    "non-AWF workflow leaves step and job timeouts unpadded",
 			timeout: "timeout-minutes: 60",
 			mutate: func(d *WorkflowData) {
-				d.NetworkPermissions = nil
-				d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}
+				d.Network = NetworkPermissions{}
+				d.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}
 			},
 			wantBudget:      "60",
 			wantAgentTO:     0,
@@ -436,7 +436,7 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 		{
 			name:            "samples replay leaves job timeout unpadded without running AWF",
 			timeout:         "timeout-minutes: 60",
-			mutate:          func(d *WorkflowData) { d.UseSamples = true },
+			mutate:          func(d *WorkflowData) { d.WorkflowPolicy.Features = map[string]any{"samples": true} },
 			wantBudget:      "60",
 			wantAgentTO:     0,
 			wantStepTimeout: "60",
@@ -445,7 +445,7 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 		{
 			name:            "legacy Docker AWF without agentTimeout leaves step and job timeouts unpadded",
 			timeout:         "timeout-minutes: 60",
-			mutate:          func(d *WorkflowData) { d.NetworkPermissions = &NetworkPermissions{Firewall: awfLegacy} },
+			mutate:          func(d *WorkflowData) { d.Network = NetworkPermissions{Firewall: awfLegacy} },
 			wantBudget:      "60",
 			wantAgentTO:     0,
 			wantStepTimeout: "60",
@@ -455,22 +455,15 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			name:    "cloud-hypervisor on legacy AWF still enforces literal agentTimeout and adds headroom",
 			timeout: "timeout-minutes: 60",
 			mutate: func(d *WorkflowData) {
-				d.NetworkPermissions = &NetworkPermissions{Firewall: awfLegacy}
-				d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}}
+				d.Network = NetworkPermissions{Firewall: awfLegacy}
+				d.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}}
 			},
 			wantBudget:      "60",
 			wantAgentTO:     60,
 			wantStepTimeout: "62",
 			wantJobTimeout:  "72",
 		},
-		{
-			name:            "detection run is not padded",
-			mutate:          func(d *WorkflowData) { d.IsDetectionRun = true },
-			wantBudget:      "10",
-			wantAgentTO:     0,
-			wantStepTimeout: "10",
-			wantJobTimeout:  "60",
-		},
+
 		{
 			name:            "expression timeout passes through unchanged",
 			timeout:         "timeout-minutes: ${{ inputs.timeout }}",
@@ -484,21 +477,27 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				TimeoutMinutes:     tt.timeout,
-				RunsOn:             "runs-on: ubuntu-latest",
-				NetworkPermissions: &NetworkPermissions{Firewall: awfSupported},
+				TimeoutMinutes: tt.timeout,
+				RunsOn:         "runs-on: ubuntu-latest",
+				Network:        NetworkPermissions{Firewall: awfSupported},
 			}
 			if tt.mutate != nil {
 				tt.mutate(data)
 			}
 			assert.Equal(t, tt.wantBudget, resolveStepTimeoutValue(data))
 			assert.Equal(t, tt.wantAgentTO, awfEnforcedAgentTimeoutMinutes(data))
-			assert.Equal(t, tt.wantStepTimeout, resolveExecutionStepTimeoutValue(data))
+			assert.Equal(t, tt.wantStepTimeout, resolveExecutionStepTimeoutValue(NewMainEngineRun(data)))
 			assert.Equal(t, tt.wantJobTimeout, resolveAgentJobTimeoutValue(data))
 		})
 	}
 }
 
+func TestDetectionStepTimeoutWithoutHeadroom(t *testing.T) {
+	run := newDetectionBase(&WorkflowData{}, "copilot", actionPinServices{})
+	assert.Equal(t, "10", resolveStepTimeoutValue(run))
+	assert.Zero(t, awfEnforcedAgentTimeoutMinutes(run))
+	assert.Equal(t, "10", resolveExecutionStepTimeoutValue(run))
+}
 func TestCompileWorkflow_AWFStepTimeoutHeadroomOrdering(t *testing.T) {
 	tests := []struct {
 		name              string

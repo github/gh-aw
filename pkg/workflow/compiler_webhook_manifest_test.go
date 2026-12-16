@@ -62,7 +62,7 @@ func TestWebhookManifestCompilation(t *testing.T) {
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 			data, err := compiler.ParseWorkflowString(source, path)
 			require.NoError(t, err)
-			expected, err := json.Marshal(data.WebhookSubscriptions)
+			expected, err := json.Marshal(data.Connectors.WebhookSubscriptions)
 			require.NoError(t, err)
 			require.NoError(t, compiler.CompileWorkflow(path))
 			lock, err := os.ReadFile(stringutil.MarkdownToLockFile(path))
@@ -123,10 +123,11 @@ func TestWebhookManifestCompilation(t *testing.T) {
 func TestWebhookManifestSerializationFailure(t *testing.T) {
 	var header strings.Builder
 	data := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{},
-		WebhookSubscriptions: []WebhookSubscription{{
-			Conditions: []WebhookCondition{{Values: []any{make(chan string)}}},
-		}},
+		Connectors: ConnectorState{
+			WebhookSubscriptions: []WebhookSubscription{{
+				Conditions: []WebhookCondition{{Values: []any{make(chan string)}}},
+			}},
+		},
 	}
 	err := NewCompiler().generateManifestHeader(&header, data, nil, nil)
 	require.ErrorContains(t, err, "cannot generate gh-aw-manifest header")
@@ -135,9 +136,7 @@ func TestWebhookManifestSerializationFailure(t *testing.T) {
 
 func TestWorkQueueMetadataManifestCompilation(t *testing.T) {
 	data := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{},
-		Tools:             map[string]any{"work-queue": map[string]any{"worker": true}},
-		WorkQueuePolicy:   &WorkQueuePolicyConfig{},
+		Tools: &ToolsConfig{WorkQueue: workQueueWorkerPolicySlice()},
 	}
 
 	var header strings.Builder

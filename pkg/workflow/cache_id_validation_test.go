@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -42,13 +43,12 @@ func TestIsValidCacheID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.valid, isValidCacheID(tt.id), "isValidCacheID(%q)", tt.id)
+			assert.Equal(t, tt.valid, memory.IsValidCacheID(tt.id), "memory.IsValidCacheID(%q)", tt.id)
 		})
 	}
 }
 
 func TestParseCacheMemoryEntry_InvalidID(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name string
@@ -71,7 +71,7 @@ func TestParseCacheMemoryEntry_InvalidID(t *testing.T) {
 				},
 			}
 
-			_, err := compiler.extractCacheMemoryConfigFromMap(tools)
+			_, err := testDecodeCacheMemory(tools)
 			require.Error(t, err, "Should reject invalid cache ID %q", tt.id)
 			require.ErrorContains(t, err, "invalid cache-memory id", "Error message should identify the problem")
 		})

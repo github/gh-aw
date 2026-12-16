@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/github/gh-aw/pkg/agentlogs"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/scanfindings"
 	"github.com/github/gh-aw/pkg/timeutil"
-	"github.com/github/gh-aw/pkg/workflow"
 )
 
 var auditAgenticLog = logger.New("cli:audit_agentic_analysis")
@@ -45,7 +45,7 @@ func buildToolUsageInfo(metrics LogMetrics) []ToolUsageInfo {
 	toolStats := make(map[string]*ToolUsageInfo)
 
 	for _, toolCall := range metrics.ToolCalls {
-		displayKey := workflow.PrettifyToolName(toolCall.Name)
+		displayKey := agentlogs.PrettifyToolName(toolCall.Name)
 		if existing, exists := toolStats[displayKey]; exists {
 			existing.CallCount += toolCall.CallCount
 			if toolCall.MaxInputSize > existing.MaxInputSize {
@@ -122,7 +122,7 @@ func addOrUpdateToolUsage(toolStats map[string]*ToolUsageInfo, name string, call
 	if normalizedName == "" {
 		return
 	}
-	displayKey := workflow.PrettifyToolName(normalizedName)
+	displayKey := agentlogs.PrettifyToolName(normalizedName)
 	if existing, exists := toolStats[displayKey]; exists {
 		updateExistingToolUsage(existing, callCount, maxInputSize, maxOutputSize, maxDuration)
 		return

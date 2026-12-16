@@ -137,7 +137,7 @@ func (c *Compiler) buildSafeOutputsJobNeeds(data *WorkflowData, mainJobName stri
 	needs = append(needs, string(constants.ActivationJobName))
 	// Add unlock job dependency if lock-for-agent is enabled
 	// This ensures the issue is unlocked before safe outputs run
-	if data.LockForAgent {
+	if data.Triggers.ActivationFeedback.LockForAgent {
 		needs = append(needs, "unlock")
 		consolidatedSafeOutputsJobLog.Print("Added unlock job dependency to safe_outputs job")
 	}
@@ -168,36 +168,6 @@ func (c *Compiler) buildSafeOutputsJobNeeds(data *WorkflowData, mainJobName stri
 		}
 	}
 	return needs
-}
-
-// headSHAExpressionForTrigger returns the GitHub Actions expression for the PR head SHA
-// based on the workflow's `on:` field. Returns an empty string if the trigger type does
-// not carry a directly accessible PR head SHA (e.g. push, schedule, issues).
-//
-// The returned expression is injected as GH_AW_HEAD_SHA in the safe_outputs job so that
-// PR-review handlers automatically pin their reviews to the commit that was in place when
-// the workflow triggered, preventing attribution drift if new commits land during the run.
-func headSHAExpressionForTrigger(onField any) string {
-	switch v := onField.(type) {
-	case map[string]any:
-		if _, ok := v["workflow_run"]; ok {
-			return "${{ github.event.workflow_run.head_sha }}"
-		}
-		if _, ok := v["pull_request"]; ok {
-			return "${{ github.event.pull_request.head.sha }}"
-		}
-		if _, ok := v["pull_request_target"]; ok {
-			return "${{ github.event.pull_request.head.sha }}"
-		}
-	case string:
-		switch v {
-		case "workflow_run":
-			return "${{ github.event.workflow_run.head_sha }}"
-		case "pull_request", "pull_request_target":
-			return "${{ github.event.pull_request.head.sha }}"
-		}
-	}
-	return ""
 }
 
 // resolveSafeOutputsEnvironment resolves the effective GitHub deployment environment for

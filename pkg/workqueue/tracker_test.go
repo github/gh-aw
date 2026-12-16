@@ -8,36 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func projectItem(id string) Resource {
-	return Resource{Kind: "project_item", Host: "github.com", Repository: testRepository, RepositoryID: "1", ResourceID: id, Number: "7"}
-}
-
-func trackerLink(t *testing.T, log []QueueCommit, workID string, tracker Resource) QueueCommit {
-	t.Helper()
-	ops := mustOps(t, TrackerLinkOperation{Kind: "TrackerLink", WorkID: workID, Tracker: tracker})
-	return buildTestCommit(t, log, testProjector, "tracker_link", TrackerLinkParameters{Operations: ops}, ops)
-}
-
-func TestTrackerLinkProjectItem(t *testing.T) {
-	a, b := testWork(t, "a", nil), testWork(t, "b", nil)
-	log := testSubmit(t, nil, a, b)
-	ops := mustOps(t, TrackerLinkOperation{Kind: "TrackerLink", WorkID: a.WorkID, Tracker: projectItem("PVTI_card")})
-	linked := appendTestCommit(t, log, testProjector, "tracker_link", TrackerLinkParameters{Operations: ops}, ops)
-	state, err := Replay(linked)
-	require.NoError(t, err)
-	require.NotNil(t, state.Works[a.WorkID].Tracker)
-	assert.Equal(t, projectItem("PVTI_card"), *state.Works[a.WorkID].Tracker)
-
-	rejectAppend(t, linked, trackerLink(t, linked, b.WorkID, projectItem("PVTI_card")), "tracker_binding_conflict")
-	rejectAppend(t, log, trackerLink(t, log, a.WorkID, projectItem("12")), "resource_invalid")
-	pullRequest := issueResource("5")
-	pullRequest.Kind = "pull_request"
-	rejectAppend(t, log, trackerLink(t, log, a.WorkID, pullRequest), "resource_invalid")
-	foreign := projectItem("PVTI_card")
-	foreign.Host = "example.com"
-	rejectAppend(t, log, trackerLink(t, log, a.WorkID, foreign), "resource_unauthorized")
-}
-
 func TestParseSettingsMode(t *testing.T) {
 	settings, err := ParseSettings([]byte(`{"pools":{"a":{}}}`))
 	require.NoError(t, err)
@@ -90,11 +60,64 @@ func TestPolicyEnvMode(t *testing.T) {
 	require.NoError(t, ValidatePolicyEnv(env))
 	encoded, err := env.MarshalJSON()
 	require.NoError(t, err)
-	assert.Contains(t, string(encoded), `"board":{"concurrency":1,"max_attempts":1,"mode":"project"}`)
-	assert.Contains(t, string(encoded), `"default":{"concurrency":1,"max_attempts":1}`)
+	assert.Contains(t, string(encoded), `"board":{"concurrency":16,"max_attempts":3,"mode":"project"}`)
+	assert.Contains(t, string(encoded), `"default":{"concurrency":16,"max_attempts":3}`)
 
 	pool := env.Pools["board"]
 	pool.Mode = ModeIssue
 	env.Pools["board"] = pool
 	require.ErrorContains(t, ValidatePolicyEnv(env), "policy_invalid: pool board mode must be project when set")
+}
+
+func TestPolicyEnvDeadline(t *testing.T) {
+	settings, err := ParseSettings([]byte(`{"pools":{"daily":{"frequency":"daily"},"hourly":{"frequency":"every 1h"}}}`))
+	require.NoError(t, err)
+	env, err := BuildPolicyEnv(settings, "owner/repo", []string{"worker"})
+	require.NoError(t, err)
+	assert.Equal(t, 4320, env.Pools["daily"].Deadline)
+	assert.Zero(t, env.Pools["hourly"].Deadline)
+	require.NoError(t, ValidatePolicyEnv(env))
+	encoded, err := env.MarshalJSON()
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"daily":{"concurrency":16,"max_attempts":3,"deadline":4320}`)
+	assert.Contains(t, string(encoded), `"hourly":{"concurrency":16,"max_attempts":3}`)
+}
+
+func TestParsePolicyEnvDeadline(t *testing.T) {
+	base := `{"version":6,"pending_limit":4096,"issues":false,"effect_scope":"owner/repo","workers":["worker"],"pools":{"default":{"concurrency":16,"max_attempts":3`
+	for _, tc := range []struct {
+		name      string
+		deadline  string
+		wantError bool
+	}{
+		{name: "omitted"},
+		{name: "positive", deadline: `,"deadline":30`},
+		{name: "null", deadline: `,"deadline":null`, wantError: true},
+		{name: "zero", deadline: `,"deadline":0`, wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := []byte(base + tc.deadline + `}}}`)
+			env, err := ParsePolicyEnv(input)
+			if tc.wantError {
+				require.ErrorContains(t, err, "policy_invalid: pool default deadline")
+				return
+			}
+			require.NoError(t, err)
+			if tc.name == "positive" {
+				assert.Equal(t, 30, env.Pools["default"].Deadline)
+			} else {
+				assert.Zero(t, env.Pools["default"].Deadline)
+			}
+		})
+	}
+}
+
+func TestPolicyEnvMarshalPreservesNilPools(t *testing.T) {
+	nilPools, err := (PolicyEnv{}).MarshalJSON()
+	require.NoError(t, err)
+	emptyPools, err := (PolicyEnv{Pools: map[string]PoolEnv{}}).MarshalJSON()
+	require.NoError(t, err)
+
+	assert.Contains(t, string(nilPools), `"pools":null`)
+	assert.Contains(t, string(emptyPools), `"pools":{}`)
 }

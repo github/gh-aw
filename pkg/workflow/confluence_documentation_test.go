@@ -81,8 +81,8 @@ func confluencePublicConsumer(t *testing.T, source string, local bool) (*Compile
 	compiler := NewCompiler(WithVersion("v0.0.0-1-gabcdef0"))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
-	compiler.SetStrictMode(true)
+	compiler.actionMode = ActionModeDev
+	compiler.strictMode = true
 	return compiler, path
 }
 
@@ -163,10 +163,10 @@ func TestConfluencePublicIndependentSelections(t *testing.T) {
 			compiler, data, path, err := confluencePublicWorkflow(t, confluencePublicImport, test.selection)
 			require.NoError(t, err)
 			if !test.read && !test.write {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 				return
 			}
-			selected := data.Connectors["confluence"]
+			selected := data.Connectors.Resolved["confluence"]
 			require.NotNil(t, selected)
 			require.Equal(t, test.read, selected.Agent != nil)
 			require.Equal(t, test.write, selected.SafeOutputs != nil)
@@ -197,13 +197,13 @@ func TestConfluencePublicResourceGrants(t *testing.T) {
 	require.ErrorContains(t, err, "exact allowlist")
 	_, data, _, err := confluencePublicWorkflow(t, "imports: ['.github/workflows/connectors/confluence.md']\n", "")
 	require.NoError(t, err)
-	require.Empty(t, data.Connectors)
+	require.Empty(t, data.Connectors.Resolved)
 	comment := "safe-outputs:\n  confluence-add-review-comment:\n"
 	imports := strings.Replace(confluencePublicImport, "      spaces: [\"123\"]\n", "", 1)
 	imports += "      comment-writer-secret: APPROVED_CONFLUENCE_COMMENT_TOKEN\n"
 	_, data, _, err = confluencePublicWorkflow(t, imports, comment)
 	require.NoError(t, err, "comment authority requires only clouds and pages")
-	require.Equal(t, []string{"APPROVED_CONFLUENCE_COMMENT_TOKEN"}, data.Connectors["confluence"].SafeOutputs.Secrets())
+	require.Equal(t, []string{"APPROVED_CONFLUENCE_COMMENT_TOKEN"}, data.Connectors.Resolved["confluence"].SafeOutputs.Secrets())
 }
 
 func TestConfluencePublicUnsupportedSurfaces(t *testing.T) {
@@ -230,7 +230,7 @@ func TestConfluencePublicUnsupportedSurfaces(t *testing.T) {
 func TestConfluencePublicProviderContract(t *testing.T) {
 	_, data, _, err := confluencePublicWorkflow(t, confluencePublicImport, confluencePublicSelections)
 	require.NoError(t, err)
-	spec := confluencePublicSpec(t, data.Connectors["confluence"].Plan)
+	spec := confluencePublicSpec(t, data.Connectors.Resolved["confluence"].Plan)
 	require.Equal(t, "https://api.atlassian.com", spec.Endpoints["api"])
 	for name, scope := range map[string]string{
 		"reader": "read:page:confluence", "page-writer": "write:page:confluence", "comment-writer": "write:comment:confluence",
@@ -263,7 +263,7 @@ func TestConfluencePublicProviderContract(t *testing.T) {
 func TestConfluencePublicIdentifierShapes(t *testing.T) {
 	_, data, _, err := confluencePublicWorkflow(t, confluencePublicImport, confluencePublicSelections)
 	require.NoError(t, err)
-	spec := confluencePublicSpec(t, data.Connectors["confluence"].Plan)
+	spec := confluencePublicSpec(t, data.Connectors.Resolved["confluence"].Plan)
 	operations := []connectors.Operation{spec.MCP["get-page"].Operation}
 	for _, operation := range spec.SafeOutputs {
 		operations = append(operations, operation)
@@ -346,7 +346,7 @@ func TestConfluencePublicReadBoundaries(t *testing.T) {
 	require.NoError(t, err)
 	fixture, err := os.ReadFile("../connectors/testdata/providers/confluence/pages-response.json")
 	require.NoError(t, err)
-	plan := data.Connectors["confluence"].Agent
+	plan := data.Connectors.Resolved["confluence"].Agent
 	for name, response := range map[string]string{
 		"valid": string(fixture), "wrong-page": strings.ReplaceAll(string(fixture), `"456"`, `"999"`),
 		"wrong-space":  strings.ReplaceAll(string(fixture), `"123"`, `"999"`),
@@ -376,7 +376,7 @@ func TestConfluencePublicReadBoundaries(t *testing.T) {
 func TestConfluencePublicLiteralWrites(t *testing.T) {
 	_, data, _, err := confluencePublicWorkflow(t, confluencePublicImport, confluencePublicSelections)
 	require.NoError(t, err)
-	plan := data.Connectors["confluence"].SafeOutputs
+	plan := data.Connectors.Resolved["confluence"].SafeOutputs
 	for _, operation := range []string{"create-runbook", "add-review-comment"} {
 		t.Run(operation, func(t *testing.T) {
 			args := map[string]any{"cloud-id": confluenceFixtureCloudID}
@@ -409,7 +409,7 @@ func TestConfluencePublicReadSizeLimit(t *testing.T) {
 	for _, size := range []int{65535, 65536, 65537} {
 		calls, resolutions := 0, 0
 		response := strings.Repeat(" ", size-len(fixture)) + string(fixture)
-		_, err := data.Connectors["confluence"].Agent.Execute(t.Context(),
+		_, err := data.Connectors.Resolved["confluence"].Agent.Execute(t.Context(),
 			confluencePublicRuntime(t, "agent", response, &calls, &resolutions), "mcp", "get-page",
 			map[string]any{"cloud-id": confluenceFixtureCloudID, "space-id": "123", "page-id": "456"})
 		if size > 65536 {
@@ -442,7 +442,7 @@ func TestConfluencePublicDenyBeforeCredentials(t *testing.T) {
 	} {
 		args := map[string]any{"cloud-id": confluenceFixtureCloudID, "page-id": "456"}
 		args[key] = value
-		_, err := data.Connectors["confluence"].SafeOutputs.Execute(t.Context(), runtime, "safe-output", "add-review-comment", args)
+		_, err := data.Connectors.Resolved["confluence"].SafeOutputs.Execute(t.Context(), runtime, "safe-output", "add-review-comment", args)
 		require.Error(t, err)
 	}
 	require.Zero(t, calls)

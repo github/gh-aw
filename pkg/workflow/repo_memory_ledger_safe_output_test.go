@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,18 +19,18 @@ func TestLedgerMutationSafeOutputConfig(t *testing.T) {
 	assert.Equal(t, map[string]any{"max": LedgerMutationDefaultMax}, buildLedgerMutationHandlerConfig(withLedger))
 
 	configJSON, err := generateSafeOutputsConfig(&WorkflowData{
-		SafeOutputs:      &SafeOutputsConfig{},
-		RepoMemoryConfig: withLedger,
-	})
+		SafeOutputs: &SafeOutputsConfig{},
+		Tools:       &ToolsConfig{Memory: memory.Config{Repo: withLedger}},
+	}, nil)
 	require.NoError(t, err)
 	var config map[string]any
 	require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
 	assert.Contains(t, config, "ledger_mutation")
 
 	configJSON, err = generateSafeOutputsConfig(&WorkflowData{
-		SafeOutputs:      &SafeOutputsConfig{},
-		RepoMemoryConfig: withoutLedger,
-	})
+		SafeOutputs: &SafeOutputsConfig{},
+		Tools:       &ToolsConfig{Memory: memory.Config{Repo: withoutLedger}},
+	}, nil)
 	require.NoError(t, err)
 	config = map[string]any{}
 	if configJSON != "" {
@@ -42,8 +43,10 @@ func TestLedgerMutationHandlerManagerConfig(t *testing.T) {
 	compiler := NewCompiler()
 	var steps []string
 	compiler.addHandlerManagerConfigEnvVar(&steps, &WorkflowData{
-		SafeOutputs:      &SafeOutputsConfig{},
-		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}},
+		SafeOutputs: &SafeOutputsConfig{},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}},
+		},
 	})
 	require.NotEmpty(t, steps)
 	assert.Contains(t, steps[0], "ledger_mutation")
@@ -68,33 +71,37 @@ func TestLedgerAuditMergeStepGeneration(t *testing.T) {
 
 	var enabled strings.Builder
 	compiler.generateLedgerAuditMergeStep(&enabled, &WorkflowData{
-		SafeOutputs:      &SafeOutputsConfig{},
-		RepoMemoryConfig: withLedger,
+		SafeOutputs: &SafeOutputsConfig{},
+		Tools:       &ToolsConfig{Memory: memory.Config{Repo: withLedger}},
 	})
 	assert.Contains(t, enabled.String(), "Merge ledger audit entries")
 	assert.Contains(t, enabled.String(), "merge_ledger_transactions.cjs")
 
 	var noLedger strings.Builder
 	compiler.generateLedgerAuditMergeStep(&noLedger, &WorkflowData{
-		SafeOutputs:      &SafeOutputsConfig{},
-		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes"}}},
+		SafeOutputs: &SafeOutputsConfig{},
+		Tools:       &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes"}}}}},
 	})
 	assert.Empty(t, noLedger.String())
 
 	var noSafeOutputs strings.Builder
-	compiler.generateLedgerAuditMergeStep(&noSafeOutputs, &WorkflowData{RepoMemoryConfig: withLedger})
+	compiler.generateLedgerAuditMergeStep(&noSafeOutputs, &WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{Repo: withLedger}}})
 	assert.Contains(t, noSafeOutputs.String(), "Merge ledger audit entries")
 }
 
 func TestLedgerOnlyEnablesAuditWithoutIssueCreation(t *testing.T) {
-	data := &WorkflowData{RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}}
+	data := &WorkflowData{
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}},
+		},
+	}
 	applyDefaultCreateIssue(data)
 	require.NotNil(t, data.SafeOutputs)
 	assert.Nil(t, data.SafeOutputs.CreateIssues)
 	assert.NotNil(t, data.SafeOutputs.NoOp)
 	assert.True(t, HasSafeOutputsEnabled(data.SafeOutputs))
 	assert.NotNil(t, data.SafeOutputs.ThreatDetection)
-	config, err := generateSafeOutputsConfigIfEnabled(data)
+	config, err := generateSafeOutputsConfigIfEnabled(data, nil)
 	require.NoError(t, err)
 	assert.Contains(t, config, "ledger_mutation")
 }

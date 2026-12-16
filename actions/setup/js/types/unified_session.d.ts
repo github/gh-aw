@@ -1120,11 +1120,20 @@ export type StructuralDiffFingerprint = string;
 export type StructuralDiffOperation = "added" | "deleted" | "modified";
 export type StructuralDiffFeature = "symbols" | "semanticTokens" | "selectionRanges" | "references";
 
+/** @pattern ^[a-f0-9]{64}(?![\s\S]) */
+export type StructuralDiffSHA256 = string;
+
+export interface StructuralDiffCrossRunFingerprint {
+  version: 1;
+  sha256: StructuralDiffSHA256;
+}
+
 export interface StructuralDiffEdit {
   op: StructuralDiffOperation;
   fp: StructuralDiffFingerprint;
   /** @maxItems 4 @uniqueItems true */
   ev: StructuralDiffFeature[];
+  xfp?: StructuralDiffCrossRunFingerprint;
 }
 
 export interface StructuralDiffObservationData {

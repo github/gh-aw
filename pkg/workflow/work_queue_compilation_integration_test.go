@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/goccy/go-yaml"
@@ -42,7 +44,7 @@ func TestWorkQueueDispatchTokenActualCompilation(t *testing.T) {
 				entry.global + "  dispatch-workflow:\n    workflows: [worker]\n" + entry.dispatch + "---\nProcess queue work.\n"
 			require.NoError(t, os.WriteFile(filename, []byte(source), 0o600))
 			compiler := NewCompiler(WithVersion("integration"))
-			compiler.SetApprove(true)
+			compiler.approve = true
 			require.NoError(t, compiler.CompileWorkflow(filename))
 			content, err := os.ReadFile(filepath.Join(dir, "dispatcher.lock.yml"))
 			require.NoError(t, err)
@@ -123,13 +125,14 @@ Compile each work-queue workflow phase.
 
 	compiler := NewCompiler(WithVersion("integration"))
 	compiler.gitRoot = dir
-	compiler.SetApprove(true)
+	compiler.approve = true
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 
 	lockPath := filepath.Join(dir, "work-queue-worker.lock.yml")
 	lockContent, err := os.ReadFile(lockPath)
 	require.NoError(t, err)
 	compiled := string(lockContent)
+	require.Contains(t, compiled, "concurrency:\n  group: \"gh-aw-work-queue-worker-${{ github.run_id }}\"")
 	require.NotContains(t, compiled, "GH_AW_WORK_QUEUE_STORAGE")
 	require.NotContains(t, compiled, "WORK_QUEUE_HMAC_SECRET")
 	require.NotContains(t, compiled, "GH_AW_WORK_QUEUE_ISSUES:")
@@ -145,6 +148,7 @@ Compile each work-queue workflow phase.
 	require.Contains(t, activation, constants.WorkQueueSnapshotPath)
 
 	agent := extractJobSection(compiled, string(constants.AgentJobName))
+	require.NotContains(t, agent, "concurrency:")
 	require.Contains(t, agent, `"work-queue"`)
 	require.Contains(t, agent, constants.WorkQueueFinishIntentMount)
 	require.Contains(t, agent, constants.WorkQueueFinishIntentPath)
@@ -206,8 +210,8 @@ safe-outputs:
 Preview the original Claim assignment without publishing facts or effects.
 `), 0o600))
 	compiler := NewCompiler(WithVersion("integration"))
-	compiler.SetApprove(true)
-	compiler.SetTrialMode(true)
+	compiler.approve = true
+	compiler.trialMode = true
 	require.NoError(t, compiler.CompileWorkflow(path))
 	content, err := os.ReadFile(filepath.Join(dir, "worker.lock.yml"))
 	require.NoError(t, err)
@@ -254,7 +258,7 @@ safe-outputs:
 Read the queue and publish an ordinary report.
 `), 0o600))
 	compiler := NewCompiler(WithVersion("integration"))
-	compiler.SetApprove(true)
+	compiler.approve = true
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	content, err := os.ReadFile(filepath.Join(dir, "observer.lock.yml"))
 	require.NoError(t, err)
@@ -278,7 +282,7 @@ func TestWorkQueueRepositoryObserverCompilation(t *testing.T) {
 			before, err := os.ReadFile(lockPath)
 			require.NoError(t, err)
 			compiler := NewCompiler(WithVersion("integration"), WithNoEmit(true), WithWorkflowIdentifier(name))
-			compiler.SetApprove(true)
+			compiler.approve = true
 			data, err := compiler.ParseWorkflowFile(source)
 			require.NoError(t, err)
 			require.Equal(t, "observer", workQueueRuntimeRole(data))
@@ -286,7 +290,7 @@ func TestWorkQueueRepositoryObserverCompilation(t *testing.T) {
 			require.False(t, isWorkQueueParticipant(data))
 			require.False(t, workQueueRequiresAssignment(data))
 			require.NotNil(t, data.SafeOutputs.CreateIssues)
-			require.NotContains(t, strings.Join(workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_POLICY:")
+			require.NotContains(t, strings.Join(compiler.workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_POLICY:")
 			require.Empty(t, compiler.buildWorkQueueFinishStep(data))
 			controls, err := compiler.buildWorkQueueControlProcessingStep(data)
 			require.NoError(t, err)
@@ -324,7 +328,7 @@ Read and finish assigned work.
 `
 			require.NoError(t, os.WriteFile(workflowPath, []byte(workflow), 0o600))
 			compiler := NewCompiler(WithVersion("integration"))
-			compiler.SetApprove(true)
+			compiler.approve = true
 			err := compiler.CompileWorkflow(workflowPath)
 			require.ErrorContains(t, err, "storage")
 			_, err = os.Stat(filepath.Join(dir, "worker.lock.yml"))
@@ -452,7 +456,7 @@ safe-outputs:
 Process original immutable Claims.
 `), 0o600))
 	compiler := NewCompiler(WithVersion("integration"))
-	compiler.SetApprove(true)
+	compiler.approve = true
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	content, err := os.ReadFile(filepath.Join(dir, "claim-worker.lock.yml"))
 	require.NoError(t, err)
@@ -519,6 +523,7 @@ Process the assigned work.
 on: workflow_dispatch
 tools:
   work-queue: true
+  repo-memory: true
 safe-outputs:
   dispatch-workflow:
     workflows: [worker]
@@ -526,17 +531,18 @@ safe-outputs:
 Read the queue and dispatch an available Work identity.
 `), 0o600))
 	compiler := NewCompiler(WithVersion("integration"))
-	compiler.SetApprove(true)
+	compiler.approve = true
 	require.NoError(t, compiler.CompileWorkflow(dispatcherPath))
 	compiled, err := os.ReadFile(filepath.Join(workflowsDir, "dispatcher.lock.yml"))
 	require.NoError(t, err)
 	require.Contains(t, string(compiled), `work_queue_enabled`)
 	require.Contains(t, string(compiled), `work_queue_workflows`)
+	require.Contains(t, string(compiled), "push_repo_memory.cjs")
 	require.NotContains(t, string(compiled), "WORK_QUEUE_HMAC_SECRET")
 	require.NotContains(t, string(compiled), "capture_work_queue_intent_origin.cjs")
 	require.NotContains(t, string(compiled), "GH_AW_WORK_QUEUE_INTENT_ORIGIN")
 	require.Contains(t, string(compiled), "GH_AW_WORK_QUEUE_POLICY:")
-	require.Contains(t, string(compiled), `\"version\":5`)
+	require.Contains(t, string(compiled), `\"version\":6`)
 	inputs, err := extractWorkflowDispatchInputs(filepath.Join(workflowsDir, "dispatcher.lock.yml"))
 	require.NoError(t, err)
 	require.NotContains(t, inputs, WorkQueueClaimInputName)
@@ -544,10 +550,10 @@ Read the queue and dispatch an available Work identity.
 
 func assertWorkQueueScriptSyntax(t *testing.T, script string) {
 	t.Helper()
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err)
-	command := exec.Command(node, "--check", "--input-type=commonjs")
-	command.Stdin = strings.NewReader("(async () => {\n" + script + "\n});")
+	file := nodejstest.Script(t, "check.cjs", "(async () => {\n"+script+"\n});")
+	command := nodejstest.Program(t, nodejs.Program{File: file, CheckOnly: true})
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)
 }
@@ -559,7 +565,11 @@ func TestWorkQueueControlScriptSyntax(t *testing.T) {
 			name = "worker"
 		}
 		t.Run(name, func(t *testing.T) {
-			data := &WorkflowData{Tools: map[string]any{"work-queue": map[string]any{"worker": worker}}, SafeOutputs: &SafeOutputsConfig{}}
+			wq := workQueueObserverSlice()
+			if worker {
+				wq = workQueueWorkerSlice()
+			}
+			data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: wq}, SafeOutputs: &SafeOutputsConfig{}}
 			if !worker {
 				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
 			}
@@ -615,7 +625,7 @@ func TestWorkQueueRepositoryObserversEmitProtectedOrdinaryOutputs(t *testing.T) 
 			}
 			filename := filepath.Join(directory, name+".md")
 			compiler := NewCompiler(WithVersion("integration"), WithWorkflowIdentifier(name))
-			compiler.SetApprove(true)
+			compiler.approve = true
 			data, err := compiler.ParseWorkflowFile(filename)
 			require.NoError(t, err)
 			require.Equal(t, "observer", workQueueRuntimeRole(data))
@@ -823,7 +833,7 @@ Run the scheduled mission.
 		require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
 		compiler := NewCompiler(WithVersion("integration"))
 		compiler.gitRoot = dir
-		compiler.SetApprove(true)
+		compiler.approve = true
 		return compiler.CompileWorkflow(workflowPath)
 	}
 	compile := func(source string) (string, map[string]any) {
@@ -837,12 +847,14 @@ Run the scheduled mission.
 	}
 
 	compiled, parsed := compile(workflow)
+	require.Equal(t, "gh-aw-work-queue-scheduled-worker-${{ github.run_id }}", parsed["concurrency"].(map[string]any)["group"])
 
 	on := parsed["on"].(map[string]any)
 	require.Equal(t, "17 9 * * *", on["schedule"].([]any)[0].(map[string]any)["cron"])
 	require.Contains(t, on["workflow_dispatch"].(map[string]any)["inputs"].(map[string]any), "work_queue_assignment")
 
 	jobs := parsed["jobs"].(map[string]any)
+	require.NotContains(t, jobs[string(constants.AgentJobName)].(map[string]any), "concurrency")
 	scheduleJob := jobs[workQueueScheduleJobName].(map[string]any)
 	require.Equal(t, string(constants.PreActivationJobName), scheduleJob["needs"])
 	scheduleIf := scheduleJob["if"].(string)
@@ -922,7 +934,7 @@ func TestWorkQueueBackoffCompilation(t *testing.T) {
 		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 		compiler := NewCompiler(WithVersion("integration"))
 		compiler.gitRoot = dir
-		compiler.SetApprove(true)
+		compiler.approve = true
 		compiler.SetWorkflowIdentifier(name + ".md")
 		require.NoError(t, compiler.CompileWorkflow(path))
 		content, err := os.ReadFile(filepath.Join(workflowsDir, name+".lock.yml"))

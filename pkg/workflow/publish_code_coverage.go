@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var publishCodeCoverageLog = logger.New("workflow:publish_code_coverage")
@@ -32,14 +33,7 @@ const codeCoverageDownloadPath = "/tmp/gh-aw/upload-code-coverage/"
 // upload_code_coverage job.
 const SafeOutputsUploadCodeCoverageStagingArtifactName = "safe-outputs-upload-code-coverage"
 
-// UploadCodeCoverageConfig holds configuration for uploading a code coverage report via
-// actions/upload-code-coverage from agent output.
-type UploadCodeCoverageConfig struct {
-	BaseSafeOutputConfig     `yaml:",inline"`
-	FailOnError              *bool  `yaml:"fail-on-error,omitempty"`               // Fixed fail-on-error input for actions/upload-code-coverage (default: true); agent cannot override
-	WaitForProcessingTimeout int    `yaml:"wait-for-processing-timeout,omitempty"` // Fixed wait-for-processing-timeout in seconds (default: 160); agent cannot override
-	TargetRef                string `yaml:"target-ref,omitempty"`
-}
+type UploadCodeCoverageConfig = model.UploadCodeCoverageConfig
 
 // parseUploadCodeCoverageConfig handles upload-code-coverage configuration
 func (c *Compiler) parseUploadCodeCoverageConfig(outputMap map[string]any) *UploadCodeCoverageConfig {
@@ -159,7 +153,7 @@ func (c *Compiler) buildUploadCodeCoverageJob(data *WorkflowData, mainJobName st
 		If:             jobCondition,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Environment:    c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-		Permissions:    permissions.RenderToYAML(),
+		Permissions:    permissions,
 		TimeoutMinutes: 10,
 		Steps:          steps,
 		Needs:          []string{mainJobName, string(constants.SafeOutputsJobName)},

@@ -6,7 +6,7 @@ const { actorFromContext, policyAllowsWorker, poolEnv, readWorkQueuePolicyEnv, v
 
 const context = { repo: { owner: "octo", repo: "queue" }, runId: 4242, runAttempt: 2 };
 const env = () => ({
-  version: 5,
+  version: 6,
   pending_limit: 30,
   issues: { label: "work", title_prefix: "[work queue]", orphaned_after_days: 30 },
   effect_scope: "octo/queue",
@@ -52,6 +52,7 @@ describe("compiled policy environment", () => {
   it("accepts the closed compiled shape as is and rejects everything else", () => {
     const value = env();
     expect(validatePolicyEnv(value)).toBe(value);
+    expect(validatePolicyEnv({ ...env(), prune_claim_branches: true }).prune_claim_branches).toBe(true);
     expect(validatePolicyEnv({ ...env(), issues: false }).issues).toBe(false);
     const longest = "a".repeat(256 - workerWorkflow("").length);
     expect(Buffer.byteLength(workerWorkflow(longest))).toBe(256);
@@ -63,6 +64,8 @@ describe("compiled policy environment", () => {
       [{ ...env(), version: 3 }, "unsupported_protocol"],
       [{ ...env(), mode: "strict-priority" }, "policy_invalid"],
       [{ ...env(), pending_limit: 4097 }, "policy_invalid"],
+      [{ ...env(), prune_claim_branches: "true" }, "policy_invalid"],
+      [{ ...env(), prune_claim_branches: null }, "policy_invalid"],
       [{ ...env(), pools: {} }, "policy_invalid"],
       [{ ...env(), pools: [] }, "policy_invalid"],
       [{ ...env(), pools: Object.fromEntries(Array.from({ length: 65 }, (_, index) => [`p${index}`, env().pools.default])) }, "policy_invalid"],
@@ -112,7 +115,16 @@ describe("compiled policy environment", () => {
     expect(readWorkQueuePolicyEnv({ GH_AW_WORK_QUEUE_POLICY: text })).toEqual(env());
     const middle = Math.floor(text.length / 2);
     expect(readWorkQueuePolicyEnv({ GH_AW_WORK_QUEUE_POLICY_PARTS: "2", GH_AW_WORK_QUEUE_POLICY_0: text.slice(0, middle), GH_AW_WORK_QUEUE_POLICY_1: text.slice(middle) })).toEqual(env());
-    expect(() => readWorkQueuePolicyEnv({ GH_AW_WORK_QUEUE_POLICY: '{"version":5,"version":5}' })).toThrow(expect.objectContaining({ code: "duplicate_key" }));
+    expect(() => readWorkQueuePolicyEnv({ GH_AW_WORK_QUEUE_POLICY: '{"version":6,"version":6}' })).toThrow(expect.objectContaining({ code: "duplicate_key" }));
     expect(() => readWorkQueuePolicyEnv({ GH_AW_WORK_QUEUE_POLICY: JSON.stringify({ ...env(), workers: ["beta", "alpha"] }) })).toThrow(expect.objectContaining({ code: "policy_invalid" }));
+  });
+
+  it("accepts valid pool deadlines and rejects out-of-range values", () => {
+    const withDeadline = { ...env(), pools: { ...env().pools, default: { concurrency: 3, max_attempts: 3, deadline: 4320 } } };
+    expect(validatePolicyEnv(withDeadline).pools.default.deadline).toBe(4320);
+    for (const bad of [0, -1, 525601, 1.5, "3 days"]) {
+      const invalid = { ...env(), pools: { ...env().pools, default: { concurrency: 3, max_attempts: 3, deadline: bad } } };
+      expect(() => validatePolicyEnv(invalid)).toThrow(expect.objectContaining({ code: "policy_invalid" }));
+    }
   });
 });

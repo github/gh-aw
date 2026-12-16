@@ -4,11 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -171,16 +172,13 @@ func nativeTrajRefDefinitions() []graderRunDefinition {
 }
 
 func TestNativeTrajectoryReferenceGradersMatchJavaScript(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
-	flag, err := graderNodePermissionFlag(t.Context(), node)
-	require.NoError(t, err)
 
 	fixtures := nativeTrajRefFixtures(t)
 	definitions := nativeTrajRefDefinitions()
-	jsResults := runJavaScriptBuiltinGraders(t, node, flag, fixtures, definitions)
+	jsResults := runJavaScriptBuiltinGraders(t, fixtures, definitions)
 	for i, fixture := range fixtures {
 		t.Run(fixture.name, func(t *testing.T) {
 			for j, definition := range definitions {
@@ -223,12 +221,9 @@ func TestNativeTrajectoryReferenceGradersMatchJavaScript(t *testing.T) {
 }
 
 func TestNativeTrajectoryNdtwProductionMatchesJavaScriptForFmaSensitiveInput(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
-	flag, err := graderNodePermissionFlag(t.Context(), node)
-	require.NoError(t, err)
 
 	var referenceLength, distance int
 	foundSensitiveInput := false
@@ -265,7 +260,7 @@ func TestNativeTrajectoryNdtwProductionMatchesJavaScriptForFmaSensitiveInput(t *
 		session: nativeTrajRefSession(t, map[string]any{"reference": map[string]any{"states": referenceStates}, "events": events}),
 	}
 	definition := graderRunDefinition{ID: "trajectory-ndtw", Source: "builtin"}
-	expected := runJavaScriptBuiltinGraders(t, node, flag, []nativeGraderParityFixture{fixture}, []graderRunDefinition{definition})
+	expected := runJavaScriptBuiltinGraders(t, []nativeGraderParityFixture{fixture}, []graderRunDefinition{definition})
 	var oracle struct {
 		Value   *float64 `json:"value"`
 		Details string   `json:"details"`
@@ -293,8 +288,7 @@ func TestNativeTrajectoryReferenceRejectsInvalidSession(t *testing.T) {
 }
 
 func TestNativeTrajectoryReferenceExpMatchesJavaScript(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
 	var inputs []float64
@@ -306,8 +300,7 @@ func TestNativeTrajectoryReferenceExpMatchesJavaScript(t *testing.T) {
 	inputs = append(inputs, -0.3, 0.2, -1e-9, -700, -745.5, -800, 1, 709, 710, math.Copysign(0, -1))
 	encoded, err := json.Marshal(inputs)
 	require.NoError(t, err)
-	script := `const xs = JSON.parse(require("node:fs").readFileSync(0, "utf8")); const b = new DataView(new ArrayBuffer(8)); process.stdout.write(JSON.stringify({v8: process.versions.v8, bits: xs.map(x => { b.setFloat64(0, Math.exp(x)); return b.getBigUint64(0).toString(); })}));`
-	command := exec.Command(node, "--eval", script)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "graders_native_trajectory_reference_native_trajectory_reference_exp_matches_java_script.cjs"))
 	command.Stdin = strings.NewReader(string(encoded))
 	output, err := command.Output()
 	require.NoError(t, err)

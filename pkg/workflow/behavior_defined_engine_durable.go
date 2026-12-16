@@ -9,6 +9,10 @@ import (
 var durableDependencyVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$`)
 
 func (e *BehaviorDefinedEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
+	return e.getDurableExecutionPlan(data, logFile, actionPinServices{})
+}
+
+func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logFile string, pins actionPinServices) (*DurableExecutionPlan, error) {
 	behavior := e.behavior()
 	if behavior == nil || behavior.Durable == nil {
 		return e.BaseEngine.GetDurableExecutionPlan(data, logFile)
@@ -20,7 +24,7 @@ func (e *BehaviorDefinedEngine) GetDurableExecutionPlan(data *WorkflowData, logF
 	if durable.Execution.ProtectedSessionCapture != e.protectedSessionCaptureEnabled() {
 		return nil, fmt.Errorf("engine %q behaviors.durable.execution.protected-session-capture must match behaviors.execution.protected-session-capture so capture and publication use the same source", e.GetID())
 	}
-	if data.EngineConfig.Command != "" || data.EngineConfig.Driver != "" || data.EngineConfig.HarnessScript != "" {
+	if data.Engine.Command != "" || data.Engine.Driver != "" || data.Engine.HarnessScript != "" {
 		return nil, fmt.Errorf("engine %q durable execution cannot be overridden by command, driver or harness", e.GetID())
 	}
 	env, err := durableExecutionEnv(data)
@@ -43,7 +47,8 @@ func (e *BehaviorDefinedEngine) GetDurableExecutionPlan(data *WorkflowData, logF
 	if err != nil {
 		return nil, fmt.Errorf("engine %q behaviors.durable.files: %w", e.GetID(), err)
 	}
-	plan := &DurableExecutionPlan{Files: files, ExecutionSteps: engine.GetExecutionSteps(data, logFile)}
+	run := newMainEngineRun(data, pins)
+	plan := &DurableExecutionPlan{Files: files, ExecutionSteps: engine.getExecutionSteps(run, logFile, pins)}
 	for _, dependency := range durable.Installation {
 		if dependency.PackageManager != "npm" || !durableDependencyVersion.MatchString(dependency.Version) ||
 			dependency.PackageName == "" || dependency.VerifyCommand == "" {
@@ -52,17 +57,14 @@ func (e *BehaviorDefinedEngine) GetDurableExecutionPlan(data *WorkflowData, logF
 		if err := validateNpmPackageName(dependency.PackageName); err != nil {
 			return nil, fmt.Errorf("engine %q durable dependency: %w", e.GetID(), err)
 		}
-		depData := *data
-		depConfig := *data.EngineConfig
-		depConfig.Version = dependency.Version
-		depData.EngineConfig = &depConfig
+		depData := run.WithVersion(dependency.Version)
 		depDefinition := deepCopyEngineDefinition(definition)
 		depDefinition.Behaviors.Installation = &dependency
 		depEngine, err := NewBehaviorDefinedEngine(&depDefinition)
 		if err != nil {
 			return nil, err
 		}
-		plan.InstallationSteps = append(plan.InstallationSteps, depEngine.GetInstallationSteps(&depData)...)
+		plan.InstallationSteps = append(plan.InstallationSteps, depEngine.getInstallationSteps(depData, pins)...)
 	}
 	return plan, nil
 }

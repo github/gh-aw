@@ -2,9 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { sessionCLI, UnrecognizedSessionError } from "./session_cli.cjs";
+import { run, sessionCLI, UnrecognizedSessionError } from "./session_cli.cjs";
 import { inspectSessionCheckpoint } from "./session_artifact.cjs";
 
 describe("Session CLI adapter", () => {
@@ -131,18 +130,18 @@ describe("Session CLI adapter", () => {
     expect(() => sessionCLI(["reconstruct", root, "claude"])).toThrow(UnrecognizedSessionError);
   });
 
-  it("uses a distinct exit status for unsupported sessions without disguising genuine parser failures", () => {
+  it("distinguishes unsupported sessions from genuine parser failures through run()", async () => {
     write("agent-stdio.log", "unrecognized log text\n");
-    const executable = path.join(import.meta.dirname, "session_cli.cjs");
-    const unsupported = spawnSync(process.execPath, [executable, "reconstruct", root, "claude"], { encoding: "utf8" });
-    expect(unsupported.error).toBeUndefined();
-    expect(unsupported.status).toBe(2);
-    expect(unsupported.stdout).toBe("");
-    expect(unsupported.stderr).toContain("No recognizable agent session");
-    const invalid = spawnSync(process.execPath, [executable, "markdown", write("invalid.jsonl", "not JSON")], { encoding: "utf8" });
-    expect(invalid.error).toBeUndefined();
-    expect(invalid.status).toBe(1);
-    expect(invalid.stderr).toContain("Malformed session JSONL");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(run({ args: ["reconstruct", root, "claude"] })).rejects.toMatchObject({
+      name: "UnrecognizedSessionError",
+      message: expect.stringContaining("No recognizable agent session"),
+    });
+    const invalidFile = write("invalid.jsonl", "not JSON");
+    const invalidErr = await run({ args: ["markdown", invalidFile] }).catch(err => err);
+    expect(invalidErr).toBeInstanceOf(Error);
+    expect(invalidErr.name).not.toBe("UnrecognizedSessionError");
+    expect(invalidErr.message).toContain("Malformed session JSONL");
   });
 
   it("rejects invalid session files and unsupported versions", () => {

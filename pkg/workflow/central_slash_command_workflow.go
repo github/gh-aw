@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -47,10 +48,24 @@ type helpCommandEntry struct {
 	SourceFile    string `json:"source_file,omitempty"`
 }
 
+// GenerateCentralSlashCommandWorkflowOptions configures centralized slash-command
+// trigger workflow generation.
+type GenerateCentralSlashCommandWorkflowOptions struct {
+	WorkflowDataList []*WorkflowData
+	WorkflowDir      string
+	RepoConfig       *RepoConfig
+	Resolver         SHAResolver
+	PinWarnings      map[string]bool
+	NoLogo           bool
+}
+
 // GenerateCentralSlashCommandWorkflow generates a single centralized slash-command trigger
 // workflow for workflows that opt into on.slash_command.strategy: centralized.
 // When no centralized slash-command workflows are found, any existing generated file is deleted.
-func GenerateCentralSlashCommandWorkflow(ctx context.Context, workflowDataList []*WorkflowData, workflowDir string, repoConfig *RepoConfig, noLogo ...bool) error {
+func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentralSlashCommandWorkflowOptions) error {
+	workflowDataList := opts.WorkflowDataList
+	workflowDir := opts.WorkflowDir
+	repoConfig := opts.RepoConfig
 	centralSlashCommandWorkflowLog.Printf("Generating centralized slash-command workflow from %d workflow(s)", len(workflowDataList))
 	slashRoutesByCommand, labelRoutesByCommand, mergedEvents := collectCentralCommandRoutes(workflowDataList)
 
@@ -68,14 +83,13 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, workflowDataList [
 	}
 
 	actionMode := DetectActionMode(GetVersion())
-	var resolver SHAResolver
-	for _, workflowData := range workflowDataList {
-		if workflowData != nil && workflowData.ActionResolver != nil {
-			resolver = workflowData.ActionResolver
-			break
-		}
-	}
+	resolver := opts.Resolver
 	setupActionRef := ResolveSetupActionReference(ctx, actionMode, GetVersion(), "", resolver)
+	var cache *ActionCache
+	if shared, ok := resolver.(*ActionResolver); ok && shared != nil {
+		cache = shared.cache
+	}
+	pinContext := &actionpins.PinContext{Ctx: ctx, Resolver: resolver}
 
 	helpCommands := buildHelpCommandEntries(workflowDataList)
 	helpCommandEnabled := repoConfig.IsHelpCommandEnabled()
@@ -86,15 +100,21 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, workflowDataList [
 		mergedEvents,
 		resolveCentralSlashRunsOn(workflowDataList),
 		setupActionRef,
+		resolveCachedActionPin("actions/checkout", pinContext, cache),
+		resolveCachedActionPin("actions/github-script", pinContext, cache),
 		helpCommands,
 		helpCommandEnabled,
-		shouldIncludeLockFileLogo(repoConfig, noLogo...),
+		shouldIncludeLockFileLogo(repoConfig, opts.NoLogo),
 	)
 	if err != nil {
 		return err
 	}
 	if repoConfig != nil {
-		content, err = mapPinnedUsesInYAML(content, repoConfig.ActionPins, repoConfig.ActionPinPrefixes, actionPinWarningsForWorkflows(workflowDataList), resolver)
+		pinWarnings := opts.PinWarnings
+		if pinWarnings == nil {
+			pinWarnings = make(map[string]bool) //nolint:seenmapbool // PinContext.Warnings requires map[string]bool for shared deduplication.
+		}
+		content, err = mapPinnedUsesInYAML(content, repoConfig.ActionPins, repoConfig.ActionPinPrefixes, pinWarnings, resolver)
 		if err != nil {
 			return err
 		}
@@ -114,8 +134,8 @@ func centralRoutingCommandNames(wd *WorkflowData) []string {
 	if wd == nil {
 		return nil
 	}
-	if len(wd.Command) > 0 {
-		return wd.Command
+	if wd.Triggers.Commands.Slash.Enabled() {
+		return wd.Triggers.Commands.Slash.Names
 	}
 	return nil
 }
@@ -148,11 +168,11 @@ func collectCentralSlashCommandRoutes(workflowDataList []*WorkflowData) (map[str
 
 	for _, wd := range workflowDataList {
 		commandNames := centralRoutingCommandNames(wd)
-		if wd == nil || !wd.CommandCentralized || len(commandNames) == 0 {
+		if wd == nil || !wd.Triggers.Commands.Slash.Centralized || len(commandNames) == 0 {
 			continue
 		}
 
-		filteredEvents := FilterCommentEvents(wd.CommandEvents)
+		filteredEvents := FilterCommentEvents(wd.Triggers.Commands.Slash.Events)
 		if len(filteredEvents) == 0 {
 			continue
 		}
@@ -175,7 +195,7 @@ func collectCentralSlashCommandRoutes(workflowDataList []*WorkflowData) (map[str
 		}
 
 		for _, commandName := range commandNames {
-			routesByCommand[commandName] = append(routesByCommand[commandName], buildCentralizedRoutes(wd, routeEvents, true)...)
+			routesByCommand[commandName] = append(routesByCommand[commandName], buildCentralizedRoutes(wd, routeEvents)...)
 		}
 	}
 
@@ -216,17 +236,17 @@ func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEv
 	routesByLabel := make(map[string][]slashCommandRoute)
 
 	for _, wd := range workflowDataList {
-		if wd == nil || len(wd.LabelCommand) == 0 {
+		if wd == nil || !wd.Triggers.Commands.Label.Enabled() {
 			continue
 		}
 		// Label-command routes participate in centralized dispatch when either:
 		//   1) label_command.strategy is decentralized, or
 		//   2) slash_command.strategy is centralized (label checks compile against aw_context).
-		if !wd.LabelCommandDecentralized && !wd.CommandCentralized {
+		if !wd.Triggers.Commands.Label.Decentralized && !wd.Triggers.Commands.Slash.Centralized {
 			continue
 		}
 
-		filteredEvents := FilterLabelCommandEvents(wd.LabelCommandEvents)
+		filteredEvents := FilterLabelCommandEvents(wd.Triggers.Commands.Label.Events)
 		routeEvents := sliceutil.Deduplicate(filteredEvents)
 		slices.Sort(routeEvents)
 		if len(routeEvents) == 0 {
@@ -240,8 +260,8 @@ func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEv
 			mergedEvents[eventName]["labeled"] = struct{}{}
 		}
 
-		for _, labelName := range wd.LabelCommand {
-			routesByLabel[labelName] = append(routesByLabel[labelName], buildCentralizedRoutes(wd, routeEvents, true)...)
+		for _, labelName := range wd.Triggers.Commands.Label.Names {
+			routesByLabel[labelName] = append(routesByLabel[labelName], buildCentralizedRoutes(wd, routeEvents)...)
 		}
 	}
 
@@ -252,7 +272,7 @@ func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEv
 	return routesByLabel
 }
 
-func buildCentralizedRoutes(wd *WorkflowData, routeEvents []string, includeStatusComment bool) []slashCommandRoute {
+func buildCentralizedRoutes(wd *WorkflowData, routeEvents []string) []slashCommandRoute {
 	if wd == nil {
 		return nil
 	}
@@ -264,11 +284,10 @@ func buildCentralizedRoutes(wd *WorkflowData, routeEvents []string, includeStatu
 	eventGroups := map[routeGroup][]string{}
 	groupOrder := make([]routeGroup, 0, len(routeEvents))
 	for _, eventName := range routeEvents {
-		reaction := resolveCentralizedEventReaction(wd, eventName)
-		statusComment := includeStatusComment && resolveCentralizedEventStatusComment(wd, eventName)
+		reaction, statusComment := resolveCentralizedEventFeedback(wd, eventName)
 		groupKey := routeGroup{
 			reaction:      reaction,
-			emoji:         wd.FrontmatterEmoji,
+			emoji:         wd.Emoji,
 			statusComment: statusComment,
 		}
 		if _, exists := eventGroups[groupKey]; !exists {
@@ -289,52 +308,14 @@ func buildCentralizedRoutes(wd *WorkflowData, routeEvents []string, includeStatu
 	return routes
 }
 
-func resolveCentralizedEventReaction(wd *WorkflowData, eventName string) string {
-	if wd == nil || wd.AIReaction == "" || wd.AIReaction == "none" {
-		return ""
-	}
-
-	switch eventName {
-	case "issues", "issue_comment":
-		if shouldIncludeIssueReactions(wd) {
-			return string(wd.AIReaction)
-		}
-	case "pull_request", "pull_request_comment", "pull_request_review_comment":
-		if shouldIncludePullRequestReactions(wd) {
-			return string(wd.AIReaction)
-		}
-	case "discussion", "discussion_comment":
-		if shouldIncludeDiscussionReactions(wd) {
-			return string(wd.AIReaction)
-		}
-	}
-
-	return ""
-}
-
-func resolveCentralizedEventStatusComment(wd *WorkflowData, eventName string) bool {
-	if wd == nil || !usesStartedStatusComment(wd) {
-		return false
-	}
-
-	switch eventName {
-	case "issues", "issue_comment":
-		return shouldIncludeIssueStatusComments(wd)
-	case "pull_request", "pull_request_comment", "pull_request_review_comment":
-		return shouldIncludePullRequestStatusComments(wd)
-	case "discussion", "discussion_comment":
-		return shouldIncludeDiscussionStatusComments(wd)
-	default:
-		return false
-	}
-}
-
 func buildCentralSlashCommandWorkflowYAML(
 	slashRoutesByCommand map[string][]slashCommandRoute,
 	labelRoutesByCommand map[string][]slashCommandRoute,
 	mergedEvents map[string]map[string]struct{},
 	runsOn string,
 	setupActionRef string,
+	checkoutRef string,
+	githubScriptRef string,
 	helpCommands []helpCommandEntry,
 	helpCommandEnabled bool,
 	logo bool,
@@ -382,7 +363,7 @@ jobs:
 	b.WriteString(`
     steps:
       - name: Checkout repository
-        uses: ` + getActionPin("actions/checkout") + `
+        uses: ` + checkoutRef + `
         with:
           persist-credentials: false
 
@@ -392,7 +373,7 @@ jobs:
           destination: ` + SetupActionDestination + `
 
       - name: Route slash command
-        uses: ` + getActionPin("actions/github-script") + `
+        uses: ` + githubScriptRef + `
         # runner-guard:ignore RGS-016 -- routing tables below contain emoji variation selectors (U+FE0F) and zero-width joiners (U+200D) used to render standard emoji sequences, not steganographic payloads.
         env:
           GH_AW_SLASH_ROUTING: '` + escapeYAMLSingleQuoted(string(slashRoutesJSON)) + `'
@@ -427,12 +408,12 @@ func buildHelpCommandEntries(workflowDataList []*WorkflowData) []helpCommandEntr
 	byLabel := make(map[string]aggregate)
 
 	for _, wd := range workflowDataList {
-		if wd == nil || (len(wd.Command) == 0 && len(wd.LabelCommand) == 0) {
+		if wd == nil || !wd.Triggers.Commands.HasAny() {
 			continue
 		}
 		description := strings.TrimSpace(wd.Description)
 
-		for _, commandName := range wd.Command {
+		for _, commandName := range wd.Triggers.Commands.Slash.Names {
 			trimmed := strings.TrimSpace(commandName)
 			if trimmed == "" {
 				continue
@@ -464,17 +445,17 @@ func buildHelpCommandEntries(workflowDataList []*WorkflowData) []helpCommandEntr
 			if existing.SourceFile == "" {
 				existing.SourceFile = wd.WorkflowID
 			}
-			if wd.CommandCentralized {
+			if wd.Triggers.Commands.Slash.Centralized {
 				existing.Centralized = true
 			} else {
 				// Slash commands are either centralized or decentralized in current workflow metadata:
-				// CommandCentralized=false indicates the command is handled in its own workflow.
+				// Slash.Centralized=false indicates the command is handled in its own workflow.
 				existing.Decentralized = true
 			}
 			byCommand[trimmed] = existing
 		}
 
-		for _, labelName := range wd.LabelCommand {
+		for _, labelName := range wd.Triggers.Commands.Label.Names {
 			trimmed := strings.TrimSpace(labelName)
 			if trimmed == "" {
 				continue
@@ -637,7 +618,8 @@ func resolveCentralSlashRunsOn(workflowDataList []*WorkflowData) string {
 		if wd == nil {
 			continue
 		}
-		participates := (wd.CommandCentralized && len(wd.Command) > 0) || (wd.LabelCommandDecentralized && len(wd.LabelCommand) > 0)
+		cmds := wd.Triggers.Commands
+		participates := (cmds.Slash.Centralized && cmds.Slash.Enabled()) || (cmds.Label.Decentralized && cmds.Label.Enabled())
 		if !participates {
 			continue
 		}

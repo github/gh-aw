@@ -89,10 +89,7 @@ func writeAuthorizationTestFile(t *testing.T, path, content string) {
 
 func compileAuthorizationTestSource(t *testing.T, file string) {
 	t.Helper()
-	compiler := workflow.NewCompiler()
-	compiler.SetQuiet(true)
-	compiler.SetApprove(true)
-	compiler.SetReadOnly(true)
+	compiler := workflow.NewFileCompiler(workflow.CompilerOptions{Quiet: true, Approve: true, ReadOnly: true})
 	require.NoError(t, compiler.CompileWorkflow(file))
 }
 
@@ -100,7 +97,7 @@ func TestAuthorizationCandidateDirectoryUsesExplicitSnapshotRoot(t *testing.T) {
 	snapshot := t.TempDir()
 	source := filepath.Join(snapshot, ".github/workflows/triage.md")
 	writeAuthorizationTestFile(t, source, authorizationSourceFixture)
-	_, generated, err := workflow.NewAuthorizationVerificationCompiler(snapshot).CompileAuthorizationSnapshot(source)
+	_, generated, _, err := workflow.NewAuthorizationVerificationCompiler(snapshot).CompileAuthorizationSnapshot(source)
 	require.NoError(t, err)
 	writeAuthorizationTestFile(t, filepath.Join(snapshot, ".github/workflows/triage.lock.yml"), generated)
 

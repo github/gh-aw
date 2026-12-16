@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -43,7 +44,7 @@ func regradeTestRun(t *testing.T, root string, id int64, session string) Process
 
 func regradeTestRequireNode(t *testing.T) {
 	t.Helper()
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
 }

@@ -225,6 +225,18 @@ func TestExtractServicePortExpressions(t *testing.T) {
 			expectedWarnings: []string{"service \"redis\" has no ports mapping"},
 		},
 		{
+			name: "string image shorthand does not suppress sibling service ports",
+			servicesYAML: `services:
+  postgres:
+    image: postgres:15
+    ports:
+      - 5432:5432
+  redis: redis:7
+`,
+			expectedResult:   "${{ job.services['postgres'].ports['5432'] }}",
+			expectedWarnings: []string{"service \"redis\" has no ports mapping"},
+		},
+		{
 			name: "UDP port skipped with warning",
 			servicesYAML: `services:
   myservice:

@@ -120,7 +120,7 @@ func safeOutputsGlobalAppTokenMinted(safeOutputs *SafeOutputsConfig) bool {
 // global GitHub App requires minting an installation token. An explicitly empty permission
 // set means no enabled handler consumes the global app, so no token is minted.
 func globalAppTokenNeededForPermissions(appPermissions *Permissions) bool {
-	return appPermissions == nil || len(appPermissions.permissions) > 0
+	return appPermissions == nil || len(appPermissions.Permissions) > 0
 }
 
 func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePerHandlerApps bool) *Permissions { //nolint:largefunc // Permission aggregation is clearer as one sequential pass.
@@ -168,7 +168,7 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 				continue
 			}
 		}
-		handlerPermissions := computeSafeOutputHandlerPermissions(safeOutputs, handler)
+		handlerPermissions := handler.PermissionBuilder(safeOutputs)
 		if handlerPermissions == nil {
 			continue
 		}
@@ -187,13 +187,10 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 		}
 	}
 
-	if dispatchRepositoryPermissions := computeDispatchRepositoryPermissions(safeOutputs, excludePerHandlerApps); dispatchRepositoryPermissions != nil {
-		permissions.Merge(dispatchRepositoryPermissions)
-	}
-	if routePermissions := computeRequestContinuationRoutePermissions(safeOutputs, excludePerHandlerApps); routePermissions != nil {
-		permissions.Merge(routePermissions)
-	}
-	if safeOutputs.workQueueApprovalReads {
+	// Route grants depend on the target and credential source, not a handler App.
+	permissions.Merge(computeDispatchRepositoryPermissions(safeOutputs, excludePerHandlerApps))
+	permissions.Merge(computeRequestContinuationRoutePermissions(safeOutputs, excludePerHandlerApps))
+	if safeOutputs.WorkQueueApprovalReads {
 		// Dispatchers read approval Issues through the own-repository dependency client.
 		if level, exists := permissions.Get(PermissionIssues); !exists || level == PermissionNone {
 			permissions.Set(PermissionIssues, PermissionRead)
@@ -232,71 +229,12 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 	// return explicit empty permissions so the compiled safe_outputs job renders
 	// "permissions: {}" rather than omitting the block and inheriting workflow-level permissions.
 	// This makes the security posture self-documenting in the generated YAML.
-	if len(permissions.permissions) == 0 {
+	if len(permissions.Permissions) == 0 {
 		safeOutputsPermissionsLog.Print("All handlers staged; returning explicit empty permissions (permissions: {})")
 		return NewPermissionsEmpty()
 	}
 
-	safeOutputsPermissionsLog.Printf("Computed permissions with %d scopes", len(permissions.permissions))
-	return permissions
-}
-
-// computeSafeOutputHandlerPermissions includes reads performed before staged previews,
-// for both job permissions and per-handler GitHub App tokens.
-func computeSafeOutputHandlerPermissions(safeOutputs *SafeOutputsConfig, handler safeOutputHandlerDescriptor) *Permissions {
-	permissions := handler.PermissionBuilder(safeOutputs)
-	if permissions != nil || !hasSafeOutputFieldSet(safeOutputs, handler.StructField) {
-		return permissions
-	}
-
-	permissions = NewPermissions()
-	switch handler.Key {
-	case "close-issue", "create-issue", "link-sub-issue", "replace-label", "assign-milestone", "set-issue-status":
-		permissions.Set(PermissionIssues, PermissionRead)
-	case "close-pull-request", "resolve-pull-request-review-thread", "mark-pull-request-as-ready-for-review",
-		"create-pull-request-review-comment", "submit-pull-request-review":
-		permissions.Set(PermissionPullRequests, PermissionRead)
-	case "close-discussion", "create-discussion":
-		permissions.Set(PermissionDiscussions, PermissionRead)
-	case "create-project-status-update":
-		permissions.Set(PermissionOrganizationProj, PermissionRead)
-	case "add-comment":
-		if addCommentTargetsEnabled(safeOutputs.AddComments) {
-			permissions.Set(PermissionIssues, PermissionRead)
-		}
-	case "hide-comment":
-		permissions.Set(PermissionIssues, PermissionRead)
-		permissions.Set(PermissionPullRequests, PermissionRead)
-		if safeOutputs.HideComment.Discussions != nil && *safeOutputs.HideComment.Discussions {
-			permissions.Set(PermissionDiscussions, PermissionRead)
-		}
-	case "merge-pull-request":
-		permissions.Set(PermissionPullRequests, PermissionRead)
-		permissions.Set(PermissionContents, PermissionRead)
-		permissions.Set(PermissionChecks, PermissionRead)
-		permissions.Set(PermissionAdministration, PermissionRead)
-	}
-
-	switch handler.Key {
-	case "add-labels", "remove-labels", "replace-label", "update-issue",
-		"update-pull-request", "assign-to-agent", "assign-to-user", "unassign-from-user",
-		"add-reviewer", "create-pull-request-review-comment",
-		"reply-to-pull-request-review-comment", "dismiss-pull-request-review",
-		"mark-pull-request-as-ready-for-review", "resolve-pull-request-review-thread",
-		"submit-pull-request-review", "set-issue-type", "set-issue-status", "set-issue-field":
-		field, _ := safeOutputPointerFieldValue(safeOutputs, handler.StructField)
-		config := field.Elem()
-		labels := config.FieldByName("RequiredLabels")
-		titlePrefix := config.FieldByName("RequiredTitlePrefix")
-		author := config.FieldByName("RequiredAuthor")
-		if (labels.IsValid() && labels.Len() > 0) || (titlePrefix.IsValid() && titlePrefix.String() != "") || (author.IsValid() && author.String() != "") {
-			permissions.Set(PermissionIssues, PermissionRead)
-		}
-	}
-
-	if len(permissions.permissions) == 0 {
-		return nil
-	}
+	safeOutputsPermissionsLog.Printf("Computed permissions with %d scopes", len(permissions.Permissions))
 	return permissions
 }
 

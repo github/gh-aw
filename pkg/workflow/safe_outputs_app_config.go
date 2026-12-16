@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var safeOutputsAppLog = logger.New("workflow:safe_outputs_app")
@@ -18,8 +19,7 @@ var githubExpressionWhitespaceReplacer = strings.NewReplacer("\r\n", " ", "\n", 
 // GitHub App Configuration
 // ========================================
 
-// GitHubAppConfig holds configuration for GitHub App-based token minting.
-type GitHubAppConfig = githubapp.Config
+type GitHubAppConfig = model.GitHubAppConfig
 
 // ========================================
 // App Configuration Parsing
@@ -620,23 +620,4 @@ func (c *Compiler) buildActivationAppTokenMintStep(app *GitHubAppConfig, permiss
 	}
 
 	return steps
-}
-
-// resolveActivationToken returns the GitHub token to use for activation steps (reactions, status comments).
-// Priority: GitHub App minted token > custom github-token > GITHUB_TOKEN (default)
-//
-// When returning the app token reference, callers MUST ensure that buildActivationAppTokenMintStep
-// has already been called to generate the 'activation-app-token' step, since this function returns
-// a reference to that step's output (${{ steps.activation-app-token.outputs.token }}).
-func (c *Compiler) resolveActivationToken(data *WorkflowData) string {
-	if data.ActivationGitHubApp != nil {
-		if data.ActivationGitHubApp.ShouldIgnoreMissingKey() {
-			return combineTokenExpressions("${{ steps.activation-app-token.outputs.token }}", "${{ secrets.GITHUB_TOKEN }}")
-		}
-		return "${{ steps.activation-app-token.outputs.token }}"
-	}
-	if data.ActivationGitHubToken != "" {
-		return data.ActivationGitHubToken
-	}
-	return "${{ secrets.GITHUB_TOKEN }}"
 }

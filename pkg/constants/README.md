@@ -68,7 +68,7 @@ The package also acts as the authoritative source for the generated workflow con
 | `DangerouslyDisableSandboxAgentFeatureFlag` | `FeatureFlag` | `"dangerously-disable-sandbox-agent"` | Required to allow `sandbox.agent: false`. |
 | `DangerouslyAllowRolesReadAndPullRequestTargetFeatureFlag` | `FeatureFlag` | `"dangerously-allow-roles-read-and-pull-request-target"` | Suppresses the non-strict warning for `pull_request_target` with `on.roles` containing `read` or `all`. |
 | `DangerouslyAllowPullRequestTargetForksAllFeatureFlag` | `FeatureFlag` | `"dangerously-allow-pull-request-target-forks-all"` | Allows unrestricted `pull_request_target` fork admission in strict mode; the warning remains. |
-| `GHAWDetectionFeatureFlag` | `FeatureFlag` | `"gh-aw-detection"` | Enables the external threat-detection binary path by default; set to `false` for the legacy inline path. |
+| `GHAWDetectionFeatureFlag` | `FeatureFlag` | `"gh-aw-detection"` | Deprecated no-op; newly compiled workflows always use bundled threat detection. |
 | `AgentJobName` | `JobName` | `"agent"` | Built-in agent job identifier. |
 | `ActivationJobName` | `JobName` | `"activation"` | Built-in activation job identifier. |
 | `PreActivationJobName` | `JobName` | `"pre_activation"` | Built-in pre-activation job identifier. |
@@ -149,6 +149,7 @@ surface; consumers should use the named values rather than duplicate paths.
 | `AWFModelRoutingFallbackMinVersion` | `v0.29.21` | First AWF release supporting deterministic eligible-model fallback and routing endpoint filtering. |
 | `AWFRoutingSupportedEffortsMinVersion` | `v0.29.22` | First AWF release accepting `apiProxy.routing.supportedEfforts` and `allowNoEffort`. |
 | `AWFAdaptiveRoutingMinVersion` | `v0.29.24` | First AWF release running the simplified adaptive selector with the `last_ok` incumbent guard and minimal `v: 2` summaries. |
+| `AWFSubagentModelRoutingMinVersion` | `v0.29.25` | First AWF release supporting host-staged sub-agent startup classification (`apiProxy.routing.subagentsFile`) and role-aware router-backed `POST /select-model`. |
 
 The `Default*` constants supply compiler and runtime defaults for engines,
 images, dependency pins, timeouts, MCP and router settings, resource limits,
@@ -253,7 +254,7 @@ contract values and should remain stable:
 `StopTimeOkOutput`, `TemporaryIdMapFilename`, `ThreatDetectionDir`,
 `ThreatDetectionExecutionStepName`, `ThreatDetectionInputDir`,
 `ThreatDetectionLogPath`, `ThreatDetectionResultPath`,
-`ThreatDetectionStepSummaryPath`, `TmpAwBundleGlob`, `TmpAwMcpLogsDir`,
+`TmpAwBundleGlob`, `TmpAwMcpLogsDir`,
 `TmpAwPatchGlob`, `TmpCommentMemoryDir`, `TmpDIFCProxyTLSCACert`,
 `TmpGeminiClientErrorGlob`, `TmpGhAwAgentDir`, `TmpGhAwAssetsDir`,
 `TmpGhAwAssetsDirSlash`, `TmpGhAwDir`, `TmpGhAwDirSlash`, `TmpMcpConfigDir`,

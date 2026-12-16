@@ -233,7 +233,7 @@ Run assigned work.
 
 			dispatcherPath := filepath.Join(awDir, "dispatcher.md")
 			data := &WorkflowData{
-				Tools: map[string]any{"work-queue": true},
+				Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 				SafeOutputs: &SafeOutputsConfig{
 					DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}},
 				},

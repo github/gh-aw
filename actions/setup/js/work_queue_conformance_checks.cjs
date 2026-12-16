@@ -93,7 +93,7 @@ function checkCheckpoint(ledger, { dropped, observations }) {
 }
 
 function registerTests({ describe, it }) {
-  describe("shared v5 queue conformance fixtures", () => {
+  describe("shared v6 queue conformance fixtures", () => {
     it("regenerates the shared lifecycle fixture byte for byte", () => assert.equal(canonical(buildFixtures()), canonical(sharedPrefix)));
     it("replays every prefix of the shared lifecycle ledger", () => checkLedger(sharedPrefix));
     it("restores the shared checkpoint to the pruned projection", () => checkCheckpoint(sharedPrefix, { dropped: ["c"], observations: 0 }));
@@ -130,6 +130,18 @@ function registerTests({ describe, it }) {
         error => errorCode(error) === migration.late_migrate.code
       );
     });
+    const deadline = sharedPrefix.deadline;
+    it("replays the shared deadline ledger and checkpoint", () => {
+      assert.equal(serializeTransactionLog(deadline.commits), deadline.canonical);
+      assert.equal(canonical(serializeProjection(replayTransactions(deadline.commits))), canonical(deadline.projection));
+      assert.equal(canonical(serializeProjection(replayTransactions([deadline.checkpoint.commit]))), canonical(deadline.checkpoint.projection));
+    });
+    for (const rejection of deadline.rejections)
+      it(`shared deadline rejection: ${rejection.name}`, () =>
+        assert.throws(
+          () => replayTransactions([...deadline.commits.slice(0, rejection.base), ...rejection.extra, rejection.commit]),
+          error => errorCode(error) === rejection.code
+        ));
     for (const fixture of sharedSelections.cases) it(`shared selection: ${fixture.name}`, () => assert.deepEqual(runSelection(fixture), { keys: fixture.expected, reason: fixture.reason }));
     for (const fixture of sharedReasons.cases)
       it(`shared reason: ${fixture.name}`, () => {
@@ -164,35 +176,7 @@ function registerTests({ describe, it }) {
   });
 }
 
-/**
- * Differential harness for the Go engine: stdin `{transactions, parameters?, request_id?, checkpoint?}`,
- * stdout canonical `{state, canonical, decision?, checkpoint?}` or `{error}` when replay rejects;
- * `checkpoint` names the actor that builds the replayed projection's Checkpoint commit.
- */
-function replayCommand(input) {
-  try {
-    const state = replayTransactions(input.transactions);
-    const output = { state: serializeProjection(state), canonical: serializeTransactionLog(input.transactions) };
-    if (input.parameters) output.decision = planDispatch(state, input.parameters, input.request_id);
-    if (input.checkpoint) output.checkpoint = checkpointCommit(state, input.checkpoint, 1);
-    return output;
-  } catch (error) {
-    const code = errorCode(error);
-    if (typeof code !== "string") throw error;
-    return { error: code };
-  }
-}
-
 if (require.main === module) {
-  if (process.argv.includes("--replay")) {
-    let source;
-    try {
-      source = require("node:fs").readFileSync(0, "utf8");
-    } catch (error) {
-      throw new Error("Failed to read replay input from stdin", { cause: error });
-    }
-    const input = parseStrictJSON(source, { maxBytes: 80 * 1024 * 1024 });
-    process.stdout.write(canonical(replayCommand(input)) + "\n");
-  } else registerTests(require("node:test"));
+  registerTests(require("node:test"));
 }
-module.exports = { registerTests, replayCommand, runSelection };
+module.exports = { registerTests, runSelection };

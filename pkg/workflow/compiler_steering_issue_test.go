@@ -4,14 +4,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func steeringTestData() *WorkflowData {
 	return &WorkflowData{
-		Name:            "Steering test",
-		MarkdownContent: "# Test",
+		DisplayName: "Steering test",
+		Prompt:      PromptConfig{MarkdownContent: "# Test"},
 		SafeOutputs: &SafeOutputsConfig{
 			Steer: true,
 		},
@@ -22,17 +24,17 @@ func TestBuildActivationJobCreatesSteeringIssue(t *testing.T) {
 	compiler := NewCompiler()
 	data := steeringTestData()
 	data.SafeOutputs.CreatePullRequests = &CreatePullRequestsConfig{}
-	job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err)
 
 	steps := strings.Join(job.Steps, "")
 	assert.Contains(t, steps, "id: create-steering-issue")
 	assert.Contains(t, steps, "if: steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_exceeded != 'true' && steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'")
 	assert.Contains(t, steps, "create_steering_issue.cjs")
-	assert.Contains(t, job.Permissions, "issues: write")
-	assert.NotContains(t, job.Permissions, "contents: write")
-	assert.NotContains(t, job.Permissions, "pull-requests: write")
-	assert.NotContains(t, job.Permissions, "checks: write")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
+	assert.NotContains(t, job.Permissions.RenderToYAML(), "contents: write")
+	assert.NotContains(t, job.Permissions.RenderToYAML(), "pull-requests: write")
+	assert.NotContains(t, job.Permissions.RenderToYAML(), "checks: write")
 	assert.Equal(t, "${{ steps.create-steering-issue.outputs.issue_number }}", job.Outputs["steering_issue_number"])
 	assert.Equal(t, "${{ steps.create-steering-issue.outputs.issue_url }}", job.Outputs["steering_issue_url"])
 	assert.Contains(t, steps, "GH_AW_NEEDS_ACTIVATION_OUTPUTS_STEERING_ISSUE_NUMBER: ${{ (steps.create-steering-issue.outputs.issue_number) }}")
@@ -57,7 +59,7 @@ func TestBuildConclusionJobReusesAndCompletesSteeringIssue(t *testing.T) {
 	require.NotEqual(t, -1, completionStep)
 	assert.Less(t, manifestDownload, completionStep)
 	assert.Contains(t, job.If, "needs.activation.outputs.steering_issue_number")
-	assert.Contains(t, job.Permissions, "issues: write")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
 }
 
 func TestWorkQueueParticipantCompletesSteeringIssue(t *testing.T) {
@@ -72,7 +74,7 @@ func TestWorkQueueParticipantCompletesSteeringIssue(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := steeringTestData()
-			data.Tools = map[string]any{"work-queue": tc.queue}
+			data.Tools = &ToolsConfig{WorkQueue: mustDecodeWorkQueueTest(t, tc.queue)}
 			if tc.dispatch {
 				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
 			}
@@ -80,8 +82,8 @@ func TestWorkQueueParticipantCompletesSteeringIssue(t *testing.T) {
 			job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
 			require.NoError(t, err)
 			steps := strings.Join(job.Steps, "")
-			require.Contains(t, job.Permissions, "issues: write")
-			require.NotContains(t, job.Permissions, "pull-requests: write")
+			require.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
+			require.NotContains(t, job.Permissions.RenderToYAML(), "pull-requests: write")
 			require.Contains(t, steps, "id: safe-outputs-app-token")
 			require.Contains(t, steps, "github-token: ${{ steps.safe-outputs-app-token.outputs.token }}")
 			require.Contains(t, steps, "complete_steering_issue.cjs")
@@ -124,8 +126,7 @@ func TestSteeringIssueKeepsConclusionRunnableAfterComment(t *testing.T) {
 	data.SafeOutputs.ReportIncomplete = &ReportIncompleteConfig{}
 	data.SafeOutputs.RequestContinuation = &RequestContinuationConfig{}
 	data.SafeOutputs.ThreatDetection = &ThreatDetectionConfig{}
-	statusComment := true
-	data.StatusComment = &statusComment
+	data.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
 	job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"add_comment", "safe_outputs"})
 	require.NoError(t, err)
 	require.Contains(t, job.If, "!(needs.add_comment.outputs.comment_id)")
@@ -150,9 +151,9 @@ func TestActivationSteeringIssueWithoutDailyGuardrail(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			data := steeringTestData()
 			if name == "disabled" {
-				data.RawFrontmatter = map[string]any{"max-daily-ai-credits": -1}
+				data.DailyAICredits.Disabled = true
 			} else {
-				data.DryRun = true
+				data.DailyAICredits = data.DailyAICredits.DryRun()
 			}
 			ctx := &activationJobBuildContext{data: data, outputs: make(map[string]string)}
 			NewCompiler().addActivationSteeringIssueStep(ctx)
@@ -168,11 +169,11 @@ func TestBuildActivationSteeringIssueAttribution(t *testing.T) {
 	data.WorkflowID = "steering-test"
 	data.TrackerID = "tracker-123"
 	data.Source = "owner/repo/steering.md@main"
-	data.EngineConfig = &EngineConfig{ID: "copilot", Version: "1.0.0"}
+	data.Engine = &EngineConfig{ID: "copilot", Version: "1.0.0"}
 	data.SafeOutputs.Messages = &SafeOutputMessagesConfig{Footer: "> Generated by {workflow_name}"}
 
 	compiler := NewCompiler()
-	job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err)
 
 	steps := strings.Join(job.Steps, "")
@@ -194,7 +195,7 @@ func TestBuildActivationSteeringIssueAttribution(t *testing.T) {
 
 func TestActivationSteeringIssueOmitsUnresolvedRoutedModel(t *testing.T) {
 	data := steeringTestData()
-	data.EngineConfig = &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{}}
+	data.Engine = &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{}}
 	ctx := &activationJobBuildContext{data: data, outputs: make(map[string]string)}
 	NewCompiler().addActivationSteeringIssueStep(ctx)
 
@@ -214,14 +215,17 @@ func TestValidateSteeringIssue(t *testing.T) {
 		{name: "valid", data: steeringTestData()},
 		{
 			name: "supports normal pull request options",
-			data: &WorkflowData{CheckoutDisabled: true, SafeOutputs: &SafeOutputsConfig{
-				Steer: true,
-				CreatePullRequests: &CreatePullRequestsConfig{
-					TargetRepoSlug:      "owner/repo",
-					AllowedBranches:     []string{"feature/*"},
-					AllowedBaseBranches: []string{"release/*"},
+			data: &WorkflowData{
+				Checkout: checkout.Resolved{Disabled: true},
+				SafeOutputs: &SafeOutputsConfig{
+					Steer: true,
+					CreatePullRequests: &CreatePullRequestsConfig{
+						TargetRepoSlug:      "owner/repo",
+						AllowedBranches:     []string{"feature/*"},
+						AllowedBaseBranches: []string{"release/*"},
+					},
 				},
-			}},
+			},
 		},
 		{
 			name: "failure issue repo",

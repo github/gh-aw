@@ -7,25 +7,24 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestSecurityAdvisoryMCPSubmissionPreservesBoundedContent(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for MCP submission tests")
 	}
 	config, err := generateSafeOutputsConfig(&WorkflowData{SafeOutputs: &SafeOutputsConfig{
 		CreateSecurityAdvisory:     &CreateSecurityAdvisoryConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("3"), GitHubToken: "${{ secrets.ADVISORY_TOKEN }}"}},
 		AddSecurityAdvisoryComment: &AddSecurityAdvisoryCommentConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("3"), GitHubToken: "${{ secrets.ADVISORY_TOKEN }}"}},
-	}})
+	}}, nil)
 	require.NoError(t, err)
 	require.NotContains(t, config, "secrets.")
 	dir := t.TempDir()
@@ -61,7 +60,9 @@ func TestSecurityAdvisoryMCPSubmissionPreservesBoundedContent(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, node, filepath.Join(jsDir, "safe_outputs_mcp_server.cjs"))
+	cmd, err := nodejs.Command(ctx, filepath.Join(jsDir, "safe_outputs_mcp_server.cjs"))
+	require.NoError(t, err)
+
 	cmd.Env = append(os.Environ(),
 		"RUNNER_TEMP="+dir,
 		"GH_AW_SAFE_OUTPUTS_CONFIG_PATH="+configPath,

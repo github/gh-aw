@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,16 +34,16 @@ func TestZeroConfigCopilotAutoModelWithMaxAiCredits(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData: &WorkflowData{
+			Run: NewMainEngineRun(&WorkflowData{
 				Model: "auto",
-				EngineConfig: &EngineConfig{
-					ID:           "copilot",
-					MaxAICredits: 1000,
+				Engine: &EngineConfig{
+					ID: "copilot",
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 1000}},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-			},
+			}),
 		}
 
 		jsonStr, err := BuildAWFConfigJSON(config)
@@ -63,22 +65,23 @@ func TestZeroConfigCopilotAutoModelWithMaxAiCredits(t *testing.T) {
 
 	t.Run("concrete models keep explicit workflow pricing", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Model:        "gpt-5.1",
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			ModelCosts: map[string]any{"providers": map[string]any{
-				"github-copilot": map[string]any{"models": map[string]any{
-					"gpt-5.1": map[string]any{"cost": map[string]any{"input": "1.25e-06", "output": "1e-05"}},
+			Model:  "gpt-5.1",
+			Engine: &EngineConfig{ID: "copilot"},
+			ModelPolicy: modelpolicy.Resolved{
+				Costs: map[string]any{"providers": map[string]any{
+					"github-copilot": map[string]any{"models": map[string]any{
+						"gpt-5.1": map[string]any{"cost": map[string]any{"input": "1.25e-06", "output": "1e-05"}},
+					}},
 				}},
-			}},
+			},
 		}
-		workflowData.ModelCostOverrides = workflowData.ModelCosts
 
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData:   workflowData,
+			Run:            NewMainEngineRun(workflowData),
 		}
-		workflowData.NetworkPermissions = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
+		workflowData.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
 
 		jsonStr, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err)

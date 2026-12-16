@@ -6,9 +6,13 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 )
 
-func validateAgyEngineConfig(config *EngineConfig) error {
+func validateAgyEngineConfig(config *EngineConfig, budgetsCfg budgets.Config) error {
+	if budgetsCfg.MaxTurns != "" {
+		return errors.New("experimental agy does not support max-turns or max-continuations; use max-turn-cache-misses, max-ai-credits and timeout-minutes to bound execution")
+	}
 	if config == nil {
 		return nil
 	}
@@ -32,7 +36,7 @@ func validateAgyEngineConfig(config *EngineConfig) error {
 		config.HarnessBackoffMultiplier != "" || config.HarnessMaxDelayMs != "" || config.HarnessWatchdogTimeoutMs != "" {
 		return errors.New("experimental agy does not support engine.harness or engine.driver overrides; its verified timeout and authentication profile must not be replaced")
 	}
-	if config.MaxTurns != "" || config.MaxContinuations > 0 {
+	if config.DeprecatedMaxTurns != "" || config.MaxContinuations > 0 {
 		return errors.New("experimental agy does not support max-turns or max-continuations; use max-turn-cache-misses, max-ai-credits and timeout-minutes to bound execution")
 	}
 	if config.Version != "" && config.Version != string(constants.DefaultAgyVersion) && config.Version != "1.3.3" && config.Version != "1.3.1" && !strings.Contains(config.Version, "${{") {

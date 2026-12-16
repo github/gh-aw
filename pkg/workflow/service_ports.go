@@ -16,6 +16,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/goccy/go-yaml"
 )
 
@@ -43,47 +44,13 @@ const (
 //
 // If the pinned AWF version is bumped and its DANGEROUS_PORTS list changes,
 // update this map to match; there is no automated sync with upstream.
-var awfDangerousHostPorts = map[int]string{
-	22:    "SSH",
-	23:    "Telnet",
-	25:    "SMTP",
-	110:   "POP3",
-	143:   "IMAP",
-	445:   "SMB",
-	1433:  "MS SQL Server",
-	1521:  "Oracle DB",
-	3306:  "MySQL",
-	3389:  "RDP",
-	5432:  "PostgreSQL",
-	5984:  "CouchDB",
-	6379:  "Redis",
-	6984:  "CouchDB (SSL)",
-	8086:  "InfluxDB HTTP API",
-	8088:  "InfluxDB RPC",
-	9200:  "Elasticsearch HTTP API",
-	9300:  "Elasticsearch transport",
-	27017: "MongoDB",
-	27018: "MongoDB sharding",
-	28017: "MongoDB web interface",
-}
+var awfDangerousHostPorts = sandbox.DangerousHostPorts
 
 // servicesYAMLWrapper is the top-level YAML wrapper for a services: block.
-// It provides typed access to the service container map while the YAML is parsed
-// via goccy/go-yaml with field-level annotations.
+// Values may be either a mapping with container fields (including ports) or a
+// string image shorthand (e.g. "redis: redis:7"), which carries no port mappings.
 type servicesYAMLWrapper struct {
-	Services map[string]*serviceContainerConfig `yaml:"services"`
-}
-
-// serviceContainerConfig represents a single GitHub Actions service container.
-// Only the Ports field is consumed for port-expression generation; all other
-// container fields (image, env, options, volumes, …) are intentionally omitted.
-//
-// Ports is declared as any because GitHub Actions allows the ports list to contain
-// both string values ("5432:5432") and bare integers (5432), and the YAML may also
-// omit the field entirely (nil) or supply a non-list scalar, which triggers a
-// compile-time warning.
-type serviceContainerConfig struct {
-	Ports any `yaml:"ports"`
+	Services map[string]any `yaml:"services"`
 }
 
 // ExtractServicePortExpressions parses the services: YAML string from WorkflowData.Services
@@ -129,19 +96,24 @@ func ExtractServicePortExpressions(servicesYAML string) (string, []string) {
 	serviceIDs := sliceutil.SortedKeys(wrapper.Services)
 
 	for _, serviceID := range serviceIDs {
-		svc := wrapper.Services[serviceID]
-		if svc == nil {
+		rawSvc := wrapper.Services[serviceID]
+		if rawSvc == nil {
 			servicePortsLog.Printf("Service %s is nil, skipping", serviceID)
 			continue
 		}
 
-		if svc.Ports == nil {
+		var rawPorts any
+		if svcMap, ok := rawSvc.(map[string]any); ok {
+			rawPorts = svcMap["ports"]
+		}
+
+		if rawPorts == nil {
 			warnings = append(warnings, fmt.Sprintf("service %q has no ports mapping; it will not be reachable from the AWF sandbox", serviceID))
 			servicePortsLog.Printf("Service %s has no ports, skipping", serviceID)
 			continue
 		}
 
-		portsList, ok := svc.Ports.([]any)
+		portsList, ok := rawPorts.([]any)
 		if !ok {
 			servicePortsLog.Printf("Service %s ports is not a list, skipping", serviceID)
 			warnings = append(warnings, fmt.Sprintf("service %q has an invalid ports mapping (expected a list); it will not be reachable from the AWF sandbox", serviceID))

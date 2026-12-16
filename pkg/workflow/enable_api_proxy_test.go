@@ -36,11 +36,11 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 
 	t.Run("Claude AWF command includes apiProxy enabled in config file", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "claude",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
@@ -48,7 +48,7 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 		}
 
 		engine := NewClaudeEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")
@@ -65,11 +65,11 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 
 	t.Run("Copilot AWF command includes apiProxy enabled in config file", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
@@ -77,7 +77,7 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -88,11 +88,11 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 
 	t.Run("Codex AWF command includes apiProxy enabled in config file", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "codex",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
@@ -100,7 +100,7 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 		}
 
 		engine := NewCodexEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")
@@ -115,11 +115,11 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 
 	t.Run("Gemini AWF command includes apiProxy enabled in config file", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "gemini",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
@@ -127,7 +127,7 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 		}
 
 		engine := NewGeminiEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) < 2 {
 			t.Fatal("Expected at least two execution steps (settings + execution)")
@@ -147,14 +147,13 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 			"cli-proxy": true,
 		}
 		workflowData := &WorkflowData{
-			Name:  "test-workflow",
-			Model: "copilot/claude-sonnet-4-20250514",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Model:       "copilot/claude-sonnet-4-20250514",
+			Engine: &EngineConfig{
 				ID: "pi",
 			},
-			Tools:       toolsRaw,
-			ParsedTools: NewTools(toolsRaw),
-			NetworkPermissions: &NetworkPermissions{
+			Tools: NewTools(toolsRaw),
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
@@ -162,7 +161,7 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 		}
 
 		engine := NewPiEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")

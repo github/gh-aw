@@ -9,6 +9,10 @@ This guide covers adding a new safe output type to process AI agent outputs in J
 
 ## Implementation Steps
 
+Register each built-in handler once in the typed table in `pkg/workflow/safe_output_handlers.go`. Its row owns config decoding, limits, permissions, runtime configuration, and prompt metadata. The coverage test checks authored config fields and embedded static MCP tool schemas against this table.
+
+Custom safe jobs, inline scripts, and custom actions use their own extension paths. Dispatch and call handlers register runtime configuration in the table, but generate their per-target MCP tools separately.
+
 ### 1. Update JSON Schema (`schemas/agent-output.json`)
 
 Add object definition in `$defs` section:
@@ -60,7 +64,8 @@ Add to `SafeOutputItem` union type and export list.
 
 **File**: `pkg/workflow/js/types/safe-outputs-config.d.ts` - Add config interface, add to `SpecificSafeOutputConfig` union, export.
 
-### 3. Update Safe Outputs Tools JSON (`pkg/workflow/js/safe_outputs_tools.json`)
+### 3. Update Safe Outputs Tools JSON (`actions/setup/js/safe_outputs_tools.json`)
+
 
 Add tool signature to expose to AI agents:
 
@@ -211,64 +216,11 @@ case "your-new-type":
 
 **Patterns**: Check required fields first, use `sanitizeContent()` for strings, use validation helpers for numbers, continue loop on errors.
 
-### 6. Update Go Filter Function (`pkg/workflow/safe_outputs.go`)
+### 6. Register the Built-in Handler (`pkg/workflow/safe_output_handlers.go`)
 
-Add to `enabledTools` map in `generateFilteredToolsJSON` (~line 1120):
+Add the config field to `SafeOutputsConfig` and bind it to a typed row with its canonical YAML key, MCP tool name, and parser. Register that row in `builtinSafeOutputHandlers` with `orderedSafeOutput`: use a unique positive `maxOrder` and, for prompt-listed tools, a unique nonzero `promptOrder`. Use `0` for `promptOrder` when the tool is not prompt-listed. Preserve the relative order of existing handlers.
 
-```go
-// generateFilteredToolsJSON filters the ALL_TOOLS array based on enabled safe outputs
-// Returns a JSON string containing only the tools that are enabled in the workflow
-func generateFilteredToolsJSON(data *WorkflowData) (string, error) {
-	if data.SafeOutputs == nil {
-		return "[]", nil
-	}
-
-	safeOutputsLog.Print("Generating filtered tools JSON for workflow")
-
-	// Load the full tools JSON
-	allToolsJSON := GetSafeOutputsToolsJSON()
-
-	// Parse the JSON to get all tools
-	var allTools []map[string]any
-	if err := json.Unmarshal([]byte(allToolsJSON), &allTools); err != nil {
-		return "", fmt.Errorf("failed to parse safe outputs tools JSON: %w", err)
-	}
-
-	// Create a set of enabled tool names
-	enabledTools := make(map[string]bool)
-
-	// Check which safe outputs are enabled and add their corresponding tool names
-	if data.SafeOutputs.CreateIssues != nil {
-		enabledTools["create_issue"] = true
-	}
-	// ... existing checks ...
-	if data.SafeOutputs.YourNewType != nil {
-		enabledTools["your_new_type"] = true  // Add your new type here
-	}
-
-	// Filter tools to only include enabled ones
-	var filteredTools []map[string]any
-	for _, tool := range allTools {
-		toolName, ok := tool["name"].(string)
-		if !ok {
-			continue
-		}
-		if enabledTools[toolName] {
-			filteredTools = append(filteredTools, tool)
-		}
-	}
-
-	// Serialize filtered tools to JSON
-	filteredJSON, err := json.Marshal(filteredTools)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal filtered tools: %w", err)
-	}
-
-	return string(filteredJSON), nil
-}
-```
-
-**Flow**: Workflow config → parse to struct → filter tools → write JSON → MCP server exposes to agents.
+The compiler derives static tool enablement from the row. Do not add a per-handler tool filter.
 
 ### 7. Create Handler Implementation (`actions/setup/js/your_new_type.cjs`)
 
@@ -573,38 +525,9 @@ const HANDLER_MAP = {
 };
 ```
 
-**Step 4: Add Handler Config to Compiler** in `pkg/workflow/compiler_safe_outputs_config.go`:
+**Step 4: Set Runtime Configuration on the Typed Row.** Supply the typed runtime builder for the config keys the JavaScript handler consumes, including limits. The compiler uses the row to emit `GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG`.
 
-Update `addHandlerManagerConfigEnvVar()` to include your config:
-
-```go
-if data.SafeOutputs.YourNewType != nil {
-	handlerConfig := map[string]any{
-		"custom_option": data.SafeOutputs.YourNewType.CustomOption,
-		"max":           data.SafeOutputs.YourNewType.Max,
-	}
-	config["your_new_type"] = handlerConfig
-}
-```
-
-**Step 5: Add to Consolidated Job Check** in `pkg/workflow/compiler_safe_outputs_job.go`:
-
-Update `hasHandlerManagerTypes` condition:
-
-```go
-hasHandlerManagerTypes := data.SafeOutputs.CreateIssues != nil ||
-	data.SafeOutputs.AddComments != nil ||
-	// ... existing checks ...
-	data.SafeOutputs.YourNewType != nil
-```
-
-Add permissions:
-
-```go
-if data.SafeOutputs.YourNewType != nil {
-	permissions.Merge(NewPermissionsContentsReadYourPermissions())
-}
-```
+**Step 5: Set Permissions on the Typed Row.** Declare the handler's required GitHub permissions on the same row. Consolidated job enablement and permissions are derived from the table; do not add manual branches.
 
 #### Standalone Step Alternative
 
@@ -663,9 +586,8 @@ const STANDALONE_STEP_TYPES = new Set([
 1. **Config Type**: Define in `pkg/workflow/*.go` with `BaseSafeOutputConfig` embedding
 2. **Config Parser**: Parse YAML config and extract typed fields
 3. **Handler Registration**: Add to `HANDLER_MAP` in handler manager
-4. **Handler Config**: Add to `addHandlerManagerConfigEnvVar()` for runtime configuration
-5. **Job Integration**: Add to `hasHandlerManagerTypes` check and permissions
-6. **Handler Implementation**: Create factory function in `actions/setup/js/your_new_type.cjs`
+4. **Compiler Registration**: Register the typed row with its order, runtime builder, and permissions
+5. **Handler Implementation**: Create factory function in `actions/setup/js/your_new_type.cjs`
 
 #### Shared Helpers
 
@@ -703,12 +625,11 @@ Test workflow with staged/non-staged modes, error handling, JSON schema validati
 - [ ] TypeScript types compile
 - [ ] Tools JSON includes tool signature  
 - [ ] MCP server handles type (custom handler if needed)
-- [ ] Go filter includes type in `generateFilteredToolsJSON`
+- [ ] Typed handler row matches the config field and static tool schema
 - [ ] Collection validates fields
 - [ ] Handler factory function implemented (returns message handler)
 - [ ] Handler registered in HANDLER_MAP or STANDALONE_STEP_TYPES
-- [ ] Handler config added to `addHandlerManagerConfigEnvVar()`
-- [ ] Permissions added to consolidated job
+- [ ] Typed row provides runtime config and permissions
 - [ ] Tests pass with good coverage
 - [ ] Workflows compile
 - [ ] Manual testing confirms functionality
@@ -717,7 +638,7 @@ Test workflow with staged/non-staged modes, error handling, JSON schema validati
 
 1. Inconsistent naming across files (kebab-case/camelCase/underscores)
 2. Missing tools.json update (agents can't call without it)
-3. Missing Go filter update (MCP won't expose tool)
+3. Missing typed row or mismatched MCP tool name
 4. Missing field validation/sanitization
 5. Not adding to union types
 6. Not exporting interfaces
@@ -728,8 +649,7 @@ Test workflow with staged/non-staged modes, error handling, JSON schema validati
 11. Forgetting `make build` after modifying embedded files
 12. Handler factory not returning a function (must return async message handler)
 13. Forgetting to add handler to HANDLER_MAP in safe_output_handler_manager.cjs
-14. Not adding handler config to addHandlerManagerConfigEnvVar() in compiler
-15. Missing hasHandlerManagerTypes check for consolidated job integration
+14. Missing runtime builder or permissions on the typed row
 
 ## References
 

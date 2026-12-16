@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	featurememory "github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,7 +23,7 @@ func TestRepoMemoryLedgerBareYAMLKey(t *testing.T) {
 	require.True(t, ok)
 	tools, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err)
-	config, err := NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	config, err := testDecodeRepoMemory(tools, "ledger-test")
 	require.NoError(t, err)
 	require.Len(t, config.Memories, 1)
 	assert.Equal(t, &RepoMemoryLedgerConfig{}, config.Memories[0].Ledger)
@@ -30,13 +31,13 @@ func TestRepoMemoryLedgerBareYAMLKey(t *testing.T) {
 
 func TestRepoMemoryLedgerMCPSetup(t *testing.T) {
 	data := &WorkflowData{
-		Tools: map[string]any{"repo-memory": map[string]any{"ledger": map[string]any{}}},
-		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
-			ID: "default", Ledger: &RepoMemoryLedgerConfig{},
-		}}},
+		Tools: NewTools(map[string]any{"repo-memory": map[string]any{"ledger": map[string]any{}}}),
 	}
+	data.Tools.Memory = featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
+		ID: "default", Ledger: &RepoMemoryLedgerConfig{},
+	}}}}
 	var yaml strings.Builder
-	require.NoError(t, NewCompiler().generateMCPSetup(&yaml, data.Tools, NewClaudeEngine(), data))
+	require.NoError(t, NewCompiler().generateMCPSetup(&yaml, NewClaudeEngine(), data, nil))
 	assert.Contains(t, yaml.String(), `"ledger": {`)
 	assert.Contains(t, yaml.String(), `GH_AW_MEMORY_DIR: /tmp/gh-aw/repo-memory/default`)
 	assert.Contains(t, yaml.String(), `ledger_mcp_server.cjs`)
@@ -74,7 +75,7 @@ func TestRepoMemoryLedgerSchema(t *testing.T) {
 		map[string]any{"id": "../other", "ledger": map[string]any{}},
 	}})
 	require.NoError(t, err)
-	_, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	_, err = testDecodeRepoMemory(tools, "ledger-test")
 	require.ErrorContains(t, err, "memory id")
 
 	tools, err = ParseToolsConfig(map[string]any{"repo-memory": []any{
@@ -82,7 +83,7 @@ func TestRepoMemoryLedgerSchema(t *testing.T) {
 		map[string]any{"id": "second", "ledger": map[string]any{}},
 	}})
 	require.NoError(t, err)
-	_, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	_, err = testDecodeRepoMemory(tools, "ledger-test")
 	require.ErrorContains(t, err, "exactly one repo-memory entry")
 
 	tools, err = ParseToolsConfig(map[string]any{"repo-memory": []any{
@@ -90,22 +91,22 @@ func TestRepoMemoryLedgerSchema(t *testing.T) {
 		map[string]any{"id": "events", "ledger": map[string]any{}},
 	}})
 	require.NoError(t, err)
-	_, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	_, err = testDecodeRepoMemory(tools, "ledger-test")
 	require.ErrorContains(t, err, "exactly one repo-memory entry")
 }
 
 func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	data := &WorkflowData{
-		Tools: map[string]any{"repo-memory": map[string]any{}},
-		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
-			ID: "events", Ledger: &RepoMemoryLedgerConfig{
-				Schema: "schemas/events.json", MaxSegmentKB: 1024, MaxRecordKB: 16, MaxPatchKB: 512,
-				Compaction: &RepoMemoryLedgerCompactionConfig{MinSegments: 8, MaxSegments: 16},
-			},
-		}}},
+		Tools: NewTools(map[string]any{"repo-memory": map[string]any{}}),
 	}
-	assert.Contains(t, collectMCPTools(data), "ledger")
-	env := collectMCPEnvironmentVariables(data.Tools, collectMCPTools(data), data, false)
+	data.Tools.Memory = featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
+		ID: "events", Ledger: &RepoMemoryLedgerConfig{
+			Schema: "schemas/events.json", MaxSegmentKB: 1024, MaxRecordKB: 16, MaxPatchKB: 512,
+			Compaction: &RepoMemoryLedgerCompactionConfig{MinSegments: 8, MaxSegments: 16},
+		},
+	}}}}
+	assert.Contains(t, gatewaySetupServers(data).names, "ledger")
+	env := collectMCPEnvironmentVariables(data.Tools.ToMap(), gatewaySetupServers(data).names, data, false)
 	assert.Equal(t, "/tmp/gh-aw/repo-memory/events", env["GH_AW_MEMORY_DIR"])
 	assert.Equal(t, "schemas/events.json", env["GH_AW_LEDGER_SCHEMA"])
 	assert.Equal(t, "1024", env["GH_AW_LEDGER_MAX_SEGMENT_KB"])
@@ -113,7 +114,7 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	assert.Equal(t, "512", env["GH_AW_LEDGER_MAX_PATCH_KB"])
 	assert.NotContains(t, env, "GH_AW_LEDGER_SCHEMA_ROOT")
 
-	pushStep := NewCompiler().buildSinglePushRepoMemoryStep(data, data.RepoMemoryConfig.Memories[0], true, false)
+	pushStep := NewCompiler().buildSinglePushRepoMemoryStep(data, data.EffectiveTools().Memory.Repo.Memories[0], true, false)
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_SEGMENT_KB: 1024")
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_RECORD_KB: 16")
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_PATCH_KB: 512")
@@ -121,7 +122,7 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	assert.NotContains(t, pushStep, "LEDGER_COMPACTOR_SCRIPT_B64")
 
 	var setup strings.Builder
-	require.NoError(t, NewCompiler().generateMCPSetup(&setup, data.Tools, NewClaudeEngine(), data))
+	require.NoError(t, NewCompiler().generateMCPSetup(&setup, NewClaudeEngine(), data, nil))
 	assert.NotContains(t, setup.String(), "npm ci")
 
 	var restore strings.Builder
@@ -170,7 +171,7 @@ func TestRepoMemoryLedgerConfiguration(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tools, err := ParseToolsConfig(map[string]any{"repo-memory": map[string]any{"ledger": tc.ledger}})
 			require.NoError(t, err)
-			config, err := NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+			config, err := testDecodeRepoMemory(tools, "ledger-test")
 			require.NoError(t, err)
 			require.Len(t, config.Memories, 1)
 			require.NotNil(t, config.Memories[0].Ledger)
@@ -184,7 +185,7 @@ func TestRepoMemoryLedgerConfiguration(t *testing.T) {
 	}
 	tools, err := ParseToolsConfig(map[string]any{"repo-memory": map[string]any{"ledger": map[string]any{"compaction": map[string]any{}}}})
 	require.NoError(t, err)
-	config, err := NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	config, err := testDecodeRepoMemory(tools, "ledger-test")
 	require.NoError(t, err)
 	assert.Equal(t, &RepoMemoryLedgerCompactionConfig{MinSegments: 32, MaxSegments: 32}, config.Memories[0].Ledger.Compaction)
 
@@ -192,7 +193,7 @@ func TestRepoMemoryLedgerConfiguration(t *testing.T) {
 		"compaction": map[string]any{"min-segments": 8, "max-segments": 64},
 	}}})
 	require.NoError(t, err)
-	config, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	config, err = testDecodeRepoMemory(tools, "ledger-test")
 	require.NoError(t, err)
 	assert.Equal(t, &RepoMemoryLedgerCompactionConfig{MinSegments: 8, MaxSegments: 64}, config.Memories[0].Ledger.Compaction)
 
@@ -200,34 +201,34 @@ func TestRepoMemoryLedgerConfiguration(t *testing.T) {
 		map[string]any{"id": "events", "ledger": map[string]any{}},
 	}})
 	require.NoError(t, err)
-	config, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	config, err = testDecodeRepoMemory(tools, "ledger-test")
 	require.NoError(t, err)
 	assert.NotNil(t, config.Memories[0].Ledger)
 }
 
 func TestRepoMemoryLedgerRequiresAWFWriteIsolation(t *testing.T) {
 	memory := &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}
-	require.ErrorContains(t, validateRepoMemoryLedgerIsolation(&WorkflowData{RepoMemoryConfig: memory}), "cloud-hypervisor")
+	require.ErrorContains(t, validateRepoMemoryLedgerIsolation(&WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: memory}}}), "cloud-hypervisor")
 	for _, allowWrite := range []string{"/tmp/gh-aw/repo-memory", "/tmp/gh-aw/repo-memory/events", "/tmp/gh-aw/repo-memory/events/ledger/shards"} {
 		t.Run(allowWrite, func(t *testing.T) {
 			workflow := &WorkflowData{
-				RepoMemoryConfig: memory,
-				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
 					ID: "awf", Runtime: AgentRuntimeCloudHypervisor,
 					Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{AllowWrite: []string{allowWrite}}},
 				}},
+				Tools: &ToolsConfig{Memory: featurememory.Config{Repo: memory}},
 			}
 			require.ErrorContains(t, validateRepoMemoryLedgerIsolation(workflow), "overlaps repo-memory ledger storage")
 		})
 	}
 	workflow := &WorkflowData{
-		RepoMemoryConfig: memory,
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
 			ID: "awf", Runtime: AgentRuntimeCloudHypervisor,
 			Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{AllowWrite: []string{
 				"/workspace", "/tmp/gh-aw/agent", "/tmp/gh-aw/repo-memory/events/centralization-baseline.json",
 			}}},
 		}},
+		Tools: &ToolsConfig{Memory: featurememory.Config{Repo: memory}},
 	}
 	require.NoError(t, validateRepoMemoryLedgerIsolation(workflow))
 }
@@ -239,7 +240,7 @@ func TestRepoMemoryLedgerPersistsNestedShards(t *testing.T) {
 		"ledger":             map[string]any{},
 	}})
 	require.NoError(t, err)
-	config, err := NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	config, err := testDecodeRepoMemory(tools, "ledger-test")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"*.md", "ledger/shards/*.jsonl"}, config.Memories[0].FileGlob)
 	assert.Contains(t, config.Memories[0].AllowedExtensions, ".jsonl")
@@ -249,7 +250,7 @@ func TestRepoMemoryLedgerPersistsNestedShards(t *testing.T) {
 		"ledger":             map[string]any{},
 	}})
 	require.NoError(t, err)
-	_, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	_, err = testDecodeRepoMemory(tools, "ledger-test")
 	require.ErrorContains(t, err, "requires .jsonl in allowed-extensions")
 }
 
@@ -286,7 +287,7 @@ func TestRepoMemoryLedgerRejectsInvalidConfiguration(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tools, err := ParseToolsConfig(map[string]any{"repo-memory": map[string]any{"ledger": tc.value}})
 			require.NoError(t, err)
-			_, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+			_, err = testDecodeRepoMemory(tools, "ledger-test")
 			require.ErrorContains(t, err, "tools.repo-memory.ledger")
 		})
 	}

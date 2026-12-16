@@ -83,7 +83,7 @@ func InspectWorkflowMCP(ctx context.Context, workflowFile string, serverFilter s
 	}
 
 	mcpInspectLog.Printf("Workflow parsed: name=%s, has_mcp_scripts=%t",
-		workflowData.Name, workflowData.MCPScripts != nil)
+		workflowData.DisplayName, workflowData.MCPScripts.Enabled())
 
 	if verbose {
 		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Workflow parsed successfully"))
@@ -110,9 +110,9 @@ func InspectWorkflowMCP(ctx context.Context, workflowFile string, serverFilter s
 	// Start mcp-scripts server if present
 	var mcpScriptsServerCmd *exec.Cmd
 	var mcpScriptsTmpDir string
-	if workflowData != nil && workflowData.MCPScripts != nil && len(workflowData.MCPScripts.Tools) > 0 {
+	if workflowData != nil && workflowData.MCPScripts.Enabled() {
 		// Start mcp-scripts server and add it to the list of MCP configs
-		config, serverCmd, tmpDir, err := startMCPScriptsServer(ctx, workflowData.MCPScripts, verbose)
+		config, serverCmd, tmpDir, err := startMCPScriptsServer(ctx, &workflowData.MCPScripts, verbose)
 		if err != nil {
 			if verbose {
 				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to start mcp-scripts server: %v", err)))
@@ -320,30 +320,26 @@ The command will:
 }
 
 // buildFrontmatterFromWorkflowData constructs a fully resolved frontmatter map from WorkflowData.
-// It uses RawFrontmatter as the base (for safe-outputs, mcp-scripts, on, etc.) and overlays the
-// fully merged tools and mcp-servers so that configurations from imported workflows are included.
-// This is critical for `mcp inspect` to display all MCP servers from the main workflow and imports.
+// It uses the immutable SourceDocument as the base (for safe-outputs, mcp-scripts, on, etc.) and
+// overlays the fully merged tools and mcp-servers so that configurations from imported workflows
+// are included. This is critical for `mcp inspect` to display all MCP servers from the main
+// workflow and imports.
 func buildFrontmatterFromWorkflowData(workflowData *workflow.WorkflowData) map[string]any {
 	frontmatter := make(map[string]any)
 
-	// Start from RawFrontmatter to preserve top-level keys like safe-outputs, mcp-scripts, on, etc.
-	// Guard against nil (maps.Copy is safe with a nil source, but explicit is clearer).
-	if workflowData.RawFrontmatter != nil {
-		maps.Copy(frontmatter, workflowData.RawFrontmatter)
+	// Start from immutable SourceDocument to preserve top-level keys like safe-outputs, mcp-scripts, on, etc.
+	if workflowData != nil && workflowData.Document.Source != nil {
+		maps.Copy(frontmatter, workflowData.Document.Source.Frontmatter())
 	}
 
-	// Override tools with the fully merged result (includes built-in tools from imports such as
-	// GitHub and removed built-ins). ExtractMCPConfigurations only picks up GitHub
-	// from the tools key, so extra user-defined entries here are harmless.
-	if len(workflowData.Tools) > 0 {
-		frontmatter["tools"] = workflowData.Tools
+	if workflowData == nil {
+		return frontmatter
 	}
 
-	// Override mcp-servers with the fully merged result (includes user-defined servers from all
-	// imports). ResolvedMCPServers is set to allMCPServers in processToolsAndMarkdown, which merges
-	// the main workflow's mcp-servers with every imported workflow's mcp-servers.
-	if len(workflowData.ResolvedMCPServers) > 0 {
-		frontmatter["mcp-servers"] = workflowData.ResolvedMCPServers
+	tools, servers := workflow.ManifestMCPDeclarations(workflowData)
+	frontmatter["tools"] = tools
+	if len(servers) > 0 {
+		frontmatter["mcp-servers"] = servers
 	} else {
 		// No mcp-servers defined in main workflow or any import; remove any stale key so
 		// ExtractMCPConfigurations falls through to check tools for built-in MCP tools.

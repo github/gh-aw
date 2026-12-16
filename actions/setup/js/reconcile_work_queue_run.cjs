@@ -7,11 +7,15 @@ const { CHECKPOINT_AFTER_LINES } = require("./work_queue_limits.cjs");
 const { actorFromContext, readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");
 const { openClaim } = require("./work_queue_replay.cjs");
 const { publishWorkQueueCheckpoint } = require("./work_queue_store.cjs");
+const { queueLedgerClient } = require("./work_queue_git_transport.cjs");
+const { claimNamespace } = require("./work_queue_claim_scope.cjs");
 const { loadQueue } = require("./work_queue_binding.cjs");
 const { API_VERSION } = require("./work_queue_native.cjs");
 const { releaseAssignment } = require("./work_queue_reconciler.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 const { resolveWorkQueueRuntime } = require("./aw_context.cjs");
+
+const MAX_CLAIM_PRUNES_PER_CHECKPOINT = 32;
 
 /**
  * @typedef {{githubClient: any, context: any, core?: any, branch?: string, policy?: import("./work_queue_policy.cjs").PolicyEnv | null}} RunOptions
@@ -103,6 +107,65 @@ async function abandonedReason(options, dispatch) {
   return response.data?.status === "completed" ? "run_terminal" : null;
 }
 
+async function pruneClaimBranches(options, { state, retainedClaims }, progress) {
+  const { owner, repo } = options.context.repo;
+  if (state.repository !== `${owner}/${repo}` || options.policy.effect_scope !== state.repository) return { pending: false };
+  const client = queueLedgerClient(options.githubClient, owner, repo, options.branch);
+  const candidates = new Map();
+  for (const claim of state.claims.values()) {
+    if (claim.state !== "completed" || Object.hasOwn(retainedClaims, claim.claim_id)) continue;
+    const work = state.works.get(claim.work_id);
+    if (work?.state !== "completed" || work.claim_id !== claim.claim_id || work.completion_id !== claim.terminal_commit_id || !claim.effects?.length || canonical(work.effects) !== canonical(claim.effects)) continue;
+    const namespace = claimNamespace({ dispatch_id: claim.dispatch_id, claim_id: claim.claim_id, work_id: claim.work_id, claim_handle: claim.handle });
+    for (const { resource } of claim.effects) {
+      const prefix = resource?.claim_ref_prefix;
+      if (
+        resource?.repository !== state.repository ||
+        typeof prefix !== "string" ||
+        !/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(prefix) ||
+        resource.claim_ref !== `refs/heads/${prefix}/claims/${namespace}` ||
+        typeof resource.id !== "string"
+      )
+        continue;
+      candidates.set(`${resource.claim_ref}\0${resource.id}`, { claimId: claim.claim_id, ref: resource.claim_ref, prefix, sha: resource.id });
+    }
+  }
+  const ordered = [...candidates.values()].sort((left, right) => (left.ref < right.ref ? -1 : left.ref > right.ref ? 1 : left.sha < right.sha ? -1 : left.sha > right.sha ? 1 : 0));
+  let pending = false;
+  let deleted = 0;
+  for (const candidate of ordered) {
+    const key = `${candidate.ref}\0${candidate.sha}`;
+    if (progress.attempted.has(key)) {
+      if (!progress.completed.has(key)) pending = true;
+      continue;
+    }
+    if (typeof client.claimRefMatches === "function" && !client.claimRefMatches(candidate.ref, candidate.sha, candidate.prefix)) {
+      progress.completed.add(key);
+      continue;
+    }
+    if (progress.attempts >= MAX_CLAIM_PRUNES_PER_CHECKPOINT) {
+      pending = true;
+      continue;
+    }
+    progress.attempts++;
+    progress.attempted.add(key);
+    try {
+      if (await client.pruneClaimRef(candidate.ref, candidate.sha, candidate.prefix)) deleted++;
+      progress.completed.add(key);
+    } catch (error) {
+      pending = true;
+      log.failure("maintenance.prune.failed", error, true);
+      options.core?.warning?.(`Work queue maintenance could not prune a branch for Claim ${candidate.claimId}.`);
+    }
+  }
+  if (ordered.some(candidate => !progress.completed.has(`${candidate.ref}\0${candidate.sha}`))) pending = true;
+  if (pending && ordered.length > 0) {
+    options.core?.warning?.(`Work queue maintenance deferred its checkpoint; Claim branch cleanup remains pending.`);
+  }
+  if (!pending) options.core?.info?.(`Work queue: pruned ${deleted} completed Claim branches`);
+  return { pending };
+}
+
 /**
  * agentics-maintenance: convert a v3 head, release Dispatches whose worker is gone,
  * checkpoint a long ledger and project Issues. Only conversion and checkpoint
@@ -141,6 +204,7 @@ async function maintenance(options = {}) {
       configured.core?.warning?.(`Work queue maintenance could not release dispatch ${dispatch.dispatch_id}.`);
     }
   }
+  const pruneProgress = { attempts: 0, attempted: new Set(), completed: new Set() };
   const checkpoint = await publishWorkQueueCheckpoint({
     githubClient: configured.githubClient,
     owner: configured.context.repo.owner,
@@ -149,6 +213,7 @@ async function maintenance(options = {}) {
     actor: actorFromContext(configured.context, "reconciler"),
     minimumLines: CHECKPOINT_AFTER_LINES,
     core: configured.core,
+    ...(configured.policy?.prune_claim_branches === true ? { beforeCheckpoint: snapshot => pruneClaimBranches(configured, snapshot, pruneProgress) } : {}),
   });
   if (options.projectIssues === true) await projectIssues(configured);
   log.diagnostic("maintenance.complete", { released: released.length, checkpointed: checkpoint.checkpointed });

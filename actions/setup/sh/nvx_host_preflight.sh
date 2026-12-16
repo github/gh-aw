@@ -73,9 +73,11 @@ if [[ "$(tool sudo -n "${trusted_tools[id]}" -u)" != "0" ]]; then
   echo "::error::NVX requires non-interactive sudo so AWF can run with effective UID 0."
   exit 1
 fi
-source "${BASH_SOURCE[0]%/*}/kvm_access.sh"
-prepare_kvm_access "${trusted_tools[id]}" "${trusted_tools[sudo]}" \
-  "${trusted_tools[setfacl]}" "${trusted_tools[getfacl]}" "${GITHUB_ENV:?GITHUB_ENV is required}"
+if [[ "${RUNNER_ENVIRONMENT:-}" != "self-hosted" ]]; then
+  source "${BASH_SOURCE[0]%/*}/kvm_access.sh"
+  prepare_kvm_access "${trusted_tools[id]}" "${trusted_tools[sudo]}" \
+    "${trusted_tools[setfacl]}" "${trusted_tools[getfacl]}" "${GITHUB_ENV:?GITHUB_ENV is required}"
+fi
 
 if [[ ! -r /sys/fs/cgroup/cgroup.controllers ]]; then
   echo "::error::NVX requires a readable cgroup v2 hierarchy."
@@ -142,6 +144,14 @@ artifact_paths=(
   "$GH_AW_NVX_ARTIFACT_MANIFEST_BUNDLE_SOURCE"
 )
 artifact_names=(openvmm vmlinux initramfs.cpio.gz nvx-test-x86_64.manifest.json nvx-test-x86_64.manifest.sigstore.jsonl)
+roles=(openvmm kernel initramfs)
+supervised="$("${trusted_tools[jq]}" -R 'ltrimstr("v") | split(".") | map(tonumber) >= [0,29,27]' <<<"$version")"
+if [[ "$supervised" == true ]]; then
+  launcher="${GH_AW_NVX_OPENVMM_SOURCE%/*}/nvx"
+  artifact_paths+=("$launcher")
+  artifact_names+=(nvx)
+  roles+=(nvx)
+fi
 for index in "${!artifact_paths[@]}"; do
   artifact="${artifact_paths[$index]}"
   if [[ "$artifact" != /* || ! -f "$artifact" || -L "$artifact" || ! -s "$artifact" ]]; then
@@ -156,6 +166,9 @@ done
 
 stage_dir="$(tool sudo -n "${trusted_tools[mktemp]}" -d /tmp/gh-aw-nvx.XXXXXXXXXX)"
 tool sudo -n "${trusted_tools[install]}" -o 0 -g 0 -m 0555 -- "$GH_AW_NVX_OPENVMM_SOURCE" "${stage_dir}/openvmm"
+if [[ "$supervised" == true ]]; then
+  tool sudo -n "${trusted_tools[install]}" -o 0 -g 0 -m 0555 -- "$launcher" "${stage_dir}/nvx"
+fi
 tool sudo -n "${trusted_tools[install]}" -o 0 -g 0 -m 0444 -- "$GH_AW_NVX_KERNEL_SOURCE" "${stage_dir}/vmlinux"
 tool sudo -n "${trusted_tools[install]}" -o 0 -g 0 -m 0444 -- "$GH_AW_NVX_INITRAMFS_SOURCE" "${stage_dir}/initramfs.cpio.gz"
 tool sudo -n "${trusted_tools[install]}" -o 0 -g 0 -m 0444 -- "$GH_AW_NVX_ARTIFACT_MANIFEST_SOURCE" "${stage_dir}/manifest.json"
@@ -180,6 +193,7 @@ verified_manifest="${stage_dir}/manifest.json"
 # shellcheck disable=SC2016
 if ! "${trusted_tools[jq]}" -e \
   --arg expectedTag "$version" \
+  --argjson supervised "$supervised" \
   --arg signer "$GH_AW_NVX_SIGNER_WORKFLOW" '
     (keys | sort) == ["architecture", "artifacts", "release", "schemaVersion", "upstream"]
     and .schemaVersion == 2
@@ -190,16 +204,33 @@ if ! "${trusted_tools[jq]}" -e \
     and .release.tag == $expectedTag
     and (.release.sourceCommit | type == "string" and test("^[a-f0-9]{40}$"))
     and ((.upstream | keys | sort) == ["nvxCommit", "openvmmCommit", "releaseTag"])
-    and .upstream.releaseTag == "v0.1.0-dev.be859aa77ffa"
-    and .upstream.nvxCommit == "be859aa77ffa7a20f9ef50f68c5386acdfca9955"
-    and .upstream.openvmmCommit == "762bc1c7a203b16aee752324d6a4ab0bde1a713a"
-    and ((.artifacts | keys | sort) == ["initramfs", "kernel", "openvmm"])
+    and (if $supervised then
+      (.artifacts | keys) == ["initramfs", "kernel", "nvx", "openvmm"]
+      and .artifacts.nvx.file == "nvx"
+      and .artifacts.nvx.sizeBytes <= 67108864
+      and .artifacts.openvmm.sizeBytes <= 1073741824
+    else
+      (.artifacts | keys) == ["initramfs", "kernel", "openvmm"]
+      and .artifacts.openvmm.sizeBytes <= 536870912
+    end)
+    and (if $supervised then
+      .upstream.releaseTag == "v0.1.0-dev.33efcb4536c6"
+      and .upstream.nvxCommit == "33efcb4536c653a861330412507d3dc2926947b1"
+      and .upstream.openvmmCommit == "ebcca3a633e641d82df546d3a10a2378c3a6b869"
+    elif ($expectedTag | ltrimstr("v") | split(".") | map(tonumber)) >= [0,29,6] then
+      .upstream.releaseTag == "v0.1.0-dev.8fb0f1d64f2f"
+      and .upstream.nvxCommit == "8fb0f1d64f2f67e0017a4f94693244297852ed1f"
+      and .upstream.openvmmCommit == "0ac254109ed32fc5fa2b1a6fc526a10593b1f986"
+    else
+      .upstream.releaseTag == "v0.1.0-dev.be859aa77ffa"
+      and .upstream.nvxCommit == "be859aa77ffa7a20f9ef50f68c5386acdfca9955"
+      and .upstream.openvmmCommit == "762bc1c7a203b16aee752324d6a4ab0bde1a713a"
+    end)
     and ([.artifacts[] | (keys | sort) == ["file", "sha256", "sizeBytes"]] | all)
     and .artifacts.openvmm.file == "openvmm"
     and .artifacts.kernel.file == "vmlinux"
     and .artifacts.initramfs.file == "initramfs.cpio.gz"
     and ([.artifacts[] | (.sizeBytes | type == "number" and . > 0 and floor == .)] | all)
-    and .artifacts.openvmm.sizeBytes <= 536870912
     and .artifacts.kernel.sizeBytes <= 536870912
     and .artifacts.initramfs.sizeBytes <= 1073741824
     and ([.artifacts[] | (.sha256 | type == "string" and test("^[a-f0-9]{64}$"))] | all)
@@ -208,9 +239,9 @@ if ! "${trusted_tools[jq]}" -e \
   exit 1
 fi
 
-for name in openvmm kernel initramfs; do
+for name in "${roles[@]}"; do
   case "$name" in
-    openvmm) file="${stage_dir}/openvmm"; role="openvmm" ;;
+    openvmm|nvx) file="${stage_dir}/${name}"; role="$name" ;;
     kernel) file="${stage_dir}/vmlinux"; role="kernel" ;;
     initramfs) file="${stage_dir}/initramfs.cpio.gz"; role="initramfs" ;;
   esac
@@ -225,7 +256,7 @@ for name in openvmm kernel initramfs; do
   fi
   metadata="$(tool stat -c '%u:%a' -- "$file")"
   expected_mode=444
-  [[ "$role" == openvmm ]] && expected_mode=555
+  [[ "$role" == openvmm || "$role" == nvx ]] && expected_mode=555
   if [[ "$metadata" != "0:${expected_mode}" ]]; then
     echo "::error::NVX ${role} artifact is not root-owned with its required read-only mode."
     exit 1

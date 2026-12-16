@@ -55,16 +55,15 @@ func (e *AgyEngine) GetSupportedEnvVarKeys() []string {
 	return []string{constants.GeminiAPIKey}
 }
 
-func (e *AgyEngine) GetRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *AgyEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	if workflowData == nil {
 		return []string{constants.GeminiAPIKey}
 	}
 	secrets := append([]string{constants.GeminiAPIKey}, collectCommonMCPSecrets(workflowData)...)
-	parsedTools, tools := extractToolsConfig(workflowData)
-	if hasGitHubTool(parsedTools) {
+	if hasGitHubTool(workflowData.Tools()) {
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
-	for name := range collectHTTPMCPHeaderSecrets(tools) {
+	for name := range collectHTTPMCPHeaderSecrets(workflowData.Tools().MCPConnectionTools()) {
 		secrets = append(secrets, name)
 	}
 	slices.Sort(secrets)
@@ -78,7 +77,11 @@ func (e *AgyEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubAc
 	})
 }
 
-func (e *AgyEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+func (e *AgyEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
+	return e.getInstallationSteps(workflowData, actionPinServices{})
+}
+
+func (e *AgyEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	agyLog.Print("Generating Agy runtime installation steps")
-	return BuildNpmEngineInstallStepsWithAWF([]GitHubActionStep{generateNodeJsSetupStep(workflowData)}, workflowData)
+	return buildNpmEngineInstallStepsWithAWF([]GitHubActionStep{generateNodeJsSetupStepWithPins(workflowData, pins)}, workflowData, false, pins)
 }

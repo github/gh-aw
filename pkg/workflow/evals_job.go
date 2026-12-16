@@ -17,7 +17,7 @@ func evalsBranchName(workflowID string) string {
 }
 
 func (c *Compiler) hasEvalsJob(data *WorkflowData) bool {
-	return data.Evals.HasEvals() || adaptiveRoutingActive(data)
+	return data.Evals.HasEvals() || c.adaptiveRoutingActive(data)
 }
 
 func evalsAgentSucceeded() ConditionNode {
@@ -42,7 +42,7 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	// Add the standalone Decisions invocation and result publication steps.
 	steps = append(steps, c.buildEvalsJobSteps(data, decisionsData)...)
 
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
 
@@ -56,7 +56,7 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	evalsJobLog.Printf("Evals job dependencies resolved: needs=%v", needs)
 
 	agentResult := evalsAgentSucceeded()
-	if adaptiveRoutingActive(data) {
+	if c.adaptiveRoutingActive(data) {
 		agentFailed := ConditionNode(BuildEquals(BuildPropertyAccess("needs.agent.result"), BuildStringLiteral("failure")))
 		if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
 			if data.Evals.HasEvals() {
@@ -72,12 +72,14 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 
 	// Determine runs-on: use evals override if set, otherwise ubuntu-latest.
 	runsOn := "runs-on: ubuntu-latest"
-	if data.Evals != nil && data.Evals.RunsOn != "" {
-		runsOn = normalizeRunsOnSnippet(data.Evals.RunsOn)
+	if rendered := renderRunsOnSnippet(data.Evals.RunsOn); rendered != "" {
+		runsOn = normalizeRunsOnSnippet(rendered)
 	}
 
-	permissions := buildEvalsJobPermissions(data, decisionsData)
-	steps = append(steps, c.buildTokenBrokerInvalidationStep(decisionsData)...)
+	permissions := c.buildEvalsJobPermissions(data, decisionsData)
+	if decisionsData.APIKey() == tokenBrokerCopilotRequestOutput {
+		steps = append(steps, renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script", data), false)...)
+	}
 
 	job := &Job{
 		Name:        string(constants.EvalsJobName),
@@ -105,7 +107,7 @@ func (c *Compiler) buildEvalsPreparationSteps(data *WorkflowData) []string {
 
 	// Add setup action steps for the shared runtime scripts.
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		// For dev mode (local action path), checkout the actions folder first.
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		// Reuse the activation job trace ID so all jobs share one OTLP trace.
@@ -123,26 +125,21 @@ func (c *Compiler) buildEvalsPreparationSteps(data *WorkflowData) []string {
 	return append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
 }
 
-func buildEvalsJobPermissions(data, decisionsData *WorkflowData) string {
-	brokeredInference := usesTokenBrokerInference(decisionsData)
-	copilotRequestsEnabled := decisionsData.AI == "copilot" && hasCopilotRequestsWritePermission(data) && !brokeredInference
+func (c *Compiler) buildEvalsJobPermissions(data *WorkflowData, input DecisionsInput) *Permissions {
 	perms := NewPermissionsContentsRead()
-	if copilotRequestsEnabled {
+	if input.APIKey() == decisionsGitHubToken {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)
 	}
-	if brokeredInference {
+	if input.APIKey() == tokenBrokerCopilotRequestOutput || hasOTLPGitHubOIDCAuth(data) {
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
-	if hasOTLPGitHubOIDCAuth(data.ParsedFrontmatter, data.RawFrontmatter) {
-		perms.Set(PermissionIdToken, PermissionWrite)
-	}
-	return perms.RenderToYAML()
+	return perms
 }
 
 // buildPushEvalsStateJob creates a job that downloads the evals artifact and commits it to a
 // git branch ("evals/{sanitizedID}") so eval results can be read even when artifacts are absent.
 func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
-	if data.Evals == nil || !data.Evals.HasEvals() {
+	if !data.Evals.HasEvals() {
 		return nil, nil
 	}
 
@@ -151,7 +148,7 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	var steps []string
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		parentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
@@ -179,9 +176,9 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	steps = append(steps, downloadArtifactInputLines(evalsArtifactName, downloadAction)...)
 	steps = append(steps, fmt.Sprintf("          path: %s\n", evalsStateDir))
 
-	steps = append(steps, buildPushEvalsStateScript(data)...)
+	steps = append(steps, c.buildPushEvalsStateScript(data)...)
 
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
 
@@ -192,7 +189,7 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	notCancelled := &NotNode{Child: BuildFunctionCall("cancelled")}
 	jobCondition := BuildAnd(BuildAnd(BuildFunctionCall("always"), notCancelled), evalsFinished)
 	needs := []string{string(constants.EvalsJobName), string(constants.ActivationJobName)}
-	if adaptiveRoutingActive(data) {
+	if c.adaptiveRoutingActive(data) {
 		jobCondition = BuildAnd(jobCondition, evalsAgentSucceeded())
 		needs = append(needs, string(constants.AgentJobName))
 	}
@@ -201,7 +198,7 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 		Name:        pushEvalsStateJobName,
 		RunsOn:      c.formatFrameworkJobRunsOn(data),
 		If:          RenderCondition(jobCondition),
-		Permissions: "permissions:\n      contents: write",
+		Permissions: NewPermissionsContentsWrite(),
 		Needs:       needs,
 		Steps:       steps,
 	}
@@ -212,12 +209,12 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 // buildPushEvalsStateScript builds the step that pushes evals.jsonl to the evals state
 // branch. push_evals_state.cjs skips not-evaluated input (evals_status.json) before the
 // generic state writer runs, so the branch keeps answer history only.
-func buildPushEvalsStateScript(data *WorkflowData) []string {
+func (c *Compiler) buildPushEvalsStateScript(data *WorkflowData) []string {
 	return []string{
 		"      - name: Push evals results to git\n",
 		"        id: push_evals_state\n",
 		"        if: always()\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		"          GH_TOKEN: ${{ github.token }}\n",
 		"          GITHUB_RUN_ID: ${{ github.run_id }}\n",

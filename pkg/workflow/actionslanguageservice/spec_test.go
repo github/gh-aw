@@ -156,6 +156,15 @@ func TestSpec_PublicAPI_ExtractExpressions(t *testing.T) {
 	}
 }
 
+// TestSpec_PublicAPI_IsWholeExpression follows README.md's single full-string
+// interpolation check contract.
+func TestSpec_PublicAPI_IsWholeExpression(t *testing.T) {
+	assert.True(t, actionslanguageservice.IsWholeExpression("${{ github.ref }}"))
+	assert.True(t, actionslanguageservice.IsWholeExpression("${{ '}}' }}"))
+	assert.False(t, actionslanguageservice.IsWholeExpression("ref=${{ github.ref }}"))
+	assert.False(t, actionslanguageservice.IsWholeExpression("${{ a }}${{ b }}"))
+}
+
 // SPEC_AMBIGUITY: Pattern and ReferencePattern flag/filter and capture semantics
 // are not documented. The no-match tests below avoid assuming those semantics.
 

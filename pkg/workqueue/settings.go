@@ -22,6 +22,11 @@ type Settings struct {
 	Issues       *IssuesSettings         `json:"issues,omitempty"`
 	// Mode is the repository default tracker mode: ModeIssue or ModeProject.
 	Mode string `json:"mode,omitempty"`
+	// PruneClaimBranches opts in to maintenance cleanup after checkpoint publication.
+	PruneClaimBranches bool `json:"prune_claim_branches,omitempty"`
+	// Deadline is the repository default Work deadline in minutes (0 = none).
+	Deadline    int `json:"deadline,omitempty"`
+	deadlineSet bool
 }
 
 // Work queue tracker modes.
@@ -43,16 +48,20 @@ type PoolSettings struct {
 	Retry       SettingsRetry `json:"retry"`
 	Frequency   string        `json:"frequency,omitempty"`
 	Mode        string        `json:"mode,omitempty"`
+	Deadline    int           `json:"deadline,omitempty"`
 }
 
 // DefaultFrequency schedules a pool's dispatcher when aw.json omits frequency.
 const DefaultFrequency = "every 1h"
 
-// defaultSettings runs one worker at a time and never retries: max_attempts counts the first try.
+// DailyDeadlineMinutes is the implicit Work deadline for pools with a daily frequency.
+const DailyDeadlineMinutes = ConversionDeadlineMinutes
+
+// max_attempts includes the first try, so the default permits two retries.
 func defaultSettings() Settings {
 	return Settings{
-		Concurrency: 1, PendingLimit: 4096,
-		Retry: SettingsRetry{MaxAttempts: 1},
+		Concurrency: 16, PendingLimit: 4096,
+		Retry: SettingsRetry{MaxAttempts: 3},
 		Pools: map[string]PoolSettings{}, Mode: ModeIssue,
 	}
 }
@@ -65,7 +74,10 @@ func (s Settings) ResolvedPools() map[string]PoolSettings {
 		pools = map[string]PoolSettings{}
 	}
 	if _, ok := pools["default"]; !ok {
-		pools["default"] = PoolSettings{Concurrency: s.Concurrency, Retry: s.Retry, Frequency: DefaultFrequency, Mode: s.Mode}
+		pools["default"] = PoolSettings{
+			Concurrency: s.Concurrency, Retry: s.Retry, Frequency: DefaultFrequency, Mode: s.Mode,
+			Deadline: resolvePoolDeadline(s, DefaultFrequency, nil),
+		}
 	}
 	return pools
 }
@@ -79,12 +91,18 @@ func ParseSettings(data []byte) (Settings, error) {
 	if len(data) == 0 {
 		return settings, nil
 	}
-	object, err := settingsObject(data, "work_queue", []string{"concurrency", "pending_limit", "retry", "pools", "issues", "mode", "runs_on"})
+	object, err := settingsObject(data, "work_queue", []string{"concurrency", "pending_limit", "retry", "pools", "issues", "mode", "runs_on", "prune_claim_branches", "deadline"})
 	if err != nil {
 		return Settings{}, err
 	}
 	if err := decodeSettingsScalars(object, &settings); err != nil {
 		return Settings{}, err
+	}
+	if value, ok := object["prune_claim_branches"]; ok {
+		if string(value) != "true" && string(value) != "false" {
+			return Settings{}, settingsError("work_queue.prune_claim_branches", "must be a boolean")
+		}
+		settings.PruneClaimBranches = string(value) == "true"
 	}
 	if value, ok := object["retry"]; ok {
 		settings.Retry, err = parseSettingsRetry(value, "work_queue.retry", settings.Retry)
@@ -96,6 +114,12 @@ func ParseSettings(data []byte) (Settings, error) {
 		if settings.Mode, err = parseSettingsMode(value, "work_queue.mode"); err != nil {
 			return Settings{}, err
 		}
+	}
+	if value, ok := object["deadline"]; ok {
+		if settings.Deadline, err = parseSettingsDeadline(value, "work_queue.deadline"); err != nil {
+			return Settings{}, err
+		}
+		settings.deadlineSet = true
 	}
 	if value, ok := object["pools"]; ok {
 		settings.Pools, err = parseSettingsPools(value, settings)

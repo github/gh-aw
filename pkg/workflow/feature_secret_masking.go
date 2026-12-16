@@ -1,0 +1,50 @@
+package workflow
+
+import (
+	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
+)
+
+func (c *Compiler) resolveSecretMasking(
+	frontmatter map[string]any,
+	workflowData *WorkflowData,
+	importsResult *parser.ImportsResult,
+) error {
+	resolved, err := resolveImportedSectionValue(
+		frontmatter,
+		importsResult,
+		"secret-masking",
+		decodeSecretMaskingWithPlacement,
+		secretmasking.Resolve,
+	)
+	if err != nil {
+		return err
+	}
+	workflowData.SecretMasking = resolved
+	if len(resolved.Steps) > 0 {
+		secretMaskingLog.Printf("Resolved secret-masking with %d total steps", len(resolved.Steps))
+	}
+	return nil
+}
+
+func decodeSecretMaskingWithPlacement(section any) (secretmasking.Config, error) {
+	cfg, err := secretmasking.Decode(section)
+	if err != nil {
+		return secretmasking.Config{}, err
+	}
+	if err := validateNoSandboxedRunStepMaps("secret-masking.steps", cfg.Steps); err != nil {
+		return secretmasking.Config{}, err
+	}
+	return cfg, nil
+}
+
+func secretMaskingSteps(data *WorkflowData) []map[string]any {
+	if data == nil {
+		return nil
+	}
+	return data.SecretMasking.Steps
+}
+
+func hasSecretMaskingSteps(data *WorkflowData) bool {
+	return len(secretMaskingSteps(data)) > 0
+}

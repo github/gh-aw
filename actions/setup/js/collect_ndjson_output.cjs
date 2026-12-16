@@ -492,7 +492,7 @@ async function main() {
     // Check if any patch or bundle files exist for detection job conditional
     // Patches are named aw-{branch}.patch (format-patch transport, one per branch)
     // Bundles are named aw-{branch}.bundle (git bundle transport, preserves merge topology)
-    const patchDir = "/tmp/gh-aw";
+    const patchDir = TMP_GH_AW_PATH;
     let hasPatch = false;
     const patchFiles = [];
     try {
@@ -502,6 +502,18 @@ async function main() {
           if (/^aw-.+\.(patch|bundle)$/.test(entry)) {
             patchFiles.push(entry);
             hasPatch = true;
+          }
+        }
+        const claimsDir = path.join(patchDir, "claims");
+        if (fs.existsSync(claimsDir) && !fs.lstatSync(claimsDir).isSymbolicLink()) {
+          for (const claim of fs.readdirSync(claimsDir, { withFileTypes: true })) {
+            if (!claim.isDirectory() || !/^[a-f0-9]{64}$/.test(claim.name)) continue;
+            for (const entry of fs.readdirSync(path.join(claimsDir, claim.name), { withFileTypes: true })) {
+              if (entry.isFile() && /^aw-.+\.(patch|bundle)$/.test(entry.name)) {
+                patchFiles.push(`claims/${claim.name}/${entry.name}`);
+                hasPatch = true;
+              }
+            }
           }
         }
       }

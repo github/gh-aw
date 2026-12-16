@@ -4,11 +4,13 @@ package workflow
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/nodejs"
 )
 
 // FuzzSanitizeIncomingText performs fuzz testing on the sanitizeIncomingText function
@@ -215,7 +217,11 @@ func runSanitizeIncomingTextTest(text string, maxLength int) (*sanitizeIncomingT
 	harnessPath := filepath.Join("js", "fuzz_sanitize_incoming_text_harness.cjs")
 
 	// Execute Node.js with the harness
-	cmd := exec.Command("node", harnessPath)
+	cmd, err := nodejs.Command(context.Background(), harnessPath)
+	if err != nil {
+		return nil, err
+	}
+
 	cmd.Stdin = bytes.NewReader(inputJSON)
 
 	var stdout, stderr bytes.Buffer

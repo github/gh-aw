@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
@@ -38,11 +39,46 @@ import (
 var compileWorkflowProcessorLog = logger.New("cli:compile_workflow_processor")
 
 func appendValidationErrors(dst []ValidationIssue, errorType string, err error) []ValidationIssue {
+	if payloads := workflow.ConnectorRemediationPayloads(err); len(payloads) != 0 {
+		return appendConnectorRemediationIssues(dst, errorType, err, payloads)
+	}
 	for _, message := range workflow.ExpandErrorMessages(err) {
+		if slices.ContainsFunc(dst, func(issue ValidationIssue) bool {
+			return issue.Type == errorType && issue.Message == message
+		}) {
+			continue
+		}
 		dst = append(dst, ValidationIssue{
 			Type:    errorType,
 			Message: message,
 		})
+	}
+	return dst
+}
+
+// appendConnectorRemediationIssues emits one located issue per schema
+// violation so JSON consumers need not parse the rendered message.
+func appendConnectorRemediationIssues(dst []ValidationIssue, errorType string, err error, payloads []workflow.ConnectorRemediationMetadata) []ValidationIssue {
+	var configErr *workflow.ConnectorTriggerConfigError
+	file := ""
+	if errors.As(err, &configErr) {
+		file = configErr.File
+	}
+	for _, payload := range payloads {
+		for _, failure := range payload.Failures {
+			location := ""
+			if failure.Line > 0 {
+				location = fmt.Sprintf(" (line %d, col %d)", failure.Line, failure.Column)
+			}
+			dst = append(dst, ValidationIssue{
+				Type:    errorType,
+				Message: fmt.Sprintf("connector %q trigger %q: %s%s: %s [%s %s; %s]", payload.Connector.Alias, payload.Trigger, failure.Path, location, failure.Message, failure.Keyword, failure.SchemaPath, failure.ID),
+				RuleID:  workflow.ConnectorTriggerConfigRuleID,
+				Line:    failure.Line,
+				Column:  failure.Column,
+				File:    file,
+			})
+		}
 	}
 	return dst
 }
@@ -52,6 +88,7 @@ type compileWorkflowFileResult struct {
 	workflowData     *workflow.WorkflowData
 	lockFile         string
 	validationResult ValidationResult
+	skipMessage      string
 	success          bool
 }
 
@@ -76,6 +113,15 @@ func compileWorkflowFile(
 	resolvedFile string,
 	opts compileWorkflowFileOptions,
 ) compileWorkflowFileResult {
+	result := prepareWorkflowFile(resolvedFile, opts.validateSBOM)
+	if result.validationResult.Valid {
+		result.compile(ctx, compiler, resolvedFile)
+		result.finish(ctx, compiler, resolvedFile, opts)
+	}
+	return result
+}
+
+func prepareWorkflowFile(resolvedFile string, validateSBOM bool) compileWorkflowFileResult {
 	compileWorkflowProcessorLog.Printf("Processing workflow file: %s", resolvedFile)
 
 	result := compileWorkflowFileResult{
@@ -91,100 +137,100 @@ func compileWorkflowFile(
 	// Generate lock file name
 	lockFile := stringutil.MarkdownToLockFile(resolvedFile)
 	result.lockFile = lockFile
-	if opts.validateSBOM {
+	if validateSBOM {
 		if err := validateCompileSBOM(lockFile); err != nil {
-			result.validationResult.Valid = false
-			result.validationResult.Errors = appendValidationErrors(result.validationResult.Errors, "sbom_error", err)
-			return result
+			result.fail("sbom_error", err)
 		}
 	}
+	return result
+}
 
-	// Parse workflow file to get data
+func (result *compileWorkflowFileResult) fail(kind string, err error) {
+	result.validationResult.Valid = false
+	result.validationResult.Errors = appendValidationErrors(result.validationResult.Errors, kind, err)
+	result.validationResult.ConnectorRemediation = workflow.ConnectorRemediationPayloads(err)
+}
+
+func (result *compileWorkflowFileResult) compile(ctx context.Context, compiler *workflow.Compiler, resolvedFile string) {
 	compileWorkflowProcessorLog.Printf("Parsing workflow file: %s", resolvedFile)
-
 	setWorkflowFileContext(compiler, resolvedFile)
+	compiler.SetContext(ctx)
 
 	// Parse the workflow
 	workflowData, err := compiler.ParseWorkflowFile(resolvedFile)
 	if err != nil {
-		// Check if this is a shared workflow (not an error, just info)
 		var sharedErr *workflow.SharedWorkflowError
-		if errors.As(err, &sharedErr) {
-			if !opts.jsonOutput {
-				// Print info message instead of error
-				fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(sharedErr.Error()))
-			}
-			// Mark as valid but skipped
-			result.validationResult.Valid = true
+		var redirectErr *workflow.RedirectOnlyWorkflowError
+		switch {
+		case errors.As(err, &sharedErr):
+			result.skipMessage = sharedErr.Error()
 			result.validationResult.Warnings = append(result.validationResult.Warnings, ValidationIssue{
 				Type:    "shared_workflow",
 				Message: "Skipped: Shared workflow component (missing 'on' field)",
 			})
-			result.success = true // Consider it successful, just skipped
-			return result
-		}
-
-		// Check if this is a redirect-only workflow (not an error, just info)
-		var redirectErr *workflow.RedirectOnlyWorkflowError
-		if errors.As(err, &redirectErr) {
-			if !opts.jsonOutput {
-				// Print info message instead of error
-				fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(redirectErr.Error()))
-			}
-			// Mark as valid but skipped
-			result.validationResult.Valid = true
+		case errors.As(err, &redirectErr):
+			result.skipMessage = redirectErr.Error()
 			result.validationResult.Warnings = append(result.validationResult.Warnings, ValidationIssue{
 				Type:    "redirect_only_workflow",
 				Message: "Skipped: Redirect-only workflow (missing 'on' field, has redirect)",
 			})
-			result.success = true // Consider it successful, just skipped
-			return result
+		default:
+			result.fail("parse_error", err)
 		}
-
-		// Don't print error here - it will be displayed in the compilation summary
-		// The error is stored in ValidationResult for JSON output and summary display
-		result.validationResult.Valid = false
-		result.validationResult.Errors = appendValidationErrors(result.validationResult.Errors, "parse_error", err)
-		return result
+		return
 	}
 	result.workflowData = workflowData
 
 	compileWorkflowProcessorLog.Printf("Starting compilation of %s", resolvedFile)
+	result.validationResult.compileResult, err = compiler.CompileWorkflowDataWithResult(workflowData, resolvedFile)
+	if err != nil {
+		result.fail("compilation_error", err)
+	}
+}
 
-	// Compile the workflow
-	// Per-file actionlint is always disabled here; actionlint runs in batch after all files are compiled.
-	if err := CompileWorkflowDataWithValidation(ctx, compiler, workflowData, resolvedFile, CompileValidationOptions{
-		Verbose:            opts.verbose && !opts.jsonOutput,
-		NoEmit:             opts.noEmit,
-		RunZizmorPerFile:   opts.zizmor && !opts.noEmit,
-		RunPoutinePerFile:  opts.poutine && !opts.noEmit,
-		Strict:             opts.strict,
-		ValidateActionSHAs: opts.validate && !opts.noEmit,
-		FailOnWarnings:     opts.failOnWarnings,
-	}); err != nil {
-		// Don't print error here - it will be displayed in the compilation summary
-		// The error is stored in ValidationResult for JSON output and summary display
-		result.validationResult.Valid = false
-		result.validationResult.Errors = appendValidationErrors(result.validationResult.Errors, "compilation_error", err)
-		return result
+// finish runs only after the accepted output is on disk, including for worker results.
+func (result *compileWorkflowFileResult) finish(ctx context.Context, compiler *workflow.Compiler, resolvedFile string, opts compileWorkflowFileOptions) {
+	if !result.validationResult.Valid {
+		return
+	}
+	if result.skipMessage != "" {
+		if !opts.jsonOutput {
+			fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(result.skipMessage))
+		}
+		result.success = true
+		return
+	}
+	err := validateCompiledWorkflow(ctx, compiler, resolvedFile, CompileValidationOptions{
+		Verbose:              opts.verbose && !opts.jsonOutput,
+		NoEmit:               opts.noEmit,
+		RunZizmorPerFile:     opts.zizmor && !opts.noEmit,
+		RunPoutinePerFile:    opts.poutine && !opts.noEmit,
+		Strict:               opts.strict,
+		ValidateActionSHAs:   opts.validate && !opts.noEmit,
+		deferActionCacheSave: true,
+		FailOnWarnings:       opts.failOnWarnings,
+	})
+	if err != nil {
+		result.fail("compilation_error", err)
+		return
 	}
 
+	workflowData := result.workflowData
 	if opts.validateSBOM && opts.noEmit {
-		if err := validateCompileSBOMSource(lockFile, workflowData); err != nil {
-			result.validationResult.Valid = false
-			result.validationResult.Errors = appendValidationErrors(result.validationResult.Errors, "sbom_error", err)
-			return result
+		if err := validateCompileSBOMSource(result.lockFile, result.validationResult.compileResult); err != nil {
+			result.fail("sbom_error", err)
+			return
 		}
 	}
 	result.success = true
 	result.validationResult.workflowData = workflowData
 	if !opts.noEmit {
-		result.validationResult.CompiledFile = lockFile
+		result.validationResult.CompiledFile = result.lockFile
 	}
 
 	// Collect labels for JSON output (used by create-labels maintenance operation)
 	result.validationResult.Labels = extractSafeOutputLabels(workflowData)
-	result.validationResult.WebhookSubscriptions = workflowData.WebhookSubscriptions
+	result.validationResult.WebhookSubscriptions = workflowData.Connectors.WebhookSubscriptions
 
 	// Emit a compile-time guard-policy dry-run report in --strict mode.
 	if !opts.jsonOutput {
@@ -192,7 +238,6 @@ func compileWorkflowFile(
 	}
 
 	compileWorkflowProcessorLog.Printf("Successfully processed workflow file: %s", resolvedFile)
-	return result
 }
 
 // extractSafeOutputLabels collects all unique labels referenced by workflow configuration
@@ -252,7 +297,7 @@ func extractSafeOutputLabels(data *workflow.WorkflowData) []string {
 		}
 	}
 
-	for _, l := range data.LabelCommand {
+	for _, l := range data.Triggers.Commands.Label.Names {
 		addLabel(l)
 	}
 

@@ -50,7 +50,7 @@ all: build
 
 # Build the binary, run make deps before this
 .PHONY: build
-build: check-agent-local-settings sync-action-pins sync-action-scripts sync-compat sync-model-aliases sync-model-routing-engines
+build: check-agent-local-settings sync-action-pins sync-action-scripts sync-compat sync-model-aliases sync-model-routing-engines sync-wire-shapes
 	go build $(LDFLAGS) -o $(BINARY_NAME) ./cmd/gh-aw
 
 # Reject persisted local command approvals even if force-added or already tracked.
@@ -626,6 +626,7 @@ test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-
 	bash scripts/pr-data-prefetch_test.sh
 	bash scripts/design-decision-gate-prefetch_test.sh
 	bash scripts/check-workflow-drift_test.sh ./$(BINARY_NAME)
+	bash scripts/check-compiler-parity_test.sh
 	bash scripts/check-cgo-cjs-workflow-purity_test.sh
 	bash scripts/update-release-pins_test.sh
 	bash scripts/resolve-copilot-manifest-sha_test.sh
@@ -668,8 +669,9 @@ prepare-cracktro:
 
 test-cracktro-voice: prepare-cracktro
 	node --test .github/scripts/prepare_cracktro.test.mjs .github/skills/brand-guidelines-research/registry.test.mjs
-	node .github/scripts/prepare_cracktro.mjs --tool story
-	node .github/scripts/prepare_cracktro.mjs --tool voice check
+	# Check dossier structure here; the editorial rank gate is separate.
+	node .github/scripts/prepare_cracktro.mjs --tool story --no-rank
+	node .github/scripts/prepare_cracktro.mjs --tool split --check
 
 .PHONY: test-guidance
 test-guidance: test-cracktro-voice
@@ -1451,6 +1453,11 @@ sync-model-routing-engines:
 	@GOOS="$$(go env GOHOSTOS)" GOARCH="$$(go env GOHOSTARCH)" go run ./scripts/generate_model_routing_engines
 	@cp pkg/workflow/data/model_routing_engines.json actions/setup/js/model_routing_engines.json
 
+# Generate the wire-record field sets read by actions/setup/js from Go struct tags.
+.PHONY: sync-wire-shapes
+sync-wire-shapes:
+	@GOOS="$$(go env GOHOSTOS)" GOARCH="$$(go env GOHOSTARCH)" go run ./scripts/generate_wire_shapes
+
 # Sync action scripts
 .PHONY: sync-action-scripts
 sync-action-scripts:
@@ -1711,6 +1718,7 @@ help:
 	@echo "  sync-action-pins - Sync actions-lock.json from .github/aw to pkg/actionpins/data and pkg/workflow/data (runs automatically during build)"
 	@echo "  sync-model-aliases - Sync pkg/workflow/data/model_aliases.json to actions/setup/js/model_aliases.json (runs automatically during build)"
 	@echo "  sync-model-routing-engines - Generate compiler and setup model-selection data from engine frontmatter (runs during build)"
+	@echo "  sync-wire-shapes - Generate actions/setup/js/wire_shapes.schema.json from Go struct tags (runs during build)"
 	@echo "  sync-action-scripts - Sync install-gh-aw.sh and install-gh-aw.ps1 to actions/setup-cli/ (runs automatically during build)"
 	@echo "  sync-compat      - Sync max-agent in .github/aw/compat.json latest interval with DefaultCopilotVersion (runs automatically during build)"
 	@echo "  update-copilot-version - Update default Copilot CLI version and checksum (COPILOT_VERSION=VERSION)"

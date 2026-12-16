@@ -34,9 +34,7 @@ func TestCommentMemoryToolConfig(t *testing.T) {
 			name:                    "explicit true enables with defaults",
 			commentMemoryConfigYAML: "  comment-memory: true\n",
 			expectedCommentMemory: &CommentMemoryConfig{
-				BaseSafeOutputConfig: BaseSafeOutputConfig{
-					Max: strPtr("1"),
-				},
+				Max:      strPtr("1"),
 				MemoryID: "default",
 			},
 		},
@@ -53,10 +51,8 @@ func TestCommentMemoryToolConfig(t *testing.T) {
     footer: false
 `,
 			expectedCommentMemory: &CommentMemoryConfig{
-				BaseSafeOutputConfig: BaseSafeOutputConfig{
-					Max:    strPtr("3"),
-					Footer: strPtr("false"),
-				},
+				Max:            strPtr("3"),
+				Footer:         strPtr("false"),
 				MemoryID:       "triage",
 				Target:         "42",
 				TargetRepoSlug: "github/docs",
@@ -92,18 +88,16 @@ permissions:
 			workflowData, err := compiler.ParseWorkflowFile(testFile)
 			require.NoError(t, err, "Failed to parse workflow")
 			if tt.expectedCommentMemory != nil {
-				require.NotNil(t, workflowData.CommentMemoryConfig, "CommentMemory should be enabled")
-				assert.Equal(t, tt.expectedCommentMemory, workflowData.CommentMemoryConfig)
+				require.NotNil(t, workflowData.EffectiveTools().Memory.Comment, "CommentMemory should be enabled")
+				assert.Equal(t, tt.expectedCommentMemory, workflowData.EffectiveTools().Memory.Comment)
 			} else {
-				assert.Nil(t, workflowData.CommentMemoryConfig, "CommentMemory should be disabled")
+				assert.Nil(t, workflowData.EffectiveTools().Memory.Comment, "CommentMemory should be disabled")
 			}
 		})
 	}
 }
 
 func TestExtractCommentMemoryConfigInvalidFields(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
-
 	tests := []struct {
 		name      string
 		rawConfig any
@@ -124,19 +118,13 @@ func TestExtractCommentMemoryConfigInvalidFields(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := compiler.extractCommentMemoryConfig(&ToolsConfig{
-				CommentMemory: &CommentMemoryToolConfig{
-					Raw: tt.rawConfig,
-				},
-			})
+			config := testDecodeCommentMemory(tt.rawConfig)
 			assert.Nil(t, config, "CommentMemory should be disabled")
 		})
 	}
 }
 
 func TestParseCommentMemoryConfigValueBoolAndNil(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
-
 	tests := []struct {
 		name                  string
 		rawConfig             any
@@ -154,9 +142,7 @@ func TestParseCommentMemoryConfigValueBoolAndNil(t *testing.T) {
 			name:      "true enables defaults",
 			rawConfig: true,
 			expectedCommentMemory: &CommentMemoryConfig{
-				BaseSafeOutputConfig: BaseSafeOutputConfig{
-					Max: strPtr("1"),
-				},
+				Max:      strPtr("1"),
 				MemoryID: "default",
 			},
 		},
@@ -164,7 +150,7 @@ func TestParseCommentMemoryConfigValueBoolAndNil(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := compiler.parseCommentMemoryConfigValue(tt.rawConfig)
+			config := testDecodeCommentMemory(tt.rawConfig)
 			assert.Equal(t, tt.expectedCommentMemory, config)
 		})
 	}

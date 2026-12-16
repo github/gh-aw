@@ -5,12 +5,12 @@ package workflow
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
@@ -199,7 +199,7 @@ func TestRoutingAllowedModelsReportsFullyBlockedAlias(t *testing.T) {
 
 	t.Run("other candidates remain", func(t *testing.T) {
 		data := routedPolicyWorkflowData("copilot", "", nil, []string{"*haiku*", "gpt-5*", "gemini-*"}, []string{"small", "claude-sonnet-5"})
-		candidates, excluded, err := intersectModelRoutingPolicy(mustRoutingGroups(t, data, "copilot"), nil, data.ModelPolicyBlocked, false)
+		candidates, excluded, err := intersectModelRoutingPolicy(mustRoutingGroups(t, data, "copilot"), nil, data.ModelPolicy.Blocked, false)
 		require.NoError(t, err)
 		require.Equal(t, []string{"github-copilot/claude-sonnet-5"}, candidates)
 		require.Equal(t, []string{"small"}, excluded, "the warning names the excluded alias")
@@ -299,7 +299,7 @@ func TestRoutingAllowedModelsRejectsUnknownName(t *testing.T) {
 	require.NotContains(t, compiled.err.Error(), "github-copilot/smal")
 
 	data := routedPolicyWorkflowData("copilot", "", nil, nil, []string{"smal"})
-	_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
+	_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 	require.ErrorContains(t, err, `"smal"`)
 
 	// Exact ids are not checked against a live catalogue.
@@ -318,10 +318,7 @@ func TestRoutingModelConfigRecordsAuthoredAndExpandedCandidates(t *testing.T) {
 	require.Equal(t, toAnySlice(emitted), routing["candidate_models"], "recorded candidates must agree with the emitted AWF JSON")
 
 	// Run the runner's aw_info.model_config parser and the collector's model.config projection.
-	cmd := exec.Command("node", "-e", `
-const { parseCompiledModelConfig, projectModelConfig } = require("./actions/setup/js/routing_analytics.cjs");
-const modelConfig = parseCompiledModelConfig(process.env.GH_AW_INFO_MODEL_CONFIG, "1000");
-process.stdout.write(JSON.stringify({ modelConfig, projected: projectModelConfig(modelConfig) }));`)
+	cmd := nodejstest.Command(t, nodejstest.Fixture(t, "model_routing_aliases_routing_model_config_records_authored_and_expanded_candidates.cjs"))
 	cmd.Dir = filepath.Join("..", "..")
 	cmd.Env = append(os.Environ(), "GH_AW_INFO_MODEL_CONFIG="+compiled.infoEnv["GH_AW_INFO_MODEL_CONFIG"])
 	output, err := cmd.CombinedOutput()
@@ -358,7 +355,7 @@ func TestRoutingAllowedModelsExplicitCopilotIdStaysExact(t *testing.T) {
 	for _, model := range []string{"gpt-5.4", "gpt-5-mini", "gemini-3.8-flash"} {
 		require.Contains(t, BuiltinModelAliases(), model)
 		data := routedPolicyWorkflowData("copilot", "", nil, nil, []string{model})
-		data.ModelCosts = map[string]any{"providers": map[string]any{
+		data.ModelPolicy.Costs = map[string]any{"providers": map[string]any{
 			"github-copilot": map[string]any{"models": map[string]any{model: map[string]any{}}},
 		}}
 		groups := mustRoutingGroups(t, data, "copilot")
@@ -382,20 +379,8 @@ func TestRoutingAllowedModelsAliasNamedLikeIdFollowsEngineModelRule(t *testing.T
 	require.NoError(t, err)
 
 	// Resolve each name against the same explicitly supplied model inventory.
-	cmd := exec.Command("node", "-e", `
-const { resolveConfiguredModel } = require("./actions/setup/js/resolve_model_alias.cjs");
-const aliasMap = JSON.parse(process.env.ALIASES), catalog = JSON.parse(process.env.CATALOG);
-const status = {};
-for (const name of JSON.parse(process.env.NAMES)) {
-  try {
-    status[name] = resolveConfiguredModel({ configuredModel: name, aliasMap, catalog }).status;
-  } catch (err) {
-    // An alias that the catalogue cannot resolve is still resolved as an alias.
-    if (err.name !== "ModelAliasResolutionError") throw err;
-    status[name] = "resolved";
-  }
-}
-process.stdout.write(JSON.stringify(status));`)
+	cmd := nodejstest.Command(t, nodejstest.Fixture(t, "model_routing_aliases_routing_allowed_models_alias_named_like_id_follows_engine_model_rule.cjs"))
+
 	cmd.Dir = filepath.Join("..", "..")
 	cmd.Env = append(os.Environ(), "ALIASES="+string(aliasesJSON), "CATALOG="+string(catalogJSON), "NAMES="+string(namesJSON))
 	output, err := cmd.CombinedOutput()
@@ -411,7 +396,7 @@ process.stdout.write(JSON.stringify(status));`)
 			for _, id := range catalog {
 				models[strings.TrimPrefix(id, "github-copilot/")] = map[string]any{}
 			}
-			data.ModelCosts = map[string]any{"providers": map[string]any{
+			data.ModelPolicy.Costs = map[string]any{"providers": map[string]any{
 				"github-copilot": map[string]any{"models": models},
 			}}
 			groups := mustRoutingGroups(t, data, "copilot")

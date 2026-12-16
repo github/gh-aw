@@ -11,10 +11,6 @@ import (
 
 const commandFailureStatusJob = "command_failure_status"
 
-func usesStartedStatusComment(data *WorkflowData) bool {
-	return data.StatusComment != nil && *data.StatusComment && !data.StatusCommentFailureOnly
-}
-
 func commandFailureStatusPermissions(data *WorkflowData) *Permissions {
 	perms := NewPermissions()
 	addEvent := func(event string) {
@@ -25,13 +21,14 @@ func commandFailureStatusPermissions(data *WorkflowData) *Permissions {
 			perms.Set(PermissionIssues, PermissionWrite)
 		}
 	}
-	if len(data.Command) > 0 {
-		for _, event := range FilterCommentEvents(data.CommandEvents) {
+	cmds := data.Triggers.Commands
+	if cmds.Slash.Enabled() {
+		for _, event := range FilterCommentEvents(cmds.Slash.Events) {
 			addEvent(event.EventName)
 		}
 	}
-	if len(data.LabelCommand) > 0 {
-		for _, event := range FilterLabelCommandEvents(data.LabelCommandEvents) {
+	if cmds.Label.Enabled() {
+		for _, event := range FilterLabelCommandEvents(cmds.Label.Events) {
 			addEvent(event)
 		}
 	}
@@ -39,26 +36,27 @@ func commandFailureStatusPermissions(data *WorkflowData) *Permissions {
 }
 
 func (c *Compiler) commandFailureStatusCondition(data *WorkflowData) (string, error) {
+	cmds := data.Triggers.Commands
 	var matches []ConditionNode
-	if len(data.Command) > 0 {
+	if cmds.Slash.Enabled() {
 		match := BuildNotEquals(
 			BuildPropertyAccess("needs.pre_activation.outputs.matched_command"),
 			BuildStringLiteral(""),
 		)
-		if data.CommandCentralized {
+		if cmds.Slash.Centralized {
 			matches = append(matches, BuildAnd(BuildEventTypeEquals("workflow_dispatch"), match))
 		} else {
 			matches = append(matches, BuildAnd(commandFailureStatusNativeSlashEvents(data), match))
 		}
 	}
-	if len(data.LabelCommand) > 0 {
-		if data.LabelCommandDecentralized || data.CommandCentralized {
+	if cmds.Label.Enabled() {
+		if cmds.Label.Decentralized || cmds.Slash.Centralized {
 			// Check the routed label and event in the script rather than evaluating untrusted JSON in a job if.
 			matches = append(matches, BuildAnd(BuildEventTypeEquals("workflow_dispatch"), &ExpressionNode{
 				Expression: "github.event.inputs != null && github.event.inputs.aw_context != ''",
 			}))
 		} else {
-			labelMatch, err := buildLabelCommandCondition(data.LabelCommand, data.LabelCommandEvents, false)
+			labelMatch, err := buildLabelCommandCondition(cmds.Label.Names, cmds.Label.Events, false)
 			if err != nil {
 				return "", err
 			}
@@ -79,7 +77,7 @@ func (c *Compiler) commandFailureStatusCondition(data *WorkflowData) (string, er
 
 func commandFailureStatusNativeSlashEvents(data *WorkflowData) ConditionNode {
 	var events []ConditionNode
-	for _, event := range FilterCommentEvents(data.CommandEvents) {
+	for _, event := range FilterCommentEvents(data.Triggers.Commands.Slash.Events) {
 		eventCheck := ConditionNode(BuildEventTypeEquals(GetActualGitHubEventName(event.EventName)))
 		if event.IsIssueComment || event.IsPRComment {
 			issue := BuildPropertyAccess("github.event.issue")
@@ -96,7 +94,7 @@ func commandFailureStatusNativeSlashEvents(data *WorkflowData) ConditionNode {
 }
 
 func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
-	if !data.StatusCommentFailureOnly || data.DryRun {
+	if !data.Triggers.ActivationFeedback.StatusComment.FailureOnly() {
 		return nil
 	}
 	if _, exists := data.Jobs[commandFailureStatusJob]; exists {
@@ -109,30 +107,31 @@ func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
 	perms := commandFailureStatusPermissions(data)
 	jobPerms := NewPermissions()
 	jobPerms.Set(PermissionContents, PermissionRead)
-	if activationTokenMayUseGitHubToken(data) {
+	if data.Triggers.ActivationCredentials.MayUseGitHubToken() {
 		jobPerms.Merge(perms)
 	}
 	steps := c.generateCheckoutActionsFolder(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	steps = append(steps, c.generateSetupStepForJob(commandFailureStatusJob, data, setupRef, SetupActionDestination, false, "", "", "")...)
-	if data.ActivationGitHubApp != nil {
+	if app := data.Triggers.ActivationCredentials.GitHubApp; app != nil {
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
-			commandFailureStatusJob, data.ActivationGitHubApp, perms, "", "",
+			commandFailureStatusJob, app, perms, "", "",
 			"Generate GitHub App token for failure status comment", "activation-app-token",
 		)...)
 	}
 	steps = append(steps,
 		"      - name: Post command failure status comment\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 	)
 	env := &activationJobBuildContext{data: data}
 	addActivationSafeOutputMessagesEnv(env)
-	if len(data.LabelCommand) > 0 && (data.LabelCommandDecentralized || data.CommandCentralized) {
-		labels, err := json.Marshal(data.LabelCommand)
+	cmds := data.Triggers.Commands
+	if cmds.Label.Enabled() && (cmds.Label.Decentralized || cmds.Slash.Centralized) {
+		labels, err := json.Marshal(cmds.Label.Names)
 		if err != nil {
 			return err
 		}
-		events, err := json.Marshal(FilterLabelCommandEvents(data.LabelCommandEvents))
+		events, err := json.Marshal(FilterLabelCommandEvents(cmds.Label.Events))
 		if err != nil {
 			return err
 		}
@@ -141,7 +140,7 @@ func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
 			formatYAMLEnv("          ", "GH_AW_FAILURE_STATUS_LABEL_EVENTS", string(events)),
 		)
 	}
-	if data.CommandCentralized {
+	if cmds.Slash.Centralized {
 		env.steps = append(env.steps, "          GH_AW_FAILURE_STATUS_MATCHED_COMMAND: ${{ needs.pre_activation.outputs.matched_command }}\n")
 	}
 	if len(env.steps) > 0 {
@@ -165,7 +164,7 @@ func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
 		RunsOn:           c.formatFrameworkJobRunsOn(data),
 		If:               "${{ " + condition + " }}",
 		actionsCondition: true,
-		Permissions:      jobPerms.RenderToYAML(),
+		Permissions:      jobPerms,
 		Environment:      environment,
 		Needs:            sliceutil.SortedKeys(c.jobManager.GetAllJobs()),
 		Steps:            steps,

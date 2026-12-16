@@ -292,7 +292,7 @@ func TestLegacyConnectorImportsCodemodCompiler(t *testing.T) {
 			require.NoError(t, err)
 			data, err := workflow.NewCompiler(workflow.WithNoEmit(true)).ParseWorkflowString(result, path)
 			require.NoError(t, err)
-			require.NotNil(t, data.Connectors[test.provider].SafeOutputs)
+			require.NotNil(t, data.Connectors.Resolved[test.provider].SafeOutputs)
 		})
 	}
 }

@@ -451,7 +451,7 @@ A successful run:
 Begin by scanning the docs directory and selecting the best candidate for improvement!
 ## agent: `file-bloat-analyzer`
 ---
-model: small
+model: router/economy
 description: Reads a single documentation file and returns a structured inventory of bloat indicators
 ---
 You are a documentation bloat analysis agent. The file path to analyze is provided as the first line of your input (or as the argument you are invoked with). Read that file using the `bash` tool (`cat <file_path>`) and return a structured JSON inventory of bloat indicators.

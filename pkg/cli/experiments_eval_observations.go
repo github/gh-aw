@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 )
 
 const (
@@ -14,7 +15,7 @@ const (
 
 // resolveEvalMetricReferences normalizes eval:<id> and evals.<id>.value metric references
 // declared on experiments, validating that each referenced eval question is declared.
-func resolveEvalMetricReferences(configs map[string]*workflow.ExperimentConfig, evals *workflow.EvalsConfig) (map[string]string, error) {
+func resolveEvalMetricReferences(configs map[string]*workflow.ExperimentConfig, evalsCfg evals.Config) (map[string]string, error) {
 	refs := make(map[string]string)
 	for experimentName, cfg := range configs {
 		if cfg == nil {
@@ -27,8 +28,8 @@ func resolveEvalMetricReferences(configs map[string]*workflow.ExperimentConfig, 
 		if evalID == "" {
 			return nil, fmt.Errorf("experiments.%s.metric: expected eval reference format eval:<question_id> or evals.<question_id>", experimentName)
 		}
-		if evals == nil || !evalQuestionDeclared(evals, evalID) {
-			if evals == nil || len(evals.Questions) == 0 {
+		if !evalsCfg.HasQuestion(evalID) {
+			if !evalsCfg.HasEvals() {
 				return nil, fmt.Errorf("experiments.%s.metric: references eval %q but no evals are declared", experimentName, evalID)
 			}
 			return nil, fmt.Errorf("experiments.%s.metric: references unknown eval %q", experimentName, evalID)
@@ -40,7 +41,7 @@ func resolveEvalMetricReferences(configs map[string]*workflow.ExperimentConfig, 
 
 func resolveEvalGuardrailMetricReferences(
 	configs map[string]*workflow.ExperimentConfig,
-	evals *workflow.EvalsConfig,
+	evalsCfg evals.Config,
 ) (map[string]map[string]string, error) {
 	refs := make(map[string]map[string]string)
 	for experimentName, cfg := range configs {
@@ -58,8 +59,8 @@ func resolveEvalGuardrailMetricReferences(
 					experimentName,
 				)
 			}
-			if evals == nil || !evalQuestionDeclared(evals, evalID) {
-				if evals == nil || len(evals.Questions) == 0 {
+			if !evalsCfg.HasQuestion(evalID) {
+				if !evalsCfg.HasEvals() {
 					return nil, fmt.Errorf(
 						"experiments.%s.guardrail_metrics: references eval %q but no evals are declared",
 						experimentName, evalID,
@@ -77,15 +78,6 @@ func resolveEvalGuardrailMetricReferences(
 		}
 	}
 	return refs, nil
-}
-
-func evalQuestionDeclared(evals *workflow.EvalsConfig, evalID string) bool {
-	for _, q := range evals.Questions {
-		if q.ID == evalID {
-			return true
-		}
-	}
-	return false
 }
 
 // buildEvalMetricObservationSets attributes per-run eval answers (YES/NO) recorded in

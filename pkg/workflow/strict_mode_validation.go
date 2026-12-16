@@ -9,7 +9,6 @@
 //   - strict_mode_env_validation.go: environment secrets validation
 //   - strict_mode_steps_validation.go: steps and bash tool validation
 //   - strict_mode_sandbox_validation.go: sandbox configuration validation
-//   - strict_mode_update_check_validation.go: check-for-updates flag validation
 //
 // # Integration with Security Scanners
 //
@@ -43,8 +42,8 @@ var strictModeValidationLog = logger.New("workflow:strict_mode_validation")
 // Note: Strict mode also affects zizmor security scanner behavior (see pkg/cli/zizmor.go)
 // When zizmor is enabled with --zizmor flag, strict mode will treat any security
 // findings as compilation errors rather than warnings.
-func (c *Compiler) validateStrictMode(frontmatter map[string]any, networkPermissions *NetworkPermissions) error {
-	if !c.strictMode {
+func (c *Compiler) validateStrictMode(frontmatter map[string]any, networkPermissions *NetworkPermissions, features map[string]any) error {
+	if !c.effectiveStrictMode() {
 		strictModeValidationLog.Printf("Strict mode disabled, skipping validation")
 		return nil
 	}
@@ -90,7 +89,7 @@ func (c *Compiler) validateStrictMode(frontmatter map[string]any, networkPermiss
 	}
 
 	// 6. Refuse disable-xpia-prompt feature flag
-	if err := c.validateStrictDisableXPIA(frontmatter); err != nil {
+	if err := c.validateStrictDisableXPIA(features); err != nil {
 		if returnErr := collector.Add(err); returnErr != nil {
 			return returnErr // Fail-fast mode
 		}

@@ -25,6 +25,7 @@ const (
 	awfRuntimeAgentTimeoutVarName            = "GH_AW_ENGINE_STEP_TIMEOUT_MINUTES"
 	awfConfigRuntimePathExpr                 = "${RUNNER_TEMP}/gh-aw/awf-config.json"
 	awfAdaptiveRoutingSummaryRuntimePathExpr = "${RUNNER_TEMP}/awf-adaptive-routing-summary.json"
+	awfRoutingSubagentsRuntimePathExpr       = "${RUNNER_TEMP}/awf-routing-subagents.json"
 	awfModelsJSONPathExpr                    = "/tmp/gh-aw/models.json"
 	awfArcDindRootPathExpr                   = "${RUNNER_TEMP}/gh-aw"
 	awfArcDindHomePathExpr                   = "${RUNNER_TEMP}/gh-aw/home"
@@ -78,8 +79,8 @@ type AWFCommandConfig struct {
 	// LogFile is the path to the log file
 	LogFile string
 
-	// WorkflowData contains all workflow configuration
-	WorkflowData *WorkflowData
+	// Run contains settings for this invocation only.
+	Run *EngineRun
 
 	// UsesTTY indicates if the engine requires a TTY (e.g., Claude)
 	UsesTTY bool
@@ -113,16 +114,24 @@ type AWFCommandConfig struct {
 	// StreamOutput pauses Actions workflow commands while tee streams AWF stdio.
 	StreamOutput bool
 
+	// actionPins carries the compiler's shared action/container pin services.
+	actionPins actionPinServices
+
 	// ProtectLogCapture uses AWF's native host-only command output capture.
 	// Raw streams are never copied into LogFile.
 	ProtectLogCapture bool
 }
 
-func shouldUseWorkflowCallNetworkAllowedInput(data *WorkflowData) bool {
-	result := data != nil &&
-		data.NetworkPermissions != nil &&
-		data.NetworkPermissions.AllowedInput &&
-		hasWorkflowCallTrigger(data.On)
+// WithCompilerActionPins returns a config that shares the compiler's cache and
+// warning deduplication when used with BuildAWFCommand or BuildAWFConfigJSON.
+func (config AWFCommandConfig) WithCompilerActionPins(compiler *Compiler) AWFCommandConfig {
+	compiler.ensureSharedActionCacheAndResolver()
+	config.actionPins = compiler.pinServices()
+	return config
+}
+
+func shouldUseWorkflowCallNetworkAllowedInput(data *EngineRun) bool {
+	result := data != nil && data.WorkflowCallNetworkAllowed()
 	awfHelpersLog.Printf("shouldUseWorkflowCallNetworkAllowedInput: result=%v", result)
 	return result
 }

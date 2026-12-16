@@ -1023,7 +1023,7 @@ Test content.`
 
 	compiler := NewCompiler()
 	for _, dryRun := range []bool{false, true} {
-		compiler.SetDryRun(dryRun)
+		compiler.dryRun = dryRun
 		if err := compiler.CompileWorkflow(testFile); err != nil {
 			t.Fatalf("CompileWorkflow() error (dry-run=%t): %v", dryRun, err)
 		}
@@ -1230,11 +1230,11 @@ Test content.`
 	}
 
 	// Add ANSI codes to imported/included files
-	workflowData.ImportedFiles = []string{
+	workflowData.Document.ImportedFiles = []string{
 		"path/to/\x1b[32mfile1.md\x1b[0m",
 		"path/to/\x1b[31mfile2.md\x1b[m",
 	}
-	workflowData.IncludedFiles = []string{
+	workflowData.Document.IncludedFiles = []string{
 		"path/to/\x1b[1minclude1.md\x1b[0m",
 	}
 
@@ -1299,16 +1299,19 @@ Test content.`
 		t.Fatalf("ParseWorkflowFile() error: %v", err)
 	}
 
-	// Add ANSI codes to stop-time and manual-approval
-	workflowData.StopTime = "2026-12-31\x1b[31mT23:59:59Z\x1b[0m"
-	workflowData.ManualApproval = "production-\x1b[1menv\x1b[0m"
+	// The binder preserves the effective stop time from a prior lock.
+	workflowData.Triggers.RunGating.StopAfter = "+1d"
+	workflowData.Triggers.RunGating.ManualApproval = "production-\x1b[1menv\x1b[0m"
+	lockFile := filepath.Join(tmpDir, "test.lock.yml")
+	if err := os.WriteFile(lockFile, []byte("GH_AW_STOP_TIME: 2026-12-31\x1b[31mT23:59:59Z\x1b[0m\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
 
 	// Compile with the modified data
 	if err := compiler.CompileWorkflowData(workflowData, testFile); err != nil {
 		t.Fatalf("CompileWorkflowData() error: %v", err)
 	}
 
-	lockFile := filepath.Join(tmpDir, "test.lock.yml")
 	content, err := os.ReadFile(lockFile)
 	if err != nil {
 		t.Fatalf("Failed to read lock file: %v", err)
@@ -1652,8 +1655,7 @@ Test prompt.
 			}
 
 			// Compile the workflow
-			compiler := NewCompiler()
-			compiler.SetActionTag(tt.actionTag)
+			compiler := NewFileCompiler(CompilerOptions{ActionTag: tt.actionTag})
 			err := compiler.CompileWorkflow(workflowPath)
 			if err != nil {
 				t.Fatalf("Failed to compile workflow: %v", err)

@@ -13,7 +13,7 @@ Use this guide to configure the gh-aw Copilot engine on an [Actions Runner Contr
 For the full self-hosted runner reference (including `runs-on` formats, framework job runners, Docker socket overrides, and GHES), see [Self-Hosted Runners](/gh-aw/reference/self-hosted-runners/).
 
 > [!NOTE]
-> **Not using ARC?** Other Kubernetes DinD sidecar setups follow the same principles: the pod needs a privileged DinD sidecar, a shared work volume, and a `tcp://` `DOCKER_HOST`. Set `runner.topology: arc-dind` regardless of operator. For a non-standard Docker socket path, see [Docker socket override](/gh-aw/reference/self-hosted-runners/#docker-socket-override-for-split-daemon-topologies).
+> **Not using ARC?** Other Kubernetes DinD sidecar setups follow the same principles: the pod needs a privileged DinD sidecar, a shared work volume, and a reachable Docker endpoint. Set `runner.topology: arc-dind` regardless of operator. For a non-standard Docker socket path, see [Docker socket override](/gh-aw/reference/self-hosted-runners/#docker-socket-override-for-split-daemon-topologies).
 
 ## Prerequisites
 
@@ -99,12 +99,13 @@ Commit both the `.md` workflow file and the generated `.lock.yml` file.
 
 ## 6. How it works
 
-ARC DinD sets `DOCKER_HOST` to a `tcp://` endpoint, which the compiled workflow detects to configure split-daemon connectivity and identity:
+With `runner.topology: arc-dind`, the compiled workflow configures split-daemon paths and chroot identity for both the ARC chart's default `unix:///var/run/docker.sock` and custom `tcp://` `DOCKER_HOST` endpoints. Only TCP endpoints are forwarded to AWF with `--docker-host`.
 
 - **Sysroot staging** — AWF stages system binaries and libraries from the release-tagged `build-tools` image into a Docker named volume for the agent chroot. The runner's private `/usr`, `/lib`, `/bin`, and `/sbin` stay invisible to the daemon, so runner-installed tools still need shared paths.
 - **Workspace mount** — the checked-out repository at `GITHUB_WORKSPACE` is explicitly mounted into the agent container. Both runner and daemon can see it because ARC DinD shares the `/home/runner/_work/` volume.
+- **Prompt file** — the workflow stages the prompt on the shared work volume and points `GH_AW_PROMPT` at that copy inside the agent container.
 - **Chroot identity** — the generated configuration provides the runner's UID/GID and a job-scoped agent home inside the chroot.
-- **Artifact consolidation** — agent output files are consolidated under `${{ runner.temp }}/gh-aw/` before upload so downstream jobs (detection, safe-outputs) can find them.
+- **Artifact consolidation** — the safe-outputs MCP server writes PR patches and bundles to a shared directory under `RUNNER_TEMP`. The runner collects them before redaction and ingestion. Agent output files are consolidated under `${{ runner.temp }}/gh-aw/` before upload so downstream jobs (detection, safe-outputs) can find them.
 - **Network isolation** — egress is enforced by Docker network topology, not host `iptables`: an internal `awf-net` network with no internet route and a dual-homed Squid proxy as the sole egress path. The runner sends Docker API commands to the DinD daemon, which creates the networks and manages traffic.
 
 ## Network requirements
@@ -126,7 +127,7 @@ Replace `yourorg` with your tenant name. Runner egress is separate from the agen
 
 ### Intra-pod communication
 
-The runner talks to the DinD sidecar over `DOCKER_HOST` (typically `tcp://localhost:2375`). This is loopback traffic inside the pod, so no NetworkPolicy is needed. AWF's sandbox networks and Squid proxy live inside the DinD daemon and are invisible to Kubernetes networking.
+The runner talks to the DinD sidecar through the shared Unix socket by default. A TCP endpoint on `localhost` uses loopback inside the pod instead. Neither requires a NetworkPolicy rule for runner-to-sidecar traffic. AWF's sandbox networks and Squid proxy live inside the DinD daemon and are invisible to Kubernetes networking.
 
 ### What is NOT required
 
@@ -245,7 +246,7 @@ The AWF firewall's CLI proxy cannot reach the DIFC proxy at startup. Check the a
 
 ### `Docker daemon is not accessible` in MCP gateway
 
-The MCP gateway cannot connect to the Docker daemon. On ARC DinD, `DOCKER_HOST` is typically a TCP endpoint (`tcp://localhost:2375`) and no Unix socket exists at `/var/run/docker.sock`.
+The MCP gateway cannot connect to the Docker daemon. On the default ARC chart setup, verify that `/var/run/docker.sock` is available to the runner. A custom TCP setup may not expose a Unix socket at this path.
 
 Set `GH_AW_DOCKER_SOCK_PATH` and `GH_AW_DOCKER_SOCK_GID` in the runner pod spec to locate the socket for the MCP gateway. See [Docker socket override for split-daemon topologies](/gh-aw/reference/self-hosted-runners/#docker-socket-override-for-split-daemon-topologies) for a YAML example.
 

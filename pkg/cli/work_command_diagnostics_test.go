@@ -25,8 +25,7 @@ func TestWorkQueueDiagnosticStatsCountLedgerStates(t *testing.T) {
 
 	log, ids := workQueueMixedFixture(t)
 	state := log.state()
-	before, err := workqueue.SerializeProjection(state)
-	require.NoError(t, err)
+	before := string(state.Canonical)
 
 	report := workQueueStats(state, "work-queue")
 	require.Equal(t, workqueue.Stats{Work: 4, Available: 1, Claimed: 1, Completed: 1, Cancelled: 1, Claims: 2, Dispatches: 1, Transactions: 9, Nodes: 4}, report.Stats)
@@ -41,8 +40,7 @@ func TestWorkQueueDiagnosticStatsCountLedgerStates(t *testing.T) {
 		Eligible: 1, Blocked: map[string]int{}, NextEligible: []string{ids["waiting"]},
 	}}, report.Pools)
 	assertWorkDiagnosticsPrivate(t, report)
-	after, err := workqueue.SerializeProjection(state)
-	require.NoError(t, err)
+	after := string(state.Canonical)
 	require.Equal(t, before, after, "stats mutated the projection")
 
 	text := workQueueStatsText(report)
@@ -135,7 +133,7 @@ func TestWorkQueueDiagnosticStatsEligibilityAndBlockedReasons(t *testing.T) {
 		require.Contains(t, inspection.Details, test.reference)
 	}
 
-	empty := workQueueStats(workqueue.NewProjection(), "work-queue")
+	empty := workQueueStats(workqueue.Projection{}, "work-queue")
 	require.NotNil(t, empty.Pools)
 	require.Empty(t, empty.Pools)
 	require.Equal(t, map[string]int{"open": 0, "completed": 0, "cancelled": 0}, empty.ClaimsByState)
@@ -239,9 +237,8 @@ func TestWorkQueueDiagnosticCheckpointPreservesLiveDiagnostics(t *testing.T) {
 
 	log, ids := workQueueMixedFixture(t)
 	state := log.state()
-	checkpoint, err := workqueue.CheckpointCommit(state, workQueueTestAdmin, 99000)
-	require.NoError(t, err)
-	restored, err := workqueue.Replay([]workqueue.QueueCommit{checkpoint})
+	compacted, _ := log.checkpoint(workQueueTestAdmin, 99000)
+	restored, err := workqueue.ReplayLog(t.Context(), []byte(compacted))
 	require.NoError(t, err)
 
 	// Live Work, its Claims and Dispatches are inspected exactly as before.

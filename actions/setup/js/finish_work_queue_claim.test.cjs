@@ -30,7 +30,7 @@ function setup(queueOptions = {}) {
   vi.stubEnv("GH_AW_WORK_QUEUE_FAILURE_NOTES", tempFile("failure-notes.jsonl"));
   const intents = tempFile("finish.jsonl");
   const effects = tempFile("effects.jsonl");
-  const stage = (handle, outcome) => fs.appendFileSync(intents, `${JSON.stringify({ version: 5, claim_handle: handle, outcome })}\n`);
+  const stage = (handle, outcome) => fs.appendFileSync(intents, `${JSON.stringify({ version: 6, claim_handle: handle, outcome })}\n`);
   return { queue, intents, effects, stage, core: core() };
 }
 
@@ -155,6 +155,36 @@ describe("finish step", () => {
     await main({ githubClient: queue.githubClient, context: queue.context, core: coreApi, policy: queue.policy, finishIntentPath: intents, effectsPath: effects });
     expect(lastCommit(await ledger(queue)).operations[0]).toMatchObject({ kind: "Completion", effects: [] });
     expect(coreApi.warning).toHaveBeenCalledWith(expect.stringContaining("exceed 4096 bytes"));
+  });
+
+  it("drops optional Claim cleanup metadata before discarding valid completion receipts", async () => {
+    const { queue, intents, effects, stage, core: coreApi } = setup();
+    stage("h1", "completed");
+    const receipts = Array.from({ length: 40 }, (_, index) => ({
+      claim_handle: "h1",
+      kind: "add_comment",
+      resource: {
+        repository: "owner/repo",
+        number: index + 1,
+        id: String(index + 1),
+        claim_ref: `refs/heads/memory/claims/${String(index).padStart(64, "a")}`,
+        claim_ref_prefix: "memory",
+      },
+    }));
+    const effectEntries = receipts.map(({ claim_handle: _handle, ...effect }) => effect);
+    const withoutMetadata = effectEntries.map(({ resource, ...effect }) => {
+      const { claim_ref: _claimRef, claim_ref_prefix: _claimRefPrefix, ...kept } = resource;
+      return { ...effect, resource: kept };
+    });
+    expect(canonicalBytes(effectEntries)).toBeGreaterThan(4096);
+    expect(canonicalBytes(withoutMetadata)).toBeLessThanOrEqual(4096);
+    fs.writeFileSync(effects, receipts.map(receipt => JSON.stringify(receipt)).join("\n") + "\n");
+
+    await main({ githubClient: queue.githubClient, context: queue.context, core: coreApi, policy: queue.policy, finishIntentPath: intents, effectsPath: effects });
+
+    const completion = lastCommit(await ledger(queue)).operations[0];
+    expect(completion.effects).toEqual(withoutMetadata);
+    expect(coreApi.warning).toHaveBeenCalledWith(expect.stringContaining("optional Claim branch cleanup metadata"));
   });
 
   it("commits nothing when maintenance already released the Dispatch", async () => {

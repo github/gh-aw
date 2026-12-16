@@ -20,8 +20,7 @@ import (
 func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 	for _, dryRun := range []bool{false, true} {
 		t.Run(map[bool]string{false: "normal", true: "dry-run"}[dryRun], func(t *testing.T) {
-			c := NewCompiler()
-			c.SetDryRun(dryRun)
+			c := NewFileCompiler(CompilerOptions{DryRun: dryRun})
 			c.repoConfigLoaded = true
 			producer := &Job{
 				Name: "prepare", Uses: "owner/repo/.github/workflows/prepare.yml@main",
@@ -43,8 +42,8 @@ func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 			require.NoError(t, c.jobManager.AddJob(producer))
 			require.NoError(t, c.jobManager.AddJob(consumer))
 			data := &WorkflowData{
-				On:   "workflow_call:\n  outputs:\n    result:\n      value: ${{ jobs.prepare.outputs.workflow_result }}\n",
-				Jobs: map[string]any{"prepare": nil},
+				Triggers: TriggerSummary{YAML: "workflow_call:\n  outputs:\n    result:\n      value: ${{ jobs.prepare.outputs.workflow_result }}\n"},
+				Jobs:     map[string]any{"prepare": nil},
 			}
 			c.disableDryRunCustomJobs(data)
 			if !dryRun {
@@ -94,7 +93,7 @@ func TestDryRunPlaceholderPreservesTypedDeclarations(t *testing.T) {
 		"legacy": "''", "typed": "''", "callee": "''",
 	}, job.Outputs)
 	assert.Nil(t, job.Actions)
-	assert.Equal(t, "permissions: {}", job.Permissions)
+	assert.Equal(t, "permissions: {}", job.Permissions.RenderToYAML())
 }
 
 func TestDryRunReferencedOutputsImplicitConditions(t *testing.T) {
@@ -133,7 +132,7 @@ func TestDryRunPlaceholderBuiltinConditionOutputContract(t *testing.T) {
 	} {
 		t.Run(condition, func(t *testing.T) {
 			c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
-			c.SetDryRun(true)
+			c.dryRun = true
 			c.repoConfigLoaded = true
 			c.repoConfig = &RepoConfig{}
 			source := `---
@@ -195,12 +194,11 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 	for _, policy := range []string{"flag", "env", "repo"} {
 		t.Run(policy, func(t *testing.T) {
 			t.Setenv(compilerenv.RequireSelfHostedRunners, "")
-			c := NewCompiler()
-			c.SetDryRun(true)
+			c := NewFileCompiler(CompilerOptions{DryRun: true})
 			c.repoConfigLoaded = true
 			switch policy {
 			case "flag":
-				c.SetRequireSelfHostedRunners(true)
+				c.requireSelfHosted = true
 			case "env":
 				t.Setenv(compilerenv.RequireSelfHostedRunners, "true")
 			case "repo":
@@ -208,8 +206,8 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 			}
 
 			data := &WorkflowData{
-				Jobs: map[string]any{"prepare": nil},
-				On:   "workflow_call:\n  outputs:\n    result:\n      value: ${{ jobs.call-worker.outputs.result }}\n",
+				Jobs:     map[string]any{"prepare": nil},
+				Triggers: TriggerSummary{YAML: "workflow_call:\n  outputs:\n    result:\n      value: ${{ jobs.call-worker.outputs.result }}\n"},
 				SafeOutputs: &SafeOutputsConfig{CallWorkflow: &CallWorkflowConfig{
 					Workflows: []string{"worker"},
 				}},
@@ -267,12 +265,12 @@ Analyze the repository using ${{ needs.prepare.outputs.value }}.
 		t.Run(policy, func(t *testing.T) {
 			t.Setenv(compilerenv.RequireSelfHostedRunners, "")
 			c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
-			c.SetDryRun(true)
+			c.dryRun = true
 			c.repoConfigLoaded = true
 			c.repoConfig = &RepoConfig{}
 			switch policy {
 			case "flag":
-				c.SetRequireSelfHostedRunners(true)
+				c.requireSelfHosted = true
 			case "env":
 				t.Setenv(compilerenv.RequireSelfHostedRunners, "true")
 			case "repo":

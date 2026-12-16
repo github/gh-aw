@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/typeutil"
 )
 
 var exactSetupStepIDPattern = regexp.MustCompile(`(?m)^\s*id:\s*setup\s*$`)
@@ -66,24 +65,12 @@ func validateRestrictedBuiltinSteps(jobName string, targetJobName string, hasSte
 	)
 }
 
-// insertSetupStepsAtStart places setup-steps at the start of the job so they
-// run before any compiler-generated setup, checkout, or token-mint steps.
-func insertSetupStepsAtStart(steps []string, setupSteps []string) []string {
-	if len(setupSteps) == 0 {
-		return steps
-	}
-
-	result := make([]string, 0, typeutil.SafeAllocationCapacity(len(steps), len(setupSteps)))
-	result = append(result, setupSteps...)
-	result = append(result, steps...)
-	return result
-}
-
-func insertPreStepsAtEarliestBoundary(steps []string, preSteps []string, admissionEnabled bool) []string {
+func (job *Job) insertPreStepsAtEarliestBoundary(preSteps []string, admissionEnabled bool) {
 	if len(preSteps) == 0 {
-		return steps
+		return
 	}
 
+	steps := job.Steps
 	firstCheckoutIdx := -1
 	firstTokenMintIdx := -1
 	lastSetupIdx := -1
@@ -125,11 +112,7 @@ func insertPreStepsAtEarliestBoundary(steps []string, preSteps []string, admissi
 		insertIdx = len(steps)
 	}
 
-	result := make([]string, 0, typeutil.SafeAllocationCapacity(len(steps), len(preSteps)))
-	result = append(result, steps[:insertIdx]...)
-	result = append(result, preSteps...)
-	result = append(result, steps[insertIdx:]...)
-	return result
+	job.insertLegacySteps(insertIdx, preSteps)
 }
 
 func jobStepStartIndex(steps []string, index int) int {
@@ -168,7 +151,7 @@ func (c *Compiler) extractPinnedJobSteps(fieldName string, jobName string, confi
 			return nil, fmt.Errorf("%s entry for job '%s' could not be converted to a step: %w. Check that each step has valid fields such as run, uses, or with", fieldName, jobName, err)
 		}
 
-		pinnedStep, err := applyActionPinToTypedStep(typedStep, data)
+		pinnedStep, err := c.applyActionPinToTypedStep(typedStep, data)
 		if err != nil {
 			return nil, fmt.Errorf("action in %s for job '%s' could not be pinned: %w. Check that the 'uses' field references a valid action and version", fieldName, jobName, err)
 		}

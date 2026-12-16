@@ -11,13 +11,13 @@ const { observationRefreshBudget } = require("./work_queue_limits.cjs");
 const { cloneState, openClaim } = require("./work_queue_replay.cjs");
 const { fifoCompare, planDispatch } = require("./work_queue_scheduler.cjs");
 const { loadQueue, publishRequest, releaseOperations } = require("./work_queue_binding.cjs");
-const { normalizeDispatchParameters, normalizeSubmitParameters, readStagedIntentBatch, validatePreparedPlanIntentBatch } = require("./work_queue_intents.cjs");
+const { normalizeDispatchParameters, normalizeSubmitParameters, readStagedIntentBatch, validatePreparedPlanIntentBatch, workerSubmitAllowed } = require("./work_queue_intents.cjs");
 const { launchFailureReason, launchedRunEvidence, postQueueDispatch } = require("./work_queue_native.cjs");
 const { dependencyKey, resolveDependencies, resolveExternalEdges } = require("./work_queue_dependency_resolver.cjs");
 const { DEFAULT_INTENT_PATH } = require("./work_queue_mcp_server.cjs");
 const { blockedReceipt, controlResult } = require("./work_queue_control_receipts.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
-const { resolveWorkQueueRuntime } = require("./aw_context.cjs");
+const { buildAwContext, resolveWorkQueueRuntime } = require("./aw_context.cjs");
 
 const MISSING_INTENTS = "Work queue dispatcher produced no control intents; inspect the preparation step and tool-denial logs.";
 
@@ -113,6 +113,10 @@ async function resolveAdmissionResources(options, works) {
   return works;
 }
 
+function requireSubmitAllowed(runtime) {
+  if (runtime.role === "worker" && !workerSubmitAllowed()) throw queueError("work_queue_worker_submit_disabled", "tools.work-queue.allow-submit is false for this worker");
+}
+
 /**
  * Commit staged Work. Existing Work IDs are idempotent no-ops; the pool's pending
  * Work (available or claimed) may not exceed the policy env pending_limit.
@@ -120,6 +124,7 @@ async function resolveAdmissionResources(options, works) {
  * @returns {Promise<ControlReceipt & {request_id: string, status: "committed"}>}
  */
 async function submitIntent(options, runtime, intent) {
+  requireSubmitAllowed(runtime);
   const policy = requirePolicy(options);
   const latest = await loadQueue({ ...queueTarget(options, runtime.role), policy });
   const works = await resolveAdmissionResources(options, normalizeSubmitParameters(inheritWorkerSubmission(latest.state, runtime, options.context, intent.parameters), policy));
@@ -196,6 +201,25 @@ function allowedWorkerWorkflows(config) {
 }
 
 /**
+ * The `aw_context` input of a worker launch. It carries the dispatcher's OTLP trace and
+ * setup span so the worker's spans join the tick that launched it; a context that cannot
+ * be built is left out rather than failing the launch.
+ * @param {any} context
+ * @param {any} core
+ * @returns {{aw_context?: string}}
+ */
+function awContextInput(context, core) {
+  try {
+    const { otel_trace_id, otel_parent_span_id } = buildAwContext(context);
+    return { aw_context: JSON.stringify({ otel_trace_id, otel_parent_span_id }) };
+  } catch (error) {
+    log.failure("launch.aw_context.failed", error, true);
+    core?.warning?.("Work queue worker launched without trace context: context creation failed.");
+    return {};
+  }
+}
+
+/**
  * Re-check the resolved workflow against the allowlist, POST the worker launch, and read
  * back the run GitHub created. Record `Dispatch{started}` with that run and its revision,
  * or a `launch_failed` Release (Work returns to the pool) when the launch was refused,
@@ -216,12 +240,11 @@ async function launchDispatch(options, policy, dispatch, allowed) {
   } else {
     const client = options.dispatchClient || options.githubClient;
     const destination = { owner: options.context.repo.owner, repo: options.context.repo.repo, workflow: dispatch.workflow };
+    const contextWorkflows = Array.isArray(options.config?.aw_context_workflows) ? options.config.aw_context_workflows : [];
+    const supportsContext = contextWorkflows.some(name => `.github/workflows/${name}${options.config?.workflow_files?.[name]}` === dispatch.workflow);
+    const inputs = { work_queue_assignment: JSON.stringify({ version: 6, dispatch_id: dispatchId }), ...(supportsContext ? awContextInput(options.context, options.core) : {}) };
     try {
-      const response = await postQueueDispatch(
-        client,
-        { ...destination, ref: options.config?.["target-ref"] || process.env.GITHUB_REF || options.context.ref },
-        { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: dispatchId }) }
-      );
+      const response = await postQueueDispatch(client, { ...destination, ref: options.config?.["target-ref"] || process.env.GITHUB_REF || options.context.ref }, inputs);
       launch = await launchedRunEvidence(client, destination, response);
     } catch (error) {
       log.failure("launch.post.failed", error, true);
@@ -336,6 +359,13 @@ async function processParsedWorkQueueIntents(options, intents, errors) {
   if (runtime.role === "dispatcher" && !intents.length && !errors.length) return { receipts: [blockedReceipt("work_queue_dispatcher_intents_missing")], remaining };
   const invalidPlan = validatePreparedPlanIntentBatch(intents, errors);
   if (invalidPlan) return { receipts: [blockedReceipt(invalidPlan)], remaining };
+  const idle = intents.find(intent => intent.kind === "idle");
+  if (idle) {
+    if (runtime.role !== "dispatcher" || intents.length !== 1 || errors.length || idle.claim_handle !== undefined || canonical(idle.parameters) !== "{}") {
+      return { receipts: [blockedReceipt("work_queue_intent_invalid", idle.intent_id)], remaining };
+    }
+    return { receipts: [], remaining };
+  }
   const receipts = errors.map(error => blockedReceipt(error.reason, error.intent_id));
   let committed = false;
   for (const intent of intents) {
@@ -344,8 +374,10 @@ async function processParsedWorkQueueIntents(options, intents, errors) {
         const receipt = await dispatchQueueIntent({ ...options, remainingDispatches: remaining, message: { intent_id: intent.intent_id, ...intent.parameters } });
         remaining -= receipt.dispatches ?? 0;
         receipts.push(receipt);
-      } else if (staged(options)) receipts.push({ intent_id: intent.intent_id, status: "committed" });
-      else receipts.push(await submitIntent(options, runtime, intent));
+      } else if (staged(options)) {
+        requireSubmitAllowed(runtime);
+        receipts.push({ intent_id: intent.intent_id, status: "committed" });
+      } else receipts.push(await submitIntent(options, runtime, intent));
       committed ||= !staged(options);
     } catch (error) {
       log.failure("intent.process.blocked", error, true);

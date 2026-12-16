@@ -8,7 +8,7 @@ import (
 )
 
 func (c *Compiler) buildPushLedgerChangesJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
-	ledgerConfig, err := encodeLedgerConfigBase64(data.LedgerConfig)
+	ledgerConfig, err := encodeLedgerConfigBase64(data.EffectiveTools().Memory.Ledger)
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode ledger persistence configuration: %w", err)
 	}
@@ -18,7 +18,7 @@ func (c *Compiler) buildPushLedgerChangesJob(data *WorkflowData, threatDetection
 	}
 	steps := append([]string{}, c.generateCheckoutActionsFolder(data)...)
 	steps = append(steps, c.generateSetupStepForJob("push_ledger_changes", data, c.resolveActionReference("./actions/setup", data), SetupActionDestination, false, "", "", "")...)
-	if data.LedgerConfig.hasCommentStorage() {
+	if data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
 		lines, _ := c.generateCommentMemoryEarlyConfigLines(data)
 		steps = append(steps, lines...)
 	}
@@ -36,7 +36,7 @@ func (c *Compiler) buildPushLedgerChangesJob(data *WorkflowData, threatDetection
 		"          persist-credentials: false\n",
 		"      - name: Reconcile and push ledger changes\n",
 		"        id: push_ledger_changes\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		"          GH_TOKEN: ${{ github.token }}\n",
 		fmt.Sprintf("          GH_AW_LEDGER_TRANSACTIONS: %s\n", ledgerTransactionsArtifactPath),
@@ -66,10 +66,10 @@ func (c *Compiler) buildPushLedgerChangesJob(data *WorkflowData, threatDetection
 }
 
 func ledgerCommentMemoryCredentialEnv(data *WorkflowData) []string {
-	if !data.LedgerConfig.hasCommentStorage() {
+	if !data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
 		return nil
 	}
-	token := data.CommentMemoryConfig.GitHubToken
+	token := data.EffectiveTools().Memory.Comment.GitHubToken
 	return []string{
 		fmt.Sprintf("          GH_AW_COMMENT_MEMORY_TOKEN: %s\n", resolveSafeOutputGitHubToken(token)),
 		fmt.Sprintf("          GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: %s\n", safeOutputGitHubTokenSourceForToken(token)),
@@ -77,7 +77,7 @@ func ledgerCommentMemoryCredentialEnv(data *WorkflowData) []string {
 }
 
 func (c *Compiler) ledgerPersistenceStagedEnv(data *WorkflowData) []string {
-	if !data.LedgerConfig.hasCommentStorage() {
+	if !data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
 		return nil
 	}
 	var staged *TemplatableBool
@@ -90,26 +90,26 @@ func (c *Compiler) ledgerPersistenceStagedEnv(data *WorkflowData) []string {
 	return nil
 }
 
-func ledgerPersistencePolicy(data *WorkflowData) (string, string) {
+func ledgerPersistencePolicy(data *WorkflowData) (*Permissions, string) {
 	permissions := NewPermissionsContentsWrite()
 	concurrency := ""
-	if data.LedgerConfig.hasCommentStorage() {
+	if data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
 		permissions.Set(PermissionContents, PermissionRead)
 		permissions.Set(PermissionIssues, PermissionWrite)
 		permissions.Set(PermissionPullRequests, PermissionWrite)
-		for _, ledger := range data.LedgerConfig.Ledgers {
+		for _, ledger := range data.EffectiveTools().Memory.Ledger.Ledgers {
 			if ledger.Storage != "comment-memory" {
 				permissions.Set(PermissionContents, PermissionWrite)
 				break
 			}
 		}
-		target := data.CommentMemoryConfig.Target
+		target := data.EffectiveTools().Memory.Comment.Target
 		targetExpression := "(github.event.issue != null && github.event.issue.number) || (github.event.pull_request != null && github.event.pull_request.number)"
 		if target != "" && target != "triggering" && target != "*" {
 			targetExpression = "'" + strings.ReplaceAll(target, "'", "''") + "'"
 		}
 		repoExpression := "github.repository"
-		if repo := data.CommentMemoryConfig.TargetRepoSlug; repo != "" {
+		if repo := data.EffectiveTools().Memory.Comment.TargetRepoSlug; repo != "" {
 			repoExpression = "'" + strings.ReplaceAll(strings.ToLower(repo), "'", "''") + "'"
 		}
 		concurrency = fmt.Sprintf("concurrency:\n      group: ${{ format('gh-aw-comment-ledger-{0}-{1}', %s, %s) }}\n      cancel-in-progress: false", repoExpression, targetExpression)
@@ -117,5 +117,5 @@ func ledgerPersistencePolicy(data *WorkflowData) (string, string) {
 			concurrency += "\n      queue: max"
 		}
 	}
-	return permissions.RenderToYAML(), concurrency
+	return permissions, concurrency
 }

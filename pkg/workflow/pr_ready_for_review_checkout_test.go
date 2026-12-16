@@ -118,7 +118,7 @@ Test workflow without checkout (has permissions but checkout should be condition
 			// Compile workflow
 			compiler := NewCompiler()
 			// Use dev mode to test with local action paths
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 			if err := compiler.CompileWorkflow(workflowPath); err != nil {
 				t.Fatalf("Failed to compile workflow: %v", err)
 			}
@@ -319,8 +319,7 @@ Workflow triggered when a PR is opened with a trusted base checkout.
 			}
 
 			// Compile workflow
-			compiler := NewCompiler()
-			compiler.SetActionMode(ActionModeDev)
+			compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeDev})
 			if err := compiler.CompileWorkflow(workflowPath); err != nil {
 				t.Fatalf("Failed to compile workflow: %v", err)
 			}

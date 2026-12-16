@@ -30,10 +30,11 @@ const GRAPHQL_ALIAS_KINDS = new Map([
 
 const CONTROL_ERROR_EXPLANATIONS = {
   request_invalid:
-    "The queue request or one of its operations is malformed. Inspect the staged intent and the compiled policy environment; replay rejects requests outside the closed v5 shapes. A ledger written before fairness_key and per_account_limit were removed must be reset (work-queue reference, Version 5 ledgers with fairness_key).",
+    "The queue request or one of its operations is malformed. Inspect the staged intent and the compiled policy environment; replay rejects requests outside the closed v6 shapes. A ledger written before fairness_key and per_account_limit were removed must be reset (work-queue reference, Version 5 ledgers with fairness_key).",
   unauthorized_operation: "This job's queue role cannot publish the requested operation. Check the workflow's tools.work-queue role; dispatchers claim Work, workers settle only their own bound Claims.",
   actor_unauthorized: "The publishing job belongs to another repository than the queue. Queue writes come only from workflows of the queue's own repository.",
-  unsupported_protocol: "The queue ledger is not protocol v5. A v3 ledger is converted by the next dispatcher, producer or maintenance run; a v4 ledger must be archived and its branch deleted.",
+  unsupported_protocol:
+    "The queue ledger is not protocol v6. A v3 or settled v5 ledger is converted by the next dispatcher, producer or maintenance run. Drain active v5 Claims and Dispatches with v5 workers or maintenance first; a v4 ledger must be archived and its branch deleted.",
   ledger_invalid: "The queue ledger failed validation. Inspect the work-queue branch history; do not delete the queue.",
   checkpoint_invalid:
     "The queue checkpoint failed validation. Inspect the work-queue branch history and restore the prior content from Git; do not delete the queue. A checkpoint written before fairness_key was removed cannot be restored; reset the queue instead (work-queue reference, Version 5 ledgers with fairness_key).",
@@ -52,6 +53,7 @@ const CONTROL_ERROR_EXPLANATIONS = {
   work_queue_dispatcher_intents_missing: "The dispatcher staged no queue intents. Inspect the preparation step and tool-denial logs.",
   work_queue_control_claim_not_authorized: "The worker has no open Claim bound to this run, so it cannot submit child Work.",
   work_queue_worker_dispatch_unsupported: "Workers cannot claim Work; only dispatcher workflows publish dispatch_next.",
+  work_queue_worker_submit_disabled: "This worker cannot submit child Work because tools.work-queue.allow-submit is false.",
   work_queue_dispatch_ref_missing: "No dispatch ref is configured. Set safe-outputs.dispatch-workflow target-ref or run the dispatcher on a branch.",
   work_queue_worker_not_allowlisted:
     "No worker profile of the pool is in this dispatcher's compiled safe-outputs.dispatch-workflow allowlist. Add the worker to dispatch-workflow workflows and recompile; other profiles are never claimed or launched.",

@@ -86,7 +86,6 @@ evals:
     question: Were validated pull requests created to correct tool descriptions or workflow prompts, or was noop used when no actionable errors were found?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 # Safe Output Tool Optimizer
@@ -342,7 +341,7 @@ Analysis of the last 24 hours of workflow runs identified **[N] errors** where a
 <summary>Current description from safe_outputs_tools.json</summary>
 
 ```json
-[Include relevant excerpt from pkg/workflow/js/safe_outputs_tools.json]
+[Include relevant excerpt from actions/setup/js/safe_outputs_tools.json]
 ```
 
 </details>
@@ -358,7 +357,7 @@ The tool description issues:
 
 #### Update Tool Description
 
-Modify the description in `pkg/workflow/js/safe_outputs_tools.json`:
+Modify the description in `actions/setup/js/safe_outputs_tools.json`:
 
 1. **Clarify field `[field_name]`**:
    - Current: "[current description]"
@@ -399,7 +398,7 @@ After updating the tool description:
 
 ### Implementation Checklist
 
-- [ ] Update tool description in `pkg/workflow/js/safe_outputs_tools.json`
+- [ ] Update tool description in `actions/setup/js/safe_outputs_tools.json`
 - [ ] Update field descriptions in inputSchema
 - [ ] Add clarifying examples or notes
 - [ ] Run `make build` to rebuild binary
@@ -409,7 +408,7 @@ After updating the tool description:
 
 ### References
 
-- Tool schema: `pkg/workflow/js/safe_outputs_tools.json`
+- Tool schema: `actions/setup/js/safe_outputs_tools.json`
 - MCP server loader: `actions/setup/js/safe_outputs_tools_loader.cjs`
 - Validator: `actions/setup/js/safe_output_validator.cjs`
 

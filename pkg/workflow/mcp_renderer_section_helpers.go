@@ -3,6 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -50,7 +51,10 @@ func marshalMCPHeredocString(value string) string {
 	// Former expanding-heredoc escapes are syntax, not payload bytes. JSON owns
 	// escaping first; then protect every shell metacharacter in the heredoc.
 	value = normalizeMCPHeredocEscapes(value)
-	encoded := mustMarshalJSONString(value)
+	return escapeMCPHeredocJSON(mustMarshalJSONString(value))
+}
+
+func escapeMCPHeredocJSON(encoded string) string {
 	return strings.NewReplacer(`\`, `\\`, "$", `\$`, "`", "\\`").Replace(encoded)
 }
 
@@ -58,11 +62,17 @@ func normalizeMCPHeredocEscapes(value string) string {
 	return strings.NewReplacer(`\$`, `$`, "\\`", "`").Replace(value)
 }
 
-func writeMCPHeredocStringMapEntries(yaml *strings.Builder, values map[string]string, indent string) {
-	keys := sliceutil.SortedKeys(values)
-	for i, key := range keys {
-		fmt.Fprintf(yaml, "%s%s: %s%s\n", indent, marshalMCPHeredocString(key), marshalMCPHeredocString(normalizeMCPShellReferences(values[key])), renderMCPComma(i == len(keys)-1)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+// The enclosing shell template owns the braces and any adjacent non-JSON fields.
+func marshalMCPFields(value any, indent string) (string, error) {
+	encoded, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("marshal MCP configuration: %w", err)
 	}
+	if string(encoded) == "{}" {
+		return "", nil
+	}
+	body := strings.TrimSuffix(strings.TrimPrefix(string(encoded), "{\n  "), "\n}")
+	return indent + strings.ReplaceAll(body, "\n  ", "\n"+indent), nil
 }
 
 // writeJSONStringMapSectionWithEntries writes a JSON object section, delegating
@@ -177,13 +187,16 @@ func hasGitHubMCPGuardPolicies(guardPolicies map[string]any, guardPoliciesFromSt
 
 func renderGitHubMCPGuardPolicies(yaml *strings.Builder, guardPolicies map[string]any, guardPoliciesFromStep bool, indent string) {
 	if guardPoliciesFromStep {
-		renderGuardPoliciesJSON(yaml, map[string]any{
-			"allow-only": map[string]any{
-				"min-integrity": "$GITHUB_MCP_GUARD_MIN_INTEGRITY",
-				"repos":         "$GITHUB_MCP_GUARD_REPOS",
-			},
-		}, indent)
-		return
+		policies := make(map[string]any, len(guardPolicies)+1)
+		maps.Copy(policies, guardPolicies)
+		allowOnly := map[string]any{}
+		if explicit, ok := policies["allow-only"].(map[string]any); ok {
+			maps.Copy(allowOnly, explicit)
+		}
+		allowOnly["min-integrity"] = "$GITHUB_MCP_GUARD_MIN_INTEGRITY"
+		allowOnly["repos"] = "$GITHUB_MCP_GUARD_REPOS"
+		policies["allow-only"] = allowOnly
+		guardPolicies = policies
 	}
 
 	if len(guardPolicies) > 0 {

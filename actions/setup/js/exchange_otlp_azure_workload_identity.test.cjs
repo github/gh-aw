@@ -1,7 +1,6 @@
 // @ts-check
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
 import childProcess from "node:child_process";
 import { once } from "node:events";
 
@@ -89,6 +88,11 @@ describe("Azure Monitor workload identity exchange", () => {
     const url = "https://example.ingest.monitor.azure.com/metrics";
     vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: "http://localhost:4318", metrics_url: url }]));
     vi.stubEnv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", url);
+    await expect(main()).resolves.toBe("access-token");
+  });
+
+  it("allows an explicitly empty metrics_url to disable metrics export", async () => {
+    vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: "https://example.ingest.monitor.azure.com/traces", metrics_url: "" }]));
     await expect(main()).resolves.toBe("access-token");
   });
 
@@ -327,11 +331,5 @@ describe("Azure Monitor workload identity exchange", () => {
     vi.mocked(fetch).mockImplementation(response);
     await expect(main()).rejects.toThrow(/^Azure Monitor workload identity unavailable/);
     expect(coreMock.setOutput).not.toHaveBeenCalled();
-  });
-
-  it("keeps the embedded script byte-identical", () => {
-    const source = readFileSync(new URL("./exchange_otlp_azure_workload_identity.cjs", import.meta.url));
-    const embedded = readFileSync(new URL("../../../pkg/workflow/js/exchange_otlp_azure_workload_identity.cjs", import.meta.url));
-    expect(embedded.equals(source)).toBe(true);
   });
 });

@@ -41,10 +41,8 @@ func (c *Compiler) wireCreateTokenJobs(data *WorkflowData) error {
 			continue
 		}
 		if shouldGrantCreateTokenOIDC(job, data) {
-			perms := NewPermissionsParser(job.Permissions).ToPermissions()
-			if level, exists := perms.Get(PermissionIdToken); !exists || level != PermissionWrite {
-				perms.Set(PermissionIdToken, PermissionWrite)
-				job.Permissions = perms.RenderToYAML()
+			if level, exists := job.Permissions.Get(PermissionIdToken); !exists || level != PermissionWrite {
+				job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
 			}
 		}
 		// Keep the original fragment boundaries used by job validation.
@@ -71,8 +69,7 @@ func isCreateTokenMintStep(step *yaml.Node) bool {
 }
 
 func shouldGrantCreateTokenOIDC(job *Job, data *WorkflowData) bool {
-	jobPermissions := NewPermissionsParser(job.Permissions).ToPermissions()
-	if level, exists := jobPermissions.Get(PermissionIdToken); exists && level == PermissionNone {
+	if level, exists := job.Permissions.Get(PermissionIdToken); exists && level == PermissionNone {
 		return false
 	}
 	if data == nil {
@@ -81,8 +78,7 @@ func shouldGrantCreateTokenOIDC(job *Job, data *WorkflowData) bool {
 	if data.SafeOutputs != nil && data.SafeOutputs.IDToken != nil && *data.SafeOutputs.IDToken == string(PermissionNone) {
 		return false
 	}
-	workflowPermissions := NewPermissionsParser(data.Permissions).ToPermissions()
-	if level, exists := workflowPermissions.Get(PermissionIdToken); exists && level == PermissionNone {
+	if level, exists := data.Permissions.Get(PermissionIdToken); exists && level == PermissionNone {
 		return false
 	}
 	return true
@@ -90,7 +86,8 @@ func shouldGrantCreateTokenOIDC(job *Job, data *WorkflowData) bool {
 
 func wireCreateTokenEnv(jobName string, step *yaml.Node, lines []string, data *WorkflowData) {
 	if isCreateTokenCheckoutManifestStep(step) {
-		wireCreateTokenConsumerEnv(jobName, artifactMappingValue(step, "env"), lines, data)
+		// The manifest's fallback is compiler-owned, not a handler or job binding.
+		wireCreateTokenConsumerEnv(jobName, artifactMappingValue(step, "env"), lines, nil)
 		return
 	}
 	id := artifactMappingValue(step, "id")
@@ -151,33 +148,41 @@ func isExplicitCreateTokenBinding(jobName string, data *WorkflowData, key, value
 		}
 	}
 	if jobName == "agent" && key == "GITHUB_MCP_SERVER_TOKEN" {
-		if githubTool, ok := data.Tools["github"].(map[string]any); ok {
-			if token, ok := githubTool["github-token"].(string); ok && token != "" {
+		if github := data.EffectiveTools().GitHub; github != nil && github.GitHubToken != "" {
+			return true
+		}
+	}
+	return jobName == "safe_outputs" && safeOutputsHasExplicitGitHubToken(data.SafeOutputs, value)
+}
+
+func safeOutputsHasExplicitGitHubToken(config *SafeOutputsConfig, token string) bool {
+	if config == nil || token == "" {
+		return false
+	}
+	if config.GitHubToken == token {
+		return true
+	}
+	if config.Mentions != nil && config.Mentions.GitHubToken == token {
+		return true
+	}
+	if config.CreatePullRequests != nil && config.CreatePullRequests.Review != nil && config.CreatePullRequests.Review.GitHubToken == token {
+		return true
+	}
+	for _, handler := range safeOutputHandlers {
+		if handler.StructField != "" && getHandlerGitHubToken(config, handler.StructField) == token {
+			return true
+		}
+	}
+	if config.DispatchRepository != nil {
+		for _, tool := range config.DispatchRepository.Tools {
+			if tool != nil && tool.GitHubToken == token {
 				return true
 			}
 		}
 	}
-	return jobName == "safe_outputs" && containsExplicitGitHubToken(data.RawFrontmatter["safe-outputs"], value)
-}
-
-func containsExplicitGitHubToken(value any, token string) bool {
-	switch typed := value.(type) {
-	case map[string]any:
-		for key, child := range typed {
-			if key == "github-token" {
-				if configured, ok := child.(string); ok && configured == token {
-					return true
-				}
-			}
-			if containsExplicitGitHubToken(child, token) {
-				return true
-			}
-		}
-	case []any:
-		for _, child := range typed {
-			if containsExplicitGitHubToken(child, token) {
-				return true
-			}
+	for _, job := range config.Jobs {
+		if job != nil && job.GitHubToken == token {
+			return true
 		}
 	}
 	return false

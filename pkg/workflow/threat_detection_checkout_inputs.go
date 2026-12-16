@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 // Action inputs accept literal strings, unlike typed checkout frontmatter. Keep
@@ -36,7 +38,7 @@ func parseDetectionAuthoredCheckout(inputs map[string]any) (*resolvedCheckout, e
 		}
 		config["lfs"] = parsed
 	}
-	cfg, err := checkoutConfigFromMap(config)
+	cfg, err := checkout.DecodeEntry(config)
 	if err != nil {
 		return nil, err
 	}

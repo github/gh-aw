@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -474,9 +475,15 @@ engine: copilot
 func TestActivationPermissionsCentralizedSlashCommandText(t *testing.T) {
 	perms := map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite}
 	ctx := &activationJobBuildContext{data: &WorkflowData{
-		CommandCentralized: true,
-		NeedsTextOutput:    true,
-		CommandEvents:      []string{"issue_comment", "pull_request_comment", "pull_request_review_comment", "discussion_comment"},
+		NeedsTextOutput: true,
+		Triggers: TriggerSummary{
+			Commands: commands.Config{
+				Slash: commands.SlashConfig{
+					Centralized: true,
+					Events:      []string{"issue_comment", "pull_request_comment", "pull_request_review_comment", "discussion_comment"},
+				},
+			},
+		},
 	}}
 	NewCompiler().addCentralizedCommandActivationPermissions(perms, ctx)
 	assert.Equal(t, PermissionWrite, perms[PermissionIssues])
@@ -518,9 +525,15 @@ ${{ steps.sanitized.outputs.text }}
 func TestActivationPermissionsCentralizedPullRequestComment(t *testing.T) {
 	perms := make(map[PermissionScope]PermissionLevel)
 	ctx := &activationJobBuildContext{data: &WorkflowData{
-		CommandCentralized: true,
-		NeedsTextOutput:    true,
-		CommandEvents:      []string{"pull_request_comment"},
+		NeedsTextOutput: true,
+		Triggers: TriggerSummary{
+			Commands: commands.Config{
+				Slash: commands.SlashConfig{
+					Centralized: true,
+					Events:      []string{"pull_request_comment"},
+				},
+			},
+		},
 	}}
 
 	NewCompiler().addCentralizedCommandActivationPermissions(perms, ctx)

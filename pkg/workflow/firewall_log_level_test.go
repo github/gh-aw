@@ -9,10 +9,7 @@ import (
 
 // TestFirewallLogLevelParsing tests handling of deprecated network.firewall parsing.
 func TestFirewallLogLevelParsing(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-
-	t.Run("network.firewall object is ignored during extraction", func(t *testing.T) {
+	t.Run("network.firewall object is ignored during decoding", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"network": map[string]any{
 				"firewall": map[string]any{
@@ -21,9 +18,9 @@ func TestFirewallLogLevelParsing(t *testing.T) {
 			},
 		}
 
-		networkPerms := compiler.extractNetworkPermissions(frontmatter)
-		if networkPerms == nil {
-			t.Fatal("Network permissions should not be nil")
+		networkPerms, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Network permissions decode failed: %v", err)
 		}
 
 		if networkPerms.Firewall != nil {
@@ -36,11 +33,11 @@ func TestFirewallLogLevelParsing(t *testing.T) {
 func TestFirewallLogLevelInCopilotEngine(t *testing.T) {
 	t.Run("default log-level is 'info' when not specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
@@ -48,7 +45,7 @@ func TestFirewallLogLevelInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -60,11 +57,11 @@ func TestFirewallLogLevelInCopilotEngine(t *testing.T) {
 
 	t.Run("custom log-level is used when specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled:  true,
 					LogLevel: "debug",
@@ -73,7 +70,7 @@ func TestFirewallLogLevelInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -88,11 +85,11 @@ func TestFirewallLogLevelInCopilotEngine(t *testing.T) {
 
 		for _, level := range logLevels {
 			workflowData := &WorkflowData{
-				Name: "test-workflow",
-				EngineConfig: &EngineConfig{
+				DisplayName: "test-workflow",
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled:  true,
 						LogLevel: level,
@@ -101,7 +98,7 @@ func TestFirewallLogLevelInCopilotEngine(t *testing.T) {
 			}
 
 			engine := NewCopilotEngine()
-			steps := engine.GetExecutionSteps(workflowData, "test.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 			stepContent := requireCopilotExecutionStep(t, steps)
 

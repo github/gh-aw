@@ -33,7 +33,7 @@ func (c *Compiler) isActivationJobNeeded() bool {
 // ensureDriveMemoryJobPermissions grants the preview drive and OIDC permissions only
 // to jobs containing compiler-generated drive-memory steps.
 func (c *Compiler) ensureDriveMemoryJobPermissions(data *WorkflowData) {
-	if data == nil || data.DriveMemoryConfig == nil || len(data.DriveMemoryConfig.Drives) == 0 {
+	if data == nil || data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return
 	}
 	for _, job := range c.jobManager.GetAllJobs() {
@@ -46,7 +46,7 @@ func (c *Compiler) ensureDriveMemoryJobPermissions(data *WorkflowData) {
 		if !hasCheckout {
 			continue
 		}
-		perms := NewPermissionsParser(job.Permissions).ToPermissions()
+		perms := job.ensurePermissions()
 		perms.Set(PermissionContents, PermissionRead)
 		perms.Set(PermissionIdToken, PermissionWrite)
 		if hasCommit {
@@ -54,7 +54,6 @@ func (c *Compiler) ensureDriveMemoryJobPermissions(data *WorkflowData) {
 		} else {
 			perms.Set(PermissionDrives, PermissionRead)
 		}
-		job.Permissions = perms.RenderToYAML()
 	}
 }
 
@@ -189,7 +188,7 @@ func (c *Compiler) getCustomJobsReferencedInPromptWithNoActivationDep(data *Work
 		return nil
 	}
 
-	promptContent := data.MarkdownContent
+	promptContent := data.Prompt.MarkdownContent
 	if runtimeImportMarkdown := c.collectRuntimeImportMarkdownForCompilerAnalysis(data); runtimeImportMarkdown != "" {
 		promptContent += "\n" + runtimeImportMarkdown
 	}
@@ -224,7 +223,7 @@ func (c *Compiler) getCustomJobsReferencedInPromptWithNoActivationDep(data *Work
 // (pre_activation dependency, picked up by getCustomJobsDependingOnPreActivation) or explicitly
 // depend on activation/agent and therefore cannot be activation prerequisites.
 func (c *Compiler) getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data *WorkflowData) []string {
-	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.Env) == 0 || data.Jobs == nil {
+	if data == nil || data.Engine == nil || len(data.Engine.Env) == 0 || data.Jobs == nil {
 		return nil
 	}
 
@@ -262,7 +261,7 @@ func (c *Compiler) getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data *Wor
 // rendered in activation steps: required secret validation env vars and COPILOT_GITHUB_TOKEN
 // (used by OAuth token checks).
 func (c *Compiler) getActivationRenderedEngineEnvValues(data *WorkflowData) []string {
-	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.Env) == 0 {
+	if data == nil || data.Engine == nil || len(data.Engine.Env) == 0 {
 		return nil
 	}
 
@@ -271,7 +270,7 @@ func (c *Compiler) getActivationRenderedEngineEnvValues(data *WorkflowData) []st
 	}
 	engineID := strings.ToLower(resolveActivationEngineID(data))
 	if engine, err := c.engineRegistry.GetEngine(engineID); err == nil {
-		for _, secretName := range engine.GetRequiredSecretNames(data) {
+		for _, secretName := range engine.GetRequiredSecretNames(workflowEngineSettings(data)) {
 			envKeys[secretName] = struct{}{}
 		}
 	}
@@ -284,7 +283,7 @@ func (c *Compiler) getActivationRenderedEngineEnvValues(data *WorkflowData) []st
 
 	values := make([]string, 0, len(keyList))
 	for _, key := range keyList {
-		if value, ok := data.EngineConfig.Env[key]; ok {
+		if value, ok := data.Engine.Env[key]; ok {
 			values = append(values, value)
 		}
 	}
@@ -292,14 +291,33 @@ func (c *Compiler) getActivationRenderedEngineEnvValues(data *WorkflowData) []st
 	return values
 }
 
+type workflowEnvView struct {
+	names  []string
+	values map[string]any
+}
+
+func readWorkflowEnv(env WorkflowEnv) *workflowEnvView {
+	values := parseEnvYAMLSection(env.YAML)
+	return &workflowEnvView{names: sliceutil.MapKeys(values), values: values}
+}
+
+func (c *Compiler) workflowEnvForJobs(data *WorkflowData) *workflowEnvView {
+	if c.compileState.jobEnv != nil {
+		return c.compileState.jobEnv
+	}
+	// Standalone builders have no shared lifetime across calls.
+	return readWorkflowEnv(data.Env)
+}
+
 // buildJobs creates all jobs for the workflow and adds them to the job manager.
 // This function orchestrates the building of all job types by delegating to focused helper functions.
 func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
 	compilerJobsLog.Printf("Building jobs for workflow: %s", markdownPath)
 
-	// Use the already-parsed frontmatter from WorkflowData; consumers below only
-	// inspect the processed "on" field for activation decisions.
-	frontmatter := data.RawFrontmatter
+	// Only share the current projection, after dry-run filtering, for this build.
+	c.compileState.jobEnv = readWorkflowEnv(data.Env)
+	defer func() { c.compileState.jobEnv = nil }()
+
 	lockFilename := filepath.Base(stringutil.MarkdownToLockFile(markdownPath))
 
 	if err := c.addGatewayProvenanceJob(data); err != nil {
@@ -313,15 +331,19 @@ func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
 		return fmt.Errorf("failed to resolve safe-output action schemas: %w", err)
 	}
 
-	activationJobCreated, err := c.buildActivationAndMainJobs(data, frontmatter, lockFilename)
+	activation, err := c.buildPreActivationAndActivationJobs(data, lockFilename)
 	if err != nil {
 		return err
 	}
+	if err := c.buildMainJobWrapper(data, activation); err != nil {
+		return err
+	}
+	data = c.withInstalledEngineVersion(data)
 	if err := c.addWorkQueueScheduleJob(data); err != nil {
 		return err
 	}
 
-	if err := c.buildSafeOutputsAndEvalsJobs(data, markdownPath); err != nil {
+	if err := c.buildSafeOutputsAndEvalsJobs(data, markdownPath, activation); err != nil {
 		return err
 	}
 
@@ -329,7 +351,7 @@ func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
 		return fmt.Errorf("built-in job pre-steps could not be applied: %w. Check that pre-steps is an array of valid step objects", err)
 	}
 
-	if err := c.buildFrontmatterCustomJobs(data, activationJobCreated); err != nil {
+	if err := c.buildFrontmatterCustomJobs(data, activation.hasActivation); err != nil {
 		return err
 	}
 
@@ -364,27 +386,12 @@ func (c *Compiler) resolveSafeOutputActionSchemas(data *WorkflowData, markdownPa
 	return nil
 }
 
-// buildActivationAndMainJobs builds the activation chain and the primary agent job.
-func (c *Compiler) buildActivationAndMainJobs(data *WorkflowData, frontmatter map[string]any, lockFilename string) (bool, error) {
-	_, activationJobCreated, err := c.buildPreActivationAndActivationJobs(data, frontmatter, lockFilename)
-	if err != nil {
-		return false, err
-	}
-	data.activationJobOmitted = !activationJobCreated
-
-	if err := c.buildMainJobWrapper(data, activationJobCreated); err != nil {
-		return false, err
-	}
-
-	return activationJobCreated, nil
-}
-
 // buildSafeOutputsAndEvalsJobs builds optional post-agent evaluation/output jobs.
-func (c *Compiler) buildSafeOutputsAndEvalsJobs(data *WorkflowData, markdownPath string) error {
-	if err := c.addStructuralDiffJob(data); err != nil {
+func (c *Compiler) buildSafeOutputsAndEvalsJobs(data *WorkflowData, markdownPath string, prompt activationResult) error {
+	if err := c.addStructuralDiffJob(data, prompt.hasActivation); err != nil {
 		return err
 	}
-	if err := c.buildSafeOutputsJobs(data, string(constants.AgentJobName), markdownPath); err != nil {
+	if err := c.buildSafeOutputsJobs(data, string(constants.AgentJobName), markdownPath, prompt); err != nil {
 		return fmt.Errorf("safe outputs jobs could not be built: %w. Check the safe-outputs configuration for valid job types", err)
 	}
 
@@ -457,15 +464,13 @@ func (c *Compiler) finalizeBuiltJobs(data *WorkflowData) error {
 }
 
 func (c *Compiler) ensureDurableArtifactJobPermissions(data *WorkflowData) {
-	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
+	if data.Engine == nil || data.Engine.Durable == nil {
 		return
 	}
 	for _, job := range c.jobManager.GetAllJobs() {
 		for _, step := range job.Steps {
 			if strings.Contains(step, "id: durable_checkpoint") {
-				perms := NewPermissionsParser(job.Permissions).ToPermissions()
-				perms.Set(PermissionActions, PermissionRead)
-				job.Permissions = perms.RenderToYAML()
+				job.ensurePermissions().Set(PermissionActions, PermissionRead)
 				break
 			}
 		}
@@ -476,19 +481,17 @@ func (c *Compiler) ensureDurableArtifactJobPermissions(data *WorkflowData) {
 // OTLP OIDC token mint or workload identity exchange step. core.getIDToken() fails when the job-level permissions
 // block omits id-token: write, even if the workflow-level block grants it.
 func (c *Compiler) ensureOTLPOIDCJobPermissions(data *WorkflowData) {
-	if data == nil || !hasOTLPGitHubOIDCAuth(data.ParsedFrontmatter, data.RawFrontmatter) {
+	if !hasOTLPGitHubOIDCAuth(data) {
 		return
 	}
 	for _, job := range c.jobManager.GetAllJobs() {
 		if !jobStepsMintOTLPOIDCToken(job) {
 			continue
 		}
-		perms := NewPermissionsParser(job.Permissions).ToPermissions()
-		if level, exists := perms.Get(PermissionIdToken); exists && level == PermissionWrite {
+		if level, exists := job.Permissions.Get(PermissionIdToken); exists && level == PermissionWrite {
 			continue
 		}
-		perms.Set(PermissionIdToken, PermissionWrite)
-		job.Permissions = perms.RenderToYAML()
+		job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
 		compilerJobsLog.Printf("Granted id-token: write to job %s for OTLP OIDC token mint", job.Name)
 	}
 }
@@ -507,59 +510,59 @@ func jobStepsMintOTLPOIDCToken(job *Job) bool {
 	return false
 }
 
-// buildPreActivationAndActivationJobs builds the pre-activation and activation jobs if needed.
-// Returns whether each job was created.
-func (c *Compiler) buildPreActivationAndActivationJobs(data *WorkflowData, frontmatter map[string]any, lockFilename string) (preActivationJobCreated bool, activationJobCreated bool, err error) {
-	data.Cooldown, err = extractCooldown(frontmatter)
-	if err != nil {
-		return
-	}
+type activationResult struct {
+	hasActivation bool
+	bindings      []*ExpressionMapping
+}
 
+// buildPreActivationAndActivationJobs returns the same prompt bindings to the agent and detection.
+func (c *Compiler) buildPreActivationAndActivationJobs(data *WorkflowData, lockFilename string) (activationResult, error) {
 	// Determine if permission checks or stop-time checks are needed
-	needsPermissionCheck := c.needsRoleCheck(data, frontmatter)
-	hasStopTime := data.StopTime != ""
+	needsPermissionCheck := c.needsRoleCheck(data)
+	hasStopTime := data.Triggers.RunGating.HasStopTime()
 	hasSkipConditions := skipConditionsRequirePreActivationJob(data)
-	hasCommandTrigger := len(data.Command) > 0
-	hasRateLimit := data.RateLimit != nil
-	hasCooldown := data.Cooldown > 0
-	hasOnSteps := len(data.OnSteps) > 0
-	hasOnNeeds := len(data.OnNeeds) > 0
-	hasLabelNames := len(data.LabelNames) > 0
+	hasCommandTrigger := data.Triggers.Commands.Slash.Enabled()
+	hasRateLimit := data.Triggers.TriggerAccess.RateLimit != nil
+	hasCooldown := data.Triggers.RunGating.HasCooldown()
+	hasOnSteps := len(data.Triggers.ActivationHooks.Steps) > 0
+	hasOnNeeds := len(data.Triggers.ActivationHooks.Needs) > 0
+	hasLabelNames := len(data.Triggers.LabelNames) > 0
 	compilerJobsLog.Printf("Job configuration: needsPermissionCheck=%v, hasStopTime=%v, hasSkipConditions=%v, hasCommand=%v, hasRateLimit=%v, hasCooldown=%v, hasOnSteps=%v, hasOnNeeds=%v, hasLabelNames=%v", needsPermissionCheck, hasStopTime, hasSkipConditions, hasCommandTrigger, hasRateLimit, hasCooldown, hasOnSteps, hasOnNeeds, hasLabelNames)
 
 	// Build pre-activation job if needed. The job combines:
 	//   - membership checks, stop-time validation, skip-if-match/no-match checks
 	//   - skip-roles/bots checks, rate limit check, command position check
 	//   - on.steps injection, label-names filter
-	if needsPermissionCheck || hasStopTime || hasSkipConditions || hasCommandTrigger || hasRateLimit || hasCooldown || hasOnSteps || hasOnNeeds || hasLabelNames || data.IssueStatusFilter != nil || usesPreActivationWorkQueueBackoff(data) {
+	var preActivationJobCreated bool
+	if needsPermissionCheck || hasStopTime || hasSkipConditions || hasCommandTrigger || hasRateLimit || hasCooldown || hasOnSteps || hasOnNeeds || hasLabelNames || data.Triggers.IssueStatusFilter != nil || usesPreActivationWorkQueueBackoff(data) {
+		var err error
 		preActivationJobCreated, err = c.addPreActivationJob(data, needsPermissionCheck)
 		if err != nil {
-			return false, false, err
+			return activationResult{}, err
 		}
+	}
+	if !c.isActivationJobNeeded() {
+		return activationResult{}, nil
 	}
 
 	// Determine if we need to add workflow_run repository safety check
 	var workflowRunRepoSafety string
-	if c.hasWorkflowRunTrigger(frontmatter) {
+	if data.Triggers.WorkflowRun {
 		workflowRunRepoSafety = c.buildWorkflowRunRepoSafetyCondition()
 		compilerJobsLog.Print("Adding workflow_run repository safety check")
 	}
 
 	// Build activation job if needed (preamble job that handles runtime conditions)
-	if c.isActivationJobNeeded() {
-		compilerJobsLog.Print("Building activation job")
-		activation, err := c.buildActivationJob(data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
-		if err != nil {
-			return preActivationJobCreated, false, fmt.Errorf("activation job could not be built: %w. Check the workflow triggers and activation-related frontmatter fields", err)
-		}
-		if err := c.jobManager.AddJob(activation); err != nil {
-			return preActivationJobCreated, false, fmt.Errorf("activation job could not be added: %w. Check that no other job in the workflow reuses its name", err)
-		}
-		compilerJobsLog.Print("Successfully added activation job")
-		activationJobCreated = true
+	compilerJobsLog.Print("Building activation job")
+	activation, bindings, err := c.buildActivationJob(data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
+	if err != nil {
+		return activationResult{}, fmt.Errorf("activation job could not be built: %w. Check the workflow triggers and activation-related frontmatter fields", err)
 	}
-
-	return preActivationJobCreated, activationJobCreated, nil
+	if err := c.jobManager.AddJob(activation); err != nil {
+		return activationResult{}, fmt.Errorf("activation job could not be added: %w. Check that no other job in the workflow reuses its name", err)
+	}
+	compilerJobsLog.Print("Successfully added activation job")
+	return activationResult{hasActivation: true, bindings: bindings}, nil
 }
 
 func (c *Compiler) addPreActivationJob(data *WorkflowData, needsPermissionCheck bool) (bool, error) {
@@ -576,9 +579,9 @@ func (c *Compiler) addPreActivationJob(data *WorkflowData, needsPermissionCheck 
 }
 
 // buildMainJobWrapper builds the main workflow job and adds it to the job manager.
-func (c *Compiler) buildMainJobWrapper(data *WorkflowData, activationJobCreated bool) error {
+func (c *Compiler) buildMainJobWrapper(data *WorkflowData, activation activationResult) error {
 	compilerJobsLog.Print("Building main job")
-	mainJob, err := c.buildMainJob(data, activationJobCreated)
+	mainJob, err := c.buildMainJob(data, activation)
 	if err != nil {
 		return fmt.Errorf("main job could not be built: %w. Check the engine and steps configuration in frontmatter", err)
 	}
@@ -635,7 +638,7 @@ func (c *Compiler) buildMemoryManagementJobs(data *WorkflowData) error {
 }
 
 func (c *Compiler) buildPushLedgerChangesJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.LedgerConfig == nil || !data.LedgerConfig.Enabled() {
+	if data.EffectiveTools().Memory.Ledger == nil || !data.EffectiveTools().Memory.Ledger.Enabled() {
 		return "", nil
 	}
 	job, err := c.buildPushLedgerChangesJob(data, threatDetectionEnabled)
@@ -651,7 +654,7 @@ func (c *Compiler) buildPushLedgerChangesJobWrapper(data *WorkflowData, threatDe
 // buildPushRepoMemoryJobWrapper builds the push_repo_memory job if repo-memory is configured.
 // Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildPushRepoMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.RepoMemoryConfig == nil || len(data.RepoMemoryConfig.Memories) == 0 {
+	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return "", nil
 	}
 
@@ -680,7 +683,7 @@ func (c *Compiler) buildPushRepoMemoryJobWrapper(data *WorkflowData, threatDetec
 // buildUpdateCacheMemoryJobWrapper builds the update_cache_memory job if cache-memory is configured.
 // Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildUpdateCacheMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.CacheMemoryConfig == nil || len(data.CacheMemoryConfig.Caches) == 0 {
+	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return "", nil
 	}
 
@@ -707,7 +710,7 @@ func (c *Compiler) buildUpdateCacheMemoryJobWrapper(data *WorkflowData, threatDe
 }
 
 func (c *Compiler) buildUpdateDriveMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.DriveMemoryConfig == nil || len(data.DriveMemoryConfig.Drives) == 0 || !threatDetectionEnabled {
+	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 || !threatDetectionEnabled {
 		return "", nil
 	}
 	job, err := c.buildUpdateDriveMemoryJob(data, threatDetectionEnabled)
@@ -726,11 +729,6 @@ func (c *Compiler) buildUpdateDriveMemoryJobWrapper(data *WorkflowData, threatDe
 // buildPushExperimentsStateJobWrapper builds the push_experiments_state job when experiments
 // use repo-based storage.  Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildPushExperimentsStateJobWrapper(data *WorkflowData) (string, error) {
-	if len(data.Experiments) == 0 || data.ExperimentsStorage != ExperimentsStorageRepo {
-		return "", nil
-	}
-
-	compilerJobsLog.Print("Building push_experiments_state job")
 	job, err := c.buildPushExperimentsStateJob(data)
 	if err != nil {
 		return "", fmt.Errorf("push_experiments_state job could not be built: %w. Check the experiments configuration in frontmatter", err)
@@ -750,7 +748,7 @@ func (c *Compiler) buildPushExperimentsStateJobWrapper(data *WorkflowData) (stri
 // buildPushEvalsStateJobWrapper builds the push_evals_state job when evals are configured.
 // Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildPushEvalsStateJobWrapper(data *WorkflowData) (string, error) {
-	if data.Evals == nil || !data.Evals.HasEvals() {
+	if !data.Evals.HasEvals() {
 		return "", nil
 	}
 
@@ -879,7 +877,7 @@ func (c *Compiler) extractJobsFromFrontmatter(frontmatter map[string]any) map[st
 // Otherwise, checkout is always added to ensure the agent has access to the repository.
 func (c *Compiler) shouldAddCheckoutStep(data *WorkflowData) bool {
 	// If checkout was explicitly disabled via checkout: false, skip it
-	if data.CheckoutDisabled {
+	if data.Checkout.Disabled {
 		workflowLog.Print("Skipping checkout step: checkout disabled via checkout: false")
 		return false
 	}
@@ -887,13 +885,13 @@ func (c *Compiler) shouldAddCheckoutStep(data *WorkflowData) bool {
 	// If permissions.contents: none is set, skip only the default (workflow-repository)
 	// checkout step; other configured checkouts (e.g. a target-only sidecar checkout)
 	// are still generated separately.
-	if data.CheckoutSkipDefault {
+	if data.Checkout.SkipDefault {
 		workflowLog.Print("Skipping default checkout step: permissions.contents is none (target-only checkout)")
 		return false
 	}
 
 	// If custom steps already contain checkout, don't add another one
-	if data.CustomSteps != "" && ContainsCheckout(data.CustomSteps) {
+	if data.Steps != "" && ContainsCheckout(data.Steps) {
 		workflowLog.Print("Skipping checkout step: custom steps already contain checkout")
 		return false
 	}

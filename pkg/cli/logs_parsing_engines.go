@@ -5,7 +5,7 @@
 // Key responsibilities:
 //   - Parsing log files using engine-specific parsers
 //   - Detecting and parsing GitHub Copilot coding agent logs
-//   - Falling back to generic parser when engine is unknown
+//   - Returning empty metrics when no decoder is available
 
 package cli
 
@@ -13,15 +13,13 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/agentlogs"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow"
 )
 
 var logsParsingEnginesLog = logger.New("cli:logs_parsing_engines")
 
-// parseLogFileWithEngine parses a log file using a specific engine or falls back to auto-detection
-func parseLogFileWithEngine(filePath string, detectedEngine workflow.CodingAgentEngine, isGitHubCopilotCodingAgent bool, verbose bool) (LogMetrics, error) {
+func parseLogFileWithEngine(filePath string, decode agentlogs.Decoder, isGitHubCopilotCodingAgent bool, verbose bool) (LogMetrics, error) {
 	logsParsingEnginesLog.Printf("Parsing log file: %s, isGitHubCopilotCodingAgent=%v", filePath, isGitHubCopilotCodingAgent)
 	// Read the entire log file at once to avoid JSON parsing issues from chunked reading
 	content, err := os.ReadFile(filePath)
@@ -39,20 +37,10 @@ func parseLogFileWithEngine(filePath string, detectedEngine workflow.CodingAgent
 		return ParseCopilotCodingAgentLogMetrics(logContent, verbose), nil
 	}
 
-	// If we have a detected engine from aw_info.json, use it directly
-	if detectedEngine != nil {
-		logsParsingEnginesLog.Printf("Using detected engine: %s", detectedEngine.GetID())
-		return detectedEngine.ParseLogMetrics(logContent, verbose), nil
+	if decode != nil {
+		return decode(logContent, verbose), nil
 	}
 
-	// No aw_info.json metadata available - use fallback parser with common error patterns
-	logsParsingEnginesLog.Print("No engine detected, using fallback parser with common error patterns")
-	if verbose {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("No aw_info.json found, using fallback parser"))
-	}
-
-	// Use empty metrics for fallback case
-	var metrics LogMetrics
-
-	return metrics, nil
+	logsParsingEnginesLog.Print("No native log decoder available")
+	return LogMetrics{}, nil
 }

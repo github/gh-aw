@@ -50,7 +50,7 @@ func TestCustomJobStagingWithoutAuthorization(t *testing.T) {
 			require.Equal(t, 2, strings.Count(steps, test.condition))
 			require.Contains(t, steps, test.condition+" && (always())")
 			require.NotContains(t, steps, "safe_output_authorization_gate.cjs")
-			require.NotContains(t, job.Permissions, "id-token:")
+			require.NotContains(t, job.Permissions.RenderToYAML(), "id-token:")
 		})
 	}
 }
@@ -116,7 +116,7 @@ func TestGlobalAuthorizationIsNotAnAgentTool(t *testing.T) {
 		"authorization": authorizationTestAuthority("https://authority.example/a"),
 		"add-comment":   map[string]any{},
 	})
-	generated, err := generateSafeOutputsConfig(&WorkflowData{SafeOutputs: config})
+	generated, err := generateSafeOutputsConfig(&WorkflowData{SafeOutputs: config}, nil)
 	require.NoError(t, err)
 	var agentConfig map[string]any
 	require.NoError(t, json.Unmarshal([]byte(generated), &agentConfig))

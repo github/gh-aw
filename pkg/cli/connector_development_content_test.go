@@ -8,12 +8,12 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -57,7 +57,7 @@ func TestConnectorDevelopmentPublicationRequiresMatchingRuntime(t *testing.T) {
 
 func TestConnectorDevelopmentPublicationFormatting(t *testing.T) {
 	t.Parallel()
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for shared publication conformance")
 	}
 	declaration := loadDevelopmentConnector(t, developmentPublicationFixture(), map[string][]string{"issues": {"ISSUE-1"}})
@@ -107,7 +107,7 @@ func TestConnectorDevelopmentPublicationFormatting(t *testing.T) {
 
 func TestConnectorDevelopmentPublicationRejectsFormattedShortTitles(t *testing.T) {
 	t.Parallel()
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for shared publication conformance")
 	}
 	declaration := loadDevelopmentConnector(t, developmentPublicationFixture(), map[string][]string{"issues": {"ISSUE-1"}})
@@ -133,7 +133,7 @@ func TestConnectorDevelopmentPublicationRejectsFormattedShortTitles(t *testing.T
 
 func TestConnectorDevelopmentPublicationMissingRuntimeDependencies(t *testing.T) {
 	t.Parallel()
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for missing-dependency conformance")
 	}
 	runtimePath := filepath.Join(t.TempDir(), "connector_runtime.cjs")
@@ -154,7 +154,7 @@ func TestConnectorDevelopmentPublicationMissingRuntimeDependencies(t *testing.T)
 
 func TestConnectorDevelopmentPublicationTrustedTargets(t *testing.T) {
 	t.Parallel()
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for shared publication conformance")
 	}
 	content := strings.Replace(developmentPublicationFixture(), "      add-note:\n", `      add-note:
@@ -192,7 +192,7 @@ func TestConnectorDevelopmentPublicationTrustedTargets(t *testing.T) {
 }
 
 func TestConnectorDevelopmentPublicationFencesAndSingleFormatting(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for shared publication conformance")
 	}
 	t.Setenv("GH_AW_CLI_SYNTHETIC_PARENT_SECRET", "synthetic-only")
@@ -248,7 +248,7 @@ module.exports = {
 
 func TestConnectorDevelopmentPublicationRevalidatesNodePreparation(t *testing.T) {
 	t.Parallel()
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for shared publication conformance")
 	}
 	actualRuntime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")

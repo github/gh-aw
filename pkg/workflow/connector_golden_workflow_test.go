@@ -40,12 +40,12 @@ func TestConnectorGoldenWorkflows(t *testing.T) {
 			fixture, err := os.ReadFile(path)
 			require.NoError(t, err)
 			require.Equal(t, source, fixture, "compile the unmodified golden source in its deployment layout")
-			compiler.SetNoEmit(true)
-			compiler.SetReadOnly(true)
+			compiler.noEmit = true
+			compiler.readOnly = true
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
 			assertConnectorScenarioAuthority(t, data, scenario)
-			connector := data.Connectors[provider]
+			connector := data.Connectors.Resolved[provider]
 			if connector.Agent != nil {
 				encoded, err := connector.Agent.Encode()
 				require.NoError(t, err)
@@ -101,9 +101,9 @@ func TestConnectorShortNameGoldenWorkflows(t *testing.T) {
 
 			compiler := NewCompiler(WithVersion("v0.0.0"))
 			compiler.gitRoot = root
-			compiler.SetActionMode(ActionModeDev)
-			compiler.SetNoEmit(true)
-			compiler.SetReadOnly(true)
+			compiler.actionMode = ActionModeDev
+			compiler.noEmit = true
+			compiler.readOnly = true
 			require.NoError(t, compiler.CompileWorkflow(path))
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)

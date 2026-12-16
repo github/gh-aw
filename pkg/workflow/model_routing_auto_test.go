@@ -140,17 +140,17 @@ func TestAutoModelRouting_EligibleEnginesRouteAsRouter(t *testing.T) {
 			require.NoError(t, compiled.err)
 			require.True(t, isModelRoutingEnabled(compiled.data), "eligible model: auto must enable routing")
 			require.False(t, isModelRoutingImplicit(compiled.data), "authored model: auto routes unconditionally like model: router, not runtime-guarded implicit default")
-			require.Equal(t, routerModelGoal, compiled.data.EngineConfig.ModelRouting.Goal)
-			require.Equal(t, defaultModelRoutingMode, compiled.data.EngineConfig.ModelRouting.Mode)
-			require.Equal(t, "router", compiled.data.EngineConfig.ModelRouting.requested)
+			require.Equal(t, routerModelGoal, compiled.data.Engine.ModelRouting.Goal)
+			require.Equal(t, defaultModelRoutingMode, compiled.data.Engine.ModelRouting.Mode)
+			require.Equal(t, "router", compiled.data.Engine.ModelRouting.Requested)
 			require.Empty(t, compiled.data.Model, "routed model: auto clears data.Model just like model: router")
-			require.Equal(t, tc.wantProvider, compiled.data.EngineConfig.LLMProvider)
+			require.Equal(t, tc.wantProvider, compiled.data.Engine.LLMProvider)
 
-			require.NotNil(t, compiled.data.AutoModelRouting)
-			require.True(t, compiled.data.AutoModelRouting.Routed)
-			require.False(t, compiled.data.AutoModelRouting.FromImport)
-			require.True(t, compiled.data.AutoModelRouting.CanAutoFix, "locally declared engine and model must be auto-fixable")
-			require.Equal(t, tc.wantAddedProvider, compiled.data.AutoModelRouting.AddedGitHubProvider)
+			require.NotNil(t, compiled.data.ModelPolicy.AutoRouting)
+			require.True(t, compiled.data.ModelPolicy.AutoRouting.Routed)
+			require.False(t, compiled.data.ModelPolicy.AutoRouting.FromImport)
+			require.True(t, compiled.data.ModelPolicy.AutoRouting.CanAutoFix, "locally declared engine and model must be auto-fixable")
+			require.Equal(t, tc.wantAddedProvider, compiled.data.ModelPolicy.AutoRouting.AddedGitHubProvider)
 			require.Positive(t, compiled.warnings, "deprecation warning must be counted")
 			require.Contains(t, compiled.stderr, "is deprecated and now routes as model: router")
 			require.Contains(t, compiled.stderr, "gh aw fix --write")
@@ -292,19 +292,19 @@ func TestAutoModelRouting_IneligibleKeepsAutoWithWarning(t *testing.T) {
 			compiled := compileDefaultRoutingSource(t, autoModelFixture(tc.engineYAML, tc.modelLine, tc.extra))
 			require.NoError(t, compiled.err, "ineligible model: auto must keep compiling cleanly")
 			require.False(t, isModelRoutingEnabled(compiled.data), "ineligible model: auto must not enable routing")
-			require.Nil(t, compiled.data.EngineConfig.ModelRouting, "rollback must clear tentative routing config")
+			require.Nil(t, compiled.data.Engine.ModelRouting, "rollback must clear tentative routing config")
 			require.Equal(t, tc.wantModel, compiled.data.Model, "rollback must preserve authored model")
-			require.Equal(t, tc.wantProvider, compiled.data.EngineConfig.LLMProvider, "rollback must restore original LLMProvider")
+			require.Equal(t, tc.wantProvider, compiled.data.Engine.LLMProvider, "rollback must restore original LLMProvider")
 
-			require.NotNil(t, compiled.data.AutoModelRouting)
-			require.False(t, compiled.data.AutoModelRouting.Routed)
-			require.Contains(t, compiled.data.AutoModelRouting.Reason, tc.wantReasonPart)
-			require.NotContains(t, compiled.data.AutoModelRouting.Reason, "\n", "rollback reason must be single-line")
-			require.NotContains(t, compiled.data.AutoModelRouting.Reason, "Validation failed for field", "rollback reason must be timestamp-free and concise")
+			require.NotNil(t, compiled.data.ModelPolicy.AutoRouting)
+			require.False(t, compiled.data.ModelPolicy.AutoRouting.Routed)
+			require.Contains(t, compiled.data.ModelPolicy.AutoRouting.Reason, tc.wantReasonPart)
+			require.NotContains(t, compiled.data.ModelPolicy.AutoRouting.Reason, "\n", "rollback reason must be single-line")
+			require.NotContains(t, compiled.data.ModelPolicy.AutoRouting.Reason, "Validation failed for field", "rollback reason must be timestamp-free and concise")
 			require.Positive(t, compiled.warnings, "deprecation warning must still be emitted")
 			require.Contains(t, compiled.stderr, "kept non-routed automatic selection because")
 			require.Contains(t, compiled.stderr, tc.wantReasonPart)
-			if compiled.data.AutoModelRouting.Reason == "engine.model-routing is false" {
+			if compiled.data.ModelPolicy.AutoRouting.Reason == "engine.model-routing is false" {
 				require.Contains(t, compiled.stderr, "Omit model")
 				require.Contains(t, compiled.stderr, "model-routing: false")
 			} else {
@@ -319,9 +319,9 @@ func TestAutoModelRouting_Stage2RollbackForCopilotAndPi(t *testing.T) {
 	for _, engine := range []string{"copilot", "pi"} {
 		t.Run(engine, func(t *testing.T) {
 			data := &WorkflowData{
-				Model:        "copilot/auto",
-				EngineConfig: &EngineConfig{ID: engine},
-				NetworkPermissions: &NetworkPermissions{
+				Model:  "copilot/auto",
+				Engine: &EngineConfig{ID: engine},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, SSLBump: true},
 				},
 			}
@@ -332,8 +332,8 @@ func TestAutoModelRouting_Stage2RollbackForCopilotAndPi(t *testing.T) {
 			require.False(t, outcome.Routed)
 			require.Contains(t, outcome.Reason, "cannot be combined with SSL bump")
 			require.Equal(t, "copilot/auto", data.Model, "rollback must preserve authored model")
-			require.Nil(t, data.EngineConfig.ModelRouting, "rollback must clear tentative routing config")
-			require.Empty(t, data.EngineConfig.LLMProvider, "rollback must preserve the original provider")
+			require.Nil(t, data.Engine.ModelRouting, "rollback must clear tentative routing config")
+			require.Empty(t, data.Engine.LLMProvider, "rollback must preserve the original provider")
 		})
 	}
 }
@@ -429,7 +429,7 @@ func TestAutoModelRouting_UntouchedAndSilentCases(t *testing.T) {
 			require.NoError(t, compiled.err)
 			require.Equal(t, tc.wantRouted, isModelRoutingEnabled(compiled.data))
 			require.Equal(t, tc.wantModel, compiled.data.Model)
-			require.Nil(t, compiled.data.AutoModelRouting, "must not trigger model: auto handling")
+			require.Nil(t, compiled.data.ModelPolicy.AutoRouting, "must not trigger model: auto handling")
 			require.NotContains(t, compiled.stderr, "model: auto is deprecated")
 			require.NotContains(t, compiled.stderr, "model: copilot/auto is deprecated")
 		})
@@ -507,9 +507,9 @@ func TestAutoModelRouting_ImportedAutoUsesImportSpecificWarning(t *testing.T) {
 		})
 		require.NoError(t, compiled.err)
 		require.True(t, isModelRoutingEnabled(compiled.data))
-		require.NotNil(t, compiled.data.AutoModelRouting)
-		require.True(t, compiled.data.AutoModelRouting.FromImport)
-		require.True(t, compiled.data.AutoModelRouting.Routed)
+		require.NotNil(t, compiled.data.ModelPolicy.AutoRouting)
+		require.True(t, compiled.data.ModelPolicy.AutoRouting.FromImport)
+		require.True(t, compiled.data.ModelPolicy.AutoRouting.Routed)
 		require.Contains(t, compiled.stderr, "imported model: auto is deprecated and now routes as model: router")
 		require.Contains(t, compiled.stderr, "Set model: router in this workflow (or check all consumers before updating the imported workflow)")
 		require.NotContains(t, compiled.stderr, "gh aw fix --write")
@@ -522,10 +522,10 @@ func TestAutoModelRouting_ImportedAutoUsesImportSpecificWarning(t *testing.T) {
 		})
 		require.NoError(t, compiled.err)
 		require.True(t, isModelRoutingEnabled(compiled.data))
-		require.Equal(t, LLMProviderGitHub, compiled.data.EngineConfig.LLMProvider)
-		require.NotNil(t, compiled.data.AutoModelRouting)
-		require.True(t, compiled.data.AutoModelRouting.FromImport)
-		require.True(t, compiled.data.AutoModelRouting.AddedGitHubProvider)
+		require.Equal(t, LLMProviderGitHub, compiled.data.Engine.LLMProvider)
+		require.NotNil(t, compiled.data.ModelPolicy.AutoRouting)
+		require.True(t, compiled.data.ModelPolicy.AutoRouting.FromImport)
+		require.True(t, compiled.data.ModelPolicy.AutoRouting.AddedGitHubProvider)
 		require.Contains(t, compiled.stderr, "engine.model-provider: github on the engine declaration (or check all consumers before updating the imported workflow)")
 		require.NotContains(t, compiled.stderr, "gh aw fix --write")
 	})
@@ -537,11 +537,11 @@ func TestAutoModelRouting_ImportedAutoUsesImportSpecificWarning(t *testing.T) {
 		})
 		require.NoError(t, compiled.err)
 		require.True(t, isModelRoutingEnabled(compiled.data))
-		require.Equal(t, LLMProviderGitHub, compiled.data.EngineConfig.LLMProvider)
-		require.NotNil(t, compiled.data.AutoModelRouting)
-		require.False(t, compiled.data.AutoModelRouting.FromImport)
-		require.True(t, compiled.data.AutoModelRouting.AddedGitHubProvider)
-		require.False(t, compiled.data.AutoModelRouting.CanAutoFix)
+		require.Equal(t, LLMProviderGitHub, compiled.data.Engine.LLMProvider)
+		require.NotNil(t, compiled.data.ModelPolicy.AutoRouting)
+		require.False(t, compiled.data.ModelPolicy.AutoRouting.FromImport)
+		require.True(t, compiled.data.ModelPolicy.AutoRouting.AddedGitHubProvider)
+		require.False(t, compiled.data.ModelPolicy.AutoRouting.CanAutoFix)
 		require.Contains(t, compiled.stderr, "inherited from an import")
 		require.Contains(t, compiled.stderr, "switch to model: router manually")
 		require.NotContains(t, compiled.stderr, "gh aw fix --write")
@@ -557,11 +557,11 @@ func TestAutoModelRouting_AlreadyConfiguredRoutingPreservedAndReported(t *testin
 	compiled := compileDefaultRoutingSource(t, src)
 	require.NoError(t, compiled.err)
 	require.True(t, isModelRoutingEnabled(compiled.data))
-	require.Equal(t, "economy", compiled.data.EngineConfig.ModelRouting.Mode, "existing configured mode must be preserved")
-	require.Equal(t, []string{"gpt-5.6-luna"}, compiled.data.EngineConfig.ModelRouting.AllowedModels, "existing shortlist must be preserved")
-	require.NotNil(t, compiled.data.AutoModelRouting)
-	require.True(t, compiled.data.AutoModelRouting.AlreadyConfiguredRouting)
-	require.False(t, compiled.data.AutoModelRouting.Routed)
+	require.Equal(t, "economy", compiled.data.Engine.ModelRouting.Mode, "existing configured mode must be preserved")
+	require.Equal(t, []string{"gpt-5.6-luna"}, compiled.data.Engine.ModelRouting.AllowedModels, "existing shortlist must be preserved")
+	require.NotNil(t, compiled.data.ModelPolicy.AutoRouting)
+	require.True(t, compiled.data.ModelPolicy.AutoRouting.AlreadyConfiguredRouting)
+	require.False(t, compiled.data.ModelPolicy.AutoRouting.Routed)
 	require.Contains(t, compiled.stderr, "is overridden by the existing model-routing configuration")
 	require.Contains(t, compiled.stderr, "preserving your configured mode and shortlist")
 	require.NotContains(t, compiled.stderr, "kept non-routed automatic selection")
@@ -573,15 +573,15 @@ func TestAutoModelRouting_CompileToYAMLReportsStructuredDiagnostic(t *testing.T)
 
 	data, err := compiler.ParseWorkflowString(src, "workflow.md")
 	require.NoError(t, err)
-	require.Zero(t, compiler.GetWarningCount(), "parse-only calls must stay silent")
-	require.Empty(t, compiler.GetDiagnostics(), "parse-only calls must not append diagnostics")
+	require.Zero(t, compiler.BatchReport().WarningCount, "parse-only calls must stay silent")
+	require.Empty(t, compiler.BatchReport().Diagnostics, "parse-only calls must not append diagnostics")
 
 	_, err = compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
-	require.Positive(t, compiler.GetWarningCount())
+	require.Positive(t, compiler.BatchReport().WarningCount)
 	var found *CompilerDiagnostic
-	for i := range compiler.GetDiagnostics() {
-		diag := compiler.GetDiagnostics()[i]
+	for i := range compiler.BatchReport().Diagnostics {
+		diag := compiler.BatchReport().Diagnostics[i]
 		if strings.Contains(diag.Message, "model: auto is deprecated") {
 			found = &diag
 			break
@@ -600,8 +600,8 @@ func TestAutoModelRouting_PreservesThreatDetectionCopilotProvider(t *testing.T) 
 		require.NoError(t, compiled.err)
 		require.False(t, isModelRoutingEnabled(compiled.data))
 		require.Equal(t, "copilot/auto", compiled.data.Model)
-		require.NotNil(t, compiled.data.AutoModelRouting)
-		require.False(t, compiled.data.AutoModelRouting.Routed)
+		require.NotNil(t, compiled.data.ModelPolicy.AutoRouting)
+		require.False(t, compiled.data.ModelPolicy.AutoRouting.Routed)
 		require.Contains(t, compiled.stderr, "safe-outputs.threat-detection.engine.model-provider: github")
 		detectionJob := extractJobSection(compiled.lock, "detection")
 		require.Contains(t, detectionJob, "GH_AW_LLM_PROVIDER: github")

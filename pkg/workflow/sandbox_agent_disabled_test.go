@@ -30,9 +30,8 @@ Test workflow with top-level sandbox: false (no longer supported).
 		err := os.WriteFile(workflowPath, []byte(markdown), 0644)
 		require.NoError(t, err)
 
-		compiler := NewCompiler()
-		compiler.SetStrictMode(false)
-		compiler.SetSkipValidation(false) // Enable validation to catch schema error
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
+		compiler.skipValidation = false // Enable validation to catch schema error
 
 		err = compiler.CompileWorkflow(workflowPath)
 		require.Error(t, err, "Expected error when using sandbox: false (top-level boolean no longer supported)")
@@ -58,9 +57,7 @@ Test workflow with sandbox: true (meaningless).
 		err := os.WriteFile(workflowPath, []byte(markdown), 0644)
 		require.NoError(t, err)
 
-		compiler := NewCompiler()
-		compiler.SetStrictMode(false)
-		compiler.SetSkipValidation(false)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: false, Validate: true})
 
 		err = compiler.CompileWorkflow(workflowPath)
 		require.Error(t, err, "Expected error when using sandbox: true (top-level boolean no longer supported)")
@@ -92,9 +89,7 @@ Test workflow with agent sandbox disabled.
 		err := os.WriteFile(workflowPath, []byte(markdown), 0644)
 		require.NoError(t, err)
 
-		compiler := NewCompiler()
-		compiler.SetStrictMode(false)
-		compiler.SetSkipValidation(true)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 
 		err = compiler.CompileWorkflow(workflowPath)
 		require.NoError(t, err, "Compilation should succeed with sandbox.agent: false in non-strict mode")
@@ -149,9 +144,7 @@ Test workflow with agent sandbox disabled in strict mode.
 		err := os.WriteFile(workflowPath, []byte(markdown), 0644)
 		require.NoError(t, err)
 
-		compiler := NewCompiler()
-		compiler.SetStrictMode(true)
-		compiler.SetSkipValidation(true)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 
 		err = compiler.CompileWorkflow(workflowPath)
 		require.Error(t, err, "Expected error when sandbox.agent: false in strict mode")
@@ -179,18 +172,16 @@ Test workflow.
 		err := os.WriteFile(workflowPath, []byte(markdown), 0644)
 		require.NoError(t, err)
 
-		compiler := NewCompiler()
-		compiler.SetStrictMode(false)
-		compiler.SetSkipValidation(true)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 
 		// Capture warning count before compilation
-		initialWarnings := compiler.GetWarningCount()
+		initialWarnings := compiler.BatchReport().WarningCount
 
 		err = compiler.CompileWorkflow(workflowPath)
 		require.NoError(t, err)
 
 		// Supported non-strict usage should not increment the warning count
-		finalWarnings := compiler.GetWarningCount()
+		finalWarnings := compiler.BatchReport().WarningCount
 		assert.Equal(t, initialWarnings, finalWarnings, "Expected no warning for supported sandbox.agent: false")
 	})
 }
@@ -220,9 +211,7 @@ Test workflow with tools and agent sandbox disabled.
 	err := os.WriteFile(workflowPath, []byte(markdown), 0644)
 	require.NoError(t, err)
 
-	compiler := NewCompiler()
-	compiler.SetStrictMode(false)
-	compiler.SetSkipValidation(true)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 
 	err = compiler.CompileWorkflow(workflowPath)
 	require.NoError(t, err, "Compilation should succeed with tools and sandbox.agent: false")
@@ -252,11 +241,11 @@ func TestHelperFunctions(t *testing.T) {
 		assert.False(t, isSandboxDisabled(nil))
 
 		// Test nil sandbox config
-		workflowData := &WorkflowData{Name: "test"}
+		workflowData := &WorkflowData{DisplayName: "test"}
 		assert.False(t, isSandboxDisabled(workflowData))
 
 		// Test with agent disabled
-		workflowData.SandboxConfig = &SandboxConfig{
+		workflowData.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Disabled: true,
 			},
@@ -269,11 +258,11 @@ func TestHelperFunctions(t *testing.T) {
 		assert.False(t, isAgentSandboxDisabled(nil))
 
 		// Test nil sandbox config
-		workflowData := &WorkflowData{Name: "test"}
+		workflowData := &WorkflowData{DisplayName: "test"}
 		assert.False(t, isAgentSandboxDisabled(workflowData))
 
 		// Test enabled sandbox
-		workflowData.SandboxConfig = &SandboxConfig{
+		workflowData.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Type: SandboxTypeAWF,
 			},
@@ -281,7 +270,7 @@ func TestHelperFunctions(t *testing.T) {
 		assert.False(t, isAgentSandboxDisabled(workflowData))
 
 		// Test disabled agent sandbox
-		workflowData.SandboxConfig = &SandboxConfig{
+		workflowData.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Disabled: true,
 			},

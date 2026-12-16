@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -266,7 +267,7 @@ func TestCompileRouterOptOut(t *testing.T) {
 			requireNoDefaultRouting(t, old)
 			requireNoDefaultRouting(t, got)
 			require.Equal(t, old.awfConfigs(t), got.awfConfigs(t))
-			require.True(t, got.data.EngineConfig.ModelRoutingDisabled)
+			require.True(t, got.data.Engine.ModelRoutingDisabled)
 			require.Empty(t, got.data.Model)
 			// This is the generated runtime choice, both with and without overrides.
 			require.Contains(t, got.lock, "COPILOT_MODEL: ${{ vars.GH_AW_MODEL_AGENT_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'auto' }}")
@@ -472,8 +473,14 @@ func TestCompileRouterModelValue_Rejected(t *testing.T) {
 			wantError: []string{"cannot be combined with engine.model-routing: false"}},
 		{name: "with engine.fallback-models", files: map[string]string{"main.md": routerValueBase + "model: router\nengine:\n  id: copilot\n  fallback-models: [gpt-5.6-luna]\n---\nReport.\n"},
 			wantError: []string{"cannot be combined with engine.fallback-models"}},
-		{name: "sub-agent", files: map[string]string{"main.md": routerValueBase + "engine: copilot\n---\n# Main\n\n## agent: `helper`\n---\nmodel: router/economy\n---\nWork.\n"},
-			wantError: []string{"only the main agent can be routed", `sub-agent "helper" model`}},
+		{name: "inline sub-agent with effort parameter", files: map[string]string{"main.md": routerValueBase + "engine: copilot\n---\n# Main\n\n## agent: `helper`\n---\nmodel: router/economy?effort=high\n---\nWork.\n"},
+			wantError: []string{"router values do not take parameters", `sub-agent "helper" model`}},
+		{name: "inline sub-agent with unknown router value", files: map[string]string{"main.md": routerValueBase + "engine: copilot\n---\n# Main\n\n## agent: `helper`\n---\nmodel: router/fast\n---\nWork.\n"},
+			wantError: []string{"unknown router value", `sub-agent "helper" model`}},
+		{name: "imported agent file router value", files: map[string]string{
+			"main.md":                    routerValueBase + "engine: copilot\nimports:\n  - .github/agents/external.md\n---\n# Main\n",
+			".github/agents/external.md": "---\nmodel: router/economy\n---\nWork.\n",
+		}, wantError: []string{"supported only on inline sub-agents", `sub-agent "external.md" model`}},
 		{name: "threat detection", files: map[string]string{"main.md": routerValueBase + "engine: copilot\nsafe-outputs:\n  create-issue:\n  threat-detection:\n    model: router/economy\n---\nReport.\n"},
 			wantError: []string{"only the main agent can be routed", "safe-outputs.threat-detection.model"}},
 		{name: "threat detection engine.model", files: map[string]string{"main.md": routerValueBase + "engine: copilot\nsafe-outputs:\n  create-issue:\n  threat-detection:\n    engine:\n      id: copilot\n      model: router\n---\nReport.\n"},
@@ -515,7 +522,9 @@ func TestValidateRouterModelValuePlacement_ReservedAliasNamespace(t *testing.T) 
 	for _, alias := range []string{"router/economy", "Router/Economy"} {
 		t.Run(alias, func(t *testing.T) {
 			err := validateRouterModelValuePlacement(&WorkflowData{
-				ModelMappings: map[string][]string{alias: {}},
+				ModelPolicy: modelpolicy.Resolved{
+					Aliases: map[string][]string{alias: {}},
+				},
 			})
 			require.ErrorContains(t, err, "router and the router/* namespace are reserved and cannot be defined as model aliases")
 		})

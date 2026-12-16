@@ -3,8 +3,10 @@
 package workflow
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
@@ -63,6 +65,206 @@ Say hello.
 			assert.Equal(t, "ubuntu-latest", workflow.Jobs["detection"].RunsOn)
 		})
 	}
+}
+
+func TestImportedRunsOn_PreservesSourceAndPopulatesMetadata(t *testing.T) {
+	tests := []struct {
+		name            string
+		sharedRunsOn    string
+		localRunsOn     string
+		wantRawHasKey   bool
+		wantImageRunner string
+	}{
+		{
+			name:            "imported string runs-on",
+			sharedRunsOn:    "ubuntu-24.04",
+			wantRawHasKey:   false,
+			wantImageRunner: "ubuntu-24.04",
+		},
+		{
+			name:            "imported array runs-on",
+			sharedRunsOn:    "[self-hosted, linux]",
+			wantRawHasKey:   false,
+			wantImageRunner: `["self-hosted","linux"]`,
+		},
+		{
+			name:            "imported object runs-on",
+			sharedRunsOn:    "{group: linux-pool, labels: [linux]}",
+			wantRawHasKey:   false,
+			wantImageRunner: `{"group":"linux-pool","labels":["linux"]}`,
+		},
+		{
+			name:            "main runs-on overrides import",
+			sharedRunsOn:    "ubuntu-24.04",
+			localRunsOn:     "runs-on: ubuntu-22.04\n",
+			wantRawHasKey:   true,
+			wantImageRunner: "ubuntu-22.04",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), ".github", "workflows")
+			require.NoError(t, os.MkdirAll(dir, 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\nruns-on: "+tt.sharedRunsOn+"\n---\n"), 0o644))
+			mainPath := filepath.Join(dir, "main.md")
+			require.NoError(t, os.WriteFile(mainPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+strict: false
+imports:
+  - shared.md
+`+tt.localRunsOn+`---
+Say hello.
+`), 0o644))
+
+			compiler := NewCompiler()
+			data, err := compiler.ParseWorkflowFile(mainPath)
+			require.NoError(t, err)
+			_, hasRawRunsOn := data.Document.Source.Frontmatter()["runs-on"]
+			assert.Equal(t, tt.wantRawHasKey, hasRawRunsOn, "imported runs-on must not patch the authored source")
+			assert.Equal(t, tt.wantImageRunner, data.AgentImageRunner)
+
+			require.NoError(t, NewCompiler().CompileWorkflow(mainPath))
+			lock, err := os.ReadFile(stringutil.MarkdownToLockFile(mainPath))
+			require.NoError(t, err)
+			var metadataLine string
+			for line := range strings.SplitSeq(string(lock), "\n") {
+				if trimmed, ok := strings.CutPrefix(line, "# gh-aw-metadata: "); ok {
+					metadataLine = trimmed
+					break
+				}
+			}
+			require.NotEmpty(t, metadataLine)
+			var metadata LockMetadata
+			require.NoError(t, json.Unmarshal([]byte(metadataLine), &metadata))
+			assert.Equal(t, tt.wantImageRunner, metadata.AgentImageRunner)
+		})
+	}
+}
+
+func TestImportedRunsOn_SecretsSerializationCoverage(t *testing.T) {
+	tests := []struct {
+		name      string
+		first     string
+		second    string
+		local     string
+		wantError bool
+	}{
+		{
+			name:      "selected imported string triggers scan",
+			first:     `"${{ toJSON(secrets) }}"`,
+			second:    "ubuntu-latest",
+			wantError: true,
+		},
+		{
+			name:      "selected imported YAML-indicator scalar triggers scan",
+			first:     `"? ${{ toJSON(secrets) }}"`,
+			second:    "ubuntu-latest",
+			wantError: true,
+		},
+		{
+			name:      "selected imported array triggers scan",
+			first:     `[self-hosted, "${{ toJSON(secrets) }}"]`,
+			second:    "ubuntu-latest",
+			wantError: true,
+		},
+		{
+			name:      "selected imported object triggers scan",
+			first:     `{group: "${{ toJSON(secrets) }}", labels: [linux]}`,
+			second:    "ubuntu-latest",
+			wantError: true,
+		},
+		{
+			name:      "shadowed by earlier import is not scanned",
+			first:     "ubuntu-latest",
+			second:    `"${{ toJSON(secrets) }}"`,
+			wantError: false,
+		},
+		{
+			name:      "shadowed by main runs-on is not scanned",
+			first:     `"${{ toJSON(secrets) }}"`,
+			second:    "ubuntu-24.04",
+			local:     "runs-on: ubuntu-latest\n",
+			wantError: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), ".github", "workflows")
+			require.NoError(t, os.MkdirAll(dir, 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "first.md"), []byte("---\nruns-on: "+tt.first+"\n---\n"), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "second.md"), []byte("---\nruns-on: "+tt.second+"\n---\n"), 0o644))
+			mainPath := filepath.Join(dir, "main.md")
+			require.NoError(t, os.WriteFile(mainPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+strict: true
+imports:
+  - first.md
+  - second.md
+`+tt.local+`---
+Say hello.
+`), 0o644))
+
+			err := NewCompiler().CompileWorkflow(mainPath)
+			if tt.wantError {
+				require.ErrorContains(t, err, "secrets serialization expression(s) detected")
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestImportedRunsOn_EnforcesDownstreamRunnerChecks(t *testing.T) {
+	t.Run("LSP MCP rejects imported ubuntu-slim runner", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), ".github", "workflows")
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\nruns-on: ubuntu-slim\n---\n"), 0o644))
+		mainPath := filepath.Join(dir, "main.md")
+		require.NoError(t, os.WriteFile(mainPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+imports:
+  - shared.md
+tools:
+  lsp:
+    mcp: true
+    languages: [go]
+---
+Inspect code.
+`), 0o644))
+
+		err := NewCompiler().CompileWorkflow(mainPath)
+		require.ErrorContains(t, err, "tools.lsp.mcp requires a Linux runner with Docker")
+	})
+
+	t.Run("cloud-hypervisor rejects imported self-hosted runner on old AWF version", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), ".github", "workflows")
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\nruns-on: self-hosted\n---\n"), 0o644))
+		mainPath := filepath.Join(dir, "main.md")
+		require.NoError(t, os.WriteFile(mainPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+imports:
+  - shared.md
+sandbox:
+  agent:
+    runtime: cloud-hypervisor
+    version: v0.29.25
+tools:
+  github:
+    mode: remote
+---
+Run check.
+`), 0o644))
+
+		err := NewCompiler().CompileWorkflow(mainPath)
+		require.ErrorContains(t, err, "on self-hosted runners requires a concrete AWF release")
+	})
 }
 
 func TestValidateRunsOn(t *testing.T) {

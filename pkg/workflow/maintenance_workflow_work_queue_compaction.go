@@ -40,20 +40,20 @@ func buildMaintenanceWorkQueueCompactionJobs(opts buildMaintenanceWorkflowYAMLOp
 	return b.String()
 }
 
-// workQueueRepositoryPolicyJSON selects the compiled policy for repository-level
+// repositoryPolicyJSON selects the compiled policy for repository-level
 // queue jobs. Every participant in a directory compiles the same aw.json settings
 // and worker set; a workflow-level Issues setting is preferred when present.
-func workQueueRepositoryPolicyJSON(workflowDataList []*WorkflowData) string {
+func (policies WorkQueuePolicies) repositoryPolicyJSON() string {
 	selected := ""
-	for _, data := range workflowDataList {
-		if data == nil || data.WorkQueuePolicy == nil || data.WorkQueuePolicy.PolicyJSON == "" {
+	for _, policy := range policies {
+		if policy.PolicyJSON == "" {
 			continue
 		}
-		if workQueueIssuesConfig(data) != nil {
-			return data.WorkQueuePolicy.PolicyJSON
+		if policy.Issues != nil {
+			return policy.PolicyJSON
 		}
 		if selected == "" {
-			selected = data.WorkQueuePolicy.PolicyJSON
+			selected = policy.PolicyJSON
 		}
 	}
 	return selected

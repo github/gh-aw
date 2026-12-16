@@ -71,7 +71,7 @@ func TestConnectorGitHubAppPhaseTokens(t *testing.T) {
 				assert.Contains(t, output, "if: ${{ env.GH_AW_CONNECTOR_STAGED != 'true' }}")
 			}
 			if test.read {
-				encoded, err := data.Connectors["tracker"].Agent.Encode()
+				encoded, err := data.Connectors.Resolved["tracker"].Agent.Encode()
 				require.NoError(t, err)
 				plan, err := base64.StdEncoding.DecodeString(encoded)
 				require.NoError(t, err)

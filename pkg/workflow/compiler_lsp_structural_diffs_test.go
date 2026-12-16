@@ -11,11 +11,34 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestStructuralDiffJobEligibility(t *testing.T) {
+	data := &WorkflowData{
+		Tools:       &ToolsConfig{LSP: lsp.Resolved{StructuralDiffs: true}},
+		SafeOutputs: &SafeOutputsConfig{},
+	}
+	const message = "structural diff capture requires a workflow with activation and unified-session publication"
+	require.EqualError(t, NewCompiler().addStructuralDiffJob(data, false), message)
+
+	compiler := NewCompiler()
+	require.NoError(t, compiler.addStructuralDiffJob(data, true))
+	job, ok := compiler.jobManager.GetJob(structuralDiffsJobName)
+	require.True(t, ok)
+	assert.Equal(t, []string{"activation", "agent"}, job.Needs)
+	assert.Equal(t, "always() && !cancelled() && needs.agent.result != 'skipped' && needs.agent.result != 'cancelled'", job.If)
+
+	data.Tools.WorkQueue.Config.Enabled = true
+	data.Tools.WorkQueue.Config.Worker = true
+	require.EqualError(t, NewCompiler().addStructuralDiffJob(data, true), message)
+}
 
 func TestStructuralDiffJobConsumers(t *testing.T) {
 	for _, tc := range []struct {
@@ -104,6 +127,27 @@ Test structural capture.
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"includes":["src/**/*.ts","other dir/index.ts"],"excludes":["**/*.generated.ts"]}`, value)
 		assert.Contains(t, step, "filters: JSON.parse(process.env."+envKey+")")
+	}
+}
+
+func TestStructuralDiffCrossRunFingerprints(t *testing.T) {
+	for _, tc := range []struct {
+		name, options string
+		enabled       bool
+	}{
+		{"omitted", "structural-diffs: true", false},
+		{"false", "structural-diff: {cross-run-fingerprints: false}", false},
+		{"true", "structural-diff: {cross-run-fingerprints: true, includes: ['src/**']}", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lock, err := compileLSPMCPFixture(t, "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [typescript]\n    agent: false\n    "+tc.options+"\n---\nTest fingerprints.\n")
+			require.NoError(t, err)
+			analysis := extractJobSection(lock, structuralDiffsJobName)
+			assert.Contains(t, analysis, "Analyze structural changes offline")
+			assert.Equal(t, tc.enabled, strings.Contains(analysis, `/lsp_structural_analysis.cjs" --cross-run-fingerprints`))
+			assert.Equal(t, tc.enabled, strings.Contains(extractJobSection(lock, "conclusion"), "crossRunFingerprints: true"))
+			assert.NotContains(t, extractJobSection(lock, "agent"), "cross-run-fingerprints")
+		})
 	}
 }
 
@@ -302,14 +346,20 @@ Inspect C# changes.
 			csharp = language.Args
 		}
 	}
-	require.Equal(t, csharpAnalysisArgs, csharp)
+	resolvedCSharp, err := lsp.ResolveToolConfig(LSPToolConfig{
+		Languages:       []string{"csharp"},
+		Agent:           new(false),
+		StructuralDiffs: new(true),
+	})
+	require.NoError(t, err)
+	require.Equal(t, resolvedCSharp.AnalysisServers["csharp"].Args, csharp)
 	assert.Contains(t, csharp, "LD_LIBRARY_PATH=/tools/csharp/native")
 	assert.NotContains(t, csharp, "--extension")
 }
 
 func TestCSharpRequiresIsolatedConsumer(t *testing.T) {
-	assert.NotContains(t, supportedLSPLanguages(false), "csharp")
-	assert.Contains(t, supportedLSPLanguages(true), "csharp")
+	assert.NotContains(t, lsp.SupportedLanguages(false), "csharp")
+	assert.Contains(t, lsp.SupportedLanguages(true), "csharp")
 	for _, tc := range []struct{ name, tools, message string }{
 		{"agent", "    languages: [csharp]\n", `"csharp" has no native agent LSP server`},
 		{"no consumer", "    languages: [csharp]\n    agent: false\n", `"csharp" has no native agent LSP server`},
@@ -376,8 +426,7 @@ func TestMarkdownLSPCompilerProvisioning(t *testing.T) {
 }
 
 func TestStructuralDiffCaptureScriptsRunInGitHubScriptWrapper(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required for compiler-to-runtime coverage")
 	}
 	runtimeDir, err := filepath.Abs("../../actions/setup/js")
@@ -432,20 +481,8 @@ func TestStructuralDiffCaptureScriptsRunInGitHubScriptWrapper(t *testing.T) {
 	serialized, err := json.Marshal(steps)
 	require.NoError(t, err)
 	// Mirrors actions/github-script: the step body runs inside an AsyncFunction.
-	command := exec.Command(node, "-e", `
-const fs = require("fs");
-const steps = JSON.parse(process.argv[1]);
-const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
-const core = { info() {}, warning() {}, setFailed(message) { throw new Error(message); } };
-(async () => {
-  for (const [index, step] of steps.entries()) {
-    Object.assign(process.env, step.env);
-    await new AsyncFunction("require", "core", "github", "context", "exec", "io", "getOctokit", step.script)(require, core, {}, {}, {}, {}, () => {});
-    if (index === 0) fs.writeFileSync(process.env.GITHUB_WORKSPACE + "/b.go", "package a\n\nfunc B() {}\n");
-  }
-  process.stdout.write(fs.readFileSync(process.env.RUNNER_TEMP + "/gh-aw/structural-diff-input/snapshots.json", "utf8"));
-})().catch(error => { console.error(error); process.exitCode = 1; });
-`, string(serialized))
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "compiler_lsp_structural_diffs_structural_diff_capture_scripts_run_in_github_script_wrapper.cjs"), string(serialized))
+
 	command.Env = append(os.Environ(), "RUNNER_TEMP="+runnerTemp, "GITHUB_WORKSPACE="+workspace)
 	var stderr strings.Builder
 	command.Stderr = &stderr

@@ -8,7 +8,7 @@ sidebar:
 
 # Connector Specification
 
-**Version**: 1.5.0<br>
+**Version**: 1.6.0<br>
 **Status**: Experimental Working Draft<br>
 **Publication Date**: 2026-11-28<br>
 **Editor**: GitHub Agentic Workflows Team
@@ -26,7 +26,9 @@ TLA+ models of selected authority boundaries.
 
 This Experimental Working Draft is maintained by the GitHub Agentic Workflows
 project through repository review. It is not a W3C Recommendation or evidence
-of provider certification. Version 1.5.0 specifies explicit `connector:<id>`
+of provider certification. Version 1.6.0 adds trigger configuration schemas,
+remediation prompts, and machine-readable remediation payloads. Version 1.5.0
+specified explicit `connector:<id>`
 imports for declarations embedded in the installed gh-aw release while
 retaining ordinary local and pinned remote import resolution, explicit
 capability selection, Entra workload identity federation for selected reads
@@ -593,6 +595,7 @@ do not allocate another workflow `max` allowance.
 
 A trigger declares `verificationProfile`, nonempty `nativeEvents`, equality
 `match`, JSON Pointer `normalize`, and any exact `resources`/primitive `types`.
+It MAY declare `configSchema` and `remediation` (section 8.1).
 Gateway-selected triggers require fixed reviewed `resourceOrigins`; they are
 distinct from request endpoints. Optional `when`, `filters`, and `variants`
 express bounded source-evidence conditions. URL identity/prefix declarations
@@ -634,6 +637,79 @@ requirements. Gateway source authentication, enrollment, replay handling, and
 dispatch admission remain additional controls; connector reader controls do not
 replace them. See the gateway's [derived-context and responsibility boundary](/gh-aw/specs/webhook-gateway-specification/#derived-context-and-responsibility-boundary)
 for the receiver, runner, and workflow responsibilities.
+
+### 8.1 Trigger configuration schemas and remediation
+
+A trigger MAY declare:
+
+| Field | Contract |
+| --- | --- |
+| `configSchema` | JSON Schema (draft 2020-12) validating the entire YAML subtree beneath the selected trigger name under `on`. At most 16 KiB when serialized. Only local `#` references are permitted; remote `$ref` MUST fail. It is distinct from the native event payload and from `types`. |
+| `remediation` | Literal prompt, at most 4 KiB, telling an agent how to repair schema failures efficiently: tooling, discovery commands, and verification steps. Requires `configSchema`. Expressions MUST fail. |
+
+The validated subtree is `null` for list selections such as
+`on.gateway-dispatch.<id>: [trigger]`, bare qualified selections, and
+trigger names with a null value. A connector can therefore require
+configuration by rejecting `null`. Mapping selections validate the complete
+mapping, including consumer `filters`, so a schema with
+`additionalProperties: false` MUST also allow every filter key it accepts.
+Without `configSchema`, existing behavior is unchanged and unknown option keys
+still fail.
+
+For example, a connector can require a project key and allow its declared
+`labels` filter:
+
+```yaml
+triggers:
+  issue-created:
+    # verificationProfile, nativeEvents, match, normalize, filters ...
+    configSchema:
+      type: object
+      required: [project]
+      additionalProperties: false
+      properties:
+        project: {type: string, pattern: "^[A-Z][A-Z0-9]+$"}
+        labels: {type: array, items: {type: string}, maxItems: 8}
+    remediation: |
+      Run `gh aw compile <workflow> --json` and read connector_remediation.
+      Set `project` to an uppercase project key (for example ENG), keep only
+      declared filter keys, then recompile until no GHAW-CTC diagnostics remain.
+```
+
+A consumer then selects `on: {tracker-issue-created: {project: ENG}}` or
+`on.gateway-dispatch.tracker: {issue-created: {project: ENG}}`. Both forms
+validate the same subtree.
+
+On success, the compiler freezes the options that are not filters into
+the compiler-owned internal `config` field of the frozen `ConnectorSpec`
+trigger. Authors MUST NOT declare `config`. On successful compilation, the
+parsed values are also recorded in the `connector_configs` field of the
+generated `gh-aw-manifest`, keyed by connector alias and trigger. This field
+contains the parsed configuration only, not the schema or remediation prompt,
+so CAO can parse it downstream.
+
+On failure, the compiler:
+
+1. Reports every violation, up to 32 per trigger, with the YAML line and
+   column, the JSON Pointer property path, the violated keyword, and its
+   schema path. Configuration values MUST NOT be echoed.
+2. Prints the connector's `remediation` prompt verbatim once per connector
+   trigger, no matter how many failures or aliases refer to it. The compiler
+   MUST NOT execute or interpret the prompt.
+3. Emits the diagnostics through the standard compiler error API and does not
+   write a lock file or a failure manifest. The machine-readable remediation
+   payload appears in `gh aw compile --json` results as
+   `connector_remediation`. Each payload's fields are `compiler_version`,
+   `workflow`, `connector` (`alias`, `id`, `api_version`, and the `digest` of
+   the frozen spec, which serves as the connector version), `trigger`, `path`,
+   `failures`, and `remediation`. Each failure carries a stable diagnostic `id`
+   (`GHAW-CTC-` followed by 12 hex characters derived from the connector ID,
+   trigger, violation path, and schema path), plus `path`, `line`, `column`,
+   `keyword`, `schema_path`, `message`, and, for unknown properties, the
+   offending property names. Messages derive only from schema constraints.
+   IDs are stable across values and across qualified and gateway syntax, so
+   downstream tooling can mine recurring failures across compilation
+   attempts.
 
 ## 9. Minimal declaration and consumer
 
@@ -1134,6 +1210,15 @@ separate redaction and privacy controls. Errors are described semantically in
 sections 4–8; this specification defines no new public error-code registry.
 
 ## 14. Change Log
+
+### Version 1.6.0 (Experimental Working Draft)
+
+- Added optional trigger `configSchema` and `remediation` fields so connectors
+  can define trigger configuration without changes to the compiler's built-in schema.
+- Required located, value-free schema diagnostics and remediation prompts
+  printed once per connector trigger.
+- Added parsed connector trigger configuration to the `connector_configs`
+  gh-aw-manifest field for CAO, and stable diagnostic IDs in JSON results.
 
 ### Version 1.5.0 (Experimental Working Draft) — 2026-11-28
 

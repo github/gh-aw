@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 )
 
@@ -68,33 +69,7 @@ func FormatRunsOn(runsOn RunsOnValue, defaultRunsOn string) string {
 	return string(encoded)
 }
 
-func runsOnMarshalOptions() []yaml.EncodeOption {
-	opts := append([]yaml.EncodeOption{}, DefaultMarshalOptions...)
-	return append(opts, yaml.IndentSequence(true))
-}
-
-// renderRunsOnSnippet serializes a runs-on value into a "runs-on: ..." YAML snippet.
-// Returns empty string for empty/unset values.
-func renderRunsOnSnippet(value any) string {
-	if isEmptyRunsOnValue(value) {
-		return ""
-	}
-
-	var yamlBytes []byte
-	var err error
-	if valueMap, ok := value.(map[string]any); ok {
-		orderedValue := OrderMapFields(valueMap, []string{})
-		yamlBytes, err = marshalYAMLWithOptions(yaml.MapSlice{{Key: "runs-on", Value: orderedValue}}, runsOnMarshalOptions()...)
-	} else {
-		yamlBytes, err = marshalYAMLWithOptions(map[string]any{"runs-on": value}, runsOnMarshalOptions()...)
-	}
-	if err != nil {
-		runsOnSnippetLog.Printf("Failed to marshal runs-on snippet: %v", err)
-		return ""
-	}
-
-	return strings.TrimSuffix(string(yamlBytes), "\n")
-}
+func renderRunsOnSnippet(value any) string { return model.RenderRunsOnSnippet(value) }
 
 func normalizeRunsOnSnippet(value string) string {
 	value = strings.TrimSpace(value)
@@ -118,6 +93,18 @@ func normalizeRunsOnSnippet(value string) string {
 		runsOnSnippetLog.Printf("Could not parse runs-on snippet as YAML map, using raw form: %v", err)
 	}
 	return ensureRunsOnContinuationIndent(snippet)
+}
+
+// parseRunsOnSnippetValue decodes the YAML value inside a rendered "runs-on: ..." snippet.
+func parseRunsOnSnippetValue(runsOn string) any {
+	if strings.TrimSpace(runsOn) == "" {
+		return nil
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(runsOn), &parsed); err != nil {
+		return nil
+	}
+	return parsed["runs-on"]
 }
 
 func ensureRunsOnContinuationIndent(snippet string) string {

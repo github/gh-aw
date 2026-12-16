@@ -195,7 +195,7 @@ func TestExtractIfCondition_InvalidDeploymentStatusStateReturnsError(t *testing.
 		},
 	}
 
-	got, err := c.extractIfCondition(frontmatter)
+	got, _, err := c.extractIfCondition(frontmatter)
 	require.Error(t, err)
 	assert.Empty(t, got)
 	require.ErrorContains(t, err, `invalid on.deployment_status.state value "unknown_state"`)
@@ -360,25 +360,4 @@ func TestNormalizeStringOrStringSlice(t *testing.T) {
 			assert.Equal(t, tt.want, normalizeStringOrStringSlice(tt.input))
 		})
 	}
-}
-
-func TestExtractLabelCommandConfig(t *testing.T) {
-	c := &Compiler{}
-
-	names, events, decentralized, removeLabel := c.extractLabelCommandConfig(map[string]any{
-		"on": map[string]any{
-			"label_command": map[string]any{
-				"name":         []any{"deploy", 1},
-				"names":        []any{"review", true},
-				"events":       []any{"issues", "pull_request"},
-				"strategy":     "decentralized",
-				"remove_label": false,
-			},
-		},
-	})
-
-	assert.Equal(t, []string{"deploy", "review"}, names)
-	assert.Equal(t, []string{"issues", "pull_request"}, events)
-	assert.True(t, decentralized)
-	assert.False(t, removeLabel)
 }

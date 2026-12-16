@@ -5,6 +5,7 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -62,8 +63,9 @@ func TestMCPServerEntrypointField(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := &Compiler{}
-			extracted := compiler.extractMCPGatewayConfig(tt.mcpConfig)
+			cfg, err := sandbox.Decode(map[string]any{"mcp": tt.mcpConfig})
+			require.NoError(t, err)
+			extracted := cfg.MCP
 
 			if tt.expectError {
 				// For now, we don't expect errors, but this is for future validation
@@ -122,8 +124,9 @@ func TestMCPServerMountsInServerConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := &Compiler{}
-			extracted := compiler.extractMCPGatewayConfig(tt.mcpConfig)
+			cfg, err := sandbox.Decode(map[string]any{"mcp": tt.mcpConfig})
+			require.NoError(t, err)
+			extracted := cfg.MCP
 
 			if tt.expectError {
 				// For now, we don't expect errors, but this is for future validation
@@ -150,8 +153,9 @@ func TestMCPServerEntrypointAndMountsCombinedExtraction(t *testing.T) {
 		},
 	}
 
-	compiler := &Compiler{}
-	extracted := compiler.extractMCPGatewayConfig(mcpConfig)
+	cfg, err := sandbox.Decode(map[string]any{"mcp": mcpConfig})
+	require.NoError(t, err)
+	extracted := cfg.MCP
 
 	require.NotNil(t, extracted, "Extraction should not return nil")
 

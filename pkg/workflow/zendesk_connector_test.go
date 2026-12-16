@@ -43,9 +43,9 @@ func zendeskPlan(t *testing.T, phase string) *connectors.Plan {
 	t.Helper()
 	_, data, _, err := parseZendeskWorkflow(t, zendeskFixture(t, "workflow.md"))
 	require.NoError(t, err)
-	plan := data.Connectors["zendesk"].Agent
+	plan := data.Connectors.Resolved["zendesk"].Agent
 	if phase == "safe-output" {
-		plan = data.Connectors["zendesk"].SafeOutputs
+		plan = data.Connectors.Resolved["zendesk"].SafeOutputs
 	}
 	require.NotNil(t, plan)
 	encoded, err := plan.Encode()
@@ -174,10 +174,10 @@ func TestZendeskConnectorIndependentSelections(t *testing.T) {
 			_, err = os.Stat(filepath.Join(compiler.gitRoot, ".github", "workflows", "connectors"))
 			require.NoError(t, err, "normal imports read editable checkout files")
 			if !test.read && !test.write {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 				return
 			}
-			config := data.Connectors["zendesk"]
+			config := data.Connectors.Resolved["zendesk"]
 			require.NotNil(t, config)
 			require.Nil(t, config.Context)
 			require.Equal(t, test.read, config.Agent != nil)
@@ -187,11 +187,11 @@ func TestZendeskConnectorIndependentSelections(t *testing.T) {
 			require.NotContains(t, output, "Checkout trusted connector runtime")
 			require.NotContains(t, output, "Build trusted connector runtime")
 			require.NotContains(t, output, "connector_7_zendesk_")
-			require.NotContains(t, data.Tools, "connector-zendesk")
+			require.NotContains(t, data.Tools.ToMap(), "connector-zendesk")
 			agent, effects := connectorPhaseJobJSON(t, output)
 			require.NotContains(t, agent, "${{ secrets.ZENDESK_WRITE_OAUTH_TOKEN }}")
 			if test.read {
-				tool, ok := data.Tools["zendesk"].(map[string]any)
+				tool, ok := data.Tools.ToMap()["zendesk"].(map[string]any)
 				require.True(t, ok)
 				require.Equal(t, "node", tool["entrypoint"])
 				require.Equal(t, []string{"${RUNNER_TEMP}/gh-aw/actions/connector_runtime.cjs", "serve"}, tool["entrypointArgs"])

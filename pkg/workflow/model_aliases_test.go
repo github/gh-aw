@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -124,19 +125,21 @@ type awfConfigModelsResult struct {
 // TestBuildAWFConfigJSON_ModelsSection verifies model alias behaviour in BuildAWFConfigJSON.
 //
 // Models are serialised under apiProxy.models per the AWF config schema (apiProxy.models
-// is supported in AWF v0.25.38+). The builtin aliases are included when ModelMappings is set.
+// is supported in AWF v0.25.38+). The builtin aliases are included when Aliases is set.
 func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
-	t.Run("builtin model aliases are included when WorkflowData has ModelMappings", func(t *testing.T) {
+	t.Run("builtin model aliases are included when WorkflowData has ModelPolicy.Aliases", func(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
+			Run: NewMainEngineRun(&WorkflowData{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				ModelMappings: MergeImportedModelAliases(nil, nil),
-			},
+				ModelPolicy: modelpolicy.Resolved{
+					Aliases: MergeImportedModelAliases(nil, nil),
+				},
+			}),
 		}
 
 		jsonStr, err := BuildAWFConfigJSON(config)
@@ -150,12 +153,15 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 		assert.Contains(t, jsonStr, `"models"`, "models key must appear in AWF config JSON")
 
 		// the alias map is populated in WorkflowData
-		assert.NotEmpty(t, config.WorkflowData.ModelMappings, "ModelMappings should be populated on WorkflowData")
-		assert.Contains(t, config.WorkflowData.ModelMappings, "sonnet", "ModelMappings should include sonnet alias")
-		assert.Contains(t, config.WorkflowData.ModelMappings, "haiku", "ModelMappings should include haiku alias")
+		assert.NotEmpty(t, config.Run.ModelPolicy().Aliases, "Aliases should be populated on ModelPolicy slice")
+		assert.Contains(t, config.Run.ModelPolicy().Aliases, "sonnet", "Aliases should include sonnet alias")
+		assert.Contains(t, config.Run.ModelPolicy().Aliases, "haiku", "Aliases should include haiku alias")
 	})
 
-	t.Run("frontmatter override is reflected in WorkflowData and in AWF config JSON", func(t *testing.T) {
+	t.Run("imported and frontmatter overrides are reflected in AWF config JSON", func(t *testing.T) {
+		imported := []map[string][]string{
+			{"import-alias": {"import/model"}},
+		}
 		custom := map[string][]string{
 			"sonnet": {"myvendor/sonnet-v3"},
 			"":       {"sonnet"},
@@ -163,13 +169,15 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
+			Run: NewMainEngineRun(&WorkflowData{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				ModelMappings: MergeImportedModelAliases(nil, custom),
-			},
+				ModelPolicy: modelpolicy.Resolved{
+					Aliases: MergeImportedModelAliases(imported, custom),
+				},
+			}),
 		}
 
 		jsonStr, err := BuildAWFConfigJSON(config)
@@ -181,34 +189,32 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 		// models must appear nested under apiProxy
 		assert.Contains(t, jsonStr, `"models"`, "models section must be present in AWF config JSON")
 
-		// frontmatter overrides are visible in both WorkflowData and the JSON
-		assert.Equal(t, []string{"myvendor/sonnet-v3"}, config.WorkflowData.ModelMappings["sonnet"],
-			"frontmatter override for sonnet should be stored in ModelMappings")
+		assert.Equal(t, []string{"import/model"}, parsed.APIProxy.Models["import-alias"],
+			"imported alias should be emitted under apiProxy.models in AWF config JSON")
 		assert.Equal(t, []string{"myvendor/sonnet-v3"}, parsed.APIProxy.Models["sonnet"],
 			"frontmatter override for sonnet should be emitted under apiProxy.models in AWF config JSON")
-		assert.Equal(t, []string{"sonnet"}, config.WorkflowData.ModelMappings[""],
-			"default policy should be stored in ModelMappings")
 		assert.Equal(t, []string{"sonnet"}, parsed.APIProxy.Models[""],
 			"default policy should be emitted under apiProxy.models in AWF config JSON")
+		assert.NotEmpty(t, parsed.APIProxy.Models["agent"],
+			"unmodified builtin alias should be retained under apiProxy.models in AWF config JSON")
 	})
 
-	t.Run("no models section when ModelMappings is nil", func(t *testing.T) {
+	t.Run("no models section when Aliases is nil", func(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
+			Run: NewMainEngineRun(&WorkflowData{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				ModelMappings: nil,
-			},
+			}),
 		}
 
 		jsonStr, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err, "BuildAWFConfigJSON should not return an error")
 
-		assert.NotContains(t, jsonStr, `"models"`, "models section should be absent when ModelMappings is nil")
+		assert.NotContains(t, jsonStr, `"models"`, "models section should be absent when Aliases is nil")
 	})
 }
 
@@ -337,9 +343,9 @@ Say hello.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"copilot/claude-sonnet-4.6"}, data.ModelMappings["auto"],
+	assert.Equal(t, []string{"copilot/claude-sonnet-4.6"}, data.ModelPolicy.Aliases["auto"],
 		"imported models.auto must override built-in auto during compilation")
-	assert.Nil(t, data.AutoModelRouting, "custom imported models.auto must not be rewritten to model: router")
+	assert.Nil(t, data.ModelPolicy.AutoRouting, "custom imported models.auto must not be rewritten to model: router")
 
 	require.NoError(t, compiler.CompileWorkflow(mainPath))
 	lock, err := os.ReadFile(filepath.Join(dir, "main.lock.yml"))
@@ -348,20 +354,22 @@ Say hello.
 		"compiled AWF config must emit the imported models.auto override for runtime")
 }
 
-// correctly by ParseFrontmatterConfig.
+// TestFrontmatterModelsField verifies that models: settings are decoded by the
+// modelpolicy slice and ignored by central ParseFrontmatterConfig.
 func TestFrontmatterModelsField(t *testing.T) {
 	t.Run("models field is optional", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"name": "test-workflow",
 		}
 
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.NoError(t, err, "ParseFrontmatterConfig should succeed without models field")
-		require.NotNil(t, config, "parsed config should not be nil")
-		assert.Nil(t, config.ModelCosts, "ModelCosts should be nil when not specified in frontmatter")
+		cfg := modelpolicy.Decode(modelPolicySection(frontmatter))
+		require.NoError(t, cfg.Validate())
+		assert.Nil(t, cfg.Providers)
+		assert.Nil(t, cfg.Allowed)
+		assert.Nil(t, cfg.Blocked)
 	})
 
-	t.Run("models field with providers structure populates ModelCosts", func(t *testing.T) {
+	t.Run("models field with providers structure populates Providers", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"name": "test-workflow",
 			"models": map[string]any{
@@ -380,18 +388,13 @@ func TestFrontmatterModelsField(t *testing.T) {
 			},
 		}
 
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.NoError(t, err, "ParseFrontmatterConfig should succeed with models providers structure")
-		require.NotNil(t, config, "parsed config should not be nil")
-
-		require.NotNil(t, config.ModelCosts, "ModelCosts should be populated from models providers structure")
-
-		providers, ok := config.ModelCosts["providers"].(map[string]any)
-		require.True(t, ok, "ModelCosts should contain a providers key")
-		assert.Contains(t, providers, "anthropic", "providers should contain anthropic")
+		cfg := modelpolicy.Decode(modelPolicySection(frontmatter))
+		require.NoError(t, cfg.Validate())
+		require.NotNil(t, cfg.Providers)
+		assert.Contains(t, cfg.Providers, "anthropic", "providers should contain anthropic")
 	})
 
-	t.Run("models policy fields populate parsed model policy lists", func(t *testing.T) {
+	t.Run("models policy fields populate modelpolicy allowed and blocked lists", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"name": "test-workflow",
 			"models": map[string]any{
@@ -400,11 +403,10 @@ func TestFrontmatterModelsField(t *testing.T) {
 			},
 		}
 
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.NoError(t, err, "ParseFrontmatterConfig should succeed with model policy fields")
-		require.NotNil(t, config, "parsed config should not be nil")
-		assert.Equal(t, []string{"gpt-5", "claude-sonnet"}, config.ModelPolicyAllowed)
-		assert.Equal(t, []string{"gpt-5-pro"}, config.ModelPolicyBlocked)
+		cfg := modelpolicy.Decode(modelPolicySection(frontmatter))
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, []string{"gpt-5", "claude-sonnet"}, cfg.Allowed)
+		assert.Equal(t, []string{"gpt-5-pro"}, cfg.Blocked)
 	})
 
 	t.Run("models policy fields ignore invalid entries but keep valid strings", func(t *testing.T) {
@@ -416,11 +418,10 @@ func TestFrontmatterModelsField(t *testing.T) {
 			},
 		}
 
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.NoError(t, err, "ParseFrontmatterConfig should succeed with mixed policy entries")
-		require.NotNil(t, config, "parsed config should not be nil")
-		assert.Equal(t, []string{"gpt-5"}, config.ModelPolicyAllowed)
-		assert.Equal(t, []string{"claude-opus"}, config.ModelPolicyBlocked)
+		cfg := modelpolicy.Decode(modelPolicySection(frontmatter))
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, []string{"gpt-5"}, cfg.Allowed)
+		assert.Equal(t, []string{"claude-opus"}, cfg.Blocked)
 	})
 }
 
@@ -442,15 +443,17 @@ func TestMainWorkflowModelAliasesMerged(t *testing.T) {
 	lock, compiler := compileModelAliasWorkflow(t, "engine: codex\nmodel: copilot/luna\nmodels:\n  luna: [\"copilot/gpt-5.6*\"]\n  allowed: [\"copilot/*\"]\n")
 	assert.Contains(t, lock, `\"luna\":[\"copilot/gpt-5.6*\"]`, "workflow-defined alias should be merged into the AWF config")
 	assert.NotContains(t, lock, `\"allowed\":[`, "reserved models keys must not become aliases")
-	assert.Zero(t, compiler.GetWarningCount(), "Codex resolves aliases at runtime, so no compatibility warning is expected")
+	assert.Zero(t, compiler.BatchReport().WarningCount, "Codex resolves aliases at runtime, so no compatibility warning is expected")
 
-	merged := MergeImportedModelAliases(nil, extractMainModelAliases(map[string]any{"models": map[string]any{
+	decoded := modelpolicy.Decode(modelPolicySection(map[string]any{"models": map[string]any{
 		"luna":                       []any{"copilot/gpt-5.6*"},
 		"providers":                  map[string]any{},
 		"default-ai-credits-pricing": map[string]any{},
 		"allowed":                    []any{"copilot/*"},
 		"blocked":                    []any{"copilot/gpt-4*"},
 	}}))
+	require.NoError(t, decoded.Validate())
+	merged := MergeImportedModelAliases(nil, decoded.Aliases)
 	assert.Equal(t, []string{"copilot/gpt-5.6*"}, merged["luna"])
 	for _, key := range []string{"providers", "default-ai-credits-pricing", "allowed", "blocked"} {
 		assert.NotContains(t, merged, key)

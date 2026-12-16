@@ -41,8 +41,6 @@ safe-outputs:
     labels: [automation, testing, "backlog:smoke-tests"]
 # Long enough that no timeout notice comes due before the AI-credit notices.
 timeout-minutes: 30
-features:
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

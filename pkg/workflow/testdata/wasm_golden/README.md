@@ -79,7 +79,7 @@ Golden tests fail when the compiler output changes. This is expected after compi
 If the Node.js wasm test fails but the Go golden test passes, the wasm binary is producing different output than the native string API. Common causes:
 
 - **File reading**: Code using `os.ReadFile` instead of `parser.ReadFile` — the wasm build overrides `parser.ReadFile` to check virtual files
-- **contentOverride**: The `Compiler.contentOverride` field must remain set until `CompileToYAML` completes (cleared in its defer, not in `ParseWorkflowString`)
+- **stringSource**: `ParseWorkflowString` marks the returned `WorkflowData` as string-sourced so `CompileToYAML` applies inline prompts and offline engine release checks without leaving modes set on the shared `Compiler`
 - **Missing build tag stubs**: New code that calls OS functions needs a wasm stub (see `*_wasm.go` files in `pkg/workflow/` and `pkg/parser/`)
 
 ## Design decisions

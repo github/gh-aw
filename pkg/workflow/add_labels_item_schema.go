@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+
+	"github.com/github/gh-aw/actions/setup"
 )
 
 func validateAddLabelsItemSchema(config *SafeOutputsConfig) error {
@@ -143,7 +145,8 @@ func addLabelsBaseItemSchema(itemType any) (map[string]any, error) {
 		} `json:"inputSchema"`
 	}
 	var tools []toolDefinition
-	if err := json.Unmarshal([]byte(safeOutputsToolsJSONContent), &tools); err != nil {
+	if err := json.Unmarshal([]byte(setup.SafeOutputsTools), &tools); err != nil {
+
 		return nil, fmt.Errorf("safe-outputs.add-labels.item-schema: unable to load built-in schema: %w", err)
 	}
 	requestedType, ok := itemType.(string)

@@ -17,7 +17,7 @@ Current flow:
 1. **Frontmatter** (YAML)
 2. **JSON Schema**
 3. **Go Compiler**
-4. **JavaScript module** under `pkg/workflow/js/` or `actions/setup/js/`
+4. **JavaScript module** under `actions/setup/js/`
 5. **Action/workflow bundle generation** via `make actions-build` or the relevant workflow build path
 
 ## Step 1: Update JSON Schema
@@ -73,7 +73,7 @@ config.MyNewMessage = extractStringFromMap(messagesMap, "my-new-message", nil)
 
 ## Step 4: Create the JavaScript message module
 
-Create the new module in the current shared JS location, typically `pkg/workflow/js/`:
+Create the new module in the current shared JS location, typically `actions/setup/js/`:
 
 ```javascript
 // @ts-check
@@ -110,7 +110,7 @@ module.exports = {
 
 ## Step 5: Add tests
 
-Create a matching test file, for example `pkg/workflow/js/messages_my_new.test.cjs`:
+Create a matching test file, for example `actions/setup/js/messages_my_new.test.cjs`:
 
 ```javascript
 import { describe, it, expect, beforeEach, vi } from "vitest";
@@ -143,7 +143,7 @@ Run the relevant tests with `make test-js` or the targeted Vitest file.
 
 ## Step 6: Update the core JS type metadata and exports
 
-Update the `SafeOutputMessages` typedef and the return object in `pkg/workflow/js/messages_core.cjs`, and re-export the message helper from `pkg/workflow/js/messages.cjs`.
+Update the `SafeOutputMessages` typedef and the return object in `actions/setup/js/messages_core.cjs`, and re-export the message helper from `actions/setup/js/messages.cjs`.
 
 ## Step 7: Wire it into the real build path
 
@@ -151,7 +151,7 @@ Do not add any new `//go:embed` entries to `pkg/workflow/js.go` for a normal mes
 
 Instead:
 
-- keep the JS module in `pkg/workflow/js/` or the relevant action folder,
+- keep the JS module in `actions/setup/js/` or the relevant action folder,
 - update the action dependency map or action source if needed,
 - rebuild the action bundle with `make actions-build`.
 
@@ -185,8 +185,8 @@ Before committing a message change:
 ## References
 
 - `actions/README.md` - current action-generation/build workflow
-- `pkg/workflow/js/messages_core.cjs` - shared safe-output message helpers
-- `pkg/workflow/js/messages.cjs` - message exports
+- `actions/setup/js/messages_core.cjs` - shared safe-output message helpers
+- `actions/setup/js/messages.cjs` - message exports
 - `pkg/parser/schemas/main_workflow_schema.json` - schema source of truth
 
 Update the Message Module Architecture table:
@@ -198,4 +198,4 @@ Update the Message Module Architecture table:
 
 ## Notes
 
-For current gh-aw work, keep message modules aligned with the action-generation flow instead of the historical Go-embed pattern. If you need an example, review the existing safe-output modules under `pkg/workflow/js/` and the generated action files under `actions/`.
+For current gh-aw work, keep message modules aligned with the action-generation flow instead of the historical Go-embed pattern. If you need an example, review the existing safe-output modules under `actions/setup/js/` and the generated action files under `actions/`.

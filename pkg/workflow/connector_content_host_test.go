@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -27,7 +29,7 @@ func TestConnectorPlanHumanReadable(t *testing.T) {
 	require.NoError(t, os.WriteFile(specPath, spec, 0600))
 	data, err := compiler.ParseWorkflowString(connectorWorkflow("    tools: [get-issue]\n    safe-outputs: [add-comment]\n"), filepath.Join(root, "readable.md"))
 	require.NoError(t, err)
-	config := data.Connectors["tracker"]
+	config := data.Connectors.Resolved["tracker"]
 	env, err := connectorEnv(config.Agent, config)
 	require.NoError(t, err)
 	snapshot, ok := env["GH_AW_CONNECTOR_PLAN"].(string)
@@ -63,7 +65,7 @@ func TestConnectorPlanHumanReadable(t *testing.T) {
 		"source": script, "assets": assets, "literal": literal, "plan": planJSON, "planEnv": planEnvName,
 	})
 	require.NoError(t, err)
-	node, err := exec.LookPath("node")
+	_, err = nodejs.Executable()
 	require.NoError(t, err)
 	driver := fmt.Sprintf(`
 const assert = require("node:assert/strict");
@@ -88,23 +90,23 @@ new Function("require", "module", "process", options.source)(adaptedRequire, mod
   await assert.rejects(() => handler({issue:"ISSUE-1", text:"body"}, {}, new Map()), /plan environment variable.*missing/);
 })().catch(error => {console.error(error); process.exitCode = 1;});
 `, options)
-	output, err := exec.CommandContext(t.Context(), node, "-e", driver).CombinedOutput()
+	output, err := nodejstest.Command(t, nodejstest.Inline(t, driver)).CombinedOutput()
 	require.NoError(t, err, "%s", output)
 }
 
 func TestConnectorPlanRenderedMCPPreservesGraphQLVariables(t *testing.T) {
 	t.Parallel()
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err)
 	_, data, _, err := parseLinearConnectorWorkflow(t, linearConnectorImport, "tools:\n  linear: [list-issues]\n")
 	require.NoError(t, err)
-	plan := data.Connectors["linear"].Agent
+	plan := data.Connectors.Resolved["linear"].Agent
 	snapshot, err := plan.EncodeJSON()
 	require.NoError(t, err)
-	tool, ok := data.Tools["linear"].(map[string]any)
+	tool, ok := data.Tools.ToMap()["linear"].(map[string]any)
 	require.True(t, ok)
 	var rendered strings.Builder
-	require.NoError(t, renderCustomMCPConfigWrapperWithContext(&rendered, "linear", tool, true, data))
+	require.NoError(t, renderCustomMCPConfigWrapperWithContext(&rendered, "linear", tool, true, data, actionPinServices{}))
 	command := exec.CommandContext(t.Context(), "bash", "-e", "-c", "cat <<EOF\n{\"mcpServers\": {\n"+rendered.String()+"}}\nEOF")
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)
@@ -113,19 +115,7 @@ func TestConnectorPlanRenderedMCPPreservesGraphQLVariables(t *testing.T) {
 		"config": json.RawMessage(output), "snapshot": snapshot, "digest": plan.Digest,
 	})
 	require.NoError(t, err)
-	command = exec.CommandContext(t.Context(), node, "-e", `
-const assert = require("node:assert/strict");
-const {resolveMCPConfigExpressions} = require("../../actions/setup/js/start_mcp_gateway.cjs");
-const {decodePlan} = require("../../actions/setup/js/connector_runtime.cjs");
-const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-const config = resolveMCPConfigExpressions(input.config, new Proxy({}, {get: () => "must-not-replace-frozen-plan"}));
-const snapshot = config.mcpServers.linear.env.GH_AW_CONNECTOR_PLAN;
-assert.equal(snapshot, input.snapshot);
-const plan = decodePlan(snapshot);
-assert.equal(plan.digest, input.digest);
-assert.match(plan.spec.mcp["list-issues"].request.graphql, /\$team: String!/);
-assert.match(plan.spec.mcp["list-issues"].request.graphql, /team\(id: \$team\)/);
-`)
+	command = nodejstest.Command(t, nodejstest.Fixture(t, "connector_content_host_connector_plan_rendered_mcp_preserves_graphql_variables.cjs"))
 	command.Stdin = strings.NewReader(string(input))
 	output, err = command.CombinedOutput()
 	require.NoError(t, err, "%s", output)
@@ -147,8 +137,7 @@ func TestConnectorContentCompilerDefaults(t *testing.T) {
 
 func TestConnectorContentGeneratedFactory(t *testing.T) {
 	t.Parallel()
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required to exercise connector content formatting")
 	}
 	assets, err := filepath.Abs("../../actions/setup/js")
@@ -242,7 +231,7 @@ new Function("require", "module", "process", options.source)(adaptedRequire, mod
   assert.equal(secrets, options.staged ? 0 : 1);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 `, options)
-			command := exec.CommandContext(t.Context(), node, "-e", driver)
+			command := nodejstest.Command(t, nodejstest.Inline(t, driver))
 			output, err := command.CombinedOutput()
 			require.NoError(t, err, "%s", output)
 		})
@@ -251,7 +240,7 @@ new Function("require", "module", "process", options.source)(adaptedRequire, mod
 
 func TestConnectorSmokeIssuesMessageMetadata(t *testing.T) {
 	t.Parallel()
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err, "Node.js is required to reproduce connector message delivery")
 	assets, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
@@ -270,7 +259,7 @@ func TestConnectorSmokeIssuesMessageMetadata(t *testing.T) {
 	data, err := compiler.ParseWorkflowString(string(source), filepath.Join(root, ".github/workflows/smoke-issues.md"))
 	require.NoError(t, err)
 	plans := map[string]string{}
-	for alias, config := range data.Connectors {
+	for alias, config := range data.Connectors.Resolved {
 		plans[connectorEnvPrefix(alias)+"PLAN"] = config.SafeOutputPlan
 	}
 	for _, test := range []struct {
@@ -333,7 +322,7 @@ new Function("require", "module", "process", options.source)(adaptedRequire, mod
   }
 })().catch(error => {console.error(error); process.exitCode = 1;});
 `, options)
-			output, err := exec.CommandContext(t.Context(), node, "-e", driver).CombinedOutput()
+			output, err := nodejstest.Command(t, nodejstest.Inline(t, driver)).CombinedOutput()
 			require.NoError(t, err, "%s", output)
 		})
 	}

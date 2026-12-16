@@ -25,6 +25,7 @@ const require = createRequire(import.meta.url);
 
 // Import module once – globals are resolved at call time, not import time.
 const { pushSignedCommits, unquoteCPath } = require("./push_signed_commits.cjs");
+const { linearizeRangeAsCommit } = require("./git_helpers.cjs");
 const { resolveExperimentStateRebaseConflict } = require("./push_experiment_state.cjs");
 const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
 const { withClaimExecution, currentClaimResourceEffects } = require("./work_queue_claim_scope.cjs");
@@ -259,6 +260,7 @@ function makeRealExec(cwd) {
         // Use raw Buffer encoding when a stdout listener is provided so binary
         // content is not corrupted by UTF-8 decoding.
         encoding: stdoutListener ? null : "utf8",
+        maxBuffer: 8 * 1024 * 1024,
         cwd: opts.cwd ?? cwd,
         env: opts.env ?? { ...process.env, GIT_CONFIG_NOSYSTEM: "1", HOME: os.tmpdir() },
       });
@@ -332,6 +334,235 @@ describe("push_signed_commits integration tests", () => {
     delete global.exec;
     vi.clearAllMocks();
     vi.unstubAllEnvs();
+  });
+
+  it("refuses an already-identical branch instead of treating an up-to-date push as creation", async () => {
+    const branch = "new-pr";
+    execGit(["checkout", "-b", branch], { cwd: workDir });
+    execGit(["commit", "--allow-empty", "-m", "New change"], { cwd: workDir });
+    const original = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+    execGit(["push", "origin", branch], { cwd: workDir });
+    global.exec = makeRealExec(workDir);
+    await expect(pushSignedCommits({ githubClient: makeMockGithubClient(), owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, signedCommits: false, requireAbsentBranch: true })).rejects.toThrow(
+      "not created by this push"
+    );
+    expect(execGit(["rev-parse", `refs/heads/${branch}`], { cwd: bareDir }).stdout.trim()).toBe(original);
+  });
+
+  it("creates an absent branch with an unsigned push", async () => {
+    const branch = "new-pr";
+    execGit(["checkout", "-b", branch], { cwd: workDir });
+    execGit(["commit", "--allow-empty", "-m", "New change"], { cwd: workDir });
+    const head = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+    global.exec = makeRealExec(workDir);
+    await expect(pushSignedCommits({ githubClient: makeMockGithubClient(), owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, signedCommits: false, requireAbsentBranch: true })).resolves.toBe(head);
+    expect(execGit(["rev-parse", `refs/heads/${branch}`], { cwd: bareDir }).stdout.trim()).toBe(head);
+  });
+
+  describe("ordinary signed branch creation", () => {
+    it.each(["graphql", "rest"])("creates the target ref directly with %s and does not require repository node ID", async initialCommit => {
+      const branch = `signed-create-${initialCommit}`;
+      execGit(["checkout", "-b", branch], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, `${initialCommit}.txt`), "signed creation\n");
+      execGit(["add", "."], { cwd: workDir });
+      execGit(["commit", "-m", "Create signed branch first commit"], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, `${initialCommit}-second.txt`), "signed creation second commit\n");
+      execGit(["add", "."], { cwd: workDir });
+      execGit(["commit", "-m", "Create signed branch second commit"], { cwd: workDir });
+      global.exec = makeRealExec(workDir);
+      const githubClient = makeMockGithubClient();
+      githubClient.rest.repos = { get: vi.fn(async () => ({ data: { default_branch: "main" } })) };
+
+      await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, initialCommit, requireAbsentBranch: true })).resolves.toBe("signed-oid-abc123");
+
+      expect(githubClient.rest.git.createRef).toHaveBeenCalledOnce();
+      expect(githubClient.rest.git.createRef.mock.calls[0][0].ref).toBe(`refs/heads/${branch}`);
+      expect(githubClient.rest.repos.get).not.toHaveBeenCalled();
+      expect(githubClient.graphql.mock.calls.filter(([query]) => query.includes("UpdateRefsInput"))).toHaveLength(0);
+      expect(githubClient.graphql.mock.calls.at(-1)[1].input.expectedHeadOid).toBe("signed-oid-abc123");
+    });
+
+    it.each(["graphql", "rest"])("refuses a concurrent target creation in %s mode without adopting it", async initialCommit => {
+      const branch = `signed-create-race-${initialCommit}`;
+      execGit(["checkout", "-b", branch], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, `${initialCommit}.txt`), "signed creation\n");
+      execGit(["add", "."], { cwd: workDir });
+      execGit(["commit", "-m", "Create signed branch"], { cwd: workDir });
+      global.exec = makeRealExec(workDir);
+      const gitExec = vi.spyOn(global.exec, "exec");
+      const githubClient = makeMockGithubClient();
+      const concurrentError = Object.assign(new Error(`Reference refs/heads/${branch} already exists`), { status: 422 });
+      githubClient.rest.git.createRef.mockRejectedValue(concurrentError);
+      githubClient.rest.repos = { get: vi.fn() };
+
+      await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, initialCommit, requireAbsentBranch: true })).rejects.toThrow("already exists");
+
+      expect(githubClient.rest.git.createRef).toHaveBeenCalledExactlyOnceWith({ owner: "test-owner", repo: "test-repo", ref: `refs/heads/${branch}`, sha: expect.any(String) });
+      expect(githubClient.graphql).not.toHaveBeenCalled();
+      expect(githubClient.rest.repos.get).not.toHaveBeenCalled();
+      expect(gitExec.mock.calls.some(([program, args]) => program === "git" && args[0] === "push")).toBe(false);
+    });
+
+    it.each(["graphql", "rest"])("does not recover with a push after %s creation partially publishes", async initialCommit => {
+      const branch = `signed-create-partial-${initialCommit}`;
+      execGit(["checkout", "-b", branch], { cwd: workDir });
+      for (let index = 0; index < 2; index++) {
+        fs.writeFileSync(path.join(workDir, `${initialCommit}-${index}.txt`), `signed creation ${index}\n`);
+        execGit(["add", "."], { cwd: workDir });
+        execGit(["commit", "-m", `Create signed branch ${index}`], { cwd: workDir });
+      }
+      global.exec = makeRealExec(workDir);
+      const gitExec = vi.spyOn(global.exec, "exec");
+      const githubClient = makeMockGithubClient();
+      const alreadyExists = Object.assign(new Error(`Reference refs/heads/${branch} already exists`), { status: 422 });
+      githubClient.rest.git.createRef.mockImplementationOnce(async () => ({ data: {} })).mockRejectedValue(alreadyExists);
+      githubClient.graphql.mockRejectedValue(new Error("read ECONNRESET"));
+      githubClient.rest.repos = { get: vi.fn() };
+
+      const options = { githubClient, owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, initialCommit, requireAbsentBranch: true };
+      await expect(pushSignedCommits(options)).rejects.toThrow("read ECONNRESET");
+      await expect(pushSignedCommits(options)).rejects.toThrow("already exists");
+
+      expect(githubClient.rest.git.createRef).toHaveBeenCalledTimes(2);
+      expect(githubClient.rest.git.createRef.mock.calls.every(([call]) => call.ref === `refs/heads/${branch}`)).toBe(true);
+      expect(githubClient.rest.repos.get).not.toHaveBeenCalled();
+      expect(gitExec.mock.calls.some(([program, args]) => program === "git" && args[0] === "push")).toBe(false);
+    });
+  });
+
+  describe("replacing an existing PR branch", () => {
+    const branch = "reusable-pr";
+    const ref = `refs/heads/${branch}`;
+    let oldHead;
+    let githubClient;
+
+    beforeEach(() => {
+      execGit(["checkout", "-b", branch], { cwd: workDir });
+      execGit(["commit", "--allow-empty", "-m", "Previous PR"], { cwd: workDir });
+      oldHead = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+      execGit(["push", "origin", branch], { cwd: workDir });
+      execGit(["reset", "--hard", "origin/main"], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, "change.txt"), "replacement\n");
+      execGit(["add", "change.txt"], { cwd: workDir });
+      execGit(["commit", "-m", "Replacement change"], { cwd: workDir });
+      execGit(["commit", "--allow-empty", "-m", "Second commit"], { cwd: workDir });
+      global.exec = makeRealExec(workDir);
+      githubClient = makeMockGithubClient();
+      githubClient.rest.repos = { get: vi.fn().mockResolvedValue({ data: { default_branch: "main", node_id: "R_test" } }) };
+    });
+
+    const remoteHead = () => execGit(["rev-parse", ref], { cwd: bareDir }).stdout.trim();
+    const pushReplacement = options => pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, expectedRemoteHead: oldHead, ...options });
+
+    it.each(["graphql", "rest"])("replays on a temporary branch using %s and promotes only the finished tip", async initialCommit => {
+      const signedTip = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+      execGit(["fetch", workDir, "HEAD"], { cwd: bareDir });
+      githubClient.graphql.mockImplementation(async (query, { input }) => {
+        if (query.includes("mutation($input: UpdateRefsInput!")) {
+          const [{ name, beforeOid, afterOid }] = input.refUpdates;
+          if (afterOid === "0".repeat(40)) {
+            expect(remoteHead()).toBe(signedTip);
+            expect(name).toBe(githubClient.rest.git.createRef.mock.calls[0][0].ref);
+            expect(beforeOid).toBe(signedTip);
+            return { updateRefs: { clientMutationId: null } };
+          }
+          expect(remoteHead()).toBe(oldHead);
+          expect(input).toEqual({ repositoryId: "R_test", refUpdates: [{ name: ref, beforeOid: oldHead, afterOid: signedTip, force: true }] });
+          execGit(["update-ref", name, afterOid, beforeOid], { cwd: bareDir });
+          return { updateRefs: { clientMutationId: null } };
+        }
+        expect(remoteHead()).toBe(oldHead);
+        expect(input.branch.branchName).toMatch(/^gh-aw-recreate-/);
+        return { createCommitOnBranch: { commit: { oid: signedTip } } };
+      });
+
+      await expect(pushReplacement({ initialCommit })).resolves.toBe(signedTip);
+      expect(remoteHead()).toBe(signedTip);
+      const tempRef = githubClient.rest.git.createRef.mock.calls[0][0].ref;
+      expect(tempRef).toMatch(/^refs\/heads\/gh-aw-recreate-/);
+      expect(githubClient.graphql).toHaveBeenCalledTimes(initialCommit === "graphql" ? 4 : 3);
+    });
+
+    it("leaves the old ref intact when policy validation refuses the replay", async () => {
+      await expect(pushReplacement({ validationConfig: { allowed_files: ["README.md"] } })).rejects.toThrow("refusing unsigned push");
+      expect(remoteHead()).toBe(oldHead);
+      expect(githubClient.rest.git.createRef).not.toHaveBeenCalled();
+      expect(githubClient.graphql).not.toHaveBeenCalled();
+    });
+
+    it.each(["replay", "promotion"])("keeps the existing branch when signed %s fails", async phase => {
+      githubClient.graphql.mockResolvedValueOnce({ createCommitOnBranch: { commit: { oid: "c".repeat(40) } } });
+      if (phase === "promotion") githubClient.graphql.mockResolvedValueOnce({ createCommitOnBranch: { commit: { oid: "d".repeat(40) } } });
+      githubClient.graphql.mockRejectedValueOnce(new Error("repository refused the update"));
+
+      await expect(pushReplacement({})).rejects.toThrow("repository refused the update");
+      expect(remoteHead()).toBe(oldHead);
+      expect(githubClient.graphql).toHaveBeenCalledTimes(phase === "replay" ? 3 : 4);
+      expect(githubClient.graphql).toHaveBeenLastCalledWith(expect.stringContaining("updateRefs"), {
+        input: { repositoryId: "R_test", refUpdates: [{ name: expect.stringMatching(/^refs\/heads\/gh-aw-recreate-/), beforeOid: (phase === "replay" ? "c" : "d").repeat(40), afterOid: "0".repeat(40), force: true }] },
+      });
+    });
+
+    it("leaves the existing ref intact when the final policy check fails", async () => {
+      githubClient.graphql.mockImplementation(async query => {
+        if (query.includes("UpdateRefsInput")) return { updateRefs: { clientMutationId: null } };
+        return { createCommitOnBranch: { commit: { oid: "c".repeat(40) } } };
+      });
+      await expect(
+        pushReplacement({
+          beforeBranchUpdate: async () => {
+            throw new Error("policy changed");
+          },
+        })
+      ).rejects.toThrow("policy changed");
+      expect(remoteHead()).toBe(oldHead);
+      expect(githubClient.graphql.mock.calls.filter(([query]) => query.includes("UpdateRefsInput"))).toHaveLength(1);
+    });
+
+    it("replaces diverged history using a lease when signing is disabled", async () => {
+      const newHead = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+      await expect(pushReplacement({ signedCommits: false })).resolves.toBe(newHead);
+      expect(remoteHead()).toBe(newHead);
+    });
+
+    it("refuses an unsigned replacement after the remote head moves", async () => {
+      const newRemoteHead = execGit(["rev-parse", "main"], { cwd: bareDir }).stdout.trim();
+      execGit(["update-ref", ref, newRemoteHead], { cwd: bareDir });
+      await expect(pushReplacement({ signedCommits: false })).rejects.toThrow("stale info");
+      expect(remoteHead()).toBe(newRemoteHead);
+    });
+
+    it("does not adopt a concurrently created branch for an unsigned push", async () => {
+      await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, signedCommits: false, requireAbsentBranch: true })).rejects.toThrow();
+      expect(remoteHead()).toBe(oldHead);
+    });
+
+    it.each(["graphql", "rest"])("does not adopt a concurrently created branch after signed %s replay", async initialCommit => {
+      githubClient.graphql.mockImplementation(async query => {
+        if (query.includes("UpdateRefsInput")) return { updateRefs: { clientMutationId: null } };
+        return { createCommitOnBranch: { commit: { oid: "c".repeat(40) } } };
+      });
+      githubClient.rest.git.createRef.mockImplementation(async ({ ref: target }) => {
+        if (target === ref) throw new Error("Reference already exists");
+        return { data: {} };
+      });
+      await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, requireAbsentBranch: true, initialCommit })).rejects.toThrow("already exists");
+      expect(remoteHead()).toBe(oldHead);
+      expect(githubClient.rest.git.createRef.mock.calls.at(-1)[0].ref).toBe(ref);
+      expect(githubClient.graphql).not.toHaveBeenCalled();
+    });
+
+    it("keeps the existing branch when the remote refuses an unsigned replacement", async () => {
+      execGit(["config", "receive.denyNonFastForwards", "true"], { cwd: bareDir });
+      await expect(pushReplacement({ signedCommits: false })).rejects.toThrow("denying non-fast-forward");
+      expect(remoteHead()).toBe(oldHead);
+    });
+
+    it("does not allow force-updating the default branch", async () => {
+      githubClient.rest.repos.get.mockResolvedValue({ data: { default_branch: branch, node_id: "R_test" } });
+      await expect(pushReplacement({ signedCommits: false })).rejects.toThrow("default branch");
+      expect(remoteHead()).toBe(oldHead);
+    });
   });
 
   // ──────────────────────────────────────────────────────
@@ -451,6 +682,52 @@ describe("push_signed_commits integration tests", () => {
       expect(source.graphql).not.toHaveBeenCalled();
       expect(execGit(["ls-remote", bareDir, `refs/heads/${branch}`], { cwd: workDir }).stdout.trim()).toBe("");
       expect(mockCore.warning).not.toHaveBeenCalledWith(expect.stringContaining("falling back to git push"));
+    });
+
+    it("preflights the combined Claim paths for a replacement before staging commits", async () => {
+      const branch = "claim-replacement-path-bound";
+      execGit(["checkout", "-b", branch], { cwd: workDir });
+      execGit(["commit", "--allow-empty", "-m", "Original PR"], { cwd: workDir });
+      const originalHead = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+      execGit(["push", "-u", "origin", branch], { cwd: workDir });
+      execGit(["reset", "--hard", "origin/main"], { cwd: workDir });
+      for (let index = 0; index < 2; index++) execGit(["commit", "--allow-empty", "-m", `Replacement ${index}`], { cwd: workDir });
+      const replayShas = execGit(["rev-list", "--reverse", "origin/main..HEAD"], { cwd: workDir }).stdout.trim().split("\n");
+      const realExec = makeRealExec(workDir);
+      global.exec = {
+        ...realExec,
+        getExecOutput: async (program, args, options) => {
+          if (program === "git" && args[0] === "diff-tree") {
+            const count = args[3] === replayShas[0] ? 2050 : 2047;
+            const lines = Array.from({ length: count }, (_, index) => `:100644 000000 ${"a".repeat(40)} ${"0".repeat(40)} D\t${args[3] === replayShas[0] ? "first" : "second"}-${index}.ts`);
+            return { exitCode: 0, stdout: lines.join("\n"), stderr: "" };
+          }
+          return realExec.getExecOutput(program, args, options);
+        },
+      };
+      const githubClient = makeMockGithubClient();
+      githubClient.rest.repos = { get: vi.fn(async () => ({ data: { default_branch: "main", node_id: "R_test", id: 7, full_name: REPOSITORY } })) };
+      const scope = signedClaimFixture([repository]);
+
+      await expect(
+        withClaimExecution(scope, () =>
+          pushSignedCommits({
+            githubClient: wrapClaimEffectClient(githubClient, { claim_handle: scope.claim_handle }),
+            owner: "owner",
+            repo: "repo",
+            branch,
+            baseRef: "origin/main",
+            cwd: workDir,
+            expectedRemoteHead: originalHead,
+            allowGitPushFallback: false,
+          })
+        )
+      ).rejects.toThrow("4096 distinct Claim resource path bound");
+
+      expect(githubClient.graphql).not.toHaveBeenCalled();
+      expect(githubClient.rest.git.createRef).not.toHaveBeenCalled();
+      expect(execGit(["rev-parse", `refs/heads/${branch}`], { cwd: bareDir }).stdout.trim()).toBe(originalHead);
+      expect(execGit(["for-each-ref", "--format=%(refname)", "refs/heads/gh-aw-recreate-"], { cwd: bareDir }).stdout).toBe("");
     });
   });
 
@@ -2541,6 +2818,59 @@ describe("push_signed_commits integration tests", () => {
   });
 
   describe("stale-base and synthesized payload safety", () => {
+    it.each([
+      ["small changes", 16, 16, false, 1, null],
+      ["oversized upstream addition", 2048, 16, false, 1, "exceeds max-patch-size"],
+      ["oversized agent addition", 16, 2048, false, 1, "exceeds max-patch-size"],
+      ["protected resolution", 16, 16, true, 1, "violates file-protection policy"],
+      ["upstream addition below compiled default", 4096 * 1024 - 64, 16, false, 4096, null],
+      ["upstream addition above compiled default", 4096 * 1024 + 1, 16, false, 4096, "exceeds max-patch-size (4096 KB)"],
+    ])("validates a linearized merge's complete signed payload: %s", async (_name, upstreamSize, agentSize, protectedFile, maxPatchSize, expectedError) => {
+      const branch = "signed-merge-payload";
+      execGit(["checkout", "-b", branch], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, "README.md"), "PR side\n");
+      execGit(["commit", "-am", "PR change"], { cwd: workDir });
+      execGit(["push", "origin", branch], { cwd: workDir });
+      const oldHead = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+
+      execGit(["checkout", "main"], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, "README.md"), "base side\n");
+      fs.writeFileSync(path.join(workDir, "upstream.txt"), "u".repeat(upstreamSize));
+      execGit(["add", "."], { cwd: workDir });
+      execGit(["commit", "-m", "Upstream changes"], { cwd: workDir });
+      execGit(["checkout", branch], { cwd: workDir });
+      expect(execGit(["merge", "--no-ff", "main"], { cwd: workDir, allowFailure: true }).status).not.toBe(0);
+      fs.writeFileSync(path.join(workDir, "README.md"), "resolved\n");
+      fs.writeFileSync(path.join(workDir, "agent.txt"), "a".repeat(agentSize));
+      execGit(["add", "."], { cwd: workDir });
+      execGit(["commit", "-m", "Resolve merge"], { cwd: workDir });
+      const mergedTree = execGit(["rev-parse", "HEAD^{tree}"], { cwd: workDir }).stdout.trim();
+
+      global.exec = makeRealExec(workDir);
+      await linearizeRangeAsCommit(oldHead, "Resolve merge", global.exec, { gitOpts: { cwd: workDir }, commitFlags: ["--allow-empty", "--no-verify"] });
+      expect(execGit(["rev-parse", "HEAD^{tree}"], { cwd: workDir }).stdout.trim()).toBe(mergedTree);
+      expect(execGit(["rev-parse", "HEAD^"], { cwd: workDir }).stdout.trim()).toBe(oldHead);
+      const githubClient = makeMockGithubClient();
+      const push = pushSignedCommits({
+        githubClient,
+        owner: "test-owner",
+        repo: "test-repo",
+        branch,
+        baseRef: oldHead,
+        cwd: workDir,
+        validationConfig: { max_patch_size: maxPatchSize, ...(protectedFile ? { protected_files: ["README.md"], protected_files_policy: "blocked" } : {}) },
+      });
+      if (expectedError) {
+        await expect(push).rejects.toThrow(expectedError);
+        expect(githubClient.graphql).not.toHaveBeenCalled();
+      } else {
+        await expect(push).resolves.toBe("signed-oid-abc123");
+        expect(githubClient.graphql).toHaveBeenCalledOnce();
+        const additions = githubClient.graphql.mock.calls[0][1].input.fileChanges.additions;
+        expect(Buffer.from(additions.find(file => file.path === "upstream.txt").contents, "base64")).toHaveLength(upstreamSize);
+      }
+    });
+
     it("keeps the rebased branch attached when signing fails and git push fallback is enabled", async () => {
       const branch = "stale-base-delivery";
       execGit(["checkout", "-b", branch], { cwd: workDir });

@@ -4,9 +4,27 @@ package workflow
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/stretchr/testify/assert"
 )
+
+func TestGitHubActionsBlobDomainExpansion(t *testing.T) {
+	// Review range changes against domains.actions_inbound.full_domains at https://api.github.com/meta.
+	var expected []string
+	for _, bounds := range [][2]int{{0, 19}, {30, 49}, {100, 199}} {
+		for i := bounds[0]; i <= bounds[1]; i++ {
+			expected = append(expected, "productionresultssa"+strconv.Itoa(i)+".blob.core.windows.net")
+		}
+	}
+
+	// The exact set excludes gaps, wildcards, and unrelated Azure storage accounts.
+	domains := GetAllowedDomains(&NetworkPermissions{Allowed: []string{"github-actions"}})
+	assert.ElementsMatch(t, expected, domains)
+}
 
 func TestDefaultsExcludeThirdPartySources(t *testing.T) {
 	thirdPartySources := []string{
@@ -76,7 +94,7 @@ func TestEcosystemPriorityCoversAllEcosystems(t *testing.T) {
 
 func TestRuntimeSelectedEcosystemsExcludeTelemetryDomains(t *testing.T) {
 	for runtime := range runtimeToEcosystem {
-		domains := getDomainsFromRuntimes(map[string]any{runtime: nil})
+		domains := getDomainsFromRuntimes(map[string]runtimes.Entry{runtime: {}})
 		for _, domain := range domains {
 			if strings.Contains(strings.ToLower(domain), "telemetry") {
 				t.Errorf("runtime %q automatically includes telemetry domain %q", runtime, domain)
@@ -84,7 +102,7 @@ func TestRuntimeSelectedEcosystemsExcludeTelemetryDomains(t *testing.T) {
 		}
 	}
 
-	dotnetDomains := getDomainsFromRuntimes(map[string]any{"dotnet": nil})
+	dotnetDomains := getDomainsFromRuntimes(map[string]runtimes.Entry{"dotnet": {}})
 	if slices.Contains(dotnetDomains, "dc.services.visualstudio.com") {
 		t.Error("dotnet runtime automatically includes dc.services.visualstudio.com")
 	}

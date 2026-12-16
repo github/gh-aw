@@ -20,7 +20,7 @@ func (c *Compiler) validateReleaseIntegrityPins(data *WorkflowData) error {
 	if err := validateReleaseManifestPin("compiler.default-copilot-sdk-cli", string(constants.DefaultCopilotSDKNPMCLIVersion), constants.DefaultCopilotSDKNPMCLIChecksumsSHA256); err != nil {
 		return fmt.Errorf("invalid compiler default Copilot SDK companion CLI pin: %w", err)
 	}
-	if err := validateEngineReleaseIntegrityPin(data.EngineConfig, ResolveEngineID(data), "engine"); err != nil {
+	if err := validateEngineReleaseIntegrityPin(data.Engine, ResolveEngineID(data), "engine"); err != nil {
 		return err
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil {

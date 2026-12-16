@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -38,7 +40,7 @@ resources:
 	require.NoError(t, os.WriteFile(filepath.Join(root, "connection.yaml"), []byte(connection), 0600))
 	c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	c.gitRoot = root
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 	c.version = "v0.0.0-1-gabcdef0"
 	return c, root
 }
@@ -66,25 +68,25 @@ func TestConnectorIndependentFrontmatter(t *testing.T) {
 			data, err := c.ParseWorkflowString(connectorWorkflow(test.selection), filepath.Join(root, "proof.md"))
 			require.NoError(t, err)
 			if test.name == "registration" {
-				assert.Empty(t, data.Connectors)
-				assert.NotContains(t, data.Tools, "tracker")
+				assert.Empty(t, data.Connectors.Resolved)
+				assert.NotContains(t, data.Tools.ToMap(), "tracker")
 				return
 			}
-			require.Contains(t, data.Connectors, "tracker")
-			config := data.Connectors["tracker"]
+			require.Contains(t, data.Connectors.Resolved, "tracker")
+			config := data.Connectors.Resolved["tracker"]
 			assert.Equal(t, test.agent, config.Agent != nil)
 			assert.Equal(t, test.context, config.Context != nil)
 			assert.Equal(t, test.write, config.SafeOutputs != nil)
 			if test.agent {
 				assert.Equal(t, []string{"CONNECTOR_READ_TOKEN"}, config.Agent.Secrets())
-				assert.Contains(t, data.Tools, "tracker")
-				tool, ok := data.Tools["tracker"].(map[string]any)
+				assert.Contains(t, data.Tools.ToMap(), "tracker")
+				tool, ok := data.Tools.ToMap()["tracker"].(map[string]any)
 				require.True(t, ok)
 				encoded, err := json.Marshal(tool)
 				require.NoError(t, err)
 				assert.Equal(t, "node", tool["entrypoint"])
 				assert.Contains(t, string(encoded), `"entrypointArgs":["${RUNNER_TEMP}/gh-aw/actions/connector_runtime.cjs","serve"]`)
-				assert.NotContains(t, data.Tools, "connector-tracker")
+				assert.NotContains(t, data.Tools.ToMap(), "connector-tracker")
 				assert.NotContains(t, string(encoded), "CONNECTOR_WRITE_TOKEN")
 				assert.NotContains(t, string(encoded), "CONNECTOR_CONTEXT_TOKEN")
 			}
@@ -96,7 +98,7 @@ func TestConnectorIndependentFrontmatter(t *testing.T) {
 				require.NotNil(t, data.SafeOutputs)
 				assert.Contains(t, data.SafeOutputs.Scripts, "tracker-add-comment")
 				script := data.SafeOutputs.Scripts["tracker-add-comment"]
-				generated, err := generateSafeOutputsConfig(data)
+				generated, err := generateSafeOutputsConfig(data, nil)
 				require.NoError(t, err)
 				var handlerConfig map[string]any
 				require.NoError(t, json.Unmarshal([]byte(generated), &handlerConfig))
@@ -162,7 +164,7 @@ func TestConnectorDryRunRejectsLiveParsedHandlers(t *testing.T) {
 	c, root := connectorCompiler(t)
 	data, err := c.ParseWorkflowString(connectorWorkflow("    safe-outputs: [add-comment]\n"), filepath.Join(root, "proof.md"))
 	require.NoError(t, err)
-	c.SetDryRun(true)
+	c.dryRun = true
 	_, err = c.CompileToYAML(data, filepath.Join(root, "proof.md"))
 	require.ErrorContains(t, err, "safe-outputs.scripts")
 }
@@ -178,7 +180,7 @@ func TestConnectorPlanEnvironmentCollision(t *testing.T) {
 
 func TestConnectorGeneratedSafeOutputHost(t *testing.T) {
 	t.Parallel()
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required to exercise the generated safe-output host")
 	}
 	for _, mode := range []struct {
@@ -226,7 +228,7 @@ assert.equal(call.options.shell, undefined);
 assert.equal(call.options.timeout, 25000);
 assert.equal(call.options.maxBuffer, 2097152);
 `, mode.runtime, source, mode.compiled || mode.runtime)
-			output, err := exec.CommandContext(t.Context(), "node", "-e", driver).CombinedOutput()
+			output, err := nodejstest.Command(t, nodejstest.Inline(t, driver)).CombinedOutput()
 			require.NoError(t, err, "%s", output)
 		})
 	}
@@ -311,7 +313,7 @@ func TestConnectorAgentJobDoesNotFetchContext(t *testing.T) {
 			path := filepath.Join(root, "proof.md")
 			data, err := c.ParseWorkflowString(connectorWorkflow(selection.fields+"    context:\n      issue-details: {issue: ISSUE-1}\n"), path)
 			require.NoError(t, err)
-			require.NotNil(t, data.Connectors["tracker"].Context)
+			require.NotNil(t, data.Connectors.Resolved["tracker"].Context)
 			output, err := c.CompileToYAML(data, path)
 			require.NoError(t, err)
 
@@ -353,7 +355,7 @@ func TestConnectorLegacyContextInputValidation(t *testing.T) {
 			path := filepath.Join(root, "proof.md")
 			data, err := c.ParseWorkflowString(connectorWorkflow("    context:\n      issue-details: {issue: ISSUE-1}\n"), path)
 			require.NoError(t, err)
-			data.Connectors["tracker"].ContextArgs["issue-details"]["issue"] = test.value
+			data.Connectors.Resolved["tracker"].ContextArgs["issue-details"]["issue"] = test.value
 			_, err = c.CompileToYAML(data, path)
 			require.Error(t, err)
 			if test.name == "expression" {
@@ -374,8 +376,40 @@ func TestConnectorFileAndStringCompilationAgree(t *testing.T) {
 	require.NoError(t, err)
 	fromString, err := c.ParseWorkflowString(content, path)
 	require.NoError(t, err)
-	assert.Equal(t, fromFile.Connectors["tracker"].Plan.Digest, fromString.Connectors["tracker"].Plan.Digest)
-	require.NotNil(t, fromFile.SourceDocument)
+	assert.Equal(t, fromFile.Connectors.Resolved["tracker"].Plan.Digest, fromString.Connectors.Resolved["tracker"].Plan.Digest)
+	require.NotNil(t, fromFile.Document.Source)
+}
+
+func TestConnectorPreSchemaBoundaryResolvesConnectorsAndPreservesSourceDocument(t *testing.T) {
+	c, root := awConnectorCompiler(t)
+	c.repoConfig = &RepoConfig{GatewayDispatch: true}
+	c.repoConfigLoaded = true
+	path := filepath.Join(root, ".github", "workflows", "connector-boundary.md")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0750))
+	content := connectorGatewayWorkflow(t, "on:\n  tracker-issue-created:\ntools:\n  tracker: [get-issue]\n")
+	require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+
+	authored, err := aw.Parse(content)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name  string
+		parse func() (*WorkflowData, error)
+	}{
+		{name: "file", parse: func() (*WorkflowData, error) { return c.ParseWorkflowFile(path) }},
+		{name: "string", parse: func() (*WorkflowData, error) { return c.ParseWorkflowString(content, path) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := tc.parse()
+			require.NoError(t, err)
+
+			require.Contains(t, data.Connectors.Resolved, "tracker")
+			require.NotNil(t, data.Connectors.Resolved["tracker"].Agent)
+			require.Len(t, data.Connectors.WebhookSubscriptions, 1)
+			require.NotNil(t, data.Document.Source)
+			assert.Equal(t, authored.Frontmatter, data.Document.Source.Frontmatter(), "SourceDocument must remain immutable across pre-schema connector preprocessing")
+		})
+	}
 }
 
 func TestConnectorImportAuthorityIsExplicit(t *testing.T) {

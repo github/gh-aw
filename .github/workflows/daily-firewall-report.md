@@ -7,7 +7,6 @@ emoji: "🔒"
 description: Collects and reports on firewall log events to monitor network security and access patterns
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 on:
   workflow_dispatch:
 
@@ -238,7 +237,7 @@ Ensure the discussion body:
 A GitHub discussion in the "audits" category containing a comprehensive daily firewall analysis report.
 ## agent: `firewall-chart-generator`
 ---
-model: small
+model: router/economy
 description: Generates two trend charts from cached firewall data, uploads them, and returns chart URLs
 ---
 You are a chart-generation sub-agent for daily firewall reporting.
@@ -280,7 +279,7 @@ If chart generation or upload ultimately fails after reasonable retries, return:
 
 ## agent: `firewall-data-aggregator`
 ---
-model: small
+model: auto
 description: Aggregates cached firewall summaries and returns firewall, policy-rule, and denied-request statistics
 ---
 You are a firewall data aggregation sub-agent.

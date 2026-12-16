@@ -3,32 +3,33 @@
 package workflow
 
 import (
+	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
-// TestGetRepositoryFeaturesLogOnce verifies that verbose logging only happens once per repository
 func TestGetRepositoryFeaturesLogOnce(t *testing.T) {
-	// This test verifies the structure but can't fully test the logging without API access
-	// The key behavior is that the logged cache prevents duplicate logging
-
-	testRepo := "owner/repo"
-
-	// First time: LoadOrStore returns loaded=false, should log (if verbose=true and API succeeds)
-	// Second time: LoadOrStore returns loaded=true, should NOT log even if verbose=true
-
-	// We can't actually test the full flow without API access, but we can verify:
-	// 1. The logged cache mechanism exists
-	// 2. LoadOrStore is used correctly
-
-	// Verify that logged cache can be used
-	_, loaded := repositoryFeaturesLoggedCache.LoadOrStore(testRepo, true)
-	if loaded {
-		t.Error("First LoadOrStore should return loaded=false")
+	const repo = "owner/worker-notices"
+	key := repositoryFeaturesCacheKey(repo, "github.com")
+	features := RepositoryFeatures{HasIssues: true, HasDiscussions: true}
+	repositoryFeaturesCache.Store(key, &features)
+	t.Cleanup(func() {
+		repositoryFeaturesCache.Delete(key)
+		repositoryFeaturesLoggedCache.Delete(key)
+	})
+	var output strings.Builder
+	parent := NewCompiler(WithDiagnosticSink(&output))
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	parent.CloneForWorker().reportRepositoryFeatures(key, repo, features, true)
+	for range 2 {
+		worker := parent.CloneForWorker()
+		_, err := getRepositoryFeaturesOnHost(worker.diagnosticSink, repo, "github.com", true)
+		require.NoError(t, err)
+		_, err = parent.MergeBatchState(worker.WorkerOutcome())
+		require.NoError(t, err)
 	}
-
-	// Second call should return loaded=true
-	_, loaded = repositoryFeaturesLoggedCache.LoadOrStore(testRepo, true)
-	if !loaded {
-		t.Error("Second LoadOrStore should return loaded=true")
-	}
+	require.Equal(t, 1, strings.Count(output.String(), "has issues enabled"))
+	require.Equal(t, 1, strings.Count(output.String(), "has discussions enabled"))
 }

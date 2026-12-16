@@ -44,8 +44,6 @@ imports:
   - shared/reporting.md
 
   - shared/otlp.md
-features:
-  gh-aw-detection: true
 evals:
   - id: token_consumption_analyzed
     question: Did the agent analyze AI Credit consumption across agentic workflows using available telemetry?

@@ -127,7 +127,7 @@ The package is designed to adapt to the execution environment. Native builds det
 
 | Constant | Type | Value | Description |
 |----------|------|-------|-------------|
-| `DefaultTableWidth` | `int` | `80` | Recommended opt-in display-width budget for human-facing tables. |
+| `DefaultTableWidth` | untyped numeric constant | `80` | Recommended opt-in display-width budget for human-facing tables. |
 
 ## Usage Examples
 

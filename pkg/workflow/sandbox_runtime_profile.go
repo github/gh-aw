@@ -10,7 +10,6 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 // sandboxRuntimeProfile describes the effective sandbox behavior for one runtime.
@@ -79,13 +78,6 @@ var supportedAgentRuntimes = []AgentRuntime{
 	AgentRuntimeNVX,
 }
 
-// supportedAgentRuntimeNames returns the supported runtime values as strings.
-func supportedAgentRuntimeNames() []string {
-	return sliceutil.Map(supportedAgentRuntimes, func(runtime AgentRuntime) string {
-		return string(runtime)
-	})
-}
-
 // isSupportedAgentRuntime reports whether the given runtime value is supported.
 // An empty value is supported and resolves to the default docker profile.
 func isSupportedAgentRuntime(runtime AgentRuntime) bool {
@@ -116,7 +108,8 @@ func getSandboxRuntimeProfile(workflowData *WorkflowData) sandboxRuntimeProfile 
 
 // isLegacySecurityRuntime returns true when the workflow uses the
 // docker-sudo-iptables profile (privileged AWF, iptables networking, host access).
-func isLegacySecurityRuntime(workflowData *WorkflowData) bool {
+func isLegacySecurityRuntime(input engineInput) bool {
+	workflowData := engineSettings(input)
 	agentConfig := getAgentConfig(workflowData)
 	if agentConfig == nil || agentConfig.Disabled {
 		return false

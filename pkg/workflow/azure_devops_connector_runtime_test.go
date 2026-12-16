@@ -35,7 +35,7 @@ func azureDevOpsConsumerArgs() map[string]any {
 func TestAzureDevOpsConnectorDeclaredMutations(t *testing.T) {
 	t.Parallel()
 	_, data, _ := parseAzureDevOpsConsumer(t, azureDevOpsWriteSelection)
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	require.Len(t, plan.SafeOutputNames(), 5)
 	for _, operation := range plan.SafeOutputNames() {
 		t.Run(operation, func(t *testing.T) {
@@ -125,7 +125,7 @@ func TestAzureDevOpsConnectorDeclaredMutations(t *testing.T) {
 func TestAzureDevOpsConnectorRejectsAuthorityBeforeCredentials(t *testing.T) {
 	t.Parallel()
 	_, data, _ := parseAzureDevOpsConsumer(t, azureDevOpsWriteSelection)
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	secrets, calls := 0, 0
 	runtime := connectors.Runtime{
 		Phase: "safe-output", AllowWrites: true, AllowedOrigins: []string{"https://dev.azure.com"},
@@ -176,7 +176,7 @@ func TestAzureDevOpsConnectorMetadataReaderAndNoPATFallback(t *testing.T) {
 	t.Setenv("AZURE_DEVOPS_EXT_PAT", "must-not-use")
 	t.Setenv("SYSTEM_ACCESSTOKEN", "must-not-use")
 	_, data, _ := parseAzureDevOpsConsumer(t, "tools:\n  azure-devops: [azure-devops]\n")
-	plan := data.Connectors["azure-devops"].Agent
+	plan := data.Connectors.Resolved["azure-devops"].Agent
 	secrets := 0
 	runtime := connectors.Runtime{
 		Phase: "agent", AllowedOrigins: []string{"https://mcp.dev.azure.com"},
@@ -202,7 +202,7 @@ func TestAzureDevOpsConnectorMetadataReaderAndNoPATFallback(t *testing.T) {
 func TestAzureDevOpsConnectorHostedProjectMetadata(t *testing.T) {
 	t.Parallel()
 	_, data, _ := parseAzureDevOpsConsumer(t, "tools:\n  azure-devops: [azure-devops]\n")
-	plan := data.Connectors["azure-devops"].Agent
+	plan := data.Connectors.Resolved["azure-devops"].Agent
 	var calls atomic.Int32
 	upstream := mcp.NewServer(&mcp.Implementation{Name: "azure-metadata-fixture", Version: "1"}, nil)
 	upstream.AddTool(&mcp.Tool{Name: "core_list_projects", InputSchema: map[string]any{"type": "object"}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -249,7 +249,7 @@ func TestAzureDevOpsConnectorHostedProjectMetadata(t *testing.T) {
 func TestAzureDevOpsConnectorMutationFailuresAreNotRetried(t *testing.T) {
 	t.Parallel()
 	_, data, _ := parseAzureDevOpsConsumer(t, azureDevOpsWriteSelection)
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	for name, fixture := range map[string]struct {
 		status int
 		body   string
@@ -290,7 +290,7 @@ func TestAzureDevOpsConnectorMutationFailuresAreNotRetried(t *testing.T) {
 func TestAzureDevOpsConnectorCommentResponseAuthority(t *testing.T) {
 	t.Parallel()
 	_, data, _ := parseAzureDevOpsConsumer(t, azureDevOpsWriteSelection)
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	for name, body := range map[string]string{
 		"missing":     `{}`,
 		"null":        `{"workItemId":null}`,
@@ -321,7 +321,7 @@ func TestAzureDevOpsConnectorCommentResponseAuthority(t *testing.T) {
 func TestAzureDevOpsConnectorInputBounds(t *testing.T) {
 	t.Parallel()
 	_, data, _ := parseAzureDevOpsConsumer(t, azureDevOpsWriteSelection)
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	for _, test := range []struct {
 		operation, field string
 		value            any
@@ -372,7 +372,7 @@ func TestAzureDevOpsConnectorInputBounds(t *testing.T) {
 func TestAzureDevOpsConnectorExactResponseIdentity(t *testing.T) {
 	t.Parallel()
 	_, data, _ := parseAzureDevOpsConsumer(t, azureDevOpsWriteSelection)
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	for _, operation := range []string{"update-work-item", "comment-on-work-item", "assign-work-item", "link-work-items"} {
 		t.Run(operation, func(t *testing.T) {
 			for _, token := range []string{

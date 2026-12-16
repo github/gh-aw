@@ -4,10 +4,12 @@ const { SAFE_OUTPUT_E001 } = require("./error_codes.cjs");
 // @safe-outputs-exempt SEC-005 — work_queue_claim_adapters.cjs validates the fixed adapter repository; assertClaimAuthorized and the guarded effect client authorize resolved targets before writes.
 
 const { canonicalBytes, closed } = require("./work_queue_codec.cjs");
+const { fields: wireFields } = require("./wire_shapes.cjs");
 const { assertClaimAuthorized, claimIdentity, assertClaimIdentity, currentClaimHandle } = require("./work_queue_claim_scope.cjs");
 const { wrapClaimEffectClient } = require("./work_queue_effect_client.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 
+const REST_REQUEST_FIELDS = wireFields("workflow.WorkQueueRestRequest");
 const FIELD = /^[A-Za-z_][A-Za-z_0-9]*$/;
 const RESERVED = new Set([
   "owner",
@@ -42,7 +44,7 @@ function routeFields(route) {
 // The adapter `verifier` key is accepted for compiled-config compatibility but
 // unused: v5 records effects without delivery readback.
 function validateRestAdapter(adapter) {
-  closed(adapter.request, ["method", "route", "permission"], [], "trusted REST adapter request");
+  closed(adapter.request, ...REST_REQUEST_FIELDS, "trusted REST adapter request");
   if (!["POST", "PUT", "PATCH"].includes(adapter.request.method)) throw new Error("Trusted REST adapter requires an explicit supported mutation method");
   if (!["checks", "contents", "issues", "pull-requests", "deployments", "discussions"].includes(adapter.request.permission)) throw new Error("Trusted REST adapter requires an explicit native write permission");
   const requestFields = routeFields(adapter.request.route);

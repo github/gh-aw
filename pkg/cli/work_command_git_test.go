@@ -37,10 +37,6 @@ for arg do
   if [ "$arg" = push ]; then
     printf 'push\n' >> "$WORK_QUEUE_TEST_PUSH_LOG"
   fi
-  if [ "$arg" = ls-remote ] && [ "${WORK_QUEUE_TEST_INVALID_REF:-}" = true ]; then
-    printf '1\trefs/heads/work-queue\n'
-    exit 0
-  fi
 done
 exec "$WORK_QUEUE_TEST_GIT" -c "url.$WORK_QUEUE_TEST_REMOTE.insteadOf=https://github.com/owner/repo.git" -c protocol.file.allow=always "$@"
 `

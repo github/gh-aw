@@ -66,7 +66,7 @@ func TestConclusionSafeJobOutcomeAllowlist(t *testing.T) {
 			c := NewCompiler()
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Jobs: tc.jobs}}
 			if tc.workQueue {
-				data.Tools = map[string]any{"work-queue": map[string]any{"worker": true}}
+				data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
 			}
 
 			job, err := c.buildConclusionJob(data, "agent", []string{"safe_outputs", "unrelated"})

@@ -31,7 +31,7 @@ func datadogPlans(t *testing.T) (*connectors.Plan, *connectors.Plan) {
 	t.Helper()
 	_, data, _, err := parseDatadogConsumer(t, datadogFixture(t, "workflow.md"))
 	require.NoError(t, err)
-	config := data.Connectors["datadog"]
+	config := data.Connectors.Resolved["datadog"]
 	require.NotNil(t, config)
 	freeze := func(plan *connectors.Plan) *connectors.Plan {
 		encoded, err := plan.Encode()
@@ -48,7 +48,7 @@ func TestDatadogConnectorLocalImportCompilation(t *testing.T) {
 	source := strings.Replace(datadogFixture(t, "workflow.md"), "  staged: true\n", "", 1)
 	compiler, data, path, err := parseDatadogConsumer(t, source)
 	require.NoError(t, err)
-	config := data.Connectors["datadog"]
+	config := data.Connectors.Resolved["datadog"]
 	require.NotNil(t, config)
 	require.Nil(t, config.Context)
 	require.Equal(t, []string{"DATADOG_INCIDENT_READ_OAUTH_TOKEN", "DATADOG_MONITOR_READ_OAUTH_TOKEN"}, config.Agent.Secrets())
@@ -103,10 +103,10 @@ func TestDatadogConnectorIndependentSelections(t *testing.T) {
 			_, data, _, err := parseDatadogConsumer(t, consumer)
 			require.NoError(t, err)
 			if test.name == "omitted" {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 				return
 			}
-			config := data.Connectors["datadog"]
+			config := data.Connectors.Resolved["datadog"]
 			require.Nil(t, config.Context)
 			require.Equal(t, test.write, config.SafeOutputs != nil)
 			if len(test.secrets) == 0 {
@@ -155,7 +155,7 @@ func TestDatadogConnectorSitesAndSecretNames(t *testing.T) {
 			source = strings.Replace(source, "      monitors:", "      monitor-reader-secret: APPROVED_MONITOR_READER\n      incident-reader-secret: APPROVED_INCIDENT_READER\n      incident-writer-secret: APPROVED_INCIDENT_WRITER\n      monitors:", 1)
 			_, data, _, err := parseDatadogConsumer(t, source)
 			require.NoError(t, err)
-			config := data.Connectors["datadog"]
+			config := data.Connectors.Resolved["datadog"]
 			require.Equal(t, []string{site}, config.Agent.Origins())
 			require.Equal(t, []string{site}, config.SafeOutputs.Origins())
 			require.Equal(t, []string{"APPROVED_INCIDENT_READER", "APPROVED_MONITOR_READER"}, config.Agent.Secrets())
@@ -188,8 +188,8 @@ func TestDatadogConnectorXMLDocumentation(t *testing.T) {
 	require.Equal(t, datadogFixture(t, "workflow.md"), consumer)
 	compiler, dataParsed, path, err := parseDatadogConsumer(t, consumer)
 	require.NoError(t, err)
-	require.Contains(t, GetAllowedDomains(dataParsed.NetworkPermissions),
-		strings.TrimPrefix(dataParsed.Connectors["datadog"].Agent.Origins()[0], "https://"),
+	require.Contains(t, GetAllowedDomains(&dataParsed.Network),
+		strings.TrimPrefix(dataParsed.Connectors.Resolved["datadog"].Agent.Origins()[0], "https://"),
 		"documented consumer must approve its selected API host")
 	output, err := compiler.CompileToYAML(dataParsed, path)
 	require.NoError(t, err)

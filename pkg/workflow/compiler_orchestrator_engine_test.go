@@ -64,9 +64,9 @@ func TestSetupEngineAndImports_GeminiDeprecation(t *testing.T) {
 			frontmatter, err := parser.ExtractFrontmatterFromContent(content)
 			require.NoError(t, err)
 			compiler := NewCompiler(WithEngineOverride(tt.override))
-			compiler.SetStrictMode(true)
-			compiler.SetBatchMode(tt.batchMode)
-			compiler.SetQuiet(tt.quiet)
+			compiler.strictMode = true
+			compiler.batchMode = tt.batchMode
+			compiler.quiet = tt.quiet
 			output := testutil.CaptureStderr(t, func() {
 				result, err := compiler.setupEngineAndImports(frontmatter, filepath.Join(tmpDir, "test.md"), []byte(content), tmpDir)
 				require.NoError(t, err)
@@ -83,8 +83,8 @@ func TestSetupEngineAndImports_GeminiDeprecation(t *testing.T) {
 				}
 			})
 			assert.Equal(t, tt.wantNotices, strings.Count(output, "The gemini engine is deprecated"))
-			assert.Equal(t, tt.wantBatchUse, compiler.GetExperimentalFeatureUsage()["gemini deprecation"])
-			assert.Equal(t, tt.wantWarnings, compiler.GetWarningCount())
+			assert.Equal(t, tt.wantBatchUse, compiler.BatchReport().FeatureUsage["gemini deprecation"])
+			assert.Equal(t, tt.wantWarnings, compiler.BatchReport().WarningCount)
 			if tt.wantNotices > 0 {
 				assert.Contains(t, output, "Use engine: agy where supported")
 				assert.Contains(t, output, "retain engine: gemini for Google WIF")
@@ -191,7 +191,7 @@ Test content
 	assert.Equal(t, "copilot", result.engineSetting)
 	assert.NotNil(t, result.engineConfig)
 	assert.NotNil(t, result.agenticEngine)
-	assert.NotNil(t, result.networkPermissions)
+	assert.NotEmpty(t, result.networkSlice.Allowed)
 	assert.NotNil(t, result.importsResult)
 }
 
@@ -221,6 +221,8 @@ on: push
 
 	// Should default to copilot
 	assert.Equal(t, "copilot", result.engineSetting)
+	require.NotNil(t, result.engineConfig)
+	assert.Equal(t, result.engineSetting, result.engineConfig.ID)
 }
 
 func TestSetupEngineAndImports_DefaultMaxTurnsFromEnv(t *testing.T) {
@@ -246,7 +248,7 @@ engine: claude
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
-	assert.Equal(t, "9", result.engineConfig.MaxTurns)
+	assert.Equal(t, "9", result.budgetsSlice.MaxTurns)
 }
 
 func TestSetupEngineAndImports_ExplicitMaxTurnsOverridesEnvDefault(t *testing.T) {
@@ -274,7 +276,7 @@ engine:
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
-	assert.Equal(t, "4", result.engineConfig.MaxTurns)
+	assert.Equal(t, "4", result.budgetsSlice.MaxTurns)
 }
 
 func TestSetupEngineAndImports_TopLevelMaxTurnsOverridesEnvDefault(t *testing.T) {
@@ -299,7 +301,7 @@ func TestSetupEngineAndImports_TopLevelMaxTurnsOverridesEnvDefault(t *testing.T)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
-	assert.Equal(t, "${{ inputs.max-turns }}", result.engineConfig.MaxTurns)
+	assert.Equal(t, "${{ inputs.max-turns }}", result.budgetsSlice.MaxTurns)
 }
 
 func TestSetupEngineAndImports_ImportedTopLevelMaxTurns(t *testing.T) {
@@ -338,7 +340,7 @@ imports:
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
 	assert.Equal(t, "claude", result.engineSetting)
-	assert.Equal(t, "4", result.engineConfig.MaxTurns)
+	assert.Equal(t, "4", result.budgetsSlice.MaxTurns)
 }
 
 func TestSetupEngineAndImports_ImportedTopLevelMaxToolDenials(t *testing.T) {
@@ -378,7 +380,7 @@ imports:
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
 	assert.Equal(t, "copilot", result.engineSetting)
-	assert.Equal(t, "9", result.engineConfig.MaxToolDenials)
+	assert.Equal(t, "9", result.budgetsSlice.MaxToolDenials)
 }
 
 func TestSetupEngineAndImports_ImportedTopLevelMaxTurnCacheMisses(t *testing.T) {
@@ -416,7 +418,7 @@ imports:
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
 	assert.Equal(t, "copilot", result.engineSetting)
-	assert.Equal(t, 7, result.engineConfig.MaxTurnCacheMisses)
+	assert.Equal(t, 7, result.budgetsSlice.MaxTurnCacheMisses)
 }
 
 // TestSetupEngineAndImports_ImportedEngineVersionDefault verifies that a shared/imported
@@ -470,6 +472,18 @@ imports:
 	require.NotNil(t, result.engineConfig)
 	assert.Equal(t, "harness-engine", result.engineSetting)
 	assert.Equal(t, "1.45.0", result.engineConfig.Version)
+
+	t.Run("override selects Codex instead of the imported definition", func(t *testing.T) {
+		source := strings.Replace(testContent, "engine:\n  id: harness-engine\n", "strict: false\n", 1)
+		require.NoError(t, os.WriteFile(testFile, []byte(source), 0644))
+		c := NewCompiler(WithEngineOverride("codex"), WithSkipValidation(true))
+		require.NoError(t, c.CompileWorkflow(testFile))
+		lock, err := os.ReadFile(filepath.Join(tmpDir, "test.lock.yml"))
+		require.NoError(t, err)
+		assert.Contains(t, string(lock), "Install Codex CLI")
+		assert.Contains(t, string(lock), "Execute Codex CLI")
+		assert.NotContains(t, string(lock), "Execute Harness Engine")
+	})
 }
 
 func TestSetupEngineAndImports_ExplicitVersionNotOverriddenByDefault(t *testing.T) {
@@ -621,14 +635,14 @@ imports:
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
-	assert.Equal(t, 3, result.engineConfig.MaxTurnCacheMisses, "main workflow max-turn-cache-misses must win over import")
+	assert.Equal(t, 3, result.budgetsSlice.MaxTurnCacheMisses, "main workflow max-turn-cache-misses must win over import")
 }
 
 // TestSetupEngineAndImports_ImportedModelPreservedWithTopLevelMaxAICredits is a regression
 // test for the bug where an engine.model pin from an imported file was silently dropped
 // when the main workflow also set max-ai-credits.
 //
-// Root cause: top-level max-ai-credits causes ExtractEngineConfig to return a non-nil
+// Root cause: top-level max-ai-credits used to cause ExtractEngineConfig to return a non-nil
 // engineConfig, which caused the model-extraction branch in resolveEngineFromIncludesAndImports
 // to be skipped (it was guarded by engineConfig == nil).
 func TestSetupEngineAndImports_ImportedModelPreservedWithTopLevelMaxAICredits(t *testing.T) {
@@ -669,7 +683,7 @@ imports:
 	require.NotNil(t, result.engineConfig)
 	assert.Equal(t, "copilot", result.engineSetting)
 	assert.Equal(t, "gpt-5.6-sol", result.model, "imported engine.model must not be dropped when main workflow sets max-ai-credits")
-	assert.Equal(t, int64(1500), result.engineConfig.MaxAICredits, "max-ai-credits from main workflow must be preserved")
+	assert.Equal(t, int64(1500), result.budgetsSlice.MaxAICredits.Numeric, "max-ai-credits from main workflow must be preserved")
 }
 
 func TestSetupEngineAndImports_ImportedAuthPreservedWithTopLevelEnginePreferences(t *testing.T) {
@@ -689,14 +703,14 @@ func TestSetupEngineAndImports_ImportedAuthPreservedWithTopLevelEnginePreference
 			name:        "max turns",
 			rootSetting: "max-turns: 40",
 			verify: func(t *testing.T, result *engineSetupResult) {
-				assert.Equal(t, "40", result.engineConfig.MaxTurns)
+				assert.Equal(t, "40", result.budgetsSlice.MaxTurns)
 			},
 		},
 		{
 			name:        "max AI credits",
 			rootSetting: "max-ai-credits: 500",
 			verify: func(t *testing.T, result *engineSetupResult) {
-				assert.Equal(t, int64(500), result.engineConfig.MaxAICredits)
+				assert.Equal(t, int64(500), result.budgetsSlice.MaxAICredits.Numeric)
 			},
 		},
 	}
@@ -863,7 +877,7 @@ strict: false
 
 			compiler := NewCompiler()
 			if tt.cliStrict {
-				compiler.SetStrictMode(true)
+				compiler.strictMode = true
 			}
 
 			content := []byte(testContent)
@@ -991,8 +1005,7 @@ network:
 	require.NotNil(t, result)
 
 	// Network permissions should be merged
-	assert.NotNil(t, result.networkPermissions)
-	assert.NotEmpty(t, result.networkPermissions.Allowed)
+	assert.NotEmpty(t, result.networkSlice.Allowed)
 }
 
 // TestSetupEngineAndImports_DefaultNetworkPermissions tests default network configuration
@@ -1021,8 +1034,7 @@ engine: copilot
 	require.NotNil(t, result)
 
 	// Should default to "defaults" ecosystem
-	assert.NotNil(t, result.networkPermissions)
-	assert.Equal(t, []string{"defaults"}, result.networkPermissions.Allowed)
+	assert.Equal(t, []string{"defaults"}, result.networkSlice.Allowed)
 }
 
 // TestSetupEngineAndImports_SandboxConfiguration tests sandbox config extraction
@@ -1033,9 +1045,10 @@ func TestSetupEngineAndImports_SandboxConfiguration(t *testing.T) {
 on: push
 engine: copilot
 sandbox:
-  enabled: true
-  mounts:
-    - /tmp
+  agent:
+    id: awf
+    mounts:
+      - /tmp:/tmp:ro
 ---
 
 # Test Workflow
@@ -1054,8 +1067,11 @@ sandbox:
 	require.NoError(t, err)
 	require.NotNil(t, result)
 
-	// Sandbox config should be extracted
-	assert.NotNil(t, result.sandboxConfig)
+	// Sandbox slice should decode the configured agent and mounts
+	require.True(t, result.sandboxSlice.Configured())
+	require.NotNil(t, result.sandboxSlice.Agent)
+	assert.Equal(t, "awf", result.sandboxSlice.Agent.ID)
+	assert.Equal(t, []string{"/tmp:/tmp:ro"}, result.sandboxSlice.Agent.Mounts)
 }
 
 // TestSetupEngineAndImports_MultipleEngineConflict tests error when multiple engines specified
@@ -1130,7 +1146,8 @@ network:
 	require.NotNil(t, result)
 
 	// Firewall should be enabled by default for copilot with network restrictions
-	assert.NotNil(t, result.networkPermissions)
+	require.NotNil(t, result.networkSlice.Firewall)
+	assert.True(t, result.networkSlice.Firewall.Enabled)
 }
 
 // TestSetupEngineAndImports_ImportProcessingError tests error handling during import processing
@@ -1220,4 +1237,153 @@ engine: codex
 	// Codex engine should be set up successfully
 	assert.NotNil(t, result.agenticEngine)
 	assert.Equal(t, "codex", result.engineSetting)
+}
+
+func TestSetupEngineAndImports_CombinedBFSImportFoldAndMCPTimeouts(t *testing.T) {
+	t.Run("preference-only engine.model in earlier import beats top-level model in later import", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "engine-bfs-pref-first")
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "first.md"), []byte(`---
+engine:
+  model: gpt-5-mini
+  mcp:
+    tool-timeout: 2m
+---
+`), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "second.md"), []byte(`---
+model: claude-sonnet-4
+engine:
+  mcp:
+    tool-timeout: 5m
+    session-timeout: 2h
+---
+`), 0600))
+
+		mainContent := `---
+on: workflow_dispatch
+engine: copilot
+imports:
+  - first.md
+  - second.md
+---
+# Main
+`
+		mainFile := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainFile, []byte(mainContent), 0600))
+
+		fm, err := parser.ExtractFrontmatterFromContent(mainContent)
+		require.NoError(t, err)
+		result, err := NewCompiler().setupEngineAndImports(fm, mainFile, []byte(mainContent), tmpDir)
+		require.NoError(t, err)
+		assert.Equal(t, "gpt-5-mini", result.model)
+		assert.True(t, result.modelChoiceDeclared)
+		require.NotNil(t, result.engineConfig)
+		assert.Equal(t, "2m", result.engineConfig.MCPToolTimeout)
+		assert.Equal(t, "2h", result.engineConfig.MCPSessionTimeout)
+	})
+
+	t.Run("top-level model beats preference-only engine.model in same import and main MCP timeout overrides", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "engine-bfs-top-first")
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "shared.md"), []byte(`---
+model: claude-sonnet-4
+engine:
+  model: gpt-5-mini
+  mcp:
+    tool-timeout: 2m
+    session-timeout: 2h
+---
+`), 0600))
+
+		mainContent := `---
+on: workflow_dispatch
+engine:
+  id: copilot
+  mcp:
+    tool-timeout: 45s
+imports:
+  - shared.md
+---
+# Main
+`
+		mainFile := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainFile, []byte(mainContent), 0600))
+
+		fm, err := parser.ExtractFrontmatterFromContent(mainContent)
+		require.NoError(t, err)
+		result, err := NewCompiler().setupEngineAndImports(fm, mainFile, []byte(mainContent), tmpDir)
+		require.NoError(t, err)
+		assert.Equal(t, "claude-sonnet-4", result.model)
+		assert.True(t, result.modelChoiceDeclared)
+		require.NotNil(t, result.engineConfig)
+		assert.Equal(t, "45s", result.engineConfig.MCPToolTimeout)
+		assert.Equal(t, "2h", result.engineConfig.MCPSessionTimeout)
+	})
+
+	t.Run("opt-out-only model-routing false import declares choice without selecting an engine", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "engine-bfs-opt-out")
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "opt-out.md"), []byte(`---
+model-routing: false
+---
+`), 0600))
+
+		mainContent := `---
+on: workflow_dispatch
+engine: copilot
+imports:
+  - opt-out.md
+---
+# Main
+`
+		mainFile := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainFile, []byte(mainContent), 0600))
+
+		fm, err := parser.ExtractFrontmatterFromContent(mainContent)
+		require.NoError(t, err)
+		result, err := NewCompiler().resolveWorkflowEngine(fm, mainFile, []byte(mainContent), tmpDir, nil)
+		require.NoError(t, err)
+		assert.Empty(t, result.model)
+		assert.True(t, result.modelChoiceDeclared)
+		require.NotNil(t, result.engineConfig)
+		assert.True(t, result.engineConfig.ModelRoutingDisabled)
+		assert.Nil(t, result.engineConfig.ModelRouting)
+	})
+
+	t.Run("engine.models reflects main authored models without adopting builtin definition models", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "engine-authored-models")
+		mainContent := `---
+on: workflow_dispatch
+engine:
+  id: copilot
+  models:
+    default: large
+    supported:
+      - gpt-5.4
+---
+# Main
+`
+		mainFile := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainFile, []byte(mainContent), 0600))
+
+		fm, err := parser.ExtractFrontmatterFromContent(mainContent)
+		require.NoError(t, err)
+		result, err := NewCompiler().setupEngineAndImports(fm, mainFile, []byte(mainContent), tmpDir)
+		require.NoError(t, err)
+		require.NotNil(t, result.engineConfig)
+		assert.Equal(t, ModelSelection{Default: "large", Supported: []string{"gpt-5.4"}}, result.engineConfig.Models)
+
+		agyContent := `---
+on: workflow_dispatch
+engine: agy
+---
+# Agy
+`
+		agyFile := filepath.Join(tmpDir, "agy.md")
+		require.NoError(t, os.WriteFile(agyFile, []byte(agyContent), 0600))
+		agyFM, err := parser.ExtractFrontmatterFromContent(agyContent)
+		require.NoError(t, err)
+		agyResult, err := NewCompiler().setupEngineAndImports(agyFM, agyFile, []byte(agyContent), tmpDir)
+		require.NoError(t, err)
+		require.NotNil(t, agyResult.engineConfig)
+		assert.Empty(t, agyResult.engineConfig.Models.Default)
+		assert.Empty(t, agyResult.engineConfig.Models.Supported)
+	})
 }

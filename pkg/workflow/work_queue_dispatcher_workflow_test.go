@@ -14,21 +14,20 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-func generateWorkQueueDispatchers(t *testing.T, directory, workQueue string, policy *WorkQueuePolicyConfig) error {
+func generateWorkQueueDispatchers(t *testing.T, directory, workQueue string, policyJSON string) error {
 	t.Helper()
-	return generateWorkQueueDispatchersWithConfig(t, directory, &RepoConfig{WorkQueue: json.RawMessage(workQueue)}, policy)
+	return generateWorkQueueDispatchersWithConfig(t, directory, &RepoConfig{WorkQueue: json.RawMessage(workQueue)}, policyJSON)
 }
 
-func generateWorkQueueDispatchersWithConfig(t *testing.T, directory string, repoConfig *RepoConfig, policy *WorkQueuePolicyConfig) error {
+func generateWorkQueueDispatchersWithConfig(t *testing.T, directory string, repoConfig *RepoConfig, policyJSON string) error {
 	t.Helper()
-	data := &WorkflowData{Name: "worker", WorkflowID: "worker", Tools: map[string]any{"work-queue": map[string]any{"worker": true}}, WorkQueuePolicy: policy}
 	return GenerateWorkQueueDispatcherWorkflows(context.Background(), GenerateWorkQueueDispatcherWorkflowsOptions{
-		WorkflowDataList: []*WorkflowData{data},
-		WorkflowDir:      directory,
-		Version:          "v1.0.0",
-		ActionMode:       ActionModeRelease,
-		RepoConfig:       repoConfig,
-		RepoSlug:         "owner/repo",
+		WorkQueuePolicies: WorkQueuePolicies{{PolicyJSON: policyJSON}},
+		WorkflowDir:       directory,
+		Version:           "v1.0.0",
+		ActionMode:        ActionModeRelease,
+		RepoConfig:        repoConfig,
+		RepoSlug:          "owner/repo",
 	})
 }
 
@@ -42,7 +41,7 @@ func readDispatcherWorkflow(t *testing.T, directory, pool string) string {
 func TestWorkQueueDispatcherWorkflowPerPool(t *testing.T) {
 	directory := t.TempDir()
 	const workQueue = `{"pools":{"reports":{"concurrency":2,"retry":{"max_attempts":4},"frequency":"every 5m"},"nightly":{"frequency":"daily"},"fixed":{"frequency":"0 */3 * * *"}}}`
-	policy := &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`}
+	policy := `{"version":6}`
 	require.NoError(t, generateWorkQueueDispatchers(t, directory, workQueue, policy))
 
 	entries, err := os.ReadDir(directory)
@@ -61,10 +60,13 @@ func TestWorkQueueDispatcherWorkflowPerPool(t *testing.T) {
 			} `yaml:"schedule"`
 			WorkflowDispatch *struct{} `yaml:"workflow_dispatch"`
 		} `yaml:"on"`
+		Env  map[string]string `yaml:"env"`
 		Jobs map[string]struct {
 			If          string            `yaml:"if"`
 			Permissions map[string]string `yaml:"permissions"`
 			Steps       []struct {
+				Name string            `yaml:"name"`
+				Run  string            `yaml:"run"`
 				Env  map[string]string `yaml:"env"`
 				With map[string]string `yaml:"with"`
 			} `yaml:"steps"`
@@ -74,18 +76,39 @@ func TestWorkQueueDispatcherWorkflowPerPool(t *testing.T) {
 	require.Len(t, doc.On.Schedule, 1)
 	require.Regexp(t, `^[0-4]/5 \* \* \* \*$`, doc.On.Schedule[0].Cron)
 	require.Len(t, doc.Jobs, 1)
+	require.Equal(t, "${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}", doc.Env["OTEL_EXPORTER_OTLP_ENDPOINT"])
+	require.Equal(t, "${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}", doc.Env["OTEL_EXPORTER_OTLP_HEADERS"])
+	require.Equal(t, "gh-aw.wq-reports", doc.Env["OTEL_SERVICE_NAME"])
+	require.Equal(t, "ignore", doc.Env["GH_AW_OTLP_IF_MISSING"])
+	for _, key := range []string{"OTEL_EXPORTER_OTLP_PROTOCOL", "GH_AW_OTEL_METRICS", "OTEL_RESOURCE_ATTRIBUTES", "GH_AW_OTLP_ENDPOINTS"} {
+		require.Contains(t, doc.Env, key)
+	}
 	job := doc.Jobs["dispatch"]
 	require.NotContains(t, job.If, "github.event.schedule", "a dispatcher workflow owns its schedule")
 	require.Equal(t, map[string]string{"actions": "write", "contents": "write", "issues": "read", "pull-requests": "read"}, job.Permissions)
+	names := make([]string, 0, len(job.Steps))
+	for _, step := range job.Steps {
+		names = append(names, step.Name)
+	}
+	// Headers are masked before the dispatch step can log them.
+	require.Equal(t, []string{"Setup Scripts", "Mask OTLP telemetry headers", "Check OTLP telemetry configuration", "Dispatch work queue pool reports"}, names)
+	setup := job.Steps[0]
+	require.Equal(t, "${{ github.job }}", setup.With["job-name"])
+	require.Equal(t, map[string]string{
+		"GH_AW_SETUP_WORKFLOW_NAME":  "Work Queue Dispatcher (reports)",
+		"GH_AW_CURRENT_WORKFLOW_REF": "${{ github.repository }}/.github/workflows/wq-reports.yml@${{ github.ref }}",
+	}, setup.Env)
+	require.Contains(t, job.Steps[1].Run, "mask_otlp_headers.sh")
+	require.Contains(t, job.Steps[2].Run, "check_otlp_default_credentials.sh")
 	step := job.Steps[len(job.Steps)-1]
 	require.Contains(t, step.With["script"], "workqueue.cjs")
 	require.Equal(t, "wq-reports", step.Env["GH_AW_WORKFLOW_ID"])
-	require.Equal(t, `{"version":5}`, step.Env["GH_AW_WORK_QUEUE_POLICY"])
+	require.Equal(t, `{"version":6}`, step.Env["GH_AW_WORK_QUEUE_POLICY"])
 	require.JSONEq(t, `{"pool":"reports","parallel":2,"retry":4,"frequency":"every 5m"}`, step.Env["GH_AW_WORK_QUEUE_DISPATCHER"])
 
 	require.Regexp(t, `cron: "\d+ \d+ \* \* \*"  # daily`, readDispatcherWorkflow(t, directory, "nightly"))
 	require.Contains(t, readDispatcherWorkflow(t, directory, "fixed"), `cron: "0 */3 * * *"  # 0 */3 * * *`, "a cron frequency is used as written")
-	require.Contains(t, readDispatcherWorkflow(t, directory, "default"), `\"pool\":\"default\",\"parallel\":1,\"retry\":1,\"frequency\":\"every 1h\"`, "the implicit default pool dispatches hourly")
+	require.Contains(t, readDispatcherWorkflow(t, directory, "default"), `\"pool\":\"default\",\"parallel\":16,\"retry\":3,\"frequency\":\"every 1h\"`, "the implicit default pool dispatches hourly")
 
 	again := t.TempDir()
 	require.NoError(t, generateWorkQueueDispatchers(t, again, workQueue, policy))
@@ -95,7 +118,7 @@ func TestWorkQueueDispatcherWorkflowPerPool(t *testing.T) {
 func TestWorkQueueDispatcherWorkflowPoolsScatterIndependently(t *testing.T) {
 	directory := t.TempDir()
 	const pools = `{"pools":{"pa":{"frequency":"daily"},"pb":{"frequency":"daily"},"pc":{"frequency":"daily"},"pd":{"frequency":"daily"},"pe":{"frequency":"daily"},"pf":{"frequency":"daily"},"pg":{"frequency":"daily"},"ph":{"frequency":"daily"}}}`
-	require.NoError(t, generateWorkQueueDispatchers(t, directory, pools, &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`}))
+	require.NoError(t, generateWorkQueueDispatchers(t, directory, pools, `{"version":6}`))
 	cron := regexp.MustCompile(`cron: "([^"]+)"`)
 	crons := map[string]bool{}
 	for index := range 8 {
@@ -106,7 +129,7 @@ func TestWorkQueueDispatcherWorkflowPoolsScatterIndependently(t *testing.T) {
 
 func TestWorkQueueDispatcherWorkflowIssuesPermission(t *testing.T) {
 	for _, mirroring := range []bool{false, true} {
-		content, err := buildWorkQueueDispatcherWorkflowYAML(workQueueDispatcherWorkflowBuild{actionMode: ActionModeRelease, setupActionRef: "github/gh-aw/actions/setup@v1", policy: `{"version":5}`, issues: mirroring},
+		content, err := buildWorkQueueDispatcherWorkflowYAML(workQueueDispatcherWorkflowBuild{actionMode: ActionModeRelease, setupActionRef: "github/gh-aw/actions/setup@v1", policy: `{"version":6}`, issues: mirroring},
 			workQueueDispatcher{pool: "reports", parallel: 1, retry: 3, frequency: "every 10m", cron: "3/10 * * * *"})
 		require.NoError(t, err)
 		var doc struct {
@@ -123,9 +146,38 @@ func TestWorkQueueDispatcherWorkflowIssuesPermission(t *testing.T) {
 	}
 }
 
+func TestWorkQueueDispatcherWorkflowStampsReleaseVersionOnly(t *testing.T) {
+	original := IsRelease()
+	defer SetIsRelease(original)
+	for _, release := range []bool{false, true} {
+		SetIsRelease(release)
+		content, err := buildWorkQueueDispatcherWorkflowYAML(
+			workQueueDispatcherWorkflowBuild{actionMode: ActionModeRelease, version: "v1.2.3", setupActionRef: "github/gh-aw/actions/setup@v1", policy: `{"version":6}`},
+			workQueueDispatcher{pool: "reports", parallel: 1, retry: 3, frequency: "every 10m", cron: "3/10 * * * *"},
+		)
+		require.NoError(t, err)
+		var doc struct {
+			Jobs map[string]struct {
+				Steps []struct {
+					Name string            `yaml:"name"`
+					Env  map[string]string `yaml:"env"`
+				} `yaml:"steps"`
+			} `yaml:"jobs"`
+		}
+		require.NoError(t, yaml.Unmarshal([]byte(content), &doc))
+		setup := doc.Jobs["dispatch"].Steps[0]
+		require.Equal(t, "Setup Scripts", setup.Name)
+		if release {
+			require.Equal(t, "v1.2.3", setup.Env["GH_AW_INFO_CLI_VERSION"])
+		} else {
+			require.NotContains(t, setup.Env, "GH_AW_INFO_CLI_VERSION", "a development build ID must not reach the generated file")
+		}
+	}
+}
+
 func TestWorkQueueDispatcherWorkflowStaleAndForeignFiles(t *testing.T) {
 	directory := t.TempDir()
-	policy := &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`}
+	policy := `{"version":6}`
 	require.NoError(t, generateWorkQueueDispatchers(t, directory, `{"pools":{"old":{},"kept":{}}}`, policy))
 	foreign := filepath.Join(directory, "wq-custom.yml")
 	require.NoError(t, os.WriteFile(foreign, []byte("name: custom\n"), 0o644))
@@ -143,7 +195,7 @@ func TestWorkQueueDispatcherWorkflowStaleAndForeignFiles(t *testing.T) {
 	require.Equal(t, "name: custom\n", string(content), "a user-authored workflow is never overwritten")
 	require.NoFileExists(t, filepath.Join(directory, "wq-new.yml"), "a failed generation writes nothing")
 
-	require.NoError(t, generateWorkQueueDispatchers(t, directory, `{"pools":{"kept":{}}}`, nil))
+	require.NoError(t, generateWorkQueueDispatchers(t, directory, `{"pools":{"kept":{}}}`, ""))
 	require.NoFileExists(t, filepath.Join(directory, "wq-kept.yml"), "without a compiled worker policy nothing dispatches")
 	require.NoFileExists(t, filepath.Join(directory, "wq-default.yml"))
 	require.FileExists(t, foreign)
@@ -151,13 +203,18 @@ func TestWorkQueueDispatcherWorkflowStaleAndForeignFiles(t *testing.T) {
 
 func TestWorkQueueDispatcherWorkflowNotInMaintenance(t *testing.T) {
 	directory := t.TempDir()
-	data := &WorkflowData{Name: "worker", WorkflowID: "worker", Tools: map[string]any{"work-queue": map[string]any{"worker": true}}, WorkQueuePolicy: &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`}}
+	data := &WorkflowData{
+		DisplayName: "worker",
+		WorkflowID:  "worker",
+		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerPolicySlice()},
+	}
 	require.NoError(t, GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-		WorkflowDataList: []*WorkflowData{data},
-		WorkflowDir:      directory,
-		Version:          "v1.0.0",
-		ActionMode:       ActionModeRelease,
-		RepoConfig:       &RepoConfig{WorkQueue: json.RawMessage(`{"pools":{"reports":{"frequency":"every 10m"}}}`)},
+		WorkflowDataList:  []*WorkflowData{data},
+		WorkQueuePolicies: WorkQueuePolicies{{PolicyJSON: `{"version":5}`}},
+		WorkflowDir:       directory,
+		Version:           "v1.0.0",
+		ActionMode:        ActionModeRelease,
+		RepoConfig:        &RepoConfig{WorkQueue: json.RawMessage(`{"pools":{"reports":{"frequency":"every 10m"}}}`)},
 	}))
 	content, err := os.ReadFile(filepath.Join(directory, "agentics-maintenance.yml"))
 	require.NoError(t, err)
@@ -167,7 +224,7 @@ func TestWorkQueueDispatcherWorkflowNotInMaintenance(t *testing.T) {
 }
 
 func TestWorkQueueDispatcherWorkflowCaseOnlyConflicts(t *testing.T) {
-	policy := &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`}
+	policy := `{"version":6}`
 	for _, existing := range []string{"wq-Reports.yml", "WQ-reports.yml", "wq-reports.YML"} {
 		t.Run(existing, func(t *testing.T) {
 			directory := t.TempDir()
@@ -197,7 +254,7 @@ func TestWorkQueueDispatcherWorkflowCaseOnlyConflicts(t *testing.T) {
 }
 
 func TestWorkQueueDispatcherWorkflowRunner(t *testing.T) {
-	policy := &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`}
+	policy := `{"version":6}`
 	workQueue := json.RawMessage(`{"pools":{"reports":{}}}`)
 	runsOn := func(t *testing.T, directory string) any {
 		t.Helper()

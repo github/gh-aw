@@ -31,7 +31,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
@@ -39,39 +38,11 @@ import (
 
 var runInstallScriptsLog = logger.New("workflow:run_install_scripts_validation")
 
-// resolveRunInstallScripts determines whether install scripts should be allowed based on
-// the workflow frontmatter and any merged settings from imported shared workflows.
-//
-// Returns true (allow scripts) when any of the following is set:
-//   - runtimes.node.run-install-scripts: true in the frontmatter
-//   - mergedRunInstallScripts is true (any imported shared workflow enables run-install-scripts)
-func resolveRunInstallScripts(runtimes map[string]any, mergedRunInstallScripts bool) bool {
-	// Already enabled by an imported shared workflow
-	if mergedRunInstallScripts {
-		runInstallScriptsLog.Print("run-install-scripts enabled by imported shared workflow")
-		return true
-	}
-
-	// Check per-runtime run-install-scripts for node (the only runtime that generates npm install commands)
-	if nodeAny, ok := runtimes["node"]; ok {
-		if nodeMap, ok := nodeAny.(map[string]any); ok {
-			if rsAny, ok := nodeMap["run-install-scripts"]; ok {
-				if rsBool, ok := rsAny.(bool); ok && rsBool {
-					runInstallScriptsLog.Print("run-install-scripts enabled via runtimes.node.run-install-scripts: true")
-					return true
-				}
-			}
-		}
-	}
-
-	return false
-}
-
 // validateRunInstallScripts emits a warning (non-strict mode) or returns an error (strict mode)
 // when run-install-scripts is enabled in the workflow. This alerts users to the supply chain
 // attack risk introduced by allowing npm pre/post install scripts.
 func (c *Compiler) validateRunInstallScripts(workflowData *WorkflowData) error {
-	if !workflowData.RunInstallScripts {
+	if !workflowData.Runtimes.RunInstallScripts {
 		runInstallScriptsLog.Print("run-install-scripts not enabled, skipping validation")
 		return nil
 	}
@@ -83,11 +54,11 @@ func (c *Compiler) validateRunInstallScripts(workflowData *WorkflowData) error {
 		"exfiltrate secrets or tamper with the runner environment. " +
 		"Remove run-install-scripts: true unless you fully trust all installed packages and their transitive dependencies."
 
-	if c.strictMode {
+	if c.effectiveStrictMode() {
 		return fmt.Errorf("strict mode: %s", warningMsg)
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+	c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 	c.IncrementWarningCount()
 	return nil
 }

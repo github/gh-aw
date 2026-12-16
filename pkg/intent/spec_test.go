@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/intent"
 )
@@ -32,7 +33,7 @@ func TestSpec_PublicAPI_ResolveRisk(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, intent.ResolveRisk(tt.rec))
+			assert.Equal(t, tt.want, intent.ResolveRisk(tt.rec), "ResolveRisk should follow the documented classification for %s", tt.name)
 		})
 	}
 }
@@ -109,6 +110,70 @@ func TestSpec_PublicAPI_ResolvePullRequest_ExplicitIntent(t *testing.T) {
 		"ResolvePullRequest should stamp ResolverVersion when absent from explicit intent")
 }
 
+// TestSpec_PublicAPI_ResolvePullRequest_ExplicitPriority checks that explicit
+// metadata wins over other available sources and preserves its version.
+func TestSpec_PublicAPI_ResolvePullRequest_ExplicitPriority(t *testing.T) {
+	t.Parallel()
+	resolver := intent.Resolver{
+		ResolverVersion: "resolver-v2",
+		MatchLabels:     func(labels []string) []string { return labels },
+	}
+	explicit := intent.IntentRecord{
+		Status:          intent.AttributionSuggested,
+		Source:          intent.SourceExplicitMetadata,
+		ResolverVersion: "metadata-v1",
+		Risk:            "custom",
+	}
+	record := resolver.ResolvePullRequest(intent.PullRequestData{
+		ExplicitIntent: &explicit,
+		ClosingIssues:  []intent.RootReference{{Labels: []string{"issue-label"}}},
+		Labels:         []string{"pull-request-label"},
+	})
+	assert.Equal(t, explicit, record, "explicit metadata should take precedence and preserve its existing resolver version")
+}
+
+// TestSpec_Types_IntentRecord_IndependentState checks the documented lack of
+// shared mutable state between a returned record and its caller.
+func TestSpec_Types_IntentRecord_IndependentState(t *testing.T) {
+	t.Parallel()
+	key := "original"
+	explicit := &intent.IntentRecord{
+		Status:    intent.AttributionMapped,
+		Source:    intent.SourceExplicitMetadata,
+		Labels:    []string{"security"},
+		Domains:   []string{"production"},
+		IntentKey: &key,
+	}
+	record := (intent.Resolver{}).ResolvePullRequest(intent.PullRequestData{ExplicitIntent: explicit})
+
+	explicit.Labels[0] = "changed-input"
+	explicit.Domains[0] = "changed-input"
+	*explicit.IntentKey = "changed-input"
+	assert.Equal(t, []string{"security"}, record.Labels, "changing caller-owned labels should not change the returned record")
+	assert.Equal(t, []string{"production"}, record.Domains)
+	require.NotNil(t, record.IntentKey)
+	assert.Equal(t, "original", *record.IntentKey)
+	require.Len(t, record.Labels, 1, "the returned record should retain its label")
+	require.Len(t, record.Domains, 1)
+	record.Labels[0] = "changed-result"
+	record.Domains[0] = "changed-result"
+	*record.IntentKey = "changed-result"
+	assert.Equal(t, []string{"changed-input"}, explicit.Labels, "changing returned labels should not change the caller-owned record")
+	assert.Equal(t, []string{"changed-input"}, explicit.Domains)
+	assert.Equal(t, "changed-input", *explicit.IntentKey)
+}
+
+func TestSpec_Types_IntentRecord_EmptyState(t *testing.T) {
+	t.Parallel()
+	for _, explicit := range []intent.IntentRecord{
+		{},
+		{Labels: []string{}, Domains: []string{}},
+	} {
+		record := (intent.Resolver{}).ResolvePullRequest(intent.PullRequestData{ExplicitIntent: &explicit})
+		assert.Equal(t, explicit, record)
+	}
+}
+
 // TestSpec_PublicAPI_ResolvePullRequest_SingleClosingIssue validates that a single
 // closing issue produces a closing-issue attribution.
 // Spec: "A single closing issue — resolved from the issue's labels."
@@ -131,8 +196,6 @@ func TestSpec_PublicAPI_ResolvePullRequest_SingleClosingIssue(t *testing.T) {
 		"single closing issue with matching labels should produce mapped status")
 	assert.Equal(t, intent.SourceClosingIssue, record.Source,
 		"single closing issue should produce closing_issue source")
-	assert.Equal(t, "single_closing_issue", record.Rule,
-		"single closing issue should produce single_closing_issue rule")
 }
 
 // TestSpec_PublicAPI_ResolvePullRequest_MultipleClosingIssues validates that
@@ -140,21 +203,18 @@ func TestSpec_PublicAPI_ResolvePullRequest_SingleClosingIssue(t *testing.T) {
 // Spec: "Multiple competing sources were found → ambiguous."
 func TestSpec_PublicAPI_ResolvePullRequest_MultipleClosingIssues(t *testing.T) {
 	t.Parallel()
-	resolver := intent.Resolver{}
+	resolver := intent.Resolver{MatchLabels: func(labels []string) []string { return labels }}
 
 	record := resolver.ResolvePullRequest(intent.PullRequestData{
 		ClosingIssues: []intent.RootReference{
 			{URL: "https://github.com/owner/repo/issues/1"},
 			{URL: "https://github.com/owner/repo/issues/2"},
 		},
+		Labels: []string{"security"},
 	})
 
 	assert.Equal(t, intent.AttributionAmbiguous, record.Status,
-		"multiple closing issues should produce ambiguous status")
-	assert.Equal(t, intent.SourceClosingIssue, record.Source,
-		"multiple closing issues should produce closing_issue source")
-	assert.Equal(t, "multiple_closing_issues", record.Rule,
-		"multiple closing issues should produce multiple_closing_issues rule")
+		"multiple closing issues should remain ambiguous even when PR labels match")
 }
 
 // TestSpec_PublicAPI_ResolvePullRequest_ArtifactFallback validates that PR labels
@@ -176,8 +236,6 @@ func TestSpec_PublicAPI_ResolvePullRequest_ArtifactFallback(t *testing.T) {
 		"PR labels should produce mapped status when labels match")
 	assert.Equal(t, intent.SourceArtifactLabels, record.Source,
 		"PR label fallback should produce artifact_labels source")
-	assert.Equal(t, "pull_request_label_fallback", record.Rule,
-		"PR label fallback should produce pull_request_label_fallback rule")
 }
 
 // TestSpec_PublicAPI_ResolvePullRequest_NoSources validates that no supported
@@ -193,8 +251,6 @@ func TestSpec_PublicAPI_ResolvePullRequest_NoSources(t *testing.T) {
 		"no sources should produce unlinked status")
 	assert.Equal(t, intent.SourceNone, record.Source,
 		"no sources should produce none source")
-	assert.Equal(t, "no_supported_intent_source", record.Rule,
-		"no sources should produce no_supported_intent_source rule")
 }
 
 // TestSpec_PublicAPI_ResolveIssue_Mapped validates that an issue with matching
@@ -216,10 +272,6 @@ func TestSpec_PublicAPI_ResolveIssue_Mapped(t *testing.T) {
 		"issue with matching labels should produce mapped status")
 	assert.Equal(t, intent.SourceIssueLabels, record.Source,
 		"ResolveIssue should produce issue_labels source")
-	assert.Equal(t, "issue_label_fallback", record.Rule,
-		"ResolveIssue should produce issue_label_fallback rule")
-	assert.Equal(t, "issue", record.RootType,
-		"ResolveIssue should set RootType to issue")
 }
 
 // TestSpec_PublicAPI_ResolveIssue_NoLabelsUnlinked validates that an issue with
@@ -233,8 +285,6 @@ func TestSpec_PublicAPI_ResolveIssue_NoLabelsUnlinked(t *testing.T) {
 
 	assert.Equal(t, intent.AttributionUnlinked, record.Status,
 		"issue with no labels should produce unlinked status")
-	assert.Equal(t, "no_supported_intent_source", record.Rule,
-		"issue with no labels should produce no_supported_intent_source rule")
 }
 
 // TestSpec_PublicAPI_AuthorizeTool validates deny precedence and the documented
@@ -302,4 +352,37 @@ func TestSpec_PublicAPI_PolicyCompilerConditions(t *testing.T) {
 		Domains: []string{"security"},
 	}, intent.RepositoryContext{Org: "octo-org"})
 	assert.NotContains(t, policy.RuleIDs, "label-and-org", "Domain conditions must match Labels, not IntentRecord.Domains")
+}
+
+// TestSpec_PublicAPI_PolicyCompilerLabelConditions checks the documented
+// label-based matching for each of the three classification conditions.
+func TestSpec_PublicAPI_PolicyCompilerLabelConditions(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		condition intent.PolicyCondition
+		label     string
+		fields    intent.IntentRecord
+	}{
+		{name: "domain", condition: intent.PolicyCondition{Domain: "security"}, label: "security", fields: intent.IntentRecord{Domains: []string{"security"}}},
+		{name: "priority", condition: intent.PolicyCondition{Priority: "critical"}, label: "critical", fields: intent.IntentRecord{Priority: "critical"}},
+		{name: "risk", condition: intent.PolicyCondition{Risk: "high"}, label: "high", fields: intent.IntentRecord{Risk: "high"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			compiler := intent.PolicyCompiler{Rules: []intent.PolicyRule{{
+				ID: "match-label", Scope: "intent", When: tt.condition,
+				Set: intent.ExecutionPolicy{Autonomy: "supervised"},
+			}}}
+			matched := compiler.Compile(intent.IntentRecord{
+				Status: intent.AttributionMapped, Labels: []string{tt.label},
+			}, intent.RepositoryContext{})
+			assert.Contains(t, matched.RuleIDs, "match-label", "%s condition should match the corresponding label", tt.name)
+			assert.Equal(t, "supervised", matched.Autonomy, "a matching condition should apply its policy fragment")
+
+			tt.fields.Status = intent.AttributionMapped
+			unmatched := compiler.Compile(tt.fields, intent.RepositoryContext{})
+			assert.NotContains(t, unmatched.RuleIDs, "match-label", "%s condition should not match only the dedicated field", tt.name)
+		})
+	}
 }

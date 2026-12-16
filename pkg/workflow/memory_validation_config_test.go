@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,7 +26,7 @@ func TestParseMemoryAllowedExtensions(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := parseMemoryAllowedExtensions(test.config)
+			got, err := memory.ParseAllowedExtensions(test.config)
 			if test.wantErr != "" {
 				require.ErrorContains(t, err, test.wantErr)
 				return
@@ -114,14 +115,19 @@ Validate persistent memory with schemas.
 }
 
 func TestParseMemoryValidationTimeoutMinutesRejectsFractionalValues(t *testing.T) {
-	_, err := parseMemoryValidationTimeoutMinutes(1.9, "tools.cache-memory.validation.timeout-minutes")
+	_, err := memory.ParseValidationConfig(map[string]any{
+		"validation": map[string]any{
+			"script":          "true",
+			"timeout-minutes": 1.9,
+		},
+	}, "tools.cache-memory.validation")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "must be an integer number of minutes")
 }
 
 func TestParseMemoryValidationConfigWithJSONSchemas(t *testing.T) {
-	config, err := parseMemoryValidationConfig(map[string]any{
+	config, err := memory.ParseValidationConfig(map[string]any{
 		"validation": map[string]any{
 			"json-schemas": []any{
 				map[string]any{
@@ -145,7 +151,7 @@ func TestParseMemoryValidationConfigWithJSONSchemas(t *testing.T) {
 	require.Len(t, config.JSONSchemas, 1)
 	assert.Equal(t, "state.json", config.JSONSchemas[0].File)
 	assert.Equal(t, "json", config.JSONSchemas[0].Format)
-	assert.Equal(t, defaultMemoryValidationTimeoutMinutes, config.TimeoutMinutes)
+	assert.Equal(t, 1, config.TimeoutMinutes)
 }
 
 func TestParseMemoryJSONSchemasRejectsInvalidDeclarations(t *testing.T) {
@@ -171,7 +177,7 @@ func TestParseMemoryJSONSchemasRejectsInvalidDeclarations(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := parseMemoryValidationConfig(map[string]any{
+			_, err := memory.ParseValidationConfig(map[string]any{
 				"validation": map[string]any{"json-schemas": test.entries},
 			}, "tools.cache-memory.validation")
 			require.Error(t, err)
@@ -181,7 +187,7 @@ func TestParseMemoryJSONSchemasRejectsInvalidDeclarations(t *testing.T) {
 }
 
 func TestParseMemoryJSONSchemasAcceptsWildcards(t *testing.T) {
-	config, err := parseMemoryValidationConfig(map[string]any{
+	config, err := memory.ParseValidationConfig(map[string]any{
 		"validation": map[string]any{
 			"json-schemas": []any{
 				map[string]any{"file": "events/**/*.jsonl", "format": "jsonl", "schema": map[string]any{"type": "object"}},
@@ -197,10 +203,15 @@ func TestParseMemoryJSONSchemasAcceptsWildcards(t *testing.T) {
 func TestParseMemoryJSONSchemasAcceptsInferredFormats(t *testing.T) {
 	for _, file := range []string{"state.json", "events.jsonl", "events/**/*.json*"} {
 		t.Run(file, func(t *testing.T) {
-			schemas, err := parseMemoryJSONSchemas([]any{
-				map[string]any{"file": file, "schema": map[string]any{"type": "object"}},
-			}, "validation.json-schemas")
+			cfg, err := memory.ParseValidationConfig(map[string]any{
+				"validation": map[string]any{
+					"json-schemas": []any{
+						map[string]any{"file": file, "schema": map[string]any{"type": "object"}},
+					},
+				},
+			}, "validation")
 			require.NoError(t, err)
+			schemas := cfg.JSONSchemas
 			require.Len(t, schemas, 1)
 			assert.Empty(t, schemas[0].Format)
 			encoded, err := json.Marshal(schemas)
@@ -211,10 +222,15 @@ func TestParseMemoryJSONSchemasAcceptsInferredFormats(t *testing.T) {
 }
 
 func TestParseMemoryJSONSchemasAcceptsOmittedFile(t *testing.T) {
-	schemas, err := parseMemoryJSONSchemas([]any{
-		map[string]any{"schema": map[string]any{"type": "object"}},
-	}, "validation.json-schemas")
+	cfg, err := memory.ParseValidationConfig(map[string]any{
+		"validation": map[string]any{
+			"json-schemas": []any{
+				map[string]any{"schema": map[string]any{"type": "object"}},
+			},
+		},
+	}, "validation")
 	require.NoError(t, err)
+	schemas := cfg.JSONSchemas
 	require.Len(t, schemas, 1)
 	assert.Empty(t, schemas[0].File)
 	assert.Empty(t, schemas[0].Format)
@@ -222,25 +238,33 @@ func TestParseMemoryJSONSchemasAcceptsOmittedFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(encoded), `"file"`)
 
-	_, err = parseMemoryJSONSchemas([]any{
-		map[string]any{"format": "json", "schema": map[string]any{"type": "object"}},
-	}, "validation.json-schemas")
+	_, err = memory.ParseValidationConfig(map[string]any{
+		"validation": map[string]any{
+			"json-schemas": []any{
+				map[string]any{"format": "json", "schema": map[string]any{"type": "object"}},
+			},
+		},
+	}, "validation")
 	require.ErrorContains(t, err, "format cannot be set when file is omitted")
 
-	_, err = parseMemoryJSONSchemas([]any{
-		map[string]any{"schema": map[string]any{"type": "object"}},
-		map[string]any{"schema": map[string]any{"type": "object"}},
-	}, "validation.json-schemas")
+	_, err = memory.ParseValidationConfig(map[string]any{
+		"validation": map[string]any{
+			"json-schemas": []any{
+				map[string]any{"schema": map[string]any{"type": "object"}},
+				map[string]any{"schema": map[string]any{"type": "object"}},
+			},
+		},
+	}, "validation")
 	require.ErrorContains(t, err, "duplicate file target")
 }
 
 func TestParseMemoryValidationConfigRejectsUnknownFieldsAndMissingValidation(t *testing.T) {
-	_, err := parseMemoryValidationConfig(map[string]any{
+	_, err := memory.ParseValidationConfig(map[string]any{
 		"validation": map[string]any{"script": "true", "unknown": true},
 	}, "tools.drive-memory.validation")
 	require.ErrorContains(t, err, "unknown property")
 
-	_, err = parseMemoryValidationConfig(map[string]any{
+	_, err = memory.ParseValidationConfig(map[string]any{
 		"validation": map[string]any{"timeout-minutes": 1},
 	}, "tools.drive-memory.validation")
 	require.ErrorContains(t, err, "script or a non-empty json-schemas list")
@@ -248,22 +272,24 @@ func TestParseMemoryValidationConfigRejectsUnknownFieldsAndMissingValidation(t *
 
 func TestValidateMemorySchemaTargetsHonorsFilePolicies(t *testing.T) {
 	config := &MemoryValidationConfig{JSONSchemas: []MemoryJSONSchemaConfig{{File: "data/state.json", Format: "json", Schema: map[string]any{}}}}
-	require.NoError(t, validateMemorySchemaTargets(config, []string{".JSON"}, []string{"data/**"}, "tools.repo-memory.validation"))
-	require.ErrorContains(t, validateMemorySchemaTargets(config, []string{".md"}, nil, "tools.repo-memory.validation"), "allowed-extensions")
-	require.ErrorContains(t, validateMemorySchemaTargets(config, nil, []string{"*.json"}, "tools.repo-memory.validation"), "file-glob")
+	require.NoError(t, memory.ValidateSchemaTargets(config, []string{".JSON"}, []string{"data/**"}, "tools.repo-memory.validation"))
+	require.ErrorContains(t, memory.ValidateSchemaTargets(config, []string{".md"}, nil, "tools.repo-memory.validation"), "allowed-extensions")
+	require.ErrorContains(t, memory.ValidateSchemaTargets(config, nil, []string{"*.json"}, "tools.repo-memory.validation"), "file-glob")
 
 	globConfig := &MemoryValidationConfig{JSONSchemas: []MemoryJSONSchemaConfig{{File: "data/**/*.json", Format: "json", Schema: map[string]any{}}}}
-	require.NoError(t, validateMemorySchemaTargets(globConfig, []string{".json"}, []string{"data/**"}, "tools.repo-memory.validation"))
+	require.NoError(t, memory.ValidateSchemaTargets(globConfig, []string{".json"}, []string{"data/**"}, "tools.repo-memory.validation"))
 
 	allJSONConfig := &MemoryValidationConfig{JSONSchemas: []MemoryJSONSchemaConfig{{Schema: map[string]any{}}}}
-	require.NoError(t, validateMemorySchemaTargets(allJSONConfig, []string{".json", ".jsonl"}, []string{"data/**"}, "tools.repo-memory.validation"))
+	require.NoError(t, memory.ValidateSchemaTargets(allJSONConfig, []string{".json", ".jsonl"}, []string{"data/**"}, "tools.repo-memory.validation"))
 }
 
 func TestMemorySchemaFileMatchesGlob(t *testing.T) {
 	for _, file := range []string{"state.json", "nested/state.json", "nested/deep/state.json"} {
-		assert.True(t, memorySchemaFileMatchesGlob(file, "**/*.json"), file)
+		cfg := &MemoryValidationConfig{JSONSchemas: []MemoryJSONSchemaConfig{{File: file, Schema: map[string]any{}}}}
+		require.NoError(t, memory.ValidateSchemaTargets(cfg, nil, []string{"**/*.json"}, "validation"), file)
 	}
-	assert.False(t, memorySchemaFileMatchesGlob("state.jsonl", "**/*.json"))
+	cfg := &MemoryValidationConfig{JSONSchemas: []MemoryJSONSchemaConfig{{File: "state.jsonl", Schema: map[string]any{}}}}
+	require.ErrorContains(t, memory.ValidateSchemaTargets(cfg, nil, []string{"**/*.json"}, "validation"), "file-glob")
 }
 
 func TestMemorySchemaContractFixtures(t *testing.T) {
@@ -277,7 +303,13 @@ func TestMemorySchemaContractFixtures(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &fixtures))
 	for _, fixture := range fixtures {
 		t.Run(fixture.Name, func(t *testing.T) {
-			err := validateMemoryJSONSchema(fixture.Schema, "schema", 0)
+			_, err := memory.ParseValidationConfig(map[string]any{
+				"validation": map[string]any{
+					"json-schemas": []any{
+						map[string]any{"schema": fixture.Schema},
+					},
+				},
+			}, "validation")
 			if fixture.Valid {
 				require.NoError(t, err)
 			} else {
@@ -288,14 +320,19 @@ func TestMemorySchemaContractFixtures(t *testing.T) {
 }
 
 func TestParseMemoryValidationTimeoutMinutesRejectsOutOfRangeFloat(t *testing.T) {
-	_, err := parseMemoryValidationTimeoutMinutes(6.0, "tools.cache-memory.validation.timeout-minutes")
+	_, err := memory.ParseValidationConfig(map[string]any{
+		"validation": map[string]any{
+			"script":          "true",
+			"timeout-minutes": 6.0,
+		},
+	}, "tools.cache-memory.validation")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "must be between 1 and 5 minutes")
 }
 
 func TestParseMemoryValidationConfigUsesTimeoutMinutes(t *testing.T) {
-	config, err := parseMemoryValidationConfig(map[string]any{
+	config, err := memory.ParseValidationConfig(map[string]any{
 		"validation": map[string]any{
 			"script":          "console.log('validate')",
 			"timeout-minutes": 2,
@@ -309,7 +346,7 @@ func TestParseMemoryValidationConfigUsesTimeoutMinutes(t *testing.T) {
 }
 
 func TestParseMemoryValidationConfigRejectsTimeout(t *testing.T) {
-	_, err := parseMemoryValidationConfig(map[string]any{
+	_, err := memory.ParseValidationConfig(map[string]any{
 		"validation": map[string]any{
 			"script":  "console.log('validate')",
 			"timeout": 2,

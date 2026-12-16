@@ -153,7 +153,7 @@ func awfSupportsHTTPAPITargets(firewallConfig *FirewallConfig) bool {
 //
 // emitGeneralToolWarnings warns when a workflow declares allowWrite on a runtime
 // where it is dropped, so the opt-in is never silently ignored.
-func awfEmitsFilesystemAllowWrite(workflowData *WorkflowData, firewallConfig *FirewallConfig) bool {
+func awfEmitsFilesystemAllowWrite(workflowData *EngineRun, firewallConfig *FirewallConfig) bool {
 	if !isCloudHypervisorRuntime(workflowData) {
 		return false
 	}

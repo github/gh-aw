@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,16 +19,16 @@ func TestSafeOutputsAPIKeyImmediateMasking(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"safe-outputs": map[string]any{},
-		},
+		}),
 	}
 
 	compiler := &Compiler{}
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, workflowData.Tools, mockEngine, workflowData))
+	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil))
 	output := yaml.String()
 
 	assert.NotContains(t, output, "Generate Safe Outputs MCP Server Config",
@@ -42,7 +43,10 @@ func TestSafeOutputsAPIKeyImmediateMasking(t *testing.T) {
 // is masked immediately after generation, before any other operations.
 func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 	workflowData := &WorkflowData{
-		MCPScripts: &MCPScriptsConfig{
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+			"mcp-scripts": true,
+		}},
+		MCPScripts: MCPScriptsConfig{
 			Tools: map[string]*MCPScriptToolConfig{
 				"test-tool": {
 					Name:        "test-tool",
@@ -51,17 +55,14 @@ func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 				},
 			},
 		},
-		Tools: map[string]any{},
-		Features: map[string]any{
-			"mcp-scripts": true,
-		},
+		Tools: NewTools(map[string]any{}),
 	}
 
 	compiler := &Compiler{}
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, workflowData.Tools, mockEngine, workflowData))
+	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil))
 	output := yaml.String()
 
 	// Find the MCP Scripts config generation section
@@ -106,18 +107,18 @@ func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 // is masked immediately after generation, before any export or other operations.
 func TestMCPGatewayAPIKeyImmediateMasking(t *testing.T) {
 	workflowData := &WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"mode": "local",
 			},
-		},
+		}),
 	}
 
 	compiler := &Compiler{}
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, workflowData.Tools, mockEngine, workflowData))
+	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil))
 	output := yaml.String()
 
 	// Find the MCP gateway agent ID generation
@@ -154,27 +155,27 @@ func TestAPIKeyMaskingNoEmptyDeclaration(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
-		MCPScripts: &MCPScriptsConfig{
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+			"mcp-scripts": true,
+		}},
+		MCPScripts: MCPScriptsConfig{
 			Tools: map[string]*MCPScriptToolConfig{
 				"test": {Name: "test", Run: "echo test"},
 			},
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"safe-outputs": map[string]any{},
 			"github": map[string]any{
 				"mode": "local",
 			},
-		},
-		Features: map[string]any{
-			"mcp-scripts": true,
-		},
+		}),
 	}
 
 	compiler := &Compiler{}
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, workflowData.Tools, mockEngine, workflowData))
+	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil))
 	output := yaml.String()
 
 	// Verify no empty agent ID declarations before assignment

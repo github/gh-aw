@@ -16,10 +16,9 @@ import (
 )
 
 type workQueueTUIService struct {
-	read    func() (workqueue.Projection, error)
-	publish func(kind string, parameters any, operationsFor workqueue.OperationsFor) (workqueue.Publication, error)
-	// maxAttempts resolves a pool's compiled max_attempts for release.
-	maxAttempts func(string) int
+	read       func() (workqueue.Projection, error)
+	cancelWork func(workIDs []string) (workqueue.Publication, error)
+	release    func(dispatchID string) (workqueue.Publication, error)
 }
 type workQueueLoaded struct {
 	state     *workqueue.Projection
@@ -180,26 +179,22 @@ func (m *workQueueTUI) confirm() tea.Cmd {
 	m.mode = ""
 	return func() tea.Msg {
 		requests := []string{}
-		publish := func(kind string, parameters any, operationsFor workqueue.OperationsFor) error {
-			published, err := service.publish(kind, parameters, operationsFor)
-			if err == nil && published.Committed {
-				requests = append(requests, published.Request.ID)
-			}
-			return err
-		}
 		var err error
 		if kind == "cancel" {
-			err = publish("cancel_work", workqueue.CancelWorkParameters{WorkIDs: targets, Reason: "operator"},
-				func(state workqueue.Projection, _ workqueue.Request) ([]workqueue.Operation, error) {
-					return workCancelOperations(state, targets, "operator")
-				})
+			published, cancelErr := service.cancelWork(targets)
+			if cancelErr == nil && published.Committed {
+				requests = append(requests, published.RequestID)
+			}
+			err = cancelErr
 		} else {
 			for _, id := range targets {
-				if err = publish("release", workqueue.ReleaseParameters{DispatchID: id, Reason: "operator"},
-					func(state workqueue.Projection, _ workqueue.Request) ([]workqueue.Operation, error) {
-						return workReleaseOperations(state, id, "operator", service.maxAttempts)
-					}); err != nil {
+				published, relErr := service.release(id)
+				if relErr != nil {
+					err = relErr
 					break
+				}
+				if published.Committed {
+					requests = append(requests, published.RequestID)
 				}
 			}
 		}
@@ -271,6 +266,7 @@ func (m workQueueTUI) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func workQueueService(ctx context.Context, branch workqueue.Branch, actor workqueue.Actor) workQueueTUIService {
+	maxAttempts := workMaxAttempts()
 	return workQueueTUIService{
 		read: func() (workqueue.Projection, error) {
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -284,12 +280,16 @@ func workQueueService(ctx context.Context, branch workqueue.Branch, actor workqu
 			}
 			return snapshot.State, nil
 		},
-		publish: func(kind string, parameters any, operationsFor workqueue.OperationsFor) (workqueue.Publication, error) {
+		cancelWork: func(workIDs []string) (workqueue.Publication, error) {
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
-			return branch.Publish(ctx, actor, kind, parameters, operationsFor)
+			return branch.CancelWork(ctx, actor, workIDs, "operator", false)
 		},
-		maxAttempts: workMaxAttempts(),
+		release: func(dispatchID string) (workqueue.Publication, error) {
+			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			return branch.Release(ctx, actor, dispatchID, "operator", maxAttempts)
+		},
 	}
 }
 func workTUICommand() *cobra.Command {

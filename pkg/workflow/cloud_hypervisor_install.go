@@ -14,16 +14,42 @@ func generateCloudHypervisorKVMAccessStep() GitHubActionStep {
 	cloudHypervisorInstallLog.Print("Generating cloud-hypervisor KVM access step")
 	return GitHubActionStep([]string{
 		"      - name: Grant runner access to KVM",
+		"        if: runner.environment == 'github-hosted'",
 		`        run: bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_kvm_access.sh"`,
 	})
 }
 
-func generateCloudHypervisorHostPreflightStep() GitHubActionStep {
+func generateCloudHypervisorHostPreflightStep(data *EngineRun) GitHubActionStep {
 	cloudHypervisorInstallLog.Print("Generating cloud-hypervisor host eligibility preflight step")
-	return GitHubActionStep([]string{
-		"      - name: Check host eligibility for cloud-hypervisor",
-		`        run: bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_host_preflight.sh"`,
-	})
+	step := GitHubActionStep{"      - name: Check host eligibility for cloud-hypervisor"}
+	if !canAttemptSelfHostedEnclaves(data) {
+		step = append(step, "        if: runner.environment == 'github-hosted'")
+	}
+	return append(step, `        run: bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_host_preflight.sh"`)
+}
+
+// Labels and runner groups do not always identify the actual runner at compile time.
+func generateMicroVMRunnerGuard(data *WorkflowData) GitHubActionStep {
+	var reason string
+	switch {
+	case hasCloudHypervisorEnclaves(data) && !canAttemptSelfHostedEnclaves(data):
+		reason = selfHostedEnclaveRequirement
+	case !isCloudHypervisorRuntime(data) && !isNVXRuntime(data):
+		return nil
+	case getAgentConfig(data).Command != "":
+		reason = "Remove sandbox.agent.command to use the verified AWF release on a self-hosted microVM runner."
+	case !supportsSelfHostedMicroVM(data):
+		reason = "Set sandbox.agent.version to a concrete AWF release " + string(constants.AWFSelfHostedMicroVMMinVersion) + " or newer for self-hosted microVM runners."
+	default:
+		return nil
+	}
+	return GitHubActionStep{
+		"      - name: Check microVM runner compatibility",
+		"        if: runner.environment != 'github-hosted'",
+		"        run: |",
+		`          echo "::error::` + reason + `"`,
+		"          exit 1",
+	}
 }
 
 func generateCloudHypervisorBundleSetupStep(awfVersion string) GitHubActionStep {
@@ -47,21 +73,22 @@ func generateCloudHypervisorEnclaveArtifactsStep() GitHubActionStep {
 	})
 }
 
-func appendCloudHypervisorSetupSteps(steps []GitHubActionStep, workflowData *WorkflowData) []GitHubActionStep {
+func appendCloudHypervisorSetupSteps(steps []GitHubActionStep, workflowData *EngineRun) []GitHubActionStep {
 	if !isCloudHypervisorRuntime(workflowData) && !hasCloudHypervisorEnclaves(workflowData) {
 		return steps
 	}
 
 	steps = append(steps, generateCloudHypervisorKVMAccessStep())
-	steps = append(steps, generateCloudHypervisorHostPreflightStep())
+	steps = append(steps, generateCloudHypervisorHostPreflightStep(workflowData))
 	steps = append(steps, generateCloudHypervisorBundleSetupStep(getAWFVersionForSetup(workflowData)))
-	if hasCloudHypervisorEnclaves(workflowData) {
+	// Server VMs use the primary bundle and the pinned OCI image, not repository executor rootfs images.
+	if hasCloudHypervisorEnclaves(workflowData) && workflowData.Enclaves().Server() == nil {
 		steps = append(steps, generateCloudHypervisorEnclaveArtifactsStep())
 	}
 	return steps
 }
 
-func generateAWFInstallationStepForWorkflow(version string, workflowData *WorkflowData) GitHubActionStep {
+func generateAWFInstallationStepForWorkflow(version string, workflowData *EngineRun) GitHubActionStep {
 	agentConfig := getAgentConfig(workflowData)
 	if len(connectorAzureReaderSecrets(workflowData)) > 0 && agentConfig != nil {
 		privileged := *agentConfig
@@ -71,7 +98,9 @@ func generateAWFInstallationStepForWorkflow(version string, workflowData *Workfl
 	if hasCloudHypervisorEnclaves(workflowData) && agentConfig != nil && agentConfig.Command == "" {
 		// Enclave VMs require a privileged host AWF, installed on sudo's secure_path.
 		// This does not change the primary agent's Docker runtime profile.
-		return generateAWFInstallationStep(version, nil)
+		privileged := *agentConfig
+		privileged.Runtime = AgentRuntimeCloudHypervisor
+		return generateAWFInstallationStep(version, &privileged)
 	}
 	steps := generateAWFInstallationStep(version, agentConfig)
 	if enclavesEnabled(workflowData) && !hasCloudHypervisorEnclaves(workflowData) && !isCloudHypervisorRuntime(workflowData) &&

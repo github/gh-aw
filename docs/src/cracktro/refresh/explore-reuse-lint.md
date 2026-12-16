@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-explore-reuse-lint
-description: Recompute the measured data on the cracktro "Explore · Reuse · Lint" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Explore · Reuse · Lint" slide and update deck/explore-reuse-lint.js.
 ---
 
 # Refresh: Explore · Reuse · Lint
 
-Recompute → compare with the baseline → edit constants → validate. Never read `deck.js` whole.
+Recompute → compare with the baseline → edit constants → validate
 
 ## Workflows mined
 
@@ -16,7 +16,7 @@ Recompute → compare with the baseline → edit constants → validate. Never r
 
 ## 1. Slide
 
-- Heading `Explore · Reuse · Lint` (AW factory band, `group: "data"`). Find it with `grep -n "// Explore → Reuse → Lint" docs/public/cracktro/deck.js`.
+- Heading `Explore · Reuse · Lint` (AW factory band, `group: "data"`). Find it with `grep -n "// Explore → Reuse → Lint" docs/public/cracktro/deck/explore-reuse-lint.js`.
 - CSS prefixes: `exr-` for the illustrative grid (do not touch it) and `exm-` for the measured strip (the `.exm-svg` bottom panel).
 - The data lives in the slide block after `svg.innerHTML = g;`:
   - `FPR`: `[month, findingsPerRun]`. Bar height is `v * 12`, so 0 means no runs that month (shown as `·`).
@@ -109,9 +109,9 @@ Sanity baseline (2026-11-14):
 
 ## 6. Validation
 
-- Run `node --check docs/public/cracktro/deck.js`.
+- Run `node --check docs/public/cracktro/deck/explore-reuse-lint.js`.
 - Preview the slide: run `python3 -m http.server 4331 --bind 127.0.0.1 --directory docs/public` (async), open `http://127.0.0.1:4331/cracktro/#explore-reuse-lint` in the browser canvas, and take a screenshot. Check that nothing overlaps and that the bars fit in 0–150 px (`v*12`; rescale if any value is over 12).
-- Content rules: no 40-hex SHAs (branch suffixes are 16-hex, but do not render branches), no URLs, no `github/<repo>` strings in `deck.js`, and only agent names (Sergo, Copilot), never people.
+- Content rules: no 40-hex SHAs (branch suffixes are 16-hex, but do not render branches), no URLs, no `github/<repo>` strings in `deck/explore-reuse-lint.js`, and only agent names (Sergo, Copilot), never people.
 - Run `cd docs && npx playwright test tests/talk.spec.ts`. If the hardcoded chromium path or `AGENTICS_WORKFLOWS_DIR` blocks it, use a local config, or say the tests were not run.
 - Stop the preview server.
 

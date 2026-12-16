@@ -5,13 +5,13 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/stretchr/testify/require"
 )
 
 func TestValidateMaxToolDenialsSupport(t *testing.T) {
 	t.Parallel()
 
-	compiler := NewCompiler()
 	registry := GetGlobalEngineRegistry()
 
 	copilotEngine, err := registry.GetEngine("copilot")
@@ -22,45 +22,33 @@ func TestValidateMaxToolDenialsSupport(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		frontmatter map[string]any
+		engineCfg   *EngineConfig
+		budgetsCfg  budgets.Config
 		engine      CodingAgentEngine
 		expectError string
 	}{
 		{
-			name: "no max-tool-denials",
-			frontmatter: map[string]any{
-				"engine": "claude",
-			},
-			engine: claudeEngine,
+			name:      "no max-tool-denials",
+			engineCfg: &EngineConfig{ID: "claude"},
+			engine:    claudeEngine,
 		},
 		{
-			name: "copilot sdk with max-tool-denials",
-			frontmatter: map[string]any{
-				"engine": map[string]any{
-					"id":          "copilot",
-					"copilot-sdk": true,
-				},
-				"max-tool-denials": 6,
-			},
-			engine: copilotEngine,
+			name:       "copilot sdk with max-tool-denials",
+			engineCfg:  &EngineConfig{ID: "copilot", CopilotSDK: true},
+			budgetsCfg: budgets.Config{MaxToolDenials: "6"},
+			engine:     copilotEngine,
 		},
 		{
-			name: "copilot without sdk rejects max-tool-denials",
-			frontmatter: map[string]any{
-				"engine": map[string]any{
-					"id": "copilot",
-				},
-				"max-tool-denials": 6,
-			},
+			name:        "copilot without sdk rejects max-tool-denials",
+			engineCfg:   &EngineConfig{ID: "copilot"},
+			budgetsCfg:  budgets.Config{MaxToolDenials: "6"},
 			engine:      copilotEngine,
 			expectError: "requires Copilot SDK mode",
 		},
 		{
-			name: "non-copilot rejects max-tool-denials",
-			frontmatter: map[string]any{
-				"engine":           "claude",
-				"max-tool-denials": 6,
-			},
+			name:        "non-copilot rejects max-tool-denials",
+			engineCfg:   &EngineConfig{ID: "claude"},
+			budgetsCfg:  budgets.Config{MaxToolDenials: "6"},
 			engine:      claudeEngine,
 			expectError: "does not support max-tool-denials",
 		},
@@ -69,7 +57,7 @@ func TestValidateMaxToolDenialsSupport(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			err := compiler.validateMaxToolDenialsSupport(tt.frontmatter, tt.engine)
+			err := validateMaxToolDenialsConfig(tt.engineCfg, tt.budgetsCfg, tt.engine)
 			if tt.expectError == "" {
 				require.NoError(t, err)
 				return
@@ -83,7 +71,6 @@ func TestValidateMaxToolDenialsSupport(t *testing.T) {
 func TestValidateMaxToolCallsSupport(t *testing.T) {
 	t.Parallel()
 
-	compiler := NewCompiler()
 	registry := GetGlobalEngineRegistry()
 	copilotEngine, err := registry.GetEngine("copilot")
 	require.NoError(t, err)
@@ -92,51 +79,42 @@ func TestValidateMaxToolCallsSupport(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		frontmatter map[string]any
+		engineCfg   *EngineConfig
+		budgetsCfg  budgets.Config
 		engine      CodingAgentEngine
 		expectError string
 	}{
 		{
-			name: "copilot sdk with built-in driver",
-			frontmatter: map[string]any{
-				"engine":         map[string]any{"id": "copilot", "copilot-sdk": true},
-				"max-tool-calls": 10,
-			},
-			engine: copilotEngine,
+			name:       "copilot sdk with built-in driver",
+			engineCfg:  &EngineConfig{ID: "copilot", CopilotSDK: true},
+			budgetsCfg: budgets.Config{MaxToolCalls: "10"},
+			engine:     copilotEngine,
 		},
 		{
-			name: "non-copilot engine rejected",
-			frontmatter: map[string]any{
-				"engine":         "claude",
-				"max-tool-calls": 10,
-			},
+			name:        "non-copilot engine rejected",
+			engineCfg:   &EngineConfig{ID: "claude"},
+			budgetsCfg:  budgets.Config{MaxToolCalls: "10"},
 			engine:      claudeEngine,
 			expectError: "other engines do not currently expose",
 		},
 		{
-			name: "copilot without sdk rejected",
-			frontmatter: map[string]any{
-				"engine":         "copilot",
-				"max-tool-calls": 10,
-			},
+			name:        "copilot without sdk rejected",
+			engineCfg:   &EngineConfig{ID: "copilot"},
+			budgetsCfg:  budgets.Config{MaxToolCalls: "10"},
 			engine:      copilotEngine,
 			expectError: "requires engine 'copilot' with engine.copilot-sdk: true",
 		},
 		{
-			name: "custom driver rejected",
-			frontmatter: map[string]any{
-				"engine":         map[string]any{"id": "copilot", "driver": "custom-driver.js"},
-				"max-tool-calls": 10,
-			},
+			name:        "custom driver rejected",
+			engineCfg:   &EngineConfig{ID: "copilot", CopilotSDK: true, Driver: "custom-driver.js"},
+			budgetsCfg:  budgets.Config{MaxToolCalls: "10"},
 			engine:      copilotEngine,
 			expectError: "requires the built-in Copilot SDK driver and harness",
 		},
 		{
-			name: "custom harness rejected",
-			frontmatter: map[string]any{
-				"engine":         map[string]any{"id": "copilot", "copilot-sdk": true, "harness": "custom-harness.cjs"},
-				"max-tool-calls": 10,
-			},
+			name:        "custom harness rejected",
+			engineCfg:   &EngineConfig{ID: "copilot", CopilotSDK: true, HarnessScript: "custom-harness.cjs"},
+			budgetsCfg:  budgets.Config{MaxToolCalls: "10"},
 			engine:      copilotEngine,
 			expectError: "requires the built-in Copilot SDK driver and harness",
 		},
@@ -145,7 +123,7 @@ func TestValidateMaxToolCallsSupport(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			err := compiler.validateMaxToolCallsSupport(tt.frontmatter, tt.engine)
+			err := validateMaxToolCallsConfig(tt.engineCfg, tt.budgetsCfg, tt.engine)
 			if tt.expectError == "" {
 				require.NoError(t, err)
 				return

@@ -1,0 +1,113 @@
+//go:build !integration
+
+package workflow
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestResolveCommandsAdapterPopulatesSlice(t *testing.T) {
+	onMap := map[string]any{
+		"slash_command": map[string]any{
+			"name":        []any{"review", "check"},
+			"events":      []any{"issue_comment"},
+			"strategy":    "centralized",
+			"placeholder": "to review this PR",
+		},
+		"label_command": map[string]any{
+			"name":         "triage",
+			"events":       []any{"issues"},
+			"strategy":     "decentralized",
+			"remove_label": true,
+		},
+		"workflow_dispatch": nil,
+	}
+	data := &WorkflowData{
+		DisplayName: "commands-test",
+		Triggers:    TriggerSummary{YAML: "on:\n  workflow_dispatch:\n"},
+	}
+
+	c := NewCompiler()
+	require.NoError(t, c.parseOnSection(map[string]any{"on": onMap}, data, "/repo/.github/workflows/triage.md"))
+
+	assert.Empty(t, data.Triggers.YAML, "command triggers clear On for applyDefaults")
+	assert.Equal(t, []string{"review", "check"}, data.Triggers.Commands.Slash.Names)
+	assert.Equal(t, []string{"issue_comment"}, data.Triggers.Commands.Slash.Events)
+	assert.True(t, data.Triggers.Commands.Slash.Centralized)
+	assert.Equal(t, "to review this PR", data.Triggers.Commands.Slash.Placeholder)
+	assert.Equal(t, map[string]any{"workflow_dispatch": nil}, data.Triggers.Commands.Slash.OtherEvents)
+	assert.Equal(t, []string{"triage"}, data.Triggers.Commands.Label.Names)
+	assert.Equal(t, []string{"issues"}, data.Triggers.Commands.Label.Events)
+	assert.True(t, data.Triggers.Commands.Label.Decentralized)
+	assert.True(t, data.Triggers.Commands.Label.RemoveLabel)
+	assert.Nil(t, data.Triggers.Commands.Label.OtherEvents)
+	assert.Zero(t, c.BatchReport().WarningCount)
+}
+
+func TestResolveCommandsDeprecatedCommandIncrementsWarningCount(t *testing.T) {
+	onMap := map[string]any{"command": "legacy-cmd"}
+	data := &WorkflowData{}
+
+	c := NewCompiler()
+	require.NoError(t, c.parseOnSection(map[string]any{"on": onMap}, data, "legacy.md"))
+
+	assert.Equal(t, []string{"legacy-cmd"}, data.Triggers.Commands.Slash.Names)
+	assert.True(t, data.Triggers.Commands.Slash.Deprecated)
+	assert.Equal(t, 1, c.BatchReport().WarningCount)
+
+	// Deprecation warning is still emitted before conflict validation rejects the workflow.
+	conflictOn := map[string]any{
+		"command": nil,
+		"issues":  map[string]any{"types": []any{"opened"}},
+	}
+	conflictCompiler := NewCompiler()
+	err := conflictCompiler.parseOnSection(
+		map[string]any{"on": conflictOn},
+		&WorkflowData{},
+		"conflict.md",
+	)
+	require.ErrorContains(t, err, "'command' and 'issues' triggers are mutually exclusive")
+	assert.Equal(t, 1, conflictCompiler.BatchReport().WarningCount)
+}
+
+func TestResolveCommandsUnconfiguredLeavesZeroSlice(t *testing.T) {
+	onMap := map[string]any{"push": map[string]any{}}
+	data := &WorkflowData{}
+
+	c := NewCompiler()
+	require.NoError(t, c.parseOnSection(map[string]any{"on": onMap}, data, "push.md"))
+
+	assert.False(t, data.Triggers.Commands.HasAny())
+	assert.False(t, data.Triggers.Commands.Label.RemoveLabel)
+}
+
+func TestApplyDefaultsReadsCommandsOnlyFromSlice(t *testing.T) {
+	tmpDir := t.TempDir()
+	diskPath := filepath.Join(tmpDir, "disk-command.md")
+	require.NoError(t, os.WriteFile(diskPath, []byte("---\non:\n  slash_command: from-disk\n---\n# Body\n"), 0o644))
+
+	// When Slices.Commands is empty, applyDefaults does not fall back to re-parsing raw frontmatter from disk.
+	unconfigured := &WorkflowData{DisplayName: "No Slice Command"}
+	require.NoError(t, NewCompiler().applyDefaults(unconfigured, diskPath))
+	assert.Contains(t, unconfigured.Triggers.YAML, "schedule:")
+	assert.Empty(t, unconfigured.If)
+
+	// When Slices.Commands is populated, applyDefaults generates command triggers even without a file on disk.
+	fromSlice := &WorkflowData{
+		DisplayName: "Slice Command",
+		Triggers: TriggerSummary{
+			Commands: commands.Config{
+				Slash: commands.SlashConfig{Names: []string{"review"}, Events: []string{"issue_comment"}},
+			},
+		},
+	}
+	require.NoError(t, NewCompiler().applyDefaults(fromSlice, filepath.Join(tmpDir, "missing.md")))
+	assert.Contains(t, fromSlice.Triggers.YAML, "issue_comment:")
+	assert.Contains(t, fromSlice.If, "/review")
+}

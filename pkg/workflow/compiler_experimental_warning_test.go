@@ -6,24 +6,26 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestExperimentalFeatureNoticeClassification(t *testing.T) {
 	t.Parallel()
 	for _, batch := range []bool{false, true} {
-		compiler := NewCompiler()
-		compiler.SetBatchMode(batch)
+		compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 		data := &WorkflowData{
-			Features: map[string]any{"gh-aw-detection": true},
-			LSP:      map[string]LSPServerConfig{"typescript": {}},
+			Tools:          &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}}},
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}},
 		}
 		var output bytes.Buffer
 		compiler.emitExperimentalFeatureWarningsTo(data, &output)
-		assert.Equal(t, 1, compiler.GetWarningCount())
-		assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
+		assert.Equal(t, 1, compiler.BatchReport().WarningCount)
+		assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 		if batch {
-			assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()["Using experimental feature: lsp"])
+			assert.Equal(t, 1, compiler.BatchReport().FeatureUsage["Using experimental feature: lsp"])
 		} else {
 			assert.Contains(t, output.String(), "Using experimental feature: lsp")
 		}
@@ -33,16 +35,15 @@ func TestExperimentalFeatureNoticeClassification(t *testing.T) {
 func TestExperimentalWarningAccounting(t *testing.T) {
 	t.Parallel()
 	for _, batch := range []bool{false, true} {
-		compiler := NewCompiler()
-		compiler.SetBatchMode(batch)
+		compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 		compiler.IncrementWarningCount()
-		assert.Zero(t, compiler.GetExperimentalWarningCount())
+		assert.Zero(t, compiler.BatchReport().ExperimentalWarnings)
 		compiler.IncrementExperimentalWarningCount()
-		assert.Equal(t, 2, compiler.GetWarningCount())
-		assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
+		assert.Equal(t, 2, compiler.BatchReport().WarningCount)
+		assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 		compiler.ResetWarningCount()
-		assert.Zero(t, compiler.GetWarningCount())
-		assert.Zero(t, compiler.GetExperimentalWarningCount())
+		assert.Zero(t, compiler.BatchReport().WarningCount)
+		assert.Zero(t, compiler.BatchReport().ExperimentalWarnings)
 	}
 }
 
@@ -54,27 +55,26 @@ func TestSandboxedRunStepsExperimentalNoticeClassification(t *testing.T) {
 		want int
 	}{
 		{name: "plain steps", data: &WorkflowData{}},
-		{name: "top-level network only", data: &WorkflowData{NetworkPermissions: &NetworkPermissions{Allowed: []string{"defaults"}}}},
-		{name: "agent steps", data: &WorkflowData{sandboxedRunStepSections: map[string]bool{"steps": true, "post-steps": true}}, want: 1},
+		{name: "top-level network only", data: &WorkflowData{Network: NetworkPermissions{Allowed: []string{"defaults"}}}},
+		{name: "agent steps", data: &WorkflowData{SandboxedAgentStepCount: 2}, want: 1},
 		{name: "custom job steps", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"steps": []any{map[string]any{"run": "echo hi", "network": map[string]any{}}}}}}, want: 1},
 		{name: "custom job pre-steps", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"pre-steps": []any{map[string]any{"run": "echo hi", "sandbox": map[string]any{}}}}}}, want: 1},
 		{name: "plain custom job", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"steps": []any{map[string]any{"run": "echo hi"}}}}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, batch := range []bool{false, true} {
-				compiler := NewCompiler()
-				compiler.SetBatchMode(batch)
+				compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 				var output bytes.Buffer
 				compiler.emitExperimentalFeatureWarningsTo(tt.data, &output)
-				assert.Equal(t, tt.want, compiler.GetExperimentalWarningCount())
-				assert.Equal(t, tt.want, compiler.GetWarningCount())
+				assert.Equal(t, tt.want, compiler.BatchReport().ExperimentalWarnings)
+				assert.Equal(t, tt.want, compiler.BatchReport().WarningCount)
 				const warning = "Using experimental feature: sandboxed run steps"
 				if batch {
 					assert.Empty(t, output.String())
-					assert.Equal(t, tt.want, compiler.GetExperimentalFeatureUsage()[warning])
+					assert.Equal(t, tt.want, compiler.BatchReport().FeatureUsage[warning])
 				} else {
 					assert.Equal(t, tt.want, bytes.Count(output.Bytes(), []byte(warning)))
-					assert.Empty(t, compiler.GetExperimentalFeatureUsage())
+					assert.Empty(t, compiler.BatchReport().FeatureUsage)
 				}
 			}
 		})
@@ -86,31 +86,29 @@ func TestSkipIfDecisionExperimentalNoticeClassification(t *testing.T) {
 	for _, batch := range []bool{false, true} {
 		for _, data := range []*WorkflowData{
 			{},
-			{SkipIfDecision: []string{}},
-			{SkipIfDecision: []string{"Done?"}, IsDetectionRun: true},
-			{SkipIfDecision: []string{"Done?"}, IsEvalsRun: true},
+			{SkipIfDecision: skipifdecision.Config{Questions: []string{}}},
 		} {
-			compiler := NewCompiler()
-			compiler.SetBatchMode(batch)
+			compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 			var output bytes.Buffer
 			compiler.emitExperimentalFeatureWarningsTo(data, &output)
 			assert.Empty(t, output.String())
-			assert.Zero(t, compiler.GetExperimentalWarningCount())
-			assert.Empty(t, compiler.GetExperimentalFeatureUsage())
+			assert.Zero(t, compiler.BatchReport().ExperimentalWarnings)
+			assert.Empty(t, compiler.BatchReport().FeatureUsage)
 		}
-		compiler := NewCompiler()
-		compiler.SetBatchMode(batch)
+		compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 		var output bytes.Buffer
-		compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{SkipIfDecision: []string{"Done?"}}, &output)
-		assert.Equal(t, 1, compiler.GetWarningCount())
-		assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
+		compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{
+			SkipIfDecision: skipifdecision.Config{Questions: []string{"Done?"}},
+		}, &output)
+		assert.Equal(t, 1, compiler.BatchReport().WarningCount)
+		assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 		const warning = "Using experimental feature: skip-if-decision"
 		if batch {
 			assert.Empty(t, output.String())
-			assert.Equal(t, map[string]int{warning: 1}, compiler.GetExperimentalFeatureUsage())
+			assert.Equal(t, map[string]int{warning: 1}, compiler.BatchReport().FeatureUsage)
 		} else {
 			assert.Contains(t, output.String(), warning)
-			assert.Empty(t, compiler.GetExperimentalFeatureUsage())
+			assert.Empty(t, compiler.BatchReport().FeatureUsage)
 		}
 	}
 }
@@ -119,26 +117,25 @@ func TestDurableExperimentalNoticeClassification(t *testing.T) {
 	t.Parallel()
 	for _, batch := range []bool{false, true} {
 		for _, engine := range []string{"copilot", "claude", "codex", "gemini", "agy", "pi", "custom"} {
-			compiler := NewCompiler()
-			compiler.SetBatchMode(batch)
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: engine}}
+			compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
+			data := &WorkflowData{Engine: &EngineConfig{ID: engine}}
 			var output bytes.Buffer
 			compiler.emitExperimentalFeatureWarningsTo(data, &output)
 			assert.Empty(t, output.String())
-			assert.Zero(t, compiler.GetExperimentalWarningCount())
-			assert.Empty(t, compiler.GetExperimentalFeatureUsage())
+			assert.Zero(t, compiler.BatchReport().ExperimentalWarnings)
+			assert.Empty(t, compiler.BatchReport().FeatureUsage)
 
-			data.EngineConfig.Durable = &DurableConfig{RetentionDays: 7}
+			data.Engine.Durable = &DurableConfig{RetentionDays: 7}
 			compiler.emitExperimentalFeatureWarningsTo(data, &output)
-			assert.Equal(t, 1, compiler.GetWarningCount(), "engine: %s, batch: %t", engine, batch)
-			assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
+			assert.Equal(t, 1, compiler.BatchReport().WarningCount, "engine: %s, batch: %t", engine, batch)
+			assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 			const warning = "Using experimental feature: engine.durable"
 			if batch {
 				assert.Empty(t, output.String())
-				assert.Equal(t, map[string]int{warning: 1}, compiler.GetExperimentalFeatureUsage())
+				assert.Equal(t, map[string]int{warning: 1}, compiler.BatchReport().FeatureUsage)
 			} else {
 				assert.Contains(t, output.String(), warning)
-				assert.Empty(t, compiler.GetExperimentalFeatureUsage())
+				assert.Empty(t, compiler.BatchReport().FeatureUsage)
 			}
 		}
 	}
@@ -147,8 +144,7 @@ func TestDurableExperimentalNoticeClassification(t *testing.T) {
 func TestStableSafeOutputsNoExperimentalWarning(t *testing.T) {
 	t.Parallel()
 	for _, batch := range []bool{false, true} {
-		compiler := NewCompiler()
-		compiler.SetBatchMode(batch)
+		compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 		data := &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{
 				DispatchRepository: &DispatchRepositoryConfig{},
@@ -161,31 +157,30 @@ func TestStableSafeOutputsNoExperimentalWarning(t *testing.T) {
 		var output bytes.Buffer
 		compiler.emitExperimentalFeatureWarningsTo(data, &output)
 		assert.Empty(t, output.String(), "batch mode: %t", batch)
-		assert.Zero(t, compiler.GetWarningCount(), "batch mode: %t", batch)
-		assert.Zero(t, compiler.GetExperimentalWarningCount(), "batch mode: %t", batch)
-		assert.Empty(t, compiler.GetExperimentalFeatureUsage(), "batch mode: %t", batch)
+		assert.Zero(t, compiler.BatchReport().WarningCount, "batch mode: %t", batch)
+		assert.Zero(t, compiler.BatchReport().ExperimentalWarnings, "batch mode: %t", batch)
+		assert.Empty(t, compiler.BatchReport().FeatureUsage, "batch mode: %t", batch)
 	}
 }
 
 func TestMergePullRequestExperimentalNoticeClassification(t *testing.T) {
 	t.Parallel()
 	for _, batch := range []bool{false, true} {
-		compiler := NewCompiler()
-		compiler.SetBatchMode(batch)
+		compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 		data := &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{MergePullRequest: &MergePullRequestConfig{}},
 		}
 		var output bytes.Buffer
 		compiler.emitExperimentalFeatureWarningsTo(data, &output)
-		assert.Equal(t, 1, compiler.GetWarningCount(), "batch mode: %t", batch)
-		assert.Equal(t, 1, compiler.GetExperimentalWarningCount(), "batch mode: %t", batch)
+		assert.Equal(t, 1, compiler.BatchReport().WarningCount, "batch mode: %t", batch)
+		assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings, "batch mode: %t", batch)
 		const warning = "Using experimental feature: merge-pull-request"
 		if batch {
 			assert.Empty(t, output.String())
-			assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()[warning])
+			assert.Equal(t, 1, compiler.BatchReport().FeatureUsage[warning])
 		} else {
 			assert.Contains(t, output.String(), warning)
-			assert.Empty(t, compiler.GetExperimentalFeatureUsage())
+			assert.Empty(t, compiler.BatchReport().FeatureUsage)
 		}
 	}
 }
@@ -298,10 +293,10 @@ func TestIssueIntentExperimentalNoticeClassification(t *testing.T) {
 			compiler.emitExperimentalFeatureWarningsTo(data, &output)
 			if tt.wantWarning {
 				assert.Contains(t, output.String(), "Using experimental feature: issue-intent", "issue-intent: true should emit the experimental warning")
-				assert.Equal(t, 1, compiler.GetExperimentalWarningCount(), "exactly one experimental warning should be counted")
+				assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings, "exactly one experimental warning should be counted")
 			} else {
 				assert.NotContains(t, output.String(), "issue-intent", "issue-intent warning should not be emitted")
-				assert.Zero(t, compiler.GetExperimentalWarningCount(), "no experimental warnings should be counted")
+				assert.Zero(t, compiler.BatchReport().ExperimentalWarnings, "no experimental warnings should be counted")
 			}
 		})
 	}

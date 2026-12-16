@@ -9,13 +9,13 @@ import (
 )
 
 func TestWorkQueueToolSchema(t *testing.T) {
-	for _, tool := range []any{true, nil, map[string]any{}, map[string]any{"worker": true}} {
+	for _, tool := range []any{true, nil, map[string]any{}, map[string]any{"worker": true}, map[string]any{"worker": true, "allow-submit": false}} {
 		require.NoError(t, ValidateMainWorkflowFrontmatterWithSchemaAndLocation(map[string]any{
 			"on": "workflow_dispatch", "tools": map[string]any{"work-queue": tool},
 		}, "worker.md"))
 	}
 
-	for _, tool := range []any{false, map[string]any{"storage": "git"}, map[string]any{"storage": "issues"}, map[string]any{"storage": nil}, map[string]any{"scheduler": false}} {
+	for _, tool := range []any{false, map[string]any{"storage": "git"}, map[string]any{"storage": "issues"}, map[string]any{"storage": nil}, map[string]any{"scheduler": false}, map[string]any{"worker": true, "allow-submit": "false"}} {
 		require.Error(t, ValidateMainWorkflowFrontmatterWithSchemaAndLocation(map[string]any{
 			"on": "workflow_dispatch", "tools": map[string]any{"work-queue": tool},
 		}, "worker.md"))
@@ -46,7 +46,9 @@ func TestWorkQueueMemorySchema(t *testing.T) {
 		}, "worker.md")
 	}
 	require.NoError(t, validate(memory))
-	for _, field := range []string{"path", "target-repo", "base-revision", "branch-prefix", "schema"} {
+	delete(memory, "base-revision")
+	require.NoError(t, validate(memory))
+	for _, field := range []string{"path", "target-repo", "branch-prefix", "schema"} {
 		invalid := maps.Clone(memory)
 		delete(invalid, field)
 		require.Error(t, validate(invalid))

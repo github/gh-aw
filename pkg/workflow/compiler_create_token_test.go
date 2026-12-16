@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,7 +22,7 @@ func TestCreateTokenJobBindings(t *testing.T) {
 				t.Run(permissions, func(t *testing.T) {
 					compiler := NewCompiler()
 					compiler.jobManager = NewJobManager()
-					job := &Job{Name: jobName, Permissions: permissions, Steps: []string{
+					job := &Job{Name: jobName, Permissions: NewPermissionsParser(permissions).ToPermissions(), Steps: []string{
 						"      - run: echo before\n        env:\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n",
 						"      - id: 'create-token'\n        uses: actions/create-github-app-token@v2\n",
 						"      - name: Start MCP Gateway\n        id: start-mcp-gateway\n        run: echo after\n",
@@ -64,12 +66,12 @@ func TestCreateTokenJobBindings(t *testing.T) {
 					assert.Contains(t, job.Steps[1], "uses: actions/create-github-app-token@v2")
 					assert.Contains(t, content, "run: |\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}")
 					if strings.Contains(permissions, "id-token: none") {
-						assert.NotContains(t, job.Permissions, "id-token: write")
+						assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token: write")
 					} else {
-						assert.Contains(t, job.Permissions, "id-token: write")
+						assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 					}
 					if strings.Contains(permissions, "contents: read") || permissions == "permissions: read-all" {
-						assert.Contains(t, job.Permissions, "contents: read")
+						assert.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
 					}
 					require.NoError(t, compiler.wireCreateTokenJobs(nil))
 					assert.Equal(t, content, strings.Join(job.Steps, ""), "wiring must be idempotent")
@@ -79,10 +81,25 @@ func TestCreateTokenJobBindings(t *testing.T) {
 	}
 }
 
+func TestCreateTokenPreservesAllReadExclusions(t *testing.T) {
+	compiler := NewCompiler()
+	compiler.jobManager = NewJobManager()
+	job := &Job{Name: "custom", Steps: []string{"      - id: create-token\n        uses: actions/create-github-app-token@v2\n"}}
+	require.NoError(t, compiler.extractCustomJobCoreProperties(job, job.Name, map[string]any{
+		"permissions": map[string]any{"all": "read"},
+	}))
+	require.NoError(t, compiler.jobManager.AddJob(job))
+	require.NoError(t, compiler.wireCreateTokenJobs(nil))
+	block := job.Permissions.RenderToYAML()
+	assert.Contains(t, block, "contents: read")
+	assert.Contains(t, block, "id-token: write")
+	assert.NotContains(t, block, "discussions:")
+}
+
 func TestCreateTokenNonMintingJobUnchanged(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.jobManager = NewJobManager()
-	job := &Job{Name: "plain", Permissions: "permissions: {}", Steps: []string{`      - run: |
+	job := &Job{Name: "plain", Permissions: NewPermissionsEmpty(), Steps: []string{`      - run: |
           id: create-token
           env:
             GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -95,7 +112,7 @@ func TestCreateTokenNonMintingJobUnchanged(t *testing.T) {
 	before := strings.Join(job.Steps, "")
 	require.NoError(t, compiler.wireCreateTokenJobs(nil))
 	assert.Equal(t, before, strings.Join(job.Steps, ""))
-	assert.Equal(t, "permissions: {}", job.Permissions)
+	assert.Equal(t, "permissions: {}", job.Permissions.RenderToYAML())
 }
 
 func TestCreateTokenIDRequiresTrustedAction(t *testing.T) {
@@ -153,8 +170,8 @@ func TestCreateTokenOIDCOptOuts(t *testing.T) {
 		job  *Job
 	}{
 		{name: "safe outputs", data: &WorkflowData{SafeOutputs: &SafeOutputsConfig{IDToken: &none}}, job: &Job{Name: "agent"}},
-		{name: "workflow permissions", data: &WorkflowData{Permissions: "permissions:\n  id-token: none"}, job: &Job{Name: "agent"}},
-		{name: "job permissions", data: &WorkflowData{}, job: &Job{Name: "agent", Permissions: "permissions:\n  id-token: none"}},
+		{name: "workflow permissions", data: &WorkflowData{Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionNone})}, job: &Job{Name: "agent"}},
+		{name: "job permissions", data: &WorkflowData{}, job: &Job{Name: "agent", Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionNone})}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
@@ -164,18 +181,18 @@ func TestCreateTokenOIDCOptOuts(t *testing.T) {
 `}
 			require.NoError(t, compiler.jobManager.AddJob(tt.job))
 			require.NoError(t, compiler.wireCreateTokenJobs(tt.data))
-			assert.NotContains(t, tt.job.Permissions, "id-token: write")
+			assert.NotContains(t, tt.job.Permissions.RenderToYAML(), "id-token: write")
 		})
 	}
 }
 
 func TestCreateTokenPreservesExplicitAndJobScopedBindings(t *testing.T) {
 	tests := []struct {
-		name           string
-		jobName        string
-		value          string
-		rawFrontmatter map[string]any
-		engineConfig   *EngineConfig
+		name         string
+		jobName      string
+		value        string
+		safeOutputs  *SafeOutputsConfig
+		engineConfig *EngineConfig
 	}{
 		{
 			name:    "job token only",
@@ -183,14 +200,66 @@ func TestCreateTokenPreservesExplicitAndJobScopedBindings(t *testing.T) {
 			value:   "${{ secrets.GITHUB_TOKEN }}",
 		},
 		{
-			name:    "explicit safe output token",
+			name:    "explicit safe output handler token",
 			jobName: "safe_outputs",
 			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-			rawFrontmatter: map[string]any{
-				"safe-outputs": map[string]any{
-					"create-pull-request": map[string]any{
-						"github-token": "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			safeOutputs: &SafeOutputsConfig{
+				CreatePullRequests: &CreatePullRequestsConfig{
+					BaseSafeOutputConfig: BaseSafeOutputConfig{
+						GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
 					},
+				},
+			},
+		},
+		{
+			name:    "explicit safe output global token",
+			jobName: "safe_outputs",
+			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			safeOutputs: &SafeOutputsConfig{
+				GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			},
+		},
+		{
+			name:    "explicit safe output mentions token",
+			jobName: "safe_outputs",
+			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			safeOutputs: &SafeOutputsConfig{
+				Mentions: &MentionsConfig{
+					GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+				},
+			},
+		},
+		{
+			name:    "explicit safe output review token",
+			jobName: "safe_outputs",
+			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			safeOutputs: &SafeOutputsConfig{
+				CreatePullRequests: &CreatePullRequestsConfig{
+					Review: &CreatePullRequestReviewConfig{
+						GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+					},
+				},
+			},
+		},
+		{
+			name:    "explicit safe output dispatch-repository tool token",
+			jobName: "safe_outputs",
+			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			safeOutputs: &SafeOutputsConfig{
+				DispatchRepository: &DispatchRepositoryConfig{
+					Tools: map[string]*DispatchRepositoryToolConfig{
+						"deploy": {GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"},
+					},
+				},
+			},
+		},
+		{
+			name:    "explicit safe output custom job token",
+			jobName: "safe_outputs",
+			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			safeOutputs: &SafeOutputsConfig{
+				Jobs: map[string]*SafeJobConfig{
+					"notify": {GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"},
 				},
 			},
 		},
@@ -212,12 +281,48 @@ func TestCreateTokenPreservesExplicitAndJobScopedBindings(t *testing.T) {
         env:
           GITHUB_MCP_SERVER_TOKEN: %s
 `, tt.value)}}
+			if tt.jobName == "safe_outputs" {
+				job.Steps = append(job.Steps, fmt.Sprintf(`      - name: Build checkout manifest for safe-outputs handlers
+        uses: actions/github-script@v8
+        env:
+          GH_TOKEN: %s
+`, tt.value))
+			}
 			require.NoError(t, compiler.jobManager.AddJob(job))
-			require.NoError(t, compiler.wireCreateTokenJobs(&WorkflowData{RawFrontmatter: tt.rawFrontmatter, EngineConfig: tt.engineConfig}))
-			assert.Contains(t, strings.Join(job.Steps, ""), "GITHUB_MCP_SERVER_TOKEN: "+tt.value)
-			assert.NotContains(t, strings.Join(job.Steps, ""), "steps.create-token.outputs.token")
+			require.NoError(t, compiler.wireCreateTokenJobs(&WorkflowData{SafeOutputs: tt.safeOutputs, Engine: tt.engineConfig}))
+			assert.Contains(t, job.Steps[0], "GITHUB_MCP_SERVER_TOKEN: "+tt.value)
+			assert.NotContains(t, job.Steps[0], "steps.create-token.outputs.token")
+			if tt.jobName == "safe_outputs" {
+				assert.Contains(t, job.Steps[1], "GH_TOKEN: "+combineTokenExpressions("${{ steps.create-token.outputs.token }}", tt.value))
+			}
 		})
 	}
+}
+
+func TestCreateTokenIgnoresAuthoredSafeOutputs(t *testing.T) {
+	compiler := NewCompiler()
+	compiler.jobManager = NewJobManager()
+	value := "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"
+	job := &Job{Name: "safe_outputs", Steps: []string{fmt.Sprintf(`      - id: create-token
+        uses: actions/create-github-app-token@v2
+      - name: Start MCP Gateway
+        id: start-mcp-gateway
+        env:
+          GITHUB_MCP_SERVER_TOKEN: %s
+`, value)}}
+	require.NoError(t, compiler.jobManager.AddJob(job))
+	require.NoError(t, compiler.wireCreateTokenJobs(&WorkflowData{
+		Document: WorkflowDocument{
+			Source: model.NewSourceDocument(&aw.Document{Frontmatter: map[string]any{
+				"safe-outputs": map[string]any{
+					"create-pull-request": map[string]any{
+						"github-token": value,
+					},
+				},
+			}}),
+		},
+	}))
+	assert.Contains(t, strings.Join(job.Steps, ""), "steps.create-token.outputs.token")
 }
 
 func TestCreateTokenRedactionFallbackCollision(t *testing.T) {

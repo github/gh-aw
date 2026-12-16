@@ -5,11 +5,11 @@ package workflow
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/require"
 )
@@ -98,20 +98,22 @@ Visible approved instruction.
 					result, err := parser.ProcessImportsFromFrontmatterWithSource(
 						map[string]any{"imports": []any{entry}}, workflows, cache, "", "")
 					require.NoError(t, err)
-					require.NoError(t, scanImportedMarkdownFiles(result.ImportedFiles, workflows, cache))
+					require.NoError(t, scanImportedMarkdownFiles(diagnosticSink{}, result.ImportedFiles, workflows, cache))
 					require.NotContains(t, result.MergedMarkdown, "HIDDEN_DOCUMENTATION_PAYLOAD")
 					require.NotContains(t, result.MergedMarkdown, "ESCAPED_")
 					compiler := NewCompiler()
 					compiler.markdownPath = filepath.Join(workflows, "main.md")
 					data := &WorkflowData{
-						PromptImports:    result.PromptImports,
-						ImportedMarkdown: result.MergedMarkdown,
-						ImportPaths:      result.ImportPaths,
-						ImportInputs:     result.ImportInputs,
-						InlinedImports:   mode.inline,
+						Prompt: PromptConfig{
+							InlinedImports:   mode.inline,
+							PromptImports:    result.PromptImports,
+							ImportedMarkdown: result.MergedMarkdown,
+							ImportPaths:      result.ImportPaths,
+						},
+						Document: WorkflowDocument{ImportInputs: result.ImportInputs},
 					}
 					if mode.legacy {
-						data.PromptImports = nil
+						data.Prompt.PromptImports = nil
 					}
 					chunks, mappings, err := compiler.processPromptImportEntries(data)
 					require.NoError(t, err)
@@ -119,17 +121,8 @@ Visible approved instruction.
 					if mode.payload != "" {
 						require.NotEmpty(t, result.MergedMarkdown, "visible input substitution exercises compile-time inlining")
 					}
-					command := exec.Command("node", "-e", `
-global.core = {info() {}, warning() {}, debug() {}};
-global.fetch = () => { throw new Error("Network access is forbidden"); };
-const fs = require("fs");
-fs.writeFileSync = fs.mkdirSync = () => { throw new Error("Runtime writes are forbidden"); };
-const {processRuntimeImports} = require(process.env.AW_TEST_RUNTIME);
-const {renderMarkdownTemplate} = require(process.env.AW_TEST_RENDER);
-processRuntimeImports(process.env.AW_TEST_PROMPT, process.env.AW_TEST_WORKSPACE)
-  .then(content => process.stdout.write(renderMarkdownTemplate(content)))
-  .catch(error => { console.error(error); process.exitCode = 1; });
-`)
+					command := nodejstest.Command(t, nodejstest.Fixture(t, "connector_documentation_prompt_connector_documentation_import_prompt_boundary.cjs"))
+
 					command.Env = []string{
 						"AW_TEST_RUNTIME=" + runtimePath, "AW_TEST_RENDER=" + renderPath,
 						"AW_TEST_PROMPT=" + strings.Join(chunks, "\n"), "AW_TEST_WORKSPACE=" + root,

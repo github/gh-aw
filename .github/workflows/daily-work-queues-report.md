@@ -75,7 +75,7 @@ event log.
      distinguish dependency-blocked Work and dispatches by state (reserved,
      started, bound, closed). Report Work `attempts` and cancellation reasons
      (`attempts_exhausted`, `operator`, `tracker_closed`,
-     `worker_contract_obsolete`). The scheduler is priority-then-FIFO and pool
+     `worker_contract_obsolete`, `deadline_exceeded`, `dependency_failed`). The scheduler is priority-then-FIFO and pool
      limits come from the compiled `aw.json` settings; pool `concurrency`
      counts open Claims, not compute time, and nothing is balanced across
      pools. Completion records the effects the worker

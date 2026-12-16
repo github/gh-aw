@@ -6,17 +6,44 @@ const { iterateLines, iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 const fs = require("fs");
 const path = require("path");
 const { canonical, closed, digest, identity, integer, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { fields: wireFields } = require("./wire_shapes.cjs");
 const { policyAllowsWorker, poolEnv } = require("./work_queue_policy.cjs");
 const { nodeId } = require("./work_queue_graph.cjs");
-const { OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
+const { OPERATIONS_PER_COMMIT, PREDECESSORS } = require("./work_queue_limits.cjs");
 
-const INTENT_VERSION = 5;
+const INTENT_VERSION = 6;
 const MAX_INTENT_BYTES = 4 * 1024 * 1024;
 const MAX_INTENTS = 256;
-const INTENT_KINDS = ["submit", "dispatch_next"];
+const INTENT_KINDS = ["submit", "dispatch_next", "idle"];
 const FINISH_OUTCOMES = ["completed", "failed"];
+const FINISH_INTENT_FIELDS = wireFields("cli.WorkQueueFinishIntent");
 // Fields a staged Work node may carry; the trusted publisher fills the rest.
-const NODE_OPTIONAL = ["graph_id", "node_key", "work_id", "pool", "priority", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"];
+const NODE_IDENTITY = { type: "string", minLength: 1, maxLength: 256 };
+const NODE_SCHEMA = {
+  type: "object",
+  required: ["payload"],
+  additionalProperties: false,
+  properties: {
+    payload: { type: "object" },
+    graph_id: NODE_IDENTITY,
+    node_key: NODE_IDENTITY,
+    work_id: NODE_IDENTITY,
+    pool: NODE_IDENTITY,
+    priority: { type: "integer", minimum: 1, maximum: 5 },
+    worker_profile: NODE_IDENTITY,
+    depends_on: { type: "array", maxItems: PREDECESSORS, items: { type: "object" } },
+    subject: { type: "object" },
+    tracker: { type: "object" },
+    replacement_of: { type: "object" },
+  },
+};
+const NODE_OPTIONAL = Object.keys(NODE_SCHEMA.properties).filter(key => !NODE_SCHEMA.required.includes(key));
+
+/** Older compiled workers omit the flag and may submit children. */
+function workerSubmitAllowed() {
+  const value = process.env.GH_AW_WORK_QUEUE_ALLOW_SUBMIT;
+  return value === undefined || value === "true";
+}
 
 /** @param {string} filename */
 function readIntentText(filename) {
@@ -97,7 +124,7 @@ function stageIntent(filename, intent) {
 
 /** @param {Record<string, any>} node */
 function validateStagedNode(node) {
-  closed(node, ["payload"], NODE_OPTIONAL, "submitted Work", "work_queue_intent_invalid");
+  closed(node, NODE_SCHEMA.required, NODE_OPTIONAL, "submitted Work", "work_queue_intent_invalid");
   if (!node.payload || typeof node.payload !== "object" || Array.isArray(node.payload)) throw queueError("work_queue_intent_invalid", "Work payload must be a JSON object");
   canonical(node.payload);
   for (const field of ["graph_id", "node_key", "work_id", "pool", "worker_profile"]) if (Object.hasOwn(node, field)) identity(node[field], field);
@@ -142,7 +169,7 @@ function normalizeDispatchParameters(parameters) {
 }
 
 /**
- * Build v5 Work operations from a staged submission. Defaults: graph_id = payload
+ * Build v6 Work operations from a staged submission. Defaults: graph_id = payload
  * digest, node_key "root", pool "default", priority 3, profile =
  * the first approved worker. Replay validates the result structurally.
  * @param {{nodes: Array<Record<string, any>>}} parameters
@@ -157,7 +184,7 @@ function normalizeSubmitParameters(parameters, policy) {
     const graphId = node.graph_id ?? digest(node.payload);
     const nodeKey = node.node_key ?? "root";
     const poolName = node.pool ?? "default";
-    poolEnv(policy, poolName);
+    const deadline = poolEnv(policy, poolName).deadline;
     const profile = node.worker_profile ?? policy.workers[0];
     if (!policyAllowsWorker(policy, poolName, profile)) throw queueError("work_queue_profile_not_approved", `worker profile ${profile} is not configured for pool ${poolName}`);
     const workId = nodeId(graphId, nodeKey);
@@ -175,12 +202,13 @@ function normalizeSubmitParameters(parameters, policy) {
       ...(node.subject === undefined ? {} : { subject: node.subject }),
       ...(node.tracker === undefined ? {} : { tracker: node.tracker }),
       ...(node.replacement_of === undefined ? {} : { replacement_of: node.replacement_of }),
+      ...(deadline === undefined ? {} : { deadline }),
     };
   });
 }
 
 /**
- * Finish intents: `{"version":5,"claim_handle":"h1","outcome":"completed"|"failed"}`.
+ * Finish intents: `{"version":6,"claim_handle":"h1","outcome":"completed"|"failed"}`.
  * @param {string} filename
  * @returns {Map<string, "completed" | "failed">}
  */
@@ -191,7 +219,7 @@ function readFinishIntents(filename) {
     let intent;
     try {
       intent = parseStrictJSON(event.rawLine);
-      closed(intent, ["version", "claim_handle", "outcome"], [], "finish intent");
+      closed(intent, ...FINISH_INTENT_FIELDS, "finish intent");
       identity(intent.claim_handle, "Claim handle");
     } catch {
       throw new Error("work_queue_finish_intent_invalid");
@@ -224,6 +252,7 @@ module.exports = {
   INTENT_VERSION,
   MAX_INTENT_BYTES,
   MAX_INTENTS,
+  NODE_SCHEMA,
   normalizeDispatchParameters,
   validateStagedNode,
   normalizeSubmitParameters,
@@ -235,4 +264,5 @@ module.exports = {
   stageIntent,
   stagePlanIntents,
   validatePreparedPlanIntentBatch,
+  workerSubmitAllowed,
 };

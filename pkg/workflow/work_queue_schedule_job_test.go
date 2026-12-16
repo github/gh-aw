@@ -12,13 +12,19 @@ import (
 const scheduledWorkerOn = "on:\n  schedule:\n    - cron: \"17 9 * * *\"\n  workflow_dispatch:\n"
 
 func scheduledWorkerData() *WorkflowData {
-	return &WorkflowData{On: scheduledWorkerOn, Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}
+	return &WorkflowData{
+		Triggers: TriggerSummary{YAML: scheduledWorkerOn, Names: []string{"schedule", "workflow_dispatch"}},
+		Tools:    &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+	}
 }
 
 func TestIsScheduledWorkQueueWorker(t *testing.T) {
 	assert.True(t, isScheduledWorkQueueWorker(scheduledWorkerData()))
-	assert.False(t, isScheduledWorkQueueWorker(&WorkflowData{On: "on:\n  workflow_dispatch:\n", Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}))
-	assert.False(t, isScheduledWorkQueueWorker(&WorkflowData{On: scheduledWorkerOn}))
+	assert.False(t, isScheduledWorkQueueWorker(&WorkflowData{
+		Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:\n"},
+		Tools:    &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+	}))
+	assert.False(t, isScheduledWorkQueueWorker(&WorkflowData{Triggers: TriggerSummary{YAML: scheduledWorkerOn, Names: []string{"schedule", "workflow_dispatch"}}}))
 }
 
 func scheduleGuardCompiler(t *testing.T, extra ...*Job) *Compiler {
@@ -61,7 +67,7 @@ func TestGuardWorkQueueScheduleJobs(t *testing.T) {
 
 	t.Run("leaves non-scheduled workflows unchanged", func(t *testing.T) {
 		c := scheduleGuardCompiler(t)
-		require.NoError(t, c.guardWorkQueueScheduleJobs(&WorkflowData{On: scheduledWorkerOn}))
+		require.NoError(t, c.guardWorkQueueScheduleJobs(&WorkflowData{Triggers: TriggerSummary{YAML: scheduledWorkerOn, Names: []string{"schedule", "workflow_dispatch"}}}))
 
 		jobs := c.jobManager.GetAllJobs()
 		assert.Empty(t, jobs["agent"].If)

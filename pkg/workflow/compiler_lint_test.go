@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,7 +11,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,8 +22,8 @@ func TestCompilerLintResolvedMCPShellScripts(t *testing.T) {
 	document, err := aw.Parse("---\nmcp-scripts:\n  local:\n    run: QUERY_COMMAND=pr\n---\nPrompt.\n")
 	require.NoError(t, err)
 	data := &WorkflowData{
-		SourceDocument: document,
-		MCPScripts: &MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
+		Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
+		MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
 			"imported": {Run: "QUERY_COMMAND=pr"},
 			"local":    {Run: `QUERY_COMMAND="pr"`},
 		}},
@@ -52,7 +56,7 @@ func TestCompilerLintResolvedAgentSandbox(t *testing.T) {
 			require.NoError(t, os.WriteFile(source, []byte(content), 0o600))
 			compiler := NewCompiler(WithLint(true), WithNoEmit(true))
 			compiler.gitRoot = dir
-			compiler.SetSkipValidation(true)
+			compiler.skipValidation = true
 			output := testutil.CaptureStderr(t, func() {
 				require.NoError(t, compiler.CompileWorkflow(source))
 			})
@@ -76,7 +80,7 @@ func TestCompilerLintImportedMCPShellScripts(t *testing.T) {
 		require.NoError(t, os.WriteFile(shared, []byte("---\nmcp-scripts:\n  query:\n    description: Query\n    run: '"+assignment+"'\n---\n"), 0o600))
 		compiler := NewCompiler(WithLint(true), WithNoEmit(true))
 		compiler.gitRoot = dir
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 		output := testutil.CaptureStderr(t, func() {
 			require.NoError(t, compiler.CompileWorkflow(source))
 		})
@@ -102,7 +106,7 @@ jobs:
     steps:
       - run: echo "${{ inputs.message }}"
 `
-	data := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
+	data := &WorkflowData{}
 	compiler := NewCompiler(WithLint(true))
 	err := compiler.lintCompiledWorkflow(data, content, "haiku.md")
 	require.ErrorContains(t, err, "[template-injection]")
@@ -152,8 +156,8 @@ Review the repository.
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 	compiler := NewCompiler(WithLint(true))
 	compiler.gitRoot = dir
-	compiler.SetReadOnly(true)
-	compiler.SetSkipValidation(true)
+	compiler.readOnly = true
+	compiler.skipValidation = true
 	err := compiler.CompileWorkflow(path)
 	require.ErrorContains(t, err, "[overprovisioned-secrets] Dynamic secret names are not allowed")
 	_, err = os.Stat(filepath.Join(dir, "dynamic-secret.lock.yml"))
@@ -176,8 +180,8 @@ Review the repository.
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 	compiler := NewCompiler(WithLint(true), WithNoEmit(true))
 	compiler.gitRoot = dir
-	compiler.SetReadOnly(true)
-	compiler.SetSkipValidation(true)
+	compiler.readOnly = true
+	compiler.skipValidation = true
 	require.NoError(t, compiler.CompileWorkflow(path))
 }
 
@@ -210,17 +214,21 @@ func TestCompilerLintDangerousTriggers(t *testing.T) {
 			}
 			document, err := aw.Parse("---\n" + tt.policy + authored + "checkout: false\n---\nReview.\n")
 			require.NoError(t, err)
-			data := &WorkflowData{SourceDocument: document, RawFrontmatter: document.Frontmatter, ParsedFrontmatter: &FrontmatterConfig{}, Tools: tt.resolved, Roles: tt.roles}
+			data := &WorkflowData{
+				Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
+				Tools:    NewTools(tt.resolved),
+				Triggers: TriggerSummary{TriggerAccess: triggeraccess.Config{Roles: tt.roles}},
+			}
 			if tt.name == "comment disabled GitHub" {
-				data.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
+				data.Tools.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
 			}
 			content := "on: " + tt.trigger + "\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n"
 			compiler := NewCompiler(WithLint(true))
 			require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
-			require.Equal(t, tt.warnings, compiler.GetWarningCount())
+			require.Equal(t, tt.warnings, compiler.BatchReport().WarningCount)
 			compiler = NewCompiler(WithLint(false))
 			require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
-			require.Zero(t, compiler.GetWarningCount())
+			require.Zero(t, compiler.BatchReport().WarningCount)
 		})
 	}
 }
@@ -233,24 +241,24 @@ func TestCompilerLintPullRequestTargetValidationDeduplication(t *testing.T) {
 		validate          bool
 	}{
 		{name: "validation bypassed"},
-		{name: "equivalent warning emitted", validate: true, validatedOn: "on: pull_request_target"},
-		{name: "validator returned without warning", validate: true, validatedOn: "on: workflow_dispatch"},
+		{name: "equivalent warning emitted", validate: true, validatedOn: "pull_request_target"},
+		{name: "validator returned without warning", validate: true, validatedOn: "workflow_dispatch"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			document, err := aw.Parse("---\non: pull_request_target\ncheckout: false\n---\nReview.\n")
 			require.NoError(t, err)
 			data := &WorkflowData{
-				SourceDocument: document, RawFrontmatter: document.Frontmatter,
-				ParsedFrontmatter: &FrontmatterConfig{},
-				On:                tt.validatedOn, CheckoutExplicitlyDisabled: true,
+				Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
+				Triggers: summarizeTriggers(map[string]any{"on": tt.validatedOn}),
+				Checkout: checkout.Resolved{ExplicitlyDisabled: true},
 			}
 			compiler := NewCompiler(WithLint(true))
-			compiler.SetSkipValidation(true)
+			compiler.skipValidation = true
 			if tt.validate {
 				require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
 			}
 			require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
-			require.Equal(t, 1, compiler.GetWarningCount(), "exactly one validator or lint warning")
+			require.Equal(t, 1, compiler.BatchReport().WarningCount, "exactly one validator or lint warning")
 		})
 	}
 }
@@ -261,37 +269,40 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	document, err := aw.Parse("---\non: {pull_request_target: {}}\ncheckout: false\n---\nReview.\n")
 	require.NoError(t, err)
 	data := &WorkflowData{
-		SourceDocument: document, RawFrontmatter: document.Frontmatter,
-		ParsedFrontmatter: &FrontmatterConfig{},
-		On:                "on: pull_request_target", CheckoutExplicitlyDisabled: true,
+		Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
+		Triggers: summarizeTriggers(document.Frontmatter),
+		Checkout: checkout.Resolved{ExplicitlyDisabled: true},
 	}
 	compiler := NewCompiler(WithLint(true))
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
 	require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
-	require.Equal(t, 1, compiler.GetWarningCount())
+	require.Equal(t, 1, compiler.BatchReport().WarningCount)
 
 	// A prior workflow's validation must not suppress a new workflow's lint.
 	nextDocument, err := aw.Parse("---\non: pull_request_target\ncheckout: false\n---\nReview.\n")
 	require.NoError(t, err)
 	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{
-		SourceDocument: nextDocument, RawFrontmatter: nextDocument.Frontmatter,
-		ParsedFrontmatter: &FrontmatterConfig{},
+		Document: WorkflowDocument{Source: model.NewSourceDocument(nextDocument)},
 	}, content, "next.md"))
-	require.Equal(t, 2, compiler.GetWarningCount())
+	require.Equal(t, 2, compiler.BatchReport().WarningCount)
 
 	compiler.ResetWarningCount()
 	trigger := document.Frontmatter["on"].(map[string]any)["pull_request_target"].(map[string]any)
 	trigger["acknowledge-risk"] = true
+	data.Document.Source = model.NewSourceDocument(document)
+	data.Triggers = summarizeTriggers(document.Frontmatter)
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
 	require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
-	require.Zero(t, compiler.GetWarningCount())
+	require.Zero(t, compiler.BatchReport().WarningCount)
 
 	// Revalidate the same data in non-strict mode: only lint emits the advisory.
 	delete(trigger, "acknowledge-risk")
-	data.RawFrontmatter["strict"] = false
+	data.Document.Source = model.NewSourceDocument(document)
+	data.Triggers = summarizeTriggers(document.Frontmatter)
+	data.WorkflowPolicy.StrictDisabled = true
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
 	require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
-	require.Equal(t, 1, compiler.GetWarningCount())
+	require.Equal(t, 1, compiler.BatchReport().WarningCount)
 
 }
 
@@ -314,14 +325,14 @@ tools:
 ---
 Review.
 `, acknowledged)), 0o600))
-				compiler.SetSkipValidation(skipSchemaValidation)
+				compiler.skipValidation = skipSchemaValidation
 				compiler.ResetWarningCount()
 				require.NoError(t, compiler.CompileWorkflow(source))
 				warnings := 1
 				if acknowledged {
 					warnings = 0
 				}
-				require.Equal(t, warnings, compiler.GetWarningCount())
+				require.Equal(t, warnings, compiler.BatchReport().WarningCount)
 			})
 		}
 	}
@@ -332,13 +343,13 @@ func TestCompilerLintPullRequestTargetCompilationWithoutSourceDocument(t *testin
 	source := filepath.Join(t.TempDir(), "review.md")
 	require.NoError(t, os.WriteFile(source, []byte("---\non: pull_request_target\ncheckout: false\ntools: {github: false}\n---\nReview.\n"), 0o600))
 	compiler := NewCompiler(WithLint(true), WithNoEmit(true))
-	compiler.SetSkipValidation(true)
-	compiler.SetApprove(true)
+	compiler.skipValidation = true
+	compiler.approve = true
 	data, err := compiler.ParseWorkflowFile(source)
 	require.NoError(t, err)
-	data.SourceDocument = nil
+	data.Document.Source = nil
 	require.NoError(t, compiler.CompileWorkflowData(data, source))
-	require.Equal(t, 1, compiler.GetWarningCount(), "source-less compilation must not duplicate the emitted CTR-008 warning")
+	require.Equal(t, 1, compiler.BatchReport().WarningCount, "source-less compilation must not duplicate the emitted CTR-008 warning")
 }
 
 func TestCompilerLintDangerousTriggersDryRun(t *testing.T) {
@@ -371,13 +382,13 @@ Review.
 `), 0o600))
 				compiler := NewCompiler(WithLint(true))
 				compiler.gitRoot = dir
-				compiler.SetSkipValidation(true)
-				compiler.SetDryRun(dryRun)
+				compiler.skipValidation = true
+				compiler.dryRun = dryRun
 				data, err := compiler.ParseWorkflowFile(source)
 				require.NoError(t, err)
 				require.NoError(t, compiler.CompileWorkflowData(data, source))
-				counts[threshold] = compiler.GetWarningCount()
-				require.Equal(t, []string{"all"}, data.Roles, "dry-run must preserve the authored policy")
+				counts[threshold] = compiler.BatchReport().WarningCount
+				require.Equal(t, []string{"all"}, data.Triggers.TriggerAccess.Roles, "dry-run must preserve the authored policy")
 				if dryRun {
 					content, err := os.ReadFile(filepath.Join(dir, "review.lock.yml"))
 					require.NoError(t, err)
@@ -416,9 +427,9 @@ func TestCompilerLintDangerousTriggersImportedFiltering(t *testing.T) {
 					require.NoError(t, os.WriteFile(shared, []byte("---\ntools: {github: {min-integrity: "+threshold+"}}\n---\n"), 0o600))
 					compiler := NewCompiler(WithLint(true))
 					compiler.gitRoot = dir
-					compiler.SetSkipValidation(true)
+					compiler.skipValidation = true
 					require.NoError(t, compiler.CompileWorkflow(source))
-					counts[threshold] = compiler.GetWarningCount()
+					counts[threshold] = compiler.BatchReport().WarningCount
 				}
 				require.Equal(t, counts["approved"]+warnings, counts["none"], "only the weak-filtering trigger warnings differ")
 			})
@@ -438,13 +449,13 @@ jobs:
       - run: echo safe
 `
 	require.NoError(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(
-		&WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}}, content, "test.md",
+		&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, content, "test.md",
 	))
 }
 
 func TestCompilerLintRejectsInvalidGeneratedAST(t *testing.T) {
 	t.Parallel()
-	require.ErrorContains(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, "jobs: [", "test.md"), "cannot parse generated Actions AST")
+	require.ErrorContains(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{}, "jobs: [", "test.md"), "cannot parse generated Actions AST")
 }
 
 func TestCompilerLintAuthenticatedWebhookPipeline(t *testing.T) {
@@ -471,7 +482,7 @@ jobs:
           jq -c '.items[] | select(.type == "report_security_finding") | {text: "\(.summary)\n\n\(.details)"}' \
             ` + tc.payload + ` | curl --fail -sS -H 'Content-Type: application/json' --data @- "$WEBHOOK"
 `
-			data := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
+			data := &WorkflowData{}
 			if tc.safeOutput {
 				data.SafeOutputs = &SafeOutputsConfig{Jobs: map[string]*SafeJobConfig{"report-security-finding": {}}}
 			}
@@ -523,8 +534,8 @@ Report findings privately.
 `), 0o600))
 		compiler := NewCompiler(WithLint(true))
 		compiler.gitRoot = dir
-		compiler.SetReadOnly(true)
-		compiler.SetSkipValidation(true)
+		compiler.readOnly = true
+		compiler.skipValidation = true
 		err := compiler.CompileWorkflow(source)
 		if !disclose {
 			require.NoError(t, err)
@@ -583,8 +594,8 @@ Shared credential resolver.
 `), 0o600))
 			compiler := NewCompiler(WithLint(true), WithNoEmit(true))
 			compiler.gitRoot = dir
-			compiler.SetReadOnly(true)
-			compiler.SetSkipValidation(true)
+			compiler.readOnly = true
+			compiler.skipValidation = true
 			err := compiler.CompileWorkflow(source)
 			if disclose {
 				require.ErrorContains(t, err, "[secret-leak]")
@@ -606,11 +617,11 @@ func TestCompilerLintPreservesThreatSuppressions(t *testing.T) {
 		if active {
 			expires = time.Now().UTC().AddDate(0, 0, 1).Format("2006-01-02")
 		}
-		data := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{
+		data := &WorkflowData{
 			ThreatDetectionSuppressions: []ThreatDetectionSuppression{{
 				Rule: "CTR-006", Reason: "Test suppression", Expires: expires,
 			}},
-		}}
+		}
 		err := NewCompiler(WithLint(true)).lintCompiledWorkflow(data, content, "test.md")
 		if active {
 			require.NoError(t, err)
@@ -626,11 +637,12 @@ func TestCompilerLintCTR017SuppressionDoesNotHideOverprovisionedSecrets(t *testi
 	expires := time.Now().UTC().AddDate(0, 0, 1).Format("2006-01-02")
 	document, err := aw.Parse("---\nstrict: true\non: workflow_dispatch\n---\nReview.\n")
 	require.NoError(t, err)
-	data := &WorkflowData{SourceDocument: document, RawFrontmatter: document.Frontmatter, ParsedFrontmatter: &FrontmatterConfig{
+	data := &WorkflowData{
+		Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
 		ThreatDetectionSuppressions: []ThreatDetectionSuppression{{
 			Rule: "CTR-017", Reason: "Reviewed secret leak", Expires: expires,
 		}},
-	}}
+	}
 	content := "jobs:\n  call:\n    uses: octo/shared/.github/workflows/deploy.yml@0123456789abcdef0123456789abcdef01234567\n    secrets: inherit\n"
 
 	err = NewCompiler(WithLint(true)).lintCompiledWorkflow(data, content, "test.md")
@@ -641,8 +653,8 @@ func TestCompilerLintWarningsRemainAdvisory(t *testing.T) {
 	t.Parallel()
 	content := "jobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: example/action@main\n"
 	compiler := NewCompiler(WithLint(true))
-	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, content, "test.md"))
-	require.Positive(t, compiler.GetWarningCount())
+	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, content, "test.md"))
+	require.Positive(t, compiler.BatchReport().WarningCount)
 }
 
 func TestCompilerLintGeneratedPRCheckoutSteps(t *testing.T) {
@@ -670,18 +682,22 @@ Maintain the repository.
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 	compiler := NewCompiler(WithLint(true))
 	compiler.gitRoot = dir
-	compiler.SetReadOnly(true)
-	compiler.SetSkipValidation(true)
-	require.NoError(t, compiler.CompileWorkflow(path))
-	require.Zero(t, compiler.GetWarningCount())
+	compiler.readOnly = true
+	compiler.skipValidation = true
+	require.NoError(t, compiler.compileWorkflow(path))
+	require.Zero(t, compiler.BatchReport().WarningCount)
 	lock, err := os.ReadFile(filepath.Join(dir, "pr-checkout.lock.yml"))
 	require.NoError(t, err)
 	require.Contains(t, string(lock), "persist-credentials: true")
 	require.Contains(t, string(lock), "Configure Git credentials")
-	require.NotEmpty(t, compiler.prCheckoutLintBlock)
+	job, ok := compiler.jobManager.GetJob("safe_outputs")
+	require.True(t, ok)
+	require.NotEmpty(t, job.emittedCheckoutOrigins)
 	require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\ntools:\n  github: false\n---\nNo PR checkout.\n"), 0o600))
-	require.NoError(t, compiler.CompileWorkflow(path))
-	require.Empty(t, compiler.prCheckoutLintBlock, "compiler reuse must not preserve a previous workflow's exception")
+	require.NoError(t, compiler.compileWorkflow(path))
+	if job, ok = compiler.jobManager.GetJob("safe_outputs"); ok {
+		require.Empty(t, job.emittedCheckoutOrigins, "compiler reuse must not preserve a previous workflow's exemption")
+	}
 }
 
 func TestCompilerLintGeneratedPRCheckoutTransformations(t *testing.T) {
@@ -725,10 +741,10 @@ Maintain the repository.
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 			compiler := NewCompiler(WithLint(true))
 			compiler.gitRoot = dir
-			compiler.SetReadOnly(true)
-			compiler.SetSkipValidation(true)
+			compiler.readOnly = true
+			compiler.skipValidation = true
 			require.NoError(t, compiler.CompileWorkflow(path))
-			require.Zero(t, compiler.GetWarningCount())
+			require.Zero(t, compiler.BatchReport().WarningCount)
 			lock, err := os.ReadFile(filepath.Join(dir, "pr-checkout.lock.yml"))
 			require.NoError(t, err)
 			require.Contains(t, string(lock), tc.wantLockContent)
@@ -749,25 +765,32 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 			compiler := NewCompiler(WithLint(true))
 			compiler.gitRoot = dir
 			if policy == "cli" {
-				compiler.SetStrictMode(true)
+				compiler.strictMode = true
 			}
 			if policy == "repository" {
 				configDir := filepath.Join(dir, ".github", "workflows")
 				require.NoError(t, os.MkdirAll(configDir, 0o755))
 				require.NoError(t, os.WriteFile(filepath.Join(configDir, "aw.json"), []byte(`{"strict":true}`), 0o600))
 			}
-			data := &WorkflowData{SourceDocument: document, RawFrontmatter: document.FrontmatterResult().Frontmatter, ParsedFrontmatter: &FrontmatterConfig{}}
+			resolvedPolicy, err := resolveWorkflowPolicy(document.FrontmatterResult().Frontmatter, nil)
+			require.NoError(t, err)
+			data := &WorkflowData{
+				Document:       WorkflowDocument{Source: model.NewSourceDocument(document)},
+				WorkflowPolicy: resolvedPolicy,
+			}
+			defer compiler.finishRun(compiler.engineCatalog)
+			require.NoError(t, compiler.resetForCompile(data, "test.md"))
 			err = compiler.lintCompiledWorkflow(data, "on:\n  workflow_run:\n    workflows: [Build]\n    branches: ['*']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md")
 			if policy == "authored" {
 				require.NoError(t, err)
-				require.Positive(t, compiler.GetWarningCount())
+				require.Positive(t, compiler.BatchReport().WarningCount)
 			} else {
 				require.ErrorContains(t, err, "[workflow-run-scope]")
 			}
 			after, err := aw.Emit(document)
 			require.NoError(t, err)
 			require.Equal(t, original, after)
-			require.Equal(t, false, data.RawFrontmatter["strict"])
+			require.Equal(t, false, document.Frontmatter["strict"])
 		})
 	}
 }
@@ -779,13 +802,13 @@ func TestCompilerLintAllowsOnlyWellFormedMutableActionRefs(t *testing.T) {
 			t.Parallel()
 			document, err := aw.Parse("---\non: workflow_dispatch\n---\nTest.\n")
 			require.NoError(t, err)
-			data := &WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}}
+			data := &WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}
 			compiler := NewCompiler(WithLint(true))
-			compiler.SetAllowActionRefs(allow)
+			compiler.allowActionRefs = allow
 			err = compiler.lintCompiledWorkflow(data, "on: workflow_dispatch\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: example/action@v1\n", "test.md")
 			if allow {
 				require.NoError(t, err)
-				require.Positive(t, compiler.GetWarningCount())
+				require.Positive(t, compiler.BatchReport().WarningCount)
 			} else {
 				require.ErrorContains(t, err, "[action-pin]")
 			}
@@ -835,7 +858,7 @@ Use self-repository actions and workflows.
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 			compiler := NewCompiler(WithLint(true))
 			compiler.gitRoot = dir
-			compiler.SetReadOnly(true)
+			compiler.readOnly = true
 			require.NoError(t, compiler.CompileWorkflow(path))
 			lock, err := os.ReadFile(filepath.Join(dir, "self-repository.lock.yml"))
 			require.NoError(t, err)
@@ -876,22 +899,22 @@ Triage new issues.
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 			compiler := NewCompiler(WithVersion("v0.93.5"), WithLint(true))
 			compiler.gitRoot = dir
-			compiler.SetActionMode(mode)
-			compiler.SetReadOnly(true)
-			compiler.SetSkipValidation(true)
+			compiler.actionMode = mode
+			compiler.readOnly = true
+			compiler.skipValidation = true
 			_, resolver := compiler.ensureSharedActionCacheAndResolver()
 			repo := GitHubActionsOrgRepo + "/setup"
 			if mode == ActionModeRelease {
 				repo = GitHubOrgRepo + "/actions/setup"
 			}
-			resolver.failedResolutions[repo+"@v0.93.5"] = struct{}{}
+			resolver.markFailed(repo+"@v0.93.5", errors.New("missing version"))
 			baseRepo := GitHubActionsOrgRepo
 			if mode == ActionModeRelease {
 				baseRepo = GitHubOrgRepo
 			}
-			resolver.failedResolutions[baseRepo+"@v0.93.5"] = struct{}{}
+			resolver.markFailed(baseRepo+"@v0.93.5", errors.New("missing version"))
 			require.NoError(t, compiler.CompileWorkflow(path))
-			require.Positive(t, compiler.GetWarningCount(), "unresolved generated refs must remain visible")
+			require.Positive(t, compiler.BatchReport().WarningCount, "unresolved generated refs must remain visible")
 			lock, err := os.ReadFile(filepath.Join(dir, "triage.lock.yml"))
 			require.NoError(t, err)
 			require.Contains(t, string(lock), "uses: "+repo+"@v0.93.5")
@@ -902,21 +925,21 @@ Triage new issues.
 
 			lockPath := filepath.Join(dir, "triage.lock.yml")
 			require.NoError(t, os.Remove(lockPath))
-			compiler.SetNoEmit(true)
+			compiler.noEmit = true
 			for _, dryRun := range []bool{false, true} {
-				compiler.SetDryRun(dryRun)
+				compiler.dryRun = dryRun
 				require.NoError(t, compiler.CompileWorkflow(path), "no-emit and dry-run compilation must preserve generated references")
-				require.Positive(t, compiler.GetWarningCount(), "generated fallbacks must still produce warnings")
+				require.Positive(t, compiler.BatchReport().WarningCount, "generated fallbacks must still produce warnings")
 				_, err := os.Stat(lockPath)
 				require.True(t, os.IsNotExist(err), "no-emit compilation must not write a lock file")
 			}
-			compiler.SetDryRun(false)
-			compiler.SetNoEmit(false)
+			compiler.dryRun = false
+			compiler.noEmit = false
 
 			if mode == ActionModeAction {
 				runtimeSource := strings.Replace(source, "tools:\n", "tools:\n  agentic-workflows: true\n", 1)
 				runtimeSource = strings.Replace(runtimeSource, "permissions:\n", "permissions:\n  actions: read\n", 1)
-				resolver.failedResolutions[GitHubActionsOrgRepo+"/setup-cli@v0.93.5"] = struct{}{}
+				resolver.markFailed(GitHubActionsOrgRepo+"/setup-cli@v0.93.5", errors.New("missing version"))
 				require.NoError(t, os.WriteFile(path, []byte(runtimeSource), 0o600))
 				require.NoError(t, compiler.CompileWorkflow(path), "compiler-owned setup-cli failures must remain advisory")
 				lock, err := os.ReadFile(filepath.Join(dir, "triage.lock.yml"))
@@ -987,12 +1010,12 @@ Inspect workflows.
 `), 0o600))
 	compiler := NewCompiler(WithVersion("v0.93.5"), WithLint(true))
 	compiler.gitRoot = dir
-	compiler.SetActionMode(ActionModeAction)
-	compiler.SetReadOnly(true)
-	compiler.SetSkipValidation(true)
+	compiler.actionMode = ActionModeAction
+	compiler.readOnly = true
+	compiler.skipValidation = true
 	_, resolver := compiler.ensureSharedActionCacheAndResolver()
 	for _, repo := range []string{GitHubActionsOrgRepo, GitHubActionsOrgRepo + "/setup", GitHubActionsOrgRepo + "/setup-cli"} {
-		resolver.failedResolutions[repo+"@v0.93.5"] = struct{}{}
+		resolver.markFailed(repo+"@v0.93.5", errors.New("missing version"))
 	}
 	require.NoError(t, compiler.CompileWorkflow(path))
 	lock, err := os.ReadFile(filepath.Join(dir, "runtime.lock.yml"))
@@ -1022,13 +1045,15 @@ func TestCompilerGeneratedActionRefsOwnership(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			data := &WorkflowData{generatedActionRefs: map[string]struct{}{reference: {}}, Jobs: tc.jobs}
+			compiler := NewCompiler()
+			compiler.compileState.generatedActionRefs = map[string]struct{}{reference: {}}
+			data := &WorkflowData{Jobs: tc.jobs}
 			if tc.failure.Repo != "" {
-				data.ActionResolutionFailures = []GHAWManifestResolutionFailure{tc.failure}
+				compiler.compileState.actionResolutionFailures = []GHAWManifestResolutionFailure{tc.failure}
 			}
-			_, got := compilerGeneratedActionRefs(data)[reference]
+			_, got := compiler.compilerGeneratedActionRefs(data)[reference]
 			require.Equal(t, tc.want, got)
-			require.Contains(t, data.generatedActionRefs, reference, "filtering must not mutate rendering state")
+			require.Contains(t, compiler.compileState.generatedActionRefs, reference, "filtering must not mutate rendering state")
 		})
 	}
 }
@@ -1041,10 +1066,10 @@ func TestCompilerLintUnavailableJavaScriptDoesNotCountAsWarning(t *testing.T) {
 		t.Run(fmt.Sprintf("dry-run=%t", dryRun), func(t *testing.T) {
 			t.Parallel()
 			compiler := NewCompiler(WithLint(true))
-			compiler.SetDryRun(dryRun)
-			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}},
+			compiler.dryRun = dryRun
+			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}},
 				"on: workflow_dispatch\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md"))
-			require.Zero(t, compiler.GetWarningCount())
+			require.Zero(t, compiler.BatchReport().WarningCount)
 		})
 	}
 }
@@ -1071,9 +1096,9 @@ func TestCompilerLintSupportedWorkflowShapes(t *testing.T) {
 				require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 				compiler := NewCompiler(WithLint(true), WithNoEmit(mode == "no-emit"))
 				compiler.gitRoot = dir
-				compiler.SetReadOnly(true)
-				compiler.SetSkipValidation(true)
-				compiler.SetDryRun(mode == "dry-run")
+				compiler.readOnly = true
+				compiler.skipValidation = true
+				compiler.dryRun = mode == "dry-run"
 				require.NoError(t, compiler.CompileWorkflow(path))
 				lock := filepath.Join(dir, "test.lock.yml")
 				if mode == "no-emit" {
@@ -1109,9 +1134,9 @@ jobs:
 Test.
 `), 0o600))
 				compiler := NewCompiler(WithNoEmit(noEmit), WithLint(!skipLint))
-				compiler.SetReadOnly(true)
-				compiler.SetSkipValidation(true)
-				compiler.SetStrictMode(false)
+				compiler.readOnly = true
+				compiler.skipValidation = true
+				compiler.strictMode = false
 				data, err := compiler.ParseWorkflowFile(path)
 				require.NoError(t, err)
 				err = compiler.CompileWorkflowData(data, path)

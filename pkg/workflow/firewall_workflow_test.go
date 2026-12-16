@@ -20,22 +20,22 @@ import (
 func TestFirewallWorkflowNetworkConfiguration(t *testing.T) {
 	// Create workflow data with network defaults, firewall enabled, and web-fetch tool
 	workflowData := &WorkflowData{
-		Name:  "firewall",
-		Model: "claude-3-5-sonnet-20241022",
-		EngineConfig: &EngineConfig{
+		DisplayName: "firewall",
+		Model:       "claude-3-5-sonnet-20241022",
+		Engine: &EngineConfig{
 			ID: "claude",
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Network: NetworkPermissions{
 			Allowed:  []string{"claude"},
 			Firewall: &FirewallConfig{Enabled: true},
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"web-fetch": nil,
-		},
+		}),
 	}
 
 	t.Run("example.com is not in default allowed domains", func(t *testing.T) {
-		allowedDomains := GetAllowedDomains(workflowData.NetworkPermissions)
+		allowedDomains := GetAllowedDomains(&workflowData.Network)
 		for _, domain := range allowedDomains {
 			if domain == "example.com" {
 				t.Error("example.com should not be in the default allowed domains list")
@@ -45,7 +45,7 @@ func TestFirewallWorkflowNetworkConfiguration(t *testing.T) {
 
 	t.Run("AWF is installed with firewall enabled", func(t *testing.T) {
 		engine := NewClaudeEngine()
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 		// With AWF enabled: Node.js setup, AWF install, Claude install = 3 steps
 		// (secret validation is now in the activation job)
@@ -62,7 +62,7 @@ func TestFirewallWorkflowNetworkConfiguration(t *testing.T) {
 
 	t.Run("execution step includes AWF wrapper", func(t *testing.T) {
 		engine := NewClaudeEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test-log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")
@@ -104,7 +104,7 @@ func TestFirewallWorkflowCompilation(t *testing.T) {
 
 	// Create compiler
 	c := NewCompiler(WithVersion("firewall"))
-	c.SetSkipValidation(true)
+	c.skipValidation = true
 
 	// Extract and verify tools
 	tools := extractToolsMapFromFrontmatter(frontmatter)
@@ -113,10 +113,11 @@ func TestFirewallWorkflowCompilation(t *testing.T) {
 	}
 
 	// Verify network permissions
-	networkPerms := c.extractNetworkPermissions(frontmatter)
-	if networkPerms == nil {
-		t.Fatal("Network permissions should be configured")
+	decoded, err := decodeMainNetwork(frontmatter)
+	if err != nil {
+		t.Fatalf("Network permissions decode failed: %v", err)
 	}
+	networkPerms := &decoded
 
 	// Verify it's using defaults ecosystem
 	if len(networkPerms.Allowed) != 1 || networkPerms.Allowed[0] != "defaults" {

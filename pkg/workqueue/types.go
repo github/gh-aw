@@ -6,11 +6,23 @@ const (
 	FileName      = "work-queue.jsonl"
 	DefaultBranch = "work-queue"
 	// Version is the ledger protocol version; replay rejects every other version.
-	Version = 5
+	Version = 6
+
+	// Protocol v6 bounds shared with the JS runtime.
+	OperationsPerCommit       = 256
+	LedgerBytes               = 64 * 1024 * 1024
+	DeadlineMinutesMax        = 525600
+	ConversionDeadlineMinutes = 4320
+)
+
+// Closed cancellation and release reasons.
+var (
+	WorkCancellationReasons = []string{"attempts_exhausted", "operator", "tracker_closed", "worker_contract_obsolete", "deadline_exceeded", "dependency_failed"}
+	ReleaseReasons          = []string{"launch_failed", "worker_terminated", "run_terminal", "run_missing", "operator"}
 )
 
 // Actor is built from the publishing job's own context; write access to the
-// queue branch is the only authority v5 relies on.
+// queue branch is the only authority v6 relies on.
 type Actor struct {
 	Role       string `json:"role"`
 	Repository string `json:"repository"`
@@ -29,7 +41,7 @@ type Request struct {
 // Operation is the canonical JSON of one closed ledger operation.
 type Operation = json.RawMessage
 
-// QueueCommit is one line of work-queue.jsonl. At is informational only.
+// QueueCommit is one line of work-queue.jsonl. At is read only for Work admission and deadline_exceeded.
 type QueueCommit struct {
 	Version    int         `json:"version"`
 	ID         string      `json:"id"`
@@ -55,6 +67,19 @@ type Dependency struct {
 	WorkID    string    `json:"work_id,omitempty"`
 	Resource  *Resource `json:"resource,omitempty"`
 	Condition string    `json:"condition,omitempty"`
+}
+
+// workEdge and externalEdge are the two closed wire forms of a Dependency.
+// They are field-set sources only; Dependency is the decoded form.
+type workEdge struct {
+	Kind   string `json:"kind"`
+	WorkID string `json:"work_id"`
+}
+
+type externalEdge struct {
+	Kind      string   `json:"kind"`
+	Resource  Resource `json:"resource"`
+	Condition string   `json:"condition"`
 }
 
 type Replacement struct {
@@ -84,6 +109,7 @@ type WorkDefinition struct {
 	Tracker       *Resource         `json:"tracker,omitempty"`
 	ReplacementOf *Replacement      `json:"replacement_of,omitempty"`
 	Continuation  *WorkContinuation `json:"continuation,omitempty"`
+	Deadline      int               `json:"deadline,omitempty"`
 }
 
 type ObservationOperation struct {
@@ -238,6 +264,7 @@ type WorkState struct {
 	State                string          `json:"state"`
 	Position             Position        `json:"position"`
 	Attempts             int             `json:"attempts"`
+	AdmittedAt           int64           `json:"admitted_at"`
 	ClaimID              string          `json:"claim_id,omitempty"`
 	CompletionID         string          `json:"completion_id,omitempty"`
 	Effects              json.RawMessage `json:"effects,omitempty"`
@@ -304,29 +331,72 @@ type Stats struct {
 }
 
 // Projection is the state derived by replaying the ledger in file order.
+// Its JSON-tagged fields define the CheckpointState wire record.
 type Projection struct {
-	Repository string
-	Tip        string
+	Repository string `json:"repository"`
+	Tip        string `json:"tip"`
 	// Commits is the ordinal of the next commit, including history folded into a checkpoint.
-	Commits      int
-	Works        map[string]*WorkState
-	Claims       map[string]*ClaimState
-	Dispatches   map[string]*DispatchState
-	Observations map[string]ObservationOperation
-	Requests     map[string]struct{}
-	WorkCreators map[string]Actor
-	Transactions []QueueCommit
-	Stats        Stats
-
-	dispatchOrder []string
-	admission     *admissionIndex
+	Commits      int                             `json:"commits"`
+	Works        map[string]*WorkState           `json:"works"`
+	Claims       map[string]*ClaimState          `json:"claims"`
+	Dispatches   map[string]*DispatchState       `json:"dispatches"`
+	Observations map[string]ObservationOperation `json:"observations"`
+	Requests     []string                        `json:"requests"`
+	WorkCreators map[string]Actor                `json:"work_creators"`
+	Stats        Stats                           `json:"-"`
+	View         ProjectionView                  `json:"-"`
+	Canonical    json.RawMessage                 `json:"-"`
 }
 
-// Decision is a planned dispatch_next selection.
-type Decision struct {
-	Operations []ClaimOperation `json:"operations"`
-	Dispatches []string         `json:"dispatches"`
-	Reason     string           `json:"reason"`
+// ProjectionView carries precomputed read-only views from the JS runtime.
+type ProjectionView struct {
+	DispatchOrder []string                    `json:"dispatch_order"`
+	Dependencies  map[string]DependencyStatus `json:"dependencies"`
+	Eligible      map[string][]string         `json:"eligible"`
+	Gates         map[string][]string         `json:"gates"`
+}
+
+// DependencyStatus reports whether an available Work's dependencies are satisfied.
+type DependencyStatus struct {
+	Ready  bool   `json:"ready"`
+	Reason string `json:"reason"`
+}
+
+// DispatchOrder returns Dispatch IDs in causal admission order.
+func (state Projection) DispatchOrder() []string {
+	return state.View.DispatchOrder
+}
+
+// DependencyStatus returns the precomputed dependency status for an available Work.
+func (state Projection) DependencyStatus(work *WorkState) (bool, string) {
+	if work == nil {
+		return false, ""
+	}
+	status, ok := state.View.Dependencies[work.WorkID]
+	if !ok {
+		return false, ""
+	}
+	return status.Ready, status.Reason
+}
+
+// EligibleWork returns pool Work in dispatch order: priority ascending, then causal FIFO.
+func (state Projection) EligibleWork(pool string) []*WorkState {
+	ids := state.View.Eligible[pool]
+	eligible := make([]*WorkState, 0, len(ids))
+	for _, id := range ids {
+		if work, ok := state.Works[id]; ok {
+			eligible = append(eligible, work)
+		}
+	}
+	return eligible
+}
+
+// FIFOCompare orders Work by causal admission position.
+func FIFOCompare(a, b Position) int {
+	if a.Commit != b.Commit {
+		return a.Commit - b.Commit
+	}
+	return a.Operation - b.Operation
 }
 
 // Assignment is the worker's view of one Dispatch.

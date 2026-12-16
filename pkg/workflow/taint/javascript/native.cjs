@@ -1,5 +1,4 @@
 const { createRequire } = require("node:module");
-const { readFileSync } = require("node:fs");
 const path = require("node:path");
 
 const expectedVersion = "7.0.0-dev.20260707.2";
@@ -32,8 +31,8 @@ const fields = [
 ];
 const lists = ["statements", "declarations", "arguments", "parameters", "elements", "properties", "templateSpans", "clauses"];
 
-function main() {
-  const load = createRequire(path.join(process.argv[1], "package.json"));
+function parseBatch(request) {
+  const load = createRequire(path.join(request.directory, "package.json"));
   if (load("@typescript/native-preview/package.json").version !== expectedVersion) {
     throw new Error("incompatible native compiler");
   }
@@ -45,7 +44,6 @@ function main() {
       .filter(([name, value]) => typeof value === "number" && !name.startsWith("First") && !name.startsWith("Last"))
       .map(([name, value]) => [value, name])
   );
-  const request = JSON.parse(readFileSync(0, "utf8"));
   if (!Array.isArray(request.sources) || request.sources.length > 64 || request.sources.some(source => typeof source !== "string" || source.length > 1024 * 1024)) {
     throw new Error("invalid JavaScript batch");
   }
@@ -108,17 +106,21 @@ function main() {
         return { error: "unavailable" };
       }
     });
-    process.stdout.write(JSON.stringify(results));
+    return { results };
   } finally {
     api.close();
   }
 }
 
-try {
-  main();
-} catch {
-  // Compiler errors can contain source snippets. The caller reports only
-  // this fixed, value-free failure and keeps the analysis incomplete.
-  process.stderr.write("Native TypeScript AST unavailable or source could not be parsed\n");
-  process.exitCode = 1;
+/** Go bridge. @param {{directory: string, sources: string[]}} request */
+function parse(request) {
+  try {
+    return parseBatch(request);
+  } catch {
+    // Compiler errors can contain source snippets. The caller reports only
+    // this fixed, value-free failure and keeps the analysis incomplete.
+    throw new Error("Native TypeScript AST unavailable or source could not be parsed");
+  }
 }
+
+module.exports = { parse };

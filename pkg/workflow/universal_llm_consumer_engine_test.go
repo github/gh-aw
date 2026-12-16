@@ -36,8 +36,8 @@ func TestUniversalLLMConsumerEngine_ApplyUniversalProviderEnv_SetsProvider(t *te
 		t.Run(tt.model, func(t *testing.T) {
 			env := map[string]string{}
 			engine.ApplyUniversalProviderEnv(env, &WorkflowData{
-				Model:        tt.model,
-				EngineConfig: &EngineConfig{},
+				Model:  tt.model,
+				Engine: &EngineConfig{},
 			}, true)
 			assert.Equal(t, tt.provider, env["GH_AW_LLM_PROVIDER"])
 		})
@@ -49,11 +49,11 @@ func TestUniversalLLMConsumerEngine_CopilotCredentialIsolation(t *testing.T) {
 	for _, useCopilotRequests := range []bool{false, true} {
 		for _, firewallEnabled := range []bool{false, true} {
 			t.Run(strconv.FormatBool(useCopilotRequests)+"/"+strconv.FormatBool(firewallEnabled), func(t *testing.T) {
-				data := &WorkflowData{Model: "copilot/gpt-5", EngineConfig: &EngineConfig{}}
+				data := &WorkflowData{Model: "copilot/gpt-5", Engine: &EngineConfig{}}
 				expectedToken := "${{ secrets.COPILOT_GITHUB_TOKEN }}"
 				expectedSecrets := []string{"COPILOT_GITHUB_TOKEN"}
 				if useCopilotRequests {
-					data.Permissions = "copilot-requests: write"
+					data.Permissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
 					expectedToken = "${{ github.token }}"
 					expectedSecrets = []string{}
 				}
@@ -78,7 +78,7 @@ func TestUniversalLLMConsumerEngine_NonCopilotCredentials(t *testing.T) {
 	for _, model := range []string{"anthropic/claude-sonnet-4.6", "openai/gpt-5", "codex/gpt-5"} {
 		t.Run(model, func(t *testing.T) {
 			env := map[string]string{}
-			engine.ApplyUniversalProviderEnv(env, &WorkflowData{Model: model, EngineConfig: &EngineConfig{}}, true)
+			engine.ApplyUniversalProviderEnv(env, &WorkflowData{Model: model, Engine: &EngineConfig{}}, true)
 			assert.NotContains(t, env, "COPILOT_GITHUB_TOKEN")
 			if model == "anthropic/claude-sonnet-4.6" {
 				assert.Equal(t, "${{ secrets.ANTHROPIC_API_KEY }}", env["ANTHROPIC_API_KEY"])
@@ -131,12 +131,12 @@ func TestUniversalLLMConsumerEngine_CrushRoutingBackend(t *testing.T) {
 	engine := &UniversalLLMConsumerEngine{}
 	workflow := &WorkflowData{
 		Model: "openai/gpt-5",
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "crush",
 		},
 	}
 	assert.Equal(t, UniversalLLMBackendCodex, engine.resolveBackend(workflow))
-	workflow.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{}
+	workflow.Engine.ModelRouting = &CopilotModelRoutingConfig{}
 	assert.Equal(t, UniversalLLMBackendCopilot, engine.resolveBackend(workflow))
 }
 
@@ -173,9 +173,9 @@ func TestUniversalLLMConsumerEngine_ProviderURLsFollowNetworkTopology(t *testing
 		t.Run(tc.name, func(t *testing.T) {
 			env := map[string]string{}
 			engine.ApplyUniversalProviderEnv(env, &WorkflowData{
-				Model:        tc.model,
-				EngineConfig: &EngineConfig{},
-				SandboxConfig: &SandboxConfig{
+				Model:  tc.model,
+				Engine: &EngineConfig{},
+				Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{ID: "awf", Runtime: tc.runtime},
 				},
 			}, true)

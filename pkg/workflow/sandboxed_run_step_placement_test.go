@@ -136,9 +136,6 @@ func TestUnsupportedSandboxedRunStepsRawValidation(t *testing.T) {
 		{"safe-outputs.threat-detection.post-steps", func(s any) map[string]any {
 			return map[string]any{"safe-outputs": map[string]any{"threat-detection": map[string]any{"post-steps": s}}}
 		}},
-		{"secret-masking.steps", func(s any) map[string]any {
-			return map[string]any{"secret-masking": map[string]any{"steps": s}}
-		}},
 	}
 	for _, tt := range tests {
 		for _, field := range []string{"network", "sandbox"} {
@@ -160,12 +157,72 @@ func TestUnsupportedSandboxedRunStepsRawValidation(t *testing.T) {
 
 func TestUnsupportedSandboxedRunStepsImportedRawValidation(t *testing.T) {
 	for _, imports := range []*parser.ImportsResult{
-		{MergedSafeOutputs: []string{`{"jobs":{"test":{"steps":[{"run":"echo hi","sandbox":{}}]}}}`}},
-		{MergedSafeOutputs: []string{`{"threat-detection":{"post-steps":[{"run":"echo hi","network":{}}]}}`}},
-		{MergedSecretMasking: "{\"steps\":[{\"run\":\"echo hi\",\"network\":{}}]}\n"},
+		{Frontmatters: []parser.ImportedFrontmatter{{
+			Path: "shared/jobs.md",
+			Frontmatter: map[string]any{
+				"safe-outputs": map[string]any{
+					"jobs": map[string]any{
+						"test": map[string]any{
+							"steps": []any{map[string]any{"run": "echo hi", "sandbox": map[string]any{}}},
+						},
+					},
+				},
+			},
+		}}},
+		{Frontmatters: []parser.ImportedFrontmatter{{
+			Path: "shared/threat.md",
+			Frontmatter: map[string]any{
+				"safe-outputs": map[string]any{
+					"threat-detection": map[string]any{
+						"post-steps": []any{map[string]any{"run": "echo hi", "network": map[string]any{}}},
+					},
+				},
+			},
+		}}},
 	} {
 		require.ErrorContains(t, validateUnsupportedSandboxedRunSteps(nil, imports), "would run without AWF")
 	}
+}
+
+func TestUnsupportedSandboxedRunStepsSecretMaskingSlice(t *testing.T) {
+	for _, field := range []string{"network", "sandbox"} {
+		for _, nested := range []bool{false, true} {
+			step := map[string]any{"run": "echo hi", field: map[string]any{}}
+			if nested {
+				step = map[string]any{"parallel": []any{step}}
+			}
+			t.Run(fmt.Sprintf("main/%s/nested=%t", field, nested), func(t *testing.T) {
+				err := NewCompiler().resolveSecretMasking(
+					map[string]any{"secret-masking": map[string]any{"steps": []any{step}}},
+					&WorkflowData{},
+					nil,
+				)
+				require.ErrorContains(t, err, "secret-masking.steps[0]")
+				require.ErrorContains(t, err, "would run without AWF")
+			})
+			t.Run(fmt.Sprintf("import/%s/nested=%t", field, nested), func(t *testing.T) {
+				err := NewCompiler().resolveSecretMasking(
+					nil,
+					&WorkflowData{},
+					&parser.ImportsResult{
+						Frontmatters: []parser.ImportedFrontmatter{
+							{
+								Path:        "shared/mask.md",
+								Frontmatter: map[string]any{"secret-masking": map[string]any{"steps": []any{step}}},
+							},
+						},
+					},
+				)
+				require.ErrorContains(t, err, "secret-masking.steps[0]")
+				require.ErrorContains(t, err, "would run without AWF")
+			})
+		}
+	}
+	require.NoError(t, NewCompiler().resolveSecretMasking(
+		map[string]any{"secret-masking": map[string]any{"steps": []any{map[string]any{"run": "echo hi"}}}},
+		&WorkflowData{},
+		nil,
+	))
 }
 
 func TestUnsupportedSandboxedRunStepsCompileWithoutSchema(t *testing.T) {
@@ -182,7 +239,6 @@ func TestUnsupportedSandboxedRunStepsCompileWithoutSchema(t *testing.T) {
 			content := "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: claude\n" + section.yaml + "\n---\n\n# Test\n"
 			require.NoError(t, os.WriteFile(file, []byte(content), 0644))
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 			require.Error(t, compiler.CompileWorkflow(file))
 		})
 	}
@@ -193,7 +249,6 @@ func TestUnsupportedSandboxedRunStepsRejectedBeforeExtraction(t *testing.T) {
 		"test": map[string]any{"steps": []any{map[string]any{"run": "echo hi", "network": map[string]any{}}}},
 	}}}
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	_, err := compiler.resolveToolsAndConfig(&parser.FrontmatterResult{Frontmatter: raw}, "", nil, "", &parser.ImportsResult{})
+	_, err := compiler.resolveToolsAndConfig(&parser.FrontmatterResult{Frontmatter: raw}, "", &engineSetupResult{importsResult: &parser.ImportsResult{}})
 	require.ErrorContains(t, err, "safe-outputs.jobs.test.steps[0]")
 }

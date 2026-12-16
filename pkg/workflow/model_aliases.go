@@ -30,7 +30,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -39,6 +38,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/syncutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
 var modelAliasesLog = logger.New("workflow:model_aliases")
@@ -181,85 +181,9 @@ func BuiltinModelAliases() map[string][]string {
 //     returned and callers may freely modify it.
 func MergeImportedModelAliases(importedModels []map[string][]string, frontmatterModels map[string][]string) map[string][]string {
 	modelAliasesLog.Printf("Merging model aliases: %d import(s), %d frontmatter override(s)", len(importedModels), len(frontmatterModels))
-
-	// Fast path: the vast majority of workflows have no imported or frontmatter model
-	// aliases.  Avoid deep-copying the 52-entry builtin map (154 string slices) on every
-	// ParseWorkflowFile call by returning the shared read-only builtin map directly.
-	if len(importedModels) == 0 && len(frontmatterModels) == 0 {
-		result := getBuiltinOnlyAliasMap()
-		modelAliasesLog.Printf("Fast path: returning shared builtin alias map (%d entries)", len(result))
-		return result
-	}
-
-	merged := BuiltinModelAliases()
-
-	// Layer 2 — imported models override builtins (first import to define a key wins among imports).
-	addedFromImports := 0
-	seenFromImports := make(map[string]struct{})
-	for _, importedMap := range importedModels {
-		for k, v := range importedMap {
-			if _, seen := seenFromImports[k]; !seen {
-				seenFromImports[k] = struct{}{}
-				merged[k] = append([]string(nil), v...)
-				addedFromImports++
-			}
-		}
-	}
-	if addedFromImports > 0 {
-		modelAliasesLog.Printf("Added %d alias(es) from imports", addedFromImports)
-	}
-
-	// Layer 3 — main workflow frontmatter always wins.
-	if len(frontmatterModels) > 0 {
-		modelAliasesLog.Printf("Applying %d frontmatter alias override(s)", len(frontmatterModels))
-	}
-	maps.Copy(merged, frontmatterModels)
-
+	merged := modelpolicy.MergeAliases(importedModels, frontmatterModels, getBuiltinOnlyAliasMap())
 	modelAliasesLog.Printf("Final alias map has %d entries", len(merged))
 	return merged
-}
-
-// reservedModelsKeys are keys under the models: frontmatter field that are not alias names.
-var reservedModelsKeys = map[string]bool{
-	"providers":                  true,
-	"default-ai-credits-pricing": true,
-	"allowed":                    true,
-	"blocked":                    true,
-}
-
-// extractMainModelAliases returns the workflow-defined model aliases declared under the
-// main workflow's models: field. Reserved keys (providers, default-ai-credits-pricing,
-// allowed, blocked) keep their own meaning and are skipped.
-func extractMainModelAliases(frontmatter map[string]any) map[string][]string {
-	rawModels, ok := frontmatter["models"].(map[string]any)
-	if !ok {
-		return nil
-	}
-	aliases := make(map[string][]string)
-	for key, value := range rawModels {
-		if reservedModelsKeys[key] {
-			continue
-		}
-		var entries []string
-		switch v := value.(type) {
-		case []string:
-			entries = append(entries, v...)
-		case []any:
-			for _, item := range v {
-				if s, ok := item.(string); ok && s != "" {
-					entries = append(entries, s)
-				}
-			}
-		}
-		if len(entries) > 0 {
-			aliases[key] = entries
-		}
-	}
-	if len(aliases) == 0 {
-		return nil
-	}
-	modelAliasesLog.Printf("Extracted %d workflow-defined model alias(es) from main frontmatter", len(aliases))
-	return aliases
 }
 
 // modelResolutionRecordPath is the runner-written record of configured and resolved
@@ -309,11 +233,11 @@ func workflowModelAliasOverrides(merged map[string][]string) map[string][]string
 
 // applyModelAliasOverridesEnv sets envVar to the workflow-defined and imported aliases as
 // JSON, or leaves it unset when there are none.
-func applyModelAliasOverridesEnv(env map[string]string, envVar string, data *WorkflowData) {
+func applyModelAliasOverridesEnv(env map[string]string, envVar string, data *EngineRun) {
 	if data == nil {
 		return
 	}
-	overrides := workflowModelAliasOverrides(data.ModelMappings)
+	overrides := workflowModelAliasOverrides(data.ModelPolicy().Aliases)
 	if len(overrides) == 0 {
 		return
 	}
@@ -331,14 +255,14 @@ const modelCatalogEnvVar = "GH_AW_MODEL_CATALOG"
 
 // applyModelAliasesEnv sets modelAliasesEnvVar to the workflow-defined and imported aliases,
 // and modelCatalogEnvVar when the workflow disables live model-catalogue resolution.
-func applyModelAliasesEnv(env map[string]string, data *WorkflowData) {
+func applyModelAliasesEnv(env map[string]string, data *EngineRun) {
 	applyModelAliasOverridesEnv(env, modelAliasesEnvVar, data)
 	applyModelCatalogEnv(env, data)
 }
 
 // applyModelCatalogEnv sets modelCatalogEnvVar to "false" for `engine.model-catalog: false`.
-func applyModelCatalogEnv(env map[string]string, data *WorkflowData) {
-	if data != nil && data.EngineConfig != nil && data.EngineConfig.ModelCatalogDisabled {
+func applyModelCatalogEnv(env map[string]string, data *EngineRun) {
+	if data != nil && data.EngineConfig() != nil && data.EngineConfig().ModelCatalogDisabled {
 		env[modelCatalogEnvVar] = "false"
 	}
 }

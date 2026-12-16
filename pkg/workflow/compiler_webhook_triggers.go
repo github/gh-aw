@@ -29,11 +29,11 @@ func validateCompiledWebhookTriggers(data *WorkflowData) error {
 	var frontmatter struct {
 		On map[string]any `yaml:"on"`
 	}
-	if err := yaml.Unmarshal([]byte(data.On), &frontmatter); err != nil {
+	if err := yaml.Unmarshal([]byte(data.Triggers.YAML), &frontmatter); err != nil {
 		return fmt.Errorf("cannot validate exclusive gateway dispatch route: %w", err)
 	}
 	const message = "on.gateway-dispatch is exclusive; gateway subscriptions require only the compiler-generated repository_dispatch route"
-	if len(data.Command) != 0 || len(data.LabelCommand) != 0 {
+	if data.Triggers.Commands.HasAny() {
 		return errors.New(message)
 	}
 	for _, name := range sortedWebhookKeys(frontmatter.On) {
@@ -53,10 +53,10 @@ func validateCompiledWebhookTriggers(data *WorkflowData) error {
 }
 
 func (c *Compiler) validateWebhookWorkflow(data *WorkflowData) error {
-	if len(data.WebhookSubscriptions) == 0 {
+	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
-	if err := c.requireWebhookTriggers(data.Roles); err != nil {
+	if err := c.requireWebhookTriggers(data.Triggers.TriggerAccess.Roles); err != nil {
 		return err
 	}
 	return validateCompiledWebhookTriggers(data)

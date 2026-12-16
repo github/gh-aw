@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -71,7 +70,7 @@ func (c *Compiler) deriveAndWarnCrossRepoCheckoutPaths(checkoutConfigs []*Checko
 			"    - repository: " + cfg.Repository,
 			"      path: " + repoName,
 		}, "\n")
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", msg))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", msg))
 		c.IncrementWarningCount()
 	}
 }

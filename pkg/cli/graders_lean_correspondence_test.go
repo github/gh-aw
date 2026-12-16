@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -120,10 +120,8 @@ func TestBuiltinGradersCorrespondToLeanModel(t *testing.T) {
 	if leanBin == "" {
 		t.Skipf("%s unset; Lean correspondence not checked", leanGraderBinEnv)
 	}
-	nodePath, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err, "node is required when %s is set", leanGraderBinEnv)
-	permissionFlag, err := graderNodePermissionFlag(context.Background(), nodePath)
-	require.NoError(t, err, "Node.js permission support is required when %s is set", leanGraderBinEnv)
 
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	require.NoError(t, err)
@@ -159,7 +157,7 @@ func TestBuiltinGradersCorrespondToLeanModel(t *testing.T) {
 	require.NoError(t, json.Unmarshal(leanOutput, &leanResults))
 	require.Len(t, leanResults, len(cases))
 
-	jsResults := runJavaScriptBuiltinGraders(t, nodePath, permissionFlag, fixtures, definitions)
+	jsResults := runJavaScriptBuiltinGraders(t, fixtures, definitions)
 
 	for fixtureIndex, fixture := range fixtures {
 		t.Run(fixture.name, func(t *testing.T) {

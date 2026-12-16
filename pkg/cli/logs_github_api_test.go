@@ -16,6 +16,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestFetchRunEvidenceRejectsDotSegments(t *testing.T) {
+	argsLog := installExperimentFetchFakeGH(t, "", "")
+	for _, repo := range []string{"./repo", "owner/.", "ghe.example.com/../repo", "ghe.example.com/owner/.."} {
+		t.Run(repo, func(t *testing.T) {
+			_, err := fetchRunEvidence(t.Context(), repo, "fetching jobs", "actions/runs/42/jobs")
+			require.ErrorContains(t, err, "dot segments are not allowed")
+		})
+	}
+	_, err := os.Stat(argsLog)
+	require.ErrorIs(t, err, os.ErrNotExist, "invalid targets must not invoke gh")
+}
+
 // TestWorkflowRunUnmarshal verifies that a standard "gh run list --json" response
 // (without the unsupported "path" field) is correctly unmarshaled into a WorkflowRun.
 // The "path" field was previously requested but is not a valid gh run list --json
@@ -471,7 +483,7 @@ func TestFetchJobDetailsWithCountsIncludesSteps(t *testing.T) {
 	cachePath := filepath.Join(outputDir, jobsAPIResponseFileName)
 	require.NoError(t, os.WriteFile(cachePath, []byte("old cache"), 0o644))
 
-	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), 28307653871, outputDir, false, 2)
+	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), jobDetailsTarget{runID: 28307653871, attempt: 2}, outputDir, false)
 	require.NoError(t, err)
 	require.Len(t, jobs, 1)
 	assert.Equal(t, 1, failedJobs, "failed job count should include failed jobs")
@@ -511,7 +523,7 @@ func TestFetchJobDetailsWithCountsReturnsJobsWhenCacheWriteFails(t *testing.T) {
 	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	missingOutputDir := filepath.Join(t.TempDir(), "missing", "run")
-	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), 28307653871, missingOutputDir, false)
+	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), jobDetailsTarget{runID: 28307653871}, missingOutputDir, false)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to cache jobs API response")
@@ -531,7 +543,7 @@ func TestFetchJobDetailsWithCountsSkipsMalformedJobs(t *testing.T) {
 
 	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), 28307653871, "", false)
+	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), jobDetailsTarget{runID: 28307653871}, "", false)
 
 	require.NoError(t, err)
 	require.Len(t, jobs, 2)
@@ -551,7 +563,7 @@ func TestFetchJobDetailsWithCountsSkipsMalformedPages(t *testing.T) {
 
 	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), 28307653871, "", false)
+	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), jobDetailsTarget{runID: 28307653871}, "", false)
 
 	require.NoError(t, err)
 	require.Len(t, jobs, 2)
@@ -576,7 +588,7 @@ func TestFetchJobDetailsWithCountsNullConclusion(t *testing.T) {
 
 	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), 28307653871, "", false)
+	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), jobDetailsTarget{runID: 28307653871}, "", false)
 	require.NoError(t, err)
 	require.Len(t, jobs, 1, "in-progress jobs with null conclusion should not be dropped")
 	assert.Equal(t, 0, failedJobs, "in-progress job should not count as failed")

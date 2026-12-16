@@ -41,9 +41,8 @@ func TestDetectionJobAzureOIDCAWFVersion(t *testing.T) {
 				AzureTenantID: "tenant", AzureClientID: "client",
 			}
 			data := &WorkflowData{
-				AI:           "codex",
-				EngineConfig: &EngineConfig{ID: "codex"},
-				NetworkPermissions: &NetworkPermissions{
+				Engine: &EngineConfig{ID: "codex"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
 				},
 				SafeOutputs: &SafeOutputsConfig{
@@ -53,10 +52,10 @@ func TestDetectionJobAzureOIDCAWFVersion(t *testing.T) {
 				},
 			}
 			if tt.sandboxVersion != "" {
-				data.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Version: tt.sandboxVersion}}
+				data.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Version: tt.sandboxVersion}}
 			}
 			if tt.inherited {
-				data.EngineConfig.Auth = auth
+				data.Engine.Auth = auth
 				data.SafeOutputs.ThreatDetection.EngineConfig = nil
 			}
 			if tt.envOnly {
@@ -69,7 +68,7 @@ func TestDetectionJobAzureOIDCAWFVersion(t *testing.T) {
 				}
 			}
 
-			job, err := NewCompiler().buildDetectionJob(data)
+			job, err := NewCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
 			if tt.wantErr {
 				require.ErrorContains(t, err, "github-oidc requires AWF v0.25.3 or newer")
 				assert.Contains(t, err.Error(), "safe-outputs.threat-detection.engine.auth.type")
@@ -80,10 +79,10 @@ func TestDetectionJobAzureOIDCAWFVersion(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			if tt.envOnly {
-				assert.NotContains(t, job.Permissions, "id-token: write")
+				assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token: write")
 				return
 			}
-			assert.Contains(t, job.Permissions, "id-token: write")
+			assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 			steps := strings.Join(job.Steps, "")
 			assert.Contains(t, steps, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 			assert.Contains(t, steps, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_URL")

@@ -5,7 +5,6 @@ package parser
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -53,249 +52,124 @@ func TestIsCopilotSetupStepsFile(t *testing.T) {
 	}
 }
 
-func TestExtractStepsFromCopilotSetup(t *testing.T) {
-	// Create a sample copilot-setup-steps.yml workflow
-	workflow := map[string]any{
-		"name": "Copilot Setup Steps",
-		"on":   "workflow_dispatch",
-		"jobs": map[string]any{
-			"copilot-setup-steps": map[string]any{
-				"runs-on": "ubuntu-latest",
-				"permissions": map[string]any{
-					"contents": "read",
-				},
-				"steps": []any{
-					map[string]any{
-						"name": "Install gh-aw extension",
-						"run":  "curl -fsSL https://raw.githubusercontent.com/github/gh-aw/refs/heads/main/install-gh-aw.sh | bash",
+func TestExtractCopilotSetupSteps(t *testing.T) {
+	t.Run("strips checkout step and preserves remaining step order", func(t *testing.T) {
+		workflow := map[string]any{
+			"name": "Copilot Setup Steps",
+			"on":   "workflow_dispatch",
+			"jobs": map[string]any{
+				"copilot-setup-steps": map[string]any{
+					"runs-on": "ubuntu-latest",
+					"permissions": map[string]any{
+						"contents": "read",
 					},
-					map[string]any{
-						"name": "Checkout code",
-						"uses": "actions/checkout@v4",
-					},
-					map[string]any{
-						"name": "Set up Node.js",
-						"uses": "actions/setup-node@v4",
-						"with": map[string]any{
-							"node-version": "24",
+					"steps": []any{
+						map[string]any{
+							"name": "Install gh-aw extension",
+							"run":  "curl -fsSL https://raw.githubusercontent.com/github/gh-aw/refs/heads/main/install-gh-aw.sh | bash",
+						},
+						map[string]any{
+							"name": "Checkout code",
+							"uses": "actions/checkout@v4",
+						},
+						map[string]any{
+							"name": "Set up Node.js",
+							"uses": "actions/setup-node@v4",
+							"with": map[string]any{
+								"node-version": "24",
+							},
 						},
 					},
 				},
 			},
-		},
-	}
-
-	stepsYAML, err := extractStepsFromCopilotSetup(workflow)
-	require.NoError(t, err, "Should extract steps without error")
-	require.NotEmpty(t, stepsYAML, "Should return non-empty steps YAML")
-
-	// Verify the YAML contains the expected content (as a YAML array, not with "steps:" wrapper)
-	assert.NotContains(t, stepsYAML, "steps:", "Should NOT contain steps field wrapper")
-	assert.Contains(t, stepsYAML, "Install gh-aw extension", "Should contain install step")
-	assert.NotContains(t, stepsYAML, "Checkout code", "Should NOT contain checkout step (stripped during import)")
-	assert.NotContains(t, stepsYAML, "actions/checkout@v4", "Should NOT contain checkout action (stripped during import)")
-	assert.Contains(t, stepsYAML, "Set up Node.js", "Should contain Node.js setup step")
-	assert.Contains(t, stepsYAML, "actions/setup-node@v4", "Should contain Node.js setup action")
-
-	// Verify it's formatted as a YAML array (starts with "- name:")
-	assert.True(t, strings.HasPrefix(stepsYAML, "- "), "Should start with YAML array format")
-
-	// Verify it doesn't contain job-level fields
-	assert.NotContains(t, stepsYAML, "runs-on:", "Should not contain runs-on")
-	assert.NotContains(t, stepsYAML, "permissions:", "Should not contain permissions")
-}
-
-func TestExtractStepsFromCopilotSetup_MissingJob(t *testing.T) {
-	workflow := map[string]any{
-		"name": "Copilot Setup Steps",
-		"on":   "workflow_dispatch",
-		"jobs": map[string]any{
-			"other-job": map[string]any{
-				"runs-on": "ubuntu-latest",
-				"steps": []any{
-					map[string]any{
-						"name": "Some step",
-						"run":  "echo hello",
-					},
-				},
-			},
-		},
-	}
-
-	_, err := extractStepsFromCopilotSetup(workflow)
-	require.Error(t, err, "Should error when copilot-setup-steps job is missing")
-	require.ErrorContains(t, err, "copilot-setup-steps job not found", "Error should mention missing job")
-}
-
-func TestExtractStepsFromCopilotSetup_NoSteps(t *testing.T) {
-	workflow := map[string]any{
-		"name": "Copilot Setup Steps",
-		"on":   "workflow_dispatch",
-		"jobs": map[string]any{
-			"copilot-setup-steps": map[string]any{
-				"runs-on": "ubuntu-latest",
-			},
-		},
-	}
-
-	_, err := extractStepsFromCopilotSetup(workflow)
-	require.Error(t, err, "Should error when steps are missing")
-	require.ErrorContains(t, err, "no steps found", "Error should mention missing steps")
-}
-
-func TestExtractStepsFromCopilotSetup_StripsCheckoutStep(t *testing.T) {
-	// Test workflow with checkout step NOT first — checkout should be stripped
-	workflow := map[string]any{
-		"name": "Copilot Setup Steps",
-		"on":   "workflow_dispatch",
-		"jobs": map[string]any{
-			"copilot-setup-steps": map[string]any{
-				"runs-on": "ubuntu-latest",
-				"steps": []any{
-					map[string]any{
-						"name": "Install gh-aw extension",
-						"run":  "curl -fsSL https://raw.githubusercontent.com/github/gh-aw/refs/heads/main/install-gh-aw.sh | bash",
-					},
-					map[string]any{
-						"name": "Checkout code",
-						"uses": "actions/checkout@v4",
-					},
-					map[string]any{
-						"name": "Set up Node.js",
-						"uses": "actions/setup-node@v4",
-						"with": map[string]any{
-							"node-version": "24",
-						},
-					},
-				},
-			},
-		},
-	}
-
-	stepsYAML, err := extractStepsFromCopilotSetup(workflow)
-	require.NoError(t, err, "Should extract steps without error")
-	require.NotEmpty(t, stepsYAML, "Should return non-empty steps YAML")
-
-	// Verify checkout step is stripped (compiler handles checkout securely)
-	assert.NotContains(t, stepsYAML, "Checkout code", "Should NOT contain checkout step")
-	assert.NotContains(t, stepsYAML, "actions/checkout", "Should NOT contain checkout action")
-
-	// Verify first step is now the install step (checkout was removed)
-	lines := strings.Split(stepsYAML, "\n")
-	var firstStepName string
-	for _, line := range lines {
-		if strings.Contains(line, "name:") {
-			firstStepName = line
-			break
 		}
-	}
-	assert.Contains(t, firstStepName, "Install gh-aw extension", "First step should be the install step after checkout is stripped")
 
-	// Verify non-checkout steps are preserved
-	assert.Contains(t, stepsYAML, "Install gh-aw extension", "Should contain install step")
-	assert.Contains(t, stepsYAML, "Set up Node.js", "Should contain Node.js setup step")
-}
+		steps, err := extractCopilotSetupSteps(workflow)
+		require.NoError(t, err, "Should extract steps without error")
+		require.Len(t, steps, 2, "Checkout step should be stripped")
+		assert.Equal(t, "Install gh-aw extension", steps[0].(map[string]any)["name"])
+		assert.Equal(t, "Set up Node.js", steps[1].(map[string]any)["name"])
+	})
 
-func TestExtractStepsFromCopilotSetup_NoCheckoutStaysClean(t *testing.T) {
-	// Test workflow without any checkout step — should remain without checkout
-	// since the compiler handles checkout generation securely
-	workflow := map[string]any{
-		"name": "Copilot Setup Steps",
-		"on":   "workflow_dispatch",
-		"jobs": map[string]any{
-			"copilot-setup-steps": map[string]any{
-				"runs-on": "ubuntu-latest",
-				"steps": []any{
-					map[string]any{
-						"name": "Install dependencies",
-						"run":  "npm install",
-					},
-					map[string]any{
-						"name": "Run linter",
-						"run":  "npm run lint",
+	t.Run("missing job returns error", func(t *testing.T) {
+		workflow := map[string]any{
+			"name": "Copilot Setup Steps",
+			"on":   "workflow_dispatch",
+			"jobs": map[string]any{
+				"other-job": map[string]any{
+					"runs-on": "ubuntu-latest",
+					"steps": []any{
+						map[string]any{"name": "Some step", "run": "echo hello"},
 					},
 				},
 			},
-		},
-	}
-
-	stepsYAML, err := extractStepsFromCopilotSetup(workflow)
-	require.NoError(t, err, "Should extract steps without error")
-	require.NotEmpty(t, stepsYAML, "Should return non-empty steps YAML")
-
-	// Verify no checkout step was added (compiler handles it)
-	assert.NotContains(t, stepsYAML, "Checkout code", "Should NOT contain a checkout step")
-	assert.NotContains(t, stepsYAML, "actions/checkout", "Should NOT contain checkout action")
-
-	// Verify original steps are still present
-	assert.Contains(t, stepsYAML, "Install dependencies", "Should contain original install step")
-	assert.Contains(t, stepsYAML, "Run linter", "Should contain original linter step")
-
-	// Verify first step is Install dependencies
-	lines := strings.Split(stepsYAML, "\n")
-	var firstStepName string
-	for _, line := range lines {
-		if strings.Contains(line, "name:") {
-			firstStepName = line
-			break
 		}
-	}
-	assert.Contains(t, firstStepName, "Install dependencies", "First step should be the install step")
-}
 
-func TestExtractStepsFromCopilotSetup_CheckoutFirstIsStripped(t *testing.T) {
-	// Test workflow with checkout step already first — it should still be stripped
-	workflow := map[string]any{
-		"name": "Copilot Setup Steps",
-		"on":   "workflow_dispatch",
-		"jobs": map[string]any{
-			"copilot-setup-steps": map[string]any{
-				"runs-on": "ubuntu-latest",
-				"steps": []any{
-					map[string]any{
-						"name": "Checkout code",
-						"uses": "actions/checkout@v4",
-					},
-					map[string]any{
-						"name": "Install dependencies",
-						"run":  "npm install",
-					},
-					map[string]any{
-						"name": "Run tests",
-						"run":  "npm test",
+		_, err := extractCopilotSetupSteps(workflow)
+		require.Error(t, err, "Should error when copilot-setup-steps job is missing")
+		require.ErrorContains(t, err, "copilot-setup-steps job not found", "Error should mention missing job")
+	})
+
+	t.Run("missing steps returns error", func(t *testing.T) {
+		workflow := map[string]any{
+			"name": "Copilot Setup Steps",
+			"on":   "workflow_dispatch",
+			"jobs": map[string]any{
+				"copilot-setup-steps": map[string]any{
+					"runs-on": "ubuntu-latest",
+				},
+			},
+		}
+
+		_, err := extractCopilotSetupSteps(workflow)
+		require.Error(t, err, "Should error when steps are missing")
+		require.ErrorContains(t, err, "no steps found", "Error should mention missing steps")
+	})
+
+	t.Run("no checkout stays clean", func(t *testing.T) {
+		workflow := map[string]any{
+			"name": "Copilot Setup Steps",
+			"on":   "workflow_dispatch",
+			"jobs": map[string]any{
+				"copilot-setup-steps": map[string]any{
+					"runs-on": "ubuntu-latest",
+					"steps": []any{
+						map[string]any{"name": "Install dependencies", "run": "npm install"},
+						map[string]any{"name": "Run linter", "run": "npm run lint"},
 					},
 				},
 			},
-		},
-	}
-
-	stepsYAML, err := extractStepsFromCopilotSetup(workflow)
-	require.NoError(t, err, "Should extract steps without error")
-	require.NotEmpty(t, stepsYAML, "Should return non-empty steps YAML")
-
-	// Verify checkout step is stripped
-	assert.NotContains(t, stepsYAML, "Checkout code", "Should NOT contain checkout step")
-	assert.NotContains(t, stepsYAML, "actions/checkout", "Should NOT contain checkout action")
-
-	// Verify non-checkout steps are present
-	assert.Contains(t, stepsYAML, "Install dependencies", "Should contain install step")
-	assert.Contains(t, stepsYAML, "Run tests", "Should contain test step")
-
-	// Verify first step is now Install dependencies
-	lines := strings.Split(stepsYAML, "\n")
-	var firstStepName string
-	for _, line := range lines {
-		if strings.Contains(line, "name:") {
-			firstStepName = line
-			break
 		}
-	}
-	assert.Contains(t, firstStepName, "Install dependencies", "First step should be install after checkout is stripped")
 
-	// Verify order of remaining steps
-	installIndex := strings.Index(stepsYAML, "Install dependencies")
-	testIndex := strings.Index(stepsYAML, "Run tests")
-	assert.Less(t, installIndex, testIndex, "Install should come before tests")
+		steps, err := extractCopilotSetupSteps(workflow)
+		require.NoError(t, err)
+		require.Len(t, steps, 2)
+		assert.Equal(t, "Install dependencies", steps[0].(map[string]any)["name"])
+		assert.Equal(t, "Run linter", steps[1].(map[string]any)["name"])
+	})
+
+	t.Run("checkout first is stripped", func(t *testing.T) {
+		workflow := map[string]any{
+			"name": "Copilot Setup Steps",
+			"on":   "workflow_dispatch",
+			"jobs": map[string]any{
+				"copilot-setup-steps": map[string]any{
+					"runs-on": "ubuntu-latest",
+					"steps": []any{
+						map[string]any{"name": "Checkout code", "uses": "actions/checkout@v4"},
+						map[string]any{"name": "Install dependencies", "run": "npm install"},
+						map[string]any{"name": "Run tests", "run": "npm test"},
+					},
+				},
+			},
+		}
+
+		steps, err := extractCopilotSetupSteps(workflow)
+		require.NoError(t, err)
+		require.Len(t, steps, 2)
+		assert.Equal(t, "Install dependencies", steps[0].(map[string]any)["name"])
+		assert.Equal(t, "Run tests", steps[1].(map[string]any)["name"])
+	})
 }
 
 func TestProcessYAMLWorkflowImport_CopilotSetupSteps(t *testing.T) {
@@ -336,25 +210,23 @@ jobs:
 	require.NoError(t, err, "Failed to write workflow file")
 
 	// Process the file
-	stepsYAML, services, _, err := processYAMLWorkflowImportWithSourceVersions(workflowFile)
+	imported, _, err := processYAMLWorkflowImportWithSourceVersions(workflowFile)
 	require.NoError(t, err, "Should process copilot-setup-steps.yml without error")
-	assert.Empty(t, services, "Should not extract services from copilot-setup-steps.yml")
-	assert.NotEmpty(t, stepsYAML, "Should return steps YAML")
+	assert.True(t, imported.IsCopilotSetupSteps, "Should mark entry as copilot-setup-steps")
+	assert.Empty(t, imported.Jobs, "Should not extract jobs from copilot-setup-steps.yml")
+	assert.Empty(t, imported.Services, "Should not extract services from copilot-setup-steps.yml")
+	require.Len(t, imported.SetupSteps, 3, "Should strip checkout step and keep remaining 3 setup steps")
 
-	// Verify the steps YAML contains expected content (as a YAML array)
-	assert.NotContains(t, stepsYAML, "steps:", "Should NOT contain steps field wrapper")
-	assert.Contains(t, stepsYAML, "Install gh-aw extension", "Should contain install step")
-	assert.NotContains(t, stepsYAML, "Checkout code", "Should NOT contain checkout step (stripped)")
-	assert.Contains(t, stepsYAML, "Set up Node.js", "Should contain Node.js setup step")
-	assert.Contains(t, stepsYAML, "Set up Go", "Should contain Go setup step")
-
-	// Verify it's formatted as a YAML array
-	assert.True(t, strings.HasPrefix(stepsYAML, "- "), "Should start with YAML array format")
-
-	// Verify it doesn't contain job-level fields
-	assert.NotContains(t, stepsYAML, "runs-on:", "Should not contain runs-on")
-	assert.NotContains(t, stepsYAML, "permissions:", "Should not contain permissions")
-	assert.NotContains(t, stepsYAML, "jobs:", "Should not contain jobs field")
+	assert.Equal(t, "Install gh-aw extension", imported.SetupSteps[0].(map[string]any)["name"], "Should contain install step")
+	assert.Equal(t, "Set up Node.js", imported.SetupSteps[1].(map[string]any)["name"], "Should contain Node.js setup step")
+	assert.Equal(t, "Set up Go", imported.SetupSteps[2].(map[string]any)["name"], "Should contain Go setup step")
+	for _, raw := range imported.SetupSteps {
+		stepMap, ok := raw.(map[string]any)
+		require.True(t, ok, "each setup step should be a map")
+		assert.NotContains(t, stepMap, "runs-on", "Should not contain runs-on")
+		assert.NotContains(t, stepMap, "permissions", "Should not contain permissions")
+		assert.NotContains(t, stepMap, "jobs", "Should not contain jobs field")
+	}
 }
 
 func TestProcessYAMLWorkflowImport_RegularWorkflow(t *testing.T) {
@@ -380,14 +252,16 @@ jobs:
 	require.NoError(t, err, "Failed to write workflow file")
 
 	// Process the file
-	jobsJSON, services, _, err := processYAMLWorkflowImportWithSourceVersions(workflowFile)
+	imported, _, err := processYAMLWorkflowImportWithSourceVersions(workflowFile)
 	require.NoError(t, err, "Should process regular workflow without error")
-	assert.Empty(t, services, "Should not extract services from this workflow")
-	assert.NotEmpty(t, jobsJSON, "Should return jobs JSON")
+	assert.False(t, imported.IsCopilotSetupSteps, "Regular workflow should not be marked as copilot-setup-steps")
+	assert.Empty(t, imported.Services, "Should not extract services from this workflow")
+	assert.Empty(t, imported.SetupSteps, "Regular workflow should not populate SetupSteps")
+	require.Contains(t, imported.Jobs, "test", "Should contain test job")
 
-	// Verify the jobs JSON contains the test job
-	assert.Contains(t, jobsJSON, "test", "Should contain test job")
-	assert.Contains(t, jobsJSON, "ubuntu-latest", "Should contain runs-on")
+	testJob, ok := imported.Jobs["test"].(map[string]any)
+	require.True(t, ok, "test job should be a map")
+	assert.Equal(t, "ubuntu-latest", testJob["runs-on"], "Should contain runs-on")
 }
 
 func TestImportCopilotSetupStepsInWorkflow(t *testing.T) {
@@ -450,17 +324,20 @@ This workflow imports copilot-setup-steps.yml.
 	importsResult, err := ProcessImportsFromFrontmatterWithSource(result.Frontmatter, workflowsDir, nil, "", "")
 	require.NoError(t, err, "Failed to process imports")
 
-	// Verify that steps were extracted to CopilotSetupSteps (not MergedSteps or MergedJobs)
-	assert.NotEmpty(t, importsResult.CopilotSetupSteps, "Should have copilot-setup steps from copilot-setup-steps.yml")
-	assert.Empty(t, importsResult.MergedSteps, "Should not have regular merged steps (copilot-setup goes to separate field)")
-	assert.Empty(t, importsResult.MergedJobs, "Should not have merged jobs from copilot-setup-steps.yml")
+	// Verify that steps were extracted to structured YAMLWorkflowImports (without jobs or Markdown frontmatters)
+	assert.Empty(t, importsResult.Frontmatters, "Should not record Markdown frontmatters for YAML-only import")
+	require.Len(t, importsResult.YAMLWorkflowImports, 1, "Should record structured copilot-setup-steps YAML import")
+	assert.True(t, importsResult.YAMLWorkflowImports[0].IsCopilotSetupSteps)
+	assert.Empty(t, importsResult.YAMLWorkflowImports[0].Jobs, "Should not have jobs from copilot-setup-steps.yml")
+	require.Len(t, importsResult.YAMLWorkflowImports[0].SetupSteps, 2)
 
-	// Verify the copilot-setup steps contain expected content
-	assert.Contains(t, importsResult.CopilotSetupSteps, "Install gh-aw extension", "Should contain install step")
-	assert.Contains(t, importsResult.CopilotSetupSteps, "Set up Node.js", "Should contain Node.js setup step")
-
-	// Verify it doesn't contain job-level fields
-	stepsLower := strings.ToLower(importsResult.CopilotSetupSteps)
-	assert.NotContains(t, stepsLower, "runs-on", "Should not contain runs-on in steps")
-	assert.NotContains(t, stepsLower, "permissions", "Should not contain permissions in steps")
+	// Verify the copilot-setup steps contain expected content and no job-level fields
+	assert.Equal(t, "Install gh-aw extension", importsResult.YAMLWorkflowImports[0].SetupSteps[0].(map[string]any)["name"], "Should contain install step")
+	assert.Equal(t, "Set up Node.js", importsResult.YAMLWorkflowImports[0].SetupSteps[1].(map[string]any)["name"], "Should contain Node.js setup step")
+	for _, raw := range importsResult.YAMLWorkflowImports[0].SetupSteps {
+		stepMap, ok := raw.(map[string]any)
+		require.True(t, ok, "each setup step should be a map")
+		assert.NotContains(t, stepMap, "runs-on", "Should not contain runs-on in steps")
+		assert.NotContains(t, stepMap, "permissions", "Should not contain permissions in steps")
+	}
 }

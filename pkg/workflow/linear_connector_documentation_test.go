@@ -134,14 +134,14 @@ func compileLinearDocumentationExample(t *testing.T, example linearDocumentedExa
 	compiler := NewCompiler(WithNoEmit(true), WithVersion("v0.0.0-1-gabcdef0"))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err, "the documentation must compile as a real importing consumer")
 	compiled, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
 	_, err = os.Stat(filepath.Join(root, ".github", "workflows", "connectors"))
 	require.NoError(t, err, "examples use editable local declarations")
-	require.Nil(t, data.Connectors["linear"].Context)
+	require.Nil(t, data.Connectors.Resolved["linear"].Context)
 	return data, compiled
 }
 
@@ -150,7 +150,7 @@ func TestLinearConnectorDocumentationConsumers(t *testing.T) {
 	for _, example := range documentation.Examples {
 		t.Run(example.ID, func(t *testing.T) {
 			data, compiled := compileLinearDocumentationExample(t, example)
-			config := data.Connectors["linear"]
+			config := data.Connectors.Resolved["linear"]
 			require.NotNil(t, config)
 			require.NotNil(t, config.SafeOutputs)
 			agent := extractJobSection(compiled, "agent")
@@ -187,7 +187,7 @@ func TestLinearConnectorDocumentationConsumers(t *testing.T) {
 
 func checkLinearDocumentedOutputs(t *testing.T, documented []linearDocumentedTool, data *WorkflowData) {
 	t.Helper()
-	plan := data.Connectors["linear"].SafeOutputs
+	plan := data.Connectors.Resolved["linear"].SafeOutputs
 	for _, operation := range documented {
 		name := strings.TrimPrefix(operation.Selection, "linear-")
 		if !slices.Contains(plan.SafeOutputNames(), name) {
@@ -258,7 +258,7 @@ func linearDocumentedArguments(t *testing.T, inputs map[string]connectors.Input)
 
 func checkLinearDocumentedReads(t *testing.T, documented []linearDocumentedTool, data *WorkflowData) {
 	t.Helper()
-	plan := data.Connectors["linear"].Agent
+	plan := data.Connectors.Resolved["linear"].Agent
 	for _, tool := range documented {
 		inputs, err := plan.Inputs("mcp", tool.Selection)
 		require.NoError(t, err)

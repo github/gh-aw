@@ -89,7 +89,7 @@ func connectorSmokeParsePlan(t *testing.T, root, provider string, content []byte
 	installConnectorTestSources(t, root)
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	selected := data.Connectors[provider]
+	selected := data.Connectors.Resolved[provider]
 	require.NotNil(t, selected)
 	require.Nil(t, selected.Context)
 	require.Nil(t, selected.SafeOutputs)

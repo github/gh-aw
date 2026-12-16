@@ -13,6 +13,23 @@ With the native OpenAI provider, Codex has no default model; set a specific `mod
 
 With `model-provider: github`, an eligible Codex workflow that sets no model is routed by default; see [GitHub Copilot inference](#github-copilot-inference) and [default routing for workflows without a model](/gh-aw/reference/model-routing/#default-routing-for-workflows-without-a-model).
 
+## OpenAI Daybreak Blue
+
+`engine.features.codex-daybreak-blue` is off by default. It requires Codex with the OpenAI provider, a Trusted Access for Cyber API key, and an AWF release that includes [OpenAI proxy support for Daybreak Blue](https://github.com/github/gh-aw-firewall/pull/13244). AWF `v0.29.29` ignores the opt-in.
+
+```aw
+engine:
+  id: codex
+  features:
+    codex-daybreak-blue: true
+  model: gpt-6-sol
+  env:
+    CODEX_API_KEY: ${{ secrets.OPENAI_TRUSTED_API_KEY }}
+    OPENAI_API_KEY: ${{ secrets.OPENAI_TRUSTED_API_KEY }}
+```
+
+Use a regular model ID. Remove `daybreak=true` and the corresponding provider capability from `engine.args`. The compiler sets `AWF_OPENAI_CYBER_ACCESS_PROGRAM=daybreak_blue` on the AWF host so the proxy adds `access_programs.cyber` to OpenAI Responses requests without exposing the key to Codex. The flag has no effect with GitHub inference, OIDC authentication, or `sandbox.agent: false`.
+
 ## OpenAI Workload Identity Federation
 
 With `engine.auth.type: github-oidc` and `engine.auth.provider: openai`, the AWF API proxy exchanges a GitHub Actions OIDC token for an OpenAI service-account access token. Codex inference does not require `CODEX_API_KEY` or `OPENAI_API_KEY`; the OIDC and OpenAI credentials remain outside the agent container.

@@ -12,12 +12,12 @@ import (
 // name. A distinct writer client ID is not a boundary if another job can
 // request an assertion with that subject.
 func (c *Compiler) isolateConnectorWriterEnvironment(data *WorkflowData) error {
-	for _, config := range data.Connectors {
+	for _, config := range data.Connectors.Resolved {
 		if config.SafeOutputs == nil {
 			continue
 		}
 		for _, secret := range config.SafeOutputs.Secrets() {
-			if config.azureRoute(secret) == nil {
+			if config.AzureRoute(secret) == nil {
 				continue
 			}
 			if _, _, live := connectorCredentialMintCondition(c, data, config, secret, "safe-output"); live {

@@ -97,7 +97,7 @@ describe("bounded daily and weekly discussion-report portfolio", () => {
   });
 
   it("uses shared scheduling and all thirteen AW worker routes without enrollment", () => {
-    expect(policy.pools[REPORT_POOL]).toEqual({ concurrency: 3, max_attempts: 3 });
+    expect(policy.pools[REPORT_POOL]).toEqual({ concurrency: 3, max_attempts: 3, deadline: 4320 });
     for (const profile of REPORT_PROFILES) expect(policyAllowsWorker(policy, REPORT_POOL, profile), profile).toBe(true);
     expect(policy.effect_scope).toBe(repository);
     expect(() => buildDailyReportPlan({ ...planOptions, repository: "not-a-repository" })).toThrow();

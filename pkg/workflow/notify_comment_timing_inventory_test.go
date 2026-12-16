@@ -3,15 +3,15 @@ package workflow
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
-
-	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func TestConclusionTimingInventoryUsesFinalJobs(t *testing.T) {
@@ -65,8 +65,7 @@ func TestConclusionTimingInventoryUsesFinalJobs(t *testing.T) {
 }
 
 func TestCompiledJobNamesSupplyTimingLookup(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required for the compiler/runtime inventory contract test")
 	}
 	dir := testutil.TempDir(t, "compiled-job-timing")
@@ -117,13 +116,8 @@ Run the agent.
 	env["GITHUB_RUN_ATTEMPT"] = "1"
 	fixture, err := json.Marshal(map[string]any{"env": env, "jobs": jobs})
 	require.NoError(t, err)
-	cmd := exec.Command(node, "-e", `
-const { collectJobDurations } = require("../../actions/setup/js/workflow_job_durations.cjs");
-const fixture = JSON.parse(require("fs").readFileSync(0, "utf8"));
-collectJobDurations({ ...fixture, runContext: { repo: {} }, githubClient: {},
-  warn: message => { throw new Error(message); }
-}).then(result => process.stdout.write(JSON.stringify(result)));
-`)
+	cmd := nodejstest.Command(t, nodejstest.Fixture(t, "notify_comment_timing_inventory_compiled_job_names_supply_timing_lookup.cjs"))
+
 	cmd.Stdin = strings.NewReader(string(fixture))
 	actualJSON, err := cmd.CombinedOutput()
 	require.NoError(t, err, "%s", actualJSON)

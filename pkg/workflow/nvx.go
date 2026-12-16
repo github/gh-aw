@@ -45,7 +45,8 @@ var trustedNVXSignerWorkflows = map[string]struct{}{
 	"github/gh-aw-firewall/.github/workflows/smoke-nvx-build-test.lock.yml": {},
 }
 
-func validateNVXRuntimeConfig(workflowData *WorkflowData, agentConfig *AgentSandboxConfig) error {
+func validateNVXRuntimeConfig(input engineInput, agentConfig *AgentSandboxConfig) error {
+	workflowData := engineSettings(input)
 	if agentConfig == nil {
 		return nil
 	}
@@ -130,23 +131,20 @@ func validateNVXResourceOptions(nvx *AgentNVXConfig) error {
 	return nil
 }
 
-func getNVXGuestLibc(workflowData *WorkflowData) string {
+func getNVXGuestLibc(workflowData *EngineRun) string {
 	if !isNVXRuntime(workflowData) {
 		return ""
 	}
 	return "musl"
 }
 
-func validateNVXCompatibility(workflowData *WorkflowData, agentConfig *AgentSandboxConfig) error {
+func validateNVXCompatibility(workflowData *EngineRun, agentConfig *AgentSandboxConfig) error {
+	if err := validateMicroVMRunner(workflowData, agentConfig.Runtime); err != nil {
+		return err
+	}
 	if !versionAtLeast(getAWFImageTag(getFirewallConfig(workflowData)), string(constants.DefaultFirewallVersion), string(constants.AWFNVXMinVersion)) ||
 		strings.EqualFold(getAWFImageTag(getFirewallConfig(workflowData)), "latest") {
 		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), fmt.Sprintf("NVX requires a versioned AWF release %s or newer", constants.AWFNVXMinVersion), "Set firewall.version or sandbox.agent.version to a concrete AWF release that supports NVX.")
-	}
-	if isArcDindTopology(workflowData) {
-		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), "NVX is incompatible with runner.topology: arc-dind", "Use a Linux x86_64 KVM runner with a shared filesystem and Docker daemon.")
-	}
-	if workflowData != nil && workflowData.Container != "" {
-		return nvxValidationError("container", workflowData.Container, "NVX cannot run inside a containerized workflow job", "Run the agent job directly on a Linux x86_64 KVM runner.")
 	}
 	if ResolveEngineID(workflowData) == "claude" {
 		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), "NVX does not support TTY or interactive agent execution", "Select a non-interactive engine or a different sandbox runtime.")
@@ -163,10 +161,10 @@ func validateNVXCompatibility(workflowData *WorkflowData, agentConfig *AgentSand
 	if agentConfig.Config != nil && agentConfig.Config.EnableWeakerNestedSandbox {
 		return nvxValidationError("sandbox.agent.config.enable-weaker-nested-sandbox", "true", "NVX does not support Docker-in-Docker or weaker nested sandbox options", "Remove enable-weaker-nested-sandbox or select a Docker runtime.")
 	}
-	if len(agentConfig.AllowHostPorts) > 0 || (workflowData != nil && workflowData.ServicePortExpressions != "") {
+	if len(agentConfig.AllowHostPorts) > 0 || (workflowData != nil && workflowData.ServicePortExpressions() != "") {
 		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), "NVX does not support host or host-service access", "Remove allow-host-ports and service port mappings.")
 	}
-	if workflowData != nil && len(workflowData.Enclaves) > 0 {
+	if enclavesEnabled(workflowData) {
 		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), "NVX primary-agent execution is incompatible with enclaves", "Remove the enclaves configuration or select another runtime.")
 	}
 	if isCliProxyNeeded(workflowData) {
@@ -287,22 +285,10 @@ func generateNVXSetupStep(nvx *AgentNVXConfig, awfVersion string) GitHubActionSt
 	return step
 }
 
-func generateNVXRuntimeSetupSteps(workflowData *WorkflowData) []GitHubActionStep {
-	if !isNVXRuntime(workflowData) {
-		return nil
-	}
-	agentConfig := getAgentConfig(workflowData)
-	if agentConfig == nil {
-		nvxLog.Print("NVX runtime selected but no agent sandbox config; skipping setup steps")
-		return nil
-	}
-	nvxLog.Print("Generating NVX runtime setup step")
-	return []GitHubActionStep{generateNVXSetupStep(agentConfig.NVX, getAWFVersionForSetup(workflowData))}
-}
-
-func generateNVXRuntimeCleanupStep(workflowData *WorkflowData) GitHubActionStep {
-	if !isNVXRuntime(workflowData) {
-		return nil
+func buildNVXAgentSteps(config *AgentNVXConfig, awfVersion string, useSamples bool) agentStepSlots {
+	var after agentSteps
+	if !useSamples {
+		after = append(after, generateNVXAssetCollectionStep())
 	}
 	step := GitHubActionStep{
 		"      - name: Remove staged NVX artifacts",
@@ -311,7 +297,10 @@ func generateNVXRuntimeCleanupStep(workflowData *WorkflowData) GitHubActionStep 
 	}
 	step = append(step, generateNVXKVMACLTeardownLines()...)
 	step = append(step, generateNVXArtifactTeardownLines()...)
-	return step
+	return agentStepSlots{
+		beforeMCPSetup: agentSteps{generateNVXSetupStep(config, awfVersion)},
+		afterAgent:     append(after, step),
+	}
 }
 
 func generateNVXKVMACLTeardownLines() GitHubActionStep {

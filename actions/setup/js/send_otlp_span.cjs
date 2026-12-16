@@ -1067,9 +1067,10 @@ function hasProxyConfigured(endpoint) {
  * @param {Record<string, string>} headers
  * @param {string | Buffer} body
  * @param {boolean} allowRedirects
+ * @param {number} timeoutMs
  * @returns {{ ok: boolean, status: number, statusText: string, responseBody: Buffer, contentType: string, diagnosticsUnavailable: boolean, hasLocation: boolean }}
  */
-function sendOTLPViaCurl(url, headers, body, allowRedirects = true) {
+function sendOTLPViaCurl(url, headers, body, allowRedirects = true, timeoutMs = 15000) {
   /** @type {string[]} */
   const args = [
     // Must be first when redirects are blocked: ignore curlrc settings that could re-enable them.
@@ -1082,7 +1083,7 @@ function sendOTLPViaCurl(url, headers, body, allowRedirects = true) {
     "-",
     // Let curl finish and emit its status before the subprocess deadline.
     "--max-time",
-    "10",
+    String(Math.min(10, timeoutMs / 1000)),
     "--max-filesize",
     String(MAX_OTLP_RESPONSE_BYTES),
     "--write-out",
@@ -1102,7 +1103,7 @@ function sendOTLPViaCurl(url, headers, body, allowRedirects = true) {
     input: body,
     stdio: ["pipe", "pipe", "pipe"],
     maxBuffer: MAX_OTLP_RESPONSE_BYTES + 4096,
-    timeout: 15_000,
+    timeout: timeoutMs,
   });
 
   const interrupted = result.error && "code" in result.error && (result.error.code === "ENOBUFS" || result.error.code === "ETIMEDOUT");
@@ -1420,7 +1421,7 @@ function isSafeOTLPMetricsURL(value) {
  *
  * @param {OTLPEndpointEntry[]} endpoints  - Resolved endpoint list from {@link parseOTLPEndpoints}
  * @param {any} payload                 - Serialisable OTLP JSON object
- * @param {{ maxRetries?: number, baseDelayMs?: number, skipJSONL?: boolean, signal?: "traces" | "logs" | "metrics", sanitize?: (payload: any) => any }} [opts]
+ * @param {{ maxRetries?: number, baseDelayMs?: number, timeoutMs?: number, onError?: () => void, skipJSONL?: boolean, signal?: "traces" | "logs" | "metrics", sanitize?: (payload: any) => any }} [opts]
  * @returns {Promise<boolean[]>} Per-endpoint export success, in `endpoints` order.
  */
 async function sendOTLPToAllEndpoints(endpoints, payload, opts = {}) {
@@ -1470,10 +1471,14 @@ async function sendOTLPToAllEndpoints(endpoints, payload, opts = {}) {
  *
  * @param {string} endpoint  - OTLP base URL (e.g. https://traces.example.com:4317)
  * @param {any} payload   - Serialisable OTLP JSON object
- * @param {{ maxRetries?: number, baseDelayMs?: number, skipJSONL?: boolean, headersOverride?: string, exactEndpoint?: boolean, signal?: "traces" | "logs" | "metrics", sanitize?: (payload: any) => any }} [opts]
+ * @param {{ maxRetries?: number, baseDelayMs?: number, timeoutMs?: number, onError?: () => void, skipJSONL?: boolean, headersOverride?: string, exactEndpoint?: boolean, signal?: "traces" | "logs" | "metrics", sanitize?: (payload: any) => any }} [opts]
  * @returns {Promise<boolean>}
  */
-async function sendOTLPSpan(endpoint, payload, { maxRetries = 2, baseDelayMs = 100, skipJSONL = false, headersOverride = undefined, exactEndpoint = false, signal = "traces", sanitize = sanitizeOTLPPayload } = {}) {
+async function sendOTLPSpan(
+  endpoint,
+  payload,
+  { maxRetries = 2, baseDelayMs = 100, timeoutMs = FETCH_TIMEOUT_MS, onError, skipJSONL = false, headersOverride = undefined, exactEndpoint = false, signal = "traces", sanitize = sanitizeOTLPPayload } = {}
+) {
   if (signal === "metrics" && process.env.GH_AW_OTEL_METRICS !== "true") {
     return false;
   }
@@ -1516,7 +1521,7 @@ async function sendOTLPSpan(endpoint, payload, { maxRetries = 2, baseDelayMs = 1
       throw new Error(`Unsupported OTLP ${signal} protocol; use http/json or http/protobuf`);
     }
   } catch (err) {
-    const reason = getErrorMessage(err);
+    const reason = onError ? "encoding failed" : getErrorMessage(err);
     console.warn(`OTLP export encoding failed: ${reason}`);
     recordOTLPExportError({ endpoint, reason });
     return false;
@@ -1532,13 +1537,13 @@ async function sendOTLPSpan(endpoint, payload, { maxRetries = 2, baseDelayMs = 1
     }
     try {
       const response = hasProxyConfigured(endpoint)
-        ? sendOTLPViaCurl(url, headers, sanitizedBody, !rejectRedirects)
+        ? sendOTLPViaCurl(url, headers, sanitizedBody, !rejectRedirects, Math.min(timeoutMs, 15000))
         : await fetch(url, {
             method: "POST",
             headers,
             body: sanitizedBody,
             redirect: rejectRedirects ? "error" : "follow",
-            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+            signal: AbortSignal.timeout(timeoutMs),
           });
       if (response.ok) {
         let diagnostic;
@@ -1551,12 +1556,13 @@ async function sendOTLPSpan(endpoint, payload, { maxRetries = 2, baseDelayMs = 1
           diagnostic = unavailableOTLPResponse(signal);
         }
         if (diagnostic.reason) {
-          console.warn(diagnostic.reason);
-          if (diagnostic.error) recordOTLPExportError({ endpoint, status: response.status, reason: diagnostic.reason });
+          const reason = onError ? "collector response reported an export issue" : diagnostic.reason;
+          console.warn(reason);
+          if (diagnostic.error) recordOTLPExportError({ endpoint, status: response.status, reason });
         }
         return diagnostic.error !== true;
       }
-      const reason = getOTLPExportFailureReason(response);
+      const reason = onError ? `HTTP ${response.status}` : getOTLPExportFailureReason(response);
       const msg = formatOTLPExportFailureMessage(response, reason);
       if (response.status === 401 || response.status === 403) {
         console.warn(`OTLP export authorization failed: ${msg}. Check this collector's configured authorization header and write permissions; unchanged credentials will not be retried.`);
@@ -1580,7 +1586,7 @@ async function sendOTLPSpan(endpoint, payload, { maxRetries = 2, baseDelayMs = 1
         });
       }
     } catch (err) {
-      const msg = getErrorMessage(err);
+      const msg = onError ? "export failed" : getErrorMessage(err);
       const cause = err && typeof err === "object" ? err.cause : undefined;
       const redirectError = cause && typeof cause === "object" && (cause.code === "ERR_INVALID_REDIRECT" || /^(?:unexpected redirect|redirect mode is error)$/i.test(cause.message || ""));
       if (rejectRedirects && redirectError) {

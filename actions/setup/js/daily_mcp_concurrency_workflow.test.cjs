@@ -30,11 +30,11 @@ describe("daily MCP concurrency workflow tool contract", () => {
   });
 
   it("discovers real MCP and deferred handler paths instead of guessing filenames", () => {
-    for (const file of ["pkg/workflow/js/safe_outputs_tools.json", "actions/setup/js/safe_outputs_tools_loader.cjs", "actions/setup/js/safe_outputs_handlers.cjs", "actions/setup/js/safe_output_handler_manager.cjs"]) {
+    for (const file of ["actions/setup/js/safe_outputs_tools.json", "actions/setup/js/safe_outputs_tools_loader.cjs", "actions/setup/js/safe_outputs_handlers.cjs", "actions/setup/js/safe_output_handler_manager.cjs"]) {
       expect(existsSync(resolve(root, file))).toBe(true);
       expect(prompt).toContain(file.split("/").at(-1));
     }
-    expect(prompt).toContain("Read `pkg/workflow/js/safe_outputs_tools.json` with native `view`");
+    expect(prompt).toContain("Read `actions/setup/js/safe_outputs_tools.json` with native `view`");
     expect(prompt).toContain("verify the implementation path with native `glob`");
     expect(prompt).toContain("Do not assume a tool named `<tool_name>` has a file named `<tool_name>.cjs`");
     expect(prompt).not.toContain("~32 tools");
@@ -50,7 +50,7 @@ describe("daily MCP concurrency workflow tool contract", () => {
     }
     for (const command of [
       "cd /workspace; ls /tmp/gh-aw/cache-memory/",
-      "jq -r '.[].name' pkg/workflow/js/safe_outputs_tools.json | sort | tr '\\n' ' '",
+      "jq -r '.[].name' actions/setup/js/safe_outputs_tools.json | sort | tr '\\n' ' '",
       "cat > /tmp/gh-aw/agent/report.md <<'EOF'\nreport\nEOF",
       "safeoutputs create_issue .",
       "sqlite3 -readonly /tmp/gh-aw/ledgers/concurrency-audits/ledger.db '.shell echo unsafe'",

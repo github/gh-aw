@@ -404,6 +404,104 @@ describe("Pi sub-agent model resolution", () => {
       frontmatter.model = "anthropic/claude-haiku-4-5";
       await expect(noCatalogue()).rejects.toThrow("different provider");
     });
+
+    it("fails closed on explicit router values instead of forwarding literal router upstream", async () => {
+      frontmatter.model = "router/economy";
+      await expect(noCatalogue()).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
+      frontmatter.model = "router";
+      await expect(noCatalogue()).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
+    });
+  });
+
+  it("resolves explicit router values via router-backed POST /select-model with objective and role", async () => {
+    vi.stubEnv("AWF_REFLECT_ENABLED", "1");
+    frontmatter.model = "router/economy";
+    /** @type {any[]} */
+    const requests = [];
+    const routerReflect = {
+      models_fetch_complete: true,
+      model_selector: { endpoint: "/select-model", method: "POST", router_backed: true, supported_providers: ["copilot", "openai", "anthropic"] },
+      endpoints: [{ provider: "copilot", configured: true, models: ["claude-haiku-5.5"] }],
+    };
+    const agents = await prepare({
+      catalog: undefined,
+      reflectData: routerReflect,
+      fetchSelectModel: async (_url, init) => {
+        requests.push(JSON.parse(String(init?.body || "{}")));
+        return /** @type {any} */ {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            status: "selected",
+            provider: "copilot",
+            wire_model: "claude-haiku-5.5",
+            endpoint: "/v1/messages",
+            effort: "low",
+            tier: "lightweight",
+            selection_source: "router",
+          }),
+        };
+      },
+    });
+    expect(requests).toEqual([expect.objectContaining({ provider: "copilot", objective: "economy", role: "reader" })]);
+    expect(agents[0]).toMatchObject({ name: "reader", modelId: "claude-haiku-5.5", model: "aw-gateway/claude-haiku-5.5", thinking: "low" });
+    expect(JSON.parse(fs.readFileSync(path.join(dir, "agent/model-resolution.json"), "utf8"))).toEqual([
+      expect.objectContaining({ engine: "pi", role: "reader", configured_model: "router/economy", resolved_model: "claude-haiku-5.5", selection_source: "router", status: "resolved" }),
+    ]);
+  });
+
+  it("routes unshadowed auto through router-backed POST /select-model with objective=auto and respects GH_AW_MODEL_ROUTING_DISABLED", async () => {
+    vi.stubEnv("AWF_REFLECT_ENABLED", "1");
+    frontmatter.model = "auto?effort=low";
+    /** @type {any[]} */
+    const requests = [];
+    const routerReflect = {
+      models_fetch_complete: true,
+      model_selector: { endpoint: "/select-model", method: "POST", router_backed: true, supported_providers: ["copilot", "openai", "anthropic"] },
+      endpoints: [{ provider: "copilot", configured: true, models: ["claude-haiku-5.5"] }],
+    };
+    const fetchStub = async (_url, init) => {
+      requests.push(JSON.parse(String(init?.body || "{}")));
+      return /** @type {any} */ {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: "selected",
+          provider: "copilot",
+          wire_model: "claude-haiku-5.5",
+          endpoint: "/v1/messages",
+          effort: "low",
+          tier: "lightweight",
+          selection_source: requests[requests.length - 1].objective ? "router" : "tier_fallback",
+        }),
+      };
+    };
+
+    const agents = await prepare({ catalog: undefined, reflectData: routerReflect, fetchSelectModel: fetchStub });
+    expect(requests).toEqual([expect.objectContaining({ provider: "copilot", objective: "auto", role: "reader", effort_override: "low" })]);
+    expect(agents[0]).toMatchObject({ name: "reader", modelId: "claude-haiku-5.5", thinking: "low" });
+    expect(JSON.parse(fs.readFileSync(path.join(dir, "agent/model-resolution.json"), "utf8"))).toEqual([
+      expect.objectContaining({ engine: "pi", role: "reader", configured_model: "auto?effort=low", resolved_model: "claude-haiku-5.5", selection_source: "router", status: "resolved" }),
+    ]);
+
+    requests.length = 0;
+    vi.stubEnv("GH_AW_MODEL_ROUTING_DISABLED", "1");
+    await prepare({ catalog: undefined, reflectData: routerReflect, fetchSelectModel: fetchStub });
+    expect(requests[0].objective).toBeUndefined();
+    expect(requests[0].role).toBeUndefined();
+
+    // Conflicting routed auto sub-agent refuses reselection instead of writing duplicate staged-role records.
+    vi.stubEnv("GH_AW_MODEL_ROUTING_DISABLED", "");
+    requests.length = 0;
+    await expect(
+      prepare({
+        catalog: undefined,
+        reflectData: routerReflect,
+        fetchSelectModel: fetchStub,
+        acceptGatewaySelection: () => "endpoint conflict with pinned sibling",
+      })
+    ).rejects.toThrow(/cannot reselect a router-backed Pi sub-agent/);
+    expect(requests).toHaveLength(1);
   });
 
   it.each([{ model: 123 }, { tools: { read: true } }])("rejects malformed frontmatter %j", async invalid => {

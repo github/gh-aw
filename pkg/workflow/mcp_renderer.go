@@ -47,7 +47,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -108,11 +107,15 @@ func HandleCustomMCPToolInSwitch(
 	isLast bool,
 	renderFunc RenderCustomMCPToolConfigHandler,
 ) bool {
+	return diagnosticSink{}.handleCustomMCPTool(yaml, toolName, tools, isLast, renderFunc)
+}
+
+func (s diagnosticSink) handleCustomMCPTool(yaml *strings.Builder, toolName string, tools map[string]any, isLast bool, renderFunc RenderCustomMCPToolConfigHandler) bool {
 	// Handle custom MCP tools (those with MCP-compatible type)
 	if toolConfig, ok := tools[toolName].(map[string]any); ok {
 		if hasMcp, _ := hasMCPConfig(toolConfig); hasMcp {
 			if err := renderFunc(yaml, toolName, toolConfig, isLast); err != nil {
-				fmt.Fprintln(os.Stderr, console.FormatErrorMessage(fmt.Sprintf("generating custom MCP configuration for %s: %v", toolName, err)))
+				s.emitDiagnostic(console.FormatErrorMessage(fmt.Sprintf("generating custom MCP configuration for %s: %v", toolName, err)))
 			}
 			return true
 		}
@@ -129,7 +132,7 @@ func HandleCustomMCPToolInSwitch(
 //   - mcpTools: Ordered list of MCP tool names to render
 //   - workflowData: Workflow configuration data
 //   - options: JSON MCP config rendering options
-func RenderJSONMCPConfig( //nolint:largefunc // Existing renderer keeps MCP JSON emission order stable for golden tests.
+func RenderJSONMCPConfig(
 	yaml *strings.Builder,
 	tools map[string]any,
 	mcpTools []string,
@@ -156,21 +159,17 @@ func RenderJSONMCPConfig( //nolint:largefunc // Existing renderer keeps MCP JSON
 	mcpRendererLog.Printf("Rendering %d MCP tools after filtering", len(filteredTools))
 
 	// Process each MCP tool
-	totalServers := len(filteredTools)
-	serverCount := 0
-
-	for _, toolName := range filteredTools {
-		serverCount++
-		isLast := serverCount == totalServers
+	for i, toolName := range filteredTools {
+		isLast := i == len(filteredTools)-1
 
 		switch toolName {
 		case lspMCPServerName:
-			if len(workflowData.lspMCPExtensions) > 0 {
+			if workflowData.EffectiveTools().LSP.MCPEnabled() {
 				if err := renderLSPMCP(&configBuilder, workflowData, isLast); err != nil {
 					return fmt.Errorf("render LSP MCP: %w", err)
 				}
 			} else {
-				HandleCustomMCPToolInSwitch(&configBuilder, toolName, tools, isLast, options.Renderers.RenderCustomMCPConfig)
+				options.handleCustomMCPTool(&configBuilder, toolName, tools, isLast, options.Renderers.RenderCustomMCPConfig)
 			}
 		case "github":
 			githubTool, ok := tools["github"].(map[string]any)
@@ -194,7 +193,7 @@ func RenderJSONMCPConfig( //nolint:largefunc // Existing renderer keeps MCP JSON
 			}
 		case "mcp-scripts":
 			if options.Renderers.RenderMCPScripts != nil {
-				options.Renderers.RenderMCPScripts(&configBuilder, workflowData.MCPScripts, isLast)
+				options.Renderers.RenderMCPScripts(&configBuilder, &workflowData.MCPScripts, isLast)
 			}
 		case enclaveMCPServerName:
 			if options.Renderers.RenderEnclave != nil {
@@ -202,119 +201,17 @@ func RenderJSONMCPConfig( //nolint:largefunc // Existing renderer keeps MCP JSON
 			}
 		default:
 			// Handle custom MCP tools using shared helper
-			HandleCustomMCPToolInSwitch(&configBuilder, toolName, tools, isLast, options.Renderers.RenderCustomMCPConfig)
+			options.handleCustomMCPTool(&configBuilder, toolName, tools, isLast, options.Renderers.RenderCustomMCPConfig)
 		}
 	}
 
-	// Write config file footer - but don't add newline yet if we need to add gateway
+	configBuilder.WriteString("            }")
 	if options.GatewayConfig != nil {
-		configBuilder.WriteString("            },\n")
-		// Add gateway section (needed for gateway to process)
-		// Per MCP Gateway Specification v1.0.0 section 4.2, use "${VARIABLE_NAME}" syntax for variable expressions
-		configBuilder.WriteString("            \"gateway\": {\n")
-		// Port as unquoted variable - shell expands to integer (e.g., 8080) for valid JSON
-		fmt.Fprintf(&configBuilder, "              \"port\": $MCP_GATEWAY_PORT,\n")
-		fmt.Fprintf(&configBuilder, "              \"domain\": \"%s\",\n", options.GatewayConfig.Domain)
-		if len(options.GatewayConfig.AgentIDs) > 0 {
-			agentIDs, err := json.Marshal(options.GatewayConfig.AgentIDs)
-			if err != nil {
-				return fmt.Errorf("failed to marshal gateway agent IDs: %w", err)
-			}
-			fmt.Fprintf(&configBuilder, "              \"agentIds\": %s", agentIDs)
-			if len(options.GatewayConfig.AgentPolicies) > 0 {
-				agentPolicies, err := json.Marshal(options.GatewayConfig.AgentPolicies)
-				if err != nil {
-					return fmt.Errorf("failed to marshal gateway agent policies: %w", err)
-				}
-				fmt.Fprintf(&configBuilder, ",\n              \"agentPolicies\": %s", agentPolicies)
-			}
-		} else {
-			fmt.Fprintf(&configBuilder, "              \"agentId\": \"%s\"", options.GatewayConfig.AgentID)
+		if err := renderGatewayTemplate(&configBuilder, options.GatewayConfig); err != nil {
+			return err
 		}
-
-		// Add optional fields if specified (agentId always precedes them without a trailing comma)
-		if options.GatewayConfig.PayloadDir != "" {
-			fmt.Fprintf(&configBuilder, ",\n              \"payloadDir\": \"%s\"", options.GatewayConfig.PayloadDir)
-		}
-		if len(options.GatewayConfig.TrustedBots) > 0 {
-			configBuilder.WriteString(",\n              \"trustedBots\": [")
-			for i, bot := range options.GatewayConfig.TrustedBots {
-				if !safeMCPTrustedBotRE.MatchString(bot) {
-					return fmt.Errorf("sandbox.mcp.trusted-bots: invalid identity %q; use only ASCII letters, digits, hyphens, or underscores, optionally followed by [bot] (for example, github-actions[bot])", bot)
-				}
-				if i > 0 {
-					configBuilder.WriteString(", ")
-				}
-				fmt.Fprintf(&configBuilder, "%q", bot)
-			}
-			configBuilder.WriteString("]")
-		}
-		if options.GatewayConfig.KeepaliveInterval != 0 {
-			fmt.Fprintf(&configBuilder, ",\n              \"keepaliveInterval\": %d", options.GatewayConfig.KeepaliveInterval)
-		}
-		if options.GatewayConfig.SessionTimeout != "" {
-			fmt.Fprintf(&configBuilder, ",\n              \"sessionTimeout\": %q", options.GatewayConfig.SessionTimeout)
-		}
-		if options.GatewayConfig.ToolTimeout != "" {
-			toolTimeoutSeconds, err := durationStringToSeconds(options.GatewayConfig.ToolTimeout)
-			if err != nil {
-				return fmt.Errorf("failed to parse engine.mcp.tool-timeout %q for gateway.toolTimeout: %w", options.GatewayConfig.ToolTimeout, err)
-			}
-			fmt.Fprintf(&configBuilder, ",\n              \"toolTimeout\": %d", toolTimeoutSeconds)
-		}
-		// Always emit startupTimeout to override MCP Gateway's built-in 30-second default.
-		// Without this field, the gateway evicts safeoutputs backends that start after 30s
-		// and permanently caches zero tools, causing silent data loss. The gh-aw default is
-		// 120 seconds (constants.DefaultMCPStartupTimeout); users can override via tools.startup-timeout.
-		if options.GatewayConfig.StartupTimeout > 0 {
-			fmt.Fprintf(&configBuilder, ",\n              \"startupTimeout\": %d", options.GatewayConfig.StartupTimeout)
-		}
-		// Emit forcePublicRepos: false when private-to-public-flows: allow is declared.
-		// Only emitted when explicitly set to false; omitting the field lets the gateway default (true).
-		// See MCP Gateway Specification Section 4.1.3.8.
-		if options.GatewayConfig.ForcePublicRepos != nil && !*options.GatewayConfig.ForcePublicRepos {
-			configBuilder.WriteString(",\n              \"forcePublicRepos\": false")
-		}
-		// Emit sinkVisibilityExemptServers when private-to-public-flows lists specific server IDs.
-		// See MCP Gateway Specification Section 10.9.
-		if len(options.GatewayConfig.SinkVisibilityExemptServers) > 0 {
-			configBuilder.WriteString(",\n              \"sinkVisibilityExemptServers\": [")
-			for i, serverID := range options.GatewayConfig.SinkVisibilityExemptServers {
-				if i > 0 {
-					configBuilder.WriteString(", ")
-				}
-				// Validate against safe-identifier pattern before writing into the heredoc.
-				// The config is rendered inside an unquoted bash heredoc; unvalidated IDs
-				// containing shell metacharacters (e.g. $(cmd), `cmd`) would be expanded.
-				if !isSafeMCPServerID(serverID) {
-					return fmt.Errorf("private-to-public-flows: server ID %q contains characters that are unsafe for shell heredoc emission; IDs must match [A-Za-z0-9_-]+. Example:\n\nfirewall:\n  private-to-public-flows:\n    allowed-server-ids:\n      - my-safe-server", serverID)
-				}
-				fmt.Fprintf(&configBuilder, "%q", serverID)
-			}
-			configBuilder.WriteString("]")
-		}
-		// When OTLP tracing is configured, add the opentelemetry section directly to the
-		// gateway config. The endpoint is passed via the OTEL_EXPORTER_OTLP_ENDPOINT env var
-		// (injected by injectOTLPConfig) so that secrets are never interpolated directly into
-		// the run block (RGS-008 compliance). All four fields use ${VARIABLE_NAME} expressions
-		// expanded by bash from workflow-level env vars.
-		// Per MCP Gateway Specification §4.1.3.7 and the opentelemetryConfig schema.
-		// Note: OTEL_EXPORTER_OTLP_HEADERS is passed as a container env var (not in the JSON
-		// config) so that auth credentials are not embedded in the stdin JSON config pipe.
-		if options.GatewayConfig.OTLPEndpoint != "" {
-			configBuilder.WriteString(",\n              \"opentelemetry\": {\n")
-			configBuilder.WriteString("                \"endpoint\": \"${OTEL_EXPORTER_OTLP_ENDPOINT}\",\n")
-			configBuilder.WriteString("                \"traceId\": \"${GITHUB_AW_OTEL_TRACE_ID}\",\n")
-			configBuilder.WriteString("                \"spanId\": \"${GITHUB_AW_OTEL_PARENT_SPAN_ID}\"\n")
-			configBuilder.WriteString("              }")
-		}
-		configBuilder.WriteString("\n")
-		configBuilder.WriteString("            }\n")
-	} else {
-		configBuilder.WriteString("            }\n")
 	}
-
-	configBuilder.WriteString("          }\n")
+	configBuilder.WriteString("\n          }\n")
 
 	// Get the generated configuration
 	generatedConfig := configBuilder.String()
@@ -329,5 +226,95 @@ func RenderJSONMCPConfig( //nolint:largefunc // Existing renderer keeps MCP JSON
 	yaml.WriteString("          " + delimiter + "\n")
 
 	// Note: Post-EOF commands are no longer needed since we pipe directly to the gateway script
+	return nil
+}
+
+// The port is a shell integer, not a JSON string. Keep the compact identity
+// and policy lists inline because the lock-file delimiter hashes these bytes.
+func renderGatewayTemplate(out *strings.Builder, config *MCPGatewayRuntimeConfig) error {
+	const indent = "              "
+	out.WriteString(",\n            \"gateway\": {\n")
+	out.WriteString(indent + `"port": $MCP_GATEWAY_PORT,` + "\n")
+	out.WriteString(indent + `"domain": ` + mustMarshalJSONString(config.Domain))
+	if len(config.AgentIDs) == 0 {
+		out.WriteString(",\n" + indent + `"agentId": ` + mustMarshalJSONString(config.AgentID))
+	} else {
+		ids, err := json.Marshal(config.AgentIDs)
+		if err != nil {
+			return fmt.Errorf("failed to marshal gateway agent IDs: %w", err)
+		}
+		out.WriteString(",\n" + indent + `"agentIds": ` + string(ids))
+		if len(config.AgentPolicies) > 0 {
+			policies, err := json.Marshal(config.AgentPolicies)
+			if err != nil {
+				return fmt.Errorf("failed to marshal gateway agent policies: %w", err)
+			}
+			out.WriteString(",\n" + indent + `"agentPolicies": ` + string(policies))
+		}
+	}
+	if config.PayloadDir != "" {
+		out.WriteString(",\n" + indent + `"payloadDir": ` + mustMarshalJSONString(config.PayloadDir))
+	}
+	if len(config.TrustedBots) > 0 {
+		for _, bot := range config.TrustedBots {
+			if !safeMCPTrustedBotRE.MatchString(bot) {
+				return fmt.Errorf("sandbox.mcp.trusted-bots: invalid identity %q; use only ASCII letters, digits, hyphens, or underscores, optionally followed by [bot] (for example, github-actions[bot])", bot)
+			}
+		}
+		out.WriteString(",\n" + indent + `"trustedBots": ["` + strings.Join(config.TrustedBots, `", "`) + `"]`)
+	}
+	options := struct {
+		KeepaliveInterval int    `json:"keepaliveInterval,omitempty"`
+		SessionTimeout    string `json:"sessionTimeout,omitempty"`
+		ToolTimeout       *int   `json:"toolTimeout,omitempty"`
+		StartupTimeout    int    `json:"startupTimeout,omitempty"`
+		ForcePublicRepos  *bool  `json:"forcePublicRepos,omitempty"`
+	}{
+		KeepaliveInterval: config.KeepaliveInterval,
+		SessionTimeout:    config.SessionTimeout,
+		StartupTimeout:    max(config.StartupTimeout, 0),
+	}
+	if config.ToolTimeout != "" {
+		seconds, err := durationStringToSeconds(config.ToolTimeout)
+		if err != nil {
+			return fmt.Errorf("failed to parse engine.mcp.tool-timeout %q for gateway.toolTimeout: %w", config.ToolTimeout, err)
+		}
+		options.ToolTimeout = &seconds
+	}
+	if config.ForcePublicRepos != nil && !*config.ForcePublicRepos {
+		options.ForcePublicRepos = config.ForcePublicRepos
+	}
+	fields, err := marshalMCPFields(options, indent)
+	if err != nil {
+		return err
+	}
+	if fields != "" {
+		out.WriteString(",\n" + fields)
+	}
+	if len(config.SinkVisibilityExemptServers) > 0 {
+		for _, serverID := range config.SinkVisibilityExemptServers {
+			if !isSafeMCPServerID(serverID) {
+				return fmt.Errorf("private-to-public-flows: server ID %q contains characters that are unsafe for shell heredoc emission; IDs must match [A-Za-z0-9_-]+. Example:\n\nfirewall:\n  private-to-public-flows:\n    allowed-server-ids:\n      - my-safe-server", serverID)
+			}
+		}
+		out.WriteString(",\n" + indent + `"sinkVisibilityExemptServers": ["` + strings.Join(config.SinkVisibilityExemptServers, `", "`) + `"]`)
+	}
+	if config.OTLPEndpoint != "" {
+		// Credentials stay in the container environment, never gateway stdin.
+		telemetry, err := json.MarshalIndent(struct {
+			Endpoint string `json:"endpoint"`
+			TraceID  string `json:"traceId"`
+			SpanID   string `json:"spanId"`
+		}{
+			Endpoint: "${OTEL_EXPORTER_OTLP_ENDPOINT}",
+			TraceID:  "${GITHUB_AW_OTEL_TRACE_ID}",
+			SpanID:   "${GITHUB_AW_OTEL_PARENT_SPAN_ID}",
+		}, indent, "  ")
+		if err != nil {
+			return fmt.Errorf("marshal gateway opentelemetry: %w", err)
+		}
+		out.WriteString(",\n" + indent + `"opentelemetry": ` + string(telemetry))
+	}
+	out.WriteString("\n            }")
 	return nil
 }

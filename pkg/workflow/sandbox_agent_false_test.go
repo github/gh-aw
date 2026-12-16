@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 func TestSandboxAgentMandatory(t *testing.T) {
@@ -91,7 +93,6 @@ Test workflow to verify sandbox.agent: awf enables firewall.
 
 		// Compile the workflow
 		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
 
 		if err := compiler.CompileWorkflow(workflowPath); err != nil {
 			t.Fatalf("Compilation failed: %v", err)
@@ -137,7 +138,6 @@ Test workflow to verify default sandbox.agent behavior (awf).
 
 		// Compile the workflow
 		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
 
 		if err := compiler.CompileWorkflow(workflowPath); err != nil {
 			t.Fatalf("Compilation failed: %v", err)
@@ -305,42 +305,39 @@ on: workflow_dispatch
 }
 
 func TestSandboxAgentFalseExtraction(t *testing.T) {
-	t.Run("extractAgentSandboxConfig accepts false", func(t *testing.T) {
-		compiler := NewCompiler()
-
-		// Test with false value - should return config with Disabled=true
-		agentConfig := compiler.extractAgentSandboxConfig(false)
-		if agentConfig == nil {
-			t.Fatal("Expected agentConfig to be non-nil for false value")
+	t.Run("sandbox.Decode accepts agent: false", func(t *testing.T) {
+		cfg, err := sandbox.Decode(map[string]any{"agent": false})
+		if err != nil {
+			t.Fatalf("Unexpected error for agent: false: %v", err)
 		}
-		if !agentConfig.Disabled {
-			t.Error("Expected agentConfig.Disabled to be true for false value")
+		if cfg.Agent == nil {
+			t.Fatal("Expected cfg.Agent to be non-nil for false value")
 		}
-	})
-
-	t.Run("extractAgentSandboxConfig rejects true (meaningless)", func(t *testing.T) {
-		compiler := NewCompiler()
-
-		// Test with true value (should return nil as it's meaningless)
-		agentConfig := compiler.extractAgentSandboxConfig(true)
-		if agentConfig != nil {
-			t.Error("Expected agentConfig to be nil for true value (meaningless)")
+		if !cfg.Agent.Disabled {
+			t.Error("Expected cfg.Agent.Disabled to be true for false value")
 		}
 	})
 
-	t.Run("extractAgentSandboxConfig handles string", func(t *testing.T) {
-		compiler := NewCompiler()
+	t.Run("sandbox.Decode rejects agent: true (meaningless)", func(t *testing.T) {
+		_, err := sandbox.Decode(map[string]any{"agent": true})
+		if err == nil {
+			t.Error("Expected error for agent: true (meaningless)")
+		}
+	})
 
-		// Test with "awf" string
-		agentConfig := compiler.extractAgentSandboxConfig("awf")
-		if agentConfig == nil {
-			t.Fatal("Expected agentConfig to be non-nil for 'awf' value")
+	t.Run("sandbox.Decode handles agent string", func(t *testing.T) {
+		cfg, err := sandbox.Decode(map[string]any{"agent": "awf"})
+		if err != nil {
+			t.Fatalf("Unexpected error for agent: awf: %v", err)
 		}
-		if agentConfig.Disabled {
-			t.Error("Expected agentConfig.Disabled to be false for 'awf' value")
+		if cfg.Agent == nil {
+			t.Fatal("Expected cfg.Agent to be non-nil for 'awf' value")
 		}
-		if agentConfig.Type != SandboxTypeAWF {
-			t.Errorf("Expected agentConfig.Type to be 'awf', got %s", agentConfig.Type)
+		if cfg.Agent.Disabled {
+			t.Error("Expected cfg.Agent.Disabled to be false for 'awf' value")
+		}
+		if cfg.Agent.Type != SandboxTypeAWF {
+			t.Errorf("Expected cfg.Agent.Type to be 'awf', got %s", cfg.Agent.Type)
 		}
 	})
 }

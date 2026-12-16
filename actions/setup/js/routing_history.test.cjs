@@ -1078,9 +1078,35 @@ describe("routing judge quality answer", () => {
     expect(pair.summary.last_ok).toBe(true);
     expect(result.state.scopes[SCOPE].seq).toBe(1);
   });
+
+  it("counts a confirmed threat failure as a model loss even when environment is YES", () => {
+    let state = emptyState("triage");
+    let runs = [];
+    const seeded = applyRun(state, runs, makeRun(1, "success", { pair: PAIR }));
+    state = seeded.state;
+    runs = trimRuns([...runs, ...seeded.lines]);
+
+    const result = applyRun(state, runs, makeRun(2, "failure", { pair: PAIR, environment: "YES", threat_detected: true, receipt: { ...makeLiveReceipt(2, PAIR, "serve", OTHER), incumbent: { before: null, after: PAIR } } }));
+    const scope = result.state.scopes[SCOPE];
+    expect(result.lines).toMatchObject([{ number: 2, role: "serve", pair: PAIR, outcome: "failure", counted: true, unexplained: false, note: null }]);
+    expect(scope.seq).toBe(2);
+    expect(scope.incumbent).toBeNull();
+    expect(scope.pairs[PAIR].history.at(-1)[2]).toBe(false);
+    expect(scope.pairs[PAIR].summary.last_ok).toBe(false);
+  });
+
+  it("preserves receipt and attribution guards on confirmed threat failures even when environment is YES", () => {
+    const unbound = applyRun(emptyState("triage"), [], makeRun(1, "failure", { environment: "YES", threat_detected: true, receipt: null }));
+    expect(unbound.lines).toMatchObject([{ number: 1, outcome: "failure", counted: false, unexplained: true, note: "receipt_missing" }]);
+    expect(unbound.state.scopes).toEqual({});
+
+    const unpaired = applyRun(emptyState("triage"), [], makeRun(2, "failure", { pair: null, receipt: null, environment: "YES", threat_detected: true }));
+    expect(unpaired.lines).toMatchObject([{ number: 2, pair: null, outcome: "skip", counted: false, unexplained: true, note: "unknown_evidence" }]);
+    expect(unpaired.state.scopes).toEqual({});
+  });
 });
 
-describe("50-run sliding unexplained-run window", () => {
+describe("10-run sliding unexplained-run window", () => {
   const GEN1 = `${"1".repeat(64)}:${"2".repeat(64)}`;
   const GEN2 = `${"3".repeat(64)}:${"4".repeat(64)}`;
   const SCOPE = "copilot/cost/shared";
@@ -1113,7 +1139,7 @@ describe("50-run sliding unexplained-run window", () => {
     ...overrides,
   });
 
-  it("pauses at 2 charges within the newest 50 verified runs and resumes automatically once 50 newer verified runs displace the first charge, independent of runs.jsonl trimming", () => {
+  it("pauses at 2 charges within the newest 10 verified runs and resumes automatically once 10 newer verified runs displace the first charge, independent of runs.jsonl trimming", () => {
     let state = emptyState("triage");
     let runs = [];
     // #1: live missing receipt (+1 charge).
@@ -1124,57 +1150,47 @@ describe("50-run sliding unexplained-run window", () => {
     state = res.state;
     runs = trimRuns([...runs, ...res.lines], { runs_lines: 5 });
 
-    // #2..#30: 29 clean verified runs.
-    for (let n = 2; n <= 30; n += 1) {
+    // #2..#8: 7 clean verified runs.
+    for (let n = 2; n <= 8; n += 1) {
       res = applyRun(state, runs, makeRun(n), { bounds: { runs_lines: 5 } });
       state = res.state;
       runs = trimRuns([...runs, ...res.lines], { runs_lines: 5 });
     }
     expect(runs).toHaveLength(5);
     expect(state.unexplained).toBe(1);
-    expect(state.scopes[SCOPE].pairs[PAIR].history.length).toBe(29);
+    expect(state.scopes[SCOPE].pairs[PAIR].history.length).toBe(7);
 
-    // #32 reconciles #31 as an unsaved run (+1 charge -> total 2, paused).
+    // #10 reconciles #9 as an unsaved run (+1 charge -> total 2, paused); the window fills to 10 runs (#1..#10).
     res = applyRun(
       state,
       runs,
-      makeRun(32, {
-        listing: [{ id: "10031", number: 31, conclusion: "failure", agent_ran: true }],
+      makeRun(10, {
+        listing: [{ id: "10009", number: 9, conclusion: "failure", agent_ran: true }],
       }),
       { bounds: { runs_lines: 5 } }
     );
     expect(res.lines).toMatchObject([
-      { number: 31, generation: null, unexplained: true, note: "unsaved" },
-      { number: 32, generation: GEN1, unexplained: false, note: null },
+      { number: 9, generation: null, unexplained: true, note: "unsaved" },
+      { number: 10, generation: GEN1, unexplained: false, note: null },
     ]);
     expect(res.state.unexplained).toBe(2);
-    expect(res.state.unexplained_window.charged).toEqual([1, 31]);
+    expect(res.state.unexplained_window).toEqual({ runs: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], charged: [1, 9] });
     state = res.state;
     runs = trimRuns([...runs, ...res.lines], { runs_lines: 5 });
 
-    // #33..#50: window fills to 50 runs (#1..#50); both charges remain inside the window.
-    for (let n = 33; n <= 50; n += 1) {
-      res = applyRun(state, runs, makeRun(n), { bounds: { runs_lines: 5 } });
-      state = res.state;
-      runs = trimRuns([...runs, ...res.lines], { runs_lines: 5 });
-    }
-    expect(state.unexplained_window.runs).toHaveLength(50);
-    expect(state.unexplained_window.runs[0]).toBe(1);
-    expect(state.unexplained).toBe(2);
-
-    // #51: 50th newer run displaces #1 -> unexplained drops 2 -> 1 while preserving learned history.
-    res = applyRun(state, runs, makeRun(51), { bounds: { runs_lines: 5 } });
-    expect(res.state.unexplained_window.runs).toHaveLength(50);
+    // #11: 10th newer run displaces #1 -> unexplained drops 2 -> 1 while preserving learned history.
+    res = applyRun(state, runs, makeRun(11), { bounds: { runs_lines: 5 } });
+    expect(res.state.unexplained_window.runs).toHaveLength(10);
     expect(res.state.unexplained_window.runs[0]).toBe(2);
-    expect(res.state.unexplained_window.charged).toEqual([31]);
+    expect(res.state.unexplained_window.charged).toEqual([9]);
     expect(res.state.unexplained).toBe(1);
-    expect(res.state.scopes[SCOPE].pairs[PAIR].history.length).toBe(49);
+    expect(res.state.scopes[SCOPE].pairs[PAIR].history.length).toBe(9);
   });
 
-  it("tracks all eligible runs uniformly across edits and pull_request_target, fails closed on retired unverified keys, and ignores late reconciliation older than the newest 50", () => {
+  it("tracks all eligible runs uniformly across edits and pull_request_target, fails closed on retired unverified keys, and ignores late reconciliation older than the newest 10", () => {
     let state = emptyState("triage");
     let runs = [];
-    // Seed 2 charges (#40, #41) -> paused, then recover across a prompt edit at #50 and clean reconciled runs.
+    // Seed 2 charges (#40, #41) -> paused, then recover across a prompt edit at #46 and clean reconciled runs.
     for (let n = 40; n <= 41; n += 1) {
       const res = applyRun(state, runs, makeRun(n, { receipt: null }));
       state = res.state;
@@ -1183,39 +1199,40 @@ describe("50-run sliding unexplained-run window", () => {
     expect(state.unexplained).toBe(2);
     expect(state.unexplained_window).toEqual({ runs: [40, 41], charged: [40, 41] });
 
-    // #42..#49 save cleanly on GEN1, then #50 edits the workflow to GEN2 without clearing the pause.
-    for (let n = 42; n <= 50; n += 1) {
-      const gen = n >= 50 ? GEN2 : GEN1;
+    // #42..#45 save cleanly on GEN1, then #46 edits the workflow to GEN2 without clearing the pause.
+    for (let n = 42; n <= 46; n += 1) {
+      const gen = n >= 46 ? GEN2 : GEN1;
       const res = applyRun(state, runs, makeRun(n, { generation: gen, receipt: makeLiveReceipt(n, gen) }));
       state = res.state;
       runs = trimRuns([...runs, ...res.lines]);
     }
-    expect(state.generation).toEqual({ hash: GEN2, since_run: 50 });
+    expect(state.generation).toEqual({ hash: GEN2, since_run: 46 });
     expect(state.unexplained).toBe(2);
     expect(state.unexplained_window.charged).toEqual([40, 41]);
 
     // Reconciled clean runs (e.g. skipped or pull_request_target) and no_agent runs advance the window uniformly.
-    const cleanListing = [...Array.from({ length: 39 }, (_, i) => ({ id: String(10051 + i), number: 51 + i, conclusion: "skipped" })), { id: "10090", number: 90, conclusion: "cancelled", agent_ran: false }];
-    let res = applyRun(state, runs, makeRun(91, { generation: GEN2, receipt: makeLiveReceipt(91, GEN2), listing: cleanListing }));
-    // #42..#91 is 50 newer eligible runs -> both #40 and #41 are displaced and exploration resumes automatically.
+    const cleanListing = [...Array.from({ length: 3 }, (_, i) => ({ id: String(10047 + i), number: 47 + i, conclusion: "skipped" })), { id: "10050", number: 50, conclusion: "cancelled", agent_ran: false }];
+    let res = applyRun(state, runs, makeRun(51, { generation: GEN2, receipt: makeLiveReceipt(51, GEN2), listing: cleanListing }));
+    // #42..#51 is 10 newer eligible runs -> both #40 and #41 are displaced and exploration resumes automatically.
     expect(res.state.unexplained_window).toEqual({
-      runs: Array.from({ length: 50 }, (_, i) => 42 + i),
+      runs: Array.from({ length: 10 }, (_, i) => 42 + i),
       charged: [],
     });
     expect(res.state.unexplained_window).not.toHaveProperty("unverified");
     expect(res.state.unexplained).toBe(0);
 
-    // Late reconciliation of runs older than the newest 50 must not re-trigger or extend a pause.
+    // A legacy 50-entry window (#101..#150) trims to the newest 10 on its next save, and late reconciliation
+    // of runs older than the newest 10 must not re-trigger or extend a pause.
     const newerState = {
       ...emptyState("triage"),
       generation: { hash: GEN1, since_run: 1 },
       last_run: 150,
       reconciled_through: 150,
       unresolved_runs: [10, 11],
-      unexplained: 1,
+      unexplained: 2,
       unexplained_window: {
         runs: Array.from({ length: 50 }, (_, i) => 101 + i),
-        charged: [140],
+        charged: [120, 145],
       },
     };
     const late = applyRun(
@@ -1236,8 +1253,8 @@ describe("50-run sliding unexplained-run window", () => {
     ]);
     expect(late.state.unexplained).toBe(1);
     expect(late.state.unexplained_window).toEqual({
-      runs: Array.from({ length: 50 }, (_, i) => 102 + i),
-      charged: [140],
+      runs: Array.from({ length: 10 }, (_, i) => 142 + i),
+      charged: [145],
     });
 
     // Persisted unexplained_window carrying the retired `unverified` key fails closed instead of silently dropping charges.
@@ -1353,9 +1370,9 @@ describe("50-run sliding unexplained-run window", () => {
     });
     expect(pausedSummary.explore).toMatchObject({ allowed: false, reason: "unexplained_runs" });
 
-    // 50 consecutive live bound serve/ordinary runs with explore_allowed: false hitting unknown_evidence or pair_mismatch
+    // 10 consecutive live bound serve/ordinary runs with explore_allowed: false hitting unknown_evidence or pair_mismatch
     // must keep charging so broken telemetry cannot age out its own pause.
-    for (let n = 4; n <= 53; n += 1) {
+    for (let n = 4; n <= 13; n += 1) {
       const reason = n % 2 === 0 ? "unknown_evidence" : "pair_mismatch";
       const role = n === 4 ? "ordinary" : "serve";
       res = applyRun(
@@ -1371,13 +1388,13 @@ describe("50-run sliding unexplained-run window", () => {
       state = res.state;
       runs = trimRuns([...runs, ...res.lines]);
     }
-    expect(state.unexplained).toBe(50);
-    expect(state.unexplained_window.runs).toHaveLength(50);
-    expect(state.unexplained_window.charged).toHaveLength(50);
+    expect(state.unexplained).toBe(10);
+    expect(state.unexplained_window.runs).toHaveLength(10);
+    expect(state.unexplained_window.charged).toHaveLength(10);
     expect(state.scopes[SCOPE].pairs[CHALLENGER].tests).toBe(2);
 
-    // Once telemetry is restored, 50 healthy runs displace all charges and exploration resumes automatically.
-    for (let n = 54; n <= 103; n += 1) {
+    // Once telemetry is restored, 10 healthy runs displace all charges and exploration resumes automatically.
+    for (let n = 14; n <= 23; n += 1) {
       res = applyRun(state, runs, makeRun(n, { prepare: { explore_allowed: false } }));
       expect(res.lines).toMatchObject([{ number: n, counted: true, unexplained: false, note: null }]);
       state = res.state;
@@ -1387,27 +1404,33 @@ describe("50-run sliding unexplained-run window", () => {
     expect(state.unexplained_window.charged).toEqual([]);
     const resumedSummary = buildSummary({
       state,
-      run: { workflow: "triage", run: { id: "10104", number: 104, attempt: 1 }, at: "2026-11-20T00:00:00Z", generation: GEN1, scope: SCOPE },
+      run: { workflow: "triage", run: { id: "10024", number: 24, attempt: 1 }, at: "2026-11-20T00:00:00Z", generation: GEN1, scope: SCOPE },
       level: "auto",
       explore: { allowed: true, reason: "clear", mode: "queued", turn: true, in_flight: 0 },
     });
     expect(resumedSummary.explore).toMatchObject({ allowed: true, reason: "clear" });
   });
 
-  it("charges threat-flagged live output without scoring the model", () => {
+  it("lets inconclusive detection on a passing run count normally through quality judging without charging the window", () => {
     const observation = routingOutcome({
       pair: "match",
       agentResult: "success",
-      detection: "threat",
+      detection: "inconclusive",
       output: summarizeAgentOutput({ items: [{ type: "noop" }], errors: [] }),
       execution: { categories: [], errorCodes: [] },
       proxyStatuses: [],
       startupFailed: false,
       refused: false,
     });
-    const { state, lines } = applyRun(emptyState("triage"), [], makeRun(11, { observation }));
-    expect(lines).toMatchObject([{ note: "unknown_evidence", unexplained: true, counted: false }]);
-    expect(state.unexplained).toBe(1);
+    const win = applyRun(emptyState("triage"), [], makeRun(11, { observation, quality: "YES" }));
+    expect(win.lines).toMatchObject([{ outcome: "success", note: null, unexplained: false, counted: true }]);
+    expect(win.state.unexplained).toBe(0);
+    expect(win.state.scopes[SCOPE].pairs[PAIR].summary.last_ok).toBe(true);
+
+    const qualityLoss = applyRun(emptyState("triage"), [], makeRun(12, { observation, quality: "NO" }));
+    expect(qualityLoss.lines).toMatchObject([{ outcome: "success", note: null, unexplained: false, counted: true }]);
+    expect(qualityLoss.state.unexplained).toBe(0);
+    expect(qualityLoss.state.scopes[SCOPE].pairs[PAIR].summary.last_ok).toBe(false);
   });
 
   it("limits attribution-loss strikes to live unknown_evidence and pair_mismatch while preserving other safeguards", () => {

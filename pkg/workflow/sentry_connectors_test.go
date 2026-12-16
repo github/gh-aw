@@ -34,11 +34,11 @@ func TestSentryUnifiedWorkflowCompilation(t *testing.T) {
 			path := filepath.Join(root, "sentry.md")
 			data, err := c.ParseWorkflowString(content, path)
 			require.NoError(t, err)
-			config := data.Connectors["sentry"]
+			config := data.Connectors.Resolved["sentry"]
 			require.NotNil(t, config)
 			require.NotNil(t, config.Agent)
 			require.Equal(t, []string{"SENTRY_READ_TOKEN"}, config.Agent.Secrets())
-			require.Contains(t, data.Tools, "sentry")
+			require.Contains(t, data.Tools.ToMap(), "sentry")
 			output, err := c.CompileToYAML(data, path)
 			require.NoError(t, err)
 			require.Contains(t, output, "connector_runtime.cjs")
@@ -89,9 +89,9 @@ func TestSentryHostedMCPSelectionCompilation(t *testing.T) {
 	content = strings.Replace(content, "tools: [get-issue]", "tools: [sentry]", 1)
 	data, err := c.ParseWorkflowString(content, filepath.Join(root, "sentry.md"))
 	require.NoError(t, err)
-	require.Equal(t, []string{"SENTRY_MCP_OAUTH_TOKEN"}, data.Connectors["sentry"].Agent.Secrets())
-	require.Nil(t, data.Connectors["sentry"].Context)
-	require.Nil(t, data.Connectors["sentry"].SafeOutputs)
+	require.Equal(t, []string{"SENTRY_MCP_OAUTH_TOKEN"}, data.Connectors.Resolved["sentry"].Agent.Secrets())
+	require.Nil(t, data.Connectors.Resolved["sentry"].Context)
+	require.Nil(t, data.Connectors.Resolved["sentry"].SafeOutputs)
 	_, err = c.CompileToYAML(data, filepath.Join(root, "sentry.md"))
 	require.NoError(t, err)
 }

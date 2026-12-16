@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 func TestGitCommandsIntegrationWithCreatePullRequest(t *testing.T) {
@@ -200,16 +201,21 @@ func (c *Compiler) parseWorkflowMarkdownContentWithToolsString(content string) (
 	topTools = c.applyDefaultTools(topTools, safeOutputs, nil, nil)
 
 	// Extract cache-memory config
-	cacheMemoryConfig, _ := c.extractCacheMemoryConfigFromMap(topTools)
+	var cacheMemoryConfig *CacheMemoryConfig
+	if rawCache, ok := topTools[memory.CacheFieldName]; ok {
+		if decoded, err := memory.Decode(memory.Section{CacheMemory: rawCache, HasCacheMemory: true}); err == nil {
+			cacheMemoryConfig = decoded.Cache
+		}
+	}
 
 	// Build basic workflow data for testing
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
-		Tools:       topTools,
+		DisplayName: "Test Workflow",
+		Tools:       NewTools(topTools),
 		SafeOutputs: safeOutputs,
-		AI:          "claude",
+		Engine:      &EngineConfig{ID: "claude"},
 	}
-	allowedToolsStr := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(topTools, safeOutputs, cacheMemoryConfig, nil, nil, nil, false)
+	allowedToolsStr := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(topTools, safeOutputs != nil, cacheMemoryConfig, nil, nil, nil, false)
 
 	return workflowData, allowedToolsStr, nil
 }

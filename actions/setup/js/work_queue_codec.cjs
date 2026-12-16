@@ -2,6 +2,16 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
+const { fields: wireFields } = require("./wire_shapes.cjs");
+
+/**
+ * Required and optional field names of one work queue wire record: `closed(value, ...fields(name), …)`.
+ * @param {string} name a record name under `workqueue.` in wire_shapes.schema.json
+ * @returns {[string[], string[]]}
+ */
+function fields(name) {
+  return wireFields(`workqueue.${name}`);
+}
 
 const MAX_DEPTH = 64;
 const MAX_PARSE_BYTES = 80 * 1024 * 1024;
@@ -179,7 +189,11 @@ function parseStrictJSON(text, { maxBytes = MAX_PARSE_BYTES, finiteNumbersIn, ex
 function closed(value, required, optional = [], name = "record", code = "ledger_invalid") {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw queueError(code, `${name} must be an object`);
   if (required.some(key => !Object.hasOwn(value, key)) || Object.keys(value).some(key => !required.includes(key) && !optional.includes(key))) {
-    throw queueError(code, `${name} has missing or unknown fields`);
+    const allowed = [...required, ...optional];
+    const missing = required.filter(key => !Object.hasOwn(value, key));
+    const unknown = Object.keys(value).filter(key => !allowed.includes(key));
+    const details = [missing.length && `missing: ${missing.join(", ")}`, unknown.length && `unknown: ${JSON.stringify(unknown).slice(0, 512)}`].filter(Boolean);
+    throw queueError(code, `${name} has missing or unknown fields (${details.join("; ")}; allowed: ${allowed.join(", ")})`);
   }
 }
 
@@ -194,4 +208,4 @@ function integer(value, min, max, name) {
   return value;
 }
 
-module.exports = { MAX_PARSE_BYTES, MAX_SNAPSHOT_PARSE_BYTES, canonical, canonicalBytes, closed, digest, identity, integer, parseStrictJSON, queueError, utf8Compare, validString };
+module.exports = { MAX_PARSE_BYTES, MAX_SNAPSHOT_PARSE_BYTES, canonical, canonicalBytes, closed, digest, fields, identity, integer, parseStrictJSON, queueError, utf8Compare, validString };

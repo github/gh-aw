@@ -8,7 +8,7 @@ This document establishes token budget targets and optimization strategies for a
 
 - **Cost Control**: Prevent unbounded token consumption in expensive workflows
 - **Predictability**: Establish expected token ranges per workflow run
-- **Quality**: Maintain useful outputs while reducing unnecessary verbosity
+- **Quality**: Maintain output quality while reducing verbosity
 - **Monitoring**: Enable tracking and alerting when budgets are exceeded
 
 ## Token Budget Configuration
@@ -63,7 +63,7 @@ timeout-minutes: 20   # 20 minutes - single-step automation
 ---
 ```
 
-#### 3. Prompt Optimization (Critical for Copilot Workflows)
+#### 3. Prompt Optimization (for Copilot Workflows)
 
 **Primary method for Copilot token budget control** since max-turns is not available.
 
@@ -363,7 +363,7 @@ Explicit instructions in workflow prompts to reduce token consumption:
 **Expected Impact:**
 - **Token Reduction**: 90-95% (from ~8.7M to ~200K-600K per run)
 - **Quality**: Maintained — Tier 3 deferred items processed in subsequent daily runs
-- **Firewall blocks**: Eliminated — agent no longer loops retrying blocked calls
+- **Firewall blocks**: Expected to drop — agent no longer retries blocked calls in a loop
 
 **Budget Target:**
 - **Target tokens/run**: 200K–600K
@@ -378,7 +378,7 @@ Explicit instructions in workflow prompts to reduce token consumption:
 
 **Configuration (2026-05-20):**
 - `timeout-minutes: 30`
-- `max-ai-credits: 40000000` (40M — raised above default; meta-orchestrator doing deep cross-agent analysis)
+- `max-ai-credits: 40000000` (40M — raised above default; meta-orchestrator running cross-agent analysis)
 - `file-glob` narrowed from `"**"` to `["*.json", "*.md"]` — reduces repo-memory context load
 - Added `## Token Budget Guidelines` section in both caveman and verbose prompt variants:
   - Analyze top 20 agents by output volume; skip zero-output agents
@@ -417,7 +417,7 @@ Explicit instructions in workflow prompts to reduce token consumption:
 
 **Configuration (2026-05-20):**
 - `timeout-minutes: 30`
-- `max-ai-credits: 10000000` (10M — firm ceiling for 6-hourly classification workflow)
+- `max-ai-credits: 10000000` (10M — maximum credit limit for 6-hourly classification workflow)
 - `file-glob` narrowed from `"**"` to `["*.json", "*.md"]` — reduces repo-memory context load
 
 **Budget Target:**

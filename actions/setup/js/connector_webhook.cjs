@@ -2,6 +2,9 @@
 
 const { createHash } = require("node:crypto");
 const { EVENT_EVALUATION_VERSION, validEventPredicate, validEventFilters, eventPredicateConfigured, validEventURLBinding } = require("./event_predicate.cjs");
+const { keys: wireKeys } = require("./wire_shapes.cjs");
+
+const VARIANT_KEYS = wireKeys("connectors.EventVariant");
 
 const connectorEvent = /^connector_[0-9a-f]{24}$/;
 const name = /^[a-z][a-z0-9-]{0,62}$/;
@@ -14,7 +17,7 @@ function isConnectorWebhookEvent(event) {
 
 function validConnectorWebhookSubscription(subscription) {
   const source = subscription.connector;
-  const fields = ["id", "alias", "trigger", "digest", "verification_profile", "native_events", "normalize", "types", "origins", "evaluation_version", "when", "filters", "variants", "url_identity", "url_path_prefix"];
+  const fields = wireKeys("workflow.ConnectorWebhookSource");
   const rich = source?.when !== undefined || source?.filters !== undefined || source?.variants !== undefined || source?.url_identity !== undefined || source?.url_path_prefix !== undefined;
   const variants = source?.variants;
   if (
@@ -78,7 +81,7 @@ function matchesFilterDefinitions(filters, conditions) {
 function validVariant(variant) {
   return (
     object(variant) &&
-    Object.keys(variant).every(key => ["when", "normalize", "resources", "types"].includes(key)) &&
+    Object.keys(variant).every(key => VARIANT_KEYS.includes(key)) &&
     validEventPredicate(variant.when) &&
     eventPredicateConfigured(variant.when) &&
     object(variant.normalize) &&

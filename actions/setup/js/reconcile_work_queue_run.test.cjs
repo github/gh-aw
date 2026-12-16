@@ -4,11 +4,12 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");
-const { applyCommit, buildCommit, checkpointCommit, newRequest, newState, replayTransactionLog, replayTransactions } = require("./work_queue_replay.cjs");
+const { claimNamespace } = require("./work_queue_claim_scope.cjs");
+const { applyCommit, buildCommit, checkpointCommit, newRequest, replayTransactionLog, replayTransactions } = require("./work_queue_replay.cjs");
 const { main, maintenance } = require("./reconcile_work_queue_run.cjs");
 
 const POLICY = {
-  version: 5,
+  version: 6,
   pending_limit: 4096,
   issues: false,
   effect_scope: "owner/repo",
@@ -47,7 +48,7 @@ describe("worker termination", () => {
     job: "conclusion",
     runId: 200,
     runAttempt: 1,
-    payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: dispatchId }) } },
+    payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 6, dispatch_id: dispatchId }) } },
   });
 
   it("releases the run's own Dispatch while its Claim is open", async () => {
@@ -261,16 +262,126 @@ describe("maintenance", () => {
     expect(core.warning).toHaveBeenCalled();
   });
 
-  it("checkpoints a ledger longer than 512 lines into one Checkpoint line", async () => {
-    const state = newState();
-    const log = [];
-    for (let index = 0; index < 513; index++) {
+  function padLedger(log) {
+    const state = replayTransactions(log);
+    for (let index = log.length; index < 513; index++) {
       const node = h.work(`n${index}`);
       const commit = buildCommit(state, h.producer, newRequest("submit", h.producer, { work_ids: [node.work_id] }), [node], 1);
       applyCommit(state, commit);
       log.push(commit);
     }
-    const fake = h.fakeQueueGitHub(h.ledgerText(log));
+    return log;
+  }
+
+  it("prunes only opted-in, completed Claim snapshots that the checkpoint will drop", async () => {
+    const { log, dispatches } = dispatched(["done", "retained"]);
+    let ledger = log;
+    const refs = [];
+    const id = "d".repeat(40);
+    for (const dispatch of dispatches) {
+      ledger = h.bind(h.launch(ledger, dispatch), dispatch);
+      const state = replayTransactions(ledger);
+      const claim = state.claims.get(state.dispatches.get(dispatch).claims[0]);
+      const hash = claimNamespace({ work_id: claim.work_id, dispatch_id: dispatch, claim_id: claim.claim_id, claim_handle: claim.handle });
+      const ref = `refs/heads/memory/test/claims/${hash}`;
+      refs.push(ref);
+      const receipt = { repository: "owner/repo", id, claim_ref: ref, claim_ref_prefix: "memory/test" };
+      const effects = [receipt, { ...receipt, repository: "other/repo" }, { ...receipt, claim_ref: "refs/heads/main" }, { ...receipt, claim_ref: `${ref}0` }].map(resource => ({ kind: "memory", resource }));
+      ledger = h.finish(ledger, dispatch, h.workerActor(), {}, effects);
+      if (refs.length === 2) ledger = h.submit(ledger, [h.work("next", { depends_on: [{ kind: "work", work_id: claim.work_id }] })]);
+    }
+    const short = h.ledgerText(ledger);
+    const long = h.ledgerText(padLedger(ledger));
+    for (const [contents, enabled] of [
+      [short, true],
+      [long, false],
+      [long, true],
+    ]) {
+      const fake = h.fakeQueueGitHub(contents);
+      const core = fakeCore();
+      const prune = vi.fn(async () => {
+        throw new Error("branch protection");
+      });
+      const githubClient = Object.assign(fake.githubClient, { pruneClaimRef: prune });
+      const policy = enabled ? { ...POLICY, prune_claim_branches: true } : POLICY;
+      const result = await maintenance({ githubClient, context, core, policy });
+      expect(result.checkpointed).toBe(contents === long && !enabled);
+      expect(prune.mock.calls).toEqual(enabled && contents === long ? [[refs[0], id, "memory/test"]] : []);
+      if (prune.mock.calls.length) expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("could not prune"));
+    }
+  });
+
+  it("keeps failed cleanup receipts in the ledger and retries them before checkpointing", async () => {
+    const { log, dispatches } = dispatched(["done"]);
+    let ledger = log;
+    ledger = h.bind(h.launch(ledger, dispatches[0]), dispatches[0]);
+    const state = replayTransactions(ledger);
+    const claim = state.claims.get(state.dispatches.get(dispatches[0]).claims[0]);
+    const prefix = "memory/test";
+    const ref = `refs/heads/${prefix}/claims/${claimNamespace({ work_id: claim.work_id, dispatch_id: dispatches[0], claim_id: claim.claim_id, claim_handle: claim.handle })}`;
+    ledger = h.finish(ledger, dispatches[0], h.workerActor(), {}, [{ kind: "memory", resource: { repository: "owner/repo", id: "d".repeat(40), claim_ref: ref, claim_ref_prefix: prefix } }]);
+    const long = h.ledgerText(padLedger(ledger));
+    const fake = h.fakeQueueGitHub(long);
+    const prune = vi.fn().mockRejectedValueOnce(new Error("branch protection")).mockResolvedValueOnce(true);
+    const githubClient = Object.assign(fake.githubClient, { pruneClaimRef: prune });
+    const policy = { ...POLICY, prune_claim_branches: true };
+
+    const failed = await maintenance({ githubClient, context, core: fakeCore(), policy });
+    expect(failed.checkpointed).toBe(false);
+    expect(fake.contents()).toBe(long);
+    expect(prune).toHaveBeenCalledTimes(1);
+
+    const retried = await maintenance({ githubClient, context, core: fakeCore(), policy });
+    expect(retried.checkpointed).toBe(true);
+    expect(prune).toHaveBeenCalledTimes(2);
+    expect(replayTransactionLog(fake.contents()).claims.has(claim.claim_id)).toBe(false);
+  });
+
+  it("limits Claim branch cleanup to one bounded batch and leaves candidates for the next run", async () => {
+    const count = 33;
+    let ledger = h.submit(
+      [],
+      Array.from({ length: count }, (_, index) => h.work(`done-${index}`))
+    );
+    const planned = h.dispatchNext(ledger, { max_claims: count, max_dispatches: count, concurrency: count });
+    ledger = planned.log;
+    const id = "d".repeat(40);
+    const prefix = "memory/test";
+    const refs = new Set();
+    for (const [index, dispatchId] of planned.decision.dispatches.entries()) {
+      const runId = String(900 + index);
+      ledger = h.bind(h.launch(ledger, dispatchId, true, h.dispatcher, runId), dispatchId, h.workerActor(runId));
+      const state = replayTransactions(ledger);
+      const claim = state.claims.get(state.dispatches.get(dispatchId).claims[0]);
+      const ref = `refs/heads/${prefix}/claims/${claimNamespace({ work_id: claim.work_id, dispatch_id: dispatchId, claim_id: claim.claim_id, claim_handle: claim.handle })}`;
+      refs.add(ref);
+      ledger = h.finish(ledger, dispatchId, h.workerActor(runId), {}, [{ kind: "memory", resource: { repository: "owner/repo", id, claim_ref: ref, claim_ref_prefix: prefix } }]);
+    }
+    const long = h.ledgerText(padLedger(ledger));
+    const fake = h.fakeQueueGitHub(long);
+    const pending = new Set(refs);
+    const prune = vi.fn(async ref => {
+      pending.delete(ref);
+      return true;
+    });
+    const githubClient = Object.assign(fake.githubClient, {
+      claimRefMatches: ref => pending.has(ref),
+      pruneClaimRef: prune,
+    });
+
+    const result = await maintenance({ githubClient, context, core: fakeCore(), policy: { ...POLICY, prune_claim_branches: true } });
+
+    expect(result.checkpointed).toBe(false);
+    expect(prune).toHaveBeenCalledTimes(32);
+    expect(fake.contents()).toBe(long);
+
+    const retried = await maintenance({ githubClient, context, core: fakeCore(), policy: { ...POLICY, prune_claim_branches: true } });
+    expect(retried.checkpointed).toBe(true);
+    expect(prune).toHaveBeenCalledTimes(33);
+  });
+
+  it("checkpoints a ledger longer than 512 lines into one Checkpoint line", async () => {
+    const fake = h.fakeQueueGitHub(h.ledgerText(padLedger([])));
     fake.githubClient.rest.actions = {};
 
     const result = await maintenance({ githubClient: fake.githubClient, context, core: fakeCore(), policy: POLICY });
@@ -278,7 +389,7 @@ describe("maintenance", () => {
     expect(result.checkpointed).toBe(true);
     const lines = fake.contents().trimEnd().split("\n");
     expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0])).toMatchObject({ version: 5, previous: null, request: { kind: "checkpoint" }, operations: [{ kind: "Checkpoint" }] });
+    expect(JSON.parse(lines[0])).toMatchObject({ version: 6, previous: null, request: { kind: "checkpoint" }, operations: [{ kind: "Checkpoint" }] });
     expect(replayTransactionLog(fake.contents()).works.size).toBe(513);
   });
 });

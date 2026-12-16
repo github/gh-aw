@@ -28,7 +28,7 @@ func teamsConnectorCompiler(t *testing.T) (*Compiler, string) {
 	}
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	compiler.gitRoot = root
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.version = "v0.0.0-1-gabcdef0"
 	return compiler, root
 }
@@ -48,15 +48,15 @@ func TestTeamsConnectorWorkflowCompilation(t *testing.T) {
 			path := filepath.Join(root, "teams-proof.md")
 			data, err := compiler.ParseWorkflowString(teamsConnectorWorkflow(t, fixture), path)
 			require.NoError(t, err)
-			config := data.Connectors["teams"]
+			config := data.Connectors.Resolved["teams"]
 			require.NotNil(t, config)
 			require.NotNil(t, config.Context)
 			require.Equal(t, []string{"TEAMS_GRAPH_CONTEXT_ACCESS_TOKEN"}, config.Context.Secrets())
 			combined := fixture == "legacy/workflow.yaml"
 			require.Equal(t, combined, config.Agent != nil)
 			require.Equal(t, combined, config.SafeOutputs != nil)
-			require.Equal(t, combined, data.Tools["teams"] != nil)
-			require.NotContains(t, data.Tools, "connector-teams")
+			require.Equal(t, combined, data.Tools.ToMap()["teams"] != nil)
+			require.NotContains(t, data.Tools.ToMap(), "connector-teams")
 			if combined {
 				require.Equal(t, []string{"TEAMS_GRAPH_READ_ACCESS_TOKEN"}, config.Agent.Secrets())
 				require.Equal(t, []string{"TEAMS_BOT_ACCESS_TOKEN"}, config.SafeOutputs.Secrets())

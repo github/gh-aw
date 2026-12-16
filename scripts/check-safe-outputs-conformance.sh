@@ -418,9 +418,9 @@ check_schema_consistency() {
     fi
     
     # Check if static schemas file exists (embedded JSON)
-    if [ -f "pkg/workflow/js/safe_outputs_tools.json" ]; then
+    if [ -f "actions/setup/js/safe_outputs_tools.json" ]; then
         # Verify it contains MCP tool definitions with inputSchema
-        if ! grep -q '"inputSchema"' "pkg/workflow/js/safe_outputs_tools.json"; then
+        if ! grep -q '"inputSchema"' "actions/setup/js/safe_outputs_tools.json"; then
             log_medium "IMP-003: Static schema definitions missing inputSchema"
             failed=1
         fi
@@ -456,24 +456,17 @@ from pathlib import Path
 
 schema = json.loads(Path("pkg/parser/schemas/main_workflow_schema.json").read_text())
 structs = {}
-handler_fields = {}
+# Threat detection is a policy config, not a row in the built-in handler table.
+handler_fields = {"ThreatDetection"}
 
 for path in Path("pkg/workflow").glob("*.go"):
     if path.name.endswith("_test.go"):
         continue
     content = path.read_text()
+    if "staticSafeOutput[" in content:
+        handler_fields.update(re.findall(r'\bfieldName:\s*"(\w+)"', content))
     for match in re.finditer(r"(?ms)^type\s+(\w+)\s+struct\s*\{(.*?)^\}", content):
         structs[match.group(1)] = match.group(2)
-
-handlers = Path("pkg/workflow/safe_output_handlers.go").read_text()
-handler_key = None
-for line in handlers.splitlines():
-    key_match = re.search(r'Key:\s*"([^"]+)"', line)
-    if key_match:
-        handler_key = key_match.group(1)
-    field_match = re.search(r'StructField:\s*"([^"]+)"', line)
-    if field_match and handler_key:
-        handler_fields[field_match.group(1)] = handler_key
 
 compiler_populated_fields = {
     "safe-outputs.call-workflow.workflow_files",
@@ -571,8 +564,8 @@ target_authorized_types = {
     "add_comment": ("actions/setup/js/add_comment.cjs", "resolveTarget"),
     "update_issue": ("actions/setup/js/update_issue.cjs", "resolveTarget"),
     "close_issue": ("actions/setup/js/close_issue.cjs", "resolveTarget"),
-    "add_labels": ("actions/setup/js/add_labels.cjs", "resolveTarget"),
-    "remove_labels": ("actions/setup/js/remove_labels.cjs", "resolveTarget"),
+    "add_labels": ("actions/setup/js/add_labels.cjs", "resolveLabelTarget"),
+    "remove_labels": ("actions/setup/js/remove_labels.cjs", "resolveLabelTarget"),
     "link_sub_issue": ("actions/setup/js/link_sub_issue.cjs", "resolveTarget"),
     "close_pull_request": ("actions/setup/js/close_pull_request.cjs", "resolveTarget"),
     "merge_pull_request": ("actions/setup/js/merge_pull_request.cjs", "resolveTarget"),
@@ -636,6 +629,12 @@ for type_name, (handler_path, enforcement_mode) in target_authorized_types.items
     if enforcement_mode == "resolveTarget":
         if "resolveTarget" not in handler_text:
             messages.append(f"{handler_path} does not use resolveTarget for runtime target authorization")
+    elif enforcement_mode == "resolveLabelTarget":
+        if "resolveLabelTarget(" not in handler_text:
+            messages.append(f"{handler_path} does not delegate to resolveLabelTarget for runtime target authorization")
+        label_helper = Path("actions/setup/js/label_target_helpers.cjs")
+        if not label_helper.exists() or "resolveTarget(" not in label_helper.read_text():
+            messages.append(f"{label_helper} does not use resolveTarget for runtime target authorization")
     elif enforcement_mode == "reviewThreadTargetChecks":
         for needle in ("resolveInvocationContext", "threadPRNumber", "triggeringPRNumber"):
             if needle not in handler_text:
@@ -676,7 +675,7 @@ check_safe_output_target_authorization_coverage
 # MCE-001: Tool Description Constraint Disclosure (Section 8.3 MCE2)
 echo "Running MCE-001: Tool Description Constraint Disclosure..."
 check_mce_constraint_disclosure() {
-    local tools_json="pkg/workflow/js/safe_outputs_tools.json"
+    local tools_json="actions/setup/js/safe_outputs_tools.json"
     local failed=0
     
     if [ ! -f "$tools_json" ]; then
@@ -833,7 +832,7 @@ check_cache_integrity_branches
 # MCE-003: Constraint Limit Consistency (Section 8.3 MCE5)
 echo "Running MCE-003: Constraint Limit Consistency..."
 check_mce_constraint_consistency() {
-    local tools_json="pkg/workflow/js/safe_outputs_tools.json"
+    local tools_json="actions/setup/js/safe_outputs_tools.json"
     local helpers_file="actions/setup/js/comment_limit_helpers.cjs"
     local failed=0
 
@@ -1373,7 +1372,7 @@ check_comment_memory_validation
 # TYPE-003: comment_memory Not Exposed as MCP Tool (Section 7.3, v1.18.0)
 echo "Running TYPE-003: comment_memory Not Exposed as Agent MCP Tool..."
 check_comment_memory_not_mcp_tool() {
-    local safe_outputs_tools="pkg/workflow/js/safe_outputs_tools.json"
+    local safe_outputs_tools="actions/setup/js/safe_outputs_tools.json"
     local failed=0
 
     # Per spec Section 7.3: comment_memory MUST NOT be exposed as an agent-editable MCP tool
@@ -1430,7 +1429,7 @@ check_create_issue_auto_injection
 # INT-001: JSON Schema Draft 7 Validation (Section 9.1)
 echo "Running INT-001: JSON Schema Draft 7 Validation..."
 check_json_schema_draft7() {
-    local tools_json="pkg/workflow/js/safe_outputs_tools.json"
+    local tools_json="actions/setup/js/safe_outputs_tools.json"
     local gateway_handler="actions/setup/js/safe_outputs_handlers.cjs"
     local failed=0
 
@@ -1976,7 +1975,7 @@ check_create_check_run_handler
 echo "Running TYPE-009: add_comment discussions Permission Opt-In Default..."
 check_add_comment_discussions_optin() {
     local go_config="pkg/workflow/add_comment.go"
-    local tools_json="pkg/workflow/js/safe_outputs_tools.json"
+    local tools_json="actions/setup/js/safe_outputs_tools.json"
     local handler_registry="pkg/workflow/safe_output_handlers.go"
     local failed=0
 
@@ -2024,7 +2023,7 @@ check_add_comment_discussions_optin
 echo "Running TYPE-010: Wildcard Target Requirements Validation..."
 check_wildcard_target_requirements() {
     local gateway_handler="actions/setup/js/safe_outputs_handlers.cjs"
-    local tools_json="pkg/workflow/js/safe_outputs_tools.json"
+    local tools_json="actions/setup/js/safe_outputs_tools.json"
     local failed=0
 
     # Per spec Section 7.0.1: When a safe-output type is configured with target: "*",
@@ -2967,7 +2966,7 @@ check_report_provenance_redaction
 echo "Running RPT-002: Automatic Publication Size Redaction..."
 check_report_size_redaction() {
     local size="actions/setup/js/report_size.cjs"
-    local tools_json="pkg/workflow/js/safe_outputs_tools.json"
+    local tools_json="actions/setup/js/safe_outputs_tools.json"
     local failed=0
 
     if [ ! -f "$size" ]; then
@@ -4164,15 +4163,14 @@ check_required_author_filters
 echo "Running TYPE-023: set_issue_status Schema and Security..."
 check_set_issue_status() {
     local handler="actions/setup/js/set_issue_status.cjs"
-    local tools
+    local tools="actions/setup/js/safe_outputs_tools.json"
     local failed=0
 
     if [ ! -f "$handler" ]; then
         log_high "TYPE-023: set_issue_status handler missing: $handler"
         return
     fi
-    for tools in pkg/workflow/js/safe_outputs_tools.json actions/setup/js/safe_outputs_tools.json; do
-        if ! python3 - "$tools" <<'PY' >/dev/null 2>&1
+    if ! python3 - "$tools" <<'PY' >/dev/null 2>&1
 import json, sys
 with open(sys.argv[1]) as f:
     tools = json.load(f)
@@ -4183,11 +4181,10 @@ schema = matches[0]["inputSchema"]
 if not isinstance(schema["required"], list) or "status" not in schema["required"] or schema["additionalProperties"] is not False:
     sys.exit(1)
 PY
-        then
-            log_high "TYPE-023: Cannot validate set_issue_status MCP schema in $tools (status required, additionalProperties false)"
-            failed=1
-        fi
-    done
+    then
+        log_high "TYPE-023: Cannot validate set_issue_status MCP schema in $tools (status required, additionalProperties false)"
+        failed=1
+    fi
     local close_guard='if (expected.state === "closed" && (current.state === "open" || current.state_reason !== expected.state_reason) && config.allow_close !== true)'
     local reopen_guard='if (current.state === "closed" && (expected.state === "open" || current.state_reason !== expected.state_reason) && config.allow_reopen !== true)'
     if ! grep -qF "$close_guard" "$handler" || ! grep -qF "$reopen_guard" "$handler"; then

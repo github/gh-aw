@@ -17,7 +17,7 @@ var safeOutputsStepsLog = logger.New("workflow:safe_outputs_steps")
 // buildCustomActionStep creates a step that uses a custom action reference
 // instead of inline JavaScript via actions/github-script
 func (c *Compiler) buildCustomActionStep(data *WorkflowData, config GitHubScriptStepConfig, scriptName string) []string {
-	safeOutputsStepsLog.Printf("Building custom action step: %s (scriptName=%s, actionMode=%s)", config.StepName, scriptName, c.actionMode)
+	safeOutputsStepsLog.Printf("Building custom action step: %s (scriptName=%s, actionMode=%s)", config.StepName, scriptName, c.GetActionMode())
 
 	var steps []string
 
@@ -185,7 +185,7 @@ func (c *Compiler) buildGitHubScriptStepCommon(data *WorkflowData, config GitHub
 	if config.StepCondition != "" {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", config.StepCondition))
 	}
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 
 	// Environment variables section
 	steps = append(steps, "        env:\n")

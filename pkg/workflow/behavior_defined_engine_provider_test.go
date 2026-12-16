@@ -32,13 +32,15 @@ func TestBehaviorDefinedEngine_CopilotClientKey(t *testing.T) {
 					engine, err := NewBehaviorDefinedEngine(def)
 					require.NoError(t, err)
 					data := &WorkflowData{
-						Name: "test", Model: model, EngineConfig: &EngineConfig{},
-						SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: disabled}},
+						DisplayName: "test",
+						Model:       model,
+						Engine:      &EngineConfig{},
+						Sandbox:     SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: disabled}},
 					}
-					firewallEnabled := engine.behaviorDefinedFirewallEnabled(data)
+					firewallEnabled := engine.behaviorDefinedFirewallEnabled(NewMainEngineRun(data))
 					backend := engine.resolveBackend(data)
-					env := engine.buildBehaviorDefinedExecutionEnv(def.Behaviors.Execution, data, firewallEnabled, backend)
-					command := engine.buildBehaviorDefinedExecutionCommand(def.Behaviors.Execution, data, "/tmp/test.log", "true", firewallEnabled, backend)
+					env := engine.buildBehaviorDefinedExecutionEnv(def.Behaviors.Execution, NewMainEngineRun(data), firewallEnabled, backend)
+					command := engine.buildBehaviorDefinedExecutionCommand(def.Behaviors.Execution, NewMainEngineRun(data), "/tmp/test.log", "true", firewallEnabled, backend)
 					keyExport := `export OPENAI_API_KEY="$COPILOT_DUMMY_BYOK"`
 					if model == "copilot/gpt-5" {
 						assert.NotContains(t, env, "OPENAI_API_KEY")
@@ -46,7 +48,7 @@ func TestBehaviorDefinedEngine_CopilotClientKey(t *testing.T) {
 					if model == "copilot/gpt-5" && !disabled {
 						assert.Equal(t, constants.CopilotBYOKDummyAPIKey, env[constants.CopilotBYOKDummyAPIKeyEnvVar])
 						assert.Contains(t, command, "-- /bin/bash -c 'set +o histexpand; "+keyExport)
-						step := strings.Join(engine.buildBehaviorDefinedExecutionStep(def.Behaviors.Execution, data, command, env, backend), "\n")
+						step := strings.Join(engine.buildBehaviorDefinedExecutionStep(def.Behaviors.Execution, NewMainEngineRun(data), command, env, backend), "\n")
 						assert.Contains(t, step, "COPILOT_DUMMY_BYOK: "+constants.CopilotBYOKDummyAPIKey)
 						assert.NotContains(t, step, "OPENAI_API_KEY:")
 					} else {
@@ -69,17 +71,19 @@ func TestBehaviorDefinedEngine_CopilotAWFStartupEnvironment(t *testing.T) {
 			require.NoError(t, err)
 			dir := t.TempDir()
 			data := &WorkflowData{
-				Name: "test", Model: "copilot/gpt-5", EngineConfig: &EngineConfig{},
-				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Command: "fake_awf"}},
+				DisplayName: "test",
+				Model:       "copilot/gpt-5",
+				Engine:      &EngineConfig{},
+				Sandbox:     SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Command: "fake_awf"}},
 			}
 			if useCopilotRequests {
-				data.Permissions = "copilot-requests: write"
+				data.Permissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
 			}
 			backend := engine.resolveBackend(data)
-			env := engine.buildBehaviorDefinedExecutionEnv(def.Behaviors.Execution, data, true, backend)
+			env := engine.buildBehaviorDefinedExecutionEnv(def.Behaviors.Execution, NewMainEngineRun(data), true, backend)
 			require.NotContains(t, env, "OPENAI_API_KEY")
 			childCommand := `test "$OPENAI_API_KEY" = "$COPILOT_DUMMY_BYOK" && test -z "${COPILOT_GITHUB_TOKEN:-}" && printf 'client-placeholder-ok\n'`
-			command := engine.buildFirewallCommand(def.Behaviors.Execution, data, filepath.Join(dir, "agent.log"), childCommand, backend)
+			command := engine.buildFirewallCommand(def.Behaviors.Execution, NewMainEngineRun(data), filepath.Join(dir, "agent.log"), childCommand, backend)
 			tree, err := syntax.NewParser().Parse(strings.NewReader(command), "")
 			require.NoError(t, err)
 			var invocation bytes.Buffer
@@ -127,9 +131,9 @@ func TestBehaviorDefinedEngine_ProtectedCopilotClientKey(t *testing.T) {
 	def.Behaviors.LogParser = `function parseLog() { return { markdown: "", logEntries: [] }; }`
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
-	steps := engine.GetExecutionSteps(&WorkflowData{
-		Name: "test", Model: "copilot/gpt-5", EngineConfig: &EngineConfig{},
-	}, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{
+		DisplayName: "test", Model: "copilot/gpt-5", Engine: &EngineConfig{},
+	}), "/tmp/gh-aw/agent-stdio.log")
 	step := strings.Join(steps[len(steps)-1], "\n")
 	assert.Contains(t, step, `-- /bin/bash -c 'set +o histexpand; export OPENAI_API_KEY="$COPILOT_DUMMY_BYOK"`)
 	assert.Contains(t, step, `exec "$GH_AW_NODE_EXEC"`)
@@ -141,9 +145,9 @@ func TestBehaviorDefinedEngine_NonUniversalProviderEnv(t *testing.T) {
 	def := newHarnessEngineDefinition()
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
-	data := &WorkflowData{Name: "test", Model: "copilot/gpt-5", EngineConfig: &EngineConfig{}}
-	env := engine.buildBehaviorDefinedExecutionEnv(def.Behaviors.Execution, data, true, "")
-	command := engine.buildFirewallCommand(def.Behaviors.Execution, data, "/tmp/test.log", "true", "")
+	data := &WorkflowData{DisplayName: "test", Model: "copilot/gpt-5", Engine: &EngineConfig{}}
+	env := engine.buildBehaviorDefinedExecutionEnv(def.Behaviors.Execution, NewMainEngineRun(data), true, "")
+	command := engine.buildFirewallCommand(def.Behaviors.Execution, NewMainEngineRun(data), "/tmp/test.log", "true", "")
 	assert.NotContains(t, env, constants.CopilotBYOKDummyAPIKeyEnvVar)
 	assert.NotContains(t, command, "export OPENAI_API_KEY")
 }

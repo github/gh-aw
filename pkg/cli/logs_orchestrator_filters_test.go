@@ -18,8 +18,8 @@ import (
 func stubFetchJobStatusesForProcessedRun(t *testing.T, fn func(context.Context, int64, bool) (int, error)) {
 	t.Helper()
 	previous := fetchJobDetailsForProcessedRun
-	fetchJobDetailsForProcessedRun = func(ctx context.Context, runID int64, _ string, verbose bool, _ ...int) ([]JobInfoWithDuration, int, error) {
-		count, err := fn(ctx, runID, verbose)
+	fetchJobDetailsForProcessedRun = func(ctx context.Context, target jobDetailsTarget, _ string, verbose bool) ([]JobInfoWithDuration, int, error) {
+		count, err := fn(ctx, target.runID, verbose)
 		if err != nil {
 			return nil, count, err
 		}

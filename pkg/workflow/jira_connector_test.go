@@ -32,7 +32,7 @@ func jiraConnectorCompiler(t *testing.T, fixture string) (*Compiler, string, str
 	require.NoError(t, err)
 	c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	c.gitRoot = root
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 	c.version = "v0.0.0-1-g683ddf9617"
 	return c, root, string(content)
 }
@@ -41,8 +41,8 @@ func TestJiraConnectorWorkflowCompilation(t *testing.T) {
 	c, root, content := jiraConnectorCompiler(t, "legacy/workflow.md")
 	data, err := c.ParseWorkflowString(content, filepath.Join(root, "jira.md"))
 	require.NoError(t, err)
-	require.Contains(t, data.Connectors, "jira")
-	config := data.Connectors["jira"]
+	require.Contains(t, data.Connectors.Resolved, "jira")
+	config := data.Connectors.Resolved["jira"]
 	assert.Equal(t, []string{"JIRA_MCP_SERVICE_ACCOUNT_KEY"}, config.Agent.Secrets())
 	assert.Equal(t, []string{"JIRA_CONTEXT_BASIC_AUTH"}, config.Context.Secrets())
 	assert.Equal(t, []string{"JIRA_REST_BASIC_AUTH"}, config.SafeOutputs.Secrets())
@@ -95,11 +95,11 @@ func TestJiraConnectorIndependentSelections(t *testing.T) {
 			data, err := c.ParseWorkflowString(content, filepath.Join(root, "jira.md"))
 			require.NoError(t, err)
 			if test.name == "registration" {
-				assert.Empty(t, data.Connectors)
-				assert.NotContains(t, data.Tools, "jira")
+				assert.Empty(t, data.Connectors.Resolved)
+				assert.NotContains(t, data.Tools.ToMap(), "jira")
 				return
 			}
-			config := data.Connectors["jira"]
+			config := data.Connectors.Resolved["jira"]
 			require.NotNil(t, config)
 			assert.Equal(t, test.agent, config.Agent != nil)
 			assert.Equal(t, test.context, config.Context != nil)

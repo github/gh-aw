@@ -213,9 +213,18 @@ function readClaimEffects(filename) {
   return effects;
 }
 
-/** Effects over EFFECTS_BYTES are dropped (Completion carries `[]`) with a warning. */
+/** Keep delivery receipts when optional Claim cleanup metadata exceeds the effect bound. */
 function boundedEffects(entries, handle, coreApi) {
   if (canonicalBytes(entries) <= EFFECTS_BYTES) return entries;
+  const withoutCleanupMetadata = entries.map(effect => {
+    if (!effect.resource || typeof effect.resource !== "object" || Array.isArray(effect.resource)) return effect;
+    const { claim_ref: _claimRef, claim_ref_prefix: _claimRefPrefix, ...resource } = effect.resource;
+    return { ...effect, resource };
+  });
+  if (canonicalBytes(withoutCleanupMetadata) <= EFFECTS_BYTES) {
+    coreApi?.warning?.(`Claim ${handle}: optional Claim branch cleanup metadata exceeded ${EFFECTS_BYTES} bytes and was omitted`);
+    return withoutCleanupMetadata;
+  }
   coreApi?.warning?.(`Claim ${handle}: ${entries.length} recorded effects exceed ${EFFECTS_BYTES} bytes; the Completion records no effects`);
   return [];
 }

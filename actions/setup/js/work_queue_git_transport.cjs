@@ -26,7 +26,19 @@ function registerQueueLedgerClient(client, ledgerClient) {
   overrides.set(client, ledgerClient);
 }
 
-function queueLedgerClient(githubClient, owner, repo, branch = "work-queue") {
+const DEFAULT_IDENTITY = {
+  name: "github-actions[bot]",
+  email: "41898282+github-actions[bot]@users.noreply.github.com",
+};
+
+/**
+ * @param {any} githubClient
+ * @param {string} owner
+ * @param {string} repo
+ * @param {string} [branch]
+ * @param {{identity?: {name: string, email: string}}} [options]
+ */
+function queueLedgerClient(githubClient, owner, repo, branch = "work-queue", { identity = undefined } = {}) {
   const override = overrides.get(githubClient);
   const scope = gitClients.get(override || githubClient);
   if (scope && (scope.owner.toLowerCase() !== owner.toLowerCase() || scope.repo.toLowerCase() !== repo.toLowerCase() || scope.branch !== branch))
@@ -44,13 +56,17 @@ function queueLedgerClient(githubClient, owner, repo, branch = "work-queue") {
   const key = `${server.origin}/${owner}/${repo}:${branch}`;
   let client = repositories.get(key);
   if (!client) {
-    client = createGitLedgerClient({ githubClient, owner, repo, branch, remote: `${server.origin}/${owner}/${repo}.git` });
+    client = createGitLedgerClient({ githubClient, owner, repo, branch, remote: `${server.origin}/${owner}/${repo}.git`, identity });
     repositories.set(key, client);
   }
   return client;
 }
 
-function gitEnvironment(authEnv = {}) {
+/**
+ * @param {Record<string, string>} [authEnv]
+ * @param {{name: string, email: string}} [identity]
+ */
+function gitEnvironment(authEnv = {}, identity = DEFAULT_IDENTITY) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_") || key === "GIT_EXEC_PATH"));
   return {
     ...env,
@@ -61,19 +77,22 @@ function gitEnvironment(authEnv = {}) {
     SSH_ASKPASS: "",
     GIT_NO_REPLACE_OBJECTS: "1",
     GIT_NO_LAZY_FETCH: "1",
-    GIT_AUTHOR_NAME: "github-actions[bot]",
-    GIT_AUTHOR_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com",
-    GIT_COMMITTER_NAME: "github-actions[bot]",
-    GIT_COMMITTER_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com",
+    GIT_AUTHOR_NAME: identity.name,
+    GIT_AUTHOR_EMAIL: identity.email,
+    GIT_COMMITTER_NAME: identity.name,
+    GIT_COMMITTER_EMAIL: identity.email,
     ...authEnv,
   };
 }
 
-/** A Git-object implementation of the store's existing object/ref interface. */
-function createGitLedgerClient({ githubClient, owner, repo, branch, remote }) {
+/**
+ * A Git-object implementation of the store's existing object/ref interface.
+ * @param {{githubClient: any, owner: string, repo: string, branch: string, remote: string, identity?: {name: string, email: string}}} options
+ */
+function createGitLedgerClient({ githubClient, owner, repo, branch, remote, identity = undefined }) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-queue-git-"));
   directories.add(directory);
-  const baseEnv = gitEnvironment();
+  const baseEnv = gitEnvironment({}, identity);
   const gitArgs = ["-c", "credential.helper=", "-c", `core.hooksPath=${os.devNull}`, "-c", "http.followRedirects=false", "-c", "fetch.fsckObjects=true", "--git-dir", directory];
   const objectReader = createQueueGitObjectReader(gitArgs, baseEnv);
   objectReaders.add(objectReader);
@@ -110,7 +129,7 @@ function createGitLedgerClient({ githubClient, owner, repo, branch, remote }) {
     if (typeof githubClient.auth !== "function") throw queueError("repository_unavailable", "queue Git transport requires the selected queue client's credentials");
     const authentication = await githubClient.auth({ type: "token" });
     if (authentication?.type !== "token" || typeof authentication.token !== "string" || !authentication.token) throw queueError("repository_unavailable", "queue Git transport requires a repository token");
-    return git(args, undefined, gitEnvironment(buildGitAuthEnv(authentication.token)));
+    return git(args, undefined, gitEnvironment(buildGitAuthEnv(authentication.token), identity));
   }
 
   async function advertise() {
@@ -221,7 +240,29 @@ function createGitLedgerClient({ githubClient, owner, repo, branch, remote }) {
     return { data: {} };
   }
 
+  function claimRefMatches(ref, expected, branchPrefix) {
+    return (
+      !!defaultBranch &&
+      ref !== `refs/heads/${defaultBranch}` &&
+      ref !== `refs/heads/${branch}` &&
+      typeof branchPrefix === "string" &&
+      /^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(branchPrefix) &&
+      ref.startsWith(`refs/heads/${branchPrefix}/claims/`) &&
+      /^[a-f0-9]{64}$/.test(ref.slice(`refs/heads/${branchPrefix}/claims/`.length)) &&
+      OID.test(expected) &&
+      advertised.get(ref) === expected
+    );
+  }
+
   const client = {
+    claimRefMatches,
+    async pruneClaimRef(ref, expected, branchPrefix) {
+      if (!claimRefMatches(ref, expected, branchPrefix)) return false;
+      // The advertisement is only a prefilter: lease the deletion against the original receipt.
+      await push(ref, "", expected);
+      advertised.delete(ref);
+      return true;
+    },
     rest: {
       repos: {
         get: async () => {

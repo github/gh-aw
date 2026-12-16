@@ -349,11 +349,12 @@ func TestBuildCustomJobsDoesNotAutoAddActivationToOutputReferencedJobs(t *testin
 	}
 
 	data := &WorkflowData{
-		Name:   "Test Workflow",
-		AI:     "copilot",
-		RunsOn: "runs-on: ubuntu-latest",
 		// precompute has no explicit needs and its output is referenced in the markdown
-		MarkdownContent: "Action: ${{ needs.precompute.outputs.action }}",
+
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Prompt:      PromptConfig{MarkdownContent: "Action: ${{ needs.precompute.outputs.action }}"},
 		Jobs: map[string]any{
 			"precompute": map[string]any{
 				"runs-on": "ubuntu-latest",
@@ -569,7 +570,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		{
 			name: "custom steps with checkout",
 			data: &WorkflowData{
-				CustomSteps: "- uses: actions/checkout@v4",
+				Steps: "- uses: actions/checkout@v4",
 			},
 			actionMode: ActionModeDev,
 			expected:   false,
@@ -577,7 +578,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		{
 			name: "custom steps without checkout",
 			data: &WorkflowData{
-				CustomSteps: "- run: echo 'test'",
+				Steps: "- run: echo 'test'",
 			},
 			actionMode: ActionModeDev,
 			expected:   true,
@@ -593,7 +594,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		{
 			name: "release mode without agent file",
 			data: &WorkflowData{
-				CustomSteps: "",
+				Steps: "",
 			},
 			actionMode: ActionModeRelease,
 			expected:   true, // Checkout always needed unless already in steps
@@ -601,7 +602,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		{
 			name: "dev mode without agent file",
 			data: &WorkflowData{
-				CustomSteps: "",
+				Steps: "",
 			},
 			actionMode: ActionModeDev,
 			expected:   true,
@@ -609,7 +610,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		{
 			name: "script mode without agent file",
 			data: &WorkflowData{
-				CustomSteps: "",
+				Steps: "",
 			},
 			actionMode: ActionModeScript,
 			expected:   true,

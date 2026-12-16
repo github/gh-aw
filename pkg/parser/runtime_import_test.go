@@ -5,10 +5,12 @@ package parser
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 )
 
 // TestRuntimeImportExpressionValidation tests the expression validation in runtime_import.cjs
@@ -178,9 +180,7 @@ func TestRuntimeImportExpressionValidation(t *testing.T) {
 		},
 	}
 
-	// Find node executable
-	nodePath, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skipf("Node.js not found, skipping runtime_import tests: %v", err)
 	}
 
@@ -216,7 +216,7 @@ console.log(JSON.stringify({ safe: result }));
 			tmpFile.Close()
 
 			// Run the test script
-			cmd := exec.Command(nodePath, tmpFile.Name(), tt.expression)
+			cmd := nodejstest.Command(t, tmpFile.Name(), tt.expression)
 			// Use Output() to only capture stdout, avoiding stderr like [one-shot-token]
 			output, err := cmd.Output()
 			if err != nil {
@@ -278,8 +278,7 @@ func TestRuntimeImportProcessExpressions(t *testing.T) {
 		},
 	}
 
-	nodePath, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skipf("Node.js not found, skipping runtime_import tests: %v", err)
 	}
 
@@ -338,7 +337,7 @@ try {
 			}
 			tmpFile.Close()
 
-			cmd := exec.Command(nodePath, tmpFile.Name(), tt.content)
+			cmd := nodejstest.Command(t, tmpFile.Name(), tt.content)
 			// Use Output() to only capture stdout, avoiding stderr like [one-shot-token]
 			output, err := cmd.Output()
 			if err != nil {
@@ -373,8 +372,7 @@ try {
 
 // TestRuntimeImportWithExpressions tests the full runtime import flow with expressions
 func TestRuntimeImportWithExpressions(t *testing.T) {
-	nodePath, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skipf("Node.js not found, skipping runtime_import tests: %v", err)
 	}
 
@@ -504,7 +502,7 @@ const { processRuntimeImport } = require('` + runtimeImportPath + `');
 			}
 			tmpFile.Close()
 
-			cmd := exec.Command(nodePath, tmpFile.Name())
+			cmd := nodejstest.Command(t, tmpFile.Name())
 			// Use Output() to only capture stdout, avoiding stderr like [one-shot-token]
 			output, err := cmd.Output()
 			if err != nil {

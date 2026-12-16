@@ -41,7 +41,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -59,12 +58,12 @@ func (c *Compiler) validateEngineVersion(workflowData *WorkflowData) error {
 	if err := c.validatePiEngineConfig(workflowData); err != nil {
 		return err
 	}
-	if workflowData.EngineConfig == nil || workflowData.EngineConfig.Version == "" {
+	if workflowData.Engine == nil || workflowData.Engine.Version == "" {
 		// No explicit version set; the compiler uses its own pinned default.
 		return nil
 	}
 
-	if !strings.EqualFold(workflowData.EngineConfig.Version, "latest") {
+	if !strings.EqualFold(workflowData.Engine.Version, "latest") {
 		return nil
 	}
 
@@ -75,7 +74,7 @@ func (c *Compiler) validateEngineVersion(workflowData *WorkflowData) error {
 		"and may introduce vulnerabilities or breaking changes. " +
 		"Pin the engine version to a specific version for reproducibility and security."
 
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warningMsg))
+	c.emitDiagnostic(console.FormatWarningMessageStderr(warningMsg))
 	c.IncrementWarningCount()
 	return nil
 }
@@ -84,21 +83,45 @@ func (c *Compiler) validateEngineRuntimeRequirements(workflowData *WorkflowData)
 	if workflowData == nil {
 		return nil
 	}
-	definition := workflowData.engineDefinition
-	if definition == nil && workflowData.EngineConfig != nil && c.engineCatalog != nil {
-		definition = c.engineCatalog.Get(workflowData.EngineConfig.ID)
+	if err := validateEngineFeatures(workflowData.Engine); err != nil {
+		return err
 	}
+	definition := workflowData.SelectedEngine()
+	if definition == nil && workflowData.Engine != nil && c.engineCatalog != nil {
+		definition = c.engineCatalog.Get(workflowData.Engine.ID)
+	}
+
 	return validatePipInstallationRuntime(definition, workflowData)
+}
+
+func validateEngineFeatures(config *EngineConfig) error {
+	if config == nil {
+		return nil
+	}
+	if config.FeaturesError != nil {
+		return config.FeaturesError
+	}
+	for name, value := range config.Features {
+		if strings.HasPrefix(strings.ToLower(name), "codex-") && config.ID != "codex" {
+			return fmt.Errorf("engine.features.%s requires engine.id: codex", name)
+		}
+		if strings.EqualFold(name, "codex-daybreak-blue") {
+			if _, ok := value.(bool); !ok {
+				return fmt.Errorf("engine.features.%s must be a boolean; runtime expressions are not supported", name)
+			}
+		}
+	}
+	return nil
 }
 
 // validateEngineMCPSessionTimeout validates optional engine.mcp.session-timeout configuration.
 // The value must be a valid Go duration string of at least 5m (no upper bound).
 func (c *Compiler) validateEngineMCPSessionTimeout(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.MCPSessionTimeout == "" {
+	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.MCPSessionTimeout == "" {
 		return nil
 	}
 
-	raw := workflowData.EngineConfig.MCPSessionTimeout
+	raw := workflowData.Engine.MCPSessionTimeout
 
 	d, err := time.ParseDuration(raw)
 	if err != nil {
@@ -116,11 +139,11 @@ func (c *Compiler) validateEngineMCPSessionTimeout(workflowData *WorkflowData) e
 // validateEngineMCPToolTimeout validates optional engine.mcp.tool-timeout configuration.
 // The value must be a valid Go duration string between 10s and 600s inclusive.
 func (c *Compiler) validateEngineMCPToolTimeout(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.MCPToolTimeout == "" {
+	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.MCPToolTimeout == "" {
 		return nil
 	}
 
-	raw := workflowData.EngineConfig.MCPToolTimeout
+	raw := workflowData.Engine.MCPToolTimeout
 
 	d, err := time.ParseDuration(raw)
 	if err != nil {
@@ -137,48 +160,6 @@ func (c *Compiler) validateEngineMCPToolTimeout(workflowData *WorkflowData) erro
 
 	engineValidationLog.Printf("engine.mcp.tool-timeout validated: %s (%s)", raw, d)
 	return nil
-}
-
-// isModelOnlyEngineJSON reports whether engineJSON represents an engine object that
-// contains only preference settings (no 'id' or 'runtime' field). Such configs express
-// a preference (e.g., model size or MCP timeouts) without selecting a specific engine,
-// and must not be counted as engine specifications in conflict detection.
-// Only objects whose keys are exclusively from {"model", "mcp"} (with at least one)
-// are considered preference-only; other objects (including empty objects or objects
-// with unknown keys) fall through to normal validation.
-func isModelOnlyEngineJSON(engineJSON string) bool {
-	var obj map[string]any
-	if err := json.Unmarshal([]byte(engineJSON), &obj); err != nil {
-		return false // Not a JSON object; let normal validation handle it
-	}
-	_, hasID := obj["id"]
-	_, hasRuntime := obj["runtime"]
-	if hasID || hasRuntime {
-		return false
-	}
-	// Require at least one known preference key; reject empty objects or unknown keys.
-	hasPreference := false
-	for k := range obj {
-		switch k {
-		case "model", "mcp":
-			hasPreference = true
-		default:
-			return false // Unknown key — not a preference-only object
-		}
-	}
-	return hasPreference
-}
-
-// isEngineDefinitionJSON reports whether engineJSON declares a shared engine definition
-// (an engine object carrying a 'behaviors' block). Such entries define an engine's
-// installation and execution rather than selecting the workflow's engine.
-func isEngineDefinitionJSON(engineJSON string) bool {
-	var obj map[string]any
-	if err := json.Unmarshal([]byte(engineJSON), &obj); err != nil {
-		return false
-	}
-	_, hasBehaviors := obj["behaviors"]
-	return hasBehaviors
 }
 
 // validateSingleEngineSpecification validates that only one engine field exists across all files
@@ -208,14 +189,17 @@ func (c *Compiler) validateSingleEngineSpecification(mainEngineSetting string, i
 		if engineJSON == "" {
 			continue
 		}
-		if isModelOnlyEngineJSON(engineJSON) {
-			continue
-		}
-		if isEngineDefinitionJSON(engineJSON) {
-			if firstIncludedDefinition == "" {
-				firstIncludedDefinition = engineJSON
+		var obj map[string]any
+		if json.Unmarshal([]byte(engineJSON), &obj) == nil && obj != nil {
+			if isPreferenceOnlyEngineObject(obj) {
+				continue
 			}
-			continue
+			if _, hasBehaviors := obj["behaviors"]; hasBehaviors {
+				if firstIncludedDefinition == "" {
+					firstIncludedDefinition = engineJSON
+				}
+				continue
+			}
 		}
 		allEngines = append(allEngines, engineJSON)
 		if firstIncludedRealEngine == "" {

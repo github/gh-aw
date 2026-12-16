@@ -68,8 +68,6 @@ imports:
   - uses: shared/session-artifact-check.md
     with:
       session-artifact: agent-stdio
-features:
-  gh-aw-detection: false
 ---
 
 # Smoke Test: Service Ports (Redis)

@@ -15,7 +15,7 @@ permissions:
 engine: pi
 model: copilot/claude-opus-5.5
 skills:
-  - githubnext/cracktro/skills/cracktro@5eb24da574e4c51dc243a370bbc216a4c7340dae
+  - githubnext/cracktro/skills/cracktro@7a4bc99c0ed1083fe83406e7a0b6bf9c826fbf5d
 pre-agent-steps:
   - name: Prepare Cracktro preview runtime
     run: node .github/scripts/prepare_cracktro.mjs --workflow-runtime
@@ -69,6 +69,7 @@ safe-outputs:
     github-token-for-extra-empty-commit: none
     allowed-files:
       - docs/public/cracktro/deck.js
+      - docs/public/cracktro/deck/*.js
       - docs/public/cracktro/index.html
       - docs/public/cracktro/og-image.png
       - docs/src/cracktro/slides.md
@@ -110,7 +111,8 @@ instructions. Use public evidence only; never expose credentials, private data,
 real people's identities, or disallowed URLs. Do not install dependencies,
 browsers, or skills.
 
-Never read all of `deck.js`: locate markers with `rg`/`grep`, then read ranges.
+Edit slide definitions in `docs/public/cracktro/deck/<id>.js`; read only targeted
+ranges of the shared `deck.js`. Keep `index.html` script tags in `slides.md` order.
 Use `slides.md` as the sole slide inventory; never duplicate slide numbers/counts.
 Keep figures, captions, notes, exceptions, and refresh baselines consistent.
 Preserve historical snapshots unless their methodology is wrong; never relabel
@@ -153,7 +155,8 @@ old data as current or invent numbers from incomplete queries.
 
 ## Validate and publish
 
-Run `node --check docs/public/cracktro/deck.js`,
+Run `node --check` on each changed deck script,
+`node .pi/skills/cracktro/split-deck.mjs --check`,
 `node .pi/skills/cracktro/story/check.mjs` and `git diff --check`; review
 the complete diff. Use provisioned Playwright; no build or installation.
 Run `node .github/scripts/cracktro_preview.cjs background` as a standalone Bash call.

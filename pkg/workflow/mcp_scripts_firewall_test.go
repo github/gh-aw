@@ -13,17 +13,11 @@ import (
 // is added to allowed domains when mcp-scripts is enabled with firewall
 func TestMCPScriptsWithFirewallIncludesHostDockerInternal(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{
-				Enabled: true,
-			},
-			Allowed: []string{"copilot", "github.com"},
-		},
-		MCPScripts: &MCPScriptsConfig{
+		MCPScripts: MCPScriptsConfig{
 			Tools: map[string]*MCPScriptToolConfig{
 				"test-tool": {
 					Name:        "test-tool",
@@ -32,10 +26,16 @@ func TestMCPScriptsWithFirewallIncludesHostDockerInternal(t *testing.T) {
 				},
 			},
 		},
+		Network: NetworkPermissions{
+			Firewall: &FirewallConfig{
+				Enabled: true,
+			},
+			Allowed: []string{"copilot", "github.com"},
+		},
 	}
 
 	engine := NewCopilotEngine()
-	steps := engine.GetExecutionSteps(workflowData, "test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 	stepContent := requireCopilotExecutionStep(t, steps)
 

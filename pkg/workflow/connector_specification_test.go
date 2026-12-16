@@ -46,15 +46,15 @@ func TestConnectorSpecificationExample(t *testing.T) {
 			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
 			compiler := NewCompiler(WithNoEmit(true), WithVersion("v0.0.0-1-gabcdef0"))
 			compiler.gitRoot = root
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
 			require.NoError(t, compiler.CompileWorkflow(path), "compile the documented consumer, not only its YAML")
 			if selection == "import-only" {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 				return
 			}
-			config := data.Connectors["example"]
+			config := data.Connectors.Resolved["example"]
 			require.NotNil(t, config)
 			require.Nil(t, config.Context)
 			if selection == "read-only" || selection == "combined" {

@@ -5,16 +5,15 @@ const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 /**
  * Parse Threat Detection Results
  *
- * This module parses the threat detection results from the detection log file
- * (written by the detection copilot via tee) and determines whether any
- * security threats were detected (prompt injection, secret leak, malicious
- * patch). It sets the appropriate output and fails the workflow if threats
- * are detected.
+ * Custom-only scanners (engine: false) use this conclusion entry point. It
+ * prefers detection_result.json, then reads THREAT_DETECTION_RESULT verdicts
+ * from local detection.log. Missing or invalid results follow warn/strict mode;
+ * they are never treated as clean scans.
  *
- * The detection copilot writes its verdict to stdout which is piped through
- * `tee -a` to detection.log. This parser reads that file — NOT agent_output.json
- * (which is the main agent's structured output used as *input* to the detection
- * copilot).
+ * Usage summaries also reuse the exported parsers for custom-only and historical
+ * inline artifacts. Bundled AI detection uses conclude_threat_detection.cjs and
+ * validated report files instead. agent_output.json is input evidence, never a
+ * detector verdict.
  */
 
 const fs = require("fs");

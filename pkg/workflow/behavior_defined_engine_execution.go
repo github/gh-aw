@@ -10,7 +10,11 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func (e *BehaviorDefinedEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
+func (e *BehaviorDefinedEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
+	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+}
+
+func (e *BehaviorDefinedEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
 	behavior := e.behavior()
 	if behavior == nil || behavior.Execution == nil {
 		return nil
@@ -26,7 +30,7 @@ func (e *BehaviorDefinedEngine) GetExecutionSteps(workflowData *WorkflowData, lo
 	if isSkipIfDecisionEnabled(workflowData) {
 		engineCommand = buildShellHarnessCommand(e.GetID(), engineCommand)
 	}
-	command := e.buildBehaviorDefinedExecutionCommand(exec, workflowData, logFile, engineCommand, firewallEnabled, backend)
+	command := e.buildBehaviorDefinedExecutionCommand(exec, workflowData, logFile, engineCommand, firewallEnabled, backend, pins)
 	env := e.buildBehaviorDefinedExecutionEnv(exec, workflowData, firewallEnabled, backend)
 	steps := e.buildBehaviorDefinedSetupSteps()
 	steps = append(steps, e.buildBehaviorDefinedExecutionStep(exec, workflowData, command, env, backend))
@@ -47,10 +51,10 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedSetupSteps() []GitHubActionS
 	return steps
 }
 
-func (e *BehaviorDefinedEngine) buildBehaviorDefinedEngineCommand(exec *EngineExecutionDefinition, workflowData *WorkflowData) string {
+func (e *BehaviorDefinedEngine) buildBehaviorDefinedEngineCommand(exec *EngineExecutionDefinition, workflowData *EngineRun) string {
 	commandName := exec.CommandName
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		commandName = workflowData.EngineConfig.Command
+	if workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
+		commandName = workflowData.EngineConfig().Command
 	}
 	if behavior := e.behavior(); behavior != nil && behavior.HarnessScript != "" {
 		harnessArgs := []string{shellEscapeArg(commandName)}
@@ -79,10 +83,10 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedEngineCommand(exec *EngineEx
 		commandParts = append(commandParts, mcpFragment)
 	}
 	commandParts = append(commandParts, fmt.Sprintf(`"$(cat %s)"`, constants.AwPromptsFile))
-	return getWorkspaceCommandPrefixFor(workflowData.EngineConfig) + strings.Join(commandParts, " ")
+	return getWorkspaceCommandPrefixFor(workflowData.EngineConfig()) + strings.Join(commandParts, " ")
 }
 
-func (e *BehaviorDefinedEngine) behaviorDefinedFirewallEnabled(workflowData *WorkflowData) bool {
+func (e *BehaviorDefinedEngine) behaviorDefinedFirewallEnabled(workflowData *EngineRun) bool {
 	firewallEnabled := isFirewallEnabled(workflowData)
 	if behavior := e.behavior(); behavior != nil && (behavior.HarnessScript != "" || e.protectedSessionCaptureEnabled()) && !isFirewallDisabledBySandboxAgent(workflowData) {
 		firewallEnabled = true
@@ -90,9 +94,9 @@ func (e *BehaviorDefinedEngine) behaviorDefinedFirewallEnabled(workflowData *Wor
 	return firewallEnabled
 }
 
-func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionCommand(exec *EngineExecutionDefinition, workflowData *WorkflowData, logFile, engineCommand string, firewallEnabled bool, backend UniversalLLMBackend) string {
+func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionCommand(exec *EngineExecutionDefinition, workflowData *EngineRun, logFile, engineCommand string, firewallEnabled bool, backend UniversalLLMBackend, pins ...actionPinServices) string {
 	if firewallEnabled {
-		return e.buildFirewallCommand(exec, workflowData, logFile, engineCommand, backend)
+		return e.buildFirewallCommand(exec, workflowData, logFile, engineCommand, backend, pins...)
 	}
 	if exec.WriteTimestamp {
 		return fmt.Sprintf("set -o pipefail\nexport no_proxy=\"${NO_PROXY:-}\"\nprintf '%%s' \"$(date +%%s%%3N)\" > %s\n%s 2>&1 | tee -a %s",
@@ -101,7 +105,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionCommand(exec *Engin
 	return fmt.Sprintf("set -o pipefail\nexport no_proxy=\"${NO_PROXY:-}\"\n%s 2>&1 | tee -a %s", engineCommand, logFile)
 }
 
-func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExecutionDefinition, workflowData *WorkflowData, firewallEnabled bool, backend UniversalLLMBackend) map[string]string {
+func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExecutionDefinition, workflowData *EngineRun, firewallEnabled bool, backend UniversalLLMBackend) map[string]string {
 	env := map[string]string{
 		"GH_AW_PROMPT":          constants.AwPromptsFile,
 		"GITHUB_WORKSPACE":      "${{ github.workspace }}",
@@ -132,7 +136,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExe
 	if engineUsesDeclarativeTierSelector(e.GetID()) {
 		applyModelAliasesEnv(env, workflowData)
 	}
-	applySafeOutputEnvToMap(env, workflowData)
+	maps.Copy(env, workflowData.SafeOutputEnv())
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
 	applyTraceContextEnvToMap(env)
@@ -156,7 +160,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExe
 	return env
 }
 
-func (e *BehaviorDefinedEngine) applyBehaviorDefinedMCPEnv(exec *EngineExecutionDefinition, workflowData *WorkflowData, env map[string]string) {
+func (e *BehaviorDefinedEngine) applyBehaviorDefinedMCPEnv(exec *EngineExecutionDefinition, workflowData *EngineRun, env map[string]string) {
 	if exec.MCPConfigEnvVar == "" || !HasMCPServers(workflowData) {
 		return
 	}
@@ -172,11 +176,11 @@ func (e *BehaviorDefinedEngine) applyBehaviorDefinedMCPEnv(exec *EngineExecution
 	env[exec.MCPConfigEnvVar] = mcpPath
 }
 
-func (e *BehaviorDefinedEngine) applyBehaviorDefinedModelEnv(exec *EngineExecutionDefinition, workflowData *WorkflowData, env map[string]string) {
-	if exec.ModelEnvVarName == "" || workflowData == nil || workflowData.Model == "" {
+func (e *BehaviorDefinedEngine) applyBehaviorDefinedModelEnv(exec *EngineExecutionDefinition, workflowData *EngineRun, env map[string]string) {
+	if exec.ModelEnvVarName == "" || workflowData == nil || workflowData.Model() == "" {
 		return
 	}
-	modelVal := workflowData.Model
+	modelVal := workflowData.Model()
 	if exec.ModelEnvProviderPrefix != "" {
 		if _, model, ok := strings.Cut(modelVal, "/"); ok {
 			modelVal = path.Join(exec.ModelEnvProviderPrefix, model)
@@ -185,28 +189,29 @@ func (e *BehaviorDefinedEngine) applyBehaviorDefinedModelEnv(exec *EngineExecuti
 	env[exec.ModelEnvVarName] = modelVal
 }
 
-func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionStep(exec *EngineExecutionDefinition, workflowData *WorkflowData, command string, env map[string]string, backend UniversalLLMBackend) GitHubActionStep {
+func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionStep(exec *EngineExecutionDefinition, workflowData *EngineRun, command string, env map[string]string, backend UniversalLLMBackend) GitHubActionStep {
 	stepLines := []string{
 		"      - name: " + exec.StepName,
 		"        id: agentic_execution",
 		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
 	filteredEnv := FilterEnvForSecrets(env, e.getRequiredSecretNamesForBackend(workflowData, backend))
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
 	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv))
 }
 
-func (e *BehaviorDefinedEngine) modelFlagFragment(exec *EngineExecutionDefinition, workflowData *WorkflowData) string {
+func (e *BehaviorDefinedEngine) modelFlagFragment(exec *EngineExecutionDefinition, workflowData *EngineRun) string {
 	if exec.ModelEnvVarName == "" || exec.ModelFlag == "" {
 		return ""
 	}
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.Model == "" {
+	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.Model() == "" {
 		return ""
 	}
 	return fmt.Sprintf(`%s "$%s"`, exec.ModelFlag, exec.ModelEnvVarName)
 }
 
-func (e *BehaviorDefinedEngine) mcpFlagFragment(exec *EngineExecutionDefinition, workflowData *WorkflowData) string {
+func (e *BehaviorDefinedEngine) mcpFlagFragment(exec *EngineExecutionDefinition, workflowData *EngineRun) string {
 	if exec.MCPConfigFlag == "" || !HasMCPServers(workflowData) {
 		return ""
 	}
@@ -219,7 +224,11 @@ func (e *BehaviorDefinedEngine) mcpFlagFragment(exec *EngineExecutionDefinition,
 	return shellJoinArgs([]string{exec.MCPConfigFlag, path})
 }
 
-func (e *BehaviorDefinedEngine) buildFirewallCommand(exec *EngineExecutionDefinition, workflowData *WorkflowData, logFile, engineCommand string, backend UniversalLLMBackend) string {
+func (e *BehaviorDefinedEngine) buildFirewallCommand(exec *EngineExecutionDefinition, workflowData *EngineRun, logFile, engineCommand string, backend UniversalLLMBackend, pins ...actionPinServices) string {
+	var activePins actionPinServices
+	if len(pins) > 0 {
+		activePins = pins[0]
+	}
 	allowedDomains := e.allowedDomains(workflowData)
 	// Propagate no_proxy inside the AWF container.  --env-all forwards NO_PROXY
 	// from the YAML env block, but Bun (and other runtimes) also check the
@@ -252,15 +261,16 @@ func (e *BehaviorDefinedEngine) buildFirewallCommand(exec *EngineExecutionDefini
 		EngineRuntimeID:    e.definition.RuntimeID,
 		EngineCommand:      engineCommandWithPath,
 		LogFile:            logFile,
-		WorkflowData:       workflowData,
+		Run:                workflowData,
 		UsesTTY:            false,
 		AllowedDomains:     allowedDomains,
 		ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, excludedSecretNames),
 		ProtectLogCapture:  exec.ProtectedSessionCapture,
+		actionPins:         activePins,
 	})
 }
 
-func (e *BehaviorDefinedEngine) allowedDomains(workflowData *WorkflowData) string {
+func (e *BehaviorDefinedEngine) allowedDomains(workflowData *EngineRun) string {
 	engineName := constants.EngineName(e.GetID())
 	behavior := e.behavior()
 	if behavior != nil && behavior.Network != nil {
@@ -270,8 +280,8 @@ func (e *BehaviorDefinedEngine) allowedDomains(workflowData *WorkflowData) strin
 			defaults = expandAllowedDomains(behavior.Network.Defaults)
 		} else {
 			model := ""
-			if workflowData != nil && workflowData.EngineConfig != nil {
-				model = workflowData.Model
+			if workflowData != nil && workflowData.EngineConfig() != nil {
+				model = workflowData.Model()
 			}
 			var err error
 			defaults, err = resolveEngineNetworkDomains(behavior.Network, model)
@@ -279,12 +289,12 @@ func (e *BehaviorDefinedEngine) allowedDomains(workflowData *WorkflowData) strin
 				panic(fmt.Sprintf("BUG: invalid model %q reached domain computation (should have been caught by validation): %v", model, err))
 			}
 		}
-		return mergeDomainsWithNetworkToolsAndRuntimes(defaults, workflowData.NetworkPermissions, workflowData.Tools, workflowData.Runtimes)
+		return mergeDomainsWithNetworkToolsAndRuntimes(defaults, new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
 	}
-	if e.usesUniversalLLMConsumer() && workflowData != nil && workflowData.EngineConfig != nil {
-		return mustGetAllowedDomainsForEngineWithModel(engineName, workflowData.Model, workflowData.NetworkPermissions, workflowData.Tools, workflowData.Runtimes)
+	if e.usesUniversalLLMConsumer() && workflowData != nil && workflowData.EngineConfig() != nil {
+		return mustGetAllowedDomainsForEngineWithModel(engineName, workflowData.Model(), new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
 	}
-	return GetAllowedDomainsForEngine(engineName, workflowData.NetworkPermissions, workflowData.Tools, workflowData.Runtimes)
+	return mergeDomainsWithNetworkToolsAndRuntimes(nil, new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
 }
 
 func (e *BehaviorDefinedEngine) buildConfigFileStep() GitHubActionStep {

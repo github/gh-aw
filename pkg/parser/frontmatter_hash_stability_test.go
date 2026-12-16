@@ -3,12 +3,13 @@
 package parser
 
 import (
+	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -120,7 +121,10 @@ main();
 	}
 
 	// Run the Node.js script
-	cmd := exec.Command("node", testScript, workflowPath)
+	cmd, err := nodejs.Command(context.Background(), testScript, workflowPath)
+	if err != nil {
+		return "", err
+	}
 	cmd.Dir = repoRoot
 
 	// Use Output() to only capture stdout, avoiding stderr like [one-shot-token]

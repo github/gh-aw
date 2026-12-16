@@ -5,12 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -56,23 +57,20 @@ func writeGraderRunWorkflow(t *testing.T, content string) string {
 }
 
 func TestStageGraderRuntimeLoadsDependencies(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
 	directory, err := stageGraderRuntime(t.TempDir())
 	require.NoError(t, err)
-	flag, err := graderNodePermissionFlag(context.Background(), node)
-	require.NoError(t, err)
 
 	ctx, cancel := context.WithTimeout(context.Background(), graderJSTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, node, flag, "--allow-fs-read="+directory, "--eval", `
-const path = require("node:path");
-for (const name of ["trace_graders.cjs", "custom_graders_runtime.cjs", "custom_grader_worker.cjs"]) {
-  require(path.join(process.argv[1], name));
-}
-`, directory)
+	cmd, err := nodejs.Program{
+		File:        nodejstest.Fixture(t, "graders_run_stage_grader_runtime_loads_dependencies.cjs"),
+		Args:        []string{directory},
+		Permissions: &nodejs.Permissions{FSRead: []string{directory}},
+	}.Command(ctx)
+	require.NoError(t, err)
 	cmd.Dir = t.TempDir()
 	cmd.Env = []string{}
 	output, err := cmd.CombinedOutput()
@@ -146,7 +144,7 @@ func TestRunGraderRejectsCustomCode(t *testing.T) {
 }
 
 func TestReplayOptInRequestEvidenceGrader(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
 	workflowID := writeGraderRunWorkflow(t, "---\non: workflow_dispatch\ngraders:\n  peak-context-input-tokens: {}\n---\nTest.\n")
@@ -166,7 +164,7 @@ func TestReplayOptInRequestEvidenceGrader(t *testing.T) {
 }
 
 func TestReplayImportedContextResearchGrader(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
 	fragments := map[string]string{
@@ -219,7 +217,7 @@ Test.
 }
 
 func TestReplayObservedContextResearchGrader(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
 	workflowID := writeGraderRunWorkflow(t, `---
@@ -251,7 +249,7 @@ Test.
 }
 
 func TestRunOperationalValueJavaScriptFromUnifiedSession(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
 	workflowID := writeGraderRunWorkflow(t, `---
@@ -303,7 +301,7 @@ func TestLoadImportedOperationalValueJavaScript(t *testing.T) {
 }
 
 func TestRunCustomGraderFromUnifiedSession(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
 	workflowID := writeGraderRunWorkflow(t, "---\non: workflow_dispatch\ngraders:\n  custom-count:\n    script: return helpers.createSessionLookups(session).stats.toolCallCount + config.offset\n    config:\n      offset: 3\n---\nTest.\n")
@@ -342,19 +340,4 @@ func TestReadGraderPayloadValidation(t *testing.T) {
 	result, err := readGraderPayload(strings.NewReader("[]"), "test")
 	require.NoError(t, err)
 	assert.JSONEq(t, "[]", string(result))
-}
-
-func TestGraderNodePermissionFlag(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node unavailable")
-	}
-	flag, err := graderNodePermissionFlag(context.Background(), node)
-	require.NoError(t, err)
-	assert.Contains(t, []string{"--permission", "--experimental-permission"}, flag)
-}
-
-func TestGraderNodePermissionFlagProbeFailure(t *testing.T) {
-	_, err := graderNodePermissionFlag(context.Background(), "/nonexistent/node")
-	require.ErrorContains(t, err, "failed to detect Node.js permission support")
 }

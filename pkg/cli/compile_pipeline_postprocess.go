@@ -76,6 +76,7 @@ func runPostProcessingForDirectory(
 	ctx context.Context,
 	compiler *workflow.Compiler,
 	workflowDataList []*workflow.WorkflowData,
+	policies workflow.WorkQueuePolicies,
 	config CompileConfig,
 	workflowsDir string,
 	gitRoot string,
@@ -113,7 +114,7 @@ func runPostProcessingForDirectory(
 	// Keep invoking generators for empty workflowDataList so stale generated files are cleaned up.
 	if !config.NoEmit && config.usesDefaultWorkflowDir() {
 		absWorkflowDir := getAbsoluteWorkflowDir(workflowsDir, gitRoot)
-		if err := generateMaintenanceWorkflowWrapper(ctx, compiler, workflowDataList, absWorkflowDir, gitRoot, config.Verbose, config.Strict, config.NoLogo); err != nil {
+		if err := generateMaintenanceWorkflowWrapper(ctx, compiler, workflowDataList, policies, absWorkflowDir, gitRoot, config.Verbose, config.Strict, config.NoLogo); err != nil {
 			if config.Strict {
 				return err
 			}
@@ -122,15 +123,15 @@ func runPostProcessingForDirectory(
 		// trusted; keep the existing dispatcher workflows rather than deleting them as stale.
 		if errorCount > 0 {
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(fmt.Sprintf("Leaving work queue dispatcher workflows unchanged: %d workflow(s) failed to compile", errorCount)))
-		} else if err := generateWorkQueueDispatcherWorkflowsWrapper(ctx, compiler, workflowDataList, absWorkflowDir, gitRoot, config.Strict, config.NoLogo, config.RequireSelfHostedRunners); err != nil {
+		} else if err := generateWorkQueueDispatcherWorkflowsWrapper(ctx, compiler, policies, absWorkflowDir, gitRoot, config.Strict, config.NoLogo, config.RequireSelfHostedRunners); err != nil {
 			return err
 		}
-		if err := generateWorkQueueEventWorkflowWrapper(ctx, workflowDataList, absWorkflowDir, gitRoot, config.Strict, config.NoLogo); err != nil {
+		if err := generateWorkQueueEventWorkflowWrapper(ctx, compiler, policies, absWorkflowDir, gitRoot, config.Strict, config.NoLogo); err != nil {
 			if config.Strict {
 				return err
 			}
 		}
-		if err := generateCentralSlashCommandWorkflowWrapper(ctx, workflowDataList, absWorkflowDir, gitRoot, config.Strict, config.NoLogo); err != nil {
+		if err := generateCentralSlashCommandWorkflowWrapper(ctx, compiler, workflowDataList, absWorkflowDir, gitRoot, config.Strict, config.NoLogo); err != nil {
 			if config.Strict {
 				return err
 			}
@@ -195,7 +196,7 @@ func outputResults(
 
 	// Display actionlint summary if enabled
 	if config.Actionlint && !config.NoEmit && !config.JSONOutput {
-		displayActionlintSummary()
+		displayActionlintSummary(config.actionlintStats)
 	}
 
 	return nil

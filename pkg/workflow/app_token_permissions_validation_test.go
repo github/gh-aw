@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 )
 
 func TestAppTokenPermissionsAtCompileTime(t *testing.T) {
@@ -62,6 +64,17 @@ func TestAppTokenPermissionsAtCompileTime(t *testing.T) {
 			if !tc.wantError {
 				if _, err := os.Stat(filepath.Join(dir, "app-token.lock.yml")); err != nil {
 					t.Fatalf("expected compiled lock file: %v", err)
+				}
+			}
+			if tc.name == "non-strict unscoped" {
+				data, err := compiler.ParseWorkflowFile(path)
+				if err != nil {
+					t.Fatalf("parse non-strict workflow: %v", err)
+				}
+				compiler.strictMode = true
+				_, err = compiler.CompileToYAML(data, path)
+				if err == nil || !strings.Contains(err.Error(), "strict mode: actions/create-github-app-token") {
+					t.Fatalf("expected compile-time override to reject the unscoped token, got %v", err)
 				}
 			}
 		})
@@ -359,13 +372,12 @@ Test push permissions.
 func TestAppTokenPermissionsGeneratedOTLPAndSideRepoSteps(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"github-app": map[string]any{
-						"client-id":   "app-id",
-						"private-key": "private-key",
-					},
+		Observability: observability.Resolved{
+			State: observability.StateConfigured,
+			GitHubApp: &observability.GitHubAppAuth{
+				Credentials: &GitHubAppConfig{
+					AppID:      "app-id",
+					PrivateKey: "private-key",
 				},
 			},
 		},

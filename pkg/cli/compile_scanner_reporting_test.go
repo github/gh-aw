@@ -75,9 +75,9 @@ exit 1
 		require.NoError(t, os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755))
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	version, stats := actionlintVersion, actionlintStats
-	actionlintVersion, actionlintStats = "", nil
-	t.Cleanup(func() { actionlintVersion, actionlintStats = version, stats })
+	version := actionlintVersion
+	actionlintVersion = ""
+	t.Cleanup(func() { actionlintVersion = version })
 }
 
 func captureScannerCompileJSON(t *testing.T, dir string, config CompileConfig) ([]ValidationResult, error) {
@@ -267,7 +267,7 @@ func TestOptionalScannerPublicRunnersRemainNonStrict(t *testing.T) {
 	t.Setenv("SCANNER_TEST_LEVEL", "note")
 	lock := filepath.Join(dir, "test.lock.yml")
 	require.NoError(t, os.WriteFile(lock, []byte("jobs:\n  test:\n    steps:\n      - run: echo hello\n"), 0o600))
-	require.NoError(t, runActionlintOnFiles(context.Background(), []string{lock}, false, false))
+	require.NoError(t, runActionlintOnFiles(context.Background(), []string{lock}, false, false, nil))
 	require.NoError(t, RunActionlintOnFiles(context.Background(), []string{lock}, false, false))
 	var findings *scannerFindingsError
 	require.ErrorAs(t, runShellcheckOnLockFilesAndResources(context.Background(), []string{lock}, nil, false, false), &findings)
@@ -458,6 +458,37 @@ func TestScannerValidationIssueSanitizationPreservesFields(t *testing.T) {
 	assert.Equal(t, issue.Severity, finding.Severity)
 }
 
+func TestConnectorRemediationPreservesDeclarationLiterals(t *testing.T) {
+	t.Parallel()
+	payload := workflow.ConnectorRemediationMetadata{
+		Remediation: "Set PROJECT_KEY to IN_PROGRESS.",
+		Failures: []workflow.ConnectorRemediationFailure{{
+			Path: "/on/PRIVATE_TOKEN", SchemaPath: "/properties/PRIVATE_TOKEN/type",
+			Keyword: "enum", Message: "must be one of PROJECT_KEY, IN_PROGRESS",
+			Properties: []string{"PRIVATE_TOKEN"},
+		}},
+	}
+	sanitized := sanitizeConnectorRemediation([]workflow.ConnectorRemediationMetadata{payload})
+	require.Len(t, sanitized, 1)
+	assert.Equal(t, payload.Remediation, sanitized[0].Remediation)
+	assert.Equal(t, payload.Failures[0].Message, sanitized[0].Failures[0].Message)
+	assert.Equal(t, "/on/[REDACTED]", sanitized[0].Failures[0].Path)
+	assert.Equal(t, "/properties/[REDACTED]/type", sanitized[0].Failures[0].SchemaPath)
+	assert.Equal(t, []string{"[REDACTED]"}, sanitized[0].Failures[0].Properties)
+	assert.Equal(t, "/on/PRIVATE_TOKEN", payload.Failures[0].Path, "sanitization must not mutate the payload")
+}
+
+func TestConnectorRemediationOmitsEmptyPayloads(t *testing.T) {
+	t.Parallel()
+	for _, payloads := range [][]workflow.ConnectorRemediationMetadata{nil, {}} {
+		result := sanitizeValidationResults([]ValidationResult{{ConnectorRemediation: payloads}})
+		require.Nil(t, result[0].ConnectorRemediation)
+		output, err := formatValidationOutput(result)
+		require.NoError(t, err)
+		assert.NotContains(t, output, `"connector_remediation"`)
+	}
+}
+
 func TestScannerReportingPreservesNonStrictFatalFindings(t *testing.T) {
 	t.Parallel()
 	stats := &CompilationStats{}
@@ -597,6 +628,6 @@ func TestDryRunLowScannerWarningsDoNotMaskCompilerWarnings(t *testing.T) {
 		Scope: "batch", Workflow: "shellcheck", Valid: true,
 		Warnings: []ValidationIssue{{Message: "advice", Severity: scanfindings.SeverityInfo}},
 	}}
-	err := enforceDevelopmentDiagnostics(CompileConfig{DryRun: true}, compiler, &CompilationStats{}, &results)
+	err := enforceDevelopmentDiagnostics(CompileConfig{DryRun: true}, compiler.BatchReport(), &CompilationStats{}, &results)
 	require.ErrorContains(t, err, "compiler reported warnings")
 }

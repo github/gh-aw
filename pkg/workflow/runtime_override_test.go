@@ -6,22 +6,20 @@ import (
 	"maps"
 	"reflect"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 )
 
 func TestApplyRuntimeOverrides(t *testing.T) {
 	tests := []struct {
 		name         string
-		runtimes     map[string]any
+		runtimes     map[string]runtimes.Entry
 		requirements map[string]*RuntimeRequirement
 		expected     map[string]string // map of runtime ID -> expected version
 	}{
 		{
-			name: "override existing runtime version with string",
-			runtimes: map[string]any{
-				"node": map[string]any{
-					"version": "22",
-				},
-			},
+			name:     "override existing runtime version with string",
+			runtimes: map[string]runtimes.Entry{"node": {Version: "22"}},
 			requirements: map[string]*RuntimeRequirement{
 				"node": {
 					Runtime: &Runtime{
@@ -36,72 +34,8 @@ func TestApplyRuntimeOverrides(t *testing.T) {
 			},
 		},
 		{
-			name: "override existing runtime version with number",
-			runtimes: map[string]any{
-				"node": map[string]any{
-					"version": 22,
-				},
-			},
-			requirements: map[string]*RuntimeRequirement{
-				"node": {
-					Runtime: &Runtime{
-						ID:             "node",
-						DefaultVersion: "24",
-					},
-					Version: "24",
-				},
-			},
-			expected: map[string]string{
-				"node": "22",
-			},
-		},
-		{
-			name: "override existing runtime version with float",
-			runtimes: map[string]any{
-				"python": map[string]any{
-					"version": 3.12,
-				},
-			},
-			requirements: map[string]*RuntimeRequirement{
-				"python": {
-					Runtime: &Runtime{
-						ID:             "python",
-						DefaultVersion: "3.11",
-					},
-					Version: "3.11",
-				},
-			},
-			expected: map[string]string{
-				"python": "3.12",
-			},
-		},
-		{
-			name: "override existing runtime version with whole-number float",
-			runtimes: map[string]any{
-				"node": map[string]any{
-					"version": float64(24),
-				},
-			},
-			requirements: map[string]*RuntimeRequirement{
-				"node": {
-					Runtime: &Runtime{
-						ID:             "node",
-						DefaultVersion: "24",
-					},
-					Version: "24",
-				},
-			},
-			expected: map[string]string{
-				"node": "24",
-			},
-		},
-		{
-			name: "add new runtime from override",
-			runtimes: map[string]any{
-				"ruby": map[string]any{
-					"version": "3.2",
-				},
-			},
+			name:         "add new runtime from override",
+			runtimes:     map[string]runtimes.Entry{"ruby": {Version: "3.2"}},
 			requirements: map[string]*RuntimeRequirement{},
 			expected: map[string]string{
 				"ruby": "3.2",
@@ -109,12 +43,12 @@ func TestApplyRuntimeOverrides(t *testing.T) {
 		},
 		{
 			name: "multiple runtime overrides",
-			runtimes: map[string]any{
-				"node": map[string]any{
-					"version": "22",
+			runtimes: map[string]runtimes.Entry{
+				"node": {
+					Version: "22",
 				},
-				"python": map[string]any{
-					"version": "3.12",
+				"python": {
+					Version: "3.12",
 				},
 			},
 			requirements: map[string]*RuntimeRequirement{
@@ -132,22 +66,14 @@ func TestApplyRuntimeOverrides(t *testing.T) {
 			},
 		},
 		{
-			name: "ignore unknown runtime",
-			runtimes: map[string]any{
-				"unknown-runtime": map[string]any{
-					"version": "1.0",
-				},
-			},
+			name:         "ignore unknown runtime",
+			runtimes:     map[string]runtimes.Entry{"unknown-runtime": {Version: "1.0"}},
 			requirements: map[string]*RuntimeRequirement{},
 			expected:     map[string]string{},
 		},
 		{
-			name: "ignore runtime without version",
-			runtimes: map[string]any{
-				"node": map[string]any{
-					"other-field": "value",
-				},
-			},
+			name:     "ignore runtime without version",
+			runtimes: map[string]runtimes.Entry{"node": {}},
 			requirements: map[string]*RuntimeRequirement{
 				"node": {
 					Runtime: &Runtime{
@@ -162,14 +88,8 @@ func TestApplyRuntimeOverrides(t *testing.T) {
 			},
 		},
 		{
-			name: "override action-repo",
-			runtimes: map[string]any{
-				"node": map[string]any{
-					"version":        "22",
-					"action-repo":    "custom/setup-node",
-					"action-version": "v5",
-				},
-			},
+			name:     "override action-repo",
+			runtimes: map[string]runtimes.Entry{"node": {Version: "22", ActionRepo: "custom/setup-node", ActionVersion: "v5"}},
 			requirements: map[string]*RuntimeRequirement{
 				"node": {
 					Runtime: &Runtime{
@@ -185,12 +105,8 @@ func TestApplyRuntimeOverrides(t *testing.T) {
 			},
 		},
 		{
-			name: "override only action-version",
-			runtimes: map[string]any{
-				"python": map[string]any{
-					"action-version": "v6",
-				},
-			},
+			name:     "override only action-version",
+			runtimes: map[string]runtimes.Entry{"python": {ActionVersion: "v6"}},
 			requirements: map[string]*RuntimeRequirement{
 				"python": {
 					Runtime: &Runtime{
@@ -270,13 +186,7 @@ func TestApplyRuntimeOverrides_KnownRuntimeActionOverrides(t *testing.T) {
 
 	requirements := map[string]*RuntimeRequirement{}
 
-	applyRuntimeOverrides(map[string]any{
-		"node": map[string]any{
-			"version":        "22",
-			"action-repo":    "custom/setup-node",
-			"action-version": "v5",
-		},
-	}, requirements)
+	applyRuntimeOverrides(map[string]runtimes.Entry{"node": {Version: "22", ActionRepo: "custom/setup-node", ActionVersion: "v5"}}, requirements)
 
 	nodeReq, ok := requirements["node"]
 	if !ok {
@@ -323,11 +233,7 @@ func TestApplyRuntimeOverrides_KnownRuntimeActionRepoOnly(t *testing.T) {
 	originalKnownNode.ExtraWithFields = maps.Clone(knownNode.ExtraWithFields)
 
 	requirements := map[string]*RuntimeRequirement{}
-	applyRuntimeOverrides(map[string]any{
-		"node": map[string]any{
-			"action-repo": "custom/setup-node",
-		},
-	}, requirements)
+	applyRuntimeOverrides(map[string]runtimes.Entry{"node": {ActionRepo: "custom/setup-node"}}, requirements)
 
 	nodeReq, ok := requirements["node"]
 	if !ok {
@@ -367,11 +273,7 @@ func TestApplyRuntimeOverrides_ExistingRequirementActionRepoOnlyClonesRuntime(t 
 			Version: "24",
 		},
 	}
-	applyRuntimeOverrides(map[string]any{
-		"node": map[string]any{
-			"action-repo": "custom/setup-node",
-		},
-	}, requirements)
+	applyRuntimeOverrides(map[string]runtimes.Entry{"node": {ActionRepo: "custom/setup-node"}}, requirements)
 
 	nodeReq := requirements["node"]
 	if nodeReq.Runtime == existingRuntime {
@@ -397,15 +299,11 @@ func TestDetectRuntimeRequirementsWithOverrides(t *testing.T) {
 		{
 			name: "detect and override node version",
 			workflow: &WorkflowData{
-				CustomSteps: `
+				Steps: `
 - name: Test
   run: npm install
 `,
-				Runtimes: map[string]any{
-					"node": map[string]any{
-						"version": "22",
-					},
-				},
+				Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "22"}}},
 			},
 			expected: map[string]string{
 				"node": "22",
@@ -414,18 +312,18 @@ func TestDetectRuntimeRequirementsWithOverrides(t *testing.T) {
 		{
 			name: "detect python and add ruby from override",
 			workflow: &WorkflowData{
-				CustomSteps: `
+				Steps: `
 - name: Test
   run: python test.py
 `,
-				Runtimes: map[string]any{
-					"python": map[string]any{
-						"version": "3.12",
+				Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{
+					"python": {
+						Version: "3.12",
 					},
-					"ruby": map[string]any{
-						"version": "3.2",
+					"ruby": {
+						Version: "3.2",
 					},
-				},
+				}},
 			},
 			expected: map[string]string{
 				"python": "3.12",
@@ -435,7 +333,7 @@ func TestDetectRuntimeRequirementsWithOverrides(t *testing.T) {
 		{
 			name: "no overrides",
 			workflow: &WorkflowData{
-				CustomSteps: `
+				Steps: `
 - name: Test
   run: npm install
 `,
@@ -485,11 +383,7 @@ func TestApplyRuntimeOverrides_Cooldown(t *testing.T) {
 		},
 	}
 
-	applyRuntimeOverrides(map[string]any{
-		"node": map[string]any{
-			"cooldown": false,
-		},
-	}, requirements)
+	applyRuntimeOverrides(map[string]runtimes.Entry{"node": {Cooldown: new(false)}}, requirements)
 
 	nodeReq, ok := requirements["node"]
 	if !ok {

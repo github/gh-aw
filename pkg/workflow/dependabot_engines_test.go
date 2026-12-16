@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -63,9 +65,9 @@ func TestDependabotCompiledEngineDependencies(t *testing.T) {
 func TestDependabotEngineDependencyPrecedence(t *testing.T) {
 	c := NewCompiler()
 	data := []*WorkflowData{
-		{AI: "claude", EngineConfig: &EngineConfig{ID: "codex", Version: "1.0.0"}, CustomSteps: "npx zod@3.0.0"},
-		{AI: "claude", EngineConfig: &EngineConfig{Version: "2.0.0"}},
-		{AI: "codex", EngineConfig: &EngineConfig{Version: "3.0.0"}, CustomSteps: "npx @openai/codex@4.0.0\nnpx zod@2.0.0"},
+		{Engine: &EngineConfig{ID: "codex", Version: "1.0.0"}, Steps: "npx zod@3.0.0"},
+		{Engine: &EngineConfig{ID: "claude", Version: "2.0.0"}},
+		{Engine: &EngineConfig{ID: "codex", Version: "3.0.0"}, Steps: "npx @openai/codex@4.0.0\nnpx zod@2.0.0"},
 	}
 	assert.Equal(t, []NpmDependency{
 		{Name: "@anthropic-ai/claude-code", Version: "2.0.0"},
@@ -73,18 +75,18 @@ func TestDependabotEngineDependencyPrecedence(t *testing.T) {
 		{Name: "zod", Version: "2.0.0"},
 	}, c.collectNpmDependencies(data))
 	for _, id := range []string{"copilot", "claude", "codex", "gemini", "pi", "unknown", "custom", "agy"} {
-		assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{{AI: id, EngineConfig: &EngineConfig{Version: "${{ inputs.version }}"}}}))
-		assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{{AI: id, EngineConfig: &EngineConfig{Command: "my-cli"}}}))
+		assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{{Engine: &EngineConfig{ID: id, Version: "${{ inputs.version }}"}}}))
+		assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{{Engine: &EngineConfig{ID: id, Command: "my-cli"}}}))
 	}
-	assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{{AI: "unknown"}, {AI: "custom"}, {AI: "agy"}}))
+	assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{{Engine: &EngineConfig{ID: "unknown"}}, {Engine: &EngineConfig{ID: "custom"}}, {Engine: &EngineConfig{ID: "agy"}}}))
 	assert.Equal(t, []NpmDependency{{Name: "@openai/codex", Version: string(constants.DefaultCodexVersion)}},
-		c.collectNpmDependencies([]*WorkflowData{{AI: "codex-experimental"}}))
+		c.collectNpmDependencies([]*WorkflowData{{Engine: &EngineConfig{ID: "codex-experimental"}}}))
 }
 
 func TestDependabotDetectionEngineDependencies(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		AI: "claude", EngineConfig: &EngineConfig{ID: "claude", Version: "2.0.0"},
+		Engine: &EngineConfig{ID: "claude", Version: "2.0.0"},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 			EngineConfig: &EngineConfig{ID: "codex", Version: "3.0.0"},
 		}},
@@ -97,11 +99,14 @@ func TestDependabotDetectionEngineDependencies(t *testing.T) {
 	assert.Equal(t, []NpmDependency{{Name: "@anthropic-ai/claude-code", Version: "2.0.0"}},
 		c.collectNpmDependencies([]*WorkflowData{data}))
 	data.SafeOutputs.ThreatDetection = &ThreatDetectionConfig{}
-	data.AI = "pi"
-	data.EngineConfig = &EngineConfig{ID: "pi", Version: "4.0.0"}
+	data.Engine = &EngineConfig{ID: "pi", Version: "4.0.0"}
 	assert.Equal(t, []NpmDependency{
 		{Name: "@earendil-works/pi-coding-agent", Version: "4.0.0"},
 	}, c.collectNpmDependencies([]*WorkflowData{data}))
+	data.Engine.Command = "custom-pi"
+	assert.Equal(t, []NpmDependency{
+		{Name: "@earendil-works/pi-coding-agent", Version: "4.0.0"},
+	}, c.collectNpmDependencies([]*WorkflowData{data}), "the detector installs stock Pi")
 }
 
 func TestDependabotCompiledSDKDependencies(t *testing.T) {
@@ -116,15 +121,15 @@ func TestDependabotCompiledSDKDependencies(t *testing.T) {
 func TestDependabotExternalDetectorInstallsCopilotDespiteCustomCommand(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", Version: "1.2.3", Command: "custom-copilot"},
-		Features:    map[string]any{string(constants.GHAWDetectionFeatureFlag): true},
-		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		Engine:         &EngineConfig{ID: "copilot", Version: "1.2.3", Command: "custom-copilot"},
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): true}},
+		SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	assert.Equal(t, []NpmDependency{{Name: "@github/copilot", Version: "1.2.3"}},
 		c.collectNpmDependencies([]*WorkflowData{data}))
-	data.Features[string(constants.GHAWDetectionFeatureFlag)] = false
-	assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{data}))
-	data.Features[string(constants.GHAWDetectionFeatureFlag)] = true
+	data.WorkflowPolicy.Features[string(constants.GHAWDetectionFeatureFlag)] = false
+	assert.Equal(t, []NpmDependency{{Name: "@github/copilot", Version: "1.2.3"}}, c.collectNpmDependencies([]*WorkflowData{data}))
+	data.WorkflowPolicy.Features[string(constants.GHAWDetectionFeatureFlag)] = true
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "copilot", Version: "2.3.4", CopilotSDK: true}
 	assert.Equal(t, []NpmDependency{
 		{Name: "@github/copilot", Version: "2.3.4"},
@@ -155,7 +160,7 @@ func TestDependabotCopilotSDKDependencies(t *testing.T) {
 			if test.inline != "" {
 				config.InlineDriver = &InlineEngineDriver{Runtime: test.inline, Source: "inline"}
 			}
-			data := []*WorkflowData{{AI: "copilot", EngineConfig: config}}
+			data := []*WorkflowData{{Engine: config}}
 			switch test.ecosystem {
 			case "npm":
 				dirs := requireFrozenSDKInventories(t, c, data, testutil.TempDir(t, "sdk-inventory"))
@@ -187,8 +192,7 @@ func requireFrozenSDKInventories(t *testing.T, c *Compiler, data []*WorkflowData
 }
 
 func TestGenerateDependabotManifests_FrozenSDKGraphs(t *testing.T) {
-	c := NewCompiler()
-	c.SetStrictMode(true)
+	c := NewFileCompiler(CompilerOptions{StrictMode: true})
 	configDir := filepath.Join(testutil.TempDir(t, "frozen-sdk"), ".github")
 	workflowDir := filepath.Join(configDir, "workflows")
 	require.NoError(t, os.MkdirAll(workflowDir, 0o755))
@@ -209,8 +213,8 @@ updates:
 `), 0o644))
 
 	data := []*WorkflowData{
-		{AI: "copilot", EngineConfig: &EngineConfig{CopilotSDK: true, Command: "node driver.js"}},
-		{AI: "copilot", EngineConfig: &EngineConfig{CopilotSDK: true, Command: "ts-node driver.ts"}},
+		{Engine: &EngineConfig{ID: "copilot", CopilotSDK: true, Command: "node driver.js"}},
+		{Engine: &EngineConfig{ID: "copilot", CopilotSDK: true, Command: "ts-node driver.ts"}},
 	}
 	require.NoError(t, c.GenerateDependabotManifests(context.Background(), data, workflowDir, false))
 	require.NoError(t, c.GenerateDependabotManifests(context.Background(), data, workflowDir, false)) // no duplicate entries
@@ -289,9 +293,9 @@ engine:
 	assert.Equal(t, []NpmDependency{{Name: "@example/agent", Version: "1.2.3"}}, c.collectNpmDependencies(workflows))
 	assert.Equal(t, []PipDependency{{Name: "example-agent", Version: "==2.3.4"}}, c.collectPipDependencies(workflows))
 	assert.Equal(t, []GoDependency{{Path: "example.com/agent", Version: "v3.4.5"}}, c.collectGoDependencies(workflows))
-	workflows[0].EngineConfig.Version = "4.5.6"
+	workflows[0].Engine.Version = "4.5.6"
 	assert.Equal(t, []NpmDependency{{Name: "@example/agent", Version: "4.5.6"}}, c.collectNpmDependencies(workflows))
-	workflows[0].EngineConfig.Version = "${{ inputs.version }}"
+	workflows[0].Engine.Version = "${{ inputs.version }}"
 	assert.Empty(t, c.collectNpmDependencies(workflows))
 }
 
@@ -317,7 +321,7 @@ engine:
 	require.NoError(t, os.WriteFile(main, []byte("---\non: push\nimports:\n  - engine.md\n---\n# Test\n"), 0644))
 	data, err := c.ParseWorkflowFile(main)
 	require.NoError(t, err)
-	assert.Equal(t, "1.9.0", data.EngineConfig.Version)
+	assert.Equal(t, "1.9.0", data.Engine.Version)
 	assert.Equal(t, []NpmDependency{{Name: "@example/agent", Version: "1.9.0"}},
 		c.collectNpmDependencies([]*WorkflowData{data}))
 	// Simulate a later workflow replacing the custom catalog entry.
@@ -325,10 +329,55 @@ engine:
 	data.SafeOutputs = &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}
 	// Bundled detection ignores the definition fallback and reuses this package.
 	assert.Equal(t, []NpmDependency{{Name: "@example/agent", Version: "1.9.0"}}, c.collectNpmDependencies([]*WorkflowData{data}))
-	// Legacy inline detection still uses the captured definition's fallback.
-	data.Features = map[string]any{"gh-aw-detection": false}
+	// The deprecated flag also ignores the definition fallback.
+	data.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": false}
 	assert.Equal(t, []NpmDependency{
 		{Name: "@example/agent", Version: "1.9.0"},
-		{Name: "@openai/codex", Version: string(constants.DefaultCodexVersion)},
 	}, c.collectNpmDependencies([]*WorkflowData{data}))
+}
+
+func TestDependabotInterleavedImportedDetector(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const definition = `---
+engine:
+  id: example-detector
+  version: %q
+  behaviors:
+    secret-strategy: universal-llm-consumer
+    harness-script: 'process.exit(0)'
+    installation:
+      package-manager: npm
+      package-name: "@example/detector"
+      version: "1.2.3"
+    execution:
+      command-name: example-detector
+---
+`
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+imports: [first.md]
+safe-outputs:
+  noop:
+  threat-detection:
+    engine: example-detector
+    model: copilot/gpt-5
+---
+Inspect.
+`
+	writeWorkflowFile(t, ".", "first.md", fmt.Sprintf(definition, "1.9.0"))
+	writeWorkflowFile(t, ".", "second.md", fmt.Sprintf(definition, "2.0.0"))
+	c := newHostContractCompiler(t, "string", "a.md")
+	a, err := c.ParseWorkflowString(source, "a.md")
+	require.NoError(t, err)
+	_, err = c.ParseWorkflowString(strings.Replace(source, "first.md", "second.md", 1), "b.md")
+	require.NoError(t, err)
+	got, err := c.CompileToYAML(a, "a.md")
+	require.NoError(t, err)
+	want, err := compileContractHost(newHostContractCompiler(t, "string", "a.md"), "string", "a.md", source)
+	require.NoError(t, err)
+	detection := extractJobSection(got, "detection")
+	require.Contains(t, detection, "@example/detector@1.9.0")
+	require.Equal(t, extractJobSection(want, "detection"), detection)
+	require.Contains(t, c.collectNpmDependencies([]*WorkflowData{a}), NpmDependency{Name: "@example/detector", Version: "1.9.0"})
 }

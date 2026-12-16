@@ -21,16 +21,16 @@ const scriptModeActionsSourcePathTemplate = "${{ runner.temp }}/gh-aw-actions-so
 // - Not in dev or script mode
 // - action-tag feature is specified (uses remote actions instead)
 func (c *Compiler) generateCheckoutActionsFolder(data *WorkflowData) []string {
-	compilerYamlStepGenerationLog.Printf("Generating checkout actions folder step: actionMode=%s, version=%s", c.actionMode, c.version)
+	return c.checkoutActionsFolder(getActionTagFromFeatures(data))
+}
+
+func (c *Compiler) checkoutActionsFolder(actionTagStr string) []string {
+	compilerYamlStepGenerationLog.Printf("Generating checkout actions folder step: actionMode=%s, version=%s", c.GetActionMode(), c.version)
 	// Check if action-tag is specified - if so, we're using remote actions
-	if data != nil && data.Features != nil {
-		if actionTagVal, exists := data.Features["action-tag"]; exists {
-			if actionTagStr, ok := actionTagVal.(string); ok && actionTagStr != "" {
-				// action-tag is set, use remote actions - no checkout needed
-				compilerYamlStepGenerationLog.Printf("Skipping checkout actions folder: action-tag=%s requests remote actions", actionTagStr)
-				return nil
-			}
-		}
+	if actionTagStr != "" {
+		// action-tag is set, use remote actions - no checkout needed
+		compilerYamlStepGenerationLog.Printf("Skipping checkout actions folder: action-tag=%s requests remote actions", actionTagStr)
+		return nil
 	}
 
 	// Derive a clean git ref from the compiler's version string.
@@ -40,7 +40,7 @@ func (c *Compiler) generateCheckoutActionsFolder(data *WorkflowData) []string {
 	ref := versionToGitRef(c.version)
 
 	// Script mode: check out the actions folder to an invocation-private path outside /tmp/gh-aw.
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		return generateScriptModeActionsCheckout(ref)
 	}
 
@@ -48,7 +48,7 @@ func (c *Compiler) generateCheckoutActionsFolder(data *WorkflowData) []string {
 	// callers (e.g. event-driven relays) can find the actions/ directory.
 	// Without repository: the runner defaults to the caller's repo, which has
 	// no actions/ directory, causing Setup Scripts to fail immediately.
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		lines := []string{
 			"      - name: Checkout actions folder\n",
 			fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
@@ -119,242 +119,119 @@ func (c *Compiler) generateRestoreActionsSetupStep() string {
 	return step.String()
 }
 
-// generateSetupStep generates the setup step based on the action mode.
-// In script mode, it runs the setup.sh script directly from the checked-out source.
-// In other modes (dev/release), it uses the setup action.
-//
-// Parameters:
-//   - setupActionRef: The action reference for setup action (e.g., "./actions/setup" or "github/gh-aw/actions/setup@sha")
-//   - destination: The destination path where files should be copied (e.g., SetupActionDestination)
-//   - enableArtifactClient: Whether to install @actions/artifact so upload_artifact.cjs can upload via REST API directly
-//   - traceID: Optional OTLP trace ID expression for cross-job span correlation (e.g., "${{ needs.activation.outputs.setup-trace-id }}"). Empty string means a new trace ID is generated.
-//   - parentSpanID: Optional OTLP parent span ID expression for setup-span nesting (e.g., setupParentSpanNeedsExpr(constants.ActivationJobName)). Empty string means setup span is emitted as root.
-//
-// Returns a slice of strings representing the YAML lines for the setup step.
-func buildSetupWorkflowRefExpr(data *WorkflowData) string {
-	if data == nil || data.WorkflowID == "" {
-		return "${{ github.repository }}/.github/workflows/unknown.lock.yml@${{ github.ref }}"
+func setupWorkflowEnv(name, workflowID string) []string {
+	if workflowID == "" {
+		workflowID = "unknown"
 	}
-	return fmt.Sprintf("${{ github.repository }}/.github/workflows/%s.lock.yml@${{ github.ref }}", data.WorkflowID)
+	return []string{
+		fmt.Sprintf("          GH_AW_SETUP_WORKFLOW_NAME: %q\n", name),
+		fmt.Sprintf("          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/%s.lock.yml@${{ github.ref }}\n", workflowID),
+	}
 }
 
 func setupParentSpanNeedsExpr(upstreamJob constants.JobName) string {
 	return fmt.Sprintf("${{ needs.%s.outputs.setup-parent-span-id || needs.%s.outputs.setup-span-id }}", upstreamJob, upstreamJob)
 }
 
-const (
-	// otlpOIDCMintStepID is the step ID of the GitHub OIDC token mint step used for OTLP export auth.
-	otlpOIDCMintStepID = "mint-otlp-oidc-token"
-	// otlpWIFExchangeStepID is the step ID of the Google workload identity token exchange step.
-	otlpWIFExchangeStepID = "exchange-otlp-workload-identity-token"
-)
-
-func (c *Compiler) generateOTLPOIDCMintStep(data *WorkflowData) []string { //nolint:largefunc // Existing step assembly is intentionally centralized.
-	if data == nil {
-		return nil
-	}
-
-	if app := getOTLPGitHubAppTokenConfig(data.RawFrontmatter); app != nil {
-		compilerYamlStepGenerationLog.Print("Generating OTLP GitHub App token mint step before setup")
-		return c.buildGitHubAppTokenMintStepWithMeta(app, nil, "", "", "Mint OTLP GitHub App token", otlpOIDCMintStepID)
-	}
-
-	workloadIdentity := getOTLPWorkloadIdentity(data.ParsedFrontmatter, data.RawFrontmatter)
-	githubApp := getOTLPGitHubApp(data.ParsedFrontmatter, data.RawFrontmatter)
-	if workloadIdentity == nil && githubApp == nil {
-		return nil
-	}
-
-	if workloadIdentity != nil && strings.EqualFold(strings.TrimSpace(workloadIdentity.Provider), "azure") {
-		lines := []string{
-			"      - name: Exchange OTLP workload identity token\n",
-			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
-			fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
-			"        env:\n",
-		}
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_TENANT_ID", workloadIdentity.AzureTenantID))
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_CLIENT_ID", workloadIdentity.AzureClientID))
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_CLOUD", workloadIdentity.AzureCloud))
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_AUDIENCE", workloadIdentity.Audience))
-		lines = append(lines, "        with:\n", "          script: |\n")
-		return append(lines, FormatJavaScriptForYAML(getExchangeOTLPAzureWorkloadIdentityScript())...)
-	}
-
-	compilerYamlStepGenerationLog.Print("Generating OTLP OIDC token mint step before setup")
-	var audience string
-	var stsAudience string
-	if workloadIdentity != nil {
-		audience, stsAudience = googleWIFAudiences(workloadIdentity.Audience)
-	} else {
-		audience = strings.TrimSpace(githubApp.Audience)
-	}
-	lines := []string{
-		"      - name: Mint OTLP OIDC token\n",
-		fmt.Sprintf("        id: %s\n", otlpOIDCMintStepID),
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
-		"        with:\n",
-		"          script: |\n",
-		"            const audience = (process.env.GH_AW_OTLP_OIDC_AUDIENCE || '').trim();\n",
-		"            const token = audience ? await core.getIDToken(audience) : await core.getIDToken();\n",
-		"            core.setSecret(token);\n",
-		"            core.setOutput('token', token);\n",
-	}
-
-	if audience != "" {
-		lines = append(lines, "        env:\n")
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_OIDC_AUDIENCE", audience))
-	}
-
-	if workloadIdentity != nil {
-		compilerYamlStepGenerationLog.Print("Generating Google OTLP workload identity token exchange step before setup")
-		lines = append(lines,
-			"      - name: Exchange OTLP workload identity token\n",
-			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
-			fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
-			"        env:\n",
-			fmt.Sprintf("          GH_AW_OTLP_OIDC_TOKEN: ${{ steps.%s.outputs.token }}\n", otlpOIDCMintStepID),
-		)
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_AUDIENCE", stsAudience))
-		if serviceAccount := strings.TrimSpace(workloadIdentity.ServiceAccount); serviceAccount != "" {
-			lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_SERVICE_ACCOUNT", serviceAccount))
-		}
-		lines = append(lines,
-			"        with:\n",
-			"          script: |\n",
-		)
-		lines = append(lines, FormatJavaScriptForYAML(getExchangeOTLPWorkloadIdentityScript())...)
-	}
-
-	return lines
-}
-
-func getOTLPAuthTokenStepID(data *WorkflowData) string {
-	if data == nil {
-		return otlpOIDCMintStepID
-	}
-	if getOTLPWorkloadIdentity(data.ParsedFrontmatter, data.RawFrontmatter) != nil {
-		return otlpWIFExchangeStepID
-	}
-	return otlpOIDCMintStepID
-}
-
 func (c *Compiler) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
-	return c.generateSetupStepWithArtifactClientCondition(data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
+	return c.generateSetupStepForJob("", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
 }
 
 func (c *Compiler) generateSetupStepForJob(jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
-	steps := c.generateSetupStepWithArtifactClientCondition(data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, artifactClientCondition)
-	if data != nil && strings.Contains(strings.Join(steps, ""), "id: "+otlpOIDCMintStepID+"\n") {
-		c.recordGeneratedWildcardAppTokenStep(jobName, getOTLPGitHubAppTokenConfig(data.RawFrontmatter), otlpOIDCMintStepID)
+	lines, otlpAuthTokenStepID := c.generateOTLPOIDCMintStepForJob(jobName, data)
+	setup := setupStep{
+		ref: setupActionRef, destination: destination, env: c.setupJobEnv(data),
+		traceID: traceID, parentSpanID: parentSpanID,
+		enableArtifactClient: enableArtifactClient, artifactClientCondition: strings.TrimSpace(artifactClientCondition),
 	}
-	return steps
+	if len(lines) > 0 {
+		setup.otlpAuthTokenStepID = otlpAuthTokenStepID
+	}
+	return append(lines, c.renderSetupStep(setup)...)
 }
 
-func (c *Compiler) generateSetupStepWithArtifactClientCondition(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string { //nolint:largefunc // Existing setup-step emission is intentionally centralized.
-	lines := c.generateOTLPOIDCMintStep(data)
-	hasOTLPOIDC := len(lines) > 0
-	otlpAuthTokenStepID := getOTLPAuthTokenStepID(data)
-	artifactClientCondition = strings.TrimSpace(artifactClientCondition)
+type setupStep struct {
+	ref, destination                           string
+	env                                        []string
+	traceID, parentSpanID, otlpAuthTokenStepID string
+	enableArtifactClient                       bool
+	artifactClientCondition                    string
+}
 
-	setupEngineID := ResolveEngineID(data)
-
+func (c *Compiler) renderSetupStep(setup setupStep) []string {
 	// Script mode: run the setup.sh script directly
-	if c.actionMode.IsScript() {
-		lines = append(lines,
+	if c.GetActionMode().IsScript() {
+		lines := []string{
 			"      - name: Setup Node.js for gh-aw setup\n",
 			"        if: runner.environment == 'self-hosted'\n",
 			fmt.Sprintf("        uses: %s\n", getActionPin("actions/setup-node")),
 			"        with:\n",
 			fmt.Sprintf("          node-version: %s\n", constants.DefaultNodeVersion),
-		)
-		setupLines := []string{
+
 			"      - name: Setup Scripts\n",
 			"        id: setup\n",
 			"        run: |\n",
 			"          bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/setup.sh\"\n",
 			"        env:\n",
 			fmt.Sprintf("          GH_AW_ACTIONS_SOURCE_DIR: %s\n", scriptModeActionsSourcePath()),
-			fmt.Sprintf("          INPUT_DESTINATION: %s\n", destination),
+			fmt.Sprintf("          INPUT_DESTINATION: %s\n", setup.destination),
 			"          INPUT_JOB_NAME: ${{ github.job }}\n",
 		}
-		if data != nil {
-			setupLines = append(setupLines,
-				fmt.Sprintf("          GH_AW_SETUP_WORKFLOW_NAME: %q\n", data.Name),
-				fmt.Sprintf("          GH_AW_CURRENT_WORKFLOW_REF: %s\n", buildSetupWorkflowRefExpr(data)),
-			)
-			if v := getVersionForSetup(data, c.engineRegistry); v != "" {
-				setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_VERSION: %q\n", v))
-			}
-			if v := getAWFVersionForSetup(data); v != "" {
-				setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_AWF_VERSION: %q\n", v))
-			}
-			if data.Source != "" {
-				setupLines = append(setupLines, "          GH_AW_INFO_BODY_MODIFIED: \"false\"\n")
-			}
-			if setupEngineID != "" {
-				setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_ENGINE_ID: %q\n", setupEngineID))
-			}
-			if provider := resolveBYOKGenAIProviderName(data); provider != "" {
-				setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_GENAI_PROVIDER: %q\n", provider))
-			}
-			if endpoint := resolveBYOKGenAIEndpoint(data); endpoint != "" {
-				setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_GENAI_ENDPOINT: %q\n", endpoint))
-			}
-			if hasWorkflowCallOrDispatchTrigger(data.On) {
-				setupLines = append(setupLines, "          GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}\n")
-			}
+		lines = append(lines, setup.env...)
+		if setup.traceID != "" {
+			lines = append(lines, fmt.Sprintf("          INPUT_TRACE_ID: %s\n", setup.traceID))
 		}
-		if traceID != "" {
-			setupLines = append(setupLines, fmt.Sprintf("          INPUT_TRACE_ID: %s\n", traceID))
+		if setup.parentSpanID != "" {
+			lines = append(lines, fmt.Sprintf("          INPUT_PARENT_SPAN_ID: %s\n", setup.parentSpanID))
 		}
-		if parentSpanID != "" {
-			setupLines = append(setupLines, fmt.Sprintf("          INPUT_PARENT_SPAN_ID: %s\n", parentSpanID))
+		if setup.otlpAuthTokenStepID != "" {
+			lines = append(lines, fmt.Sprintf("          INPUT_OTLP_OIDC_TOKEN: ${{ steps.%s.outputs.token }}\n", setup.otlpAuthTokenStepID))
 		}
-		if hasOTLPOIDC {
-			setupLines = append(setupLines, fmt.Sprintf("          INPUT_OTLP_OIDC_TOKEN: ${{ steps.%s.outputs.token }}\n", otlpAuthTokenStepID))
-		}
-		if enableArtifactClient {
-			if artifactClientCondition != "" {
-				setupLines = append(setupLines, fmt.Sprintf("          INPUT_SAFE_OUTPUT_ARTIFACT_CLIENT: %s\n", artifactClientCondition))
+		if setup.enableArtifactClient {
+			if setup.artifactClientCondition != "" {
+				lines = append(lines, fmt.Sprintf("          INPUT_SAFE_OUTPUT_ARTIFACT_CLIENT: %s\n", setup.artifactClientCondition))
 			} else {
-				setupLines = append(setupLines, "          INPUT_SAFE_OUTPUT_ARTIFACT_CLIENT: 'true'\n")
+				lines = append(lines, "          INPUT_SAFE_OUTPUT_ARTIFACT_CLIENT: 'true'\n")
 			}
 		}
-		lines = append(lines, setupLines...)
 		return lines
 	}
 
 	// Dev/Release mode: use the setup action
-	compilerYamlStepGenerationLog.Printf("Generating setup step: ref=%s, destination=%s, artifactClient=%t, traceID=%q, parentSpanID=%q", setupActionRef, destination, enableArtifactClient, traceID, parentSpanID)
+	compilerYamlStepGenerationLog.Printf("Generating setup step: ref=%s, destination=%s, artifactClient=%t, traceID=%q, parentSpanID=%q", setup.ref, setup.destination, setup.enableArtifactClient, setup.traceID, setup.parentSpanID)
 	setupLines := []string{
 		"      - name: Setup Scripts\n",
 		"        id: setup\n",
-		fmt.Sprintf("        uses: %s\n", setupActionRef),
+		fmt.Sprintf("        uses: %s\n", setup.ref),
 		"        with:\n",
-		fmt.Sprintf("          destination: %s\n", destination),
+		fmt.Sprintf("          destination: %s\n", setup.destination),
 		"          job-name: ${{ github.job }}\n",
 	}
-	if traceID != "" {
-		setupLines = append(setupLines, fmt.Sprintf("          trace-id: %s\n", traceID))
+	if setup.traceID != "" {
+		setupLines = append(setupLines, fmt.Sprintf("          trace-id: %s\n", setup.traceID))
 	}
-	if parentSpanID != "" {
-		setupLines = append(setupLines, fmt.Sprintf("          parent-span-id: %s\n", parentSpanID))
+	if setup.parentSpanID != "" {
+		setupLines = append(setupLines, fmt.Sprintf("          parent-span-id: %s\n", setup.parentSpanID))
 	}
-	if hasOTLPOIDC {
-		setupLines = append(setupLines, fmt.Sprintf("          otlp-oidc-token: ${{ steps.%s.outputs.token }}\n", otlpAuthTokenStepID))
+	if setup.otlpAuthTokenStepID != "" {
+		setupLines = append(setupLines, fmt.Sprintf("          otlp-oidc-token: ${{ steps.%s.outputs.token }}\n", setup.otlpAuthTokenStepID))
 	}
-	if enableArtifactClient {
-		if artifactClientCondition != "" {
-			setupLines = append(setupLines, fmt.Sprintf("          safe-output-artifact-client: %s\n", artifactClientCondition))
+	if setup.enableArtifactClient {
+		if setup.artifactClientCondition != "" {
+			setupLines = append(setupLines, fmt.Sprintf("          safe-output-artifact-client: %s\n", setup.artifactClientCondition))
 		} else {
 			setupLines = append(setupLines, "          safe-output-artifact-client: 'true'\n")
 		}
 	}
-	setupLines = append(setupLines,
-		"        env:\n",
-		fmt.Sprintf("          GH_AW_SETUP_WORKFLOW_NAME: %q\n", data.Name),
-		fmt.Sprintf("          GH_AW_CURRENT_WORKFLOW_REF: %s\n", buildSetupWorkflowRefExpr(data)),
-	)
+	setupLines = append(setupLines, "        env:\n")
+	return append(setupLines, setup.env...)
+}
+
+func (c *Compiler) setupJobEnv(data *WorkflowData) []string {
+	if data == nil {
+		return nil
+	}
+	setupLines := setupWorkflowEnv(data.DisplayName, data.WorkflowID)
 	if v := getVersionForSetup(data, c.engineRegistry); v != "" {
 		setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_VERSION: %q\n", v))
 	}
@@ -364,7 +241,7 @@ func (c *Compiler) generateSetupStepWithArtifactClientCondition(data *WorkflowDa
 	if data.Source != "" {
 		setupLines = append(setupLines, "          GH_AW_INFO_BODY_MODIFIED: \"false\"\n")
 	}
-	if setupEngineID != "" {
+	if setupEngineID := ResolveEngineID(data); setupEngineID != "" {
 		setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_ENGINE_ID: %q\n", setupEngineID))
 	}
 	if provider := resolveBYOKGenAIProviderName(data); provider != "" {
@@ -373,11 +250,10 @@ func (c *Compiler) generateSetupStepWithArtifactClientCondition(data *WorkflowDa
 	if endpoint := resolveBYOKGenAIEndpoint(data); endpoint != "" {
 		setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_GENAI_ENDPOINT: %q\n", endpoint))
 	}
-	if hasWorkflowCallOrDispatchTrigger(data.On) {
+	if data.Triggers.AcceptsAwContext() {
 		setupLines = append(setupLines, "          GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}\n")
 	}
-	lines = append(lines, setupLines...)
-	return lines
+	return setupLines
 }
 
 // generateSetRuntimePathsStep generates a step that sets RUNNER_TEMP-based env vars
@@ -413,7 +289,7 @@ func (c *Compiler) generateSetRuntimePathsStep() []string {
 // Unlike the action-mode post step, this separate step does not inherit the setup step env,
 // so engine and GenAI provider attribution must be passed explicitly for jobs without aw_info.json.
 //
-// Only call this in script mode (c.actionMode.IsScript()).
+// Only call this in script mode (c.GetActionMode().IsScript()).
 func (c *Compiler) generateScriptModeCleanupStep(data *WorkflowData) string {
 	compilerYamlStepGenerationLog.Print("Generating script-mode cleanup step")
 	var step strings.Builder

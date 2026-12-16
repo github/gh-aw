@@ -1,8 +1,8 @@
 // @ts-check
 "use strict";
 
-const { closed, identity, integer, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
-const { MAX_PENDING_WORK } = require("./work_queue_limits.cjs");
+const { closed, fields, identity, integer, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { DEADLINE_MINUTES_MAX, MAX_PENDING_WORK } = require("./work_queue_limits.cjs");
 const { readWorkQueuePolicyConfig } = require("./work_queue_policy_config.cjs");
 
 const ROLES = ["administrator", "producer", "dispatcher", "worker", "reconciler", "projector", "observer"];
@@ -11,10 +11,15 @@ const ACTOR_WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 const PROFILE_WORKFLOW = /^\.github\/workflows\/[^/]+\.lock\.yml$/;
 const WORKER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
+const ACTOR_FIELDS = fields("Actor");
+const POLICY_FIELDS = fields("PolicyEnv");
+const POLICY_ISSUES_FIELDS = fields("PolicyIssues");
+const POLICY_POOL_FIELDS = fields("PolicyPool");
+
 /** @typedef {{role: string, repository: string, workflow?: string, run_id?: string, run_attempt?: number}} QueueActor */
-/** @typedef {{concurrency: number, max_attempts: number, mode?: "project"}} PolicyPool */
+/** @typedef {{concurrency: number, max_attempts: number, mode?: "project", deadline?: number}} PolicyPool */
 /** @typedef {{label: string, title_prefix: string, orphaned_after_days?: number}} PolicyIssues */
-/** @typedef {{version: 5, pending_limit: number, issues: PolicyIssues | false, effect_scope: string, workers: string[], pools: Record<string, PolicyPool>}} PolicyEnv */
+/** @typedef {{version: 6, pending_limit: number, prune_claim_branches?: boolean, issues: PolicyIssues | false, effect_scope: string, workers: string[], pools: Record<string, PolicyPool>}} PolicyEnv */
 
 /**
  * @param {unknown} value
@@ -29,7 +34,7 @@ function decimal(value, name, code = "ledger_invalid") {
 
 /** @returns {QueueActor} */
 function validateActor(actor) {
-  closed(actor, ["role", "repository"], ["workflow", "run_id", "run_attempt"], "actor", "request_invalid");
+  closed(actor, ...ACTOR_FIELDS, "actor", "request_invalid");
   if (!ROLES.includes(actor.role)) throw queueError("request_invalid", "unsupported actor role");
   identity(actor.repository, "actor repository");
   if (!REPOSITORY.test(actor.repository)) throw queueError("request_invalid", "actor repository must be owner/name");
@@ -45,7 +50,7 @@ function validateActor(actor) {
 
 /**
  * Build the publishing actor from the job's own context. No API call proves it:
- * write access to the queue branch is the only authority v5 relies on.
+ * write access to the queue branch is the only authority v6 relies on.
  * @param {{repo: {owner: string, repo: string}, runId?: unknown, runAttempt?: unknown}} context
  * @param {string} role
  * @param {Record<string, string | undefined>} [environment]
@@ -82,7 +87,7 @@ function workerWorkflow(id) {
 }
 
 /**
- * Validate the compiled v5 policy environment (GH_AW_WORK_QUEUE_POLICY). Every pool
+ * Validate the compiled v6 policy environment (GH_AW_WORK_QUEUE_POLICY). Every pool
  * routes to every approved worker: worker `<id>` runs `.github/workflows/<id>.lock.yml`
  * and its effects stay within `effect_scope`.
  * @param {unknown} value
@@ -91,13 +96,14 @@ function workerWorkflow(id) {
 function validatePolicyEnv(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw queueError("policy_invalid", "work queue policy must be an object");
   // prettier-ignore
-  if (/** @type {{version?: unknown}} */ (value).version !== 5) throw queueError("unsupported_protocol", "work queue policy environment v5 required");
-  closed(value, ["version", "pending_limit", "issues", "effect_scope", "workers", "pools"], [], "work queue policy", "policy_invalid");
+  if (/** @type {{version?: unknown}} */ (value).version !== 6) throw queueError("unsupported_protocol", "work queue policy environment v6 required");
+  closed(value, ...POLICY_FIELDS, "work queue policy", "policy_invalid");
   // prettier-ignore
   const policy = /** @type {PolicyEnv} */ (value);
   policyInteger(policy.pending_limit, 1, MAX_PENDING_WORK, "pending_limit");
+  if (Object.hasOwn(policy, "prune_claim_branches") && typeof policy.prune_claim_branches !== "boolean") throw queueError("policy_invalid", "prune_claim_branches must be a boolean");
   if (policy.issues !== false) {
-    closed(policy.issues, ["label", "title_prefix"], ["orphaned_after_days"], "work queue issues", "policy_invalid");
+    closed(policy.issues, ...POLICY_ISSUES_FIELDS, "work queue issues", "policy_invalid");
     identity(policy.issues.label, "Issue label", 64);
     identity(policy.issues.title_prefix, "Issue title prefix", 128);
     if (Object.hasOwn(policy.issues, "orphaned_after_days")) policyInteger(policy.issues.orphaned_after_days, 1, 3650, "orphaned_after_days");
@@ -116,10 +122,11 @@ function validatePolicyEnv(value) {
   for (const name of pools) {
     identity(name, "pool");
     const pool = policy.pools[name];
-    closed(pool, ["concurrency", "max_attempts"], ["mode"], `pool ${name}`, "policy_invalid");
+    closed(pool, ...POLICY_POOL_FIELDS, `pool ${name}`, "policy_invalid");
     if (Object.hasOwn(pool, "mode") && pool.mode !== "project") throw queueError("policy_invalid", `${name}.mode must be project when set`);
     policyInteger(pool.concurrency, 1, 4096, `${name}.concurrency`);
     policyInteger(pool.max_attempts, 1, 16, `${name}.max_attempts`);
+    if (Object.hasOwn(pool, "deadline")) policyInteger(pool.deadline, 1, DEADLINE_MINUTES_MAX, `${name}.deadline`);
   }
   return policy;
 }

@@ -2,10 +2,8 @@ package workflow
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 
@@ -21,49 +19,99 @@ import (
 
 var workflowImportMergeLog = logger.New("workflow:workflow_import_merge")
 
+// visitImportsInEncounterOrder invokes onMarkdown and onYAML in the shared
+// breadth-first encounter order recorded by pkg/parser. When Sequence values
+// are omitted (all zero, as in minimal unit tests), Markdown frontmatters are
+// visited in slice order followed by YAML workflow imports.
+func visitImportsInEncounterOrder(
+	importsResult *parser.ImportsResult,
+	onMarkdown func(parser.ImportedFrontmatter),
+	onYAML func(parser.ImportedYAMLWorkflow),
+) {
+	if importsResult == nil {
+		return
+	}
+	mds := importsResult.Frontmatters
+	yamls := importsResult.YAMLWorkflowImports
+	i, j := 0, 0
+	for i < len(mds) && j < len(yamls) {
+		if mds[i].Sequence <= yamls[j].Sequence {
+			onMarkdown(mds[i])
+			i++
+		} else {
+			onYAML(yamls[j])
+			j++
+		}
+	}
+	for ; i < len(mds); i++ {
+		onMarkdown(mds[i])
+	}
+	for ; j < len(yamls); j++ {
+		onYAML(yamls[j])
+	}
+}
+
+func collectImportedServices(importsResult *parser.ImportsResult) map[string]any {
+	var importedServices map[string]any
+	duplicate := false
+	addServices := func(services map[string]any) {
+		if duplicate || len(services) == 0 {
+			return
+		}
+		if importedServices == nil {
+			importedServices = make(map[string]any, len(services))
+		}
+		for key, value := range services {
+			if _, exists := importedServices[key]; exists {
+				// Preserve legacy concatenated-YAML conflict handling: duplicate
+				// service IDs across imports failed YAML unmarshaling and skipped
+				// imported services rather than silently overriding.
+				workflowImportMergeLog.Printf("Duplicate imported service %q; skipping imported services", key)
+				duplicate = true
+				importedServices = nil
+				return
+			}
+			importedServices[key] = value
+		}
+	}
+	visitImportsInEncounterOrder(
+		importsResult,
+		func(md parser.ImportedFrontmatter) {
+			if services, ok := md.Frontmatter["services"].(map[string]any); ok {
+				addServices(services)
+			}
+		},
+		func(y parser.ImportedYAMLWorkflow) {
+			addServices(y.Services)
+		},
+	)
+	return importedServices
+}
+
 // processAndMergeServices handles the merging of imported services with main workflow services
 func (c *Compiler) processAndMergeServices(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) {
 	workflowImportMergeLog.Print("Processing and merging services")
 
 	workflowData.Services = c.extractTopLevelYAMLSection(frontmatter, "services")
 
-	// Merge imported services if any
-	if importsResult.MergedServices != "" {
-		// Parse imported services from YAML
-		var importedServices map[string]any
-		if err := yaml.Unmarshal([]byte(importsResult.MergedServices), &importedServices); err == nil {
-			// If there are main workflow services, parse and merge them
-			if workflowData.Services != "" {
-				// Parse main workflow services
-				var mainServicesWrapper map[string]any
-				if err := yaml.Unmarshal([]byte(workflowData.Services), &mainServicesWrapper); err == nil {
-					if mainServices, ok := mainServicesWrapper["services"].(map[string]any); ok {
-						// Merge: main workflow services take precedence over imported
-						for key, value := range importedServices {
-							if _, exists := mainServices[key]; !exists {
-								mainServices[key] = value
-							}
-						}
-						// Convert back to YAML with "services:" wrapper. Indent
-						// sequence items (e.g. ports: lists) under their parent so the
-						// output matches yamllint's indent-sequences expectation, the
-						// same as the non-imported extraction path.
-						servicesWrapper := map[string]any{"services": mainServices}
-						servicesYAML, err := marshalYAMLWithOptions(servicesWrapper, append(append([]yaml.EncodeOption{}, DefaultMarshalOptions...), yaml.IndentSequence(true))...)
-						if err == nil {
-							workflowData.Services = string(servicesYAML)
-						}
-					}
-				}
+	if importedServices := collectImportedServices(importsResult); len(importedServices) > 0 {
+		target := importedServices
+		if workflowData.Services != "" {
+			if mainServices, ok := frontmatter["services"].(map[string]any); ok {
+				// Main workflow services take precedence over imported services.
+				maps.Copy(target, mainServices)
 			} else {
-				// Only imported services exist, wrap in "services:" format.
-				// Indent sequence items to match yamllint's indent-sequences
-				// expectation, consistent with the other services marshaling paths.
-				servicesWrapper := map[string]any{"services": importedServices}
-				servicesYAML, err := marshalYAMLWithOptions(servicesWrapper, append(append([]yaml.EncodeOption{}, DefaultMarshalOptions...), yaml.IndentSequence(true))...)
-				if err == nil {
-					workflowData.Services = string(servicesYAML)
-				}
+				target = nil
+			}
+		}
+		if target != nil {
+			// Wrap with "services:" and indent sequence items (e.g. ports: lists)
+			// under their parent so the output matches yamllint's indent-sequences
+			// expectation, consistent with the non-imported extraction path.
+			servicesWrapper := map[string]any{"services": target}
+			servicesYAML, err := marshalYAMLWithOptions(servicesWrapper, append(append([]yaml.EncodeOption{}, DefaultMarshalOptions...), yaml.IndentSequence(true))...)
+			if err == nil {
+				workflowData.Services = string(servicesYAML)
 			}
 		}
 	}
@@ -74,7 +122,7 @@ func (c *Compiler) processAndMergeServices(frontmatter map[string]any, workflowD
 		workflowData.ServicePortExpressions = expressions
 		for _, w := range warnings {
 			workflowImportMergeLog.Printf("Warning: %s", w)
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(w))
+			c.emitDiagnostic(console.FormatWarningMessage(w))
 			c.IncrementWarningCount()
 		}
 		if expressions != "" {
@@ -83,10 +131,18 @@ func (c *Compiler) processAndMergeServices(frontmatter map[string]any, workflowD
 	}
 }
 
-// mergeJobsFromYAMLImports merges jobs from imported YAML workflows with main workflow jobs
-// Main workflow jobs take precedence, with outputs and injected steps merged.
-func (c *Compiler) mergeJobsFromYAMLImports(mainJobs map[string]any, mergedJobsJSON string) (map[string]any, error) {
-	if mergedJobsJSON == "" || mergedJobsJSON == "{}" {
+// mergeJobsFromImports merges jobs from Markdown and YAML workflow imports with main workflow jobs.
+// Main workflow jobs take precedence, with outputs and injected steps merged in shared encounter order.
+func (c *Compiler) mergeJobsFromImports(mainJobs map[string]any, importsResult *parser.ImportsResult) (map[string]any, error) {
+	// Accumulate imported jobs separately, in shared breadth-first encounter
+	// order across Markdown and YAML workflow imports, before merging with the
+	// main workflow. This ensures that when multiple imports define the same
+	// built-in job (e.g. jobs.activation), their injected step fields are
+	// concatenated in encounter order (import1, import2, ..., main) rather than
+	// being reversed by repeated "imported-first" merges against an
+	// already-merged accumulator.
+	importedAccum, regularStepIDs := accumulateImportedJobsFromImports(importsResult)
+	if len(importedAccum) == 0 {
 		workflowImportMergeLog.Print("No imported jobs to merge")
 		return mainJobs, nil
 	}
@@ -94,14 +150,6 @@ func (c *Compiler) mergeJobsFromYAMLImports(mainJobs map[string]any, mergedJobsJ
 	// Initialize result with main jobs or create empty map
 	result := make(map[string]any)
 	maps.Copy(result, mainJobs)
-
-	// Accumulate imported jobs separately, in import declaration order, before
-	// merging with the main workflow. This ensures that when multiple imports
-	// define the same built-in job (e.g. jobs.activation), their injected step
-	// fields are concatenated in encounter order (import1, import2, ..., main)
-	// rather than being reversed by repeated "imported-first" merges against an
-	// already-merged accumulator.
-	importedAccum, regularStepIDs := accumulateImportedJobLines(mergedJobsJSON)
 
 	// Merge accumulated imported jobs into the main workflow jobs. Main
 	// workflow jobs take precedence (don't override), except for setup/pre/
@@ -130,20 +178,12 @@ func (c *Compiler) mergeJobsFromYAMLImports(mainJobs map[string]any, mergedJobsJ
 	return result, nil
 }
 
-func accumulateImportedJobLines(mergedJobsJSON string) (map[string]any, map[string]map[string]struct{}) {
+func accumulateImportedJobsFromImports(importsResult *parser.ImportsResult) (map[string]any, map[string]map[string]struct{}) {
 	accumulated := make(map[string]any)
 	regularStepIDs := make(map[string]map[string]struct{})
-	lines := strings.Split(mergedJobsJSON, "\n")
-	workflowImportMergeLog.Printf("Processing %d job definition lines", len(lines))
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" || line == "{}" {
-			continue
-		}
-		var importedJobs map[string]any
-		if err := json.Unmarshal([]byte(line), &importedJobs); err != nil {
-			workflowImportMergeLog.Printf("Skipping malformed job entry: %v", err)
-			continue
+	addJobs := func(importedJobs map[string]any) {
+		if len(importedJobs) == 0 {
+			return
 		}
 		for jobName, jobConfig := range importedJobs {
 			if regularStepIDs[jobName] == nil {
@@ -153,6 +193,17 @@ func accumulateImportedJobLines(mergedJobsJSON string) (map[string]any, map[stri
 		}
 		accumulateImportedJobs(accumulated, importedJobs)
 	}
+	visitImportsInEncounterOrder(
+		importsResult,
+		func(md parser.ImportedFrontmatter) {
+			if jobs, ok := md.Frontmatter["jobs"].(map[string]any); ok {
+				addJobs(jobs)
+			}
+		},
+		func(y parser.ImportedYAMLWorkflow) {
+			addJobs(y.Jobs)
+		},
+	)
 	return accumulated, regularStepIDs
 }
 

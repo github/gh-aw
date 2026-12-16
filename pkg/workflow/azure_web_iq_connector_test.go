@@ -9,12 +9,13 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,7 +33,7 @@ func webIQPlan(t *testing.T, methods ...string) *connectors.Plan {
 	})
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	encoded, err := data.Connectors["azure-web-iq"].Agent.Encode()
+	encoded, err := data.Connectors.Resolved["azure-web-iq"].Agent.Encode()
 	require.NoError(t, err)
 	plan, err := connectors.DecodePlan(encoded)
 	require.NoError(t, err, "exercise the frozen plan rather than mutable source")
@@ -330,8 +331,8 @@ func TestAzureWebIQConnectorXMLConsumer(t *testing.T) {
 	consumer := "---\n" + strings.TrimSpace(example.YAML) + "\n---\n" + strings.TrimSpace(example.Body) + "\n"
 	compiler, data, path, err := parseConnectorConsumer(t, "azure-web-iq-docs.md", consumer)
 	require.NoError(t, err)
-	require.Equal(t, []string{"search__web"}, data.Connectors["azure-web-iq"].Agent.ToolNames())
-	require.Nil(t, data.Connectors["azure-web-iq"].SafeOutputs)
+	require.Equal(t, []string{"search__web"}, data.Connectors.Resolved["azure-web-iq"].Agent.ToolNames())
+	require.Nil(t, data.Connectors.Resolved["azure-web-iq"].SafeOutputs)
 	require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
 	output, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
@@ -347,65 +348,14 @@ func TestAzureWebIQConnectorBundledNode(t *testing.T) {
 	require.NoError(t, err)
 	runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), "node", "--unhandled-rejections=strict", "-e", webIQNodeScript, runtime)
+	command := nodejstest.Program(t, nodejs.Program{
+		File:             nodejstest.Fixture(t, "web_iq_node_script.cjs"),
+		Args:             []string{runtime},
+		StrictRejections: true,
+	})
 	command.Env = []string{"PATH=" + os.Getenv("PATH")}
 	command.Stdin = strings.NewReader(string(payload))
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)
 	require.Empty(t, string(output), "offline checks must not log provider content or credentials")
 }
-
-const webIQNodeScript = `
-const assert = require("node:assert/strict");
-const {callMCP} = require(process.argv[1]);
-const fixture = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-let forbiddenSecrets = 0, forbiddenHTTP = 0;
-const noSecrets = new Proxy({}, {get() {forbiddenSecrets++; throw Error("invalid call accessed a credential");}});
-const noHTTP = async () => {forbiddenHTTP++; throw Error("invalid call accessed HTTP");};
-const env = {GH_AW_CONNECTOR_SECRET_AZURE_WEB_IQ_READ_ACCESS_TOKEN:"synthetic-entra-token"};
-(async () => {
-  for (const {tool,args,wantError,wantNodeError} of fixture.invalid)
-    await assert.rejects(callMCP(fixture.plan,"search",tool,args,{env:noSecrets,fetchImpl:noHTTP}),
-      new RegExp(wantNodeError || wantError,"i"),JSON.stringify({tool,args}));
-  assert.equal(forbiddenSecrets,0);
-  assert.equal(forbiddenHTTP,0);
-  for (const {tool,args} of fixture.valid) {
-    let calls = 0;
-    const fetchImpl = async (target,init) => {
-      assert.equal(target,"https://api.microsoft.ai/v3/mcp");
-      assert.equal(init.redirect,"manual");
-      assert.equal(init.headers.Authorization,"Bearer synthetic-entra-token");
-      assert.equal(init.headers["x-apikey"],undefined);
-      const message = JSON.parse(init.body);
-      if (message.method === "initialize")
-        return Response.json({jsonrpc:"2.0",id:message.id,result:{protocolVersion:"2025-03-26"}});
-      if (message.method === "notifications/initialized") return new Response(null,{status:202});
-      calls++;
-      assert.equal(message.method,"tools/call");
-      assert.deepEqual(message.params,{name:tool,arguments:args});
-      return Response.json({jsonrpc:"2.0",id:message.id,result:{content:[{type:"text",text:"untrusted passage"}]}});
-    };
-    const result = await callMCP(fixture.plan,"search",tool,args,{env,fetchImpl});
-    assert.equal(result.content[0].text,"untrusted passage");
-    assert.equal(calls,1);
-    await assert.rejects(callMCP(fixture.plan,"search",tool,args,{env:{},fetchImpl:noHTTP}));
-  }
-  assert.equal(forbiddenHTTP,0);
-  for (const failure of ["denied","oversize","tool-error"]) {
-    let calls = 0;
-    await assert.rejects(callMCP(fixture.plan,"search","web",fixture.valid[0].args,{env,fetchImpl:async (target,init) => {
-      assert.equal(target,"https://api.microsoft.ai/v3/mcp");
-      const message = JSON.parse(init.body);
-      if (message.method === "initialize")
-        return Response.json({jsonrpc:"2.0",id:message.id,result:{protocolVersion:"2025-03-26"}});
-      if (message.method === "notifications/initialized") return new Response(null,{status:202});
-      calls++;
-      if (failure === "denied") return Response.json({error:"private fixture"},{status:403});
-      const result = {content:[{type:"text",text:failure === "oversize" ? "x".repeat(131073) : "private fixture"}]};
-      if (failure === "tool-error") result.isError = true;
-      return Response.json({jsonrpc:"2.0",id:message.id,result});
-    }}));
-    assert.equal(calls,1);
-  }
-})();
-`

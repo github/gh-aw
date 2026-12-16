@@ -4,10 +4,13 @@ package workflow
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,6 +18,42 @@ import (
 // ========================================
 // Protected Files and Checkout Mapping Tests
 // ========================================
+
+func TestRepositoryProtectedFilesWorkerSnapshot(t *testing.T) {
+	for _, config := range []string{`{}`, `{"protected_files":{"exclude":["repo-only.md"]}}`} {
+		t.Run(config, func(t *testing.T) {
+			root := t.TempDir()
+			writeAWJSON(t, root, config)
+			writeWorkflowFile(t, root, "example.md", `---
+on: workflow_dispatch
+engine: copilot
+safe-outputs:
+  create-pull-request:
+    protected-files:
+      exclude: [/local-only.md]
+---
+Update documentation.
+`)
+			parent := NewFileCompiler(CompilerOptions{Approve: true, Quiet: true})
+			parent.gitRoot = root
+			parent.GetSharedActionResolver().offline = true
+			parent.PrepareWorkerBatch()
+			defer parent.FinishWorkerBatch()
+			writeAWJSON(t, root, `{"protected_files":{"exclude":["changed.md"]}}`)
+			path := filepath.Join(root, "example.md")
+			worker := parent.CloneForWorker()
+			require.NoError(t, worker.CompileWorkflow(path))
+			require.NoError(t, parent.CompileWorkflow(path))
+			file, err := os.ReadFile(filepath.Join(root, "example.lock.yml"))
+			require.NoError(t, err)
+			for _, output := range []string{string(file), worker.worker.yaml} {
+				assert.Contains(t, output, "local-only.md")
+				assert.NotContains(t, output, "changed.md")
+				assert.Equal(t, strings.Contains(config, "repo-only.md"), strings.Contains(output, "repo-only.md"))
+			}
+		})
+	}
+}
 
 func TestRepositoryProtectedFilesExclusions(t *testing.T) {
 	gitRoot := t.TempDir()
@@ -47,9 +86,8 @@ Update changesets.
 	compiled, err := compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
 	assert.Contains(t, compiled, `\"protected_files_path_exclude\":[\"pyproject.toml\",\".changeset/*.md\",\"README.md\"]`)
-	require.Equal(t, []string{".changeset/*.md", "README.md"}, data.RepoProtectedFilesExclude)
 
-	generated, err := generateSafeOutputsConfig(data)
+	generated, err := generateSafeOutputsConfig(data, compiler.protectedFileExclusions())
 	require.NoError(t, err)
 	var mcpConfig map[string]map[string]any
 	require.NoError(t, json.Unmarshal([]byte(generated), &mcpConfig))
@@ -124,7 +162,7 @@ func TestProtectedFilesExclude(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					CreatePullRequests: &CreatePullRequestsConfig{
 						BaseSafeOutputConfig:  BaseSafeOutputConfig{Max: strPtr("1")},
@@ -189,7 +227,7 @@ func TestProtectedFilesExclude(t *testing.T) {
 				assert.NotContains(t, prConfig, "protected_files_path_exclude")
 			}
 
-			generated, err := generateSafeOutputsConfig(workflowData)
+			generated, err := generateSafeOutputsConfig(workflowData, nil)
 			require.NoError(t, err)
 			var mcpConfig map[string]map[string]any
 			require.NoError(t, json.Unmarshal([]byte(generated), &mcpConfig))
@@ -204,7 +242,7 @@ func TestProtectedFilesExclude(t *testing.T) {
 func TestProtectedFilesExcludePushToPRBranch(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			PushToPullRequestBranch: &PushToPullRequestBranchConfig{
 				ProtectedFilesExclude: []string{"AGENTS.md", "/pyproject.toml"},
@@ -318,7 +356,7 @@ func extractHandlerManagerConfigJSON(t *testing.T) map[string]map[string]any {
 	t.Helper()
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -367,10 +405,10 @@ func TestProtectTopLevelDotFolders(t *testing.T) {
 func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 	t.Run("injects mapping when target-repo is wildcard", func(t *testing.T) {
 		data := &WorkflowData{
-			CheckoutConfigs: []*CheckoutConfig{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "octocat/Hello-World", Path: "./hello-world"},
 				{Repository: "octocat/Spoon-Knife", Path: "./spoon-knife"},
-			},
+			}},
 		}
 		handlerCfg := map[string]any{"target-repo": "*"}
 		injectCheckoutMapping("create_pull_request", handlerCfg, data)
@@ -382,9 +420,9 @@ func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 
 	t.Run("skips when target-repo is not wildcard", func(t *testing.T) {
 		data := &WorkflowData{
-			CheckoutConfigs: []*CheckoutConfig{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "octocat/Hello-World", Path: "./hello-world"},
-			},
+			}},
 		}
 		handlerCfg := map[string]any{"target-repo": "octocat/Hello-World"}
 		injectCheckoutMapping("create_pull_request", handlerCfg, data)
@@ -394,9 +432,9 @@ func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 
 	t.Run("skips wiki checkouts", func(t *testing.T) {
 		data := &WorkflowData{
-			CheckoutConfigs: []*CheckoutConfig{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "octocat/Hello-World", Path: "./hello-world", Wiki: true},
-			},
+			}},
 		}
 		handlerCfg := map[string]any{"target-repo": "*"}
 		injectCheckoutMapping("create_pull_request", handlerCfg, data)
@@ -406,9 +444,9 @@ func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 
 	t.Run("skips unrelated handlers", func(t *testing.T) {
 		data := &WorkflowData{
-			CheckoutConfigs: []*CheckoutConfig{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "octocat/Hello-World", Path: "./hello-world"},
-			},
+			}},
 		}
 		handlerCfg := map[string]any{"target-repo": "*"}
 		injectCheckoutMapping("create_issue", handlerCfg, data)
@@ -420,14 +458,14 @@ func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 func TestHandlerConfigInjectsCurrentCheckoutPatchWorkspacePath(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		CheckoutConfigs: []*CheckoutConfig{
+		DisplayName: "Test Workflow",
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{
 				Repository: "caido/proxy-frontend",
 				Path:       "./proxy-frontend",
 				Current:    true,
 			},
-		},
+		}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -498,7 +536,7 @@ func TestProtectTopLevelMdFiles(t *testing.T) {
 func TestProtectedDotFolderExcludes(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig:  BaseSafeOutputConfig{Max: strPtr("1")},
@@ -554,7 +592,7 @@ func TestProtectedDotFolderExcludes(t *testing.T) {
 func TestNoProtectedDotFolderExcludesWhenNoneDotFolderExcluded(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig:  BaseSafeOutputConfig{Max: strPtr("1")},

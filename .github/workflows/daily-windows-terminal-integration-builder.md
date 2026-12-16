@@ -35,8 +35,6 @@ evals:
 imports:
   - shared/opencode.md
   - shared/reporting.md
-features:
-  gh-aw-detection: true
 engine:
   id: opencode
   model-provider: openai

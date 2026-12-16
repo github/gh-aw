@@ -122,7 +122,7 @@ func TestSafeOutputsJobsDependOnDetectionJob(t *testing.T) {
 	c := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
 				// Non-nil ThreatDetection means enabled
@@ -183,7 +183,7 @@ func TestSafeOutputsJobsDoNotDependOnDetectionWhenDisabled(t *testing.T) {
 	c := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: nil, // nil means disabled
 			Jobs: map[string]*SafeJobConfig{
@@ -266,7 +266,7 @@ func TestSafeJobsThreatDetectionCondition(t *testing.T) {
 				t.Run("if="+userCondition, func(t *testing.T) {
 					c := NewCompiler()
 					data := &WorkflowData{
-						Name: "test-workflow",
+						DisplayName: "test-workflow",
 						SafeOutputs: &SafeOutputsConfig{
 							ThreatDetection: tt.threatDetection,
 							Jobs: map[string]*SafeJobConfig{
@@ -1061,7 +1061,7 @@ func TestDetectionJobConditionWithExpression(t *testing.T) {
 
 	expr := "${{ inputs.enable-threat-detection }}"
 	data := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
 				EnabledExpr: &expr,
@@ -1069,7 +1069,7 @@ func TestDetectionJobConditionWithExpression(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildDetectionJob(data)
+	job, err := c.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob returned error: %v", err)
 	}
@@ -1091,7 +1091,7 @@ func TestSafeOutputsJobConditionWithConditionalDetection(t *testing.T) {
 
 	expr := "${{ inputs.enable-threat-detection }}"
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
 				EnabledExpr: &expr,

@@ -51,6 +51,26 @@ function fixture() {
 }
 
 describe("Git work queue ledger transport", { timeout: 60000 }, () => {
+  it("leases Claim deletions against the receipt, protecting changed and unrelated refs", async () => {
+    const f = fixture();
+    const expected = f.head();
+    const ref = `refs/heads/memory/data/claims/${"a".repeat(64)}`;
+    f.git(["update-ref", ref, expected]);
+    await readWorkQueueLog(f.options);
+    const main = f.git(["rev-parse", "refs/heads/main"]);
+    expect(await f.ledger.pruneClaimRef("refs/heads/main", main)).toBe(false);
+    expect(f.ledger.claimRefMatches(ref, expected, "automation/code")).toBe(false);
+    expect(f.ledger.claimRefMatches(ref, expected, "memory/data")).toBe(true);
+    expect(await f.ledger.pruneClaimRef(ref, main, "memory/data")).toBe(false);
+    expect(await f.ledger.pruneClaimRef(ref, expected, "automation/code")).toBe(false);
+    f.git(["update-ref", ref, main]);
+    await expect(f.ledger.pruneClaimRef(ref, expected, "memory/data")).rejects.toMatchObject({ status: 409 });
+    expect(f.git(["rev-parse", ref])).toBe(main);
+    expect(await f.ledger.pruneClaimRef(ref, main, "memory/data")).toBe(true);
+    expect(f.git(["for-each-ref", ref])).toBe("");
+    expect(f.head()).toBe(expected);
+  });
+
   it("reads and publishes through Git CAS only, recovering a committed request", async () => {
     const f = fixture();
     expect((await readWorkQueueLog(f.options)).state.stats.available).toBe(2);

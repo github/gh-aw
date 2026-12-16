@@ -11,15 +11,41 @@ import (
 
 var dockerLog = logger.New("workflow:docker")
 
+const defaultMicroVMProbeImage = "busybox:latest"
+
 // collectDockerImages collects all Docker images used in MCP configurations.
-// When workflowData.ActionCache contains container pins, the returned slice uses
-// the pinned references (image:tag@sha256:…) instead of the bare tags, ensuring
-// deterministic and supply-chain-safe image pulls.
-func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode) []string { //nolint:largefunc // Existing image collection remains centralized.
+// When container pins are available (embedded or in the compiler's action cache),
+// the returned slice uses the pinned references (image:tag@sha256:…) instead of
+// bare tags, ensuring deterministic and supply-chain-safe image pulls.
+func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode) []string {
+	return collectDockerImagesWithPins(tools, workflowData, actionMode, actionPinServices{})
+}
+
+func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) []string {
+	return collectRunDockerImages(tools, pins.settings(workflowData), workflowData, actionMode, pins)
+}
+
+func collectDockerImagesWithInventory(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) ([]string, []GHAWManifestContainer) {
+	var collectedImages []string
+	var collectedPins []GHAWManifestContainer
+	pins.recordDockerImages = func(images []string, imagePins []GHAWManifestContainer) {
+		collectedImages = mergeDockerImages(collectedImages, images)
+		collectedPins = mergeDockerImagePins(collectedPins, imagePins)
+	}
+	collectRunDockerImages(tools, pins.settings(workflowData), workflowData, actionMode, pins)
+	return collectedImages, collectedPins
+}
+
+func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inventory *WorkflowData, actionMode ActionMode, pins actionPinServices) []string { //nolint:largefunc // Existing image collection remains centralized.
 	var images []string
 	imageSet := make(map[string]struct{}) // Use a set to avoid duplicates
 	var authoritativeAWFImages []string
 	authoritativeAWFImageSet := make(map[string]struct{})
+
+	if isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData) {
+		images = append(images, defaultMicroVMProbeImage)
+		imageSet[defaultMicroVMProbeImage] = struct{}{}
+	}
 
 	// Check for GitHub tool (uses Docker image)
 	if rawGithubTool, hasGitHub := tools["github"]; hasGitHub {
@@ -39,7 +65,7 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 			}
 		}
 	}
-	if workflowData != nil && enclaveGitHubDelegationEnabled(workflowData) {
+	if workflowData != nil && workflowData.Enclaves().GitHubDelegationEnabled() {
 		image := "ghcr.io/github/github-mcp-server:" + string(constants.DefaultGitHubMCPServerVersion)
 		if !setutil.Contains(imageSet, image) {
 			images = append(images, image)
@@ -48,7 +74,7 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 	}
 
 	// Safe outputs and ledger MCP servers share the published gh-aw node container.
-	if workflowData != nil && (HasSafeOutputsEnabled(workflowData.SafeOutputs) || workflowData.RepoMemoryConfig.ledgerEntry() != nil) {
+	if workflowData != nil && (workflowData.SafeOutputsEnabled() || workflowData.Memory().Repo.LedgerEntry() != nil) {
 		image := constants.DefaultGhAwNodeImage
 		if !setutil.Contains(imageSet, image) {
 			images = append(images, image)
@@ -80,12 +106,17 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 	if isFirewallEnabled(workflowData) {
 		firewallConfig := getFirewallConfig(workflowData)
 		awfImageTag := getAWFImageTag(firewallConfig)
-		sandboxImages := getSandboxAgentImages(workflowData)
+		sandboxImages := getSandboxAgentImagesWithCache(workflowData, pins.effectiveCache())
 
 		// Use the same enabled-role ledger as manifest completeness validation so
 		// every AWF consumer is predownloaded under --skip-pull. A closed manifest
 		// is authoritative: its literal references bypass aw.json container_pins.
-		for _, role := range requiredAWFImageRoles(workflowData) {
+		for _, role := range requiredAWFImageRolesWithCache(workflowData, pins.effectiveCache()) {
+			// Cloud Hypervisor boots the agent from the bundle. Validation
+			// rules out Docker enclaves alongside a Cloud Hypervisor primary.
+			if role == awfImageRoleAgent && isCloudHypervisorRuntime(workflowData) {
+				continue
+			}
 			image := defaultAWFImageForRole(role, awfImageTag)
 			if sandboxImages != nil {
 				image = sandboxImages[role]
@@ -107,12 +138,12 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 
 	// Collect sandbox.mcp container (MCP gateway)
 	// Skip if sandbox is disabled (sandbox: false)
-	if workflowData != nil && workflowData.SandboxConfig != nil {
+	if workflowData != nil && workflowData.Sandbox().Configured() {
 		// Check if sandbox is disabled
-		sandboxDisabled := workflowData.SandboxConfig.Agent != nil && workflowData.SandboxConfig.Agent.Disabled
+		sandboxDisabled := workflowData.Sandbox().AgentDisabled()
 
-		if !sandboxDisabled && workflowData.SandboxConfig.MCP != nil {
-			mcpGateway := workflowData.SandboxConfig.MCP
+		if !sandboxDisabled && workflowData.Sandbox().MCP != nil {
+			mcpGateway := workflowData.Sandbox().MCP
 			if mcpGateway.Container != "" {
 				image := mcpGateway.Container
 				if mcpGateway.Version != "" {
@@ -174,7 +205,7 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 	// Apply digest pins from the action cache when available.
 	// Each pinned ref replaces the bare tag with "tag@sha256:…" so that the pull
 	// is bound to a specific immutable manifest and not just to a mutable tag.
-	pinnedImages, imagePins := applyContainerPins(images, workflowData)
+	pinnedImages, imagePins := applyContainerPinsWithPins(images, workflowData, pins)
 
 	// Closed AWF manifest references are already literal digest pins and must
 	// remain unchanged. Keep them separate from normal image mapping so a non-AWF
@@ -186,49 +217,49 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 		authoritativePins = append(authoritativePins, GHAWManifestContainer{Image: image})
 	}
 	imagePins = mergeDockerImagePins(imagePins, authoritativePins)
-	if workflowData != nil && (len(workflowData.lspMCPExtensions) > 0 || workflowData.LSPStructuralDiffs) {
-		pinned := workflowData.isolatedLSPImage()
+	if tools := workflowData.EffectiveTools(); tools.LSP.MCPEnabled() || tools.LSP.StructuralDiffs {
+		pinned := workflowLSPImage(inventory)
 		pinnedImages = mergeDockerImages(pinnedImages, []string{pinned})
 		image, _, _ := strings.Cut(pinned, "@")
 		imagePins = mergeDockerImagePins(imagePins, []GHAWManifestContainer{{Image: image, PinnedImage: pinned}})
 	}
 
-	// Store pinned image refs and full pin info in WorkflowData so they can be
-	// included in the compiled lock file header and gh-aw-manifest for auditability.
-	if workflowData != nil {
-		workflowData.DockerImages = mergeDockerImages(workflowData.DockerImages, pinnedImages)
-		workflowData.DockerImagePins = mergeDockerImagePins(workflowData.DockerImagePins, imagePins)
+	// Record pinned image refs and full pin info on the compile phase owner so they
+	// can be included in the compiled lock file header and gh-aw-manifest for auditability.
+	if pins.recordDockerImages != nil {
+		pins.recordDockerImages(pinnedImages, imagePins)
 	}
 
 	return pinnedImages
 }
 
 // applyContainerPins substitutes cached digest-pinned references for any image
-// tags that have an entry in workflowData.ActionCache.ContainerPins.
+// tags that have an entry in the provided action cache's ContainerPins.
 // Images without a cached pin are returned unchanged.
 // Returns both the resolved image strings (for script args) and full GHAWManifestContainer
 // entries (for the manifest).
 func applyContainerPins(images []string, workflowData *WorkflowData) ([]string, []GHAWManifestContainer) {
-	result := make([]string, 0, len(images))
-	pins := make([]GHAWManifestContainer, 0, len(images))
+	return applyContainerPinsWithPins(images, workflowData, actionPinServices{})
+}
 
-	var cache *ActionCache
-	if workflowData != nil {
-		cache = workflowData.ActionCache
-	}
+func applyContainerPinsWithPins(images []string, workflowData engineInput, pins actionPinServices) ([]string, []GHAWManifestContainer) {
+	result := make([]string, 0, len(images))
+	pinsOut := make([]GHAWManifestContainer, 0, len(images))
+
+	cache := pins.effectiveCache()
 
 	for _, img := range images {
 		// Apply container_pins mapping from aw.json before digest resolution so that
 		// redirected registries are pre-downloaded and recorded in the manifest.
-		img = applyContainerPinMappingFromData(img, workflowData)
+		img = applyContainerPinMappingWithPins(img, workflowData, pins)
 		if pin, ok := lookupContainerPin(img, cache); ok && pin.PinnedImage != "" {
 			result = append(result, pin.PinnedImage)
-			pins = append(pins, GHAWManifestContainer(pin))
+			pinsOut = append(pinsOut, GHAWManifestContainer(pin))
 			dockerLog.Printf("Pinned container image: %s -> %s", img, pin.PinnedImage)
 			continue
 		}
 		result = append(result, img)
-		pins = append(pins, GHAWManifestContainer{Image: img})
+		pinsOut = append(pinsOut, GHAWManifestContainer{Image: img})
 
 		// gh-aw-firewall images that fail to resolve a digest pin are the most
 		// security-load-bearing containers (they confine the agent sandbox), so
@@ -242,14 +273,17 @@ func applyContainerPins(images []string, workflowData *WorkflowData) ([]string, 
 			if idx := strings.LastIndex(img, ":"); idx >= 0 {
 				repo, tag = img[:idx], img[idx+1:]
 			}
-			workflowData.ActionResolutionFailures = append(workflowData.ActionResolutionFailures, GHAWManifestResolutionFailure{
-				Repo:      repo,
-				Ref:       tag,
-				ErrorType: "container_pin_not_found",
-			})
+			if pins.recordResolutionFailure != nil {
+				pins.recordResolutionFailure(GHAWManifestResolutionFailure{
+					Repo:      repo,
+					Ref:       tag,
+					ErrorType: "container_pin_not_found",
+				})
+			}
 		}
 	}
-	return result, pins
+
+	return result, pinsOut
 }
 
 // mergeDockerImages appends any images from newImages that are not already present
@@ -294,14 +328,10 @@ func mergeDockerImagePins(existing, newPins []GHAWManifestContainer) []GHAWManif
 
 // dockerImagePullPolicy returns the configured Docker image pull policy.
 func dockerImagePullPolicy(data *WorkflowData) string {
-	if data == nil || data.RawFrontmatter == nil {
+	if data == nil {
 		return ""
 	}
-	policy, ok := data.RawFrontmatter["docker-image-pull-policy"].(string)
-	if !ok {
-		return ""
-	}
-	return policy
+	return string(data.Sandbox.DockerImagePullPolicy)
 }
 
 // generateDownloadDockerImagesStep generates the step to download Docker images

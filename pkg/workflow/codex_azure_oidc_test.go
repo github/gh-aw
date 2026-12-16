@@ -33,17 +33,16 @@ func TestCodexAzureOIDCAuthentication(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "codex", LLMProvider: tt.provider, Auth: tt.auth},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: tt.firewall}},
-				Tools:              map[string]any{"github": map[string]any{}},
-				ParsedTools:        &ToolsConfig{GitHub: &GitHubToolConfig{}},
+				Engine:  &EngineConfig{ID: "codex", LLMProvider: tt.provider, Auth: tt.auth},
+				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: tt.firewall}},
+				Tools:   &ToolsConfig{GitHub: &GitHubToolConfig{}},
 			}
 			engine := NewCodexEngine()
-			secrets := engine.GetRequiredSecretNames(data)
+			secrets := engine.GetRequiredSecretNames(NewMainEngineRun(data))
 			assert.Contains(t, secrets, "MCP_GATEWAY_AGENT_ID")
-			config, err := engine.buildNativeConfig(data, nil)
+			config, err := engine.buildNativeConfig(NewMainEngineRun(data), nil)
 			require.NoError(t, err)
-			env := engine.buildCodexExecutionEnv(data, tt.firewall, false, "GH_AW_MODEL_AGENT_CODEX")
+			env := engine.buildCodexExecutionEnv(NewMainEngineRun(data), tt.firewall, false, "GH_AW_MODEL_AGENT_CODEX")
 			if tt.keyless {
 				assert.NotContains(t, secrets, "CODEX_API_KEY")
 				assert.NotContains(t, secrets, "OPENAI_API_KEY")
@@ -129,21 +128,21 @@ Inspect the repository and report findings.
 func TestCodexAzureOIDCFallbackKeepsKeylessProvider(t *testing.T) {
 	data := &WorkflowData{
 		Model: "gpt-5.4",
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "codex", FallbackModels: []string{"openai/gpt-5.3-codex"},
 			Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "azure", AzureTenantID: "tenant", AzureClientID: "client"},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
 	assert.Empty(t, fallbackProviderSecretNames(data))
-	env := NewCodexEngine().buildCodexExecutionEnv(data, true, true, "GH_AW_MODEL_AGENT_CODEX")
+	env := NewCodexEngine().buildCodexExecutionEnv(NewMainEngineRun(data), true, true, "GH_AW_MODEL_AGENT_CODEX")
 	assert.NotContains(t, env, "CODEX_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")
 	assert.Equal(t, "azure", env["GH_AW_CODEX_OIDC_AUTH"])
 
-	data.EngineConfig.FallbackModels = append(data.EngineConfig.FallbackModels, "anthropic/claude-sonnet-4-6")
+	data.Engine.FallbackModels = append(data.Engine.FallbackModels, "anthropic/claude-sonnet-4-6")
 	assert.Equal(t, []string{"ANTHROPIC_API_KEY"}, fallbackProviderSecretNames(data))
-	env = NewCodexEngine().buildCodexExecutionEnv(data, true, true, "GH_AW_MODEL_AGENT_CODEX")
+	env = NewCodexEngine().buildCodexExecutionEnv(NewMainEngineRun(data), true, true, "GH_AW_MODEL_AGENT_CODEX")
 	assert.Contains(t, env, "ANTHROPIC_API_KEY")
 	assert.NotContains(t, env, "CODEX_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")
@@ -170,7 +169,7 @@ func TestValidateAzureWIFEngineAuth(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflow := &WorkflowData{}
 			if tt.auth != nil {
-				workflow.EngineConfig = &EngineConfig{Auth: tt.auth}
+				workflow.Engine = &EngineConfig{Auth: tt.auth}
 			}
 			err := validateAzureWIFEngineAuth(workflow)
 			if tt.wantErr {
@@ -219,14 +218,14 @@ func TestValidateOpenAIWIFEngineAuth(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflow := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "codex", Auth: tt.auth, Env: tt.env},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}},
+				Engine:  &EngineConfig{ID: "codex", Auth: tt.auth, Env: tt.env},
+				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}},
 			}
 			if tt.modelRouting {
-				workflow.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{}
+				workflow.Engine.ModelRouting = &CopilotModelRoutingConfig{}
 			}
 			if tt.apiProxy != "" {
-				workflow.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{
+				workflow.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{
 					awfImageRoleAPIProxy: tt.apiProxy,
 				}}}
 			}
@@ -624,27 +623,28 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 					}
 				}
 				data := &WorkflowData{
-					AI: "codex", EngineConfig: config,
-					NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}},
-					SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: tt.engineDisabled}},
+					Engine:      config,
+					Network:     NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}},
+					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: tt.engineDisabled}},
 				}
 				if strings.Contains(authSource, "override") {
 					data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "codex"}
 				}
 				if authSource == "detector-only env" {
 					data.SafeOutputs.ThreatDetection.EngineConfig = config
-					data.EngineConfig = &EngineConfig{ID: "codex"}
+					data.Engine = &EngineConfig{ID: "codex"}
 				}
+				compiler := NewCompiler()
 				if tt.proxyTag != "" {
 					proxy := "registry.example.com/approved/api-proxy:" + tt.proxyTag + "@sha256:" + strings.Repeat("a", 64)
-					data.ContainerPinMappings = map[string]string{
+					compiler.repositoryPins.containers = map[string]string{
 						defaultAWFImageForRole(awfImageRoleAPIProxy, "0.29.21"): proxy,
 					}
-					resolved := buildExternalDetectorWorkflowData(data, "codex")
+					resolved := bundledDetectorSetupWithPins(data, "codex", compiler.pinServices())
 					require.Equal(t, proxy, getAgentConfig(resolved).Images[awfImageRoleAPIProxy])
-					require.Nil(t, data.SandboxConfig, "test must exercise aw.json redirects without an explicit image manifest")
+					require.False(t, data.Sandbox.Configured(), "test must exercise aw.json redirects without an explicit image manifest")
 				}
-				err := NewCompiler().validateThreatDetectionOpenAIWIFEngineAuth(data)
+				err := compiler.validateThreatDetectionOpenAIWIFEngineAuth(data)
 				if tt.wantErr != "" {
 					require.ErrorContains(t, err, tt.wantErr)
 				} else {
@@ -658,24 +658,24 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 func TestCodexOpenAIWIFFallbackKeepsKeylessProvider(t *testing.T) {
 	data := &WorkflowData{
 		Model: "gpt-5.4",
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "codex", FallbackModels: []string{"openai/gpt-5.3-codex"},
 			Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
 	assert.Empty(t, fallbackProviderSecretNames(data))
 	env := map[string]string{}
-	applyFallbackProviderEnv(env, data)
+	applyFallbackProviderEnv(env, NewMainEngineRun(data))
 	assert.NotContains(t, env, "CODEX_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")
-	env = NewCodexEngine().buildCodexExecutionEnv(data, true, true, "GH_AW_MODEL_AGENT_CODEX")
+	env = NewCodexEngine().buildCodexExecutionEnv(NewMainEngineRun(data), true, true, "GH_AW_MODEL_AGENT_CODEX")
 	assert.Equal(t, "openai", env["GH_AW_CODEX_OIDC_AUTH"])
 	assert.NotContains(t, env, "CODEX_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")
-	data.EngineConfig.FallbackModels = append(data.EngineConfig.FallbackModels, "anthropic/claude-sonnet-4-6")
+	data.Engine.FallbackModels = append(data.Engine.FallbackModels, "anthropic/claude-sonnet-4-6")
 	assert.Equal(t, []string{"ANTHROPIC_API_KEY"}, fallbackProviderSecretNames(data))
-	applyFallbackProviderEnv(env, data)
+	applyFallbackProviderEnv(env, NewMainEngineRun(data))
 	assert.Contains(t, env, "ANTHROPIC_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")
 }

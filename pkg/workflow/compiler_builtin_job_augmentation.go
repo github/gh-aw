@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/typeutil"
 )
 
 func (c *Compiler) applyBuiltinJobPreSteps(data *WorkflowData) error {
@@ -71,9 +70,9 @@ func (c *Compiler) applyBuiltinJobPreSteps(data *WorkflowData) error {
 			ensureBuiltinSetupContentsRead(job)
 		}
 
-		job.Steps = insertActivationStepsBeforeArtifactStaging(targetJobName, job.Steps, regularSteps)
-		job.Steps = insertPreStepsAtEarliestBoundary(job.Steps, preSteps, targetJobName == string(constants.ActivationJobName) && data.AdmissionEnabled)
-		job.Steps = insertSetupStepsAtStart(job.Steps, setupSteps)
+		job.insertActivationStepsBeforeArtifactStaging(regularSteps)
+		job.insertPreStepsAtEarliestBoundary(preSteps, targetJobName == string(constants.ActivationJobName) && c.admissionEnabled(data))
+		job.insertLegacySteps(0, setupSteps)
 		compilerJobsLog.Printf("Inserted %d setup-step(s), %d pre-step(s), and %d step(s) into built-in job '%s'", len(setupSteps), len(preSteps), len(regularSteps), targetJobName)
 	}
 
@@ -94,10 +93,8 @@ func validateCompilerOwnedJobCustomization(jobName string, data *WorkflowData) e
 }
 
 func ensureBuiltinSetupContentsRead(job *Job) {
-	permissions := NewPermissionsParser(job.Permissions).ToPermissions()
-	if _, exists := permissions.Get(PermissionContents); !exists {
-		permissions.Set(PermissionContents, PermissionRead)
-		job.Permissions = permissions.RenderToYAML()
+	if _, exists := job.Permissions.Get(PermissionContents); !exists {
+		job.ensurePermissions().Set(PermissionContents, PermissionRead)
 		compilerJobsLog.Printf("Granted contents: read to built-in job '%s' for checkout setup-step", job.Name)
 	}
 }
@@ -143,16 +140,13 @@ func (c *Compiler) extractOptionalBuiltinJobSteps(field, jobName string, configM
 	return steps, nil
 }
 
-func insertActivationStepsBeforeArtifactStaging(jobName string, steps []string, activationSteps []string) []string {
-	if len(activationSteps) == 0 {
-		return steps
-	}
-	if jobName != string(constants.ActivationJobName) {
-		return steps
+func (job *Job) insertActivationStepsBeforeArtifactStaging(activationSteps []string) {
+	if len(activationSteps) == 0 || job.Name != string(constants.ActivationJobName) {
+		return
 	}
 
-	insertIdx := len(steps)
-	for i, step := range steps {
+	insertIdx := len(job.Steps)
+	for i, step := range job.Steps {
 		if strings.Contains(step, "name: "+constants.ActivationStageAmbientFoldersStepName) ||
 			strings.Contains(step, "name: "+constants.ActivationUploadArtifactStepName) {
 			insertIdx = i
@@ -160,11 +154,7 @@ func insertActivationStepsBeforeArtifactStaging(jobName string, steps []string, 
 		}
 	}
 
-	result := make([]string, 0, typeutil.SafeAllocationCapacity(len(steps), len(activationSteps)))
-	result = append(result, steps[:insertIdx]...)
-	result = append(result, activationSteps...)
-	result = append(result, steps[insertIdx:]...)
-	return result
+	job.insertLegacySteps(insertIdx, activationSteps)
 }
 
 func normalizeBuiltinJobAlias(jobName string) string {
@@ -300,18 +290,15 @@ func (c *Compiler) applyBuiltinJobAugmentation(jobName string, rawConfig any, da
 	if !exists {
 		return fmt.Errorf("jobs.%s requires an existing built-in job %q, but this workflow does not generate it. Add the corresponding trigger/feature, or rename the job", augmentedBuiltinJobField(jobName, targetJobName, augmentation), targetJobName)
 	}
-	if augmentation.hasPermissions {
+	if augmentation.hasPermissions && configMap["permissions"] != nil {
+		perms := NewPermissionsParserFromValue(configMap["permissions"]).ToPermissions()
 		if targetJobName == string(constants.ConclusionJobName) && conclusionIssueReportingDisabled(data) {
-			perms := NewPermissionsParserFromValue(configMap["permissions"]).ToPermissions()
-			if perms != nil {
-				if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
-					return fmt.Errorf("safe-outputs.report-issues: false is incompatible with jobs.%s.permissions issues: write; remove the permission or enable issue reporting", jobName)
-				}
+			if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
+				return fmt.Errorf("safe-outputs.report-issues: false is incompatible with jobs.%s.permissions issues: write; remove the permission or enable issue reporting", jobName)
 			}
 		}
-		if err := applyBuiltinJobPermissionsAugmentation(jobName, targetJobName, configMap, targetJob); err != nil {
-			return err
-		}
+		targetJob.ensurePermissions().Merge(perms)
+		compilerJobsLog.Printf("Applied jobs.%s.permissions augmentation to %q", jobName, targetJobName)
 	}
 	if augmentation.hasTimeout {
 		if err := extractCustomJobTimeoutMinutes(targetJob, jobName, configMap); err != nil {
@@ -320,7 +307,7 @@ func (c *Compiler) applyBuiltinJobAugmentation(jobName string, rawConfig any, da
 	}
 	if augmentation.hasContinueOnError {
 		extractCustomJobContinueOnError(targetJob, configMap)
-		if targetJob.ContinueOnError != nil && *targetJob.ContinueOnError && data.SafeOutputs != nil && data.SafeOutputs.requiresFreshReviewSnapshot() {
+		if targetJob.ContinueOnError != nil && *targetJob.ContinueOnError && data.SafeOutputs != nil && data.SafeOutputs.RequiresFreshReviewSnapshot() {
 			return errors.New("jobs.agent.continue-on-error: true is incompatible with require-fresh-snapshot: true because it can mask agent failures; remove jobs.agent.continue-on-error or set it to false")
 		}
 	}
@@ -391,32 +378,6 @@ func mergeJobNeeds(existing, added []string) []string {
 		}
 	}
 	return merged
-}
-
-// applyBuiltinJobPermissionsAugmentation merges user-declared jobs.<built-in>.permissions
-// into a compiler-generated built-in job (e.g. safe_outputs, conclusion). The merge is
-// additive: the compiler-computed permissions are preserved and the user's declared scopes
-// are added on top, with write overriding read. This ensures scopes such as id-token: write
-// that authors declare under jobs.*.permissions are retained in the compiled lock file rather
-// than being dropped by the minimal least-privilege permission computation.
-func applyBuiltinJobPermissionsAugmentation(configuredJobName, targetJobName string, configMap map[string]any, targetJob *Job) error {
-	permissionsValue, exists := configMap["permissions"]
-	if !exists || permissionsValue == nil {
-		return nil
-	}
-
-	userPermissions := NewPermissionsParserFromValue(permissionsValue).ToPermissions()
-	if userPermissions == nil {
-		return nil
-	}
-
-	// Start from the compiler-computed permissions already rendered on the job, then merge
-	// the user-declared permissions additively so no compiler-required scope is lost.
-	merged := NewPermissionsParser(targetJob.Permissions).ToPermissions()
-	merged.Merge(userPermissions)
-	targetJob.Permissions = merged.RenderToYAML()
-	compilerJobsLog.Printf("Applied jobs.%s.permissions augmentation to %q", configuredJobName, targetJobName)
-	return nil
 }
 
 // selectCompilerOwnedNeeds returns the prerequisites of a built-in job that the compiler owns,

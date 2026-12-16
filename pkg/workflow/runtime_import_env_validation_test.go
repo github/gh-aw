@@ -5,10 +5,11 @@ package workflow
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -67,8 +68,7 @@ func TestCompilerRuntimeImportBindsNestedEnv(t *testing.T) {
 			path := filepath.Join(workflowsDir, "test.md")
 			source := "---\non: workflow_dispatch\nengine: copilot\nenv:\n  MY_VAR: author-value\n---\nMain: ${{ env.MY_VAR }}\n{{#runtime-import outer.md}}\n"
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
-			compiler := NewCompiler()
-			compiler.SetQuiet(true)
+			compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 			require.NoError(t, compiler.CompileWorkflow(path))
 			content, err := os.ReadFile(filepath.Join(workflowsDir, "test.lock.yml"))
 			require.NoError(t, err)
@@ -91,8 +91,7 @@ func TestCompilerMainPromptPreservesEnvBindings(t *testing.T) {
 			source := "---\non: workflow_dispatch\nengine: copilot\nenv:\n  MY_VAR: author-value\n" + frontmatter + "---\n" + markdown
 			path := filepath.Join(dir, "test.md")
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
-			compiler := NewCompiler()
-			compiler.SetQuiet(true)
+			compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 			compiler.inlinePrompt = mode == "inline"
 			require.NoError(t, compiler.CompileWorkflow(path))
 			content, err := os.ReadFile(filepath.Join(dir, "test.lock.yml"))
@@ -131,18 +130,12 @@ func TestCompilerMainPromptPreservesEnvBindings(t *testing.T) {
 						for _, mapping := range mappings {
 							assert.Equal(t, mapping.EnvVar, config.Expressions[stripExpressionWrapper(mapping.Original)])
 						}
-						node, err := exec.LookPath("node")
+						_, err := nodejs.Executable()
 						require.NoError(t, err)
 						runtimeDir, err := filepath.Abs("../../actions/setup/js")
 						require.NoError(t, err)
-						command := exec.Command(node, "-e", `
-const { renderPrompt } = require(process.argv[1] + "/create_prompt.cjs");
-const config = JSON.parse(process.argv[2]);
-const env = { GITHUB_WORKSPACE: process.argv[3] };
-for (const binding of Object.values(config.author_expressions)) env[binding] = "author-value";
-config.items = config.items.filter(item => item.author_file);
-process.stdout.write(renderPrompt(config, env, process.argv[3]));
-`, runtimeDir, step.Env["GH_AW_PROMPT_CONFIG"], filepath.Dir(filepath.Dir(dir)))
+						command := nodejstest.Command(t, nodejstest.Fixture(t, "runtime_import_env_validation_compiler_main_prompt_preserves_env_bindings.cjs"), runtimeDir, step.Env["GH_AW_PROMPT_CONFIG"], filepath.Dir(filepath.Dir(dir)))
+
 						output, err := command.CombinedOutput()
 						require.NoError(t, err, "%s", output)
 						assert.Equal(t, "Value: author-value\nDefault: author-value\n", string(output))
@@ -160,7 +153,7 @@ func TestRuntimeImportAnalysisBindsAuthorEnv(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".github", "fragment.md"), []byte("Value: ${{ env.MY_VAR || 'fallback' }}"), 0o600))
 	compiler := NewCompiler()
 	compiler.markdownPath = filepath.Join(workflowsDir, "test.md")
-	data := &WorkflowData{MarkdownContent: "{{#runtime-import fragment.md}}"}
+	data := &WorkflowData{Prompt: PromptConfig{MarkdownContent: "{{#runtime-import fragment.md}}"}}
 	assert.Contains(t, compiler.collectRuntimeImportMarkdownForCompilerAnalysis(data), "env.MY_VAR")
 	mappings, err := compiler.enrichExpressionMappings(data, nil, nil)
 	require.NoError(t, err)

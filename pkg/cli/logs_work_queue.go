@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/workqueue"
 )
 
@@ -51,16 +52,38 @@ func extractWorkQueueReport(runDir string) (*WorkQueueReport, error) {
 	report := &WorkQueueReport{}
 	data, err := readBoundedWorkQueueArtifact(filepath.Join(runDir, workQueueSnapshotFile), 162<<20)
 	if err == nil {
-		report.Snapshot, err = parseWorkQueueSnapshot(data)
+		var header struct {
+			Version int `json:"version"`
+		}
+		if err = json.Unmarshal(data, &header); err == nil {
+			if header.Version != workqueue.Version {
+				report.Snapshot = &WorkQueueSnapshot{Version: header.Version}
+			} else {
+				finishPath := filepath.Join(runDir, workQueueFinishFile)
+				if _, statErr := os.Stat(finishPath); errors.Is(statErr, fs.ErrNotExist) {
+					finishPath = ""
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+				defer cancel()
+				replay, replayErr := replayCurrentWorkQueueSnapshot(ctx, data, finishPath, nil)
+				if replayErr != nil {
+					if workqueue.ErrorCode(replayErr) == "finish_intents_invalid" {
+						return nil, replayErr
+					}
+					return nil, fmt.Errorf("failed to read work queue snapshot: %w", replayErr)
+				}
+				report.Snapshot, err = buildCurrentWorkQueueSnapshot(replay.Envelope, replay.State)
+				if err == nil && len(replay.FinishIntents) > 0 {
+					report.FinishIntents, err = currentWorkQueueFinishReceipts(replay.FinishIntents, report.Snapshot.Current)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("failed to read work queue snapshot: %w", err)
-	}
-	if report.Snapshot != nil && report.Snapshot.Current != nil {
-		report.FinishIntents, err = readCurrentWorkQueueFinishIntents(filepath.Join(runDir, workQueueFinishFile), report.Snapshot.Current)
-		if err != nil {
-			return nil, err
-		}
 	}
 	report.Operations, err = extractWorkQueueOperations(filepath.Join(runDir, "workflow-logs"))
 	if err != nil {
@@ -170,6 +193,9 @@ func backfillWorkQueueReport(report **WorkQueueReport, runDir string) bool {
 	if err != nil {
 		logsOrchestratorLog.Printf("Failed to extract work queue report in %s: %v", runDir, err)
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(err.Error()))
+		if errors.Is(err, nodejs.ErrUnavailable) {
+			return false
+		}
 		hadReport := *report != nil
 		*report = nil
 		return hadReport

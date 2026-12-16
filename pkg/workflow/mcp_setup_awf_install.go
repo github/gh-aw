@@ -11,7 +11,7 @@ func generateAgenticWorkflowsInstallStep(c *Compiler, yaml *strings.Builder, has
 	resolvedToken := resolveGitHubToken("")
 	actionRepo := GitHubActionsOrgRepo + "/setup-cli"
 	installStep, err := generateGhAwSetupStep(ghAwSetupStepConfig{
-		actionMode:           c.actionMode,
+		actionMode:           c.GetActionMode(),
 		cliVersion:           cliVersion,
 		actionRepo:           actionRepo,
 		fallbackActionRefTag: cliVersion,
@@ -19,6 +19,7 @@ func generateAgenticWorkflowsInstallStep(c *Compiler, yaml *strings.Builder, has
 		withFields: map[string]string{
 			"github-token": resolvedToken,
 		},
+		actionPins: c.pinServices(),
 	})
 	if err != nil {
 		mcpSetupGeneratorLog.Printf("Failed to resolve pinned setup-cli action reference for %s@%s: %v", actionRepo, cliVersion, err)
@@ -43,16 +44,16 @@ func resolveAgenticWorkflowsCLIVersion(c *Compiler, workflowData *WorkflowData) 
 	// current compiler runtime version so setup-cli always receives a concrete
 	// pinned release tag in non-dev modes.
 	if cliVersion == "" || cliVersion == "dev" {
-		cliVersion = getDefaultGhAWRuntimeVersion()
+		cliVersion = getDefaultGhAWRuntimeVersion(c.version)
 	}
 	return cliVersion
 }
 
 func getActionTagFromFeatures(workflowData *WorkflowData) string {
-	if workflowData == nil || workflowData.Features == nil {
+	if workflowData == nil || workflowData.WorkflowPolicy.Features == nil {
 		return ""
 	}
-	actionTagVal, exists := workflowData.Features["action-tag"]
+	actionTagVal, exists := workflowData.WorkflowPolicy.Features["action-tag"]
 	if !exists {
 		return ""
 	}

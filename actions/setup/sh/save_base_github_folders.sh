@@ -79,7 +79,7 @@ if [ "${#ITEMS[@]}" -gt 0 ]; then
   STAGING_DIR="${DEST}/.save.$$"
   (umask 077; mkdir "${STAGING_DIR}")
   trap 'rm -rf "${STAGING_DIR}"' EXIT
-  node - "${WORKSPACE}" "${STAGING_DIR}" "${ITEMS[@]}" <<'NODE'
+  "${GH_AW_NODE:-node}" - "${WORKSPACE}" "${STAGING_DIR}" "${ITEMS[@]}" <<'NODE'
 const fs = require("node:fs");
 const path = require("node:path");
 const [workspaceArg, staging, ...items] = process.argv.slice(2);

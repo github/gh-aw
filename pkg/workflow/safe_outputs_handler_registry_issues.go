@@ -1,19 +1,26 @@
 package workflow
 
-// issueHandlerRegistry contains issue lifecycle and metadata handler builders.
-var issueHandlerRegistry = map[string]handlerBuilder{
-	"create_issue": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.CreateIssues == nil {
-			return nil
-		}
-		c := cfg.CreateIssues
+var createIssueHandler = staticSafeOutput[CreateIssuesConfig]{
+	key: "create-issue", fieldName: "CreateIssues",
+	field:       func(cfg *SafeOutputsConfig) **CreateIssuesConfig { return &cfg.CreateIssues },
+	base:        (*CreateIssuesConfig).SafeOutputBase,
+	parse:       (*Compiler).parseCreateIssuesConfig,
+	beforeMax:   func(c *CreateIssuesConfig) error { return c.ArtifactSizeParseError },
+	promptFile:  safeOutputsAutoCreateIssueFile,
+	outputs:     map[string]string{"created_issue_number": "created_issue_number", "created_issue_url": "created_issue_url"},
+	constraints: createIssueConstraints,
+	repoTarget: func(c *CreateIssuesConfig) *SafeOutputTargetConfig {
+		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
+	},
+	permissions: fixedPermissions[CreateIssuesConfig](NewPermissionsIssuesWrite, PermissionIssues),
+	build: func(cfg *SafeOutputsConfig, c *CreateIssuesConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfTrue("require_temporary_id", c.RequireTemporaryID).
 			AddStringSlice("allowed_labels", c.AllowedLabels).
 			AddStringSlice("allowed_fields", c.AllowedFields).
-			AddDefault("max_issue_artifacts", c.maxIssueArtifacts()).
-			AddDefault("max_issue_artifact_size", c.maxIssueArtifactSize()).
+			AddDefault("max_issue_artifacts", c.EffectiveMaxIssueArtifacts()).
+			AddDefault("max_issue_artifact_size", c.EffectiveMaxIssueArtifactSize()).
 			AddStringSlice("allowed_repos", c.AllowedRepos).
 			AddIfPositive("expires", c.Expires).
 			AddStringSlice("labels", c.Labels).
@@ -42,11 +49,18 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 		}
 		return builder.Build()
 	},
-	"create_issue_artifact": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.CreateIssueArtifact == nil {
-			return nil
-		}
-		c := cfg.CreateIssueArtifact
+}.descriptor()
+
+var createIssueArtifactHandler = staticSafeOutput[CreateIssueArtifactConfig]{
+	key: "create-issue-artifact", fieldName: "CreateIssueArtifact",
+	field:       func(cfg *SafeOutputsConfig) **CreateIssueArtifactConfig { return &cfg.CreateIssueArtifact },
+	base:        (*CreateIssueArtifactConfig).SafeOutputBase,
+	parse:       (*Compiler).parseCreateIssueArtifactConfig,
+	beforeMax:   func(c *CreateIssueArtifactConfig) error { return c.ArtifactSizeParseError },
+	constraints: createIssueArtifactConstraints,
+	repoTarget:  (*CreateIssueArtifactConfig).RepoTarget,
+	permissions: fixedPermissions[CreateIssueArtifactConfig](NewPermissionsIssuesWrite),
+	build: func(_ *SafeOutputsConfig, c *CreateIssueArtifactConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddDefault("max_size", c.MaxSize).
@@ -58,11 +72,17 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"close_issue": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.CloseIssues == nil {
-			return nil
-		}
-		c := cfg.CloseIssues
+}.descriptor()
+
+var closeIssueHandler = staticSafeOutput[CloseIssuesConfig]{
+	key: "close-issue", fieldName: "CloseIssues",
+	field:       func(cfg *SafeOutputsConfig) **CloseIssuesConfig { return &cfg.CloseIssues },
+	base:        (*CloseIssuesConfig).SafeOutputBase,
+	parse:       (*Compiler).parseCloseIssuesConfig,
+	constraints: closeIssueConstraints,
+	repoTarget:  (*CloseIssuesConfig).RepoTarget,
+	permissions: fixedPermissions[CloseIssuesConfig](NewPermissionsIssuesWrite, PermissionIssues),
+	build: func(_ *SafeOutputsConfig, c *CloseIssuesConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("target", c.Target).
@@ -78,15 +98,27 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"update_issue": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.UpdateIssues == nil {
-			return nil
+}.descriptor()
+
+var updateIssueHandler = staticSafeOutput[UpdateIssuesConfig]{
+	key: "update-issue", fieldName: "UpdateIssues",
+	field:       func(cfg *SafeOutputsConfig) **UpdateIssuesConfig { return &cfg.UpdateIssues },
+	base:        (*UpdateIssuesConfig).SafeOutputBase,
+	parse:       (*Compiler).parseUpdateIssuesConfig,
+	beforeMax:   func(c *UpdateIssuesConfig) error { return c.ArtifactSizeParseError },
+	constraints: updateIssueConstraints,
+	repoTarget:  (*UpdateIssuesConfig).RepoTarget,
+	permissions: func(c *UpdateIssuesConfig, staged bool) *Permissions {
+		if staged {
+			return stagedFilterReads(len(c.RequiredLabels) > 0 || c.RequiredTitlePrefix != "")
 		}
-		c := cfg.UpdateIssues
+		return NewPermissionsIssuesWrite()
+	},
+	build: func(cfg *SafeOutputsConfig, c *UpdateIssuesConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
-			AddDefault("max_issue_artifacts", c.maxIssueArtifacts()).
-			AddDefault("max_issue_artifact_size", c.maxIssueArtifactSize()).
+			AddDefault("max_issue_artifacts", c.EffectiveMaxIssueArtifacts()).
+			AddDefault("max_issue_artifact_size", c.EffectiveMaxIssueArtifactSize()).
 			AddIfNotEmpty("target", c.Target).
 			AddIfNotEmpty("title_prefix", c.TitlePrefix).
 			AddStringSlice("required_labels", c.RequiredLabels).
@@ -109,11 +141,17 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"link_sub_issue": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.LinkSubIssue == nil {
-			return nil
-		}
-		c := cfg.LinkSubIssue
+}.descriptor()
+
+var linkSubIssueHandler = staticSafeOutput[LinkSubIssueConfig]{
+	key: "link-sub-issue", fieldName: "LinkSubIssue",
+	field:       func(cfg *SafeOutputsConfig) **LinkSubIssueConfig { return &cfg.LinkSubIssue },
+	base:        (*LinkSubIssueConfig).SafeOutputBase,
+	parse:       (*Compiler).parseLinkSubIssueConfig,
+	constraints: linkSubIssueConstraints,
+	repoTarget:  (*LinkSubIssueConfig).RepoTarget,
+	permissions: fixedPermissions[LinkSubIssueConfig](NewPermissionsIssuesWrite, PermissionIssues),
+	build: func(_ *SafeOutputsConfig, c *LinkSubIssueConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("target", c.Target).
@@ -127,11 +165,17 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"set_issue_status": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.SetIssueStatus == nil {
-			return nil
-		}
-		c := cfg.SetIssueStatus
+}.descriptor()
+
+var setIssueStatusHandler = staticSafeOutput[SetIssueStatusConfig]{
+	key: "set-issue-status", fieldName: "SetIssueStatus",
+	field:       func(cfg *SafeOutputsConfig) **SetIssueStatusConfig { return &cfg.SetIssueStatus },
+	base:        (*SetIssueStatusConfig).SafeOutputBase,
+	parse:       (*Compiler).parseSetIssueStatusConfig,
+	constraints: setIssueStatusConstraints,
+	repoTarget:  (*SetIssueStatusConfig).RepoTarget,
+	permissions: fixedPermissions[SetIssueStatusConfig](NewPermissionsIssuesWrite, PermissionIssues),
+	build: func(_ *SafeOutputsConfig, c *SetIssueStatusConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddDefault("allow_close", c.AllowClose).
@@ -148,12 +192,17 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 		}
 		return builder.Build()
 	},
-	"set_issue_type": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.SetIssueType == nil {
-			return nil
-		}
-		c := cfg.SetIssueType
-		config := newHandlerConfigBuilder().
+}.descriptor()
+
+var setIssueTypeHandler = staticSafeOutput[SetIssueTypeConfig]{
+	key: "set-issue-type", fieldName: "SetIssueType",
+	field:       func(cfg *SafeOutputsConfig) **SetIssueTypeConfig { return &cfg.SetIssueType },
+	base:        (*SetIssueTypeConfig).SafeOutputBase,
+	parse:       (*Compiler).parseSetIssueTypeConfig,
+	repoTarget:  (*SetIssueTypeConfig).RepoTarget,
+	permissions: filteredPermissions(NewPermissionsIssuesWrite, (*SetIssueTypeConfig).HasIssueFilters),
+	build: func(_ *SafeOutputsConfig, c *SetIssueTypeConfig) map[string]any {
+		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddStringSlice("allowed", c.Allowed).
 			AddBoolPtr("issue_intent", c.IssueIntent).
@@ -165,20 +214,19 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "set-issue-type", c.GitHubToken)).
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
-		// If config is empty, it means set_issue_type was explicitly configured with no options
-		// (null config), which means "allow any type". Return non-nil empty map to
-		// indicate the handler is enabled.
-		if len(config) == 0 {
-			return make(map[string]any)
-		}
-		return config
 	},
-	"set_issue_field": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.SetIssueField == nil {
-			return nil
-		}
-		c := cfg.SetIssueField
-		config := newHandlerConfigBuilder().
+}.descriptor()
+
+var setIssueFieldHandler = staticSafeOutput[SetIssueFieldConfig]{
+	key: "set-issue-field", fieldName: "SetIssueField",
+	field:       func(cfg *SafeOutputsConfig) **SetIssueFieldConfig { return &cfg.SetIssueField },
+	base:        (*SetIssueFieldConfig).SafeOutputBase,
+	parse:       (*Compiler).parseSetIssueFieldConfig,
+	constraints: setIssueFieldConstraints,
+	repoTarget:  (*SetIssueFieldConfig).RepoTarget,
+	permissions: filteredPermissions(NewPermissionsIssuesWrite, (*SetIssueFieldConfig).HasIssueFilters),
+	build: func(_ *SafeOutputsConfig, c *SetIssueFieldConfig) map[string]any {
+		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddStringSlice("allowed_fields", c.AllowedFields).
 			AddBoolPtr("issue_intent", c.IssueIntent).
@@ -188,17 +236,24 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "set-issue-field", c.GitHubToken)).
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
-		if len(config) == 0 {
-			return make(map[string]any)
-		}
-		return config
 	},
-	"add_labels": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.AddLabels == nil {
-			return nil
+}.descriptor()
+
+var addLabelsHandler = staticSafeOutput[AddLabelsConfig]{
+	key: "add-labels", fieldName: "AddLabels",
+	field:       func(cfg *SafeOutputsConfig) **AddLabelsConfig { return &cfg.AddLabels },
+	base:        (*AddLabelsConfig).SafeOutputBase,
+	parse:       (*Compiler).parseAddLabelsConfig,
+	constraints: addLabelsConstraints,
+	repoTarget:  (*AddLabelsConfig).RepoTarget,
+	permissions: func(c *AddLabelsConfig, staged bool) *Permissions {
+		if staged {
+			return stagedFilterReads(c.HasIssueFilters())
 		}
-		c := cfg.AddLabels
-		config := newHandlerConfigBuilder().
+		return buildAddLabelsPermissions(c)
+	},
+	build: func(_ *SafeOutputsConfig, c *AddLabelsConfig) map[string]any {
+		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddTemplatableInt("max_labels", c.MaxLabels).
 			AddStringSlice("allowed", c.Allowed).
@@ -213,20 +268,23 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "add-labels", c.GitHubToken)).
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
-		// If config is empty, it means add_labels was explicitly configured with no options
-		// (null config), which means "allow any labels". Return non-nil empty map to
-		// indicate the handler is enabled.
-		if len(config) == 0 {
-			// Return empty map so handler is included in config
-			return make(map[string]any)
-		}
-		return config
 	},
-	"remove_labels": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.RemoveLabels == nil {
-			return nil
+}.descriptor()
+
+var removeLabelsHandler = staticSafeOutput[RemoveLabelsConfig]{
+	key: "remove-labels", fieldName: "RemoveLabels",
+	field:       func(cfg *SafeOutputsConfig) **RemoveLabelsConfig { return &cfg.RemoveLabels },
+	base:        (*RemoveLabelsConfig).SafeOutputBase,
+	parse:       (*Compiler).parseRemoveLabelsConfig,
+	constraints: removeLabelsConstraints,
+	repoTarget:  (*RemoveLabelsConfig).RepoTarget,
+	permissions: func(c *RemoveLabelsConfig, staged bool) *Permissions {
+		if staged {
+			return stagedFilterReads(c.HasIssueFilters())
 		}
-		c := cfg.RemoveLabels
+		return buildRemoveLabelsPermissions(c)
+	},
+	build: func(_ *SafeOutputsConfig, c *RemoveLabelsConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddStringSlice("allowed", c.Allowed).
@@ -240,16 +298,23 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"replace_label": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.ReplaceLabel == nil {
-			return nil
-		}
-		c := cfg.ReplaceLabel
+}.descriptor()
+
+var replaceLabelHandler = staticSafeOutput[ReplaceLabelConfig]{
+	key: "replace-label", fieldName: "ReplaceLabel",
+	field:           func(cfg *SafeOutputsConfig) **ReplaceLabelConfig { return &cfg.ReplaceLabel },
+	base:            (*ReplaceLabelConfig).SafeOutputBase,
+	parse:           (*Compiler).parseReplaceLabelConfig,
+	managerOptional: true,
+	constraints:     replaceLabelConstraints,
+	repoTarget:      (*ReplaceLabelConfig).RepoTarget,
+	permissions:     fixedPermissions[ReplaceLabelConfig](NewPermissionsIssuesWritePRWrite, PermissionIssues),
+	build: func(_ *SafeOutputsConfig, c *ReplaceLabelConfig) map[string]any {
 		transitions := make([]map[string]string, 0, len(c.AllowedTransitions))
 		for _, t := range c.AllowedTransitions {
 			transitions = append(transitions, map[string]string{"from": t.From, "to": t.To})
 		}
-		config := newHandlerConfigBuilder().
+		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddStringSlice("allowed_add", c.AllowedAdd).
 			AddStringSlice("allowed_remove", c.AllowedRemove).
@@ -263,19 +328,20 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "replace-label", c.GitHubToken)).
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
-		// If config is empty, it means replace_label was explicitly configured with no options
-		// (null config), which means "allow any labels". Return non-nil empty map to
-		// indicate the handler is enabled.
-		if len(config) == 0 {
-			return make(map[string]any)
-		}
-		return config
 	},
-	"assign_milestone": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.AssignMilestone == nil {
-			return nil
-		}
-		c := cfg.AssignMilestone
+}.descriptor()
+
+var assignMilestoneHandler = staticSafeOutput[AssignMilestoneConfig]{
+	key: "assign-milestone", fieldName: "AssignMilestone",
+	field:           func(cfg *SafeOutputsConfig) **AssignMilestoneConfig { return &cfg.AssignMilestone },
+	base:            (*AssignMilestoneConfig).SafeOutputBase,
+	parse:           (*Compiler).parseAssignMilestoneConfig,
+	managerOptional: true,
+	outputs:         map[string]string{"assign_milestone_milestone_assigned": "milestone_assigned"},
+	constraints:     assignMilestoneConstraints,
+	repoTarget:      (*AssignMilestoneConfig).RepoTarget,
+	permissions:     fixedPermissions[AssignMilestoneConfig](NewPermissionsIssuesWrite, PermissionIssues),
+	build: func(_ *SafeOutputsConfig, c *AssignMilestoneConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddStringSlice("allowed", c.Allowed).
@@ -287,4 +353,4 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 			AddIfTrue("auto_create", c.AutoCreate).
 			Build()
 	},
-}
+}.descriptor()

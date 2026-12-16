@@ -150,9 +150,9 @@ func TestAzureDevOpsConnectorDocumentationExample(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeRelease)
-	compiler.SetActionTag("72c8a3ff80e4a7549a83bb82c8ff5a97b879e92d")
-	compiler.SetStrictMode(true)
+	compiler.actionMode = ActionModeRelease
+	compiler.actionTag = "72c8a3ff80e4a7549a83bb82c8ff5a97b879e92d"
+	compiler.strictMode = true
 	compiler.version = "v0.0.0-1-g683ddf9617"
 	require.NoError(t, compiler.CompileWorkflow(path))
 	output, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")
@@ -170,11 +170,11 @@ func TestAzureDevOpsConnectorDocumentationExample(t *testing.T) {
 	require.NotContains(t, string(output), "${{ secrets.AZURE_DEVOPS_WRITE_TOKEN }}")
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.Nil(t, data.Connectors["azure-devops"].Context)
-	require.Equal(t, []string{"azure-devops__core_list_projects"}, data.Connectors["azure-devops"].Agent.ToolNames())
+	require.Nil(t, data.Connectors.Resolved["azure-devops"].Context)
+	require.Equal(t, []string{"azure-devops__core_list_projects"}, data.Connectors.Resolved["azure-devops"].Agent.ToolNames())
 	effects := declaration["connectors"].(map[string]any)["azure-devops"].(map[string]any)["safe-outputs"].(map[string]any)
 	require.Len(t, docs.Effects.Items, len(effects))
-	names := data.Connectors["azure-devops"].SafeOutputs.SafeOutputNames()
+	names := data.Connectors.Resolved["azure-devops"].SafeOutputs.SafeOutputNames()
 	var manifest map[string]string
 	require.NoError(t, json.Unmarshal([]byte(buildCustomSafeOutputScriptsJSON(data)), &manifest))
 	require.Len(t, names, 5, "the original example retains its five selected effects")

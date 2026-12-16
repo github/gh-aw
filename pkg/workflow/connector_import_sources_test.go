@@ -42,7 +42,7 @@ func TestConnectorLocalDeclarationsAreEditable(t *testing.T) {
 		require.NoError(t, os.WriteFile(target, []byte(content), 0600))
 		data, err := c.ParseWorkflowString(consumer, filepath.Join(root, ".github", "workflows", "review.md"))
 		require.NoError(t, err)
-		require.Equal(t, []string{name}, data.Connectors["tracker"].Agent.Secrets())
+		require.Equal(t, []string{name}, data.Connectors.Resolved["tracker"].Agent.Secrets())
 	}
 }
 
@@ -74,7 +74,7 @@ Review approved evidence.
 `
 	data, err := c.ParseWorkflowString(content, filepath.Join(root, ".github", "workflows", "review.md"))
 	require.NoError(t, err)
-	require.Empty(t, data.Connectors, "importing alone must not select a capability")
+	require.Empty(t, data.Connectors.Resolved, "importing alone must not select a capability")
 
 	frontmatter := map[string]any{"imports": []any{
 		map[string]any{
@@ -103,7 +103,7 @@ func TestCompilerRejectsBrokenLocalConnectorImports(t *testing.T) {
 		for _, nested := range []bool{false, true} {
 			t.Run(test.path+map[bool]string{false: "/direct", true: "/nested"}[nested], func(t *testing.T) {
 				c, root := awConnectorCompiler(t)
-				c.SetNoEmit(false)
+				c.noEmit = false
 				dir := filepath.Join(root, ".github", "workflows")
 				require.NoError(t, os.MkdirAll(dir, 0700))
 				imports := "imports:\n  - uses: \"" + test.path + "\"\n"

@@ -4,6 +4,8 @@
 **Status**: Draft
 **Deciders**: pelikhan, Copilot
 
+The parsing design described here was replaced by [ADR-87587](./87587-resolve-mcp-scripts-only-in-feature-slice.md).
+
 ---
 
 ## Part 1 — Narrative (Human-Friendly)

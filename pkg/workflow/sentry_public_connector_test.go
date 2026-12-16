@@ -12,7 +12,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -20,6 +19,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,7 +36,7 @@ func sentryPublicConsumer(t *testing.T, content string) (*Compiler, *WorkflowDat
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.version = "v0.0.0-1-g683ddf9617"
 	data, err := compiler.ParseWorkflowFile(path)
 	_, statErr := os.Stat(filepath.Join(root, ".github", "workflows", "connectors"))
@@ -67,9 +68,9 @@ func TestSentryPublicAlertGatewayNumericProject(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(consumer), 0600))
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.Len(t, data.WebhookSubscriptions, 1)
-	require.Nil(t, data.Connectors["sentry"].Agent)
-	require.Nil(t, data.Connectors["sentry"].SafeOutputs)
+	require.Len(t, data.Connectors.WebhookSubscriptions, 1)
+	require.Nil(t, data.Connectors.Resolved["sentry"].Agent)
+	require.Nil(t, data.Connectors.Resolved["sentry"].SafeOutputs)
 	output, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
 	require.Contains(t, output, "gateway_provenance:")
@@ -97,43 +98,9 @@ func TestSentryPublicAlertGatewayNumericProject(t *testing.T) {
 	require.NoError(t, err)
 	assets, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
-	node, err := exec.LookPath("node")
+	_, err = nodejs.Executable()
 	require.NoError(t, err)
-	driver := `
-const assert = require("node:assert/strict");
-const {validateWebhook} = require(process.argv[1] + "/validate_webhook.cjs");
-const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-const subscription = input.subscriptions[0];
-const projectCondition = subscription.conditions.find(condition => condition.path.join("/") === "data/event/project");
-assert(projectCondition);
-const project = input.fixture.data.event.project;
-assert.equal(typeof project, "number");
-const filters = Object.fromEntries(subscription.conditions.map(condition => [
-  condition.filter, [condition.path.reduce((value, key) => value[key], input.fixture)]
-]));
-const event = {
-  action: subscription.dispatch.event_type,
-  client_payload: {schema_version:2, aw_context:{webhook:{
-    event:subscription.event, deliveries:[{
-      delivery_id:"offline-sentry-alert-fixture",
-      payload:{
-        url:"https://sentry.io/organizations/example-org/issues/1234567890/",
-        type:[subscription.connector.trigger], filters
-      }
-    }]
-  }}}
-};
-const env = {GITHUB_EVENT_NAME:"repository_dispatch", GH_AW_WEBHOOK_SUBSCRIPTIONS:JSON.stringify(input.subscriptions)};
-assert.equal(validateWebhook(event, env).skipped, false);
-assert.equal(projectCondition.value_type, "integer");
-assert.deepEqual(projectCondition.values, [project]);
-for (const value of [String(project), project + 1]) {
-  const invalid = structuredClone(event);
-  invalid.client_payload.aw_context.webhook.deliveries[0].payload.filters[projectCondition.filter] = [value];
-  assert.throws(() => validateWebhook(invalid, env), /webhook payload filters/);
-}
-`
-	command := exec.CommandContext(t.Context(), node, "-e", driver, assets)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "sentry_public_connector_sentry_public_alert_gateway_numeric_project.cjs"), assets)
 	command.Env = []string{}
 	command.Stdin = strings.NewReader(string(input))
 	result, err := command.CombinedOutput()
@@ -184,9 +151,9 @@ func TestSentryPublicDocumentationConsumer(t *testing.T) {
 		strings.TrimSpace(documentation.Consumer.Body) + "\n"
 	compiler, data, path, err := sentryPublicConsumer(t, content)
 	require.NoError(t, err)
-	require.NotNil(t, data.Connectors["sentry"].Agent)
-	require.NotNil(t, data.Connectors["sentry"].SafeOutputs)
-	assert.Nil(t, data.Connectors["sentry"].Context)
+	require.NotNil(t, data.Connectors.Resolved["sentry"].Agent)
+	require.NotNil(t, data.Connectors.Resolved["sentry"].SafeOutputs)
+	assert.Nil(t, data.Connectors.Resolved["sentry"].Context)
 	output, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
 	assert.Contains(t, output, "sentry_resolve_issue")
@@ -226,9 +193,9 @@ func TestSentryPublicIndependentSelections(t *testing.T) {
 			compiler, data, path, err := sentryPublicConsumer(t, sentryPublicSource(test.selection))
 			require.NoError(t, err)
 			if !test.read && !test.hosted && !test.write {
-				assert.Empty(t, data.Connectors)
+				assert.Empty(t, data.Connectors.Resolved)
 			} else {
-				config := data.Connectors["sentry"]
+				config := data.Connectors.Resolved["sentry"]
 				require.NotNil(t, config)
 				assert.Equal(t, test.read || test.hosted, config.Agent != nil)
 				assert.Equal(t, test.write, config.SafeOutputs != nil)
@@ -297,7 +264,7 @@ func sentryPublicPlan(t *testing.T) *WorkflowConnector {
 	t.Helper()
 	_, data, _, err := sentryPublicConsumer(t, sentryPublicSource("tools:\n  sentry: [get-issue, sentry]\nsafe-outputs:\n  sentry-resolve-issue:\n"))
 	require.NoError(t, err)
-	return data.Connectors["sentry"]
+	return data.Connectors.Resolved["sentry"]
 }
 
 func sentryPublicArguments() map[string]any {
@@ -553,7 +520,7 @@ func TestSentryPublicHostedMCP(t *testing.T) {
 }
 
 func TestSentryPublicBundledNodeRuntime(t *testing.T) {
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err, "Node.js is required for the bundled connector host")
 	runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 	require.NoError(t, err)
@@ -571,93 +538,7 @@ func TestSentryPublicBundledNodeRuntime(t *testing.T) {
 		"staged": map[string]any{"staged": true, "request": request}, "response": string(fixture),
 	})
 	require.NoError(t, err)
-	driver := `
-const assert = require("node:assert/strict");
-const {executeConnector, callMCP} = require(process.argv[1]);
-const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-let forbiddenCredentials = 0, forbiddenRequests = 0;
-const noSecrets = new Proxy({}, {get() { forbiddenCredentials++; throw new Error("credential access forbidden"); }});
-const noNetwork = async () => { forbiddenRequests++; throw new Error("network access forbidden"); };
-const credential = name => new Proxy({["GH_AW_CONNECTOR_SECRET_" + name]: "fixture-token"}, {
-  get(target, key) {
-    if (typeof key === "string" && key.startsWith("GH_AW_CONNECTOR_SECRET_"))
-      assert.equal(key, "GH_AW_CONNECTOR_SECRET_" + name);
-    return target[key];
-  }
-});
-(async () => {
-  const staged = await executeConnector(input.writer, "safe-output", "resolve-issue", input.args,
-    {staged:true, env:noSecrets, fetchImpl:noNetwork});
-  assert.deepEqual(staged, input.staged);
-  for (const phase of ["agent", "safe-output"]) {
-    const writing = phase === "safe-output";
-    let calls = 0;
-    const env = credential(writing ? "APPROVED_SENTRY_WRITER" : "APPROVED_SENTRY_READER");
-    const response = writing ? input.response.replace('"status": "unresolved"', '"status": "resolved"') : input.response;
-    const fetchImpl = async (url, init) => {
-      calls++;
-      assert.equal(url, "https://sentry.io/api/0/organizations/example-org/issues/1234567890/");
-      assert.equal(new Headers(init.headers).get("Authorization"), "Bearer fixture-token");
-      assert.equal(init.redirect, "manual");
-      assert.equal(init.method, writing ? "PUT" : "GET");
-      if (writing) assert.deepEqual(JSON.parse(init.body), {status:"resolved"});
-      return new Response(response, {status:200});
-    };
-    const result = await executeConnector(writing ? input.writer : input.reader,
-      writing ? "safe-output" : "mcp", writing ? "resolve-issue" : "get-issue", input.args, {env, fetchImpl});
-    assert.equal(result.untrusted, true);
-    assert.deepEqual(JSON.parse(JSON.stringify(result.data)),
-      {issue:"1234567890", project:"4500000000000001", status:writing ? "resolved" : "unresolved"});
-    assert.equal(calls, 1);
-  }
-  const base = JSON.stringify({...JSON.parse(input.response), padding:""});
-  const boundary = base.slice(0, -2) + "x".repeat(65536 - Buffer.byteLength(base)) + '"}';
-  assert.equal(Buffer.byteLength(boundary), 65536);
-  const bounded = await executeConnector(input.reader, "mcp", "get-issue", input.args,
-    {env:credential("APPROVED_SENTRY_READER"), fetchImpl:async () => new Response(boundary, {status:200})});
-  assert.deepEqual(JSON.parse(JSON.stringify(bounded.data)),
-    {issue:"1234567890", project:"4500000000000001", status:"unresolved"});
-  for (const [body, status] of [
-    [input.response.replace("4500000000000001", "4500000000000002"), 200],
-    [input.response.replace("unresolved", "resolved"), 200],
-    [input.response, 429], ["x".repeat(65537), 200]
-  ]) {
-    let calls = 0;
-    await assert.rejects(executeConnector(input.reader, "mcp", "get-issue", input.args,
-      {env:credential("APPROVED_SENTRY_READER"), fetchImpl:async () => {
-        calls++;
-        return new Response(body, {status});
-      }}));
-    assert.equal(calls, 1);
-  }
-  await assert.rejects(executeConnector(input.reader, "mcp", "get-issue",
-    {...input.args, issue:"9999999999"}, {env:noSecrets, fetchImpl:noNetwork}));
-  const hostedArgs = {organizationSlug:"example-org", issueId:"1234567890"};
-  const remoteResult = {content:[{type:"text", text:"synthetic hosted detail, not a local scalar projection"}]};
-  let hostedCalls = 0;
-  const fetchHosted = async (url, init) => {
-    hostedCalls++;
-    assert.equal(url, "https://mcp.sentry.dev/mcp/example-org/example-project");
-    assert.equal(new Headers(init.headers).get("Authorization"), "Bearer fixture-token");
-    const message = JSON.parse(init.body);
-    if (message.method === "notifications/initialized") return new Response(null, {status:202});
-    const result = message.method === "initialize" ? {protocolVersion:"2025-03-26", capabilities:{}, serverInfo:{name:"fixture", version:"1"}} : remoteResult;
-    if (message.method === "tools/call") {
-      assert.equal(message.params.name, "get_issue_details");
-      assert.deepEqual(message.params.arguments, hostedArgs);
-    }
-    return new Response(JSON.stringify({jsonrpc:"2.0", id:message.id, result}), {status:200, headers:{"Content-Type":"application/json"}});
-  };
-  assert.deepEqual(JSON.parse(JSON.stringify(await callMCP(input.reader, "sentry", "get_issue_details", hostedArgs,
-    {env:credential("APPROVED_SENTRY_MCP"), fetchImpl:fetchHosted}))), remoteResult);
-  assert.equal(hostedCalls, 3);
-  await assert.rejects(callMCP(input.reader, "sentry", "update_issue", hostedArgs, {env:noSecrets, fetchImpl:noNetwork}));
-  assert.equal(forbiddenCredentials, 0);
-  assert.equal(forbiddenRequests, 0);
-  process.stdout.write("sentry bundled runtime parity passed");
-})().catch(error => { console.error(error); process.exitCode = 1; });
-`
-	command := exec.CommandContext(t.Context(), node, "-e", driver, runtime)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "sentry_public_connector_sentry_public_bundled_node_runtime.cjs"), runtime)
 	command.Env = []string{}
 	command.Stdin = strings.NewReader(string(input))
 	output, err := command.CombinedOutput()

@@ -7,11 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/require"
 )
 
 func TestPythonLSPMCPProvisioning(t *testing.T) {
-	data := &WorkflowData{RunInstallScripts: true}
+	data := &WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}}
 	steps := pythonLSPMCPInstallSteps(data)
 	require.Len(t, steps, 1)
 	step := strings.Join(steps[0], "\n")

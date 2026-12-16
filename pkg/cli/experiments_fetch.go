@@ -17,6 +17,8 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 )
 
 type evalResultRecord struct {
@@ -148,12 +150,12 @@ func summarizeMetricEvalResults(records []evalResultRecord) map[string]MetricEva
 // from a workflow's frontmatter.
 type experimentFrontmatterResult struct {
 	ExperimentConfigs map[string]*workflow.ExperimentConfig
-	Evals             *workflow.EvalsConfig
+	Evals             evals.Config
 	Graders           *workflow.GradersConfig
 }
 
 // loadLocalExperimentConfigs reads the workflow .md file for the given experiment name
-// and returns the ExperimentConfig map and EvalsConfig from its frontmatter.
+// and returns the ExperimentConfig map and evals config from its frontmatter.
 // experimentName is the sanitized workflow ID (the part after "experiments/" in the branch name).
 // Returns a zero-value result when the workflow file cannot be found or parsed.
 func loadLocalExperimentConfigs(experimentName string) experimentFrontmatterResult {
@@ -195,23 +197,11 @@ func loadLocalExperimentConfigs(experimentName string) experimentFrontmatterResu
 		return experimentFrontmatterResult{}
 	}
 
-	cfg, err := workflow.ParseFrontmatterConfig(result.Frontmatter)
-	if err != nil {
-		experimentsLog.Printf("Failed to parse frontmatter config from %s: %v", filePath, err)
-		return experimentFrontmatterResult{}
-	}
-
-	evals, graders := parseExperimentMetricConfigs(result.Frontmatter, filePath)
-
-	return experimentFrontmatterResult{
-		ExperimentConfigs: cfg.ExperimentConfigs,
-		Evals:             evals,
-		Graders:           graders,
-	}
+	return parseExperimentFrontmatter(result.Frontmatter, filePath)
 }
 
 // loadRemoteExperimentConfigs fetches the workflow .md file from the repository default branch
-// via the GitHub API and returns the ExperimentConfig map and EvalsConfig from its frontmatter.
+// via the GitHub API and returns the ExperimentConfig map and evals config from its frontmatter.
 // Returns a zero-value result when the file cannot be fetched or parsed.
 func loadRemoteExperimentConfigs(repoOverride, experimentName string) experimentFrontmatterResult {
 	experimentsLog.Printf("Loading remote experiment configs for %s from %s", experimentName, repoOverride)
@@ -254,20 +244,10 @@ func loadRemoteExperimentConfigs(repoOverride, experimentName string) experiment
 			continue
 		}
 
-		cfg, err := workflow.ParseFrontmatterConfig(result.Frontmatter)
-		if err != nil {
-			continue
-		}
-
-		evals, graders := parseExperimentMetricConfigs(result.Frontmatter, apiPath)
-
+		cfg := parseExperimentFrontmatter(result.Frontmatter, apiPath)
 		if len(cfg.ExperimentConfigs) > 0 {
 			experimentsLog.Printf("Loaded remote configs from %s", apiPath)
-			return experimentFrontmatterResult{
-				ExperimentConfigs: cfg.ExperimentConfigs,
-				Evals:             evals,
-				Graders:           graders,
-			}
+			return cfg
 		}
 	}
 
@@ -283,11 +263,18 @@ func isSafeRemoteExperimentName(experimentName string) bool {
 	return true
 }
 
-func parseExperimentMetricConfigs(
-	frontmatter map[string]any,
-	source string,
-) (*workflow.EvalsConfig, *workflow.GradersConfig) {
-	evals, err := workflow.ParseEvalsFromFrontmatter(frontmatter)
+func parseExperimentFrontmatter(frontmatter map[string]any, source string) experimentFrontmatterResult {
+	// Invalid workflows must not filter historical counts against current variants.
+	if _, err := workflow.ParseFrontmatterConfig(frontmatter); err != nil {
+		experimentsLog.Printf("Failed to parse frontmatter config from %s: %v", source, err)
+		return experimentFrontmatterResult{}
+	}
+	cfg, err := experiments.Decode(frontmatter[experiments.FieldName])
+	if err != nil {
+		experimentsLog.Printf("Failed to parse experiments from %s: %v", source, err)
+		return experimentFrontmatterResult{}
+	}
+	evalsCfg, err := evals.Decode(frontmatter[evals.FieldName])
 	if err != nil {
 		experimentsLog.Printf("Failed to parse evals config from %s: %v", source, err)
 	}
@@ -295,7 +282,7 @@ func parseExperimentMetricConfigs(
 	if err != nil {
 		experimentsLog.Printf("Failed to parse graders config from %s: %v", source, err)
 	}
-	return evals, graders
+	return experimentFrontmatterResult{ExperimentConfigs: cfg.Experiments, Evals: evalsCfg, Graders: graders}
 }
 
 // findRemoteWorkflowFilenameForExperiment lists .md files in .github/workflows/ via the

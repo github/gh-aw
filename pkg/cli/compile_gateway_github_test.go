@@ -35,6 +35,7 @@ func TestCompileGatewayGitHubNotificationsJSONContract(t *testing.T) {
 	require.Len(t, results, 1)
 	expected := result.validationResult
 	expected.workflowData = nil
+	expected.compileResult = nil
 	assert.Equal(t, expected, results[0])
 	require.Len(t, result.validationResult.WebhookSubscriptions, 10)
 	for _, subscription := range result.validationResult.WebhookSubscriptions {

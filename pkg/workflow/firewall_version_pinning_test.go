@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 func TestBootstrapReleasePinsMatchCompilerDefaults(t *testing.T) {
@@ -113,18 +114,18 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 	t.Run("includes AWF installation step when firewall enabled", func(t *testing.T) {
 		engine := NewCopilotEngine()
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
 			},
 		}
 
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 		// Find the AWF installation step
 		var foundAWFStep bool
@@ -160,11 +161,11 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 		engine := NewCopilotEngine()
 		customVersion := "v0.3.0"
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: customVersion,
@@ -172,7 +173,7 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 		// Find the AWF installation step
 		var foundAWFStep bool
@@ -210,16 +211,16 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 		engine := NewCopilotEngine()
 		sandboxAgentVersion := "v0.30.2"
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
 			},
-			SandboxConfig: &SandboxConfig{
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Type:    SandboxTypeAWF,
 					Version: sandboxAgentVersion,
@@ -227,7 +228,7 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 		var foundAWFStep bool
 		var awfStepStr string
@@ -252,18 +253,18 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 	t.Run("does not include AWF installation when firewall disabled", func(t *testing.T) {
 		engine := NewCopilotEngine()
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: false,
 				},
 			},
 		}
 
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 		// Should NOT find the AWF installation step
 		for _, step := range steps {
@@ -284,7 +285,7 @@ func TestCustomEngineCommandFirewallInstallation(t *testing.T) {
 	engines := []struct {
 		name   string
 		engine interface {
-			GetInstallationSteps(*WorkflowData) []GitHubActionStep
+			GetInstallationSteps(*EngineRun) []GitHubActionStep
 		}
 		packageName string
 	}{
@@ -299,19 +300,19 @@ func TestCustomEngineCommandFirewallInstallation(t *testing.T) {
 	for _, test := range engines {
 		t.Run(test.name, func(t *testing.T) {
 			const firewallVersion = "v0.99.0"
-			steps := test.engine.GetInstallationSteps(&WorkflowData{
-				Name: "custom-command",
-				EngineConfig: &EngineConfig{
+			steps := test.engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
+				DisplayName: "custom-command",
+				Engine: &EngineConfig{
 					Command: "/usr/local/bin/custom-engine",
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: firewallVersion,
 					},
 				},
-				RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
-			})
+				Runner: runner.Config{Topology: runner.TopologyArcDind},
+			}))
 			stepStr := strings.Join(flattenSteps(steps), "\n")
 
 			if !strings.Contains(stepStr, "install_awf_binary.sh") {
@@ -339,7 +340,7 @@ func TestCustomEngineCommandWithoutFirewallDoesNotInstallAWF(t *testing.T) {
 	engines := []struct {
 		name   string
 		engine interface {
-			GetInstallationSteps(*WorkflowData) []GitHubActionStep
+			GetInstallationSteps(*EngineRun) []GitHubActionStep
 		}
 		packageName string
 	}{
@@ -353,10 +354,10 @@ func TestCustomEngineCommandWithoutFirewallDoesNotInstallAWF(t *testing.T) {
 
 	for _, test := range engines {
 		t.Run(test.name, func(t *testing.T) {
-			steps := test.engine.GetInstallationSteps(&WorkflowData{
-				Name:         "custom-command",
-				EngineConfig: &EngineConfig{Command: "/usr/local/bin/custom-engine"},
-			})
+			steps := test.engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
+				DisplayName: "custom-command",
+				Engine:      &EngineConfig{Command: "/usr/local/bin/custom-engine"},
+			}))
 			stepStr := strings.Join(flattenSteps(steps), "\n")
 
 			if strings.Contains(stepStr, "install_awf_binary.sh") {

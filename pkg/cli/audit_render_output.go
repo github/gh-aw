@@ -221,7 +221,7 @@ func parseAuditLogsIfRequested(ctx context.Context, runID int64, runOutputDir st
 	}
 	auditLog.Printf("Parsing agent and firewall logs for run %d", runID)
 	parseAgentLogIfRequested(ctx, runID, runOutputDir, opts.Verbose)
-	parseFirewallLogsIfRequested(runID, runOutputDir, opts.Verbose)
+	parseFirewallLogsIfRequested(ctx, runID, runOutputDir, opts.Verbose)
 }
 
 func parseAgentLogIfRequested(ctx context.Context, runID int64, runOutputDir string, verbose bool) {
@@ -240,8 +240,8 @@ func parseAgentLogIfRequested(ctx context.Context, runID int64, runOutputDir str
 	reportParseOutcome(runID, runOutputDir, "agent log", "log", "log.md", verbose, err)
 }
 
-func parseFirewallLogsIfRequested(runID int64, runOutputDir string, verbose bool) {
-	err := parseFirewallLogs(runOutputDir, verbose)
+func parseFirewallLogsIfRequested(ctx context.Context, runID int64, runOutputDir string, verbose bool) {
+	err := parseFirewallLogs(ctx, runOutputDir, verbose)
 	reportParseOutcome(runID, runOutputDir, "firewall logs", "firewall logs", "firewall.md", verbose, err)
 }
 

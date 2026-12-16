@@ -19,22 +19,16 @@
     "customSchemas": {
       "type": "object",
       "description": "Map of custom server type names to JSON Schema URLs for validation. Custom types enable extensibility for specialized MCP server implementations. Keys are type names (must not be 'stdio' or 'http'), values are HTTPS URLs pointing to JSON Schema definitions, or empty strings to skip validation.",
-      "patternProperties": {
-        "^(?!stdio$|http$)[a-z][a-z0-9-]*$": {
-          "oneOf": [
-            {
-              "type": "string",
-              "format": "uri",
-              "pattern": "^https://.+"
-            },
-            {
-              "type": "string",
-              "enum": [""]
-            }
-          ]
-        }
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$",
+        "not": { "enum": ["stdio", "http"] }
       },
-      "additionalProperties": false
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string", "format": "uri", "pattern": "^https://.+" },
+          { "type": "string", "enum": [""] }
+        ]
+      }
     }
   },
   "required": ["mcpServers", "gateway"],
@@ -126,6 +120,11 @@
             }
           },
           "additionalProperties": true
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether this server is required for a successful gateway startup. When absent or true (the default), a connectivity failure causes startup to fail. Set to false to make the server optional: failures are logged as warnings and startup continues if at least one other server connects successfully.",
+          "default": true
         }
       },
       "required": ["container"],
@@ -241,6 +240,11 @@
             }
           ],
           "additionalProperties": false
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether this server is required for a successful gateway startup. When absent or true (the default), a connectivity failure causes startup to fail. Set to false to make the server optional: failures are logged as warnings and startup continues if at least one other server connects successfully.",
+          "default": true
         }
       },
       "required": ["type", "url"],
@@ -252,7 +256,8 @@
       "properties": {
         "type": {
           "type": "string",
-          "pattern": "^(?!stdio$|http$)[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "not": { "enum": ["stdio", "http"] },
           "description": "Custom server type name. Must not be 'stdio' or 'http'. Must be registered in customSchemas."
         }
       },

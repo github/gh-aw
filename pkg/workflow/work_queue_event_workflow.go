@@ -16,10 +16,22 @@ var workQueueEventWorkflowLog = logger.New("workflow:work_queue_event_workflow")
 const workQueueEventWorkflowFilename = "agentic-workqueue.yml"
 const workQueueEventWorkflowName = "Agentic Workqueue"
 
+// GenerateWorkQueueEventWorkflowOptions configures work queue event workflow generation.
+type GenerateWorkQueueEventWorkflowOptions struct {
+	WorkQueuePolicies WorkQueuePolicies
+	WorkflowDir       string
+	RepoConfig        *RepoConfig
+	Resolver          SHAResolver
+	PinWarnings       map[string]bool
+	NoLogo            bool
+}
+
 // GenerateWorkQueueEventWorkflow generates trusted Issue lifecycle handlers.
-func GenerateWorkQueueEventWorkflow(ctx context.Context, workflowDataList []*WorkflowData, workflowDir string, repoConfig *RepoConfig, noLogo ...bool) error {
+func GenerateWorkQueueEventWorkflow(ctx context.Context, opts GenerateWorkQueueEventWorkflowOptions) error {
+	workflowDir := opts.WorkflowDir
+	repoConfig := opts.RepoConfig
 	path := filepath.Join(workflowDir, workQueueEventWorkflowFilename)
-	if !WorkQueueIssueMirroringEnabled(workflowDataList) {
+	if !opts.WorkQueuePolicies.IssueMirroringEnabled() {
 		workQueueEventWorkflowLog.Print("No work queue events are used; removing generated workflow")
 		if err := removeIfExists(path); err != nil {
 			return fmt.Errorf("failed to remove generated work queue event workflow: %w", err)
@@ -27,21 +39,19 @@ func GenerateWorkQueueEventWorkflow(ctx context.Context, workflowDataList []*Wor
 		return nil
 	}
 
-	var resolver SHAResolver
-	for _, data := range workflowDataList {
-		if data != nil && data.ActionResolver != nil {
-			resolver = data.ActionResolver
-			break
-		}
-	}
+	resolver := opts.Resolver
 	actionMode := DetectActionMode(GetVersion())
 	setupActionRef := ResolveSetupActionReference(ctx, actionMode, GetVersion(), "", resolver)
-	content, err := buildWorkQueueEventWorkflowYAML(actionMode, setupActionRef, resolver, shouldIncludeLockFileLogo(repoConfig, noLogo...), workQueueRepositoryPolicyJSON(workflowDataList))
+	content, err := buildWorkQueueEventWorkflowYAML(actionMode, setupActionRef, resolver, shouldIncludeLockFileLogo(repoConfig, opts.NoLogo), opts.WorkQueuePolicies.repositoryPolicyJSON())
 	if err != nil {
 		return err
 	}
 	if repoConfig != nil {
-		content, err = mapPinnedUsesInYAML(content, repoConfig.ActionPins, repoConfig.ActionPinPrefixes, actionPinWarningsForWorkflows(workflowDataList), resolver)
+		pinWarnings := opts.PinWarnings
+		if pinWarnings == nil {
+			pinWarnings = make(map[string]bool) //nolint:seenmapbool // PinContext.Warnings requires map[string]bool for shared deduplication.
+		}
+		content, err = mapPinnedUsesInYAML(content, repoConfig.ActionPins, repoConfig.ActionPinPrefixes, pinWarnings, resolver)
 		if err != nil {
 			return fmt.Errorf("failed to apply configured action pins to work queue event workflow: %w", err)
 		}

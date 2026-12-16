@@ -8,18 +8,17 @@ import (
 	"path/filepath"
 	"testing"
 
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T) {
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
-	data := []*WorkflowData{{
-		Tools:           map[string]any{"work-queue": map[string]any{"issues": true}},
-		WorkQueuePolicy: &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`},
-	}}
-
-	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), data, dir, nil))
+	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
+		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueueslice.IssuesConfig{Label: "work"}, PolicyJSON: `{"version":6}`}},
+		WorkflowDir:       dir,
+	}))
 	content, err := os.ReadFile(filepath.Join(dir, workQueueEventWorkflowFilename))
 	require.NoError(t, err)
 	require.Contains(t, string(content), "name: Agentic Workqueue")
@@ -28,7 +27,7 @@ func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T)
 	require.Contains(t, string(content), "work_queue_issue_events.cjs")
 	require.Contains(t, string(content), "github.event.comment.user.type != 'Bot'")
 	require.Contains(t, string(content), `GH_AW_WORKFLOW_ID: "agentic-workqueue"`)
-	require.Contains(t, string(content), `GH_AW_WORK_QUEUE_POLICY: "{\"version\":5}"`)
+	require.Contains(t, string(content), `GH_AW_WORK_QUEUE_POLICY: "{\"version\":6}"`)
 }
 
 func TestGenerateWorkQueueEventWorkflowRemovesWhenIssueMirroringIsUnused(t *testing.T) {
@@ -36,9 +35,9 @@ func TestGenerateWorkQueueEventWorkflowRemovesWhenIssueMirroringIsUnused(t *test
 	path := filepath.Join(dir, workQueueEventWorkflowFilename)
 	require.NoError(t, os.WriteFile(path, []byte("stale"), 0o600))
 
-	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), []*WorkflowData{{
-		Tools: map[string]any{"work-queue": true},
-	}}, dir, nil))
+	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
+		WorkflowDir: dir,
+	}))
 	_, err := os.Stat(path)
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
@@ -46,14 +45,10 @@ func TestGenerateWorkQueueEventWorkflowRemovesWhenIssueMirroringIsUnused(t *test
 func TestGenerateWorkQueueEventWorkflowDoesNotSubscribeToWorkerCompletions(t *testing.T) {
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
-	worker := func(name string) *WorkflowData {
-		return &WorkflowData{Name: name, Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}
-	}
-	data := []*WorkflowData{worker("Zulu worker"), worker("Alpha worker"), worker("Alpha worker"), worker(workQueueEventWorkflowName),
-		worker("Daily AIC Consumption Report (Sentry + Grafana OTel)"), worker("Worker * + [special]"), nil,
-		{Name: "Observer", Tools: map[string]any{"work-queue": true}},
-	}
-	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), data, dir, nil))
+	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
+		WorkQueuePolicies: WorkQueuePolicies{{PolicyJSON: `{"version":6}`}},
+		WorkflowDir:       dir,
+	}))
 	_, err := os.Stat(filepath.Join(dir, workQueueEventWorkflowFilename))
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
@@ -61,13 +56,10 @@ func TestGenerateWorkQueueEventWorkflowDoesNotSubscribeToWorkerCompletions(t *te
 func TestGenerateWorkQueueEventWorkflowSeparatesIssueAndRunEvents(t *testing.T) {
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
-	data := []*WorkflowData{{
-		Name: "Queue worker",
-		Tools: map[string]any{"work-queue": map[string]any{
-			"require-assignment": true, "issues": true,
-		}},
-	}}
-	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), data, dir, nil))
+	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
+		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueueslice.IssuesConfig{Label: "work"}}},
+		WorkflowDir:       dir,
+	}))
 	content, err := os.ReadFile(filepath.Join(dir, workQueueEventWorkflowFilename))
 	require.NoError(t, err)
 	require.NotContains(t, string(content), "workflow_run")

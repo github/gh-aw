@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -82,14 +83,14 @@ network:
 		if err != nil {
 			t.Fatal(err)
 		}
-		steps := engine.GetInstallationSteps(&WorkflowData{
-			Name:         "test",
-			EngineConfig: &EngineConfig{ID: "custom"},
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
-			NetworkPermissions: &NetworkPermissions{
+		steps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
+			DisplayName: "test",
+			Engine:      &EngineConfig{ID: "custom"},
+			Runner:      runner.Config{Topology: runner.TopologyArcDind},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
-		})
+		}))
 		if strings.Contains(strings.Join(flattenSteps(steps), "\n"), copilotStagingStepName) {
 			t.Fatal("behavior-defined workflow must not stage the Copilot CLI")
 		}

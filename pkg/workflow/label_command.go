@@ -33,7 +33,7 @@ func FilterLabelCommandEvents(identifiers []string) []string {
 
 // buildLabelCommandCondition creates a condition that checks whether the triggering label
 // matches one of the configured label-command names. For non-label events (e.g.
-// workflow_dispatch and any other events in LabelCommandOtherEvents), the condition
+// workflow_dispatch and any other events in Slices.Commands.Label.OtherEvents), the condition
 // passes unconditionally so that manual runs and other triggers still work.
 func buildLabelCommandCondition(labelNames []string, labelCommandEvents []string, hasOtherEvents bool) (ConditionNode, error) {
 	labelCommandLog.Printf("Building label-command condition: labels=%v, events=%v, has_other_events=%t",

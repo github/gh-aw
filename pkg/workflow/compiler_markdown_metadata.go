@@ -46,23 +46,23 @@ func (c *Compiler) collectMarkdownMetadata(data *WorkflowData) *GHAWMarkdownMeta
 // checkout and its compiled lock headers.
 func (c *Compiler) collectMarkdownMetadataCatalogs(data *WorkflowData) (full, workflow *GHAWMarkdownMetadata) {
 	records := map[string]GHAWMarkdownMetadataRecord{}
-	includeInlineSkillDescriptions := data.EngineConfig != nil && data.EngineConfig.ID == "pi"
+	includeInlineSkillDescriptions := data.Engine != nil && data.Engine.ID == "pi"
 	scan := func(content, documentKind string) {
 		scanMarkdownMetadata(records, content, documentKind, includeInlineSkillDescriptions)
 	}
-	scan(data.RawMarkdown, "workflow")
-	for _, content := range []string{data.MarkdownContent, data.MainWorkflowMarkdown, data.ImportedMarkdown} {
+	scan(data.Document.RawMarkdown, "workflow")
+	for _, content := range []string{data.Prompt.MarkdownContent, data.Prompt.MainWorkflowMarkdown, data.Prompt.ImportedMarkdown} {
 		scan(content, "artifact")
 	}
-	for _, content := range data.CompiledPromptMarkdown {
+	for _, content := range c.compileState.compiledPromptMarkdown {
 		scan(content, "artifact")
 	}
 	for _, agent := range data.SubAgents {
 		scan(agent.Content, "artifact")
 	}
 	root := markdownMetadataRoot(c.markdownPath)
-	scanRuntimeImportMetadata(root, data, scan)
-	scanImportedDocumentMetadata(root, c.markdownPath, data, scan)
+	scanRuntimeImportMetadata(&c.workflowReads, root, data, c.compileState.compiledPromptMarkdown, scan)
+	scanImportedDocumentMetadata(&c.workflowReads, root, c.markdownPath, data, scan)
 	workflow = sortedMarkdownMetadata(records)
 	// Records are keyed by kind and digest and the first entry wins, so adding
 	// repository records afterwards matches a single combined scan.
@@ -70,7 +70,7 @@ func (c *Compiler) collectMarkdownMetadataCatalogs(data *WorkflowData) (full, wo
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	scanRepositoryArtifactMetadata(ctx, root, scan)
+	scanRepositoryArtifactMetadata(ctx, &c.workflowReads, root, scan)
 	return sortedMarkdownMetadata(records), workflow
 }
 
@@ -193,14 +193,14 @@ func markdownMetadataRoot(markdownPath string) string {
 	return root
 }
 
-func scanRuntimeImportMetadata(root string, data *WorkflowData, scan func(string, string)) {
+func scanRuntimeImportMetadata(reads *workflowReadRecorder, root string, data *WorkflowData, compiledPrompts []string, scan func(string, string)) {
 	var scanRuntimeImports func(string)
 	seenImports := map[string]struct{}{}
 	scanRuntimeImports = func(content string) {
 		for _, ref := range extractRuntimeImportReferences(removeXMLComments(content)) {
 			for _, candidate := range runtimeImportAnalysisCandidatePaths(ref.importPath, root) {
 				key := fmt.Sprintf("%s:%d-%d", candidate, ref.startLine, ref.endLine)
-				if _, seen := seenImports[key]; seen || !runtimeImportAnalysisRealPathAllowed(candidate, root) {
+				if _, seen := seenImports[key]; seen || !runtimeImportAnalysisRealPathAllowed(reads, candidate, root) {
 					continue
 				}
 				raw, err := parser.ReadFile(candidate)
@@ -231,13 +231,13 @@ func scanRuntimeImportMetadata(root string, data *WorkflowData, scan func(string
 			}
 		}
 	}
-	for _, content := range append([]string{data.RawMarkdown, data.MarkdownContent, data.MainWorkflowMarkdown, data.ImportedMarkdown}, data.CompiledPromptMarkdown...) {
+	for _, content := range append([]string{data.Document.RawMarkdown, data.Prompt.MarkdownContent, data.Prompt.MainWorkflowMarkdown, data.Prompt.ImportedMarkdown}, compiledPrompts...) {
 		scanRuntimeImports(content)
 	}
 }
 
-func scanImportedDocumentMetadata(root, markdownPath string, data *WorkflowData, scan func(string, string)) {
-	for file, content := range data.ImportedMetadataDocuments {
+func scanImportedDocumentMetadata(reads *workflowReadRecorder, root, markdownPath string, data *WorkflowData, scan func(string, string)) {
+	for file, content := range data.Document.ImportedMetadataDocuments {
 		kind := "workflow"
 		if strings.Contains(filepath.ToSlash(file), "/agents/") {
 			kind = "artifact"
@@ -246,14 +246,14 @@ func scanImportedDocumentMetadata(root, markdownPath string, data *WorkflowData,
 		}
 		scan(content, kind)
 	}
-	for _, imported := range append(append([]string{}, data.ImportedFiles...), data.ImportPaths...) {
+	for _, imported := range append(append([]string{}, data.Document.ImportedFiles...), data.Prompt.ImportPaths...) {
 		imported, _, _ = strings.Cut(imported, "#")
 		candidates := []string{filepath.Join(root, imported), filepath.Join(filepath.Dir(markdownPath), imported)}
 		if filepath.IsAbs(imported) {
 			candidates = []string{imported}
 		}
 		for _, file := range candidates {
-			if !runtimeImportAnalysisRealPathAllowed(file, root) {
+			if !runtimeImportAnalysisRealPathAllowed(reads, file, root) {
 				continue
 			}
 			if content, err := os.ReadFile(file); err == nil {
@@ -272,7 +272,7 @@ func scanImportedDocumentMetadata(root, markdownPath string, data *WorkflowData,
 	}
 }
 
-func scanRepositoryArtifactMetadata(ctx context.Context, root string, scan func(string, string)) {
+func scanRepositoryArtifactMetadata(ctx context.Context, reads *workflowReadRecorder, root string, scan func(string, string)) {
 	directories := []string{activationSymlinkAgentDir, ".agents/agents", ".claude/agents", ".codex/agents", ".gemini/agents", ".pi/agents"}
 	var files []string
 	for _, directory := range directories {
@@ -306,6 +306,7 @@ func scanRepositoryArtifactMetadata(ctx context.Context, root string, scan func(
 		if _, ok := ignored[file]; ok {
 			continue
 		}
+		reads.recordPath(file)
 		if content, err := os.ReadFile(file); err == nil {
 			scan(string(content), "artifact")
 		} else {

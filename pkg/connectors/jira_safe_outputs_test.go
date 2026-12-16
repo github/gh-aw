@@ -67,6 +67,8 @@ func checkJiraADF(t *testing.T, value any, text string) {
 }
 
 func TestJiraProviderSafeOutputRequests(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name, method, path, response string
 		status                       int
@@ -78,6 +80,8 @@ func TestJiraProviderSafeOutputRequests(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			calls := 0
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls++
@@ -111,6 +115,8 @@ func TestJiraProviderSafeOutputRequests(t *testing.T) {
 }
 
 func TestJiraProviderRejectsUnsafeWrites(t *testing.T) {
+	t.Parallel()
+
 	plan := jiraPlan(t, "https://example.atlassian.net", "service-account")
 	tests := []struct {
 		name, operation, input string
@@ -131,6 +137,8 @@ func TestJiraProviderRejectsUnsafeWrites(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			args := jiraWriteArguments(test.operation)
 			args[test.input] = test.value
 			if _, err := plan.PrepareSafeOutput(test.operation, args); err == nil {
@@ -154,8 +162,12 @@ func TestJiraProviderRejectsUnsafeWrites(t *testing.T) {
 }
 
 func TestJiraProviderWriteErrors(t *testing.T) {
+	t.Parallel()
+
 	for _, status := range []int{400, 401, 403, 429, 500} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+
 			calls := 0
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls++
@@ -173,12 +185,16 @@ func TestJiraProviderWriteErrors(t *testing.T) {
 }
 
 func TestJiraProviderWriteBoundaries(t *testing.T) {
+	t.Parallel()
+
 	plan := jiraPlan(t, "https://example.atlassian.net", "service-account")
 	for _, test := range []struct {
 		operation, input string
 		max              int
 	}{{"create-issue", "summary", 255}, {"create-issue", "description", 32767}, {"add-comment", "text", 32767}, {"add-label", "label", 255}} {
 		t.Run(test.operation+"/"+test.input, func(t *testing.T) {
+			t.Parallel()
+
 			args := jiraWriteArguments(test.operation)
 			args[test.input] = strings.Repeat("x", test.max)
 			if _, err := plan.PrepareSafeOutput(test.operation, args); err != nil {
@@ -193,6 +209,8 @@ func TestJiraProviderWriteBoundaries(t *testing.T) {
 }
 
 func TestJiraProviderIncompleteWriteResponse(t *testing.T) {
+	t.Parallel()
+
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, `{}`)
 	}))

@@ -2,12 +2,12 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"maps"
-	"os/exec"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -340,34 +340,18 @@ func encodeNativeInvocationFixture(t *testing.T, fixture nativeInvocationFixture
 
 func runJavaScriptInvocationEvidence(t *testing.T, sessions []json.RawMessage) []json.RawMessage {
 	t.Helper()
-	nodePath, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
-	}
-	permissionFlag, err := graderNodePermissionFlag(context.Background(), nodePath)
-	if err != nil {
-		t.Skipf("Node.js permission support unavailable: %v", err)
 	}
 	runtimeDir, err := stageGraderRuntime(t.TempDir())
 	require.NoError(t, err)
 	input, err := json.Marshal(sessions)
 	require.NoError(t, err)
-	script := `
-const fs = require("node:fs");
-const path = require("node:path");
-const root = process.argv[1];
-const { createSessionLookups } = require(path.join(root, "grader_session.cjs"));
-const { analyzeInvocationEvidence } = require(path.join(root, "invocation_evidence_graders.cjs"));
-const sessions = JSON.parse(fs.readFileSync(0, "utf8"));
-process.stdout.write(JSON.stringify(sessions.map(session => {
-  try {
-    return analyzeInvocationEvidence(createSessionLookups(session));
-  } catch (error) {
-    return { error: String(error.message) };
-  }
-})));
-`
-	command := exec.Command(nodePath, permissionFlag, "--allow-fs-read="+runtimeDir, "--eval", script, runtimeDir)
+	command := nodejstest.Program(t, nodejs.Program{
+		File:        nodejstest.Fixture(t, "graders_native_invocation_run_java_script_invocation_evidence.cjs"),
+		Args:        []string{runtimeDir},
+		Permissions: &nodejs.Permissions{FSRead: []string{runtimeDir}},
+	})
 	command.Env = []string{}
 	command.Stdin = bytes.NewReader(input)
 	output, err := command.CombinedOutput()

@@ -104,8 +104,8 @@ The workflow achieved a **100% response rate**, meaning every tool request recei
 This indicates:
 ✅ All tools are functioning correctly  
 ✅ No timeout or error conditions  
-✅ Reliable MCP gateway communication  
-✅ Stable Serena server connection  
+✅ All 44 requests received responses through the MCP gateway<br>
+✅ No Serena server connection errors recorded in this run
 
 ## Request/Response Size Analysis
 
@@ -157,7 +157,7 @@ This indicates:
 
 **Data Distribution:**
 - **Bash dominates data transfer:** 42.56% of all data (181.17 KB), with max single response of 109.75 KB
-- **Serena tools are lightweight:** Only 2.89% of total data despite 20.45% of calls
+- **Serena tools have low data volume:** 2.89% of total data across 20.45% of calls
 - **SafeOutputs has largest single request:** 30.40 KB for discussion creation
 
 **Efficiency Patterns:**
@@ -166,8 +166,8 @@ This indicates:
 - **Bash is most verbose:** 10.06 KB average response (11.8x amplification)
 
 **Bandwidth Implications:**
-- Serena tools use **minimal bandwidth** compared to Bash operations
-- Despite lower usage rate, Serena tools are **bandwidth-efficient**
+- Serena tools account for 2.89% of total data, compared with 42.56% for Bash
+- Despite a lower usage rate, Serena tool responses averaged under 1x the request size, compared with 11.8x for Bash
 - Pattern: Language-aware tools return structured, compact data vs. verbose text outputs
 
 ## Statistical Insights
@@ -176,7 +176,7 @@ This indicates:
 
 Only **26.09%** of registered Serena tools were actually used during execution. This suggests:
 
-1. **Over-provisioning:** Many specialized tools are available but not needed for typical workflows
+1. **Over-provisioning:** 17 of the 23 registered Serena tools were not called in this run
 2. **Selective Usage:** Agent prefers general-purpose builtin tools (Bash, Read, Write) over specialized Serena tools
 3. **Workflow Patterns:** Current workflow primarily uses file operations rather than language service features
 
@@ -186,7 +186,7 @@ Only **26.09%** of registered Serena tools were actually used during execution. 
 - **Serena Tools:** 9 calls (20.45%)
 - **Ratio:** 3.78:1 (builtin to Serena)
 
-The agent heavily favors builtin file system tools over Serena's language service capabilities.
+Builtin file system tools account for 77.27% of calls, and Serena tools for 20.45%.
 
 ### Serena Tool Call Patterns
 
@@ -207,13 +207,13 @@ This pattern suggests:
 **Issue:** 73.91% of Serena tools went unused  
 **Recommendation:** Consider lazy-loading or selective tool registration based on workflow requirements
 
-### 2. Promote Serena Tool Usage
+### 2. Increase Serena Tool Usage
 
 **Issue:** High reliance on basic file operations instead of language-aware tools  
 **Recommendation:** 
 - Update agent prompts to encourage Serena tool usage for Go-specific tasks
 - Provide examples of when to use `get_symbols_overview` vs `Read`
-- Highlight benefits of symbol-based navigation over grep/search
+- Document cases where symbol-based navigation differs from grep/search
 
 ### 3. Use Unused Capabilities
 
@@ -363,9 +363,9 @@ graph LR
 
 ## Conclusion
 
-The Serena MCP server successfully provided 23 specialized Go language service tools with 100% response rate reliability. However, actual adoption was modest at 20.45% of total tool calls, with only 6 of 23 tools being used. The agent showed a strong preference for general-purpose builtin tools (77.27% usage), particularly Bash and Read operations.
+The Serena MCP server provided 23 Go language service tools, and 100% of 44 requests received responses. However, actual adoption was modest at 20.45% of total tool calls, with only 6 of 23 tools being used. The agent showed a strong preference for general-purpose builtin tools (77.27% usage), particularly Bash and Read operations.
 
-**Key Takeaway:** While Serena tools are reliable and available, the current workflow design doesn't fully use their language-aware capabilities. Future optimizations should focus on:
+**Key Takeaway:** Serena tools returned responses for all calls in this run, but the current workflow design does not fully use their language-aware capabilities. Future optimizations should focus on:
 1. Encouraging Serena tool usage through better prompts
 2. Right-sizing tool registration to reduce overhead
 3. Demonstrating value of language-aware operations over text-based alternatives

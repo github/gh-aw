@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -15,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
@@ -253,6 +253,8 @@ func TestSessionsDownloadPiNormalizationRequiresTrustedMetadata(t *testing.T) {
 }
 
 func TestSessionsDownloadReportsPiNormalizerFailure(t *testing.T) {
+	require.NoError(t, nodejs.Default().Close())
+	t.Cleanup(func() { _ = nodejs.Default().Close() })
 	content := sessionTestHeader + `{"type":"pi.message_snapshot","data":{"role":"assistant"},"provenance":{"component":"agent"}}` + "\n"
 	calls := installSessionTestGH(t, map[string]map[string]string{
 		"usage": {"aw_session.jsonl": content},
@@ -594,7 +596,7 @@ func TestVerifyUnifiedSessionCheckpointFixedVector(t *testing.T) {
 
 func requireSessionTestNode(t *testing.T) {
 	t.Helper()
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for session parser tests")
 	}
 }

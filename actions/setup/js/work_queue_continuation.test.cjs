@@ -88,7 +88,7 @@ async function runFinish(queue, options = {}) {
   const sha = crypto.createHash("sha256").update(bytes).digest("hex");
   const intents = path.join(directory, "finish.jsonl");
   const effects = path.join(directory, "effects.jsonl");
-  const staged = Object.entries(outcomes).map(([handle, value]) => `${JSON.stringify({ version: 5, claim_handle: handle, outcome: value })}\n`);
+  const staged = Object.entries(outcomes).map(([handle, value]) => `${JSON.stringify({ version: 6, claim_handle: handle, outcome: value })}\n`);
   if (staged.length) fs.writeFileSync(intents, staged.join(""));
   vi.stubEnv("GITHUB_WORKFLOW_REF", WORKER_REF);
   vi.stubEnv("GH_AW_CONTINUATION_ROUTE", route);
@@ -116,7 +116,7 @@ async function runFinish(queue, options = {}) {
 async function runManager(queue, { directory, intents, effects, context, policy: compiled, github = { rest: {} } }) {
   const snapshot = path.join(directory, "snapshot.json");
   const state = replayTransactionLog(queue.fake.contents());
-  fs.writeFileSync(snapshot, JSON.stringify({ version: 5, sha: "head", transactionLog: queue.fake.contents(), origin: { role: "worker", repository: "owner/repo" }, worker: assignmentForDispatch(state, queue.dispatchId), role: "worker" }));
+  fs.writeFileSync(snapshot, JSON.stringify({ version: 6, sha: "head", transactionLog: queue.fake.contents(), origin: { role: "worker", repository: "owner/repo" }, worker: assignmentForDispatch(state, queue.dispatchId), role: "worker" }));
   vi.stubEnv("GH_AW_WORK_QUEUE_ENABLED", "true");
   vi.stubEnv("GH_AW_WORK_QUEUE_ROLE", "worker");
   vi.stubEnv("GH_AW_WORK_QUEUE_SNAPSHOT", snapshot);
@@ -263,7 +263,7 @@ describe("workqueue continuation end to end", () => {
     const snapshotPath = path.join(tempDir(), "snapshot.json");
     fs.writeFileSync(
       snapshotPath,
-      JSON.stringify({ version: 5, sha: "head", transactionLog: h.ledgerText(bound), origin: h.dispatcher, role: "worker", worker: assignmentForDispatch(replayTransactionLog(h.ledgerText(bound)), dispatchId) })
+      JSON.stringify({ version: 6, sha: "head", transactionLog: h.ledgerText(bound), origin: h.dispatcher, role: "worker", worker: assignmentForDispatch(replayTransactionLog(h.ledgerText(bound)), dispatchId) })
     );
     const view = readWorkQueueState(loadWorkQueueSnapshot(snapshotPath), {});
     expect(view.assignment.claims).toEqual([

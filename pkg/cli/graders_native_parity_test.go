@@ -2,32 +2,27 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/require"
 )
 
 func TestNativeBuiltinGradersMatchJavaScript(t *testing.T) {
-	nodePath, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
-	}
-	permissionFlag, err := graderNodePermissionFlag(context.Background(), nodePath)
-	if err != nil {
-		t.Skipf("Node.js permission support unavailable: %v", err)
 	}
 
 	fixtures := nativeGraderParityFixtures()
 	definitions := nativeDefaultGraderDefinitions(t)
-	jsResults := runJavaScriptBuiltinGraders(t, nodePath, permissionFlag, fixtures, definitions)
+	jsResults := runJavaScriptBuiltinGraders(t, fixtures, definitions)
 
 	for fixtureIndex, fixture := range fixtures {
 		t.Run(fixture.name, func(t *testing.T) {
@@ -454,7 +449,7 @@ func largeWorkingSetFixture() nativeGraderParityFixture {
 	return nativeGraderParityFixture{name: "working-set-input-total-beyond-uint64", session: session.String(), evidence: evidence}
 }
 
-func runJavaScriptBuiltinGraders(t *testing.T, nodePath, permissionFlag string, fixtures []nativeGraderParityFixture, definitions []graderRunDefinition) [][]json.RawMessage {
+func runJavaScriptBuiltinGraders(t *testing.T, fixtures []nativeGraderParityFixture, definitions []graderRunDefinition) [][]json.RawMessage {
 	t.Helper()
 	runtimeDir, err := stageGraderRuntime(t.TempDir())
 	require.NoError(t, err)
@@ -473,19 +468,11 @@ func runJavaScriptBuiltinGraders(t *testing.T, nodePath, permissionFlag string, 
 	encodedInput, err := json.Marshal(input)
 	require.NoError(t, err)
 
-	oracleScript := `
-const fs = require("node:fs");
-const path = require("node:path");
-const root = process.argv[1];
-const { runBuiltinGrader } = require(path.join(root, "trace_graders.cjs"));
-const input = JSON.parse(fs.readFileSync(0, "utf8"));
-const output = input.fixtures.map(fixture => ({
-  name: fixture.name,
-  results: input.graders.map(grader => runBuiltinGrader(grader.id, fixture.session, grader)),
-}));
-process.stdout.write(JSON.stringify(output));
-`
-	command := exec.Command(nodePath, permissionFlag, "--allow-fs-read="+runtimeDir, "--eval", oracleScript, runtimeDir)
+	command := nodejstest.Program(t, nodejs.Program{
+		File:        nodejstest.Fixture(t, "graders_native_parity_run_java_script_builtin_graders.cjs"),
+		Args:        []string{runtimeDir},
+		Permissions: &nodejs.Permissions{FSRead: []string{runtimeDir}},
+	})
 	command.Env = []string{}
 	command.Stdin = bytes.NewReader(encodedInput)
 	output, err := command.CombinedOutput()

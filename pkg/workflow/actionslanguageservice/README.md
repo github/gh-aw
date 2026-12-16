@@ -17,7 +17,7 @@ Expression length and nesting are bounded by `MaxExpressionLength` and `MaxExpre
 | `Walk`, `Reference`, `References` | Traversal and extraction of context references from an expression AST. |
 | `RewriteReferences`, `WrappedExpression` | Source-preserving reference rewriting and extraction of a complete wrapped expression. |
 | `Pattern`, `ReferencePattern` | Helpers for matching and rewriting expression references in source text. |
-| `Interpolation`, `ExtractExpressions` | Finds expression interpolations in source while respecting quoted strings. |
+| `Interpolation`, `ExtractExpressions`, `IsWholeExpression` | Finds expression interpolations in source while respecting quoted strings, and checks for a single full-string interpolation. |
 | `Workflow`, `ParseWorkflow` | Parses workflow YAML and records expressions by YAML node. |
 | `ActionsIdentifier` | Validates identifiers used by Actions syntax. |
 | `ValidateWorkflowWithCacheMode` | Validates workflow YAML against the compiler's cache-mode schema. |

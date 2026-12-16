@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -37,8 +36,8 @@ func (c *Compiler) validatePromptTools(data *WorkflowData, markdownPath string) 
 	if data == nil {
 		return
 	}
-	contents := []string{data.MarkdownContent, data.MainWorkflowMarkdown, data.ImportedMarkdown}
-	for _, entry := range data.PromptImports {
+	contents := []string{data.Prompt.MarkdownContent, data.Prompt.MainWorkflowMarkdown, data.Prompt.ImportedMarkdown}
+	for _, entry := range data.Prompt.PromptImports {
 		contents = append(contents, entry.Markdown)
 	}
 	contents = append(contents, c.collectRuntimeImportMarkdownForCompilerAnalysis(data))
@@ -52,12 +51,12 @@ func (c *Compiler) validatePromptTools(data *WorkflowData, markdownPath string) 
 			key := requirement
 			key.nativeMCP = false
 			key.fullCommand = ""
-			if seen[key] || promptToolAvailable(data, requirement, capabilities) {
+			if seen[key] || promptToolAvailable(data, requirement, capabilities, c.effectiveUseSamples(data)) {
 				continue
 			}
 			seen[key] = true
 			message := promptToolWarning(data, requirement)
-			fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 			c.IncrementWarningCount()
 		}
 	}
@@ -392,7 +391,7 @@ func promptToolTransportUnavailable(data *WorkflowData, requirement promptToolRe
 	return requirement.nativeMCP && slices.Contains(getMCPCLIExcludeFromAgentConfig(data), requirement.server)
 }
 
-func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, capabilities EngineCapabilities) bool {
+func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, capabilities EngineCapabilities, useSamples ...bool) bool {
 	if requirement.command != "" || (requirement.server == "bash" && requirement.tool == "") {
 		return promptShellAvailable(data, requirement.command, requirement.fullCommand, capabilities)
 	}
@@ -402,19 +401,23 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 	// Framework-generated servers are not necessarily present in the tools map.
 	switch requirement.server {
 	case "native-read":
-		return ResolveEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(data) != LLMProviderGitHub
+		return ResolveEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(data)) != LLMProviderGitHub
 	case "safeoutputs":
-		return slices.Contains(collectSafeOutputsManifestTools(data), requirement.tool)
+		return slices.Contains(collectSafeOutputsManifestTools(data, useSamples...), requirement.tool)
 	case "mcpscripts":
-		if !IsMCPScriptsEnabled(data.MCPScripts) {
+		if !data.MCPScripts.Enabled() {
 			return false
 		}
 		tool, present := data.MCPScripts.Tools[requirement.tool]
 		return present && tool != nil
+	case "work-queue":
+		if isWorkQueueEnabled(data) {
+			return slices.Contains(workQueueMCPToolNames(data), requirement.tool)
+		}
 	case "agenticworkflows":
 		return true // Availability depends on engine runtime features, not tools.allowed.
 	}
-	return configuredMCPToolAvailable(data.Tools, requirement.server, requirement.tool)
+	return configuredMCPToolAvailable(data.Tools.ToMap(), requirement.server, requirement.tool)
 }
 
 func configuredMCPToolAvailable(tools map[string]any, server, tool string) bool {
@@ -445,7 +448,7 @@ func configuredMCPToolAvailable(tools map[string]any, server, tool string) bool 
 }
 
 func promptShellAvailable(data *WorkflowData, command, fullCommand string, capabilities EngineCapabilities) bool {
-	if data.BashDisabled || isBashExplicitlyRefused(data.Tools) {
+	if data.EffectiveTools().BashDisabled || data.Tools.BashRefused() {
 		return !capabilities.BashDisable && !capabilities.BashCommandAllowlist
 	}
 	// Engines without command allowlisting retain their native shell defaults.

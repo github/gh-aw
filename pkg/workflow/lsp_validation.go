@@ -19,17 +19,18 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 	if err := validateLSPMCPWorkflow(workflowData); err != nil {
 		return err
 	}
-	if _, usesTypeScript := workflowData.LSPAnalysisServers["typescript"]; usesTypeScript && typescriptLSPPinsErr != nil {
+	settings := &workflowData.EffectiveTools().LSP
+	if _, usesTypeScript := settings.AnalysisServers["typescript"]; usesTypeScript && typescriptLSPPinsErr != nil {
 		return fmt.Errorf("load bundled TypeScript LSP pins: %w", typescriptLSPPinsErr)
 	}
-	if len(workflowData.LSP) == 0 {
+	if len(settings.AgentServers) == 0 {
 		return nil
 	}
 
-	lspValidationLog.Printf("validateLSPSupport: validating %d LSP config(s)", len(workflowData.LSP))
+	lspValidationLog.Printf("validateLSPSupport: validating %d LSP config(s)", len(settings.AgentServers))
 
-	manager := NewLSPManager(workflowData.LSP)
-	field := workflowData.lspAgentConfigPath
+	manager := NewLSPManager(settings.AgentServers)
+	field := settings.AgentConfigPath
 	if field == "" {
 		field = "lsp"
 	}

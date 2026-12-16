@@ -9,6 +9,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,36 +35,32 @@ func TestApplyDefaultMaxAICreditsEnvToMap(t *testing.T) {
 	t.Run("sets default agent expression when max-ai-credits is unset", func(t *testing.T) {
 		env := map[string]string{}
 		applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
+			Engine: &EngineConfig{ID: "copilot"},
 		})
 		assert.Equal(t, compilerenv.BuildDefaultMaxAICreditsExpression(strconv.FormatInt(constants.DefaultMaxAICredits, 10)), env[awfMaxAICreditsVarName])
 	})
 
 	t.Run("sets default detection expression for detection runs", func(t *testing.T) {
 		env := map[string]string{}
-		applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{
-			IsDetectionRun: true,
-			EngineConfig:   &EngineConfig{ID: "copilot"},
-		})
+		applyDefaultMaxAICreditsEnvToMap(env, testRun(runPhaseDetection, &WorkflowData{
+			Engine: &EngineConfig{ID: "copilot"},
+		}))
 		assert.Equal(t, compilerenv.BuildDefaultDetectionMaxAICreditsExpression(strconv.FormatInt(constants.DefaultDetectionMaxAICredits, 10)), env[awfMaxAICreditsVarName])
 	})
 
 	t.Run("sets default evals expression for evals runs", func(t *testing.T) {
 		env := map[string]string{}
-		applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{
-			IsEvalsRun:   true,
-			EngineConfig: &EngineConfig{ID: "copilot"},
-		})
+		applyDefaultMaxAICreditsEnvToMap(env, testRun(runPhaseEvals, &WorkflowData{
+			Engine: &EngineConfig{ID: "copilot"},
+		}))
 		assert.Equal(t, compilerenv.BuildDefaultEvalsMaxAICreditsExpression(strconv.FormatInt(constants.DefaultDetectionMaxAICredits, 10)), env[awfMaxAICreditsVarName])
 	})
 
 	t.Run("does not set expression when max-ai-credits is configured", func(t *testing.T) {
 		env := map[string]string{}
 		applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{
-			EngineConfig: &EngineConfig{
-				ID:           "copilot",
-				MaxAICredits: 777,
-			},
+			Engine:  &EngineConfig{ID: "copilot"},
+			Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
 		})
 		_, exists := env[awfMaxAICreditsVarName]
 		assert.False(t, exists)
@@ -83,7 +81,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "engine.env secret var is auto-excluded",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"GOOGLE_API_KEY": "${{ secrets.SOME_KEY }}",
 					},
@@ -95,7 +93,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "engine.env non-secret var is not excluded",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"DEBUG":     "true",
 						"LOG_LEVEL": "info",
@@ -109,7 +107,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "engine.env mixes secret and non-secret vars: only secrets excluded",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"GOOGLE_API_KEY": "${{ secrets.SOME_KEY }}",
 						"LOG_LEVEL":      "debug",
@@ -123,7 +121,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "engine.env secret combined with core secret vars",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"CUSTOM_API_KEY": "${{ secrets.CUSTOM_KEY }}",
 					},
@@ -135,7 +133,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "engine.env secret embedded in a larger string is excluded",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"AUTH_HEADER": "Bearer ${{ secrets.TOKEN }}",
 					},
@@ -147,7 +145,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "nil engine config produces no exclusions beyond core secrets",
 			workflowData: &WorkflowData{
-				EngineConfig: nil,
+				Engine: nil,
 			},
 			coreSecretVarNames: []string{"COPILOT_GITHUB_TOKEN"},
 			want:               []string{"COPILOT_GITHUB_TOKEN"},
@@ -156,7 +154,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "mcp-scripts env var with job-output value is excluded",
 			workflowData: &WorkflowData{
-				MCPScripts: &MCPScriptsConfig{
+				MCPScripts: MCPScriptsConfig{
 					Tools: map[string]*MCPScriptToolConfig{
 						"example": {
 							Env: map[string]string{
@@ -172,7 +170,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "mcp-scripts env var with static value is not excluded",
 			workflowData: &WorkflowData{
-				MCPScripts: &MCPScriptsConfig{
+				MCPScripts: MCPScriptsConfig{
 					Tools: map[string]*MCPScriptToolConfig{
 						"example": {
 							Env: map[string]string{
@@ -189,7 +187,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "engine.env var with job-output value is excluded",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"GITHUB_TOKEN": "${{ needs.token_job.outputs.github_token }}",
 					},
@@ -201,7 +199,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "engine.env non-credential job-output var is excluded (consistent with secret behavior)",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"REPO_URL": "${{ needs.setup.outputs.repo_url }}",
 					},
@@ -213,7 +211,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "mcp-scripts env var with job-output value mixed with secret: both excluded",
 			workflowData: &WorkflowData{
-				MCPScripts: &MCPScriptsConfig{
+				MCPScripts: MCPScriptsConfig{
 					Tools: map[string]*MCPScriptToolConfig{
 						"tool1": {
 							Env: map[string]string{
@@ -233,7 +231,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "excluded-env frontmatter field adds names unconditionally",
 			workflowData: &WorkflowData{
-				ExcludedEnv: []string{"MY_CUSTOM_TOKEN", "ANOTHER_SECRET"},
+				ExcludedEnv: excludedenv.Config{Names: []string{"MY_CUSTOM_TOKEN", "ANOTHER_SECRET"}},
 			},
 			coreSecretVarNames: []string{},
 			want:               []string{"MY_CUSTOM_TOKEN", "ANOTHER_SECRET"},
@@ -241,7 +239,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "excluded-env combined with core secrets: all excluded",
 			workflowData: &WorkflowData{
-				ExcludedEnv: []string{"CUSTOM_PAT"},
+				ExcludedEnv: excludedenv.Config{Names: []string{"CUSTOM_PAT"}},
 			},
 			coreSecretVarNames: []string{"COPILOT_GITHUB_TOKEN"},
 			want:               []string{"COPILOT_GITHUB_TOKEN", "CUSTOM_PAT"},
@@ -249,12 +247,12 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "excluded-env deduplicates with auto-detected secrets",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"MY_TOKEN": "${{ secrets.MY_TOKEN }}",
 					},
 				},
-				ExcludedEnv: []string{"MY_TOKEN"},
+				ExcludedEnv: excludedenv.Config{Names: []string{"MY_TOKEN"}},
 			},
 			coreSecretVarNames: []string{},
 			want:               []string{"MY_TOKEN"},
@@ -271,7 +269,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "empty excluded-env has no effect",
 			workflowData: &WorkflowData{
-				ExcludedEnv: []string{},
+				ExcludedEnv: excludedenv.Config{Names: []string{}},
 			},
 			coreSecretVarNames: []string{},
 			want:               []string{},
@@ -302,19 +300,19 @@ func TestOTLPEnvExcludedFromAWFSandboxes(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Env:          tt.env,
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Env:    WorkflowEnv{YAML: tt.env},
+				Engine: &EngineConfig{ID: "copilot"},
 			}
 			for _, phase := range []struct {
 				name string
-				data *WorkflowData
+				data *EngineRun
 			}{
-				{name: "agent", data: data},
-				{name: "detection", data: buildThreatDetectionWorkflowData(data, "copilot")},
+				{name: "agent", data: NewMainEngineRun(data)},
+				{name: "detection", data: newDetectionBase(data, "copilot", actionPinServices{})},
 			} {
 				t.Run(phase.name, func(t *testing.T) {
 					excluded := ComputeAWFExcludeEnvVarNames(phase.data, []string{"COPILOT_GITHUB_TOKEN"})
-					args := BuildAWFArgs(AWFCommandConfig{WorkflowData: phase.data, ExcludeEnvVarNames: excluded})
+					args := BuildAWFArgs(AWFCommandConfig{Run: phase.data, ExcludeEnvVarNames: excluded})
 					assert.Contains(t, args, "--env-all")
 					for _, name := range otlpSandboxExcludedEnvVarNames {
 						if tt.want {
@@ -348,13 +346,13 @@ func TestComputeAWFExcludeEnvVarNamesDetectsSecretExpressionsAcrossSources(t *te
 				workflowData := &WorkflowData{}
 				switch source {
 				case "engine":
-					workflowData.EngineConfig = &EngineConfig{Env: map[string]string{envName: expression.value}}
+					workflowData.Engine = &EngineConfig{Env: map[string]string{envName: expression.value}}
 				case "agent":
-					workflowData.SandboxConfig = &SandboxConfig{
+					workflowData.Sandbox = SandboxConfig{
 						Agent: &AgentSandboxConfig{Env: map[string]string{envName: expression.value}},
 					}
 				case "mcp-scripts":
-					workflowData.MCPScripts = &MCPScriptsConfig{
+					workflowData.MCPScripts = MCPScriptsConfig{
 						Tools: map[string]*MCPScriptToolConfig{
 							"example": {Env: map[string]string{envName: expression.value}},
 						},
@@ -370,22 +368,21 @@ func TestComputeAWFExcludeEnvVarNamesDetectsSecretExpressionsAcrossSources(t *te
 // TestMainAgentRunUsesStandardCreditsExpressionNotDetectionExpression verifies that
 // a standard (non-detection) main-agent run emits the main-agent credits expression
 // (vars.GH_AW_DEFAULT_MAX_AI_CREDITS) and not the detection-specific one, so a future
-// refactor that accidentally sets IsDetectionRun on main-agent data will be caught.
+// refactor that accidentally selects the detection phase on main-agent data will be caught.
 func TestMainAgentRunUsesStandardCreditsExpressionNotDetectionExpression(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "claude",
 			// MaxAICredits is zero (not set in frontmatter) to trigger runtime expression injection.
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
 		},
-		// IsDetectionRun is false by default — this is a main-agent run.
 	}
 
 	engine := NewClaudeEngine()
-	steps := engine.GetExecutionSteps(workflowData, "test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 	require.NotEmpty(t, steps, "should produce execution steps")
 
 	stepContent := strings.Join(steps[0], "\n")
@@ -397,18 +394,18 @@ func TestMainAgentRunUsesStandardCreditsExpressionNotDetectionExpression(t *test
 }
 
 func TestHostRuntimeTmpEnvExcludedFromAWFSandboxes(t *testing.T) {
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
 	for _, phase := range []struct {
 		name string
-		data *WorkflowData
+		data *EngineRun
 	}{
-		{name: "agent", data: data},
-		{name: "detection", data: buildThreatDetectionWorkflowData(data, "copilot")},
+		{name: "agent", data: NewMainEngineRun(data)},
+		{name: "detection", data: newDetectionBase(data, "copilot", actionPinServices{})},
 	} {
 		t.Run(phase.name, func(t *testing.T) {
 			for _, input := range [][]string{{"COPILOT_GITHUB_TOKEN"}, {"COPILOT_GITHUB_TOKEN", "TMPDIR"}} {
 				excluded := ComputeAWFExcludeEnvVarNames(phase.data, input)
-				joined := strings.Join(BuildAWFArgs(AWFCommandConfig{WorkflowData: phase.data, ExcludeEnvVarNames: excluded}), " ")
+				joined := strings.Join(BuildAWFArgs(AWFCommandConfig{Run: phase.data, ExcludeEnvVarNames: excluded}), " ")
 				for _, name := range []string{"TMPDIR", "GH_AW_RUNTIME_TMP_DIR", "GH_AW_RUNTIME_TMP_ID"} {
 					assert.Equal(t, 1, strings.Count(joined, "--exclude-env "+name+" "), name)
 				}
@@ -427,11 +424,11 @@ func TestHostRuntimeTmpEnvLegacyAWFFallback(t *testing.T) {
 	} {
 		t.Run(version.value, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version.value}},
+				Engine:  &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version.value}},
 			}
-			for _, phase := range []*WorkflowData{data, buildThreatDetectionWorkflowData(data, "copilot")} {
-				command := BuildAWFCommand(AWFCommandConfig{WorkflowData: phase, EngineName: "copilot", EngineCommand: "run-agent", LogFile: "/tmp/agent.log"})
+			for _, phase := range []*EngineRun{NewMainEngineRun(data), newDetectionBase(data, "copilot", actionPinServices{})} {
+				command := BuildAWFCommand(AWFCommandConfig{Run: phase, EngineName: "copilot", EngineCommand: "run-agent", LogFile: "/tmp/agent.log"})
 				fallback := "unset TMPDIR GH_AW_RUNTIME_TMP_DIR GH_AW_RUNTIME_TMP_ID; run-agent"
 				if version.old {
 					assert.Contains(t, command, fallback)

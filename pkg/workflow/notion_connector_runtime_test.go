@@ -253,10 +253,10 @@ func TestNotionConnectorRequiresExactResponseNotJustGrant(t *testing.T) {
 	require.NoError(t, err)
 	for _, read := range []bool{true, false} {
 		calls, secrets := 0, 0
-		plan, phase, capability, operation, fixture := data.Connectors["notion"].Agent, "agent", "mcp", "get-page", "page"
+		plan, phase, capability, operation, fixture := data.Connectors.Resolved["notion"].Agent, "agent", "mcp", "get-page", "page"
 		args := map[string]any{"page-id": notionPageID}
 		if !read {
-			plan, phase, capability, operation, fixture = data.Connectors["notion"].SafeOutputs, "safe-output", "safe-output", "add-comment", "comment"
+			plan, phase, capability, operation, fixture = data.Connectors.Resolved["notion"].SafeOutputs, "safe-output", "safe-output", "add-comment", "comment"
 			args["text"] = "Release reference reviewed."
 		}
 		response := strings.Replace(notionResponseFixture(t, fixture), notionPageID, other, 1)

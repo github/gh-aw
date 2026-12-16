@@ -19,7 +19,7 @@ func TestCompilePipelineStageRecordsFiles(t *testing.T) {
 	require.NoError(t, os.WriteFile(lockFile, []byte("name: test\n"), 0o644))
 	data := &workflow.WorkflowData{
 		WorkflowID: "test",
-		MCPScripts: &workflow.MCPScriptsConfig{Tools: map[string]*workflow.MCPScriptToolConfig{
+		MCPScripts: workflow.MCPScriptsConfig{Tools: map[string]*workflow.MCPScriptToolConfig{
 			"inspect": {Run: "echo test"},
 		}},
 	}

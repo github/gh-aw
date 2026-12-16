@@ -2,18 +2,15 @@ package workflow
 
 import (
 	"maps"
-	"strconv"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 var compilerDevelopmentLog = logger.New("workflow:compiler_development")
 
 func (c *Compiler) disableDryRunPushJobs() {
-	if !c.dryRun {
+	if !c.dryRunEffects().DisablePushJobs {
 		return
 	}
 	for name, job := range c.jobManager.GetAllJobs() {
@@ -27,148 +24,56 @@ func (c *Compiler) disableDryRunPushJobs() {
 }
 
 func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
-	if !c.dryRun {
+	if !c.activePolicy(data).DryRun {
 		return data
 	}
-	result := *c.dryRunConclusionData(data)
-	before := result
-	defer logDryRunWorkflowChanges(&before, &result)
-	result.Roles = nil
-	for _, role := range data.Roles {
-		if role == "admin" || role == "maintainer" || role == "maintain" {
-			result.Roles = append(result.Roles, role)
-		}
-	}
-	if len(result.Roles) == 0 {
-		result.Roles = []string{"admin", "maintainer"}
-	}
-	result.Bots = nil
-	result.AIReaction = "none"
-	result.LockForAgent = false
-	result.LabelCommandRemoveLabel = false
-	result.ReportBlockedVersionDisabled = true
-	result.AdaptiveRouting = false
-	result.Tools = maps.Clone(data.Tools)
-	if _, exists := result.Tools["work-queue"]; exists {
-		result.Tools["work-queue"] = false
-	}
-	if github, configured := result.Tools["github"]; configured && github != false {
-		config, ok := github.(map[string]any)
-		if !ok || config == nil {
-			config = make(map[string]any)
-		} else {
-			config = maps.Clone(config)
-		}
-		config["read-only"] = true
-		result.Tools["github"] = config
-	}
-	if data.ParsedTools != nil {
-		tools := *data.ParsedTools
-		if tools.GitHub != nil {
-			github := *tools.GitHub
-			github.ReadOnly = true
-			tools.GitHub = &github
-		}
-		result.ParsedTools = &tools
-	}
-	setDryRunMemoryRestoreOnly(&result, data)
-	return &result
+	result := c.applyDryRunSemanticNarrowing(data)
+	logDryRunWorkflowChanges(data, result)
+	return result
 }
 
-func setDryRunMemoryRestoreOnly(result, original *WorkflowData) {
-	if original.CacheMemoryConfig != nil {
-		config := *original.CacheMemoryConfig
-		config.Caches = sliceutil.Map(config.Caches, func(cache CacheMemoryEntry) CacheMemoryEntry {
-			cache.RestoreOnly = true
-			return cache
-		})
-		result.CacheMemoryConfig = &config
-	}
-	if original.DriveMemoryConfig != nil {
-		config := *original.DriveMemoryConfig
-		config.Drives = sliceutil.Map(config.Drives, func(drive DriveMemoryEntry) DriveMemoryEntry {
-			drive.RestoreOnly = true
-			return drive
-		})
-		result.DriveMemoryConfig = &config
-	}
-}
-
-func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
-	if !c.dryRun {
-		return data
-	}
+// applyDryRunSemanticNarrowing applies all feature-slice dry-run narrowings and
+// value-copy restrictions in one pure pass without mutating data.
+func (c *Compiler) applyDryRunSemanticNarrowing(data *WorkflowData) *WorkflowData {
 	result := *data
-	defer logDryRunWorkflowChanges(data, &result)
-	result.DryRun = true
-	result.ReactionRemoveOnComplete = false
-	if result.RunName == workQueueWorkerRunName {
-		result.RunName = ""
+	result.Triggers.TriggerAccess = data.Triggers.TriggerAccess.DryRun()
+	result.Triggers.Commands = data.Triggers.Commands.DryRun()
+	result.Triggers.ActivationChecks = data.Triggers.ActivationChecks.DryRun()
+	result.ModelPolicy.AdaptiveSetting.Enabled = false
+	tools := *data.EffectiveTools()
+	tools.Memory = tools.Memory.DryRun()
+	result.Tools = &tools
+	result.Experiments = data.Experiments.DryRun()
+	applyDryRunWorkQueue(&result)
+	result.Observability = c.compileState.features.telemetry
+	if !c.compileState.active {
+		result.Observability = data.Observability.DryRun()
 	}
-	result.OTLPEndpoint = ""
-	result.OTLPHeaders = ""
-	result.OTLPEndpoints = ""
-	result.OTLPUsesEnterpriseDefaults = false
-	result.RawFrontmatter = maps.Clone(data.RawFrontmatter)
-	delete(result.RawFrontmatter, "observability")
-	delete(result.RawFrontmatter, maxDailyAICreditsField)
-	frontmatter := *data.ParsedFrontmatter
-	frontmatter.Observability = nil
-	result.ParsedFrontmatter = &frontmatter
-	prepareDryRunCreditLimits(&result, data)
-	value := false
-	result.StatusComment = &value
-	result.StatusCommentFailureOnly = false
-	if data.SafeOutputs == nil {
-		return &result
+	result.Triggers.ActivationFeedback = data.Triggers.ActivationFeedback.DryRun()
+	result.Triggers.RunGating = data.Triggers.RunGating.DryRun()
+	applyDryRunDailyAICredits(&result, data)
+	applyDryRunBudgets(&result, data)
+	if tools.GitHub != nil {
+		github := *tools.GitHub
+		github.ReadOnly = true
+		tools.GitHub = &github
 	}
-	outputs := *data.SafeOutputs
-	staged := TemplatableBool("true")
-	outputs.Staged = &staged
-	disableConclusionIssueReporting(&outputs)
-	result.SafeOutputs = &outputs
+	if data.SafeOutputs != nil {
+		outputs := *data.SafeOutputs
+		staged := TemplatableBool("true")
+		outputs.Staged = &staged
+		outputs.AuthorizationCoverage = maps.Clone(outputs.AuthorizationCoverage)
+		for name, coverage := range outputs.AuthorizationCoverage {
+			switch coverage {
+			case "", "unconfigured", "builtin-exempt", "staged":
+			default:
+				outputs.AuthorizationCoverage[name] = "staged"
+			}
+		}
+		disableConclusionIssueReporting(&outputs)
+		result.SafeOutputs = &outputs
+	}
 	return &result
-}
-
-func prepareDryRunCreditLimits(result, original *WorkflowData) {
-	result.MaxDailyAICredits = nil
-	result.MaxDailyAICreditsExplicit = false
-	result.MaxDailyAICBackend = ""
-	result.MaxDailyAICreditsGitHubApp = nil
-	result.MaxDailyAICContinueOnError = false
-	if original.MaxDailyAICredits == nil {
-		return
-	}
-	if original.EngineConfig != nil && original.EngineConfig.MaxAICredits > 0 {
-		return
-	}
-	if value, ok := original.RawFrontmatter["max-ai-credits"].(string); ok && isExpression(value) {
-		return
-	}
-	if !original.MaxDailyAICreditsExplicit && (original.EngineConfig == nil || original.EngineConfig.MaxAICredits == 0) {
-		return
-	}
-	budget := *original.MaxDailyAICredits
-	engine := EngineConfig{}
-	if original.EngineConfig != nil {
-		engine = *original.EngineConfig
-	}
-	if isExpression(budget) {
-		engine.MaxAICredits = 0
-	} else {
-		engine.MaxAICredits = parseMaxAICreditsValue(budget)
-	}
-	if !original.MaxDailyAICreditsExplicit {
-		engine.MaxAICredits = constants.DefaultMaxAICredits
-		budget = strconv.FormatInt(engine.MaxAICredits, 10)
-	}
-	result.EngineConfig = &engine
-	if result.RawFrontmatter == nil {
-		result.RawFrontmatter = make(map[string]any)
-	}
-	result.RawFrontmatter["max-ai-credits"] = budget
-	value := TemplatableInt32(budget)
-	result.ParsedFrontmatter.MaxAICredits = &value
 }
 
 func disableConclusionIssueCreation(config *IssueReportingConfig) *IssueReportingConfig {

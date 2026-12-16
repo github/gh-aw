@@ -12,6 +12,8 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,12 +49,12 @@ func TestMCPScriptsStepCodeGenerationStability(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		MCPScripts:      mcpScriptsConfig,
-		Tools:           make(map[string]any),
-		FrontmatterHash: "stabletesthash1234567890abcdef",
-		Features: map[string]any{
+		MCPScripts: *mcpScriptsConfig,
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			"mcp-scripts": true, // Feature flag is optional now
-		},
+		}},
+		Tools:    NewTools(make(map[string]any)),
+		Document: WorkflowDocument{FrontmatterHash: "stabletesthash1234567890abcdef"},
 	}
 
 	// Generate MCP setup code multiple times using the actual compiler method
@@ -65,7 +67,7 @@ func TestMCPScriptsStepCodeGenerationStability(t *testing.T) {
 
 	for i := 0; i < iterations; i++ {
 		var yaml strings.Builder
-		require.NoError(t, compiler.generateMCPSetup(&yaml, workflowData.Tools, mockEngine, workflowData))
+		require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil))
 		outputs[i] = yaml.String()
 	}
 
@@ -125,7 +127,7 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 		{
 			name: "custom version specified in frontmatter",
 			sandboxConfig: &SandboxConfig{
-				MCP: &MCPGatewayRuntimeConfig{
+				MCP: &sandbox.MCPConfig{
 					Container: constants.DefaultMCPGatewayContainer,
 					Version:   "v0.0.5",
 					Port:      8080,
@@ -137,7 +139,7 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 		{
 			name: "no version specified - should use default",
 			sandboxConfig: &SandboxConfig{
-				MCP: &MCPGatewayRuntimeConfig{
+				MCP: &sandbox.MCPConfig{
 					Container: constants.DefaultMCPGatewayContainer,
 					Port:      8080,
 				},
@@ -148,7 +150,7 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 		{
 			name: "empty version string - should use default",
 			sandboxConfig: &SandboxConfig{
-				MCP: &MCPGatewayRuntimeConfig{
+				MCP: &sandbox.MCPConfig{
 					Container: constants.DefaultMCPGatewayContainer,
 					Version:   "",
 					Port:      8080,
@@ -160,7 +162,7 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 		{
 			name: "dynamic enclave without explicit version uses default when it satisfies delegation minimum",
 			sandboxConfig: &SandboxConfig{
-				MCP: &MCPGatewayRuntimeConfig{
+				MCP: &sandbox.MCPConfig{
 					Container: constants.DefaultMCPGatewayContainer,
 					Version:   "",
 					Port:      8080,
@@ -172,7 +174,7 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 		{
 			name: "version 'latest' preserved",
 			sandboxConfig: &SandboxConfig{
-				MCP: &MCPGatewayRuntimeConfig{
+				MCP: &sandbox.MCPConfig{
 					Container: constants.DefaultMCPGatewayContainer,
 					Version:   "latest",
 					Port:      8080,
@@ -184,7 +186,7 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 		{
 			name: "custom version with different format",
 			sandboxConfig: &SandboxConfig{
-				MCP: &MCPGatewayRuntimeConfig{
+				MCP: &sandbox.MCPConfig{
 					Container: constants.DefaultMCPGatewayContainer,
 					Version:   "1.2.3",
 					Port:      8080,
@@ -198,27 +200,29 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				SandboxConfig: tt.sandboxConfig,
-				Tools:         map[string]any{"github": map[string]any{}},
+				Tools: NewTools(map[string]any{"github": map[string]any{}}),
+			}
+			if tt.sandboxConfig != nil {
+				workflowData.Sandbox = *tt.sandboxConfig
 			}
 			if tt.name == "dynamic enclave without explicit version uses default when it satisfies delegation minimum" {
 				workflowData = dynamicEnclaveWorkflowData()
-				workflowData.SandboxConfig.MCP.Version = ""
+				workflowData.Sandbox.MCP.Version = ""
 			}
 
 			// Ensure MCP gateway config is applied (includes normalization of "latest")
 			ensureDefaultMCPGatewayConfig(workflowData)
 
 			// After normalization, verify the version matches expected
-			require.NotNil(t, workflowData.SandboxConfig, "SandboxConfig should not be nil")
-			require.NotNil(t, workflowData.SandboxConfig.MCP, "MCP gateway config should not be nil")
+			require.True(t, workflowData.Sandbox.Configured(), "Sandbox config should be configured")
+			require.NotNil(t, workflowData.Sandbox.MCP, "MCP gateway config should not be nil")
 
-			actualVersion := workflowData.SandboxConfig.MCP.Version
+			actualVersion := workflowData.Sandbox.MCP.Version
 			assert.Equal(t, tt.expectedVersion, actualVersion,
 				"Version after normalization should be %s (%s)", tt.expectedVersion, tt.description)
 
 			// Test 1: Verify docker image collection uses the correct version
-			dockerImages := collectDockerImages(workflowData.Tools, workflowData, ActionModeRelease)
+			dockerImages := collectDockerImages(workflowData.Tools.ToMap(), workflowData, ActionModeRelease)
 			expectedImage := constants.DefaultMCPGatewayContainer + ":" + tt.expectedVersion
 			// collectDockerImages applies embedded container pins when available, so resolve
 			// the pinned reference for the expected image if one exists.
@@ -242,7 +246,7 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 			var yaml strings.Builder
 			mockEngine := NewClaudeEngine()
 
-			require.NoError(t, compiler.generateMCPSetup(&yaml, workflowData.Tools, mockEngine, workflowData))
+			require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil))
 			setupOutput := yaml.String()
 
 			// The setup output should contain the container image with the correct version

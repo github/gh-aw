@@ -37,6 +37,7 @@ var AllowedExpressions = []string{
 	"github.event.review_comment.id",
 	"github.event.sender.id",
 	"github.event.workflow_run.id",
+	"github.event.workflow_run.name",
 	"github.event.workflow_run.conclusion",
 	"github.event.workflow_run.html_url",
 	"github.event.workflow_run.head_sha",

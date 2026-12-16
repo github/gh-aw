@@ -16,6 +16,7 @@ type ghAwSetupStepConfig struct {
 	fallbackActionRefTag string
 	workflowData         *WorkflowData
 	withFields           map[string]string
+	actionPins           actionPinServices
 }
 
 func generateGhAwSetupStep(config ghAwSetupStepConfig) (GitHubActionStep, error) {
@@ -65,10 +66,14 @@ func generateGhAwSetupStep(config ghAwSetupStepConfig) (GitHubActionStep, error)
 //  2. Otherwise use the static pin table (getActionPin) when available.
 //  3. Otherwise fall back to repo@tag, then repo with no ref as a final fallback.
 func resolveGhAwSetupActionRef(config ghAwSetupStepConfig) (reference string, err error) {
-	defer func() { config.workflowData.recordGeneratedActionRef(reference) }()
+	defer func() {
+		if config.actionPins.recordGeneratedRef != nil {
+			config.actionPins.recordGeneratedRef(reference)
+		}
+	}()
 	if config.workflowData != nil {
 		actionRef := fmt.Sprintf("%s@%s", config.actionRepo, config.cliVersion)
-		pinnedRef, err := getGeneratedActionPinWithData(config.actionRepo, config.cliVersion, config.workflowData)
+		pinnedRef, err := resolveActionPinWithPins(config.actionRepo, config.cliVersion, config.workflowData, true, config.actionPins)
 		if err != nil {
 			return actionRef, err
 		}

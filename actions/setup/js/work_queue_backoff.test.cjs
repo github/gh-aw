@@ -17,7 +17,7 @@ function scheduleContext(overrides = {}) {
 }
 
 function policy() {
-  return { version: 5, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, max_attempts: 3 } } };
+  return { version: 6, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, max_attempts: 3 } } };
 }
 
 function fakeCore() {

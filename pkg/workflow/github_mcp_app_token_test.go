@@ -47,14 +47,14 @@ Test workflow with GitHub MCP Server app configuration.
 
 	workflowData, err := compiler.ParseWorkflowFile(testFile)
 	require.NoError(t, err, "Failed to parse markdown content")
-	require.NotNil(t, workflowData.ParsedTools, "ParsedTools should not be nil")
-	require.NotNil(t, workflowData.ParsedTools.GitHub, "GitHub tool should be parsed")
-	require.NotNil(t, workflowData.ParsedTools.GitHub.GitHubApp, "App configuration should be parsed")
+	require.NotNil(t, workflowData.Tools, "Tools should not be nil")
+	require.NotNil(t, workflowData.Tools.GitHub, "GitHub tool should be parsed")
+	require.NotNil(t, workflowData.Tools.GitHub.GitHubApp, "App configuration should be parsed")
 
 	// Verify app configuration
-	assert.Equal(t, "${{ vars.APP_ID }}", workflowData.ParsedTools.GitHub.GitHubApp.AppID)
-	assert.Equal(t, "${{ secrets.APP_PRIVATE_KEY }}", workflowData.ParsedTools.GitHub.GitHubApp.PrivateKey)
-	assert.Equal(t, []string{"repo1", "repo2"}, workflowData.ParsedTools.GitHub.GitHubApp.Repositories)
+	assert.Equal(t, "${{ vars.APP_ID }}", workflowData.Tools.GitHub.GitHubApp.AppID)
+	assert.Equal(t, "${{ secrets.APP_PRIVATE_KEY }}", workflowData.Tools.GitHub.GitHubApp.PrivateKey)
+	assert.Equal(t, []string{"repo1", "repo2"}, workflowData.Tools.GitHub.GitHubApp.Repositories)
 }
 
 // TestGitHubMCPAppTokenMintingStep tests that token minting step is generated
@@ -611,6 +611,10 @@ Test that nested permissions override job-level scopes (nested wins).
 	// The nested permission (none) should win over the job-level permission (read)
 	assert.Contains(t, lockContent, "permission-vulnerability-alerts: none", "Nested vulnerability-alerts: none should override job-level: read")
 	assert.NotContains(t, lockContent, "permission-vulnerability-alerts: read", "Job-level vulnerability-alerts: read should be overridden by nested none")
+
+	// Applying the app-token override must clone workflow permissions so the agent job keeps read access
+	agentJob := extractJobSection(lockContent, "agent")
+	assert.Contains(t, agentJob, "vulnerability-alerts: read", "Agent job permissions must not be mutated by nested github-app overrides")
 
 	// Other job-level permissions should still be present
 	assert.Contains(t, lockContent, "permission-contents: read", "Unaffected job-level contents permission should still be present")

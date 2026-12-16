@@ -10,12 +10,12 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -78,7 +78,7 @@ func parseJiraDocumentationConsumer(t *testing.T, example jiraDocumentationExamp
 	c := NewCompiler(WithNoEmit(true), WithSkipValidation(false))
 	c.gitRoot = root
 	installConnectorTestSources(t, root)
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 	c.version = "v0.0.0-1-g683ddf9617"
 	data, err := c.ParseWorkflowFile(path)
 	require.NoError(t, err, "documented consumer must pass schema validation at a conventional workflow path")
@@ -94,7 +94,7 @@ func TestJiraDocumentationConsumers(t *testing.T) {
 				require.NotEmpty(t, example.Prompt)
 				c, data, path := parseJiraDocumentationConsumer(t, example, local)
 				require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
-				config := data.Connectors["jira"]
+				config := data.Connectors.Resolved["jira"]
 				require.NotNil(t, config)
 				require.NotNil(t, config.Agent)
 				require.NotNil(t, config.SafeOutputs)
@@ -122,7 +122,7 @@ func TestJiraDocumentationConsumers(t *testing.T) {
 func TestJiraDocumentationStagedChainAndExactGrants(t *testing.T) {
 	for _, example := range jiraDocumentationExamples(t) {
 		_, data, _ := parseJiraDocumentationConsumer(t, example, false)
-		plan := data.Connectors["jira"].SafeOutputs
+		plan := data.Connectors.Resolved["jira"].SafeOutputs
 		for _, step := range []struct {
 			operation string
 			args      map[string]any
@@ -150,7 +150,7 @@ func TestJiraDocumentationStagedChainAndExactGrants(t *testing.T) {
 func TestJiraDocumentationRejectsBroadenedReads(t *testing.T) {
 	for _, example := range jiraDocumentationExamples(t) {
 		_, data, _ := parseJiraDocumentationConsumer(t, example, false)
-		plan := data.Connectors["jira"].Agent
+		plan := data.Connectors.Resolved["jira"].Agent
 		resolutions := 0
 		runtime := connectors.Runtime{Phase: "agent", AllowedOrigins: []string{"https://mcp.atlassian.com"},
 			ResolveSecret: func(context.Context, string, string) (string, error) {
@@ -181,67 +181,21 @@ func TestJiraDocumentationImportDoesNotGrantCapabilities(t *testing.T) {
 		require.True(t, found)
 		example.YAML += "\n"
 		_, data, _ := parseJiraDocumentationConsumer(t, example, false)
-		assert.Empty(t, data.Connectors, "resource inputs and import alone must not select capabilities")
+		assert.Empty(t, data.Connectors.Resolved, "resource inputs and import alone must not select capabilities")
 	}
 }
 
 func TestJiraCommentEchoedPublicationResponse(t *testing.T) {
 	_, data, _, err := parseJiraMigrationWorkflow(t, jiraEmbeddedImport+"safe-outputs:\n  jira-add-comment:\n")
 	require.NoError(t, err)
-	plan := data.Connectors["jira"].SafeOutputs
+	plan := data.Connectors.Resolved["jira"].SafeOutputs
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	assets, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
 	payload, err := json.Marshal(map[string]string{"plan": encoded, "assets": assets})
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), "node", "-e", `
-const assert = require("node:assert/strict");
-const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-const { decodePlan, executeConnector } = require(input.assets + "/connector_runtime.cjs");
-const { formatConnectorArguments } = require(input.assets + "/connector_content.cjs");
-process.env = { GH_AW_WORKFLOW_NAME: "Offline Jira review" };
-const env = { GH_AW_CONNECTOR_SECRET_JIRA_REST_BASIC_AUTH: "fixture-writer" };
-const plan = decodePlan(input.plan);
-const prepared = [];
-(async () => {
-  for (const text of ["x".repeat(20000), "\u{1f4ac}".repeat(32767), '"\\'.repeat(16000)]) {
-    const args = formatConnectorArguments(plan, "add-comment", { issue: "APP-1", text });
-    assert.ok(Array.from(args.text).length <= 32767);
-    const staged = await executeConnector(input.plan, "safe-output", "add-comment", args, {
-      staged: true,
-      env: new Proxy({}, {get() {throw Error("Staging accessed credentials");}}),
-      fetchImpl: async () => {throw Error("Staging made a request");},
-    });
-    assert.equal(staged.staged, true);
-    let writes = 0;
-    const result = await executeConnector(input.plan, "safe-output", "add-comment", args, {
-      env, fetchImpl: async (url, init) => {
-        writes++;
-        assert.equal(init.method, "POST");
-        const request = JSON.parse(init.body);
-        const response = JSON.stringify({id:"20001", body:request.body,
-          author:{accountId:"fixture-author"}, self:String(url)+"/20001"})
-          .replace(/[\u007f-\uffff]/g, char => "\\u"+char.charCodeAt(0).toString(16).padStart(4,"0"));
-        assert.ok(Buffer.byteLength(response) > 16384);
-        return new Response(response, {status:201});
-      },
-    });
-    assert.equal(writes, 1, "successful appends must not retry");
-    assert.deepEqual({...result.data}, {"comment-id":"20001"});
-    prepared.push(args);
-  }
-  let writes = 0;
-  await assert.rejects(() => executeConnector(input.plan, "safe-output", "add-comment", prepared[0], {
-    env, fetchImpl: async () => {
-      writes++;
-      return new Response(JSON.stringify({id:"20001", padding:"x".repeat(1048576)}), {status:201});
-    },
-  }), /byte bound/);
-  assert.equal(writes, 1, "over-budget responses must not retry a possibly accepted append");
-  process.stdout.write(JSON.stringify(prepared));
-})().catch(error => {console.error(error);process.exitCode=1;});
-`)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "jira_documentation_jira_comment_echoed_publication_response.cjs"))
 	command.Stdin = strings.NewReader(string(payload))
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)
@@ -275,66 +229,14 @@ const prepared = [];
 func TestJiraMCPHTTPStatusDiagnostics(t *testing.T) {
 	_, data, _, err := parseJiraMigrationWorkflow(t, jiraEmbeddedImport+"tools:\n  jira:\n    personal: [getJiraIssue]\n")
 	require.NoError(t, err)
-	plan := data.Connectors["jira"].Agent
+	plan := data.Connectors.Resolved["jira"].Agent
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	assets, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
 	payload, err := json.Marshal(map[string]string{"plan": encoded, "assets": assets})
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), "node", "-e", `
-const assert = require("node:assert/strict");
-const {Readable, Writable} = require("node:stream");
-const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-const {serve} = require(input.assets + "/connector_runtime.cjs");
-const env = {GH_AW_CONNECTOR_SECRET_JIRA_MCP_PERSONAL_BASIC_AUTH:"fixture-secret"};
-const json = (body, status=200) => new Response(JSON.stringify(body), {status,
-  headers:{"content-type":"application/json"}});
-(async () => {
-  for (const phase of ["initialize", "tools/call"])
-    for (const status of [401, 403, 429, 503]) {
-      let output="", failures=0;
-      await serve(input.plan, Readable.from([JSON.stringify({jsonrpc:"2.0",id:1,
-        method:"tools/call",params:{name:"personal__getJiraIssue",
-          arguments:{cloudId:"00000000-0000-4000-8000-000000000001",issueIdOrKey:"APP-1"}}})+"\n"]),
-        new Writable({write(chunk, encoding, next) {output+=chunk;next();}}),
-        {env, fetchImpl:async(url, init) => {
-          const rpc=JSON.parse(init.body);
-          if (rpc.method===phase) {
-            failures++;
-            return json({diagnostic:"private provider diagnostic",token:"fixture-secret"},status);
-          }
-          if (rpc.method==="initialize") return json({jsonrpc:"2.0",id:rpc.id,
-            result:{protocolVersion:"2025-03-26",capabilities:{},serverInfo:{name:"fixture",version:"1"}}});
-          return new Response(null,{status:202});
-        }});
-      const result=JSON.parse(output).result;
-      assert.equal(result.isError,true);
-      assert.deepEqual(result.structuredContent,{httpStatus:status});
-      assert.ok(result.content[0].text.includes("HTTP status "+status));
-      assert.ok(!output.includes("private provider diagnostic") && !output.includes("fixture-secret"));
-      assert.equal(failures,1,"HTTP failures must not retry or fall back");
-    }
-  let output="";
-  await serve(input.plan, Readable.from([JSON.stringify({jsonrpc:"2.0",id:1,
-    method:"tools/call",params:{name:"personal__getJiraIssue",
-      arguments:{cloudId:"00000000-0000-4000-8000-000000000001",issueIdOrKey:"APP-1"}}})+"\n"]),
-    new Writable({write(chunk, encoding, next) {output+=chunk;next();}}),
-    {env, fetchImpl:async(url, init) => {
-      const rpc=JSON.parse(init.body);
-      if (rpc.method==="initialize") return json({jsonrpc:"2.0",id:rpc.id,
-        result:{protocolVersion:"2025-03-26",capabilities:{},serverInfo:{name:"fixture",version:"1"}}});
-      if (!rpc.id) return new Response(null,{status:202});
-      return json({jsonrpc:"2.0",id:rpc.id,result:{isError:true,
-        content:[{type:"text",text:"private provider diagnostic: scope claim missing"}],
-        structuredContent:{httpStatus:401}}});
-    }});
-  const result=JSON.parse(output).result;
-  assert.equal(result.isError,true);
-  assert.equal(result.structuredContent,undefined,"tool-authored statuses are not HTTP evidence");
-  assert.ok(!output.includes("private provider diagnostic") && !output.includes("401"));
-})().catch(error => {console.error(error);process.exitCode=1;});
-`)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "jira_documentation_jira_mcp_http_status_diagnostics.cjs"))
 	command.Stdin = strings.NewReader(string(payload))
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)

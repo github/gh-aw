@@ -11,7 +11,7 @@ import (
 var piSubagentToolNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_*-]+$`)
 
 func validatePiSubagents(data *WorkflowData) error {
-	if data == nil || data.EngineConfig == nil || data.EngineConfig.ID != "pi" {
+	if data == nil || data.Engine == nil || data.Engine.ID != "pi" {
 		return nil
 	}
 	provider := piConfiguredProvider(data)
@@ -45,9 +45,9 @@ func validatePiSubagents(data *WorkflowData) error {
 			return err
 		}
 	}
-	if len(data.SubAgents) > 0 && data.EngineConfig.Driver != "" &&
-		data.EngineConfig.Driver != "pi_agent_core_driver.cjs" && data.EngineConfig.Driver != "pi_rpc_driver.cjs" {
-		return fmt.Errorf("pi inline sub-agents require the built-in CLI, SDK, or RPC driver; custom driver %q does not load managed delegation", data.EngineConfig.Driver)
+	if len(data.SubAgents) > 0 && data.Engine.Driver != "" &&
+		data.Engine.Driver != "pi_agent_core_driver.cjs" && data.Engine.Driver != "pi_rpc_driver.cjs" {
+		return fmt.Errorf("pi inline sub-agents require the built-in CLI, SDK, or RPC driver; custom driver %q does not load managed delegation", data.Engine.Driver)
 	}
 	return nil
 }
@@ -59,6 +59,10 @@ func validatePiSubagentModel(name string, value any, provider string) error {
 	}
 	if containsExpression(model) || strings.ContainsAny(model, "*[]") {
 		return fmt.Errorf("pi sub-agent %q model must be a literal model or alias, not a glob or expression", name)
+	}
+	if isReservedRouterModelName(model) {
+		_, err := routerModelMode(fmt.Sprintf("pi sub-agent %q model", name), strings.TrimSpace(model))
+		return err
 	}
 	identifier, err := ParseModelIdentifier(model)
 	if err != nil {

@@ -43,7 +43,12 @@ tools:
 	require.Contains(t, string(lockContent), "cancel-in-progress: ${{ github.event_name == 'pull_request' }}")
 	require.NotContains(t, string(lockContent), "queue: ${{")
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), []*WorkflowData{workflowData}, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: []*WorkflowData{workflowData},
+		WorkflowDir:      tmpDir,
+		Resolver:         compiler.GetSharedActionResolver(),
+		PinWarnings:      compiler.GetSharedActionPinWarnings(),
+	}))
 	routerContent, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	require.Contains(t, string(routerContent), `"matt":[{"workflow":"matt","events":["pull_request_comment","pull_request_review_comment"]`)

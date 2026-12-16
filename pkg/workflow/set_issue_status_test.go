@@ -38,15 +38,15 @@ func TestSetIssueStatusConfig(t *testing.T) {
 	assert.Equal(t, "[work]", config.RequiredTitlePrefix)
 	assert.Equal(t, "7", *config.Max)
 
-	built := issueHandlerRegistry["set_issue_status"](&SafeOutputsConfig{SetIssueStatus: config})
+	built := runtimeSafeOutputBuilder("set_issue_status")(&SafeOutputsConfig{SetIssueStatus: config})
 	assert.Equal(t, true, built["allow_close"])
 	assert.Equal(t, true, built["allow_reopen"])
 	assert.Equal(t, config.Allowed, built["allowed"])
 	assert.Equal(t, config.RequiredLabels, built["required_labels"])
 	assert.Equal(t, config.AllowedRepos, built["allowed_repos"])
 	assert.Equal(t, "owner/repo", built["target-repo"])
-	assert.Nil(t, issueHandlerRegistry["set_issue_status"](&SafeOutputsConfig{}))
-	defaults := issueHandlerRegistry["set_issue_status"](&SafeOutputsConfig{SetIssueStatus: &SetIssueStatusConfig{}})
+	assert.Nil(t, runtimeSafeOutputBuilder("set_issue_status")(&SafeOutputsConfig{}))
+	defaults := runtimeSafeOutputBuilder("set_issue_status")(&SafeOutputsConfig{SetIssueStatus: &SetIssueStatusConfig{}})
 	assert.Equal(t, false, defaults["allow_close"])
 	assert.Equal(t, false, defaults["allow_reopen"])
 	assert.NotContains(t, defaults, "allowed")
@@ -65,11 +65,13 @@ func TestSetIssueStatusRegistration(t *testing.T) {
 	assert.NotNil(t, descriptor.NewConfig())
 	assert.Equal(t, NewPermissionsIssuesWrite(), descriptor.PermissionBuilder(outputs))
 	config.Staged = templatableBoolPtr("true")
-	assert.Nil(t, descriptor.PermissionBuilder(outputs))
+	stagedPermissions := NewPermissions()
+	stagedPermissions.Set(PermissionIssues, PermissionRead)
+	assert.Equal(t, stagedPermissions, descriptor.PermissionBuilder(outputs))
 	config.Staged = nil
 
 	var prompt strings.Builder
-	for _, section := range buildSafeOutputsSections(outputs, nil, nil) {
+	for _, section := range buildSafeOutputsSections(diagnosticSink{}, outputs, nil, nil) {
 		prompt.WriteString(section.Content)
 	}
 	assert.Contains(t, prompt.String(), "set_issue_status(max:3)")
@@ -98,14 +100,14 @@ func TestCreateIssuePlanningStatusConfig(t *testing.T) {
 		require.NotNil(t, config)
 		require.NotNil(t, config.PlanningStatus)
 		require.Len(t, config.AllowedStatuses, 2)
-		built := issueHandlerRegistry["create_issue"](&SafeOutputsConfig{CreateIssues: config})
+		built := runtimeSafeOutputBuilder("create_issue")(&SafeOutputsConfig{CreateIssues: config})
 		assert.Equal(t, config.PlanningStatus, built["planning_status"])
 		assert.Equal(t, config.AllowedStatuses, built["allowed_statuses"])
 		description := enhanceToolDescription("create_issue", "Create issue.", &SafeOutputsConfig{CreateIssues: config})
 		assert.Contains(t, description, "Default native planning status:")
 		assert.Contains(t, description, "backlog, planned, or started")
 	}
-	built := issueHandlerRegistry["create_issue"](&SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}})
+	built := runtimeSafeOutputBuilder("create_issue")(&SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}})
 	assert.NotContains(t, built, "planning_status")
 	assert.NotContains(t, built, "allowed_statuses")
 }
@@ -171,7 +173,7 @@ Triage issues using native planning status.
 	assert.Contains(t, compiled, "issues: write")
 	assert.Contains(t, compiled, "planning_status")
 	var config map[string]any
-	bytes, err := json.Marshal(issueHandlerRegistry["set_issue_status"](data.SafeOutputs))
+	bytes, err := json.Marshal(runtimeSafeOutputBuilder("set_issue_status")(data.SafeOutputs))
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(bytes, &config))
 	assert.Equal(t, false, config["allow_close"])

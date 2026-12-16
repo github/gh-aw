@@ -2,8 +2,6 @@ package workflow
 
 import (
 	"errors"
-	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -48,7 +46,7 @@ func hasNetworkRestrictions(networkPermissions *NetworkPermissions) bool {
 // checkNetworkSupport validates that the selected engine supports network restrictions
 // when network restrictions are defined in the workflow
 func (c *Compiler) checkNetworkSupport(engine CodingAgentEngine, networkPermissions *NetworkPermissions) error {
-	engineFirewallSupportLog.Printf("Checking network support: engine=%s, strict_mode=%t", engine.GetID(), c.strictMode)
+	engineFirewallSupportLog.Printf("Checking network support: engine=%s, strict_mode=%t", engine.GetID(), c.effectiveStrictMode())
 
 	// First, check for explicit firewall disable
 	if err := c.checkFirewallDisable(networkPermissions); err != nil {
@@ -82,13 +80,13 @@ func (c *Compiler) checkFirewallDisable(networkPermissions *NetworkPermissions) 
 		if hasRestrictions {
 			message := "Firewall is disabled but network restrictions are specified (network.allowed). Network may not be properly sandboxed."
 
-			if c.strictMode {
+			if c.effectiveStrictMode() {
 				// In strict mode, this is an error
 				return errors.New("strict mode: cannot disable firewall when network restrictions (network.allowed) are set")
 			}
 
 			// In non-strict mode, emit a warning
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(message))
+			c.emitDiagnostic(console.FormatWarningMessage(message))
 			c.IncrementWarningCount()
 		}
 	}
@@ -97,7 +95,11 @@ func (c *Compiler) checkFirewallDisable(networkPermissions *NetworkPermissions) 
 }
 
 // generateSquidLogsUploadStep creates a GitHub Actions step to upload Squid logs as artifact.
-func generateSquidLogsUploadStep(workflowName string, workflowData *WorkflowData) GitHubActionStep {
+func generateSquidLogsUploadStep(workflowName string, workflowData *WorkflowData, pins ...actionPinServices) GitHubActionStep {
+	var activePins actionPinServices
+	if len(pins) > 0 {
+		activePins = pins[0]
+	}
 	sanitizedName := strings.ToLower(SanitizeWorkflowName(workflowName))
 	artifactName := "firewall-logs-" + sanitizedName
 	// Firewall logs location: /tmp/gh-aw on standard runners, ${{ runner.temp }}/gh-aw on ARC/DinD.
@@ -111,7 +113,7 @@ func generateSquidLogsUploadStep(workflowName string, workflowData *WorkflowData
 		"      - name: Upload Firewall Logs",
 		"        if: always()",
 		"        continue-on-error: true",
-		"        uses: " + getActionPinForData("actions/upload-artifact", workflowData),
+		"        uses: " + getActionPinForDataWithPins("actions/upload-artifact", workflowData, activePins),
 		"        with:",
 		"          name: " + artifactName,
 		"          path: " + firewallLogsDir,
@@ -154,18 +156,18 @@ func generateFirewallLogParsingStep(workflowName string, workflowData *WorkflowD
 // defaultGetSquidLogsSteps returns the steps for uploading and parsing Squid logs after
 // secret redaction. It is shared across engines (Claude, Codex, Copilot) whose
 // GetSquidLogsSteps implementations are otherwise identical save for the logger used.
-func defaultGetSquidLogsSteps(workflowData *WorkflowData, debugLog *logger.Logger) []GitHubActionStep {
+func defaultGetSquidLogsSteps(workflowData *WorkflowData, debugLog *logger.Logger, pins ...actionPinServices) []GitHubActionStep {
 	var steps []GitHubActionStep
 
 	// Only add upload and parsing steps if firewall is enabled
 	if isFirewallEnabled(workflowData) {
-		debugLog.Printf("Adding Squid logs upload and parsing steps for workflow: %s", workflowData.Name)
+		debugLog.Printf("Adding Squid logs upload and parsing steps for workflow: %s", workflowData.DisplayName)
 
-		squidLogsUpload := generateSquidLogsUploadStep(workflowData.Name, workflowData)
+		squidLogsUpload := generateSquidLogsUploadStep(workflowData.DisplayName, workflowData, pins...)
 		steps = append(steps, squidLogsUpload)
 
 		// Add firewall log parsing step to create step summary
-		firewallLogParsing := generateFirewallLogParsingStep(workflowData.Name, workflowData)
+		firewallLogParsing := generateFirewallLogParsingStep(workflowData.DisplayName, workflowData)
 		steps = append(steps, firewallLogParsing)
 	} else {
 		debugLog.Print("Firewall disabled, skipping Squid logs upload")

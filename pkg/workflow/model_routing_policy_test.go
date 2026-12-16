@@ -4,35 +4,38 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func routedPolicyWorkflowData(engine, awfVersion string, allowed, blocked, candidates []string) *WorkflowData {
 	return &WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID:           engine,
 			LLMProvider:  LLMProviderGitHub,
 			ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", AllowedModels: candidates},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: awfVersion}},
-		ModelPolicyAllowed: allowed,
-		ModelPolicyBlocked: blocked,
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: awfVersion}},
+		ModelPolicy: modelpolicy.Resolved{
+			Allowed: allowed,
+			Blocked: blocked,
+		},
 	}
 }
 
 func buildRoutedAPIProxyConfig(t *testing.T, engine string, data *WorkflowData) map[string]any {
 	t.Helper()
-	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: engine, AllowedDomains: "github.com", WorkflowData: data})
+	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: engine, AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 	require.NoError(t, err)
 	require.NoError(t, validateAWFConfigJSON(configJSON))
 	var config map[string]any
@@ -123,12 +126,12 @@ func TestNarrowModelRoutingCandidate_NamespacedPolicy(t *testing.T) {
 func TestBuildAWFConfigJSON_ModelRoutingPolicyErrors(t *testing.T) {
 	t.Run("policy excludes every candidate", func(t *testing.T) {
 		data := routedPolicyWorkflowData("copilot", "", []string{"gpt-5.6-sol"}, nil, []string{"gpt-5.4-mini"})
-		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
+		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 		require.ErrorContains(t, err, "all engine.model-routing.allowed-models are excluded by models.allowed or models.blocked policy")
 	})
 	t.Run("expression candidates with a policy", func(t *testing.T) {
 		data := routedPolicyWorkflowData("copilot", "", nil, []string{"gpt-5.4-mini"}, []string{"${{ inputs.model }}"})
-		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
+		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 		require.ErrorContains(t, err, "cannot be checked against models.allowed or models.blocked")
 	})
 	for _, tc := range []struct {
@@ -150,7 +153,7 @@ func TestBuildAWFConfigJSON_ModelRoutingPolicyErrors(t *testing.T) {
 		t.Run("default family "+tc.name, func(t *testing.T) {
 			data := routedPolicyWorkflowData(tc.engine, "", tc.allowed, tc.blocked, nil)
 			const want = "all engine.model-routing.allowed-models are excluded by models.allowed or models.blocked policy"
-			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: tc.engine, AllowedDomains: "github.com", WorkflowData: data})
+			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: tc.engine, AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 			require.ErrorContains(t, err, want)
 			require.ErrorContains(t, err, "the "+tc.engine+" engine uses its model family")
 			require.ErrorContains(t, validateModelRouting(data, tc.engine), want)
@@ -170,14 +173,14 @@ func TestBuildAWFConfigJSON_ModelRoutingPolicyErrors(t *testing.T) {
 	} {
 		t.Run("default family "+tc.name, func(t *testing.T) {
 			data := routedPolicyWorkflowData(tc.engine, "", tc.allowed, tc.blocked, nil)
-			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: tc.engine, AllowedDomains: "github.com", WorkflowData: data})
+			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: tc.engine, AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 			require.NoError(t, err)
 			require.NoError(t, validateModelRouting(data, tc.engine))
 		})
 	}
 	t.Run("literal family check still applies", func(t *testing.T) {
 		data := routedPolicyWorkflowData("claude", "", nil, nil, []string{"gpt-5.6-sol"})
-		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "claude", AllowedDomains: "github.com", WorkflowData: data})
+		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "claude", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 		require.ErrorContains(t, err, "native Messages API")
 	})
 }
@@ -194,7 +197,7 @@ func TestBuildAWFConfigJSON_ModelRoutingBeforeCandidateModels(t *testing.T) {
 	})
 	t.Run("allowed-models is required", func(t *testing.T) {
 		data := routedPolicyWorkflowData("copilot", "v0.28.31", nil, nil, nil)
-		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
+		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 		require.ErrorContains(t, err, "missing model-routing candidates")
 		require.ErrorContains(t, err, "v0.28.33")
 	})
@@ -204,7 +207,7 @@ func TestWarnRoutedModelPolicy(t *testing.T) {
 	warn := func(data *WorkflowData) (string, int) {
 		compiler := &Compiler{}
 		stderr := testutil.CaptureStderr(t, func() { compiler.warnRoutedSubAgentModels(data) })
-		return stderr, compiler.GetWarningCount()
+		return stderr, compiler.BatchReport().WarningCount
 	}
 
 	t.Run("policy removes some candidates", func(t *testing.T) {
@@ -269,7 +272,7 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				data := routedPolicyWorkflowData(tc.engine, "", nil, nil, nil)
-				data.EngineConfig.LLMProvider = tc.provider
+				data.Engine.LLMProvider = tc.provider
 				require.True(t, apiProxySupportsRoutingEndpoints(data))
 				routing := buildRoutedAPIProxyConfig(t, tc.engine, data)["routing"].(map[string]any)
 				require.Equal(t, anySlice(tc.want), routing["endpoints"])
@@ -279,9 +282,9 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 
 	t.Run("copilot SDK native anthropic and pi static model api narrow endpoints", func(t *testing.T) {
 		sdkAnthropic := routedPolicyWorkflowData("copilot", "", nil, nil, nil)
-		sdkAnthropic.EngineConfig.CopilotSDK = true
-		sdkAnthropic.EngineConfig.LLMProvider = LLMProviderAnthropic
-		require.Equal(t, []string{"/v1/messages"}, modelRoutingEngineEndpointsForWorkflow("copilot", sdkAnthropic))
+		sdkAnthropic.Engine.CopilotSDK = true
+		sdkAnthropic.Engine.LLMProvider = LLMProviderAnthropic
+		require.Equal(t, []string{"/v1/messages"}, modelRoutingEngineEndpointsForWorkflow("copilot", NewMainEngineRun(sdkAnthropic)))
 
 		for _, tc := range []struct {
 			api  string
@@ -293,7 +296,7 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 		} {
 			t.Run("pi "+tc.api, func(t *testing.T) {
 				piData := routedPolicyWorkflowData("pi", "", nil, nil, nil)
-				piData.EngineConfig.Config = `{"model":{"api":"` + tc.api + `"}}`
+				piData.Engine.Config = `{"model":{"api":"` + tc.api + `"}}`
 				routing := buildRoutedAPIProxyConfig(t, "pi", piData)["routing"].(map[string]any)
 				require.Equal(t, anySlice(tc.want), routing["endpoints"])
 			})
@@ -302,11 +305,11 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 
 	t.Run("engine.model-catalog false omits apiProxy.models", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot", ModelCatalogDisabled: true},
-			ModelMappings:      BuiltinModelAliases(),
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			Engine:      &EngineConfig{ID: "copilot", ModelCatalogDisabled: true},
+			Network:     NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			ModelPolicy: modelpolicy.Resolved{Aliases: BuiltinModelAliases()},
 		}
-		configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
+		configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 		require.NoError(t, err)
 		var cfg map[string]any
 		require.NoError(t, json.Unmarshal([]byte(configJSON), &cfg))
@@ -407,7 +410,7 @@ func TestBuildAWFConfigJSON_ModelRoutingSupportedEfforts(t *testing.T) {
 		} {
 			t.Run(tc.version, func(t *testing.T) {
 				data := routedPolicyWorkflowData("pi", "", nil, nil, nil)
-				data.EngineConfig.Version = tc.version
+				data.Engine.Version = tc.version
 				routing := buildRoutedAPIProxyConfig(t, "pi", data)["routing"].(map[string]any)
 				require.Equal(t, anySlice(tc.want), routing["supportedEfforts"])
 			})
@@ -477,8 +480,8 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 			}
 			if len(cap.EffortMinVersions) > 0 {
 				data := routedPolicyWorkflowData(engine, "", nil, nil, nil)
-				data.EngineConfig.Version = "0.0.1"
-				got := modelRoutingEngineSupportedEffortsForWorkflow(engine, data)
+				data.Engine.Version = "0.0.1"
+				got := modelRoutingEngineSupportedEffortsForWorkflow(engine, NewMainEngineRun(data))
 				for effort := range cap.EffortMinVersions {
 					require.False(t, slices.Contains(got, effort), "version 0.0.1 must exclude version-gated effort %q", effort)
 				}
@@ -500,8 +503,8 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 		}
 		require.ErrorContains(t, validateModelRouting(routed, declarative), want, "tier selector alone must not enable task routing")
 		defaults := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: declarative, LLMProvider: LLMProviderGitHub},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			Engine:  &EngineConfig{ID: declarative, LLMProvider: LLMProviderGitHub},
+			Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 		}
 		require.Equal(t, "unsupported engine", modelRoutingRuntimeIneligibility(defaults))
 	}
@@ -510,8 +513,8 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
 	nonRouted := func(version, imageTag string) *WorkflowData {
 		data := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version}},
+			Engine:  &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version}},
 		}
 		if imageTag != "" {
 			setRoutingCandidateModelsProxyImage(data, imageTag)
@@ -520,7 +523,7 @@ func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
 	}
 
 	digestOnly := nonRouted("v0.29.22", "0.29.22")
-	digestOnly.SandboxConfig.Agent.Images[awfImageRoleAPIProxy] = "ghcr.io/github/gh-aw-firewall/api-proxy@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	digestOnly.Sandbox.Agent.Images[awfImageRoleAPIProxy] = "ghcr.io/github/gh-aw-firewall/api-proxy@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 	routed02922 := routedPolicyWorkflowData("copilot", "v0.29.22", nil, nil, nil)
 	setRoutingCandidateModelsProxyImage(routed02922, "0.29.22")
@@ -529,8 +532,8 @@ func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
 	setRoutingCandidateModelsProxyImage(routedLatestFirewall, "0.29.22")
 
 	routedMissingPin := &WorkflowData{
-		EngineConfig:       &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "auto"}},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.99"}},
+		Engine:  &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "auto"}},
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.99"}},
 	}
 
 	for _, tc := range []struct {
@@ -577,18 +580,7 @@ func collectUnifiedSessionEventData(t *testing.T, rootDir, engine, eventType str
 	t.Helper()
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
-	script := `
-const fs = require("fs");
-const path = require("path");
-const { writeUnifiedSession } = require(process.argv[1]);
-const rootDir = process.argv[2];
-const engine = process.argv[3];
-const outFile = path.join(rootDir, "usage", "aw_session.jsonl");
-const result = writeUnifiedSession({ rootDir, engine, outputPath: outFile });
-if (!Array.isArray(result)) throw new Error("writeUnifiedSession failed: " + JSON.stringify(result));
-process.stdout.write(fs.readFileSync(outFile, "utf8"));
-`
-	cmd := exec.Command("node", "-e", script, filepath.Join(actionsDir, "unified_session.cjs"), rootDir, engine)
+	cmd := nodejstest.Command(t, nodejstest.Fixture(t, "model_routing_policy_collect_unified_session_event_data.cjs"), filepath.Join(actionsDir, "unified_session.cjs"), rootDir, engine)
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, "%s", out)
 	var records []map[string]any

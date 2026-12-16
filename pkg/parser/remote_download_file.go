@@ -33,7 +33,7 @@ import (
 // - ref: Git reference (branch, tag, or commit SHA)
 // Returns the file content as bytes or an error if the file cannot be retrieved.
 func DownloadFileFromGitHub(ctx context.Context, owner, repo, path, ref string) ([]byte, error) {
-	return downloadFileFromGitHubWithDepth(ctx, owner, repo, path, ref, 0, "")
+	return downloadFileFromGitHub(ctx, owner, repo, path, ref)
 }
 
 // DownloadFileFromGitHubForHost downloads a file from a GitHub repository using the GitHub API,
@@ -345,6 +345,9 @@ func downloadFileViaGit(ctx context.Context, owner, repo, path, ref, host string
 	// developer; exec.CommandContext with separate args (not shell execution) prevents shell injection.
 	archiveOutput, err := gitutil.SourceCommandOutputContext(ctx, repoURL, "archive", "--remote="+repoURL, ref, "--", path)
 	if err != nil {
+		if cancelErr := ctx.Err(); cancelErr != nil {
+			return nil, cancelErr
+		}
 		// If git archive fails, try with git clone + git show as a fallback
 		return downloadFileViaGitClone(ctx, owner, repo, path, ref, host)
 	}
@@ -461,16 +464,31 @@ func getRepoGitURL(owner, repo, host string) string {
 }
 
 func cloneAndCheckoutSHA(ctx context.Context, repoURL, tmpDir, ref string) error {
-	if output, err := gitutil.SourceCommandCombinedOutputContext(ctx, repoURL, "clone", "--depth", "1", "--no-single-branch", repoURL, tmpDir); err != nil {
-		remoteLog.Printf("Clone with --no-single-branch failed, trying full clone: %s", string(output))
-		if output, err := gitutil.SourceCommandCombinedOutputContext(ctx, repoURL, "clone", repoURL, tmpDir); err != nil {
-			return fmt.Errorf("failed to clone repository: %w\nOutput: %s", err, string(output))
+	if output, err := gitutil.SourceCommandContext(ctx, repoURL, "-C", tmpDir, "init").CombinedOutput(); err != nil {
+		return fmt.Errorf("failed to initialize git repository: %w\nOutput: %s", err, output)
+	}
+	// A depth-one clone of branch tips can miss the resolved commit if a ref moved.
+	if output, err := gitutil.SourceCommandCombinedOutputContext(ctx, repoURL, "-C", tmpDir, "fetch", "--depth", "1", "--no-tags", repoURL, ref); err != nil {
+		remoteLog.Printf("Direct commit fetch failed, trying advertised refs: %s", output)
+		if err := fetchAdvertisedRefs(ctx, repoURL, tmpDir); err != nil {
+			return err
 		}
 	}
-	// ValidateGitRef above guarantees ref does not start with '-', so it remains a revision argument.
 	checkoutCmd := gitutil.SourceCommandContext(ctx, repoURL, "-C", tmpDir, "checkout", "--detach", ref)
 	if output, err := checkoutCmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("failed to checkout commit %s: %w\nOutput: %s", ref, err, string(output))
+	}
+	return nil
+}
+
+// Some servers only allow fetching advertised refs or do not support shallow fetches.
+func fetchAdvertisedRefs(ctx context.Context, repoURL, tmpDir string) error {
+	const heads = "+refs/heads/*:refs/remotes/origin/*"
+	if output, err := gitutil.SourceCommandCombinedOutputContext(ctx, repoURL, "-C", tmpDir, "fetch", "--depth", "1", "--tags", repoURL, heads); err != nil {
+		remoteLog.Printf("Shallow fetch failed, trying full fetch: %s", output)
+		if output, err := gitutil.SourceCommandCombinedOutputContext(ctx, repoURL, "-C", tmpDir, "fetch", "--tags", repoURL, heads); err != nil {
+			return fmt.Errorf("failed to fetch repository: %w\nOutput: %s", err, output)
+		}
 	}
 	return nil
 }

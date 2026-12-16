@@ -4,63 +4,22 @@ package cli
 
 import (
 	"context"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
 func TestCrossRepositoryDispatchCaptureToGoEvaluation(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required for the dispatch capture regression")
 	}
 	scripts, err := filepath.Abs(filepath.Join("..", "..", "actions", "setup", "js"))
 	require.NoError(t, err)
 	root := t.TempDir()
-	command := exec.Command(node, "-e", `
-const assert = require("node:assert/strict");
-const path = require("node:path");
-const [scripts, root] = process.argv.slice(1);
-global.core = { info() {}, warning() {}, error() {} };
-global.context = {
-  repo: { owner: "caller-org", repo: "caller-repo" },
-  ref: "refs/heads/caller-main",
-  payload: { repository: { default_branch: "caller-main" } },
-};
-global.github = {
-  rest: { actions: {
-    createWorkflowDispatch: async parameters => {
-      assert.deepEqual(parameters, {
-        owner: "remote-org",
-        repo: "remote-repo",
-        workflow_id: "worker.lock.yml",
-        ref: "refs/heads/remote-main",
-        inputs: {},
-        return_run_details: true,
-      });
-      return { data: { workflow_run_id: 987654 } };
-    },
-  } },
-};
-const { main } = require(path.join(scripts, "dispatch_workflow.cjs"));
-const { extractCreatedItemFromResult, createManifestLogger } = require(path.join(scripts, "safe_output_manifest.cjs"));
-(async () => {
-  const handler = await main({
-    "target-repo": "remote-org/remote-repo",
-    "target-ref": "refs/heads/remote-main",
-    allowed_repos: ["remote-org/remote-repo"],
-    workflows: ["worker"],
-    workflow_files: { worker: ".lock.yml" },
-  });
-  const result = await handler({ type: "dispatch_workflow", workflow_name: "worker", inputs: {} }, {});
-  assert.equal(result.success, true, result.error);
-  createManifestLogger(path.join(root, "safe-output-items.jsonl"))(
-    extractCreatedItemFromResult("dispatch_workflow", result)
-  );
-})().catch(error => { console.error(error); process.exitCode = 1; });
-`, scripts, root)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "outcome_dispatch_capture_cross_repository_dispatch_capture_to_go_evaluation.cjs"), scripts, root)
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)
 

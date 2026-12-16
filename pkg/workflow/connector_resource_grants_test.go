@@ -45,9 +45,9 @@ func TestConnectorEmptyPublicResourceGrants(t *testing.T) {
 			}
 			require.NoError(t, err)
 			if test.selection == "" {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 			} else {
-				require.NotNil(t, data.Connectors["tracker"].Agent)
+				require.NotNil(t, data.Connectors.Resolved["tracker"].Agent)
 			}
 		})
 	}

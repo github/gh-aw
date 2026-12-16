@@ -48,9 +48,9 @@ func TestGitLabConnectorIndependentNativeSelections(t *testing.T) {
 			compiler, data, path, err := parseGitLabConsumer(t, gitLabConsumerSource(t, test.selection))
 			require.NoError(t, err)
 			if !test.read && !test.write {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 			} else {
-				config := data.Connectors["gitlab"]
+				config := data.Connectors.Resolved["gitlab"]
 				require.NotNil(t, config)
 				require.Nil(t, config.Context)
 				require.Equal(t, test.read, config.Agent != nil)
@@ -127,7 +127,7 @@ func TestGitLabConnectorEmptyGrantsAndDocumentedExamples(t *testing.T) {
 		_, data, _, err := parseGitLabConsumer(t, source)
 		if selection == "" {
 			require.NoError(t, err)
-			require.Empty(t, data.Connectors)
+			require.Empty(t, data.Connectors.Resolved)
 		} else {
 			require.ErrorContains(t, err, "resource allowlist")
 		}
@@ -160,5 +160,5 @@ func TestGitLabConnectorExplicitSelfManagedOrigin(t *testing.T) {
 		"api-origin: https://gitlab.com", "api-origin: https://gitlab.example.invalid", 1)
 	_, data, _, err := parseGitLabConsumer(t, source)
 	require.NoError(t, err)
-	require.Equal(t, []string{"https://gitlab.example.invalid"}, data.Connectors["gitlab"].Agent.Origins())
+	require.Equal(t, []string{"https://gitlab.example.invalid"}, data.Connectors.Resolved["gitlab"].Agent.Origins())
 }

@@ -25,8 +25,9 @@ func structuralDiffLanguages(data *WorkflowData) (string, error) {
 		Args       []string `json:"args"`
 	}
 	var languages []language
-	for _, serverID := range sliceutil.SortedKeys(data.LSPAnalysisServers) {
-		server := data.LSPAnalysisServers[serverID]
+	servers := data.EffectiveTools().LSP.AnalysisServers
+	for _, serverID := range sliceutil.SortedKeys(servers) {
+		server := servers[serverID]
 		for _, extension := range sliceutil.SortedKeys(server.FileExtensions) {
 			args := server.Args
 			if args == nil {
@@ -46,7 +47,7 @@ func structuralDiffLanguages(data *WorkflowData) (string, error) {
 }
 
 func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *WorkflowData, phase string) error {
-	if !data.LSPStructuralDiffs || data.UseSamples {
+	if !data.EffectiveTools().LSP.StructuralDiffs || c.effectiveUseSamples(data) {
 		return nil
 	}
 	languages, err := structuralDiffLanguages(data)
@@ -55,8 +56,8 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 	}
 	filterArgument := ""
 	var filtersJSON []byte
-	if filters := data.lspStructuralDiffFiles; filters != nil && (len(filters.Includes) > 0 || len(filters.Excludes) > 0) {
-		filtersJSON, err = json.Marshal(filters)
+	if filters := data.EffectiveTools().LSP.StructuralDiffFiles; filters != nil && (len(filters.Includes) > 0 || len(filters.Excludes) > 0) {
+		filtersJSON, err = json.Marshal(LSPStructuralDiffConfig{Includes: filters.Includes, Excludes: filters.Excludes})
 		if err != nil {
 			return fmt.Errorf("encode structural diff file filters: %w", err)
 		}
@@ -75,7 +76,7 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 	if len(filtersJSON) > 0 {
 		yaml.WriteString(formatYAMLEnv("          ", "GH_AW_LSP_DIFF_FILES", string(filtersJSON)))
 	}
-	currentPath := normalizeCurrentCheckoutPatchPath(NewCheckoutManager(data.CheckoutConfigs).GetCurrentCheckoutPath())
+	currentPath := normalizeCurrentCheckoutPatchPath(NewCheckoutManager(data.Checkout.Entries).GetCurrentCheckoutPath())
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_LSP_CHECKOUT", currentPath))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
@@ -86,7 +87,7 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 }
 
 func (c *Compiler) generateStructuralSnapshotUpload(yaml *strings.Builder, data *WorkflowData) {
-	if !data.LSPStructuralDiffs || data.UseSamples {
+	if !data.EffectiveTools().LSP.StructuralDiffs || c.effectiveUseSamples(data) {
 		return
 	}
 	c.stepOrderTracker.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
@@ -94,7 +95,7 @@ func (c *Compiler) generateStructuralSnapshotUpload(yaml *strings.Builder, data 
 }
 
 func (c *Compiler) structuralSnapshotUploadStep(data *WorkflowData) string {
-	if !data.LSPStructuralDiffs || data.UseSamples {
+	if !data.EffectiveTools().LSP.StructuralDiffs || c.effectiveUseSamples(data) {
 		return ""
 	}
 	var yaml strings.Builder
@@ -111,11 +112,11 @@ func (c *Compiler) structuralSnapshotUploadStep(data *WorkflowData) string {
 	return yaml.String()
 }
 
-func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
-	if !data.LSPStructuralDiffs {
+func (c *Compiler) addStructuralDiffJob(data *WorkflowData, hasActivation bool) error {
+	if !data.EffectiveTools().LSP.StructuralDiffs {
 		return nil
 	}
-	if data.activationJobOmitted || data.SafeOutputs == nil || isWorkQueueParticipant(data) {
+	if !hasActivation || data.SafeOutputs == nil || isWorkQueueParticipant(data) {
 		return errors.New("structural diff capture requires a workflow with activation and unified-session publication")
 	}
 	languages, err := structuralDiffLanguages(data)
@@ -125,7 +126,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 	prefix := artifactPrefixExprForDownstreamJob(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	steps := c.generateCheckoutActionsFolder(data)
-	steps = append(steps, c.generateSetupStepForJob(structuralDiffsJobName, &WorkflowData{Name: data.Name, ParsedFrontmatter: &FrontmatterConfig{}}, setupRef, SetupActionDestination, false, "", "", "")...)
+	steps = append(steps, c.generateSetupStepForJob(structuralDiffsJobName, &WorkflowData{DisplayName: data.DisplayName}, setupRef, SetupActionDestination, false, "", "", "")...)
 	for _, step := range buildLSPAnalysisSetupSteps(data) {
 		for i, line := range step {
 			steps = append(steps, line+"\n")
@@ -143,6 +144,10 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		StepName:     "Download structural diff snapshots",
 		IfCondition:  "needs.agent.outputs.structural_snapshots == 'true'",
 	}, c.getActionPin)...)
+	crossRunFlag := ""
+	if data.StructuralDiffCrossRunFingerprints() {
+		crossRunFlag = " --cross-run-fingerprints"
+	}
 	steps = append(steps,
 		"      - name: Analyze structural changes offline\n",
 		"        timeout-minutes: 3\n",
@@ -150,7 +155,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		"        env:\n",
 		"          BASH_ENV: ''\n",
 		formatYAMLEnv("          ", "GH_AW_LSP_LANGUAGES", languages),
-		formatYAMLEnv("          ", "GH_AW_LSP_IMAGE", data.isolatedLSPImage()),
+		formatYAMLEnv("          ", "GH_AW_LSP_IMAGE", workflowLSPImage(data)),
 		"        run: |\n",
 		"          go_root=''\n",
 		"          if [[ -n \"${GOROOT:-}\" && -x \"$GOROOT/bin/go\" ]]; then\n",
@@ -158,7 +163,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		"          fi\n",
 		"          env -i PATH=/usr/bin:/bin RUNNER_TEMP=\"$RUNNER_TEMP\" GH_AW_LSP_LANGUAGES=\"$GH_AW_LSP_LANGUAGES\" \\\n",
 		"            GH_AW_LSP_IMAGE=\"$GH_AW_LSP_IMAGE\" GH_AW_LSP_GO_ROOT=\"$go_root\" \\\n",
-		"            \"$(command -v node)\" \""+SetupActionDestinationShell+"/lsp_structural_analysis.cjs\"\n",
+		"            \"$(command -v node)\" \""+SetupActionDestinationShell+"/lsp_structural_analysis.cjs\""+crossRunFlag+"\n",
 		"      - name: Upload structural diff evidence\n",
 		"        id: upload_structural_evidence\n",
 		"        uses: "+c.getActionPin("actions/upload-artifact")+"\n",
@@ -169,7 +174,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 	)
 	env := make(map[string]string)
 	// Workflow-wide variables may contain secrets or alter shell/tool startup.
-	for name := range parseEnvYAMLSection(data.Env) {
+	for _, name := range c.workflowEnvForJobs(data).names {
 		env[name] = "''"
 	}
 	env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -178,7 +183,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		RunsOn:          "runs-on: ubuntu-24.04",
 		Needs:           []string{string(constants.ActivationJobName), string(constants.AgentJobName)},
 		If:              "always() && !cancelled() && needs.agent.result != 'skipped' && needs.agent.result != 'cancelled'",
-		Permissions:     NewPermissionsContentsRead().RenderToYAML(),
+		Permissions:     NewPermissionsContentsRead(),
 		Env:             env,
 		Outputs:         map[string]string{"produced": "${{ steps.upload_structural_evidence.outcome == 'success' }}"},
 		TimeoutMinutes:  10,

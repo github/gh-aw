@@ -47,12 +47,12 @@ func TestAddSecurityAdvisoryCommentCompile(t *testing.T) {
 			assert.Nil(t, data.SafeOutputs.MissingData)
 			assert.Contains(t, computeEnabledToolNames(data), "add_security_advisory_comment")
 			assert.True(t, hasHandlerManagerTypes(data))
-			agentConfig, err := generateSafeOutputsConfig(data)
+			agentConfig, err := generateSafeOutputsConfig(data, nil)
 			require.NoError(t, err)
 			assert.NotContains(t, agentConfig, "github-token")
 			assert.NotContains(t, agentConfig, "outputs.token")
 			assert.NotContains(t, agentConfig, "secrets.")
-			handlerConfig := handlerRegistry["add_security_advisory_comment"](data.SafeOutputs)
+			handlerConfig := runtimeSafeOutputBuilder("add_security_advisory_comment")(data.SafeOutputs)
 			if tt.wantToken != "" {
 				assert.Equal(t, tt.wantToken, handlerConfig["github-token"])
 			}

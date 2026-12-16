@@ -89,7 +89,7 @@ func workQueueStats(state workqueue.Projection, branch string) workQueueStatsRep
 	slices.Sort(names)
 	for _, name := range names {
 		stats := pools[name]
-		eligible := state.EligibleWork(name, nil)
+		eligible := state.EligibleWork(name)
 		stats.Eligible = len(eligible)
 		for _, work := range eligible[:min(len(eligible), workQueueNextEligible)] {
 			stats.NextEligible = append(stats.NextEligible, work.WorkID)

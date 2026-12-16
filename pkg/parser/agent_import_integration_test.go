@@ -120,10 +120,10 @@ This workflow imports a custom agent with array-format tools.`
 		t.Errorf("Expected MergedMarkdown to be empty for agent import without inputs, got: %q", result.MergedMarkdown)
 	}
 
-	// Verify that tools were NOT merged from the agent file (they're in array format)
-	// Agent tools should be ignored during import processing
-	if result.MergedTools != "" && result.MergedTools != "{}\n" {
-		t.Errorf("MergedTools should be empty for agent files, got: %q", result.MergedTools)
+	// Verify that agent files do not contribute to imported workflow frontmatters
+	// (agent tools use array format and are ignored during import processing).
+	if len(result.Frontmatters) != 0 {
+		t.Errorf("Frontmatters should be empty for agent files, got: %+v", result.Frontmatters)
 	}
 }
 

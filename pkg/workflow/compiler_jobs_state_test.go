@@ -11,6 +11,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,19 +31,21 @@ func TestPushRepoMemoryJobConditionalDetection(t *testing.T) {
 
 	expr := "${{ inputs.enable-threat-detection }}"
 	data := &WorkflowData{
-		Name:   "Test Workflow",
-		AI:     "copilot",
-		RunsOn: "runs-on: ubuntu-latest",
-		RepoMemoryConfig: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{ID: "default"},
-			},
-		},
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{TitlePrefix: "[bot] "},
 			ThreatDetection: &ThreatDetectionConfig{
 				EnabledExpr: &expr,
 			},
+		},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{ID: "default"},
+				},
+			}},
 		},
 	}
 
@@ -81,19 +86,21 @@ func TestUpdateCacheMemoryJobConditionalDetection(t *testing.T) {
 
 	expr := "${{ inputs.enable-threat-detection }}"
 	data := &WorkflowData{
-		Name:   "Test Workflow",
-		AI:     "copilot",
-		RunsOn: "runs-on: ubuntu-latest",
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		},
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{TitlePrefix: "[bot] "},
 			ThreatDetection: &ThreatDetectionConfig{
 				EnabledExpr: &expr,
 			},
+		},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default"},
+				},
+			}},
 		},
 	}
 
@@ -135,13 +142,13 @@ func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:               "Test Workflow",
-		WorkflowID:         "my-workflow",
-		AI:                 "copilot",
-		RunsOn:             "runs-on: ubuntu-latest",
-		ExperimentsStorage: ExperimentsStorageRepo,
-		Experiments: map[string][]string{
-			"prompt_style": {"concise", "detailed"},
+		DisplayName: "Test Workflow",
+		WorkflowID:  "my-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Experiments: experiments.Config{
+			Storage:     experiments.StorageRepo,
+			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
 		},
 	}
 
@@ -151,7 +158,7 @@ func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
 
 	assert.Equal(t, "push_experiments_state", job.Name, "job name should be push_experiments_state")
 	assert.Contains(t, job.If, "always()", "job condition should use always()")
-	assert.Contains(t, job.Permissions, "contents: write", "job should have contents: write permission")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: write", "job should have contents: write permission")
 	assert.Contains(t, job.Needs, string(constants.ActivationJobName), "job should depend on activation job")
 
 	// Branch name should use sanitized workflow ID
@@ -164,19 +171,18 @@ func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
 }
 
 func TestBuildPushExperimentsStateJob_GHESUsesExactArtifactName(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetGHESCompat(true)
+	compiler := NewFileCompiler(CompilerOptions{GHESCompat: true})
 	compiler.configureGHESCompatibility()
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:               "Test Workflow",
-		WorkflowID:         "my-workflow",
-		AI:                 "copilot",
-		RunsOn:             "runs-on: ubuntu-latest",
-		ExperimentsStorage: ExperimentsStorageRepo,
-		Experiments: map[string][]string{
-			"prompt_style": {"concise", "detailed"},
+		DisplayName: "Test Workflow",
+		WorkflowID:  "my-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Experiments: experiments.Config{
+			Storage:     experiments.StorageRepo,
+			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
 		},
 	}
 
@@ -198,13 +204,13 @@ func TestBuildPushExperimentsStateJob_CacheStorage(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:               "Test Workflow",
-		WorkflowID:         "my-workflow",
-		AI:                 "copilot",
-		RunsOn:             "runs-on: ubuntu-latest",
-		ExperimentsStorage: ExperimentsStorageCache,
-		Experiments: map[string][]string{
-			"prompt_style": {"concise", "detailed"},
+		DisplayName: "Test Workflow",
+		WorkflowID:  "my-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Experiments: experiments.Config{
+			Storage:     experiments.StorageCache,
+			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
 		},
 	}
 
@@ -220,12 +226,11 @@ func TestBuildPushExperimentsStateJob_NoExperiments(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:               "Test Workflow",
-		WorkflowID:         "my-workflow",
-		AI:                 "copilot",
-		RunsOn:             "runs-on: ubuntu-latest",
-		ExperimentsStorage: ExperimentsStorageRepo,
-		Experiments:        map[string][]string{},
+		DisplayName: "Test Workflow",
+		WorkflowID:  "my-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Experiments: experiments.Config{Storage: experiments.StorageRepo},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -278,12 +283,12 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:       "Test Workflow",
-		WorkflowID: "my-workflow",
-		AI:         "copilot",
-		RunsOn:     "runs-on: ubuntu-latest",
-		Evals: &EvalsConfig{
-			Questions: []EvalDefinition{
+		DisplayName: "Test Workflow",
+		WorkflowID:  "my-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Evals: evals.Config{
+			Questions: []evals.Question{
 				{ID: "builds", Question: "Does it build?"},
 			},
 		},
@@ -296,7 +301,7 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 	assert.Equal(t, "push_evals_state", job.Name, "job name should be push_evals_state")
 	assert.Contains(t, job.If, "always()", "job condition should use always()")
 	assert.Contains(t, job.If, "skipped", "job condition should run when evals is not skipped")
-	assert.Contains(t, job.Permissions, "contents: write", "job should have contents: write permission")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: write", "job should have contents: write permission")
 	assert.Contains(t, job.Needs, string(constants.EvalsJobName), "job should depend on evals job")
 	assert.Contains(t, job.Needs, string(constants.ActivationJobName), "job should depend on activation job")
 
@@ -311,7 +316,7 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 	assert.NotContains(t, stepsYAML, "evals_status.json", "the not-evaluated marker must not be pushed as answer history")
 
 	assert.NotContains(t, job.Needs, string(constants.AgentJobName))
-	data.AdaptiveRouting = true
+	data.ModelPolicy.AdaptiveSetting.Enabled = true
 	job, err = compiler.buildPushEvalsStateJob(data)
 	require.NoError(t, err)
 	assert.Contains(t, job.Needs, string(constants.AgentJobName))
@@ -319,18 +324,17 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 }
 
 func TestBuildPushEvalsStateJob_GHESUsesExactArtifactName(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetGHESCompat(true)
+	compiler := NewFileCompiler(CompilerOptions{GHESCompat: true})
 	compiler.configureGHESCompatibility()
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:       "Test Workflow",
-		WorkflowID: "my-workflow",
-		AI:         "copilot",
-		RunsOn:     "runs-on: ubuntu-latest",
-		Evals: &EvalsConfig{
-			Questions: []EvalDefinition{
+		DisplayName: "Test Workflow",
+		WorkflowID:  "my-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Evals: evals.Config{
+			Questions: []evals.Question{
 				{ID: "builds", Question: "Does it build?"},
 			},
 		},

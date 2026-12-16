@@ -53,6 +53,23 @@ func workReplayArtifact(cmd *cobra.Command, runID int64, file string) error {
 	if pool == "" && (cmd.Flags().Changed("pool") || cmd.Flags().Changed("max-claims") || cmd.Flags().Changed("max-dispatches") || cmd.Flags().Changed("concurrency")) {
 		return errors.New("artifact_replay_invalid: a scheduling prediction requires a pool name. Example: replay --run-id 38645334879 --pool default --max-claims 3 --max-dispatches 3 --concurrency 3")
 	}
+	var predictionReq *workqueue.PredictionRequest
+	if pool != "" {
+		maxClaims, _ := cmd.Flags().GetInt("max-claims")
+		maxDispatches, _ := cmd.Flags().GetInt("max-dispatches")
+		concurrency, _ := cmd.Flags().GetInt("concurrency")
+		if maxClaims < 1 || maxClaims > workqueue.OperationsPerCommit ||
+			maxDispatches < 1 || maxDispatches > workqueue.OperationsPerCommit ||
+			concurrency < 1 || concurrency > 4096 {
+			return fmt.Errorf("artifact replay could not predict scheduling; use positive budgets (max-claims/max-dispatches 1..256, concurrency 1..4096): %w", currentWorkQueueDiagnosticError("prediction", errors.New("request_invalid: budgets out of range")))
+		}
+		predictionReq = &workqueue.PredictionRequest{
+			Pool:          pool,
+			MaxClaims:     maxClaims,
+			MaxDispatches: maxDispatches,
+			Concurrency:   concurrency,
+		}
+	}
 	repository, _ := cmd.Flags().GetString("repo")
 	var data []byte
 	var run *workQueueReplayRun
@@ -71,10 +88,11 @@ func workReplayArtifact(cmd *cobra.Command, runID int64, file string) error {
 	if err != nil {
 		return err
 	}
-	envelope, state, err := replayCurrentWorkQueueSnapshot(data)
+	replay, err := replayCurrentWorkQueueSnapshot(cmd.Context(), data, "", predictionReq)
 	if err != nil {
 		return fmt.Errorf("artifact replay could not validate the captured ledger; use the original work-queue.snapshot.json from the activation artifact without editing it: %w", err)
 	}
+	envelope, state := replay.Envelope, replay.State
 	if envelope.Worker != nil {
 		if _, err := currentWorkQueueAssignmentReceipt(state, *envelope.Worker, envelope.Origin); err != nil {
 			return err
@@ -90,25 +108,11 @@ func workReplayArtifact(cmd *cobra.Command, runID int64, file string) error {
 			return errors.New("artifact_replay_invalid: the snapshot's run, attempt, or workflow differs from the requested Actions run. Use the original matching activation artifact; do not edit its origin")
 		}
 	}
-	return printWorkQueueArtifactReplay(cmd, envelope, state)
+	return printWorkQueueArtifactReplay(cmd, replay)
 }
 
-// workQueuePredictionParameters routes every worker profile that pool Work names;
-// the compiled routes and concurrency are not part of the ledger.
-func workQueuePredictionParameters(cmd *cobra.Command, state workqueue.Projection, pool string) workqueue.DispatchParameters {
-	maxClaims, _ := cmd.Flags().GetInt("max-claims")
-	maxDispatches, _ := cmd.Flags().GetInt("max-dispatches")
-	concurrency, _ := cmd.Flags().GetInt("concurrency")
-	profiles := map[string]workqueue.DispatchProfile{}
-	for _, work := range state.Works {
-		if work.Pool == pool {
-			profiles[work.WorkerProfile] = workqueue.DispatchProfile{Workflow: logsWorkflowsPathSegment + work.WorkerProfile + ".lock.yml"}
-		}
-	}
-	return workqueue.DispatchParameters{Pool: pool, MaxClaims: maxClaims, MaxDispatches: maxDispatches, Concurrency: concurrency, Profiles: profiles}
-}
-
-func printWorkQueueArtifactReplay(cmd *cobra.Command, envelope currentWorkQueueEnvelope, state workqueue.Projection) error {
+func printWorkQueueArtifactReplay(cmd *cobra.Command, replay currentWorkQueueReplay) error {
+	envelope, state := replay.Envelope, replay.State
 	result := struct {
 		Status     string                     `json:"status"`
 		Repository string                     `json:"repository"`
@@ -123,18 +127,19 @@ func printWorkQueueArtifactReplay(cmd *cobra.Command, envelope currentWorkQueueE
 		Role: envelope.Role, SHA: envelope.SHA, Tip: state.Tip, Stats: state.Stats,
 	}
 	human := fmt.Sprintf("Artifact replay: %d transactions, %d Work, %d Claims; no writes or launches", state.Stats.Transactions, state.Stats.Work, state.Stats.Claims)
-	if pool, _ := cmd.Flags().GetString("pool"); pool != "" {
-		decision, err := workqueue.PlanDispatch(state, workQueuePredictionParameters(cmd, state, pool), "request:artifact_prediction")
-		if err != nil {
-			return fmt.Errorf("artifact replay could not predict scheduling; use positive budgets (max-claims/max-dispatches 1..256, concurrency 1..4096): %w", currentWorkQueueDiagnosticError("prediction", err))
+	if replay.Prediction != nil {
+		workIDs := replay.Prediction.WorkIDs
+		if workIDs == nil {
+			workIDs = []string{}
 		}
-		prediction := workQueueReplayPrediction{Reason: decision.Reason, WorkIDs: []string{}, Dispatches: decision.Dispatches}
-		for _, operation := range decision.Operations {
-			prediction.WorkIDs = append(prediction.WorkIDs, operation.WorkID)
+		dispatches := replay.Prediction.Dispatches
+		if dispatches == nil {
+			dispatches = []string{}
 		}
+		prediction := workQueueReplayPrediction{Reason: replay.Prediction.Reason, WorkIDs: workIDs, Dispatches: dispatches}
 		result.Prediction = &prediction
 		human += fmt.Sprintf("\nCaptured scheduling prediction: %s, %d dispatches; no live dependency refresh or launch",
-			decision.Reason, len(decision.Dispatches))
+			prediction.Reason, len(prediction.Dispatches))
 	}
 	return workPrint(cmd, result, human)
 }

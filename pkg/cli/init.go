@@ -274,6 +274,7 @@ func ensureMaintenanceWorkflow(ctx context.Context, verbose bool) error {
 
 	// Parse all workflows to collect WorkflowData
 	var workflowDataList []*workflow.WorkflowData
+	var policies workflow.WorkQueuePolicies
 	// Dispatcher workflows derive from the compiled queue policy; any workflow that fails to
 	// parse or prepare it may be a queue participant, so existing dispatchers stay untouched.
 	// Markdown without frontmatter, shared components and redirect stubs are not workflows,
@@ -297,11 +298,13 @@ func ensureMaintenanceWorkflow(ctx context.Context, verbose bool) error {
 			}
 			continue
 		}
-		if err := compiler.PrepareWorkQueuePolicy(workflowData, file); err != nil {
+		policy, err := compiler.PrepareWorkQueuePolicy(workflowData, file)
+		if err != nil {
 			initLog.Printf("Cannot prepare work queue policy of %s: %v", file, err)
 			queuePolicyReady = false
 		}
 
+		policies = append(policies, policy)
 		workflowDataList = append(workflowDataList, workflowData)
 	}
 
@@ -317,26 +320,31 @@ func ensureMaintenanceWorkflow(ctx context.Context, verbose bool) error {
 	}
 
 	if err := workflow.GenerateMaintenanceWorkflow(ctx, workflow.GenerateMaintenanceWorkflowOptions{
-		WorkflowDataList: workflowDataList,
-		WorkflowDir:      workflowsDir,
-		Version:          GetVersion(),
-		ActionMode:       compiler.GetActionMode(),
-		ActionTag:        compiler.GetActionTag(),
-		RepoConfig:       repoConfig,
-		RepoSlug:         compiler.GetRepositorySlug(),
+		WorkQueuePolicies: policies,
+		WorkflowDataList:  workflowDataList,
+		WorkflowDir:       workflowsDir,
+		Version:           GetVersion(),
+		ActionMode:        compiler.GetActionMode(),
+		ActionTag:         compiler.GetActionTag(),
+		RepoConfig:        repoConfig,
+		RepoSlug:          compiler.GetRepositorySlug(),
+		Resolver:          compiler.GetSharedActionResolver(),
+		PinWarnings:       compiler.GetSharedActionPinWarnings(),
 	}); err != nil {
 		return fmt.Errorf("failed to generate maintenance workflow: %w", err)
 	}
 	// An unreadable aw.json or an unprepared queue policy leaves existing dispatcher workflows untouched.
 	if repoConfigErr == nil && queuePolicyReady {
 		if err := workflow.GenerateWorkQueueDispatcherWorkflows(ctx, workflow.GenerateWorkQueueDispatcherWorkflowsOptions{
-			WorkflowDataList: workflowDataList,
-			WorkflowDir:      workflowsDir,
-			Version:          GetVersion(),
-			ActionMode:       compiler.GetActionMode(),
-			ActionTag:        compiler.GetActionTag(),
-			RepoConfig:       repoConfig,
-			RepoSlug:         compiler.GetRepositorySlug(),
+			WorkQueuePolicies: policies,
+			WorkflowDir:       workflowsDir,
+			Version:           GetVersion(),
+			ActionMode:        compiler.GetActionMode(),
+			ActionTag:         compiler.GetActionTag(),
+			RepoConfig:        repoConfig,
+			RepoSlug:          compiler.GetRepositorySlug(),
+			Resolver:          compiler.GetSharedActionResolver(),
+			PinWarnings:       compiler.GetSharedActionPinWarnings(),
 		}); err != nil {
 			return fmt.Errorf("failed to generate work queue dispatcher workflows: %w", err)
 		}

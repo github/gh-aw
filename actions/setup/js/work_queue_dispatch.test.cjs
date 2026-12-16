@@ -8,17 +8,19 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");
 const { replayTransactionLog } = require("./work_queue_replay.cjs");
-const { main, dispatchQueueIntent, launchDispatch, refreshObservations } = require("./work_queue_dispatch.cjs");
+const { main, dispatchQueueIntent, launchDispatch, refreshObservations, submitIntent } = require("./work_queue_dispatch.cjs");
 const { normalizeSubmitParameters } = require("./work_queue_intents.cjs");
 const { continuationChild } = require("./work_queue_graph.cjs");
 const { main: activateWorker } = require("./write_work_queue_snapshot.cjs");
-const { workerContext } = require("./work_queue_worker.test_helpers.cjs");
+const { workerContext, workerQueue } = require("./work_queue_worker.test_helpers.cjs");
+const { readInboundWorkQueueAssignment } = require("./aw_context.cjs");
+const sender = require("./send_otlp_span.cjs");
 
 const DISPATCHER_REF = "owner/repo/.github/workflows/dispatcher.lock.yml@refs/heads/main";
 const WORKER_REF = "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main";
 
 function policy(overrides = {}) {
-  return { version: 5, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, max_attempts: 3 } }, ...overrides };
+  return { version: 6, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, max_attempts: 3 } }, ...overrides };
 }
 
 function fakeCore() {
@@ -26,7 +28,7 @@ function fakeCore() {
 }
 
 /** The dispatcher's compiled dispatch-workflow config: it may launch only `worker`. */
-const CONFIG = { workflows: ["worker"], work_queue_workflows: ["worker"], workflow_files: { worker: ".lock.yml" } };
+const CONFIG = { workflows: ["worker"], work_queue_workflows: ["worker"], aw_context_workflows: ["worker"], workflow_files: { worker: ".lock.yml" } };
 
 /** A dispatch-token client over the in-memory Actions API; `createWorkflowDispatch` may be replaced. */
 function dispatchClient(createWorkflowDispatch = undefined, actions = h.fakeActions()) {
@@ -60,16 +62,20 @@ const savedEnv = {};
 beforeEach(() => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), "wq-dispatch-"));
   intentPath = path.join(directory, "intents.jsonl");
-  for (const key of ["GITHUB_WORKFLOW_REF", "GITHUB_REF", "GH_AW_WORK_QUEUE_ROLE", "GH_AW_SAFE_OUTPUTS_STAGED", "GH_AW_WORK_QUEUE_POLICY"]) savedEnv[key] = process.env[key];
+  for (const key of ["GITHUB_WORKFLOW_REF", "GITHUB_REF", "GH_AW_WORK_QUEUE_ROLE", "GH_AW_SAFE_OUTPUTS_STAGED", "GH_AW_WORK_QUEUE_POLICY", "GITHUB_AW_OTEL_TRACE_ID", "GITHUB_AW_OTEL_PARENT_SPAN_ID"]) savedEnv[key] = process.env[key];
   process.env.GITHUB_WORKFLOW_REF = DISPATCHER_REF;
   delete process.env.GITHUB_REF;
   delete process.env.GH_AW_WORK_QUEUE_ROLE;
   delete process.env.GH_AW_SAFE_OUTPUTS_STAGED;
   delete process.env.GH_AW_WORK_QUEUE_POLICY;
+  delete process.env.GITHUB_AW_OTEL_TRACE_ID;
+  delete process.env.GITHUB_AW_OTEL_PARENT_SPAN_ID;
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   fs.rmSync(directory, { recursive: true, force: true });
+  vi.restoreAllMocks();
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -77,7 +83,7 @@ afterEach(() => {
 });
 
 function stage(...intents) {
-  fs.writeFileSync(intentPath, intents.map(intent => JSON.stringify({ version: 5, ...intent }) + "\n").join(""));
+  fs.writeFileSync(intentPath, intents.map(intent => JSON.stringify({ version: 6, ...intent }) + "\n").join(""));
 }
 
 function stateOf(fake) {
@@ -103,7 +109,7 @@ describe("dispatcher controls", () => {
     expect(new Set(launches.map(launch => launch.dispatch_id)).size).toBe(3);
     expect(result.remaining_dispatches).toBe(1);
     expect(core.setFailed).not.toHaveBeenCalled();
-    expect(JSON.parse(core.setOutput.mock.calls.find(([name]) => name === "work_queue_requests")[1])).toMatchObject({ version: 5, success: true, status: "committed" });
+    expect(JSON.parse(core.setOutput.mock.calls.find(([name]) => name === "work_queue_requests")[1])).toMatchObject({ version: 6, success: true, status: "committed" });
     expect(post).toHaveBeenCalledTimes(3);
     for (const [parameters] of post.mock.calls) {
       expect(parameters).toMatchObject({ owner: "owner", repo: "repo", workflow_id: "worker.lock.yml", ref: "refs/heads/main" });
@@ -202,6 +208,60 @@ describe("dispatcher controls", () => {
     expect(post).not.toHaveBeenCalled();
     expect(stateOf(fake).dispatches.get(dispatch.dispatch_id)).toMatchObject({ state: "closed", launch: null });
     expect(stateOf(fake).works.get(node.work_id).state).toBe("available");
+  });
+
+  it("launches the worker with the dispatcher's trace context beside an assignment the worker still accepts", async () => {
+    process.env.GITHUB_AW_OTEL_TRACE_ID = "a".repeat(32);
+    process.env.GITHUB_AW_OTEL_PARENT_SPAN_ID = "b".repeat(16);
+    vi.spyOn(sender, "appendToOTLPJSONL").mockImplementation(() => {});
+    vi.spyOn(sender, "sendOTLPToAllEndpoints").mockResolvedValue(undefined);
+    const planned = h.dispatchNext(h.submit([], [h.work("a")]), { max_claims: 1, max_dispatches: 1 });
+    const fake = h.fakeQueueGitHub(h.ledgerText(planned.log));
+    const dispatch = stateOf(fake).dispatches.get(planned.decision.dispatches[0]);
+    const client = lateRunClient(fake, "", 0);
+    const options = { githubClient: fake.githubClient, dispatchClient: client, context: dispatcherContext, core: fakeCore(), config: CONFIG };
+
+    const receipt = await launchDispatch(options, policy(), dispatch, new Set([dispatch.workflow]));
+
+    expect(receipt).toEqual({ dispatch_id: dispatch.dispatch_id, state: "started" });
+    const [{ inputs }] = client.rest.actions.createWorkflowDispatch.mock.calls[0];
+    expect(Object.keys(inputs)).toEqual(["work_queue_assignment", "aw_context"]);
+    expect(JSON.parse(inputs.aw_context)).toEqual({ otel_trace_id: "a".repeat(32), otel_parent_span_id: "b".repeat(16) });
+    // The worker reads its assignment from the same inputs; the context adds no second source.
+    expect(readInboundWorkQueueAssignment({ inputs })).toEqual({ version: 6, dispatch_id: dispatch.dispatch_id });
+  });
+
+  it("omits context when the target does not declare the input", async () => {
+    const planned = h.dispatchNext(h.submit([], [h.work("a")]), { max_claims: 1, max_dispatches: 1 });
+    const fake = h.fakeQueueGitHub(h.ledgerText(planned.log));
+    const dispatch = stateOf(fake).dispatches.get(planned.decision.dispatches[0]);
+    const client = lateRunClient(fake, "", 0);
+    const core = fakeCore();
+    const receipt = await launchDispatch({ githubClient: fake.githubClient, dispatchClient: client, context: dispatcherContext, core, config: { ...CONFIG, aw_context_workflows: [] } }, policy(), dispatch, new Set([dispatch.workflow]));
+    expect(receipt.state).toBe("started");
+    expect(Object.keys(client.rest.actions.createWorkflowDispatch.mock.calls[0][0].inputs)).toEqual(["work_queue_assignment"]);
+    expect(core.warning).not.toHaveBeenCalled();
+  });
+
+  it("warns without exposing errors when context creation fails", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const planned = h.dispatchNext(h.submit([], [h.work("a")]), { max_claims: 1, max_dispatches: 1 });
+    const fake = h.fakeQueueGitHub(h.ledgerText(planned.log));
+    const dispatch = stateOf(fake).dispatches.get(planned.decision.dispatches[0]);
+    const client = lateRunClient(fake, "", 0);
+    const core = fakeCore();
+    const context = {
+      ...dispatcherContext,
+      get payload() {
+        throw new Error("credential-bearing detail");
+      },
+    };
+    const receipt = await launchDispatch({ githubClient: fake.githubClient, dispatchClient: client, context, core, config: CONFIG }, policy(), dispatch, new Set([dispatch.workflow]));
+    expect(receipt.state).toBe("started");
+    expect(Object.keys(client.rest.actions.createWorkflowDispatch.mock.calls[0][0].inputs)).toEqual(["work_queue_assignment"]);
+    expect(core.warning).toHaveBeenCalledWith("Work queue worker launched without trace context: context creation failed.");
+    expect(stderr.mock.calls.map(call => String(call[0])).join("")).toContain("launch.aw_context.failed");
+    expect(stderr.mock.calls.map(call => String(call[0])).join("")).not.toContain("credential-bearing detail");
   });
 
   it.each([
@@ -333,6 +393,25 @@ describe("dispatcher controls", () => {
     expect(stateOf(fake).works.size).toBe(1);
   });
 
+  it("rejects direct leaf worker submissions before accessing the queue", async () => {
+    vi.stubEnv("GH_AW_WORK_QUEUE_ALLOW_SUBMIT", "false");
+    const intent = { intent_id: "child", kind: "submit", parameters: { nodes: [{ payload: {} }] } };
+    await expect(submitIntent({ context: workerContext("dispatch") }, { role: "worker" }, intent)).rejects.toMatchObject({ code: "work_queue_worker_submit_disabled" });
+  });
+
+  it.each([false, true])("blocks forged leaf worker submissions without publishing (staged: %s)", async staged => {
+    vi.stubEnv("GH_AW_WORK_QUEUE_ALLOW_SUBMIT", "false");
+    process.env.GITHUB_WORKFLOW_REF = WORKER_REF;
+    const { githubClient, context, fake } = workerQueue();
+    const before = fake.contents();
+    stage({ intent_id: "child", kind: "submit", parameters: { nodes: [{ node_key: "child", payload: {} }] } });
+    const core = fakeCore();
+    const result = await main({ githubClient, context, core, policy: policy(), intentPath, role: "worker", staged });
+    expect(result.receipts).toEqual([{ intent_id: "child", status: "blocked", reason: "work_queue_worker_submit_disabled" }]);
+    expect(core.setFailed).toHaveBeenCalled();
+    expect(fake.contents()).toBe(before);
+  });
+
   it("defaults a worker's child Work to its bound Claim's graph, pool and profile", async () => {
     const parent = h.work("parent", { priority: 2 });
     const planned = h.dispatchNext(h.submit([], [parent]));
@@ -341,7 +420,7 @@ describe("dispatcher controls", () => {
     const fake = h.fakeQueueGitHub(h.ledgerText(log));
     process.env.GITHUB_WORKFLOW_REF = WORKER_REF;
     stage({ intent_id: "child", kind: "submit", parameters: { nodes: [{ node_key: "child", payload: { step: 2 } }] } });
-    const context = { repo: { owner: "owner", repo: "repo" }, runId: 200, runAttempt: 1, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: dispatchId }) } } };
+    const context = { repo: { owner: "owner", repo: "repo" }, runId: 200, runAttempt: 1, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 6, dispatch_id: dispatchId }) } } };
     const result = await main({ githubClient: fake.githubClient, context, core: fakeCore(), policy: policy(), intentPath, role: "worker" });
 
     expect(result.success).toBe(true);
@@ -349,6 +428,33 @@ describe("dispatcher controls", () => {
     const child = [...state.works.values()].find(work => work.node_key === "child");
     expect(child).toMatchObject({ graph_id: parent.graph_id, pool: "default", priority: 2, worker_profile: "worker", state: "available" });
     expect(state.workCreators.get(child.work_id).role).toBe("worker");
+  });
+
+  it("accepts an explicit idle tick without publishing or spending dispatch budget", async () => {
+    const { createWorkQueueTools } = require("./work_queue_mcp_server.cjs");
+    const idle = createWorkQueueTools({ role: "dispatcher" }, { intentPath }).find(tool => tool.name === "work_queue_idle");
+    expect(() => idle.handler({ pool: "default" })).toThrow();
+    idle.handler({});
+    const core = fakeCore();
+    const result = await main({ context: dispatcherContext, core, intentPath, maxDispatches: 2 });
+    expect(result).toMatchObject({ success: true, receipts: [], remaining_dispatches: 2 });
+    expect(core.setFailed).not.toHaveBeenCalled();
+  });
+
+  it("rejects an idle marker from a worker", async () => {
+    stage({ intent_id: "end", kind: "idle", parameters: {} });
+    const context = { ...dispatcherContext, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 6, dispatch_id: "d1" }) } } };
+    const result = await main({ context, role: "worker", core: fakeCore(), intentPath });
+    expect(result.receipts).toEqual([{ status: "blocked", intent_id: "end", reason: "work_queue_intent_invalid" }]);
+  });
+
+  it("rejects malformed or mixed idle batches", async () => {
+    const idle = { intent_id: "end", kind: "idle", parameters: {} };
+    for (const batch of [[{ ...idle, parameters: { work_id: "x" } }], [idle, { intent_id: "submit", kind: "submit", parameters: { nodes: [{ payload: {} }] } }], [idle, {}]]) {
+      stage(...batch);
+      const result = await main({ context: dispatcherContext, core: fakeCore(), intentPath });
+      expect(result.success).toBe(false);
+    }
   });
 
   it("fails a dispatcher that staged no control intents", async () => {

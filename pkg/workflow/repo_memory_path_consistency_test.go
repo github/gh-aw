@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -72,7 +73,7 @@ func TestRepoMemoryPathConsistencyAcrossLayers(t *testing.T) {
 			}
 
 			data := &WorkflowData{
-				RepoMemoryConfig: config,
+				Tools: &ToolsConfig{Memory: memory.Config{Repo: config}},
 			}
 
 			// Test 1: Validate prompt section uses correct memory path (with trailing slash)
@@ -234,7 +235,7 @@ func TestRepoMemoryArtifactPathNoTrailingSlash(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		RepoMemoryConfig: config,
+		Tools: &ToolsConfig{Memory: memory.Config{Repo: config}},
 	}
 
 	// Test artifact upload
@@ -303,7 +304,7 @@ func TestRepoMemoryArtifactNameFormat(t *testing.T) {
 			}
 
 			data := &WorkflowData{
-				RepoMemoryConfig: config,
+				Tools: &ToolsConfig{Memory: memory.Config{Repo: config}},
 			}
 
 			// Check artifact upload
@@ -359,7 +360,7 @@ func TestRepoMemoryBranchNameGeneration(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			branchName := generateDefaultBranchName(tt.memoryID, "memory")
+			branchName := memory.DefaultBranchName(tt.memoryID, "memory")
 			assert.Equal(t, tt.expectedBranchName, branchName,
 				"Generated branch name should match expected pattern")
 		})
@@ -386,7 +387,7 @@ func TestRepoMemoryMultipleMemoriesPathConsistency(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		RepoMemoryConfig: config,
+		Tools: &ToolsConfig{Memory: memory.Config{Repo: config}},
 	}
 
 	// Test prompt generation
@@ -460,7 +461,7 @@ func TestRepoMemoryPathComponentIsolation(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		RepoMemoryConfig: config,
+		Tools: &ToolsConfig{Memory: memory.Config{Repo: config}},
 	}
 
 	// Generate prompt section EnvVars (memory ID "test" uses multi template since it's not "default")

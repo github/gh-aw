@@ -88,22 +88,20 @@ func findUnknownConfiguredModels(data *workflow.WorkflowData, inventory *activeM
 	candidates := make(map[string][]string)
 	add := func(field string, values []string) {
 		for _, value := range values {
-			if !inventory.contains(value, data.ModelMappings) {
+			if !inventory.contains(value, data.ModelPolicy.Aliases) {
 				candidates[value] = append(candidates[value], field)
 			}
 		}
 	}
 
-	add("models.allowed", data.ModelPolicyAllowed)
-	add("models.blocked", data.ModelPolicyBlocked)
+	add("models.allowed", data.ModelPolicy.Allowed)
+	add("models.blocked", data.ModelPolicy.Blocked)
 
-	if engine, ok := data.RawFrontmatter["engine"].(map[string]any); ok {
-		if models, ok := engine["models"].(map[string]any); ok {
-			if value, ok := models["default"].(string); ok {
-				add("engine.models.default", []string{value})
-			}
-			add("engine.models.supported", stringSlice(models["supported"]))
+	if data.Engine != nil {
+		if data.Engine.Models.Default != "" {
+			add("engine.models.default", []string{data.Engine.Models.Default})
 		}
+		add("engine.models.supported", data.Engine.Models.Supported)
 	}
 
 	values := make([]string, 0, len(candidates))
@@ -165,30 +163,13 @@ func unknownConfiguredModelMessages(data *workflow.WorkflowData, inventory *acti
 
 func configuredModelValidationMessages(data *workflow.WorkflowData, inventory *activeModelInventory, requireInventory bool) []string {
 	if requireInventory && inventory == nil && data != nil {
-		hasConfiguredModels := len(data.ModelPolicyAllowed) > 0 || len(data.ModelPolicyBlocked) > 0
-		if engine, ok := data.RawFrontmatter["engine"].(map[string]any); ok {
-			if models, ok := engine["models"].(map[string]any); ok {
-				defaultModel, hasDefaultModel := models["default"].(string)
-				hasConfiguredModels = hasConfiguredModels || (hasDefaultModel && defaultModel != "") || len(stringSlice(models["supported"])) > 0
-			}
+		hasConfiguredModels := len(data.ModelPolicy.Allowed) > 0 || len(data.ModelPolicy.Blocked) > 0
+		if data.Engine != nil {
+			hasConfiguredModels = hasConfiguredModels || data.Engine.Models.Default != "" || len(data.Engine.Models.Supported) > 0
 		}
 		if hasConfiguredModels {
 			return []string{"development mode cannot check configured models: the observed active model inventory is unavailable"}
 		}
 	}
 	return unknownConfiguredModelMessages(data, inventory)
-}
-
-func stringSlice(value any) []string {
-	raw, ok := value.([]any)
-	if !ok {
-		return nil
-	}
-	result := make([]string, 0, len(raw))
-	for _, entry := range raw {
-		if text, ok := entry.(string); ok {
-			result = append(result, text)
-		}
-	}
-	return result
 }

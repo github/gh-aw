@@ -6,47 +6,26 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	experimentsslice "github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// ── sortedExperimentNames ─────────────────────────────────────────────────
-
-func TestSortedExperimentNames(t *testing.T) {
-	experiments := map[string][]string{
-		"z_exp": {"A", "B"},
-		"a_exp": {"X", "Y"},
-		"m_exp": {"P", "Q"},
-	}
-	got := sortedExperimentNames(experiments)
-	require.Equal(t, []string{"a_exp", "m_exp", "z_exp"}, got, "names should be sorted alphabetically")
-}
-
-// ── buildExperimentSpecJSON ───────────────────────────────────────────────
-
-func TestBuildExperimentSpecJSON(t *testing.T) {
-	experiments := map[string][]string{
-		"feature1": {"A", "B"},
-		"style":    {"concise", "detailed"},
-	}
-	names := []string{"feature1", "style"}
-	// Without configs, bare-array fallback is used.
-	got := buildExperimentSpecJSON(experiments, nil, names)
-	assert.JSONEq(t, `{"feature1":["A","B"],"style":["concise","detailed"]}`, got, "JSON spec should match expected structure")
+func testExperiment(name string, variants ...string) experimentsslice.Config {
+	return experimentsslice.Config{Experiments: map[string]*ExperimentConfig{name: {Variants: variants}}}
 }
 
 func TestBuildExperimentSpecJSONWithConfigs(t *testing.T) {
-	experiments := map[string][]string{
-		"style": {"concise", "detailed"},
-	}
-
 	configs := map[string]*ExperimentConfig{
 		"style": {
 			Variants:    []string{"concise", "detailed"},
@@ -56,8 +35,7 @@ func TestBuildExperimentSpecJSONWithConfigs(t *testing.T) {
 			EndDate:     "2026-12-31",
 		},
 	}
-	names := []string{"style"}
-	got := buildExperimentSpecJSON(experiments, configs, names)
+	got := buildExperimentSpecJSON(configs)
 	// Full config object should be embedded.
 	assert.Contains(t, got, `"variants"`, "should include variants key")
 	assert.Contains(t, got, `"weight"`, "should include weight key")
@@ -67,31 +45,34 @@ func TestBuildExperimentSpecJSONWithConfigs(t *testing.T) {
 }
 
 func TestBuildExperimentSpecJSONWithContinualConfig(t *testing.T) {
-	experiments := map[string][]string{"optimization": {"control", "candidate"}}
 	configs := map[string]*ExperimentConfig{
 		"optimization": {
-			Variants: experiments["optimization"],
+			Variants: []string{"control", "candidate"},
 			Continual: &ContinualExperimentConfig{
 				Seed: "stable-seed",
 				Ramp: []int{10, 25, 50},
 			},
 		},
 	}
-	got := buildExperimentSpecJSON(experiments, configs, []string{"optimization"})
+	got := buildExperimentSpecJSON(configs)
 	assert.JSONEq(t, `{"optimization":{"variants":["control","candidate"],"continual":{"seed":"stable-seed","ramp":[10,25,50]}}}`, got)
 }
 
 func TestValidateContinualRamp(t *testing.T) {
-	require.NoError(t, validateContinualRamp("optimization", &ContinualExperimentConfig{Ramp: []int{5, 20, 50}}))
-	require.Error(t, validateContinualRamp("optimization", &ContinualExperimentConfig{Ramp: []int{20, 10}}))
+	require.NoError(t, (experimentsslice.Config{
+		Experiments: map[string]*ExperimentConfig{
+			"optimization": {Variants: []string{"control", "candidate"}, Continual: &ContinualExperimentConfig{Seed: "s", Ramp: []int{5, 20, 50}}},
+		},
+	}).Validate())
+	require.Error(t, (experimentsslice.Config{
+		Experiments: map[string]*ExperimentConfig{
+			"optimization": {Variants: []string{"control", "candidate"}, Continual: &ContinualExperimentConfig{Seed: "s", Ramp: []int{20, 10}}},
+		},
+	}).Validate())
 }
 
 func TestBuildExperimentSpecJSONEscaping(t *testing.T) {
-	experiments := map[string][]string{
-		`quote"test`: {`val"1`, `val\2`},
-	}
-	names := []string{`quote"test`}
-	got := buildExperimentSpecJSON(experiments, nil, names)
+	got := buildExperimentSpecJSON(testExperiment(`quote"test`, `val"1`, `val\2`).Experiments)
 	assert.Contains(t, got, `\"`, "double quotes should be escaped in JSON")
 }
 
@@ -107,11 +88,8 @@ func TestGenerateExperimentSteps_Empty(t *testing.T) {
 func TestGenerateExperimentSteps_Generated(t *testing.T) {
 	c := &Compiler{}
 	data := &WorkflowData{
-		WorkflowID: "my-workflow",
-		Experiments: map[string][]string{
-			"feature1": {"A", "B"},
-		},
-		// Default storage is repo; no ExperimentsStorage means repo.
+		WorkflowID:  "my-workflow",
+		Experiments: testExperiment("feature1", "A", "B"),
 	}
 	steps := c.generateExperimentSteps(data)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
@@ -134,10 +112,10 @@ func TestGenerateExperimentSteps_CacheStorage(t *testing.T) {
 	c := &Compiler{}
 	data := &WorkflowData{
 		WorkflowID: "my-workflow",
-		Experiments: map[string][]string{
-			"feature1": {"A", "B"},
+		Experiments: experimentsslice.Config{
+			Storage:     experimentsslice.StorageCache,
+			Experiments: map[string]*ExperimentConfig{"feature1": {Variants: []string{"A", "B"}}},
 		},
-		ExperimentsStorage: ExperimentsStorageCache,
 	}
 	steps := c.generateExperimentSteps(data)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
@@ -158,32 +136,32 @@ func TestGenerateExperimentSteps_CacheStorage(t *testing.T) {
 
 func TestGenerateExperimentSteps_SpecJSON(t *testing.T) {
 	c := &Compiler{}
+	cfg, err := experimentsslice.Decode(map[string]any{
+		"style":  []any{"concise", "detailed"},
+		"format": map[string]any{"variants": []any{"text", "json"}, "weight": []any{70, 30}},
+	})
+	require.NoError(t, err)
 	data := &WorkflowData{
-		FrontmatterHash: "frontmatter-hash",
-		BodyHash:        "body-hash",
-		Experiments: map[string][]string{
-			"style": {"concise", "detailed"},
-		},
+		Document:    WorkflowDocument{FrontmatterHash: "frontmatter-hash", BodyHash: "body-hash"},
+		Experiments: cfg,
 	}
 	steps := c.generateExperimentSteps(data)
 	joined := strings.Join(steps, "")
-	assert.Contains(t, joined, `{"style":["concise","detailed"]}`, "spec JSON should be embedded in the step")
+	assert.Contains(t, joined, `{"format":{"variants":["text","json"],"weight":[70,30]},"style":{"variants":["concise","detailed"]}}`, "emit both forms as sorted, full configs")
 	assert.Contains(t, joined, "GH_AW_HARNESS_VERSION: frontmatter-hash:body-hash", "assignment should use the compiled workflow hashes")
 }
 
 func TestExperimentHarnessVersionUsesAvailableCompiledHashes(t *testing.T) {
-	assert.Equal(t, "frontmatter-hash:body-hash", experimentHarnessVersion(&WorkflowData{FrontmatterHash: "frontmatter-hash", BodyHash: "body-hash"}))
-	assert.Equal(t, "frontmatter-hash", experimentHarnessVersion(&WorkflowData{FrontmatterHash: "frontmatter-hash"}))
-	assert.Equal(t, "body-hash", experimentHarnessVersion(&WorkflowData{BodyHash: "body-hash"}))
+	assert.Equal(t, "frontmatter-hash:body-hash", experimentHarnessVersion(&WorkflowData{Document: WorkflowDocument{FrontmatterHash: "frontmatter-hash", BodyHash: "body-hash"}}))
+	assert.Equal(t, "frontmatter-hash", experimentHarnessVersion(&WorkflowData{Document: WorkflowDocument{FrontmatterHash: "frontmatter-hash"}}))
+	assert.Equal(t, "body-hash", experimentHarnessVersion(&WorkflowData{Document: WorkflowDocument{BodyHash: "body-hash"}}))
 	assert.Equal(t, "unknown", experimentHarnessVersion(&WorkflowData{}))
 }
 
 func TestGenerateExperimentSteps_SingleQuoteEscaping(t *testing.T) {
 	c := &Compiler{}
 	data := &WorkflowData{
-		Experiments: map[string][]string{
-			"variant": {"Bob's choice", "Alice's choice"},
-		},
+		Experiments: testExperiment("variant", "Bob's choice", "Alice's choice"),
 	}
 	steps := c.generateExperimentSteps(data)
 	joined := strings.Join(steps, "")
@@ -249,12 +227,14 @@ func TestWriteSubagentModelDeclarationsExperimentExpressions(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Experiments:    map[string][]string{"subagent_model": {"small", "large"}},
-				ModelMappings:  map[string][]string{"small": {"copilot/gpt-5-mini"}, "large": {"copilot/gpt-5.4"}},
+				Experiments: testExperiment("subagent_model", "small", "large"),
+				ModelPolicy: modelpolicy.Resolved{
+					Aliases: map[string][]string{"small": {"copilot/gpt-5-mini"}, "large": {"copilot/gpt-5.4"}},
+				},
 				SubAgentModels: []parser.SubAgentModel{{Name: "reader", Model: test.model}},
 			}
 			var generated strings.Builder
-			writeSubagentModelDeclarations(&generated, data, "copilot", true)
+			writeSubagentModelDeclarations(&generated, data, "copilot", true, nil)
 			var env map[string]string
 			require.NoError(t, yaml.Unmarshal([]byte(generated.String()), &env))
 			var declarations []struct {
@@ -268,7 +248,7 @@ func TestWriteSubagentModelDeclarationsExperimentExpressions(t *testing.T) {
 			assert.Equal(t, test.wantModel, declarations[0].Model)
 			assert.Equal(t, test.wantPatterns, declarations[0].Patterns)
 			generated.Reset()
-			writeSubagentModelDeclarations(&generated, data, "copilot", false)
+			writeSubagentModelDeclarations(&generated, data, "copilot", false, nil)
 			require.NoError(t, yaml.Unmarshal([]byte(generated.String()), &env))
 			require.NoError(t, json.Unmarshal([]byte(env["GH_AW_INFO_SUB_AGENT_MODELS"]), &declarations))
 			assert.Equal(t, strings.ReplaceAll(test.wantModel, "steps.pick-experiment.outputs.", "needs.activation.outputs."), declarations[0].Model)
@@ -402,8 +382,7 @@ func TestSubagentMetadataMatchesSelectedExperimentVariant(t *testing.T) {
 }
 
 func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required for compiler-to-runtime coverage")
 	}
 	runtime, err := filepath.Abs("../../actions/setup/js/interpolate_prompt.cjs")
@@ -418,9 +397,9 @@ func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
 	compiler.markdownPath = filepath.Join(workflows, "workflow.md")
 
 	for _, ordered := range []bool{true, false} {
-		data := &WorkflowData{InlinedImports: true, ImportPaths: []string{importPath}}
+		data := &WorkflowData{Prompt: PromptConfig{InlinedImports: true, ImportPaths: []string{importPath}}}
 		if ordered {
-			data.PromptImports = []parser.PromptImportEntry{{ImportPath: importPath}}
+			data.Prompt.PromptImports = []parser.PromptImportEntry{{ImportPath: importPath}}
 		}
 		chunks, mappings, err := compiler.processPromptImportEntries(data)
 		require.NoError(t, err)
@@ -429,8 +408,9 @@ func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
 		require.Len(t, mappings, 1)
 		assert.Equal(t, "GH_AW_EXPERIMENTS_SUBAGENT_MODEL", mappings[0].EnvVar)
 		assert.Equal(t, "steps.pick-experiment.outputs.subagent_model", mappings[0].Content)
+		compiler.compileState.compiledPromptMarkdown = []string{prompt}
 		manifest := &GHAWManifest{
-			MarkdownMetadata: compiler.collectMarkdownMetadata(&WorkflowData{CompiledPromptMarkdown: []string{prompt}}),
+			MarkdownMetadata: compiler.collectMarkdownMetadata(&WorkflowData{}),
 		}
 		require.NoError(t, populateManifestMetadata(manifest))
 		require.Len(t, manifest.AgentMetadata, 1)
@@ -445,20 +425,8 @@ func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
 			t.Run(fmt.Sprintf("ordered=%t/%s", ordered, variant), func(t *testing.T) {
 				promptPath := filepath.Join(t.TempDir(), "prompt.txt")
 				require.NoError(t, os.WriteFile(promptPath, []byte(prompt), 0600))
-				cmd := exec.Command(node, "-e", `
-const fs = require("fs");
-global.core = { info() {}, warning() {}, debug() {}, setFailed(message) { throw new Error(message); } };
-const write = fs.writeFileSync;
-const agents = [];
-fs.writeFileSync = (file, content, ...args) => {
-  if (String(file).endsWith(".agent.md")) agents.push(String(content));
-  else write(file, content, ...args);
-};
-require(process.argv[1]).main().then(() => {
-  if (agents.length !== 1) throw new Error("Expected one agent file write");
-  process.stdout.write(agents[0]);
-}).catch(error => { console.error(error); process.exitCode = 1; });
-`, runtime)
+				cmd := nodejstest.Command(t, nodejstest.Fixture(t, "compiler_experiments_inlined_subagent_experiment_compiler_to_runtime.cjs"), runtime)
+
 				cmd.Dir = workspace
 				cmd.Env = append(os.Environ(), "GH_AW_PROMPT="+promptPath, "GITHUB_WORKSPACE="+workspace, "GH_AW_TMP_DIR="+metadataDir, "GH_AW_ENGINE_ID=copilot", "GH_AW_EXPERIMENTS_SUBAGENT_MODEL="+variant)
 				output, err := cmd.CombinedOutput()
@@ -529,7 +497,9 @@ func TestBuildExperimentArtifactDownloadStep_Empty(t *testing.T) {
 	steps := buildExperimentArtifactDownloadSteps(&WorkflowData{WorkflowID: "test-wf"}, getActionPin)
 	assert.Empty(t, steps, "no steps when experiments is nil")
 
-	steps = buildExperimentArtifactDownloadSteps(&WorkflowData{WorkflowID: "test-wf", Experiments: map[string][]string{}}, getActionPin)
+	data := &WorkflowData{WorkflowID: "test-wf"}
+	data.Experiments.Experiments = map[string]*ExperimentConfig{}
+	steps = buildExperimentArtifactDownloadSteps(data, getActionPin)
 	assert.Empty(t, steps, "no steps when experiments is empty")
 }
 
@@ -537,8 +507,8 @@ func TestBuildExperimentArtifactDownloadStep_Generated(t *testing.T) {
 	// workflow_call trigger: artifact name uses the runtime prefix expression.
 	data := &WorkflowData{
 		WorkflowID:  "my-wf",
-		Experiments: map[string][]string{"caveman": {"yes", "no"}},
-		On:          "workflow_call:",
+		Experiments: testExperiment("caveman", "yes", "no"),
+		Triggers:    TriggerSummary{YAML: "workflow_call:"},
 	}
 	steps := buildExperimentArtifactDownloadSteps(data, getActionPin)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
@@ -554,7 +524,7 @@ func TestBuildExperimentArtifactDownloadStep_NoPrefix(t *testing.T) {
 	// Non-workflow_call workflows use the sanitized workflow ID as prefix.
 	data := &WorkflowData{
 		WorkflowID:  "smoke-copilot",
-		Experiments: map[string][]string{"style": {"A", "B"}},
+		Experiments: testExperiment("style", "A", "B"),
 	}
 	steps := buildExperimentArtifactDownloadSteps(data, getActionPin)
 	require.NotEmpty(t, steps, "steps should be generated")
@@ -565,206 +535,18 @@ func TestBuildExperimentArtifactDownloadStep_NoPrefix(t *testing.T) {
 	assert.NotContains(t, joined, "          merge-multiple: true\n", "single-artifact downloads should not merge multiple matches")
 }
 
-// ── extractExperimentConfigsFromFrontmatter ───────────────────────────────
-
-func TestExtractExperimentConfigsFromFrontmatter(t *testing.T) {
-	tests := []struct {
-		name        string
-		frontmatter map[string]any
-		check       func(t *testing.T, got map[string]*ExperimentConfig)
-	}{
-		{
-			name:        "nil returns nil",
-			frontmatter: map[string]any{},
-			check: func(t *testing.T, got map[string]*ExperimentConfig) {
-				assert.Nil(t, got, "nil when no experiments")
-			},
-		},
-		{
-			name: "bare array form returns config with variants only",
-			frontmatter: map[string]any{
-				"experiments": map[string]any{
-					"feature1": []any{"A", "B"},
-				},
-			},
-			check: func(t *testing.T, got map[string]*ExperimentConfig) {
-				require.NotNil(t, got, "config should exist")
-				cfg := got["feature1"]
-				require.NotNil(t, cfg, "feature1 config should exist")
-				assert.Equal(t, []string{"A", "B"}, cfg.Variants, "variants should match")
-				assert.Empty(t, cfg.Description, "no description")
-				assert.Nil(t, cfg.Weight, "no weight")
-			},
-		},
-		{
-			name: "object form with all metadata fields",
-			frontmatter: map[string]any{
-				"experiments": map[string]any{
-					"prompt_style": map[string]any{
-						"variants":    []any{"concise", "verbose"},
-						"description": "Test prompt styles",
-						"metric":      "aic",
-						"weight":      []any{60.0, 40.0},
-						"issue":       float64(1234),
-						"start_date":  "2026-05-01",
-						"end_date":    "2026-06-15",
-					},
-				},
-			},
-			check: func(t *testing.T, got map[string]*ExperimentConfig) {
-				require.NotNil(t, got, "config should exist")
-				cfg := got["prompt_style"]
-				require.NotNil(t, cfg, "prompt_style config should exist")
-				assert.Equal(t, []string{"concise", "verbose"}, cfg.Variants, "variants should match")
-				assert.Equal(t, "Test prompt styles", cfg.Description, "description should match")
-				assert.Equal(t, "aic", cfg.Metric, "metric should match")
-				assert.Equal(t, []int{60, 40}, cfg.Weight, "weight should match")
-				assert.Equal(t, 1234, cfg.Issue, "issue should match")
-				assert.Equal(t, "2026-05-01", cfg.StartDate, "start_date should match")
-				assert.Equal(t, "2026-06-15", cfg.EndDate, "end_date should match")
-			},
-		},
-		{
-			name: "object form with new extended metadata fields",
-			frontmatter: map[string]any{
-				"experiments": map[string]any{
-					"prompt_style": map[string]any{
-						"variants":          []any{"concise", "detailed"},
-						"hypothesis":        "H0: no change. H1: concise reduces tokens by >=15%",
-						"secondary_metrics": []any{"duration_ms", "discussion_word_count"},
-						"guardrail_metrics": []any{
-							map[string]any{"name": "success_rate", "direction": "max", "threshold": ">=0.95"},
-							map[string]any{"name": "empty_output_rate", "direction": "min", "threshold": "==0"},
-						},
-						"min_samples": float64(25),
-					},
-				},
-			},
-			check: func(t *testing.T, got map[string]*ExperimentConfig) {
-				require.NotNil(t, got, "config should exist")
-				cfg := got["prompt_style"]
-				require.NotNil(t, cfg, "prompt_style config should exist")
-				assert.Equal(t, "H0: no change. H1: concise reduces tokens by >=15%", cfg.Hypothesis, "hypothesis should match")
-				assert.Equal(t, []string{"duration_ms", "discussion_word_count"}, cfg.SecondaryMetrics, "secondary_metrics should match")
-				require.Len(t, cfg.GuardrailMetrics, 2, "guardrail_metrics should have 2 entries")
-				assert.Equal(t, "success_rate", cfg.GuardrailMetrics[0].Name, "first guardrail name")
-				assert.Equal(t, "max", cfg.GuardrailMetrics[0].Direction, "first guardrail direction")
-				assert.Equal(t, ">=0.95", cfg.GuardrailMetrics[0].Threshold, "first guardrail threshold")
-				assert.Equal(t, "empty_output_rate", cfg.GuardrailMetrics[1].Name, "second guardrail name")
-				assert.Equal(t, "min", cfg.GuardrailMetrics[1].Direction, "second guardrail direction")
-				assert.Equal(t, "==0", cfg.GuardrailMetrics[1].Threshold, "second guardrail threshold")
-				assert.Equal(t, 25, cfg.MinSamples, "min_samples should match")
-			},
-		},
-		{
-			name: "mixed bare array and object form in same map",
-			frontmatter: map[string]any{
-				"experiments": map[string]any{
-					"bare":   []any{"X", "Y"},
-					"object": map[string]any{"variants": []any{"P", "Q"}, "weight": []any{30.0, 70.0}},
-				},
-			},
-			check: func(t *testing.T, got map[string]*ExperimentConfig) {
-				require.NotNil(t, got, "configs should exist")
-				require.Len(t, got, 2, "two experiments")
-				assert.Equal(t, []string{"X", "Y"}, got["bare"].Variants, "bare variants")
-				assert.Equal(t, []string{"P", "Q"}, got["object"].Variants, "object variants")
-				assert.Equal(t, []int{30, 70}, got["object"].Weight, "object weight")
-			},
-		},
-		{
-			name: "guardrail entry with empty threshold is skipped",
-			frontmatter: map[string]any{
-				"experiments": map[string]any{
-					"exp": map[string]any{
-						"variants": []any{"A", "B"},
-						"guardrail_metrics": []any{
-							map[string]any{"name": "success_rate"},                      // missing threshold — should be skipped
-							map[string]any{"name": "success_rate", "threshold": ""},     // empty threshold — should be skipped
-							map[string]any{"name": "error_rate", "threshold": "<=0.05"}, // valid
-						},
-					},
-				},
-			},
-			check: func(t *testing.T, got map[string]*ExperimentConfig) {
-				require.NotNil(t, got, "config should exist")
-				cfg := got["exp"]
-				require.NotNil(t, cfg, "exp config should exist")
-				require.Len(t, cfg.GuardrailMetrics, 1, "only the valid guardrail entry should be kept")
-				assert.Equal(t, "error_rate", cfg.GuardrailMetrics[0].Name, "guardrail name")
-				assert.Equal(t, "<=0.05", cfg.GuardrailMetrics[0].Threshold, "guardrail threshold")
-			},
-		},
-		{
-			name: "numeric guardrail threshold is parsed",
-			frontmatter: map[string]any{
-				"experiments": map[string]any{
-					"exp": map[string]any{
-						"variants": []any{"A", "B"},
-						"guardrail_metrics": []any{
-							map[string]any{"name": "empty_dispatch_rate", "direction": "min", "threshold": 0.0},
-						},
-					},
-				},
-			},
-			check: func(t *testing.T, got map[string]*ExperimentConfig) {
-				require.NotNil(t, got, "config should exist")
-				cfg := got["exp"]
-				require.NotNil(t, cfg, "exp config should exist")
-				require.Len(t, cfg.GuardrailMetrics, 1, "guardrail_metrics should have 1 entry")
-				assert.Equal(t, "empty_dispatch_rate", cfg.GuardrailMetrics[0].Name, "guardrail name")
-				assert.Equal(t, "min", cfg.GuardrailMetrics[0].Direction, "guardrail direction")
-				assert.Equal(t, "0", cfg.GuardrailMetrics[0].Threshold, "guardrail threshold")
-			},
-		},
-		{
-			// goccy/go-yaml returns YAML integers as uint64, not int/int64/float64.
-			// This test ensures min_samples and issue are parsed correctly from uint64 values.
-			name: "uint64 integer values for min_samples and issue are parsed correctly",
-			frontmatter: map[string]any{
-				"experiments": map[string]any{
-					"exp": map[string]any{
-						"variants":    []any{"A", "B"},
-						"min_samples": uint64(30),
-						"issue":       uint64(999),
-						"weight":      []any{uint64(60), uint64(40)},
-					},
-				},
-			},
-			check: func(t *testing.T, got map[string]*ExperimentConfig) {
-				require.NotNil(t, got, "config should exist")
-				cfg := got["exp"]
-				require.NotNil(t, cfg, "exp config should exist")
-				assert.Equal(t, 30, cfg.MinSamples, "min_samples parsed from uint64")
-				assert.Equal(t, 999, cfg.Issue, "issue parsed from uint64")
-				assert.Equal(t, []int{60, 40}, cfg.Weight, "weight items parsed from uint64")
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := extractExperimentConfigsFromFrontmatter(tt.frontmatter)
-			tt.check(t, got)
-		})
-	}
-}
-
-// ── generateExperimentSteps with ExperimentConfigs ────────────────────────
+// ── generateExperimentSteps with metadata ────────────────────────
 
 func TestGenerateExperimentSteps_WithConfigs(t *testing.T) {
 	c := &Compiler{}
 	data := &WorkflowData{
-		Experiments: map[string][]string{
-			"style": {"concise", "detailed"},
-		},
-		ExperimentConfigs: map[string]*ExperimentConfig{
+		Experiments: experimentsslice.Config{Experiments: map[string]*ExperimentConfig{
 			"style": {
 				Variants:  []string{"concise", "detailed"},
 				Weight:    []int{70, 30},
 				StartDate: "2026-01-01",
 			},
-		},
+		}},
 	}
 	steps := c.generateExperimentSteps(data)
 	joined := strings.Join(steps, "")
@@ -772,58 +554,6 @@ func TestGenerateExperimentSteps_WithConfigs(t *testing.T) {
 	assert.Contains(t, joined, `"variants"`, "spec should include variants key")
 	assert.Contains(t, joined, `"weight"`, "spec should include weight key")
 	assert.Contains(t, joined, `"start_date"`, "spec should include start_date key")
-}
-
-// ── extractExperimentsStorageFromFrontmatter ──────────────────────────────
-
-func TestExtractExperimentsStorageFromFrontmatter(t *testing.T) {
-	tests := []struct {
-		name        string
-		frontmatter map[string]any
-		want        ExperimentStorageMode
-	}{
-		{
-			name:        "no experiments key returns repo default",
-			frontmatter: map[string]any{},
-			want:        ExperimentsStorageRepo,
-		},
-		{
-			name:        "nil experiments returns repo default",
-			frontmatter: map[string]any{"experiments": nil},
-			want:        ExperimentsStorageRepo,
-		},
-		{
-			name:        "experiments without storage key returns repo default",
-			frontmatter: map[string]any{"experiments": map[string]any{"my_exp": []any{"A", "B"}}},
-			want:        ExperimentsStorageRepo,
-		},
-		{
-			name:        "storage: repo returns repo",
-			frontmatter: map[string]any{"experiments": map[string]any{"storage": "repo"}},
-			want:        ExperimentsStorageRepo,
-		},
-		{
-			name:        "storage: cache returns cache",
-			frontmatter: map[string]any{"experiments": map[string]any{"storage": "cache"}},
-			want:        ExperimentsStorageCache,
-		},
-		{
-			name:        "storage: broker returns broker",
-			frontmatter: map[string]any{"experiments": map[string]any{"storage": "broker"}},
-			want:        ExperimentsStorageBroker,
-		},
-		{
-			name:        "unknown storage value returns repo default",
-			frontmatter: map[string]any{"experiments": map[string]any{"storage": "unknown"}},
-			want:        ExperimentsStorageRepo,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := extractExperimentsStorageFromFrontmatter(tt.frontmatter)
-			assert.Equal(t, tt.want, got, "storage should match expected value")
-		})
-	}
 }
 
 // ── experimentsBranchName ─────────────────────────────────────────────────
@@ -843,21 +573,6 @@ func TestExperimentsBranchName(t *testing.T) {
 			assert.Equal(t, tt.want, got, "branch name should use experiments/ prefix")
 		})
 	}
-}
-
-// ── storage key is excluded from experiment configs ───────────────────────
-
-func TestExtractExperimentConfigsFromFrontmatter_StorageKeyIsSkipped(t *testing.T) {
-	frontmatter := map[string]any{
-		"experiments": map[string]any{
-			"storage": "repo",
-			"my_exp":  []any{"A", "B"},
-		},
-	}
-	got := extractExperimentConfigsFromFrontmatter(frontmatter)
-	require.NotNil(t, got, "experiment configs should not be nil")
-	assert.Contains(t, got, "my_exp", "my_exp should be present")
-	assert.NotContains(t, got, "storage", "storage key should be excluded from experiment configs")
 }
 
 func TestParseExperimentMetricEvalReference(t *testing.T) {
@@ -914,7 +629,7 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 	tests := []struct {
 		name    string
 		configs map[string]*ExperimentConfig
-		evals   *EvalsConfig
+		evals   evals.Config
 		graders *GradersConfig
 		wantErr string
 	}{
@@ -923,7 +638,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "aic"},
 			},
-			evals:   nil,
 			graders: nil,
 			wantErr: "",
 		},
@@ -932,8 +646,8 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "eval:builds"},
 			},
-			evals: &EvalsConfig{
-				Questions: []EvalDefinition{{ID: "builds", Question: "Does it build?"}},
+			evals: evals.Config{
+				Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}},
 			},
 			graders: nil,
 			wantErr: "",
@@ -943,8 +657,8 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "evals.builds.yes_rate"},
 			},
-			evals: &EvalsConfig{
-				Questions: []EvalDefinition{{ID: "builds", Question: "Does it build?"}},
+			evals: evals.Config{
+				Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}},
 			},
 			graders: nil,
 			wantErr: "",
@@ -954,8 +668,8 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "eval:builds"},
 			},
-			evals: &EvalsConfig{
-				Questions: []EvalDefinition{{ID: "tests", Question: "Do tests pass?"}},
+			evals: evals.Config{
+				Questions: []evals.Question{{ID: "tests", Question: "Do tests pass?"}},
 			},
 			graders: nil,
 			wantErr: `references unknown eval "builds"`,
@@ -965,7 +679,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "eval:builds"},
 			},
-			evals:   nil,
 			graders: nil,
 			wantErr: `references eval "builds" but no evals are declared`,
 		},
@@ -974,8 +687,8 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "eval:"},
 			},
-			evals: &EvalsConfig{
-				Questions: []EvalDefinition{{ID: "builds", Question: "Does it build?"}},
+			evals: evals.Config{
+				Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}},
 			},
 			graders: nil,
 			wantErr: "expected eval reference format eval:<question_id>",
@@ -985,8 +698,8 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "eval: builds "},
 			},
-			evals: &EvalsConfig{
-				Questions: []EvalDefinition{{ID: "builds", Question: "Does it build?"}},
+			evals: evals.Config{
+				Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}},
 			},
 			graders: nil,
 			wantErr: "",
@@ -996,7 +709,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "grader:loops"},
 			},
-			evals: nil,
 			graders: &GradersConfig{
 				Graders: map[string]*GraderDefinition{
 					"loops": {ID: "loops"},
@@ -1009,7 +721,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "graders.loops.value"},
 			},
-			evals: nil,
 			graders: &GradersConfig{
 				Graders: map[string]*GraderDefinition{
 					"loops": {ID: "loops"},
@@ -1022,7 +733,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "grader:loops"},
 			},
-			evals: nil,
 			graders: &GradersConfig{
 				Graders: map[string]*GraderDefinition{
 					"retries": {ID: "retries"},
@@ -1035,7 +745,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "grader:loops"},
 			},
-			evals:   nil,
 			graders: nil,
 			wantErr: `references grader "loops" but no graders are declared`,
 		},
@@ -1044,7 +753,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "grader:"},
 			},
-			evals: nil,
 			graders: &GradersConfig{
 				Graders: map[string]*GraderDefinition{
 					"loops": {ID: "loops"},
@@ -1057,7 +765,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "grader: loops "},
 			},
-			evals: nil,
 			graders: &GradersConfig{
 				Graders: map[string]*GraderDefinition{
 					"loops": {ID: "loops"},
@@ -1096,8 +803,8 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 					GuardrailMetrics: []GuardrailMetric{{Name: "eval:quality", Threshold: ">=0.9"}},
 				},
 			},
-			evals: &EvalsConfig{
-				Questions: []EvalDefinition{{ID: "quality", Question: "Is quality acceptable?"}},
+			evals: evals.Config{
+				Questions: []evals.Question{{ID: "quality", Question: "Is quality acceptable?"}},
 			},
 			wantErr: "",
 		},

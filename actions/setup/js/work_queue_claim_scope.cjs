@@ -6,6 +6,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { AsyncLocalStorage } = require("async_hooks");
 const { identity, canonical, canonicalBytes, closed } = require("./work_queue_codec.cjs");
+const { fields: wireFields, keys: wireKeys } = require("./wire_shapes.cjs");
 const { ASSIGNMENT_BYTES, PREDECESSORS } = require("./work_queue_limits.cjs");
 const { ERR_WORK_QUEUE_CLAIM_SCOPE } = require("./error_codes.cjs");
 const { validateContinuation, validateSteering } = require("./work_queue_graph.cjs");
@@ -13,6 +14,10 @@ const { validateContinuation, validateSteering } = require("./work_queue_graph.c
 // The snapshot assignment carries its Claim's payload plus predecessor effects.
 const MAX_ASSIGNMENT_BYTES = ASSIGNMENT_BYTES + 16 * 1024;
 const RUNTIME_ROLES = ["observer", "dispatcher", "worker"];
+const SNAPSHOT_FIELDS = wireFields("cli.WorkQueueSnapshot");
+const ASSIGNMENT_KEYS = wireKeys("workqueue.Assignment");
+const ASSIGNMENT_CLAIM_KEYS = wireKeys("workqueue.AssignmentClaim");
+const RESULT_REFERENCE_KEYS = wireKeys("workqueue.ResultReference");
 // Proof states that suppress a Claim's outputs instead of failing them.
 const SUPPRESSED_STATES = new Set(["cancelled", "completed", "failed"]);
 const claimExecution = new AsyncLocalStorage();
@@ -48,11 +53,11 @@ function freeze(value) {
 function normalizeAssignment(value) {
   if (!object(value) || !Array.isArray(value.claims) || value.claims.length !== 1) throw scopeError("work queue assignment requires exactly one open Claim");
   if (canonicalBytes(value) > MAX_ASSIGNMENT_BYTES) throw scopeError("assignment exceeds its bounded host-input ceiling");
-  if (Object.keys(value).some(field => !["dispatch_id", "claims"].includes(field)) || !own(value, "dispatch_id")) throw scopeError("assignment fields must be exactly dispatch_id and claims");
+  if (Object.keys(value).some(field => !ASSIGNMENT_KEYS.includes(field)) || !own(value, "dispatch_id")) throw scopeError("assignment fields must be exactly dispatch_id and claims");
   identifier(value.dispatch_id, "dispatch_id");
   const [member] = value.claims;
   if (!object(member) || !object(member.work) || !Array.isArray(member.result_refs) || member.result_refs.length > PREDECESSORS) throw scopeError("the Claim must include its Work payload and bounded predecessor results");
-  if (Object.keys(member).some(field => !["handle", "claim_id", "work_id", "work", "result_refs", "continuation", "steering"].includes(field))) throw scopeError("unknown assignment Claim field");
+  if (Object.keys(member).some(field => !ASSIGNMENT_CLAIM_KEYS.includes(field))) throw scopeError("unknown assignment Claim field");
   if (own(member, "continuation")) {
     try {
       validateContinuation(member.continuation);
@@ -72,7 +77,7 @@ function normalizeAssignment(value) {
   identifier(member.work_id, "work_id");
   const dependencies = new Set();
   for (const reference of member.result_refs) {
-    if (!object(reference) || !Array.isArray(reference.descriptor) || Object.keys(reference).length !== 3 || !own(reference, "work_id") || !own(reference, "result_commit_id")) {
+    if (!object(reference) || !Array.isArray(reference.descriptor) || Object.keys(reference).length !== RESULT_REFERENCE_KEYS.length || RESULT_REFERENCE_KEYS.some(key => !own(reference, key))) {
       throw scopeError("invalid predecessor result reference");
     }
     identifier(reference.work_id, "result work_id");
@@ -127,9 +132,9 @@ function readClaimScopeContext() {
   }
   if (!stat.isFile() || stat.nlink !== 1 || stat.size > 162 * 1024 * 1024) throw scopeError("trusted activation snapshot exceeds its bounded regular-file transport");
   const snapshot = require("./work_queue_mcp_server.cjs").parseSnapshotEnvelope(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(filename)));
-  closed(snapshot, ["version", "sha", "transactionLog", "origin", "worker"], ["visible_work_ids", "role"], "trusted queue snapshot");
-  if (snapshot.version !== 5 || (snapshot.sha !== null && typeof snapshot.sha !== "string") || typeof snapshot.transactionLog !== "string" || !object(snapshot.origin))
-    throw scopeError("trusted activation snapshot requires the closed version-5 contract");
+  closed(snapshot, ...SNAPSHOT_FIELDS, "trusted queue snapshot");
+  if (snapshot.version !== 6 || (snapshot.sha !== null && typeof snapshot.sha !== "string") || typeof snapshot.transactionLog !== "string" || !object(snapshot.origin))
+    throw scopeError("trusted activation snapshot requires the closed version-6 contract");
   if (own(snapshot, "role") && !RUNTIME_ROLES.includes(snapshot.role)) throw scopeError("snapshot role is not a valid protected compiler role");
   if (own(snapshot, "visible_work_ids")) {
     if (!Array.isArray(snapshot.visible_work_ids)) throw scopeError("snapshot visibility requires an array of Work identifiers");
@@ -258,9 +263,12 @@ function assertClaimIdentity(identity) {
   if (canonical(claimIdentity(currentClaimHandle())) !== canonical(identity)) throw scopeError("factory cannot escape its original immutable Claim identity");
 }
 
+function claimNamespace(identity) {
+  return crypto.createHash("sha256").update(canonical(identity)).digest("hex");
+}
+
 function claimArtifactPath(base, handle, assignment) {
-  const identity = claimIdentity(handle, assignment);
-  return path.join(base, "claims", crypto.createHash("sha256").update(canonical(identity)).digest("hex"));
+  return path.join(base, "claims", claimNamespace(claimIdentity(handle, assignment)));
 }
 
 function assertClaimArtifactDirectory(directory) {
@@ -359,11 +367,12 @@ function recordClaimEffect(effect) {
  * when a single readback still reports processing). Returns the number annotated.
  * @param {string} kind
  * @param {Record<string, unknown>} fields
+ * @param {(effect: any) => boolean} [matches]
  */
-function markClaimEffects(kind, fields) {
+function markClaimEffects(kind, fields, matches = () => true) {
   const execution = claimExecution.getStore();
   if (!execution || !Array.isArray(execution.effects)) return 0;
-  const matching = execution.effects.filter(effect => effect.kind === kind && effect.outcome === "succeeded");
+  const matching = execution.effects.filter(effect => effect.kind === kind && effect.outcome === "succeeded" && matches(effect));
   for (const effect of matching) Object.assign(effect, fields);
   return matching.length;
 }
@@ -416,6 +425,7 @@ module.exports = {
   withClaimExecution,
   withClaimOutputType,
   claimArtifactPath,
+  claimNamespace,
   claimIdentity,
   assertClaimIdentity,
   assertClaimArtifactDirectory,

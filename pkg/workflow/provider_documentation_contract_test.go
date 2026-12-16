@@ -111,10 +111,10 @@ func TestProviderDocumentationXMLConsumers(t *testing.T) {
 							require.NoError(t, os.WriteFile(path, []byte(consumer), 0600))
 							compiler := NewCompiler(WithVersion("v0.0.0-1-g72c8a3ff80e"))
 							compiler.gitRoot = dir
-							compiler.SetActionMode(ActionModeDev)
+							compiler.actionMode = ActionModeDev
 							data, err := compiler.ParseWorkflowFile(path)
 							require.NoError(t, err)
-							connector := data.Connectors[provider]
+							connector := data.Connectors.Resolved[provider]
 							require.NotNil(t, connector)
 							require.NoError(t, compiler.CompileWorkflow(path))
 							output, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")

@@ -6,7 +6,8 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func validateHostGitHubTokenConfig(data *WorkflowData) error {
+func validateHostGitHubTokenConfig(input engineInput) error {
+	data := engineSettings(input)
 	agent := getAgentConfig(data)
 	if agent == nil || agent.HostGitHubToken == "" {
 		return nil
@@ -18,6 +19,9 @@ func validateHostGitHubTokenConfig(data *WorkflowData) error {
 	if !enclavesEnabled(data) || !isAWFNetworkIsolationEnabled(data) {
 		return errors.New("sandbox.agent.host-github-token requires enclaves and an enabled network-isolated AWF agent sandbox")
 	}
+	if data.Enclaves().Server() != nil {
+		return errors.New("sandbox.agent.host-github-token is only for repository staging; remove it for a server enclave")
+	}
 	if !resolveSandboxRuntimeProfile(agent).Rootless {
 		return errors.New("sandbox.agent.host-github-token requires a supported rootless AWF agent runtime")
 	}
@@ -27,9 +31,9 @@ func validateHostGitHubTokenConfig(data *WorkflowData) error {
 	return nil
 }
 
-func prependHostGitHubTokenCheck(command string, data *WorkflowData) string {
+func prependHostGitHubTokenCheck(command string, data *EngineRun) string {
 	if agent := getAgentConfig(data); agent != nil && agent.HostGitHubToken != "" &&
-		!data.IsDetectionRun && !data.IsEvalsRun {
+		workflowRunPhase(data) != runPhaseDetection && workflowRunPhase(data) != runPhaseEvals {
 		return `if [ -z "${GH_TOKEN:-}" ]; then echo "sandbox.agent.host-github-token resolved to an empty credential" >&2; exit 1; fi` + "\n" + command
 	}
 	return command

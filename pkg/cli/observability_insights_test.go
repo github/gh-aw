@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/console"
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -198,9 +197,9 @@ func TestBuildAuditDataIncludesObservabilityInsights(t *testing.T) {
 		},
 	}
 
-	metrics := workflow.LogMetrics{
+	metrics := LogMetrics{
 		Turns: 7,
-		ToolCalls: []workflow.ToolCallInfo{
+		ToolCalls: []ToolCallInfo{
 			{Name: "bash", CallCount: 3},
 			{Name: "github_issue_read", CallCount: 2},
 			{Name: "grep", CallCount: 1},

@@ -30,9 +30,8 @@ func TestNeutralToolsExpandsToClaudeTools(t *testing.T) {
 	}
 
 	// Extract cache-memory config
-	compiler := NewCompiler()
-	cacheMemoryConfig, _ := compiler.extractCacheMemoryConfigFromMap(neutralTools)
-	result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(neutralTools, safeOutputs, cacheMemoryConfig, nil, nil, nil, false)
+	cacheMemoryConfig, _ := testDecodeCacheMemory(neutralTools)
+	result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(neutralTools, safeOutputs != nil, cacheMemoryConfig, nil, nil, nil, false)
 
 	// Verify that neutral tools are converted to Claude tools
 	expectedTools := []string{
@@ -85,9 +84,8 @@ func TestNeutralToolsWithoutSafeOutputs(t *testing.T) {
 	}
 
 	// Extract cache-memory config
-	compiler := NewCompiler()
-	cacheMemoryConfig, _ := compiler.extractCacheMemoryConfigFromMap(neutralTools)
-	result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(neutralTools, nil, cacheMemoryConfig, nil, nil, nil, false)
+	cacheMemoryConfig, _ := testDecodeCacheMemory(neutralTools)
+	result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(neutralTools, false, cacheMemoryConfig, nil, nil, nil, false)
 
 	// Should include converted neutral tools
 	expectedTools := []string{

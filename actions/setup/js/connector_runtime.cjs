@@ -6,9 +6,11 @@
 // authorship; callers must never accept a snapshot from tool arguments.
 const { createHash, createHmac, timingSafeEqual } = require("node:crypto");
 const { matchesConnectorPattern } = require("./connector_regex.cjs");
+const { fields: wireFields, keys: wireKeys } = require("./wire_shapes.cjs");
 
 const VERSION = "github.com/gh-aw/connectors/v1";
 const MAX_DOCUMENT = 256 * 1024;
+const MAX_TRIGGER_CONFIG_SCHEMA_BYTES = 16 * 1024;
 const MAX_RESPONSE = 1024 * 1024;
 const REQUEST_TIMEOUT = 20000;
 const PROTOCOL_VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
@@ -16,56 +18,17 @@ const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const entries = value => Object.entries(value || {});
 const names = value => Object.keys(value || {});
 const count = value => names(value).length;
+const triggerConfigSchemaBytes = schema => {
+  const serialized = JSON.stringify(schema);
+  const escaped = serialized.replace(/[<>&\u2028\u2029]/g, character => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return Buffer.byteLength(escaped, "utf8");
+};
 const namePattern = /^[a-z][a-z0-9-]{0,62}$/;
 const toolPattern = /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/;
 const argumentPattern = /^[A-Za-z_][A-Za-z0-9_-]{0,127}$/;
 const temporaryPattern = /^#?aw_[A-Za-z0-9_]{3,12}$/;
-const receiptFields = ["Run", "Digest", "Connector", "Producer", "Endpoint", "Resource", "Scope", "ScopeValue", "TemporaryID", "Value"];
-const operationFields = [
-  "credential",
-  "inputs",
-  "resources",
-  "request",
-  "maxResponseBytes",
-  "responseChecks",
-  "responseResources",
-  "responseRequired",
-  "responseOptionalEmpty",
-  "responseTypes",
-  "responseInputs",
-  "responseResourceInputs",
-  "project",
-  "creates",
-  "createdResources",
-  "trustedInputs",
-  "preflight",
-  "responseContains",
-  "responseLimits",
-  "responseAnyInputs",
-  "lookups",
-  "retry",
-  "checks",
-  "responseWhen",
-];
+const receiptFields = wireFields("connectors.CreatedResourceReceipt")[0];
 const numberTokens = new WeakMap();
-const readFields = [
-  "inputs",
-  "resources",
-  "request",
-  "maxResponseBytes",
-  "responseRequired",
-  "responseOptionalEmpty",
-  "responseTypes",
-  "responseInputs",
-  "responseResourceInputs",
-  "responseWhen",
-  "responseContains",
-  "responseChecks",
-  "responseResources",
-  "responseLimits",
-  "responseAnyInputs",
-  "project",
-];
 
 class ConnectorError extends Error {}
 class ConnectorHTTPError extends ConnectorError {
@@ -87,6 +50,10 @@ function object(value) {
 }
 function fields(value, allowed, required = []) {
   assert(object(value) && names(value).every(key => allowed.includes(key)) && required.every(key => own(value, key)));
+}
+/** Allowed and required field names of one generated connector record: `fields(value, ...planRecord(name))`. */
+function planRecord(name) {
+  return /** @type {[string[], string[]]} */ [wireKeys(`connectors.${name}`), wireFields(`connectors.${name}`)[0]];
 }
 function boundedString(value, maximum, minimum = 0) {
   return typeof value === "string" && Buffer.byteLength(value) >= minimum && Buffer.byteLength(value) <= maximum;
@@ -254,7 +221,7 @@ function origin(value, full = false) {
 function validateInputs(inputs) {
   assert(inputs === undefined || inputs === null || object(inputs));
   for (const [key, input] of entries(inputs)) {
-    fields(input, ["type", "required", "enum", "maxLength", "minLength", "sanitize", "minimum", "maximum", "pattern", "items", "minItems", "maxItems"], ["type"]);
+    fields(input, ...planRecord("Input"));
     assert(fixedPattern(argumentPattern, key) && ["string", "integer", "number", "boolean", "array"].includes(input.type));
     assert(input.required === undefined || typeof input.required === "boolean");
     if (input.type === "array") {
@@ -279,7 +246,7 @@ function validateInputs(inputs) {
   }
 }
 function validateValue(value, inputs, depth = 0) {
-  fields(value, ["input", "literal", "object", "array", "encoding", "prefix"]);
+  fields(value, ...planRecord("Value"));
   assert(depth <= 16);
   assert([!!value.input, value.literal !== undefined && value.literal !== null, value.object !== undefined, value.array !== undefined].filter(Boolean).length === 1);
   if (value.input) {
@@ -298,7 +265,7 @@ function validateValue(value, inputs, depth = 0) {
   }
 }
 function validateRequest(request, inputs, phase) {
-  fields(request, ["endpoint", "method", "path", "pathInputs", "query", "body", "graphql", "patch", "headers", "additionalPatch", "binary"], ["endpoint", "method", "path"]);
+  fields(request, ...planRecord("Request"));
   if (request.binary !== undefined) assert(require("./connector_file.cjs").validBinaryPolicy(request.binary, inputs, request, phase));
   assert(request.additionalPatch === undefined || (Array.isArray(request.additionalPatch) && request.additionalPatch.length <= 32));
   assert(["GET", "POST", "PUT", "PATCH", "DELETE"].includes(request.method));
@@ -358,7 +325,7 @@ function validateRequest(request, inputs, phase) {
     if (patches.length) assert(phase === "safe-output" && ["PATCH", "POST"].includes(request.method) && !request.graphql && !count(request.body));
     const seen = new Set();
     for (const patch of patches) {
-      fields(patch, ["op", "path", "value"], ["op", "path", "value"]);
+      fields(patch, ...planRecord("Patch"));
       assert(["add", "replace", "test"].includes(patch.op) && pointerValid(patch.path) && !/[{}$]/u.test(patch.path));
       validateValue(patch.value, inputs);
       assert(!request.additionalPatch?.length || !seen.has(patch.path.toLowerCase()), "Additional patch cannot override an existing path");
@@ -367,7 +334,7 @@ function validateRequest(request, inputs, phase) {
   }
 }
 function validateOperation(spec, op, phase, readTool = false) {
-  fields(op, readTool ? [...operationFields, "tool"] : operationFields, ["credential", "request", "maxResponseBytes"]);
+  fields(op, planRecord(readTool ? "ReadTool" : "Operation")[0], planRecord("Operation")[1]);
   assert(spec.credentials[op.credential]?.phase === phase, "Connector credential phase mismatch");
   assert(own(spec.endpoints, op.request?.endpoint), "Connector request references an unknown endpoint");
   assert(Number.isInteger(op.maxResponseBytes) && op.maxResponseBytes >= 1 && op.maxResponseBytes <= MAX_RESPONSE);
@@ -383,7 +350,7 @@ function validateOperation(spec, op, phase, readTool = false) {
   if (op.checks !== undefined) {
     assert(phase === "safe-output" && Array.isArray(op.checks) && op.checks.length <= 4);
     for (const check of op.checks) {
-      fields(check, readFields, ["inputs", "request", "maxResponseBytes"]);
+      fields(check, ...planRecord("TrustedPreflight"));
       assert(check.request.endpoint === op.request.endpoint && !count(check.project), "Checks require the operation endpoint without projection");
       validateRequest(check.request, check.inputs, "context");
       for (const [input, field] of entries(check.inputs)) assert(field.required && equivalent(field, op.inputs?.[input]), "Check inputs must be canonical required operation inputs");
@@ -392,7 +359,7 @@ function validateOperation(spec, op, phase, readTool = false) {
     }
   }
   if (op.retry !== undefined) {
-    fields(op.retry, ["maxAttempts", "backoffMs", "retryOn", "idempotent"], ["maxAttempts", "backoffMs", "retryOn"]);
+    fields(op.retry, ...planRecord("RetryPolicy"));
     assert(Number.isInteger(op.retry.maxAttempts) && op.retry.maxAttempts >= 1 && op.retry.maxAttempts <= 4);
     assert(Number.isInteger(op.retry.backoffMs) && op.retry.backoffMs >= 1 && op.retry.backoffMs <= 1000);
     assert(Array.isArray(op.retry.retryOn) && op.retry.retryOn.length >= 1 && op.retry.retryOn.length <= 5);
@@ -426,7 +393,7 @@ function validateOperation(spec, op, phase, readTool = false) {
   validateLookups(spec, op, phase);
   if (op.creates || count(op.createdResources) || count(op.trustedInputs) || op.preflight) assert(phase === "safe-output");
   for (const [input, source] of entries(op.trustedInputs)) {
-    fields(source, ["secret", "value"]);
+    fields(source, ...planRecord("TrustedInput"));
     assert(op.inputs?.[input]?.required && op.inputs[input].type === "string" && own(op.resources || {}, input) && !op.createdResources?.[input]);
     assert(!!source.secret !== !!source.value);
     if (source.secret) secretName(source.secret);
@@ -434,7 +401,7 @@ function validateOperation(spec, op, phase, readTool = false) {
   }
   if (op.preflight) {
     const lookup = op.preflight;
-    fields(lookup, readFields, ["inputs", "request", "maxResponseBytes", "project"]);
+    fields(lookup, planRecord("TrustedPreflight")[0], [...planRecord("TrustedPreflight")[1], "project"]);
     assert(count(op.trustedInputs) && lookup.request.endpoint === op.request.endpoint && count(lookup.project));
     assert(names(lookup.inputs).length === names(op.trustedInputs).length && names(lookup.inputs).every(key => own(op.trustedInputs, key)));
     assert(names(lookup.project).every(key => own(op.trustedInputs, key)));
@@ -448,7 +415,7 @@ function validateOperation(spec, op, phase, readTool = false) {
     assert(!count(op.trustedInputs) && !count(op.createdResources) && !op.preflight && !op.creates, "Connector lookups cannot mix with trusted-input or creation-receipt bindings");
     const targets = new Map();
     for (const [index, lookup] of op.lookups.entries()) {
-      fields(lookup, [...readFields, "input"], ["inputs", "request", "maxResponseBytes"]);
+      fields(lookup, ...planRecord("InputLookup"));
       assert(lookup.input === undefined || typeof lookup.input === "string");
       const input = lookup.input;
       if (!input) {
@@ -477,7 +444,7 @@ function validateOperation(spec, op, phase, readTool = false) {
   }
   if (op.creates) {
     const created = op.creates;
-    fields(created, ["resource", "value", "scope", "temporaryId", "scopePrefix", "valueType"], ["resource", "value", "scope", "temporaryId"]);
+    fields(created, ...planRecord("CreatedResource"));
     assert(created.valueType === undefined || ["string", "integer"].includes(created.valueType));
     assert(op.request.method === "POST" && fixedPattern(namePattern, created.resource) && pointerValid(created.value));
     assert(op.inputs?.[created.scope]?.required && op.inputs[created.scope].type === "string" && op.resources?.[created.scope]);
@@ -493,8 +460,8 @@ function secretName(value) {
 function validatePlan(plan) {
   const { spec, connection, binding } = plan;
   fields(spec, ["apiVersion", "kind", "id", "endpoints", "credentials", "triggers", "mcp", "httpMcp", "safeOutputs", "context"], ["apiVersion", "kind", "id", "endpoints", "credentials"]);
-  fields(connection, ["apiVersion", "kind", "connector", "credentials", "resources"], ["apiVersion", "kind", "connector", "credentials", "resources"]);
-  fields(binding, ["apiVersion", "kind", "definition", "connection", "triggers", "mcp", "httpMcp", "safeOutputs", "context"], ["apiVersion", "kind", "definition", "connection"]);
+  fields(connection, ...planRecord("Connection"));
+  fields(binding, ...planRecord("Binding"));
   assert(spec.apiVersion === VERSION && connection.apiVersion === VERSION && binding.apiVersion === VERSION);
   assert(spec.kind === "ConnectorSpec" && connection.kind === "ConnectorConnection" && binding.kind === "ConnectorBinding" && connection.connector === spec.id);
   assert(fixedPattern(/^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+\/[a-z][a-z0-9-]*$/, spec.id));
@@ -504,13 +471,13 @@ function validatePlan(plan) {
     origin(endpoint);
   }
   for (const [name, credential] of entries(spec.credentials)) {
-    fields(credential, ["phase", "header", "scheme", "scopes"], ["phase", "header", "scheme", "scopes"]);
+    fields(credential, ...planRecord("Credential"));
     assert(fixedPattern(namePattern, name) && ["agent", "context", "safe-output"].includes(credential.phase));
     assert(["Authorization", "X-API-Key", "PRIVATE-TOKEN"].includes(credential.header) && ["bearer", "basic", "token", "raw"].includes(credential.scheme));
     assert(Array.isArray(credential.scopes) && credential.scopes.length && credential.scopes.every(scope => boundedString(scope, MAX_DOCUMENT, 1)));
   }
   for (const [name, ref] of entries(connection.credentials)) {
-    fields(ref, ["secret"], ["secret"]);
+    fields(ref, ...planRecord("SecretRef"));
     assert(own(spec.credentials, name));
     secretName(ref.secret);
   }
@@ -529,19 +496,18 @@ function validatePlan(plan) {
     }
     for (const group of ["httpMcp", "triggers"]) assert(spec[group] === undefined || spec[group] === null || object(spec[group]));
     for (const [name, trigger] of entries(spec.triggers)) {
-      fields(
-        trigger,
-        ["verificationProfile", "nativeEvents", "match", "normalize", "resources", "types", "resourceOrigins", "when", "filters", "variants", "urlIdentity", "urlPathPrefix"],
-        ["verificationProfile", "nativeEvents", "match", "normalize"]
-      );
+      fields(trigger, ...planRecord("Trigger"));
       const { validEventPredicate, validEventFilters, validEventURLBinding } = require("./event_predicate.cjs");
       assert(validEventURLBinding(trigger.urlIdentity, trigger.urlPathPrefix, trigger.normalize), "Invalid connector event URL binding");
       if (trigger.when !== undefined) assert(validEventPredicate(trigger.when), "Invalid connector event predicate");
       if (trigger.filters !== undefined) assert(validEventFilters(trigger.filters), "Invalid connector event filters");
+      if (trigger.configSchema !== undefined) assert(object(trigger.configSchema) && triggerConfigSchemaBytes(trigger.configSchema) <= MAX_TRIGGER_CONFIG_SCHEMA_BYTES, "Invalid connector trigger configSchema");
+      if (trigger.remediation !== undefined) assert(boundedString(trigger.remediation, 4096) && trigger.configSchema !== undefined && !trigger.remediation.includes("${{"), "Invalid connector trigger remediation");
+      if (trigger.config !== undefined) assert(object(trigger.config) && trigger.configSchema !== undefined && !JSON.stringify(trigger.config).includes("${{"), "Invalid connector trigger config");
       if (trigger.variants !== undefined) {
         assert(Array.isArray(trigger.variants) && trigger.variants.length <= 4);
         for (const variant of trigger.variants) {
-          fields(variant, ["when", "normalize", "resources", "types"], ["when", "normalize", "resources"]);
+          fields(variant, ...planRecord("EventVariant"));
           assert(validEventPredicate(variant.when));
           assert(object(variant.normalize) && count(variant.normalize) === count(trigger.normalize) && names(variant.normalize).every(key => own(trigger.normalize, key) && pointerValid(variant.normalize[key])));
           assert(object(variant.resources) && JSON.stringify(Object.values(variant.resources).sort()) === JSON.stringify(Object.values(trigger.resources || {}).sort()));
@@ -561,7 +527,7 @@ function validatePlan(plan) {
     }
   }
   for (const [name, server] of entries(spec.httpMcp)) {
-    fields(server, ["url", "credential", "headers", "readOnly", "tools", "maxResponseBytes"], ["url", "credential", "readOnly", "tools", "maxResponseBytes"]);
+    fields(server, ...planRecord("HTTPMCP"));
     assert(fixedPattern(namePattern, name));
     origin(server.url, true);
     assert(server.readOnly === true && spec.credentials[server.credential]?.phase === "agent" && count(server.tools));
@@ -569,7 +535,7 @@ function validatePlan(plan) {
     for (const [key, value] of entries(server.headers)) assert(key.startsWith("X-MCP-") && !/[\r\n$]/u.test(key + value) && typeof value === "string");
     for (const [tool, constraints] of entries(server.tools)) {
       assert(fixedPattern(toolPattern, tool));
-      fields(constraints, ["inputs", "resources"], ["inputs"]);
+      fields(constraints, ...planRecord("MCPTool"));
       validateInputs(constraints.inputs);
       for (const [input, resource] of entries(constraints.resources)) assert(constraints.inputs[input]?.required && ["string", "array"].includes(constraints.inputs[input].type) && fixedPattern(namePattern, resource));
     }
@@ -619,7 +585,7 @@ function decodePlan(encoded) {
   assert(typeof encoded === "string" && Buffer.byteLength(encoded) <= 65536, "Compiled connector plan exceeds its byte bound");
   const text = encoded.trimStart().startsWith("{") ? encoded : decodeBase64(encoded).toString("utf8");
   const { document, raw } = parseJSON(text, 65536, true);
-  fields(document, ["digest", "spec", "connection", "binding"], ["digest", "spec", "connection", "binding"]);
+  fields(document, ...planRecord("CompiledPlan"));
   assert(fixedPattern(/^[a-f0-9]{64}$/, document.digest), "Invalid connector plan digest");
   // Preserve Go field order and numeric tokens while normalizing reviewable
   // whitespace and escaped expression/template delimiters.

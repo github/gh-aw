@@ -105,7 +105,7 @@ jobs:
     - name: Run LangGraph regression smoke
       env:
         GH_AW_LANGGRAPH_REAL_SMOKE: "1"
-      run: go test ./pkg/workflow -run '^TestLangGraphPinnedPackageSmoke$' -count=1 -timeout=10m
+      run: go test ./pkg/workflow -run '^TestLangGraph(PinnedPackageSmoke|DetectionScratch)$' -count=1 -timeout=10m
   test-pageindex-workflow:
     name: PageIndex hash-locked install and tests
     runs-on: ubuntu-latest
@@ -500,12 +500,20 @@ jobs:
         # List all test dependencies to ensure they're in the cache
         # This will fail fast if any dependencies are missing
         echo "Checking test dependencies for all packages..."
-        if go list -test -deps ./... >/dev/null; then
-          echo "✅ All test dependencies are available"
-        else
-          echo "❌ Failed to resolve test dependencies"
-          exit 1
-        fi
+        max_retries=3
+        retry_delay=5
+        for ((attempt = 1; attempt <= max_retries; attempt++)); do
+          if go list -test -deps ./... >/dev/null; then
+            echo "✅ All test dependencies are available"
+            break
+          fi
+          if [ "$attempt" -eq "$max_retries" ]; then
+            echo "❌ Failed to resolve test dependencies after $max_retries attempts"
+            exit 1
+          fi
+          echo "⚠️ Dependency resolution failed; retrying in ${retry_delay}s..."
+          sleep "$retry_delay"
+        done
 
         echo ""
         echo "Module cache statistics:"

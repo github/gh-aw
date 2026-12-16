@@ -11,18 +11,6 @@ import (
 
 var compilerYamlArtifactsLog = logger.New("workflow:compiler_yaml_artifacts")
 
-// generateExtractAccessLogs is a legacy method that no longer does anything
-// Network filtering is now handled at the workflow level
-func (c *Compiler) generateExtractAccessLogs(yaml *strings.Builder, tools map[string]any) {
-	// No proxy tools anymore - network filtering is handled at workflow level
-}
-
-// generateUploadAccessLogs is a legacy method that no longer does anything
-// Network filtering is now handled at the workflow level
-func (c *Compiler) generateUploadAccessLogs(yaml *strings.Builder, tools map[string]any) {
-	// No proxy tools anymore - network filtering is handled at workflow level
-}
-
 // generateUnifiedArtifactUpload generates a single step that uploads all agent job artifacts
 // This consolidates multiple individual upload steps into one, improving workflow readability
 // and reliability. The step always runs (even on cancellation) and ignores missing files.
@@ -65,9 +53,9 @@ func (c *Compiler) generateUnifiedArtifactUpload(yaml *strings.Builder, paths []
 	compilerYamlArtifactsLog.Printf("Generated unified artifact upload step with %d paths", len(paths))
 }
 
-func (c *Compiler) generateTrackedSecretRedactionStep(yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedDurableFiles bool) {
+func (c *Compiler) generateTrackedSecretRedactionStep(yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) {
 	var step strings.Builder
-	c.generateSecretRedactionStep(&step, yamlContent, data, stagedDurableFiles)
+	c.generateSecretRedactionStep(&step, yamlContent, data, stagedPlan)
 	yaml.WriteString(strings.Replace(step.String(),
 		"      - name: Redact secrets in logs\n",
 		"      - name: Redact secrets in logs\n        id: redact_secrets\n",
@@ -126,7 +114,7 @@ func recoveryArtifactScanRoots(paths []string) []string {
 // reliable fallback source.
 // prefix is prepended to the artifact name to avoid clashes in workflow_call context.
 func (c *Compiler) generateAgentOutputFallbackUpload(yaml *strings.Builder, data *WorkflowData, prefix string, protectedSessionCapture bool) {
-	if (data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue) && !adaptiveRoutingActive(data) {
+	if (data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue) && !c.adaptiveRoutingActive(data) {
 		return
 	}
 

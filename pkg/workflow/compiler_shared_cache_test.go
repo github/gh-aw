@@ -5,6 +5,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
@@ -12,27 +13,20 @@ import (
 )
 
 func TestCompilerNoEmitImportCacheRemainsWritable(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 	compiler.gitRoot = t.TempDir()
-	compiler.SetNoEmit(true)
 	cache := compiler.getSharedImportCache()
 	_, err := cache.Set("owner", "repo", "shared.md", "first-sha", []byte("first"))
 	require.NoError(t, err, "ordinary --no-emit must still populate imports")
 
-	compiler.SetReadOnly(true)
-	_, err = cache.Set("owner", "repo", "shared.md", "second-sha", []byte("second"))
-	require.ErrorContains(t, err, "read-only import cache")
-
-	compiler.SetReadOnly(false)
 	require.Same(t, cache, compiler.getSharedImportCache())
 	_, err = cache.Set("owner", "repo", "shared.md", "second-sha", []byte("second"))
 	require.NoError(t, err, "trusted no-emit validation must be able to cache changed refs")
 }
 
 func TestCompilerReadOnlyBeforeImportCacheInitialization(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := NewFileCompiler(CompilerOptions{ReadOnly: true})
 	compiler.gitRoot = t.TempDir()
-	compiler.SetReadOnly(true)
 	cache := compiler.getSharedImportCache()
 	_, err := cache.Set("owner", "repo", "shared.md", "sha", []byte("content"))
 	require.ErrorContains(t, err, "read-only import cache")
@@ -51,13 +45,14 @@ func TestCompilerReadOnlyBodyIncludes(t *testing.T) {
 			workflowPath := filepath.Join(workflowsDir, "test.md")
 			require.NoError(t, os.WriteFile(workflowPath, []byte("---\non: push\nengine: copilot\n---\n# Test\n@include owner/repo/shared.md@"+sha+"\n"), 0o600))
 
-			compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
-			compiler.gitRoot = repoDir
 			if cached {
-				_, err := compiler.getSharedImportCache().Set("owner", "repo", "shared.md", sha, []byte("Cached instructions\n"))
+				writer := NewCompiler()
+				writer.gitRoot = repoDir
+				_, err := writer.getSharedImportCache().Set("owner", "repo", "shared.md", sha, []byte("Cached instructions\n"))
 				require.NoError(t, err)
 			}
-			compiler.SetReadOnly(true)
+			compiler := NewFileCompiler(CompilerOptions{NoEmit: true, ReadOnly: true})
+			compiler.gitRoot = repoDir
 			_, err := compiler.ParseWorkflowFile(workflowPath)
 			if cached {
 				require.NoError(t, err)
@@ -155,32 +150,30 @@ Test content
 	}
 
 	// Create a compiler
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetNoEmit(true)
+	compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 
 	// Parse the first workflow
-	data1, err := compiler.ParseWorkflowFile(workflow1Path)
-	if err != nil {
+	if _, err := compiler.ParseWorkflowFile(workflow1Path); err != nil {
 		t.Fatalf("Failed to parse workflow1: %v", err)
 	}
 
-	// Manually add a cache entry via the first workflow's cache
-	data1.ActionCache.Set("actions/checkout", "v5", "shared-sha-123")
+	// Manually add a cache entry via the compiler's shared cache
+	cacheAfterFirst := compiler.GetSharedActionCache()
+	cacheAfterFirst.Set("actions/checkout", "v5", "shared-sha-123")
 
 	// Parse the second workflow
-	data2, err := compiler.ParseWorkflowFile(workflow2Path)
-	if err != nil {
+	if _, err := compiler.ParseWorkflowFile(workflow2Path); err != nil {
 		t.Fatalf("Failed to parse workflow2: %v", err)
 	}
 
-	// Verify the second workflow uses the same cache instance
-	if data1.ActionCache != data2.ActionCache {
+	// Verify the second workflow uses the same cache instance on the compiler
+	cacheAfterSecond := compiler.GetSharedActionCache()
+	if cacheAfterFirst != cacheAfterSecond {
 		t.Error("Expected both workflows to share the same cache instance")
 	}
 
-	// Verify the cache entry is available in the second workflow
-	sha, found := data2.ActionCache.Get("actions/checkout", "v5")
+	// Verify the cache entry is still present after parsing the second workflow
+	sha, found := cacheAfterSecond.Get("actions/checkout", "v5")
 	if !found {
 		t.Error("Expected to find cached entry in second workflow")
 	}
@@ -197,8 +190,7 @@ func TestCompilerForceRefreshClearsOnlyOnce(t *testing.T) {
 	t.Chdir(tmpDir)
 
 	// Create a compiler with forceRefreshActionPins enabled
-	compiler := NewCompiler()
-	compiler.SetForceRefreshActionPins(true)
+	compiler := NewFileCompiler(CompilerOptions{ForceRefreshActionPins: true})
 
 	// Get the shared action resolver (first time - should initialize empty)
 	cache1, _ := compiler.ensureSharedActionCacheAndResolver()
@@ -260,4 +252,103 @@ func TestCompilerForceRefreshClearsOnlyOnce(t *testing.T) {
 	if len(cache3.Entries) != 2 {
 		t.Errorf("Expected cache to still have 2 entries on third call, got %d", len(cache3.Entries))
 	}
+}
+
+func TestAWFFallbackValidationSharesContainerMappingWarnings(t *testing.T) {
+	compiler := NewCompiler()
+	compiler.gitRoot = t.TempDir()
+	data := &WorkflowData{
+		Engine:  &EngineConfig{ID: "copilot", FallbackModels: []string{"secondary"}},
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+	}
+	image := defaultAWFImageForRole(awfImageRoleAPIProxy, getAWFImageTag(getFirewallConfig(data)))
+	compiler.repositoryPins.containers = map[string]string{
+		image: "ghcr.io/octo-org/proxy:9.9.9@sha256:" + strings.Repeat("a", 64),
+	}
+	config := (AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, compiler.pinServices())}).WithCompilerActionPins(compiler)
+
+	stderr := captureStderrOutput(t, func() {
+		require.NoError(t, compiler.validateEngineFallbackModels(data))
+		_, err := BuildAWFConfigJSON(config)
+		require.NoError(t, err)
+	})
+	require.Equal(t, 1, strings.Count(stderr, "Container pin mapping applied: "+image), stderr)
+}
+
+func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testing.T) {
+	const syntheticTag = "9.9.9"
+	seedAWFRouterPins := func(c *Compiler) {
+		cache := c.GetSharedActionCache()
+		for i, role := range []string{awfImageRoleSquid, awfImageRoleAgent, awfImageRoleAPIProxy, awfImageRoleCliProxy, awfImageRoleRouter} {
+			img := defaultAWFImageForRole(role, syntheticTag)
+			digest := "sha256:" + strings.Repeat(string(rune('a'+i)), 64)
+			cache.SetContainerPin(img, digest, img+"@"+digest)
+		}
+	}
+
+	t.Run("first file parse and fresh compile use cache-only routing pins", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "cache-only-main-routing")
+		wfPath := filepath.Join(tmpDir, "routed.md")
+		content := "---\non: workflow_dispatch\nengine: copilot\nmodel: router\npermissions:\n  copilot-requests: write\nsandbox:\n  agent:\n    id: awf\n    version: v" + syntheticTag + "\n---\n\nRun main task.\n"
+		require.NoError(t, os.WriteFile(wfPath, []byte(content), 0o600))
+
+		seed := NewCompiler()
+		seed.gitRoot = tmpDir
+		seedAWFRouterPins(seed)
+		require.NoError(t, seed.GetSharedActionCache().Save())
+
+		compiler := NewCompiler()
+		compiler.gitRoot = tmpDir
+		compiler.skipValidation = true
+
+		data, err := compiler.ParseWorkflowFile(wfPath)
+		require.NoError(t, err)
+		require.True(t, isModelRoutingEnabled(data))
+
+		compiler = NewCompiler()
+		compiler.gitRoot = tmpDir
+		compiler.skipValidation = true
+		yamlOut, err := compiler.CompileToYAML(data, wfPath)
+		require.NoError(t, err)
+		configs := defaultRoutingCompilation{lock: yamlOut}.awfConfigs(t)
+		require.NotEmpty(t, configs)
+		require.Equal(t, true, configs[0]["experimental"].(map[string]any)["modelRouting"])
+		images := configs[0]["container"].(map[string]any)["images"].(map[string]any)
+		require.Contains(t, images[awfImageRoleAPIProxy], defaultAWFImageForRole(awfImageRoleAPIProxy, syntheticTag)+"@sha256:")
+		require.Contains(t, images[awfImageRoleRouter], defaultAWFImageForRole(awfImageRoleRouter, syntheticTag)+"@sha256:")
+
+		standalone := NewCompiler()
+		standalone.gitRoot = tmpDir
+		config := (AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}).WithCompilerActionPins(standalone)
+		rawConfig, err := BuildAWFConfigJSON(config)
+		require.NoError(t, err)
+		require.Contains(t, rawConfig, defaultAWFImageForRole(awfImageRoleAPIProxy, syntheticTag)+"@sha256:")
+	})
+
+	t.Run("sub-agent-only auto routing activates router sidecar with cache-only pins", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "cache-only-subagent-routing")
+		wfPath := filepath.Join(tmpDir, "subagent.md")
+		content := "---\non: workflow_dispatch\nengine:\n  id: copilot\n  model: gpt-5.2\npermissions:\n  copilot-requests: write\nsandbox:\n  agent:\n    id: awf\n    version: v" + syntheticTag + "\n---\n\nDelegate review.\n\n## agent: `reviewer`\n---\nmodel: auto\ndescription: Reviews diffs\n---\nReview the changes.\n"
+		require.NoError(t, os.WriteFile(wfPath, []byte(content), 0o600))
+
+		compiler := NewCompiler()
+		compiler.gitRoot = tmpDir
+		compiler.skipValidation = true
+		seedAWFRouterPins(compiler)
+
+		data, err := compiler.ParseWorkflowFile(wfPath)
+		require.NoError(t, err)
+		require.False(t, isModelRoutingEnabled(data))
+		require.True(t, hasAWFRouterSidecarWithCache(data, compiler.GetSharedActionCache()),
+			"sub-agent-only auto routing should activate the router sidecar using cache-only pins")
+
+		yamlOut, err := compiler.CompileToYAML(data, wfPath)
+		require.NoError(t, err)
+		configs := defaultRoutingCompilation{lock: yamlOut}.awfConfigs(t)
+		require.Len(t, configs, 1)
+		require.Equal(t, true, configs[0]["experimental"].(map[string]any)["modelRouting"])
+		images := configs[0]["container"].(map[string]any)["images"].(map[string]any)
+		require.Contains(t, images[awfImageRoleRouter], defaultAWFImageForRole(awfImageRoleRouter, syntheticTag)+"@sha256:")
+		require.Contains(t, yamlOut, `GH_AW_ROUTING_SUBAGENTS_AUTO: "reviewer"`)
+	})
 }

@@ -3,6 +3,7 @@ package workflow
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 
@@ -33,10 +34,7 @@ func (c *Compiler) extractCustomJobCoreProperties(job *Job, jobName string, conf
 	}
 
 	if permissions, hasPermissions := configMap["permissions"]; hasPermissions {
-		formattedPerms := NewPermissionsParserFromValue(permissions).ToPermissions().RenderToYAML()
-		if formattedPerms != "" {
-			job.Permissions = formattedPerms
-		}
+		job.Permissions = NewPermissionsParserFromValue(permissions).ToPermissions()
 	}
 
 	if strategy, hasStrategy := configMap["strategy"]; hasStrategy {
@@ -128,7 +126,7 @@ func extractCustomJobTimeoutMinutes(job *Job, jobName string, configMap map[stri
 		job.TimeoutMinutes = int(v)
 		job.TimeoutMinutesExpression = ""
 	case uint64:
-		if v == 0 || uint64(int(v)) != v {
+		if v == 0 || v > uint64(math.MaxInt) {
 			return customJobTimeoutMinutesError(jobName, v)
 		}
 		job.TimeoutMinutes = int(v)
@@ -184,13 +182,15 @@ func extractCustomJobConcurrency(job *Job, jobName string, configMap map[string]
 		job.Concurrency = "concurrency: " + v
 	case map[string]any:
 		// Default cancel-in-progress to false for non-agent jobs if not explicitly set.
-		// This prevents accidental cancellation of queued runs when multiple agents
-		// are running the same workflow concurrently.
+		// Clone before adding the default so parser-owned or cached frontmatter maps
+		// are never mutated during compilation.
+		concurrencyMap := v
 		if _, hasCancelInProgress := v["cancel-in-progress"]; !hasCancelInProgress {
-			v["cancel-in-progress"] = false
+			concurrencyMap = maps.Clone(v)
+			concurrencyMap["cancel-in-progress"] = false
 		}
 
-		formattedConcurrency, err := formatIndentedYAMLField("concurrency", v, false)
+		formattedConcurrency, err := formatIndentedYAMLField("concurrency", concurrencyMap, false)
 		if err != nil {
 			return fmt.Errorf("concurrency field for job '%s' could not be converted to YAML: %w. Check that concurrency is a valid object, for example: concurrency:\n  group: my-group", jobName, err)
 		}

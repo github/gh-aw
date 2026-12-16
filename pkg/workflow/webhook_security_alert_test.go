@@ -298,7 +298,7 @@ func TestSecurityAlertIndependentSubscriptions(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, string(before), string(after))
 	var output bytes.Buffer
-	NewCompiler().emitExperimentalFeatureWarningsTo(&WorkflowData{WebhookSubscriptions: subscriptions}, &output)
+	NewCompiler().emitExperimentalFeatureWarningsTo(&WorkflowData{Connectors: ConnectorState{WebhookSubscriptions: subscriptions}}, &output)
 	assert.Contains(t, output.String(), "on.gateway-dispatch.code-scanning-alert (hosted CAO triggers)")
 	assert.Contains(t, output.String(), "on.gateway-dispatch.dependabot-alerts (hosted CAO triggers)")
 	assert.NotContains(t, output.String(), "on.gateway-dispatch.security-alerts")

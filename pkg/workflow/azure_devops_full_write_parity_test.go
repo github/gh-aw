@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,7 +35,7 @@ func azureFullWritePlan(t *testing.T, grants string, operations ...string) *conn
 	}
 	_, data, _, err := parseAzureWorkItemParity(t, azureFullWriteGrants+grants, selection.String())
 	require.NoError(t, err)
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	frozen, err := connectors.DecodePlan(encoded)
@@ -264,40 +265,7 @@ func TestAzureFullWriteParityBothLinkIDsUseAuthenticatedReceipts(t *testing.T) {
 	}
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
-	runAzureDevOpsNode(t, `
-const assert = require("node:assert/strict");
-const {executeConnector} = require(process.argv[1]);
-const fixture = JSON.parse(require("node:fs").readFileSync(0,"utf8"));
-(async () => {
-  let calls = 0;
-  const env = {
-    GH_AW_CONNECTOR_BINDING_RUN:fixture.run,
-    GH_AW_CONNECTOR_BINDING_KEY:fixture.key,
-    GH_AW_CONNECTOR_BINDING_RECEIPTS:JSON.stringify(fixture.receipts),
-    GH_AW_CONNECTOR_SECRET_APPROVED_AZURE_WRITER:"fixture-write-token",
-  };
-  const fetchImpl = async (target,init) => {
-    calls++;
-    const url = new URL(target);
-    const id = Number(url.pathname.split("/").pop());
-    if (init.method === "PATCH") {
-      assert.equal(id,9001);
-      assert.equal(JSON.parse(init.body)[0].value.url,
-        "https://dev.azure.com/contoso/33333333-3333-4333-8333-333333333333/_apis/wit/workItems/9002");
-    } else assert.equal(init.method,"GET");
-    return Response.json({id,fields:{"System.TeamProject":"Approved Project"}});
-  };
-  const noSecrets = new Proxy({}, {get(){throw Error("staging resolved credentials");}});
-  await executeConnector(fixture.plan,"safe-output","link-work-item-by-id",fixture.args,{staged:true,env:noSecrets,fetchImpl});
-  assert.equal(calls,0);
-  await executeConnector(fixture.plan,"safe-output","link-work-item-by-id",fixture.args,{env,fetchImpl});
-  assert.equal(calls,3);
-  await assert.rejects(executeConnector(fixture.plan,"safe-output","link-work-item-by-id",fixture.args,{
-    env:{...env,GH_AW_CONNECTOR_BINDING_RECEIPTS:JSON.stringify(fixture.receipts.slice(0,1))},fetchImpl,
-  }));
-  assert.equal(calls,3);
-})().catch(error => {console.error(error);process.exitCode=1;});
-`, map[string]any{
+	runAzureDevOpsNode(t, nodejstest.Fixture(t, "azure_devops_full_write_parity_azure_full_write_parity_both_link_ids_use_authenticated_receipts.cjs"), map[string]any{
 		"plan": encoded, "args": args, "run": host.Run,
 		"key": base64.StdEncoding.EncodeToString(host.Key), "receipts": host.Receipts,
 	})
@@ -357,48 +325,7 @@ func TestAzureFullWriteParityReviewedBranchArtifact(t *testing.T) {
 	}
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
-	runAzureDevOpsNode(t, `
-const assert = require("node:assert/strict");
-const {executeConnector} = require(process.argv[1]);
-const fixture = JSON.parse(require("node:fs").readFileSync(0,"utf8"));
-(async () => {
-  for (const mismatch of [false,true]) {
-    let calls = 0;
-    const fetchImpl = async (target,init) => {
-      calls++;
-      const url = new URL(target);
-      if (url.pathname.endsWith("/refs")) {
-        assert.equal(url.searchParams.get("filter"),"heads/feature/approved");
-        assert.equal(url.searchParams.get("$top"),"2");
-        return Response.json({count:1,value:[{name:mismatch ? "refs/heads/feature/unapproved" : "refs/heads/feature/approved"}]});
-      }
-      if (url.pathname.includes("/git/")) return Response.json({
-        id:fixture.args["repository-id"],project:{id:fixture.args.project},
-      });
-      if (init.method === "PATCH") {
-        assert.equal(mismatch,false);
-        assert.deepEqual(JSON.parse(init.body),[{
-          op:"add",path:"/relations/-",value:{
-            rel:"ArtifactLink",
-            url:"vstfs:///Git/Ref/33333333-3333-4333-8333-333333333333%2F55555555-5555-4555-8555-555555555555%2FGBfeature/approved",
-            attributes:{name:"Branch"},
-          },
-        }]);
-      }
-      return Response.json({id:9876,fields:{"System.TeamProject":"Approved Project"}});
-    };
-    const noSecrets = new Proxy({}, {get(){throw Error("staging resolved credentials");}});
-    await executeConnector(fixture.plan,"safe-output","link-work-item-to-branch",fixture.args,{staged:true,env:noSecrets,fetchImpl});
-    assert.equal(calls,0);
-    const execute = () => executeConnector(fixture.plan,"safe-output","link-work-item-to-branch",fixture.args,{
-      env:{GH_AW_CONNECTOR_SECRET_APPROVED_AZURE_WRITER:"fixture-write-token"},fetchImpl,
-    });
-    if (mismatch) await assert.rejects(execute());
-    else await execute();
-    assert.equal(calls,mismatch ? 3 : 4);
-  }
-})().catch(error => {console.error(error);process.exitCode=1;});
-`, map[string]any{"plan": encoded, "args": args})
+	runAzureDevOpsNode(t, nodejstest.Fixture(t, "azure_devops_full_write_parity_azure_full_write_parity_reviewed_branch_artifact.cjs"), map[string]any{"plan": encoded, "args": args})
 }
 
 func TestAzureFullWriteParityBranchRefMembership(t *testing.T) {
@@ -406,7 +333,7 @@ func TestAzureFullWriteParityBranchRefMembership(t *testing.T) {
 	_, data, _, err := parseAzureWorkItemParity(t, grants,
 		"safe-outputs:\n  azure-devops-link-work-item-to-branch:\n")
 	require.NoError(t, err)
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	args := azureDevOpsConsumerArgs()
@@ -464,43 +391,7 @@ func TestAzureFullWriteParityBranchRefMembership(t *testing.T) {
 			assert.Equal(t, 3, reads, "one bounded refs page, without retries or pagination")
 		})
 	}
-	runAzureDevOpsNode(t, `
-const assert = require("node:assert/strict");
-const {executeConnector} = require(process.argv[1]);
-const fixture = JSON.parse(require("node:fs").readFileSync(0,"utf8"));
-(async () => {
-  for (const test of fixture.cases) {
-    let reads=0,writes=0;
-    const fetchImpl = async (target,init) => {
-      const url = new URL(target);
-      if (init.method === "PATCH") {
-        writes++;
-        assert.equal(test.allowed,true,test.name);
-        assert.equal(JSON.parse(init.body)[0].value.url,
-          "vstfs:///Git/Ref/33333333-3333-4333-8333-333333333333%2F55555555-5555-4555-8555-555555555555%2FGBmain");
-      } else {
-        reads++;
-        if (url.pathname.endsWith("/refs")) {
-          assert.equal(url.searchParams.get("filter"),"heads/main");
-          assert.equal(url.searchParams.get("$top"),"2");
-          return new Response(test.response,{status:200});
-        }
-        if (url.pathname.includes("/git/")) return Response.json({
-          id:fixture.args["repository-id"],project:{id:fixture.args.project},
-        });
-      }
-      return Response.json({id:9876,fields:{"System.TeamProject":"Approved Project"}});
-    };
-    const execute = () => executeConnector(fixture.plan,"safe-output","link-work-item-to-branch",fixture.args,{
-      env:{GH_AW_CONNECTOR_SECRET_APPROVED_AZURE_WRITER:"fixture-write-token"},fetchImpl,
-    });
-    if (test.allowed) await execute();
-    else await assert.rejects(execute(),undefined,test.name);
-    assert.equal(reads,3,test.name);
-    assert.equal(writes,test.allowed?1:0,test.name);
-  }
-})().catch(error => {console.error(error);process.exitCode=1;});
-`, map[string]any{"plan": encoded, "args": args, "cases": cases})
+	runAzureDevOpsNode(t, nodejstest.Fixture(t, "azure_devops_full_write_parity_azure_full_write_parity_branch_ref_membership.cjs"), map[string]any{"plan": encoded, "args": args, "cases": cases})
 }
 
 const azureFullWriteNarrowingChecks = `      write-checks:
@@ -597,34 +488,7 @@ func TestAzureFullWriteParityAuthorPrefixPoliciesOnlyNarrow(t *testing.T) {
 	require.Error(t, err, "matching prefixes never replace exact work-item resource grants")
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
-	runAzureDevOpsNode(t, `
-const assert = require("node:assert/strict");
-const {executeConnector} = require(process.argv[1]);
-const fixture = JSON.parse(require("node:fs").readFileSync(0,"utf8"));
-(async () => {
-  for (const mismatch of [false,true]) {
-    let calls = 0;
-    const fetchImpl = async (target,init) => {
-      calls++;
-      if (init.method === "PATCH") assert.equal(mismatch,false);
-      return Response.json({id:9876,fields:{
-        "System.TeamProject":"Approved Project","System.Title":"Agent: approved",
-        "System.Tags": mismatch ? "not-agent-reviewed" : "triaged; agent-reviewed",
-        "System.AreaPath":"Approved Project\\Backend\\API",
-      }});
-    };
-    const noSecrets = new Proxy({}, {get(){throw Error("staging resolved credentials");}});
-    await executeConnector(fixture.plan,"safe-output","clear-work-item-description",fixture.args,{staged:true,env:noSecrets,fetchImpl});
-    assert.equal(calls,0);
-    const execute = () => executeConnector(fixture.plan,"safe-output","clear-work-item-description",fixture.args,{
-      env:{GH_AW_CONNECTOR_SECRET_APPROVED_AZURE_WRITER:"fixture-write-token"},fetchImpl,
-    });
-    if (mismatch) await assert.rejects(execute());
-    else await execute();
-    assert.equal(calls,mismatch ? 1 : 2);
-  }
-})().catch(error => {console.error(error);process.exitCode=1;});
-`, map[string]any{"plan": encoded, "args": azureDevOpsConsumerArgs()})
+	runAzureDevOpsNode(t, nodejstest.Fixture(t, "azure_devops_full_write_parity_azure_full_write_parity_author_prefix_policies_only_narrow.cjs"), map[string]any{"plan": encoded, "args": azureDevOpsConsumerArgs()})
 }
 
 func TestAzureFullWriteParityBundledNodeClearsAndStaticCreate(t *testing.T) {
@@ -634,44 +498,8 @@ func TestAzureFullWriteParityBundledNodeClearsAndStaticCreate(t *testing.T) {
 	require.NoError(t, err)
 	create := azureWorkItemReceiptCreateArgs("create-work-item")
 	delete(create, "temporary_id")
-	runAzureDevOpsNode(t, `
-const assert = require("node:assert/strict");
-const {executeConnector} = require(process.argv[1]);
-const fixture = JSON.parse(require("node:fs").readFileSync(0,"utf8"));
-(async () => {
-  for (const [operation,field,op] of [
-    ["clear-work-item-description","System.Description","add"],
-    ["clear-work-item-repro-steps","Microsoft.VSTS.TCM.ReproSteps","add"],
-    ["clear-work-item-tags","System.Tags","replace"],
-    ["create-work-item",null,null],
-  ]) {
-    let calls = 0;
-    const args = field ? fixture.args : fixture.create;
-    const fetchImpl = async (target,init) => {
-      calls++;
-      const patch = JSON.parse(init.body);
-      if (field) assert.deepEqual(patch,[{op,path:"/fields/"+field,value:""}]);
-      else {
-        assert.equal(init.method,"POST");
-        assert.equal(patch.length,7);
-        const fields = Object.fromEntries(patch.map(item => [item.path,item.value]));
-        assert.equal(fields["/fields/Custom.CostCenter"],"CC-42");
-        assert.equal(fields["/fields/System.AssignedTo"],"approved@example.invalid");
-        assert.equal(fields["/fields/System.Tags"],"triaged; backend");
-        assert.equal(fields["/relations/-"].rel,"ArtifactLink");
-      }
-      return Response.json({id:field ? 9876 : 9001,fields:{"System.TeamProject":"Approved Project"}});
-    };
-    const noSecrets = new Proxy({}, {get(){throw Error("staging resolved credentials");}});
-    await executeConnector(fixture.plan,"safe-output",operation,args,{staged:true,env:noSecrets,fetchImpl});
-    assert.equal(calls,0);
-    await executeConnector(fixture.plan,"safe-output",operation,args,{
-      env:{GH_AW_CONNECTOR_SECRET_APPROVED_AZURE_WRITER:"fixture-write-token"},fetchImpl,
-    });
-    assert.equal(calls,1);
-  }
-})().catch(error => {console.error(error);process.exitCode=1;});
-`, map[string]any{"plan": encoded, "args": azureDevOpsConsumerArgs(), "create": create})
+	runAzureDevOpsNode(t, nodejstest.Fixture(t, "azure_devops_full_write_parity_azure_full_write_parity_bundled_node_clears_and_static_create.cjs"), map[string]any{"plan": encoded, "args": azureDevOpsConsumerArgs(), "create": create})
+
 }
 
 func TestAzureFullWriteParityDocumentationCoversNewEffects(t *testing.T) {
@@ -717,10 +545,10 @@ func TestAzureFullWriteParityStructuralSchema(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			compiler, _, path, err := parseAzureWorkItemParity(t, azureFullWriteGrants+test.grants, test.selection)
 			require.NoError(t, err)
-			compiler.SetSkipValidation(false)
+			compiler.skipValidation = false
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err, "authored object-array imports must also pass the workflow structural schema")
-			encoded, err := data.Connectors["azure-devops"].SafeOutputs.Encode()
+			encoded, err := data.Connectors.Resolved["azure-devops"].SafeOutputs.Encode()
 			require.NoError(t, err)
 			raw, err := base64.StdEncoding.DecodeString(encoded)
 			require.NoError(t, err)

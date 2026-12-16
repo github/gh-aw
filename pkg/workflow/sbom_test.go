@@ -115,30 +115,34 @@ func TestSBOMEffectiveMetadataAndSecrets(t *testing.T) {
 		User: url.UserPassword("example-user", "example-password"), RawQuery: "token=DO-NOT-EXPORT",
 	}).String()
 	data := &WorkflowData{
-		CompiledVersion:   "v1.2.3",
-		ImportedFiles:     []string{"direct.md", "transitive.md", "@builtin:engines/copilot.md"},
-		IncludedFiles:     []string{"included.md"},
-		RepositoryImports: []string{"org/repository@abc"},
-		AgentImportSpec:   "org/repository/agent.md@abc",
-		CachedRuntimeRequirements: []RuntimeRequirement{{
+		Document: WorkflowDocument{
+			ImportedFiles:     []string{"direct.md", "transitive.md", "@builtin:engines/copilot.md"},
+			IncludedFiles:     []string{"included.md"},
+			RepositoryImports: []string{"org/repository@abc"},
+			AgentImportSpec:   "org/repository/agent.md@abc",
+		},
+		Tools: &Tools{ResolvedMCPServers: map[string]*MCPServerConfig{
+			"remote": {
+				URL:     endpoint,
+				Headers: map[string]string{"Authorization": "DO-NOT-EXPORT"},
+				Env:     map[string]string{"API_TOKEN": "DO-NOT-EXPORT"},
+			},
+			"local": {
+				Command: "npx", Args: []string{"-y", "@example/mcp@1.2.3", "--token", "DO-NOT-EXPORT"},
+			},
+		}},
+	}
+	compileResult := &CompileResult{
+		CompiledVersion: "v1.2.3",
+		RuntimeRequirements: []RuntimeRequirement{{
 			Runtime: &Runtime{ID: "python", DefaultVersion: "3.13"},
 		}},
-		ResolvedMCPServers: map[string]any{
-			"remote": map[string]any{
-				"url":     endpoint,
-				"headers": map[string]any{"Authorization": "DO-NOT-EXPORT"},
-				"env":     map[string]any{"API_TOKEN": "DO-NOT-EXPORT"},
-			},
-			"local": map[string]any{
-				"command": "npx", "args": []string{"-y", "@example/mcp@1.2.3", "--token", "DO-NOT-EXPORT"},
-			},
-		},
 	}
-	withMetadata, err := WithSBOMMetadata(lock, data)
+	withMetadata, err := WithSBOMMetadata(lock, data, compileResult)
 	require.NoError(t, err)
 	require.NotContains(t, string(withMetadata), "DO-NOT-EXPORT")
 	require.NotContains(t, string(withMetadata), "/private")
-	again, err := WithSBOMMetadata(withMetadata, data)
+	again, err := WithSBOMMetadata(withMetadata, data, compileResult)
 	require.NoError(t, err)
 	require.Equal(t, withMetadata, again)
 	require.Equal(t, lock, withMetadata[len(withMetadata)-len(lock):])
@@ -224,10 +228,10 @@ func TestSBOMContainerReferencesDoNotExposeCredentials(t *testing.T) {
 	require.Equal(t, "registry.example:5000/img:1", valid.Name)
 	require.Equal(t, "declared", valid.State)
 	require.Equal(t, digest, valid.Hashes["SHA-256"])
-	data := &WorkflowData{ResolvedMCPServers: map[string]any{"private": map[string]any{
-		"container": "user:secret@registry.example/img:1",
+	data := &WorkflowData{Tools: &Tools{ResolvedMCPServers: map[string]*MCPServerConfig{
+		"private": {Container: "user:secret@registry.example/img:1"},
 	}}}
-	lock, err := WithSBOMMetadata([]byte("name: test\njobs: {}\n"), data)
+	lock, err := WithSBOMMetadata([]byte("name: test\njobs: {}\n"), data, nil)
 	require.NoError(t, err)
 	exported, err := ExportSBOM(lock, "test.lock.yml")
 	require.NoError(t, err)
@@ -284,18 +288,18 @@ jobs:
 
 func TestSBOMMetadataPreservesCanonicalHeaders(t *testing.T) {
 	lock := []byte("# gh-aw-metadata: {\"schema_version\":\"v4\"}\n# gh-aw-manifest: {\"version\":1}\n# other comment\nname: test\njobs: {}\n")
-	data := &WorkflowData{ImportedFiles: []string{"import.md"}}
-	withMetadata, err := WithSBOMMetadata(lock, data)
+	data := &WorkflowData{Document: WorkflowDocument{ImportedFiles: []string{"import.md"}}}
+	withMetadata, err := WithSBOMMetadata(lock, data, nil)
 	require.NoError(t, err)
 	lines := strings.Split(string(withMetadata), "\n")
 	require.Equal(t, "# gh-aw-metadata: {\"schema_version\":\"v4\"}", lines[0])
 	require.Equal(t, "# gh-aw-manifest: {\"version\":1}", lines[1])
 	require.True(t, strings.HasPrefix(lines[2], sbomEntryHeader))
 	require.True(t, strings.HasSuffix(string(withMetadata), "# other comment\nname: test\njobs: {}\n"))
-	again, err := WithSBOMMetadata(withMetadata, data)
+	again, err := WithSBOMMetadata(withMetadata, data, nil)
 	require.NoError(t, err)
 	require.Equal(t, withMetadata, again)
-	without, err := WithSBOMMetadata(withMetadata, &WorkflowData{})
+	without, err := WithSBOMMetadata(withMetadata, &WorkflowData{}, nil)
 	require.NoError(t, err)
 	require.Equal(t, lock, without)
 }

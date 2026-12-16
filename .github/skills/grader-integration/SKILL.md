@@ -68,8 +68,8 @@ only if instrumentation is in scope; otherwise report the blocker.
 2. Wire the ID through `BUILTIN_GRADERS` in
    `actions/setup/js/trace_graders.cjs`. Use its normalization/threshold/error
    path; preserve schema-v2 identity, value, unit, status, and outcome.
-3. Match metadata in `actions/setup/js/builtin_graders.json` and
-   `BuiltinGraderRegistry` in `pkg/workflow/graders_config.go`.
+3. Add metadata to `actions/setup/js/builtin_graders.json`;
+   `BuiltinGraderRegistry` in `pkg/workflow/graders_config.go` loads it.
    Validate configuration in Go and JavaScript.
    Change `pkg/parser/schemas/main_workflow_schema.json` only for schema changes.
 4. For new imports, verify transitive shipping in

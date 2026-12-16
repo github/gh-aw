@@ -5,24 +5,10 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestMergeFrontmatterPlugins(t *testing.T) {
-	got := pluginRefsToStrings(mergeFrontmatterPluginReferences(
-		&FrontmatterConfig{PluginReferences: []PluginReference{{Plugin: "main-a"}}},
-		[]string{"import-a", "import-b"},
-		nil,
-	))
-	assert.Equal(t, []string{"main-a", "import-a", "import-b"}, got)
-}
-
-func TestResolveInlinedImports(t *testing.T) {
-	assert.True(t, resolveInlinedImports(map[string]any{"inlined-imports": true}))
-	assert.False(t, resolveInlinedImports(map[string]any{"inlined-imports": false}))
-	assert.False(t, resolveInlinedImports(map[string]any{}))
-}
 
 func TestWorkflowBuilderExtractConcurrencySection(t *testing.T) {
 	compiler := NewCompiler()
@@ -49,32 +35,39 @@ func TestWorkflowBuilderExtractConcurrencySection(t *testing.T) {
 }
 
 func TestMergeModelCostOverlayPair(t *testing.T) {
-	base := map[string]any{
-		"providers": map[string]any{
-			"openai": map[string]any{
-				"endpoint": "https://api.openai.com",
-				"models": map[string]any{
-					"gpt-4": map[string]any{"input": 1.0},
+	baseCfg := modelpolicy.Decode(modelPolicySection(map[string]any{
+		"models": map[string]any{
+			"providers": map[string]any{
+				"openai": map[string]any{
+					"endpoint": "https://api.openai.com",
+					"models": map[string]any{
+						"gpt-4": map[string]any{"input": 1.0},
+					},
 				},
 			},
 		},
-	}
-	overlay := map[string]any{
-		"providers": map[string]any{
-			"openai": map[string]any{
-				"models": map[string]any{
-					"gpt-4": map[string]any{"input": 2.0},
-					"gpt-5": map[string]any{"input": 3.0},
+	}))
+	require.NoError(t, baseCfg.Validate())
+	overlayCfg := modelpolicy.Decode(modelPolicySection(map[string]any{
+		"models": map[string]any{
+			"providers": map[string]any{
+				"openai": map[string]any{
+					"models": map[string]any{
+						"gpt-4": map[string]any{"input": 2.0},
+						"gpt-5": map[string]any{"input": 3.0},
+					},
+				},
+				"anthropic": map[string]any{
+					"models": map[string]any{"claude": map[string]any{"input": 4.0}},
 				},
 			},
-			"anthropic": map[string]any{
-				"models": map[string]any{"claude": map[string]any{"input": 4.0}},
-			},
 		},
-	}
+	}))
+	require.NoError(t, overlayCfg.Validate())
 
-	got := mergeModelCostOverlayPair(base, overlay)
-	providers, ok := got["providers"].(map[string]any)
+	resolved, _, err := modelpolicy.Resolve(overlayCfg, []modelpolicy.ImportEntry{{Path: "base.md", Config: baseCfg}}, modelpolicy.ResolveOptions{})
+	require.NoError(t, err)
+	providers, ok := resolved.Costs["providers"].(map[string]any)
 	require.True(t, ok)
 
 	openai, ok := providers["openai"].(map[string]any)
@@ -88,12 +81,18 @@ func TestMergeModelCostOverlayPair(t *testing.T) {
 }
 
 func TestExtractDefaultAiCreditsPricingFromObject(t *testing.T) {
-	pricing := extractDefaultAiCreditsPricingFromObject(map[string]any{
-		"input":       1,
-		"output":      2.5,
-		"cache_read":  0.5,
-		"cache_write": 0.25,
-	})
+	cfg := modelpolicy.Decode(modelPolicySection(map[string]any{
+		"models": map[string]any{
+			"default-ai-credits-pricing": map[string]any{
+				"input":       1,
+				"output":      2.5,
+				"cache_read":  0.5,
+				"cache_write": 0.25,
+			},
+		},
+	}))
+	require.NoError(t, cfg.Validate())
+	pricing := cfg.DefaultPricing
 	require.NotNil(t, pricing)
 	assert.InDelta(t, 1.0, pricing.Input, 0.000001)
 	assert.InDelta(t, 2.5, pricing.Output, 0.000001)

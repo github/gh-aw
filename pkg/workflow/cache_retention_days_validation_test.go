@@ -69,8 +69,7 @@ func TestCacheMemoryRetentionDaysValidationObject(t *testing.T) {
 				t.Fatalf("Failed to parse tools config: %v", err)
 			}
 
-			compiler := NewCompiler()
-			config, err := compiler.extractCacheMemoryConfig(toolsConfig)
+			config, err := testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 
 			if tt.wantError {
 				if err == nil {
@@ -147,8 +146,7 @@ func TestCacheMemoryRetentionDaysValidationArray(t *testing.T) {
 				t.Fatalf("Failed to parse tools config: %v", err)
 			}
 
-			compiler := NewCompiler()
-			config, err := compiler.extractCacheMemoryConfig(toolsConfig)
+			config, err := testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 
 			if tt.wantError {
 				if err == nil {
@@ -190,8 +188,7 @@ func TestCacheMemoryRetentionDaysNoValue(t *testing.T) {
 		t.Fatalf("Failed to parse tools config: %v", err)
 	}
 
-	compiler := NewCompiler()
-	config, err := compiler.extractCacheMemoryConfig(toolsConfig)
+	config, err := testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 
 	if err != nil {
 		t.Errorf("Expected no error when retention-days is omitted, got: %v", err)

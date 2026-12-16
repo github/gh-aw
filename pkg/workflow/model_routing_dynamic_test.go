@@ -186,7 +186,7 @@ Report.
 			require.NoError(t, json.Unmarshal(configJSON, &awfConfig))
 			require.Equal(t, wantRouting, awfConfig.APIProxy.Routing != nil, "AWF config routing must follow the activation decision")
 			if wantRouting {
-				require.Equal(t, AWFModelRoutingObjective{Goal: "cost", Mode: tc.wantMode}, awfConfig.APIProxy.Routing.Objective)
+				require.Equal(t, &AWFModelRoutingObjective{Goal: "cost", Mode: tc.wantMode}, awfConfig.APIProxy.Routing.Objective)
 			}
 		})
 	}

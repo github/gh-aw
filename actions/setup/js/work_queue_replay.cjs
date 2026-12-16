@@ -4,14 +4,12 @@ const log = require("./work_queue_logging.cjs").createWorkQueueLogger("replay");
 const { iterateLines, iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 
 const { createHash } = require("node:crypto");
-const { canonical, closed, digest, identity, integer, parseStrictJSON, queueError, utf8Compare } = require("./work_queue_codec.cjs");
+const { canonical, closed, digest, fields, identity, integer, parseStrictJSON, queueError, utf8Compare } = require("./work_queue_codec.cjs");
 const { EFFECTS_BYTES, LEDGER_BYTES, OPERATIONS_PER_COMMIT, RETAINED_REQUESTS, boundedBytes } = require("./work_queue_limits.cjs");
 const { PROFILE_WORKFLOW, decimal, validateActor } = require("./work_queue_policy.cjs");
 const {
   ISSUE_CONDITIONS,
   STEER_MESSAGES,
-  WORK_OPTIONAL,
-  WORK_REQUIRED,
   approvalGate,
   trackerOwner,
   continuationChild,
@@ -28,50 +26,17 @@ const {
   validateTracker,
   validateWork,
   workDefinition,
+  hasFailedDependency,
 } = require("./work_queue_graph.cjs");
 
-/** @type {5} */
-const PROTOCOL_VERSION = 5;
+/** @type {6} */
+const PROTOCOL_VERSION = 6;
 
 const CLAIM_CANCELLATION_REASONS = ["worker_failed", "worker_terminated", "launch_failed", "run_terminal", "run_missing", "operator"];
-const WORK_CANCELLATION_REASONS = ["attempts_exhausted", "operator", "tracker_closed", "worker_contract_obsolete"];
+const WORK_CANCELLATION_REASONS = ["attempts_exhausted", "operator", "tracker_closed", "worker_contract_obsolete", "deadline_exceeded", "dependency_failed"];
 const RELEASE_REASONS = ["launch_failed", "worker_terminated", "run_terminal", "run_missing", "operator"];
 // The worker revision a dispatcher recorded for its launched run: a full Git object ID.
 const LAUNCH_REVISION = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-
-const OP_FIELDS = {
-  Work: [WORK_REQUIRED, WORK_OPTIONAL],
-  Observation: [
-    ["kind", "observation_id", "resource", "condition", "state"],
-    ["state_reason", "merged", "merge_commit", "approved_by"],
-  ],
-  Claim: [["kind", "work_id", "claim_id", "dispatch_id", "handle"], []],
-  Dispatch: [["kind", "dispatch_id", "state", "run_id", "revision"], []],
-  Bound: [["kind", "dispatch_id", "run_id", "run_attempt"], []],
-  Completion: [["kind", "work_id", "claim_id", "dispatch_id", "claim_handle", "effects"], []],
-  ClaimCancellation: [["kind", "work_id", "claim_id", "reason"], ["message"]],
-  WorkCancellation: [["kind", "work_id", "reason"], ["claim_id"]],
-  Release: [["kind", "dispatch_id", "reason"], []],
-  Checkpoint: [["kind", "prior_tip", "state"], []],
-  TrackerLink: [["kind", "work_id", "tracker"], ["claim_id"]],
-  TrackerUpdate: [["kind", "work_id", "update_id"], ["claim_id"]],
-  WorkSteer: [["kind", "work_id", "comment_id", "message"], []],
-};
-
-// Request kind -> permitted operation kinds and closed parameter fields.
-const REQUEST_KINDS = {
-  submit: { operations: ["Work"], parameters: ["work_ids"] },
-  dispatch_next: { operations: ["Observation", "Claim"], parameters: ["pool", "max_claims", "max_dispatches", "concurrency", "profiles"] },
-  launch: { operations: ["Dispatch", "Release", "WorkCancellation"], parameters: ["dispatch_id"] },
-  bind: { operations: ["Bound"], parameters: ["dispatch_id"] },
-  // A finish may admit one continuation Work right after each paired Completion.
-  finish: { operations: ["Completion", "ClaimCancellation", "WorkCancellation", "Work"], parameters: ["dispatch_id"] },
-  release: { operations: ["Release", "WorkCancellation"], parameters: ["dispatch_id", "reason"] },
-  cancel_work: { operations: ["WorkCancellation"], parameters: ["work_ids", "reason"] },
-  checkpoint: { operations: ["Checkpoint"], parameters: ["prior_tip"] },
-  tracker_link: { operations: ["TrackerLink", "TrackerUpdate", "WorkSteer"], parameters: ["operations"] },
-  migrate: { operations: ["Work"], parameters: ["work_ids"] },
-};
 
 const OP_ROLES = {
   Work: ["producer", "dispatcher", "administrator", "worker"],
@@ -89,19 +54,47 @@ const OP_ROLES = {
   WorkSteer: ["projector"],
 };
 
+// Operation kind -> [required, optional] closed fields, in OP_ROLES order.
+/** @type {Record<string, [string[], string[]]>} */
+const OP_FIELDS = Object.fromEntries(Object.keys(OP_ROLES).map(kind => [kind, fields(kind)]));
+
+// Request kind -> permitted operation kinds.
+const REQUEST_OPERATIONS = {
+  submit: ["Work"],
+  dispatch_next: ["Observation", "Claim"],
+  launch: ["Dispatch", "Release", "WorkCancellation"],
+  bind: ["Bound"],
+  // A finish may admit one continuation Work right after each paired Completion.
+  finish: ["Completion", "ClaimCancellation", "WorkCancellation", "Work"],
+  release: ["Release", "WorkCancellation"],
+  cancel_work: ["WorkCancellation"],
+  checkpoint: ["Checkpoint"],
+  tracker_link: ["TrackerLink", "TrackerUpdate", "WorkSteer"],
+  migrate: ["Work"],
+};
+
+// Request kind -> permitted operation kinds and closed parameter fields.
+/** @type {Record<string, {operations: string[], parameters: string[]}>} */
+const REQUEST_KINDS = Object.fromEntries(Object.entries(REQUEST_OPERATIONS).map(([kind, operations]) => [kind, { operations, parameters: fields(`${kind}.parameters`)[0] }]));
+
 const WORK_STATES = ["available", "claimed", "completed", "cancelled"];
 const CLAIM_STATES = ["open", "completed", "cancelled"];
 const DISPATCH_STATES = ["reserved", "started", "bound", "closed"];
-const CHECKPOINT_FIELDS = ["repository", "tip", "commits", "works", "claims", "dispatches", "observations", "requests", "work_creators"];
-const WORK_RECORD_OPTIONAL = [...WORK_OPTIONAL, "claim_id", "completion_id", "effects", "cancellation_reason", "cancellation_commit_id", "tracker_update", "steering"];
-const CLAIM_RECORD_REQUIRED = ["claim_id", "work_id", "dispatch_id", "handle", "state", "commit_id", "request_id"];
-const CLAIM_RECORD_OPTIONAL = ["attempt", "terminal_commit_id", "cancellation_reason", "cancellation_message", "effects", "tracker_update"];
-const DISPATCH_RECORD_FIELDS = ["dispatch_id", "request_id", "commit_id", "pool", "worker_profile", "workflow", "reserved_by", "state", "run", "launch", "claims"];
+const REQUEST_FIELDS = fields("Request");
+const COMMIT_FIELDS = fields("QueueCommit");
+const PROFILE_FIELDS = fields("DispatchProfile");
+const CHECKPOINT_FIELDS = fields("CheckpointState");
+const WORK_RECORD_FIELDS = fields("WorkState");
+const POSITION_FIELDS = fields("Position");
+const CLAIM_RECORD_FIELDS = fields("ClaimState");
+const DISPATCH_RECORD_FIELDS = fields("DispatchState");
+const RUN_BINDING_FIELDS = fields("RunBinding");
+const LAUNCH_FIELDS = fields("LaunchRecord");
 
 /**
  * @typedef {{role: string, repository: string, workflow?: string, run_id?: string, run_attempt?: number}} QueueActor
  * @typedef {{id: string, kind: string, parameters: Record<string, any>}} QueueRequest
- * @typedef {{version: 5, id: string, previous: string | null, request: QueueRequest, actor: QueueActor, at: number, operations: Array<Record<string, any>>}} QueueCommit
+ * @typedef {{version: 6, id: string, previous: string | null, request: QueueRequest, actor: QueueActor, at: number, operations: Array<Record<string, any>>}} QueueCommit
  */
 
 function sha256(text) {
@@ -215,7 +208,7 @@ function validateParameters(kind, parameters) {
       if (!profiles || typeof profiles !== "object" || Array.isArray(profiles) || !Object.keys(profiles).length || Object.keys(profiles).length > 256) throw queueError("request_invalid", "dispatch_next requires 1..256 worker profiles");
       for (const [name, profile] of Object.entries(profiles)) {
         identity(name, "worker profile");
-        closed(profile, ["workflow"], [], `profile ${name}`, "request_invalid");
+        closed(profile, ...PROFILE_FIELDS, `profile ${name}`, "request_invalid");
         if (typeof profile.workflow !== "string" || !PROFILE_WORKFLOW.test(profile.workflow)) throw queueError("request_invalid", "profile workflow must be .github/workflows/<name>.lock.yml");
       }
       break;
@@ -244,7 +237,7 @@ function validateParameters(kind, parameters) {
 
 /** @returns {QueueRequest} */
 function validateRequest(request, actor) {
-  closed(request, ["id", "kind", "parameters"], [], "request", "request_invalid");
+  closed(request, ...REQUEST_FIELDS, "request", "request_invalid");
   if (typeof request.kind !== "string" || !Object.hasOwn(REQUEST_KINDS, request.kind)) throw queueError("request_invalid", "unsupported request kind");
   validateParameters(request.kind, request.parameters);
   if (request.id !== requestId(actor, request.kind, request.parameters)) throw queueError("request_invalid", "request ID does not bind actor, kind and parameters");
@@ -276,11 +269,15 @@ function authorizeOperation(commit, operation) {
   if (operation.kind === "Work" && kind !== "finish" && Object.hasOwn(operation, "continuation")) throw queueError("request_invalid", `${kind} cannot carry a continuation`);
 }
 
-/** @returns {QueueCommit} */
-function validateCommit(commit) {
+/**
+ * @param {any} commit
+ * @param {number} [version]
+ * @returns {QueueCommit}
+ */
+function validateCommit(commit, version = PROTOCOL_VERSION) {
   if (!commit || typeof commit !== "object" || Array.isArray(commit)) throw queueError("ledger_invalid", "QueueCommit must be an object");
-  if (commit.version !== PROTOCOL_VERSION) throw queueError("unsupported_protocol", "work queue protocol v5 required; run the v3 converter");
-  closed(commit, ["version", "id", "previous", "request", "actor", "at", "operations"], [], "QueueCommit");
+  if (commit.version !== version) throw queueError("unsupported_protocol", "work queue protocol v6 required; the next dispatcher, producer or maintenance run converts the ledger");
+  closed(commit, ...COMMIT_FIELDS, "QueueCommit");
   identity(commit.id, "commit ID");
   if (commit.previous !== null) identity(commit.previous, "predecessor");
   integer(commit.at, 0, Number.MAX_SAFE_INTEGER, "commit time");
@@ -475,6 +472,11 @@ function applyWorkCancellation(state, operation, commit) {
     const claim = state.claims.get(operation.claim_id);
     if (!claim || claim.work_id !== work.work_id || claim.state !== "cancelled") throw queueError("claim_scope_invalid", "WorkCancellation must name this Work's cancelled Claim");
   }
+  if (operation.reason === "deadline_exceeded") {
+    if (!Object.hasOwn(work, "deadline") || commit.at < work.admitted_at + work.deadline * 60000) throw queueError("request_invalid", "Work is not past its deadline");
+  } else if (operation.reason === "dependency_failed") {
+    if (!hasFailedDependency(state, work)) throw queueError("request_invalid", "Work has no cancelled predecessor");
+  }
   work.cancellation_reason = operation.reason;
   work.cancellation_commit_id = commit.id;
   setWorkState(state, work, "cancelled");
@@ -549,7 +551,7 @@ function applyOperation(state, operation, commit, ordinal, index) {
     case "Work":
       if (commit.request.kind === "finish") admitContinuation(state, commit, index);
       if (!state.works.has(operation.work_id)) {
-        const work = { ...operation, state: "available", position: { commit: ordinal, operation: index }, attempts: 0 };
+        const work = { ...operation, state: "available", position: { commit: ordinal, operation: index }, attempts: 0, admitted_at: commit.at };
         state.works.set(work.work_id, work);
         state.workCreators.set(work.work_id, commit.actor);
         trackAdmittedWork(state, work);
@@ -591,12 +593,14 @@ function applyOperation(state, operation, commit, ordinal, index) {
 }
 
 /**
- * Apply one validated commit to the projection in place. Replay never reads `at`.
+ * Apply one validated commit to the projection in place. Replay reads `at` only
+ * for Work admission and `deadline_exceeded`.
  * @param {QueueState} state
  * @param {QueueCommit} commit
+ * @param {number} [version]
  */
-function applyCommit(state, commit) {
-  validateCommit(commit);
+function applyCommit(state, commit, version = PROTOCOL_VERSION) {
+  validateCommit(commit, version);
   if (commit.operations.some(operation => operation.kind === "Checkpoint")) throw queueError("checkpoint_invalid", "a Checkpoint must be the sole first line of the log");
   if (commit.previous !== (state.tip || null)) throw queueError("ledger_invalid", "commit does not extend the causal tip");
   if (!state.tip) {
@@ -707,15 +711,17 @@ function recordEffects(effects) {
 /**
  * Restore a checkpoint into fresh mutable records (like `cloneState`), so replaying the same
  * commit objects again, or serializing them afterwards, still sees the checkpoint as written.
- * @param {QueueCommit} commit @returns {QueueState}
+ * @param {QueueCommit} commit
+ * @param {number} [version]
+ * @returns {QueueState}
  */
-function restoreCheckpointState(commit) {
-  validateCommit(commit);
+function restoreCheckpointState(commit, version = PROTOCOL_VERSION) {
+  validateCommit(commit, version);
   const invalid = message => queueError("checkpoint_invalid", message);
   if (commit.previous !== null || commit.request.kind !== "checkpoint" || commit.operations.length !== 1) throw invalid("a checkpoint must be the sole operation of a root commit");
   const operation = commit.operations[0];
   const snapshot = operation.state;
-  closed(snapshot, CHECKPOINT_FIELDS, [], "checkpoint state", "checkpoint_invalid");
+  closed(snapshot, ...CHECKPOINT_FIELDS, "checkpoint state", "checkpoint_invalid");
   if (snapshot.repository !== commit.actor.repository || snapshot.tip !== operation.prior_tip || commit.request.parameters.prior_tip !== operation.prior_tip) throw invalid("checkpoint does not bind its repository and prior tip");
   if (!Number.isSafeInteger(snapshot.commits) || snapshot.commits < 1) throw invalid("checkpoint requires its commit ordinal");
   for (const field of ["works", "claims", "dispatches", "observations", "work_creators"]) if (!plainObject(snapshot[field])) throw invalid(`checkpoint ${field} must be an object`);
@@ -725,16 +731,18 @@ function restoreCheckpointState(commit) {
   const state = newState();
   state.repository = snapshot.repository;
   for (const [id, record] of Object.entries(snapshot.works)) {
-    closed(record, [...WORK_REQUIRED, "state", "position", "attempts"], WORK_RECORD_OPTIONAL, "checkpoint Work", "checkpoint_invalid");
+    const [workRecordRequired, workRecordOptional] = WORK_RECORD_FIELDS;
+    closed(record, version === 5 ? workRecordRequired.filter(field => field !== "admitted_at") : workRecordRequired, workRecordOptional, "checkpoint Work", "checkpoint_invalid");
     for (const field of ["claim_id", "completion_id", "cancellation_commit_id", "tracker_update"]) if (Object.hasOwn(record, field)) identity(record[field], field);
     if (Object.hasOwn(record, "cancellation_reason")) reason(record.cancellation_reason, WORK_CANCELLATION_REASONS, "Work");
     if (Object.hasOwn(record, "effects")) recordEffects(record.effects);
     if (Object.hasOwn(record, "steering")) validateSteering(record.steering);
     validateWork(workDefinition(record));
-    closed(record.position, ["commit", "operation"], [], "checkpoint Work position", "checkpoint_invalid");
+    closed(record.position, ...POSITION_FIELDS, "checkpoint Work position", "checkpoint_invalid");
     if (record.work_id !== id || !WORK_STATES.includes(record.state) || !Number.isSafeInteger(record.attempts) || record.attempts < 0) throw invalid("checkpoint Work record is inconsistent");
     integer(record.position.commit, 0, snapshot.commits - 1, "Work position commit");
     integer(record.position.operation, 0, OPERATIONS_PER_COMMIT - 1, "Work position operation");
+    if (version !== 5) integer(record.admitted_at, 0, Number.MAX_SAFE_INTEGER, "Work admission time");
     if ((record.state === "claimed") !== Object.hasOwn(record, "claim_id") && record.state !== "completed") throw invalid("only claimed or completed Work names a Claim");
     if ((record.state === "completed") !== Object.hasOwn(record, "completion_id") || (record.state === "completed") !== Object.hasOwn(record, "effects")) throw invalid("completed Work carries its completion");
     if ((record.state === "cancelled") !== Object.hasOwn(record, "cancellation_reason")) throw invalid("cancelled Work carries its reason");
@@ -745,7 +753,7 @@ function restoreCheckpointState(commit) {
     if (!terminalWork(work) && work.depends_on.some(edge => edge.kind === "work" && !state.works.has(edge.work_id))) throw invalid("a checkpoint keeps every predecessor of non-terminal Work");
   }
   for (const [id, record] of Object.entries(snapshot.claims)) {
-    closed(record, CLAIM_RECORD_REQUIRED, CLAIM_RECORD_OPTIONAL, "checkpoint Claim", "checkpoint_invalid");
+    closed(record, ...CLAIM_RECORD_FIELDS, "checkpoint Claim", "checkpoint_invalid");
     for (const field of ["handle", "commit_id", "request_id", "terminal_commit_id", "tracker_update"]) if (Object.hasOwn(record, field)) identity(record[field], field);
     if (Object.hasOwn(record, "cancellation_reason")) reason(record.cancellation_reason, CLAIM_CANCELLATION_REASONS, "Claim");
     if (Object.hasOwn(record, "effects")) recordEffects(record.effects);
@@ -757,7 +765,7 @@ function restoreCheckpointState(commit) {
     state.claims.set(id, { ...record });
   }
   for (const [id, record] of Object.entries(snapshot.dispatches)) {
-    closed(record, DISPATCH_RECORD_FIELDS, [], "checkpoint Dispatch", "checkpoint_invalid");
+    closed(record, ...DISPATCH_RECORD_FIELDS, "checkpoint Dispatch", "checkpoint_invalid");
     for (const field of ["request_id", "commit_id", "pool", "worker_profile"]) identity(record[field], field);
     if (record.dispatch_id !== id || !DISPATCH_STATES.includes(record.state) || !Array.isArray(record.claims) || !PROFILE_WORKFLOW.test(record.workflow)) throw invalid("checkpoint Dispatch record is inconsistent");
     if (record.claims.length !== 1) throw invalid("a checkpoint Dispatch carries exactly one Claim");
@@ -765,17 +773,17 @@ function restoreCheckpointState(commit) {
     if (typeof record.claims[0] !== "string" || claim?.dispatch_id !== id) throw invalid("checkpoint Dispatch members are inconsistent");
     const work = state.works.get(claim.work_id);
     if (record.pool !== work.pool || record.worker_profile !== work.worker_profile) throw invalid("a checkpoint Dispatch must match its Work's pool and profile");
-    closed(record.reserved_by, ["run_id", "run_attempt"], [], "checkpoint reserved_by", "checkpoint_invalid");
+    closed(record.reserved_by, ...RUN_BINDING_FIELDS, "checkpoint reserved_by", "checkpoint_invalid");
     decimal(record.reserved_by.run_id, "checkpoint reserving run ID", "checkpoint_invalid");
     integer(record.reserved_by.run_attempt, 1, 4096, "checkpoint reserving run attempt");
     if (record.run !== null) {
-      closed(record.run, ["run_id", "run_attempt"], [], "checkpoint run", "checkpoint_invalid");
+      closed(record.run, ...RUN_BINDING_FIELDS, "checkpoint run", "checkpoint_invalid");
       decimal(record.run.run_id, "checkpoint run ID", "checkpoint_invalid");
       integer(record.run.run_attempt, 1, 4096, "checkpoint run attempt");
     }
     if ((record.state === "bound") !== (record.run !== null) && record.state !== "closed") throw invalid("only bound Dispatches carry a run");
     if (record.launch !== null) {
-      closed(record.launch, ["run_id", "revision"], [], "checkpoint launch", "checkpoint_invalid");
+      closed(record.launch, ...LAUNCH_FIELDS, "checkpoint launch", "checkpoint_invalid");
       decimal(record.launch.run_id, "checkpoint launched run ID", "checkpoint_invalid");
       if (typeof record.launch.revision !== "string" || !LAUNCH_REVISION.test(record.launch.revision)) throw invalid("checkpoint launch revision is malformed");
     }
@@ -805,17 +813,18 @@ function restoreCheckpointState(commit) {
 }
 
 /**
- * Replay a v5 log in causal (file) order. A Checkpoint may only be line 1.
+ * Replay a v6 log in causal (file) order. A Checkpoint may only be line 1.
  * @param {unknown[]} transactions
+ * @param {{version?: number}} [options]
  * @returns {QueueState}
  */
-function replayTransactions(transactions) {
+function replayTransactions(transactions, { version = PROTOCOL_VERSION } = {}) {
   if (!Array.isArray(transactions)) throw queueError("ledger_invalid", "transactions must be an array");
   let state = newState();
   for (const [index, commit] of transactions.entries()) {
     // prettier-ignore
-    if (index === 0 && isCheckpointCommit(commit)) state = restoreCheckpointState(/** @type {QueueCommit} */ (commit));
-    else applyCommit(state, /** @type {QueueCommit} */ (commit));
+    if (index === 0 && isCheckpointCommit(commit)) state = restoreCheckpointState(/** @type {QueueCommit} */ (commit), version);
+    else applyCommit(state, /** @type {QueueCommit} */ (commit), version);
   }
   return projectStats(state);
 }
@@ -849,10 +858,14 @@ function parseTransactionRecords(contents) {
   return records;
 }
 
-function replayTransactionLog(contents) {
+/**
+ * @param {string} contents
+ * @param {{version?: number}} [options]
+ * @returns {QueueState}
+ */
+function replayTransactionLog(contents, { version = PROTOCOL_VERSION } = {}) {
   log.debug("ledger.replay.start");
-  const state = replayTransactions(parseTransactionRecords(contents));
-  log.debug("ledger.replay.complete", { transactions: state.transactions.length, works: state.works.size, claims: state.claims.size });
+  const state = replayTransactions(parseTransactionRecords(contents), { version });
   return state;
 }
 

@@ -38,13 +38,13 @@ func TestLinearSmokeWorkflowPreservesTrustedDestination(t *testing.T) {
 	compiler := NewCompiler(WithNoEmit(true), WithVersion("v0.0.0-1-gabcdef0"))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.SetWorkflowIdentifier("smoke-issues.md")
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.Nil(t, data.Connectors["linear"].Agent)
-	require.Equal(t, []string{"create-issue-in-project"}, data.Connectors["linear"].SafeOutputs.SafeOutputNames())
-	require.Equal(t, []string{"LINEAR_API_KEY", "LINEAR_TEAM_ID"}, data.Connectors["linear"].SafeOutputs.Secrets())
+	require.Nil(t, data.Connectors.Resolved["linear"].Agent)
+	require.Equal(t, []string{"create-issue-in-project"}, data.Connectors.Resolved["linear"].SafeOutputs.SafeOutputNames())
+	require.Equal(t, []string{"LINEAR_API_KEY", "LINEAR_TEAM_ID"}, data.Connectors.Resolved["linear"].SafeOutputs.Secrets())
 	output, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
 	agent := extractJobSection(output, "agent")
@@ -59,15 +59,15 @@ func linearTrustedCreationPlan(t *testing.T) *connectors.Plan {
 	t.Helper()
 	_, data, _, err := parseLinearConnectorWorkflow(t, linearTrustedCreationImport, "safe-outputs:\n  linear-create-issue-in-project:\n")
 	require.NoError(t, err)
-	require.Nil(t, data.Connectors["linear"].Agent)
-	require.Equal(t, []string{"LINEAR_API_KEY", "LINEAR_TEAM_ID"}, data.Connectors["linear"].SafeOutputs.Secrets())
+	require.Nil(t, data.Connectors.Resolved["linear"].Agent)
+	require.Equal(t, []string{"LINEAR_API_KEY", "LINEAR_TEAM_ID"}, data.Connectors.Resolved["linear"].SafeOutputs.Secrets())
 	script := data.SafeOutputs.Scripts[connectorSafeOutputName("linear", "create-issue-in-project")]
 	require.NotNil(t, script)
 	require.Contains(t, script.Inputs, "title")
 	require.Contains(t, script.Inputs, "body")
 	require.NotContains(t, script.Inputs, "team-id")
 	require.NotContains(t, script.Inputs, "project-id")
-	return data.Connectors["linear"].SafeOutputs
+	return data.Connectors.Resolved["linear"].SafeOutputs
 }
 
 func linearTrustedPreflightResponse() map[string]any {

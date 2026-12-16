@@ -85,17 +85,16 @@ Skill says ` + message + `.
 `
 				require.NoError(t, os.WriteFile(workflowPath, []byte(workflowContent), 0600))
 
-				compiler := NewCompiler()
-				compiler.SetQuiet(true)
+				compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 				compiler.inlinePrompt = mode == "inline-prompt"
 				data, err := compiler.ParseWorkflowFile(workflowPath)
 				require.NoError(t, err)
-				assert.NotContains(t, data.MarkdownContent, "Say hello from greeter.")
-				assert.NotContains(t, data.MainWorkflowMarkdown, "Say hello from greeter.")
-				assert.Contains(t, data.PromptMarkdown, "Say hello from greeter.")
-				warnings := compiler.GetWarningCount()
+				assert.NotContains(t, data.Prompt.MarkdownContent, "Say hello from greeter.")
+				assert.NotContains(t, data.Prompt.MainWorkflowMarkdown, "Say hello from greeter.")
+				assert.Contains(t, data.Prompt.PromptMarkdown, "Say hello from greeter.")
+				warnings := compiler.BatchReport().WarningCount
 				compiler.validatePromptTools(data, workflowPath)
-				assert.Equal(t, warnings, compiler.GetWarningCount(), "inline definitions must not affect main-prompt tool validation")
+				assert.Equal(t, warnings, compiler.BatchReport().WarningCount, "inline definitions must not affect main-prompt tool validation")
 				require.NoError(t, compiler.CompileWorkflow(workflowPath))
 
 				lockContent, err := os.ReadFile(filepath.Join(tmpDir, "inline-agent-repro.lock.yml"))
@@ -167,8 +166,7 @@ func TestInlinedImports_ValidatesPreservedDefinitions(t *testing.T) {
 					workflowPath := filepath.Join(tmpDir, "workflow.md")
 					workflowContent := "---\non: workflow_dispatch\nengine: copilot\ninlined-imports: true\n---\n# Main\n\n## " + kind + ": `helper`\n" + body + "\n"
 					require.NoError(t, os.WriteFile(workflowPath, []byte(workflowContent), 0600))
-					compiler := NewCompiler()
-					compiler.SetQuiet(true)
+					compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 					err := compiler.CompileWorkflow(workflowPath)
 					require.Error(t, err)
 					if strings.Contains(expression, "secrets") && source != "runtime-import" {
@@ -193,8 +191,7 @@ func TestInlinedImports_RuntimeImportExpressionsInDefinitions(t *testing.T) {
 			workflowPath := filepath.Join(workflowDir, "workflow.md")
 			source := "---\non: workflow_dispatch\nengine: copilot\nstrict: false\ntools:\n  github: false\ninlined-imports: true\n---\n# Main\n\n## " + kind + ": `helper`\n{{#runtime-import .github/workflows/definition.md}}\n"
 			require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0600))
-			compiler := NewCompiler()
-			compiler.SetQuiet(true)
+			compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 			data, err := compiler.ParseWorkflowFile(workflowPath)
 			require.NoError(t, err)
 			compiler.markdownPath = workflowPath
@@ -275,7 +272,7 @@ func TestInlinedImports_AgentFileCleared(t *testing.T) {
 
 	toolsResult := &toolsProcessingResult{
 		workflowName:         "agent-test",
-		parsedFrontmatter:    &FrontmatterConfig{Name: "agent-test", Engine: "copilot", InlinedImports: true},
+		parsedFrontmatter:    &FrontmatterConfig{Name: "agent-test"},
 		tools:                map[string]any{},
 		importPaths:          []string{".github/agents/my-agent.md"},
 		mainWorkflowMarkdown: "# Main",
@@ -284,7 +281,6 @@ func TestInlinedImports_AgentFileCleared(t *testing.T) {
 	engineSetup := &engineSetupResult{
 		engineSetting: "copilot",
 		engineConfig:  &EngineConfig{ID: "copilot"},
-		sandboxConfig: &SandboxConfig{},
 	}
 
 	importsResult := &parser.ImportsResult{
@@ -292,13 +288,12 @@ func TestInlinedImports_AgentFileCleared(t *testing.T) {
 		AgentImportSpec: ".github/agents/my-agent.md",
 	}
 
-	wd, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, importsResult)
+	wd, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, importsResult, PromptConfig{InlinedImports: true})
 	require.NoError(t, err)
 
-	// InlinedImports should be true in WorkflowData
-	assert.True(t, wd.InlinedImports, "InlinedImports should be true in WorkflowData")
+	assert.True(t, wd.Prompt.InlinedImports)
 
 	// AgentFile should be cleared (content inlined via ImportPaths instead)
 	assert.Empty(t, wd.AgentFile, "AgentFile should be cleared when inlined-imports is true")
-	assert.Empty(t, wd.AgentImportSpec, "AgentImportSpec should be cleared when inlined-imports is true")
+	assert.Empty(t, wd.Document.AgentImportSpec, "AgentImportSpec should be cleared when inlined-imports is true")
 }

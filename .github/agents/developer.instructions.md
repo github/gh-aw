@@ -58,14 +58,31 @@ the sections below are detailed reference, not mandatory startup context.
     security scans, lint rules, or codemods. Never read or patch a raw map
     because a typed value might be missing, a field is not typed yet, a setting
     accepts string or object shorthand, or to pass data downstream.
-12. **Feature slices**: Place new compiler features under
-    `pkg/workflow/feature/<name>/` (never importing `pkg/workflow` or
-    `pkg/parser`), use one `Config` type by default (add `Resolved` only when
-    resolution changes shape), decode only the feature's section, add one field
-    to `FeatureSlices`, one resolve call in the matching phase, and one adapter
-    decoding `ImportsResult.Frontmatters`, and never add flattened workflow-data
-    fields, import merge results, or raw map reads (example:
-    `pkg/workflow/feature/skipconditions`; details in `developer-internals`).
+12. **Choose the owner**: `FrontmatterConfig` holds core fields such as name
+    and description. Engine, tools/MCP, safe outputs, connectors, triggers and
+    Actions settings stay in typed compiler subsystems. Keep `SourceDocument`
+    immutable. Resolve imports from ordered `Frontmatters` and
+    `YAMLWorkflowImports` in the owner, not the parser. Lower hub field-count
+    caps when removing fields. See `DEVGUIDE.md` for ordering and lifecycle.
+13. **Optional feature slices**: Use standalone packages under
+    `pkg/workflow/feature/<name>/`. Never import `pkg/workflow` or `pkg/parser`,
+    perform I/O or read another feature's settings. Use `Config` by default (add
+    `Resolved` only when resolution changes shape), decode only the feature's
+    section, and add one field by authored path on `WorkflowData` plus one resolve call in the
+    matching phase. Group `on.*` options into named cohesive families
+    (`skipconditions`, `activationfeedback`, `activationchecks`,
+    `activationcredentials`, `activationhooks`, `triggeraccess`, `rungating`,
+    `commands`). Prefer one slice per top-level feature key; extend existing
+    families such as `budgets` and `modelpolicy` for related keys. Reuse shared
+    decode helpers (`pkg/workflow/slicedecode`, `actionslanguageservice.IsWholeExpression`,
+    `githubapp.Decode`/`Clone`). Keep adapters lean: reuse the generic helpers in
+    `pkg/workflow/feature_slices.go` (including `decodeImportedOnMappings`),
+    put query and immutable-update methods on `Config` instead of thin
+    nil-check wrappers, skip creating an adapter file when there is no YAML
+    rendering or cross-feature logic (e.g. `excludedenv`), avoid deprecated
+    alias re-exports unless external packages import them, and share the
+    pattern ADR (`docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md`)
+    for the slice pattern. Follow `developer-internals` for examples.
 
 <!-- instruction-prefix-end -->
 

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,13 +57,21 @@ safe-outputs:
 // Bundled detection must not silently replace an incomplete imported engine.
 func TestCustomEngineThreatDetectionRequiresHarness(t *testing.T) {
 	for _, declaration := range []string{"", "  detection-engine: claude\n"} {
-		workflow := writeCustomEngineWorkflow(t, declaration)
-		require.ErrorContains(t, NewCompiler().CompileWorkflow(workflow), "behaviors.harness-script")
+		for _, flag := range []string{"", "true", "false"} {
+			workflow := writeCustomEngineWorkflow(t, declaration)
+			if flag != "" {
+				source, err := os.ReadFile(workflow)
+				require.NoError(t, err)
+				source = []byte(strings.Replace(string(source), "safe-outputs:", "features:\n  gh-aw-detection: "+flag+"\nsafe-outputs:", 1))
+				require.NoError(t, os.WriteFile(workflow, source, 0644))
+			}
+			require.ErrorContains(t, NewCompiler().CompileWorkflow(workflow), "behaviors.harness-script")
+		}
 	}
 }
 
 // TestGetThreatDetectionEngineIDNormalization covers the engine-id resolution rules used by
-// both the inline and external detection paths.
+// both values of the deprecated detection flag.
 func TestGetThreatDetectionEngineIDNormalization(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.engineCatalog.Register(&EngineDefinition{ID: "python-agent", DetectionEngine: "python-agent", Behaviors: &EngineBehaviorDefinition{HarnessScript: "/* fixture */", Execution: &EngineExecutionDefinition{CommandName: "python3"}}})
@@ -75,18 +83,21 @@ func TestGetThreatDetectionEngineIDNormalization(t *testing.T) {
 		data     *WorkflowData
 		expected string
 	}{
-		{name: "built-in engine unchanged", data: &WorkflowData{AI: "claude"}, expected: "claude"},
-		{name: "pi retained", data: &WorkflowData{AI: "pi"}, expected: "pi"},
-		{name: "gemini retained", data: &WorkflowData{AI: "gemini"}, expected: "gemini"},
-		{name: "custom engine validated separately", data: &WorkflowData{AI: "harness-engine"}, expected: "harness-engine"},
-		{name: "self opt-in with bundled detector", data: &WorkflowData{AI: "python-agent"}, expected: "python-agent"},
-		{name: "self opt-in leaves legacy inline unchanged", data: &WorkflowData{AI: "python-agent", Features: map[string]any{"gh-aw-detection": false}}, expected: defaultThreatDetectionEngineID},
-		{name: "definition fallback ignored", data: &WorkflowData{AI: "custom-declared"}, expected: "custom-declared"},
-		{name: "definition fallback ignored even if invalid", data: &WorkflowData{AI: "custom-invalid"}, expected: "custom-invalid"},
+		{name: "built-in engine unchanged", data: &WorkflowData{Engine: &EngineConfig{ID: "claude"}}, expected: "claude"},
+		{name: "pi retained", data: &WorkflowData{Engine: &EngineConfig{ID: "pi"}}, expected: "pi"},
+		{name: "gemini retained", data: &WorkflowData{Engine: &EngineConfig{ID: "gemini"}}, expected: "gemini"},
+		{name: "custom engine validated separately", data: &WorkflowData{Engine: &EngineConfig{ID: "harness-engine"}}, expected: "harness-engine"},
+		{name: "self opt-in with bundled detector", data: &WorkflowData{Engine: &EngineConfig{ID: "python-agent"}}, expected: "python-agent"},
+		{name: "deprecated flag retains imported detector", data: &WorkflowData{
+			Engine:         &EngineConfig{ID: "python-agent"},
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}},
+		}, expected: "python-agent"},
+		{name: "definition fallback ignored", data: &WorkflowData{Engine: &EngineConfig{ID: "custom-declared"}}, expected: "custom-declared"},
+		{name: "definition fallback ignored even if invalid", data: &WorkflowData{Engine: &EngineConfig{ID: "custom-invalid"}}, expected: "custom-invalid"},
 		{
 			name: "explicit threat-detection engine wins",
 			data: &WorkflowData{
-				AI: "harness-engine",
+				Engine: &EngineConfig{ID: "harness-engine"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "claude"}},
 				},
@@ -104,9 +115,9 @@ func TestGetThreatDetectionEngineIDNormalization(t *testing.T) {
 
 func TestImportedDetectorDoesNotInheritOtherEngineModelOrBrowsingDomains(t *testing.T) {
 	for _, primary := range []string{"copilot", "pi", ""} {
-		assert.Empty(t, inheritedDetectionModel(&WorkflowData{AI: primary, Model: "primary-model"}, "my-agent"))
+		assert.Empty(t, inheritedDetectionModel(&WorkflowData{Engine: &EngineConfig{ID: primary}, Model: "primary-model"}, "my-agent"))
 	}
-	assert.Equal(t, "provider/model", inheritedDetectionModel(&WorkflowData{AI: "my-agent", Model: "provider/model"}, "my-agent"))
+	assert.Equal(t, "provider/model", inheritedDetectionModel(&WorkflowData{Engine: &EngineConfig{ID: "my-agent"}, Model: "provider/model"}, "my-agent"))
 }
 
 func TestImportedDetectorRejectsDirectAuth(t *testing.T) {
@@ -120,11 +131,11 @@ func TestImportedDetectorRejectsDirectAuth(t *testing.T) {
 func TestImportedDetectorRejectsMissingSetupAndModel(t *testing.T) {
 	c := NewCompiler()
 	require.NoError(t, c.registerNamedEngineDefinitionFromJSON(`{"id":"my-agent","display-name":"My Agent","detection-engine":"my-agent","behaviors":{"secret-strategy":"universal-llm-consumer","execution":{"command-name":"python3","model-env-provider-prefix":"provider/"},"harness-script":"fixture"}}`))
-	data := &WorkflowData{AI: "my-agent", SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
-	_, err := c.buildDetectionJob(data)
+	data := &WorkflowData{Engine: &EngineConfig{ID: "my-agent"}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
+	_, err := c.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.ErrorContains(t, err, "no captured runtime/setup prerequisites")
-	data.enginePrerequisites = map[string]parser.EnginePrerequisites{"my-agent": {}}
-	_, err = c.buildDetectionJob(data)
+	data.EnginePrerequisites = map[string]enginePrerequisites{"my-agent": {}}
+	_, err = c.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.ErrorContains(t, err, "requires a provider-qualified model")
 }
 

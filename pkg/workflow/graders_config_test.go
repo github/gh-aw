@@ -198,33 +198,6 @@ func TestResearchEvidenceModeValidation(t *testing.T) {
 	}
 }
 
-func TestBuiltinGraderRegistryMatchesRuntime(t *testing.T) {
-	content, err := os.ReadFile("../../actions/setup/js/builtin_graders.json")
-	require.NoError(t, err)
-	var metadata map[string]json.RawMessage
-	require.NoError(t, json.Unmarshal(content, &metadata))
-	require.Len(t, metadata, len(BuiltinGraderRegistry))
-	for _, meta := range BuiltinGraderRegistry {
-		var actual struct {
-			Name        string
-			Description string
-			Unit        string
-			Direction   string
-			Threshold   *float64
-			Min         *float64
-			Max         *float64
-		}
-		require.NoError(t, json.Unmarshal(metadata[meta.ID], &actual))
-		assert.Equal(t, meta.Name, actual.Name)
-		assert.Equal(t, meta.Description, actual.Description)
-		assert.Equal(t, meta.Unit, actual.Unit)
-		assert.Equal(t, meta.Direction, actual.Direction)
-		assert.Equal(t, meta.Threshold, actual.Threshold)
-		assert.Equal(t, meta.Min, actual.Min)
-		assert.Equal(t, meta.Max, actual.Max)
-	}
-}
-
 func TestGraderEnvironmentRoundTrip(t *testing.T) {
 	cfg, err := ParseGradersFromFrontmatter(map[string]any{"graders": map[string]any{
 		"loops": map[string]any{"name": "'${{ secrets.DO_NOT_EVALUATE }}", "config": map[string]any{"data": strings.Repeat("x", 6000)}},
@@ -270,17 +243,6 @@ func TestGradersRunOnlyInConclusion(t *testing.T) {
 	}
 }
 
-func TestMergeImportedGradersFrontmatter(t *testing.T) {
-	merged, err := mergeImportedGradersFrontmatter(map[string]any{"graders": map[string]any{
-		"loops": map[string]any{"threshold": 8},
-	}}, `{"loops":{"threshold":2,"enabled":true},"trajectory-ndtw":{}}`)
-	require.NoError(t, err)
-	cfg, err := ParseGradersFromFrontmatter(merged)
-	require.NoError(t, err)
-	assert.InDelta(t, 8.0, *cfg.Graders["loops"].Threshold, 1e-9)
-	assert.Contains(t, cfg.EnabledGraderIDs(), "trajectory-ndtw")
-}
-
 func TestCustomGraderManifestPartition(t *testing.T) {
 	cfg, err := ParseGradersFromFrontmatter(map[string]any{"graders": map[string]any{
 		"custom-z": map[string]any{"script": "return '${{ secrets.DO_NOT_EVALUATE }}'.length"},
@@ -301,34 +263,14 @@ func TestCustomGraderManifestPartition(t *testing.T) {
 	assert.Len(t, buildGraderManifest(cfg, true).Graders, 2)
 }
 
-func TestAuthoredOperationalValueMergesImportedMetadata(t *testing.T) {
-	merged, err := mergeImportedGradersFrontmatter(map[string]any{
-		"graders": map[string]any{"operational-value": map[string]any{"threshold": 1}},
-	}, `{"operational-value":{"script":"return [{id: 'score', value: 1}]","direction":"higher_is_better"}}`)
-	require.NoError(t, err)
-	cfg, err := ParseGradersFromFrontmatter(merged)
-	require.NoError(t, err)
-	assert.Equal(t, "return [{id: 'score', value: 1}]", cfg.Graders["operational-value"].Script)
-	assert.NotNil(t, cfg.Graders["operational-value"].Threshold)
-}
-
-func TestAuthoredOperationalValueDoesNotSilentlyOverrideImportedRun(t *testing.T) {
-	merged, err := mergeImportedGradersFrontmatter(map[string]any{
-		"graders": map[string]any{"operational-value": map[string]any{"script": "return [{id: 'score', value: 1}]"}},
-	}, `{"operational-value":{"run":"./score.sh","threshold":1}}`)
-	require.NoError(t, err)
-	_, err = ParseGradersFromFrontmatter(merged)
-	require.ErrorContains(t, err, "graders.operational-value.run has been removed")
-}
-
 func TestCustomGradersRunAfterConclusionWithoutCredentials(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "test.md")
 	const source = "return helpers.createSessionLookups(session).stats.toolCallCount"
 	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nengine: copilot\nstrict: false\nenvironment: production\ngraders:\n  custom-count:\n    script: "+source+"\n---\nTest.\n"), 0o600))
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetEnvironmentOverride("debug")
-	require.NoError(t, compiler.CompileWorkflow(file))
+	compiler.environmentOverride = "debug"
+	require.NoError(t, compiler.compileWorkflow(file))
 	content, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
 	require.NoError(t, err)
 	conclusion := extractJobSection(string(content), "conclusion")

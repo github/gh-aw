@@ -6,7 +6,18 @@ const { SAFE_OUTPUT_E001 } = require("./error_codes.cjs");
 const crypto = require("crypto");
 const path = require("path");
 const { canonical, closed, utf8Compare } = require("./work_queue_codec.cjs");
-const { assertClaimAuthorized, currentClaimHandle, claimIdentity, assertClaimIdentity, claimArtifactPath, withClaimResourceEffects } = require("./work_queue_claim_scope.cjs");
+const {
+  assertClaimAuthorized,
+  currentClaimHandle,
+  claimIdentity,
+  assertClaimIdentity,
+  claimArtifactPath,
+  markClaimEffects,
+  withClaimResourceEffects,
+  createClaimEffectBatch,
+  withClaimEffectBatch,
+  discardClaimEffectBatch,
+} = require("./work_queue_claim_scope.cjs");
 const { wrapClaimEffectClient } = require("./work_queue_effect_client.cjs");
 const { resolveRepositoryTarget } = require("./work_queue_effect_resource.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
@@ -14,9 +25,19 @@ const { isStagedMode } = require("./safe_output_helpers.cjs");
 const REVISION = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 
 function validateGitTreeAdapter(adapter) {
-  closed(adapter["git-tree"], ["base-revision", "branch-prefix"], ["pull-request", "base-branch"], "trusted code adapter");
   const config = adapter["git-tree"];
-  if (!REVISION.test(config["base-revision"]) || typeof config["branch-prefix"] !== "string" || !/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(config["branch-prefix"]) || config["branch-prefix"].length > 128)
+  const memoryPath = config?.["orphan-memory-path"];
+  // Two mutually exclusive closed shapes (parentless memory vs trusted code); kept
+  // hand-maintained because one Go struct's tags cannot express both shapes.
+  if (memoryPath !== undefined) {
+    closed(config, ["orphan-memory-path", "branch-prefix"], [], "parentless memory adapter");
+    if (adapter.mode !== "script" || !validPath(memoryPath) || !memoryPath.endsWith(".json") || adapter["field-map"]?.files !== "files" || adapter.expected !== undefined)
+      throw new Error("Parentless memory requires a fixed JSON path and memory script");
+  } else {
+    closed(config, ["base-revision", "branch-prefix"], ["pull-request", "base-branch"], "trusted code adapter");
+    if (typeof config["base-revision"] !== "string" || !REVISION.test(config["base-revision"])) throw new Error(`${SAFE_OUTPUT_E001}: Trusted code adapter requires an immutable base revision`);
+  }
+  if (typeof config["branch-prefix"] !== "string" || !/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(config["branch-prefix"]) || config["branch-prefix"].length > 128)
     throw new Error(`${SAFE_OUTPUT_E001}: Trusted code adapter requires an immutable base revision and fixed branch namespace`);
   if (config["pull-request"] !== undefined && typeof config["pull-request"] !== "boolean") throw new Error("Trusted code adapter pull-request must be boolean");
   if (config["pull-request"] === true && (typeof config["base-branch"] !== "string" || !/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(config["base-branch"]) || config["base-branch"].length > 128))
@@ -111,6 +132,35 @@ function nativeId(value) {
   return id;
 }
 
+async function readBase(git, owner, repo, revision) {
+  if (revision === undefined) return { leaves: new Map(), parents: [], tree: {} };
+  const { data: base } = await git.getCommit({ owner, repo, commit_sha: revision });
+  if (base?.sha !== revision || !REVISION.test(base.tree?.sha)) throw new Error("Code adapter base commit does not match its trusted immutable revision");
+  const { data: original } = await git.getTree({ owner, repo, tree_sha: base.tree.sha, recursive: "1" });
+  return { leaves: treeLeaves(original, base.tree.sha), parents: [base.sha], tree: { base_tree: base.tree.sha } };
+}
+
+async function publishMemoryRoot(git, target, treeSha, entry) {
+  const { owner, repo, ref, sha } = target;
+  const { data: commit } = await git.getCommit({ owner, repo, commit_sha: sha });
+  if (commit?.sha !== sha || commit.tree?.sha !== treeSha || !Array.isArray(commit.parents) || commit.parents.length !== 0) throw new Error("Memory snapshot is not the expected root commit");
+  const { data: tree } = await git.getTree({ owner, repo, tree_sha: treeSha, recursive: "1" });
+  const leaves = treeLeaves(tree, treeSha);
+  if (leaves.size !== 1 || !leaves.has(entry.path) || canonical(leaves.get(entry.path)) !== canonical(entry)) throw new Error("Memory snapshot tree differs from the prepared file");
+
+  // A successful createRef response alone must not become a verified Claim effect.
+  const batch = createClaimEffectBatch();
+  try {
+    const created = await withClaimEffectBatch(batch, () => git.createRef(target));
+    const { data: actual } = await git.getRef({ owner, repo, ref: ref.slice(5) });
+    if (created.data?.object?.sha !== sha || actual?.ref !== ref || actual.object?.type !== "commit" || actual.object.sha !== sha) throw new Error("Memory snapshot ref differs from the verified root commit");
+    return created;
+  } catch (error) {
+    discardClaimEffectBatch(batch);
+    throw error;
+  }
+}
+
 function createGitTreeEffectHandler(adapter, suppliedClient) {
   adapter = validateGitTreeAdapter(structuredClone(adapter));
   const identity = claimIdentity(currentClaimHandle());
@@ -126,11 +176,10 @@ function createGitTreeEffectHandler(adapter, suppliedClient) {
     await assertClaimAuthorized(message, { requireCompletion: !stagedMode });
     if (stagedMode) return { success: true, staged: true, claim_handle: identity.claim_handle };
     if (attempted) throw new Error("Code adapter allows only one immutable delivery per Claim");
-    const { data: base } = await github.rest.git.getCommit({ owner, repo, commit_sha: config["base-revision"] });
-    if (base?.sha !== config["base-revision"] || !REVISION.test(base.tree?.sha)) throw new Error("Code adapter base commit does not match its trusted immutable revision");
-    const { data: original } = await github.rest.git.getTree({ owner, repo, tree_sha: base.tree.sha, recursive: "1" });
-    const baseLeaves = treeLeaves(original, base.tree.sha);
-    const files = normalizeFiles(message.files, baseLeaves);
+    const base = await readBase(github.rest.git, owner, repo, config["base-revision"]);
+    const files = normalizeFiles(message.files, base.leaves);
+    const memoryPath = config["orphan-memory-path"];
+    if (memoryPath && (files.length !== 1 || files[0].path !== memoryPath || files[0].mode !== "100644")) throw new Error("Memory snapshot requires only the configured file");
     if (config["pull-request"] && (typeof message.title !== "string" || !message.title || message.title.length > 256 || (message.body !== undefined && (typeof message.body !== "string" || Buffer.byteLength(message.body) > 65536))))
       throw new Error("Prepared code pull request requires bounded declared title and body");
     const authorityResources = await Promise.all(files.map(file => resolveRepositoryTarget(github, { repository, path: file.path, ref: `refs/heads/${branch}` })));
@@ -149,16 +198,22 @@ function createGitTreeEffectHandler(adapter, suppliedClient) {
           continue;
         }
         const response = await github.rest.git.createBlob({ owner, repo, encoding: "base64", content: Buffer.from(file.content).toString("base64") });
-        const sha = blobIdentity(file.content, config["base-revision"]);
+        if (!REVISION.test(response.data?.sha)) throw new Error("Native code blob has no immutable identity");
+        const sha = blobIdentity(file.content, config["base-revision"] ?? response.data.sha);
         if (response.data?.sha !== sha) throw new Error("Native code blob differs from its exact prepared content");
         tree.push({ path: file.path, mode: file.mode, type: "blob", sha });
       }
-      const createdTree = await github.rest.git.createTree({ owner, repo, base_tree: base.tree.sha, tree });
+      const createdTree = await github.rest.git.createTree({ owner, repo, ...base.tree, tree });
       if (!REVISION.test(createdTree.data?.sha)) throw new Error("Native code tree has no immutable identity");
       const commitMessage = `Apply work ${identity.work_id} for Claim ${identity.claim_id}`;
-      const commit = await github.rest.git.createCommit({ owner, repo, tree: createdTree.data.sha, parents: [base.sha], message: commitMessage });
+      const commit = await github.rest.git.createCommit({ owner, repo, tree: createdTree.data.sha, parents: base.parents, message: commitMessage });
       if (!REVISION.test(commit.data?.sha)) throw new Error("Native code commit has no immutable identity");
-      await github.rest.git.createRef({ owner, repo, ref: `refs/heads/${branch}`, sha: commit.data.sha });
+      const target = { owner, repo, ref: `refs/heads/${branch}`, sha: commit.data.sha };
+      const created = memoryPath ? await publishMemoryRoot(github.rest.git, target, createdTree.data.sha, tree[0]) : await github.rest.git.createRef(target);
+      // Keep only verified, branch-only snapshot receipts for maintenance. Never mark PR heads.
+      if (!config["pull-request"] && (memoryPath || (created?.data?.ref === target.ref && created.data.object?.type === "commit" && created.data.object.sha === target.sha))) {
+        markClaimEffects("git_ref", { claim_ref: target.ref, claim_ref_prefix: config["branch-prefix"] }, effect => effect.repository === repository && effect.expected?.ref === target.ref && effect.id === target.sha);
+      }
       let pull;
       if (config["pull-request"]) {
         const { data } = await github.rest.pulls.create({ owner, repo, head: branch, base: config["base-branch"], title: message.title, body: message.body || "" });

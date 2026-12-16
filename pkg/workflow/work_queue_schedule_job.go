@@ -18,22 +18,16 @@ const workQueueScheduleJobName = string(constants.WorkQueueScheduleJobName)
 // isScheduledWorkQueueWorker reports whether a queue worker declares on.schedule.
 // Its scheduled runs submit Work for the worker instead of running the agent.
 func isScheduledWorkQueueWorker(data *WorkflowData) bool {
-	if !isWorkQueueWorker(data) {
-		return false
-	}
-	events, parsed := activationEventSet(data.On)
-	return parsed && setutil.Contains(events, "schedule")
+	return isWorkQueueWorker(data) && hasWorkQueueScheduleTrigger(data)
 }
 
 // workQueueSchedulePool returns the pool a scheduled worker run submits to:
 // tools.work-queue.schedule-pool, or the implicit default pool.
 func workQueueSchedulePool(data *WorkflowData) string {
-	if config, ok := data.Tools["work-queue"].(map[string]any); ok {
-		if pool, ok := config["schedule-pool"].(string); ok {
-			return pool
-		}
+	if data == nil {
+		return "default"
 	}
-	return "default"
+	return data.EffectiveTools().WorkQueue.EffectiveSchedulePool()
 }
 
 // addWorkQueueScheduleJob adds the job that turns a scheduled worker run into a
@@ -49,7 +43,7 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	workQueueScheduleJobLog.Print("Adding scheduled work submission job")
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.actionMode.IsScript() {
+	if setupActionRef == "" && !c.GetActionMode().IsScript() {
 		return errors.New("setup action reference is required but could not be resolved")
 	}
 
@@ -58,16 +52,16 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	steps = append(steps,
 		"      - name: Submit scheduled work\n",
 		"        id: work_queue_schedule\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID),
 		formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", workQueueSchedulePool(data)),
 	)
-	if data.workQueueBackoff != nil {
-		steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.workQueueBackoff.env))
+	if data.EffectiveTools().WorkQueue.HasBackoff() {
+		steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.EffectiveTools().WorkQueue.Backoff.Env))
 	}
-	if data.WorkQueuePolicy != nil && data.WorkQueuePolicy.PolicyJSON != "" {
-		steps = append(steps, workQueuePolicyJSONEnvironment(data.WorkQueuePolicy.PolicyJSON)...)
+	if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
+		steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 	}
 	var staged *TemplatableBool
 	if data.SafeOutputs != nil {
@@ -81,7 +75,7 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 		"          script: |\n",
 		generateGitHubScriptWithRequire("work_queue_schedule.cjs"),
 	)
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
@@ -93,7 +87,7 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	return c.jobManager.AddJob(&Job{
 		Name:           workQueueScheduleJobName,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
-		Permissions:    permissions.RenderToYAML(),
+		Permissions:    permissions,
 		Steps:          steps,
 		TimeoutMinutes: 5,
 	})

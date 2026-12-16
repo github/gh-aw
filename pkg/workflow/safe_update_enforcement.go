@@ -131,27 +131,7 @@ func hasPullRequestTargetEscalation(oldHasPullRequest bool, oldHasPullRequestTar
 }
 
 func extractPullRequestEventPresenceFromOnField(onField any) (hasPR bool, hasPRTarget bool) {
-	switch v := onField.(type) {
-	case string:
-		return v == "pull_request", v == "pull_request_target"
-	case []any:
-		for _, item := range v {
-			event, ok := item.(string)
-			if !ok {
-				continue
-			}
-			if event == "pull_request" {
-				hasPR = true
-			}
-			if event == "pull_request_target" {
-				hasPRTarget = true
-			}
-		}
-	case map[string]any:
-		_, hasPR = v["pull_request"]
-		_, hasPRTarget = v["pull_request_target"]
-	}
-	return hasPR, hasPRTarget
+	return containsTrigger(onField, "pull_request"), containsTrigger(onField, "pull_request_target")
 }
 
 func extractPullRequestEventPresenceFromCompiledWorkflow(content string) (hasPR bool, hasPRTarget bool) {

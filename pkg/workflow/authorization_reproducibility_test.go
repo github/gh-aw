@@ -32,7 +32,7 @@ func TestAuthorizationCompilerRejectsMutableDependencies(t *testing.T) {
 			// No external programs are available, even if a future regression
 			// accidentally attempts metadata resolution.
 			t.Setenv("PATH", root)
-			data, generated, err := NewAuthorizationVerificationCompiler(root).CompileAuthorizationSnapshot(source)
+			data, generated, _, err := NewAuthorizationVerificationCompiler(root).CompileAuthorizationSnapshot(source)
 			if test.wantError != "" {
 				require.ErrorContains(t, err, test.wantError)
 				require.Nil(t, data)
@@ -52,7 +52,6 @@ func TestAuthorizationCompilerRemoteMetadataRequiresInlineInputs(t *testing.T) {
 	compiler.actionCache.SetInputs("unknown/action", sha, map[string]*ActionYAMLInput{"payload": {}})
 	config := &SafeOutputActionConfig{Uses: "unknown/action@" + sha}
 	data := &WorkflowData{
-		ActionCache: compiler.actionCache, ActionResolver: compiler.actionResolver,
 		SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{"notify": config}},
 	}
 	t.Setenv("PATH", root)

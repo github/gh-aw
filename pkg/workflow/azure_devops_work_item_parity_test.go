@@ -54,7 +54,7 @@ func parseAzureWorkItemParity(t *testing.T, grants, selection string) (*Compiler
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.version = "v0.0.0-1-g683ddf9617"
 	data, err := compiler.ParseWorkflowFile(path)
 	return compiler, data, path, err
@@ -64,7 +64,7 @@ func azureWorkItemParityPlan(t *testing.T) *connectors.Plan {
 	t.Helper()
 	_, data, _, err := parseAzureWorkItemParity(t, azureWorkItemParityGrants, azureWorkItemParitySelection)
 	require.NoError(t, err)
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	frozen, err := connectors.DecodePlan(encoded)
@@ -266,7 +266,7 @@ func TestAzureWorkItemParityBoundedBodyReaders(t *testing.T) {
 			selection := "tools:\n  azure-devops: [" + test.operation + "]\n"
 			compiler, data, path, err := parseAzureWorkItemParity(t, azureWorkItemParityGrants, selection)
 			require.NoError(t, err)
-			plan := data.Connectors["azure-devops"].Agent
+			plan := data.Connectors.Resolved["azure-devops"].Agent
 			assert.Equal(t, []string{"APPROVED_AZURE_REST_READER"}, plan.Secrets())
 			assert.Equal(t, []string{test.tool}, plan.ToolNames())
 			output, err := compiler.CompileToYAML(data, path)

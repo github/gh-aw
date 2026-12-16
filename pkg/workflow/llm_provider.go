@@ -7,17 +7,12 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var llmProviderLog = logger.New("workflow:llm_provider")
 
-// LLMProvider identifies the inference provider used by an engine (e.g. "github", "anthropic", "openai").
-type LLMProvider string
-
-// String returns the string representation of the provider, satisfying the fmt.Stringer interface.
-func (p LLMProvider) String() string {
-	return string(p)
-}
+type LLMProvider = model.LLMProvider
 
 const (
 	LLMProviderGitHub    LLMProvider = "github"
@@ -51,24 +46,26 @@ func normalizeLLMProvider(provider string) LLMProvider {
 	return LLMProvider(normalized)
 }
 
-func resolveEngineLLMProvider(workflowData *WorkflowData, defaultProvider LLMProvider) LLMProvider {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.LLMProvider == "" {
+func resolveEngineLLMProvider(input engineInput, defaultProvider LLMProvider) LLMProvider {
+	workflowData := engineSettings(input)
+	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().LLMProvider == "" {
 		provider := normalizeLLMProvider(string(defaultProvider))
 		llmProviderLog.Printf("Resolved LLM provider from default: %s", provider)
 		return provider
 	}
-	provider := normalizeLLMProvider(string(workflowData.EngineConfig.LLMProvider))
+	provider := normalizeLLMProvider(string(workflowData.EngineConfig().LLMProvider))
 	llmProviderLog.Printf("Resolved LLM provider from engine config: %s", provider)
 	return provider
 }
 
-func resolveEngineLLMProviderFromModel(workflowData *WorkflowData, defaultProvider LLMProvider) LLMProvider {
-	if workflowData != nil && workflowData.EngineConfig != nil && len(workflowData.EngineConfig.FallbackModels) > 0 &&
-		workflowData.EngineConfig.LLMProvider == "" {
-		return fallbackModelProvider(workflowData.Model, defaultProvider)
+func resolveEngineLLMProviderFromModel(input engineInput, defaultProvider LLMProvider) LLMProvider {
+	workflowData := engineSettings(input)
+	if workflowData != nil && workflowData.EngineConfig() != nil && len(workflowData.EngineConfig().FallbackModels) > 0 &&
+		workflowData.EngineConfig().LLMProvider == "" {
+		return fallbackModelProvider(workflowData.Model(), defaultProvider)
 	}
-	if workflowData != nil && (workflowData.EngineConfig == nil || workflowData.EngineConfig.LLMProvider == "") &&
-		strings.HasPrefix(strings.ToLower(strings.TrimSpace(workflowData.Model)), "copilot/") {
+	if workflowData != nil && (workflowData.EngineConfig() == nil || workflowData.EngineConfig().LLMProvider == "") &&
+		strings.HasPrefix(strings.ToLower(strings.TrimSpace(workflowData.Model())), "copilot/") {
 		return LLMProviderGitHub
 	}
 	return resolveEngineLLMProvider(workflowData, defaultProvider)
@@ -107,7 +104,8 @@ func llmProviderSecretNames(provider LLMProvider) []string {
 	}
 }
 
-func llmProviderSecretExpression(provider LLMProvider, workflowData *WorkflowData) string {
+func llmProviderSecretExpression(provider LLMProvider, input engineInput) string {
+	workflowData := engineSettings(input)
 	switch provider {
 	case LLMProviderGitHub:
 		if hasCopilotRequestsWritePermission(workflowData) {
@@ -125,12 +123,13 @@ func llmProviderSecretExpression(provider LLMProvider, workflowData *WorkflowDat
 	}
 }
 
-func llmProviderGatewayBaseURL(provider LLMProvider, workflowData *WorkflowData) string {
+func llmProviderGatewayBaseURL(provider LLMProvider, workflowData *EngineRun) string {
 	profile := llmProviderProfileFor(provider)
 	return llmGatewayBaseURL(profile.gatewayPort, workflowData)
 }
 
-func llmGatewayBaseURL(port int, workflowData *WorkflowData) string {
+func llmGatewayBaseURL(port int, input engineInput) string {
+	workflowData := engineSettings(input)
 	host := "host.docker.internal"
 	if isAWFAgentOnNetworkIsolationTopology(workflowData) {
 		host = constants.AWFAPIProxyHostname

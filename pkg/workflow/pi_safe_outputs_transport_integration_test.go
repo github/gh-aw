@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -78,12 +78,7 @@ Fix the bug and open a pull request.
 	promptEnv["GITHUB_WORKSPACE"] = tmpDir
 	env, err := json.Marshal(promptEnv)
 	require.NoError(t, err)
-	cmd := exec.Command("node", "-e", `
-const fs = require('node:fs');
-const { parseConfig, renderPrompt } = require('./actions/setup/js/create_prompt.cjs');
-const env = JSON.parse(fs.readFileSync(0, 'utf8'));
-process.stdout.write(renderPrompt(parseConfig(env.GH_AW_PROMPT_CONFIG), env, './actions/setup/md'));
-`)
+	cmd := nodejstest.Command(t, nodejstest.Fixture(t, "pi_safe_outputs_transport_integration_pi_safe_outputs_prompt_states_cli_is_only_transport_integration.cjs"))
 	cmd.Dir = filepath.Join("..", "..")
 	cmd.Stdin = strings.NewReader(string(env))
 	output, err := cmd.CombinedOutput()

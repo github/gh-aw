@@ -192,7 +192,7 @@ func workQueueInspectionText(state workqueue.Projection, inspection workQueueIns
 		}
 		blocks = append(blocks, strings.Join(lines, "\n"))
 	}
-	blocks = append(blocks, workQueueDependencyText(state, work.DependsOn),
+	blocks = append(blocks, workQueueDependencyText(state, work.WorkID, work.DependsOn),
 		"Cancel is terminal for available Work; claimed Work is released through its dispatch.\nReleasing does not stop a running workflow: its late finish finds the Claim closed.\nNo payloads or effect resources are displayed; use --json for recorded effects.")
 	text := strings.Join(blocks, "\n\n")
 	if len(text) > workQueueViewBytes-256 {
@@ -202,12 +202,13 @@ func workQueueInspectionText(state workqueue.Projection, inspection workQueueIns
 	return text
 }
 
-func workQueueDependencyText(state workqueue.Projection, edges []workqueue.Dependency) string {
+func workQueueDependencyText(state workqueue.Projection, workID string, edges []workqueue.Dependency) string {
 	lines := []string{"DEPENDENCIES (cross-references; successors require completed predecessors)"}
 	if len(edges) == 0 {
 		lines = append(lines, "None")
 	}
-	for _, edge := range edges {
+	gates := state.View.Gates[workID]
+	for index, edge := range edges {
 		if edge.Kind == "work" {
 			status := "missing"
 			if parent := state.Works[edge.WorkID]; parent != nil {
@@ -216,8 +217,10 @@ func workQueueDependencyText(state workqueue.Projection, edges []workqueue.Depen
 			lines = append(lines, fmt.Sprintf("  Work %s: %s", workQueueText(edge.WorkID), status))
 		} else if edge.Resource != nil {
 			observed := "unobserved"
-			if observation, ok := state.Observations[workqueue.GateKey(*edge.Resource, edge.Condition)]; ok {
-				observed = observation.State
+			if index >= 0 && index < len(gates) {
+				if gate := gates[index]; gate != "" { //nolint:uncheckedsliceindex // index >= 0 && index < len(gates) is checked above
+					observed = gate
+				}
 			}
 			lines = append(lines, fmt.Sprintf("  %s %s #%s: requires %s (observed %s)", edge.Kind, workQueueText(edge.Resource.Repository), workQueueText(edge.Resource.Number), edge.Condition, observed))
 		}

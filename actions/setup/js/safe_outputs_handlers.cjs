@@ -25,7 +25,7 @@ const { findRepoCheckout } = require("./find_repo_checkout.cjs");
 const { resolveTargetRepoConfig, resolveAndValidateRepo, isSideRepoTarget, patchWorkspaceTargetsRepo } = require("./repo_helpers.cjs");
 const { generateTemporaryId, getOrGenerateTemporaryId } = require("./temporary_id.cjs");
 const { parseAllowedExtensionsEnv } = require("./allowed_extensions_helpers.cjs");
-const { buildExcludePathspecs, getStagedPatchDiffSizeBytes, getPatchPathForBranchInRepo } = require("./git_patch_utils.cjs");
+const { buildExcludePathspecs, getStagedPatchDiffSizeBytes, getPatchPathForBranchInRepo, transportWritePath } = require("./git_patch_utils.cjs");
 const { sanitizeTitle, applyTitlePrefix } = require("./sanitize_title.cjs");
 const { parseDeduplicateByTitle, normalizeTitleForDedup, normalizeDeduplicationLabels, hasDeduplicationLabels, findDuplicateIssue } = require("./issue_title_dedup.cjs");
 const { sanitizeLabelContent } = require("./sanitize_label_content.cjs");
@@ -145,6 +145,40 @@ function resolvePRHeadBaselineForPush(branchName, repoSlug, prNumber, server) {
     sha: baselineSha,
     headRepo,
   };
+}
+
+function resolvePRBaseEvidence(context, repoSlug, prNumber) {
+  const sameRepo = value => typeof value === "string" && value.toLowerCase() === repoSlug.toLowerCase();
+  const pr = context.payload?.pull_request;
+  const payloadBase = prNumber != null && pr?.number === prNumber && sameRepo(pr.base?.repo?.full_name) ? pr.base : undefined;
+  let recordedBase;
+  if (process.env.RUNNER_TEMP && prNumber != null) {
+    const baselinePath = path.join(process.env.RUNNER_TEMP, "gh-aw", "safeoutputs", "pr-base-baseline.json");
+    try {
+      if (fs.lstatSync(baselinePath).isFile()) {
+        const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
+        if (baseline.pr_number === prNumber && sameRepo(baseline.base_repo)) {
+          recordedBase = { ref: baseline.base_ref, sha: baseline.base_sha };
+        }
+      }
+    } catch {
+      // Missing or malformed evidence must not authorize an exclusion.
+    }
+  }
+  return [payloadBase, recordedBase];
+}
+
+function resolveVerifiedBaseSha(context, repoSlug, baseBranch, prNumber) {
+  const validSha = value => typeof value === "string" && /^[0-9a-f]{40}$/i.test(value);
+  const sameRepo = value => typeof value === "string" && value.toLowerCase() === repoSlug.toLowerCase();
+  const matchingBases = resolvePRBaseEvidence(context, repoSlug, prNumber).filter(base => base?.ref === baseBranch);
+  const verified = matchingBases.find(base => validSha(base.sha));
+  if (verified) return verified.sha;
+  const matchesPRBase = matchingBases.length > 0;
+  if (matchesPRBase && sameRepo(process.env.GITHUB_REPOSITORY) && process.env.GITHUB_REF === `refs/heads/${baseBranch}` && validSha(process.env.GITHUB_SHA)) {
+    return process.env.GITHUB_SHA;
+  }
+  return undefined;
 }
 
 /**
@@ -900,7 +934,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       // queued (failure, rejection, thrown error) must not be left behind.
       for (const { id, repo, branch } of generatedArtifacts) {
         if (retainedTransportIds.has(id)) continue;
-        const patchPath = getPatchPathForBranchInRepo(branch, repo, id);
+        const patchPath = transportWritePath(getPatchPathForBranchInRepo(branch, repo, id));
         for (const artifact of [patchPath, patchPath.replace(/\.patch$/, ".bundle")]) {
           try {
             fs.rmSync(artifact, { force: true, recursive: true });
@@ -1460,17 +1494,36 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       server.debug(`Selected checkout folder for ${itemRepo}: ${repoCwd}`);
     }
 
+    // Resolve the effective target before selecting trusted PR base evidence.
+    const pushTarget = String(pushConfig.target || "triggering");
+    let effectivePushPRNumber;
+    if (pushTarget === "triggering") {
+      const pushInvocationContext = resolveInvocationContext(context);
+      const { effectivePayload: pushEffectivePayload } = resolveEffectiveContext(pushInvocationContext, context);
+      effectivePushPRNumber = pushEffectivePayload?.pull_request?.number || pushEffectivePayload?.issue?.number || undefined;
+    } else {
+      const targetNumber = pushTarget === "*" ? entry.pull_request_number : pushTarget;
+      if (/^#?[1-9]\d*$/.test(String(targetNumber))) {
+        const parsed = Number(String(targetNumber).replace(/^#/, ""));
+        if (Number.isSafeInteger(parsed)) effectivePushPRNumber = parsed;
+      }
+    }
+
     // Get base branch for the resolved target repository.
     // Priority:
     //   1. Explicit `base-branch` from the workflow config (no I/O, no fetch).
-    //   2. Checkout manifest written by the workflow's setup phase (no network).
-    //   3. Local origin/HEAD metadata in the side-repo checkout (when available).
-    //   4. Payload / GitHub API fallbacks via getBaseBranch.
+    //   2. Matching PR payload or recorded checkout evidence.
+    //   3. Checkout manifest written by the workflow's setup phase (no network).
+    //   4. Local origin/HEAD metadata or getBaseBranch fallbacks.
     let baseBranch;
     const configuredBaseBranch = typeof pushConfig.base_branch === "string" ? pushConfig.base_branch.trim() : "";
+    const trustedBase = resolvePRBaseEvidence(context, itemRepo, effectivePushPRNumber).find(base => typeof base?.ref === "string" && base.ref.trim());
     if (configuredBaseBranch) {
       baseBranch = configuredBaseBranch;
       server.debug(`Using configured base_branch for push_to_pull_request_branch: ${baseBranch}`);
+    } else if (trustedBase) {
+      baseBranch = trustedBase.ref;
+      server.debug(`Using trusted PR base ref for ${itemRepo}: ${baseBranch}`);
     } else {
       const manifestEntry = lookupCheckout(itemRepo);
       if (manifestEntry && manifestEntry.default_branch) {
@@ -1552,23 +1605,6 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       return buildIntentErrorResponse(intentValidationError);
     }
 
-    // Resolve the effective target PR number so a recorded PR-head baseline can be
-    // validated against it: branch name + repo alone don't uniquely identify a fork PR
-    // (two forks can open identically-named branches against the same base repo).
-    const pushTarget = String(pushConfig.target || "triggering");
-    let effectivePushPRNumber;
-    if (pushTarget === "triggering") {
-      const pushInvocationContext = resolveInvocationContext(context);
-      const { effectivePayload: pushEffectivePayload } = resolveEffectiveContext(pushInvocationContext, context);
-      effectivePushPRNumber = pushEffectivePayload?.pull_request?.number || pushEffectivePayload?.issue?.number || undefined;
-    } else {
-      const targetNumber = pushTarget === "*" ? entry.pull_request_number : pushTarget;
-      if (/^#?[1-9]\d*$/.test(String(targetNumber))) {
-        const parsed = Number(String(targetNumber).replace(/^#/, ""));
-        if (Number.isSafeInteger(parsed)) effectivePushPRNumber = parsed;
-      }
-    }
-
     const prHeadBaseline = resolvePRHeadBaselineForPush(entry.branch, itemRepo, effectivePushPRNumber, server);
     const pushRecoveryAllowed = context.payload?.pull_request?.number === effectivePushPRNumber && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(context.payload?.pull_request?.head?.sha || "");
     traceObjectPack("target-resolution", { eligible: pushRecoveryAllowed, incremental: true });
@@ -1589,7 +1625,8 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     }
 
     // Build common options for both patch and bundle generation
-    const pushTransportOptions = { mode: "incremental", repoSlug: repoResult.repo, baseBranch };
+    const verifiedBaseSha = resolveVerifiedBaseSha(context, itemRepo, baseBranch, effectivePushPRNumber);
+    const pushTransportOptions = { mode: "incremental", repoSlug: repoResult.repo, baseBranch, verifiedBaseSha };
     if (prHeadBaseline) {
       if (prHeadBaseline.ref) {
         pushTransportOptions.incrementalBaseRef = prHeadBaseline.ref;
@@ -1734,7 +1771,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     // even when bundle transport is selected for apply-time commit transport.
     server.debug(`Generating incremental patch for push_to_pull_request_branch with branch: ${entry.branch}, baseBranch: ${baseBranch}`);
     /** @type {Record<string, any>} */
-    const pushPatchOptions = { ...pushTransportOptions };
+    const pushPatchOptions = { ...pushTransportOptions, bundlePreview: useBundle };
     if (pushPatchWorkspaceMatchesTargetRepo) {
       pushPatchOptions.workspacePath = pushPatchWorkspacePath;
     }
@@ -1765,7 +1802,9 @@ function createHandlers(server, appendSafeOutput, config = {}) {
             text: JSON.stringify({
               result: "error",
               error: errorMsg,
-              details: "No commits were found to push to the pull request branch. Make sure you have committed your changes using git add and git commit before calling push_to_pull_request_branch.",
+              ...(patchResult.errorCode === "no_new_commits" || patchResult.errorCode === "no_changes"
+                ? { details: "No commits were found to push to the pull request branch. Make sure you have committed your changes using git add and git commit before calling push_to_pull_request_branch." }
+                : {}),
             }),
           },
         ],
@@ -1816,7 +1855,6 @@ function createHandlers(server, appendSafeOutput, config = {}) {
               text: JSON.stringify({
                 result: "error",
                 error: errorMsg,
-                details: "No commits were found to push to the pull request branch. Make sure you have committed your changes using git add and git commit before calling push_to_pull_request_branch.",
               }),
             },
           ],
@@ -3488,4 +3526,5 @@ module.exports = {
   buildIntentErrorResponse,
   createHandlers,
   hasUpdatePullRequestFields,
+  resolveVerifiedBaseSha,
 };

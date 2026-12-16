@@ -117,12 +117,6 @@ actions/**/node_modules/
 actions/**/*.tmp
 actions/**/.build/
 
-# pkg/workflow/js should only contain generated .cjs files and safe_outputs_tools.json
-# Source of truth is actions/setup/js
-pkg/workflow/js/package.json
-pkg/workflow/js/package-lock.json
-pkg/workflow/js/node_modules/
-
 # Generated action files (created by 'make generate-action-metadata')
 # These are generated from pkg/workflow/js/*.cjs and should not be committed
 actions/noop/
@@ -139,8 +133,6 @@ pkg/cli/workflows/*.yml
 examples/*.lock.yml
 
 # Large test data files
-pkg/workflow/js/test-data/*.log
-pkg/workflow/js/test-*/
 actions/setup/js/test-*/
 !actions/setup/js/test-data/
 sample-logs/
@@ -206,11 +198,13 @@ test-inline-*.lock.yml
 !.github/workflows/requirements-agentrx.txt
 # Generated from the pinned Cracktro release.
 /.cracktro/
+/.cracktro-work/
 /.agents/skills/cracktro/
 /.pi/skills/cracktro/
 /docs/public/cracktro/runtime.js
 /docs/public/cracktro/runtime.d.ts
 /docs/public/cracktro/sim.js
+/docs/public/cracktro/knobs.js
 /docs/public/cracktro/pdf.js
 /docs/public/cracktro/debug.js
 /docs/public/cracktro/diagnose.js

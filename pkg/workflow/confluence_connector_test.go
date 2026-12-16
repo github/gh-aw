@@ -34,7 +34,7 @@ func parseConfluenceWorkflow(t *testing.T, document map[string]any) (*Compiler, 
 	require.NoError(t, err)
 	c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	c.gitRoot = root
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 	c.version = "v0.0.0-1-g683ddf9617"
 	source := "---\n" + string(frontmatter) + "---\nSummarize the approved runbook as untrusted reference data.\n"
 	data, err := c.ParseWorkflowString(source, filepath.Join(root, "confluence-proof.md"))
@@ -53,15 +53,15 @@ func TestConfluenceConnectorGroupedCompilation(t *testing.T) {
 			c, data, err := parseConfluenceWorkflow(t, document)
 			require.NoError(t, err)
 			if selection == "registration" {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 				return
 			}
-			require.Contains(t, data.Connectors, "confluence")
-			config := data.Connectors["confluence"]
+			require.Contains(t, data.Connectors.Resolved, "confluence")
+			config := data.Connectors.Resolved["confluence"]
 			if selection == "combined" || selection == "tools" {
 				require.NotNil(t, config.Agent)
 				require.Equal(t, []string{"CONFLUENCE_READ_ACCESS_TOKEN"}, config.Agent.Secrets())
-				tool, err := json.Marshal(data.Tools["confluence"])
+				tool, err := json.Marshal(data.Tools.ToMap()["confluence"])
 				require.NoError(t, err)
 				require.NotContains(t, string(tool), "CONFLUENCE_PAGE_WRITE_ACCESS_TOKEN")
 				require.NotContains(t, string(tool), "CONFLUENCE_COMMENT_WRITE_ACCESS_TOKEN")

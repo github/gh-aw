@@ -16,7 +16,7 @@ import (
 
 // Authored host code cannot be made read-only by staging safe outputs.
 func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
-	if !c.dryRun {
+	if !c.activePolicy(data).DryRun {
 		return nil
 	}
 	var unsupported []string
@@ -30,27 +30,25 @@ func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
 			unsupported = append(unsupported, section.name)
 		}
 	}
-	if len(data.OnSteps) > 0 {
+	if len(data.Triggers.ActivationHooks.Steps) > 0 {
 		unsupported = append(unsupported, "on.steps")
 	}
-	if len(data.ResolvedMCPServers) > 0 || (data.ParsedTools != nil && len(data.ParsedTools.Custom) > 0) {
+	if tools := data.Tools; tools != nil && (len(tools.ResolvedMCPServers) > 0 || len(tools.Custom) > 0) {
 		unsupported = append(unsupported, "custom MCP servers")
 	}
-	if data.MCPScripts != nil {
+	if data.MCPScripts.Enabled() {
 		unsupported = append(unsupported, "mcp-scripts")
 	}
 	unsupported = append(unsupported, dryRunResolvedOutputEffects(data)...)
-	permissions := NewPermissionsParser(data.Permissions).ToPermissions()
+	permissions := data.Permissions
 	if usesConnectorInferenceOIDC(data) {
 		unsupported = append(unsupported, "connector inference using Azure OIDC")
 	}
 	if level, _ := permissions.Get(PermissionIdToken); level == PermissionWrite {
 		unsupported = append(unsupported, "permissions.id-token")
 	}
-	if data.OnPermissions != nil {
-		if level, _ := data.OnPermissions.Get(PermissionIdToken); level == PermissionWrite {
-			unsupported = append(unsupported, "on.permissions.id-token")
-		}
+	if data.Triggers.ActivationHooks.Permissions.GrantsIDTokenWrite() {
+		unsupported = append(unsupported, "on.permissions.id-token")
 	}
 	unsupported = append(unsupported, dryRunBuiltinJobEffects(data.Jobs)...)
 	if len(unsupported) > 0 {
@@ -61,12 +59,12 @@ func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
 
 func dryRunResolvedOutputEffects(data *WorkflowData) []string {
 	var unsupported []string
-	if data.SecretMasking != nil && len(data.SecretMasking.Steps) > 0 {
+	if hasSecretMaskingSteps(data) {
 		unsupported = append(unsupported, "secret-masking.steps")
 	}
 	if outputs := data.SafeOutputs; outputs != nil {
 		for _, script := range outputs.Scripts {
-			if script == nil || !script.connectorDryRun {
+			if script == nil || !script.ConnectorDryRun {
 				unsupported = append(unsupported, "safe-outputs.scripts")
 				break
 			}
@@ -119,12 +117,12 @@ func dryRunBuiltinJobEffects(jobs map[string]any) []string {
 }
 
 func (c *Compiler) disableDryRunCustomJobs(data *WorkflowData) {
-	if !c.dryRun {
+	if !c.dryRunEffects().DisableCustomJobs {
 		return
 	}
 	// Reusable calls have no caller-side Outputs map. Capture their consumers'
 	// contract before removing uses, including remote callees we cannot inspect.
-	outputs := dryRunReferencedOutputs(data.On, data.Env, c.jobManager.GetAllJobs())
+	outputs := dryRunReferencedOutputs(data.Triggers.YAML, data.Env.YAML, c.jobManager.GetAllJobs())
 	for name := range data.Jobs {
 		if !isBuiltinJobName(normalizeBuiltinJobAlias(name)) {
 			c.disableDryRunCustomJob(name, data, outputs[strings.ToLower(name)])
@@ -180,7 +178,7 @@ func makeDryRunJobInert(job *Job, runsOn string) {
 	*job = Job{
 		Name: job.Name, DisplayName: job.DisplayName, Needs: needs, Outputs: outputs,
 		If: "${{ !always() }}", RunsOn: runsOn,
-		Permissions: "permissions: {}",
+		Permissions: NewPermissionsEmpty(),
 		Steps:       []string{"      - name: Custom job disabled in dry-run\n        run: echo 'Custom job disabled in dry-run'\n"},
 	}
 }

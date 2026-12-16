@@ -21,7 +21,7 @@ func TestAdjustToolsForNonMCPEnginePreservesProxyConfiguration(t *testing.T) {
 		"probe":        map[string]any{"command": "echo", "args": []string{"test"}},
 	}
 	compiler := NewCompiler()
-	actual := compiler.adjustToolsForEngineCapabilities(map[string]any{"tools": tools}, engine, tools)
+	actual := compiler.adjustToolsForEngineCapabilities(true, engine, tools)
 	assert.Equal(t, tools, actual)
 	assert.Zero(t, compiler.warningCount, "CLI-backed tools do not require native MCP allow-listing")
 }
@@ -47,7 +47,7 @@ Run the configured tools.
 `)
 	require.NoError(t, err)
 	compiler := NewCompiler()
-	result, err := compiler.resolveToolsConfiguration(frontmatter, frontmatter.Markdown, t.TempDir(), &parser.ImportsResult{}, engine, engine.GetID())
+	result, err := compiler.resolveToolsConfiguration(frontmatter, frontmatter.Markdown, t.TempDir(), &engineSetupResult{importsResult: &parser.ImportsResult{}, agenticEngine: engine})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"mode": "gh-proxy", "toolsets": []any{"repos"}}, result.tools["github"])
 	assert.Contains(t, result.tools, "cache-memory")
@@ -68,7 +68,7 @@ tools:
 Run echo.
 `)
 	require.NoError(t, err)
-	_, err = NewCompiler().resolveToolsConfiguration(frontmatter, frontmatter.Markdown, t.TempDir(), &parser.ImportsResult{}, engine, engine.GetID())
+	_, err = NewCompiler().resolveToolsConfiguration(frontmatter, frontmatter.Markdown, t.TempDir(), &engineSetupResult{importsResult: &parser.ImportsResult{}, agenticEngine: engine})
 	require.ErrorContains(t, err, "does not support bash command allow-listing")
 }
 
@@ -77,10 +77,10 @@ func TestAdjustToolsForNativeMCPEngineWithoutAllowlistRetainsFallback(t *testing
 	require.NoError(t, err)
 	tools := map[string]any{"bash": []string{"*"}}
 	compiler := NewCompiler()
-	actual := compiler.adjustToolsForEngineCapabilities(map[string]any{"tools": tools}, engine, tools)
+	actual := compiler.adjustToolsForEngineCapabilities(true, engine, tools)
 	assert.Equal(t, map[string]any{"github": map[string]any{}}, actual)
 	assert.Equal(t, 2, compiler.warningCount)
-	assert.Equal(t, 1, compiler.GetExperimentalWarningCount(), "ignored tool restrictions are not experimental notices")
+	assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings, "ignored tool restrictions are not experimental notices")
 }
 
 func TestAdjustToolsForNativeMCPEngineWithoutAllowlistPreservesGitHubPolicy(t *testing.T) {
@@ -90,7 +90,7 @@ func TestAdjustToolsForNativeMCPEngineWithoutAllowlistPreservesGitHubPolicy(t *t
 		"github": map[string]any{"min-integrity": "approved", "allowed-repos": []any{"example/private-repo"}},
 		"bash":   []any{"*"},
 	}
-	actual := NewCompiler().adjustToolsForEngineCapabilities(map[string]any{"tools": tools}, engine, tools)
+	actual := NewCompiler().adjustToolsForEngineCapabilities(true, engine, tools)
 	assert.Equal(t, tools["github"], actual["github"])
 	assert.NotContains(t, actual, "bash")
 }
@@ -100,7 +100,7 @@ func TestResolveNativeMCPEngineValidatesBashBeforeFallback(t *testing.T) {
 	require.NoError(t, err)
 	frontmatter, err := parser.ExtractFrontmatterFromContent("---\non: workflow_dispatch\ntools:\n  bash: [echo]\n---\nRun echo.\n")
 	require.NoError(t, err)
-	_, err = NewCompiler().resolveToolsConfiguration(frontmatter, frontmatter.Markdown, t.TempDir(), &parser.ImportsResult{}, engine, engine.GetID())
+	_, err = NewCompiler().resolveToolsConfiguration(frontmatter, frontmatter.Markdown, t.TempDir(), &engineSetupResult{importsResult: &parser.ImportsResult{}, agenticEngine: engine})
 	require.ErrorContains(t, err, "does not support bash command allow-listing")
 }
 
@@ -108,9 +108,9 @@ func TestExperimentalEngineNoticeWithoutIgnoredTools(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(newHarnessEngineDefinition())
 	require.NoError(t, err)
 	compiler := NewCompiler()
-	compiler.adjustToolsForEngineCapabilities(map[string]any{}, engine, nil)
-	assert.Equal(t, 1, compiler.GetWarningCount())
-	assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
+	compiler.adjustToolsForEngineCapabilities(false, engine, nil)
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
+	assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 }
 
 func TestAdjustToolsForNativeMCPEngineWithoutAllowlistPreservesQueueControls(t *testing.T) {
@@ -121,7 +121,7 @@ func TestAdjustToolsForNativeMCPEngineWithoutAllowlistPreservesQueueControls(t *
 		"work-queue": map[string]any{"worker": true, "require-assignment": true},
 		"cli-proxy":  true,
 	}
-	actual := NewCompiler().adjustToolsForEngineCapabilities(map[string]any{"tools": tools}, engine, tools)
+	actual := NewCompiler().adjustToolsForEngineCapabilities(true, engine, tools)
 	assert.Equal(t, map[string]any{
 		"github":     map[string]any{},
 		"work-queue": tools["work-queue"],

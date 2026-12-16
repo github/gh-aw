@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -19,11 +21,11 @@ func TestGenerateMaintenanceWorkflow_IssueLabel(t *testing.T) {
 			dir := t.TempDir()
 			err := GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 				WorkflowDataList: []*WorkflowData{{
-					Name: "test",
-					CheckoutConfigs: []*CheckoutConfig{{
+					DisplayName: "test",
+					Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
 						Repository: "org/target",
 						Current:    true,
-					}},
+					}}},
 					SafeOutputs: &SafeOutputsConfig{
 						CreateIssues: &CreateIssuesConfig{Expires: 24},
 					},
@@ -54,7 +56,7 @@ func TestGenerateMaintenanceWorkflow_CreatesWorkflowDirRecursively(t *testing.T)
 	err := GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 		WorkflowDataList: []*WorkflowData{
 			{
-				Name: "test-workflow",
+				DisplayName: "test-workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					CreateDiscussions: &CreateDiscussionsConfig{
 						Expires: 24,
@@ -83,7 +85,7 @@ func TestGenerateMaintenanceWorkflow_DeletesExistingFile(t *testing.T) {
 			name: "no expires field - should delete existing file",
 			workflowDataList: []*WorkflowData{
 				{
-					Name: "test-workflow",
+					DisplayName: "test-workflow",
 					SafeOutputs: &SafeOutputsConfig{
 						CreateDiscussions: &CreateDiscussionsConfig{},
 					},
@@ -96,7 +98,7 @@ func TestGenerateMaintenanceWorkflow_DeletesExistingFile(t *testing.T) {
 			name: "with expires - should create file",
 			workflowDataList: []*WorkflowData{
 				{
-					Name: "test-workflow",
+					DisplayName: "test-workflow",
 					SafeOutputs: &SafeOutputsConfig{
 						CreateDiscussions: &CreateDiscussionsConfig{
 							Expires: 168,
@@ -111,7 +113,7 @@ func TestGenerateMaintenanceWorkflow_DeletesExistingFile(t *testing.T) {
 			name: "no expires without existing file - should not error",
 			workflowDataList: []*WorkflowData{
 				{
-					Name: "test-workflow",
+					DisplayName: "test-workflow",
 					SafeOutputs: &SafeOutputsConfig{
 						CreateDiscussions: &CreateDiscussionsConfig{},
 					},
@@ -166,13 +168,13 @@ func TestGenerateMaintenanceWorkflow_DeletesExistingFile(t *testing.T) {
 func TestGenerateMaintenanceWorkflow_OperationJobConditions(t *testing.T) {
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{
 					Expires: 48,
 				},
 			},
-			CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
+			Tools: &ToolsConfig{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}}}},
 		},
 	}
 
@@ -595,7 +597,7 @@ func TestGenerateMaintenanceWorkflow_OperationJobConditions(t *testing.T) {
 func TestGenerateMaintenanceWorkflow_DisableAgenticWorkflowJob(t *testing.T) {
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{
 					Expires: 48,

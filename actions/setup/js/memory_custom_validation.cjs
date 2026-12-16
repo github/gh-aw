@@ -10,6 +10,9 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { readJsonlFileEvents } = require("./jsonl_helpers.cjs");
 const { prepareJsonSchema } = require("./json_schema_validation.cjs");
 const { validateSchemaContract } = require("./memory_schema_contract.cjs");
+const { keys: wireKeys } = require("./wire_shapes.cjs");
+
+const JSON_SCHEMA_KEYS = wireKeys("workflow.MemoryJSONSchema");
 
 const DEFAULT_VALIDATION_TIMEOUT_SECONDS = 60;
 const MAX_VALIDATION_OUTPUT_BYTES = 12 * 1024;
@@ -363,7 +366,7 @@ function validateMemoryJSONSchemas(memoryDir, schemas, kind, memoryId) {
       throw new TypeError("json-schemas entries must be objects");
     }
     const keys = Object.keys(declaration);
-    if (keys.some(key => !["file", "format", "schema"].includes(key))) {
+    if (keys.some(key => !JSON_SCHEMA_KEYS.includes(key))) {
       throw new TypeError(`json-schemas entry for '${String(declaration.file)}' has unknown fields`);
     }
     const hasFile = Object.hasOwn(declaration, "file");

@@ -46,12 +46,24 @@ var connectorCompilerScenarios = []connectorCompilerScenario{
 	{"zendesk", []string{"get_ticket"}, "ZENDESK_READ_OAUTH_TOKEN", "create-issue"},
 	{"notion", []string{"get_page"}, "NOTION_READ_TOKEN", "notion-add-comment"},
 	{"azure-web-iq", []string{"search__news", "search__web"}, "AZURE_WEB_IQ_READ_ACCESS_TOKEN", "create-issue"},
+	{"azure-databricks", []string{"sql__execute_sql_read_only"}, "", "azure-databricks-run-job"},
+}
+
+func assertConnectorScenarioReaderSecrets(t *testing.T, scenario connectorCompilerScenario, secrets []string) {
+	t.Helper()
+	if scenario.secret != "" {
+		require.Equal(t, []string{scenario.secret}, secrets)
+		return
+	}
+	// Azure OIDC readers use one compiler-synthesized broker route, never a stored secret.
+	require.Len(t, secrets, 1)
+	require.True(t, strings.HasPrefix(secrets[0], "GH_AW_CONNECTOR_APP_"), secrets[0])
 }
 
 func assertConnectorScenarioAuthority(t *testing.T, data *WorkflowData, scenario connectorCompilerScenario) {
 	t.Helper()
-	require.Len(t, data.Connectors, 1)
-	connector := data.Connectors[scenario.provider]
+	require.Len(t, data.Connectors.Resolved, 1)
+	connector := data.Connectors.Resolved[scenario.provider]
 	require.NotNil(t, connector)
 	if len(scenario.readers) == 0 {
 		require.NotNil(t, connector.Inference)
@@ -60,11 +72,11 @@ func assertConnectorScenarioAuthority(t *testing.T, data *WorkflowData, scenario
 	} else {
 		require.NotNil(t, connector.Agent)
 		require.Equal(t, scenario.readers, connector.Agent.ToolNames())
-		require.Equal(t, []string{scenario.secret}, connector.Agent.Secrets())
+		assertConnectorScenarioReaderSecrets(t, scenario, connector.Agent.Secrets())
 		require.Empty(t, connector.Agent.SafeOutputNames())
 	}
 	require.Nil(t, connector.Context)
-	require.Empty(t, data.WebhookSubscriptions)
+	require.Empty(t, data.Connectors.WebhookSubscriptions)
 	require.NotNil(t, data.SafeOutputs)
 	require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
 	require.False(t, usesSafeOutputsArtifactStaging(data.SafeOutputs))
@@ -87,7 +99,7 @@ func assertConnectorScenarioEmission(t *testing.T, compiler *Compiler, data *Wor
 	if scenario.secret != "" {
 		require.Contains(t, output, "${{ secrets."+scenario.secret+" }}", "staging must retain the selected reader credential")
 	}
-	if plan := data.Connectors[scenario.provider].SafeOutputs; plan != nil {
+	if plan := data.Connectors.Resolved[scenario.provider].SafeOutputs; plan != nil {
 		for _, secret := range plan.Secrets() {
 			require.NotContains(t, output, "${{ secrets."+secret+" }}", "staging must omit provider writer delivery")
 		}
@@ -138,8 +150,8 @@ func TestConnectorScenarioImportDoesNotSelectCapabilities(t *testing.T) {
 			})
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
-			require.Empty(t, data.Connectors)
-			require.Empty(t, data.WebhookSubscriptions)
+			require.Empty(t, data.Connectors.Resolved)
+			require.Empty(t, data.Connectors.WebhookSubscriptions)
 		})
 	}
 }
@@ -164,23 +176,23 @@ func TestConnectorScenarioIndependentPhases(t *testing.T) {
 					output, err := compiler.CompileToYAML(data, path)
 					require.NoError(t, err)
 					if phase == "read-only" {
-						connector := data.Connectors[scenario.provider]
+						connector := data.Connectors.Resolved[scenario.provider]
 						require.NotNil(t, connector)
 						require.NotNil(t, connector.Agent)
 						require.Equal(t, scenario.readers, connector.Agent.ToolNames())
-						require.Equal(t, []string{scenario.secret}, connector.Agent.Secrets())
+						assertConnectorScenarioReaderSecrets(t, scenario, connector.Agent.Secrets())
 						require.Nil(t, connector.SafeOutputs)
 						require.Nil(t, connector.Context)
 						return
 					}
 					require.NotContains(t, output, "${{ secrets."+scenario.secret+" }}")
 					if scenario.output == "create-issue" {
-						require.Empty(t, data.Connectors, "a GitHub handoff does not select provider capabilities")
+						require.Empty(t, data.Connectors.Resolved, "a GitHub handoff does not select provider capabilities")
 						require.NotNil(t, data.SafeOutputs)
 						require.NotNil(t, data.SafeOutputs.CreateIssues)
 						return
 					}
-					connector := data.Connectors[scenario.provider]
+					connector := data.Connectors.Resolved[scenario.provider]
 					require.NotNil(t, connector)
 					require.Nil(t, connector.Agent)
 					require.Nil(t, connector.Context)
@@ -319,8 +331,8 @@ func prepareConnectorScenario(t *testing.T, scenario connectorCompilerScenario, 
 	require.NoError(t, os.WriteFile(path, consumerBytes, 0600))
 	compiler := NewCompiler(WithVersion("v0.0.0"))
 	compiler.gitRoot = root
-	compiler.SetActionMode(ActionModeDev)
-	compiler.SetSkipValidation(false)
+	compiler.actionMode = ActionModeDev
+	compiler.skipValidation = false
 	return compiler, path
 }
 

@@ -55,8 +55,8 @@ func TestSafeOutputsPublishingJobIdentity(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			data := &WorkflowData{
-				Name: "Reusable Publisher",
-				On:   tc.on,
+				DisplayName: "Reusable Publisher",
+				Triggers:    TriggerSummary{YAML: tc.on},
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues: &CreateIssuesConfig{},
 				},
@@ -138,8 +138,8 @@ func TestSafeOutputsReplayPublishingJobIdentity(t *testing.T) {
 func TestCustomSafeOutputsPublishingJobIdentity(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		Name: "Reusable Custom Publisher",
-		On:   "on:\n  workflow_call:",
+		DisplayName: "Reusable Custom Publisher",
+		Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:"},
 		SafeOutputs: &SafeOutputsConfig{
 			Jobs: map[string]*SafeJobConfig{
 				"custom-publisher": {

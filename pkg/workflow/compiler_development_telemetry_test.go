@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -222,70 +223,95 @@ func assertDryRunTelemetryOptOuts(t *testing.T, env map[string]any, requireAll b
 func TestDryRunTelemetryConfiguration(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{"otlp": map[string]any{
-				"endpoint":   "https://traces.example.com",
-				"github-app": map[string]any{"audience": "collector"},
-			}},
+		Observability: observability.Resolved{
+			State:                  observability.StateConfigured,
+			Endpoints:              []observability.ResolvedEndpoint{{URL: "https://traces.example.com", Headers: "Authorization=private"}},
+			UsesEnterpriseDefaults: true,
+			GitHubApp:              &observability.GitHubAppAuth{Audience: "collector"},
 		},
-		ParsedFrontmatter: &FrontmatterConfig{Observability: &ObservabilityConfig{OTLP: &OTLPConfig{
-			Endpoint:  "https://traces.example.com",
-			GitHubApp: &OTLPGitHubAppConfig{Audience: "collector"},
-		}}},
-		OTLPEndpoint: "https://traces.example.com", OTLPHeaders: "Authorization=private",
-		OTLPEndpoints: `[{"url":"https://traces.example.com"}]`, OTLPUsesEnterpriseDefaults: true,
-		Env: "env:\n  OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}\n  GH_AW_OTLP_ATTRIBUTES: '{}'\n  TRACEPARENT: private-parent\n  KEEP: preserved\n",
-		EnvSources: map[string]string{
-			"OTEL_EXPORTER_OTLP_HEADERS": "(main workflow)",
-			"GH_AW_OTLP_ATTRIBUTES":      "(main workflow)",
-			"TRACEPARENT":                "(main workflow)",
-			"KEEP":                       "(main workflow)",
+		Env: WorkflowEnv{
+			YAML: "env:\n  OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}\n  GH_AW_OTLP_ATTRIBUTES: '{}'\n  TRACEPARENT: private-parent\n  KEEP: preserved\n",
+			Sources: map[string]string{
+				"OTEL_EXPORTER_OTLP_HEADERS": "(main workflow)",
+				"GH_AW_OTLP_ATTRIBUTES":      "(main workflow)",
+				"TRACEPARENT":                "(main workflow)",
+				"KEEP":                       "(main workflow)",
+			},
 		},
-		EngineConfig: &EngineConfig{Env: map[string]string{
+		Engine: &EngineConfig{Env: map[string]string{
 			"TRACEPARENT":                  "${{ secrets.TRACE_PARENT }}",
 			"CLAUDE_CODE_ENABLE_TELEMETRY": "1",
 			"ENGINE_KEEP":                  "preserved",
 		}},
 	}
-	compiler.SetDryRun(true)
+	compiler.dryRun = true
 	result, err := compiler.prepareDryRunWorkflowData(data)
 	require.NoError(t, err)
-	assert.Empty(t, result.OTLPEndpoint)
-	assert.Empty(t, result.OTLPHeaders)
-	assert.Empty(t, result.OTLPEndpoints)
-	assert.False(t, result.OTLPUsesEnterpriseDefaults)
-	assert.NotContains(t, result.RawFrontmatter, "observability")
-	assert.Nil(t, result.ParsedFrontmatter.Observability)
+	assert.True(t, result.Observability.IsSuppressed())
+	assert.Empty(t, observabilityPrimaryEndpoint(result).URL)
+	assert.Empty(t, observabilityPrimaryEndpoint(result).Headers)
+	assert.Empty(t, result.Observability.EncodeEndpoints())
+	assert.False(t, isOTLPDefaultCredentialsCheckNeeded(result))
+	assert.False(t, hasOTLPGitHubOIDCAuth(result))
+	assert.Nil(t, result.Observability.GitHubAppCredentials())
+	assert.Empty(t, compiler.generateOTLPOIDCMintStep(result))
+	assert.False(t, isOTLPLocalTelemetryEnabled(result))
 	assert.False(t, isOTLPHeadersPresent(result))
 	assert.False(t, isOTLPAttributesPresent(result))
 	assert.False(t, isOTLPEnabled(result))
-	assert.Equal(t, map[string]string{"KEEP": "(main workflow)"}, result.EnvSources)
-	assert.Contains(t, result.Env, "KEEP: preserved")
-	assert.Equal(t, map[string]string{"ENGINE_KEEP": "preserved"}, result.EngineConfig.Env)
-	assert.Len(t, data.EngineConfig.Env, 3)
-	assert.Contains(t, data.RawFrontmatter, "observability")
-	assert.NotNil(t, data.ParsedFrontmatter.Observability)
-	assert.Equal(t, "https://traces.example.com", data.OTLPEndpoint)
+	assert.Equal(t, map[string]string{"KEEP": "(main workflow)"}, result.Env.Sources)
+	assert.Contains(t, result.Env.YAML, "KEEP: preserved")
+	assert.Equal(t, map[string]string{"ENGINE_KEEP": "preserved"}, result.Engine.Env)
+	assert.Len(t, data.Engine.Env, 3)
+	assert.False(t, data.Observability.IsSuppressed())
+	assert.Equal(t, "https://traces.example.com", data.Observability.PrimaryEndpoint().URL)
+	assert.True(t, hasOTLPGitHubOIDCAuth(data))
 	assert.True(t, isOTLPHeadersPresent(data))
 	assert.True(t, isOTLPAttributesPresent(data))
-	assert.Len(t, data.EnvSources, 4)
-	compiler.SetDryRun(false)
+	assert.Len(t, data.Env.Sources, 4)
+	compiler.dryRun = false
 	normal, err := compiler.prepareDryRunWorkflowData(data)
 	require.NoError(t, err)
 	assert.Same(t, data, normal)
 	var fresh WorkflowData
+	require.NoError(t, compiler.resolveObservability(nil, &fresh, nil))
 	compiler.injectOTLPConfig(&fresh)
-	assert.Contains(t, fresh.Env, "OTEL_EXPORTER_OTLP_ENDPOINT:")
+	assert.Contains(t, fresh.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT:")
+}
+
+func TestFilterDryRunWorkflowEnv(t *testing.T) {
+	const notes = "  NOTES: |\n    first\n    OTEL_LITERAL: keep this value\n"
+	env := WorkflowEnv{
+		YAML:    "env:\n  OTEL_SERVICE_NAME: removed\n" + notes,
+		Sources: map[string]string{"OTEL_SERVICE_NAME": "shared.md", "NOTES": "notes.md"},
+	}
+	filtered, err := filterDryRunWorkflowEnv(env)
+	require.NoError(t, err)
+	assert.Equal(t, "env:\n"+notes, filtered.YAML)
+	assert.Equal(t, map[string]any{"NOTES": "first\nOTEL_LITERAL: keep this value\n"}, parseEnvYAMLSection(filtered.YAML))
+	assert.Equal(t, map[string]string{"NOTES": "notes.md"}, filtered.Sources)
+	assert.Len(t, env.Sources, 2)
+
+	env.YAML = "env:\n  OTEL_SERVICE_NAME: removed\n"
+	delete(env.Sources, "NOTES")
+	filtered, err = filterDryRunWorkflowEnv(env)
+	require.NoError(t, err)
+	assert.Empty(t, filtered.YAML)
+	assert.Empty(t, parseEnvYAMLSection(filtered.YAML))
+	assert.Empty(t, filtered.Sources)
 }
 
 func TestPrepareDryRunWorkflowDataInvalidEnv(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetDryRun(true)
-	data := &WorkflowData{Env: "env: [invalid\n", ParsedFrontmatter: &FrontmatterConfig{}}
+	compiler := NewFileCompiler(CompilerOptions{DryRun: true})
+	data := &WorkflowData{Env: WorkflowEnv{
+		YAML:    "env: [invalid\n",
+		Sources: map[string]string{"OTEL_SERVICE_NAME": "shared.md"},
+	}}
+	before := snapshotWorkflowData(data)
 	result, err := compiler.prepareDryRunWorkflowData(data)
-	require.ErrorContains(t, err, "cannot remove dry-run telemetry")
+	require.EqualError(t, err, "cannot remove dry-run telemetry environment variables: yaml: line 1: did not find expected ',' or ']'")
 	assert.Nil(t, result)
-	assert.Equal(t, "env: [invalid\n", data.Env)
+	assert.Equal(t, before, snapshotWorkflowData(data))
 }
 
 func TestDryRunCompiledTelemetryEnv(t *testing.T) {
@@ -350,12 +376,10 @@ tools:
 			}
 			path := filepath.Join(dir, "telemetry.md")
 			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
-			compiler.SetApprove(true)
+			compiler := NewFileCompiler(CompilerOptions{Approve: true})
 			var normal string
 			for _, enabled := range []bool{false, true, false} {
-				compiler.SetDryRun(enabled)
+				compiler.dryRun = enabled
 				require.NoError(t, compiler.CompileWorkflow(path))
 				content, err := os.ReadFile(filepath.Join(dir, "telemetry.lock.yml"))
 				require.NoError(t, err)
@@ -428,10 +452,7 @@ env:
 Test dry-run compiler diagnostics.
 `
 	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetApprove(true)
-	compiler.SetDryRun(true)
+	compiler := NewFileCompiler(CompilerOptions{Approve: true, DryRun: true})
 	require.NoError(t, compiler.CompileWorkflow(path))
 	content, err := os.ReadFile(filepath.Join(dir, "diagnostic.lock.yml"))
 	require.NoError(t, err)
@@ -477,15 +498,13 @@ safe-outputs:
 ---
 Gateway.
 `), 0600))
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetApprove(true)
+	compiler := NewFileCompiler(CompilerOptions{Approve: true})
 	otelSecrets := []string{
 		"GH_AW_OTEL_GRAFANA_AUTHORIZATION", "GH_AW_OTEL_GRAFANA_ENDPOINT",
 		"GH_AW_OTEL_SENTRY_AUTHORIZATION", "GH_AW_OTEL_SENTRY_ENDPOINT",
 	}
 	for _, dryRun := range []bool{false, true, false} {
-		compiler.SetDryRun(dryRun)
+		compiler.dryRun = dryRun
 		// Compile the caller first in dry-run mode to cover stale normal worker locks.
 		if dryRun {
 			require.NoError(t, compiler.CompileWorkflow(gateway))

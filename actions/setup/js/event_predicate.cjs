@@ -1,5 +1,9 @@
 // @ts-check
 
+const { keys: wireKeys } = require("./wire_shapes.cjs");
+
+const PREDICATE_KEYS = wireKeys("connectors.EventPredicate");
+const FILTER_KEYS = wireKeys("connectors.EventFilter");
 const EVENT_EVALUATION_VERSION = "gh-aw/event-predicates/v1";
 const EVENT_EVALUATION_LIMIT = 64 * 100;
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -11,7 +15,7 @@ function validEventPredicate(rule) {
   let count = 0;
   const visit = (node, depth) => {
     if (!object(node) || ++count > 64 || depth > 6) return false;
-    if (Object.keys(node).some(key => !["all", "any", "path", "op", "value", "other", "fallback", "values", "separator", "root", "items"].includes(key))) return false;
+    if (Object.keys(node).some(key => !PREDICATE_KEYS.includes(key))) return false;
     if (own(node, "all") || own(node, "any")) {
       const key = own(node, "all") ? "all" : "any";
       return Object.keys(node).length === 1 && Array.isArray(node[key]) && node[key].length > 0 && node[key].every(child => visit(child, depth + 1));
@@ -230,7 +234,7 @@ function validEventFilters(filters) {
       ([name, filter]) =>
         /^[a-z][a-z0-9-]{0,62}$/.test(name) &&
         object(filter) &&
-        Object.keys(filter).every(key => ["path", "type", "values"].includes(key)) &&
+        Object.keys(filter).every(key => FILTER_KEYS.includes(key)) &&
         pointer(filter.path) &&
         ["string", "boolean", "integer"].includes(filter.type) &&
         (filter.values === undefined ||

@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/agentlogs"
 )
 
 var (
@@ -35,14 +35,14 @@ var (
 
 // ParseCopilotCodingAgentLogMetrics extracts metrics from GitHub Copilot coding agent logs
 // This is different from Copilot CLI logs and requires specialized parsing
-func ParseCopilotCodingAgentLogMetrics(logContent string, verbose bool) workflow.LogMetrics {
+func ParseCopilotCodingAgentLogMetrics(logContent string, verbose bool) LogMetrics {
 	copilotCodingAgentLog.Printf("Parsing GitHub Copilot coding agent log metrics: %d bytes", len(logContent))
 
-	var metrics workflow.LogMetrics
+	var metrics LogMetrics
 	var maxTokenUsage int
 
 	lines := strings.Split(logContent, "\n")
-	toolCallMap := make(map[string]*workflow.ToolCallInfo)
+	toolCallMap := make(map[string]*ToolCallInfo)
 	var currentSequence []string
 	turns := 0
 
@@ -68,7 +68,7 @@ func ParseCopilotCodingAgentLogMetrics(logContent string, verbose bool) workflow
 			if toolName != "" {
 				// Track tool call
 				if _, exists := toolCallMap[toolName]; !exists {
-					toolCallMap[toolName] = &workflow.ToolCallInfo{
+					toolCallMap[toolName] = &ToolCallInfo{
 						Name:      toolName,
 						CallCount: 0,
 					}
@@ -85,7 +85,7 @@ func ParseCopilotCodingAgentLogMetrics(logContent string, verbose bool) workflow
 		}
 
 		// Try to extract token usage from JSON format if available
-		jsonMetrics := workflow.ExtractJSONMetrics(line, verbose)
+		jsonMetrics := agentlogs.ExtractJSONMetrics(line, verbose)
 		if jsonMetrics.TokenUsage > 0 || jsonMetrics.EstimatedCost > 0 {
 			if jsonMetrics.TokenUsage > maxTokenUsage {
 				maxTokenUsage = jsonMetrics.TokenUsage

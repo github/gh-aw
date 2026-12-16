@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -238,12 +239,11 @@ Deploy the application because label "deploy" was added.
 	workflowData, err := compiler.ParseWorkflowFile(workflowPath)
 	require.NoError(t, err, "ParseWorkflowFile() should not error")
 
-	// Verify AIReaction defaults to "eyes" for label_command workflows
-	assert.Equal(t, ReactionTypeEyes, workflowData.AIReaction, "AIReaction should default to 'eyes' for label_command workflows")
+	// Verify reaction defaults to "eyes" for label_command workflows
+	assert.Equal(t, activationfeedback.ReactionEyes, workflowData.Triggers.ActivationFeedback.Reaction.Type, "reaction should default to 'eyes' for label_command workflows")
 
 	// Verify StatusComment defaults to true for label_command workflows
-	require.NotNil(t, workflowData.StatusComment, "StatusComment should not be nil for label_command workflows")
-	assert.True(t, *workflowData.StatusComment, "StatusComment should default to true for label_command workflows")
+	assert.True(t, workflowData.Triggers.ActivationFeedback.StatusComment.Started(), "StatusComment should default to true for label_command workflows")
 
 	err = compiler.CompileWorkflow(workflowPath)
 	require.NoError(t, err, "CompileWorkflow() should not error")
@@ -351,6 +351,20 @@ Run when the state:approved label is added to an open issue.
 	assert.Contains(t, activationIf, "needs.pre_activation.outputs.activated == 'true'")
 	assert.Contains(t, activationIf, "github.event.label.name == 'state:approved'")
 	assert.Contains(t, activationIf, "github.event.issue.state == 'open'")
+}
+
+func TestSlashAndLabelCommandFiltersMergedActions(t *testing.T) {
+	issues := map[string]any{"types": []any{"unlabeled"}, "names": []any{"bug"}}
+	frontmatter := map[string]any{"on": map[string]any{
+		"slash_command": "triage",
+		"label_command": "approved",
+		"issues":        issues,
+	}}
+	data := &WorkflowData{Triggers: summarizeTriggers(frontmatter)}
+	require.NoError(t, NewCompiler().processOnSectionAndFilters(frontmatter, data, "triage.md"))
+	assert.Equal(t, []any{"unlabeled"}, issues["types"])
+	assert.Contains(t, data.If, "github.event.action != 'labeled' && github.event.action != 'unlabeled'")
+	assert.Contains(t, data.If, "github.event.label.name == 'bug'")
 }
 
 func TestSlashAndLabelCommandWorkflowCompileCombinesCustomIf(t *testing.T) {

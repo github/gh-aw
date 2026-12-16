@@ -3,77 +3,29 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"maps"
-	"net/url"
 	"path"
 	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/jsonutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/goccy/go-yaml"
 )
 
 const brokerReportSystemPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-func validateExperimentBrokerURL(value string) error {
-	if value == "" {
-		return nil
-	}
-	u, err := url.Parse(value)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || strings.ContainsAny(value, " \t\r\n\\#$") {
-		return errors.New("experiments.broker-url must be a literal HTTPS URL without credentials or expressions")
-	}
-	return nil
-}
-
-func mergeImportedExperimentBrokerSettings(frontmatter map[string]any, imported string) (map[string]any, error) {
-	settings := map[string]any{}
-	storageSeen := false
-	for line := range strings.SplitSeq(imported, "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		var config map[string]any
-		if err := jsonutil.UnmarshalString(line, &config); err != nil {
-			return nil, fmt.Errorf("invalid imported experiments configuration: %w", err)
-		}
-		if storage, ok := config["storage"]; ok && !storageSeen {
-			storageSeen = true
-			if mode, ok := storage.(string); ok && mode == "broker" {
-				settings["storage"] = "broker"
-			}
-		}
-		if value, ok := config["broker-url"]; ok {
-			if _, seen := settings["broker-url"]; !seen {
-				settings["broker-url"] = value
-			}
-		}
-	}
-	if len(settings) == 0 {
-		return frontmatter, nil
-	}
-	if local, ok := frontmatter["experiments"].(map[string]any); ok {
-		maps.Copy(settings, local)
-	}
-	result := make(map[string]any, len(frontmatter))
-	maps.Copy(result, frontmatter)
-	result["experiments"] = settings
-	return result, nil
-}
-
 func usesExperimentsBroker(data *WorkflowData) bool {
-	return data != nil && len(data.Experiments) > 0 && data.ExperimentsStorage == ExperimentsStorageBroker && !data.DryRun
+	return data != nil && len(data.Experiments.Experiments) > 0 && data.Experiments.EffectiveStorage() == experiments.StorageBroker && !data.Experiments.DryRunSuppressed
 }
 
-func experimentBrokerEnv(data *WorkflowData, names []string, invocationID string) []string {
-	spec := buildExperimentSpecJSON(data.Experiments, data.ExperimentConfigs, names)
+func experimentBrokerEnv(data *WorkflowData, invocationID string) []string {
+	spec := buildExperimentSpecJSON(data.Experiments.Experiments)
 	if invocationID == "" {
 		invocationID = "default"
 	}
 	brokerURL := "${{ secrets.GH_AW_EXPERIMENTS_BROKER_URL }}"
-	if data.ExperimentsBrokerURL != "" {
-		brokerURL = "'" + strings.ReplaceAll(data.ExperimentsBrokerURL, "'", "''") + "'"
+	if data.Experiments.BrokerURL != "" {
+		brokerURL = "'" + strings.ReplaceAll(data.Experiments.BrokerURL, "'", "''") + "'"
 	}
 	return []string{
 		"        env:\n",
@@ -87,14 +39,14 @@ func experimentBrokerEnv(data *WorkflowData, names []string, invocationID string
 	}
 }
 
-func (c *Compiler) generateBrokerExperimentSteps(data *WorkflowData, names []string) []string {
+func (c *Compiler) generateBrokerExperimentSteps(data *WorkflowData) []string {
 	steps := []string{
 		initializeBrokerExperimentStateStep(),
 		"      - name: Pick experiment variants\n",
 		"        id: pick-experiment\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 	}
-	steps = append(steps, experimentBrokerEnv(data, names, artifactPrefixExprForActivationJob(data))...)
+	steps = append(steps, experimentBrokerEnv(data, artifactPrefixExprForActivationJob(data))...)
 	steps = append(steps,
 		"        with:\n",
 		"          script: |\n",
@@ -138,7 +90,7 @@ func (c *Compiler) addReportExperimentsJob(data *WorkflowData) error {
 		RunsOn:                    c.formatFrameworkJobRunsOn(data),
 		Needs:                     needs,
 		If:                        "always() && !cancelled() && needs.activation.outputs.experiments != '' && needs.activation.outputs.experiments != '{}'",
-		Permissions:               perms.RenderToYAML(),
+		Permissions:               perms,
 		Env:                       env,
 		TimeoutMinutes:            5,
 		Steps:                     c.buildReportExperimentsSteps(data),
@@ -151,7 +103,7 @@ func (c *Compiler) buildReportExperimentsSteps(data *WorkflowData) []string {
 	steps := c.generateCheckoutActionsFolder(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	// Keep authored authentication, setup steps, and OTLP configuration out of this job.
-	steps = append(steps, c.generateSetupStepForJob(string(constants.ReportExperimentsJobName), &WorkflowData{Name: data.Name, ParsedFrontmatter: &FrontmatterConfig{}}, setupRef, SetupActionDestination, false, "", "", "")...)
+	steps = append(steps, c.generateSetupStepForJob(string(constants.ReportExperimentsJobName), &WorkflowData{DisplayName: data.DisplayName}, setupRef, SetupActionDestination, false, "", "", "")...)
 	steps = append(steps, initializeBrokerExperimentStateStep(),
 		"      - name: Initialize experiment usage files\n",
 		"        run: rm -f /tmp/gh-aw/usage/activity/experiment-results.json /tmp/gh-aw/usage/aw_info.json\n",
@@ -210,7 +162,7 @@ func (c *Compiler) buildReportExperimentsScriptStep(data *WorkflowData) []string
 		"      - name: Report experiment results\n",
 		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
 	}
-	steps = append(steps, experimentBrokerEnv(data, sortedExperimentNames(data.Experiments), artifactPrefixExprForDownstreamJob(data))...)
+	steps = append(steps, experimentBrokerEnv(data, artifactPrefixExprForDownstreamJob(data))...)
 	return append(steps,
 		"          GH_AW_EXPERIMENT_RESULTS_FILE: /tmp/gh-aw/usage/activity/experiment-results.json\n",
 		"          GH_AW_EXPERIMENT_METADATA_FILE: /tmp/gh-aw/usage/aw_info.json\n",
@@ -229,7 +181,7 @@ func brokerReportJobEnv(data *WorkflowData) (map[string]string, error) {
 	var workflow struct {
 		Env map[string]any `yaml:"env"`
 	}
-	if err := yaml.Unmarshal([]byte(data.Env), &workflow); err != nil {
+	if err := yaml.Unmarshal([]byte(data.Env.YAML), &workflow); err != nil {
 		return nil, fmt.Errorf("cannot isolate experiment reporting environment: %w", err)
 	}
 	if len(workflow.Env) == 0 {

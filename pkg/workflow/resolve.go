@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 )
 
@@ -344,19 +345,10 @@ func IsIntentionalFailure(workflowPath string) bool {
 		return false
 	}
 
-	featuresRaw, ok := result.Frontmatter["features"]
-	if !ok {
+	features, err := workflowpolicy.DecodeFeatures(result.Frontmatter["features"])
+	if err != nil {
 		return false
 	}
-	features, ok := featuresRaw.(map[string]any)
-	if !ok {
-		return false
-	}
-	val, ok := features["intentional-failure"]
-	if !ok {
-		return false
-	}
-
-	b, ok := val.(bool)
+	b, ok := features["intentional-failure"].(bool)
 	return ok && b
 }

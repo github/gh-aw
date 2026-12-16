@@ -15,15 +15,15 @@ func TestCopilotEngineEnvOverridesTokenExpression(t *testing.T) {
 
 	t.Run("engine env overrides default token expression", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Env: map[string]string{
 					"COPILOT_GITHUB_TOKEN": "${{ secrets.MY_ORG_COPILOT_TOKEN }}",
 				},
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -41,15 +41,15 @@ func TestCopilotEngineEnvOverridesTokenExpression(t *testing.T) {
 
 	t.Run("engine env adds extra environment variables", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Env: map[string]string{
 					"CUSTOM_VAR": "custom-value",
 				},
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -71,8 +71,8 @@ func TestCopilotEngineBYOKOmitsCopilotGitHubToken(t *testing.T) {
 
 	t.Run("COPILOT_GITHUB_TOKEN absent when COPILOT_PROVIDER_BASE_URL is set (BYOK)", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Env: map[string]string{
 					constants.CopilotProviderBaseURL: "https://api.openai.com/v1",
 					constants.CopilotProviderAPIKey:  "${{ secrets.PROVIDER_API_KEY }}",
@@ -80,7 +80,7 @@ func TestCopilotEngineBYOKOmitsCopilotGitHubToken(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -95,15 +95,15 @@ func TestCopilotEngineBYOKOmitsCopilotGitHubToken(t *testing.T) {
 
 	t.Run("COPILOT_GITHUB_TOKEN absent with COPILOT_PROVIDER_BASE_URL only (no API key)", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Env: map[string]string{
 					constants.CopilotProviderBaseURL: "http://localhost:11434/v1",
 				},
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -117,11 +117,11 @@ func TestCopilotEngineBYOKOmitsCopilotGitHubToken(t *testing.T) {
 
 	t.Run("COPILOT_GITHUB_TOKEN present when COPILOT_PROVIDER_BASE_URL is not set (standard mode)", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:         "test-workflow",
-			EngineConfig: &EngineConfig{},
+			DisplayName: "test-workflow",
+			Engine:      &EngineConfig{},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -135,18 +135,18 @@ func TestCopilotEngineBYOKOmitsCopilotGitHubToken(t *testing.T) {
 
 	t.Run("AWF command omits --exclude-env COPILOT_GITHUB_TOKEN in BYOK mode", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Env: map[string]string{
 					constants.CopilotProviderBaseURL: "http://localhost:11434/v1",
 				},
 			},
-			SandboxConfig: &SandboxConfig{
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{Type: SandboxTypeAWF},
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -163,14 +163,14 @@ func TestCopilotEngineSetsDummyAPIKey(t *testing.T) {
 
 	t.Run("COPILOT_API_KEY is set when AWF sandbox is enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:         "test-workflow",
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			SandboxConfig: &SandboxConfig{
+			DisplayName: "test-workflow",
+			Engine:      &EngineConfig{ID: "copilot"},
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{Type: SandboxTypeAWF},
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -203,14 +203,14 @@ func TestCopilotEngineSetsDummyAPIKey(t *testing.T) {
 
 	t.Run("COPILOT_API_KEY is NOT set when sandbox.agent: false", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:         "test-workflow",
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			SandboxConfig: &SandboxConfig{
+			DisplayName: "test-workflow",
+			Engine:      &EngineConfig{ID: "copilot"},
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{Disabled: true},
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -231,19 +231,19 @@ func TestCopilotEngineSetsDummyAPIKey(t *testing.T) {
 func TestCopilotEngineLLMProviderAnthropicAutoBYOK(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			LLMProvider: LLMProviderAnthropic,
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
 		},
-		SandboxConfig: &SandboxConfig{
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{ID: "awf"},
 		},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}
@@ -267,15 +267,15 @@ func TestCopilotEngineLLMProviderAnthropicAutoBYOK(t *testing.T) {
 func TestCopilotEngineLLMProviderOpenAIAutoBYOKUsesIsolatedGateway(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			LLMProvider: LLMProviderOpenAI,
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-		SandboxConfig:      &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}
@@ -298,20 +298,22 @@ func TestCopilotEngineLLMProviderOpenAIAutoBYOKUsesIsolatedGateway(t *testing.T)
 func TestCopilotEngineForwardsSafeOutputsInputEnvVars(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
 				TargetRepoSlug:       "${{ inputs.owner }}/${{ inputs.repo }}",
 			},
 		},
-		SafeOutputsInputEnvVars: map[string]string{
+	}
+	pins := actionPinServices{
+		safeOutputsInputEnvVars: map[string]string{
 			"GH_AW_INPUT_OWNER": "${{ inputs.owner }}",
 			"GH_AW_INPUT_REPO":  "${{ inputs.repo }}",
 		},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(newMainEngineRun(workflowData, pins), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}

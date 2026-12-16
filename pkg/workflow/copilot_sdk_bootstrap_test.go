@@ -17,12 +17,20 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/actions/setup"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
 
 func TestCopilotSDKNodeBootstrapIsolatedFromRepository(t *testing.T) {
-	for _, tool := range []string{"npm", "node", "bash"} {
+	if _, err := nodejs.Executable(); err != nil {
+		if os.Getenv("CI") == "true" {
+			t.Fatalf("node is required for the SDK bootstrap test in CI: %v", err)
+		}
+		t.Skip("node is required for the SDK bootstrap test")
+	}
+	for _, tool := range []string{"npm", "bash"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			if os.Getenv("CI") == "true" {
 				t.Fatalf("%s is required for the SDK bootstrap test in CI: %v", tool, err)
@@ -39,7 +47,7 @@ func TestCopilotSDKNodeBootstrapIsolatedFromRepository(t *testing.T) {
 			missingRunnerTempEnv = append(missingRunnerTempEnv, value)
 		}
 	}
-	missingRunnerTemp := exec.CommandContext(t.Context(), "node", "-e", `require(process.argv[1])`, resolverPath)
+	missingRunnerTemp := nodejstest.Command(t, nodejstest.Fixture(t, "copilot_sdk_bootstrap_copilot_sdk_node_bootstrap_isolated_from_repository.cjs"), resolverPath)
 	missingRunnerTemp.Env = missingRunnerTempEnv
 	output, err := missingRunnerTemp.CombinedOutput()
 	require.Error(t, err)
@@ -190,13 +198,13 @@ if (!sdk.bootstrapFixture || relative !== "relative helper") throw new Error("ES
 				probePath = filepath.Join(workspace, inlineCopilotSDKDriverNodePath)
 				wrapperPath := filepath.Join(workspace, inlineCopilotSDKDriverWrapperPath)
 				require.NoError(t, os.MkdirAll(filepath.Dir(wrapperPath), 0o755))
-				require.NoError(t, os.WriteFile(wrapperPath, []byte(config.InlineDriver.wrapperScript()), 0o755))
+				require.NoError(t, os.WriteFile(wrapperPath, []byte(inlineDriverWrapperScript(config.InlineDriver)), 0o755))
 			}
-			data := &WorkflowData{EngineConfig: config}
+			data := &WorkflowData{Engine: config}
 			var install []struct {
 				Run string `yaml:"run"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte(strings.Join(buildCopilotSDKInstallStep(data), "\n")), &install))
+			require.NoError(t, yaml.Unmarshal([]byte(strings.Join(buildCopilotSDKInstallStep(NewMainEngineRun(data)), "\n")), &install))
 			require.Len(t, install, 1)
 			require.Contains(t, install[0].Run, copilotSDKNodeInstallCommand)
 			// Bind the fixture lock with local tarballs so npm ci runs offline.
@@ -254,8 +262,8 @@ if (!sdk.bootstrapFixture || relative !== "relative helper") throw new Error("ES
 			}
 			require.Contains(t, string(run(probeCommand)), "isolated SDK loaded")
 
-			data.NetworkPermissions = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
-			sandboxStep := flattenStepText(NewCopilotEngine().GetExecutionSteps(data, "/tmp/gh-aw/test.log"))
+			data.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
+			sandboxStep := flattenStepText(NewCopilotEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/test.log"))
 			require.Contains(t, sandboxStep, `--mount "${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro"`)
 			require.Contains(t, sandboxStep, nodePathSetupCommandForCopilotSDK)
 		})

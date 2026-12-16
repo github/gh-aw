@@ -342,13 +342,10 @@ func TestKnownEngineImportWithCompilerRef(t *testing.T) {
 
 	originalAPIBaseURL := knownEngineImportsAPIBaseURL
 	originalHTTPClient := knownEngineImportsHTTPClient
-	originalVersion := GetVersion()
 	t.Cleanup(func() {
 		knownEngineImportsAPIBaseURL = originalAPIBaseURL
 		knownEngineImportsHTTPClient = originalHTTPClient
-		SetVersion(originalVersion)
 	})
-	SetVersion(knownEngineImportTestRef)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/repos/owner/repo" {
@@ -384,7 +381,10 @@ func TestKnownEngineImportWithCompilerRef(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, knownEngineImportWithCompilerRef(context.Background(), tt.importPath))
+			imports := loadKnownEngineImports(func(context.Context) ([]byte, error) {
+				return []byte(`{"engines":[{"id":"example","import":"` + tt.importPath + `"}]}`), nil
+			})
+			assert.Equal(t, tt.want, knownEngineImportWithCompilerRef(imports["example"], knownEngineImportTestRef))
 		})
 	}
 }
@@ -461,7 +461,7 @@ func TestEngineCatalog_Resolve_ConfigPassthrough(t *testing.T) {
 	registry := NewEngineRegistry()
 	catalog := NewEngineCatalog(registry)
 
-	cfg := &EngineConfig{ID: "copilot", MaxTurns: "10"}
+	cfg := &EngineConfig{ID: "copilot", Version: "1.0.0"}
 	resolved, err := catalog.Resolve("copilot", cfg)
 	require.NoError(t, err, "copilot with config should resolve without error")
 	assert.Equal(t, cfg, resolved.Config, "resolved Config should be the same pointer passed in")

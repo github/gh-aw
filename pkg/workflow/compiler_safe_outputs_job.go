@@ -23,7 +23,9 @@ func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobNa
 			consolidatedSafeOutputsJobLog.Print("No safe outputs configured, skipping consolidated job")
 			return nil, nil, nil
 		}
-		data.SafeOutputs = &SafeOutputsConfig{}
+		copied := *data
+		copied.SafeOutputs = &SafeOutputsConfig{}
+		data = &copied
 	}
 
 	consolidatedSafeOutputsJobLog.Print("Building consolidated safe outputs job with file mode")
@@ -34,7 +36,8 @@ func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobNa
 	agentArtifactPrefix := artifactPrefixExprForDownstreamJob(data)
 
 	// Phase 1: Setup action, artifact downloads, and user-provided steps
-	setupSteps, err := c.buildSafeOutputsSetupAndDownloadSteps(data, agentArtifactPrefix)
+	job := &Job{Name: "safe_outputs"}
+	err := c.buildSafeOutputsSetupAndDownloadSteps(job, data, agentArtifactPrefix)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -52,7 +55,7 @@ func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobNa
 	}
 
 	// Combine the setup steps with the handler steps
-	steps := append(setupSteps, handlerSteps...)
+	job.Steps = append(job.Steps, handlerSteps...)
 
 	// Phase 3: App-token insertion, finalization, job condition/deps, and job construction
 	return c.buildSafeOutputsJobFromParts(buildSafeOutputsJobFromPartsOptions{
@@ -60,7 +63,7 @@ func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobNa
 		mainJobName:            mainJobName,
 		markdownPath:           markdownPath,
 		agentArtifactPrefix:    agentArtifactPrefix,
-		steps:                  steps,
+		job:                    job,
 		outputs:                outputs,
 		safeOutputStepNames:    safeOutputStepNames,
 		permissions:            permissions,
@@ -72,11 +75,11 @@ func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
 	permissions := ComputePermissionsForSafeOutputs(data.SafeOutputs)
 	addPRLifecycleReadPermission(data, permissions)
 	// OIDC auth mints the OTLP token from the safe-outputs job.
-	if hasOTLPGitHubOIDCAuth(data.ParsedFrontmatter, data.RawFrontmatter) {
+	if hasOTLPGitHubOIDCAuth(data) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 	}
 	// Ledger compaction dispatches the Agentic Maintenance workflow.
-	if buildLedgerRequestCompactionHandlerConfig(data.LedgerConfig) != nil {
+	if buildLedgerRequestCompactionHandlerConfig(data.EffectiveTools().Memory.Ledger) != nil {
 		permissions.Set(PermissionActions, PermissionWrite)
 	}
 	if isWorkQueueParticipant(data) {
@@ -96,7 +99,7 @@ func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) 
 	if addCommentHasKnownIssueTarget(data) {
 		return
 	}
-	if onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "workflow_call") {
+	if onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "workflow_call") {
 		if level, exists := permissions.Get(PermissionPullRequests); !exists || level == PermissionNone {
 			permissions.Set(PermissionPullRequests, PermissionRead)
 		}
@@ -107,19 +110,20 @@ func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) 
 // outputs job: setup action (with optional actions-folder checkout), OTLP header masking,
 // agent artifact downloads, patch artifact download (when PR operations are configured),
 // shared PR checkout, GH Enterprise host configuration, and user-provided steps.
-func (c *Compiler) buildSafeOutputsSetupAndDownloadSteps(data *WorkflowData, agentArtifactPrefix string) ([]string, error) {
-	var steps []string
-
-	steps = append(steps, c.buildSafeOutputsSetupSteps(data)...)
-	steps = append(steps, c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix)...)
+func (c *Compiler) buildSafeOutputsSetupAndDownloadSteps(job *Job, data *WorkflowData, agentArtifactPrefix string) error {
+	job.Steps = append(job.Steps, c.buildSafeOutputsSetupSteps(data)...)
+	job.Steps = append(job.Steps, c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix)...)
+	if !isWorkQueueEnabled(data) && usesPatchesAndCheckouts(data.SafeOutputs) {
+		c.appendSharedPRCheckoutSteps(job, data)
+	}
 	controls, err := c.buildWorkQueueControlProcessingStep(data)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	steps = append(steps, controls...)
+	job.Steps = append(job.Steps, controls...)
 	if isWorkQueueEnabled(data) && usesPatchesAndCheckouts(data.SafeOutputs) {
 		consolidatedSafeOutputsJobLog.Print("Adding shared checkout step for PR operations after claim reconciliation")
-		steps = append(steps, c.buildSharedPRCheckoutSteps(data)...)
+		c.appendSharedPRCheckoutSteps(job, data)
 	}
 
 	// Configure GH_HOST for GHES/GHEC compatibility.
@@ -127,15 +131,15 @@ func (c *Compiler) buildSafeOutputsSetupAndDownloadSteps(data *WorkflowData, age
 	// inherit GITHUB_ENV from the agent job. User-provided steps (below) and future
 	// safe-output handlers that invoke the gh CLI need GH_HOST to target the
 	// correct enterprise instance.
-	steps = append(steps, generateGHESHostConfigurationStep())
+	job.Steps = append(job.Steps, generateGHESHostConfigurationStep())
 
 	userSteps, err := c.buildSafeOutputsUserProvidedSteps(data)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	steps = append(steps, userSteps...)
+	job.Steps = append(job.Steps, userSteps...)
 
-	return steps, nil
+	return nil
 }
 
 // buildSafeOutputsSetupSteps returns the setup action and OTLP header/attribute
@@ -145,7 +149,7 @@ func (c *Compiler) buildSafeOutputsSetupSteps(data *WorkflowData) []string {
 
 	// Add setup action to copy JavaScript files
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		// For dev mode (local action path), checkout the actions folder first
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 
@@ -172,7 +176,7 @@ func (c *Compiler) buildSafeOutputsSetupSteps(data *WorkflowData) []string {
 }
 
 // buildSafeOutputsDownloadSteps returns the agent output artifact download steps,
-// plus (when applicable) the patch artifact download and shared PR checkout steps.
+// plus (when applicable) the patch artifact download.
 func (c *Compiler) buildSafeOutputsDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []string {
 	var steps []string
 
@@ -192,11 +196,6 @@ func (c *Compiler) buildSafeOutputsDownloadSteps(data *WorkflowData, agentArtifa
 			SetupEnvStep: false,
 			StepName:     "Download patch artifact",
 		}, c.getActionPin)...)
-		// Work-queue jobs add the checkout after claim reconciliation and App token minting.
-		if !isWorkQueueEnabled(data) {
-			consolidatedSafeOutputsJobLog.Print("Adding shared checkout step for PR operations")
-			steps = append(steps, c.buildSharedPRCheckoutSteps(data)...)
-		}
 	}
 	return steps
 }
@@ -224,7 +223,7 @@ func (c *Compiler) buildSafeOutputsUserProvidedSteps(data *WorkflowData) ([]stri
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert safe-outputs step at index %d to typed step: %w", i, err)
 		}
-		pinnedStep, err := applyActionPinToTypedStep(typedStep, data)
+		pinnedStep, err := c.applyActionPinToTypedStep(typedStep, data)
 		if err != nil {
 			return nil, fmt.Errorf("failed to pin action for safe-outputs step at index %d: %w", i, err)
 		}
@@ -245,7 +244,7 @@ type buildSafeOutputsJobFromPartsOptions struct {
 	mainJobName            string
 	markdownPath           string
 	agentArtifactPrefix    string
-	steps                  []string
+	job                    *Job
 	outputs                map[string]string
 	safeOutputStepNames    []string
 	permissions            *Permissions
@@ -262,10 +261,10 @@ func (c *Compiler) buildSafeOutputsJobFromParts(
 	mainJobName := opts.mainJobName
 	markdownPath := opts.markdownPath
 	agentArtifactPrefix := opts.agentArtifactPrefix
-	steps := opts.steps
+	job := opts.job
 	outputs := opts.outputs
 	if usesPatchesAndCheckouts(data.SafeOutputs) {
-		if checkoutError := dynamicCheckoutFailureOutput(data.CheckoutConfigs); checkoutError != "" {
+		if checkoutError := dynamicCheckoutFailureOutput(data.Checkout.Entries); checkoutError != "" {
 			outputs["checkout_error"] = checkoutError
 		}
 	}
@@ -279,10 +278,10 @@ func (c *Compiler) buildSafeOutputsJobFromParts(
 	// Build and insert preamble token minting steps (GitHub App tokens) before checkout/safe-output steps.
 	preambleTokenSteps := c.buildPreambleTokenSteps(data, outputs)
 	if len(preambleTokenSteps) > 0 {
-		steps = c.insertPreambleTokenStepsIntoSteps(steps, preambleTokenSteps, data, agentArtifactPrefix)
+		job.insertLegacySteps(c.preambleTokenStepBoundary(job.Steps, data, agentArtifactPrefix), preambleTokenSteps)
 	}
 
-	steps = c.appendFinalSafeOutputSteps(data, steps, agentArtifactPrefix)
+	job.Steps = c.appendFinalSafeOutputSteps(data, job.Steps, agentArtifactPrefix)
 
 	jobCondition := buildSafeOutputsJobCondition(data, threatDetectionEnabled)
 	needs := c.buildSafeOutputsJobNeeds(data, mainJobName, threatDetectionEnabled)
@@ -295,19 +294,15 @@ func (c *Compiler) buildSafeOutputsJobFromParts(
 	}
 	concurrency := c.indentYAMLLines(concurrencyConfig, "    ")
 
-	job := &Job{
-		Name:           "safe_outputs",
-		If:             RenderCondition(jobCondition),
-		RunsOn:         c.formatFrameworkJobRunsOn(data),
-		Environment:    c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-		Permissions:    permissions.RenderToYAML(),
-		TimeoutMinutes: safeOutputsJobTimeoutMinutes(data),
-		Concurrency:    concurrency,
-		Env:            jobEnv,
-		Steps:          steps,
-		Outputs:        outputs,
-		Needs:          needs,
-	}
+	job.If = RenderCondition(jobCondition)
+	job.RunsOn = c.formatFrameworkJobRunsOn(data)
+	job.Environment = c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    ")
+	job.Permissions = permissions
+	job.TimeoutMinutes = safeOutputsJobTimeoutMinutes(data)
+	job.Concurrency = concurrency
+	job.Env = jobEnv
+	job.Outputs = outputs
+	job.Needs = needs
 
 	consolidatedSafeOutputsJobLog.Printf("Built consolidated safe outputs job with %d steps", len(safeOutputStepNames))
 

@@ -21,6 +21,7 @@ func loadLinear(t *testing.T) *connectors.ConnectorSpec {
 }
 
 func TestLinearConnectorDefinition(t *testing.T) {
+	t.Parallel()
 	spec := loadLinear(t)
 	if spec.ID != "linear.app/issues" || len(spec.Triggers) != 3 || len(spec.MCP) != 3 || len(spec.HTTPMCP) != 1 || len(spec.SafeOutputs) != 3 || len(spec.Context) != 1 {
 		t.Fatal("Linear must exercise all four capability types")
@@ -59,6 +60,7 @@ func TestLinearConnectorDefinition(t *testing.T) {
 }
 
 func TestLinearConnectorRejectsInvalidDefinitions(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		change func(*connectors.ConnectorSpec)
@@ -135,6 +137,7 @@ func TestLinearConnectorRejectsInvalidDefinitions(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			spec := loadLinear(t)
 			test.change(spec)
 			if err := spec.Validate(); err == nil {
@@ -145,6 +148,7 @@ func TestLinearConnectorRejectsInvalidDefinitions(t *testing.T) {
 }
 
 func TestLinearConnectorRejectsWildcardConnection(t *testing.T) {
+	t.Parallel()
 	binding := connectors.Binding{
 		APIVersion: connectors.APIVersion, Kind: "ConnectorBinding",
 		Definition: "pkg/connectors/testdata/providers/linear/spec.yaml",
@@ -157,6 +161,7 @@ func TestLinearConnectorRejectsWildcardConnection(t *testing.T) {
 }
 
 func TestLinearConnectorConnectionFixture(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("testdata/providers/linear/connection.yaml")
 	if err != nil {
 		t.Fatal(err)

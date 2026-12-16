@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
 
@@ -124,16 +123,23 @@ func TestValidatePostStepsSafeOutputsScriptInput(t *testing.T) {
 }
 
 func TestProcessAndMergePostStepsRejectsImportedSafeOutputAccess(t *testing.T) {
-	imported, err := yaml.Marshal([]any{map[string]any{
-		"name": "Read output", "run": "cat /tmp/gh-aw/agent_output.json",
-	}})
-	require.NoError(t, err)
 	c := NewCompiler()
 	data := &WorkflowData{}
-	err = c.processAndMergePostSteps(
+	err := c.processAndMergePostSteps(
 		map[string]any{"post-steps": []any{map[string]any{"name": "Cleanup", "run": "echo done"}}},
 		data,
-		&parser.ImportsResult{MergedPostSteps: string(imported)},
+		&parser.ImportsResult{
+			Frontmatters: []parser.ImportedFrontmatter{
+				{
+					Path: "shared.md",
+					Frontmatter: map[string]any{
+						"post-steps": []any{map[string]any{
+							"name": "Read output", "run": "cat /tmp/gh-aw/agent_output.json",
+						}},
+					},
+				},
+			},
+		},
 	)
 	require.ErrorContains(t, err, `post-steps step 2 ("Read output")`)
 	require.ErrorContains(t, err, "safe-outputs")

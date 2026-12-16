@@ -3,11 +3,13 @@
 package workflow
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,6 +39,24 @@ func writeConnectorImport(t *testing.T, root string, inline bool) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "connector.md"), []byte(content), 0600))
 }
 
+func addRequiredProjectConfigSchema(t *testing.T, root string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, "spec.yaml"))
+	require.NoError(t, err)
+	var spec connectors.ConnectorSpec
+	require.NoError(t, connectors.Decode(data, &spec))
+	trigger := spec.Triggers["issue-created"]
+	trigger.ConfigSchema = map[string]any{
+		"type": "object", "required": []any{"project"},
+		"properties": map[string]any{"project": map[string]any{"type": "string"}},
+	}
+	trigger.Remediation = "Set PROJECT_KEY, then recompile."
+	spec.Triggers["issue-created"] = trigger
+	data, err = json.Marshal(spec)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "spec.yaml"), data, 0600))
+}
+
 func TestConnectorImportWithNativeSelections(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -58,10 +78,10 @@ func TestConnectorImportWithNativeSelections(t *testing.T) {
 				data, err := c.ParseWorkflowString(content, path)
 				require.NoError(t, err)
 				if test.name == "registration" {
-					assert.Empty(t, data.Connectors)
+					assert.Empty(t, data.Connectors.Resolved)
 					continue
 				}
-				config := data.Connectors["tracker"]
+				config := data.Connectors.Resolved["tracker"]
 				require.NotNil(t, config)
 				assert.Equal(t, test.agent, config.Agent != nil)
 				assert.Equal(t, test.context, config.Context != nil)
@@ -75,10 +95,77 @@ func TestConnectorImportWithNativeSelections(t *testing.T) {
 				require.NoError(t, os.WriteFile(path, []byte(content), 0600))
 				fromFile, err := c.ParseWorkflowFile(path)
 				require.NoError(t, err)
-				assert.Equal(t, config.Plan.Digest, fromFile.Connectors["tracker"].Plan.Digest)
+				assert.Equal(t, config.Plan.Digest, fromFile.Connectors.Resolved["tracker"].Plan.Digest)
 			}
 		})
 	}
+}
+
+func TestConnectorImportFileBackedTriggerConfigValidation(t *testing.T) {
+	t.Parallel()
+	for _, selection := range []string{
+		"on:\n  tracker-issue-created:\n",
+		"on:\n  tracker-issue-created: 7\n",
+		"on:\n  gateway-dispatch:\n    tracker: [issue-created]\n",
+	} {
+		t.Run(strings.ReplaceAll(strings.TrimSpace(selection), "\n", "_"), func(t *testing.T) {
+			c, root := connectorCompiler(t)
+			writeConnectorImport(t, root, false)
+			addRequiredProjectConfigSchema(t, root)
+			header := strings.Replace(connectorImportHeader, "on: workflow_dispatch\n", selection, 1)
+			_, err := c.ParseWorkflowString(header+"---\nInvestigate the approved issue.\n", filepath.Join(root, "proof.md"))
+			require.Error(t, err)
+			payloads := ConnectorRemediationPayloads(err)
+			require.Len(t, payloads, 1)
+			require.Equal(t, "tracker", payloads[0].Connector.Alias)
+			require.Equal(t, "Set PROJECT_KEY, then recompile.", payloads[0].Remediation)
+		})
+	}
+}
+
+func TestConnectorImportValidatesTriggerDeclarationBeforeSelection(t *testing.T) {
+	t.Parallel()
+	c, root := connectorCompiler(t)
+	writeConnectorImport(t, root, false)
+	addRequiredProjectConfigSchema(t, root)
+	data, err := os.ReadFile(filepath.Join(root, "spec.yaml"))
+	require.NoError(t, err)
+	var spec connectors.ConnectorSpec
+	require.NoError(t, connectors.Decode(data, &spec))
+	trigger := spec.Triggers["issue-created"]
+	trigger.Remediation = "Use ${{ secrets.TOKEN }}"
+	spec.Triggers["issue-created"] = trigger
+	data, err = json.Marshal(spec)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "spec.yaml"), data, 0600))
+
+	header := strings.Replace(connectorImportHeader, "on: workflow_dispatch\n", "on:\n  tracker-issue-created:\n", 1)
+	_, err = c.ParseWorkflowString(header+"---\nInvestigate the approved issue.\n", filepath.Join(root, "proof.md"))
+	require.ErrorContains(t, err, "must not contain GitHub Actions expressions")
+	require.Empty(t, ConnectorRemediationPayloads(err))
+}
+
+func TestLegacyInlineConnectorRejectsAuthoredTriggerConfig(t *testing.T) {
+	t.Parallel()
+	spec, err := connectors.LoadSpec("../connectors/testdata/example.yaml")
+	require.NoError(t, err)
+	trigger := spec.Triggers["issue-created"]
+	trigger.ConfigSchema = map[string]any{"type": "object"}
+	trigger.Config = map[string]any{"project": "ENG"}
+	spec.Triggers["issue-created"] = trigger
+	_, _, err = normalizeConnectorDeclaration("tracker", map[string]any{"spec": spec})
+	require.ErrorContains(t, err, "config is compiler-generated")
+}
+
+func TestLegacyConnectorTriggerSelectionValidatesNullConfig(t *testing.T) {
+	t.Parallel()
+	c, root := connectorCompiler(t)
+	addRequiredProjectConfigSchema(t, root)
+	_, err := c.ParseWorkflowString(connectorWorkflow("    on: [issue-created]\n"), filepath.Join(root, "proof.md"))
+	require.Error(t, err)
+	payloads := ConnectorRemediationPayloads(err)
+	require.Len(t, payloads, 1)
+	require.Equal(t, "type", payloads[0].Failures[0].Keyword)
 }
 
 func TestConnectorImportRejectsInvalidAuthority(t *testing.T) {
@@ -119,8 +206,8 @@ func TestConnectorImportUsesNormalNestedWithDefaults(t *testing.T) {
 	content := strings.Replace(connectorImportHeader, "  - uses: connector.md\n    with:\n      connection: connection.yaml", "  - outer.md", 1)
 	data, err := c.ParseWorkflowString(content+"tools:\n  tracker: [get-issue]\n---\nInvestigate.\n", filepath.Join(root, "proof.md"))
 	require.NoError(t, err)
-	require.NotNil(t, data.Connectors["tracker"].Agent)
-	assert.Equal(t, []string{"CONNECTOR_READ_TOKEN"}, data.Connectors["tracker"].Agent.Secrets())
+	require.NotNil(t, data.Connectors.Resolved["tracker"].Agent)
+	assert.Equal(t, []string{"CONNECTOR_READ_TOKEN"}, data.Connectors.Resolved["tracker"].Agent.Secrets())
 }
 
 func TestConnectorImportWithoutParameters(t *testing.T) {
@@ -131,7 +218,7 @@ func TestConnectorImportWithoutParameters(t *testing.T) {
 	header := strings.Replace(connectorImportHeader, "  - uses: connector.md\n    with:\n      connection: connection.yaml", "  - connector.md", 1)
 	data, err := c.ParseWorkflowString(header+"tools:\n  tracker: [get-issue]\n---\nInvestigate.\n", filepath.Join(root, "proof.md"))
 	require.NoError(t, err)
-	require.NotNil(t, data.Connectors["tracker"].Agent)
+	require.NotNil(t, data.Connectors.Resolved["tracker"].Agent)
 }
 
 func TestConnectorImportErrorPreservesEngineDiagnostic(t *testing.T) {
@@ -205,7 +292,7 @@ func TestConnectorPrefixedEffectsDoNotShadowGitHub(t *testing.T) {
 		data, err := c.ParseWorkflowString(source+"---\nInvestigate.\n", path)
 		require.NoError(t, err)
 		require.NotNil(t, data.SafeOutputs.AddComments, "unqualified add-comment must remain GitHub's built-in")
-		assert.Equal(t, connectorEffect, data.Connectors["tracker"] != nil)
+		assert.Equal(t, connectorEffect, data.Connectors.Resolved["tracker"] != nil)
 		output, err := c.CompileToYAML(data, path)
 		require.NoError(t, err)
 		assert.Equal(t, connectorEffect, strings.Contains(output, "tracker_add_comment"))
@@ -235,7 +322,7 @@ func TestConnectorPrefixesRejectAmbiguousAndReservedNames(t *testing.T) {
 	}
 	config := map[string]any{}
 	frontmatter := map[string]any{"safe-outputs": map[string]any{"tracker-long-add-comment": nil}}
-	require.NoError(t, consumeQualifiedConnectorSection(frontmatter, config, "safe-outputs", "tracker-long"))
+	require.NoError(t, consumeQualifiedConnectorSection("", frontmatter, config, "safe-outputs", "tracker-long", ""))
 	assert.Equal(t, []string{"add-comment"}, config["safe-outputs"])
 }
 
@@ -281,7 +368,7 @@ func TestConnectorImportAllProviderWrappers(t *testing.T) {
 					c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 					c.gitRoot = root
 					installConnectorTestSources(t, root)
-					c.SetActionMode(ActionModeDev)
+					c.actionMode = ActionModeDev
 					c.version = "v0.0.0-1-g683ddf9617"
 					path := filepath.Join(workflows, source.name+".md")
 					require.NoError(t, os.WriteFile(path, []byte(source.content), 0600))
@@ -291,8 +378,8 @@ func TestConnectorImportAllProviderWrappers(t *testing.T) {
 						return
 					}
 					require.NoError(t, err, "ordinary Markdown imports must compile without external definition or connection files")
-					require.NotNil(t, data.Connectors[provider])
-					assert.Nil(t, data.Connectors[provider].Context)
+					require.NotNil(t, data.Connectors.Resolved[provider])
+					assert.Nil(t, data.Connectors.Resolved[provider].Context)
 					_, err = c.CompileToYAML(data, path)
 					require.NoError(t, err)
 				})

@@ -39,7 +39,7 @@ func TestJiraCreatedResourceChain(t *testing.T) {
 	header = strings.Replace(header, "https://approved.atlassian.net", server.URL, 1)
 	_, data, _, err := parseJiraMigrationWorkflow(t, header+"safe-outputs:\n  jira-create-issue:\n  jira-update-issue:\n  jira-add-comment:\n  jira-add-label:\n")
 	require.NoError(t, err)
-	plan := data.Connectors["jira"].SafeOutputs
+	plan := data.Connectors.Resolved["jira"].SafeOutputs
 	runtime := connectors.Runtime{Phase: "safe-output", AllowWrites: true, Client: server.Client(), AllowedOrigins: []string{server.URL},
 		ResolveSecret: func(_ context.Context, phase, name string) (string, error) {
 			secretCalls++

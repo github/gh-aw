@@ -189,7 +189,8 @@ func TestExtractEngineConfigInferredWithoutAwInfo(t *testing.T) {
 	_, inferredEngineID := inferFallbackLogMetrics(tmpDir)
 	result := extractEngineConfigWithInferredEngine(tmpDir, inferredEngineID)
 	require.NotNil(t, result, "Engine config should be inferred when aw_info.json is missing but agent log is available")
-	assert.NotEmpty(t, result.EngineID, "Inferred engine ID should not be empty")
+	// Both Claude and Copilot decode this result with the same score.
+	assert.Equal(t, "claude", result.EngineID)
 }
 
 func TestInferFallbackLogMetricsFindsNestedAgentStdioLog(t *testing.T) {

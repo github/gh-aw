@@ -9,12 +9,12 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -134,28 +134,7 @@ func runNodeLinearLookup(t *testing.T, plan *connectors.Plan, capability, operat
 	require.NoError(t, err)
 	runtimePath, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), "node", "-e", `
-const runtime = require(process.argv[1]);
-const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-const outcome = {error: "", calls: [], secrets: []};
-const env = new Proxy({}, {get(_, key) {
-  if (key === "GH_AW_CONNECTOR_BINDING_RUN") return undefined;
-  if (!key.startsWith("GH_AW_CONNECTOR_SECRET_")) throw new Error("unexpected environment access");
-  outcome.secrets.push(key.slice("GH_AW_CONNECTOR_SECRET_".length));
-  return "fixture-key";
-}});
-runtime.executeConnector(input.plan, input.capability, input.operation, input.args, {
-  env, fetchImpl: async (url, init) => {
-    if (url !== "https://api.linear.app/graphql" || init.headers.Authorization !== "fixture-key" || init.redirect !== "manual") throw new Error("endpoint or credential changed");
-    const index = outcome.calls.length;
-    outcome.calls.push(JSON.parse(init.body));
-    if (input.status === -1) throw new Error("uncertain transport failure");
-    if (index >= input.responses.length) throw new Error("undeclared request or retry");
-    const data = input.responses[index];
-    return new Response(typeof data === "string" ? data : JSON.stringify(data), {status: input.status, headers: {"content-type": "application/json"}});
-  }
-}).catch(error => {outcome.error = error.message;}).then(() => process.stdout.write(JSON.stringify(outcome)));
-`, runtimePath)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "linear_lookup_run_node_linear_lookup.cjs"), runtimePath)
 	command.Env = []string{}
 	command.Stdin = strings.NewReader(string(payload))
 	output, err := command.CombinedOutput()
@@ -289,9 +268,9 @@ func TestLinearAutomaticLookupFrozenHosts(t *testing.T) {
 			}
 			_, data, _, err := parseLinearConnectorWorkflow(t, imports, selection)
 			require.NoError(t, err)
-			plan := data.Connectors["linear"].SafeOutputs
+			plan := data.Connectors.Resolved["linear"].SafeOutputs
 			if capability == "mcp" {
-				plan = data.Connectors["linear"].Agent
+				plan = data.Connectors.Resolved["linear"].Agent
 			}
 			encoded, err := plan.Encode()
 			require.NoError(t, err)
@@ -320,7 +299,7 @@ func TestLinearAutomaticLookupFrozenHosts(t *testing.T) {
 func TestLinearShorthandStagingAndSchemas(t *testing.T) {
 	_, data, _, err := parseLinearConnectorWorkflow(t, linearLookupImport, "tools:\n  linear: [get-issue]\nsafe-outputs:\n  staged: true\n  linear-create-issue:\n  linear-add-comment:\n")
 	require.NoError(t, err)
-	plan := data.Connectors["linear"].SafeOutputs
+	plan := data.Connectors.Resolved["linear"].SafeOutputs
 	for operation, args := range map[string]map[string]any{
 		"add-comment":  {"issue-id": "ENG-123", "body": "Body"},
 		"create-issue": {"team-id": "Engineering", "project-id": "abcdef123456", "title": "A reviewed connector title", "body": "Body"},
@@ -331,7 +310,7 @@ func TestLinearShorthandStagingAndSchemas(t *testing.T) {
 		require.Equal(t, args, intent.Arguments, "staging must not claim aliases resolved")
 		runtimePath, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 		require.NoError(t, err)
-		checkLinearBundledIntent(t, "node", runtimePath, plan, operation, args)
+		checkLinearBundledIntent(t, runtimePath, plan, operation, args)
 		schema, err := plan.InputSchema("safe-output", operation)
 		require.NoError(t, err)
 		properties := schema["properties"].(map[string]any)
@@ -356,22 +335,11 @@ func TestLinearShorthandStagingAndSchemas(t *testing.T) {
 func TestLinearShorthandBundledReadToolSchema(t *testing.T) {
 	_, data, _, err := parseLinearConnectorWorkflow(t, linearLookupImport, "tools:\n  linear: [get-issue]\n")
 	require.NoError(t, err)
-	encoded, err := data.Connectors["linear"].Agent.Encode()
+	encoded, err := data.Connectors.Resolved["linear"].Agent.Encode()
 	require.NoError(t, err)
 	runtimePath, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), "node", "-e", `
-const { Readable, Writable } = require("node:stream");
-const runtime = require(process.argv[1]);
-const plan = require("node:fs").readFileSync(0, "utf8");
-const request = JSON.stringify({jsonrpc: "2.0", id: 1, method: "tools/list"}) + "\n";
-let response = "";
-const output = new Writable({write(chunk, _, callback) { response += chunk; callback(); }});
-const blocked = () => { throw new Error("tool discovery must not resolve secrets or contact provider"); };
-runtime.serve(plan, Readable.from([request]), output, {
-  env: new Proxy({}, {get: blocked}), fetchImpl: blocked,
-}).then(() => process.stdout.write(response)).catch(error => {process.stderr.write(error.message); process.exitCode = 1;});
-`, runtimePath)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "linear_lookup_linear_shorthand_bundled_read_tool_schema.cjs"), runtimePath)
 	command.Env = []string{}
 	command.Stdin = strings.NewReader(encoded)
 	output, err := command.CombinedOutput()
@@ -387,7 +355,7 @@ runtime.serve(plan, Readable.from([request]), output, {
 	require.NoError(t, json.Unmarshal(output, &response))
 	require.Len(t, response.Result.Tools, 1)
 	require.Equal(t, "get-issue", response.Result.Tools[0].Name)
-	goSchema, err := data.Connectors["linear"].Agent.InputSchema("mcp", "get-issue")
+	goSchema, err := data.Connectors.Resolved["linear"].Agent.InputSchema("mcp", "get-issue")
 	require.NoError(t, err)
 	goField := goSchema["properties"].(map[string]any)["issue-id"].(map[string]any)
 	nodeField := response.Result.Tools[0].InputSchema["properties"].(map[string]any)["issue-id"].(map[string]any)

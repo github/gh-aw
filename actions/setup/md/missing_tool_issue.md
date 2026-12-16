@@ -16,19 +16,19 @@ Please investigate why these tools are missing and either:
 ## Agent Instructions
 
 **Agent:** `agentic-workflows`
-**Task:** Debug and resolve missing tool issue
+**Task:** Audit and fix the missing tool issue if possible
 
 **Steps:**
 
 1. Invoke skill: `agentic-workflows`
-2. Command: "Debug this missing tool issue"
+2. Command: "Audit and fix this missing tool issue if possible"
 3. Analyze which tools are missing and why they're needed
 4. Determine the appropriate solution:
    - Add missing tools to the workflow configuration
    - Update the workflow to use available alternatives
    - Install required MCP servers or dependencies
    - Document why certain tools are intentionally unavailable
-5. Implement the fix and validate tools are now accessible
+5. If possible, implement the fix and validate tools are now accessible; otherwise, report the remaining blocker
 
 ## References
 

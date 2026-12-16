@@ -17,8 +17,6 @@ model: router/economy
 engine:
   id: pi
   model-provider: github
-features:
-  gh-aw-detection: true
 timeout-minutes: 10
 imports:
   - shared/otlp.md

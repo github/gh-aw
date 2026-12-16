@@ -41,7 +41,7 @@ func serviceNowImportCompiler(t *testing.T, with, selection string) (*Compiler, 
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.version = "v0.0.0-1-gdc0f368c6c"
 	return compiler, path
 }
@@ -126,11 +126,11 @@ func TestServiceNowMarkdownDocumentation(t *testing.T) {
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.version = "v0.0.0-1-gdc0f368c6c"
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	config := data.Connectors["servicenow"]
+	config := data.Connectors.Resolved["servicenow"]
 	require.NotNil(t, config)
 	assert.Nil(t, config.Context)
 	require.NotNil(t, config.Agent)
@@ -174,7 +174,7 @@ func TestServiceNowMarkdownIndependentSelections(t *testing.T) {
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
 			if test.read || test.write {
-				config := data.Connectors["servicenow"]
+				config := data.Connectors.Resolved["servicenow"]
 				require.NotNil(t, config)
 				assert.Equal(t, test.read, config.Agent != nil)
 				assert.Equal(t, test.write, config.SafeOutputs != nil)
@@ -182,7 +182,7 @@ func TestServiceNowMarkdownIndependentSelections(t *testing.T) {
 				if test.read {
 					assert.Equal(t, []string{"APPROVED_SERVICENOW_READER"}, config.Agent.Secrets())
 					assert.Equal(t, []string{"https://example.service-now.com"}, config.Agent.Origins())
-					tool, ok := data.Tools["servicenow"].(map[string]any)
+					tool, ok := data.Tools.ToMap()["servicenow"].(map[string]any)
 					require.True(t, ok)
 					assert.Equal(t, "node", tool["entrypoint"])
 					assert.Equal(t, []string{"${RUNNER_TEMP}/gh-aw/actions/connector_runtime.cjs", "serve"}, tool["entrypointArgs"])
@@ -201,7 +201,7 @@ func TestServiceNowMarkdownIndependentSelections(t *testing.T) {
 					assert.Contains(t, string(plan), "x_example.journal")
 				}
 			} else {
-				assert.Empty(t, data.Connectors)
+				assert.Empty(t, data.Connectors.Resolved)
 			}
 			output, err := compiler.CompileToYAML(data, path)
 			require.NoError(t, err)

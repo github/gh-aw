@@ -3,12 +3,14 @@ package workflow
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -51,15 +53,15 @@ func TestPromptExpressionExtractionFailure(t *testing.T) {
 					markdown = "{{#runtime-import fragment.md}}"
 				}
 				data := &WorkflowData{
-					MainWorkflowMarkdown: markdown, MarkdownContent: markdown,
-					InlinedImports: mode == "inlined-imports",
+					Prompt: PromptConfig{InlinedImports: mode == "inlined-imports", MainWorkflowMarkdown: markdown, MarkdownContent: markdown},
 				}
 				compiler := NewCompiler()
 				compiler.inlinePrompt = mode == "inline"
 				compiler.markdownPath = filepath.Join(workflows, "main.md")
 				var output strings.Builder
-				err := compiler.generatePrompt(&output, data, false, nil)
+				bindings, err := compiler.generatePrompt(&output, data, false, nil)
 				require.ErrorContains(t, err, "prompt expressions")
+				assert.Empty(t, bindings)
 				require.ErrorContains(t, err, "iterative")
 				assert.Empty(t, output.String(), "do not emit prompt steps without expression bindings")
 			})
@@ -76,25 +78,27 @@ func TestImportedPromptExpressionExtractionFailure(t *testing.T) {
 				workflows := filepath.Join(dir, ".github", "workflows")
 				require.NoError(t, os.MkdirAll(workflows, 0o700))
 				const markdown = "Repository: ${{ github.repository }}\n{{#if experiments.reasoning_depth iterative}}\nSecond pass\n{{/if}}\n"
-				data := &WorkflowData{MainWorkflowMarkdown: "Safe main prompt"}
+				data := &WorkflowData{Prompt: PromptConfig{MainWorkflowMarkdown: "Safe main prompt"}}
 				if fromFile {
 					const importPath = ".github/workflows/fragment.md"
 					require.NoError(t, os.WriteFile(filepath.Join(dir, importPath), []byte(markdown), 0o600))
-					data.InlinedImports = true
+					data.Prompt.InlinedImports = true
 					if ordered {
-						data.PromptImports = []parser.PromptImportEntry{{ImportPath: importPath}}
+						data.Prompt.PromptImports = []parser.PromptImportEntry{{ImportPath: importPath}}
 					} else {
-						data.ImportPaths = []string{importPath}
+						data.Prompt.ImportPaths = []string{importPath}
 					}
 				} else if ordered {
-					data.PromptImports = []parser.PromptImportEntry{{Markdown: markdown}}
+					data.Prompt.PromptImports = []parser.PromptImportEntry{{Markdown: markdown}}
 				} else {
-					data.ImportedMarkdown = markdown
+					data.Prompt.ImportedMarkdown = markdown
 				}
 				compiler := NewCompiler()
 				compiler.markdownPath = filepath.Join(workflows, "main.md")
 				var output strings.Builder
-				require.ErrorContains(t, compiler.generatePrompt(&output, data, false, nil), "prompt expressions")
+				bindings, err := compiler.generatePrompt(&output, data, false, nil)
+				require.ErrorContains(t, err, "prompt expressions")
+				assert.Empty(t, bindings)
 				assert.Empty(t, output.String(), "do not emit prompt steps after imported expression extraction fails")
 			})
 		}
@@ -113,15 +117,17 @@ func TestGeneratedPromptEvaluatesRunMetadata(t *testing.T) {
 				source := filepath.Join(workflows, "main.md")
 				require.NoError(t, os.WriteFile(source, []byte("---\non: workflow_dispatch\n---\n"+markdown), 0o600))
 				data := &WorkflowData{
-					MainWorkflowMarkdown: markdown, MarkdownContent: markdown,
-					InlinedImports: mode == "inlined-imports",
-					Experiments:    map[string][]string{"reasoning_depth": {"single_pass", "iterative"}},
+					Prompt: PromptConfig{InlinedImports: mode == "inlined-imports", MainWorkflowMarkdown: markdown, MarkdownContent: markdown},
+					Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
+						"reasoning_depth": {Variants: []string{"single_pass", "iterative"}},
+					}},
 				}
 				compiler := NewCompiler()
 				compiler.inlinePrompt = mode == "inline"
 				compiler.markdownPath = source
 				var output strings.Builder
-				require.NoError(t, compiler.generatePrompt(&output, data, false, nil))
+				_, err := compiler.generatePrompt(&output, data, false, nil)
+				require.NoError(t, err)
 				const payload = "${{ github.run_id }} {{#runtime-import missing.md}} __GH_AW_GITHUB_RUN_ID__"
 				result := runGeneratedMetadataPrompt(t, dir, output.String(), map[string]string{
 					"github.repository": "github/gh-aw", "github.run_id": "41739470047",
@@ -152,8 +158,7 @@ func TestGeneratedPromptEvaluatesRunMetadata(t *testing.T) {
 
 func runGeneratedMetadataPrompt(t *testing.T, dir, generated string, values map[string]string) string {
 	t.Helper()
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required for compiler-to-runtime coverage")
 	}
 	runtimeDir, err := filepath.Abs("../../actions/setup/js")
@@ -183,25 +188,8 @@ func runGeneratedMetadataPrompt(t *testing.T, dir, generated string, values map[
 	}
 	serialized, err := json.Marshal(steps)
 	require.NoError(t, err)
-	command := exec.Command(node, "-e", `
-const fs = require("fs"), path = require("path");
-const dir = process.argv[2];
-fs.mkdirSync(path.join(dir, "gh-aw", "prompts"), { recursive: true });
-fs.cpSync(path.join(process.argv[3], "..", "md"), path.join(dir, "gh-aw", "prompts"), { recursive: true });
-const core = { info() {}, debug() {}, warning() {}, setFailed(message) { throw new Error(message); } };
-const context = { payload: {}, repo: { owner: "github", repo: "gh-aw" } };
-const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
-(async () => {
-  for (const step of JSON.parse(process.argv[1])) {
-    if (!step.With.Script) continue;
-    process.env = { ...process.env, RUNNER_TEMP: dir, GITHUB_WORKSPACE: dir, ...step.Env };
-    await new AsyncFunction("require", "core", "context", step.With.Script)(require, core, context);
-  }
-  const result = {};
-  for (const file of ["prompt.txt", "user.txt"]) result[file] = fs.readFileSync(path.join(dir, "gh-aw", "aw-prompts", file), "utf8");
-  process.stdout.write(JSON.stringify(result));
-})().catch(error => { console.error(error); process.exitCode = 1; });
-`, string(serialized), dir, runtimeDir)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "prompt_expression_failure_run_generated_metadata_prompt.cjs"), string(serialized), dir, runtimeDir)
+
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, string(output))
 	return string(output)

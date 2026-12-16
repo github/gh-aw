@@ -67,7 +67,7 @@ func (c *Compiler) buildWorkQueueFinishStep(data *WorkflowData) []string {
 		"        id: work_queue_finish\n",
 		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
 	}
-	env := workQueuePolicyEnvironment(data)
+	env := c.workQueuePolicyEnvironment(data)
 	if len(env) == 0 {
 		env = append(env, "        env:\n")
 	}
@@ -102,13 +102,13 @@ func (c *Compiler) buildWorkQueueFinishStep(data *WorkflowData) []string {
 }
 
 func (c *Compiler) buildWorkQueueControlProcessingStep(data *WorkflowData) ([]string, error) {
-	if !isWorkQueueParticipant(data) || data.WorkQueuePolicy == nil {
+	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return nil, nil
 	}
 	names := workQueueControlWorkflows(data)
 	config := map[string]any{"work_queue_enabled": true, "work_queue_workflows": names, "aw_context_workflows": names}
 	if data.SafeOutputs != nil && data.SafeOutputs.DispatchWorkflow != nil {
-		config = handlerRegistry["dispatch_workflow"](data.SafeOutputs)
+		config = dispatchWorkflowHandler.typed.build(data.SafeOutputs)
 		config["work_queue_workflows"] = names
 		config["aw_context_workflows"] = names
 	}
@@ -122,7 +122,7 @@ func (c *Compiler) buildWorkQueueControlProcessingStep(data *WorkflowData) ([]st
 		"        id: work_queue_controls\n",
 		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
 	}
-	env := workQueuePolicyEnvironment(data)
+	env := c.workQueuePolicyEnvironment(data)
 	env = append(env, "          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n")
 	var staged *TemplatableBool
 	if data.SafeOutputs != nil {

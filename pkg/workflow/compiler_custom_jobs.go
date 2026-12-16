@@ -18,6 +18,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 // buildCustomJobs creates custom jobs defined in the frontmatter jobs section
@@ -26,14 +27,15 @@ func (c *Compiler) buildCustomJobs(data *WorkflowData, activationJobCreated bool
 
 	promptReferencedJobs, onNeedsJobs := c.getCustomJobDependencySets(data)
 
-	for jobName, jobConfig := range data.Jobs {
+	// Sandboxed steps receive workflow-wide indices in construction order.
+	for _, jobName := range sliceutil.SortedKeys(data.Jobs) {
 		if c.shouldSkipCustomJob(jobName) {
 			continue
 		}
 		if isBuiltinJobName(normalizeBuiltinJobAlias(jobName)) {
 			return fmt.Errorf("jobs.%s: this name is reserved for a compiler-generated job; configure the corresponding feature to customize it, or rename this custom job", jobName)
 		}
-		configMap, ok := jobConfig.(map[string]any)
+		configMap, ok := data.Jobs[jobName].(map[string]any)
 		if !ok {
 			continue
 		}
@@ -77,8 +79,9 @@ func (c *Compiler) getCustomJobDependencySets(data *WorkflowData) (map[string]st
 		promptReferencedJobs[j] = struct{}{}
 	}
 
-	onNeedsJobs := make(map[string]struct{}, len(data.OnNeeds))
-	for _, j := range data.OnNeeds {
+	onNeeds := data.Triggers.ActivationHooks.Needs
+	onNeedsJobs := make(map[string]struct{}, len(onNeeds))
+	for _, j := range onNeeds {
 		onNeedsJobs[j] = struct{}{}
 	}
 

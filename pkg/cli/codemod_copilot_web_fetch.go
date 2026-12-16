@@ -45,8 +45,7 @@ func applyCopilotWebToolRemoval(content string, frontmatter map[string]any, file
 		return content, false, nil
 	}
 
-	compiler := workflow.NewCompiler()
-	compiler.SetReadOnly(readOnly)
+	compiler := workflow.NewFileCompiler(workflow.CompilerOptions{ReadOnly: readOnly})
 	var engineConfig *workflow.EngineConfig
 	if filePath != "" {
 		resolvedConfig, err := compiler.ResolveEffectiveEngineConfig(content, filePath)

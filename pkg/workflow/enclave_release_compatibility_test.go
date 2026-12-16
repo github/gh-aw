@@ -13,13 +13,13 @@ func TestDockerEnclaveSetupPreservesLegacyConfig(t *testing.T) {
 	for _, version := range []string{"v0.28.14", "v0.28.20"} {
 		t.Run(version, func(t *testing.T) {
 			data := enclaveWorkflowData(false, true, 0, 180)
-			data.SandboxConfig.Agent.Version = version
-			data.NetworkPermissions.Firewall.Version = version
+			data.Sandbox.Agent.Version = version
+			data.Network.Firewall.Version = version
 			require.NoError(t, validateDefaultDockerEnclaveImagePins(data))
-			config, err := BuildAWFConfigJSON(AWFCommandConfig{WorkflowData: data, EngineName: "copilot"})
+			config, err := BuildAWFConfigJSON(AWFCommandConfig{Run: NewMainEngineRun(data), EngineName: "copilot"})
 			require.NoError(t, err)
 			require.NotContains(t, config, `"enclaveDebugPublic"`)
-			steps := strings.Join(generateAWFInstallationStepForWorkflow(version, data), "\n")
+			steps := strings.Join(generateAWFInstallationStepForWorkflow(version, NewMainEngineRun(data)), "\n")
 			require.NotContains(t, steps, "Docker enclave storage helper")
 			require.Contains(t, steps, "--rootless")
 		})

@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -139,7 +140,7 @@ Review.
 		assert.NotContains(t, properties, "max")
 		assert.NotContains(t, properties, "staged")
 	}
-	mcpConfig, err := generateSafeOutputsConfig(data)
+	mcpConfig, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	var mcp map[string]any
 	require.NoError(t, json.Unmarshal([]byte(mcpConfig), &mcp))
@@ -193,7 +194,7 @@ func TestConnectorOperationOptionsCredentialStaging(t *testing.T) {
 					selection := "safe-outputs:\n" + global + "  tracker-add-comment:\n    max: 3\n    staged: " + test.first + "\n  tracker-update-issue:\n    max: 2\n    staged: " + test.second + "\n"
 					data, err := c.ParseWorkflowString(awConnectorHeader+connectorOptionsSource(t, route, shared)+selection+"---\nReview.\n", filepath.Join(root, "proof.md"))
 					require.NoError(t, err)
-					operationSecrets, err := connectorOperationSecrets(data.Connectors["tracker"].SafeOutputs)
+					operationSecrets, err := connectorOperationSecrets(data.Connectors.Resolved["tracker"].SafeOutputs)
 					require.NoError(t, err)
 					firstSecret := operationSecrets["add-comment"][0]
 					secondSecret := operationSecrets["update-issue"][0]
@@ -330,8 +331,7 @@ Review.
 }
 
 func TestConnectorOperationOptionsExpressionTruthTable(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required to exercise credential gating expressions")
 	}
 	for _, shared := range []bool{false, true} {
@@ -348,7 +348,7 @@ Review.
 `
 			data, err := c.ParseWorkflowString(content, filepath.Join(root, "proof.md"))
 			require.NoError(t, err)
-			config := data.Connectors["tracker"]
+			config := data.Connectors.Resolved["tracker"]
 			secrets, err := connectorOperationSecrets(config.SafeOutputs)
 			require.NoError(t, err)
 			live, enabled, err := connectorCredentialLiveCondition(config, secrets["add-comment"][0], data.SafeOutputs.Staged, false)
@@ -379,15 +379,14 @@ for (const global_stage of [true,false,"true","false",null,""]) {
 
 }
 `, driverConfig)
-			output, err := exec.CommandContext(t.Context(), node, "-e", driver).CombinedOutput()
+			output, err := nodejstest.Command(t, nodejstest.Inline(t, driver)).CombinedOutput()
 			require.NoError(t, err, "%s", output)
 		})
 	}
 }
 
 func TestConnectorOperationOptionsAgentCannotOverrideStaging(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required to exercise trusted connector staging")
 	}
 	helpers, err := filepath.Abs("../../actions/setup/js/safe_output_helpers.cjs")
@@ -428,7 +427,7 @@ new Function("require", "module", "process", options.source)(adaptedRequire, mod
   assert.equal(invoked, 1);
 })().catch(error => {console.error(error);process.exitCode=1;});
 `, config)
-			output, err := exec.CommandContext(t.Context(), node, "-e", driver).CombinedOutput()
+			output, err := nodejstest.Command(t, nodejstest.Inline(t, driver)).CombinedOutput()
 			require.NoError(t, err, "%s", output)
 		})
 	}
@@ -451,8 +450,7 @@ Review.
 	assert.Equal(t, true, handler["connector_operation"])
 	assert.Equal(t, "abort", handler["threat_warning_policy"])
 	assert.Equal(t, "${{ format('{0}', inputs.stage) == 'true' }}", handler["staged"])
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required to exercise hostile expression results")
 	}
 	expression := stripExpressionWrapper(handler["staged"].(string))
@@ -467,6 +465,6 @@ for (const stage of ['false","max":100,"connector_operation":false,"staged":"fal
   assert.equal(resolved, stage === true || stage === "true");
 }
 `, encoded)
-	output, err := exec.CommandContext(t.Context(), node, "-e", driver).CombinedOutput()
+	output, err := nodejstest.Command(t, nodejstest.Inline(t, driver)).CombinedOutput()
 	require.NoError(t, err, "%s", output)
 }

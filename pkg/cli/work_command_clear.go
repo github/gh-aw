@@ -81,47 +81,24 @@ func workRunClear(cmd *cobra.Command, _ []string) error {
 	actor := workActor(cmd)
 	maxAttempts := workMaxAttempts()
 	for _, id := range dispatches {
-		published, err := branch.Publish(cmd.Context(), actor, "release", workqueue.ReleaseParameters{DispatchID: id, Reason: "operator"},
-			func(state workqueue.Projection, _ workqueue.Request) ([]workqueue.Operation, error) {
-				return workReleaseOperations(state, id, "operator", maxAttempts)
-			})
+		published, err := branch.Release(cmd.Context(), actor, id, "operator", maxAttempts)
 		if err != nil {
 			return fmt.Errorf("clear stopped after %d requests: %w", len(result.Requests), err)
 		}
 		if published.Committed {
-			result.Requests = append(result.Requests, published.Request.ID)
+			result.Requests = append(result.Requests, published.RequestID)
 		}
 	}
 	for chunk := range slices.Chunk(works, workqueue.OperationsPerCommit) {
-		published, err := branch.Publish(cmd.Context(), actor, "cancel_work", workqueue.CancelWorkParameters{WorkIDs: chunk, Reason: "operator"},
-			func(state workqueue.Projection, _ workqueue.Request) ([]workqueue.Operation, error) {
-				return workClearCancelOperations(state, chunk)
-			})
+		published, err := branch.CancelWork(cmd.Context(), actor, chunk, "operator", true)
 		if err != nil {
 			return fmt.Errorf("clear stopped after %d requests: %w", len(result.Requests), err)
 		}
 		if published.Committed {
-			result.Requests = append(result.Requests, published.Request.ID)
+			result.Requests = append(result.Requests, published.RequestID)
 		}
 	}
 	result.Status = "cleared"
 	return workPrint(cmd, result, fmt.Sprintf("Released %d dispatches and cancelled the remaining unfinished Work of %d in %d requests; running workflows were not stopped",
 		len(dispatches), len(works), len(result.Requests)))
-}
-
-// workClearCancelOperations cancels the chunk's Work that is still available;
-// Work that completed, was cancelled, or was claimed after the preview is skipped.
-func workClearCancelOperations(state workqueue.Projection, ids []string) ([]workqueue.Operation, error) {
-	operations := []workqueue.Operation{}
-	for _, id := range ids {
-		if work := state.Works[id]; work == nil || work.State != "available" {
-			continue
-		}
-		operation, err := workqueue.Op(workqueue.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: id, Reason: "operator"})
-		if err != nil {
-			return nil, err
-		}
-		operations = append(operations, operation)
-	}
-	return operations, nil
 }

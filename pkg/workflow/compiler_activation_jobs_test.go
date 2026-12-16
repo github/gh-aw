@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,8 +20,8 @@ func TestBuildPreActivationJob_WithPermissionCheck(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:    "Test Workflow",
-		Command: []string{"test"},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
@@ -46,8 +49,8 @@ func TestBuildPreActivationJob_WithoutPermissionCheck(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:    "Test Workflow",
-		Command: []string{"test"},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 	}
 
 	job, err := compiler.buildPreActivationJob(workflowData, false)
@@ -65,9 +68,11 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:     "Test Workflow",
-		Command:  []string{"test"},
-		StopTime: "2024-12-31T23:59:59Z",
+		DisplayName: "Test Workflow",
+		Triggers: TriggerSummary{
+			Commands:  commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
+			RunGating: rungating.Resolved{StopAfter: "2024-12-31T23:59:59Z"},
+		},
 	}
 
 	job, err := compiler.buildPreActivationJob(workflowData, false)
@@ -80,7 +85,7 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 		"Steps should include stop-time check")
 	assert.Contains(t, stepsStr, "GH_AW_STOP_TIME",
 		"Steps should include stop-time environment variable")
-	assert.Contains(t, stepsStr, workflowData.StopTime,
+	assert.Contains(t, stepsStr, workflowData.Triggers.RunGating.StopAfter,
 		"Steps should include the actual stop-time value")
 }
 
@@ -118,9 +123,11 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:       "Test Workflow",
-				Command:    []string{"test"},
-				AIReaction: ReactionType(tt.reaction),
+				DisplayName: "Test Workflow",
+				Triggers: TriggerSummary{
+					Commands:           commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
+					ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionType(tt.reaction)}},
+				},
 			}
 
 			// Pre-activation job should NOT contain the reaction step any more
@@ -132,7 +139,7 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 				"Pre-activation job should not contain reaction step")
 
 			// Activation job should contain the reaction step
-			activationJob, err := compiler.buildActivationJob(workflowData, true, "", "test.lock.yml")
+			activationJob, _, err := compiler.buildActivationJob(workflowData, true, "", "test.lock.yml")
 			require.NoError(t, err)
 			require.NotNil(t, activationJob)
 			stepsStr := strings.Join(activationJob.Steps, "\n")
@@ -144,7 +151,7 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 					"Activation job steps should include reaction environment variable")
 
 				// Check activation job permissions include reaction permissions
-				assert.Contains(t, activationJob.Permissions, "issues: write",
+				assert.Contains(t, activationJob.Permissions.RenderToYAML(), "issues: write",
 					"Activation job permissions should include issues: write for reactions")
 			} else {
 				// When reaction is "none" or empty, no reaction step should be added
@@ -163,8 +170,8 @@ func TestBuildPreActivationJob_WithCustomStepsAndOutputs(t *testing.T) {
 
 	// Create workflow data with custom pre-activation job
 	workflowData := &WorkflowData{
-		Name:    "Test Workflow",
-		Command: []string{"test"},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 		Jobs: map[string]any{
 			"pre-activation": map[string]any{
 				"steps": []any{
@@ -198,12 +205,12 @@ func TestBuildActivationJob_Basic(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err, "buildActivationJob should succeed")
 	require.NotNil(t, job)
 
@@ -216,12 +223,12 @@ func TestBuildActivationJob_WithPreActivation(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, true, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, true, "", "test.lock.yml")
 	require.NoError(t, err, "buildActivationJob should succeed with pre-activation")
 	require.NotNil(t, job)
 
@@ -235,13 +242,15 @@ func TestBuildActivationJob_WithReaction(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
-		MarkdownContent: "# Test\n\nContent",
-		AIReaction:      "rocket",
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+		Triggers: TriggerSummary{
+			Commands:           commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}},
+			ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket}},
+		},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -258,12 +267,14 @@ func TestBuildActivationJob_ReactionAfterSetupScripts(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		AIReaction:      "heart",
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Triggers: TriggerSummary{
+			ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionHeart}},
+		},
+		Prompt: PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err, "buildActivationJob should succeed")
 	require.NotNil(t, job)
 
@@ -289,11 +300,11 @@ func TestBuildActivationJob_SkipsSecretValidationWithEnvironment(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		Environment: "environment: production",
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err, "buildActivationJob should succeed")
 	require.NotNil(t, job)
 
@@ -334,10 +345,10 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Environment:    tt.environment,
-				ManualApproval: tt.approval,
+				Environment: tt.environment,
+				Triggers:    TriggerSummary{RunGating: rungating.Resolved{ManualApproval: tt.approval}},
 			}
-			job, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
+			job, _, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, job.Environment)
 		})
@@ -346,11 +357,11 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 
 func TestBuildActivationJob_ManualApprovalPreservesEnvironmentDeployment(t *testing.T) {
 	data := &WorkflowData{
-		Environment:    "environment:\n  name: production\n  url: https://example.com\n  deployment: false",
-		ManualApproval: "approval",
+		Environment: "environment:\n  name: production\n  url: https://example.com\n  deployment: false",
+		Triggers:    TriggerSummary{RunGating: rungating.Resolved{ManualApproval: "approval"}},
 	}
 
-	job, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
+	job, _, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err)
 
 	var compiled map[string]any
@@ -369,11 +380,11 @@ func TestBuildActivationJob_OAuthTokenCheckStep(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err, "buildActivationJob should succeed")
 	require.NotNil(t, job)
 
@@ -392,11 +403,11 @@ func TestBuildActivationJob_OAuthTokenCheckStep_DefaultTokenExprs(t *testing.T) 
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -413,9 +424,9 @@ func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverride(t *testing.T) 
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test\n\nContent",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
 				constants.CopilotGitHubToken: "${{ secrets.MY_ORG_COPILOT_TOKEN }}",
@@ -423,7 +434,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverride(t *testing.T) 
 		},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -439,9 +450,9 @@ func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverrideMultiline(t *te
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test\n\nContent",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
 				constants.CopilotGitHubToken: "${{ secrets.EXAMPLE_TOKEN_A != '' && secrets.EXAMPLE_TOKEN_A ||\n    secrets.EXAMPLE_TOKEN_B != '' && secrets.EXAMPLE_TOKEN_B ||\n    secrets.EXAMPLE_TOKEN_C }}",
@@ -449,7 +460,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverrideMultiline(t *te
 		},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -469,11 +480,11 @@ func TestBuildActivationJob_OAuthCheckAfterSecretValidation(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -495,11 +506,11 @@ func TestBuildActivationJob_OAuthTokenCheckFailedOutput(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -513,13 +524,13 @@ func TestBuildMainJob_Basic(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
-		MarkdownContent: "# Test\n\nContent",
-		AI:              "copilot",
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
-	job, err := compiler.buildMainJob(workflowData, false)
+	job, err := compiler.buildMainJob(workflowData, activationResult{})
 	require.NoError(t, err, "buildMainJob should succeed")
 	require.NotNil(t, job)
 
@@ -532,13 +543,13 @@ func TestBuildMainJob_WithActivation(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
-		MarkdownContent: "# Test\n\nContent",
-		AI:              "copilot",
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
-	job, err := compiler.buildMainJob(workflowData, true)
+	job, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	require.NoError(t, err, "buildMainJob should succeed with activation")
 	require.NotNil(t, job)
 
@@ -552,20 +563,20 @@ func TestBuildMainJob_WithPermissions(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
-		MarkdownContent: "# Test\n\nContent",
-		AI:              "copilot",
-		Permissions:     "contents: read\nissues: write",
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+		Engine:      &EngineConfig{ID: "copilot"},
+		Permissions: NewPermissionsContentsReadIssuesWrite(),
 	}
 
-	job, err := compiler.buildMainJob(workflowData, false)
+	job, err := compiler.buildMainJob(workflowData, activationResult{})
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
 	// Check permissions are set
 	assert.NotEmpty(t, job.Permissions, "Main job should have permissions")
-	assert.Contains(t, job.Permissions, "contents:",
+	assert.Contains(t, job.Permissions.RenderToYAML(), "contents:",
 		"Permissions should include contents")
 }
 
@@ -640,10 +651,12 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:       "Integration Test Workflow",
-		Command:    []string{"test"},
-		StopTime:   "2024-12-31T23:59:59Z",
-		AIReaction: "eyes",
+		DisplayName: "Integration Test Workflow",
+		Triggers: TriggerSummary{
+			Commands:           commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
+			ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}},
+			RunGating:          rungating.Resolved{StopAfter: "2024-12-31T23:59:59Z"},
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
@@ -663,7 +676,7 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 	assert.NotContains(t, stepsStr, "GH_AW_REACTION", "Reaction step should NOT be in pre-activation job")
 
 	// Pre-activation job should NOT have reaction write permissions (reaction moved to activation)
-	assert.NotContains(t, job.Permissions, "issues: write", "Pre-activation should not have issues write for reaction")
+	assert.NotContains(t, job.Permissions.RenderToYAML(), "issues: write", "Pre-activation should not have issues write for reaction")
 
 	// Should have activated output
 	_, hasActivated := job.Outputs["activated"]
@@ -675,13 +688,13 @@ func TestBuildActivationJob_WithWorkflowRunRepoSafety(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
 	// Test with workflow_run repo safety enabled
-	job, err := compiler.buildActivationJob(workflowData, false, "workflow_run", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "workflow_run", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -715,13 +728,13 @@ func TestBuildMainJob_EngineSpecific(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name:            "Test Workflow",
-				Command:         []string{"echo", "test"},
-				MarkdownContent: "# Test\n\nContent",
-				AI:              tt.engine,
+				DisplayName: "Test Workflow",
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+				Engine:      &EngineConfig{ID: tt.engine},
 			}
 
-			job, err := compiler.buildMainJob(workflowData, false)
+			job, err := compiler.buildMainJob(workflowData, activationResult{})
 			require.NoError(t, err, "buildMainJob should succeed for engine %s", tt.engine)
 			require.NotNil(t, job)
 			assert.NotEmpty(t, job.Steps, "Should have steps for engine %s", tt.engine)

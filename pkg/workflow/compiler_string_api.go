@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 )
 
 var compilerStringAPILog = logger.New("workflow:compiler_string_api")
@@ -17,29 +18,26 @@ var compilerStringAPILog = logger.New("workflow:compiler_string_api")
 // CompileToYAML compiles workflow data and returns the YAML as a string
 // without writing to disk. This is useful for Wasm builds and programmatic usage.
 func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string) (string, error) {
-	compilerStringAPILog.Printf("CompileToYAML: markdownPath=%s", markdownPath)
-	c.markdownPath = markdownPath
-	c.skipHeader = true
-	c.configureGHESCompatibility()
-	if workflowData != nil {
-		workflowData.GHES = c.ghesArtifactCompat
-	}
-	// Clear contentOverride after compilation (set by ParseWorkflowString)
-	defer func() { c.contentOverride = "" }()
+	defer c.finishRun(c.engineCatalog)
+	return c.compileToYAML(workflowData, markdownPath)
+}
 
+func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string) (string, error) {
+	compilerStringAPILog.Printf("CompileToYAML: markdownPath=%s", markdownPath)
 	startTime := time.Now()
 	defer func() {
 		workflowLog.Printf("CompileToYAML completed in %v", time.Since(startTime))
 	}()
 
-	c.stepOrderTracker = NewStepOrderTracker()
-	c.scheduleFriendlyFormats = nil
-
-	if c.artifactManager == nil {
-		c.artifactManager = NewArtifactManager()
-	} else {
-		c.artifactManager.Reset()
+	workflowData = workflowForCompile(workflowData)
+	if err := c.resetForCompile(workflowData, markdownPath); err != nil {
+		return "", err
 	}
+	if workflowData.EngineDefinitions.ByID == nil {
+		workflowData.EngineDefinitions.ByID = c.engineCatalog.definitions
+	}
+
+	c.yamlOutput = true
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
@@ -47,13 +45,21 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 		return "", err
 	}
 
-	yamlContent, _, _, err := c.generateAndValidateYAML(workflowData, markdownPath, lockFile)
+	if err := c.populateWorkflowHashes(workflowData, markdownPath); err != nil {
+		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
+	}
+
+	var output memoryWorkflowOutput
+	yamlContent, _, _, err := c.generateAndValidateYAML(workflowData, markdownPath, lockFile, &output)
 	if err != nil {
 		return "", err
 	}
 	c.reportAutoModelRouting(workflowData, markdownPath)
 
-	return yamlContent, nil
+	if _, err := output.writeLock(lockFile, yamlContent); err != nil {
+		return "", err
+	}
+	return output.yaml, nil
 }
 
 // ParseWorkflowString parses workflow markdown content from a string rather than a file.
@@ -62,17 +68,11 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*WorkflowData, error) {
 	workflowLog.Printf("ParseWorkflowString: parsing %d bytes with virtual path %s", len(content), virtualPath)
 
-	c.configureGHESCompatibility()
-
 	cleanPath := filepath.Clean(virtualPath)
+	defer c.finishRun(c.engineCatalog)
+	c.resetForParse(cleanPath)
 
-	// Store content so downstream code can use it instead of reading from disk.
-	// Cleared in CompileToYAML after compilation completes.
-	c.contentOverride = content
-
-	// Enable inline prompt mode for string-based compilation (Wasm/browser)
-	// since runtime-import macros cannot resolve without filesystem access
-	c.inlinePrompt = true
+	c.stringRun = true
 
 	parseResult, err := c.parseStringFrontmatter(content, cleanPath)
 	if err != nil {
@@ -82,6 +82,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	if err := c.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
+	c.ensureSharedActionCacheAndResolver()
 	if err := c.validateStringWorkflowData(ctx.workflowData, cleanPath); err != nil {
 		return nil, err
 	}
@@ -112,6 +113,8 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 	if err := c.preprocessScheduleFields(result.Frontmatter, cleanPath, content); err != nil {
 		return nil, err
 	}
+	// Normalize connector syntax on the cloned frontmatter before the native
+	// schema sees it, without modifying the authored source.
 	if err := c.normalizeWorkflowConnectors(result, cleanPath, content, isMainWorkflowFrontmatter(result.Frontmatter)); err != nil {
 		return nil, err
 	}
@@ -138,12 +141,19 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 		compilerStringAPILog.Printf("ParseWorkflowString: schema validation failed for %s", cleanPath)
 		return nil, err
 	}
+	skillsCfg, err := decodeSection(frontmatterForValidation, skills.FieldName, skills.Decode)
+	if err != nil {
+		compilerStringAPILog.Printf("ParseWorkflowString: skills validation failed for %s: %v", cleanPath, err)
+		return nil, err
+	}
 
 	compilerStringAPILog.Printf("ParseWorkflowString: frontmatter validated, frontmatter_fields=%d", len(frontmatterForValidation))
 
 	// Build parse result to reuse the rest of the orchestrator pipeline
 	parsed := createFrontmatterParseResult(cleanPath, []byte(content), result, frontmatterForValidation)
+	document.Location.Virtual = true
 	parsed.document = document
+	parsed.skills = skillsCfg
 	return parsed, nil
 }
 
@@ -161,12 +171,12 @@ func (c *Compiler) validateStringWorkflowData(workflowData *WorkflowData, cleanP
 	}
 
 	// Validate bash tool configuration
-	if err := validateBashToolConfig(workflowData.ParsedTools, workflowData.Name); err != nil {
+	if err := validateBashToolConfig(workflowData.Tools, workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 
 	// Validate that cli-proxy is not enabled while shell execution is refused
-	if err := validateCLIProxyBashCompatibility(workflowData.Tools, workflowData.Name); err != nil {
+	if err := validateCLIProxyBashCompatibility(workflowData.Tools, workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 
@@ -181,28 +191,24 @@ func (c *Compiler) validateStringWorkflowData(workflowData *WorkflowData, cleanP
 	}
 
 	// Validate GitHub tool configuration
-	if err := validateGitHubToolConfig(workflowData.ParsedTools, workflowData.Name); err != nil {
+	if err := validateGitHubToolConfig(workflowData.Tools, workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 
 	// Validate GitHub tool read-only configuration
-	if err := validateGitHubReadOnly(workflowData.ParsedTools, workflowData.Name); err != nil {
+	if err := validateGitHubReadOnly(workflowData.Tools, workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 
 	// Validate GitHub guard policy configuration
-	if err := validateGitHubGuardPolicy(workflowData.ParsedTools, workflowData.Name); err != nil {
+	if err := validateGitHubGuardPolicy(workflowData.Tools, workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
-	emitGitHubLockdownGuardPolicyWarning(c, workflowData.ParsedTools, cleanPath)
-	emitMinIntegrityNoneBashWarning(c, workflowData.ParsedTools, cleanPath)
+	emitGitHubLockdownGuardPolicyWarning(c, workflowData.Tools, cleanPath)
+	emitMinIntegrityNoneBashWarning(c, workflowData.Tools, cleanPath)
 
 	// Validate integrity-reactions feature configuration
-	var gatewayConfig *MCPGatewayRuntimeConfig
-	if workflowData.SandboxConfig != nil {
-		gatewayConfig = workflowData.SandboxConfig.MCP
-	}
-	if err := validateIntegrityReactions(workflowData.ParsedTools, workflowData.Name, workflowData, gatewayConfig); err != nil {
+	if err := validateIntegrityReactions(workflowData.Tools, workflowData.DisplayName, workflowData, workflowData.Sandbox.MCP); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 	return nil

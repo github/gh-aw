@@ -1,81 +1,19 @@
 package cli
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/spf13/cobra"
 )
 
-// workCancelOperations cancels exact available Work. Work already cancelled with
-// the same reason is skipped; claimed Work must be released first.
-func workCancelOperations(state workqueue.Projection, ids []string, reason string) ([]workqueue.Operation, error) {
-	operations := []workqueue.Operation{}
-	for _, id := range ids {
-		work := state.Works[id]
-		switch {
-		case work == nil:
-			return nil, fmt.Errorf("work_missing: unknown Work %s", workQueueText(id))
-		case work.State == "cancelled" && work.CancellationReason == reason:
-			continue
-		case work.State == "claimed":
-			return nil, fmt.Errorf("ownership_conflict: Work %s is claimed; release dispatch %s first", workQueueText(id), workQueueText(workQueueClaimDispatch(state, work)))
-		case work.State != "available":
-			return nil, fmt.Errorf("work_terminal: Work %s is %s", workQueueText(id), work.State)
-		}
-		operation, err := workqueue.Op(workqueue.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: id, Reason: reason})
-		if err != nil {
-			return nil, err
-		}
-		operations = append(operations, operation)
-	}
-	return operations, nil
-}
-
-func workQueueClaimDispatch(state workqueue.Projection, work *workqueue.WorkState) string {
-	if claim := state.Claims[work.ClaimID]; claim != nil {
-		return claim.DispatchID
-	}
-	return ""
-}
-
-// workReleaseOperations releases a non-closed dispatch: Release cancels every open
-// Claim, and Work whose next attempt would exceed its pool's max_attempts is cancelled.
-func workReleaseOperations(state workqueue.Projection, dispatchID, reason string, maxAttempts func(string) int) ([]workqueue.Operation, error) {
-	dispatch := state.Dispatches[dispatchID]
-	if dispatch == nil {
-		return nil, fmt.Errorf("dispatch_missing: unknown dispatch %s", workQueueText(dispatchID))
-	}
-	if dispatch.State == "closed" {
-		return []workqueue.Operation{}, nil
-	}
-	values := []any{workqueue.ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: reason}}
-	// A non-closed Dispatch holds its open Claim; Release cancels it.
-	claim := state.OpenClaim(dispatch)
-	if work := state.Works[claim.WorkID]; work.Attempts+1 >= maxAttempts(work.Pool) {
-		values = append(values, workqueue.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: work.WorkID, Reason: "attempts_exhausted", ClaimID: claim.ClaimID})
-	}
-	operations := make([]workqueue.Operation, 0, len(values))
-	for _, value := range values {
-		operation, err := workqueue.Op(value)
-		if err != nil {
-			return nil, err
-		}
-		operations = append(operations, operation)
-	}
-	return operations, nil
-}
-
 func workPublicationSummary(published workqueue.Publication) map[string]any {
-	summary := map[string]any{"committed": published.Committed, "recovered": published.Recovered, "request_id": published.Request.ID, "head": published.Head}
-	if published.Commit != nil {
-		summary["commit_id"] = published.Commit.ID
-		summary["operations"] = len(published.Commit.Operations)
+	summary := map[string]any{"committed": published.Committed, "recovered": published.Recovered, "request_id": published.RequestID, "head": published.Head}
+	if published.CommitID != "" {
+		summary["commit_id"] = published.CommitID
+		summary["operations"] = published.Operations
 	}
 	return summary
 }
@@ -97,17 +35,14 @@ func workCancelCommand() *cobra.Command {
 		if len(ids) < 1 || len(ids) > workqueue.OperationsPerCommit || slices.Contains(ids, "") {
 			return errors.New("--work-id requires 1..256 nonempty Work IDs")
 		}
-		published, err := workBranch(cmd).Publish(cmd.Context(), workActor(cmd), "cancel_work", workqueue.CancelWorkParameters{WorkIDs: ids, Reason: reason},
-			func(state workqueue.Projection, _ workqueue.Request) ([]workqueue.Operation, error) {
-				return workCancelOperations(state, ids, reason)
-			})
+		published, err := workBranch(cmd).CancelWork(cmd.Context(), workActor(cmd), ids, reason, false)
 		if err != nil {
 			return err
 		}
 		if !published.Committed {
 			return workPrint(cmd, workPublicationSummary(published), "Selected Work is already cancelled; nothing published")
 		}
-		return workPrint(cmd, workPublicationSummary(published), fmt.Sprintf("Cancelled %d Work (%s); request=%s", len(published.Commit.Operations), reason, published.Request.ID))
+		return workPrint(cmd, workPublicationSummary(published), fmt.Sprintf("Cancelled %d Work (%s); request=%s", published.Operations, reason, published.RequestID))
 	}
 	return cmd
 }
@@ -133,18 +68,14 @@ func workReleaseCommand() *cobra.Command {
 		if !slices.Contains(workqueue.ReleaseReasons, reason) {
 			return fmt.Errorf("reason_invalid: --reason must be one of %s", workQueueReasonList(workqueue.ReleaseReasons))
 		}
-		maxAttempts := workMaxAttempts()
-		published, err := workBranch(cmd).Publish(cmd.Context(), workActor(cmd), "release", workqueue.ReleaseParameters{DispatchID: dispatchID, Reason: reason},
-			func(state workqueue.Projection, _ workqueue.Request) ([]workqueue.Operation, error) {
-				return workReleaseOperations(state, dispatchID, reason, maxAttempts)
-			})
+		published, err := workBranch(cmd).Release(cmd.Context(), workActor(cmd), dispatchID, reason, workMaxAttempts())
 		if err != nil {
 			return err
 		}
 		if !published.Committed {
 			return workPrint(cmd, workPublicationSummary(published), "Dispatch is already closed; nothing published")
 		}
-		return workPrint(cmd, workPublicationSummary(published), fmt.Sprintf("Released dispatch %s (%s); request=%s", workQueueText(dispatchID), reason, published.Request.ID))
+		return workPrint(cmd, workPublicationSummary(published), fmt.Sprintf("Released dispatch %s (%s); request=%s", workQueueText(dispatchID), reason, published.RequestID))
 	}
 	return cmd
 }
@@ -180,86 +111,54 @@ func workRunSubmitCommand(cmd *cobra.Command, _ []string) error {
 	if profile == "" {
 		return errors.New("work_invalid: --worker-profile is required (the worker workflow ID)")
 	}
-	payload, err := workReadJSON(cmd)
+	payload, err := workReadInput(cmd)
 	if err != nil {
 		return err
 	}
-	if !cmd.Flags().Changed("graph-id") {
-		if graph, err = workqueue.IndependentGraphID(payload); err != nil {
-			return err
-		}
+	var graphID *string
+	if cmd.Flags().Changed("graph-id") {
+		graphID = &graph
 	}
-	work, err := workqueue.NewWork(graph, key, pool, profile, priority, payload, nil)
+	published, err := workBranch(cmd).SubmitWork(cmd.Context(), workActor(cmd), workqueue.NewWorkRequest{
+		Payload:       payload,
+		GraphID:       graphID,
+		NodeKey:       key,
+		Pool:          pool,
+		WorkerProfile: profile,
+		Priority:      priority,
+	})
 	if err != nil {
 		return err
 	}
-	published, err := workPublishWork(cmd, []workqueue.WorkDefinition{work})
-	if err != nil {
-		return err
+	if len(published.WorkIDs) != 1 {
+		return errors.New("work_invalid: submit-work returned no Work ID")
 	}
+	workID := published.WorkIDs[0] //nolint:uncheckedsliceindex // len(published.WorkIDs) == 1 is checked above
 	if !published.Committed {
-		return workPrint(cmd, map[string]any{"work_id": work.WorkID, "created": false}, "Work "+work.WorkID+" already admitted")
+		return workPrint(cmd, map[string]any{"work_id": workID, "created": false}, "Work "+workID+" already admitted")
 	}
-	return workPrint(cmd, map[string]any{"work_id": work.WorkID, "created": !published.Recovered, "publication": workPublicationSummary(published)}, "Admitted Work "+work.WorkID)
-}
-
-// workPublishWork submits Work; already admitted identities are skipped (replay
-// treats an existing Work ID as a no-op).
-func workPublishWork(cmd *cobra.Command, works []workqueue.WorkDefinition) (workqueue.Publication, error) {
-	ids := make([]string, 0, len(works))
-	for _, work := range works {
-		ids = append(ids, work.WorkID)
-	}
-	return workBranch(cmd).Publish(cmd.Context(), workActor(cmd), "submit", workqueue.WorkIDsParameters{WorkIDs: ids},
-		func(state workqueue.Projection, _ workqueue.Request) ([]workqueue.Operation, error) {
-			operations := []workqueue.Operation{}
-			for _, work := range works {
-				if _, exists := state.Works[work.WorkID]; exists {
-					continue
-				}
-				operation, err := workqueue.Op(work)
-				if err != nil {
-					return nil, err
-				}
-				operations = append(operations, operation)
-			}
-			return operations, nil
-		})
+	return workPrint(cmd, map[string]any{"work_id": workID, "created": !published.Recovered, "publication": workPublicationSummary(published)}, "Admitted Work "+workID)
 }
 
 func workSubmitGraphCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use: "submit-graph", Short: "Atomically submit 1..256 complete v5 Work operations",
+		Use: "submit-graph", Short: "Atomically submit 1..256 complete v6 Work operations",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			data, err := workReadJSON(cmd)
+			data, err := workReadInput(cmd)
 			if err != nil {
 				return err
 			}
-			var nodes []workqueue.WorkDefinition
-			decoder := json.NewDecoder(bytes.NewReader(data))
-			decoder.DisallowUnknownFields()
-			if err := decoder.Decode(&nodes); err != nil || len(nodes) == 0 || len(nodes) > workqueue.OperationsPerCommit {
-				return errors.New("graph_invalid: expected a JSON array of 1..256 complete Work operations")
-			}
-			if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
-				return errors.New("graph_invalid: expected a JSON array of 1..256 complete Work operations")
-			}
-			for _, node := range nodes {
-				if err := workqueue.ValidateWork(node); err != nil {
-					return err
-				}
-			}
-			published, err := workPublishWork(cmd, nodes)
+			published, err := workBranch(cmd).SubmitGraph(cmd.Context(), workActor(cmd), data)
 			if err != nil {
 				return err
 			}
 			if !published.Committed {
 				return workPrint(cmd, workPublicationSummary(published), "Every graph node is already admitted")
 			}
-			return workPrint(cmd, workPublicationSummary(published), fmt.Sprintf("Admitted %d graph nodes atomically", len(published.Commit.Operations)))
+			return workPrint(cmd, workPublicationSummary(published), fmt.Sprintf("Admitted %d graph nodes atomically", published.Operations))
 		},
 	}
-	cmd.Flags().String("file", "", "JSON array of v5 Work operations (- for stdin)")
+	cmd.Flags().String("file", "", "JSON array of v6 Work operations (- for stdin)")
 	return cmd
 }

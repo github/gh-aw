@@ -25,8 +25,6 @@
 package workflow
 
 import (
-	"fmt"
-	"os"
 	"regexp"
 	"strings"
 
@@ -51,62 +49,65 @@ func normalizePlaywrightBrowser(browser string) string {
 // validatePlaywrightMode validates that Playwright mode is static and rejects
 // the removed built-in MCP integration.
 func (c *Compiler) validatePlaywrightMode(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.Tools == nil {
+	if workflowData == nil {
 		return nil
 	}
 
-	playwrightTool, ok := workflowData.Tools["playwright"]
-	if !ok || playwrightTool == false {
+	config := workflowData.EffectiveTools().Playwright
+	if config == nil {
 		return nil
 	}
-	if config, ok := playwrightTool.(map[string]any); ok {
-		if mode, ok := config["mode"].(string); ok && hasExpressionMarker(mode) {
-			return NewValidationError(
-				"tools.playwright.mode",
-				mode,
-				"mode must be a literal value; expressions are not allowed",
-				"Remove mode because the built-in Playwright integration is CLI-only",
-			)
-		}
-		if mode, ok := config["mode"].(string); ok && strings.EqualFold(mode, "mcp") {
-			return NewValidationError(
-				"tools.playwright.mode",
-				mode,
-				"built-in Playwright MCP support has been removed",
-				"Remove `mode: mcp`, then update prompts to run `playwright-cli <command>` from bash. If MCP is still required, configure Playwright explicitly under `mcp-servers`. See https://github.com/github/gh-aw/blob/main/docs/src/content/docs/reference/playwright.md",
-			)
-		}
-		if browsers, ok := config["browsers"].([]any); ok {
-			if len(browsers) == 0 {
-				return NewValidationError(
-					"tools.playwright.browsers",
-					"[]",
-					"at least one browser is required",
-					"Omit browsers to use the default Chromium browser",
-				)
-			}
-			for _, browser := range browsers {
-				name, ok := browser.(string)
-				if !ok || normalizePlaywrightBrowser(name) == "" {
-					return NewValidationError(
-						"tools.playwright.browsers",
-						fmt.Sprint(browser),
-						"unsupported browser; choose chrome, chrome-for-testing, chromium, firefox, or webkit",
-						"Set browsers to a list containing supported Playwright browser names",
-					)
-				}
-			}
+	mode := config.Mode
+	if hasExpressionMarker(mode) {
+		return NewValidationError(
+			"tools.playwright.mode",
+			mode,
+			"mode must be a literal value; expressions are not allowed",
+			"Remove mode because the built-in Playwright integration is CLI-only",
+		)
+	}
+	if strings.EqualFold(mode, "mcp") {
+		return NewValidationError(
+			"tools.playwright.mode",
+			mode,
+			"built-in Playwright MCP support has been removed",
+			"Remove `mode: mcp`, then update prompts to run `playwright-cli <command>` from bash. If MCP is still required, configure Playwright explicitly under `mcp-servers`. See https://github.com/github/gh-aw/blob/main/docs/src/content/docs/reference/playwright.md",
+		)
+	}
+	if config.BrowserListError != nil {
+		return config.BrowserListError
+	}
+	if config.Browsers != nil && len(config.Browsers) == 0 {
+		return NewValidationError(
+			"tools.playwright.browsers",
+			"[]",
+			"at least one browser is required",
+			"Omit browsers to use the default Chromium browser",
+		)
+	}
+	for _, browser := range config.Browsers {
+		if normalizePlaywrightBrowser(browser) == "" {
+			return invalidPlaywrightBrowser(browser)
 		}
 	}
 	return nil
 }
 
+func invalidPlaywrightBrowser(value string) error {
+	return NewValidationError(
+		"tools.playwright.browsers",
+		value,
+		"unsupported browser; choose chrome, chrome-for-testing, chromium, firefox, or webkit",
+		"Set browsers to a list containing supported Playwright browser names",
+	)
+}
+
 func (c *Compiler) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowData, markdownPath string) {
-	if workflowData == nil || !isPlaywrightCLIMode(workflowData.Tools) || !hasPlaywrightBrowserInstallStep(workflowData) {
+	if workflowData == nil || !hasPlaywrightTool(workflowData.Tools) || !hasPlaywrightBrowserInstallStep(workflowData) {
 		return
 	}
 
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
 		"custom steps install Playwright browser engines. Remove those installation commands and use `tools.playwright.browsers` instead; the compiler provisions the selected browsers before the agent starts."))
 	c.IncrementWarningCount()
 }
@@ -114,7 +115,7 @@ func (c *Compiler) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowDat
 func hasPlaywrightBrowserInstallStep(workflowData *WorkflowData) bool {
 	sections := []string{
 		workflowData.PreSteps,
-		workflowData.CustomSteps,
+		workflowData.Steps,
 		workflowData.PreAgentSteps,
 		workflowData.PostSteps,
 	}

@@ -5,11 +5,11 @@ package workflow
 import (
 	"bytes"
 	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,7 +32,7 @@ func TestConnectorMinimalReadCommentExposure(t *testing.T) {
 				_, parsed, _ := parseAzureDevOpsConsumer(t, "tools:\n  azure-devops: [get-work-item-description]\nsafe-outputs:\n  azure-devops-comment-on-work-item:\n")
 				data, readers, secrets = parsed, []string{"get_work_item_description"}, []string{"AZURE_DEVOPS_READ_TOKEN"}
 			}
-			connector := data.Connectors[provider]
+			connector := data.Connectors.Resolved[provider]
 			require.Equal(t, readers, connector.Agent.ToolNames())
 			require.Equal(t, secrets, connector.Agent.Secrets())
 			effect := "add-comment"
@@ -55,21 +55,8 @@ func checkMinimalConnectorAdvertisement(t *testing.T, encoded string, names []st
 	require.NoError(t, err)
 	module, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), "node", "-e", `
-const assert = require("node:assert/strict");
-const {Readable,Writable} = require("node:stream");
-const input = JSON.parse(require("node:fs").readFileSync(0,"utf8"));
-let output = "";
-const sink = new Writable({write(chunk,encoding,next){output += chunk.toString();next();}});
-require(process.argv[1]).serve(input.plan,
-  Readable.from([JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list"})+"\n"]),sink,
-  {env:new Proxy({}, {get(){throw Error("advertisement read a credential");}}),
-   fetchImpl(){throw Error("advertisement made a provider request");}}
-).then(()=>{
-  const result = JSON.parse(output.trim()).result;
-  assert.deepEqual(result.tools.map(tool=>tool.name).sort(),input.names.slice().sort());
-}).catch(error=>{console.error(error);process.exitCode=1;});
-`, module)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "connector_minimal_exposure_check_minimal_connector_advertisement.cjs"), module)
+
 	command.Stdin = bytes.NewReader(payload)
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -11,23 +12,23 @@ import (
 func TestValidateArcDindRootless(t *testing.T) {
 	t.Run("no error when topology is not arc-dind", func(t *testing.T) {
 		wd := &WorkflowData{
-			CustomSteps: "      - run: sudo apt-get install -y gcc\n",
+			Steps: "      - run: sudo apt-get install -y gcc\n",
 		}
 		assert.NoError(t, validateArcDindRootless(wd))
 	})
 
 	t.Run("no error when no steps use sudo", func(t *testing.T) {
 		wd := &WorkflowData{
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
-			CustomSteps:  "      - run: echo hello\n",
+			Runner: runner.Config{Topology: runner.TopologyArcDind},
+			Steps:  "      - run: echo hello\n",
 		}
 		assert.NoError(t, validateArcDindRootless(wd))
 	})
 
 	t.Run("error when custom steps use sudo", func(t *testing.T) {
 		wd := &WorkflowData{
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
-			CustomSteps:  "      - run: sudo apt-get install -y gcc\n",
+			Runner: runner.Config{Topology: runner.TopologyArcDind},
+			Steps:  "      - run: sudo apt-get install -y gcc\n",
 		}
 		err := validateArcDindRootless(wd)
 		require.Error(t, err)
@@ -37,8 +38,8 @@ func TestValidateArcDindRootless(t *testing.T) {
 
 	t.Run("error when pre-steps use apt-get install", func(t *testing.T) {
 		wd := &WorkflowData{
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
-			PreSteps:     "      - run: apt-get install -y build-essential\n",
+			Runner:   runner.Config{Topology: runner.TopologyArcDind},
+			PreSteps: "      - run: apt-get install -y build-essential\n",
 		}
 		err := validateArcDindRootless(wd)
 		require.Error(t, err)
@@ -48,8 +49,8 @@ func TestValidateArcDindRootless(t *testing.T) {
 
 	t.Run("error when post-steps use sudo", func(t *testing.T) {
 		wd := &WorkflowData{
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
-			PostSteps:    "      - run: sudo rm -rf /tmp/cache\n",
+			Runner:    runner.Config{Topology: runner.TopologyArcDind},
+			PostSteps: "      - run: sudo rm -rf /tmp/cache\n",
 		}
 		err := validateArcDindRootless(wd)
 		require.Error(t, err)
@@ -58,31 +59,31 @@ func TestValidateArcDindRootless(t *testing.T) {
 
 	t.Run("no error when steps are empty", func(t *testing.T) {
 		wd := &WorkflowData{
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+			Runner: runner.Config{Topology: runner.TopologyArcDind},
 		}
 		assert.NoError(t, validateArcDindRootless(wd))
 	})
 
 	t.Run("ignores comments containing sudo", func(t *testing.T) {
 		wd := &WorkflowData{
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
-			CustomSteps:  "      - run: |\n          # don't use sudo here\n          echo hello\n",
+			Runner: runner.Config{Topology: runner.TopologyArcDind},
+			Steps:  "      - run: |\n          # don't use sudo here\n          echo hello\n",
 		}
 		assert.NoError(t, validateArcDindRootless(wd))
 	})
 
 	t.Run("no false positive on step name mentioning sudo", func(t *testing.T) {
 		wd := &WorkflowData{
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
-			CustomSteps:  "      - name: avoid sudo operations\n        run: echo hello\n",
+			Runner: runner.Config{Topology: runner.TopologyArcDind},
+			Steps:  "      - name: avoid sudo operations\n        run: echo hello\n",
 		}
 		assert.NoError(t, validateArcDindRootless(wd))
 	})
 
 	t.Run("error when arc-dind pins AWF older than minimum", func(t *testing.T) {
 		wd := &WorkflowData{
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
-			NetworkPermissions: &NetworkPermissions{
+			Runner: runner.Config{Topology: runner.TopologyArcDind},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: "v0.27.19",
@@ -97,14 +98,14 @@ func TestValidateArcDindRootless(t *testing.T) {
 
 	t.Run("no error when arc-dind uses minimum required AWF version", func(t *testing.T) {
 		wd := &WorkflowData{
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
-			NetworkPermissions: &NetworkPermissions{
+			Runner: runner.Config{Topology: runner.TopologyArcDind},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: string(constants.AWFArcDindMinVersion),
 				},
 			},
-			CustomSteps: "      - run: echo hello\n",
+			Steps: "      - run: echo hello\n",
 		}
 		assert.NoError(t, validateArcDindRootless(wd))
 	})

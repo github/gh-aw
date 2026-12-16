@@ -39,13 +39,7 @@
 package workflow
 
 import (
-	"fmt"
-	"os"
 	"regexp"
-	"slices"
-	"strings"
-
-	"github.com/goccy/go-yaml"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -69,38 +63,13 @@ var boundedForkPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/([A-Za-z0-9_.-]+|\
 // dangerous-trigger strict-only warning is skipped; the insecure-checkout check still runs
 // and emits a non-strict warning when checkout is not explicitly disabled.
 func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, markdownPath string) error { //nolint:largefunc // Trigger checks share parsed state and diagnostics.
-	workflowData.pullRequestTargetWarned = false
-	// Fast path: skip expensive YAML parsing when the On field cannot possibly contain
-	// a pull_request_target trigger. This avoids yaml.Unmarshal on every
-	// validateWorkflowData call for the common case of non-pull_request_target workflows.
-	// The YAML parsing below is the authoritative check — the fast path only provides
-	// early exit when the literal string is absent. If the string appears as part of a
-	// longer YAML key (e.g. pull_request_target_staging), the YAML parse will correctly
-	// find no "pull_request_target" key and return nil, so there are no false positives.
-	if !strings.Contains(workflowData.On, "pull_request_target") {
+	c.compileState.pullRequestTargetWarned = false
+	if !workflowData.Triggers.HasPullRequestTarget {
 		return nil
 	}
-
-	pullRequestTargetLog.Print("Validating pull_request_target trigger security")
-
-	// Parse the On field as YAML to confirm pull_request_target is actually a trigger key.
-	var parsedData map[string]any
-	if err := yaml.Unmarshal([]byte(workflowData.On), &parsedData); err != nil {
-		pullRequestTargetLog.Printf("Could not parse On field as YAML: %v", err)
-		return nil
-	}
-
-	onData, hasOn := parsedData["on"]
-	if !hasOn {
-		return nil
-	}
-
-	if !frontmatterHasTrigger(onData, "pull_request_target") {
-		return nil
-	}
-
-	effectiveStrictMode := c.effectiveStrictMode(workflowData.RawFrontmatter)
-	for _, role := range workflowData.Roles {
+	policy := workflowData.Triggers.Target
+	effectiveStrictMode := c.workflowStrict(workflowData)
+	for _, role := range workflowData.Triggers.TriggerAccess.Roles {
 		if role != "all" && role != "read" {
 			continue
 		}
@@ -114,17 +83,17 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 			return formatCompilerError(markdownPath, "error", message, nil)
 		}
 		if !dangerouslyAllowsFeatureFlag(
-			workflowData.Features,
+			workflowData.WorkflowPolicy.Features,
 			constants.DangerouslyAllowRolesReadAndPullRequestTargetFeatureFlag,
 		) {
 			message += "\nTo suppress this warning in non-strict mode only, set " +
 				"features.dangerously-allow-roles-read-and-pull-request-target: true."
-			fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 			c.IncrementWarningCount()
 		}
 		break
 	}
-	if effectiveStrictMode && !hasSupportedPullRequestTargetForks(workflowData.RawFrontmatter) {
+	if effectiveStrictMode && !policy.SupportedForks {
 		return formatCompilerError(markdownPath, "error",
 			"pull_request_target requires supported fork patterns in strict mode.\n"+
 				"Omit on.pull_request_target.forks for same-repository PRs only, or list exact\n"+
@@ -134,33 +103,11 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 				"checkout: false and on.pull_request_target.acknowledge-risk do not bypass this requirement.\n"+
 				"Actor authorization and trusted-checkout restrictions remain mandatory.", nil)
 	}
-	var acknowledged bool
-	var unrestrictedForks bool
-	var allowedCheckouts []any
-	if on, ok := workflowData.RawFrontmatter["on"].(map[string]any); ok {
-		if trigger, ok := on["pull_request_target"].(map[string]any); ok {
-			acknowledged = trigger["acknowledge-risk"] == true
-			switch forks := trigger["forks"].(type) {
-			case string:
-				unrestrictedForks = forks == "*"
-			case []any:
-				unrestrictedForks = slices.Contains(forks, any("*"))
-			}
-			if entries, ok := trigger["allowed-checkouts"].([]any); ok {
-				allowedCheckouts = entries
-			}
-		}
-	}
-
-	var features map[string]any
-	if topLevelFeatures, ok := workflowData.RawFrontmatter["features"].(map[string]any); ok {
-		features = topLevelFeatures
-	}
 	allowUnrestrictedForks := dangerouslyAllowsFeatureFlag(
-		features,
+		workflowData.WorkflowPolicy.MainFeatures,
 		constants.DangerouslyAllowPullRequestTargetForksAllFeatureFlag,
 	)
-	if effectiveStrictMode && unrestrictedForks && !allowUnrestrictedForks {
+	if effectiveStrictMode && policy.UnrestrictedForks && !allowUnrestrictedForks {
 		return formatCompilerError(markdownPath, "error",
 			"pull_request_target.forks contains '*' and allows PRs from any fork.\n"+
 				"Strict mode requires exact owner/repo entries or deliberately trusted owner/* patterns.\n"+
@@ -170,7 +117,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 				"acknowledge-risk does not bypass this restriction; actor authorization and checkout restrictions remain enforced.", nil)
 	}
 
-	if unrestrictedForks {
+	if policy.UnrestrictedForks {
 		message := "pull_request_target.forks contains '*' and allows PRs from any fork.\n" +
 			"Prefer restricting forks to exact owner/repo entries or deliberately trusted owner/* patterns.\n" +
 			"Omit forks (or use forks: []) for same-repository PRs only.\n" +
@@ -179,14 +126,14 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 		if allowUnrestrictedForks {
 			message += "\nThe dangerous feature flag features.dangerously-allow-pull-request-target-forks-all is enabled."
 		}
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 		c.IncrementWarningCount()
 	}
 
 	// In strict mode, emit a warning unless the trigger-specific risk is acknowledged,
 	// regardless of whether checkout is disabled. The workflow still runs with full write
 	// permissions and has access to all repository secrets.
-	if effectiveStrictMode && !acknowledged {
+	if effectiveStrictMode && !policy.Acknowledged {
 		pullRequestTargetLog.Print("Emitting strict mode warning: pull_request_target is a very dangerous trigger")
 		warningMsg := "pull_request_target is a very dangerous trigger.\n" +
 			"This event runs with full write permissions and access to all repository secrets.\n" +
@@ -196,10 +143,10 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 			"If you only need to react to PR events without write access, use pull_request instead.\n" +
 			"To acknowledge this risk only, set on.pull_request_target.acknowledge-risk: true.\n" +
 			"See: https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/"
-		if _, err := fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", warningMsg)); err != nil {
-			return fmt.Errorf("write pull_request_target warning: %w", err)
+		if err := c.writeCheckedDiagnostic("write pull_request_target warning", formatCompilerMessage(markdownPath, "warning", warningMsg)); err != nil {
+			return err
 		}
-		workflowData.pullRequestTargetWarned = true
+		c.compileState.pullRequestTargetWarned = true
 		c.IncrementWarningCount()
 	}
 
@@ -207,13 +154,13 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 	// the workflow will not execute PR code — no further action needed.
 	// Auto-disabled checkout (when no checkout key is present) does not count as explicit
 	// acknowledgement of the security risk, so the warning/error is still emitted in that case.
-	if workflowData.CheckoutExplicitlyDisabled {
+	if workflowData.Checkout.ExplicitlyDisabled {
 		pullRequestTargetLog.Print("checkout: false is explicitly set by user, skipping insecure-checkout error")
 		return nil
 	}
 
 	// Every checkout must target a supported base ref or a declared literal repository/ref pair.
-	if hasOnlyTrustedPullRequestTargetCheckouts(workflowData.CheckoutConfigs, allowedCheckouts) {
+	if hasOnlyTrustedPullRequestTargetCheckouts(workflowData.Checkout.Entries, policy.AllowedCheckouts) {
 		pullRequestTargetLog.Print("checkout config is restricted to trusted repository/ref pairs, skipping insecure-checkout error")
 		return nil
 	}
@@ -244,24 +191,13 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 	}
 
 	// Non-strict mode: emit a warning so existing workflows continue to compile.
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 	c.IncrementWarningCount()
 
 	return nil
 }
 
-func hasSupportedPullRequestTargetForks(frontmatter map[string]any) bool {
-	if on, ok := frontmatter["on"].(string); ok {
-		return on == "pull_request_target"
-	}
-	on, ok := frontmatter["on"].(map[string]any)
-	if !ok {
-		return false
-	}
-	trigger, ok := on["pull_request_target"].(map[string]any)
-	if !ok {
-		return false
-	}
+func hasSupportedPullRequestTargetForks(trigger map[string]any) bool {
 	if _, hasForks := trigger["forks"]; !hasForks {
 		return true
 	}
@@ -287,7 +223,7 @@ func dangerouslyAllowsFeatureFlag(features map[string]any, flag constants.Featur
 	return found && isBoolean && enabled
 }
 
-func hasOnlyTrustedPullRequestTargetCheckouts(configs []*CheckoutConfig, allowedCheckouts []any) bool {
+func hasOnlyTrustedPullRequestTargetCheckouts(configs []*CheckoutConfig, allowedCheckouts []checkoutPair) bool {
 	if len(configs) == 0 {
 		return false
 	}
@@ -299,7 +235,7 @@ func hasOnlyTrustedPullRequestTargetCheckouts(configs []*CheckoutConfig, allowed
 	return true
 }
 
-func isAllowedPullRequestTargetCheckout(cfg *CheckoutConfig, allowedCheckouts []any) bool {
+func isAllowedPullRequestTargetCheckout(cfg *CheckoutConfig, allowedCheckouts []checkoutPair) bool {
 	if cfg == nil || cfg.Wiki || len(cfg.Fetch) > 0 {
 		return false
 	}
@@ -309,13 +245,7 @@ func isAllowedPullRequestTargetCheckout(cfg *CheckoutConfig, allowedCheckouts []
 		return false
 	}
 	for _, entry := range allowedCheckouts {
-		pair, ok := entry.(map[string]any)
-		if !ok {
-			continue
-		}
-		repository, repositoryOK := pair["repository"].(string)
-		ref, refOK := pair["ref"].(string)
-		if repositoryOK && refOK && repository == cfg.Repository && ref == cfg.Ref {
+		if entry.Repository == cfg.Repository && entry.Ref == cfg.Ref {
 			return true
 		}
 	}

@@ -15,7 +15,7 @@ editors:
 **Status**: Working Draft  
 **Publication Date**: December 14, 2026
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/otel-observability-spec.md  
-**Previous Version**: 0.11.0
+**Previous Version**: 0.11.1
 **Editors**: GitHub gh-aw Team
 
 ---
@@ -28,13 +28,13 @@ This specification defines the compatibility-first OpenTelemetry observability c
 
 This document is a **Working Draft** maintained by the GitHub `gh-aw` Team. It may be changed, replaced, or made obsolete by subsequent versions.
 
-Version 0.11.0 renames the routing-learning attributes introduced in version 0.10.0 to adaptive routing attributes and removes the mode attribute. Model-selection provenance and the span, mirror, metrics, and privacy contracts are unchanged. Version 0.9.0 added model-routing observation attributes to conclusion spans, and version 0.8.0 added the explicit `observability.otlp: false` opt-out and GenAI semantic-convention alignment.
+Version 0.11.1 clarifies endpoint normalization and serialization semantics for omitted versus explicitly empty `metrics-url` values, including imported endpoints. Version 0.11.0 renamed the routing-learning attributes introduced in version 0.10.0 to adaptive routing attributes and removed the mode attribute. Model-selection provenance and the span, mirror, metrics, and privacy contracts are unchanged. Version 0.9.0 added model-routing observation attributes to conclusion spans, and version 0.8.0 added the explicit `observability.otlp: false` opt-out and GenAI semantic-convention alignment.
 
 Sections explicitly marked **Informative** are non-normative. All other sections are normative unless stated otherwise.
 
-Implementation mapping, validation requirements, and compatibility test expectations are defined in this version 0.11.0 specification as one authoritative contract.
+Implementation mapping, validation requirements, and compatibility test expectations are defined in this version 0.11.1 specification as one authoritative contract.
 
-Implementations claiming conformance MUST identify the version and conformance classes they implement. A conformance claim for version 0.11.0 is a compatibility claim: it MUST preserve externally observable behavior documented by this specification unless a later specification explicitly defines a migration period and compatibility alias.
+Implementations claiming conformance MUST identify the version and conformance classes they implement. A conformance claim for version 0.11.1 is a compatibility claim: it MUST preserve externally observable behavior documented by this specification unless a later specification explicitly defines a migration period and compatibility alias.
 
 ## Table of Contents
 
@@ -226,7 +226,7 @@ When `observability.otlp` is absent:
 - the runtime MAY still produce local telemetry mirrors;
 - the runtime MAY still propagate trace context for local correlation.
 
-The stable object contains `endpoint`, `metrics-endpoint`, `headers`, `if-missing`, `attributes`, `resource-attributes`, `github-app`, and `workload-identity`. Object and array endpoints MAY specify `metrics-url`. Future fields such as `mode`, `signals`, or `capture-content` MAY be added only after they are implemented, documented, and accepted by the frontmatter schema. Until then, a strict schema MAY reject those future fields.
+The stable object contains `endpoint`, `metrics-endpoint`, `headers`, `if-missing`, `attributes`, `resource-attributes`, `github-app`, and `workload-identity`. Object and array endpoints MAY specify `metrics-url`. When an endpoint specifies `metrics-url`, the compiler MUST preserve the field's presence and string value, including an explicitly empty string, through endpoint normalization and serialization. When `metrics-url` is omitted, the compiler MUST omit the corresponding serialized `metrics_url` field. These rules MUST apply equally to endpoints declared by the main workflow and imported workflows. Future fields such as `mode`, `signals`, or `capture-content` MAY be added only after they are implemented, documented, and accepted by the frontmatter schema. Until then, a strict schema MAY reject those future fields.
 
 ### 5.2 Endpoint Forms
 
@@ -237,6 +237,11 @@ The `endpoint` field MUST accept exactly these forms:
 3. an ordered array of objects containing `url` and optional `headers`.
 
 The compiler MUST normalize accepted forms into an ordered list of OTLP entries.
+
+The compiler MUST preserve whether `metrics-url` was omitted or explicitly
+specified for each normalized entry. An explicitly specified empty
+`metrics-url` MUST remain an empty serialized `metrics_url` value; an omitted
+`metrics-url` MUST remain absent from the serialized entry.
 
 An entry without a non-empty URL MUST be discarded with a diagnostic.
 
@@ -1378,6 +1383,7 @@ attribute-level checks mapped directly to Section 10 requirements:
 | **T-OT-020** | §6.7 backward compatibility | With `gen_ai_compat` (alone or with other values, including `gen_ai_v1`), a success and a failure agent job export every fact of a golden export captured before §6.7; in the default GenAI mode, every `gh-aw.*` and `github.*` attribute is kept | `send_otlp_span_legacy_contract.test.cjs` |
 | **T-OT-021** | §10.3.1 model-routing observation attributes | For a valid collector/conclusion `routing.observation`, `gh-aw.conclusion.conclusion` contains `gh-aw.model_routing.observation.outcome` with value `success`, `failure`, or `skip`; `skip` also contains the permitted `gh-aw.model_routing.observation.skip_reason`, while `success` and `failure` do not. Missing, unreadable, malformed, untrusted, invalid, or non-conclusion evidence omits both attributes; no skip is synthesized and no metrics are added. Multiple collector/conclusion candidate records evaluate the last collector/conclusion event and fail closed if it is invalid. | Runtime OTLP contract tests covering provenance, malformed records, invalid verdicts, non-conclusion spans, absent files, and last-collector-event fail-closed behavior |
 | **T-OT-022** | §10.3.2 model-selection provenance and adaptive routing attributes | On the agent job's `gh-aw.agent.conclusion` span, valid protected AWF and trusted prepare-output evidence emits only the applicable bounded attributes. `selection_source` is `router` or `fallback`; `fallback_reason` is present only for `fallback` and matches the identifier bound; adaptive routing values use only their declared vocabularies; `selection_differs` is boolean and appears only when comparison evidence is valid. Missing, malformed, invalid, untrusted, unbound, or writable-path evidence omits the affected attributes. No other span, metric, metric dimension, log, or event receives these attributes. | `send_otlp_span` and model-attribution regression tests covering valid values, invalid vocabularies, protected-path enforcement, missing/untrusted evidence, run/attempt binding, conclusion-only emission, and absence from metrics and other spans |
+| **T-OT-023** | §5.1 and §5.2 endpoint normalization | For main-workflow and imported object-form endpoints, an explicitly empty `metrics-url: ''` is serialized as `metrics_url:""`, while an omitted `metrics-url` remains absent. | Resolver and compiler regression tests for main and imported endpoints |
 
 
 ### 17.2 Optional Extension Tests
@@ -1459,6 +1465,15 @@ which has no release tag, and semantic-conventions v1.45.0.
 - **Added**: Backend service correlation through W3C `traceparent`, header-safe job baggage using `cicd.pipeline.task.name`, and JSON `job_id` (§7.7.1), with endpoint coverage and trust-boundary requirements.
 - **Added**: Additive, data-minimized `server.address` attribution for Copilot BYOK setup and conclusion spans (§10.3), with compiler propagation through `GH_AW_INFO_GENAI_ENDPOINT` and runtime normalization that excludes credentials, ports, paths, queries, fragments, invalid values, and unresolved expressions.
 - **Clarified**: Outbound `traceparent` and `tracestate` forwarding to Copilot BYOK endpoints remains out of scope pending `github/gh-aw-firewall` support.
+
+### Version 0.11.1 (Working Draft, December 14, 2026)
+
+- **Clarified**: Explicitly empty `metrics-url` values MUST be preserved as
+  `metrics_url:""` during normalization and serialization, while omitted
+  values MUST remain omitted for both main-workflow and imported object-form
+  endpoints (§5.1, §5.2).
+- **Added**: T-OT-023 conformance coverage for explicit-empty versus omitted
+  `metrics-url` serialization in main and imported endpoints (§17.1.2).
 
 ### Version 0.8.0 (Working Draft, November 22, 2026)
 

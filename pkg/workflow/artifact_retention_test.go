@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -100,12 +101,12 @@ func TestArtifactRetentionMatchesOnlyMappedMirrorRef(t *testing.T) {
 	config := &RepoConfig{ActionPins: map[string]string{"actions/upload-artifact@v4": "internal/actions@upload"}}
 	cache := NewActionCache(t.TempDir())
 	cache.Set("internal/actions", "upload", sha)
-	data := &WorkflowData{
-		ActionPinMappings: config.ActionPins,
-		ActionCache:       cache,
-		ActionResolver:    NewActionResolver(cache),
+	data := &WorkflowData{}
+	pins := actionPinServices{repositoryPins: repositoryPins{actions: config.ActionPins},
+		cache:    cache,
+		resolver: NewActionResolver(cache),
 	}
-	resolved, err := resolvedArtifactRetentionConfig(config, data)
+	resolved, err := resolvedArtifactRetentionConfigWithPins(config, data, pins)
 	require.NoError(t, err)
 	assert.Equal(t, "internal/actions@upload", config.ActionPins["actions/upload-artifact@v4"], "do not mutate repository config")
 	assert.Equal(t, "internal/actions@"+sha, resolved.ActionPins["actions/upload-artifact@v4"])
@@ -242,7 +243,7 @@ func TestArtifactRetentionReviewReproductionIsInvalidYAML(t *testing.T) {
 func TestWorkflowDataWithArtifactRetention(t *testing.T) {
 	for _, retention := range []*string{nil, new("14"), new("${{ inputs.retention }}")} {
 		upload := &UploadArtifactConfig{RetentionDays: retention, MaxUploads: 3}
-		data := &WorkflowData{Name: "test", SafeOutputs: &SafeOutputsConfig{UploadArtifact: upload}}
+		data := &WorkflowData{DisplayName: "test", SafeOutputs: &SafeOutputsConfig{UploadArtifact: upload}}
 		for _, days := range []string{"7", "30", "${{ vars.RETENTION }}"} {
 			t.Run(days, func(t *testing.T) {
 				t.Parallel()
@@ -345,12 +346,12 @@ Test retention.
 }
 
 func TestMaintenanceArtifactRetention(t *testing.T) {
-	ledger, err := parseLedgerToolConfig(map[string]any{"findings": map[string]any{}})
+	ledger, err := testDecodeLedger(map[string]any{"findings": map[string]any{}})
 	require.NoError(t, err)
 	for _, config := range []*RepoConfig{nil, {ArtifactRetentionDays: new(TemplatableInt32("7"))}} {
 		dir := t.TempDir()
 		require.NoError(t, GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-			WorkflowDataList: []*WorkflowData{{Name: "test", WorkflowID: "test", LedgerConfig: ledger}},
+			WorkflowDataList: []*WorkflowData{{DisplayName: "test", WorkflowID: "test", Tools: &ToolsConfig{Memory: memory.Config{Ledger: ledger}}}},
 			WorkflowDir:      dir,
 			Version:          "v1.0.0",
 			ActionMode:       ActionModeDev,

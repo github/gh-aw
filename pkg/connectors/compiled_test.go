@@ -166,6 +166,30 @@ func TestConnectorSnapshotPreservesStructuredContract(t *testing.T) {
 	assert.Contains(t, string(body), `"values":[false,0,1.0,9007199254740993]`)
 }
 
+func TestTriggerConfigReturnsDeepCopyPreservingNumbers(t *testing.T) {
+	t.Parallel()
+	base := fixturePlan(t, "https://api.example.com")
+	trigger := base.spec.Triggers["issue-created"]
+	trigger.ConfigSchema = map[string]any{"type": "object"}
+	trigger.Config = map[string]any{
+		"nested": map[string]any{"values": []any{json.Number("9007199254740993")}},
+	}
+	base.spec.Triggers["issue-created"] = trigger
+	plan, err := freezePlan(base.spec, base.connection, base.binding)
+	require.NoError(t, err)
+
+	config, ok := plan.TriggerConfig("issue-created")
+	require.True(t, ok)
+	nested := config["nested"].(map[string]any)
+	nested["values"].([]any)[0] = json.Number("1")
+	nested["added"] = true
+
+	again, ok := plan.TriggerConfig("issue-created")
+	require.True(t, ok)
+	require.Equal(t, json.Number("9007199254740993"), again["nested"].(map[string]any)["values"].([]any)[0])
+	require.NotContains(t, again["nested"], "added")
+}
+
 func TestConnectorSnapshotRejectsUnknownFieldsAndTrailingJSON(t *testing.T) {
 	t.Parallel()
 	plan := fixturePlan(t, "https://api.example.com")

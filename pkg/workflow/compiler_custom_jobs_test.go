@@ -79,7 +79,7 @@ func TestBuildCustomJob_AutoActivationDependency(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: string(constants.ActivationJobName)}))
 
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"runs-on": "ubuntu-latest",
 		"steps":   []any{map[string]any{"run": "echo hello"}},
@@ -106,7 +106,7 @@ func TestBuildCustomJob_ExplicitNeedsPreventAutoActivation(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: string(constants.ActivationJobName)}))
 
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"runs-on": "ubuntu-latest",
 		"needs":   "some-other-job",
@@ -134,7 +134,7 @@ func TestBuildCustomJob_PromptReferencedJobNoAutoActivation(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: string(constants.ActivationJobName)}))
 
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"runs-on": "ubuntu-latest",
 		"steps":   []any{map[string]any{"run": "echo compute"}},
@@ -160,7 +160,7 @@ func TestBuildCustomJob_NoActivationJobCreated(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.jobManager = NewJobManager()
 
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"runs-on": "ubuntu-latest",
 	}
@@ -183,7 +183,7 @@ func TestBuildCustomJob_InvalidTimeoutMinutesError(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.jobManager = NewJobManager()
 
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"runs-on":         "ubuntu-latest",
 		"timeout-minutes": "not-an-expression",
@@ -206,7 +206,7 @@ func TestBuildCustomJob_InputsNotSupportedError(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.jobManager = NewJobManager()
 
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"runs-on": "ubuntu-latest",
 		"inputs": map[string]any{
@@ -234,7 +234,7 @@ func TestBuildCustomJob_UsesReusableWorkflow(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: string(constants.ActivationJobName)}))
 
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"uses": "./.github/workflows/reusable.yml",
 		"with": map[string]any{"input1": "value1"},
@@ -261,7 +261,7 @@ func TestBuildCustomJob_UsesReusableWorkflow(t *testing.T) {
 
 func TestConfigureCustomJobSteps_NoStepsFields(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{"runs-on": "ubuntu-latest"}
 
@@ -273,7 +273,7 @@ func TestConfigureCustomJobSteps_NoStepsFields(t *testing.T) {
 
 func TestConfigureCustomJobSteps_WithStepsOnly(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"steps": []any{
@@ -298,7 +298,7 @@ func TestConfigureCustomJobSteps_WithStepsOnly(t *testing.T) {
 
 func TestConfigureCustomJobSteps_WithSetupStepsOnly(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"setup-steps": []any{
@@ -314,7 +314,7 @@ func TestConfigureCustomJobSteps_WithSetupStepsOnly(t *testing.T) {
 
 func TestConfigureCustomJobSteps_WithPreStepsOnly(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"pre-steps": []any{
@@ -330,7 +330,7 @@ func TestConfigureCustomJobSteps_WithPreStepsOnly(t *testing.T) {
 
 func TestConfigureCustomJobSteps_AllThreeStepTypes(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"setup-steps": []any{map[string]any{"name": "S", "run": "echo setup"}},
@@ -351,7 +351,7 @@ func TestConfigureCustomJobSteps_AllThreeStepTypes(t *testing.T) {
 
 func TestConfigureCustomJobSteps_InvalidStepsType(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"steps": "not-a-list", // invalid: must be an array
@@ -365,7 +365,7 @@ func TestConfigureCustomJobSteps_InvalidStepsType(t *testing.T) {
 
 func TestConfigureCustomJobSteps_InvalidPreStepsType(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"pre-steps": "not-a-list",
@@ -379,7 +379,7 @@ func TestConfigureCustomJobSteps_InvalidPreStepsType(t *testing.T) {
 
 func TestConfigureCustomJobSteps_InvalidSetupStepsType(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{Name: "Test"}
+	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"setup-steps": "not-a-list",
@@ -1016,7 +1016,9 @@ func TestInsertSetupStepsAtStartCustomJobs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := insertSetupStepsAtStart(tt.steps, tt.setupSteps)
+			job := Job{Steps: tt.steps}
+			job.insertLegacySteps(0, tt.setupSteps)
+			result := job.Steps
 			if len(tt.setupSteps) == 0 {
 				assert.Equal(t, tt.steps, result)
 				return
@@ -1081,7 +1083,9 @@ func TestInsertPreStepsAtEarliestBoundary(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := insertPreStepsAtEarliestBoundary(tt.steps, tt.preSteps, false)
+			job := Job{Steps: tt.steps}
+			job.insertPreStepsAtEarliestBoundary(tt.preSteps, false)
+			result := job.Steps
 			assert.Len(t, result, tt.expectedLength)
 			for _, expected := range tt.expectContains {
 				assert.Contains(t, result, expected)
@@ -1104,7 +1108,9 @@ func TestInsertActivationStepsBeforeArtifactStaging(t *testing.T) {
 		"        run: echo squad\n",
 	}
 
-	result := insertActivationStepsBeforeArtifactStaging(string(constants.ActivationJobName), steps, activationSteps)
+	job := Job{Name: string(constants.ActivationJobName), Steps: steps}
+	job.insertActivationStepsBeforeArtifactStaging(activationSteps)
+	result := job.Steps
 
 	squadIndex := indexOfStep(result, "Initialize Squad team")
 	stageIndex := indexOfStep(result, "Stage ambient folders for activation artifact")

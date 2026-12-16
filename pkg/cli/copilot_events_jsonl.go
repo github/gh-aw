@@ -24,7 +24,6 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stats"
 	"github.com/github/gh-aw/pkg/typeutil"
-	"github.com/github/gh-aw/pkg/workflow"
 )
 
 var copilotEventsJSONLLog = logger.New("cli:copilot_events_jsonl")
@@ -183,10 +182,10 @@ func findFileInDir(dir, name string) string {
 //
 // Returns the extracted metrics and nil on success, or empty metrics and an
 // error if the file cannot be read or contains no recognizable events.
-func parseEventsJSONLMetrics(path string, verbose bool) (workflow.LogMetrics, error) {
+func parseEventsJSONLMetrics(path string, verbose bool) (LogMetrics, error) {
 	copilotEventsJSONLLog.Printf("Parsing events.jsonl from: %s", path)
 
-	var metrics workflow.LogMetrics
+	var metrics LogMetrics
 
 	// Sanitize path to prevent traversal
 	cleanPath := filepath.Clean(path)
@@ -197,7 +196,7 @@ func parseEventsJSONLMetrics(path string, verbose bool) (workflow.LogMetrics, er
 	}
 	defer file.Close()
 
-	toolCallMap := make(map[string]*workflow.ToolCallInfo)
+	toolCallMap := make(map[string]*ToolCallInfo)
 	var currentSequence []string
 	turns := 0
 	totalTokens := 0
@@ -258,7 +257,7 @@ func parseEventsJSONLMetrics(path string, verbose bool) (workflow.LogMetrics, er
 				if toolInfo, exists := toolCallMap[toolName]; exists {
 					toolInfo.CallCount++
 				} else {
-					toolCallMap[toolName] = &workflow.ToolCallInfo{
+					toolCallMap[toolName] = &ToolCallInfo{
 						Name:      toolName,
 						CallCount: 1,
 					}

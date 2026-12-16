@@ -114,7 +114,7 @@ func TestClaudeEngineHasSecretValidation(t *testing.T) {
 func TestClaudeEngineWIFSkipsSecretValidation(t *testing.T) {
 	engine := NewClaudeEngine()
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			Auth: &EngineAuthConfig{
 				Type:     "github-oidc",
 				Provider: "anthropic",
@@ -150,7 +150,7 @@ func TestCopilotEngineHasSecretValidation(t *testing.T) {
 func TestCopilotEngineSkipsSecretValidationWhenBYOKProviderAPIKeySet(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			Env: map[string]string{
 				"COPILOT_PROVIDER_BASE_URL": "${{ secrets.PROVIDER_BASE_URL }}",
 				"COPILOT_PROVIDER_API_KEY":  "${{ secrets.PROVIDER_API_KEY }}",
@@ -167,7 +167,7 @@ func TestCopilotEngineSkipsSecretValidationWhenBYOKProviderAPIKeySet(t *testing.
 func TestCopilotEngineSkipsSecretValidationWhenBYOKBearerTokenSet(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			Env: map[string]string{
 				"COPILOT_PROVIDER_BASE_URL":     "${{ secrets.PROVIDER_BASE_URL }}",
 				"COPILOT_PROVIDER_BEARER_TOKEN": "${{ secrets.PROVIDER_BEARER_TOKEN }}",
@@ -184,7 +184,7 @@ func TestCopilotEngineSkipsSecretValidationWhenBYOKBearerTokenSet(t *testing.T) 
 func TestCopilotEngineSkipsSecretValidationWhenBYOKBaseURLOnlySet(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			Env: map[string]string{
 				"COPILOT_PROVIDER_BASE_URL": "http://localhost:11434/v1",
 			},
@@ -200,7 +200,7 @@ func TestCopilotEngineSkipsSecretValidationWhenBYOKBaseURLOnlySet(t *testing.T) 
 func TestCopilotEngineDoesNotSkipSecretValidationWhenBYOKBaseURLEmpty(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			Env: map[string]string{
 				"COPILOT_PROVIDER_BASE_URL": "",
 			},
@@ -369,8 +369,8 @@ func TestValidationStepUsesEngineEnvOverride(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name: "test-workflow",
-				EngineConfig: &EngineConfig{
+				DisplayName: "test-workflow",
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						tt.tokenKey: fmt.Sprintf("${{ secrets.%s }}", tt.overrideSecret),
 					},

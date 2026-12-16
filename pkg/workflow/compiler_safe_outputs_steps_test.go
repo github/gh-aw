@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -287,17 +288,19 @@ func TestBuildSharedPRCheckoutSteps(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			if tt.trialMode {
-				compiler.SetTrialMode(true)
+				compiler.trialMode = true
 			}
 			if tt.trialRepo != "" {
-				compiler.SetTrialLogicalRepoSlug(tt.trialRepo)
+				compiler.trialLogicalRepoSlug = tt.trialRepo
 			}
 
 			workflowData := &WorkflowData{
-				Name:                "Test Workflow",
-				SafeOutputs:         tt.safeOutputs,
-				CheckoutConfigs:     tt.checkoutConfigs,
-				CheckoutSkipDefault: tt.checkoutSkipDefault,
+				DisplayName: "Test Workflow",
+				SafeOutputs: tt.safeOutputs,
+				Checkout: checkout.Resolved{
+					Entries:     tt.checkoutConfigs,
+					SkipDefault: tt.checkoutSkipDefault,
+				},
 			}
 
 			steps := compiler.buildSharedPRCheckoutSteps(workflowData)
@@ -358,7 +361,7 @@ func TestBuildSharedPRCheckoutStepsConditions(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: safeOutputs,
 			}
 
@@ -378,11 +381,10 @@ func TestBuildSharedPRCheckoutStepsConditions(t *testing.T) {
 // TestBuildHandlerManagerStep tests handler manager step generation
 func TestBuildHandlerManagerStep(t *testing.T) {
 	tests := []struct {
-		name              string
-		safeOutputs       *SafeOutputsConfig
-		parsedFrontmatter *FrontmatterConfig
-		checkContains     []string
-		checkNotContains  []string
+		name             string
+		safeOutputs      *SafeOutputsConfig
+		checkContains    []string
+		checkNotContains []string
 	}{
 		{
 			name: "basic handler manager",
@@ -472,9 +474,6 @@ func TestBuildHandlerManagerStep(t *testing.T) {
 					},
 					Project: "https://github.com/orgs/github-agentic-workflows/projects/1",
 				},
-			},
-			parsedFrontmatter: &FrontmatterConfig{
-				Engine: "copilot",
 			},
 			checkContains: []string{
 				"name: Process Safe Outputs",
@@ -584,9 +583,8 @@ func TestBuildHandlerManagerStep(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name:              "Test Workflow",
-				SafeOutputs:       tt.safeOutputs,
-				ParsedFrontmatter: tt.parsedFrontmatter,
+				DisplayName: "Test Workflow",
+				SafeOutputs: tt.safeOutputs,
 			}
 
 			steps, err := compiler.buildHandlerManagerStep(workflowData)
@@ -613,7 +611,7 @@ func TestStepOrderInConsolidatedJob(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				TitlePrefix: "[Test] ",
@@ -832,7 +830,7 @@ func TestAddSafeOutputCoreEnvVars(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 
@@ -1023,7 +1021,7 @@ func TestAddSafeOutputTokenEnvVars(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 

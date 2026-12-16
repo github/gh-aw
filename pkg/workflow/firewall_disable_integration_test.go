@@ -24,15 +24,16 @@ func TestFirewallDisableIntegration(t *testing.T) {
 		)
 
 		// Extract network permissions
-		networkPerms := compiler.extractNetworkPermissions(frontmatter)
-		if networkPerms == nil {
-			t.Fatal("Expected network permissions to be extracted")
+		decoded, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Expected network permissions to be decoded, got error: %v", err)
 		}
+		networkPerms := &decoded
 
 		// sandbox.agent: false replaces deprecated network.firewall: "disable" and should
 		// not trigger warnings from deprecated network.firewall validation paths.
 		initialWarnings := compiler.warningCount
-		err := compiler.checkFirewallDisable(networkPerms)
+		err = compiler.checkFirewallDisable(networkPerms)
 		if err != nil {
 			t.Errorf("Expected no error when using sandbox.agent: false, got: %v", err)
 		}
@@ -56,14 +57,15 @@ func TestFirewallDisableIntegration(t *testing.T) {
 
 		compiler := NewCompiler()
 		compiler.strictMode = true
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 
-		networkPerms := compiler.extractNetworkPermissions(frontmatter)
-		if networkPerms == nil {
-			t.Fatal("Expected network permissions to be extracted")
+		decoded, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Expected network permissions to be decoded, got error: %v", err)
 		}
+		networkPerms := &decoded
 
-		err := compiler.checkFirewallDisable(networkPerms)
+		err = compiler.checkFirewallDisable(networkPerms)
 		if err != nil {
 			t.Errorf("Expected no error in strict mode when using sandbox.agent: false, got: %v", err)
 		}

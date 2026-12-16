@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -40,7 +43,7 @@ func TestAiderNetworkRequiresPackageEcosystemOptIn(t *testing.T) {
 	for _, test := range []struct {
 		name       string
 		allowed    []string
-		runtimes   map[string]any
+		runtimes   map[string]runtimes.Entry
 		wantPyPI   bool
 		wantOpenAI bool
 	}{
@@ -48,16 +51,17 @@ func TestAiderNetworkRequiresPackageEcosystemOptIn(t *testing.T) {
 		{name: "explicit network opt-in", allowed: []string{"python"}, wantPyPI: true},
 		{
 			name: "explicit runtime opt-in", allowed: []string{},
-			runtimes: map[string]any{"python": map[string]any{"version": "3.12"}}, wantPyPI: true,
+			runtimes: map[string]runtimes.Entry{"python": {Version: "3.12"}}, wantPyPI: true,
 		},
 		{name: "explicit provider domain opt-in", allowed: []string{"api.openai.com"}, wantOpenAI: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			domains := domainSet(t, engine.allowedDomains(&WorkflowData{
-				Model: "openai/gpt-5", EngineConfig: &EngineConfig{},
-				NetworkPermissions: &NetworkPermissions{Allowed: test.allowed},
-				Runtimes:           test.runtimes,
-			}))
+			domains := domainSet(t, engine.allowedDomains(NewMainEngineRun(&WorkflowData{
+				Model:    "openai/gpt-5",
+				Engine:   &EngineConfig{},
+				Network:  NetworkPermissions{Allowed: test.allowed},
+				Runtimes: runtimes.Resolved{Merged: test.runtimes},
+			})))
 			if test.wantOpenAI {
 				assert.Contains(t, domains, "api.openai.com")
 			} else {
@@ -101,7 +105,7 @@ module.exports = {
 	require.NoError(t, os.WriteFile(filepath.Join(tempDir, "awf_reflect.cjs"), []byte(reflectSource), 0o600))
 	promptPath := filepath.Join(tempDir, "prompt with spaces.md")
 	require.NoError(t, os.WriteFile(promptPath, []byte("test prompt"), 0o600))
-	cmd := exec.Command("node", append([]string{harnessPath, command}, args...)...)
+	cmd := nodejstest.Command(t, harnessPath, append([]string{command}, args...)...)
 	cmd.Env = append(os.Environ(),
 		"GH_AW_PROMPT="+promptPath, "AIDER_MODEL=openai/test-model",
 		"GH_AW_LLM_PROVIDER=openai", "OPENAI_API_KEY=test-key", "AWF_REFLECT_ENABLED=0",
@@ -243,8 +247,8 @@ func TestAiderSampleProviderExecution(t *testing.T) {
 		{"anthropic/claude-sonnet-4-5", "anthropic"},
 	} {
 		t.Run(test.model, func(t *testing.T) {
-			data := &WorkflowData{Name: "Aider", Model: test.model, EngineConfig: &EngineConfig{Version: def.Version}}
-			steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+			data := &WorkflowData{DisplayName: "Aider", Model: test.model, Engine: &EngineConfig{Version: def.Version}}
+			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
 			assert.Contains(t, execution, "AIDER_MODEL: "+test.model)
@@ -330,32 +334,32 @@ func TestAiderTierSelectorCompilerWiring(t *testing.T) {
 	shadowedAuto["auto"] = []string{"copilot/claude-haiku-5.5"}
 
 	data := &WorkflowData{
-		Name:          "Aider Tier Selector",
-		Model:         "copilot/auto",
-		EngineConfig:  &EngineConfig{ID: "aider", Version: aiderDef.Version, ModelCatalogDisabled: true},
-		ModelMappings: shadowedAuto,
+		DisplayName: "Aider Tier Selector",
+		Model:       "copilot/auto",
+		Engine:      &EngineConfig{ID: "aider", Version: aiderDef.Version, ModelCatalogDisabled: true},
+		ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto},
 	}
-	aiderSteps := aiderEngine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+	aiderSteps := aiderEngine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	aiderExec := strings.Join(aiderSteps[len(aiderSteps)-1], "\n")
 	assert.Contains(t, aiderExec, "GH_AW_MODEL_CATALOG: false")
 	assert.Contains(t, aiderExec, `GH_AW_MODEL_ALIASES: '{"auto":["copilot/claude-haiku-5.5"]}'`)
 
 	// Non-opted-in declarative engines remain unchanged.
 	otherData := &WorkflowData{
-		Name:          "Other Declarative",
-		Model:         "copilot/auto",
-		EngineConfig:  &EngineConfig{ID: "testharness", ModelCatalogDisabled: true},
-		ModelMappings: shadowedAuto,
+		DisplayName: "Other Declarative",
+		Model:       "copilot/auto",
+		Engine:      &EngineConfig{ID: "testharness", ModelCatalogDisabled: true},
+		ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto},
 	}
-	otherSteps := otherEngine.GetExecutionSteps(otherData, "/tmp/gh-aw/agent-stdio.log")
+	otherSteps := otherEngine.GetExecutionSteps(NewMainEngineRun(otherData), "/tmp/gh-aw/agent-stdio.log")
 	otherExec := strings.Join(otherSteps[len(otherSteps)-1], "\n")
 	assert.NotContains(t, otherExec, "GH_AW_MODEL_CATALOG")
 	assert.NotContains(t, otherExec, "GH_AW_MODEL_ALIASES")
 
 	compiler := NewCompiler()
-	aiderArtifacts := compiler.collectArtifactPaths(data, aiderEngine, "/tmp/gh-aw/agent-stdio.log", nil)
+	aiderArtifacts := compiler.collectPostAgentOutputs(data, aiderEngine, "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths
 	assert.Contains(t, aiderArtifacts, "/tmp/gh-aw/agent/model-resolution.json")
-	otherArtifacts := compiler.collectArtifactPaths(otherData, otherEngine, "/tmp/gh-aw/agent-stdio.log", nil)
+	otherArtifacts := compiler.collectPostAgentOutputs(otherData, otherEngine, "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths
 	assert.NotContains(t, otherArtifacts, "/tmp/gh-aw/agent/model-resolution.json")
 }
 

@@ -78,18 +78,19 @@ func validateDevelopmentCompileMode(config CompileConfig) error {
 	return nil
 }
 
-func enforceDevelopmentDiagnostics(config CompileConfig, compiler *workflow.Compiler, stats *CompilationStats, results *[]ValidationResult, scanErrors ...error) error {
+func enforceDevelopmentDiagnostics(config CompileConfig, report workflow.BatchReport, stats *CompilationStats, results *[]ValidationResult, scanErrors ...error) error {
 	if !config.DryRun {
 		return nil
 	}
 	if config.AllowExperimental {
 		if config.dryRunReport != nil {
-			config.dryRunReport.AcceptedExperimentalWarnings = compiler.GetExperimentalWarningCount()
+			config.dryRunReport.AcceptedExperimentalWarnings = report.ExperimentalWarnings
 		}
 	}
-	releaseMetadataWarnings := compiler.EngineReleaseMetadataWarningCount()
-	experimentalWarnings := compiler.GetExperimentalWarningCount()
-	ignoredCompilerWarnings := experimentalWarnings + releaseMetadataWarnings
+	releaseMetadataWarnings := report.EngineReleaseMetadataWarnings
+	experimentalWarnings := report.ExperimentalWarnings
+	lowSeverityWarnings := report.LowSeverityWarnings
+	ignoredCompilerWarnings := experimentalWarnings + releaseMetadataWarnings + lowSeverityWarnings
 	ignoredWorkflowWarnings := 0
 	for _, result := range *results {
 		if result.Scope == "batch" {
@@ -102,14 +103,14 @@ func enforceDevelopmentDiagnostics(config CompileConfig, compiler *workflow.Comp
 		}
 	}
 	if config.dryRunReport != nil {
-		config.dryRunReport.IgnoredLowSeverityWarnings = experimentalWarnings + ignoredWorkflowWarnings
+		config.dryRunReport.IgnoredLowSeverityWarnings = experimentalWarnings + ignoredWorkflowWarnings + lowSeverityWarnings
 		config.dryRunReport.UnverifiedEngineReleaseWarnings = releaseMetadataWarnings
-		config.dryRunReport.UnverifiedEngineReleases = compiler.GetEngineReleaseMetadataWarnings()
+		config.dryRunReport.UnverifiedEngineReleases = report.EngineReleaseDetails
 		if releaseMetadataWarnings > 0 {
 			config.dryRunReport.UnverifiedEffects = append(config.dryRunReport.UnverifiedEffects, "engine release age (verify applicable engine.cooldown settings before dispatch)")
 		}
 	}
-	appendDevelopmentCompilerDiagnostics(compiler, stats, results, ignoredCompilerWarnings, ignoredWorkflowWarnings)
+	appendDevelopmentCompilerDiagnostics(report, stats, results, ignoredCompilerWarnings, ignoredWorkflowWarnings)
 	if len(config.modelValidationWarnings) > 0 {
 		appendDevelopmentBatchDiagnostics("models", modelInventoryWarnings(config), stats, results)
 	}
@@ -143,15 +144,15 @@ func enforceDevelopmentDiagnostics(config CompileConfig, compiler *workflow.Comp
 	return errors.New("development testing checks failed; resolve medium-or-higher warnings, unclassified diagnostics, and validation/scanner failures before uploading or dispatching a live test:\n" + strings.Join(diagnostics, "\n"))
 }
 
-func appendDevelopmentCompilerDiagnostics(compiler *workflow.Compiler, stats *CompilationStats, results *[]ValidationResult, ignoredCompilerWarnings, ignoredWorkflowWarnings int) {
+func appendDevelopmentCompilerDiagnostics(report workflow.BatchReport, stats *CompilationStats, results *[]ValidationResult, ignoredCompilerWarnings, ignoredWorkflowWarnings int) {
 	var compilerDiagnostics []ValidationIssue
-	for _, message := range compiler.GetSafeUpdateWarnings() {
+	for _, message := range report.SafeUpdateWarnings {
 		compilerDiagnostics = append(compilerDiagnostics, ValidationIssue{Type: "safe_update_warning", Message: message})
 	}
-	for _, message := range compiler.GetScheduleWarnings() {
+	for _, message := range report.ScheduleWarnings {
 		compilerDiagnostics = append(compilerDiagnostics, ValidationIssue{Type: "schedule_warning", Message: message})
 	}
-	if stats.Warnings > ignoredCompilerWarnings+ignoredWorkflowWarnings || compiler.GetWarningCount() > ignoredCompilerWarnings {
+	if stats.Warnings > ignoredCompilerWarnings+ignoredWorkflowWarnings || report.WarningCount > ignoredCompilerWarnings {
 		compilerDiagnostics = append(compilerDiagnostics, ValidationIssue{
 			Type: "compiler_warning", Message: "compiler reported warnings; review the complete compiler diagnostics",
 		})

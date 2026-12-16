@@ -4,7 +4,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"sync"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -77,24 +76,6 @@ type ValidatableTool interface {
 	GetToolsets() string
 	// IsReadOnly returns whether the tool is configured in read-only mode
 	IsReadOnly() bool
-}
-
-// GetToolsets implements ValidatableTool for GitHubToolConfig
-func (g *GitHubToolConfig) GetToolsets() string {
-	if g == nil {
-		// Should not happen - ValidatePermissions checks for nil before calling this
-		return ""
-	}
-	// Convert toolset array to comma-separated string
-	// If empty, expandDefaultToolset will apply defaults
-	toolsetsStr := strings.Join(g.Toolset.ToStringSlice(), ",")
-	return expandDefaultToolset(toolsetsStr)
-}
-
-// IsReadOnly implements ValidatableTool for GitHubToolConfig.
-// The GitHub MCP server always operates in read-only mode.
-func (g *GitHubToolConfig) IsReadOnly() bool {
-	return true
 }
 
 // collectRequiredPermissions collects all required permissions for the given toolsets

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,21 +32,21 @@ func TestFindUnknownConfiguredModels(t *testing.T) {
 	require.NotNil(t, inventory)
 
 	data := &workflow.WorkflowData{
-		ModelMappings: map[string][]string{"custom-alias": {"gpt-5.4"}},
-		ModelPolicyAllowed: []string{
-			"gpt-5.4",
-			"copilot/gpt-5.*",
-			"large",
-			"custom-alias",
-			"missing-policy-model",
+		ModelPolicy: modelpolicy.Resolved{
+			Aliases: map[string][]string{"custom-alias": {"gpt-5.4"}},
+			Allowed: []string{
+				"gpt-5.4",
+				"copilot/gpt-5.*",
+				"large",
+				"custom-alias",
+				"missing-policy-model",
+			},
+			Blocked: []string{"anthropic/claude-sonnet-4.6"},
 		},
-		ModelPolicyBlocked: []string{"anthropic/claude-sonnet-4.6"},
-		RawFrontmatter: map[string]any{
-			"engine": map[string]any{
-				"models": map[string]any{
-					"default":   "large",
-					"supported": []any{"gpt-5.4?effort=high", "${{ inputs.model }}", "missing-engine-model"},
-				},
+		Engine: &workflow.EngineConfig{
+			Models: workflow.ModelSelection{
+				Default:   "large",
+				Supported: []string{"gpt-5.4?effort=high", "${{ inputs.model }}", "missing-engine-model"},
 			},
 		},
 	}
@@ -63,7 +64,9 @@ func TestFindUnknownConfiguredModelsSkipsMissingInventory(t *testing.T) {
 	t.Parallel()
 
 	data := &workflow.WorkflowData{
-		ModelPolicyAllowed: []string{"unknown"},
+		ModelPolicy: modelpolicy.Resolved{
+			Allowed: []string{"unknown"},
+		},
 	}
 	assert.Empty(t, findUnknownConfiguredModels(data, nil))
 }
