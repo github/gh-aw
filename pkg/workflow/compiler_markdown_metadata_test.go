@@ -267,7 +267,7 @@ func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 
 func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
 	compiler := NewCompiler()
-	job, err := compiler.buildActivationJob(&WorkflowData{DisplayName: "Test", Prompt: PromptConfig{MarkdownContent: "# Work"}}, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(&WorkflowData{DisplayName: "Test", Prompt: PromptConfig{MarkdownContent: "# Work"}}, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	value := json.RawMessage(`{"description":"See # example uses: ","model":"` + strings.Repeat("x", activationMetadataChunkSize) + `"}`)
@@ -489,7 +489,8 @@ func TestCompilerMarkdownMetadataAcrossPromptChunks(t *testing.T) {
 		},
 	}
 	var output strings.Builder
-	require.NoError(t, c.generatePrompt(&output, data, false, nil))
+	_, err := c.generatePrompt(&output, data, false, nil)
+	require.NoError(t, err)
 	require.Len(t, c.compileState.compiledPromptMarkdown, 1)
 	require.Greater(t, len(c.compileState.compiledPromptMarkdown[0]), 21000)
 	blocks := parser.ExtractMarkdownMetadataBlocks(c.compileState.compiledPromptMarkdown[0])

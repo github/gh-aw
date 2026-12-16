@@ -31,7 +31,7 @@ func TestDetectionJobLevelCondition(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("Unexpected error building detection job: %v", err)
 	}
@@ -186,7 +186,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 
-			job, err := compiler.buildDetectionJob(tt.data, detectionPromptInputs{hasActivation: true})
+			job, err := compiler.buildDetectionJob(tt.data, activationResult{hasActivation: true})
 			if err != nil {
 				t.Fatalf("buildDetectionJob() error: %v", err)
 			}
@@ -230,7 +230,7 @@ func TestWorkspaceCheckoutForDetectionStep(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -282,7 +282,7 @@ func TestDetectionJobAlwaysHasContentsRead(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -315,7 +315,7 @@ func TestWorkspaceCheckoutPresentWithCustomSteps(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -342,7 +342,7 @@ func TestWorkspaceCheckoutStepOrdering(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -385,7 +385,7 @@ func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -454,7 +454,7 @@ func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -526,7 +526,7 @@ func TestBuildDetectionJobNeedsIncludesMainEngineEnvJobs(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -541,7 +541,7 @@ func TestBuildDetectionJobNeedsIncludesMainEngineEnvJobs(t *testing.T) {
 	data.SafeOutputs.ThreatDetection.EngineConfig.ID = "copilot"
 	data.SafeOutputs.ThreatDetection.EngineConfig.Env["CUSTOM_FLAG"] = "${{ needs.detection_router.outputs.flag }}"
 	data.Jobs["detection_router"] = map[string]any{}
-	job, err = compiler.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	job, err = compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() with different engine error: %v", err)
 	}
@@ -626,7 +626,7 @@ func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 				},
 			}
 
-			job, err := compiler.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+			job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 			if err != nil {
 				t.Fatalf("buildDetectionJob() error: %v", err)
 			}
@@ -663,7 +663,7 @@ func TestDetectionJobWithoutActivationJob(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
-	with, err := compiler.buildDetectionJob(data, detectionPromptInputs{
+	with, err := compiler.buildDetectionJob(data, activationResult{
 		hasActivation: true,
 		bindings:      []*ExpressionMapping{{EnvVar: "GH_AW_DEFERRED_AA", Content: "needs.release.outputs.release_id"}},
 	})
@@ -672,7 +672,7 @@ func TestDetectionJobWithoutActivationJob(t *testing.T) {
 	assert.Equal(t, []string{"agent", "activation", "release"}, with.Needs)
 	assert.Contains(t, strings.Join(with.Steps, ""), "GH_AW_DEFERRED_AA: ${{ needs.release.outputs.release_id }}")
 
-	without, err := compiler.buildDetectionJob(data, detectionPromptInputs{})
+	without, err := compiler.buildDetectionJob(data, activationResult{})
 	require.NoError(t, err)
 	require.NotNil(t, without)
 	assert.Equal(t, []string{"agent"}, without.Needs)

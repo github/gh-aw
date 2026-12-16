@@ -530,7 +530,7 @@ func TestThreatDetectionCustomPrompt(t *testing.T) {
 		},
 	}
 
-	steps := compiler.buildDetectionJobSteps(data, detectionPromptInputs{hasActivation: true})
+	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 	if steps == nil {
 		t.Fatal("Expected bundled detection steps to be created")
 	}
