@@ -106,7 +106,7 @@ gh aw version
 ```
 
 If a selected operation needs the missing extension, follow the
-[Bash installation and version check](cli-commands.md#install-the-gh-aw-extension),
+[Bash installation and version check](install.md),
 including the token-free path for Codespaces.
 
 Record failed-run compiler/runtime versions separately from the local CLI.

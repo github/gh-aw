@@ -6,7 +6,7 @@ description: Shared guidance for editing, recompiling, and validating GitHub Age
 
 Agentic workflows are single markdown files at `.github/workflows/<workflow-id>.md`.
 If compilation needs a missing `gh aw`, follow the
-[Bash installation steps](cli-commands.md#install-the-gh-aw-extension).
+[Bash installation steps](install.md).
 
 ## File Structure
 

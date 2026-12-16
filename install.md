@@ -12,7 +12,7 @@ Configure this repository to use agentic workflows by:
 
 ## Step 1: Install the gh-aw CLI Extension with Bash
 
-Follow the [Bash installation steps](.github/aw/cli-commands.md#install-the-gh-aw-extension).
+Follow the [Bash installation steps](.github/aw/install.md).
 In Codespaces, this installs the public release without sending the SAML-scoped
 token or changing `gh` authentication.
 Continue to Step 2 only after `gh aw version` reports a version.

@@ -34,7 +34,7 @@ defaults only when no guidance revision is supplied. Reuse already-loaded guides
 Use `.github/aw/debug-scenarios.md`; load only the selected route.
 
 If a selected route needs a missing `gh aw`, follow the token-free Bash install
-in `.github/aw/cli-commands.md#install-the-gh-aw-extension`, especially in Codespaces.
+in `.github/aw/install.md`, especially in Codespaces.
 
 Repository overlay (optional): after the matched prompt/skill, load the target repository's
 `.github/aw/instructions.md` if present; use `@.github/aw/instructions.md` only in a matching checkout.
