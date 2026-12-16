@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
@@ -438,15 +438,15 @@ func TestActionAdvisoryCheckerConcurrentLookups(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(tjActionsAdvisoriesJSON), &cached))
 
 	for _, mode := range []string{"GraphQL", "REST fallback"} {
-		t.Run(mode, func(t *testing.T) {
-			started, release := make(chan struct{}), make(chan struct{})
+		test := func(t *testing.T) {
+			release := make(chan struct{})
 			var sharedCalls atomic.Int32
 			fetch := func(repo string) []GitHubActionAdvisory {
 				if repo == "tj-actions/changed-files" {
 					return cached
 				}
-				if repo == "example/shared" && sharedCalls.Add(1) == 1 {
-					close(started)
+				if repo == "example/shared" {
+					sharedCalls.Add(1)
 					<-release
 				}
 				return nil
@@ -464,38 +464,32 @@ func TestActionAdvisoryCheckerConcurrentLookups(t *testing.T) {
 				}
 				return results, nil
 			}
-			run := func(content string) <-chan struct{} {
-				done := make(chan struct{})
-				go func() {
-					defer close(done)
-					index, err := checker.Index(t.Context(), nil, content)
-					assert.NoError(t, err)
-					if content == warm {
-						assert.Len(t, index["tj-actions/changed-files@v45.0.7"], 1)
-					}
-				}()
-				return done
+			run := func(content string) {
+				index, err := checker.Index(t.Context(), nil, content)
+				assert.NoError(t, err)
+				if content == warm {
+					assert.Len(t, index["tj-actions/changed-files@v45.0.7"], 1)
+				}
 			}
-			<-run(warm)
-			first := run("steps:\n  - uses: example/first@v1.0.0\n" + shared)
-			select {
-			case <-started:
-			case <-first:
-				t.Fatal("cold lookup skipped the shared package")
-			}
-			second := run("steps:\n" + shared + "  - uses: example/last@v1.0.0\n")
-			hit := run(warm)
-			select {
-			case <-hit:
-			case <-time.After(2 * time.Second):
-				t.Error("cached lookup waited for an unrelated fetch")
-			}
+			run(warm)
+			go run("steps:\n  - uses: example/first@v1.0.0\n" + shared)
+			synctest.Wait()
+			assert.Equal(t, int32(1), sharedCalls.Load(), "first workflow is fetching the shared package")
+
+			go run("steps:\n" + shared + "  - uses: example/last@v1.0.0\n")
+			hit := false
+			go func() {
+				run(warm)
+				hit = true
+			}()
+			// The second miss must reach the gate before the first fetch publishes.
+			synctest.Wait()
+			assert.True(t, hit, "cached lookup waited for an unrelated fetch")
 			close(release)
-			<-first
-			<-second
-			<-hit
+			synctest.Wait()
 			assert.Equal(t, int32(1), sharedCalls.Load(), "overlapping workflows must share the cold fetch")
-		})
+		}
+		t.Run(mode, func(t *testing.T) { synctest.Test(t, test) })
 	}
 }
 

@@ -71,10 +71,10 @@ type GitHubActionAdvisoryVulnerability struct {
 // disables further lookups so it is reported once and never retried per repo.
 type ActionAdvisoryChecker struct {
 	fetch ActionAdvisoryFetcher
-	// Serialize cold requests across both APIs, but never wait for fetchMu
+	// Serialize cold requests across both APIs, but never wait for fetchGate
 	// while holding mu: cached lookups must not wait for network I/O.
-	fetchMu sync.Mutex
-	mu      sync.Mutex
+	fetchGate chan struct{}
+	mu        sync.Mutex
 	// batch, when set, prefetches many packages in one GraphQL request. GraphQL
 	// requires authentication, so after its first failure it is disabled and
 	// lookups fall back to fetch, whose REST endpoint also works anonymously.
@@ -97,10 +97,11 @@ func NewActionAdvisoryChecker(fetch ActionAdvisoryFetcher) *ActionAdvisoryChecke
 		batch = fetchGitHubActionAdvisoriesBatch
 	}
 	return &ActionAdvisoryChecker{
-		fetch:    fetch,
-		batch:    batch,
-		results:  make(map[string][]GitHubActionAdvisory),
-		packages: make(map[string][]GitHubActionAdvisory),
+		fetch:     fetch,
+		fetchGate: make(chan struct{}, 1),
+		batch:     batch,
+		results:   make(map[string][]GitHubActionAdvisory),
+		packages:  make(map[string][]GitHubActionAdvisory),
 	}
 }
 
@@ -128,8 +129,8 @@ func (c *ActionAdvisoryChecker) prefetch(ctx context.Context, actions []string) 
 	if _, pending := c.pendingPackages(actions); len(pending) == 0 {
 		return
 	}
-	c.fetchMu.Lock()
-	defer c.fetchMu.Unlock()
+	c.fetchGate <- struct{}{}
+	defer func() { <-c.fetchGate }()
 
 	// Another workflow may have fetched part of this batch or disabled GraphQL.
 	batch, pending := c.pendingPackages(actions)
@@ -470,8 +471,8 @@ func (c *ActionAdvisoryChecker) lookup(ctx context.Context, action string) ([]Gi
 	if advisories, done, err := c.cachedLookup(repo, action); done {
 		return advisories, err
 	}
-	c.fetchMu.Lock()
-	defer c.fetchMu.Unlock()
+	c.fetchGate <- struct{}{}
+	defer func() { <-c.fetchGate }()
 	if advisories, done, err := c.cachedLookup(repo, action); done {
 		return advisories, err
 	}
