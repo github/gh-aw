@@ -163,13 +163,8 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.29.31"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
       - name: Build gh-aw CLI
-        run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw
+        uses: ./actions/setup-cli/dev
       - name: Check workflow admission
         id: admission
         if: vars.GH_AW_DEFAULT_ADMISSION_URL != ''
@@ -633,13 +628,8 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.29.31"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
       - name: Build gh-aw CLI
-        run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw
+        uses: ./actions/setup-cli/dev
       - name: Set runtime paths
         id: set-runtime-paths
         env:
@@ -1744,13 +1734,8 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.29.31"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
       - name: Build gh-aw CLI
-        run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw
+        uses: ./actions/setup-cli/dev
       - name: Download agent output artifact
         id: download-agent-output
         continue-on-error: true
@@ -2521,13 +2506,8 @@ jobs:
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Mask OTLP telemetry headers
         run: bash "${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh"
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
       - name: Build gh-aw CLI
-        run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw
+        uses: ./actions/setup-cli/dev
       - name: Download agent output artifact
         id: download-agent-output
         continue-on-error: true
@@ -2726,13 +2706,8 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.29.31"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
       - name: Build gh-aw CLI
-        run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw
+        uses: ./actions/setup-cli/dev
       - name: Submit scheduled work
         id: work_queue_schedule
         env:

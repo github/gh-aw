@@ -14,23 +14,23 @@ var workQueueCLIStepsLog = logger.New("workflow:work_queue_cli_steps")
 // reads besides the root go.mod/go.sum, which a cone-mode sparse checkout always includes.
 var workQueueCLISourceDirectories = []string{"actions", "cmd", "pkg"}
 
+// workQueueCLIBuildAction is the local composite action that sets up Go and builds
+// the gh-aw binary at GhAwBinaryPath from the job's source checkout.
+const workQueueCLIBuildAction = "actions/setup-cli/dev"
+
 // workQueueCLIDefaultToken authenticates the setup-cli release download and is the
 // queue token of steps that had no github-token input.
 const workQueueCLIDefaultToken = "${{ github.token }}"
 
 // writeWorkQueueCLISteps emits the steps that put the gh-aw binary at GhAwBinaryPath.
-// Dev mode builds it from the job's source checkout; every other mode installs the
-// pinned release with setup-cli and copies the binary into place.
+// Dev mode builds it from the job's source checkout with one composite action;
+// every other mode installs the pinned release with setup-cli and copies the
+// binary into place.
 func writeWorkQueueCLISteps(b *strings.Builder, mode ActionMode, cfg ghAwSetupStepConfig) {
 	if mode.IsDev() {
 		workQueueCLIStepsLog.Print("Building gh-aw CLI from source for work queue steps")
-		b.WriteString("      - name: Setup Go\n")
-		b.WriteString("        uses: " + getActionPin("actions/setup-go") + "\n")
-		b.WriteString("        with:\n")
-		b.WriteString("          go-version-file: go.mod\n")
-		b.WriteString("          cache: true\n")
 		b.WriteString("      - name: Build gh-aw CLI\n")
-		b.WriteString("        run: CGO_ENABLED=0 go build -o \"" + GhAwBinaryPath + "\" ./cmd/gh-aw\n")
+		b.WriteString("        uses: ./" + workQueueCLIBuildAction + "\n")
 		return
 	}
 	cfg.actionMode = mode
