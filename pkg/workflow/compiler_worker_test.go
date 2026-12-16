@@ -140,7 +140,9 @@ func TestCompilerWorkerOrderedMerge(t *testing.T) {
 			key := strings.ToUpper(strings.TrimSuffix(path, ".md")) + "_TOKEN"
 			writeWorkflowFile(t, ".", path, `---
 on: workflow_dispatch
-engine: copilot
+engine:
+  id: copilot
+  context-window: 1000000
 strict: true
 redirect: owner/repo/workflows/new-location.md@main
 tools:
@@ -229,6 +231,7 @@ Run the task.
 	require.Empty(t, stderr)
 	got := captured.String()
 	require.Equal(t, want, got)
+	require.Equal(t, 2, strings.Count(got, "does not support context-window"))
 	require.Equal(t, 2, strings.Count(got, "'tools.lsp.agent: true' is deprecated"))
 	require.Equal(t, 2, strings.Count(got, "sandbox.agent.config.filesystem.allow-write is ignored"))
 	require.Equal(t, 2, strings.Count(got, "workflow redirect configured"))
