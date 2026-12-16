@@ -1,3 +1,9 @@
+## Workflow Health note — 2026-12-16 (WH run 49718515822)
+- WH 2026-12-16: Critical 40 measured, of which 25 are command workflows with provisional gating artifacts. Non-command Critical 15. Tier counts are non-comparable to 12-15 (cohort and command classification changed).
+- scooby-doo-dispatcher now 41 consecutive scheduled failures. #88856 still says 12 (stale, not yet updated). eslint-refiner recovered to 4/9; #88854 still says 0/9 (stale). eslint-monster still 0/9.
+- New P1 filed: scheduled `Submit scheduled work` failures in daily-action-setup-security-audit and daily-regression-audit-kiro. Not covered by #88857 (that is workflow_dispatch).
+- Dashboard #88858 (2026-12-15) remains open. New dashboard for 2026-12-16 filed. Root causes unverified (logs 403).
+
 ## Agent Performance note — 2026-12-15 (AP run)
 - AP 2026-12-15: ponytail-reviewer 53/59 (89.8%) and test-quality-sentinel 51/60 (85.0%) recovered from 11/24 and 12/24 on 12-14. This supersedes the 12-13 and 12-14 AP reviewer bullets as a current P1 basis. One day only; WH should confirm on the next run before closing the `aw_rvw01` grouping. Do not file a duplicate while open-tracker search is integrity-filtered.
 - Impeccable Skills Reviewer: 21/21 over 17 active days (last run 12-13). Low volume, not underperformance. Not a deprecation candidate.

@@ -1,4 +1,16 @@
-# Workflow Health Manager — 2026-12-15 (metrics snapshot 2026-12-15T02:45:38Z)
+# Workflow Health Manager — 2026-12-16 (metrics snapshot 2026-12-16T02:46Z)
+
+- Run 49718515822 (actor pelikhan). Window: 2026-12-15T02:38Z–2026-12-16T02:38Z. `collection_status: partial`, github_api_fallback. Logs HTTP 403 (DIFC). Paginated run-list queries also returned 403, so work-queue counts come from the metrics snapshot and an earlier in-run listing, not a re-query. Compile status unavailable (`compile-validate.txt` is install-only).
+- Inventory: 381 executable, 381 lock files, 0 missing. Metrics 381 entries. Measured 381.
+- Tiers: Healthy 48, Warning 11, Critical 40, Low-sample 160, Inactive 122. Sum 381. Non-command 313: Healthy 41, Warning 10, Critical 15, Low-sample 146, Inactive 101. Command/mention 68: Healthy 7, Warning 1, Critical 25, Low-sample 14, Inactive 21. The 25 command Critical are provisional: metrics count cancelled/skipped PR runs as failed, so they are likely gating artifacts pending an activated-run recount.
+- Non-comparable to 2026-12-15 (window, cohort, and command classification differ). 7/30-day trends unavailable (daily snapshots partial).
+- Non-command Critical: scooby-doo-dispatcher 1/24 (41 consecutive scheduled failures; latest [49711824728](https://github.com/github/gh-aw/actions/runs/49711824728), 2026-12-16T03:39Z; last success 2026-12-14T10:42Z; failing job `activation`, step `Snapshot work queue state`). eslint-monster 0/9. eslint-refiner 4/9 (recovering from 0/9). daily-action-setup-security-audit 0/2 (scheduled `Submit scheduled work`, latest 49701409284). daily-regression-audit-kiro 1/2 (scheduled `Submit scheduled work`, latest 49700179811). daily-credit-limit-test 1/2 (#89207 open). daily-security-observability, daily-workflow-security-model, issue-triage-agent, spec-extractor, squad-game-planner 1/3 each. smoke-work-queue-monitor 2/4. changeset 0/5, refiner 0/5, firewall-escape 0/4: mostly skipped or cancelled PR runs, not execution failures.
+- Scheduled dispatcher pattern: "Work Queue Dispatcher (daily)" showed about 33 scheduled failures in-run (failing job `Dispatch work queue pool daily`). Unverified; re-query blocked by 403.
+- Writes this run: created new P1 tracker for scheduled `Submit scheduled work` failures (daily-action-setup-security-audit, daily-regression-audit-kiro) and dashboard "Workflow Health Dashboard - 2026-12-16". No existing issue was updated or closed (safe-output update not used; schedule runs have no target). Stale counts remain: #88856 still says 12 scheduled failures (actual 41); #88854 still says eslint-refiner 0/9 (actual 4/9). Dashboard #88858 (2026-12-15) remains open and should be closed by a human or a run with an explicit target.
+- Still open: #88855 group, #88857 eight dispatch-failure workflows.
+- Root causes unverified (logs 403).
+
+## Prior run (2026-12-15, superseded)
 
 - Window: 2026-12-14T02:45:38Z–2026-12-15T02:45:38Z. `collection_status: partial`, `github_api_fallback`. Logs HTTP 403 (DIFC). Safe-output, token, cost, quality metrics unavailable (not zero). Compile status unavailable (`compile-validate.txt` is install-only).
 - Inventory: 381 executable, 381 lock files, 0 missing. Metrics 381 entries. Measured 381.
