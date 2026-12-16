@@ -92,6 +92,7 @@ import (
 //go:embed js/harness_retry_session.cjs
 //go:embed js/engine_log_parser.cjs
 //go:embed js/routing_analytics.cjs js/routing_observation.cjs js/resolve_model_alias.cjs js/provider_names.cjs js/awf_wire_model.cjs
+//go:embed js/awf_model_routing.cjs js/model_routing_engines.json js/awf_reflect.cjs js/awf_reflect_paths.cjs js/copilot_sdk_multi_provider.cjs js/model_fallback.cjs
 //go:embed js/routing_firewall_paths.cjs
 //go:embed js/parse_kiro_log.cjs
 //go:embed js/parse_deepseek_log.cjs
