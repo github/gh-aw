@@ -3,6 +3,8 @@
 package workflow
 
 import (
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1140,7 +1142,9 @@ func TestInstalledVersionHandoff(t *testing.T) {
 	const source = `---
 on: workflow_dispatch
 strict: false
-engine: config-renderer
+engine:
+  id: config-renderer
+  cooldown: 0
 safe-outputs:
   create-issue:
     max: 1
@@ -1159,32 +1163,38 @@ Review the repository.
 		require.NoError(t, registry.Register(engine))
 		catalog := NewEngineCatalog(registry)
 		catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: engine.GetID()})
-		return newHostContractCompiler(t, "string", path, WithEngineCatalog(catalog))
+		return newHostContractCompiler(t, "file", path, WithEngineCatalog(catalog))
+	}
+	compile := func(c *Compiler) string {
+		t.Helper()
+		data, err := c.ParseWorkflowFile(path)
+		require.NoError(t, err)
+		before := snapshotWorkflowData(data)
+		_, err = c.CompileWorkflowDataWithResult(data, path)
+		require.NoError(t, err)
+		require.Equal(t, before, snapshotWorkflowData(data))
+		lock, err := os.ReadFile("task.lock.yml")
+		require.NoError(t, err)
+		return string(lock)
 	}
 	c := newCompiler()
-	_, err := compileContractHost(c, "string", path, source+strings.Repeat("x", MaxExpressionSize+1))
+	writeWorkflowFile(t, ".", path, source+strings.Repeat("x", MaxExpressionSize+1))
+	err := c.CompileWorkflow(path)
 	require.ErrorContains(t, err, "expression size validation failed")
 	for _, tc := range []struct {
 		name, engine, id, version string
 	}{
 		{"retry", "config-renderer", "config-renderer", "2.0.0"},
 		{"no selection", "claude", "claude", string(constants.DefaultClaudeCodeVersion)},
-		{"explicit", "\n  id: config-renderer\n  version: \"1.2.3\"", "config-renderer", "1.2.3"},
+		{"explicit", "config-renderer\n  version: \"1.2.3\"", "config-renderer", "1.2.3"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			input := strings.Replace(source, "config-renderer", tc.engine, 1)
+			writeWorkflowFile(t, ".", path, strings.Replace(source, "config-renderer", tc.engine, 1))
 			start := len(c.BatchReport().Diagnostics)
-			data, err := c.ParseWorkflowString(input, path)
-			require.NoError(t, err)
-			before := snapshotWorkflowData(data)
-			got, err := c.CompileToYAML(data, path)
-			require.NoError(t, err)
-			require.Equal(t, before, snapshotWorkflowData(data))
+			got := compile(c)
 			fresh := newCompiler()
-			want, err := compileContractHost(fresh, "string", path, input)
-			require.NoError(t, err)
-			require.Equal(t, want, got)
-			require.Equal(t, fresh.BatchReport().Diagnostics, c.BatchReport().Diagnostics[start:])
+			require.Equal(t, compile(fresh), got)
+			require.True(t, slices.Equal(fresh.BatchReport().Diagnostics, c.BatchReport().Diagnostics[start:]))
 			metadata, _, err := ExtractMetadataFromLockFile(got)
 			require.NoError(t, err)
 			require.NotNil(t, metadata)
