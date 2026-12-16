@@ -30,6 +30,7 @@ type LogsDownloadOptions struct {
 	Episodes           bool
 	Delivery           bool
 	Outcomes           bool
+	AdoptionOTLP       bool
 	Harbor             bool
 	AdditionalGraders  []string
 	OutcomesDir        string
@@ -121,6 +122,7 @@ type StdinLogsOptions struct {
 	Episodes          bool
 	Delivery          bool
 	Outcomes          bool
+	AdoptionOTLP      bool
 	Harbor            bool
 	AdditionalGraders []string
 	OutcomesDir       string

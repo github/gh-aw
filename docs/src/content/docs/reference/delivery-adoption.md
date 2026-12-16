@@ -122,6 +122,29 @@ live snapshot by later collections.
 Episode refresh respects the allowed repositories, wall-clock deadline, and
 remaining API budget, including paginated reads.
 
+### Export adoption spans
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example.com \
+  gh aw logs --adoption --adoption-otlp --repo owner/repo
+```
+
+`--adoption-otlp` sends one `gh-aw.adoption` span per reported item, including
+retained items when used with `--retained`. Spans use the adoption observation
+time and carry repository, run ID and attempt, delivery ID, and adoption and
+survival states. They do not include actor logins, target URLs, or raw evidence.
+Repeated collections can export the same observation; use
+`gh-aw.delivery.id` and the observation timestamp to identify repeats.
+
+The CLI appends `/v1/traces` to a base `OTEL_EXPORTER_OTLP_ENDPOINT` if needed.
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` overrides it with an exact URL. Set
+`OTEL_EXPORTER_OTLP_HEADERS` for authentication and `OTEL_EXPORTER_OTLP_PROTOCOL`
+to `http/protobuf` if required by the collector; the default is `http/json`.
+The corresponding `OTEL_EXPORTER_OTLP_TRACES_HEADERS` and
+`OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` variables take precedence. Export uses
+HTTPS (HTTP is allowed on literal loopback addresses only). Export failures
+warn on stderr without changing the report or ledger.
+
 ### Refresh retained deliveries
 
 ```bash

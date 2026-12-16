@@ -31,7 +31,7 @@ func runRetainedAdoptionCommand(cmd *cobra.Command, args []string) error {
 	if len(args) != 0 || !getBoolFlag(cmd, "adoption") || getStringFlag(cmd, "repo") == "" {
 		return errors.New("--retained requires --adoption and --repo, without positional workflow arguments")
 	}
-	allowed := []string{"retained", "adoption", "repo", "output", "count", "last", "timeout", "timeout-seconds", "max-github-api-rate-limit", "json", "verbose"}
+	allowed := []string{"retained", "adoption", "adoption-otlp", "repo", "output", "count", "last", "timeout", "timeout-seconds", "max-github-api-rate-limit", "json", "verbose"}
 	var invalid string
 	cmd.Flags().Visit(func(flag *pflag.Flag) {
 		if cmd.InheritedFlags().Lookup(flag.Name) != nil {
@@ -56,6 +56,9 @@ func runRetainedAdoptionCommand(cmd *cobra.Command, args []string) error {
 	data, err := refreshRetainedAdoption(ctx, opts.OutputDir, opts.RepoOverride, opts.Count)
 	if err != nil {
 		return err
+	}
+	if opts.AdoptionOTLP {
+		reportAdoptionOTLPError(exportAdoptionOTLP(ctx, data.Records))
 	}
 	if opts.JSONOutput {
 		return renderLogsJSON(LogsData{RetainedAdoption: &data, Runs: []RunData{}, LogsLocation: opts.OutputDir}, opts.Verbose)

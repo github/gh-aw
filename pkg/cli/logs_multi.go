@@ -304,6 +304,7 @@ func DownloadWorkflowLogsForTargets( //nolint:largefunc // Keeps shared collecti
 		if err := cacheLogsLifecycles(opts.cachedJSONLWriter, outcomeReports); err != nil {
 			return err
 		}
+		exportLogsAdoptionReports(ctx, opts.AdoptionOTLP, outcomeReports)
 	}
 	finishGitHubAPIRateLimitReports(activeCtx, allAPIRateLimits, opts.JSONOutput)
 	cacheGitHubAPIRateLimitReports(opts.cachedJSONLWriter, allAPIRateLimits...)

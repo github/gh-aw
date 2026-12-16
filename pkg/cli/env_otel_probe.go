@@ -39,6 +39,10 @@ func envOTELValidate(endpoint, protocol, rawHeaders string) (*url.URL, http.Head
 }
 
 func envOTELURL(endpoint string) (*url.URL, error) {
+	return parseOTELTracesURL(endpoint, false)
+}
+
+func parseOTELTracesURL(endpoint string, exact bool) (*url.URL, error) {
 	invalidURL := errors.New("invalid OTLP endpoint: use an absolute HTTPS URL without credentials, fragments, whitespace, or control characters; percent-encode quotes and backslashes (HTTP allowed only on literal loopback)")
 	if len(endpoint) > 8192 || strings.ContainsAny(endpoint, `"\\`) || strings.ContainsFunc(endpoint, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 		return nil, invalidURL
@@ -67,7 +71,7 @@ func envOTELURL(endpoint string) (*url.URL, error) {
 		return nil, invalidURL
 	}
 	escapedPath := u.EscapedPath()
-	if !strings.HasSuffix(escapedPath, "/v1/traces") {
+	if !exact && !strings.HasSuffix(escapedPath, "/v1/traces") {
 		escapedPath = strings.TrimRight(escapedPath, "/") + "/v1/traces" //nolint:manualpathconcat // Match the exporter without cleaning collector-specific path segments.
 		u.Path, err = url.PathUnescape(escapedPath)
 		if err != nil {

@@ -347,6 +347,7 @@ func DownloadWorkflowLogs(ctx context.Context, opts LogsDownloadOptions) (err er
 		if err := cacheLogsLifecycles(opts.cachedJSONLWriter, outcomeReports); err != nil {
 			return err
 		}
+		exportLogsAdoptionReports(ctx, opts.AdoptionOTLP, outcomeReports)
 	}
 	renderLogsCollectionStats(opts.collectionStats)
 	finishGitHubAPIRateLimitReport(ctx, apiRateLimit, opts.JSONOutput)

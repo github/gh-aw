@@ -91,6 +91,7 @@ func addLogsOutcomeFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("delivery", false, "Report verified safe-output delivery from selected runs' execution evidence")
 	cmd.Flags().Bool("adoption", false, "Refresh safe-output adoption from GitHub (includes delivery; additional API requests)")
 	cmd.Flags().String("adoption-dir", "", "Write adoption JSONL observations to this directory (requires --adoption)")
+	cmd.Flags().Bool("adoption-otlp", false, "Export adoption spans using OTEL_EXPORTER_OTLP_* (requires --adoption)")
 	cmd.Flags().Bool("retained", false, "Refresh due retained deliveries without discovering or downloading runs (requires --adoption and --repo; --count limits delivery checks)")
 }
 

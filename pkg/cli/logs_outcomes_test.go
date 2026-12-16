@@ -38,10 +38,12 @@ func TestLogsOutcomeOptions(t *testing.T) {
 	require.NoError(t, cmd.Flags().Set("episodes", "true"))
 	require.NoError(t, cmd.Flags().Set("adoption", "true"))
 	require.NoError(t, cmd.Flags().Set("adoption-dir", "observations"))
+	require.NoError(t, cmd.Flags().Set("adoption-otlp", "true"))
 	options, err := loadCommonLogsOptions(cmd)
 	require.NoError(t, err)
 	assert.True(t, options.Episodes)
 	assert.True(t, options.Outcomes)
+	assert.True(t, options.AdoptionOTLP)
 	assert.Equal(t, "observations", options.OutcomesDir)
 	assert.Equal(t, []string{"usage", "delivery"}, options.ArtifactSets)
 	assert.Equal(t, []string{"usage", "safe-outputs-items", "agent-output-fallback"}, ResolveArtifactFilter(options.ArtifactSets))
@@ -51,6 +53,7 @@ func TestLogsOutcomeOptions(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, stdin.Episodes)
 	assert.True(t, stdin.Outcomes)
+	assert.True(t, stdin.AdoptionOTLP)
 	assert.Equal(t, options.OutcomesDir, stdin.OutcomesDir)
 	assert.Equal(t, options.ArtifactSets, stdin.ArtifactSets)
 
@@ -58,6 +61,12 @@ func TestLogsOutcomeOptions(t *testing.T) {
 	require.NoError(t, cmd.Flags().Set("adoption-dir", "observations"))
 	_, err = loadCommonLogsOptions(cmd)
 	require.ErrorContains(t, err, "--adoption-dir requires --adoption")
+
+	cmd = NewLogsCommand()
+	assert.False(t, getBoolFlag(cmd, "adoption-otlp"))
+	require.NoError(t, cmd.Flags().Set("adoption-otlp", "true"))
+	_, err = loadCommonLogsOptions(cmd)
+	require.ErrorContains(t, err, "--adoption-otlp requires --adoption")
 
 	episode := newLogsEpisodeCommand()
 	assert.NotNil(t, episode.Flags().Lookup("adoption"))

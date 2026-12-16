@@ -362,6 +362,7 @@ func DownloadWorkflowLogsFromStdin(ctx context.Context, opts StdinLogsOptions) (
 		if err := cacheLogsLifecycles(cachedJSONLWriter, outcomeReports); err != nil {
 			return err
 		}
+		exportLogsAdoptionReports(ctx, opts.AdoptionOTLP, outcomeReports)
 	}
 	finishGitHubAPIRateLimitReports(ctx, allAPIRateLimits, opts.JSONOutput)
 	cacheGitHubAPIRateLimitReports(cachedJSONLWriter, allAPIRateLimits...)

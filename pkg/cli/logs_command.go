@@ -210,6 +210,9 @@ func buildLogsCommandExample() string {
 func runLogsCommand(cmd *cobra.Command, args []string) error {
 	logsCommandLog.Printf("Starting logs command: args=%d", len(args))
 	if cmd.Flags().Changed(detectorFlag) {
+		if getBoolFlag(cmd, "adoption-otlp") {
+			return fmt.Errorf("--adoption-otlp cannot be combined with --%s", detectorFlag)
+		}
 		return runLogsHistoricalDetector(cmd, args)
 	}
 	if getBoolFlag(cmd, "retained") {
@@ -285,6 +288,7 @@ func loadStdinLogsOptions(cmd *cobra.Command) (StdinLogsOptions, error) {
 		Episodes:          values.Episodes,
 		Delivery:          values.Delivery,
 		Outcomes:          values.Outcomes,
+		AdoptionOTLP:      values.AdoptionOTLP,
 		Harbor:            values.Harbor,
 		AdditionalGraders: values.AdditionalGraders,
 		OutcomesDir:       values.OutcomesDir,
@@ -470,6 +474,7 @@ func loadCommonLogsOptions(cmd *cobra.Command) (LogsDownloadOptions, error) { //
 		Episodes:              getBoolFlag(cmd, "episodes"),
 		Delivery:              getBoolFlag(cmd, "delivery"),
 		Outcomes:              getBoolFlag(cmd, "adoption"),
+		AdoptionOTLP:          getBoolFlag(cmd, "adoption-otlp"),
 		Harbor:                getBoolFlag(cmd, "harbor"),
 		AdditionalGraders:     getStringSliceFlag(cmd, "additional-grader"),
 		OutcomesDir:           getStringFlag(cmd, "adoption-dir"),
@@ -572,6 +577,9 @@ func validateLogsOptions(options LogsDownloadOptions) error {
 	}
 	if options.OutcomesDir != "" && !options.Outcomes {
 		return errors.New("--adoption-dir requires --adoption")
+	}
+	if options.AdoptionOTLP && !options.Outcomes {
+		return errors.New("--adoption-otlp requires --adoption")
 	}
 	if len(options.AdditionalGraders) > 0 {
 		if !options.Harbor {
