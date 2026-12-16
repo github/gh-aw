@@ -228,13 +228,14 @@ func TestDurableRetryIsolation(t *testing.T) {
 
 func TestSafeOutputInputSetupRetry(t *testing.T) {
 	t.Chdir(t.TempDir())
+	// Use different releases so the batch's once-per-release warnings match fresh compilers.
 	const source = `---
 on:
   workflow_dispatch:
     inputs:
       repo:
         type: string
-engine: copilot
+engine: claude
 strict: false
 safe-outputs:
   create-pull-request:
@@ -253,6 +254,10 @@ Run the task.
 	c := newHostContractCompiler(t, "string", "valid.md")
 	_, err := compileContractHost(c, "string", "bad.md", source)
 	require.ErrorContains(t, err, "requires MCP Gateway v0.4.35")
+	failed := newHostContractCompiler(t, "string", "bad.md")
+	_, wantErr := compileContractHost(failed, "string", "bad.md", source)
+	require.EqualError(t, wantErr, err.Error())
+	require.Equal(t, failed.BatchReport().Diagnostics, c.BatchReport().Diagnostics)
 	const valid = "---\non: workflow_dispatch\nengine: copilot\nsafe-outputs:\n  create-issue:\n    max: 1\n---\nRun the task.\n"
 	start := len(c.BatchReport().Diagnostics)
 	got, err := compileContractHost(c, "string", "valid.md", valid)
