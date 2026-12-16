@@ -35,6 +35,11 @@ func TestMainInputCopiesNestedSettings(t *testing.T) {
 	require.Equal(t, "source", values[0])
 }
 
+func TestRunDiagnosticWithoutHost(t *testing.T) {
+	run := NewMain(&model.Workflow{}, MainOptions{})
+	require.NotPanics(t, func() { run.EmitDiagnostic("warning") })
+}
+
 func TestGatewayOnlyChangesMainMCPSettings(t *testing.T) {
 	data := &model.Workflow{}
 	main := NewMain(data, MainOptions{})

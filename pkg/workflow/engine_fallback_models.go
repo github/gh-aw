@@ -87,8 +87,9 @@ func fallbackModelProviders(input engineInput) []LLMProvider {
 		return nil
 	}
 	providers := []LLMProvider{primary}
+	aliases := data.ModelPolicy().Aliases
 	appendProviders := func(model string) {
-		entries := expandModelPatterns(model, data.ModelPolicy().Aliases, string(primary))
+		entries := expandModelPatterns(model, aliases, string(primary))
 		if len(entries) == 0 {
 			entries = []string{model}
 		}
@@ -101,7 +102,6 @@ func fallbackModelProviders(input engineInput) []LLMProvider {
 	}
 	// Built-in sizes resolve within the current provider's catalogue. Their
 	// other vendor patterns are not cross-provider retry targets.
-	aliases := data.ModelPolicy().Aliases
 	base, _, _ := strings.Cut(data.Model(), "?")
 	if provider, isAuto := automaticFallbackModelProvider(data.Model(), primary); isAuto && isUnshadowedBuiltinChain("auto", aliases) {
 		if !slices.Contains(providers, provider) {

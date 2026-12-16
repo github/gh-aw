@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
@@ -248,7 +249,14 @@ func (r *EngineRun) ResolvedRuntime() Runtime {
 	return r.host.ResolveRuntime(id)
 }
 
-func (r *EngineRun) EmitDiagnostic(line string)                { r.host.EmitDiagnostic(line) }
+func (r *EngineRun) EmitDiagnostic(line string) {
+	if r.host.EmitDiagnostic == nil {
+		logger.New("workflow:agentrun").Print(line)
+		return
+	}
+	r.host.EmitDiagnostic(line)
+}
+
 func (r *EngineRun) EmittedVersion() string                    { return r.host.EmittedVersion }
 func (r *EngineRun) Phase() string                             { return r.phase }
 func (r *EngineRun) Name() string                              { return r.name }

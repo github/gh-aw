@@ -31,19 +31,9 @@ type modelRoutingCandidateGroup struct {
 	Patterns []string
 }
 
-func modelRoutingAliasMap(data *EngineRun) map[string][]string {
-	if data != nil && len(data.ModelPolicy().Aliases) > 0 {
-		return data.ModelPolicy().Aliases
-	}
-	return getBuiltinOnlyAliasMap()
-}
-
 // workflowProviderModelIDs returns model IDs explicitly declared in the workflow overlay.
-func workflowProviderModelIDs(data *EngineRun, provider string) map[string]any {
-	if data == nil {
-		return nil
-	}
-	providers, ok := data.ModelPolicy().Costs["providers"].(map[string]any)
+func workflowProviderModelIDs(costs map[string]any, provider string) map[string]any {
+	providers, ok := costs["providers"].(map[string]any)
 	if !ok {
 		return nil
 	}
@@ -86,7 +76,12 @@ func resolveModelRoutingCandidateGroups(input engineInput, engineName string) ([
 		return nil, fmt.Errorf("engine.model-routing.allowed-models must contain at least one %s", modelLabel)
 	}
 	modelRoutingCandidatesLog.Printf("Resolving %d allowed-models entries for engine=%s namespace=%s", len(routing.AllowedModels), engineName, namespace)
-	aliases := modelRoutingAliasMap(data)
+	policy := data.ModelPolicy()
+	aliases := policy.Aliases
+	if len(aliases) == 0 {
+		aliases = getBuiltinOnlyAliasMap()
+	}
+	explicitModels := workflowProviderModelIDs(policy.Costs, namespace)
 	groups := make([]modelRoutingCandidateGroup, 0, len(routing.AllowedModels))
 	seen := make(map[string]struct{}, len(routing.AllowedModels))
 	for _, model := range routing.AllowedModels {
@@ -99,7 +94,7 @@ func resolveModelRoutingCandidateGroups(input engineInput, engineName string) ([
 		if !validModelRoutingCandidate(model) {
 			return nil, fmt.Errorf("engine.model-routing.allowed-models contains invalid %s %q", modelLabel, model)
 		}
-		_, explicitModel := workflowProviderModelIDs(data, namespace)[model]
+		_, explicitModel := explicitModels[model]
 		exact := prefixed || containsExpression(model) || explicitModel
 		key := model
 		if !exact && aliases[model] != nil {

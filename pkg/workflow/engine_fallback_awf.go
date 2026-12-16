@@ -45,8 +45,9 @@ func validateAWFFallbackModelsWithPins(data *EngineRun, pins actionPinServices) 
 	if len(providers) > 1 {
 		return errors.New("engine.fallback-models currently requires models on the same provider; AWF cross-provider recovery is tracked in https://github.com/github/gh-aw-firewall/issues/9548")
 	}
+	aliases := data.ModelPolicy().Aliases
 	for _, model := range data.EngineConfig().FallbackModels {
-		if _, alias := data.ModelPolicy().Aliases[model]; alias {
+		if _, alias := aliases[model]; alias {
 			return fmt.Errorf("engine.fallback-models requires concrete model identifiers, got alias %q; replace it with a model ID supported by the configured provider", model)
 		}
 	}

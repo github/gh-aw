@@ -91,16 +91,16 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 			assert.Zero(t, run.Tools().LSP)
 			if engine.GetID() == "copilot" {
 				require.Equal(t, []string{"agent-model"}, run.ModelPolicy().Aliases["private-model"])
-				run.ModelPolicy().Aliases["private-model"][0] = "changed"
-				assert.Equal(t, "agent-model", data.ModelPolicy.Aliases["private-model"][0])
+				data.ModelPolicy.Aliases["private-model"][0] = "changed"
+				assert.Equal(t, "agent-model", run.ModelPolicy().Aliases["private-model"][0])
 			} else {
 				assert.NotContains(t, run.ModelPolicy().Aliases, "private-model")
 				assert.NotContains(t, run.EngineConfig().Env, "MAIN")
 			}
 
 			assert.Nil(t, run.Network().Firewall)
-			run.Network().Blocked[0] = "changed"
-			assert.Equal(t, "blocked.example", data.Network.Blocked[0])
+			data.Network.Blocked[0] = "changed"
+			assert.Equal(t, "blocked.example", run.Network().Blocked[0])
 		})
 	}
 }
@@ -553,9 +553,10 @@ func TestBuildThreatDetectionAWFConfigCACert(t *testing.T) {
 			if tt.want == "" && strings.Contains(configJSON, `"caCert"`) {
 				t.Error("apiProxy.caCert must be omitted when not configured")
 			}
-			detectionData.Sandbox().Agent.CACert = "/tmp/changed.pem"
-			if extractAPIProxyCACert(data) != originalCACert {
-				t.Error("detection sandbox must not mutate the agent sandbox")
+			assert.Equal(t, originalCACert, extractAPIProxyCACert(data))
+			if data.Sandbox.Agent != nil {
+				data.Sandbox.Agent.CACert = "/tmp/changed.pem"
+				assert.Equal(t, tt.want, detectionData.Sandbox().Agent.CACert)
 			}
 		})
 	}
@@ -629,12 +630,11 @@ func TestBuildThreatDetectionAWFConfigTargets(t *testing.T) {
 				t.Errorf("sessionId = %q, want agent-session", target.SessionID)
 			}
 
-			detectionData.Sandbox().Agent.Targets["copilot"].ExtraHeaders["x-gateway-id"] = "changed"
-			detectionData.Sandbox().Agent.Targets["copilot"].ExtraBodyFields["provider"] = "changed"
-			if agentTargets["copilot"].ExtraHeaders["x-gateway-id"] != "my-id" ||
-				agentTargets["copilot"].ExtraBodyFields["provider"] != "anthropic" {
-				t.Error("detection targets must not mutate the agent targets")
-			}
+			agentTargets["copilot"].ExtraHeaders["x-gateway-id"] = "changed"
+			agentTargets["copilot"].ExtraBodyFields["provider"] = "changed"
+			inherited := detectionData.Sandbox().Agent.Targets["copilot"]
+			assert.Equal(t, "my-id", inherited.ExtraHeaders["x-gateway-id"])
+			assert.Equal(t, "anthropic", inherited.ExtraBodyFields["provider"])
 		})
 	}
 }
@@ -752,14 +752,12 @@ func TestBuildThreatDetectionWorkflowDataPropagatesImageOverrides(t *testing.T) 
 		}
 	}
 
-	detectionData.Sandbox().Agent.Images[awfImageRoleSquid] = "changed"
-	detectionData.ContainerPinMappings()["ghcr.io/github/gh-aw-firewall/squid:v1"] = "changed"
-	if images[awfImageRoleSquid] == "changed" {
-		t.Error("detection image overrides must not alias the parent map")
-	}
-	if containerPins["ghcr.io/github/gh-aw-firewall/squid:v1"] == "changed" {
-		t.Error("detection container pin mappings must not alias the parent map")
-	}
+	const source = "ghcr.io/github/gh-aw-firewall/squid:v1"
+	want := images[awfImageRoleSquid]
+	images[awfImageRoleSquid] = "changed"
+	containerPins[source] = "changed"
+	assert.Equal(t, want, detectionData.Sandbox().Agent.Images[awfImageRoleSquid])
+	assert.Equal(t, want, detectionData.ContainerPinMappings()[source])
 }
 
 func TestBuildThreatDetectionWorkflowDataPropagatesModelCosts(t *testing.T) {

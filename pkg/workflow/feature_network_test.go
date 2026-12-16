@@ -267,6 +267,7 @@ func TestThreatDetectionNetworkSetupDoesNotMutateMainSlice(t *testing.T) {
 	assert.Equal(t, "v0.26.0", detectionData.Network().Firewall.Version)
 	assert.Empty(t, detectionData.Network().Allowed, "threat detection must not inherit main allowed domains")
 
-	detectionData.Network().Firewall.Args[0] = "--mutated"
 	assert.Equal(t, []string{"--debug"}, mainData.Network.Firewall.Args)
+	mainData.Network.Firewall.Args[0] = "--mutated"
+	assert.Equal(t, []string{"--debug"}, detectionData.Network().Firewall.Args)
 }
