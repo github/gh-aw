@@ -52,6 +52,8 @@ func (c *Compiler) CloneForWorker() *Compiler {
 	return &w
 }
 
+// Each worker compiles one file once, so it can prepare at most one lint
+// completion, post-lint report and candidate lock.
 type deferredWorkflowOutput struct {
 	lockFile, yaml, markdownPath string
 	beforeLint                   []func(*Compiler) error

@@ -397,6 +397,7 @@ func TestCompilerWorkerCheckedDiagnosticFailure(t *testing.T) {
 	changed, err := parent.MergeBatchState(worker.WorkerOutcome())
 	require.ErrorIs(t, err, io.ErrClosedPipe)
 	require.ErrorContains(t, err, "write pull_request_target warning")
+	require.Zero(t, parent.BatchReport().WarningCount)
 	require.False(t, changed)
 	require.NoFileExists(t, "test.lock.yml")
 }
