@@ -27,7 +27,7 @@ func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T)
 	require.Contains(t, string(content), `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step issue-event`)
 	// Dev mode builds the binary from the checked-out sources.
 	require.Contains(t, string(content), "sparse-checkout: |\n            actions\n            cmd\n            pkg\n")
-	require.Contains(t, string(content), `CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw`)
+	require.Contains(t, string(content), "- name: Build gh-aw CLI\n        uses: ./actions/setup-cli/dev\n")
 	require.Contains(t, string(content), "GH_AW_WORK_QUEUE_TOKEN: ${{ github.token }}")
 	require.Contains(t, string(content), "github.event.comment.user.type != 'Bot'")
 	require.Contains(t, string(content), `GH_AW_WORKFLOW_ID: "agentic-workqueue"`)
