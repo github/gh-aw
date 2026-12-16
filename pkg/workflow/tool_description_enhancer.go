@@ -98,7 +98,7 @@ func buildToolDescriptionConstraints(toolName string, safeOutputs *SafeOutputsCo
 		return nil
 	}
 	constraints := handler.typed.constraints(safeOutputs)
-	if safeOutputs != nil && safeOutputs.allowDraftIssueStatus && (toolName == "set_issue_status" ||
+	if safeOutputs != nil && safeOutputs.AllowDraftIssueStatus && (toolName == "set_issue_status" ||
 		toolName == "create_issue" && safeOutputs.CreateIssues != nil && safeOutputs.CreateIssues.Draft == nil) {
 		constraints = append(constraints, `Use the name "Draft" for Draft issues, if available in the repository and allowed by this workflow.`)
 	}

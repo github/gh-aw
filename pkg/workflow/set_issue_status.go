@@ -28,7 +28,7 @@ func resolveDraftIssueStatus(data *WorkflowData) error {
 	if outputs == nil {
 		return nil
 	}
-	outputs.AllowDraftIssueStatus, _ = data.Slices.WorkflowPolicy.MainFeatures[draftIssueStatusFeature].(bool)
+	outputs.AllowDraftIssueStatus, _ = data.WorkflowPolicy.MainFeatures[draftIssueStatusFeature].(bool)
 	isDraft := func(selector any) bool {
 		name, ok := selector.(string)
 		return ok && strings.EqualFold(strings.TrimSpace(name), "Draft")
