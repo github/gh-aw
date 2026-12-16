@@ -65,8 +65,8 @@ func TestParseWorkflowExperimentsResolvesImportedBroker(t *testing.T) {
 	assert.Equal(t, experiments.StorageBroker, data.Experiments.Storage)
 	assert.Equal(t, "https://broker.example/assign", data.Experiments.BrokerURL)
 	assert.Equal(t, map[string][]string{"prompt_style": {"concise", "detailed"}}, data.Experiments.Variants())
-	assert.NotContains(t, data.Document.Source.Frontmatter["experiments"], "storage")
-	assert.NotContains(t, data.Document.Source.Frontmatter["experiments"], "broker-url")
+	assert.NotContains(t, data.Document.Source.Frontmatter()["experiments"], "storage")
+	assert.NotContains(t, data.Document.Source.Frontmatter()["experiments"], "broker-url")
 }
 
 func TestExperimentsLargeWholeFloatWeightPreservedInSpec(t *testing.T) {

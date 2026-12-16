@@ -127,13 +127,13 @@ func TestEnabledEnclaveToolsAndTimeout(t *testing.T) {
 			data := enclaveWorkflowData(tt.script, tt.agent, tt.scriptTime, tt.agentTime)
 			assert.Equal(t, tt.wantTools, enabledEnclaveTools(data))
 			assert.Equal(t, tt.wantTimeout, enclaveToolTimeout(data))
-			assert.Contains(t, data.gatewaySetupServers().names, enclaveMCPServerName)
+			assert.Contains(t, gatewaySetupServers(data).names, enclaveMCPServerName)
 		})
 	}
 
 	disabled := enclaveWorkflowData(false, false, 0, 0)
 	assert.Empty(t, enabledEnclaveTools(disabled))
-	assert.NotContains(t, disabled.gatewaySetupServers().names, enclaveMCPServerName)
+	assert.NotContains(t, gatewaySetupServers(disabled).names, enclaveMCPServerName)
 }
 
 func TestValidateEnclavesRequiresNetworkIsolation(t *testing.T) {

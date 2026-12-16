@@ -721,7 +721,7 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 	if err != nil {
 		return "", err
 	}
-	base = mergeAllowedDomainList(base, extractHTTPMCPDomains(data.Tools.mcpConnectionTools())...)
+	base = mergeAllowedDomainList(base, extractHTTPMCPDomains(data.Tools.MCPConnectionTools())...)
 	return mergeAPITargetDomains(base, GetGeminiAPITarget(data, engineID)), nil
 }
 
@@ -764,7 +764,7 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 	// Compute domains from explicit network config, tools, and runtimes to match
 	// what's provided to the actual firewall at runtime. Engine domain sets are
 	// only included when explicitly referenced in network.allowed.
-	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, &data.Network, data.engineVisibleTools(), data.Runtimes.Merged)
+	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, &data.Network, data.EngineVisibleTools(), data.Runtimes.Merged)
 
 	// Add Copilot BYOK/API target domains so GH_AW_ALLOWED_DOMAINS stays in sync with
 	// the runtime firewall allow-list for both standard and BYOK Copilot runs.

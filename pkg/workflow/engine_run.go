@@ -94,29 +94,33 @@ type engineRunSlices struct {
 // Shared policy checks run during workflow validation as well as rendering.
 // Renderers take only the concrete run, never the source workflow.
 type engineInput interface {
-	engineSettings() *EngineRun
-	engineVisibleTools() map[string]any
+	EngineVisibleTools() map[string]any
 }
 
 func engineSettings(input engineInput) *EngineRun {
-	if input == nil {
+	switch data := input.(type) {
+	case *WorkflowData:
+		return workflowEngineSettings(data)
+	case *EngineRun:
+		return data
+	case nil:
+		return nil
+	default:
+		workflowLog.Printf("Cannot project engine settings from unsupported input %T", input)
 		return nil
 	}
-	return input.engineSettings()
 }
-
-func (run *EngineRun) engineSettings() *EngineRun { return run }
 
 func (run *EngineRun) resolvedRuntime() CodingAgentEngine {
 	if run == nil {
 		return nil
 	}
 	id := ResolveEngineID(run)
-	if run.engineRegistry == nil {
-		return builtinEngine(id)
-	}
 	if run.engineDefinition != nil && run.engineDefinition.RuntimeID != "" {
 		id = run.engineDefinition.RuntimeID
+	}
+	if run.engineRegistry == nil {
+		return builtinEngine(id)
 	}
 	if id == "" {
 		return nil
@@ -135,20 +139,20 @@ func (run *EngineRun) emittedVersion() string {
 	return defaultCompilerBuild().emittedVersion()
 }
 
-func (run *EngineRun) engineVisibleTools() map[string]any {
-	return run.effectiveTools().engineVisibleTools(run.Slices.WorkQueue.Enabled())
+func (run *EngineRun) EngineVisibleTools() map[string]any {
+	return run.effectiveTools().EngineVisibleTools(run.Slices.WorkQueue.Enabled())
 }
 
-func (data *WorkflowData) engineSettings() *EngineRun {
+func workflowEngineSettings(data *WorkflowData) *EngineRun {
 	if data == nil {
 		return nil
 	}
-	tools := data.effectiveTools()
+	tools := data.EffectiveTools()
 	run := &EngineRun{
 		phase: runPhaseAgent, Name: data.DisplayName, WorkflowID: data.WorkflowID,
-		engineDefinition: data.engineDefinition, Model: data.Model,
+		engineDefinition: data.SelectedEngine(), Model: data.Model,
 		PromptPath: constants.AwPromptsFile, Env: data.Env.YAML,
-		Tools: data.Tools, webFetchFallback: data.webFetchFallback,
+		Tools: data.Tools, webFetchFallback: data.WebFetchFallback,
 		ToolsTimeout: tools.ResolvedTimeout, ToolsStartupTimeout: tools.ResolvedStartupTimeout,
 		SubAgents: data.SubAgents, Connectors: data.Connectors,
 		safeOutputsEnabled: HasSafeOutputsEnabled(data.SafeOutputs),
@@ -169,9 +173,6 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 	if data.Engine != nil {
 		cfg := *data.Engine
 		run.EngineConfig = &cfg
-	}
-	if data.engineCatalog != nil {
-		run.engineRegistry = data.engineCatalog.registry
 	}
 	run.Slices.ModelPolicy.AdaptiveSetting.Enabled = adaptiveRoutingActive(data)
 	if expr := data.Budgets.EffectiveCreditExpression(); expr != "" {
@@ -341,10 +342,10 @@ func newDetectorSetup(data *WorkflowData, id string, pins actionPinServices) *En
 	run.Tools = &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"*"}}}
 
 	if id == "gemini" {
-		run.Tools.Edit = &EditToolConfig{object: true}
+		run.Tools.Edit = &EditToolConfig{Object: true}
 	}
-	if config.deprecatedMaxTurns != "" {
-		run.Slices.Budgets.MaxTurns = config.deprecatedMaxTurns
+	if config.DeprecatedMaxTurns != "" {
+		run.Slices.Budgets.MaxTurns = config.DeprecatedMaxTurns
 	}
 	applyDetectorProxyLimit(data, &run.Slices.Budgets, id)
 	return run

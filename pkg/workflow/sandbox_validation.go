@@ -75,7 +75,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 		sandboxValidationLog.Printf("sandbox.agent: false permitted by features.%s: true", flag)
 
 		if ResolveEngineID(workflowData) == string(constants.CodexEngine) &&
-			NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings()) == LLMProviderGitHub {
+			NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) == LLMProviderGitHub {
 			return NewValidationError(
 				"sandbox.agent",
 				"false",
@@ -84,7 +84,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 			)
 		}
 		if ResolveEngineID(workflowData) == string(constants.ClaudeEngine) &&
-			NewClaudeEngine().ResolveLLMProvider(workflowData.engineSettings()) == LLMProviderGitHub {
+			NewClaudeEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) == LLMProviderGitHub {
 			return NewValidationError(
 				"sandbox.agent",
 				"false",

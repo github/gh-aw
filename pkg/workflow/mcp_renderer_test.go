@@ -437,10 +437,10 @@ func TestRenderWorkQueueMCPEnvironmentLoadsEnterpriseSnapshot(t *testing.T) {
 
 func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()}}
-	if !strings.Contains(strings.Join(data.gatewaySetupServers().names, ","), "work-queue") {
+	if !strings.Contains(strings.Join(gatewaySetupServers(data).names, ","), "work-queue") {
 		t.Fatal("expected the enabled queue tool to register an MCP server")
 	}
-	servers := data.manifestInventory()
+	servers := manifestInventory(data)
 	if len(servers) != 1 || servers[0].Name != "work-queue" {
 		t.Fatalf("expected queue server in manifest, got %#v", servers)
 	}
@@ -460,7 +460,7 @@ func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
 			wantTools: []string{"work_queue_claim_finish", "work_queue_dispatch_next", "work_queue_idle", "work_queue_read", "work_queue_submit"},
 		},
 	} {
-		servers := participant.data.manifestInventory()
+		servers := manifestInventory(participant.data)
 		found := false
 		for _, server := range servers {
 			if server.Name == "work-queue" && slices.Equal(server.Tools, participant.wantTools) {

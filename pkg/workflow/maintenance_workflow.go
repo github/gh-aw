@@ -210,7 +210,7 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 	hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(workflowDataList, repoConfig)
 	compactionLedgers := collectMaintenanceCompactionLedgers(workflowDataList)
 	hasWorkQueue := slices.ContainsFunc(workflowDataList, func(data *WorkflowData) bool {
-		return data != nil && data.effectiveTools().WorkQueue.RequiresMaintenance()
+		return data != nil && data.EffectiveTools().WorkQueue.RequiresMaintenance()
 	})
 	hasSteering := slices.ContainsFunc(workflowDataList, isSteeringIssueEnabled)
 
@@ -318,7 +318,7 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 		issueLabel = repoConfig.IssueLabel
 	}
 	for _, data := range workflowDataList {
-		if data != nil && data.effectiveTools().Memory.Cache != nil && len(data.effectiveTools().Memory.Cache.Caches) > 0 {
+		if data != nil && data.EffectiveTools().Memory.Cache != nil && len(data.EffectiveTools().Memory.Cache.Caches) > 0 {
 			hasCacheMemory = true
 			break
 		}

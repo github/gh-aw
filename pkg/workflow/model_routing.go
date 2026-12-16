@@ -12,30 +12,14 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 const modelRoutingConversationFile = "/tmp/gh-aw/routing-conversation.json"
 
 var routingModelNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-type CopilotModelRoutingConfig struct {
-	Goal          string
-	Mode          string
-	AllowedModels []string
-	// implicit marks the compiler's cost/auto default, as opposed to an
-	// authored or imported engine.model-routing block. It is never emitted.
-	implicit bool
-	// requested is the router value (for example router/economy) that selected
-	// routing through the main agent's model, or "" for engine.model-routing.
-	requested string
-	// sizeAlias preserves the original choice for provider and detector
-	// inheritance after the routed main model is cleared.
-	sizeAlias string
-	// selector is the main agent's model expression, in its downstream-job form,
-	// when the activation job decides from it at run time whether routing applies
-	// and with which mode. It is never emitted.
-	selector string
-}
+type CopilotModelRoutingConfig = model.CopilotModelRoutingConfig
 
 func decodeModelRoutingJSONDocument(raw string, value any) error {
 	decoder := json.NewDecoder(strings.NewReader(raw))
@@ -467,8 +451,8 @@ func validateModelRoutingWithCache(input engineInput, engineName string, cache *
 			return NewValidationError("engine.model-routing", engineName, "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines, plus routing-capable Aider, Crush, DeepSeek Harness, and OpenCode definitions", "Choose a supported engine, or remove model routing.")
 		}
 		def := workflowData.engineDefinition
-		if routing.requested == "" || def == nil || def.Behaviors == nil || !def.Behaviors.Capabilities.TaskModelRouting || def.Behaviors.HarnessScript == "" {
-			return NewValidationError("model", routing.requested, fmt.Sprintf("%s task-level routing requires an explicit router model and a routing-capable %s definition", declarativeName, declarativeName),
+		if routing.Requested == "" || def == nil || def.Behaviors == nil || !def.Behaviors.Capabilities.TaskModelRouting || def.Behaviors.HarnessScript == "" {
+			return NewValidationError("model", routing.Requested, fmt.Sprintf("%s task-level routing requires an explicit router model and a routing-capable %s definition", declarativeName, declarativeName),
 				fmt.Sprintf("Import an updated shared/%s.md definition and use model: router, or choose a non-routed model such as copilot/auto.", engineName))
 		}
 	}
@@ -483,10 +467,10 @@ func validateModelRoutingWithCache(input engineInput, engineName string, cache *
 		return err
 	}
 	if declarativeName != "" && !apiProxySupportsRoutingEffortsWithCache(workflowData, cache) {
-		return NewValidationError("model", routing.requested, fmt.Sprintf("%s task-level routing requires AWF and an apiProxy image at %s or newer", declarativeName, constants.AWFRoutingSupportedEffortsMinVersion),
+		return NewValidationError("model", routing.Requested, fmt.Sprintf("%s task-level routing requires AWF and an apiProxy image at %s or newer", declarativeName, constants.AWFRoutingSupportedEffortsMinVersion),
 			"Use matching AWF and apiProxy pins that support both routing endpoints and reasoning efforts, or choose a non-routed model.")
 	}
-	if routing.requested != "" && len(routing.AllowedModels) > 0 && !apiProxySupportsRoutingCandidateModelsWithCache(workflowData, cache) {
+	if routing.Requested != "" && len(routing.AllowedModels) > 0 && !apiProxySupportsRoutingCandidateModelsWithCache(workflowData, cache) {
 		return NewValidationError("model-routing.allowed-models", "", "the configured firewall cannot restrict only the router's candidates",
 			fmt.Sprintf("Use AWF and an apiProxy image with routing.candidateModels support (%s or newer).", constants.AWFRoutingCandidateModelsMinVersion))
 	}

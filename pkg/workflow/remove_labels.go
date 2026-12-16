@@ -4,19 +4,12 @@ import (
 	"errors"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var removeLabelsLog = logger.New("workflow:remove_labels")
 
-// RemoveLabelsConfig holds configuration for removing labels from issues/PRs from agent output
-type RemoveLabelsConfig struct {
-	BaseSafeOutputConfig       `yaml:",inline"`
-	SafeOutputTargetConfig     `yaml:",inline"`
-	SafeOutputFilterConfig     `yaml:",inline"`
-	SafeOutputAllowBlockConfig `yaml:",inline"`
-	Issues                     *bool `yaml:"issues,omitempty"`        // When false, excludes issues:write permission. Default (nil or true) includes issues:write.
-	PullRequests               *bool `yaml:"pull-requests,omitempty"` // When false, excludes pull-requests:write permission. Default (nil or true) includes pull-requests:write.
-}
+type RemoveLabelsConfig = model.RemoveLabelsConfig
 
 // parseRemoveLabelsConfig handles remove-labels configuration
 func (c *Compiler) parseRemoveLabelsConfig(outputMap map[string]any) *RemoveLabelsConfig {

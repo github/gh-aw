@@ -222,7 +222,7 @@ func configureBundledDetector(data *WorkflowData, d *EngineRun) {
 	}
 	explicitAPITarget := false
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil {
-		_, explicitAPITarget = data.SafeOutputs.ThreatDetection.engineFields["api-target"]
+		_, explicitAPITarget = data.SafeOutputs.ThreatDetection.EngineFields["api-target"]
 	}
 	if d.EngineConfig.APITarget == "" && !explicitAPITarget && data.Engine != nil && sameThreatDetectionEngine(data, engineID) {
 		d.EngineConfig.APITarget = data.Engine.APITarget
@@ -264,7 +264,7 @@ func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *E
 	if hasThreatDetectionEngineOverride {
 		config := cloneThreatDetectionEngineConfig(data, engineID, data.SafeOutputs.ThreatDetection.EngineConfig)
 		if data.Engine != nil && sameThreatDetectionEngine(data, engineID) {
-			inheritDetectionEngineRuntime(config, data.Engine, data.SafeOutputs.ThreatDetection.engineFields)
+			inheritDetectionEngineRuntime(config, data.Engine, data.SafeOutputs.ThreatDetection.EngineFields)
 		}
 		return config
 	}
@@ -287,7 +287,7 @@ func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *E
 
 func resetDetectionEngineTaskSettings(config *EngineConfig) {
 	config.Agent = ""
-	config.deprecatedMaxTurns = ""
+	config.DeprecatedMaxTurns = ""
 	config.MaxContinuations = 0
 	config.Cwd = ""
 	config.Concurrency = ""
@@ -308,7 +308,7 @@ func cloneThreatDetectionEngineConfig(data *WorkflowData, engineID string, sourc
 	cloned.ID = engineID
 	cloned.ModelRouting = nil
 	cloned.Durable = nil
-	cloned.durableError = nil
+	cloned.DurableError = nil
 	if source.ID != "" && normalizeThreatDetectionEngineID(data, source.ID) != engineID {
 		threatLog.Printf("Resetting runtime settings when normalizing %q to detection engine %q", source.ID, engineID)
 		cloned.Version = ""
@@ -389,7 +389,7 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 	engineID := normalizeThreatDetectionEngineID(data, ResolveEngineID(data))
 	detectionEngineID = normalizeThreatDetectionEngineID(data, detectionEngineID)
 	if engineID == detectionEngineID && data.Model == "" && isModelRoutingEnabled(data) {
-		return data.Engine.ModelRouting.sizeAlias
+		return data.Engine.ModelRouting.SizeAlias
 	}
 	// Cross-engine detection uses built-in aliases, not the main engine's alias definitions.
 	if engineID != detectionEngineID && len(data.ModelPolicy.Aliases[data.Model]) > 0 {

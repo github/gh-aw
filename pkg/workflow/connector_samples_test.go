@@ -63,7 +63,7 @@ func TestConnectorSamplesConfiguration(t *testing.T) {
 				assert.NotContains(t, safeOutputsMissingSamples(data.SafeOutputs), "tracker-add-comment")
 				assert.Contains(t, safeOutputsMissingSamples(baseline.SafeOutputs), "tracker-add-comment")
 				entries[0].Arguments["text"] = "Changed copy"
-				assert.Equal(t, "Example", data.SafeOutputs.Scripts["tracker-add-comment"].connectorOptions.Samples[0]["text"])
+				assert.Equal(t, "Example", data.SafeOutputs.Scripts["tracker-add-comment"].ConnectorOptions.Samples[0]["text"])
 			})
 		}
 	}

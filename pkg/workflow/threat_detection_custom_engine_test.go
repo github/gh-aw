@@ -134,7 +134,7 @@ func TestImportedDetectorRejectsMissingSetupAndModel(t *testing.T) {
 	data := &WorkflowData{Engine: &EngineConfig{ID: "my-agent"}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 	_, err := c.buildDetectionJob(data)
 	require.ErrorContains(t, err, "no captured runtime/setup prerequisites")
-	data.enginePrerequisites = map[string]enginePrerequisites{"my-agent": {}}
+	data.EnginePrerequisites = map[string]enginePrerequisites{"my-agent": {}}
 	_, err = c.buildDetectionJob(data)
 	require.ErrorContains(t, err, "requires a provider-qualified model")
 }

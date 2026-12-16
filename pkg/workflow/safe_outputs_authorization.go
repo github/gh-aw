@@ -13,19 +13,12 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var safeOutputAuthorizationLog = logger.New("workflow:safe_outputs_authorization")
 
-// SafeOutputAuthorization is a required, fail-closed authority binding.
-// Source is compiler-owned and is never accepted from workflow configuration.
-type SafeOutputAuthorization struct {
-	Endpoint        string `yaml:"endpoint" json:"endpoint,omitempty"`
-	Audience        string `yaml:"audience" json:"audience,omitempty"`
-	Source          string `yaml:"-" json:"source,omitempty"`
-	FromEnvironment bool   `yaml:"-" json:"from_environment,omitempty"`
-	parseError      error
-}
+type SafeOutputAuthorization = model.SafeOutputAuthorization
 
 func parseSafeOutputAuthorization(raw any) (*SafeOutputAuthorization, error) {
 	if raw == nil {
@@ -50,7 +43,7 @@ func parseSafeOutputAuthorization(raw any) (*SafeOutputAuthorization, error) {
 func parseLocalSafeOutputAuthorization(raw any) *SafeOutputAuthorization {
 	authorization, err := parseSafeOutputAuthorization(raw)
 	if err != nil {
-		return &SafeOutputAuthorization{parseError: err}
+		return &SafeOutputAuthorization{ParseError: err}
 	}
 	return authorization
 }
@@ -144,9 +137,9 @@ func setNativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOut
 
 func mergeSafeOutputAuthorizations(result, imported *SafeOutputsConfig) error {
 	safeOutputAuthorizationLog.Printf("Merging imported authorization: global=%t scripts=%d actions=%d jobs=%d", imported.Authorization != nil, len(imported.Scripts), len(imported.Actions), len(imported.Jobs))
-	if imported.authorizationParseError != nil {
+	if imported.AuthorizationParseError != nil {
 		safeOutputAuthorizationLog.Print("Imported authorization rejected: invalid_configuration")
-		return imported.authorizationParseError
+		return imported.AuthorizationParseError
 	}
 	if !sameSafeOutputAuthority(result.Authorization, imported.Authorization) {
 		safeOutputAuthorizationLog.Print("Imported authorization rejected: conflicting_authorities")
@@ -186,7 +179,7 @@ func mergeSafeOutputAuthorizations(result, imported *SafeOutputsConfig) error {
 			return err
 		}
 	}
-	for name, authority := range imported.importedCustomAuthorizations {
+	for name, authority := range imported.ImportedCustomAuthorizations {
 		if err := mergeImportedCustomAuthorization(result, name, authority); err != nil {
 			return err
 		}
@@ -201,22 +194,22 @@ func mergeImportedCustomAuthorization(result *SafeOutputsConfig, name string, au
 	if authority == nil {
 		return nil
 	}
-	if authority.parseError != nil {
-		return authority.parseError
+	if authority.ParseError != nil {
+		return authority.ParseError
 	}
-	if result.importedCustomAuthorizations == nil {
-		result.importedCustomAuthorizations = make(map[string]*SafeOutputAuthorization)
+	if result.ImportedCustomAuthorizations == nil {
+		result.ImportedCustomAuthorizations = make(map[string]*SafeOutputAuthorization)
 	}
 	key := stringutil.NormalizeSafeOutputIdentifier(name)
-	if !sameSafeOutputAuthority(result.importedCustomAuthorizations[key], authority) {
+	if !sameSafeOutputAuthority(result.ImportedCustomAuthorizations[key], authority) {
 		return fmt.Errorf("conflicting authorization authorities for custom safe-output %q across imports", name)
 	}
-	result.importedCustomAuthorizations[key] = authority
+	result.ImportedCustomAuthorizations[key] = authority
 	return nil
 }
 
 func importedCustomAuthorization(config *SafeOutputsConfig, name string, local *SafeOutputAuthorization) (*SafeOutputAuthorization, error) {
-	imported := config.importedCustomAuthorizations[stringutil.NormalizeSafeOutputIdentifier(name)]
+	imported := config.ImportedCustomAuthorizations[stringutil.NormalizeSafeOutputIdentifier(name)]
 	if !sameSafeOutputAuthority(imported, local) {
 		return nil, fmt.Errorf("conflicting authorization authorities for custom safe-output %q across imports", name)
 	}
@@ -234,8 +227,8 @@ func resolveSafeOutputAuthorizationsForMode(config *SafeOutputsConfig, dryRun bo
 	if config == nil {
 		return nil
 	}
-	if config.authorizationParseError != nil {
-		return config.authorizationParseError
+	if config.AuthorizationParseError != nil {
+		return config.AuthorizationParseError
 	}
 	config.AuthorizationRequirements = make(map[string]*SafeOutputAuthorization)
 	seen, err := resolveNativeSafeOutputAuthorizations(config)
@@ -378,10 +371,10 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 		config.AuthorizationCoverage[requestContinuationAdmitAuthorization] = coverage
 	}
 	internal := map[string]bool{
-		commentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.effectiveTools().Memory.Comment, config.Footer, config.BodyFooter) != nil,
-		ledgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.effectiveTools().Memory.Repo) != nil,
-		"ledger_append":                   data.effectiveTools().Memory.Ledger.Enabled(),
-		ledgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.effectiveTools().Memory.Ledger) != nil,
+		commentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, config.Footer, config.BodyFooter) != nil,
+		ledgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo) != nil,
+		"ledger_append":                   data.EffectiveTools().Memory.Ledger.Enabled(),
+		ledgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.EffectiveTools().Memory.Ledger) != nil,
 	}
 	for name, enabled := range internal {
 		if !enabled {
@@ -397,8 +390,8 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 		config.AuthorizationRequirements[name] = &requirement
 		config.AuthorizationCoverage[name] = "manager"
 		staged := templatableBoolIsTrue(config.Staged)
-		if name == commentMemoryHandlerKey && data.effectiveTools().Memory.Comment != nil {
-			staged = staged || data.effectiveTools().Memory.Comment.IsStaged()
+		if name == commentMemoryHandlerKey && data.EffectiveTools().Memory.Comment != nil {
+			staged = staged || data.EffectiveTools().Memory.Comment.IsStaged()
 		}
 		if staged {
 			config.AuthorizationCoverage[name] = "staged"
@@ -453,8 +446,8 @@ func buildSafeOutputAuthorizationCoverage(config *SafeOutputsConfig) error {
 
 func effectiveSafeOutputAuthorization(global, local *SafeOutputAuthorization, builtin bool) (*SafeOutputAuthorization, error) {
 	for _, requirement := range []*SafeOutputAuthorization{global, local} {
-		if requirement != nil && requirement.parseError != nil {
-			return nil, requirement.parseError
+		if requirement != nil && requirement.ParseError != nil {
+			return nil, requirement.ParseError
 		}
 	}
 	if !sameSafeOutputAuthority(global, local) {
@@ -494,8 +487,8 @@ func safeScriptAuthorizationStaged(script *SafeScriptConfig) *TemplatableBool {
 	if script.Staged != nil {
 		return script.Staged
 	}
-	if script.connectorOptions != nil {
-		return script.connectorOptions.Staged
+	if script.ConnectorOptions != nil {
+		return script.ConnectorOptions.Staged
 	}
 	return nil
 }

@@ -859,7 +859,7 @@ func TestRoutedEnginesDoNotRouteThreatDetection(t *testing.T) {
 			name += " implicit default"
 		}
 		t.Run(name, func(t *testing.T) {
-			routing := &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", implicit: tc.implicit}
+			routing := &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", Implicit: tc.implicit}
 			if tc.model != "" {
 				routing.AllowedModels = []string{tc.model}
 			}

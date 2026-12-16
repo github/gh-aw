@@ -70,7 +70,7 @@ func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
 	require.NoError(t, compiler.engineRegistry.Register(engine))
 	data := &WorkflowData{Engine: &EngineConfig{ID: def.ID}, Jobs: map[string]any{"prepare": nil},
 		SafeOutputs:         &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true, Steps: []any{map[string]any{"run": "echo custom-scan"}}}},
-		enginePrerequisites: map[string]enginePrerequisites{def.ID: {PreAgentSteps: "pre-agent-steps:\n  - name: Engine prerequisite\n    run: echo ${{ needs.prepare.outputs.value }}\n    env:\n      KEY: ${{ secrets.SETUP_SECRET }}\n"}}}
+		EnginePrerequisites: map[string]enginePrerequisites{def.ID: {PreAgentSteps: "pre-agent-steps:\n  - name: Engine prerequisite\n    run: echo ${{ needs.prepare.outputs.value }}\n    env:\n      KEY: ${{ secrets.SETUP_SECRET }}\n"}}}
 	job, err := compiler.buildDetectionJob(data)
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "prepare")
@@ -211,7 +211,7 @@ func TestBundledDetectionPreservesExplicitlyClearedAPITarget(t *testing.T) {
 		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			engineFields: map[string]any{"api-target": ""},
+			EngineFields: map[string]any{"api-target": ""},
 		}},
 	}
 	detector := bundledDetectorSetup(data, "copilot")

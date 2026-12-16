@@ -185,7 +185,7 @@ func (c *Compiler) validateSecretsSerializationExpressions(workflowData *Workflo
 		effectiveStrict,
 	)
 
-	frontmatter, err := workflowData.authoredFrontmatter()
+	frontmatter, err := workflowData.AuthoredFrontmatter()
 	if err != nil {
 		return err
 	}

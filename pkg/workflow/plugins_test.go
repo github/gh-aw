@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -232,7 +233,7 @@ func TestResolveFrontmatterPluginRefs(t *testing.T) {
 		cache := NewActionCache(testutil.TempDir(t, "plugin-ref-failure"))
 		cache.Set("octo-org/first", "main", testPluginSHA)
 		resolver := NewActionResolver(cache)
-		resolver.failedResolutions[formatActionCacheKey("octo-org/agent-plugin", "missing")] = struct{}{}
+		resolver.markFailed(formatActionCacheKey("octo-org/agent-plugin", "missing"), errors.New("failed to resolve plugin"))
 		data := &WorkflowData{
 			Plugins: testPlugins("octo-org/first@main", "octo-org/agent-plugin@missing"),
 		}

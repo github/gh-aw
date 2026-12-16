@@ -549,7 +549,7 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 			resolver := NewActionResolver(cache)
 			if tt.failResolve {
 				t.Setenv("GH_HOST", "github.example.com")
-				resolver.failedResolutions[formatActionCacheKey(runtime.ActionRepo, tt.cacheVersion)] = struct{}{}
+				resolver.markFailed(formatActionCacheKey(runtime.ActionRepo, tt.cacheVersion), errors.New("missing version"))
 			}
 			data := &WorkflowData{}
 			if tt.nilData {

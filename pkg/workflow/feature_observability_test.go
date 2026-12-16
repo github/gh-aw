@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -272,14 +273,14 @@ func TestObservabilityReadersIgnoreAuthoredSourceWhenSliceUnset(t *testing.T) {
 	data.Env.YAML = ""
 	data.Network = NetworkPermissions{}
 	// The missing metadata reference would fail if compilation decoded the source again.
-	data.Document.Source = &aw.Document{Frontmatter: map[string]any{
+	data.Document.Source = model.NewSourceDocument(&aw.Document{Frontmatter: map[string]any{
 		"observability": map[string]any{"otlp": map[string]any{
 			"endpoint":            "https://collector.example.com/v1/traces",
 			"attributes":          map[string]any{"build": "${{ github.aw.metadata.missing }}"},
 			"resource-attributes": map[string]any{"env": "prod"},
 			"github-app":          map[string]any{"audience": "https://collector.example.com"},
 		}},
-	}}
+	}})
 
 	resolved := resolvedObservability(data)
 	assert.False(t, resolved.IsResolved())
@@ -654,7 +655,7 @@ Verify imported OTLP auth is emitted in normal jobs and omitted in claim prepara
 				compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 				data, err := compiler.ParseWorkflowFile(workflowPath)
 				require.NoError(t, err)
-				assert.NotContains(t, data.Document.Source.Frontmatter, "observability")
+				assert.NotContains(t, data.Document.Source.Frontmatter(), "observability")
 
 				compiled, err := compiler.CompileToYAML(data, workflowPath)
 				require.NoError(t, err)

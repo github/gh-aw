@@ -122,11 +122,11 @@ func validateGitHubGuardPolicy(tools *Tools, workflowName string) error {
 	}
 
 	github := tools.GitHub
-	if err := unsupportedGitHubAccessControlFieldsError(github.unsupportedAccessControlFields); err != nil {
+	if err := unsupportedGitHubAccessControlFieldsError(github.UnsupportedAccessControlFields); err != nil {
 		return err
 	}
-	if github.reposParseErr != nil {
-		return github.reposParseErr
+	if github.ReposParseErr != nil {
+		return github.ReposParseErr
 	}
 	if hasGitHubLockdownGuardPolicyConflict(github) {
 		toolsValidationLog.Printf("lockdown enabled with guard policy fields in workflow: %s", workflowName)

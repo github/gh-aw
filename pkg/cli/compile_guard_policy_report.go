@@ -123,7 +123,7 @@ func printGuardPolicyDryRunReport(workflowName string, workflowData *workflow.Wo
 	}
 	report.PRContentNote = !report.Lockdown &&
 		workflowData.Tools.GitHub.MinIntegrity != workflow.GitHubIntegrityNone &&
-		workflowData.PRTriggerExposesPullRequestRead()
+		workflow.PRTriggerExposesPullRequestRead(workflowData)
 
 	guardPolicyReportLog.Printf("Printing guard-policy dry-run report for workflow: %s", workflowName)
 	fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(formatGuardPolicyDryRunReport(report)))

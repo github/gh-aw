@@ -699,7 +699,7 @@ func TestBuildExternalDetectorWorkflowDataPreservesExplicitEngineMaxTurns(t *tes
 		},
 	})
 	data := &WorkflowData{
-		Engine:  &EngineConfig{ID: "claude", deprecatedMaxTurns: "10"},
+		Engine:  &EngineConfig{ID: "claude", DeprecatedMaxTurns: "10"},
 		Budgets: budgets.Config{MaxTurns: "10"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{

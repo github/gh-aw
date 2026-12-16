@@ -309,15 +309,15 @@ func workQueueRuntimeRole(data *WorkflowData) string {
 	if data == nil {
 		return "observer"
 	}
-	return data.effectiveTools().WorkQueue.RuntimeRole(hasWorkQueueDispatchTargets(data))
+	return data.EffectiveTools().WorkQueue.RuntimeRole(hasWorkQueueDispatchTargets(data))
 }
 
 func isWorkQueueParticipant(data *WorkflowData) bool {
-	return data != nil && data.effectiveTools().WorkQueue.IsParticipant(hasWorkQueueDispatchTargets(data))
+	return data != nil && data.EffectiveTools().WorkQueue.IsParticipant(hasWorkQueueDispatchTargets(data))
 }
 
 func workQueueRequiresAssignment(data *WorkflowData) bool {
-	return data != nil && data.effectiveTools().WorkQueue.RequiresAssignment()
+	return data != nil && data.EffectiveTools().WorkQueue.RequiresAssignment()
 }
 
 // addActivationInfoArtifactUploadStep appends an archived upload of aw_info.json.

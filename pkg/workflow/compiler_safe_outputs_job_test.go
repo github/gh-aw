@@ -25,7 +25,7 @@ import (
 )
 
 func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
-	stagedFileScript := &SafeScriptConfig{connectorInputSchema: map[string]any{
+	stagedFileScript := &SafeScriptConfig{ConnectorInputSchema: map[string]any{
 		"properties": map[string]any{
 			"file": map[string]any{"x-gh-aw-staged-file": map[string]any{"max-bytes": 1024}},
 		},
@@ -43,7 +43,7 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 			UploadArtifact: &UploadArtifactConfig{},
 			Scripts: map[string]*SafeScriptConfig{
 				"provider.upload-attachment": stagedFileScript,
-				"unrelated-script":           {connectorInputSchema: map[string]any{}},
+				"unrelated-script":           {ConnectorInputSchema: map[string]any{}},
 			},
 		}, []string{"provider_upload_attachment", "upload_artifact"}},
 	}

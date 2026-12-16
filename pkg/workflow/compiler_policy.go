@@ -42,7 +42,7 @@ func (c *Compiler) bindRenderFeatures(data *WorkflowData, path string) (*Workflo
 	render.Triggers.RunGating.Admission = features.gates.Admission
 	render.ModelPolicy.AdaptiveSetting = features.adaptive
 	if features.queue.Issues != nil {
-		tools := *data.effectiveTools()
+		tools := *data.EffectiveTools()
 		tools.WorkQueue.Config.Issues = features.queue.Issues
 		render.Tools = &tools
 	}

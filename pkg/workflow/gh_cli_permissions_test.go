@@ -528,7 +528,7 @@ func TestMergeInferredPermissions_AddsNewScope(t *testing.T) {
 	inferred := map[PermissionScope]PermissionLevel{
 		PermissionPullRequests: PermissionRead,
 	}
-	existing.mergeInferred(inferred)
+	existing.MergeInferred(inferred)
 	result := existing.RenderToYAML()
 	assert.Contains(t, result, "pull-requests: read")
 	assert.Contains(t, result, "contents: read")
@@ -541,7 +541,7 @@ func TestMergeInferredPermissions_DoesNotOverride(t *testing.T) {
 	inferred := map[PermissionScope]PermissionLevel{
 		PermissionPullRequests: PermissionWrite,
 	}
-	existing.mergeInferred(inferred)
+	existing.MergeInferred(inferred)
 	result := existing.RenderToYAML()
 	assert.Contains(t, result, "pull-requests: read")
 	assert.NotContains(t, result, "pull-requests: write")
@@ -554,7 +554,7 @@ func TestMergeInferredPermissions_EmptyInputUnchanged(t *testing.T) {
 		PermissionPullRequests: PermissionRead,
 	}
 	existing := NewPermissions()
-	existing.mergeInferred(inferred)
+	existing.MergeInferred(inferred)
 	assert.Empty(t, existing.RenderToYAML())
 }
 
@@ -565,7 +565,7 @@ func TestMergeInferredPermissions_SkipsAppOnlyScopes(t *testing.T) {
 	inferred := map[PermissionScope]PermissionLevel{
 		PermissionCodespaces: PermissionRead, // GitHub App-only
 	}
-	existing.mergeInferred(inferred)
+	existing.MergeInferred(inferred)
 	result := existing.RenderToYAML()
 	assert.NotContains(t, result, "codespaces")
 }

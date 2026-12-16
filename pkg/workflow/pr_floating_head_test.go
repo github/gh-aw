@@ -57,6 +57,6 @@ func TestFloatingHeadDoesNotEnableDisabledPRCheckout(t *testing.T) {
 	}
 	assert.False(t, ShouldGeneratePRCheckoutStep(data))
 	data.Checkout.Entries[0].PullRequest = nil
-	data.Triggers.hasPullRequestTarget = true
+	data.Triggers.HasPullRequestTarget = true
 	assert.False(t, ShouldGeneratePRCheckoutStep(data))
 }

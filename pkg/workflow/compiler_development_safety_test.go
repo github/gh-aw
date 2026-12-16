@@ -24,7 +24,7 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 		{"on.steps", WorkflowData{
 			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Steps: []map[string]any{{"run": "echo unsafe"}}}},
 		}},
-		{"custom MCP servers", WorkflowData{Tools: &Tools{resolvedMCPServers: map[string]*MCPServerConfig{"external": {Command: "unsafe"}}}}},
+		{"custom MCP servers", WorkflowData{Tools: &Tools{ResolvedMCPServers: map[string]*MCPServerConfig{"external": {Command: "unsafe"}}}}},
 		{"custom MCP servers", WorkflowData{Tools: &Tools{Custom: map[string]MCPServerConfig{"external": {Command: "unsafe"}}}}},
 		{"mcp-scripts", WorkflowData{MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{"tool": {Run: "echo unsafe"}}}}},
 		{"safe-outputs.scripts", WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{"publish": {}}}}},

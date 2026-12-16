@@ -121,7 +121,7 @@ Say hello.
 			compiler := NewCompiler()
 			data, err := compiler.ParseWorkflowFile(mainPath)
 			require.NoError(t, err)
-			_, hasRawRunsOn := data.Document.Source.Frontmatter["runs-on"]
+			_, hasRawRunsOn := data.Document.Source.Frontmatter()["runs-on"]
 			assert.Equal(t, tt.wantRawHasKey, hasRawRunsOn, "imported runs-on must not patch the authored source")
 			assert.Equal(t, tt.wantImageRunner, data.AgentImageRunner)
 

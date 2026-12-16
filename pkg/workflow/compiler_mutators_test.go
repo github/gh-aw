@@ -142,7 +142,7 @@ Body
 	require.NoError(t, err)
 	assert.NotContains(t, canceledData.Steps, resolvedSHA, "canceled context must not resolve uncached action pin")
 	assert.Contains(t, canceledData.Steps, "octo-org/canceled-action@v1")
-	require.NotEmpty(t, canceledData.parseActionResolutionFailures, "failed pin resolution under canceled context should be recorded")
+	require.NotEmpty(t, canceledData.Document.UnresolvedActions, "failed pin resolution under canceled context should be recorded")
 
 	// Plugin resolution reads the compiler context directly and returns the cancellation error.
 	pluginData := &WorkflowData{

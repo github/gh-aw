@@ -54,7 +54,7 @@ func TestValidateSandboxConfig(t *testing.T) {
 				},
 				Tools: &Tools{
 					GitHub: &GitHubToolConfig{Mode: GitHubMCPModeRemote, ReadOnly: true},
-					resolvedMCPServers: map[string]*MCPServerConfig{
+					ResolvedMCPServers: map[string]*MCPServerConfig{
 						"mempalace": {Type: "http", URL: "http://host.docker.internal:8765/mcp"},
 					},
 				},

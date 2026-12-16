@@ -42,7 +42,8 @@ jobs:
     if: ${{ always() || true }}
 `), "version-check.md")
 	require.NoError(t, err)
-	output, err := compiler.CompileToYAML(data, "version-check.md")
+	defer compiler.finishRun(compiler.engineCatalog)
+	output, err := compiler.compileToYAML(data, "version-check.md")
 	require.NoError(t, err)
 	var compiled struct {
 		Jobs map[string]struct {
@@ -77,8 +78,10 @@ jobs:
 	assert.Equal(t, "${{ secrets.GH_AW_GATEWAY_OIDC_AUDIENCE || vars.GH_AW_GATEWAY_OIDC_AUDIENCE }}", verify.Env["GH_AW_GATEWAY_OIDC_AUDIENCE"])
 	assert.Equal(t, "${{ github.workflow_sha }}", verify.Env["GH_AW_GATEWAY_WORKFLOW_SHA"])
 	assert.Equal(t, "${{ github.workflow_ref }}", verify.Env["GH_AW_GATEWAY_WORKFLOW_REF"])
-	require.Regexp(t, "^[a-f0-9]{64}$", data.Document.FrontmatterHash)
-	assert.Equal(t, data.Document.FrontmatterHash, verify.Env["GH_AW_GATEWAY_WORKFLOW_HASH"])
+	require.NotNil(t, compiler.compileState.hashes)
+	hash := compiler.compileState.hashes.frontmatter
+	require.Regexp(t, "^[a-f0-9]{64}$", hash)
+	assert.Equal(t, hash, verify.Env["GH_AW_GATEWAY_WORKFLOW_HASH"])
 	assert.Equal(t, ".github/workflows/version-check.lock.yml", verify.Env["GH_AW_GATEWAY_WORKFLOW_PATH"])
 	assert.Equal(t, "${{ github.run_id }}", verify.Env["GH_AW_GATEWAY_RUN_ID"])
 	assert.Equal(t, "${{ github.run_attempt }}", verify.Env["GH_AW_GATEWAY_RUN_ATTEMPT"])

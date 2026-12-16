@@ -91,7 +91,7 @@ func TestAWQueueSharedSchedulingAndGlobalIssues(t *testing.T) {
 	data := awQueueDispatcherFixture()
 	policy := compileAWQueuePolicy(t, c, data, path)
 	require.Equal(t, &workqueue.IssuesEnv{Label: "cookie", TitlePrefix: "[WQ]", OrphanedAfterDays: 7}, policy.Issues)
-	require.Nil(t, data.effectiveTools().WorkQueue.Config.Issues, "repository issues must not become a workflow declaration")
+	require.Nil(t, data.EffectiveTools().WorkQueue.Config.Issues, "repository issues must not become a workflow declaration")
 	require.Equal(t, 30, policy.PendingLimit)
 	require.Equal(t, 3, policy.Pools["default"].Concurrency)
 	require.Equal(t, 2, policy.Pools["default"].MaxAttempts)

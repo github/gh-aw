@@ -267,9 +267,12 @@ func (c *Compiler) computeWorkflowHashes(data *WorkflowData, markdownPath string
 		cache := c.getSharedImportCache()
 
 		frontmatter, body := data.Document.FrontmatterYAML, data.Document.RawMarkdown
-		if doc := data.Document.Source; doc != nil && doc.Location.FrontmatterStart > 0 {
-			frontmatter = strings.Join(doc.Location.FrontmatterLines, "\n")
-			body = strings.TrimSpace(doc.Markdown)
+		if doc := data.Document.Source; doc != nil {
+			location := doc.Location()
+			if location.FrontmatterStart > 0 {
+				frontmatter = strings.Join(location.FrontmatterLines, "\n")
+				body = strings.TrimSpace(doc.Markdown())
+			}
 		}
 		// The parser's map-based hash APIs need only the resolved inline policy.
 		hashSettings := map[string]any{"inlined-imports": data.Prompt.InlinedImports}
@@ -317,7 +320,7 @@ func (c *Compiler) computeWorkflowHashes(data *WorkflowData, markdownPath string
 				routingBody,
 				hashSettings,
 				data.Document.ImportedFiles,
-				data.Document.routingHashImports,
+				data.Document.RoutingHashImports,
 				baseDir,
 				cache,
 				c.workflowReads.readHashFile,
@@ -363,7 +366,7 @@ func (c *Compiler) populateWorkflowHashes(data *WorkflowData, markdownPath strin
 	data.Document.FrontmatterHash = hashes.frontmatter
 	data.Document.RoutingFrontmatterHash = hashes.routingFrontmatter
 	data.Document.BodyHash = hashes.body
-	c.compileState.hashesReady = true
+	c.compileState.hashes = &hashes
 	return nil
 }
 
@@ -391,7 +394,7 @@ func cloneRenderSafeOutputs(data *WorkflowData, approvalReads bool) *WorkflowDat
 		}
 	}
 	if outputs.DispatchWorkflow != nil {
-		working.workQueueApprovalReads = approvalReads
+		working.WorkQueueApprovalReads = approvalReads
 		dispatch := *outputs.DispatchWorkflow
 		dispatch.WorkflowFiles = maps.Clone(dispatch.WorkflowFiles)
 		dispatch.AwContextWorkflows = slices.Clone(dispatch.AwContextWorkflows)
@@ -431,7 +434,7 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, markdownPath string) 
 	if err != nil {
 		return nil, err
 	}
-	if !c.compileState.hashesReady {
+	if c.compileState.hashes == nil {
 		hashes, err := c.computeWorkflowHashes(data, markdownPath)
 		if err != nil {
 			return nil, err

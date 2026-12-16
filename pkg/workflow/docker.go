@@ -218,7 +218,7 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 	}
 	imagePins = mergeDockerImagePins(imagePins, authoritativePins)
 	if tools := workflowData.effectiveTools(); tools.LSP.MCPEnabled() || tools.LSP.StructuralDiffs {
-		pinned := inventory.isolatedLSPImage()
+		pinned := workflowLSPImage(inventory)
 		pinnedImages = mergeDockerImages(pinnedImages, []string{pinned})
 		image, _, _ := strings.Cut(pinned, "@")
 		imagePins = mergeDockerImagePins(imagePins, []GHAWManifestContainer{{Image: image, PinnedImage: pinned}})

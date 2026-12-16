@@ -53,6 +53,7 @@ func adaptiveRoutingSource(on, extra string) string {
 type adaptiveRoutingCompilation struct {
 	lock   string
 	data   *WorkflowData
+	hashes *workflowHashes
 	stderr string
 	err    error
 }
@@ -75,11 +76,13 @@ func compileAdaptiveRouting(t *testing.T, source, repoConfig string, files map[s
 	}
 	compiler := NewCompiler(WithNoEmit(true))
 	compiler.gitRoot = root
+	defer compiler.finishRun(compiler.engineCatalog)
 	var result adaptiveRoutingCompilation
 	result.stderr = testutil.CaptureStderr(t, func() {
 		result.data, result.err = compiler.ParseWorkflowFile(workflowPath)
 		if result.err == nil {
-			result.lock, result.err = compiler.CompileToYAML(result.data, workflowPath)
+			result.lock, result.err = compiler.compileToYAML(result.data, workflowPath)
+			result.hashes = compiler.compileState.hashes
 		}
 	})
 	return result
@@ -111,7 +114,7 @@ func TestAdaptiveRoutingAddsWriterAndJudge(t *testing.T) {
 	on := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", ""), `{"model_routing": {"adaptive": true}}`, nil)
 	require.NoError(t, on.err)
 	require.False(t, on.data.ModelPolicy.AdaptiveSetting.Enabled, "repository default must not alter the declaration")
-	require.Nil(t, on.data.effectiveTools().Memory.Repo)
+	require.Nil(t, on.data.EffectiveTools().Memory.Repo)
 	require.NotContains(t, off.lock, "push_routing_history")
 	assert.NotContains(t, on.lock, "push_repo_memory")
 	assert.NotContains(t, on.lock, "repo_memory_prompt")
@@ -189,7 +192,8 @@ func TestAdaptiveRoutingAddsWriterAndJudge(t *testing.T) {
 	assert.NotContains(t, env, "GH_AW_ROUTING_LEVEL", "a compile-time level shares records across levels")
 	assert.Equal(t, "/tmp/gh-aw/usage/aw_session.jsonl", env["GH_AW_ROUTING_SESSION_FILE"])
 	assert.Regexp(t, `^[0-9a-f]{64}:[0-9a-f]{64}$`, env["GH_AW_ROUTING_GENERATION"])
-	assert.Equal(t, on.data.Document.RoutingFrontmatterHash+":"+on.data.Document.BodyHash, env["GH_AW_ROUTING_GENERATION"])
+	require.NotNil(t, on.hashes)
+	assert.Equal(t, on.hashes.routingFrontmatter+":"+on.hashes.body, env["GH_AW_ROUTING_GENERATION"])
 }
 
 func TestAdaptiveRoutingRunTimeLevelHasItsOwnScope(t *testing.T) {
@@ -367,7 +371,7 @@ func TestAdaptiveRoutingCompileAndPrepare(t *testing.T) {
 	compiled := compileAdaptiveRouting(t, source, "", nil)
 	require.NoError(t, compiled.err)
 	require.True(t, compiled.data.ModelPolicy.AdaptiveSetting.Enabled)
-	require.Nil(t, compiled.data.effectiveTools().Memory.Repo)
+	require.Nil(t, compiled.data.EffectiveTools().Memory.Repo)
 
 	jobs := lockJobs(t, compiled.lock)
 	assert.NotContains(t, jobs, "push_repo_memory")
@@ -867,6 +871,7 @@ func TestAdaptiveRoutingGenerationHashExcludesRoutingSettings(t *testing.T) {
 		"", nil)
 	require.NoError(t, base.err)
 	baseGen := generationFromLock(t, base.lock)
+	require.NotNil(t, base.hashes)
 
 	for _, tc := range []struct {
 		name       string
@@ -899,7 +904,8 @@ func TestAdaptiveRoutingGenerationHashExcludesRoutingSettings(t *testing.T) {
 			compiled := compileAdaptiveRouting(t, tc.source, tc.repoConfig, nil)
 			require.NoError(t, compiled.err)
 			assert.Equal(t, baseGen, generationFromLock(t, compiled.lock))
-			assert.NotEqual(t, base.data.Document.FrontmatterHash, compiled.data.Document.FrontmatterHash, "lockfile frontmatter hash must still change")
+			require.NotNil(t, compiled.hashes)
+			assert.NotEqual(t, base.hashes.frontmatter, compiled.hashes.frontmatter, "lockfile frontmatter hash must still change")
 		})
 	}
 

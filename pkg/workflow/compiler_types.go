@@ -107,8 +107,8 @@ type Compiler struct {
 	worker                   *deferredWorkflowOutput
 }
 
-// A parse owns its registrations. Compilation reads that snapshot but never
-// shares job construction or validation state with another attempt.
+// A run binds workflow-local declarations to the consuming host's adapters.
+// No job construction or validation state is shared between attempts.
 type workflowRun struct {
 	stringRun               bool
 	yamlOutput              bool
@@ -151,6 +151,8 @@ type CompileResult struct {
 	ActionResolutionFailures []GHAWManifestResolutionFailure
 	CompiledVersion          string
 	RuntimeRequirements      []RuntimeRequirement
+	FrontmatterHash          string
+	BodyHash                 string
 }
 
 // compileState holds per-compile scratch state and caches that exist only during
@@ -160,7 +162,7 @@ type compileState struct {
 	active                    bool                            // true while compiling (used to scope nested helper resets and route compile-time pin failures)
 	policy                    compilePolicy                   // effective host compilation policy bound for this compile run
 	dryRunNarrowed            bool                            // true once original declarations validated and semantic dry-run narrowing ran
-	hashesReady               bool                            // true when source fingerprints were computed before rendering
+	hashes                    *workflowHashes                 // source fingerprints computed before rendering
 	jobBodyRenderCount        int                             // number of times the job body was rendered in this compile
 	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
 	compiledPromptMarkdown    []string                        // compiler-substituted prompt templates for runtime metadata provenance

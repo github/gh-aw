@@ -68,7 +68,7 @@ func hasSandboxedRunSteps(workflowData *WorkflowData) bool {
 }
 
 func hasSandboxedAgentRunSteps(workflowData *WorkflowData) bool {
-	return workflowData != nil && workflowData.sandboxedAgentStepCount > 0
+	return workflowData != nil && workflowData.SandboxedAgentStepCount > 0
 }
 
 type sandboxedStepExpansion struct {

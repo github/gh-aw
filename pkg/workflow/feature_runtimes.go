@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 // Only explicitly mapped runtimes contribute an ecosystem to agent egress.
@@ -62,10 +63,7 @@ func decodeMainRuntimes(frontmatter map[string]any) (runtimes.Config, error) {
 	return cfg, nil
 }
 
-type enginePrerequisites struct {
-	PreAgentSteps string
-	Runtimes      map[string]runtimes.Entry
-}
+type enginePrerequisites = model.EnginePrerequisites
 
 func resolveRuntimes(
 	mainCfg runtimes.Config,

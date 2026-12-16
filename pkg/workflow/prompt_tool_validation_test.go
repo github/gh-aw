@@ -259,7 +259,7 @@ func TestPromptToolAvailability(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{Tools: NewTools(tt.tools), Engine: &EngineConfig{ID: tt.engine}}
-			data.Tools.bashDisabled = tt.disabled
+			data.Tools.BashDisabled = tt.disabled
 			engine, err := NewCompiler().getAgenticEngine(tt.engine)
 			require.NoError(t, err)
 			require.Equal(t, tt.want, promptToolAvailable(data, tt.request, engine.GetCapabilities()))
@@ -440,7 +440,7 @@ func TestPromptToolEngineCapabilities(t *testing.T) {
 	data := &WorkflowData{Engine: &EngineConfig{ID: "custom"}}
 	require.True(t, promptToolAvailable(data, request, EngineCapabilities{}), "unknown allowlist behavior should not imply denial")
 	require.False(t, promptToolAvailable(data, request, EngineCapabilities{BashCommandAllowlist: true}))
-	data.Tools = &ToolsConfig{bashDisabled: true}
+	data.Tools = &ToolsConfig{BashDisabled: true}
 	require.False(t, promptToolAvailable(data, request, EngineCapabilities{BashDisable: true}))
 	require.True(t, promptToolAvailable(data, request, EngineCapabilities{}), "an unenforceable disable configuration is not a runtime denial")
 }

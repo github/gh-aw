@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -156,6 +157,40 @@ func TestCompileParallelReplay(t *testing.T) {
 	assert.Equal(t, string(want), string(got))
 	assert.Equal(t, wantLocks, locks)
 	assert.Equal(t, wantWarnings, warnings)
+}
+
+func TestCompileParallelPluginResolutionFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake gh is not supported on Windows")
+	}
+	prependFakeGH(t, `case "$*" in
+  *"/repos/example/plugin/commits/missing"*) echo 'plugin ref not found' >&2 ;;
+esac
+exit 1
+`)
+	files := directoryCompileFixture(t, "a-plugin", "b-plugin")
+	for _, file := range files {
+		const source = "---\non: workflow_dispatch\nplugins:\n  - example/plugin@missing\n---\nRun.\n"
+		require.NoError(t, os.WriteFile(file, []byte(source), 0o644))
+	}
+	run := func(workers int) string {
+		t.Helper()
+		var results []ValidationResult
+		config := CompileConfig{Workers: workers, JSONOutput: true}
+		stage := compilePipelineStage{compiler: createAndConfigureCompiler(config, len(files)), config: config, stats: &CompilationStats{}, results: &results}
+		require.NoError(t, stage.compile(t.Context(), files, false))
+		require.Len(t, results, len(files))
+		for i, result := range results {
+			require.Len(t, result.Errors, 1)
+			require.Contains(t, result.Errors[0].Message, filepath.Base(files[i])+":1:1:")
+			require.Contains(t, result.Errors[0].Message, "plugins[0]")
+			require.Contains(t, result.Errors[0].Message, "plugin ref not found")
+		}
+		output, err := json.Marshal(results)
+		require.NoError(t, err)
+		return string(output)
+	}
+	assert.Equal(t, run(1), run(4))
 }
 
 func TestCompileParallelActionCacheValidation(t *testing.T) {
@@ -391,6 +426,77 @@ func TestCompileWatchReportsContainerMappingOncePerBatch(t *testing.T) {
 				require.FileExists(t, stringutil.MarkdownToLockFile(file))
 			}
 		})
+	}
+}
+
+type lintDiagnosticSink struct {
+	strings.Builder
+	fail bool
+}
+
+func (s *lintDiagnosticSink) Write(p []byte) (int, error) {
+	if s.fail && strings.Contains(string(p), "[impostor-commit]") {
+		return 0, io.ErrClosedPipe
+	}
+	return s.Builder.Write(p)
+}
+
+func TestCompileParallelLintOrder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake gh requires a POSIX shell")
+	}
+	files := directoryCompileFixture(t, "a-lint", "b", "c", "d")
+	t.Setenv("GH_HOST", "github.com")
+	prependFakeGH(t, `case "$2" in
+  /repos/octo/action/compare/*) echo diverged ;;
+  https://github.com/octo/action/branch_commits/*) echo 0 ;;
+  */compare/*) echo identical ;;
+  *) exit 1 ;;
+esac
+`)
+	require.NoError(t, os.WriteFile(files[0], []byte(`---
+on: workflow_dispatch
+strict: true
+jobs:
+  helper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/action@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      - run: npx -y cowsay hello
+        env:
+          TOKEN: ${{ secrets.LINT_TEST_TOKEN }}
+---
+Run.
+`), 0o644))
+	run := func(workers int, fail bool) (string, workflow.BatchReport, []ValidationIssue) {
+		t.Helper()
+		sink := &lintDiagnosticSink{fail: fail}
+		compiler := workflow.NewFileCompiler(workflow.CompilerOptions{
+			Lint: true, BatchMode: true, Quiet: true, NoEmit: true, DiagnosticSink: sink,
+		})
+		var results []ValidationResult
+		config := CompileConfig{Workers: workers, JSONOutput: true, NoEmit: true}
+		stage := compilePipelineStage{compiler: compiler, config: config, stats: &CompilationStats{}, results: &results}
+		require.NoError(t, stage.compile(t.Context(), files, false))
+		require.Len(t, results, len(files))
+		require.Equal(t, !fail, results[0].Valid, "%+v", results[0].Errors)
+		return sink.String(), compiler.BatchReport(), results[0].Errors
+	}
+	for _, fail := range []bool{false, true} {
+		want, report, issues := run(1, fail)
+		if fail {
+			require.NotEmpty(t, issues)
+			require.Contains(t, issues[0].Message, "write workflow lint warning")
+			require.NotContains(t, want, "LINT_TEST_TOKEN")
+		} else {
+			require.Contains(t, want, "[impostor-commit]")
+			require.Contains(t, want, "LINT_TEST_TOKEN")
+		}
+		require.Contains(t, want, "[unpinned-package-exec]")
+		got, parallel, parallelIssues := run(4, fail)
+		assert.Equal(t, want, got)
+		assert.Equal(t, report, parallel)
+		assert.Equal(t, issues, parallelIssues)
 	}
 }
 

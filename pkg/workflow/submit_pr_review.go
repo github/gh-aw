@@ -5,28 +5,12 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var submitPRReviewLog = logger.New("workflow:submit_pr_review")
 
-// SubmitPullRequestReviewConfig holds configuration for submitting a GitHub pull request review
-// This works in conjunction with create-pull-request-review-comment: all review comments
-// are collected and submitted as a single PR review with the configured event type.
-// If this safe output type is not configured, review comments default to event: "COMMENT".
-type SubmitPullRequestReviewConfig struct {
-	BaseSafeOutputConfig   `yaml:",inline"`
-	SafeOutputTargetConfig `yaml:",inline"`
-	SafeOutputFilterConfig `yaml:",inline"`
-	AllowedEvents          []string `yaml:"allowed-events,omitempty"`          // Optional list of allowed review event types: APPROVE, COMMENT, REQUEST_CHANGES. If omitted, all event types are allowed.
-	SupersedeOlderReviews  bool     `yaml:"supersede-older-reviews,omitempty"` // When true, dismisses older same-workflow REQUEST_CHANGES reviews after a replacement review is posted.
-	CommitId               string   `yaml:"commit-id,omitempty"`               // When set, pins the review to this commit SHA instead of the current PR head.
-	RequireFreshSnapshot   bool     `yaml:"require-fresh-snapshot,omitempty"`
-}
-
-func (c *SafeOutputsConfig) requiresFreshReviewSnapshot() bool {
-	return (c.SubmitPullRequestReview != nil && c.SubmitPullRequestReview.RequireFreshSnapshot) ||
-		(c.CreatePullRequestReviewComments != nil && c.CreatePullRequestReviewComments.RequireFreshSnapshot)
-}
+type SubmitPullRequestReviewConfig = model.SubmitPullRequestReviewConfig
 
 // parseSubmitPullRequestReviewConfig handles submit-pull-request-review configuration
 func (c *Compiler) parseSubmitPullRequestReviewConfig(outputMap map[string]any) *SubmitPullRequestReviewConfig {

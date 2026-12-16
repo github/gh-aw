@@ -35,57 +35,40 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 	}
 	input := c.compilerLintInput(data, graph, sourcePath)
 	input.ActionAdvisories = c.actionAdvisoryIndex(content)
-	if c.worker != nil && input.CommitVerifier != nil {
-		if err := c.deferCommitReachabilityLint(runner, input, data.ThreatDetectionSuppressions); err != nil {
-			return err
-		}
-		input.CommitVerifier = nil
-	}
-	diagnostics, err := runner.Run(c.requestContext(), input)
-	var failures []error
-	if err != nil {
-		failures = append(failures, fmt.Errorf("workflow lint analysis failed: %w", err))
-	}
 	checkouts, checkoutErr := c.artipackedCheckoutLintPaths(graph)
-	if checkoutErr != nil {
-		failures = append(failures, checkoutErr)
-	}
-	for _, diagnostic := range diagnostics {
-		if c.omitCompilerLintWarning(diagnostic, checkouts) {
-			continue
+	warned := c.compileState.pullRequestTargetWarned
+	suppressions := data.ThreatDetectionSuppressions
+	report := func(parent *Compiler, diagnostics []workflowlint.Diagnostic, analysisErr error) error {
+		var failures []error
+		if analysisErr != nil {
+			failures = append(failures, fmt.Errorf("workflow lint analysis failed: %w", analysisErr))
 		}
-		if err := c.reportCompilerLintDiagnostic(sourcePath, diagnostic, data.ThreatDetectionSuppressions); err != nil {
-			failures = append(failures, err)
+		if checkoutErr != nil {
+			failures = append(failures, checkoutErr)
 		}
-	}
-	if err := errors.Join(failures...); err != nil {
-		return formatCompilerError(sourcePath, "error", err.Error(), err)
-	}
-	return nil
-}
-
-func (c *Compiler) deferCommitReachabilityLint(runner *workflowlint.Runner, input workflowlint.Input, suppressions []ThreatDetectionSuppression) error {
-	reachability, err := runner.Select(workflowlint.ImpostorCommitRule().ID)
-	if err != nil {
-		return fmt.Errorf("configure ordered commit reachability lint: %w", err)
-	}
-	ctx := c.requestContext()
-	// Only accepted workflows may advance the shared reachability circuit breaker.
-	input = workflowlint.Input{
-		Workflow: input.Workflow, Document: input.Document, SourcePath: input.SourcePath, CommitVerifier: input.CommitVerifier,
-	}
-	c.worker.lint = func(parent *Compiler) error {
-		diagnostics, err := reachability.Run(ctx, input)
-		failures := []error{err}
 		for _, diagnostic := range diagnostics {
-			failures = append(failures, parent.reportCompilerLintDiagnostic(input.SourcePath, diagnostic, suppressions))
+			if omitCompilerLintWarning(diagnostic, checkouts, warned) {
+				continue
+			}
+			if err := parent.reportCompilerLintDiagnostic(sourcePath, diagnostic, suppressions); err != nil {
+				failures = append(failures, err)
+			}
 		}
 		if err := errors.Join(failures...); err != nil {
-			return formatCompilerError(input.SourcePath, "error", err.Error(), err)
+			return formatCompilerError(sourcePath, "error", err.Error(), err)
 		}
 		return nil
 	}
-	return nil
+	if c.worker != nil {
+		finish := runner.PrepareWorkerLint(c.requestContext(), input)
+		c.worker.replay = append(c.worker.replay, func(parent *Compiler) error {
+			diagnostics, err := finish()
+			return report(parent, diagnostics, err)
+		})
+		return nil
+	}
+	diagnostics, err := runner.Run(c.requestContext(), input)
+	return report(c, diagnostics, err)
 }
 
 func (c *Compiler) reportCompilerLintDiagnostic(sourcePath string, diagnostic workflowlint.Diagnostic, suppressions []ThreatDetectionSuppression) error {
@@ -135,13 +118,13 @@ func (c *Compiler) warnAdvisoryUnavailable(err error) {
 	}
 }
 
-func (c *Compiler) omitCompilerLintWarning(diagnostic workflowlint.Diagnostic, checkouts map[string]struct{}) bool {
+func omitCompilerLintWarning(diagnostic workflowlint.Diagnostic, checkouts map[string]struct{}, pullRequestTargetWarned bool) bool {
 	if diagnostic.Severity != workflowlint.Warning {
 		return false
 	}
 	// Deduplicate CTR-008 only when validation emitted the equivalent warning.
 	if diagnostic.RuleID == "dangerous-triggers" && diagnostic.ThreatRuleID == "CTR-008" &&
-		c.compileState.pullRequestTargetWarned {
+		pullRequestTargetWarned {
 		return true
 	}
 	_, exemptCheckout := checkouts[diagnostic.Path]
@@ -153,17 +136,17 @@ func (c *Compiler) omitCompilerLintWarning(diagnostic workflowlint.Diagnostic, c
 
 func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow, sourcePath string) workflowlint.Input {
 	resolvedTools := data.Tools.ToMap()
-	if _, disabled := data.effectiveTools().explicitlyDisabledTools["github"]; disabled {
+	if _, disabled := data.EffectiveTools().ExplicitlyDisabledTools["github"]; disabled {
 		resolvedTools["github"] = false
 	}
-	if caches := data.effectiveTools().Memory.Cache.DeclaredCacheEntries(); caches != nil {
+	if caches := data.EffectiveTools().Memory.Cache.DeclaredCacheEntries(); caches != nil {
 		entries := make([]any, 0, len(caches))
 		for _, cache := range caches {
 			entries = append(entries, map[string]any{"id": cache.ID})
 		}
 		resolvedTools["cache-memory"] = entries
 	}
-	if data.effectiveTools().Memory.Repo != nil && !data.Tools.isDisabled("repo-memory") {
+	if data.EffectiveTools().Memory.Repo != nil && !data.Tools.IsDisabled("repo-memory") {
 		resolvedTools["repo-memory"] = true
 	}
 	generatedActionRefs := c.compilerGeneratedActionRefs(data)
@@ -272,10 +255,12 @@ func (c *Compiler) lintPolicyDocument(data *WorkflowData) *aw.Document {
 	if data.Document.Source == nil {
 		return nil
 	}
-	document := *data.Document.Source
-	document.Frontmatter = data.Document.Source.FrontmatterResult().Frontmatter
+	document := data.Document.Source.Snapshot()
+	if document.Frontmatter == nil {
+		document.Frontmatter = make(map[string]any)
+	}
 	document.Frontmatter["strict"] = c.workflowStrict(data)
-	return &document
+	return document
 }
 
 func safeOutputLintJobs(data *WorkflowData) []string {

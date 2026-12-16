@@ -58,7 +58,7 @@ func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (st
 			Enabled:   true,
 			Goal:      routing.Goal,
 			Mode:      routing.Mode,
-			Requested: routing.requested,
+			Requested: routing.Requested,
 			Provider:  modelRoutingNativeProvider(data.Engine.ID, data),
 		}
 		if groups, err := resolveModelRoutingCandidateGroups(data, data.Engine.ID); err == nil {

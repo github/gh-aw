@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -272,7 +273,7 @@ func TestValidateSecretsSerializationExpressions(t *testing.T) {
 			require.NoError(t, err)
 			workflowData := &WorkflowData{
 				Prompt:         PromptConfig{MarkdownContent: tt.markdownBody},
-				Document:       WorkflowDocument{FrontmatterYAML: tt.frontmatterYAML, Source: &aw.Document{Frontmatter: frontmatter}},
+				Document:       WorkflowDocument{FrontmatterYAML: tt.frontmatterYAML, Source: model.NewSourceDocument(&aw.Document{Frontmatter: frontmatter})},
 				WorkflowPolicy: policy,
 			}
 
@@ -303,9 +304,9 @@ func TestValidateSecretsSerializationDecodedFrontmatter(t *testing.T) {
 	compiler.strictMode = true
 	err := compiler.validateSecretsSerializationExpressions(&WorkflowData{
 		Document: WorkflowDocument{
-			Source: &aw.Document{Frontmatter: map[string]any{
+			Source: model.NewSourceDocument(&aw.Document{Frontmatter: map[string]any{
 				"env": map[string]any{"ALL_SECRETS": "${{ format('{0}', toJSON(secrets)) }}"},
-			}},
+			}}),
 		},
 	})
 	require.ErrorContains(t, err, "secrets serialization")

@@ -40,14 +40,14 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 			require.NoError(t, err)
 			switch ResolveEngineID(data) {
 			case "claude":
-				assert.False(t, data.Tools.bashDisabled)
+				assert.False(t, data.Tools.BashDisabled)
 				allowed := NewClaudeEngine().computeAllowedClaudeToolsStringWithDynamicWorkflows(
-					data.Tools.ToMap(), data.SafeOutputs != nil, data.effectiveTools().Memory.Cache, data.effectiveTools().Memory.Drive, &data.MCPScripts, &data.Sandbox, false)
+					data.Tools.ToMap(), data.SafeOutputs != nil, data.EffectiveTools().Memory.Cache, data.EffectiveTools().Memory.Drive, &data.MCPScripts, &data.Sandbox, false)
 				for _, grant := range tt.grants {
 					assert.Contains(t, strings.Split(allowed, ","), grant)
 				}
 			case "copilot":
-				assert.False(t, data.Tools.bashDisabled)
+				assert.False(t, data.Tools.BashDisabled)
 				args := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(data))
 				for _, grant := range tt.grants {
 					assert.Contains(t, args, grant)
@@ -90,7 +90,7 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 					assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(data), "safeoutputs")
 				}
 			case "codex":
-				assert.True(t, data.Tools.bashDisabled)
+				assert.True(t, data.Tools.BashDisabled)
 				require.True(t, data.MCPScripts.Enabled())
 				assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(data), "mcpscripts")
 				require.Contains(t, data.MCPScripts.Tools, "read-sighthound-findings")

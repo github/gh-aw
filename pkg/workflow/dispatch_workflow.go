@@ -4,33 +4,23 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var dispatchWorkflowLog = logger.New("workflow:dispatch_workflow")
 
 const defaultDispatchWorkflowAllowedRef = "refs/heads/${{ github.event.repository.default_branch }}"
 
-// DispatchWorkflowConfig holds configuration for dispatching workflows from agent output
-type DispatchWorkflowConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-	Workflows            []string          `yaml:"workflows,omitempty"`            // List of workflow names (without .md extension) to allow dispatching
-	WorkflowFiles        map[string]string `yaml:"workflow_files,omitempty"`       // Map of workflow name to file extension (.lock.yml or .yml) - populated at compile time
-	AwContextWorkflows   []string          `yaml:"aw_context_workflows,omitempty"` // Compiler-managed workflows that accept caller context - populated at compile time
-	WorkQueueWorkflows   []string          `yaml:"work_queue_workflows,omitempty"` // Explicit queue workers that accept work_queue_claim - populated at compile time
-	TargetRepoSlug       string            `yaml:"target-repo,omitempty"`          // Target repository for cross-repo dispatch (owner/repo or GitHub Actions expression)
-	AllowedRepos         []string          `yaml:"allowed-repos,omitempty"`        // Allowlist for cross-repository dispatch targets
-	AllowedRefs          []string          `yaml:"allowed-refs,omitempty"`         // Allowlist of ref globs for per-call message.ref overrides
-	TargetRef            string            `yaml:"target-ref,omitempty"`           // Target ref for cross-repo dispatch; overrides the caller's GITHUB_REF
-}
+type DispatchWorkflowConfig = model.DispatchWorkflowConfig
 
 func (c *Compiler) warnWorkflowRunDispatchToken(data *WorkflowData, markdownPath string) {
 	outputs := data.SafeOutputs
-	if !data.Triggers.workflowRun || outputs == nil || !isSafeOutputHandlerEnabledAndUnstaged(outputs, "DispatchWorkflow") {
+	if !data.Triggers.WorkflowRun || outputs == nil || !isSafeOutputHandlerEnabledAndUnstaged(outputs, "DispatchWorkflow") {
 		return
 	}
 
 	dispatch := outputs.DispatchWorkflow
-	workQueue := data.effectiveTools().WorkQueue.Enabled()
+	workQueue := data.EffectiveTools().WorkQueue.Enabled()
 	token := dispatch.GitHubToken
 	if !workQueue {
 		token = resolveHandlerGitHubToken(dispatch.GitHubApp, "dispatch-workflow", token)

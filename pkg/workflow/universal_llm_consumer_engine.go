@@ -145,7 +145,7 @@ func (e *UniversalLLMConsumerEngine) getUniversalRequiredSecretNamesForBackend(i
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
 
-	headerSecrets := collectHTTPMCPHeaderSecrets(tools.mcpConnectionTools())
+	headerSecrets := collectHTTPMCPHeaderSecrets(tools.MCPConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}
@@ -292,7 +292,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 			cfg.EngineConstant,
 			model,
 			&workflowData.Slices.Network,
-			workflowData.engineVisibleTools(),
+			workflowData.EngineVisibleTools(),
 			workflowData.Slices.Runtimes.Merged,
 		)
 

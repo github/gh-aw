@@ -1,18 +1,13 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
+)
 
 var approveWorkflowRunLog = logger.New("workflow:approve_workflow_run")
 
-// ApproveWorkflowRunConfig holds configuration for approving workflow runs awaiting required approval.
-type ApproveWorkflowRunConfig struct {
-	BaseSafeOutputConfig  `yaml:",inline"`
-	AllowedRepos          []string `yaml:"allowed-repos,omitempty"`
-	Comment               bool     `yaml:"comment,omitempty"`
-	AllowedPullRequests   []string `yaml:"allowed-pull-requests,omitempty"`
-	AllowedWorkflows      []string `yaml:"allowed-workflows,omitempty"`
-	ProtectedFilesExclude []string `yaml:"-"`
-}
+type ApproveWorkflowRunConfig = model.ApproveWorkflowRunConfig
 
 // parseApproveWorkflowRunConfig handles approve-workflow-run configuration.
 func (c *Compiler) parseApproveWorkflowRunConfig(outputMap map[string]any) *ApproveWorkflowRunConfig {

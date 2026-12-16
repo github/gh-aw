@@ -65,7 +65,7 @@ func (c *Compiler) resolveWorkflowEngine(source *parser.FrontmatterResult, path 
 		return setup, nil
 	}
 	config := setup.engineConfig
-	if config.ModelRouting != nil && config.ModelRouting.requested != "" {
+	if config.ModelRouting != nil && config.ModelRouting.Requested != "" {
 		return nil, NewValidationError("model-routing", "false", "a router model cannot be combined with model-routing: false", "Remove the opt-out (including any imported one) to route, or remove the router selector and shortlist to opt out.")
 	}
 	// As with the nested syntax, a local opt-out wins over an imported

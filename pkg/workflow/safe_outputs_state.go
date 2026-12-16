@@ -13,7 +13,7 @@ func defaultReportIncompleteCreateIssue(config *SafeOutputsConfig) string {
 	withoutConnectors.Scripts = maps.Clone(config.Scripts)
 	hasConnector := false
 	for name, script := range withoutConnectors.Scripts {
-		if script != nil && script.connectorInputSchema != nil {
+		if script != nil && script.ConnectorInputSchema != nil {
 			hasConnector = true
 			delete(withoutConnectors.Scripts, name)
 		}
@@ -73,10 +73,10 @@ func applyDefaultCreateIssue(workflowData *WorkflowData) {
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.CreateIssuesDisabled {
 		return
 	}
-	if workflowData.effectiveTools().Memory.Comment != nil || hasNonBuiltinSafeOutputsEnabled(workflowData.SafeOutputs) {
+	if workflowData.EffectiveTools().Memory.Comment != nil || hasNonBuiltinSafeOutputsEnabled(workflowData.SafeOutputs) {
 		return
 	}
-	if repoMemoryLedgerEnabled(workflowData.effectiveTools().Memory.Repo) {
+	if repoMemoryLedgerEnabled(workflowData.EffectiveTools().Memory.Repo) {
 		if workflowData.SafeOutputs == nil {
 			workflowData.SafeOutputs = &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}
 		}

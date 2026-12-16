@@ -442,7 +442,7 @@ func validateRunScriptExpressions(workflow map[string]any, checkShellEvaluation 
 // Validate authored/imported steps separately from compiler-owned shell scripts,
 // whose runtime script paths and traps cannot be classified as authored evaluators.
 func validateAuthoredShellCodeEvaluation(data *WorkflowData) error {
-	frontmatter, err := data.authoredFrontmatter()
+	frontmatter, err := data.AuthoredFrontmatter()
 	if err != nil {
 		return err
 	}

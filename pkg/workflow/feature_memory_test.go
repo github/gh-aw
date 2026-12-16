@@ -63,25 +63,25 @@ Test memory slice resolution.
 	require.NoError(t, err)
 
 	// Slice state is populated.
-	require.NotNil(t, data.effectiveTools().Memory.Cache)
-	require.Len(t, data.effectiveTools().Memory.Cache.Caches, 1)
-	assert.Equal(t, "scratch", data.effectiveTools().Memory.Cache.Caches[0].ID)
+	require.NotNil(t, data.EffectiveTools().Memory.Cache)
+	require.Len(t, data.EffectiveTools().Memory.Cache.Caches, 1)
+	assert.Equal(t, "scratch", data.EffectiveTools().Memory.Cache.Caches[0].ID)
 
-	require.NotNil(t, data.effectiveTools().Memory.Drive)
-	require.Len(t, data.effectiveTools().Memory.Drive.Drives, 1)
-	assert.Equal(t, "100M", data.effectiveTools().Memory.Drive.Drives[0].DiskSize)
+	require.NotNil(t, data.EffectiveTools().Memory.Drive)
+	require.Len(t, data.EffectiveTools().Memory.Drive.Drives, 1)
+	assert.Equal(t, "100M", data.EffectiveTools().Memory.Drive.Drives[0].DiskSize)
 
-	require.NotNil(t, data.effectiveTools().Memory.Comment)
-	assert.Equal(t, "42", data.effectiveTools().Memory.Comment.Target)
-	assert.Equal(t, "notes", data.effectiveTools().Memory.Comment.MemoryID)
+	require.NotNil(t, data.EffectiveTools().Memory.Comment)
+	assert.Equal(t, "42", data.EffectiveTools().Memory.Comment.Target)
+	assert.Equal(t, "notes", data.EffectiveTools().Memory.Comment.MemoryID)
 
-	require.NotNil(t, data.effectiveTools().Memory.Repo)
-	require.Len(t, data.effectiveTools().Memory.Repo.Memories, 1)
-	assert.Equal(t, "memory/memory-slice", data.effectiveTools().Memory.Repo.Memories[0].BranchName)
+	require.NotNil(t, data.EffectiveTools().Memory.Repo)
+	require.Len(t, data.EffectiveTools().Memory.Repo.Memories, 1)
+	assert.Equal(t, "memory/memory-slice", data.EffectiveTools().Memory.Repo.Memories[0].BranchName)
 
-	require.NotNil(t, data.effectiveTools().Memory.Ledger)
-	require.Len(t, data.effectiveTools().Memory.Ledger.Ledgers, 2)
-	assert.Equal(t, "object", data.effectiveTools().Memory.Ledger.Ledgers[0].Schema["type"])
+	require.NotNil(t, data.EffectiveTools().Memory.Ledger)
+	require.Len(t, data.EffectiveTools().Memory.Ledger.Ledgers, 2)
+	assert.Equal(t, "object", data.EffectiveTools().Memory.Ledger.Ledgers[0].Schema["type"])
 
 	// Sandbox write paths were added by the adapter.
 	require.True(t, data.Sandbox.Configured())
@@ -94,10 +94,10 @@ Test memory slice resolution.
 	// Dry-run updates the slice without mutating the original.
 	compiler.dryRun = true
 	dry := compiler.dryRunWorkflowData(data)
-	assert.True(t, dry.effectiveTools().Memory.Cache.Caches[0].RestoreOnly)
-	assert.True(t, dry.effectiveTools().Memory.Drive.Drives[0].RestoreOnly)
-	assert.False(t, data.effectiveTools().Memory.Cache.Caches[0].RestoreOnly)
-	assert.False(t, data.effectiveTools().Memory.Drive.Drives[0].RestoreOnly)
+	assert.True(t, dry.EffectiveTools().Memory.Cache.Caches[0].RestoreOnly)
+	assert.True(t, dry.EffectiveTools().Memory.Drive.Drives[0].RestoreOnly)
+	assert.False(t, data.EffectiveTools().Memory.Cache.Caches[0].RestoreOnly)
+	assert.False(t, data.EffectiveTools().Memory.Drive.Drives[0].RestoreOnly)
 }
 
 func TestResolveMemoryCrossFeatureChecks(t *testing.T) {

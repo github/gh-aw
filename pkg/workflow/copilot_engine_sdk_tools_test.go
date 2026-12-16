@@ -50,8 +50,8 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 			workflowData: &WorkflowData{
 				Engine: &EngineConfig{CopilotSDK: true},
 				Tools: &Tools{
-					bashDisabled: true,
-					explicitlyDisabledTools: map[string]struct{}{
+					BashDisabled: true,
+					ExplicitlyDisabledTools: map[string]struct{}{
 						"bash": {}, "cli-proxy": {}, "edit": {}, "github": {}, "web-fetch": {},
 					},
 				},
@@ -103,7 +103,7 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 			name: "empty bash allowlist is explicitly disabled",
 			workflowData: &WorkflowData{
 				Engine: &EngineConfig{CopilotSDK: true},
-				Tools:  &Tools{Bash: &BashToolConfig{AllowedCommands: []string{}}, bashDisabled: true},
+				Tools:  &Tools{Bash: &BashToolConfig{AllowedCommands: []string{}}, BashDisabled: true},
 			},
 			capabilities: copilotSDKToolCapabilities{},
 			permissions:  []string{"read"},
@@ -129,7 +129,7 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 				Engine: &EngineConfig{CopilotSDK: true},
 				Tools: &Tools{
 					GitHub:                  &GitHubToolConfig{Allowed: GitHubAllowedTools{"issue_read"}, ReadOnly: true},
-					explicitlyDisabledTools: map[string]struct{}{"github": {}},
+					ExplicitlyDisabledTools: map[string]struct{}{"github": {}},
 				},
 			},
 			capabilities: copilotSDKToolCapabilities{},
@@ -235,7 +235,7 @@ func TestCopilotSDKExplicitEditDisableOverridesDriveMemory(t *testing.T) {
 	workflowData := &WorkflowData{
 		Engine: &EngineConfig{CopilotSDK: true},
 		Tools: &Tools{
-			explicitlyDisabledTools: map[string]struct{}{"edit": {}},
+			ExplicitlyDisabledTools: map[string]struct{}{"edit": {}},
 			Memory:                  memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}},
 		},
 	}

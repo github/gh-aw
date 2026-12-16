@@ -329,14 +329,14 @@ func buildFrontmatterFromWorkflowData(workflowData *workflow.WorkflowData) map[s
 
 	// Start from immutable SourceDocument to preserve top-level keys like safe-outputs, mcp-scripts, on, etc.
 	if workflowData != nil && workflowData.Document.Source != nil {
-		maps.Copy(frontmatter, workflowData.Document.Source.FrontmatterResult().Frontmatter)
+		maps.Copy(frontmatter, workflowData.Document.Source.Frontmatter())
 	}
 
 	if workflowData == nil {
 		return frontmatter
 	}
 
-	tools, servers := workflowData.ManifestMCPDeclarations()
+	tools, servers := workflow.ManifestMCPDeclarations(workflowData)
 	frontmatter["tools"] = tools
 	if len(servers) > 0 {
 		frontmatter["mcp-servers"] = servers

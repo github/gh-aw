@@ -119,7 +119,7 @@ func TestPipInstallationExcludeDependenciesRequireSupportedUV(t *testing.T) {
 		{name: "newer runtime", runtimes: map[string]runtimes.Entry{"uv": {Version: "0.14.0"}}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			data := &WorkflowData{engineDefinition: def, Runtimes: runtimes.Resolved{Merged: test.runtimes}}
+			data := &WorkflowData{Engine: &EngineConfig{ID: def.ID}, EngineDefinitions: EngineDefinitions{ByID: map[string]*EngineDefinition{def.ID: def}}, Runtimes: runtimes.Resolved{Merged: test.runtimes}}
 			err := compiler.validateEngineRuntimeRequirements(data)
 			if test.wantErr != "" {
 				require.ErrorContains(t, err, test.wantErr)

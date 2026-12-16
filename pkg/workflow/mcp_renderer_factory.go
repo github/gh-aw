@@ -153,7 +153,7 @@ func buildMCPRendererFactory(workflowData *WorkflowData, format string, includeC
 	return func(isLast bool) *MCPConfigRendererUnified {
 		allowWrites := false
 		if workflowData != nil {
-			config := workflowData.effectiveTools().AgenticWorkflows
+			config := workflowData.EffectiveTools().AgenticWorkflows
 			allowWrites = config != nil && config.AllowWriteTools
 		}
 		return NewMCPConfigRenderer(MCPRendererOptions{

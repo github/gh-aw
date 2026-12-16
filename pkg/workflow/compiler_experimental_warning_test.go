@@ -56,7 +56,7 @@ func TestSandboxedRunStepsExperimentalNoticeClassification(t *testing.T) {
 	}{
 		{name: "plain steps", data: &WorkflowData{}},
 		{name: "top-level network only", data: &WorkflowData{Network: NetworkPermissions{Allowed: []string{"defaults"}}}},
-		{name: "agent steps", data: &WorkflowData{sandboxedAgentStepCount: 2}, want: 1},
+		{name: "agent steps", data: &WorkflowData{SandboxedAgentStepCount: 2}, want: 1},
 		{name: "custom job steps", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"steps": []any{map[string]any{"run": "echo hi", "network": map[string]any{}}}}}}, want: 1},
 		{name: "custom job pre-steps", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"pre-steps": []any{map[string]any{"run": "echo hi", "sandbox": map[string]any{}}}}}}, want: 1},
 		{name: "plain custom job", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"steps": []any{map[string]any{"run": "echo hi"}}}}}},

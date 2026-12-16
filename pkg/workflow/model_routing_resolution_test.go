@@ -62,13 +62,13 @@ func TestModelRoutingResolution(t *testing.T) {
 			name:        "default",
 			apply:       (*Compiler).applyDefaultModelRouting,
 			provider:    LLMProviderGitHub,
-			wantRouting: CopilotModelRoutingConfig{Goal: "cost", Mode: "auto", implicit: true},
+			wantRouting: CopilotModelRoutingConfig{Goal: "cost", Mode: "auto", Implicit: true},
 		},
 		{
 			name:        "auto on Claude",
 			apply:       (*Compiler).applyAutoModelRouting,
 			model:       "copilot/auto",
-			wantRouting: CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: "auto", requested: "router"},
+			wantRouting: CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: "auto", Requested: "router"},
 		},
 		{
 			name:        "dynamic",
@@ -76,7 +76,7 @@ func TestModelRoutingResolution(t *testing.T) {
 			model:       selector,
 			provider:    LLMProviderGitHub,
 			wantModel:   "${{ needs.activation.outputs.model-selector }}",
-			wantRouting: CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: "auto", selector: selector},
+			wantRouting: CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: "auto", Selector: selector},
 		},
 	}
 

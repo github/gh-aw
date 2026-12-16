@@ -297,7 +297,7 @@ func TestInlineGoWrapperScript_ExecsBinaryNotGoRun(t *testing.T) {
 	// The Go wrapper must exec the pre-compiled binary rather than using go run,
 	// which would recompile on every agent invocation.
 	d := &InlineEngineDriver{Runtime: "go", Source: "package main\nfunc main(){}"}
-	script := d.wrapperScript()
+	script := inlineDriverWrapperScript(d)
 
 	assert.Contains(t, script, inlineCopilotSDKDriverGoBinPath, "wrapper must reference the compiled binary path")
 	assert.NotContains(t, script, "go run", "wrapper must not use go run")
@@ -308,7 +308,7 @@ func TestInlineJavaWrapperScript_RequiresClasspath(t *testing.T) {
 	// rather than silently falling back to a plain `java` invocation that would
 	// produce a cryptic JVM error.
 	d := &InlineEngineDriver{Runtime: "java", Source: "public class Main {}"}
-	script := d.wrapperScript()
+	script := inlineDriverWrapperScript(d)
 
 	assert.Contains(t, script, inlineCopilotSDKDriverJavaClassPath, "wrapper must read classpath.txt")
 	assert.NotContains(t, script, "if [ -f", "wrapper must not conditionally check for classpath.txt existence")

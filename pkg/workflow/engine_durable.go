@@ -10,11 +10,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-type DurableConfig struct {
-	RetentionDays int `json:"retention-days"`
-}
+type DurableConfig = model.DurableConfig
 
 const durableStateDirectory = "/tmp/gh-aw/agent/durable"
 const defaultDurableRetentionDays = 7
@@ -32,27 +31,27 @@ func applyEngineDurableField(config *EngineConfig, options map[string]any) {
 	}
 	object, ok := raw.(map[string]any)
 	if !ok {
-		config.durableError = errors.New("engine.durable must be an object with optional retention-days (1-90)")
+		config.DurableError = errors.New("engine.durable must be an object with optional retention-days (1-90)")
 		return
 	}
 	for field, value := range object {
 		if field != "retention-days" || value == nil {
-			config.durableError = errors.New("engine.durable supports only retention-days (1-90); state is stored in a GitHub Actions artifact")
+			config.DurableError = errors.New("engine.durable supports only retention-days (1-90); state is stored in a GitHub Actions artifact")
 			return
 		}
 	}
 	encoded, err := json.Marshal(object)
 	if err != nil {
-		config.durableError = fmt.Errorf("invalid engine.durable configuration: %w", err)
+		config.DurableError = fmt.Errorf("invalid engine.durable configuration: %w", err)
 		return
 	}
 	durable := &DurableConfig{RetentionDays: defaultDurableRetentionDays}
 	if err := json.Unmarshal(encoded, durable); err != nil {
-		config.durableError = fmt.Errorf("engine.durable.retention-days must be an integer from 1 to 90: %w", err)
+		config.DurableError = fmt.Errorf("engine.durable.retention-days must be an integer from 1 to 90: %w", err)
 		return
 	}
 	if durable.RetentionDays < 1 || durable.RetentionDays > 90 {
-		config.durableError = errors.New("engine.durable.retention-days must be an integer from 1 to 90")
+		config.DurableError = errors.New("engine.durable.retention-days must be an integer from 1 to 90")
 		return
 	}
 	config.Durable = durable
@@ -76,8 +75,8 @@ func (c *Compiler) validateEngineDurable(data *WorkflowData) error {
 	if data.Engine == nil {
 		return nil
 	}
-	if data.Engine.durableError != nil {
-		return data.Engine.durableError
+	if data.Engine.DurableError != nil {
+		return data.Engine.DurableError
 	}
 	if data.Engine.Durable == nil {
 		return nil
@@ -88,7 +87,7 @@ func (c *Compiler) validateEngineDurable(data *WorkflowData) error {
 	if data.Concurrency != "" || data.Engine.Concurrency != "" {
 		return errors.New("engine.durable manages workflow concurrency; remove explicit concurrency settings to serialize checkpoint publication")
 	}
-	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.effectiveTools().WorkQueue.HasPolicy() {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.EffectiveTools().WorkQueue.HasPolicy() {
 		return errors.New("engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 	}
 	engine, err := c.getAgenticEngine(ResolveEngineID(data))

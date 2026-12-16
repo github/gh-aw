@@ -252,7 +252,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", deprecatedMaxTurns: "5"},
+			expectedConfig:        &EngineConfig{ID: "claude", DeprecatedMaxTurns: "5"},
 		},
 		{
 			name: "object format - complete with max-turns",
@@ -265,7 +265,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", Version: "beta", deprecatedMaxTurns: "10"},
+			expectedConfig:        &EngineConfig{ID: "claude", Version: "beta", DeprecatedMaxTurns: "10"},
 			expectedModel:         "claude-3-5-sonnet-20241022",
 		},
 		{
@@ -279,7 +279,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", deprecatedMaxTurns: "100"},
+			expectedConfig:        &EngineConfig{ID: "claude", DeprecatedMaxTurns: "100"},
 		},
 		{
 			name: "object format - with env vars",
@@ -327,7 +327,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", Version: "beta", deprecatedMaxTurns: "5", Env: map[string]string{"AWS_REGION": "us-west-2", "API_ENDPOINT": "https://api.example.com"}},
+			expectedConfig:        &EngineConfig{ID: "claude", Version: "beta", DeprecatedMaxTurns: "5", Env: map[string]string{"AWS_REGION": "us-west-2", "API_ENDPOINT": "https://api.example.com"}},
 			expectedModel:         "claude-3-5-sonnet-20241022",
 		},
 		{
@@ -414,7 +414,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "codex",
-			expectedConfig:        &EngineConfig{ID: "codex", Version: "beta", deprecatedMaxTurns: "3", UserAgent: "complete-custom-agent", Env: map[string]string{"CUSTOM_VAR": "value1"}},
+			expectedConfig:        &EngineConfig{ID: "codex", Version: "beta", DeprecatedMaxTurns: "3", UserAgent: "complete-custom-agent", Env: map[string]string{"CUSTOM_VAR": "value1"}},
 			expectedModel:         "gpt-4o",
 		},
 		{
@@ -511,8 +511,8 @@ func TestExtractEngineConfig(t *testing.T) {
 					t.Errorf("Expected model '%s', got '%s'", test.expectedModel, model)
 				}
 
-				if config.deprecatedMaxTurns != test.expectedConfig.deprecatedMaxTurns {
-					t.Errorf("Expected config.deprecatedMaxTurns '%s', got '%s'", test.expectedConfig.deprecatedMaxTurns, config.deprecatedMaxTurns)
+				if config.DeprecatedMaxTurns != test.expectedConfig.DeprecatedMaxTurns {
+					t.Errorf("Expected config.deprecatedMaxTurns '%s', got '%s'", test.expectedConfig.DeprecatedMaxTurns, config.DeprecatedMaxTurns)
 				}
 
 				if config.UserAgent != test.expectedConfig.UserAgent {

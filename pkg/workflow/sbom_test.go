@@ -121,7 +121,7 @@ func TestSBOMEffectiveMetadataAndSecrets(t *testing.T) {
 			RepositoryImports: []string{"org/repository@abc"},
 			AgentImportSpec:   "org/repository/agent.md@abc",
 		},
-		Tools: &Tools{resolvedMCPServers: map[string]*MCPServerConfig{
+		Tools: &Tools{ResolvedMCPServers: map[string]*MCPServerConfig{
 			"remote": {
 				URL:     endpoint,
 				Headers: map[string]string{"Authorization": "DO-NOT-EXPORT"},
@@ -228,7 +228,7 @@ func TestSBOMContainerReferencesDoNotExposeCredentials(t *testing.T) {
 	require.Equal(t, "registry.example:5000/img:1", valid.Name)
 	require.Equal(t, "declared", valid.State)
 	require.Equal(t, digest, valid.Hashes["SHA-256"])
-	data := &WorkflowData{Tools: &Tools{resolvedMCPServers: map[string]*MCPServerConfig{
+	data := &WorkflowData{Tools: &Tools{ResolvedMCPServers: map[string]*MCPServerConfig{
 		"private": {Container: "user:secret@registry.example/img:1"},
 	}}}
 	lock, err := WithSBOMMetadata([]byte("name: test\njobs: {}\n"), data, nil)

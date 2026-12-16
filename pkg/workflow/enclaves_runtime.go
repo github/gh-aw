@@ -133,7 +133,7 @@ func validateCloudHypervisorAgentAcceptance(data *WorkflowData, enclave *Enclave
 		strings.TrimSpace(stripExpressionWrapper(data.If)) != cloudHypervisorAgentAcceptanceCondition {
 		return fmt.Errorf("agent acceptance requires workflow %s and if: %s", cloudHypervisorAgentAcceptanceWorkflowID, cloudHypervisorAgentAcceptanceCondition)
 	}
-	if !data.Triggers.dispatchOnly {
+	if !data.Triggers.DispatchOnly {
 		return errors.New("agent acceptance requires on: workflow_dispatch without other triggers")
 	}
 	if len(data.Enclaves.Entries) != 1 || len(enclave.Repos) != 1 {
@@ -202,7 +202,7 @@ func validateCloudHypervisorEnclaveVersion(firewallConfig *FirewallConfig, minVe
 
 func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bool {
 	env := make(map[string]string)
-	run := workflowData.engineSettings()
+	run := workflowEngineSettings(workflowData)
 	engine := run.resolvedRuntime()
 	if engine == nil && ResolveEngineID(run) == "" {
 		engine = NewCopilotEngine()

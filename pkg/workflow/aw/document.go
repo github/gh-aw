@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -33,6 +34,20 @@ type documentSource struct {
 	header       string
 	frontmatter  string
 	resolvedYAML string
+}
+
+// Clone returns an editable copy of the document and its source coordinates.
+func (document *Document) Clone() *Document {
+	copy := *document
+	copy.Frontmatter = cloneMapping(document.Frontmatter)
+	copy.Location = document.Location.Clone()
+	return &copy
+}
+
+func (location SourceLocation) Clone() SourceLocation {
+	location.FrontmatterLines = slices.Clone(location.FrontmatterLines)
+	location.FieldLines = maps.Clone(location.FieldLines)
+	return location
 }
 
 // Parse accepts main workflows, shared imports, redirect placeholders, and
@@ -130,12 +145,13 @@ func (document *Document) FrontmatterResult() *parser.FrontmatterResult {
 func cloneMapping(source map[string]any) map[string]any {
 	result := maps.Clone(source)
 	for key, value := range result {
-		result[key] = cloneValue(value)
+		result[key] = CloneYAMLValue(value)
 	}
 	return result
 }
 
-func cloneValue(value any) any {
+// CloneYAMLValue copies decoded YAML maps and sequences, preserving their Go types.
+func CloneYAMLValue(value any) any {
 	switch node := value.(type) {
 	case map[string]any:
 		return cloneMapping(node)
@@ -144,12 +160,44 @@ func cloneValue(value any) any {
 	case []string:
 		return slices.Clone(node)
 	case []any:
-		result := make([]any, 0, len(node))
-		for _, item := range node {
-			result = append(result, cloneValue(item))
+		result := slices.Clone(node)
+		for i, item := range node {
+			result[i] = CloneYAMLValue(item)
 		}
 		return result
-	default:
-		return value
 	}
+	// Programmatic documents can use typed collections such as []map[string]string.
+	v := reflect.ValueOf(value)
+	if v.Kind() == reflect.Map || v.Kind() == reflect.Slice {
+		return cloneTypedCollection(v).Interface()
+	}
+	return value
+}
+
+func cloneTypedCollection(v reflect.Value) reflect.Value {
+	switch v.Kind() {
+	case reflect.Interface:
+		if !v.IsNil() {
+			return cloneTypedCollection(v.Elem())
+		}
+	case reflect.Map:
+		if v.IsNil() {
+			return v
+		}
+		result := reflect.MakeMapWithSize(v.Type(), v.Len())
+		for it := v.MapRange(); it.Next(); {
+			result.SetMapIndex(it.Key(), cloneTypedCollection(it.Value()))
+		}
+		return result
+	case reflect.Slice:
+		if v.IsNil() {
+			return v
+		}
+		result := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+		for i := range v.Len() {
+			result.Index(i).Set(cloneTypedCollection(v.Index(i)))
+		}
+		return result
+	}
+	return v
 }

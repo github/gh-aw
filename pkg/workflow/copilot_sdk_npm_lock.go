@@ -4,10 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"regexp"
 
 	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 const copilotSDKNodeTargetDir = constants.GhAwRootDirShell + "/engine-cli/copilot-sdk"
@@ -19,23 +19,13 @@ type copilotSDKNPMProject struct {
 	version string
 }
 
-type copilotSDKNPMProjectPin struct {
-	Version string
-	SHA256  string
-}
-
-var copilotSDKPinVersionPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
-var copilotSDKPinSHA256Pattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
-
-func (pin *copilotSDKNPMProjectPin) valid() bool {
-	return copilotSDKPinVersionPattern.MatchString(pin.Version) && copilotSDKPinSHA256Pattern.MatchString(pin.SHA256)
-}
+type copilotSDKNPMProjectPin = model.CopilotSDKNPMProjectPin
 
 func validateCopilotSDKPin(data *WorkflowData) error {
 	if data == nil || data.Engine == nil || data.Engine.CopilotSDKPin == nil {
 		return nil
 	}
-	if !data.Engine.CopilotSDKPin.valid() {
+	if !data.Engine.CopilotSDKPin.Valid() {
 		return errors.New("engine.copilot-sdk requires an exact stable version and a lowercase 64-character sha256")
 	}
 	if ResolveEngineID(data) != "copilot" || selectDefaultCopilotSDKInstallSpec(data.Engine).npm == nil {

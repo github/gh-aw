@@ -170,7 +170,7 @@ func (c *Compiler) processAndMergePreSteps(frontmatter map[string]any, workflowD
 // processAndMergePreAgentSteps handles processing and merging of pre-agent-steps with action pinning.
 // Imported pre-agent-steps are prepended in dependency order so main workflow pre-agent-steps run last.
 func (c *Compiler) processAndMergePreAgentSteps(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error {
-	for id, prereqs := range workflowData.enginePrerequisites {
+	for id, prereqs := range workflowData.EnginePrerequisites {
 		var steps []any
 		if prereqs.PreAgentSteps != "" {
 			if err := yaml.Unmarshal([]byte(prereqs.PreAgentSteps), &steps); err != nil {
@@ -185,7 +185,7 @@ func (c *Compiler) processAndMergePreAgentSteps(frontmatter map[string]any, work
 			return fmt.Errorf("engine %q prerequisites: %w", id, err)
 		}
 		prereqs.PreAgentSteps = pinned
-		workflowData.enginePrerequisites[id] = prereqs
+		workflowData.EnginePrerequisites[id] = prereqs
 	}
 	importedSteps, err := CollectImportedMarkdownSteps(importsResult.FrontmattersInDependencyOrder(), "pre-agent-steps")
 	if err != nil {

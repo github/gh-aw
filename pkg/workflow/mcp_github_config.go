@@ -70,17 +70,17 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var githubConfigLog = logger.New("workflow:mcp_github_config")
 
 // PRTriggerExposesPullRequestRead reports whether a PR-triggered workflow exposes
 // the GitHub MCP pull_request_read tool to the primary agent.
-func (data *WorkflowData) PRTriggerExposesPullRequestRead() bool {
+func PRTriggerExposesPullRequestRead(data *WorkflowData) bool {
 	return primaryGitHubMCPEnabled(data) &&
 		configuredMCPToolAvailable(data.Tools.ToMap(), "github", "pull_request_read") &&
 		onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment")
@@ -179,9 +179,9 @@ func githubGuardPoliciesFromStep(workflowData *WorkflowData, explicitGuardPolici
 	if githubBackendIsEnclaveOnly(workflowData) {
 		return false
 	}
-	tools := workflowData.effectiveTools()
+	tools := workflowData.EffectiveTools()
 	if tools.GitHub == nil {
-		if !tools.defaultsApplied && tools.isDisabled("github") {
+		if !tools.DefaultsApplied && tools.IsDisabled("github") {
 			return false
 		}
 		// Default-tool resolution removes the "github" key when tools.github is false. The
@@ -368,48 +368,7 @@ func getGitHubToolsets(githubTool map[string]any) string {
 	return strings.Join(ActionFriendlyGitHubToolsets, ",")
 }
 
-// expandDefaultToolset expands "default" and "action-friendly" keywords to individual toolsets.
-// This ensures that "default" and "action-friendly" in the source expand to action-friendly toolsets
-// (excluding "users" which GitHub Actions tokens don't support).
-func expandDefaultToolset(toolsetsStr string) string {
-	if toolsetsStr == "" {
-		return strings.Join(ActionFriendlyGitHubToolsets, ",")
-	}
-
-	// Split by comma and check if "default" or "action-friendly" is present
-	toolsets := strings.Split(toolsetsStr, ",")
-	var result []string
-	seenToolsets := make(map[string]struct {
-	})
-
-	for _, toolset := range toolsets {
-		toolset = strings.TrimSpace(toolset)
-		if toolset == "" {
-			continue
-		}
-
-		if toolset == "default" || toolset == "action-friendly" {
-			githubConfigLog.Printf("Expanding %q keyword to action-friendly toolsets", toolset)
-			// Expand "default" or "action-friendly" to action-friendly toolsets (excludes "users")
-			for _, dt := range ActionFriendlyGitHubToolsets {
-				if !setutil.Contains(seenToolsets, dt) {
-					result = append(result, dt)
-					seenToolsets[dt] = struct {
-					}{}
-				}
-			}
-		} else {
-			// Keep other toolsets as-is (including "all", individual toolsets, etc.)
-			if !setutil.Contains(seenToolsets, toolset) {
-				result = append(result, toolset)
-				seenToolsets[toolset] = struct {
-				}{}
-			}
-		}
-	}
-
-	return strings.Join(result, ",")
-}
+func expandDefaultToolset(toolsetsStr string) string { return model.ExpandDefaultToolset(toolsetsStr) }
 
 // getGitHubAllowedTools extracts the allowed tools list from GitHub tool configuration
 // Returns the list of allowed tools, or nil if no allowed list is specified (which means all tools are allowed)
@@ -715,7 +674,7 @@ func deriveWriteSinkGuardPolicyFromWorkflow(workflowData *WorkflowData) map[stri
 		return dynamicEnclaveWriteSinkGuardPolicy(workflowData)
 	}
 
-	toolConfig := github.toMap()
+	toolConfig := github.ToMap()
 
 	// Detect blanket opt-out: private-to-public-flows: allow.
 	// Per Section 10.9.3, allow disables sink-visibility enforcement in addition to forcePublicRepos.

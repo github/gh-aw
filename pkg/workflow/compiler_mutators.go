@@ -279,6 +279,7 @@ func (c *Compiler) pinServices() actionPinServices {
 	services.compiledVersion = c.compiledVersionForEmission()
 	services.build = &c.compilerBuild
 	services.allowedDomains = c.cachedAllowedDomains
+	services.engineRegistry = c.engineRegistry
 	return services
 }
 

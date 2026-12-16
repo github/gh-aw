@@ -58,7 +58,7 @@ Test.
 	assert.Equal(t, "return [{id: 'score', value: 1}]", data.Graders.Graders["operational-value"].Script)
 	assert.InDelta(t, 1.0, *data.Graders.Graders["operational-value"].Threshold, 1e-9)
 
-	rawGraders, ok := data.Document.Source.Frontmatter["graders"].(map[string]any)
+	rawGraders, ok := data.Document.Source.Frontmatter()["graders"].(map[string]any)
 	require.True(t, ok)
 	assert.NotContains(t, rawGraders, "trajectory-ndtw")
 }

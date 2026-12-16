@@ -81,7 +81,7 @@ func primaryGitHubMCPEnabled(workflowData *WorkflowData) bool {
 	if workflowData == nil {
 		return false
 	}
-	return workflowData.effectiveTools().GitHub != nil && !isGitHubCLIModeEnabled(workflowData)
+	return workflowData.EffectiveTools().GitHub != nil && !isGitHubCLIModeEnabled(workflowData)
 }
 
 func githubBackendIsDynamicDelegationOnly(workflowData *WorkflowData) bool {
@@ -113,7 +113,7 @@ func resolvedMCPGatewaySandbox(workflowData *WorkflowData) SandboxConfig {
 		// The gateway uses its configured mounts to build the host-path allowlist.
 		extraMounts = append(extraMounts, arcDindSafeOutputsExchangeDir+":"+arcDindSafeOutputsExchangeDir+":rw")
 	}
-	return sandboxWithGatewayDefaults(workflowData.engineSettings(), extraMounts...)
+	return sandboxWithGatewayDefaults(workflowEngineSettings(workflowData), extraMounts...)
 }
 
 // ensureDefaultMCPGatewayConfig ensures MCP gateway has default configuration if not provided
@@ -157,7 +157,7 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 	}
 	mcpGatewayConfigLog.Print("Building MCP gateway configuration")
 
-	run := workflowData.engineSettings()
+	run := workflowEngineSettings(workflowData)
 	run.Slices.Sandbox = resolvedMCPGatewaySandbox(workflowData)
 	return gatewayRuntimeConfig(run, workflowData)
 }
@@ -253,7 +253,7 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 		OTLPHeaders:  primaryOTLP.Headers,
 	}
 	if enclaveGitHubDelegationEnabled(workflowData) {
-		manifestServers := workflowData.manifestInventory()
+		manifestServers := manifestInventory(workflowData)
 		primaryServers := make([]string, 0, len(manifestServers))
 		for _, server := range manifestServers {
 			primaryServers = append(primaryServers, server.Name)
@@ -282,7 +282,7 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 			config.AgentPolicies["${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}"] = enclaveGitHubMCPAgentPolicy(workflowData)
 		}
 		if primaryGitHubEnabled {
-			tools, _ := collectGitHubMCPManifestTools(workflowData.effectiveTools().GitHub.toMap())
+			tools, _ := collectGitHubMCPManifestTools(workflowData.EffectiveTools().GitHub.ToMap())
 			config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"] = MCPGatewayAgentPolicy{
 				Servers: primaryServers,
 				Tools:   map[string][]string{"github": tools},

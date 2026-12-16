@@ -14,26 +14,10 @@ import (
 	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-// ConnectorWebhookSource is receiver-owned source policy, not sender evidence.
-type ConnectorWebhookSource struct {
-	ID                  string                            `json:"id"`
-	Alias               string                            `json:"alias"`
-	Trigger             string                            `json:"trigger"`
-	Digest              string                            `json:"digest"`
-	VerificationProfile string                            `json:"verification_profile"`
-	NativeEvents        []string                          `json:"native_events"`
-	Normalize           map[string]string                 `json:"normalize"`
-	Types               map[string]string                 `json:"types,omitempty"`
-	Origins             []string                          `json:"origins"`
-	EvaluationVersion   string                            `json:"evaluation_version,omitempty"`
-	When                *connectors.EventPredicate        `json:"when,omitempty"`
-	Filters             map[string]connectors.EventFilter `json:"filters,omitempty"`
-	Variants            []connectors.EventVariant         `json:"variants,omitempty"`
-	URLIdentity         string                            `json:"url_identity,omitempty"`
-	URLPathPrefix       string                            `json:"url_path_prefix,omitempty"`
-}
+type ConnectorWebhookSource = model.ConnectorWebhookSource
 
 func connectorGatewaySelections(root string, frontmatter map[string]any, registrations map[string]any, declarationDigests map[string]string) error {
 	on, ok := frontmatter["on"].(map[string]any)

@@ -132,9 +132,9 @@ func extractPermissions(frontmatter map[string]any) *Permissions {
 	if scopes, ok := value.(map[string]any); ok {
 		if scopes["all"] == "read" {
 			// Resolve the same individual scopes that a job would receive.
-			return perms.forJob()
+			return perms.ForJob()
 		}
-		perms.scopeErr = validatePermissionScopeNames(scopes)
+		perms.ScopeErr = validatePermissionScopeNames(scopes)
 	}
 	return perms
 }

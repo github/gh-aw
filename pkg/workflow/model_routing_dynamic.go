@@ -56,7 +56,7 @@ const (
 // its mode from the main agent's model expression.
 func isModelRoutingDynamic(input engineInput) bool {
 	data := engineSettings(input)
-	return isModelRoutingEnabled(data) && data.EngineConfig.ModelRouting.selector != ""
+	return isModelRoutingEnabled(data) && data.EngineConfig.ModelRouting.Selector != ""
 }
 
 // applyDynamicModelRouting lets an eligible main-agent model expression resolve
@@ -72,7 +72,7 @@ func (c *Compiler) applyDynamicModelRouting(ctx *workflowBuildContext) {
 		return
 	}
 	if reason := tryModelRouting(data, func(candidate *WorkflowData) string {
-		candidate.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: defaultModelRoutingMode, selector: candidate.Model}
+		candidate.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: defaultModelRoutingMode, Selector: candidate.Model}
 		if reason := modelRoutingValidationFailure(c, candidate, nil); reason != "" {
 			return reason
 		}
@@ -168,7 +168,7 @@ func activationResolvesReference(reference string, experiments map[string][]stri
 // engine's model variables still apply as before.
 func generateDynamicModelRoutingDecisionStep(data *WorkflowData) string {
 	// The activation job reads experiment variants from the pick-experiment step.
-	selector := strings.TrimSpace(RewriteActivationOutputsToLocalStepOutputs(data.Engine.ModelRouting.selector, data.Experiments.Variants()))
+	selector := strings.TrimSpace(RewriteActivationOutputsToLocalStepOutputs(data.Engine.ModelRouting.Selector, data.Experiments.Variants()))
 	return fmt.Sprintf(`      - name: Resolve model routing
         id: %s
         env:
@@ -199,7 +199,7 @@ func withDynamicRoutingSelection(data *WorkflowData, value, mode string) *Workfl
 	engineConfig := *data.Engine
 	routing := *data.Engine.ModelRouting
 	routing.Mode = mode
-	routing.requested = value
+	routing.Requested = value
 	engineConfig.ModelRouting = &routing
 	copied.Engine = &engineConfig
 	return &copied

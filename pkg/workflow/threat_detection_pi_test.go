@@ -42,8 +42,8 @@ Inspect the repository.
 	data.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": true}
 	detection := data.SafeOutputs.ThreatDetection
 	require.Equal(t, "pi", detection.EngineConfig.ID)
-	require.Contains(t, detection.engineFields, "version")
-	require.NotContains(t, detection.engineFields, "pi")
+	require.Contains(t, detection.EngineFields, "version")
+	require.NotContains(t, detection.EngineFields, "pi")
 
 	config := resolveExternalDetectorEngineConfig(data, "pi")
 	require.Equal(t, "1.2.3", config.Version)

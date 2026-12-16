@@ -66,8 +66,8 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 	}
 	c.warnDeprecatedFrontmatterFields(result.Frontmatter)
 	safeOutputs := c.extractSafeOutputsConfig(result.Frontmatter)
-	if safeOutputs != nil && safeOutputs.claimAdaptersParseError != nil {
-		return nil, safeOutputs.claimAdaptersParseError
+	if safeOutputs != nil && safeOutputs.ClaimAdaptersParseError != nil {
+		return nil, safeOutputs.ClaimAdaptersParseError
 	}
 	toolsData, err := c.resolveToolsConfiguration(result, effectiveMarkdown, markdownDir, setup)
 	if err != nil {
@@ -493,7 +493,7 @@ func (c *Compiler) validateEngineToolRequirements(mainConfig *EngineConfig, agen
 	parsedTools := NewTools(tools)
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
 		for _, name := range []string{"edit", "web-fetch", "web-search"} {
-			if parsedTools.isDisabled(name) {
+			if parsedTools.IsDisabled(name) {
 				return fmt.Errorf("experimental agy cannot enforce tools.%s: false; its native permission profile enables tools inside the outer sandbox", name)
 			}
 		}

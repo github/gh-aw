@@ -162,7 +162,7 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 	features := workflowData.WorkflowPolicy.Features
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
 		config := workflowData.SafeOutputs.ThreatDetection.EngineConfig
-		if config != nil && (config.Features != nil || config.featuresError != nil) {
+		if config != nil && (config.Features != nil || config.FeaturesError != nil) {
 			return formatCompilerError(markdownPath, "error", "safe-outputs.threat-detection.engine.features is not supported; configure engine.features on the main engine", nil)
 		}
 	}
@@ -216,7 +216,7 @@ func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
 		workflowData.Engine.ID != "codex" ||
 		!codexDaybreakBlueEnabled(workflowData) ||
 		!isFirewallEnabled(workflowData) ||
-		NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderOpenAI ||
+		NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderOpenAI ||
 		codexOIDCAuthMode(workflowData) != "" {
 		return ""
 	}
@@ -322,10 +322,11 @@ func (c *Compiler) warnLegacyBehaviorInstallationCooldown(workflowData *Workflow
 	if workflowData == nil {
 		return
 	}
-	definition := workflowData.engineDefinition
+	definition := workflowData.SelectedEngine()
 	if definition == nil && workflowData.Engine != nil && c.engineCatalog != nil {
 		definition = c.engineCatalog.Get(workflowData.Engine.ID)
 	}
+	//nolint:staticcheck // Read the deprecated setting only to warn authors about its replacement.
 	if definition == nil || definition.Behaviors == nil || definition.Behaviors.Installation == nil ||
 		definition.Behaviors.Installation.Cooldown == nil {
 		return
@@ -510,7 +511,7 @@ func (c *Compiler) emitSandboxRuntimeWarnings(workflowData *WorkflowData, markdo
 }
 
 func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownPath string) {
-	if workflowData.SafeOutputs != nil && workflowData.Triggers.hasDispatchInputs && workflowData.ConcurrencyJobDiscriminator == "" {
+	if workflowData.SafeOutputs != nil && workflowData.Triggers.HasDispatchInputs && workflowData.ConcurrencyJobDiscriminator == "" {
 		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
 			"workflow_dispatch workflow has no concurrency.job-discriminator; the generated conclusion concurrency group is shared by all dispatches of this workflow. "+
 				"Set a discriminator (for example, `${{ github.run_id }}`) to give each dispatch its own slot."))
@@ -541,7 +542,7 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 	}
 
 	c.emitExperimentalFeatureWarnings(workflowData)
-	for _, warning := range repoMemoryLedgerLimitWarnings(workflowData.effectiveTools().Memory.Repo) {
+	for _, warning := range repoMemoryLedgerLimitWarnings(workflowData.EffectiveTools().Memory.Repo) {
 		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", warning))
 		c.IncrementWarningCount()
 	}
@@ -575,8 +576,8 @@ var experimentalFeatureChecks = []struct {
 		return ResolveEngineID(w) == string(constants.CopilotEngine) && w.Engine.DynamicWorkflowsEnabled()
 	}},
 	{"rate-limit", func(w *WorkflowData) bool { return w.Triggers.TriggerAccess.RateLimit != nil }},
-	{"skip-if-decision", func(w *WorkflowData) bool { return isSkipIfDecisionEnabled(w.engineSettings()) }},
-	{"token-broker", func(w *WorkflowData) bool { return isTokenBrokerEnabled(w.engineSettings()) }},
+	{"skip-if-decision", func(w *WorkflowData) bool { return isSkipIfDecisionEnabled(workflowEngineSettings(w)) }},
+	{"token-broker", func(w *WorkflowData) bool { return isTokenBrokerEnabled(workflowEngineSettings(w)) }},
 	{"databricks-oidc", func(w *WorkflowData) bool {
 		if isDatabricksOIDC(w) {
 			return true
@@ -600,12 +601,12 @@ var experimentalFeatureChecks = []struct {
 		return w.SafeOutputs != nil && (w.SafeOutputs.CreateSecurityAdvisory != nil || w.SafeOutputs.AddSecurityAdvisoryComment != nil)
 	}},
 	{"lsp", func(w *WorkflowData) bool {
-		return w.effectiveTools().LSP.Enabled()
+		return w.EffectiveTools().LSP.Enabled()
 	}},
 	{"enclaves", func(w *WorkflowData) bool { return hasCloudHypervisorEnclaves(w) }},
 	{"plugins", func(w *WorkflowData) bool { return isPluginsEnabled(w) }},
 	{"drive-memory", func(w *WorkflowData) bool {
-		return w.effectiveTools().Memory.Drive != nil && len(w.effectiveTools().Memory.Drive.Drives) > 0
+		return w.EffectiveTools().Memory.Drive != nil && len(w.EffectiveTools().Memory.Drive.Drives) > 0
 	}},
 	{"continual-experiments", func(w *WorkflowData) bool { return hasContinualExperiment(w.Experiments.Experiments) }},
 	{"issue-intent", hasIssueIntentEnabled},

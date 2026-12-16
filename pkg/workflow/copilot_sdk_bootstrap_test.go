@@ -198,7 +198,7 @@ if (!sdk.bootstrapFixture || relative !== "relative helper") throw new Error("ES
 				probePath = filepath.Join(workspace, inlineCopilotSDKDriverNodePath)
 				wrapperPath := filepath.Join(workspace, inlineCopilotSDKDriverWrapperPath)
 				require.NoError(t, os.MkdirAll(filepath.Dir(wrapperPath), 0o755))
-				require.NoError(t, os.WriteFile(wrapperPath, []byte(config.InlineDriver.wrapperScript()), 0o755))
+				require.NoError(t, os.WriteFile(wrapperPath, []byte(inlineDriverWrapperScript(config.InlineDriver)), 0o755))
 			}
 			data := &WorkflowData{Engine: config}
 			var install []struct {

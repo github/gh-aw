@@ -14,7 +14,7 @@ func TestClaudeDetectionPreservesProviderAndContextPolicy(t *testing.T) {
 	config := &EngineConfig{
 		ID: "claude", LLMProvider: LLMProviderAnthropic, Bare: true, PermissionMode: "dontAsk",
 		Auth:               &EngineAuthConfig{Type: "github-oidc", Provider: "anthropic"},
-		deprecatedMaxTurns: "10", Agent: "main-only", Cwd: "/main-only",
+		DeprecatedMaxTurns: "10", Agent: "main-only", Cwd: "/main-only",
 	}
 	data := &WorkflowData{
 		Engine:      config,
@@ -29,7 +29,7 @@ func TestClaudeDetectionPreservesProviderAndContextPolicy(t *testing.T) {
 	assert.True(t, external.Bare)
 	assert.Equal(t, "dontAsk", external.PermissionMode)
 	assert.Equal(t, LLMProviderAnthropic, external.LLMProvider)
-	assert.Empty(t, external.deprecatedMaxTurns)
+	assert.Empty(t, external.DeprecatedMaxTurns)
 	assert.Empty(t, external.Agent)
 	assert.Empty(t, external.Cwd)
 	assert.Equal(t, "main-only", config.Agent)
