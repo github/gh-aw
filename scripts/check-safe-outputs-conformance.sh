@@ -459,7 +459,7 @@ structs = {}
 # Threat detection is a policy config, not a row in the built-in handler table.
 handler_fields = {"ThreatDetection"}
 
-for path in Path("pkg/workflow").glob("*.go"):
+for path in Path("pkg/workflow").rglob("*.go"):
     if path.name.endswith("_test.go"):
         continue
     content = path.read_text()
@@ -1909,7 +1909,7 @@ echo "Running TYPE-008: create_check_run Handler and Dual-Permission Profile..."
 check_create_check_run_handler() {
     local handler="actions/setup/js/create_check_run.cjs"
     local go_config="pkg/workflow/create_check_run.go"
-    local handler_registry="pkg/workflow/safe_output_handlers.go"
+    local handler_registry="pkg/workflow/safe_outputs_handler_registry_workflow.go"
     local failed=0
 
     # Per spec Section 7.3 (v1.23.0): create_check_run handler must exist
@@ -1974,7 +1974,7 @@ check_create_check_run_handler
 # TYPE-009: add_comment discussions Permission Opt-In Default (Section 7.1, v1.24.0)
 echo "Running TYPE-009: add_comment discussions Permission Opt-In Default..."
 check_add_comment_discussions_optin() {
-    local go_config="pkg/workflow/add_comment.go"
+    local go_config="pkg/workflow/model/safe_outputs.go"
     local tools_json="actions/setup/js/safe_outputs_tools.json"
     local handler_registry="pkg/workflow/safe_output_handlers.go"
     local failed=0
@@ -2651,7 +2651,7 @@ check_signed_commit_delivery() {
         failed=1
     fi
 
-    if ! grep -qE "allowGitPushFallback = true" "$helper" || [ "$(grep -cE 'if \(allowGitPushFallback === false\)' "$helper" || true)" -lt 1 ]; then
+    if ! grep -qE "allowGitPushFallback = true" "$helper" || [ "$(grep -cE 'if \(allowGitPushFallback === false( \|\||\))' "$helper" || true)" -lt 1 ]; then
         log_high "SCD-003: allowGitPushFallback: false is not honored to refuse unsigned git-push fallback"
         failed=1
     fi
@@ -2739,7 +2739,7 @@ check_transport_integrity
 # allow-private-repos: true; runtime lists MUST NOT fetch LFS or submodules.
 echo "Running RCR-001: Runtime Repository-List Checkouts..."
 check_runtime_repository_checkouts() {
-    local parser="pkg/workflow/checkout_config_parser.go"
+    local parser="pkg/workflow/feature/checkout/checkout.go"
     local runtime="actions/setup/js/checkout_dynamic.cjs"
     local failed=0
 
@@ -3701,16 +3701,16 @@ check_imported_config_precedence() {
     fi
 
     # Explicit local steer (including false) removes the imported value before merging.
-    if ! grep -A2 -E 'topRawSafeOutputs\["steer"\]' "$imports" | grep -q 'delete(config, "steer")'; then
+    if ! grep -A2 -E 'authored\.Keys\["steer"\]' "$imports" | grep -q 'delete(config, "steer")'; then
         log_high "CFG-001: Explicit local safe-outputs.steer does not take precedence over imported steer"
         failed=1
     fi
     # Imported create-pull-request fields apply only when the local field is omitted.
-    if ! grep -qE 'localConfig\["expires"\]; !defined' "$imports"; then
+    if ! grep -qE 'mainPRFields := map\[string\]bool\{[^}]*"expires": authored\.PRExpires' "$imports"; then
         log_high "CFG-001: Imported create-pull-request.expires may override an explicit local value"
         failed=1
     fi
-    if ! grep -qE 'localConfig\["draft"\]; !defined' "$imports"; then
+    if ! grep -qE 'mainPRFields := map\[string\]bool\{[^}]*"draft": authored\.PRDraft' "$imports"; then
         log_high "CFG-001: Imported create-pull-request.draft may override an explicit local value"
         failed=1
     fi
