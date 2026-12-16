@@ -1398,6 +1398,28 @@ new file mode 100644
       else expect(result).not.toHaveProperty("head_sha");
     });
 
+    it("pushes from the selected checkout even when it contains the workflow repository", async () => {
+      const commitSha = "a".repeat(40);
+      createIsolatedPatchFile();
+      process.env.GITHUB_WORKSPACE = tempDir;
+      const selected = path.join(tempDir, "selected");
+      fs.mkdirSync(selected);
+      fs.mkdirSync(path.join(tempDir, "duplicate"));
+      delete process.env.GH_AW_CI_TRIGGER_TOKEN;
+      const push = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
+      mockExec.getExecOutput.mockImplementation(async (_command, args) => {
+        if (args[0] === "ls-remote") return { exitCode: 0, stdout: `${"b".repeat(40)}\trefs/heads/feature-branch\n`, stderr: "" };
+        if (args[0] === "rev-list") return { exitCode: 0, stdout: args[1] === "--merges" ? "0\n" : "1\n", stderr: "" };
+        if (args[0] === "diff") return { exitCode: 0, stdout: "test.txt\n", stderr: "" };
+        return { exitCode: 0, stdout: `${commitSha}\n`, stderr: "" };
+      });
+      const module = await loadModule();
+      const handler = await module.main({ checkout_mapping: { "test-owner/test-repo": "selected" }, signed_commits: false });
+      const result = await handler({ branch: "mapped-path" }, {});
+      expect(result.success).toBe(true);
+      expect(push).toHaveBeenCalledWith(expect.objectContaining({ cwd: selected, signedCommits: false }));
+    });
+
     it("records the actual fork and target repositories in the unified session", async () => {
       const commitSha = "a".repeat(40);
       createIsolatedPatchFile();

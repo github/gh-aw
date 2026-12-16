@@ -69,7 +69,7 @@ func normalizeCurrentCheckoutPatchPath(path string) string {
 }
 
 // injectCheckoutMapping adds a checkout_mapping to handler config for create_pull_request
-// and push_to_pull_request_branch when target-repo is "*" (wildcard).
+// and push_to_pull_request_branch for wildcard targets or scoped unsigned pushes.
 // The mapping tells the JS handler where each repository is checked out on disk,
 // enabling it to operate on multiple repositories without dynamic git remote switching.
 //
@@ -83,7 +83,6 @@ func injectCheckoutMapping(handlerName string, handlerCfg map[string]any, data *
 		return
 	}
 
-	// Only inject when target-repo is wildcard
 	targetRepo := ""
 	if value, ok := handlerCfg["target-repo"].(string); ok {
 		targetRepo = strings.TrimSpace(value)

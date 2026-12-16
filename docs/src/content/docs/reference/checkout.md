@@ -487,7 +487,8 @@ repository. If the runtime checkout can include other repositories, the
 compiler leaves its token permissions unchanged and warns rather than granting
 write access to the whole list. Use a separate checkout for the push destination.
 Disjoint runtime allowlists do not produce this warning. Runtime-dependent
-checkout paths cannot receive the automatic grant.
+checkout paths and paths overwritten by later checkouts cannot receive the
+automatic grant.
 Automatic write access also requires submodules and LFS to be disabled on the
 push checkout so those operations never receive the write token.
 

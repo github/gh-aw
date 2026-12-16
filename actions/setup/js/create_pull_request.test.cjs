@@ -3822,15 +3822,15 @@ describe("create_pull_request - base branch override policy", () => {
     }
   });
 
-  it("uses the mapped checkout path rather than rediscovering a duplicate", async () => {
+  it.each(["org/target", "test-owner/test-repo"])("uses the mapped checkout path for %s rather than rediscovering a duplicate", async repo => {
     process.env.GITHUB_WORKSPACE = tempDir;
     fs.mkdirSync(path.join(tempDir, "selected"));
     fs.mkdirSync(path.join(tempDir, "duplicate"));
     const discovery = vi.spyOn(require("./find_repo_checkout.cjs"), "findRepoCheckout");
     try {
       const { main } = require("./create_pull_request.cjs");
-      const handler = await main({ allow_empty: true, "target-repo": "*", allowed_repos: ["org/target"], checkout_mapping: { "org/target": "selected" } });
-      await handler({ title: "Selected target", body: "Test", repo: "org/target" }, {});
+      const handler = await main({ allow_empty: true, "target-repo": "*", allowed_repos: [repo], checkout_mapping: { [repo]: "selected" } });
+      await handler({ title: "Selected target", body: "Test", repo }, {});
       expect(discovery).not.toHaveBeenCalled();
       expect(global.core.info).toHaveBeenCalledWith(`Changed working directory to: ${path.join(tempDir, "selected")}`);
     } finally {

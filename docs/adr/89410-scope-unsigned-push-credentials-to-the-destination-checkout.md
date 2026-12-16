@@ -11,7 +11,7 @@ Unsigned PR pushes preserve merge commits through Git rather than the signed-com
 
 For an unsigned handler without an explicit handler token or fork destination, mint a safe-output checkout App token scoped to one authorized destination. Request `contents: write`, adding `workflows: write` only for the matching handler's explicit `allow-workflows` opt-in.
 
-Resolve one eligible checkout path per repository. Use that selection for token minting, handler checkout mapping, credential preservation, and cleanup. Duplicate checkouts do not inherit the grant. Authorized patterns can match a known destination, but a multi checkout must have a literal singleton allowlist. Ambiguous scopes, runtime-dependent paths, wiki checkouts, submodules, and LFS do not qualify.
+Resolve one eligible checkout path per repository. Use that selection for token minting, handler checkout mapping (including the workflow repository), credential preservation, and cleanup. Duplicate checkouts do not inherit the grant, and later checkouts at the same normalized path supersede earlier candidates. Authorized patterns can match a known destination, but a multi checkout must have a literal singleton allowlist. Ambiguous scopes, runtime-dependent paths, wiki checkouts, submodules, and LFS do not qualify.
 
 Gate checkout minting on PR output and preserve optional-App guards. Keep the destination credential on that checkout only, checking effective fetch and push remote identities. Remove it immediately after handler processing with failure-safe cleanup; leave end-of-job token revocation enabled.
 

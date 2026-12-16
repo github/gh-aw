@@ -95,14 +95,17 @@ safe-output App optimization only when the checkout can be statically tied to
 exactly one destination repository and a known checkout path. A named checkout
 repository matching an authorized literal or wildcard pattern qualifies. A
 multi checkout qualifies only when `allowed-repos` is a literal list containing
-exactly one destination repository. Runtime-resolved, expression-dependent, or
-multiple-repository scopes MUST NOT be elevated; the compiler MUST warn and
-leave the existing permission request unchanged.
+exactly one destination repository. Other runtime-resolved, expression-dependent,
+or multiple-repository scopes MUST NOT be elevated; when they may contain an
+unsigned push destination, the compiler MUST warn and leave the existing
+permission request unchanged.
 Disjoint checkout allowlists MUST NOT trigger an unsigned-push scope warning.
 If a destination has multiple eligible checkout paths, the compiler MUST select
 one path and bind its token grant, handler checkout mapping, and credential
 preservation to that same path. Other paths for that repository MUST NOT inherit
 the grant or preservation exemption.
+An earlier checkout whose normalized destination path is overwritten by a later
+checkout MUST NOT receive the grant.
 
 The optimization MUST NOT apply when the checkout enables submodules or LFS.
 In those cases, the compiler MUST leave the existing permission request
@@ -310,9 +313,9 @@ MUST remain enabled.
 The compiler MUST NOT apply this narrowed permission request to signed pushes,
 explicit handler `github-token` configurations, fork head-repository/token
 handling, agent or detection checkouts, submodule or LFS checkouts, or
-safe-output API credentials. Runtime, expression-dependent, or multiple-repository
-scope MUST retain the existing permission behavior; the compiler MUST emit a
-warning when the optimization is not applied for those scope reasons.
+safe-output API credentials. Scopes that do not meet §3.1's isolation conditions
+MUST retain the existing permission behavior; the compiler MUST emit a warning
+when such a checkout may contain an unsigned push destination.
 
 ### 4.4 Credential Lifecycle Boundary
 

@@ -34,7 +34,7 @@ func (c *Compiler) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) {
 	consolidatedSafeOutputsStepsLog.Print("Building shared PR checkout steps (mirroring agent job layout)")
 	checkoutMgr, prCheckoutToken := prepareSharedPRCheckout(data)
 	c.warnUnsignedCheckoutPushScope(checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs))
-	if checkoutMgr.usesScopedPushToken(prCheckoutToken) {
+	if len(checkoutMgr.unsignedPushRepositories) > 0 {
 		// The checkouts already retain their own credentials. Do not copy the
 		// destination's write token into the rest of the workspace.
 		prCheckoutToken, _ = resolvePRCheckoutToken(data.SafeOutputs, nil)
@@ -720,7 +720,7 @@ func (c *Compiler) addSafeOutputCheckoutTokenEnvVars(steps *[]string, data *Work
 		checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs)
 		// A checkout-scoped write credential is already persisted in that checkout.
 		// Do not make it the default credential for runtime clones or other handlers.
-		if checkoutMgr.usesScopedPushToken(gitToken) {
+		if len(checkoutMgr.unsignedPushRepositories) > 0 {
 			gitToken, isCustom = resolvePRCheckoutToken(data.SafeOutputs, nil)
 		}
 		// Only override GITHUB_TOKEN when a custom token (app or PAT) is explicitly configured.

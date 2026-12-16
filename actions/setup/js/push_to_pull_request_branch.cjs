@@ -929,7 +929,7 @@ async function main(config = {}) {
     /** @type {any} */
     let repoCwd = undefined;
     const workflowRepo = process.env.GITHUB_REPOSITORY || "";
-    if (itemRepo.toLowerCase() !== workflowRepo.toLowerCase()) {
+    if (itemRepo.toLowerCase() !== workflowRepo.toLowerCase() || config.checkout_mapping?.[itemRepo.toLowerCase()]) {
       core.info(`Cross-repo push: looking for checkout of ${itemRepo}`);
       // First try the checkout mapping (faster than scanning the workspace)
       const checkoutMappingConfig = config.checkout_mapping || null;

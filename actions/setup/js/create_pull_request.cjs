@@ -901,7 +901,7 @@ async function main(config = {}) {
   // the checkout_mapping tells us where each repo lives on disk.
   const checkoutMapping = config.checkout_mapping || null;
 
-  // Create checkout manager for multi-repo support (fallback when no checkout_mapping)
+  // Create checkout manager for multi-repo support (fallback for unmapped repositories)
   // Token is available via GITHUB_TOKEN environment variable (set by the workflow job)
   const checkoutToken = process.env.GITHUB_TOKEN;
   const checkoutManager = checkoutToken ? createCheckoutManager(checkoutToken, { defaultBaseBranch: configBaseBranch }) : null;
@@ -1113,7 +1113,7 @@ async function main(config = {}) {
     const workflowRepo = process.env.GITHUB_REPOSITORY || "";
     const isTargetingDifferentRepo = itemRepo && itemRepo.toLowerCase() !== workflowRepo.toLowerCase();
 
-    if (isTargetingDifferentRepo && checkoutMapping) {
+    if (itemRepo && checkoutMapping) {
       // Use checkout mapping to find the subdirectory for this repo
       const targetLower = itemRepo.toLowerCase();
       const mappedPath = checkoutMapping[targetLower];
