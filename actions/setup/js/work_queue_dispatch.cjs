@@ -359,6 +359,13 @@ async function processParsedWorkQueueIntents(options, intents, errors) {
   if (runtime.role === "dispatcher" && !intents.length && !errors.length) return { receipts: [blockedReceipt("work_queue_dispatcher_intents_missing")], remaining };
   const invalidPlan = validatePreparedPlanIntentBatch(intents, errors);
   if (invalidPlan) return { receipts: [blockedReceipt(invalidPlan)], remaining };
+  const idle = intents.find(intent => intent.kind === "idle");
+  if (idle) {
+    if (runtime.role !== "dispatcher" || intents.length !== 1 || errors.length || idle.claim_handle !== undefined || canonical(idle.parameters) !== "{}") {
+      return { receipts: [blockedReceipt("work_queue_intent_invalid", idle.intent_id)], remaining };
+    }
+    return { receipts: [], remaining };
+  }
   const receipts = errors.map(error => blockedReceipt(error.reason, error.intent_id));
   let committed = false;
   for (const intent of intents) {

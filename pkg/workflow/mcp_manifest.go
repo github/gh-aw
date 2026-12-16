@@ -18,6 +18,9 @@ func workQueueMCPToolNames(data *WorkflowData) []string {
 	if workQueueRuntimeRole(data) != "observer" {
 		tools = append(tools, "work_queue_submit", "work_queue_dispatch_next", "work_queue_claim_finish")
 	}
+	if workQueueRuntimeRole(data) == "dispatcher" {
+		tools = append(tools, "work_queue_idle")
+	}
 	return tools
 }
 

@@ -94,7 +94,7 @@ afterEach(() => {
 describe("work queue MCP server", () => {
   it("registers tools by snapshot role", () => {
     expect(createWorkQueueTools(setup("observer").snapshot).map(tool => tool.name)).toEqual(["work_queue_read"]);
-    expect(createWorkQueueTools(setup("dispatcher").snapshot).map(tool => tool.name)).toEqual(["work_queue_read", "work_queue_submit", "work_queue_dispatch_next"]);
+    expect(createWorkQueueTools(setup("dispatcher").snapshot).map(tool => tool.name)).toEqual(["work_queue_read", "work_queue_submit", "work_queue_dispatch_next", "work_queue_idle"]);
     expect(createWorkQueueTools(setup("worker").snapshot).map(tool => tool.name)).toEqual(["work_queue_read", "work_queue_submit", "work_queue_claim_finish"]);
   });
 
@@ -212,6 +212,42 @@ describe("work queue MCP server", () => {
     const test = setup("observer");
     vi.stubEnv("GH_AW_WORK_QUEUE_ROLE", "worker");
     expect(() => loadWorkQueueSnapshot(test.snapshotPath)).toThrow(/role_conflict/);
+  });
+
+  it("advertises the closed Work schema and identifies missing and unknown fields without values", () => {
+    const { snapshot, intentPath } = setup();
+    const submit = createWorkQueueSubmitTool(snapshot, { intentPath });
+    const schema = submit.inputSchema.properties.nodes.items;
+    expect(schema).toMatchObject({ required: ["payload"], additionalProperties: false, properties: { payload: { type: "object" }, priority: { minimum: 1, maximum: 5 } } });
+    expect(Object.keys(schema.properties)).toEqual(["payload", "graph_id", "node_key", "work_id", "pool", "priority", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"]);
+  });
+
+  it("reports detailed Work field diagnostics through MCP schema validation", async () => {
+    const test = setup();
+    const server = createServer({ name: "work-queue", version: "6.0.0" });
+    server.debug = vi.fn();
+    server.writeMessage = vi.fn();
+    registerTool(server, createWorkQueueSubmitTool(test.snapshot, { intentPath: test.intentPath }));
+
+    await handleMessage(server, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "work_queue_submit", arguments: { nodes: [{ data: "private", expires_at: 1 }] } },
+    });
+    await handleMessage(server, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "work_queue_submit", arguments: { nodes: [{ payload: {}, expires_at: 1 }] } },
+    });
+
+    const firstError = server.writeMessage.mock.calls[0][0].error.message;
+    const secondError = server.writeMessage.mock.calls[1][0].error.message;
+    expect(firstError).toMatch(/missing: payload; unknown: \["data","expires_at"\]; allowed: payload, graph_id/);
+    expect(secondError).toMatch(/unknown: \["expires_at"\]; allowed: payload, graph_id/);
+    expect(firstError).not.toContain("private");
+    expect(readStagedIntents(test.intentPath)).toEqual([]);
   });
 
   it("stages dispatch_next and submit intents without Work selectors", () => {

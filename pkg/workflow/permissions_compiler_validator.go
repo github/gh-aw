@@ -105,6 +105,7 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 	if err := c.validateWorkflowRunBranches(workflowData, markdownPath); err != nil {
 		return nil, err
 	}
+	c.warnWorkflowRunDispatchToken(workflowData, markdownPath)
 
 	// Validate pull_request_target trigger security
 	workflowLog.Printf("Validating pull_request_target trigger security")

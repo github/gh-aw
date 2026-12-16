@@ -419,6 +419,8 @@ func TestComposedPromptSafeOutputsGuidanceStaysTransportNeutral(t *testing.T) {
 		"final composed prompt should keep safeoutputs CLI guidance optional when safe-output tools are available")
 	assert.Contains(t, finalPrompt, "a terminal safe-output tool as your final tool call before finishing",
 		"final composed prompt should require a terminal safe-output call")
+	assert.Contains(t, finalPrompt, "A work-queue dispatcher with no queue controls to stage must call `work_queue_idle({})` instead",
+		"final composed prompt should recognize idle as a dispatcher terminal signal")
 	assert.Contains(t, finalPrompt, "do not use `noop` to mask incomplete work",
 		"final composed prompt should preserve genuine incomplete outcomes")
 	assert.Contains(t, finalPrompt, "call `report_incomplete` with the blocker instead",

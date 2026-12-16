@@ -9,16 +9,35 @@ const { canonical, closed, digest, identity, integer, parseStrictJSON, queueErro
 const { fields: wireFields } = require("./wire_shapes.cjs");
 const { policyAllowsWorker, poolEnv } = require("./work_queue_policy.cjs");
 const { nodeId } = require("./work_queue_graph.cjs");
-const { OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
+const { OPERATIONS_PER_COMMIT, PREDECESSORS } = require("./work_queue_limits.cjs");
 
 const INTENT_VERSION = 6;
 const MAX_INTENT_BYTES = 4 * 1024 * 1024;
 const MAX_INTENTS = 256;
-const INTENT_KINDS = ["submit", "dispatch_next"];
+const INTENT_KINDS = ["submit", "dispatch_next", "idle"];
 const FINISH_OUTCOMES = ["completed", "failed"];
 const FINISH_INTENT_FIELDS = wireFields("cli.WorkQueueFinishIntent");
 // Fields a staged Work node may carry; the trusted publisher fills the rest.
-const NODE_OPTIONAL = ["graph_id", "node_key", "work_id", "pool", "priority", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"];
+const NODE_IDENTITY = { type: "string", minLength: 1, maxLength: 256 };
+const NODE_SCHEMA = {
+  type: "object",
+  required: ["payload"],
+  additionalProperties: false,
+  properties: {
+    payload: { type: "object" },
+    graph_id: NODE_IDENTITY,
+    node_key: NODE_IDENTITY,
+    work_id: NODE_IDENTITY,
+    pool: NODE_IDENTITY,
+    priority: { type: "integer", minimum: 1, maximum: 5 },
+    worker_profile: NODE_IDENTITY,
+    depends_on: { type: "array", maxItems: PREDECESSORS, items: { type: "object" } },
+    subject: { type: "object" },
+    tracker: { type: "object" },
+    replacement_of: { type: "object" },
+  },
+};
+const NODE_OPTIONAL = Object.keys(NODE_SCHEMA.properties).filter(key => !NODE_SCHEMA.required.includes(key));
 
 /** Older compiled workers omit the flag and may submit children. */
 function workerSubmitAllowed() {
@@ -105,7 +124,7 @@ function stageIntent(filename, intent) {
 
 /** @param {Record<string, any>} node */
 function validateStagedNode(node) {
-  closed(node, ["payload"], NODE_OPTIONAL, "submitted Work", "work_queue_intent_invalid");
+  closed(node, NODE_SCHEMA.required, NODE_OPTIONAL, "submitted Work", "work_queue_intent_invalid");
   if (!node.payload || typeof node.payload !== "object" || Array.isArray(node.payload)) throw queueError("work_queue_intent_invalid", "Work payload must be a JSON object");
   canonical(node.payload);
   for (const field of ["graph_id", "node_key", "work_id", "pool", "worker_profile"]) if (Object.hasOwn(node, field)) identity(node[field], field);
@@ -233,6 +252,7 @@ module.exports = {
   INTENT_VERSION,
   MAX_INTENT_BYTES,
   MAX_INTENTS,
+  NODE_SCHEMA,
   normalizeDispatchParameters,
   validateStagedNode,
   normalizeSubmitParameters,
