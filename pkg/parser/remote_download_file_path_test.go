@@ -50,6 +50,9 @@ func TestCloneAndCheckoutSHAAfterBranchAdvances(t *testing.T) {
 	content, err := os.ReadFile(filepath.Join(checkout, "shared.md"))
 	require.NoError(t, err)
 	require.Equal(t, "resolved", string(content))
+	revisions, err := gitutil.SourceCommandCombinedOutputContext(t.Context(), "", "-C", checkout, "rev-list", "--all")
+	require.NoError(t, err, "%s", revisions)
+	require.Equal(t, sha, strings.TrimSpace(string(revisions)), "the download should not fetch unrelated branch tips")
 }
 
 func TestResolveAndValidateRemoteSymlinkBase(t *testing.T) {
