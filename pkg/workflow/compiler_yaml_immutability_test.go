@@ -592,7 +592,7 @@ Run checks and open a pull request.
 			opts   CompilerOptions
 			expect string
 		}{
-			{name: "standard", opts: CompilerOptions{NoEmit: true}, expect: "id: agentic_execution"},
+			{name: "standard", opts: CompilerOptions{NoEmit: true}, expect: copilotExecutionStepName},
 			{name: "samples-replay", opts: CompilerOptions{NoEmit: true, UseSamples: true}, expect: "Replay safe-outputs samples (deterministic)"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -611,13 +611,10 @@ Run checks and open a pull request.
 				assert.Equal(t, before, snapshotWorkflowData(data), "YAML emission must not mutate WorkflowData in %s mode", tc.name)
 				assert.Equal(t, 1, compiler.compileState.jobBodyRenderCount)
 				assert.Contains(t, yamlContent, "Stack position gate (max-stack: 3)")
-				assert.Contains(t, yamlContent, tc.expect)
-				assert.Equal(t, map[string]string{
-					"GH_AW_INPUT_OWNER": "${{ inputs.owner }}",
-					"GH_AW_INPUT_REPO":  "${{ inputs.repo }}",
-				}, compiler.compileState.safeOutputsInputEnvVars)
-				assert.Contains(t, yamlContent, "GH_AW_INPUT_OWNER: ${{ inputs.owner }}")
-				assert.Contains(t, yamlContent, "GH_AW_INPUT_REPO: ${{ inputs.repo }}")
+				for _, name := range []string{"Start MCP Gateway", tc.expect} {
+					step := extractWorkflowStepByName(t, yamlContent, name)
+					assert.Contains(t, step, "GH_AW_INPUT_OWNER: ${{ inputs.owner }}\n          GH_AW_INPUT_REPO: ${{ inputs.repo }}")
+				}
 			})
 		}
 

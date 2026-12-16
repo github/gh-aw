@@ -92,7 +92,6 @@ type actionPinServices struct {
 	recordGeneratedRef                   func(string)
 	recordResolutionFailure              func(GHAWManifestResolutionFailure)
 	recordDockerImages                   func([]string, []GHAWManifestContainer)
-	safeOutputsInputEnvVars              map[string]string
 	compiledVersion                      string
 	build                                *compilerBuild
 	allowedDomains                       func(*WorkflowData) (string, bool)

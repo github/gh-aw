@@ -54,7 +54,7 @@ func TestCompilerHostPolicyOnEngineRuns(t *testing.T) {
 	c.resetForParse("example.md")
 	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
 	pins := c.pinServices()
-	main := newMainEngineRun(data, pins)
+	main := newMainEngineRun(data, pins, nil)
 	assert.True(t, main.ValidateAWFConfig())
 	ctx := pins.pinContext(main)
 	assert.True(t, ctx.StrictMode)

@@ -226,6 +226,50 @@ func TestDurableRetryIsolation(t *testing.T) {
 	}
 }
 
+func TestSafeOutputInputSetupRetry(t *testing.T) {
+	t.Chdir(t.TempDir())
+	// Use different releases so the batch's once-per-release warnings match fresh compilers.
+	const source = `---
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        type: string
+engine: claude
+strict: false
+safe-outputs:
+  create-pull-request:
+    target-repo: example/${{ inputs.repo }}
+sandbox:
+  mcp:
+    version: "v0.4.34"
+mcp-servers:
+  example:
+    type: http
+    url: https://example.com/mcp
+    ca-cert-file: ca.pem
+---
+Run the task.
+`
+	c := newHostContractCompiler(t, "string", "valid.md")
+	_, err := compileContractHost(c, "string", "bad.md", source)
+	require.ErrorContains(t, err, "requires MCP Gateway v0.4.35")
+	failed := newHostContractCompiler(t, "string", "bad.md")
+	_, wantErr := compileContractHost(failed, "string", "bad.md", source)
+	require.EqualError(t, wantErr, err.Error())
+	require.Equal(t, failed.BatchReport().Diagnostics, c.BatchReport().Diagnostics)
+	const valid = "---\non: workflow_dispatch\nengine: copilot\nsafe-outputs:\n  create-issue:\n    max: 1\n---\nRun the task.\n"
+	start := len(c.BatchReport().Diagnostics)
+	got, err := compileContractHost(c, "string", "valid.md", valid)
+	require.NoError(t, err)
+	fresh := newHostContractCompiler(t, "string", "valid.md")
+	want, err := compileContractHost(fresh, "string", "valid.md", valid)
+	require.NoError(t, err)
+	require.NotContains(t, got, "GH_AW_INPUT_REPO")
+	require.Equal(t, want, got)
+	require.Equal(t, fresh.BatchReport().Diagnostics, c.BatchReport().Diagnostics[start:])
+}
+
 func TestCompilerFailedRunIsolation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const source = `---

@@ -588,7 +588,7 @@ func TestCompilerWorkerGatewayPinNotices(t *testing.T) {
 		pins := c.pinServices()
 		var output strings.Builder
 		pins.containers = map[string]string{github: mirror, custom: mirror}
-		r := buildMCPRendererFactory(data, "json", false, false, pins)(true)
+		r := buildMCPRendererFactory(data, "json", false, false, mcpRenderInputs{pins: pins})(true)
 		r.RenderGitHubMCP(&output, map[string]any{"type": "local", "version": "v1.0.0"}, data)
 		require.NoError(t, renderCustomMCPConfigWrapperWithContext(&output, "custom", map[string]any{"container": custom}, true, data, pins))
 		require.Equal(t, 2, strings.Count(output.String(), mirror))
