@@ -168,11 +168,10 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 	return features
 }
 
-func systemPromptCheckouts(data *WorkflowData, activationNeeds []string) ([]map[string]any, map[string]string) {
+func systemPromptCheckouts(entries []*CheckoutConfig, activationNeeds []string, environment map[string]any) ([]map[string]any, map[string]string) {
 	var checkouts []map[string]any
 	bindings := make(map[string]string)
-	environment := parseEnvYAMLSection(data.Env.YAML)
-	for _, checkout := range data.Checkout.Entries {
+	for _, checkout := range entries {
 		if checkout == nil {
 			continue
 		}

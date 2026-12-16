@@ -328,7 +328,7 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 	}
 	writeYAMLEnv(yaml, "          ", "GH_AW_PROMPT_CONFIG", string(configJSON))
 	if mode := systemPromptMode(data); mode != "" {
-		checkouts, bindings := systemPromptCheckouts(data, activationNeeds)
+		checkouts, bindings := systemPromptCheckouts(data.Checkout.Entries, activationNeeds, c.workflowEnvForJobs(data).values)
 		features, err := json.Marshal(c.systemPromptFeatures(data, checkouts))
 		if err != nil {
 			panic(fmt.Sprintf("BUG: cannot encode system prompt features: %v", err))

@@ -291,10 +291,32 @@ func (c *Compiler) getActivationRenderedEngineEnvValues(data *WorkflowData) []st
 	return values
 }
 
+type workflowEnvView struct {
+	names  []string
+	values map[string]any
+}
+
+func readWorkflowEnv(env WorkflowEnv) *workflowEnvView {
+	values := parseEnvYAMLSection(env.YAML)
+	return &workflowEnvView{names: sliceutil.MapKeys(values), values: values}
+}
+
+func (c *Compiler) workflowEnvForJobs(data *WorkflowData) *workflowEnvView {
+	if c.compileState.jobEnv != nil {
+		return c.compileState.jobEnv
+	}
+	// Standalone builders have no shared lifetime across calls.
+	return readWorkflowEnv(data.Env)
+}
+
 // buildJobs creates all jobs for the workflow and adds them to the job manager.
 // This function orchestrates the building of all job types by delegating to focused helper functions.
 func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
 	compilerJobsLog.Printf("Building jobs for workflow: %s", markdownPath)
+
+	// Only share the current projection, after dry-run filtering, for this build.
+	c.compileState.jobEnv = readWorkflowEnv(data.Env)
+	defer func() { c.compileState.jobEnv = nil }()
 
 	lockFilename := filepath.Base(stringutil.MarkdownToLockFile(markdownPath))
 
