@@ -578,6 +578,8 @@ jobs:
           repository: github/gh-aw
           sparse-checkout: |
             actions
+            cmd
+            pkg
           fetch-depth: 1
           clean: false
           persist-credentials: false
@@ -596,6 +598,13 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.29.31"
           GH_AW_INFO_ENGINE_ID: "copilot"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build gh-aw CLI
+        run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw
       - name: Set runtime paths
         id: set-runtime-paths
         env:
@@ -647,17 +656,6 @@ jobs:
           tags: localhost/gh-aw:dev
           build-args: |
             BINARY=dist/gh-aw-linux-amd64
-      - name: Build and install gh-aw CLI from source
-        run: |
-          gh extension remove aw || true
-          make build
-          gh extension install .
-          gh aw version
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - name: Copy gh-aw binary for MCP Server
-        run: |
-          bash "${RUNNER_TEMP}/gh-aw/actions/copy_gh_aw_binary_for_mcp.sh"
       - name: Initialize agent execution evidence
         run: |
           mkdir -p "/tmp/gh-aw"
@@ -719,6 +717,17 @@ jobs:
         run: bash "${RUNNER_TEMP}/gh-aw/actions/restore_inline_skills.sh"
       - name: Download container images
         run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" alpine:latest ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6 ghcr.io/github/gh-aw-firewall/agent:0.29.31@sha256:903a3159f30e644f69b5b101424d8bad259ad3da8254b4a59a5b0aa1699f0b69 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.31@sha256:e80a649e96fdd3a4070b6cda1b5270c9b1e186649d127a4672be1480abcd4d1a ghcr.io/github/gh-aw-firewall/router:0.29.31@sha256:4ad9267699cad3ecafeeea2084004c9d203c4b33d07bf71127094d54d3f15aea ghcr.io/github/gh-aw-firewall/squid:0.29.31@sha256:2556810408fdd0ed0d465d50e5f64128ed471815b3832d8e82976519575807bd
+      - name: Build and install gh-aw CLI from source
+        run: |
+          gh extension remove aw || true
+          make build
+          gh extension install .
+          gh aw version
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Copy gh-aw binary for MCP Server
+        run: |
+          bash "${RUNNER_TEMP}/gh-aw/actions/copy_gh_aw_binary_for_mcp.sh"
       - name: Prepare Safe Outputs Directories
         run: |
           mkdir -p "${RUNNER_TEMP}/gh-aw/safeoutputs"

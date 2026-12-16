@@ -280,7 +280,11 @@ func rpcEffectGate(ctx context.Context, rt *runtime, request json.RawMessage) (a
 		if record == nil {
 			record = object{}
 		}
-		if !isGraphMutation(input.Query) {
+		mutation, err := isGraphMutation(input.Query)
+		if err != nil {
+			return nil, err
+		}
+		if !mutation {
 			return effectGate{Kind: "read"}, nil
 		}
 		repositories, targets, err := x.gateGraphMutation(ctx, input.Query, record)

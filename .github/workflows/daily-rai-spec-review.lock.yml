@@ -550,6 +550,8 @@ jobs:
           repository: github/gh-aw
           sparse-checkout: |
             actions
+            cmd
+            pkg
           fetch-depth: 1
           clean: false
           persist-credentials: false
@@ -568,6 +570,13 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.29.31"
           GH_AW_INFO_ENGINE_ID: "copilot"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build gh-aw CLI
+        run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw
       - name: Set runtime paths
         id: set-runtime-paths
         env:
@@ -589,13 +598,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-      - name: Build gh-aw CLI
-        run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw
       - name: Initialize agent execution evidence
         run: |
           mkdir -p "/tmp/gh-aw"

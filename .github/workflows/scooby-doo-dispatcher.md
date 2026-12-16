@@ -189,7 +189,7 @@ steps:
         const { buildScoobyDooPlan, searchCandidateIssues } = require(path.join(actions, "scooby_doo_portfolio.cjs"));
         // Outputs of the built-in pre_activation job do not reach the agent job, so search again.
         const { candidates } = await searchCandidateIssues(github, core, context.repo);
-        const queue = JSON.parse(execFileSync(cli, ["work-queue", "snapshot", "show"], { encoding: "utf8" }));
+        const queue = JSON.parse(execFileSync(cli, ["work-queue", "snapshot", "show"], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }));
         const plan = buildScoobyDooPlan({
           candidates,
           works: Object.values(queue.projection.works),

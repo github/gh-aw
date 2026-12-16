@@ -36,8 +36,6 @@ var (
 	graphNameToken    = regexp.MustCompile(`^[_A-Za-z][_0-9A-Za-z]*`)
 	graphNumberToken  = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?`)
 	graphNodeIDKey    = regexp.MustCompile(`(?:^id$|Id$|Ids$|_id$|_ids$)`)
-	graphMutationWord = regexp.MustCompile(`\bmutation\b`)
-	graphComment      = regexp.MustCompile(`#[^\n]*`)
 	clientMutationKey = regexp.MustCompile(`(?i)^(?:clientMutationId|client_mutation_id)$`)
 )
 
@@ -47,7 +45,8 @@ type graphMutationRoot struct {
 	Args  object `json:"args"`
 }
 
-// graphTokens tokenizes a GraphQL operation (no block strings).
+// graphTokens tokenizes a GraphQL document: comments and insignificant
+// commas are dropped; strings (block strings included) are single tokens.
 func graphTokens(query string) ([]string, error) {
 	tokens := []string{}
 	for offset := 0; offset < len(query); {
@@ -68,16 +67,20 @@ func graphTokens(query string) ([]string, error) {
 		}
 		var token string
 		switch {
+		case strings.HasPrefix(rest, `"""`):
+			token = graphBlockString(rest)
 		case r == '"':
 			token = graphStringToken.FindString(rest)
-		case strings.ContainsRune("!$():=[]{}", r):
+		case strings.HasPrefix(rest, "..."):
+			token = "..."
+		case strings.ContainsRune("!$&():=@[]{|}", r):
 			token = string(r)
 		case r == '-' || r >= '0' && r <= '9':
 			token = graphNumberToken.FindString(rest)
 		default:
 			token = graphNameToken.FindString(rest)
 		}
-		if token == "" || strings.HasPrefix(rest, `"""`) {
+		if token == "" {
 			return nil, plainError("Unsupported Claim GraphQL operation syntax")
 		}
 		tokens = append(tokens, token)
@@ -89,12 +92,32 @@ func graphTokens(query string) ([]string, error) {
 	return tokens, nil
 }
 
+// graphBlockString is the block string token at the start of rest, or "" when
+// it is unterminated; \""" escapes a delimiter inside it.
+func graphBlockString(rest string) string {
+	for offset := 3; offset < len(rest); offset++ {
+		switch {
+		case strings.HasPrefix(rest[offset:], `\"""`):
+			offset += 3
+		case strings.HasPrefix(rest[offset:], `"""`):
+			return rest[:offset+3]
+		}
+	}
+	return ""
+}
+
 // mutationArguments resolves the arguments each root field of a mutation actually
 // consumes; node and repository arguments must be variable-bound.
 func mutationArguments(query string, variables object) ([]graphMutationRoot, error) {
 	tokens, err := graphTokens(query)
 	if err != nil {
 		return nil, err
+	}
+	// A gated mutation is plain fields and arguments: no fragments, directives or block strings.
+	for _, token := range tokens {
+		if strings.HasPrefix(token, `"""`) || slices.Contains([]string{"...", "@", "&", "|"}, token) {
+			return nil, plainError("Unsupported Claim GraphQL operation syntax")
+		}
 	}
 	cursor := 0
 	at := func() string {
@@ -679,9 +702,63 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 	return repositories, targets, nil
 }
 
-// isGraphMutation reports whether a GraphQL operation is a mutation.
-func isGraphMutation(query string) bool {
-	return graphMutationWord.MatchString(graphComment.ReplaceAllString(query, ""))
+// isGraphMutation reports whether a GraphQL document defines a mutation. It
+// reads the document's top-level definitions from its tokens, so keywords in
+// strings, comments or selections never decide; a document whose definitions
+// cannot be read is an error, never a read.
+func isGraphMutation(query string) (bool, error) {
+	tokens, err := graphTokens(query)
+	if err != nil {
+		return false, err
+	}
+	malformed := plainError("Malformed Claim GraphQL document")
+	mutation, operations := false, 0
+	for index := 0; index < len(tokens); {
+		kind := "query"
+		if tokens[index] != "{" {
+			kind = tokens[index]
+			if !slices.Contains([]string{"query", "mutation", "subscription", "fragment"}, kind) {
+				return false, malformed
+			}
+			// The definition header (name, variables, type condition, directives)
+			// runs to its selection set; braces in variable defaults are values.
+			parentheses := 0
+			for index < len(tokens) && (tokens[index] != "{" || parentheses > 0) {
+				switch tokens[index] {
+				case "(":
+					parentheses++
+				case ")":
+					parentheses--
+				}
+				index++
+			}
+			if index == len(tokens) {
+				return false, malformed
+			}
+		}
+		depth := 0
+		for ; index < len(tokens); index++ {
+			if tokens[index] == "{" {
+				depth++
+			} else if tokens[index] == "}" {
+				if depth--; depth == 0 {
+					index++
+					break
+				}
+			}
+		}
+		if depth != 0 {
+			return false, malformed
+		}
+		mutation = mutation || kind == "mutation"
+		if kind != "fragment" {
+			operations++
+		}
+	}
+	if operations == 0 {
+		return false, malformed
+	}
+	return mutation, nil
 }
 
 // graphEffectIdentity is the receipt ID of a GraphQL effect.
@@ -695,7 +772,11 @@ func graphEffectIdentity(query string, variables, response any) (string, error) 
 
 // graphCall gates and performs one GraphQL operation of the Claim's effect client.
 func (x *claimExecution) graphCall(ctx context.Context, query string, variables object) (any, error) {
-	if !isGraphMutation(query) {
+	mutation, err := isGraphMutation(query)
+	if err != nil {
+		return nil, err
+	}
+	if !mutation {
 		var response any
 		return response, graphQL(ctx, x.client, query, variables, &response)
 	}
