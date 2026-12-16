@@ -37,6 +37,7 @@ func (steps agentSteps) writeTo(yaml *strings.Builder) {
 type preparedAgent struct {
 	engine           CodingAgentEngine
 	durablePlan      *DurableExecutionPlan
+	safeOutputInputs map[string]string
 	afterAgent       agentSteps
 	afterGatewayStop agentSteps
 }

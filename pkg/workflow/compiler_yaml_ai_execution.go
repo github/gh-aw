@@ -117,7 +117,7 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 	// through the safe-outputs MCP server. The engine is never invoked.
 	if c.effectiveUseSamples(data) {
 		compilerYamlLog.Printf("Replacing engine execution with samples replay driver: engine=%s", engine.GetID())
-		c.generateSamplesReplayStep(yaml, data, logFile)
+		generateSamplesReplayStep(yaml, data, logFile, agent.safeOutputInputs)
 		return
 	}
 
@@ -126,7 +126,8 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 		steps = agent.durablePlan.ExecutionSteps
 	} else {
 		pins := c.pinServices()
-		steps = getEngineExecutionStepsWithPins(engine, newMainEngineRun(data, pins), logFile, pins)
+		run := newMainEngineRun(data, pins, agent.safeOutputInputs)
+		steps = getEngineExecutionStepsWithPins(engine, run, logFile, pins)
 	}
 	compilerYamlLog.Printf("Generating engine execution steps: engine=%s, steps=%d", engine.GetID(), len(steps))
 
@@ -466,7 +467,7 @@ func (c *Compiler) generateDetectAgentErrorsStep(yaml *strings.Builder, data *Wo
 // The activation artifact download and comment-memory file preparation are emitted earlier (in
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
-// It returns the engine, validated continuation plan and cleanup slots for this job.
+// It returns the engine, validated continuation plan, safe-output inputs and cleanup slots for this job.
 func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps string, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Configure git credentials for agentic workflows.
 	// Git credential configuration requires a .git directory in the workspace, which is only
@@ -600,8 +601,8 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		nvx.beforeMCPSetup.writeTo(yaml)
 	}
 
-	// Add MCP setup
-	if err := c.generateMCPSetup(yaml, engine, data, agentJobNeeds); err != nil {
+	inputs, err := c.generateMCPSetup(yaml, engine, data, agentJobNeeds)
+	if err != nil {
 		return nil, fmt.Errorf("MCP setup could not be generated, expected valid tool configuration in the 'tools' section: %w", err)
 	}
 
@@ -612,7 +613,10 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	// Mount MCP servers as CLI tools (runs after gateway is started)
 	c.generateMCPCLIMountStep(yaml, data)
 
-	return &preparedAgent{engine: engine, durablePlan: plan, afterAgent: nvx.afterAgent, afterGatewayStop: lsp.afterGatewayStop}, nil
+	return &preparedAgent{
+		engine: engine, durablePlan: plan, safeOutputInputs: inputs,
+		afterAgent: nvx.afterAgent, afterGatewayStop: lsp.afterGatewayStop,
+	}, nil
 }
 
 // generateAgentRunSteps emits the git credentials cleaner, engine config steps, CLI proxy start,

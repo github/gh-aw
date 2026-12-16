@@ -175,7 +175,6 @@ type compileState struct {
 	actionResolutionFailures  []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures
 	dockerImages              []string                        // container images collected during compile (pinned refs when pins are cached)
 	dockerImagePins           []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
-	safeOutputsInputEnvVars   map[string]string               // sanitized GH_AW_INPUT_* forwarding allowlist for gateway, MCP renderers, engine runs, and sample replay
 	resolvedSafeOutputActions map[string]*SafeOutputActionConfig
 	compiledVersion           string // emitted compiler version (GetCompiledVersionForEmission(c.version))
 	runtimeRequirements       []RuntimeRequirement

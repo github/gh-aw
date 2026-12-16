@@ -538,8 +538,8 @@ type actionPinExecEngine interface {
 	getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep
 }
 
-type actionPinMCPEngine interface {
-	renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, pins actionPinServices) error
+type mcpConfigEngine interface {
+	renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error
 }
 
 type actionPinPluginEngine interface {
@@ -564,9 +564,9 @@ func getEngineExecutionStepsWithPins(engine CodingAgentEngine, workflowData *Eng
 	return engine.GetExecutionSteps(workflowData, logFile)
 }
 
-func renderEngineMCPConfigWithPins(engine CodingAgentEngine, yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, pins actionPinServices) error {
-	if p, ok := engine.(actionPinMCPEngine); ok {
-		return p.renderMCPConfig(yaml, tools, mcpTools, workflowData, pins)
+func renderEngineMCPConfig(engine CodingAgentEngine, yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
+	if p, ok := engine.(mcpConfigEngine); ok {
+		return p.renderMCPConfig(yaml, tools, mcpTools, workflowData, inputs)
 	}
 	return engine.RenderMCPConfig(yaml, tools, mcpTools, workflowData)
 }
