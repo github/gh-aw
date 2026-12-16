@@ -73,6 +73,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 			SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 		}
 		compiler := NewFileCompiler(CompilerOptions{DryRun: true})
+		compiler.startJobTracking()
 		prepared, err := compiler.prepareDryRunWorkflowData(data)
 		require.NoError(t, err)
 		assert.True(t, data.Tools.WorkQueue.Enabled())

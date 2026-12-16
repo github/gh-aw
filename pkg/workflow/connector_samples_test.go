@@ -316,7 +316,7 @@ func TestConnectorSamplesRuntimeValuesCannotInjectReplayControl(t *testing.T) {
 					require.Equal(t, patch, injected[0].Sidecars["patch"])
 				}
 				var step strings.Builder
-				c.generateSamplesReplayStep(&step, data, "")
+				generateSamplesReplayStep(&step, data, "", nil)
 				var steps []struct {
 					Env map[string]string `yaml:"env"`
 				}
