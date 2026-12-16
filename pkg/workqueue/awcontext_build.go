@@ -16,7 +16,7 @@ import (
 // launchAwContextInput is JSON.stringify({otel_trace_id, otel_parent_span_id})
 // of the run's aw_context. It fails as buildAwContext does when the run's
 // inbound aw_context carries an invalid webhook context.
-func launchAwContextInput(runtime *Runtime, payload object) (string, error) {
+func launchAwContextInput(runtime *runtime, payload object) (string, error) {
 	if err := validateInboundWebhookContext(readInboundAwContext(payload)); err != nil {
 		return "", err
 	}

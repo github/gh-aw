@@ -49,7 +49,7 @@ func mustOps(t *testing.T, values ...any) []Operation {
 
 func buildTestCommit(t *testing.T, log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation) QueueCommit {
 	t.Helper()
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	request, err := NewRequest(kind, actor, parameters)
 	require.NoError(t, err)
@@ -59,7 +59,7 @@ func buildTestCommit(t *testing.T, log []QueueCommit, actor Actor, kind string, 
 func appendTestCommit(t *testing.T, log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation) []QueueCommit {
 	t.Helper()
 	commit := buildTestCommit(t, log, actor, kind, parameters, operations)
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	_, err = AppendCommit(state, commit)
 	require.NoError(t, err)
@@ -87,7 +87,7 @@ func testDispatchParameters(mutate func(*DispatchParameters)) DispatchParameters
 
 func testDispatchNext(t *testing.T, log []QueueCommit, parameters DispatchParameters) ([]QueueCommit, Decision) {
 	t.Helper()
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	request, err := NewRequest("dispatch_next", testDispatcher, parameters)
 	require.NoError(t, err)
@@ -113,7 +113,7 @@ const testRevision = "cccccccccccccccccccccccccccccccccccccccc"
 // attempt that reserved it, the only actor replay lets record it.
 func testLaunch(t *testing.T, log []QueueCommit, dispatchID, runID string) []QueueCommit {
 	t.Helper()
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	require.Contains(t, state.Dispatches, dispatchID)
 	actor := testDispatcher
@@ -128,7 +128,7 @@ func testBind(t *testing.T, log []QueueCommit, dispatchID string, worker Actor) 
 
 func testFinishOperations(t *testing.T, log []QueueCommit, dispatchID string) []Operation {
 	t.Helper()
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	values := []any{}
 	if claim := state.OpenClaim(state.Dispatches[dispatchID]); claim != nil {

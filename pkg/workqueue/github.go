@@ -21,28 +21,28 @@ var githubLog = logger.New("workqueue:github")
 
 // GitHub sends one GitHub API request. Implementations return *HTTPError for a
 // non-2xx response and *TransportError when no response arrived; they never retry.
-type GitHub interface {
-	Do(ctx context.Context, request APIRequest) (APIResponse, error)
+type gitHub interface {
+	Do(ctx context.Context, request apiRequest) (apiResponse, error)
 }
 
-// APIRequest is one REST or GraphQL request. Path is the API path with its
+// apiRequest is one REST or GraphQL request. Path is the API path with its
 // query string (e.g. "/repos/o/r/issues?state=open"); GraphQL is POST /graphql.
-type APIRequest struct {
+type apiRequest struct {
 	Method  string
 	Path    string
 	Body    any
 	Headers map[string]string
 }
 
-// APIResponse is a successful (2xx) response.
-type APIResponse struct {
+// apiResponse is a successful (2xx) response.
+type apiResponse struct {
 	Status  int
 	Headers http.Header
 	Body    []byte
 }
 
-// HTTPError is a non-2xx GitHub response. Message is the body's "message".
-type HTTPError struct {
+// httpError is a non-2xx GitHub response. Message is the body's "message".
+type httpError struct {
 	Method  string
 	Path    string
 	Status  int
@@ -51,45 +51,45 @@ type HTTPError struct {
 	Body    []byte
 }
 
-func (e *HTTPError) Error() string {
+func (e *httpError) Error() string {
 	return fmt.Sprintf("GitHub API %s %s failed with HTTP %d: %s", e.Method, e.Path, e.Status, e.Message)
 }
 
-// TransportError is a request that received no HTTP response.
-type TransportError struct {
+// transportError is a request that received no HTTP response.
+type transportError struct {
 	Method string
 	Path   string
 	Err    error
 }
 
-func (e *TransportError) Error() string {
+func (e *transportError) Error() string {
 	return fmt.Sprintf("GitHub API %s %s failed before a response", e.Method, e.Path)
 }
 
-func (e *TransportError) Unwrap() error { return e.Err }
+func (e *transportError) Unwrap() error { return e.Err }
 
-// GraphQLError is a GraphQL response carrying errors; Data holds any partial result.
-type GraphQLError struct {
-	Errors []GraphQLErrorItem
+// graphQLError is a GraphQL response carrying errors; Data holds any partial result.
+type graphQLError struct {
+	Errors []graphQLErrorItem
 	Data   json.RawMessage
 }
 
-// GraphQLErrorItem is one GraphQL error.
-type GraphQLErrorItem struct {
+// graphQLErrorItem is one GraphQL error.
+type graphQLErrorItem struct {
 	Type    string `json:"type,omitempty"`
 	Message string `json:"message"`
 	Path    []any  `json:"path,omitempty"`
 }
 
-func (e *GraphQLError) Error() string {
+func (e *graphQLError) Error() string {
 	if len(e.Errors) == 0 {
 		return "GraphQL request failed"
 	}
 	return "GraphQL request failed: " + e.Errors[0].Message
 }
 
-// APIVersion is the REST API version requested where the JavaScript runtime pinned one.
-const APIVersion = "2026-03-10"
+// apiVersion is the REST API version requested where the JavaScript runtime pinned one.
+const apiVersion = "2026-03-10"
 
 // httpGitHub is the GitHub client of a token over net/http.
 type httpGitHub struct {
@@ -98,8 +98,8 @@ type httpGitHub struct {
 	client  *http.Client
 }
 
-// NewHTTPGitHub returns a client for apiURL (e.g. https://api.github.com) authenticated by token.
-func NewHTTPGitHub(apiURL, token string) GitHub {
+// newHTTPGitHub returns a client for apiURL (e.g. https://api.github.com) authenticated by token.
+func newHTTPGitHub(apiURL, token string) gitHub {
 	return &httpGitHub{baseURL: strings.TrimSuffix(apiURL, "/"), token: token, client: &http.Client{Timeout: 120 * time.Second}}
 }
 
@@ -111,18 +111,18 @@ func (g *httpGitHub) url(path string) string {
 	return g.baseURL + path
 }
 
-func (g *httpGitHub) Do(ctx context.Context, request APIRequest) (APIResponse, error) {
+func (g *httpGitHub) Do(ctx context.Context, request apiRequest) (apiResponse, error) {
 	var body io.Reader
 	if request.Body != nil {
 		data, err := json.Marshal(request.Body)
 		if err != nil {
-			return APIResponse{}, err
+			return apiResponse{}, err
 		}
 		body = bytes.NewReader(data)
 	}
 	httpRequest, err := http.NewRequestWithContext(ctx, request.Method, g.url(request.Path), body)
 	if err != nil {
-		return APIResponse{}, err
+		return apiResponse{}, err
 	}
 	httpRequest.Header.Set("Accept", "application/vnd.github+json")
 	httpRequest.Header.Set("Authorization", "token "+g.token)
@@ -136,43 +136,43 @@ func (g *httpGitHub) Do(ctx context.Context, request APIRequest) (APIResponse, e
 	response, err := g.client.Do(httpRequest)
 	if err != nil {
 		githubLog.Printf("%s %s: no response", request.Method, request.Path)
-		return APIResponse{}, &TransportError{Method: request.Method, Path: request.Path, Err: err}
+		return apiResponse{}, &transportError{Method: request.Method, Path: request.Path, Err: err}
 	}
 	defer response.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(response.Body, MaxSnapshotParseBytes))
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxSnapshotParseBytes))
 	if err != nil {
-		return APIResponse{}, &TransportError{Method: request.Method, Path: request.Path, Err: err}
+		return apiResponse{}, &transportError{Method: request.Method, Path: request.Path, Err: err}
 	}
 	githubLog.Printf("%s %s: HTTP %d", request.Method, request.Path, response.StatusCode)
 	if response.StatusCode < 200 || response.StatusCode > 299 {
-		return APIResponse{}, newHTTPError(request, response.StatusCode, response.Header, data)
+		return apiResponse{}, newHTTPError(request, response.StatusCode, response.Header, data)
 	}
-	return APIResponse{Status: response.StatusCode, Headers: response.Header, Body: data}, nil
+	return apiResponse{Status: response.StatusCode, Headers: response.Header, Body: data}, nil
 }
 
 // newHTTPError builds the error of a non-2xx response.
-func newHTTPError(request APIRequest, status int, headers http.Header, body []byte) *HTTPError {
+func newHTTPError(request apiRequest, status int, headers http.Header, body []byte) *httpError {
 	var message struct {
 		Message string `json:"message"`
 	}
 	if err := json.Unmarshal(body, &message); err != nil {
 		githubLog.Printf("HTTP %d response body is not a JSON error object: %v", status, err)
 	}
-	return &HTTPError{Method: request.Method, Path: request.Path, Status: status, Message: message.Message, Headers: headers, Body: body}
+	return &httpError{Method: request.Method, Path: request.Path, Status: status, Message: message.Message, Headers: headers, Body: body}
 }
 
-// HTTPStatus is the status of an *HTTPError, else 0.
-func HTTPStatus(err error) int {
-	var httpErr *HTTPError
+// httpStatus is the status of an *HTTPError, else 0.
+func httpStatus(err error) int {
+	var httpErr *httpError
 	if errors.As(err, &httpErr) {
 		return httpErr.Status
 	}
 	return 0
 }
 
-// RESTJSON sends a REST request and decodes its JSON body into out (when non-nil).
-func RESTJSON(ctx context.Context, client GitHub, method, path string, body, out any, headers ...string) (APIResponse, error) {
-	request := APIRequest{Method: method, Path: path, Body: body}
+// restjson sends a REST request and decodes its JSON body into out (when non-nil).
+func restjson(ctx context.Context, client gitHub, method, path string, body, out any, headers ...string) (apiResponse, error) {
+	request := apiRequest{Method: method, Path: path, Body: body}
 	if len(headers) > 0 {
 		request.Headers = map[string]string{}
 		for index := 0; index+1 < len(headers); index += 2 {
@@ -194,19 +194,19 @@ func RESTJSON(ctx context.Context, client GitHub, method, path string, body, out
 }
 
 // GraphQL runs a query and decodes its data into out; GraphQL errors return *GraphQLError.
-func GraphQL(ctx context.Context, client GitHub, query string, variables map[string]any, out any) error {
+func graphQL(ctx context.Context, client gitHub, query string, variables map[string]any, out any) error {
 	if variables == nil {
 		variables = map[string]any{}
 	}
 	var envelope struct {
 		Data   json.RawMessage    `json:"data"`
-		Errors []GraphQLErrorItem `json:"errors"`
+		Errors []graphQLErrorItem `json:"errors"`
 	}
-	if _, err := RESTJSON(ctx, client, http.MethodPost, "/graphql", map[string]any{"query": query, "variables": variables}, &envelope); err != nil {
+	if _, err := restjson(ctx, client, http.MethodPost, "/graphql", map[string]any{"query": query, "variables": variables}, &envelope); err != nil {
 		return err
 	}
 	if len(envelope.Errors) > 0 {
-		return &GraphQLError{Errors: envelope.Errors, Data: envelope.Data}
+		return &graphQLError{Errors: envelope.Errors, Data: envelope.Data}
 	}
 	if out == nil || len(envelope.Data) == 0 {
 		return nil
@@ -218,13 +218,13 @@ func GraphQL(ctx context.Context, client GitHub, query string, variables map[str
 
 var nextLinkPattern = regexp.MustCompile(`<([^>]+)>;\s*rel="next"`)
 
-// Paginate collects every page of a list endpoint. itemsKey selects the array of
+// paginate collects every page of a list endpoint. itemsKey selects the array of
 // an object response (e.g. "workflow_runs"); "" means the response is the array.
 // maxItems bounds the result (0 is unbounded).
-func Paginate(ctx context.Context, client GitHub, path, itemsKey string, maxItems int) ([]json.RawMessage, error) {
+func paginate(ctx context.Context, client gitHub, path, itemsKey string, maxItems int) ([]json.RawMessage, error) {
 	items := []json.RawMessage{}
 	for path != "" {
-		response, err := RESTJSON(ctx, client, http.MethodGet, path, nil, nil)
+		response, err := restjson(ctx, client, http.MethodGet, path, nil, nil)
 		if err != nil {
 			return nil, err
 		}

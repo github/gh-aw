@@ -159,24 +159,24 @@ func (f *fakeGitHub) ledger() string {
 }
 
 // Do serves a Go request.
-func (f *fakeGitHub) Do(_ context.Context, request APIRequest) (APIResponse, error) {
+func (f *fakeGitHub) Do(_ context.Context, request apiRequest) (apiResponse, error) {
 	var body any
 	if request.Body != nil {
 		data, err := json.Marshal(request.Body)
 		if err != nil {
-			return APIResponse{}, err
+			return apiResponse{}, err
 		}
 		decoder := json.NewDecoder(bytes.NewReader(data))
 		decoder.UseNumber()
 		if err := decoder.Decode(&body); err != nil {
-			return APIResponse{}, err
+			return apiResponse{}, err
 		}
 	}
 	status, headers, data := f.serve(request.Method, request.Path, body)
 	if status < 200 || status > 299 {
-		return APIResponse{}, newHTTPError(request, status, headers, data)
+		return apiResponse{}, newHTTPError(request, status, headers, data)
 	}
-	return APIResponse{Status: status, Headers: headers, Body: data}, nil
+	return apiResponse{Status: status, Headers: headers, Body: data}, nil
 }
 
 func (f *fakeGitHub) serve(method, rawPath string, body any) (int, http.Header, []byte) {
@@ -390,7 +390,7 @@ func (s fakeGitHubLedger) deleteRef(_ context.Context, ref, expected string) err
 	path := "/repos/" + s.f.owner + "/" + s.f.repo + "/git/" + ref + "?sha=" + expected
 	status, headers, body := s.f.serve(http.MethodDelete, path, nil)
 	if status < 200 || status > 299 {
-		return newHTTPError(APIRequest{Method: http.MethodDelete, Path: path}, status, headers, body)
+		return newHTTPError(apiRequest{Method: http.MethodDelete, Path: path}, status, headers, body)
 	}
 	return nil
 }

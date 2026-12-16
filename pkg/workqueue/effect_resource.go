@@ -79,10 +79,10 @@ func sameNativeNumber(data object, number string) (bool, error) {
 	return actual == number, nil
 }
 
-// ValidateEffectResource checks a closed effect target: a canonical repository
+// validateEffectResource checks a closed effect target: a canonical repository
 // plus bounded identity fields, decimal native IDs, the configured host, an
 // Issue or Pull Request kind and a nontraversing path.
-func ValidateEffectResource(env map[string]string, resource any) (object, error) {
+func validateEffectResource(env map[string]string, resource any) (object, error) {
 	record, ok := resource.(object)
 	repository, _ := record["repository"].(string)
 	if !ok || !canonicalRepository.MatchString(repository) {
@@ -141,9 +141,9 @@ func jsNumberString(number int64) string {
 	return strconv.FormatInt(number, 10)
 }
 
-// CanonicalResourceTarget converts an independently resolved native target into
+// canonicalResourceTarget converts an independently resolved native target into
 // a validated effect resource; receipt kinds and display fields are dropped.
-func CanonicalResourceTarget(env map[string]string, resource any) (object, error) {
+func canonicalResourceTarget(env map[string]string, resource any) (object, error) {
 	record, ok := resource.(object)
 	if !ok {
 		return nil, plainError("Claim effect target requires an independently resolved resource")
@@ -194,7 +194,7 @@ func CanonicalResourceTarget(env map[string]string, resource any) (object, error
 			target[field] = identity
 		}
 	}
-	if _, err := ValidateEffectResource(env, target); err != nil {
+	if _, err := validateEffectResource(env, target); err != nil {
 		return nil, err
 	}
 	return target, nil
@@ -217,17 +217,17 @@ func encodeURIComponent(value string) string {
 }
 
 // restGet reads one REST object.
-func restGet(ctx context.Context, client GitHub, path string) (object, error) {
+func restGet(ctx context.Context, client gitHub, path string) (object, error) {
 	var data object
-	if _, err := RESTJSON(ctx, client, http.MethodGet, path, nil, &data); err != nil {
+	if _, err := restjson(ctx, client, http.MethodGet, path, nil, &data); err != nil {
 		return nil, err
 	}
 	return data, nil
 }
 
 // resolveRepositoryTarget binds a target to its repository's host and native ID.
-func resolveRepositoryTarget(ctx context.Context, env map[string]string, client GitHub, resource any) (object, error) {
-	target, err := CanonicalResourceTarget(env, resource)
+func resolveRepositoryTarget(ctx context.Context, env map[string]string, client gitHub, resource any) (object, error) {
+	target, err := canonicalResourceTarget(env, resource)
 	if err != nil {
 		return nil, err
 	}
@@ -263,7 +263,7 @@ func resolveRepositoryTarget(ctx context.Context, env map[string]string, client 
 
 // resolveParentResourceTarget binds an Issue or Pull Request target to the
 // native identity read back as data.
-func resolveParentResourceTarget(ctx context.Context, env map[string]string, client GitHub, resource object, data object) (object, error) {
+func resolveParentResourceTarget(ctx context.Context, env map[string]string, client gitHub, resource object, data object) (object, error) {
 	number, err := nativeDecimalIdentity(resource["number"])
 	if err != nil {
 		return nil, err
@@ -326,9 +326,9 @@ func resolveParentResourceTarget(ctx context.Context, env map[string]string, cli
 	return target, nil
 }
 
-// GitPushRepository is the owner/name a git push URL targets on the configured
+// gitPushRepository is the owner/name a git push URL targets on the configured
 // GitHub server.
-func GitPushRepository(env map[string]string, remote string) (string, error) {
+func gitPushRepository(env map[string]string, remote string) (string, error) {
 	serverURL := env["GITHUB_SERVER_URL"]
 	if serverURL == "" {
 		serverURL = "https://github.com"
@@ -451,7 +451,7 @@ func (x *claimExecution) authorizeGitPush(ctx context.Context, remote, cwd, bran
 	}
 	repositories := []string{}
 	for _, remoteURL := range urls {
-		repository, err := GitPushRepository(x.rt.Env, remoteURL)
+		repository, err := gitPushRepository(x.rt.Env, remoteURL)
 		if err != nil {
 			return nil, err
 		}

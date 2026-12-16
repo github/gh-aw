@@ -18,8 +18,8 @@ import (
 // this run and captures its open Claims; other roles capture a read-only
 // snapshot.
 
-// DefaultSnapshotPath is the activation snapshot of a job.
-const DefaultSnapshotPath = "/tmp/gh-aw/work-queue.snapshot.json"
+// defaultSnapshotPath is the activation snapshot of a job.
+const defaultSnapshotPath = "/tmp/gh-aw/work-queue.snapshot.json"
 
 // bindOperations binds a Dispatch with an open Claim to this run attempt; none
 // when it has no open Claim or is already bound to this attempt.
@@ -36,7 +36,7 @@ func bindOperations(state Projection, dispatchID string, run RunBinding) []Opera
 }
 
 // contextRunID is the run ID as @actions/github Context reports it.
-func contextRunID(runtime *Runtime) string {
+func contextRunID(runtime *runtime) string {
 	value, err := strconv.ParseInt(runtime.RunID(), 10, 64)
 	if err != nil {
 		return "NaN"
@@ -46,42 +46,42 @@ func contextRunID(runtime *Runtime) string {
 
 // verifyRunProvenance checks that this run is the workflow_dispatch run the
 // dispatcher recorded launching for the Dispatch, at the recorded revision.
-func verifyRunProvenance(ctx context.Context, runtime *Runtime, dispatch *DispatchState) error {
+func verifyRunProvenance(ctx context.Context, runtime *runtime, dispatch *DispatchState) error {
 	runID := contextRunID(runtime)
 	if dispatch.Launch == nil || dispatch.Launch.RunID != runID {
-		return queueError(LaunchUnverified, "this run is not the run the dispatcher recorded launching")
+		return queueError(launchUnverified, "this run is not the run the dispatcher recorded launching")
 	}
 	owner, repo, err := runtime.Repository()
 	if err != nil {
 		return err
 	}
-	client, err := runtime.GitHub(TokenQueue)
+	client, err := runtime.GitHub(tokenQueue)
 	if err != nil {
 		return err
 	}
-	run, err := ReadWorkflowRun(ctx, client, owner, repo, runID)
+	run, err := readWorkflowRun(ctx, client, owner, repo, runID)
 	if err != nil {
 		return err
 	}
-	if _, err := VerifyLaunchedRun(run, LaunchExpectation{Owner: owner, Repo: repo, RunID: runID, Workflow: dispatch.Workflow, Revision: dispatch.Launch.Revision}); err != nil {
+	if _, err := verifyLaunchedRun(run, launchExpectation{Owner: owner, Repo: repo, RunID: runID, Workflow: dispatch.Workflow, Revision: dispatch.Launch.Revision}); err != nil {
 		return err
 	}
 	if runtime.Getenv("GITHUB_SHA") != dispatch.Launch.Revision {
-		return queueError(LaunchUnverified, "this job is not running the revision the dispatcher launched")
+		return queueError(launchUnverified, "this job is not running the revision the dispatcher launched")
 	}
 	return nil
 }
 
 // runtimeRole is GH_AW_WORK_QUEUE_ROLE resolved against the run's assignment.
-func runtimeRole(runtime *Runtime, event map[string]any, requireAssignment bool) (WorkQueueRuntimeRole, error) {
+func runtimeRole(runtime *runtime, event map[string]any, requireAssignment bool) (workQueueRuntimeRole, error) {
 	role, set := runtime.LookupEnv("GH_AW_WORK_QUEUE_ROLE")
 	if set && role == "" {
-		if _, err := ReadInboundWorkQueueAssignment(event); err != nil {
-			return WorkQueueRuntimeRole{}, err
+		if _, err := readInboundWorkQueueAssignment(event); err != nil {
+			return workQueueRuntimeRole{}, err
 		}
-		return WorkQueueRuntimeRole{}, typeError("work_queue_runtime_role_invalid")
+		return workQueueRuntimeRole{}, typeError("work_queue_runtime_role_invalid")
 	}
-	return ResolveWorkQueueRuntime(event, role, requireAssignment)
+	return resolveWorkQueueRuntime(event, role, requireAssignment)
 }
 
 // serializeLedger is the canonical transaction log of a projection.
@@ -123,12 +123,12 @@ func readVisibleWorkIDs(path string) ([]string, error) {
 }
 
 // runSnapshotStep is `work-queue step snapshot`.
-func runSnapshotStep(ctx context.Context, runtime *Runtime, cmd *cobra.Command) error {
+func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) error {
 	requireAssignment, _ := cmd.Flags().GetBool("require-assignment")
 	visiblePath, _ := cmd.Flags().GetString("visible-work-ids-file")
 	outputPath := runtime.Getenv("GH_AW_WORK_QUEUE_SNAPSHOT")
 	if outputPath == "" {
-		outputPath = DefaultSnapshotPath
+		outputPath = defaultSnapshotPath
 	}
 	event, err := runtime.Event()
 	if err != nil {
@@ -155,7 +155,7 @@ func runSnapshotStep(ctx context.Context, runtime *Runtime, cmd *cobra.Command) 
 			return queueError("work_queue_assignment_unknown", "Dispatch %s is not in the work queue ledger", dispatchID)
 		}
 		if dispatch.State == "reserved" {
-			return queueError(LaunchUnverified, "Dispatch %s has no recorded launch; this run cannot bind it", dispatchID)
+			return queueError(launchUnverified, "Dispatch %s has no recorded launch; this run cannot bind it", dispatchID)
 		}
 		if latest.State.OpenClaim(dispatch) != nil {
 			if err := verifyRunProvenance(ctx, runtime, dispatch); err != nil {
@@ -221,7 +221,7 @@ func runSnapshotStep(ctx context.Context, runtime *Runtime, cmd *cobra.Command) 
 		return err
 	}
 	encoded = append(jsonEscapeLikeJS(encoded), '\n')
-	if len(encoded) > MaxSnapshotParseBytes {
+	if len(encoded) > maxSnapshotParseBytes {
 		return typeError("work queue snapshot exceeds its bounded input limit")
 	}
 	if err := writeSnapshotFile(outputPath, encoded); err != nil {

@@ -40,13 +40,13 @@ const (
 type issueText struct{ domains []string }
 
 func newIssueText(getenv func(string) string) issueText {
-	return issueText{domains: DefaultAllowedDomains(getenv)}
+	return issueText{domains: defaultAllowedDomains(getenv)}
 }
 
 // inline is single-line, sanitized, backtick-free text.
 func (t issueText) inline(value string) string {
 	value = issueInlineBreaks.ReplaceAllString(stripExecutionProvenance(value, true), " ")
-	return SanitizeText(reportTrim(value), SanitizeOptions{AllowedDomains: t.domains})
+	return sanitizeText(reportTrim(value), sanitizeOptions{AllowedDomains: t.domains})
 }
 
 func markedWorkID(body string) string {
@@ -533,7 +533,7 @@ type issueBoardContent struct {
 
 func (t issueText) boardContent(state Projection, pool string, config IssuesEnv, repository, branch string) issueBoardContent {
 	title := t.boardTitle(pool, config)
-	view := RenderPool(state, pool)
+	view := renderPool(state, pool)
 	sum := sha256.Sum256([]byte(strconv.Itoa(issueBoardLayout) + "\n" + title + "\n" + view))
 	digest := hex.EncodeToString(sum[:])[:16]
 	return issueBoardContent{Title: title, View: view, Digest: digest, Tail: []*reportNode{

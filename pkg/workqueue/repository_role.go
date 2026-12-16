@@ -7,9 +7,9 @@ var (
 	customRoleBaseRepositoryRoles = []string{"maintain", "write", "triage", "read"}
 )
 
-// RepositoryRole is a collaborator's resolved repository role
+// repositoryRole is a collaborator's resolved repository role
 // (GET /repos/{o}/{r}/collaborators/{u}/permission: permission, role_name).
-type RepositoryRole struct {
+type repositoryRole struct {
 	EffectiveRole    string
 	ResolvedBaseRole string
 }
@@ -21,9 +21,9 @@ func normalizeRepositoryRoleName(role string) string {
 	return role
 }
 
-// ResolveRepositoryRole resolves a permission response. A custom organization
+// resolveRepositoryRole resolves a permission response. A custom organization
 // role falls back to its non-admin base permission.
-func ResolveRepositoryRole(permission, roleName string) RepositoryRole {
+func resolveRepositoryRole(permission, roleName string) repositoryRole {
 	normalizedRole := normalizeRepositoryRoleName(roleName)
 	normalizedPermission := normalizeRepositoryRoleName(permission)
 	effective := normalizedRole
@@ -34,11 +34,11 @@ func ResolveRepositoryRole(permission, roleName string) RepositoryRole {
 	if normalizedRole != "" && !slices.Contains(standardRepositoryRoles, normalizedRole) && slices.Contains(customRoleBaseRepositoryRoles, normalizedPermission) {
 		base = normalizedPermission
 	}
-	return RepositoryRole{EffectiveRole: effective, ResolvedBaseRole: base}
+	return repositoryRole{EffectiveRole: effective, ResolvedBaseRole: base}
 }
 
 // MatchesRepositoryRole reports whether the role is one of required.
-func (role RepositoryRole) MatchesRepositoryRole(required []string) bool {
+func (role repositoryRole) MatchesRepositoryRole(required []string) bool {
 	for _, candidate := range required {
 		candidate = normalizeRepositoryRoleName(candidate)
 		if candidate != "" && candidate == role.EffectiveRole || role.ResolvedBaseRole != "" && candidate == role.ResolvedBaseRole {

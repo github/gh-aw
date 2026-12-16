@@ -17,7 +17,7 @@ import (
 
 func init() {
 	registerStep(stepSpec{name: "dispatch", short: "Run one pool dispatcher tick: collect garbage, claim and launch workers",
-		run: func(ctx context.Context, runtime *Runtime, _ *cobra.Command) error {
+		run: func(ctx context.Context, runtime *runtime, _ *cobra.Command) error {
 			return runDispatcherTick(ctx, runtime)
 		}})
 	registerStep(stepSpec{name: "controls", short: "Process the trusted work queue controls staged by this run",
@@ -26,15 +26,15 @@ func init() {
 		},
 		run: runControlsStep})
 	registerStep(stepSpec{name: "schedule", short: "Submit the Work of a scheduled queue worker run",
-		run: func(ctx context.Context, runtime *Runtime, _ *cobra.Command) error {
+		run: func(ctx context.Context, runtime *runtime, _ *cobra.Command) error {
 			return runScheduleStep(ctx, runtime)
 		}})
 	registerStep(stepSpec{name: "backoff", short: "Gate a scheduled producer run on its queue backoff",
-		run: func(ctx context.Context, runtime *Runtime, _ *cobra.Command) error {
+		run: func(ctx context.Context, runtime *runtime, _ *cobra.Command) error {
 			return runBackoffStep(ctx, runtime)
 		}})
 	registerStep(stepSpec{name: "collect-intents", short: "Collect the work queue intents staged by the agent",
-		run: func(_ context.Context, runtime *Runtime, _ *cobra.Command) error {
+		run: func(_ context.Context, runtime *runtime, _ *cobra.Command) error {
 			return runCollectIntentsStep(runtime)
 		}})
 	registerRPC("control.dispatch-intent", rpcDispatchIntent)
@@ -63,7 +63,7 @@ func parseControlConfig(raw string, present bool) (object, error) {
 // client (GH_AW_WORK_QUEUE_TOKEN), the dispatch client
 // (GH_AW_WORK_QUEUE_DISPATCH_TOKEN, else the dispatch-workflow github-token)
 // and the dependency resolver, then the controls.
-func runControlsStep(ctx context.Context, runtime *Runtime, cmd *cobra.Command) error {
+func runControlsStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) error {
 	options, err := newControlOptions(runtime)
 	if err != nil {
 		return err
@@ -86,7 +86,7 @@ func runControlsStep(ctx context.Context, runtime *Runtime, cmd *cobra.Command) 
 			if !dependencyReadToken(token) {
 				return plainError("work_queue_dispatch_credential_token_invalid")
 			}
-			if options.dispatchClient, err = runtime.GitHub(TokenDispatch); err != nil {
+			if options.dispatchClient, err = runtime.GitHub(tokenDispatch); err != nil {
 				return err
 			}
 		} else if value, ok := options.config["github-token"]; ok {
@@ -98,7 +98,7 @@ func runControlsStep(ctx context.Context, runtime *Runtime, cmd *cobra.Command) 
 				return plainError("work_queue_dispatch_credential_client_unavailable")
 			}
 		}
-		queueClient, err := runtime.GitHub(TokenQueue)
+		queueClient, err := runtime.GitHub(tokenQueue)
 		if err != nil {
 			return err
 		}
@@ -111,7 +111,7 @@ func runControlsStep(ctx context.Context, runtime *Runtime, cmd *cobra.Command) 
 
 // rpcDispatchIntent serves dispatch_workflow's work_queue_dispatch_next:
 // {message, config, remaining_dispatches, staged} → receipt.
-func rpcDispatchIntent(ctx context.Context, runtime *Runtime, request json.RawMessage) (any, error) {
+func rpcDispatchIntent(ctx context.Context, runtime *runtime, request json.RawMessage) (any, error) {
 	value, err := decodeStrict(request)
 	if err != nil {
 		return nil, err
@@ -137,7 +137,7 @@ func rpcDispatchIntent(ctx context.Context, runtime *Runtime, request json.RawMe
 		options.config = config
 	}
 	options.staged = record["staged"] == true
-	if options.dispatchClient, err = runtime.GitHub(TokenDispatch); err != nil {
+	if options.dispatchClient, err = runtime.GitHub(tokenDispatch); err != nil {
 		return nil, err
 	}
 	return options.dispatchQueueIntent(ctx, message, int(budget))
@@ -161,9 +161,9 @@ func planCommand() *cobra.Command {
 			}
 			path := intents
 			if path == "" {
-				path = defaultControlIntentPath(NewRuntime(cmd.OutOrStdout(), cmd.ErrOrStderr()))
+				path = defaultControlIntentPath(newRuntime(cmd.OutOrStdout(), cmd.ErrOrStderr()))
 			}
-			staged, err := StagePlanIntents(path, value)
+			staged, err := stagePlanIntents(path, value)
 			if err != nil {
 				return err
 			}

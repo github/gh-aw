@@ -252,7 +252,7 @@ func issueBoardLedger(t *testing.T) []QueueCommit {
 	log = link(log, fourth.WorkID, foreign)
 	log, decision := testDispatchNext(t, log, testDispatchParameters(func(p *DispatchParameters) { p.MaxClaims, p.MaxDispatches, p.Concurrency = 3, 3, 3 }))
 	require.Len(t, decision.Dispatches, 3)
-	_, err := Replay(log)
+	_, err := replay(log)
 	require.NoError(t, err)
 	// Complete the first dispatched Work, release the second (run_terminal), keep the third running.
 	for index, dispatchID := range decision.Dispatches {
@@ -266,9 +266,9 @@ func issueBoardLedger(t *testing.T) []QueueCommit {
 		if index == 2 {
 			continue
 		}
-		state, err := Replay(log)
+		state, err := replay(log)
 		require.NoError(t, err)
-		log = appendTestCommit(t, log, testReconciler, "release", ReleaseParameters{DispatchID: dispatchID, Reason: "run_terminal"}, ReleaseOperations(state, dispatchID, "run_terminal", nil))
+		log = appendTestCommit(t, log, testReconciler, "release", ReleaseParameters{DispatchID: dispatchID, Reason: "run_terminal"}, releaseOperations(state, dispatchID, "run_terminal", nil))
 	}
 	cancel := WorkCancellationOperation{Kind: "WorkCancellation", WorkID: second.WorkID, Reason: "operator"}
 	return appendTestCommit(t, log, testAdministrator, "cancel_work", CancelWorkParameters{WorkIDs: []string{second.WorkID}, Reason: "operator"}, mustOps(t, cancel))
@@ -289,7 +289,7 @@ func TestDifferentialIssueBoardBody(t *testing.T) {
 	actual := make([]string, len(cases))
 	for index, item := range cases {
 		documents := issueTestDocuments(item.Env)
-		state, err := ReplayRaw(item.Transactions)
+		state, err := replayRaw(item.Transactions)
 		require.NoError(t, err)
 		content := documents.text.boardContent(state, item.Pool, item.Config, item.Repository, item.Branch)
 		title, body, err := documents.board(content)
@@ -346,7 +346,7 @@ func TestDifferentialIssueComments(t *testing.T) {
 		var blocks []*reportNode
 		switch item.Kind {
 		case "claim":
-			state, err := ReplayRaw(item.Transactions)
+			state, err := replayRaw(item.Transactions)
 			require.NoError(t, err)
 			claimed := state.Works[item.WorkID]
 			claim := state.Claims[claimed.ClaimID]

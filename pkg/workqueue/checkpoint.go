@@ -75,7 +75,7 @@ func checkpointProjection(state Projection) Projection {
 			if edge.Kind == "work" {
 				continue
 			}
-			key := GateKey(*edge.Resource, edge.Condition)
+			key := gateKey(*edge.Resource, edge.Condition)
 			if observation, ok := state.Observations[key]; ok {
 				folded.Observations[key] = observation
 			}
@@ -91,7 +91,7 @@ func checkpointProjection(state Projection) Projection {
 			folded.Dispatches[id] = dispatch
 		}
 	}
-	for _, commit := range state.Transactions[max(0, len(state.Transactions)-RetainedRequests):] {
+	for _, commit := range state.Transactions[max(0, len(state.Transactions)-retainedRequests):] {
 		folded.Requests[commit.Request.ID] = struct{}{}
 	}
 	return folded
@@ -170,7 +170,7 @@ func readCheckpointSnapshot(commit QueueCommit, operation object) (checkpointSna
 	if err != nil {
 		return checkpointSnapshot{}, err
 	}
-	parameters, err := decodeParameters[CheckpointParameters](commit.Request)
+	parameters, err := decodeParameters[checkpointParameters](commit.Request)
 	if err != nil {
 		return checkpointSnapshot{}, checkpointInvalid("checkpoint parameters are malformed")
 	}
@@ -214,8 +214,8 @@ func checkpointRequests(value any) ([]string, error) {
 		}
 		seen[string(key)] = struct{}{}
 	}
-	if len(requests) > RetainedRequests {
-		return nil, queueError("checkpoint_invalid", "checkpoint requests exceed the %d retained request window", RetainedRequests)
+	if len(requests) > retainedRequests {
+		return nil, queueError("checkpoint_invalid", "checkpoint requests exceed the %d retained request window", retainedRequests)
 	}
 	ids := make([]string, 0, len(requests))
 	for _, id := range requests {
@@ -235,7 +235,7 @@ func restoreObservations(state *Projection, observations object) error {
 			return err
 		}
 		var typed ObservationOperation
-		if observation.kind != "Observation" || decodeInto(observation.value, &typed) != nil || GateKey(typed.Resource, typed.Condition) != key {
+		if observation.kind != "Observation" || decodeInto(observation.value, &typed) != nil || gateKey(typed.Resource, typed.Condition) != key {
 			return checkpointInvalid("checkpoint Observation key is inconsistent")
 		}
 		state.Observations[key] = typed
@@ -347,7 +347,7 @@ func restoreClaims(state *Projection, claims, dispatches object) error {
 		if err != nil {
 			return err
 		}
-		if err := validateRecordFields(record, []string{"handle", "commit_id", "request_id", "terminal_commit_id", "tracker_update"}, ClaimCancellationReasons, "Claim"); err != nil {
+		if err := validateRecordFields(record, []string{"handle", "commit_id", "request_id", "terminal_commit_id", "tracker_update"}, claimCancellationReasons, "Claim"); err != nil {
 			return err
 		}
 		if has(record, "cancellation_message") {
@@ -511,7 +511,7 @@ func CheckpointCommit(state Projection, actor Actor, at int64) (QueueCommit, err
 	if state.Tip == "" {
 		return QueueCommit{}, checkpointInvalid("an empty queue has nothing to checkpoint")
 	}
-	request, err := NewRequest("checkpoint", actor, CheckpointParameters{PriorTip: state.Tip})
+	request, err := NewRequest("checkpoint", actor, checkpointParameters{PriorTip: state.Tip})
 	if err != nil {
 		return QueueCommit{}, err
 	}
@@ -523,7 +523,7 @@ func CheckpointCommit(state Projection, actor Actor, at int64) (QueueCommit, err
 	if err != nil {
 		return QueueCommit{}, err
 	}
-	commit := QueueCommit{Version: Version, ID: CommitID(nil, request.ID), Request: request, Actor: actor, At: at, Operations: []Operation{operation}}
+	commit := QueueCommit{Version: Version, ID: commitID(nil, request.ID), Request: request, Actor: actor, At: at, Operations: []Operation{operation}}
 	value, err := genericValue(commit)
 	if err != nil {
 		return QueueCommit{}, err

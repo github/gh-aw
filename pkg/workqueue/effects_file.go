@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// DefaultEffectsPath is the effects file the finish step folds into Completions.
-const DefaultEffectsPath = "/tmp/gh-aw/work-queue.effects.jsonl"
+// defaultEffectsPath is the effects file the finish step folds into Completions.
+const defaultEffectsPath = "/tmp/gh-aw/work-queue.effects.jsonl"
 
 // internalEffectKinds are staged Git objects: not visible effects (their ref update is).
 var internalEffectKinds = []string{"git_blob", "git_tree", "git_commit"}
@@ -20,7 +20,7 @@ func effectsFilePath(env map[string]string) string {
 	if path := env["GH_AW_WORK_QUEUE_EFFECTS"]; path != "" {
 		return path
 	}
-	return DefaultEffectsPath
+	return defaultEffectsPath
 }
 
 // effectNullish reports JavaScript null or undefined.
@@ -29,9 +29,9 @@ func effectNullish(record object, key string) bool {
 	return !ok || value == nil
 }
 
-// EffectLine is the effects-file record of one succeeded visible effect:
+// effectLine is the effects-file record of one succeeded visible effect:
 // {claim_handle, kind: <safe-output type>, resource: {repository, number?, id?, claim_ref?, claim_ref_prefix?, commit?, status?}}.
-func EffectLine(effect object) (object, error) {
+func effectLine(effect object) (object, error) {
 	resource := object{"repository": nil}
 	if !effectNullish(effect, "repository") {
 		resource["repository"] = effect["repository"]
@@ -73,7 +73,7 @@ func effectLines(effects []object) ([]string, error) {
 		if effect["outcome"] != "succeeded" || slices.Contains(internalEffectKinds, kind) {
 			continue
 		}
-		record, err := EffectLine(effect)
+		record, err := effectLine(effect)
 		if err != nil {
 			return nil, err
 		}
@@ -86,9 +86,9 @@ func effectLines(effects []object) ([]string, error) {
 	return lines, nil
 }
 
-// AppendClaimEffects appends a Claim's succeeded effects to the effects file and
+// appendClaimEffects appends a Claim's succeeded effects to the effects file and
 // returns the number of lines written.
-func AppendClaimEffects(effects []object, filename string) (int, error) {
+func appendClaimEffects(effects []object, filename string) (int, error) {
 	lines, err := effectLines(effects)
 	if err != nil || len(lines) == 0 {
 		return 0, err

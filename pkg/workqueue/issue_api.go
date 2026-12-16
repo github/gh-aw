@@ -102,7 +102,7 @@ type issueComment struct {
 
 // issueAPI addresses the Issues of one repository.
 type issueAPI struct {
-	client      GitHub
+	client      gitHub
 	owner, repo string
 }
 
@@ -115,7 +115,7 @@ func (api issueAPI) repositoryID(ctx context.Context) (string, error) {
 	var data struct {
 		ID json.Number `json:"id"`
 	}
-	if _, err := RESTJSON(ctx, api.client, http.MethodGet, api.path(""), nil, &data); err != nil {
+	if _, err := restjson(ctx, api.client, http.MethodGet, api.path(""), nil, &data); err != nil {
 		return "", err
 	}
 	return data.ID.String(), nil
@@ -129,13 +129,13 @@ func (api issueAPI) writerID(ctx context.Context) (string, error) {
 				DatabaseID json.Number `json:"databaseId"`
 			} `json:"viewer"`
 		} `json:"data"`
-		Errors []GraphQLErrorItem `json:"errors"`
+		Errors []graphQLErrorItem `json:"errors"`
 	}
-	if _, err := RESTJSON(ctx, api.client, http.MethodPost, "/graphql", map[string]string{"query": "query { viewer { databaseId } }"}, &envelope); err != nil {
+	if _, err := restjson(ctx, api.client, http.MethodPost, "/graphql", map[string]string{"query": "query { viewer { databaseId } }"}, &envelope); err != nil {
 		return "", err
 	}
 	if len(envelope.Errors) > 0 {
-		return "", &GraphQLError{Errors: envelope.Errors}
+		return "", &graphQLError{Errors: envelope.Errors}
 	}
 	id, err := strconv.ParseInt(envelope.Data.Viewer.DatabaseID.String(), 10, 64)
 	if err != nil || id <= 0 || id > maxSafeInteger {
@@ -151,20 +151,20 @@ func issueResourceOf(issue issueRecord, host, repository, repositoryID string) R
 
 func (api issueAPI) create(ctx context.Context, title, body string, labels []string) (issueRecord, error) {
 	var issue issueRecord
-	_, err := RESTJSON(ctx, api.client, http.MethodPost, api.path("/issues"), map[string]any{"title": title, "labels": labels, "body": body}, &issue)
+	_, err := restjson(ctx, api.client, http.MethodPost, api.path("/issues"), map[string]any{"title": title, "labels": labels, "body": body}, &issue)
 	return issue, err
 }
 
 // update patches an Issue; fields are only those JavaScript sends.
 func (api issueAPI) update(ctx context.Context, number int, fields map[string]any, headers ...string) (issueRecord, error) {
 	var issue issueRecord
-	_, err := RESTJSON(ctx, api.client, http.MethodPatch, api.path("/issues/%d", number), fields, &issue, headers...)
+	_, err := restjson(ctx, api.client, http.MethodPatch, api.path("/issues/%d", number), fields, &issue, headers...)
 	return issue, err
 }
 
 func (api issueAPI) get(ctx context.Context, number int) (issueRecord, error) {
 	var issue issueRecord
-	_, err := RESTJSON(ctx, api.client, http.MethodGet, api.path("/issues/%d", number), nil, &issue)
+	_, err := restjson(ctx, api.client, http.MethodGet, api.path("/issues/%d", number), nil, &issue)
 	return issue, err
 }
 
@@ -179,7 +179,7 @@ func (api issueAPI) close(ctx context.Context, number int, reason string) error 
 }
 
 func (api issueAPI) addLabels(ctx context.Context, number int, labels []string) error {
-	_, err := RESTJSON(ctx, api.client, http.MethodPost, api.path("/issues/%d/labels", number), map[string]any{"labels": labels}, nil)
+	_, err := restjson(ctx, api.client, http.MethodPost, api.path("/issues/%d/labels", number), map[string]any{"labels": labels}, nil)
 	return err
 }
 
@@ -188,7 +188,7 @@ func (api issueAPI) comment(ctx context.Context, number int, body string) (issue
 	var data struct {
 		ID json.Number `json:"id"`
 	}
-	if _, err := RESTJSON(ctx, api.client, http.MethodPost, api.path("/issues/%d/comments", number), map[string]any{"body": body}, &data); err != nil {
+	if _, err := restjson(ctx, api.client, http.MethodPost, api.path("/issues/%d/comments", number), map[string]any{"body": body}, &data); err != nil {
 		return issueComment{}, err
 	}
 	return issueComment{ID: data.ID.String(), Body: body}, nil
@@ -214,7 +214,7 @@ func (api issueAPI) recentComments(ctx context.Context, number, total int) ([]is
 			} `json:"user"`
 		}
 		query := url.Values{"per_page": {strconv.Itoa(issueRecentComments)}, "page": {strconv.Itoa(page)}}
-		if _, err := RESTJSON(ctx, api.client, http.MethodGet, api.path("/issues/%d/comments?%s", number, query.Encode()), nil, &data); err != nil {
+		if _, err := restjson(ctx, api.client, http.MethodGet, api.path("/issues/%d/comments?%s", number, query.Encode()), nil, &data); err != nil {
 			return nil, err
 		}
 		for _, item := range data {
@@ -237,7 +237,7 @@ func (api issueAPI) listLabelledOpen(ctx context.Context, label string) ([]issue
 	for page := 1; page <= issueLabelledPages; page++ {
 		var data []issueRecord
 		query := url.Values{"labels": {label}, "state": {"open"}, "per_page": {strconv.Itoa(issuePageSize)}, "page": {strconv.Itoa(page)}}
-		if _, err := RESTJSON(ctx, api.client, http.MethodGet, api.path("/issues?%s", query.Encode()), nil, &data); err != nil {
+		if _, err := restjson(ctx, api.client, http.MethodGet, api.path("/issues?%s", query.Encode()), nil, &data); err != nil {
 			return nil, err
 		}
 		for _, issue := range data {
@@ -254,9 +254,9 @@ func (api issueAPI) listLabelledOpen(ctx context.Context, label string) ([]issue
 
 // statusNames maps each planning-status category to its first status name.
 func (api issueAPI) statusNames(ctx context.Context) (map[string]string, error) {
-	response, err := RESTJSON(ctx, api.client, http.MethodGet, api.path("/planning-statuses"), nil, nil, "X-GitHub-Api-Version", APIVersion)
+	response, err := restjson(ctx, api.client, http.MethodGet, api.path("/planning-statuses"), nil, nil, "X-GitHub-Api-Version", apiVersion)
 	if err != nil {
-		if HTTPStatus(err) == http.StatusNotFound {
+		if httpStatus(err) == http.StatusNotFound {
 			return nil, errors.New("ERR_API: Native issue planning statuses are unavailable for this repository (public preview)")
 		}
 		return nil, err
@@ -285,32 +285,32 @@ func (api issueAPI) statusNames(ctx context.Context) (map[string]string, error) 
 
 // setStatus sets an Issue's native planning status by name.
 func (api issueAPI) setStatus(ctx context.Context, number int, name string) error {
-	_, err := api.update(ctx, number, map[string]any{"status": name}, "X-GitHub-Api-Version", APIVersion)
+	_, err := api.update(ctx, number, map[string]any{"status": name}, "X-GitHub-Api-Version", apiVersion)
 	return err
 }
 
 // react adds a reaction to an Issue comment.
 func (api issueAPI) react(ctx context.Context, commentID, content string) error {
-	_, err := RESTJSON(ctx, api.client, http.MethodPost, api.path("/issues/comments/%s/reactions", commentID), map[string]any{"content": content}, nil)
+	_, err := restjson(ctx, api.client, http.MethodPost, api.path("/issues/comments/%s/reactions", commentID), map[string]any{"content": content}, nil)
 	return err
 }
 
 // permission is a collaborator's repository role.
-func (api issueAPI) permission(ctx context.Context, username string) (RepositoryRole, error) {
+func (api issueAPI) permission(ctx context.Context, username string) (repositoryRole, error) {
 	var data struct {
 		Permission string `json:"permission"`
 		RoleName   string `json:"role_name"`
 	}
-	if _, err := RESTJSON(ctx, api.client, http.MethodGet, api.path("/collaborators/%s/permission", url.PathEscape(username)), nil, &data); err != nil {
-		return RepositoryRole{}, err
+	if _, err := restjson(ctx, api.client, http.MethodGet, api.path("/collaborators/%s/permission", url.PathEscape(username)), nil, &data); err != nil {
+		return repositoryRole{}, err
 	}
-	return ResolveRepositoryRole(data.Permission, data.RoleName), nil
+	return resolveRepositoryRole(data.Permission, data.RoleName), nil
 }
 
 // issueErrorMessage is a failure as JavaScript reports it: an API error is the
 // Octokit message of its response body.
 func issueErrorMessage(err error) string {
-	var httpErr *HTTPError
+	var httpErr *httpError
 	if !errors.As(err, &httpErr) {
 		return err.Error()
 	}

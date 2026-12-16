@@ -120,7 +120,9 @@ func TestBranchRejectsV3HeadWithConversionGuidance(t *testing.T) {
 	_, err := testBranch(store).Read(context.Background())
 	requireCode(t, err, "unsupported_protocol")
 	require.Contains(t, err.Error(), "maintenance run converts the ledger")
-	require.Equal(t, 3, LedgerProtocol([]byte(`{"x":1,"version":3}`+"\n")))
+	version, ok := ledgerProtocol([]byte(`{"x":1,"version":3}` + "\n"))
+	require.True(t, ok)
+	require.Equal(t, 3, version)
 }
 
 func TestBranchRejectsV5HeadWithConversionGuidance(t *testing.T) {
@@ -129,7 +131,9 @@ func TestBranchRejectsV5HeadWithConversionGuidance(t *testing.T) {
 	_, err := testBranch(store).Read(context.Background())
 	requireCode(t, err, "unsupported_protocol")
 	require.Contains(t, err.Error(), "maintenance run converts the ledger")
-	require.Equal(t, 5, LedgerProtocol([]byte(`{"x":1,"version":5}`+"\n")))
+	version, ok := ledgerProtocol([]byte(`{"x":1,"version":5}` + "\n"))
+	require.True(t, ok)
+	require.Equal(t, 5, version)
 }
 
 func TestBranchPublishCreatesAndExtendsTheLog(t *testing.T) {
@@ -203,7 +207,7 @@ func TestBranchPublishRecoversAmbiguousWriteAndExhaustsCompareAndSwap(t *testing
 		return operationsFor(state, request)
 	})
 	requireCode(t, err, "cas_exhausted")
-	require.Equal(t, CASAttempts, conflicts)
+	require.Equal(t, casAttempts, conflicts)
 }
 
 func TestBranchPublishRejectsForeignActor(t *testing.T) {

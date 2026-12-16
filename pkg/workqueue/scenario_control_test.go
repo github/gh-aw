@@ -26,7 +26,7 @@ func newControlLedger(t *testing.T) *controlLedger { return &controlLedger{t: t}
 
 func (l *controlLedger) add(actor Actor, kind string, parameters any, at int64, operations ...any) QueueCommit {
 	l.t.Helper()
-	state, err := Replay(l.commits)
+	state, err := replay(l.commits)
 	require.NoError(l.t, err)
 	request, err := NewRequest(kind, actor, parameters)
 	require.NoError(l.t, err)
@@ -306,7 +306,7 @@ func dependencyRefreshScenario(concurrency int) scenario {
 		work.Priority = 4
 	})
 	log, dispatchID, worker := boundParent(t, nil, parent, "201")
-	child, err := ContinuationChild(parent, WorkContinuation{Route: "issue", Message: "Audit page 2"}, &testApproval)
+	child, err := continuationChild(parent, WorkContinuation{Route: "issue", Message: "Audit page 2"}, &testApproval)
 	require.NoError(t, err)
 	commit, err := finishWithChild(t, log, dispatchID, worker, child)
 	require.NoError(t, err)

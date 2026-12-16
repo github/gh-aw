@@ -317,12 +317,12 @@ func scenarioTerminateMaintain() scenario {
 func scenarioMaintainCheckpoint() scenario {
 	fixture := lifecycleWorks(3, []int{0, 1, 2}, []int{0, 1, 2})
 	log := fixture.log
-	state, err := Replay(log)
+	state, err := replay(log)
 	lcMust(err)
 	refs := map[string]any{}
 	for index, dispatchID := range fixture.dispatches[:2] {
 		claim := state.Claims[state.Dispatches[dispatchID].Claims[0]]
-		namespace := ClaimNamespace(ClaimIdentityRecord{DispatchID: claim.DispatchID, ClaimID: claim.ClaimID, WorkID: claim.WorkID, ClaimHandle: claim.Handle})
+		namespace := claimNamespace(claimIdentityRecord{DispatchID: claim.DispatchID, ClaimID: claim.ClaimID, WorkID: claim.WorkID, ClaimHandle: claim.Handle})
 		sha := fmt.Sprintf("%040x", 0xa0+index)
 		effects, err := json.Marshal([]any{claimRefEffect("memory/notes", namespace, sha)})
 		lcMust(err)
@@ -334,9 +334,9 @@ func scenarioMaintainCheckpoint() scenario {
 		}
 		refs["heads/memory/notes/claims/"+namespace] = advertised
 	}
-	current, err := Replay(log)
+	current, err := replay(log)
 	lcMust(err)
-	for index := 0; len(log) <= CheckpointAfterLines+2; index++ {
+	for index := 0; len(log) <= checkpointAfterLines+2; index++ {
 		work := lcWork(fmt.Sprintf("filler%d", index))
 		request, err := NewRequest("submit", testProducer, WorkIDsParameters{WorkIDs: []string{work.WorkID}})
 		lcMust(err)
@@ -346,7 +346,7 @@ func scenarioMaintainCheckpoint() scenario {
 		log = append(log, commit)
 	}
 	first := state.Claims[state.Dispatches[fixture.dispatches[0]].Claims[0]]
-	namespace := ClaimNamespace(ClaimIdentityRecord{DispatchID: first.DispatchID, ClaimID: first.ClaimID, WorkID: first.WorkID, ClaimHandle: first.Handle})
+	namespace := claimNamespace(claimIdentityRecord{DispatchID: first.DispatchID, ClaimID: first.ClaimID, WorkID: first.WorkID, ClaimHandle: first.Handle})
 	data, err := Serialize(log)
 	lcMust(err)
 	return scenario{

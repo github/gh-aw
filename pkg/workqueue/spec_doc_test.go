@@ -121,14 +121,14 @@ func TestSpecDoc(t *testing.T) {
 		reasonStart, reasonEnd := strings.Index(spec, "### 6.2 Reasons"), strings.Index(spec, "### 6.3 Roles")
 		require.True(t, reasonStart > -1 && reasonEnd > reasonStart)
 		reasonSection := spec[reasonStart:reasonEnd]
-		for kind, allowed := range map[string][]string{"ClaimCancellation": ClaimCancellationReasons, "WorkCancellation": WorkCancellationReasons, "Release": ReleaseReasons} {
+		for kind, allowed := range map[string][]string{"ClaimCancellation": claimCancellationReasons, "WorkCancellation": WorkCancellationReasons, "Release": ReleaseReasons} {
 			assert.Equal(t, specSorted(allowed), specSorted(specBackticks(specTableRow(t, reasonSection, kind)[1])), "%s reasons", kind)
 		}
 
 		roleEnd := strings.Index(spec, "## 7. Projection")
 		require.Greater(t, roleEnd, reasonEnd)
 		roleSection := spec[reasonEnd:roleEnd]
-		for kind, roles := range operationRoles {
+		for kind, kindRoles := range operationRoles {
 			var row string
 			for line := range strings.SplitSeq(roleSection, "\n") {
 				if strings.HasPrefix(line, "| ") && slices.Contains(specBackticks(strings.Split(line, "|")[1]), kind) {
@@ -139,16 +139,16 @@ func TestSpecDoc(t *testing.T) {
 			require.NotEmpty(t, row, "role row for %s", kind)
 			documented := []string{}
 			for _, value := range specBackticks(strings.Split(row, "|")[2]) {
-				if slices.Contains(Roles, value) {
+				if slices.Contains(roles, value) {
 					documented = append(documented, value)
 				}
 			}
-			assert.Equal(t, specSorted(roles), specSorted(documented), "%s roles", kind)
+			assert.Equal(t, specSorted(kindRoles), specSorted(documented), "%s roles", kind)
 		}
 
 		for name, value := range map[string]int{
-			"PAYLOAD_BYTES": PayloadBytes, "OPERATIONS_PER_COMMIT": OperationsPerCommit, "GRAPH_NODES": GraphNodes, "PREDECESSORS": Predecessors,
-			"ASSIGNMENT_BYTES": AssignmentBytes, "EFFECTS_BYTES": EffectsBytes, "LEDGER_BYTES": LedgerBytes, "CHECKPOINT_AFTER_LINES": CheckpointAfterLines, "MAX_PENDING_WORK": MaxPendingWork,
+			"PAYLOAD_BYTES": payloadBytes, "OPERATIONS_PER_COMMIT": OperationsPerCommit, "GRAPH_NODES": graphNodes, "PREDECESSORS": predecessors,
+			"ASSIGNMENT_BYTES": assignmentBytes, "EFFECTS_BYTES": effectsBytes, "LEDGER_BYTES": LedgerBytes, "CHECKPOINT_AFTER_LINES": checkpointAfterLines, "MAX_PENDING_WORK": maxPendingWork,
 		} {
 			assert.Equal(t, strconv.Itoa(value), strings.TrimSpace(specTableRow(t, spec, name)[1]), name)
 		}

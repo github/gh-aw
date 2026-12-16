@@ -33,14 +33,7 @@ func init() {
 		},
 		run: runSummaryStep})
 
-	registerRPC("runtime.resolve", rpcRuntimeResolve)
 	registerRPC("finish.failure-note", rpcFailureNote)
-	registerRPC("continuation.available-depth", rpcAvailableDepth)
-	registerRPC("continuation.collect-routed-request", rpcCollectRoutedRequest)
-	registerRPC("continuation.message-digest", rpcMessageDigest)
-	registerRPC("continuation.parse-evidence", rpcParseEvidence)
-	registerRPC("continuation.read-bound-agent-output", rpcReadBoundAgentOutput)
-	registerRPC("continuation.sanitize-message", rpcSanitizeMessage)
 	registerRPC("continuation.assert-budget", rpcAssertBudget)
 }
 
@@ -57,31 +50,8 @@ func decodeRPCObject(request json.RawMessage) (object, error) {
 	return record, nil
 }
 
-// rpcRuntimeResolve resolves {payload, role?, require_assignment?} to {role, assignment}.
-func rpcRuntimeResolve(_ context.Context, runtime *Runtime, request json.RawMessage) (any, error) {
-	input, err := decodeRPCObject(request)
-	if err != nil {
-		return nil, err
-	}
-	payload, _ := input["payload"].(object)
-	role, present := input["role"]
-	if !present {
-		value, set := runtime.LookupEnv("GH_AW_WORK_QUEUE_ROLE")
-		if set && value == "" {
-			return nil, typeError("work_queue_runtime_role_invalid")
-		}
-		role = value
-	}
-	text, ok := role.(string)
-	if !ok || (present && text == "") {
-		return nil, typeError("work_queue_runtime_role_invalid")
-	}
-	require, _ := input["require_assignment"].(bool)
-	return ResolveWorkQueueRuntime(payload, text, require)
-}
-
 // rpcFailureNote stages {claim_handle, messages, file?} as a failure note.
-func rpcFailureNote(_ context.Context, runtime *Runtime, request json.RawMessage) (any, error) {
+func rpcFailureNote(_ context.Context, runtime *runtime, request json.RawMessage) (any, error) {
 	input, err := decodeRPCObject(request)
 	if err != nil {
 		return nil, err
@@ -99,77 +69,7 @@ func rpcFailureNote(_ context.Context, runtime *Runtime, request json.RawMessage
 	return map[string]bool{"staged": staged}, err
 }
 
-func rpcAvailableDepth(_ context.Context, _ *Runtime, request json.RawMessage) (any, error) {
-	input, err := decodeRPCObject(request)
-	if err != nil {
-		return nil, err
-	}
-	inbound, present := input["inbound_remaining"]
-	return availableDepth(input["compiled_max_depth"], inbound, present)
-}
-
-func rpcCollectRoutedRequest(_ context.Context, _ *Runtime, request json.RawMessage) (any, error) {
-	input, err := decodeRPCObject(request)
-	if err != nil {
-		return nil, err
-	}
-	assignment, present := input["assignment"]
-	routed, err := collectRoutedRequest(input["items"], assignment, present)
-	if err != nil || routed == nil {
-		return nil, err
-	}
-	return routed, nil
-}
-
-func rpcMessageDigest(_ context.Context, _ *Runtime, request json.RawMessage) (any, error) {
-	input, err := decodeRPCObject(request)
-	if err != nil {
-		return nil, err
-	}
-	return continuationMessageDigest(input["message"])
-}
-
-func rpcParseEvidence(_ context.Context, _ *Runtime, request json.RawMessage) (any, error) {
-	input, err := decodeRPCObject(request)
-	if err != nil {
-		return nil, err
-	}
-	return parseContinuationEvidence(input["value"])
-}
-
-func rpcReadBoundAgentOutput(_ context.Context, runtime *Runtime, request json.RawMessage) (any, error) {
-	input, err := decodeRPCObject(request)
-	if err != nil {
-		return nil, err
-	}
-	path, ok := input["path"].(string)
-	if !ok {
-		path = runtime.Getenv("GH_AW_AGENT_OUTPUT")
-	}
-	evidence, present := input["evidence"]
-	if !present {
-		evidence = runtime.Getenv("GH_AW_CONTINUATION_EVIDENCE")
-	}
-	output, sha256, err := readBoundAgentOutput(runtime.Env, path, evidence)
-	if err != nil {
-		return nil, err
-	}
-	return object{"output": output, "sha256": sha256}, nil
-}
-
-func rpcSanitizeMessage(_ context.Context, _ *Runtime, request json.RawMessage) (any, error) {
-	input, err := decodeRPCObject(request)
-	if err != nil {
-		return nil, err
-	}
-	message, ok := input["message"].(string)
-	if !ok {
-		return "", nil
-	}
-	return sanitizeContinuationMessage(message), nil
-}
-
-func rpcAssertBudget(_ context.Context, _ *Runtime, request json.RawMessage) (any, error) {
+func rpcAssertBudget(_ context.Context, _ *runtime, request json.RawMessage) (any, error) {
 	input, err := decodeRPCObject(request)
 	if err != nil {
 		return nil, err
@@ -186,7 +86,7 @@ func snapshotShowCommand() *cobra.Command {
 		Args: cobra.NoArgs, SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, _ := cmd.Flags().GetString("path")
-			runtime := NewRuntime(cmd.OutOrStdout(), cmd.ErrOrStderr())
+			runtime := newRuntime(cmd.OutOrStdout(), cmd.ErrOrStderr())
 			snapshot, err := loadActivationSnapshot(runtime.Env, path)
 			if err != nil {
 				return err
@@ -210,7 +110,7 @@ func snapshotShowCommand() *cobra.Command {
 			return err
 		},
 	}
-	show.Flags().String("path", "", "Snapshot file (default: GH_AW_WORK_QUEUE_SNAPSHOT or "+DefaultSnapshotPath+")")
+	show.Flags().String("path", "", "Snapshot file (default: GH_AW_WORK_QUEUE_SNAPSHOT or "+defaultSnapshotPath+")")
 	command.AddCommand(show)
 	return command
 }

@@ -23,11 +23,11 @@ var runLog = logger.New("workqueue:run")
 const maxClaimPrunesPerCheckpoint = 32
 
 // projectIssuesAfterRun projects Issues best-effort after a reconciler publication.
-func projectIssuesAfterRun(ctx context.Context, runtime *Runtime, policy *PolicyEnv) {
+func projectIssuesAfterRun(ctx context.Context, runtime *runtime, policy *PolicyEnv) {
 	if policy == nil || projectIssues == nil {
 		return
 	}
-	client, err := runtime.GitHub(TokenQueue)
+	client, err := runtime.GitHub(tokenQueue)
 	if err != nil {
 		logFailure(runLog, "issues.project.failed", err)
 		runtime.Warning("Work queue Issue projection failed; maintenance retries it.")
@@ -38,8 +38,8 @@ func projectIssuesAfterRun(ctx context.Context, runtime *Runtime, policy *Policy
 
 // runTerminateStep is `work-queue step terminate`: release this run's Dispatch
 // when it still holds an open Claim and was launched as this run or is bound to it.
-func runTerminateStep(ctx context.Context, runtime *Runtime, _ *cobra.Command) error {
-	policy, err := ReadPolicyEnv(runtime.Env)
+func runTerminateStep(ctx context.Context, runtime *runtime, _ *cobra.Command) error {
+	policy, err := readPolicyEnv(runtime.Env)
 	if err != nil {
 		return err
 	}
@@ -51,7 +51,7 @@ func runTerminateStep(ctx context.Context, runtime *Runtime, _ *cobra.Command) e
 	if _, present := inputs["work_queue_assignment"]; runtime.Getenv("GITHUB_EVENT_NAME") != "workflow_dispatch" || !present {
 		return nil
 	}
-	resolved, err := ResolveWorkQueueRuntime(event, "worker", false)
+	resolved, err := resolveWorkQueueRuntime(event, "worker", false)
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func runTerminateStep(ctx context.Context, runtime *Runtime, _ *cobra.Command) e
 // abandonedReason is the release reason of a Dispatch whose worker is gone, or
 // "" to leave it open. A bound or launched Dispatch is judged by its run, a
 // reserved one by the dispatcher attempt that reserved it.
-func abandonedReason(ctx context.Context, client GitHub, owner, repo string, dispatch *DispatchState) (string, error) {
+func abandonedReason(ctx context.Context, client gitHub, owner, repo string, dispatch *DispatchState) (string, error) {
 	base := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/actions/runs/"
 	var path string
 	switch {
@@ -111,8 +111,8 @@ func abandonedReason(ctx context.Context, client GitHub, owner, repo string, dis
 		path = base + jsNumberText(dispatch.ReservedBy.RunID) + "/attempts/" + strconv.Itoa(dispatch.ReservedBy.RunAttempt)
 	}
 	var run map[string]any
-	if _, err := RESTJSON(ctx, client, http.MethodGet, path, nil, &run, "X-GitHub-Api-Version", APIVersion); err != nil {
-		if HTTPStatus(err) == http.StatusNotFound {
+	if _, err := restjson(ctx, client, http.MethodGet, path, nil, &run, "X-GitHub-Api-Version", apiVersion); err != nil {
+		if httpStatus(err) == http.StatusNotFound {
 			return "run_missing", nil
 		}
 		return "", err
@@ -177,7 +177,7 @@ func orderedClaims(state Projection) []*ClaimState {
 
 // pruneClaimBranches deletes the Claim branches of completed Claims before a
 // checkpoint drops their records; pending defers the checkpoint.
-func pruneClaimBranches(ctx context.Context, runtime *Runtime, branch Branch, policy *PolicyEnv, state Projection, retained map[string]*ClaimState, progress *claimPruneProgress) (bool, error) {
+func pruneClaimBranches(ctx context.Context, runtime *runtime, branch Branch, policy *PolicyEnv, state Projection, retained map[string]*ClaimState, progress *claimPruneProgress) (bool, error) {
 	repository, err := runtime.FullRepository()
 	if err != nil {
 		return false, err
@@ -198,7 +198,7 @@ func pruneClaimBranches(ctx context.Context, runtime *Runtime, branch Branch, po
 		if decodeInto(rawJSONValue(claim.Effects), &effects) != nil || len(effects) == 0 || canonicalRaw(work.Effects) != canonicalRaw(claim.Effects) {
 			continue
 		}
-		namespace := ClaimNamespace(ClaimIdentityRecord{DispatchID: claim.DispatchID, ClaimID: claim.ClaimID, WorkID: claim.WorkID, ClaimHandle: claim.Handle})
+		namespace := claimNamespace(claimIdentityRecord{DispatchID: claim.DispatchID, ClaimID: claim.ClaimID, WorkID: claim.WorkID, ClaimHandle: claim.Handle})
 		for _, effect := range effects {
 			resource, _ := effect["resource"].(map[string]any)
 			prefix, prefixOK := resource["claim_ref_prefix"].(string)
@@ -289,7 +289,7 @@ func canonicalRaw(raw []byte) string {
 	if len(raw) == 0 {
 		return ""
 	}
-	data, err := Canonical(raw)
+	data, err := canonical(raw)
 	if err != nil {
 		return ""
 	}
@@ -299,9 +299,9 @@ func canonicalRaw(raw []byte) string {
 // runMaintainStep is `work-queue step maintain`: convert a legacy head, release
 // Dispatches whose worker is gone, checkpoint a long ledger and project Issues.
 // Only conversion and checkpoint failures fail the job.
-func runMaintainStep(ctx context.Context, runtime *Runtime, cmd *cobra.Command) error {
+func runMaintainStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) error {
 	withIssues, _ := cmd.Flags().GetBool("project-issues")
-	policy, err := ReadPolicyEnv(runtime.Env)
+	policy, err := readPolicyEnv(runtime.Env)
 	if err != nil {
 		return err
 	}
@@ -324,7 +324,7 @@ func runMaintainStep(ctx context.Context, runtime *Runtime, cmd *cobra.Command) 
 			continue
 		}
 		observed := observedRunEvidence(dispatch)
-		client, err := runtime.GitHub(TokenQueue)
+		client, err := runtime.GitHub(tokenQueue)
 		var reason string
 		if err == nil {
 			reason, err = abandonedReason(ctx, client, owner, repo, dispatch)
@@ -365,7 +365,7 @@ func runMaintainStep(ctx context.Context, runtime *Runtime, cmd *cobra.Command) 
 			return pruneClaimBranches(ctx, runtime, queue.Branch, policy, state, retained, progress)
 		}
 	}
-	checkpoint, err := queue.Checkpoint(ctx, CheckpointAfterLines, before)
+	checkpoint, err := queue.Checkpoint(ctx, checkpointAfterLines, before)
 	if err != nil {
 		return err
 	}

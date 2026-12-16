@@ -55,7 +55,7 @@ func (x *claimExecution) executeCoverage(ctx context.Context, config object, mes
 		}
 		base = filepath.Join(temp, "gh-aw", "safeoutputs", "upload-code-coverage")
 	}
-	root, err := ClaimArtifactPath(base, handle, x.assignment)
+	root, err := claimArtifactPath(base, handle, x.assignment)
 	if err != nil {
 		return nil, err
 	}
@@ -83,12 +83,12 @@ func (x *claimExecution) executeCoverage(ctx context.Context, config object, mes
 		language == "" || utf16Length(language) > 128 || label == "" || utf16Length(label) > 128 {
 		return nil, plainError("Queue coverage requires declared isolated report metadata")
 	}
-	target, err := CanonicalResourceTarget(x.rt.Env, object{"repository": repository, "ref": ref, "path": file})
+	target, err := canonicalResourceTarget(x.rt.Env, object{"repository": repository, "ref": ref, "path": file})
 	if err != nil {
 		return nil, err
 	}
 	filename := filepath.Join(root, file)
-	if err := AssertClaimArtifactFile(filename, root, handle, x.assignment); err != nil {
+	if err := assertClaimArtifactFile(filename, root, handle, x.assignment); err != nil {
 		return nil, err
 	}
 	content, err := readIsolatedFile(filename, maxCoverageReportBytes, "Queue coverage report is not a bounded isolated regular file")
@@ -104,7 +104,7 @@ func (x *claimExecution) executeCoverage(ctx context.Context, config object, mes
 	}
 	sum := sha256.Sum256(content)
 	digest := hex.EncodeToString(sum[:])
-	claimLabel := label + "/claim/" + ClaimNamespace(x.identity)
+	claimLabel := label + "/claim/" + claimNamespace(x.identity)
 	authority, err := resolveRepositoryTarget(ctx, x.rt.Env, x.client, target)
 	if err != nil {
 		return nil, err

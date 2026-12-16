@@ -146,7 +146,7 @@ func (x *claimExecution) executeRESTAdapter(ctx context.Context, adapterValue an
 		}
 	}
 	method, _ := request["method"].(string)
-	call := RESTEffectCall{Names: []string{"request"}, Method: method, Route: method + " " + route, URL: envAPIBase(x.rt.Env) + route, Params: body}
+	call := restEffectCall{Names: []string{"request"}, Method: method, Route: method + " " + route, URL: envAPIBase(x.rt.Env) + route, Params: body}
 	if len(body) > 0 {
 		call.Body = body
 	}

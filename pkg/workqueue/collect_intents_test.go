@@ -13,14 +13,14 @@ import (
 )
 
 func TestCollectIntents(t *testing.T) {
-	run := func(t *testing.T, prepare func(source, output string)) ([]IntentCollection, string, string, error) {
+	run := func(t *testing.T, prepare func(source, output string)) ([]intentCollection, string, string, error) {
 		t.Helper()
 		root := t.TempDir()
 		source, output := filepath.Join(root, "source"), filepath.Join(root, "output")
 		require.NoError(t, os.MkdirAll(source, 0o755))
 		prepare(source, output)
 		var stderr bytes.Buffer
-		results, err := collectIntents(&Runtime{Env: map[string]string{}, Out: &bytes.Buffer{}, Err: &stderr}, source, output)
+		results, err := collectIntents(&runtime{Env: map[string]string{}, Out: &bytes.Buffer{}, Err: &stderr}, source, output)
 		return results, output, stderr.String(), err
 	}
 
@@ -46,14 +46,14 @@ func TestCollectIntents(t *testing.T) {
 			require.NoError(t, os.Symlink(target, filepath.Join(source, "work-queue.finish.jsonl")))
 		})
 		require.ErrorAs(t, err, new(*ExitError))
-		require.Equal(t, []IntentCollection{{Filename: "work-queue.finish.jsonl", Status: "rejected"}}, results)
+		require.Equal(t, []intentCollection{{Filename: "work-queue.finish.jsonl", Status: "rejected"}}, results)
 		require.NoFileExists(t, filepath.Join(output, "work-queue.finish.jsonl"))
 		require.Contains(t, stderr, "::error::Work queue intent collection rejected work-queue.finish.jsonl")
 	})
 
 	t.Run("rejects more than the staged line bound", func(t *testing.T) {
 		results, _, _, err := run(t, func(source, _ string) {
-			require.NoError(t, os.WriteFile(filepath.Join(source, "work-queue.intents.jsonl"), []byte(strings.Repeat("{}\n", MaxIntents+1)), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(source, "work-queue.intents.jsonl"), []byte(strings.Repeat("{}\n", maxIntents+1)), 0o644))
 		})
 		require.Error(t, err)
 		require.Equal(t, "rejected", results[0].Status)

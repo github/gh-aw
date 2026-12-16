@@ -16,7 +16,7 @@ func releaseCommit(t *testing.T, log []QueueCommit, dispatchID, reason string, e
 
 func rejectAppend(t *testing.T, log []QueueCommit, commit QueueCommit, code string) {
 	t.Helper()
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	_, err = AppendCommit(state, commit)
 	requireCode(t, err, code)
@@ -43,7 +43,7 @@ func TestLifecycleSubmitDispatchBindFinishRelease(t *testing.T) {
 	rejectAppend(t, bound, foreignFinish, "claim_scope_invalid")
 
 	finished := appendTestCommit(t, bound, worker, "finish", DispatchIDParameters{DispatchID: first}, testFinishOperations(t, bound, first))
-	state, err := Replay(finished)
+	state, err := replay(finished)
 	require.NoError(t, err)
 	require.Equal(t, "completed", state.Works[a.WorkID].State)
 	require.Equal(t, "available", state.Works[b.WorkID].State)
@@ -55,7 +55,7 @@ func TestLifecycleSubmitDispatchBindFinishRelease(t *testing.T) {
 	require.Equal(t, b.WorkID, decision.Operations[0].WorkID)
 	second := decision.Dispatches[0]
 	claimID := decision.Operations[0].ClaimID
-	state, err = Replay(releaseCommit(t, log, second, "run_missing"))
+	state, err = replay(releaseCommit(t, log, second, "run_missing"))
 	require.NoError(t, err)
 	require.Equal(t, "available", state.Works[b.WorkID].State)
 	require.Equal(t, 1, state.Works[b.WorkID].Attempts)
@@ -64,7 +64,7 @@ func TestLifecycleSubmitDispatchBindFinishRelease(t *testing.T) {
 
 	// With max_attempts 1 the publisher appends WorkCancellation attempts_exhausted.
 	exhausted := releaseCommit(t, log, second, "run_missing", WorkCancellationOperation{Kind: "WorkCancellation", WorkID: b.WorkID, Reason: "attempts_exhausted", ClaimID: claimID})
-	state, err = Replay(exhausted)
+	state, err = replay(exhausted)
 	require.NoError(t, err)
 	require.Equal(t, "cancelled", state.Works[b.WorkID].State)
 	require.Equal(t, "attempts_exhausted", state.Works[b.WorkID].CancellationReason)
@@ -79,20 +79,20 @@ func TestClaimCancellationMessage(t *testing.T) {
 	worker := testWorker("7", 1)
 	bound := testBind(t, testLaunch(t, log, dispatchID, "7"), dispatchID, worker)
 	cancel := func(message string) []Operation {
-		return mustOps(t, ClaimCancellationOperation{Kind: "ClaimCancellation", WorkID: a.WorkID, ClaimID: claimID, Reason: "worker_failed", Message: message})
+		return mustOps(t, claimCancellationOperation{Kind: "ClaimCancellation", WorkID: a.WorkID, ClaimID: claimID, Reason: "worker_failed", Message: message})
 	}
 	finish := func(message string) QueueCommit {
 		return buildTestCommit(t, bound, worker, "finish", DispatchIDParameters{DispatchID: dispatchID}, cancel(message))
 	}
 
-	state, err := Replay(appendTestCommit(t, bound, worker, "finish", DispatchIDParameters{DispatchID: dispatchID}, cancel("Alert details were unavailable")))
+	state, err := replay(appendTestCommit(t, bound, worker, "finish", DispatchIDParameters{DispatchID: dispatchID}, cancel("Alert details were unavailable")))
 	require.NoError(t, err)
 	require.Equal(t, "worker_failed", state.Claims[claimID].CancellationReason)
 	require.Equal(t, "Alert details were unavailable", state.Claims[claimID].CancellationMessage)
 	require.Equal(t, 1, state.Claims[claimID].Attempt)
 	checkpoint, err := CheckpointCommit(state, testReconciler, 1)
 	require.NoError(t, err)
-	restored, err := Replay([]QueueCommit{checkpoint})
+	restored, err := replay([]QueueCommit{checkpoint})
 	require.NoError(t, err)
 	require.Equal(t, "Alert details were unavailable", restored.Claims[claimID].CancellationMessage)
 	require.Equal(t, 1, restored.Claims[claimID].Attempt)
@@ -112,8 +112,8 @@ func TestReplayRejectsOtherVersionsAndDuplicateRequests(t *testing.T) {
 	duplicate := log[0]
 	previous := log[0].ID
 	duplicate.Previous = &previous
-	duplicate.ID = CommitID(&previous, duplicate.Request.ID)
-	_, err = Replay(append(log, duplicate))
+	duplicate.ID = commitID(&previous, duplicate.Request.ID)
+	_, err = replay(append(log, duplicate))
 	requireCode(t, err, "request_reused")
 }
 
@@ -121,12 +121,12 @@ func TestCheckpointRoundTripPreservesProjection(t *testing.T) {
 	log := testSubmit(t, nil, testWork(t, "a", nil), testWork(t, "b", nil))
 	log, decision := testDispatchNext(t, log, testDispatchParameters(nil))
 	log = testLaunch(t, log, decision.Dispatches[0], "7")
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	commit, err := CheckpointCommit(state, testReconciler, 5)
 	require.NoError(t, err)
 	require.Nil(t, commit.Previous)
-	restored, err := Replay([]QueueCommit{commit})
+	restored, err := replay([]QueueCommit{commit})
 	require.NoError(t, err)
 	require.Equal(t, state.Commits+1, restored.Commits)
 	require.Equal(t, commit.ID, restored.Tip)
@@ -142,7 +142,7 @@ func TestCheckpointRoundTripPreservesProjection(t *testing.T) {
 	}
 	// Lines after a checkpoint replay normally; a checkpoint is only valid as line 1.
 	next := testBind(t, []QueueCommit{commit}, decision.Dispatches[0], testWorker("7", 1))
-	_, err = Replay(append(next, commit))
+	_, err = replay(append(next, commit))
 	require.Error(t, err)
 }
 
@@ -153,7 +153,7 @@ func TestPlanDispatchCountsOpenClaimsPerPool(t *testing.T) {
 	}
 	log := testSubmit(t, nil, testWork(t, "a", nil), testWork(t, "b", nil), testWork(t, "o", otherPool))
 	log, decision := testDispatchNext(t, log, testDispatchParameters(func(parameters *DispatchParameters) { parameters.Concurrency = 1 }))
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	require.Equal(t, []string{"a"}, nodeKeys(state, decision))
 	other, err := PlanDispatch(state, testDispatchParameters(func(parameters *DispatchParameters) {

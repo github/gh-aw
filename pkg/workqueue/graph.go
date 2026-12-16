@@ -24,20 +24,20 @@ var (
 )
 
 const (
-	// ContinuationMessageBytes bounds the remaining-work context of a continuation.
-	ContinuationMessageBytes = 16384
-	// ContinuationRemainingMax bounds the automatic hops a continuation may still spend.
-	ContinuationRemainingMax = 15
-	// SteerMessageBytes bounds one steering message in canonical JSON bytes.
-	SteerMessageBytes = 1024
-	// SteerMessages bounds the steering messages one Work carries.
-	SteerMessages = 8
-	// CancellationMessageBytes bounds one Claim cancellation message in canonical JSON bytes.
-	CancellationMessageBytes = 1024
+	// continuationMessageBytes bounds the remaining-work context of a continuation.
+	continuationMessageBytes = 16384
+	// continuationRemainingMax bounds the automatic hops a continuation may still spend.
+	continuationRemainingMax = 15
+	// steerMessageBytes bounds one steering message in canonical JSON bytes.
+	steerMessageBytes = 1024
+	// steerMessages bounds the steering messages one Work carries.
+	steerMessages = 8
+	// cancellationMessageBytes bounds one Claim cancellation message in canonical JSON bytes.
+	cancellationMessageBytes = 1024
 )
 
-// GateKey identifies an external dependency gate independently of repository renames.
-func GateKey(resource Resource, condition string) string {
+// gateKey identifies an external dependency gate independently of repository renames.
+func gateKey(resource Resource, condition string) string {
 	return canonicalStringObject(map[string]string{"host": resource.Host, "repository_id": resource.RepositoryID, "resource_id": resource.ResourceID, "kind": resource.Kind, "condition": condition})
 }
 
@@ -163,14 +163,14 @@ func validateDependencyValue(value any) (string, error) {
 	if dependency["kind"] != resource.Kind || !ok || !slices.Contains(conditionsFor(resource.Kind), condition) {
 		return "", queueError("dependency_invalid", "typed external condition does not match resource")
 	}
-	return "gate:" + GateKey(resource, condition), nil
+	return "gate:" + gateKey(resource, condition), nil
 }
 
 func edgeKey(dependency Dependency) string {
 	if dependency.Kind == "work" {
 		return "work:" + dependency.WorkID
 	}
-	return "gate:" + GateKey(*dependency.Resource, dependency.Condition)
+	return "gate:" + gateKey(*dependency.Resource, dependency.Condition)
 }
 
 // validateWorkValue is the structural validation of one Work operation.
@@ -200,7 +200,7 @@ func validateWorkValue(value any) (object, error) {
 	if !plainObject(node["payload"]) {
 		return nil, queueError("work_invalid", "payload must be a JSON object")
 	}
-	if err := boundedBytes(node["payload"], PayloadBytes, "Work payload"); err != nil {
+	if err := boundedBytes(node["payload"], payloadBytes, "Work payload"); err != nil {
 		return nil, err
 	}
 	workBytes, err := workPayloadBytes(node)
@@ -222,12 +222,12 @@ func validateWorkValue(value any) (object, error) {
 		return nil, err
 	}
 	if has(node, "deadline") {
-		if _, err := integer(node["deadline"], 1, DeadlineMinutesMax, "deadline"); err != nil {
+		if _, err := integer(node["deadline"], 1, deadlineMinutesMax, "deadline"); err != nil {
 			return nil, err
 		}
 	}
 	// A worker receives its payload and continuation plus each predecessor's recorded effects.
-	if workBytes+workEdges*EffectsBytes > AssignmentBytes {
+	if workBytes+workEdges*effectsBytes > assignmentBytes {
 		return nil, queueError("assignment_limit", "Work payload and predecessor effects cannot fit one assignment")
 	}
 	return node, nil
@@ -251,8 +251,8 @@ func workPayloadBytes(node object) (int, error) {
 		}
 		total += len(data)
 	}
-	if total > PayloadBytes {
-		return 0, queueError("resource_limit", "Work payload and continuation exceed %d canonical bytes", PayloadBytes)
+	if total > payloadBytes {
+		return 0, queueError("resource_limit", "Work payload and continuation exceed %d canonical bytes", payloadBytes)
 	}
 	return total, nil
 }
@@ -279,13 +279,13 @@ func validateContinuationValue(value any) error {
 	if strings.IndexFunc(message, func(r rune) bool { return !jsSpace(r) }) < 0 {
 		return queueError("request_invalid", "continuation message must be nonblank")
 	}
-	if len(message) > ContinuationMessageBytes {
-		return queueError("resource_limit", "continuation message exceeds %d UTF-8 bytes", ContinuationMessageBytes)
+	if len(message) > continuationMessageBytes {
+		return queueError("resource_limit", "continuation message exceeds %d UTF-8 bytes", continuationMessageBytes)
 	}
 	number, ok := continuation["remaining"].(json.Number)
 	remaining, parseErr := strconv.ParseInt(string(number), 10, 64)
-	if !ok || parseErr != nil || remaining < 0 || remaining > ContinuationRemainingMax {
-		return queueError("request_invalid", "continuation remaining must be an integer 0..%d", ContinuationRemainingMax)
+	if !ok || parseErr != nil || remaining < 0 || remaining > continuationRemainingMax {
+		return queueError("request_invalid", "continuation remaining must be an integer 0..%d", continuationRemainingMax)
 	}
 	if route == "issue" && remaining != 0 {
 		return queueError("request_invalid", "an issue-routed continuation carries no automatic budget")
@@ -307,19 +307,19 @@ func validateMessage(value any, limit int, name string) error {
 
 // validateSteerMessage validates one WorkSteer message.
 func validateSteerMessage(value any) error {
-	return validateMessage(value, SteerMessageBytes, "steer message")
+	return validateMessage(value, steerMessageBytes, "steer message")
 }
 
 // validateCancellationMessage validates one ClaimCancellation message.
 func validateCancellationMessage(value any) error {
-	return validateMessage(value, CancellationMessageBytes, "cancellation message")
+	return validateMessage(value, cancellationMessageBytes, "cancellation message")
 }
 
 // validateSteeringValue is the structural validation of a checkpoint Work `steering`.
 func validateSteeringValue(value any) error {
 	entries, ok := value.([]any)
-	if !ok || len(entries) < 1 || len(entries) > SteerMessages {
-		return queueError("checkpoint_invalid", "checkpoint Work steering must hold 1..%d messages", SteerMessages)
+	if !ok || len(entries) < 1 || len(entries) > steerMessages {
+		return queueError("checkpoint_invalid", "checkpoint Work steering must hold 1..%d messages", steerMessages)
 	}
 	seen := map[string]struct{}{}
 	for _, entry := range entries {
@@ -346,8 +346,8 @@ func validateSteeringValue(value any) error {
 // Work edges and approval gates.
 func validateWorkEdges(value any) (int, int, error) {
 	edges, ok := value.([]any)
-	if !ok || len(edges) > Predecessors {
-		return 0, 0, queueError("resource_limit", "Work may declare at most %d predecessors", Predecessors)
+	if !ok || len(edges) > predecessors {
+		return 0, 0, queueError("resource_limit", "Work may declare at most %d predecessors", predecessors)
 	}
 	seen := map[string]struct{}{}
 	workEdges, approvals := 0, 0
@@ -397,8 +397,8 @@ func validateWorkReferences(node object, workID string) error {
 	return nil
 }
 
-// ValidateWork checks one typed Work definition structurally.
-func ValidateWork(work WorkDefinition) error {
+// validateWork checks one typed Work definition structurally.
+func validateWork(work WorkDefinition) error {
 	value, err := genericValue(work)
 	if err != nil {
 		return err
@@ -407,9 +407,9 @@ func ValidateWork(work WorkDefinition) error {
 	return err
 }
 
-// NewWork builds a Work definition whose identity binds graph and node key.
-func NewWork(graphID, nodeKey, pool, profile string, priority int, payload []byte, dependsOn []Dependency) (WorkDefinition, error) {
-	canonicalPayload, err := Canonical(payload)
+// newWork builds a Work definition whose identity binds graph and node key.
+func newWork(graphID, nodeKey, pool, profile string, priority int, payload []byte, dependsOn []Dependency) (WorkDefinition, error) {
+	canonicalPayload, err := canonical(payload)
 	if err != nil {
 		return WorkDefinition{}, err
 	}
@@ -417,7 +417,7 @@ func NewWork(graphID, nodeKey, pool, profile string, priority int, payload []byt
 		dependsOn = []Dependency{}
 	}
 	work := WorkDefinition{Kind: "Work", WorkID: NodeID(graphID, nodeKey), GraphID: graphID, NodeKey: nodeKey, Pool: pool, Priority: priority, WorkerProfile: profile, Payload: canonicalPayload, DependsOn: dependsOn}
-	return work, ValidateWork(work)
+	return work, validateWork(work)
 }
 
 // approvalGate returns the approval edge of an issue-routed continuation.
@@ -433,11 +433,11 @@ func approvalGate(work WorkDefinition) *Dependency {
 	return nil
 }
 
-// ContinuationChild is the successor a finish commit admits for a completed
+// continuationChild is the successor a finish commit admits for a completed
 // parent: inherited graph, pool,
 // scheduling, profile, payload and subject; the parent edge, plus the approval
 // gate of an issue-routed continuation.
-func ContinuationChild(parent WorkDefinition, continuation WorkContinuation, approval *Resource) (WorkDefinition, error) {
+func continuationChild(parent WorkDefinition, continuation WorkContinuation, approval *Resource) (WorkDefinition, error) {
 	nodeKey := "continuation:" + parent.WorkID
 	dependsOn := []Dependency{{Kind: "work", WorkID: parent.WorkID}}
 	if approval != nil {
@@ -449,7 +449,7 @@ func ContinuationChild(parent WorkDefinition, continuation WorkContinuation, app
 		subject := *parent.Subject
 		child.Subject = &subject
 	}
-	return child, ValidateWork(child)
+	return child, validateWork(child)
 }
 
 func pendingWork(state string) bool {
@@ -617,13 +617,13 @@ func (state *Projection) checkAdmissionBounds(index *admissionIndex, admitted ma
 		pending[node.Pool] = count + 1
 	}
 	for _, graph := range graphOrder {
-		if len(graphVertices[graph]) > GraphNodes {
-			return queueError("resource_limit", "graph exceeds %d Work and gate vertices", GraphNodes)
+		if len(graphVertices[graph]) > graphNodes {
+			return queueError("resource_limit", "graph exceeds %d Work and gate vertices", graphNodes)
 		}
 	}
 	for _, count := range pending {
-		if count > MaxPendingWork {
-			return queueError("resource_limit", "pool exceeds %d pending Work", MaxPendingWork)
+		if count > maxPendingWork {
+			return queueError("resource_limit", "pool exceeds %d pending Work", maxPendingWork)
 		}
 	}
 	return nil
@@ -709,7 +709,7 @@ func (state Projection) DependencyStatus(work *WorkState) (bool, string) {
 			}
 			continue
 		}
-		observation, ok := state.Observations[GateKey(*edge.Resource, edge.Condition)]
+		observation, ok := state.Observations[gateKey(*edge.Resource, edge.Condition)]
 		if !ok {
 			return false, "external_unobserved"
 		}
@@ -761,7 +761,7 @@ func (state Projection) Gates(work *WorkState) []string {
 			continue
 		}
 		gates[index] = "unobserved"
-		if observation, ok := state.Observations[GateKey(*edge.Resource, edge.Condition)]; ok {
+		if observation, ok := state.Observations[gateKey(*edge.Resource, edge.Condition)]; ok {
 			gates[index] = observation.State
 		}
 	}

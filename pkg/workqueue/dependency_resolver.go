@@ -56,7 +56,7 @@ type dependencyScope struct {
 // dependencyClient is a read-only repository client; collaborators exposes the
 // collaborator permission read that verifies continuation approvals.
 type dependencyClient struct {
-	client        GitHub
+	client        gitHub
 	collaborators bool
 }
 
@@ -170,7 +170,7 @@ func arrayIndexKey(key string) bool {
 // newCompilerDependencyResolver is createCompilerDependencyResolver: the queue's
 // own repository through the job client, plus every repository bound to a
 // GH_AW_WORK_QUEUE_DEPENDENCY_READ_TOKEN_<n>.
-func newCompilerDependencyResolver(runtime *Runtime, jobClient GitHub) (*dependencyResolver, error) {
+func newCompilerDependencyResolver(runtime *runtime, jobClient gitHub) (*dependencyResolver, error) {
 	serverRaw := runtime.Getenv("GITHUB_SERVER_URL")
 	if serverRaw == "" {
 		serverRaw = "https://github.com"
@@ -229,7 +229,7 @@ func newCompilerDependencyResolver(runtime *Runtime, jobClient GitHub) (*depende
 		if binding, ok := bindings[key]; ok {
 			token = runtime.Getenv(binding.variable)
 		}
-		var client GitHub
+		var client gitHub
 		switch {
 		case token != "":
 			if !dependencyReadToken(token) {
@@ -262,11 +262,11 @@ func dependencyURL(raw string) (*url.URL, error) {
 // numeric identities.
 func dependencyKey(resource object) (string, error) {
 	if has(resource, "repository_id") && has(resource, "resource_id") {
-		repositoryID, err := NativeID(resource["repository_id"], "external repository ID")
+		repositoryID, err := nativeID(resource["repository_id"], "external repository ID")
 		if err != nil {
 			return "", err
 		}
-		resourceID, err := NativeID(resource["resource_id"], "external resource ID")
+		resourceID, err := nativeID(resource["resource_id"], "external resource ID")
 		if err != nil {
 			return "", err
 		}
@@ -276,7 +276,7 @@ func dependencyKey(resource object) (string, error) {
 	if !ok {
 		return "", jsMethodError(resource["repository"], has(resource, "repository"), "resource.repository", "toLowerCase")
 	}
-	number, err := NativeID(resource["number"], "external resource number")
+	number, err := nativeID(resource["number"], "external resource number")
 	if err != nil {
 		return "", err
 	}
@@ -340,7 +340,7 @@ func (resolver *dependencyResolver) allowedScope(resource object) (dependencySco
 	if (kind != "issue" && kind != "pull_request") || !hostOK || !dependencyHostPattern.MatchString(host) || !dependencyRepoPattern.MatchString(jsStringValue(repository, hasRepository)) {
 		return dependencyScope{}, typeError("external_resource_invalid")
 	}
-	if _, err := NativeID(resource["number"], "external resource number"); err != nil {
+	if _, err := nativeID(resource["number"], "external resource number"); err != nil {
 		return dependencyScope{}, err
 	}
 	conditions := []string{"merged"}
@@ -477,7 +477,7 @@ func dependencyApproval(data object, permissionOf func(login string) (object, er
 		return dependencyFields{State: "unknown"}, nil
 	}
 	roleName, _ := permission["role_name"].(string)
-	if ResolveRepositoryRole(level, roleName).MatchesRepositoryRole(dependencyApproverRoles) {
+	if resolveRepositoryRole(level, roleName).MatchesRepositoryRole(dependencyApproverRoles) {
 		return dependencyFields{State: "ready", StateReason: "completed", ApprovedBy: id}, nil
 	}
 	return dependencyFields{State: "failed", StateReason: "completed"}, nil
@@ -490,11 +490,11 @@ func (e *dependencyStatusError) Error() string { return "external read failed" }
 
 // dependencyFailureCode maps an unreadable reference to its external_* code.
 func dependencyFailureCode(err error) string {
-	var script *ScriptError
+	var script *scriptError
 	if errors.As(err, &script) && dependencyExternalCode.MatchString(script.Message) {
 		return script.Message
 	}
-	status := HTTPStatus(err)
+	status := httpStatus(err)
 	var statusErr *dependencyStatusError
 	if errors.As(err, &statusErr) {
 		status = statusErr.status
@@ -553,11 +553,11 @@ func (resolver *dependencyResolver) resolve(ctx context.Context, resources []obj
 }
 
 // dependencyGet is one bounded read-only GET of a dependency client.
-func dependencyGet(ctx context.Context, client GitHub, path string) (object, error) {
+func dependencyGet(ctx context.Context, client gitHub, path string) (object, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	data := object{}
-	response, err := RESTJSON(ctx, client, http.MethodGet, path, nil, &data, "X-GitHub-Api-Version", APIVersion)
+	response, err := restjson(ctx, client, http.MethodGet, path, nil, &data, "X-GitHub-Api-Version", apiVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -600,12 +600,12 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 	if !ok || strings.ToLower(fullName) != repoKey {
 		return nil, nil, plainError("external_redirect_not_allowlisted")
 	}
-	repositoryID, err := NativeID(repository["id"], "external repository ID")
+	repositoryID, err := nativeID(repository["id"], "external repository ID")
 	if err != nil {
 		return nil, nil, err
 	}
 	if has(resource, "repository_id") {
-		claimed, err := NativeID(resource["repository_id"], "native ID")
+		claimed, err := nativeID(resource["repository_id"], "native ID")
 		if err != nil {
 			return nil, nil, err
 		}
@@ -613,7 +613,7 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 			return nil, nil, plainError("external_identity_mismatch")
 		}
 	}
-	number, err := NativeID(resource["number"], "external resource number")
+	number, err := nativeID(resource["number"], "external resource number")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -626,11 +626,11 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 	if err != nil {
 		return nil, nil, err
 	}
-	resourceID, err := NativeID(data["id"], "external resource ID")
+	resourceID, err := nativeID(data["id"], "external resource ID")
 	if err != nil {
 		return nil, nil, err
 	}
-	dataNumber, err := NativeID(data["number"], "external resource number")
+	dataNumber, err := nativeID(data["number"], "external resource number")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -638,7 +638,7 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 		return nil, nil, plainError("external_identity_mismatch")
 	}
 	if has(resource, "resource_id") {
-		claimed, err := NativeID(resource["resource_id"], "native ID")
+		claimed, err := nativeID(resource["resource_id"], "native ID")
 		if err != nil {
 			return nil, nil, err
 		}

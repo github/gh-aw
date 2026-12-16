@@ -15,10 +15,10 @@ import (
 	"unicode/utf8"
 )
 
-// Routed request_continuation for queue workers (also served to
-// request_continuation_routes.cjs over rpc `continuation.*`): match the
-// manager's receipt to the bound agent output and plan the successor Work
-// beside its parent's Completion.
+// Routed request_continuation for queue workers: match the manager's receipt
+// to the bound agent output and plan the successor Work beside its parent's
+// Completion. Only continuation.assert-budget is served over rpc; the other
+// continuation routes stay in request_continuation_routes.cjs.
 
 const (
 	maxRoutedMessageBytes    = 16384
@@ -356,7 +356,7 @@ func availableDepth(compiled any, inbound any, hasInbound bool) (int64, error) {
 
 // assertContinuationBudget applies the child size rule shared with the ledger.
 func assertContinuationBudget(payload, continuation any) error {
-	payloadBytes, err := canonicalGeneric(payload)
+	payloadJSON, err := canonicalGeneric(payload)
 	if err != nil {
 		return err
 	}
@@ -364,7 +364,7 @@ func assertContinuationBudget(payload, continuation any) error {
 	if err != nil {
 		return err
 	}
-	if len(payloadBytes)+len(continuationBytes) > PayloadBytes {
+	if len(payloadJSON)+len(continuationBytes) > payloadBytes {
 		return routeError("continuation_payload_too_large")
 	}
 	return nil
@@ -373,7 +373,7 @@ func assertContinuationBudget(payload, continuation any) error {
 // sanitizeContinuationMessage sanitizes a continuation or steering message read
 // back from the ledger before it reaches an agent.
 func sanitizeContinuationMessage(message string) string {
-	return SanitizeText(message, SanitizeOptions{MaxLength: maxRoutedMessageBytes, WrapMentions: true})
+	return sanitizeText(message, sanitizeOptions{MaxLength: maxRoutedMessageBytes, WrapMentions: true})
 }
 
 // continuationRequestRead is the producing attempt's request through the bound evidence.
@@ -481,7 +481,7 @@ func continuationOperations(state Projection, claim *ClaimState, entry *continua
 	if policy == nil {
 		return nil, queueError("policy_missing", "continuation admission requires the compiled work queue policy")
 	}
-	if !PolicyAllowsWorker(policy, parent.Pool, parent.WorkerProfile) {
+	if !policyAllowsWorker(policy, parent.Pool, parent.WorkerProfile) {
 		return nil, queueError("continuation_destination_invalid", "worker %s or pool %s is no longer approved", parent.WorkerProfile, parent.Pool)
 	}
 	var approval *Resource
@@ -492,7 +492,7 @@ func continuationOperations(state Projection, claim *ClaimState, entry *continua
 		}
 		approval = &resource
 	}
-	child, err := ContinuationChild(parent.WorkDefinition, WorkContinuation{Route: config.Route, Message: entry.Message, Remaining: remaining}, approval)
+	child, err := continuationChild(parent.WorkDefinition, WorkContinuation{Route: config.Route, Message: entry.Message, Remaining: remaining}, approval)
 	if err != nil {
 		return nil, err
 	}

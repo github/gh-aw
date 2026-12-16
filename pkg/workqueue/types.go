@@ -145,7 +145,7 @@ type CompletionOperation struct {
 	Effects     json.RawMessage `json:"effects"`
 }
 
-type ClaimCancellationOperation struct {
+type claimCancellationOperation struct {
 	Kind    string `json:"kind"`
 	WorkID  string `json:"work_id"`
 	ClaimID string `json:"claim_id"`
@@ -179,15 +179,15 @@ type TrackerLinkOperation struct {
 	ClaimID string   `json:"claim_id,omitempty"`
 }
 
-type TrackerUpdateOperation struct {
+type trackerUpdateOperation struct {
 	Kind     string `json:"kind"`
 	WorkID   string `json:"work_id"`
 	UpdateID string `json:"update_id"`
 	ClaimID  string `json:"claim_id,omitempty"`
 }
 
-// WorkSteerOperation records one maintainer instruction posted on a Work's Issue.
-type WorkSteerOperation struct {
+// workSteerOperation records one maintainer instruction posted on a Work's Issue.
+type workSteerOperation struct {
 	Kind      string `json:"kind"`
 	WorkID    string `json:"work_id"`
 	CommentID string `json:"comment_id"`
@@ -232,7 +232,7 @@ type CancelWorkParameters struct {
 	Reason  string   `json:"reason"`
 }
 
-type CheckpointParameters struct {
+type checkpointParameters struct {
 	PriorTip string `json:"prior_tip"`
 }
 

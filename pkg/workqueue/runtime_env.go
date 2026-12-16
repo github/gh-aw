@@ -21,14 +21,14 @@ import (
 // Token purposes: the ledger and API token, the worker-launch token and the
 // Issue-projector token. Each falls back to the queue token.
 const (
-	TokenQueue     = "queue"
-	TokenDispatch  = "dispatch"
-	TokenProjector = "projector"
+	tokenQueue     = "queue"
+	tokenDispatch  = "dispatch"
+	tokenProjector = "projector"
 )
 
-// Runtime is the GitHub Actions job context of a runtime command: its
+// runtime is the GitHub Actions job context of a runtime command: its
 // environment, clock, output channels and GitHub clients.
-type Runtime struct {
+type runtime struct {
 	// Env is the job environment.
 	Env map[string]string
 	// Out receives step-visible lines; Err receives annotations.
@@ -38,7 +38,7 @@ type Runtime struct {
 	// NewUUID returns a random UUID (intent identities).
 	NewUUID func() string
 	// NewGitHub returns an API client authenticated by token.
-	NewGitHub func(token string) (GitHub, error)
+	NewGitHub func(token string) (gitHub, error)
 
 	// Outputs and Summaries record what the command published.
 	Outputs   map[string]string
@@ -49,36 +49,36 @@ type Runtime struct {
 	openStore func(ctx context.Context, repository, branch, token string) (ledgerStore, error)
 }
 
-// NewRuntime returns the runtime of the current process.
-func NewRuntime(out, errOut io.Writer) *Runtime {
+// newRuntime returns the runtime of the current process.
+func newRuntime(out, errOut io.Writer) *runtime {
 	env := map[string]string{}
 	for _, entry := range os.Environ() {
 		if key, value, ok := strings.Cut(entry, "="); ok {
 			env[key] = value
 		}
 	}
-	runtime := &Runtime{Env: env, Out: out, Err: errOut, Now: time.Now, NewUUID: uuid.NewString, Outputs: map[string]string{}}
-	runtime.NewGitHub = func(token string) (GitHub, error) {
+	runtime := &runtime{Env: env, Out: out, Err: errOut, Now: time.Now, NewUUID: uuid.NewString, Outputs: map[string]string{}}
+	runtime.NewGitHub = func(token string) (gitHub, error) {
 		apiURL, err := runtime.APIURL()
 		if err != nil {
 			return nil, err
 		}
-		return NewHTTPGitHub(apiURL, token), nil
+		return newHTTPGitHub(apiURL, token), nil
 	}
 	return runtime
 }
 
 // Getenv returns an environment variable, or "".
-func (r *Runtime) Getenv(name string) string { return r.Env[name] }
+func (r *runtime) Getenv(name string) string { return r.Env[name] }
 
 // LookupEnv reports an environment variable and whether it is set.
-func (r *Runtime) LookupEnv(name string) (string, bool) {
+func (r *runtime) LookupEnv(name string) (string, bool) {
 	value, ok := r.Env[name]
 	return value, ok
 }
 
 // Repository returns GITHUB_REPOSITORY as owner and name.
-func (r *Runtime) Repository() (string, string, error) {
+func (r *runtime) Repository() (string, string, error) {
 	owner, name, ok := strings.Cut(r.Getenv("GITHUB_REPOSITORY"), "/")
 	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
 		return "", "", queueError("request_invalid", "actor requires the repository context")
@@ -87,7 +87,7 @@ func (r *Runtime) Repository() (string, string, error) {
 }
 
 // FullRepository returns GITHUB_REPOSITORY.
-func (r *Runtime) FullRepository() (string, error) {
+func (r *runtime) FullRepository() (string, error) {
 	owner, name, err := r.Repository()
 	if err != nil {
 		return "", err
@@ -96,12 +96,12 @@ func (r *Runtime) FullRepository() (string, error) {
 }
 
 // Host is the validated GitHub host of GITHUB_SERVER_URL.
-func (r *Runtime) Host() (string, error) {
+func (r *runtime) Host() (string, error) {
 	return expectedGitHubHost(r.Getenv("GITHUB_SERVER_URL"))
 }
 
 // ServerURL is https://<host>.
-func (r *Runtime) ServerURL() (string, error) {
+func (r *runtime) ServerURL() (string, error) {
 	host, err := r.Host()
 	if err != nil {
 		return "", err
@@ -110,7 +110,7 @@ func (r *Runtime) ServerURL() (string, error) {
 }
 
 // APIURL is GITHUB_API_URL, validated to belong to the GitHub host.
-func (r *Runtime) APIURL() (string, error) {
+func (r *runtime) APIURL() (string, error) {
 	apiURL := r.Getenv("GITHUB_API_URL")
 	if apiURL == "" {
 		apiURL = "https://api.github.com"
@@ -128,13 +128,13 @@ func (r *Runtime) APIURL() (string, error) {
 
 // Token returns the token of a purpose: its own variable, else the queue token
 // (GH_AW_WORK_QUEUE_TOKEN, GH_TOKEN, GITHUB_TOKEN).
-func (r *Runtime) Token(purpose string) string {
+func (r *runtime) Token(purpose string) string {
 	switch purpose {
-	case TokenDispatch:
+	case tokenDispatch:
 		if token := r.Getenv("GH_AW_WORK_QUEUE_DISPATCH_TOKEN"); token != "" {
 			return token
 		}
-	case TokenProjector:
+	case tokenProjector:
 		if token := r.Getenv("GH_AW_WORK_QUEUE_PROJECTOR_TOKEN"); token != "" {
 			return token
 		}
@@ -148,7 +148,7 @@ func (r *Runtime) Token(purpose string) string {
 }
 
 // GitHub returns the API client of a token purpose.
-func (r *Runtime) GitHub(purpose string) (GitHub, error) {
+func (r *runtime) GitHub(purpose string) (gitHub, error) {
 	token := r.Token(purpose)
 	if token == "" {
 		return nil, queueError("repository_unavailable", "queue Git transport requires a repository token")
@@ -157,7 +157,7 @@ func (r *Runtime) GitHub(purpose string) (GitHub, error) {
 }
 
 // Branch returns the queue branch of this repository bound to the queue token.
-func (r *Runtime) Branch() (Branch, error) {
+func (r *runtime) Branch() (Branch, error) {
 	repository, err := r.FullRepository()
 	if err != nil {
 		return Branch{}, err
@@ -166,7 +166,7 @@ func (r *Runtime) Branch() (Branch, error) {
 	if err != nil {
 		return Branch{}, err
 	}
-	token := r.Token(TokenQueue)
+	token := r.Token(tokenQueue)
 	if token == "" {
 		return Branch{}, queueError("repository_unavailable", "queue Git transport requires a repository token")
 	}
@@ -186,10 +186,10 @@ func (r *Runtime) Branch() (Branch, error) {
 }
 
 // RunID and RunAttempt identify this workflow run.
-func (r *Runtime) RunID() string { return r.Getenv("GITHUB_RUN_ID") }
+func (r *runtime) RunID() string { return r.Getenv("GITHUB_RUN_ID") }
 
 // RunAttempt is GITHUB_RUN_ATTEMPT, defaulting to 1.
-func (r *Runtime) RunAttempt() int {
+func (r *runtime) RunAttempt() int {
 	attempt, err := strconv.Atoi(r.Getenv("GITHUB_RUN_ATTEMPT"))
 	if err != nil {
 		return 1
@@ -198,7 +198,7 @@ func (r *Runtime) RunAttempt() int {
 }
 
 // Event returns the decoded GITHUB_EVENT_PATH payload, or an empty object.
-func (r *Runtime) Event() (map[string]any, error) {
+func (r *runtime) Event() (map[string]any, error) {
 	path := r.Getenv("GITHUB_EVENT_PATH")
 	if path == "" {
 		return map[string]any{}, nil
@@ -220,7 +220,7 @@ func (r *Runtime) Event() (map[string]any, error) {
 }
 
 // SetOutput publishes a step output.
-func (r *Runtime) SetOutput(name, value string) error {
+func (r *runtime) SetOutput(name, value string) error {
 	if r.Outputs == nil {
 		r.Outputs = map[string]string{}
 	}
@@ -229,12 +229,12 @@ func (r *Runtime) SetOutput(name, value string) error {
 }
 
 // ExportVariable publishes an environment variable to later steps.
-func (r *Runtime) ExportVariable(name, value string) error {
+func (r *runtime) ExportVariable(name, value string) error {
 	r.Env[name] = value
 	return r.appendCommandFile("GITHUB_ENV", name, value)
 }
 
-func (r *Runtime) appendCommandFile(variable, name, value string) error {
+func (r *runtime) appendCommandFile(variable, name, value string) error {
 	path := r.Getenv(variable)
 	if path == "" {
 		return nil
@@ -253,7 +253,7 @@ func (r *Runtime) appendCommandFile(variable, name, value string) error {
 }
 
 // Summary appends Markdown to the step summary.
-func (r *Runtime) Summary(markdown string) error {
+func (r *runtime) Summary(markdown string) error {
 	r.Summaries = append(r.Summaries, markdown)
 	path := r.Getenv("GITHUB_STEP_SUMMARY")
 	if path == "" {
@@ -268,15 +268,15 @@ func (r *Runtime) Summary(markdown string) error {
 }
 
 // Info prints a step-visible line.
-func (r *Runtime) Info(line string) { fmt.Fprintln(r.Out, line) }
+func (r *runtime) Info(line string) { fmt.Fprintln(r.Out, line) }
 
 // Warning prints a warning annotation.
-func (r *Runtime) Warning(message string) {
+func (r *runtime) Warning(message string) {
 	fmt.Fprintln(r.Out, "::warning::"+escapeAnnotation(message))
 }
 
 // Error prints an error annotation.
-func (r *Runtime) Error(message string) { fmt.Fprintln(r.Err, "::error::"+escapeAnnotation(message)) }
+func (r *runtime) Error(message string) { fmt.Fprintln(r.Err, "::error::"+escapeAnnotation(message)) }
 
 // escapeAnnotation escapes workflow-command data as @actions/core does.
 func escapeAnnotation(message string) string {
@@ -284,4 +284,4 @@ func escapeAnnotation(message string) string {
 }
 
 // Staged reports GH_AW_SAFE_OUTPUTS_STAGED.
-func (r *Runtime) Staged() bool { return r.Getenv("GH_AW_SAFE_OUTPUTS_STAGED") == "true" }
+func (r *runtime) Staged() bool { return r.Getenv("GH_AW_SAFE_OUTPUTS_STAGED") == "true" }

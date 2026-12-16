@@ -23,7 +23,7 @@ The package is the only implementation of the queue. Engine files (`codec.go`, `
 
 ## Tests
 
-Differential tests (`differential_*_test.go`) compare Go output byte for byte with goldens in `testdata/golden/<op>/`, frozen from the former JavaScript implementation (baseline commit in `testdata/golden/JS_BASELINE`); goldens are not regenerated. The only `-update` flag belongs to `TestConformanceFixtureIsCurrent`, which rewrites `specs/work-queue/fixtures/canonical-prefix.json` from the Go generator (`fixture_generator_test.go`). `branch_git_test.go` exercises the Git transport against a local bare repository; `stress_test.go` (build tag `stress`) runs long lifecycle, saturation and history workloads.
+Differential tests (`differential_*_test.go`) compare Go output byte for byte with goldens in `testdata/golden/<op>/`. `go test ./pkg/workqueue -update` rewrites every golden and `specs/work-queue/fixtures/canonical-prefix.json` (generator in `fixture_generator_test.go`) from the Go implementation. The protocol goldens (`replay/`, `renderPool/`) and the conformance fixture change only with a specification change; review any other golden diff as a behavior change. `branch_git_test.go` exercises the Git transport against a local bare repository; `stress_test.go` (build tag `stress`) runs long lifecycle, saturation and history workloads.
 
 ## Public API
 
@@ -40,8 +40,8 @@ Differential tests (`differential_*_test.go`) compare Go output byte for byte wi
 | `Replacement` | struct | Optional `replacement_of` reference on a Work definition. |
 | `WorkContinuation` | struct | Follow-up route, remaining-work message, and hop budget carried beside the inherited payload. |
 | `WorkDefinition` | struct | Work operation: identity, pool, priority, worker profile, payload, and dependencies. |
-| `ObservationOperation`, `ClaimOperation`, `DispatchOperation`, `BoundOperation`, `CompletionOperation`, `ClaimCancellationOperation`, `WorkCancellationOperation`, `ReleaseOperation`, `CheckpointOperation`, `TrackerLinkOperation`, `TrackerUpdateOperation` | struct | Remaining closed operation variants. |
-| `WorkIDsParameters`, `DispatchParameters`, `DispatchProfile`, `DispatchIDParameters`, `ReleaseParameters`, `CancelWorkParameters`, `CheckpointParameters`, `TrackerLinkParameters` | struct | Closed request parameters per request kind. |
+| `ObservationOperation`, `ClaimOperation`, `DispatchOperation`, `BoundOperation`, `CompletionOperation`, `WorkCancellationOperation`, `ReleaseOperation`, `CheckpointOperation`, `TrackerLinkOperation` | struct | Remaining closed operation variants. |
+| `WorkIDsParameters`, `DispatchParameters`, `DispatchProfile`, `DispatchIDParameters`, `ReleaseParameters`, `CancelWorkParameters`, `TrackerLinkParameters` | struct | Closed request parameters per request kind. |
 | `Position` | struct | FIFO position: commit ordinal and operation index. |
 | `Projection` | struct | State derived by replaying the ledger: Work, Claims, Dispatches, Observations, committed requests, and `Stats`. |
 | `WorkState` | struct | Work definition plus state, position, attempts, Completion effects, and cancellation data. |
@@ -60,7 +60,6 @@ Differential tests (`differential_*_test.go`) compare Go output byte for byte wi
 | `PolicyEnv`, `IssuesEnv`, `PoolEnv` | struct | Compiled `GH_AW_WORK_QUEUE_POLICY` environment. |
 | `Settings`, `SettingsRetry`, `PoolSettings`, `IssuesSettings` | struct | Parsed `aw.json` `work_queue` settings. A pool's omitted `frequency` uses `DefaultFrequency`. |
 | `ProtocolError` | struct | Error carrying a stable protocol error code. |
-| `WorkSteerOperation` | struct | Ledger operation recording a maintainer instruction posted on a Work issue. |
 | `WorkSteering` | struct | Recorded maintainer steering message associated with a Work item. |
 
 ### Constants and Variables
@@ -71,35 +70,19 @@ Differential tests (`differential_*_test.go`) compare Go output byte for byte wi
 | `DefaultBranch` | `work-queue` | Default queue branch. |
 | `Version`, `PolicyEnvVersion` | `6` | Ledger and policy-environment protocol versions. |
 | `ModeIssue`, `ModeProject` | `issue`, `project` | Tracker modes of `work_queue.mode` and `work_queue.pools.<pool>.mode`; a pool inherits the repository mode and `PoolEnv.Mode` is set only for `project`. Project mode implies `issues` with its defaults; its task Issues carry the pool label `<label>:<pool>` (at most 50 characters). |
-| `PayloadBytes` | 16 KiB | Maximum Work payload. |
 | `OperationsPerCommit` | 256 | Maximum operations per commit. |
-| `GraphNodes` | 4096 | Maximum replayed graph vertices. |
-| `Predecessors` | 64 | Maximum dependencies per Work. |
-| `AssignmentBytes` | 48 KiB | Maximum assignment size. |
-| `EffectsBytes` | 4096 | Maximum canonical Completion effects. |
 | `LedgerBytes` | 64 MiB | Maximum ledger size. |
-| `CheckpointAfterLines` | 512 | Maintenance checkpoint threshold. |
-| `MaxPendingWork` | 4096 | Maximum available plus claimed Work per pool. |
-| `ContinuationMessageBytes` | 16384 | Maximum bytes in a continuation's remaining-work message. |
-| `ContinuationRemainingMax` | 15 | Maximum remaining automatic continuation hops. |
-| `RetainedRequests` | 4096 | Request IDs a Checkpoint keeps for `request_reused` deduplication. |
-| `CASAttempts` | 8 | Maximum compare-and-swap publication attempts. |
-| `Roles` | variable | Closed actor roles. |
-| `ClaimCancellationReasons`, `WorkCancellationReasons`, `ReleaseReasons` | variable | Closed reason sets. |
+| `WorkCancellationReasons`, `ReleaseReasons` | variable | Closed reason sets. |
 | `DefaultFrequency` | `"every 1h"` | Dispatcher schedule used when a pool omits its frequency. |
 
 ### Ledger Functions
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `Parse` | `func Parse(data []byte) ([]QueueCommit, error)` | Decodes ledger lines. |
 | `Serialize` | `func Serialize(commits []QueueCommit) ([]byte, error)` | Encodes commits as canonical JSONL. |
-| `Replay` | `func Replay(commits []QueueCommit) (Projection, error)` | Validates and replays commits. |
 | `ReplayLog` | `func ReplayLog(data []byte) (Projection, error)` | Parses and replays a ledger file. |
-| `ReplayRaw` | `func ReplayRaw(records []json.RawMessage) (Projection, error)` | Replays raw commit records. |
 | `NewProjection` | `func NewProjection() Projection` | Returns an empty projection. |
 | `AppendCommit` | `func AppendCommit(state Projection, commit QueueCommit) (Projection, error)` | Applies one commit to a cloned projection. |
-| `LedgerProtocol` | `func LedgerProtocol(data []byte) int` | Reports the head line's protocol version. |
 | `SerializeProjection` | `func SerializeProjection(state Projection) ([]byte, error)` | Serializes a projection in the Checkpoint `state` format, unpruned. |
 | `CheckpointCommit` | `func CheckpointCommit(state Projection, actor Actor, at int64) (QueueCommit, error)` | Builds a root Checkpoint commit that carries only records a later commit can read: live Work, its predecessors, terminal Work awaiting its Issue comment, their Claims, Dispatches, creators and gate Observations, and the newest `RetainedRequests` request IDs of the folded log. |
 | `Projection.Clone` | `func (state Projection) Clone() Projection` | Copies projection maps and their top-level work, claim, and dispatch values for speculative appends; nested values such as work payload bytes remain shared. |
@@ -116,22 +99,15 @@ Differential tests (`differential_*_test.go`) compare Go output byte for byte wi
 | `CommitID` | `func CommitID(previous *string, requestID string) string` | Computes `q_<sha256>`. |
 | `BuildCommit` | `func BuildCommit(state Projection, actor Actor, request Request, operations []Operation, at int64) QueueCommit` | Builds the next commit. |
 | `Op` | `func Op(value any) (Operation, error)` | Canonically encodes an operation. |
-| `ValidateActor` | `func ValidateActor(actor Actor) error` | Validates actor fields. |
-| `Canonical`, `CanonicalValue` | `func Canonical(data []byte) ([]byte, error)`; `func CanonicalValue(value any) ([]byte, error)` | Canonical JSON encoding. |
+| `CanonicalValue` | `func CanonicalValue(value any) ([]byte, error)` | Canonical JSON encoding. |
 | `ErrorCode` | `func ErrorCode(err error) string` | Extracts a protocol error code. |
 
 ### Graph and Scheduling Functions
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `NewWork` | `func NewWork(graphID, nodeKey, pool, profile string, priority int, payload []byte, dependsOn []Dependency) (WorkDefinition, error)` | Builds and validates a Work definition. |
-| `ContinuationChild` | `func ContinuationChild(parent WorkDefinition, continuation WorkContinuation, approval *Resource) (WorkDefinition, error)` | Builds and validates a successor Work item with inherited scheduling context and a parent dependency; an issue-routed continuation also gets an approval gate. |
-| `ValidateWork` | `func ValidateWork(work WorkDefinition) error` | Validates a Work definition. |
 | `NodeID` | `func NodeID(graphID, nodeKey string) string` | Computes a Work id. |
-| `IndependentGraphID` | `func IndependentGraphID(payload []byte) (string, error)` | Default graph id from the canonical payload. |
-| `GateKey` | `func GateKey(resource Resource, condition string) string` | Observation key for an external edge. |
 | `FIFOCompare` | `func FIFOCompare(a, b Position) int` | Orders Work by FIFO position. |
-| `ClaimIdentity` | `func ClaimIdentity(requestID, workID string) (claimID, dispatchID, handle string)` | Derives Claim, dispatch, and handle ids. |
 | `PlanDispatch` | `func PlanDispatch(state Projection, parameters DispatchParameters, requestID string) (Decision, error)` | Plans a priority-FIFO `dispatch_next` selection. |
 | `Projection.EligibleWork` | `func (state Projection) EligibleWork(pool string, profiles map[string]DispatchProfile) []*WorkState` | Lists eligible Work in scheduling order. |
 | `Projection.PoolOccupancy` | `func (state Projection) PoolOccupancy(pool string) int` | Counts the pool's occupied slots (open Claims). |
@@ -150,12 +126,6 @@ Differential tests (`differential_*_test.go`) compare Go output byte for byte wi
 | `ParsePolicyEnv` | `func ParsePolicyEnv(data []byte) (PolicyEnv, error)` | Parses a policy environment. |
 | `ValidatePolicyEnv` | `func ValidatePolicyEnv(env PolicyEnv) error` | Validates a policy environment. |
 | `PolicyEnv.MarshalJSON` | `func (env PolicyEnv) MarshalJSON() ([]byte, error)` | Canonical policy-environment encoding. |
-
-### Rendering Functions
-
-| Function | Signature | Description |
-|----------|-----------|-------------|
-| `RenderPool` | `func RenderPool(state Projection, pool string) string` | Renders the pool's tasks as a Markdown kanban table with Todo, In progress, Done, and Not planned columns. Cards use FIFO order, with available tasks ordered by priority; each column is capped at `RenderBoardRows` cards with overflow indicated. An empty pool renders `No tasks in pool \`<pool>\`.`. The function is pure. |
 
 The internal method `limitedOutput.Write` enforces bounded subprocess output
 and is excluded from the public API because its receiver is private.

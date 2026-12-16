@@ -22,15 +22,15 @@ import (
 // scheduled producer with too much pending Work produces only when its doubled
 // schedule fired since its previous scheduled run.
 
-// BackoffConfig is the compiled GH_AW_WORK_QUEUE_BACKOFF of a scheduled producer.
-type BackoffConfig struct {
+// backoffConfig is the compiled GH_AW_WORK_QUEUE_BACKOFF of a scheduled producer.
+type backoffConfig struct {
 	Size      int      `json:"size"`
 	Step      int      `json:"step,omitempty"`
 	Schedules []string `json:"schedules"`
 }
 
-// BackoffDecision is whether a scheduled run produces, with its pending Work and level.
-type BackoffDecision struct {
+// backoffDecision is whether a scheduled run produces, with its pending Work and level.
+type backoffDecision struct {
 	Produce bool `json:"produce"`
 	Pending int  `json:"pending"`
 	Level   int  `json:"level"`
@@ -57,8 +57,8 @@ var backoffCronFields = []struct {
 
 func backoffInvalid(message string) error { return queueError("backoff_invalid", "%s", message) }
 
-// ParseBackoffConfig parses GH_AW_WORK_QUEUE_BACKOFF; nil when unset or empty.
-func ParseBackoffConfig(raw string) (*BackoffConfig, error) {
+// parseBackoffConfig parses GH_AW_WORK_QUEUE_BACKOFF; nil when unset or empty.
+func parseBackoffConfig(raw string) (*backoffConfig, error) {
 	if raw == "" {
 		return nil, nil
 	}
@@ -78,7 +78,7 @@ func ParseBackoffConfig(raw string) (*BackoffConfig, error) {
 	if !ok {
 		return nil, backoffInvalid(fmt.Sprintf("size must be an integer in 1..%d; recompile the workflow", maxBackoff))
 	}
-	config := &BackoffConfig{Size: size}
+	config := &backoffConfig{Size: size}
 	if has(record, "step") {
 		if config.Step, ok = bounded(record["step"]); !ok {
 			return nil, backoffInvalid(fmt.Sprintf("step must be an integer in 1..%d; recompile the workflow", maxBackoff))
@@ -103,9 +103,9 @@ func ParseBackoffConfig(raw string) (*BackoffConfig, error) {
 	return config, nil
 }
 
-// BackoffLevel is the backoff level of a pending Work count: 0 produces on the
+// backoffLevel is the backoff level of a pending Work count: 0 produces on the
 // base schedule; level L ≥ 1 produces on config.Schedules[L-1].
-func BackoffLevel(pending int, config BackoffConfig) int {
+func backoffLevel(pending int, config backoffConfig) int {
 	if pending < config.Size {
 		return 0
 	}
@@ -156,10 +156,10 @@ func backoffCronNumber(digits string) int64 {
 	return min(value, math.MaxInt32)
 }
 
-// CronFiresWithin reports whether the UTC cron `minute hour day month *` fires
+// cronFiresWithin reports whether the UTC cron `minute hour day month *` fires
 // at a minute boundary t with after < t ≤ until (Unix milliseconds); NaN never
 // fires and windows over 366 days always do.
-func CronFiresWithin(cron string, after, until float64) (bool, error) {
+func cronFiresWithin(cron string, after, until float64) (bool, error) {
 	fields := strings.Split(cron, " ")
 	if len(fields) != 5 || fields[4] != "*" {
 		return false, backoffInvalid("cron \"" + cron + "\" must have the form \"minute hour day month *\"")
@@ -222,33 +222,33 @@ func backoffNumber(value any) float64 {
 // producerBackoff decides whether this scheduled producer run produces. Manual
 // and delivery runs are never gated; any error reading the queue or run history
 // fails open.
-func producerBackoff(ctx context.Context, runtime *Runtime, config BackoffConfig) BackoffDecision {
+func producerBackoff(ctx context.Context, runtime *runtime, config backoffConfig) backoffDecision {
 	if runtime.Getenv("GITHUB_EVENT_NAME") != "schedule" {
-		return BackoffDecision{Produce: true}
+		return backoffDecision{Produce: true}
 	}
 	decision, err := producerBackoffDecision(ctx, runtime, config)
 	if err != nil {
 		runtime.Warning("Work queue backoff check failed: " + err.Error() + "; producing")
-		return BackoffDecision{Produce: true}
+		return backoffDecision{Produce: true}
 	}
 	return decision
 }
 
-func producerBackoffDecision(ctx context.Context, runtime *Runtime, config BackoffConfig) (BackoffDecision, error) {
+func producerBackoffDecision(ctx context.Context, runtime *runtime, config backoffConfig) (backoffDecision, error) {
 	actor, err := runtime.Actor("observer")
 	if err != nil {
-		return BackoffDecision{}, err
+		return backoffDecision{}, err
 	}
 	if actor.Workflow == "" {
-		return BackoffDecision{}, errors.New("this run's workflow path is unknown")
+		return backoffDecision{}, errors.New("this run's workflow path is unknown")
 	}
 	queue, err := runtime.OpenQueue("observer", nil)
 	if err != nil {
-		return BackoffDecision{}, err
+		return backoffDecision{}, err
 	}
 	latest, err := queue.Load(ctx)
 	if err != nil {
-		return BackoffDecision{}, err
+		return backoffDecision{}, err
 	}
 	pending := 0
 	for _, work := range latest.State.Works {
@@ -259,35 +259,35 @@ func producerBackoffDecision(ctx context.Context, runtime *Runtime, config Backo
 			pending++
 		}
 	}
-	level := BackoffLevel(pending, config)
+	level := backoffLevel(pending, config)
 	runtime.Info(fmt.Sprintf("Work queue backoff: %d pending Work submitted by %s (backoff-size %d); level %d", pending, actor.Workflow, config.Size, level))
 	if level == 0 {
-		return BackoffDecision{Produce: true, Pending: pending, Level: level}, nil
+		return backoffDecision{Produce: true, Pending: pending, Level: level}, nil
 	}
-	client, err := runtime.GitHub(TokenQueue)
+	client, err := runtime.GitHub(tokenQueue)
 	if err != nil {
-		return BackoffDecision{}, err
+		return backoffDecision{}, err
 	}
 	owner, repo, err := runtime.Repository()
 	if err != nil {
-		return BackoffDecision{}, err
+		return backoffDecision{}, err
 	}
 	base := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/actions"
 	run := object{}
-	if _, err := RESTJSON(ctx, client, http.MethodGet, base+"/runs/"+url.PathEscape(contextRunID(runtime)), nil, &run); err != nil {
-		return BackoffDecision{}, err
+	if _, err := restjson(ctx, client, http.MethodGet, base+"/runs/"+url.PathEscape(contextRunID(runtime)), nil, &run); err != nil {
+		return backoffDecision{}, err
 	}
 	created, hasCreated := run["created_at"]
 	workflowID, hasWorkflow := run["workflow_id"]
 	query := url.Values{"event": {"schedule"}, "created": {"<=" + jsStringValue(created, hasCreated)}, "per_page": {"10"}}
 	listing := object{}
-	if _, err := RESTJSON(ctx, client, http.MethodGet, base+"/workflows/"+url.PathEscape(jsStringValue(workflowID, hasWorkflow))+"/runs?"+query.Encode(), nil, &listing); err != nil {
-		return BackoffDecision{}, err
+	if _, err := restjson(ctx, client, http.MethodGet, base+"/workflows/"+url.PathEscape(jsStringValue(workflowID, hasWorkflow))+"/runs?"+query.Encode(), nil, &listing); err != nil {
+		return backoffDecision{}, err
 	}
 	runs, ok := listing["workflow_runs"].([]any)
 	if !ok {
 		//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript TypeError, pinned by goldens.
-		return BackoffDecision{}, errors.New("Cannot read properties of undefined (reading 'find')")
+		return backoffDecision{}, errors.New("Cannot read properties of undefined (reading 'find')")
 	}
 	var previous object
 	for _, candidate := range runs {
@@ -299,12 +299,12 @@ func producerBackoffDecision(ctx context.Context, runtime *Runtime, config Backo
 	}
 	if previous == nil {
 		runtime.Info("Work queue backoff: no earlier scheduled run; producing")
-		return BackoffDecision{Produce: true, Pending: pending, Level: level}, nil
+		return backoffDecision{Produce: true, Pending: pending, Level: level}, nil
 	}
 	cron := config.Schedules[level-1]
-	produce, err := CronFiresWithin(cron, backoffTime(previous["created_at"]), backoffTime(run["created_at"]))
+	produce, err := cronFiresWithin(cron, backoffTime(previous["created_at"]), backoffTime(run["created_at"]))
 	if err != nil {
-		return BackoffDecision{}, err
+		return backoffDecision{}, err
 	}
 	previousID := jsStringValue(previous["id"], has(previous, "id"))
 	if produce {
@@ -312,12 +312,12 @@ func producerBackoffDecision(ctx context.Context, runtime *Runtime, config Backo
 	} else {
 		runtime.Info("Work queue backoff: schedule \"" + cron + "\" has not fired since scheduled run " + previousID + "; not producing")
 	}
-	return BackoffDecision{Produce: produce, Pending: pending, Level: level}, nil
+	return backoffDecision{Produce: produce, Pending: pending, Level: level}, nil
 }
 
 // writeDenialSummary is pre_activation_summary.cjs#writeDenialSummary: the
 // pre_activation_skip.md prompt when it is installed, else the built-in notice.
-func writeDenialSummary(runtime *Runtime, reason, remediation string) error {
+func writeDenialSummary(runtime *runtime, reason, remediation string) error {
 	content := ""
 	if temp := runtime.Getenv("RUNNER_TEMP"); temp != "" {
 		if template, err := os.ReadFile(filepath.Join(temp, "gh-aw", "prompts", "pre_activation_skip.md")); err == nil {
@@ -337,8 +337,8 @@ func writeDenialSummary(runtime *Runtime, reason, remediation string) error {
 }
 
 // runBackoffStep is the pre-activation gate of a scheduled queue producer.
-func runBackoffStep(ctx context.Context, runtime *Runtime) error {
-	config, err := ParseBackoffConfig(runtime.Getenv("GH_AW_WORK_QUEUE_BACKOFF"))
+func runBackoffStep(ctx context.Context, runtime *runtime) error {
+	config, err := parseBackoffConfig(runtime.Getenv("GH_AW_WORK_QUEUE_BACKOFF"))
 	if err != nil {
 		return err
 	}

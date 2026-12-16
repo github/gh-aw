@@ -76,12 +76,12 @@ type executionRequest struct {
 }
 
 // open opens the request's per-Claim execution with the queue client.
-func (request executionRequest) open(rt *Runtime) (*claimExecution, error) {
+func (request executionRequest) open(rt *runtime) (*claimExecution, error) {
 	assignment, err := decodeStrict(request.Assignment)
 	if err != nil {
 		return nil, err
 	}
-	client, err := rt.GitHub(TokenQueue)
+	client, err := rt.GitHub(tokenQueue)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +94,7 @@ func (request executionRequest) open(rt *Runtime) (*claimExecution, error) {
 }
 
 // claimContextResult is the claim.context answer.
-func claimContextResult(scope *ClaimScope) (map[string]any, error) {
+func claimContextResult(scope *claimScope) (map[string]any, error) {
 	if scope == nil {
 		return map[string]any{"scope": nil}, nil
 	}
@@ -105,11 +105,11 @@ func claimContextResult(scope *ClaimScope) (map[string]any, error) {
 	result["assignment"] = scope.Assignment
 	member := assignmentMember(scope.Assignment)
 	handle, _ := member["handle"].(string)
-	identity, err := ClaimIdentityOf(handle, scope.Assignment)
+	identity, err := claimIdentityOf(handle, scope.Assignment)
 	if err != nil {
 		return nil, err
 	}
-	result["identity"], result["namespace"] = identity, ClaimNamespace(identity)
+	result["identity"], result["namespace"] = identity, claimNamespace(identity)
 	if scope.TransactionLog != "" {
 		if state, err := ReplayLedger([]byte(scope.TransactionLog)); err == nil {
 			if work := state.Works[identity.WorkID]; work != nil {
@@ -120,7 +120,7 @@ func claimContextResult(scope *ClaimScope) (map[string]any, error) {
 	return result, nil
 }
 
-func rpcClaimContext(_ context.Context, rt *Runtime, request json.RawMessage) (any, error) {
+func rpcClaimContext(_ context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		Payload json.RawMessage `json:"payload"`
 	}
@@ -136,17 +136,17 @@ func rpcClaimContext(_ context.Context, rt *Runtime, request json.RawMessage) (a
 	if err != nil {
 		return nil, err
 	}
-	scope, err := ReadClaimScopeContext(rt, payload, present)
+	scope, err := readClaimScopeContext(rt, payload, present)
 	if err != nil {
 		return nil, err
 	}
 	return claimContextResult(scope)
 }
 
-func rpcClaimNormalize(_ context.Context, rt *Runtime, request json.RawMessage) (any, error) {
+func rpcClaimNormalize(_ context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		Assignment    json.RawMessage       `json:"assignment"`
-		Snapshot      *ClaimSnapshotSummary `json:"snapshot"`
+		Snapshot      *claimSnapshotSummary `json:"snapshot"`
 		Role          *string               `json:"role"`
 		CurrentHandle string                `json:"current_handle"`
 		Messages      []json.RawMessage     `json:"messages"`
@@ -154,15 +154,15 @@ func rpcClaimNormalize(_ context.Context, rt *Runtime, request json.RawMessage) 
 	if err := decodeRPC(request, &input); err != nil {
 		return nil, err
 	}
-	var scope *ClaimScope
+	var scope *claimScope
 	if input.Snapshot != nil {
-		scope = &ClaimScope{Snapshot: *input.Snapshot}
+		scope = &claimScope{Snapshot: *input.Snapshot}
 		assignment, _, err := decodeGeneric(input.Assignment)
 		if err != nil {
 			return nil, err
 		}
 		if assignment != nil {
-			if scope.Assignment, err = NormalizeAssignment(assignment); err != nil {
+			if scope.Assignment, err = normalizeAssignment(assignment); err != nil {
 				return nil, err
 			}
 		}
@@ -177,7 +177,7 @@ func rpcClaimNormalize(_ context.Context, rt *Runtime, request json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
-		normalized, err := NormalizeRuntimeMessage(orderedGeneric(ordered), scope, input.CurrentHandle, queueEnabled(rt.Env), role)
+		normalized, err := normalizeRuntimeMessage(orderedGeneric(ordered), scope, input.CurrentHandle, queueEnabled(rt.Env), role)
 		if err != nil {
 			item := map[string]any{"ok": false, "message": err.Error()}
 			if code := ErrorCode(err); code != "" {
@@ -195,7 +195,7 @@ func rpcClaimNormalize(_ context.Context, rt *Runtime, request json.RawMessage) 
 	return map[string]any{"items": items}, nil
 }
 
-func rpcClaimAuthorize(ctx context.Context, rt *Runtime, request json.RawMessage) (any, error) {
+func rpcClaimAuthorize(ctx context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		executionRequest
 		Message           json.RawMessage `json:"message"`
@@ -222,7 +222,7 @@ func rpcClaimAuthorize(ctx context.Context, rt *Runtime, request json.RawMessage
 	return proof, err
 }
 
-func rpcClaimArtifact(_ context.Context, rt *Runtime, request json.RawMessage) (any, error) {
+func rpcClaimArtifact(_ context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		Assignment json.RawMessage `json:"assignment"`
 		Base       *string         `json:"base"`
@@ -237,31 +237,31 @@ func rpcClaimArtifact(_ context.Context, rt *Runtime, request json.RawMessage) (
 	if err != nil {
 		return nil, err
 	}
-	assignment, err := NormalizeAssignment(value)
+	assignment, err := normalizeAssignment(value)
 	if err != nil {
 		return nil, err
 	}
 	handle, _ := assignmentMember(assignment)["handle"].(string)
-	identity, err := ClaimIdentityOf(handle, assignment)
+	identity, err := claimIdentityOf(handle, assignment)
 	if err != nil {
 		return nil, err
 	}
-	result := map[string]any{"namespace": ClaimNamespace(identity), "path": nil}
+	result := map[string]any{"namespace": claimNamespace(identity), "path": nil}
 	switch {
 	case input.Filename != "":
 		if result["path"], err = scopedArtifactFilename(input.Filename, handle, assignment); err != nil {
 			return nil, err
 		}
 	case input.Base != nil:
-		if result["path"], err = ClaimArtifactPath(*input.Base, handle, assignment); err != nil {
+		if result["path"], err = claimArtifactPath(*input.Base, handle, assignment); err != nil {
 			return nil, err
 		}
 	}
 	if input.CheckFile != "" {
-		return result, AssertClaimArtifactFile(input.CheckFile, input.CheckDir, handle, assignment)
+		return result, assertClaimArtifactFile(input.CheckFile, input.CheckDir, handle, assignment)
 	}
 	if input.CheckDir != "" {
-		_, err = AssertClaimArtifactDirectory(input.CheckDir, handle, assignment)
+		_, err = assertClaimArtifactDirectory(input.CheckDir, handle, assignment)
 	}
 	return result, err
 }
@@ -282,7 +282,7 @@ type rpcGateRequest struct {
 	TargetRepository  string          `json:"target_repository"`
 }
 
-func rpcEffectGate(ctx context.Context, rt *Runtime, request json.RawMessage) (any, error) {
+func rpcEffectGate(ctx context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input rpcGateRequest
 	if err := decodeRPC(request, &input); err != nil {
 		return nil, err
@@ -302,7 +302,7 @@ func rpcEffectGate(ctx context.Context, rt *Runtime, request json.RawMessage) (a
 			record = object{}
 		}
 		if !isGraphMutation(input.Query) {
-			return EffectGate{Kind: "read"}, nil
+			return effectGate{Kind: "read"}, nil
 		}
 		repositories, targets, err := x.gateGraphMutation(ctx, input.Query, record)
 		if err != nil {
@@ -312,8 +312,8 @@ func rpcEffectGate(ctx context.Context, rt *Runtime, request json.RawMessage) (a
 		if len(repositories) == 1 {
 			repository = repositories[0]
 		}
-		gate := EffectGate{Kind: "write", Record: &EffectRecord{Repository: repository, Kind: "graphql"}, Targets: targets}
-		if roots, err := MutationArguments(input.Query, record); err == nil && len(roots) == 1 && roots[0].Field == "createCommitOnBranch" {
+		gate := effectGate{Kind: "write", Record: &effectRecord{Repository: repository, Kind: "graphql"}, Targets: targets}
+		if roots, err := mutationArguments(input.Query, record); err == nil && len(roots) == 1 && roots[0].Field == "createCommitOnBranch" {
 			gate.CommitOnBranch = true
 		}
 		return gate, nil
@@ -337,7 +337,7 @@ func rpcEffectGate(ctx context.Context, rt *Runtime, request json.RawMessage) (a
 	if route == "" {
 		route = input.URL
 	}
-	call := RESTEffectCall{Names: input.Names, Method: strings.ToUpper(input.Method), Route: route, URL: input.URL, Body: body}
+	call := restEffectCall{Names: input.Names, Method: strings.ToUpper(input.Method), Route: route, URL: input.URL, Body: body}
 	call.Params, _ = params.(object)
 	if list, ok := compiled.([]any); hasCompiled && ok {
 		targets := make([]object, 0, len(list))
@@ -351,7 +351,7 @@ func rpcEffectGate(ctx context.Context, rt *Runtime, request json.RawMessage) (a
 	return gate, err
 }
 
-func rpcEffectResources(ctx context.Context, rt *Runtime, request json.RawMessage) (any, error) {
+func rpcEffectResources(ctx context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		executionRequest
 		Resources  []json.RawMessage `json:"resources"`
@@ -397,7 +397,7 @@ func rpcEffectResources(ctx context.Context, rt *Runtime, request json.RawMessag
 	return map[string]any{"targets": targets}, nil
 }
 
-func rpcEffectAppend(_ context.Context, rt *Runtime, request json.RawMessage) (any, error) {
+func rpcEffectAppend(_ context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		Effects       []json.RawMessage `json:"effects"`
 		File          string            `json:"file"`
@@ -437,7 +437,7 @@ func rpcEffectAppend(_ context.Context, rt *Runtime, request json.RawMessage) (a
 	if file == "" {
 		file = effectsFilePath(rt.Env)
 	}
-	lines, err := AppendClaimEffects(effects, file)
+	lines, err := appendClaimEffects(effects, file)
 	result["lines"] = lines
 	return result, err
 }
@@ -471,7 +471,7 @@ func (x *claimExecution) executeClaimEffect(ctx context.Context, request claimEf
 	return nil, plainError("Unsupported Claim effect handler " + quoteASCII(request.Kind))
 }
 
-func rpcEffectExecute(ctx context.Context, rt *Runtime, request json.RawMessage) (any, error) {
+func rpcEffectExecute(ctx context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		executionRequest
 		Kind    string          `json:"kind"`
@@ -510,7 +510,7 @@ func rpcEffectExecute(ctx context.Context, rt *Runtime, request json.RawMessage)
 	return map[string]any{"result": result, "effects": x.effectRecords()}, nil
 }
 
-func rpcAdapterProject(_ context.Context, rt *Runtime, request json.RawMessage) (any, error) {
+func rpcAdapterProject(_ context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		Assignment json.RawMessage `json:"assignment"`
 		Type       string          `json:"type"`
@@ -544,7 +544,7 @@ func rpcAdapterProject(_ context.Context, rt *Runtime, request json.RawMessage) 
 	return map[string]any{"projected": projected}, nil
 }
 
-func rpcGitAuthorizePush(ctx context.Context, rt *Runtime, request json.RawMessage) (any, error) {
+func rpcGitAuthorizePush(ctx context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		executionRequest
 		Remote string `json:"remote"`
@@ -565,7 +565,7 @@ func rpcGitAuthorizePush(ctx context.Context, rt *Runtime, request json.RawMessa
 	return map[string]any{"repositories": repositories}, nil
 }
 
-func rpcMemoryPrepare(_ context.Context, rt *Runtime, request json.RawMessage) (any, error) {
+func rpcMemoryPrepare(_ context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		Message    json.RawMessage `json:"message"`
 		Config     json.RawMessage `json:"config"`
@@ -585,13 +585,13 @@ func rpcMemoryPrepare(_ context.Context, rt *Runtime, request json.RawMessage) (
 	if input.Message == nil {
 		input.Message = json.RawMessage("null")
 	}
-	return PrepareMemorySnapshot(rt.Env, input.Message, config, assignment, hasAssignment)
+	return prepareMemorySnapshot(rt.Env, input.Message, config, assignment, hasAssignment)
 }
 
 // loadPartitionedAgentOutput is loadAgentOutput({partitioning:true}) outside a
 // Claim execution: every item normalized against the snapshot's Claim scope,
 // failures kept as rejected items. ok=false carries the load failure text.
-func loadPartitionedAgentOutput(rt *Runtime, scope *ClaimScope) ([]any, bool, string) {
+func loadPartitionedAgentOutput(rt *runtime, scope *claimScope) ([]any, bool, string) {
 	filename := rt.Getenv("GH_AW_AGENT_OUTPUT")
 	if filename == "" {
 		rt.Info("No GH_AW_AGENT_OUTPUT environment variable found")
@@ -633,7 +633,7 @@ func loadPartitionedAgentOutput(rt *Runtime, scope *ClaimScope) ([]any, bool, st
 				ordered.set("type", normalizeSafeOutputName(kind))
 			}
 		}
-		normalized, err := NormalizeRuntimeMessage(orderedGeneric(item), scope, "", enabled, role)
+		normalized, err := normalizeRuntimeMessage(orderedGeneric(item), scope, "", enabled, role)
 		if err == nil {
 			result = append(result, orderedScoped(item, normalized))
 			continue
@@ -659,7 +659,7 @@ func loadPartitionedAgentOutput(rt *Runtime, scope *ClaimScope) ([]any, bool, st
 }
 
 // runPrepareClaimAdapter is the prepare job step of a Claim adapter.
-func runPrepareClaimAdapter(ctx context.Context, rt *Runtime, _ *cobra.Command) error {
+func runPrepareClaimAdapter(ctx context.Context, rt *runtime, _ *cobra.Command) error {
 	if claimStagedMode(rt.Env, object{"staged": rt.Getenv("GH_AW_CLAIM_ADAPTER_STAGED")}) {
 		rt.Info("Staged Claim adapter preparation skipped before execution Claims")
 		return rt.SetOutput("active", "false")
@@ -668,7 +668,7 @@ func runPrepareClaimAdapter(ctx context.Context, rt *Runtime, _ *cobra.Command) 
 	if err != nil {
 		return err
 	}
-	scope, err := ReadClaimScopeContext(rt, payload, present)
+	scope, err := readClaimScopeContext(rt, payload, present)
 	if err != nil {
 		return err
 	}
@@ -693,7 +693,7 @@ func runPrepareClaimAdapter(ctx context.Context, rt *Runtime, _ *cobra.Command) 
 	orderedAssignment := any(scope.Assignment)
 	snapshotPath := rt.Getenv("GH_AW_WORK_QUEUE_SNAPSHOT")
 	if snapshotPath == "" {
-		snapshotPath = DefaultSnapshotPath
+		snapshotPath = defaultSnapshotPath
 	}
 	if data, err := os.ReadFile(snapshotPath); err == nil {
 		if snapshot, err := decodeOrdered(data); err == nil {
@@ -702,7 +702,7 @@ func runPrepareClaimAdapter(ctx context.Context, rt *Runtime, _ *cobra.Command) 
 			}
 		}
 	}
-	client, err := rt.GitHub(TokenQueue)
+	client, err := rt.GitHub(tokenQueue)
 	if err != nil {
 		return err
 	}
@@ -737,17 +737,17 @@ func runPrepareClaimAdapter(ctx context.Context, rt *Runtime, _ *cobra.Command) 
 // memoryCommand is `work-queue memory restore`.
 func memoryCommand() *cobra.Command {
 	command := &cobra.Command{Use: "memory", Short: "Work queue memory history (GitHub Actions only)", Args: cobra.NoArgs}
-	var options MemoryRestoreOptions
+	var options memoryRestoreOptions
 	restore := &cobra.Command{
 		Use: "restore", Short: "Read a memory history: the legacy branch and every Claim snapshot",
 		Args: cobra.NoArgs, SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			rt := NewRuntime(cmd.OutOrStdout(), cmd.ErrOrStderr())
-			client, err := rt.GitHub(TokenQueue)
+			rt := newRuntime(cmd.OutOrStdout(), cmd.ErrOrStderr())
+			client, err := rt.GitHub(tokenQueue)
 			if err != nil {
 				return err
 			}
-			history, err := RestoreMemory(cmd.Context(), client, options)
+			history, err := restoreMemory(cmd.Context(), client, options)
 			if err != nil {
 				return err
 			}

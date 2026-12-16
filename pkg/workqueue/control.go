@@ -28,7 +28,7 @@ var controlLog = logger.New("workqueue:dispatch")
 
 // controlOptions is the job context of one control pass.
 type controlOptions struct {
-	runtime *Runtime
+	runtime *runtime
 	payload object
 	// config is the compiled safe-outputs.dispatch-workflow configuration.
 	config object
@@ -45,10 +45,10 @@ type controlOptions struct {
 	// incompletely identified references.
 	resolver *dependencyResolver
 	// dispatchClient launches workers; nil uses the queue client.
-	dispatchClient GitHub
+	dispatchClient gitHub
 }
 
-func newControlOptions(runtime *Runtime) (*controlOptions, error) {
+func newControlOptions(runtime *runtime) (*controlOptions, error) {
 	payload, err := runtime.Event()
 	if err != nil {
 		return nil, err
@@ -58,27 +58,27 @@ func newControlOptions(runtime *Runtime) (*controlOptions, error) {
 
 // controlRuntime is the job's queue role (resolveWorkQueueRuntime); the role
 // defaults to GH_AW_WORK_QUEUE_ROLE, where an empty value is invalid.
-func controlRuntime(runtime *Runtime, payload object, role string, roleSet, requireAssignment bool) (WorkQueueRuntimeRole, error) {
+func controlRuntime(runtime *runtime, payload object, role string, roleSet, requireAssignment bool) (workQueueRuntimeRole, error) {
 	if !roleSet {
 		role, roleSet = runtime.LookupEnv("GH_AW_WORK_QUEUE_ROLE")
 	}
 	if roleSet && role == "" {
-		if _, err := ReadInboundWorkQueueAssignment(payload); err != nil {
-			return WorkQueueRuntimeRole{}, err
+		if _, err := readInboundWorkQueueAssignment(payload); err != nil {
+			return workQueueRuntimeRole{}, err
 		}
-		return WorkQueueRuntimeRole{}, typeError("work_queue_runtime_role_invalid")
+		return workQueueRuntimeRole{}, typeError("work_queue_runtime_role_invalid")
 	}
-	return ResolveWorkQueueRuntime(payload, role, requireAssignment)
+	return resolveWorkQueueRuntime(payload, role, requireAssignment)
 }
 
 // queueRuntime is the job's queue role; observers never write the ledger.
-func (o *controlOptions) queueRuntime() (WorkQueueRuntimeRole, error) {
+func (o *controlOptions) queueRuntime() (workQueueRuntimeRole, error) {
 	runtime, err := controlRuntime(o.runtime, o.payload, o.role, o.roleSet, o.requireAssignment)
 	if err != nil {
-		return WorkQueueRuntimeRole{}, err
+		return workQueueRuntimeRole{}, err
 	}
 	if runtime.Role == "observer" {
-		return WorkQueueRuntimeRole{}, queueError("unauthorized_operation", "observers cannot publish queue controls")
+		return workQueueRuntimeRole{}, queueError("unauthorized_operation", "observers cannot publish queue controls")
 	}
 	return runtime, nil
 }
@@ -87,7 +87,7 @@ func (o *controlOptions) requirePolicy() (*PolicyEnv, error) {
 	if o.policy != nil {
 		return o.policy, nil
 	}
-	policy, err := ReadPolicyEnv(o.runtime.Env)
+	policy, err := readPolicyEnv(o.runtime.Env)
 	if err != nil {
 		return nil, err
 	}
@@ -111,21 +111,21 @@ func (o *controlOptions) isStaged() bool {
 	return o.staged || controlStagedMode(o.runtime.Env, o.config)
 }
 
-func (o *controlOptions) queue(role string, policy *PolicyEnv) (Queue, error) {
+func (o *controlOptions) queue(role string, policy *PolicyEnv) (queue, error) {
 	return o.runtime.OpenQueue(role, policy)
 }
 
 // launchClient is the worker-launch client: the dispatch client, else the queue client.
-func (o *controlOptions) launchClient() (GitHub, error) {
+func (o *controlOptions) launchClient() (gitHub, error) {
 	if o.dispatchClient != nil {
 		return o.dispatchClient, nil
 	}
-	return o.runtime.GitHub(TokenQueue)
+	return o.runtime.GitHub(tokenQueue)
 }
 
 // workerParent is the Work of a worker run's own bound open Claim; its
 // children inherit its graph and pool.
-func (o *controlOptions) workerParent(state Projection, runtime WorkQueueRuntimeRole) (*WorkState, error) {
+func (o *controlOptions) workerParent(state Projection, runtime workQueueRuntimeRole) (*WorkState, error) {
 	var dispatch *DispatchState
 	if runtime.Assignment != nil {
 		dispatch = state.Dispatches[runtime.Assignment.DispatchID]
@@ -142,7 +142,7 @@ func (o *controlOptions) workerParent(state Projection, runtime WorkQueueRuntime
 
 // inheritWorkerSubmission defaults a worker's child graph, pool, priority and
 // profile to its parent Work.
-func (o *controlOptions) inheritWorkerSubmission(state Projection, runtime WorkQueueRuntimeRole, parameters any) (any, error) {
+func (o *controlOptions) inheritWorkerSubmission(state Projection, runtime workQueueRuntimeRole, parameters any) (any, error) {
 	if runtime.Role != "worker" {
 		return parameters, nil
 	}
@@ -272,8 +272,8 @@ func (o *controlOptions) resolveAdmissionResources(ctx context.Context, works []
 	return nil
 }
 
-func (o *controlOptions) requireSubmitAllowed(runtime WorkQueueRuntimeRole) error {
-	if runtime.Role == "worker" && !WorkerSubmitAllowed(o.runtime.Env) {
+func (o *controlOptions) requireSubmitAllowed(runtime workQueueRuntimeRole) error {
+	if runtime.Role == "worker" && !workerSubmitAllowed(o.runtime.Env) {
 		return queueError("work_queue_worker_submit_disabled", "tools.work-queue.allow-submit is false for this worker")
 	}
 	return nil
@@ -281,32 +281,32 @@ func (o *controlOptions) requireSubmitAllowed(runtime WorkQueueRuntimeRole) erro
 
 // submitIntent commits staged Work. Existing Work IDs are idempotent no-ops;
 // the pool's pending Work (available or claimed) may not exceed pending_limit.
-func (o *controlOptions) submitIntent(ctx context.Context, runtime WorkQueueRuntimeRole, intentID any, parameters any) (ControlReceipt, error) {
+func (o *controlOptions) submitIntent(ctx context.Context, runtime workQueueRuntimeRole, intentID any, parameters any) (controlReceipt, error) {
 	if err := o.requireSubmitAllowed(runtime); err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
 	policy, err := o.requirePolicy()
 	if err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
 	queue, err := o.queue(runtime.Role, policy)
 	if err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
 	latest, err := queue.Load(ctx)
 	if err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
 	inherited, err := o.inheritWorkerSubmission(latest.State, runtime, parameters)
 	if err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
-	works, err := NormalizeSubmitParameters(inherited, policy)
+	works, err := normalizeSubmitParameters(inherited, policy)
 	if err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
 	if err := o.resolveAdmissionResources(ctx, works); err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
 	workIDs := make([]string, len(works))
 	for index, work := range works {
@@ -344,10 +344,10 @@ func (o *controlOptions) submitIntent(ctx context.Context, runtime WorkQueueRunt
 		return fresh, nil
 	})
 	if err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
 	controlLog.Printf("intent.submit.committed works=%d recovered=%t", len(works), published.Recovered)
-	receipt := ControlReceipt{IntentID: intentID, RequestID: published.Request.ID, Status: "committed"}
+	receipt := controlReceipt{IntentID: intentID, RequestID: published.Request.ID, Status: "committed"}
 	if published.Commit != nil {
 		receipt.CommitID = published.Commit.ID
 	}
@@ -391,7 +391,7 @@ func (o *controlOptions) refreshObservations(ctx context.Context, state Projecti
 			if edge.Kind == "work" || len(edges) >= budget {
 				continue
 			}
-			key := GateKey(*edge.Resource, edge.Condition)
+			key := gateKey(*edge.Resource, edge.Condition)
 			if observation, ok := state.Observations[key]; (!ok || observation.State != "ready") && !keys[key] {
 				keys[key] = true
 				edges = append(edges, edge)
@@ -458,16 +458,16 @@ func controlJSON(value any) (string, error) {
 // launchDispatch re-checks the Dispatch's workflow against the allowlist, posts
 // the worker launch and reads back the created run, then records
 // Dispatch{started} with that run and revision, or a launch_failed Release.
-func (o *controlOptions) launchDispatch(ctx context.Context, policy *PolicyEnv, dispatch *DispatchState, allowed map[string]bool) LaunchReceipt {
+func (o *controlOptions) launchDispatch(ctx context.Context, policy *PolicyEnv, dispatch *DispatchState, allowed map[string]bool) launchReceipt {
 	dispatchID := dispatch.DispatchID
 	failure := ""
-	var launch *LaunchEvidence
+	var launch *launchEvidence
 	if !allowed[dispatch.Workflow] {
 		controlLog.Printf("launch.workflow.not_allowlisted allowed=%d", len(allowed))
 		failure = "not_allowlisted"
 	} else if evidence, err := o.postLaunch(ctx, dispatch); err != nil {
 		logFailure(controlLog, "launch.post.failed", err)
-		failure = LaunchFailureReason(err)
+		failure = launchFailureReason(err)
 	} else {
 		launch = &evidence
 	}
@@ -479,7 +479,7 @@ func (o *controlOptions) launchDispatch(ctx context.Context, policy *PolicyEnv, 
 				return nil, nil
 			}
 			if launch == nil {
-				return ReleaseOperations(state, dispatchID, "launch_failed", policy), nil
+				return releaseOperations(state, dispatchID, "launch_failed", policy), nil
 			}
 			operation, err := Op(DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: launch.RunID, Revision: launch.Revision})
 			return []Operation{operation}, err
@@ -490,24 +490,24 @@ func (o *controlOptions) launchDispatch(ctx context.Context, policy *PolicyEnv, 
 		o.runtime.Warning("Work queue could not record the launch of " + dispatchID + "; maintenance resolves the dispatch.")
 	}
 	if failure != "" {
-		return LaunchReceipt{DispatchID: dispatchID, State: "launch_failed", Reason: failure}
+		return launchReceipt{DispatchID: dispatchID, State: "launch_failed", Reason: failure}
 	}
-	return LaunchReceipt{DispatchID: dispatchID, State: "started"}
+	return launchReceipt{DispatchID: dispatchID, State: "started"}
 }
 
 // postLaunch posts one worker launch and returns its verified run.
-func (o *controlOptions) postLaunch(ctx context.Context, dispatch *DispatchState) (LaunchEvidence, error) {
+func (o *controlOptions) postLaunch(ctx context.Context, dispatch *DispatchState) (launchEvidence, error) {
 	client, err := o.launchClient()
 	if err != nil {
-		return LaunchEvidence{}, err
+		return launchEvidence{}, err
 	}
 	owner, repo, err := o.runtime.Repository()
 	if err != nil {
-		return LaunchEvidence{}, err
+		return launchEvidence{}, err
 	}
-	assignment, err := controlJSON(WorkQueueAssignmentInput{Version: Version, DispatchID: dispatch.DispatchID})
+	assignment, err := controlJSON(workQueueAssignmentInput{Version: Version, DispatchID: dispatch.DispatchID})
 	if err != nil {
-		return LaunchEvidence{}, err
+		return launchEvidence{}, err
 	}
 	inputs := map[string]string{"work_queue_assignment": assignment}
 	if supportsAwContext(o.config, dispatch.Workflow) {
@@ -518,30 +518,30 @@ func (o *controlOptions) postLaunch(ctx context.Context, dispatch *DispatchState
 			inputs["aw_context"] = awContext
 		}
 	}
-	destination := QueueDestination{Owner: owner, Repo: repo, Workflow: dispatch.Workflow}
+	destination := queueDestination{Owner: owner, Repo: repo, Workflow: dispatch.Workflow}
 	if targetRef := o.config["target-ref"]; jsTruthy(targetRef, true) {
 		ref, ok := targetRef.(string)
 		if !ok {
-			return LaunchEvidence{}, plainError("work_queue_dispatch_ref_missing")
+			return launchEvidence{}, plainError("work_queue_dispatch_ref_missing")
 		}
 		destination.Ref = ref
 	} else {
 		destination.Ref = o.runtime.Getenv("GITHUB_REF")
 	}
-	response, err := PostQueueDispatch(ctx, client, destination, inputs)
+	response, err := postQueueDispatch(ctx, client, destination, inputs)
 	if err != nil {
-		return LaunchEvidence{}, err
+		return launchEvidence{}, err
 	}
-	return LaunchedRunEvidence(ctx, client, destination, response)
+	return launchedRunEvidence(ctx, client, destination, response)
 }
 
 // dispatchQueueIntent claims the pool's next eligible Work (priority, then
 // FIFO) and launches one worker per Dispatch. Pool limits come from the
 // compiled policy environment on every run.
-func (o *controlOptions) dispatchQueueIntent(ctx context.Context, message object, remaining int) (ControlReceipt, error) {
+func (o *controlOptions) dispatchQueueIntent(ctx context.Context, message object, remaining int) (controlReceipt, error) {
 	runtime, err := o.queueRuntime()
 	if err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
 	requested := object{}
 	for key, value := range message {
@@ -550,57 +550,57 @@ func (o *controlOptions) dispatchQueueIntent(ctx context.Context, message object
 		}
 	}
 	if kind, typed := message["type"]; typed && kind != "work_queue_dispatch_next" {
-		return ControlReceipt{}, queueError("work_queue_intent_invalid", "unsupported queue control message")
+		return controlReceipt{}, queueError("work_queue_intent_invalid", "unsupported queue control message")
 	}
 	if runtime.Role != "dispatcher" {
-		return ControlReceipt{}, queueError("work_queue_worker_dispatch_unsupported", "only dispatchers publish dispatch_next")
+		return controlReceipt{}, queueError("work_queue_worker_dispatch_unsupported", "only dispatchers publish dispatch_next")
 	}
-	normalized, err := NormalizeDispatchParameters(requested)
+	normalized, err := normalizeDispatchParameters(requested)
 	if err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
 	if normalized.MaxDispatches > remaining {
-		return ControlReceipt{}, queueError("work_queue_dispatch_budget_exceeded", "dispatch request exceeds the run's dispatch budget")
+		return controlReceipt{}, queueError("work_queue_dispatch_budget_exceeded", "dispatch request exceeds the run's dispatch budget")
 	}
 	policy, err := o.requirePolicy()
 	if err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
-	pool, err := PoolEnvOf(policy, normalized.Pool)
+	pool, err := poolEnvOf(policy, normalized.Pool)
 	if err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
 	// Claims go only to workers this dispatcher is compiled to launch; replay pins them to the request.
 	allowed := allowedWorkerWorkflows(o.config)
 	profiles := map[string]DispatchProfile{}
 	for _, worker := range policy.Workers {
-		if workflow := WorkerWorkflow(worker); allowed[workflow] {
+		if workflow := workerWorkflow(worker); allowed[workflow] {
 			profiles[worker] = DispatchProfile{Workflow: workflow}
 		}
 	}
 	if len(profiles) == 0 {
-		return ControlReceipt{}, queueError("work_queue_worker_not_allowlisted", "pool %s has no worker profile in this dispatcher's dispatch-workflow allowlist", normalized.Pool)
+		return controlReceipt{}, queueError("work_queue_worker_not_allowlisted", "pool %s has no worker profile in this dispatcher's dispatch-workflow allowlist", normalized.Pool)
 	}
 	controlLog.Printf("dispatch.profiles.allowlisted profiles=%d excluded=%d", len(profiles), len(policy.Workers)-len(profiles))
 	parameters := DispatchParameters{Pool: normalized.Pool, MaxClaims: normalized.MaxClaims, MaxDispatches: normalized.MaxDispatches, Concurrency: pool.Concurrency, Profiles: profiles}
 	intentID := message["intent_id"]
 	if o.isStaged() {
-		return ControlReceipt{IntentID: intentID, Status: "committed", DispatchOutcome: &DispatchOutcome{Launches: []LaunchReceipt{}}}, nil
+		return controlReceipt{IntentID: intentID, Status: "committed", DispatchOutcome: &DispatchOutcome{Launches: []launchReceipt{}}}, nil
 	}
 	queue, err := o.queue("dispatcher", policy)
 	if err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
 	latest, err := queue.Load(ctx)
 	if err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
 	observations := o.refreshObservations(ctx, latest.State, parameters)
 	published, err := queue.Publish(ctx, "dispatch_next", parameters, func(state Projection, request Request) ([]Operation, error) {
 		return planDispatchWithObservations(state, parameters, request.ID, observations)
 	})
 	if err != nil {
-		return ControlReceipt{}, err
+		return controlReceipt{}, err
 	}
 	dispatches := []*DispatchState{}
 	for _, id := range published.State.DispatchOrder() {
@@ -608,14 +608,14 @@ func (o *controlOptions) dispatchQueueIntent(ctx context.Context, message object
 			dispatches = append(dispatches, dispatch)
 		}
 	}
-	launches := []LaunchReceipt{}
+	launches := []launchReceipt{}
 	for _, dispatch := range dispatches {
 		if dispatch.State == "reserved" {
 			launches = append(launches, o.launchDispatch(ctx, policy, dispatch, allowed))
 		}
 	}
 	controlLog.Printf("intent.dispatch.complete dispatches=%d launches=%d", len(dispatches), len(launches))
-	receipt := ControlReceipt{IntentID: intentID, RequestID: published.Request.ID, Status: "committed", DispatchOutcome: &DispatchOutcome{Dispatches: len(dispatches), Launches: launches}}
+	receipt := controlReceipt{IntentID: intentID, RequestID: published.Request.ID, Status: "committed", DispatchOutcome: &DispatchOutcome{Dispatches: len(dispatches), Launches: launches}}
 	if published.Commit != nil {
 		receipt.CommitID = published.Commit.ID
 	}
@@ -633,7 +633,7 @@ func planDispatchWithObservations(state Projection, parameters DispatchParameter
 			return nil, err
 		}
 		current := []byte("null")
-		if existing, ok := state.Observations[GateKey(observation.Resource, observation.Condition)]; ok {
+		if existing, ok := state.Observations[gateKey(observation.Resource, observation.Condition)]; ok {
 			if current, err = CanonicalValue(existing); err != nil {
 				return nil, err
 			}
@@ -645,7 +645,7 @@ func planDispatchWithObservations(state Projection, parameters DispatchParameter
 	plan := func(overlay []ObservationOperation) (Decision, error) {
 		observed := state.Clone()
 		for _, observation := range overlay {
-			observed.Observations[GateKey(observation.Resource, observation.Condition)] = observation
+			observed.Observations[gateKey(observation.Resource, observation.Condition)] = observation
 		}
 		return PlanDispatch(observed, parameters, requestID)
 	}
@@ -657,13 +657,13 @@ func planDispatchWithObservations(state Projection, parameters DispatchParameter
 	for _, claim := range decision.Operations {
 		if work := state.Works[claim.WorkID]; work != nil {
 			if gate := approvalGate(work.WorkDefinition); gate != nil {
-				granted[GateKey(*gate.Resource, gate.Condition)] = true
+				granted[gateKey(*gate.Resource, gate.Condition)] = true
 			}
 		}
 	}
 	fresh := []ObservationOperation{}
 	for _, observation := range changed {
-		if observation.Condition != "approved" || observation.State != "ready" || granted[GateKey(observation.Resource, observation.Condition)] {
+		if observation.Condition != "approved" || observation.State != "ready" || granted[gateKey(observation.Resource, observation.Condition)] {
 			fresh = append(fresh, observation)
 		}
 	}
@@ -697,9 +697,9 @@ func (o *controlOptions) projectAfterControls(ctx context.Context) {
 		return
 	}
 	policy, err := o.requirePolicy()
-	var client GitHub
+	var client gitHub
 	if err == nil {
-		client, err = o.runtime.GitHub(TokenProjector)
+		client, err = o.runtime.GitHub(tokenProjector)
 	}
 	if err != nil {
 		logFailure(controlLog, "issues.project.failed", err)
@@ -729,19 +729,19 @@ func intentMessage(intent object) object {
 
 // processIntents turns parsed staged intents into receipts and returns the
 // dispatch budget left.
-func (o *controlOptions) processIntents(ctx context.Context, intents []object, errs []IntentError, maxDispatches int) ([]ControlReceipt, int, error) {
+func (o *controlOptions) processIntents(ctx context.Context, intents []object, errs []intentError, maxDispatches int) ([]controlReceipt, int, error) {
 	runtime, err := o.queueRuntime()
 	if err != nil {
 		return nil, 0, err
 	}
 	remaining := maxDispatches
 	if runtime.Role == "dispatcher" && len(intents) == 0 && len(errs) == 0 {
-		return []ControlReceipt{blockedReceipt("work_queue_dispatcher_intents_missing", nil)}, remaining, nil
+		return []controlReceipt{blockedReceipt("work_queue_dispatcher_intents_missing", nil)}, remaining, nil
 	}
-	if invalid := ValidatePreparedPlanIntentBatch(intents, errs); invalid != "" {
-		return []ControlReceipt{blockedReceipt(invalid, nil)}, remaining, nil
+	if invalid := validatePreparedPlanIntentBatch(intents, errs); invalid != "" {
+		return []controlReceipt{blockedReceipt(invalid, nil)}, remaining, nil
 	}
-	receipts := []ControlReceipt{}
+	receipts := []controlReceipt{}
 	for _, failure := range errs {
 		var intentID any
 		if failure.IntentID != "" {
@@ -754,7 +754,7 @@ func (o *controlOptions) processIntents(ctx context.Context, intents []object, e
 		receipt, err := o.processIntent(ctx, runtime, intent, remaining)
 		if err != nil {
 			logFailure(controlLog, "intent.process.blocked", err)
-			receipts = append(receipts, blockedReceipt(ControlErrorCode(err), intent["intent_id"]))
+			receipts = append(receipts, blockedReceipt(controlErrorCode(err), intent["intent_id"]))
 			continue
 		}
 		remaining -= receipt.dispatchCount()
@@ -767,15 +767,15 @@ func (o *controlOptions) processIntents(ctx context.Context, intents []object, e
 	return receipts, remaining, nil
 }
 
-func (o *controlOptions) processIntent(ctx context.Context, runtime WorkQueueRuntimeRole, intent object, remaining int) (ControlReceipt, error) {
+func (o *controlOptions) processIntent(ctx context.Context, runtime workQueueRuntimeRole, intent object, remaining int) (controlReceipt, error) {
 	switch {
 	case intent["kind"] == "dispatch_next":
 		return o.dispatchQueueIntent(ctx, intentMessage(intent), remaining)
 	case o.isStaged():
 		if err := o.requireSubmitAllowed(runtime); err != nil {
-			return ControlReceipt{}, err
+			return controlReceipt{}, err
 		}
-		return ControlReceipt{IntentID: intent["intent_id"], Status: "committed"}, nil
+		return controlReceipt{IntentID: intent["intent_id"], Status: "committed"}, nil
 	}
 	return o.submitIntent(ctx, runtime, intent["intent_id"], intent["parameters"])
 }
@@ -851,7 +851,7 @@ func jsSafeInteger(value float64) bool {
 }
 
 // defaultControlIntentPath is the staged control intent file of this runner.
-func defaultControlIntentPath(runtime *Runtime) string {
+func defaultControlIntentPath(runtime *runtime) string {
 	temp := runtime.Getenv("RUNNER_TEMP")
 	if temp == "" {
 		temp = "/tmp"
@@ -867,8 +867,8 @@ func (o *controlOptions) runControls(ctx context.Context, explicitBudget *float6
 	if path == "" {
 		path = defaultControlIntentPath(o.runtime)
 	}
-	receipts, remaining, err := func() ([]ControlReceipt, int, error) {
-		batch, err := ReadStagedIntentBatch(path)
+	receipts, remaining, err := func() ([]controlReceipt, int, error) {
+		batch, err := readStagedIntentBatch(path)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -880,9 +880,9 @@ func (o *controlOptions) runControls(ctx context.Context, explicitBudget *float6
 	}()
 	if err != nil {
 		logFailure(controlLog, "controls.blocked", err)
-		receipts, remaining = []ControlReceipt{blockedReceipt("staged_queue_intents_invalid", nil)}, 0
+		receipts, remaining = []controlReceipt{blockedReceipt("staged_queue_intents_invalid", nil)}, 0
 	}
-	result := NewControlResult(receipts, remaining)
+	result := newControlResult(receipts, remaining)
 	encoded, err := controlJSON(result)
 	if err != nil {
 		return err

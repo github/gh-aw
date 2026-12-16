@@ -57,7 +57,7 @@ func issueTerminal(work *WorkState) bool {
 
 // cancelClosedIssue cancels the Work backed by a closed Issue: available Work
 // directly, claimed Work with its Dispatch released in the same commit.
-func cancelClosedIssue(ctx context.Context, runtime *Runtime, client GitHub, eventName string, payload map[string]any) (issueEventResult, error) {
+func cancelClosedIssue(ctx context.Context, runtime *runtime, client gitHub, eventName string, payload map[string]any) (issueEventResult, error) {
 	if eventName != "issues" || payload["action"] != "closed" {
 		return issueEventResult{Status: "ignored"}, nil
 	}
@@ -148,7 +148,7 @@ func cancelClosedIssue(ctx context.Context, runtime *Runtime, client GitHub, eve
 
 // steerIssueWork records a writer's comment on a tracking Issue as a WorkSteer
 // of its Work; reactions acknowledge it (eyes recorded, confused rejected).
-func steerIssueWork(ctx context.Context, runtime *Runtime, client GitHub, eventName string, payload map[string]any) (issueEventResult, error) {
+func steerIssueWork(ctx context.Context, runtime *runtime, client gitHub, eventName string, payload map[string]any) (issueEventResult, error) {
 	issue := issueEventObject(payload, "issue")
 	comment := issueEventObject(payload, "comment")
 	user := issueEventObject(comment, "user")
@@ -203,7 +203,7 @@ func steerIssueWork(ctx context.Context, runtime *Runtime, client GitHub, eventN
 	if issueTerminal(work) {
 		return rejected("Work is " + work.State)
 	}
-	operation, err := Op(WorkSteerOperation{Kind: "WorkSteer", WorkID: work.WorkID, CommentID: commentID, Message: message})
+	operation, err := Op(workSteerOperation{Kind: "WorkSteer", WorkID: work.WorkID, CommentID: commentID, Message: message})
 	if err != nil {
 		return issueEventResult{}, err
 	}
@@ -217,7 +217,7 @@ func steerIssueWork(ctx context.Context, runtime *Runtime, client GitHub, eventN
 	}
 	published, err := queue.Publish(ctx, "tracker_link", TrackerLinkParameters{Operations: []Operation{operation}}, func(latest Projection, _ Request) ([]Operation, error) {
 		current := latest.Works[work.WorkID]
-		if current == nil || issueTerminal(current) || recorded(current) || len(current.Steering) >= SteerMessages {
+		if current == nil || issueTerminal(current) || recorded(current) || len(current.Steering) >= steerMessages {
 			return nil, nil
 		}
 		return []Operation{operation}, nil
@@ -230,16 +230,16 @@ func steerIssueWork(ctx context.Context, runtime *Runtime, client GitHub, eventN
 		if current != nil {
 			state = current.State
 		}
-		return rejected("Work is " + state + " or holds " + strconv.Itoa(SteerMessages) + " steering messages")
+		return rejected("Work is " + state + " or holds " + strconv.Itoa(steerMessages) + " steering messages")
 	}
 	react("eyes")
 	runtime.Info("Work queue steering: comment " + commentID + " recorded on Work " + work.WorkID)
 	return issueEventResult{Status: "steered", Committed: published.Committed}, nil
 }
 
-// HandleIssueEvent routes a trusted Issue event: closed → cancel, comment → steer.
+// handleIssueEvent routes a trusted Issue event: closed → cancel, comment → steer.
 // A committed change is projected onto Issues.
-func HandleIssueEvent(ctx context.Context, runtime *Runtime) error {
+func handleIssueEvent(ctx context.Context, runtime *runtime) error {
 	payload, err := runtime.Event()
 	if err != nil {
 		return err
@@ -253,7 +253,7 @@ func HandleIssueEvent(ctx context.Context, runtime *Runtime) error {
 	default:
 		return nil
 	}
-	client, err := runtime.GitHub(TokenQueue)
+	client, err := runtime.GitHub(tokenQueue)
 	if err != nil {
 		return err
 	}
@@ -261,12 +261,12 @@ func HandleIssueEvent(ctx context.Context, runtime *Runtime) error {
 	if err != nil || !result.Committed {
 		return err
 	}
-	policy, err := ReadPolicyEnv(runtime.Env)
+	policy, err := readPolicyEnv(runtime.Env)
 	if err != nil {
 		runtime.Warning("Work queue Issue projection skipped: " + issueErrorMessage(err))
 		return nil
 	}
-	projector, err := runtime.GitHub(TokenProjector)
+	projector, err := runtime.GitHub(tokenProjector)
 	if err != nil {
 		return err
 	}

@@ -70,8 +70,8 @@ var controlErrorExplanations = map[string]string{
 	"queue_control_dispatch_trigger_missing":     "The worker workflow has no workflow_dispatch trigger. Recompile and publish the queue worker.",
 }
 
-// ControlErrorExplanation explains a control error code.
-func ControlErrorExplanation(code string) string {
+// controlErrorExplanation explains a control error code.
+func controlErrorExplanation(code string) string {
 	if explanation, ok := controlErrorExplanations[code]; ok {
 		return explanation
 	}
@@ -80,9 +80,9 @@ func ControlErrorExplanation(code string) string {
 
 var gitHubRequestIDPattern = regexp.MustCompile(`(?i)^[0-9a-f]{1,16}(?::[0-9a-f]{1,16}){4}$`)
 
-// GitHubRequestID is the validated x-github-request-id of an API error, or "".
-func GitHubRequestID(err error) string {
-	var httpErr *HTTPError
+// gitHubRequestID is the validated x-github-request-id of an API error, or "".
+func gitHubRequestID(err error) string {
+	var httpErr *httpError
 	if !errors.As(err, &httpErr) || httpErr.Headers == nil {
 		return ""
 	}
@@ -93,14 +93,14 @@ func GitHubRequestID(err error) string {
 	return id
 }
 
-// ControlErrorCode classifies a queue control failure.
-func ControlErrorCode(err error) string {
+// controlErrorCode classifies a queue control failure.
+func controlErrorCode(err error) string {
 	if code := ErrorCode(err); code != "" {
 		if _, ok := controlErrorExplanations[code]; ok {
 			return code
 		}
 	}
-	var script *ScriptError
+	var script *scriptError
 	if errors.As(err, &script) {
 		if _, ok := controlErrorExplanations[script.Message]; ok {
 			return script.Message
@@ -109,7 +109,7 @@ func ControlErrorCode(err error) string {
 	if _, ok := controlErrorExplanations[err.Error()]; ok {
 		return err.Error()
 	}
-	var graphQL *GraphQLError
+	var graphQL *graphQLError
 	if errors.As(err, &graphQL) {
 		for _, item := range graphQL.Errors {
 			if len(graphQL.Errors) > 50 {
@@ -120,11 +120,11 @@ func ControlErrorCode(err error) string {
 			}
 		}
 	}
-	var transport *TransportError
+	var transport *transportError
 	if errors.As(err, &transport) {
 		return "queue_control_github_transport_failed"
 	}
-	var httpErr *HTTPError
+	var httpErr *httpError
 	if !errors.As(err, &httpErr) {
 		return "queue_control_authority_or_publication_failed"
 	}
@@ -170,13 +170,13 @@ func ControlErrorCode(err error) string {
 // logFailure records a classified failure: counts and flags only, never raw
 // error text, which may carry request bodies or credentials.
 func logFailure(log *logger.Logger, event string, err error) {
-	code := ControlErrorCode(err)
-	status := HTTPStatus(err)
+	code := controlErrorCode(err)
+	status := httpStatus(err)
 	requestID := ""
 	if status != 0 {
-		requestID = " GitHub request ID: " + cmp.Or(GitHubRequestID(err), "unknown") + "."
+		requestID = " GitHub request ID: " + cmp.Or(gitHubRequestID(err), "unknown") + "."
 	}
-	log.Printf("%s failed=true http_status=%d %s=true -- %s%s", event, status, code, ControlErrorExplanation(code), requestID)
+	log.Printf("%s failed=true http_status=%d %s=true -- %s%s", event, status, code, controlErrorExplanation(code), requestID)
 }
 
 var controlHeaderIntegerPattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,15})$`)

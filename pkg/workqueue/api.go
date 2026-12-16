@@ -79,7 +79,7 @@ func (b Branch) Render(ctx context.Context, pool string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return RenderPool(snapshot.State, pool), nil
+	return renderPool(snapshot.State, pool), nil
 }
 
 // submit publishes complete Work operations; Work already in the ledger is skipped.
@@ -126,7 +126,7 @@ func (b Branch) SubmitWork(ctx context.Context, actor Actor, request NewWorkRequ
 	if err := readBoundedInput(request.Payload, maxInputJSONBytes, "resource_limit", "request_invalid"); err != nil {
 		return Publication{}, err
 	}
-	payload, err := Canonical(request.Payload)
+	payload, err := canonical(request.Payload)
 	if err != nil {
 		return Publication{}, err
 	}
@@ -136,7 +136,7 @@ func (b Branch) SubmitWork(ctx context.Context, actor Actor, request NewWorkRequ
 	} else {
 		graphID = hashBytes(payload)
 	}
-	work, err := NewWork(graphID, request.NodeKey, request.Pool, request.WorkerProfile, request.Priority, payload, nil)
+	work, err := newWork(graphID, request.NodeKey, request.Pool, request.WorkerProfile, request.Priority, payload, nil)
 	if err != nil {
 		return Publication{}, err
 	}
@@ -221,7 +221,7 @@ func (b Branch) Release(ctx context.Context, actor Actor, dispatchID, reason str
 		if !ok {
 			limit = attempts.Default
 		}
-		return ReleaseOperations(state, dispatchID, reason, &PolicyEnv{Pools: map[string]PoolEnv{pool: {MaxAttempts: limit}}}), nil
+		return releaseOperations(state, dispatchID, reason, &PolicyEnv{Pools: map[string]PoolEnv{pool: {MaxAttempts: limit}}}), nil
 	})
 }
 
@@ -239,7 +239,7 @@ func RenderLog(ctx context.Context, data []byte, pool string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return RenderPool(state, pool), nil
+	return renderPool(state, pool), nil
 }
 
 // PredictionRequest bounds a dispatch prediction over a captured snapshot.
@@ -267,19 +267,19 @@ type SnapshotReplay struct {
 	Prediction    *Prediction
 }
 
-// FinishIntent is one staged Claim outcome of work-queue.finish.jsonl.
-type FinishIntent struct {
+// finishIntent is one staged Claim outcome of work-queue.finish.jsonl.
+type finishIntent struct {
 	Version     int    `json:"version"`
 	ClaimHandle string `json:"claim_handle"`
 	Outcome     string `json:"outcome"`
 }
 
-// PredictDispatch plans dispatch_next over every worker profile present in the pool.
-func PredictDispatch(state Projection, request PredictionRequest) (Prediction, error) {
+// predictDispatch plans dispatch_next over every worker profile present in the pool.
+func predictDispatch(state Projection, request PredictionRequest) (Prediction, error) {
 	profiles := map[string]DispatchProfile{}
 	for _, work := range state.Works {
 		if work.Pool == request.Pool {
-			profiles[work.WorkerProfile] = DispatchProfile{Workflow: WorkerWorkflow(work.WorkerProfile)}
+			profiles[work.WorkerProfile] = DispatchProfile{Workflow: workerWorkflow(work.WorkerProfile)}
 		}
 	}
 	decision, err := PlanDispatch(state, DispatchParameters{Pool: request.Pool, MaxClaims: request.MaxClaims, MaxDispatches: request.MaxDispatches, Concurrency: request.Concurrency, Profiles: profiles}, "request:artifact_prediction")
@@ -296,18 +296,18 @@ func PredictDispatch(state Projection, request PredictionRequest) (Prediction, e
 	return prediction, nil
 }
 
-// WorkerWorkflow is the lock file of worker profile id.
-func WorkerWorkflow(id string) string {
+// workerWorkflow is the lock file of worker profile id.
+func workerWorkflow(id string) string {
 	return ".github/workflows/" + id + ".lock.yml"
 }
 
 // ReplaySnapshot validates and replays a captured activation snapshot, reads the
 // finish intents at finishIntentsPath (when non-empty) and optionally predicts dispatch.
 func ReplaySnapshot(_ context.Context, data []byte, finishIntentsPath string, prediction *PredictionRequest) (SnapshotReplay, error) {
-	if err := readBoundedInput(data, MaxSnapshotParseBytes, "snapshot_invalid", "snapshot_invalid"); err != nil {
+	if err := readBoundedInput(data, maxSnapshotParseBytes, "snapshot_invalid", "snapshot_invalid"); err != nil {
 		return SnapshotReplay{}, err
 	}
-	envelope, err := ParseSnapshotEnvelope(data)
+	envelope, err := parseSnapshotEnvelope(data)
 	if err == nil {
 		_, _, err = validateActorValue(envelope.Origin)
 		if err == nil && envelope.Origin["role"] != envelope.Role {
@@ -328,21 +328,21 @@ func ReplaySnapshot(_ context.Context, data []byte, finishIntentsPath string, pr
 	if replay.Envelope, err = canonicalGeneric(envelope.withoutLog()); err != nil {
 		return SnapshotReplay{}, err
 	}
-	intents := []FinishIntent{}
+	intents := []finishIntent{}
 	if finishIntentsPath != "" {
-		outcomes, err := ReadFinishIntents(finishIntentsPath)
+		outcomes, err := readFinishIntents(finishIntentsPath)
 		if err != nil {
 			return SnapshotReplay{}, queueError("finish_intents_invalid", "%s", strippedMessage(err))
 		}
 		for _, outcome := range outcomes {
-			intents = append(intents, FinishIntent{Version: IntentVersion, ClaimHandle: outcome.ClaimHandle, Outcome: outcome.Outcome})
+			intents = append(intents, finishIntent{Version: intentVersion, ClaimHandle: outcome.ClaimHandle, Outcome: outcome.Outcome})
 		}
 	}
 	if replay.FinishIntents, err = json.Marshal(intents); err != nil {
 		return SnapshotReplay{}, err
 	}
 	if prediction != nil && prediction.Pool != "" {
-		predicted, err := PredictDispatch(state, *prediction)
+		predicted, err := predictDispatch(state, *prediction)
 		if err != nil {
 			return SnapshotReplay{}, err
 		}

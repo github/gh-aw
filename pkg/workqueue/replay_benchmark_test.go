@@ -37,7 +37,7 @@ func benchmarkLedger(b *testing.B, target int) ([]byte, int) {
 	b.Helper()
 	const perGraph = 1024
 	const perCommit = 64
-	padding := strings.Repeat("p", PayloadBytes-1024)
+	padding := strings.Repeat("p", payloadBytes-1024)
 	state := NewProjection()
 	var ledger strings.Builder
 	works := 0
@@ -52,7 +52,7 @@ func benchmarkLedger(b *testing.B, target int) ([]byte, int) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			work, err := NewWork(graph, key, pool, "worker", 3, payload, nil)
+			work, err := newWork(graph, key, pool, "worker", 3, payload, nil)
 			if err != nil {
 				b.Fatal(err)
 			}

@@ -23,7 +23,7 @@ func claimAndBind(t *testing.T, log []QueueCommit, dispatcherRun, workerRun stri
 	dispatcher := testDispatcher
 	dispatcher.RunID = dispatcherRun
 	parameters := testDispatchParameters(func(parameters *DispatchParameters) { parameters.MaxClaims, parameters.MaxDispatches = 1, 1 })
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	request, err := NewRequest("dispatch_next", dispatcher, parameters)
 	require.NoError(t, err)
@@ -48,7 +48,7 @@ func finishWithChild(t *testing.T, log []QueueCommit, dispatchID string, worker 
 	}
 	values = append(values, children...)
 	commit := buildTestCommit(t, log, worker, "finish", DispatchIDParameters{DispatchID: dispatchID}, mustOps(t, values...))
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	_, err = AppendCommit(state, commit)
 	return commit, err
@@ -64,7 +64,7 @@ func auditParent(t *testing.T) WorkDefinition {
 
 func TestContinuationChildShape(t *testing.T) {
 	parent := auditParent(t)
-	child, err := ContinuationChild(parent, WorkContinuation{Route: "workqueue", Message: "Audit page 2", Remaining: 1}, nil)
+	child, err := continuationChild(parent, WorkContinuation{Route: "workqueue", Message: "Audit page 2", Remaining: 1}, nil)
 	require.NoError(t, err)
 	require.Equal(t, "continuation:"+parent.WorkID, child.NodeKey)
 	require.Equal(t, NodeID(parent.GraphID, child.NodeKey), child.WorkID)
@@ -75,13 +75,13 @@ func TestContinuationChildShape(t *testing.T) {
 	require.Nil(t, child.Tracker)
 	require.Nil(t, child.ReplacementOf)
 
-	gated, err := ContinuationChild(parent, WorkContinuation{Route: "issue", Message: "Audit page 2"}, &testApproval)
+	gated, err := continuationChild(parent, WorkContinuation{Route: "issue", Message: "Audit page 2"}, &testApproval)
 	require.NoError(t, err)
 	require.Equal(t, Dependency{Kind: "issue", Resource: &testApproval, Condition: "approved"}, gated.DependsOn[1])
 
-	_, err = ContinuationChild(parent, WorkContinuation{Route: "issue", Message: "Audit page 2"}, nil)
+	_, err = continuationChild(parent, WorkContinuation{Route: "issue", Message: "Audit page 2"}, nil)
 	requireCode(t, err, "request_invalid")
-	_, err = ContinuationChild(parent, WorkContinuation{Route: "issue", Message: "Audit page 2", Remaining: 1}, &testApproval)
+	_, err = continuationChild(parent, WorkContinuation{Route: "issue", Message: "Audit page 2", Remaining: 1}, &testApproval)
 	requireCode(t, err, "request_invalid")
 }
 
@@ -94,25 +94,25 @@ func TestContinuationValidation(t *testing.T) {
 	}{
 		{"blank message", WorkContinuation{Route: "workqueue", Message: " \t\u00a0\ufeff"}, "request_invalid"},
 		{"unknown route", WorkContinuation{Route: "dispatch", Message: "next"}, "request_invalid"},
-		{"remaining above bound", WorkContinuation{Route: "workqueue", Message: "next", Remaining: ContinuationRemainingMax + 1}, "request_invalid"},
+		{"remaining above bound", WorkContinuation{Route: "workqueue", Message: "next", Remaining: continuationRemainingMax + 1}, "request_invalid"},
 		{"negative remaining", WorkContinuation{Route: "workqueue", Message: "next", Remaining: -1}, "request_invalid"},
-		{"oversized Unicode message", WorkContinuation{Route: "workqueue", Message: strings.Repeat("é", ContinuationMessageBytes/2+1)}, "resource_limit"},
+		{"oversized Unicode message", WorkContinuation{Route: "workqueue", Message: strings.Repeat("é", continuationMessageBytes/2+1)}, "resource_limit"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ContinuationChild(parent, tc.continuation, nil)
+			_, err := continuationChild(parent, tc.continuation, nil)
 			requireCode(t, err, tc.code)
 		})
 	}
 	t.Run("payload and continuation share the payload budget", func(t *testing.T) {
 		big := testWork(t, "big", func(work *WorkDefinition) {
-			work.Payload = json.RawMessage(fmt.Sprintf(`{"task":%q}`, strings.Repeat("x", PayloadBytes-64)))
+			work.Payload = json.RawMessage(fmt.Sprintf(`{"task":%q}`, strings.Repeat("x", payloadBytes-64)))
 		})
-		require.NoError(t, ValidateWork(big))
-		_, err := ContinuationChild(big, WorkContinuation{Route: "workqueue", Message: strings.Repeat("y", 128)}, nil)
+		require.NoError(t, validateWork(big))
+		_, err := continuationChild(big, WorkContinuation{Route: "workqueue", Message: strings.Repeat("y", 128)}, nil)
 		requireCode(t, err, "resource_limit")
 	})
 	t.Run("a NEL-only message is nonblank as in JavaScript", func(t *testing.T) {
-		_, err := ContinuationChild(parent, WorkContinuation{Route: "workqueue", Message: "\u0085"}, nil)
+		_, err := continuationChild(parent, WorkContinuation{Route: "workqueue", Message: "\u0085"}, nil)
 		require.NoError(t, err)
 	})
 }
@@ -120,12 +120,12 @@ func TestContinuationValidation(t *testing.T) {
 func TestContinuationFinishAdmitsChild(t *testing.T) {
 	parent := auditParent(t)
 	log, dispatchID, worker := boundParent(t, nil, parent, "201")
-	child, err := ContinuationChild(parent, WorkContinuation{Route: "workqueue", Message: "Audit page 2", Remaining: 1}, nil)
+	child, err := continuationChild(parent, WorkContinuation{Route: "workqueue", Message: "Audit page 2", Remaining: 1}, nil)
 	require.NoError(t, err)
 	commit, err := finishWithChild(t, log, dispatchID, worker, child)
 	require.NoError(t, err)
 	log = append(log, commit)
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	require.Equal(t, "completed", state.Works[parent.WorkID].State)
 	require.Equal(t, "available", state.Works[child.WorkID].State)
@@ -133,7 +133,7 @@ func TestContinuationFinishAdmitsChild(t *testing.T) {
 
 	// The next normal dispatch assigns the successor with its continuation and the parent's results.
 	log, childDispatch, _ := claimAndBind(t, log, "202", "22")
-	state, err = Replay(log)
+	state, err = replay(log)
 	require.NoError(t, err)
 	assignment, err := AssignmentForDispatch(state, childDispatch)
 	require.NoError(t, err)
@@ -143,11 +143,11 @@ func TestContinuationFinishAdmitsChild(t *testing.T) {
 	require.Equal(t, parent.WorkID, assignment.Claims[0].ResultRefs[0].WorkID)
 
 	// A successor's own automatic hop must spend budget; zero cannot hand off.
-	same, err := ContinuationChild(child, WorkContinuation{Route: "workqueue", Message: "Audit page 3", Remaining: 1}, nil)
+	same, err := continuationChild(child, WorkContinuation{Route: "workqueue", Message: "Audit page 3", Remaining: 1}, nil)
 	require.NoError(t, err)
 	_, err = finishWithChild(t, log, childDispatch, testWorker("22", 1), same)
 	requireCode(t, err, "request_invalid")
-	smaller, err := ContinuationChild(child, WorkContinuation{Route: "workqueue", Message: "Audit page 3", Remaining: 0}, nil)
+	smaller, err := continuationChild(child, WorkContinuation{Route: "workqueue", Message: "Audit page 3", Remaining: 0}, nil)
 	require.NoError(t, err)
 	_, err = finishWithChild(t, log, childDispatch, testWorker("22", 1), smaller)
 	require.NoError(t, err)
@@ -155,7 +155,7 @@ func TestContinuationFinishAdmitsChild(t *testing.T) {
 	// Checkpoint restoration preserves the continuation member.
 	checkpoint, err := CheckpointCommit(state, testReconciler, 1)
 	require.NoError(t, err)
-	restored, err := Replay([]QueueCommit{checkpoint})
+	restored, err := replay([]QueueCommit{checkpoint})
 	require.NoError(t, err)
 	require.Equal(t, state.Works[child.WorkID].Continuation, restored.Works[child.WorkID].Continuation)
 }
@@ -163,7 +163,7 @@ func TestContinuationFinishAdmitsChild(t *testing.T) {
 func TestContinuationFinishRejections(t *testing.T) {
 	parent := auditParent(t)
 	log, dispatchID, worker := boundParent(t, nil, parent, "201")
-	child, err := ContinuationChild(parent, WorkContinuation{Route: "workqueue", Message: "Audit page 2"}, nil)
+	child, err := continuationChild(parent, WorkContinuation{Route: "workqueue", Message: "Audit page 2"}, nil)
 	require.NoError(t, err)
 	forged := child
 	forged.WorkerProfile = "other"
@@ -188,7 +188,7 @@ func TestContinuationFinishRejections(t *testing.T) {
 			values = append(values, operation)
 		}
 		commit := buildTestCommit(t, log, worker, "finish", DispatchIDParameters{DispatchID: dispatchID}, mustOps(t, values...))
-		state, err := Replay(log)
+		state, err := replay(log)
 		require.NoError(t, err)
 		_, err = AppendCommit(state, commit)
 		requireCode(t, err, "request_invalid")
@@ -202,7 +202,7 @@ func TestContinuationFinishRejections(t *testing.T) {
 		minted := child
 		minted.DependsOn = []Dependency{}
 		commit := buildTestCommit(t, log, testProducer, "submit", WorkIDsParameters{WorkIDs: []string{minted.WorkID}}, mustOps(t, minted))
-		state, err := Replay(log)
+		state, err := replay(log)
 		require.NoError(t, err)
 		_, err = AppendCommit(state, commit)
 		requireCode(t, err, "request_invalid")
@@ -212,12 +212,12 @@ func TestContinuationFinishRejections(t *testing.T) {
 func TestContinuationIssueApproval(t *testing.T) {
 	parent := auditParent(t)
 	log, dispatchID, worker := boundParent(t, nil, parent, "201")
-	child, err := ContinuationChild(parent, WorkContinuation{Route: "issue", Message: "Audit page 2"}, &testApproval)
+	child, err := continuationChild(parent, WorkContinuation{Route: "issue", Message: "Audit page 2"}, &testApproval)
 	require.NoError(t, err)
 	commit, err := finishWithChild(t, log, dispatchID, worker, child)
 	require.NoError(t, err)
 	log = append(log, commit)
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	decision, err := PlanDispatch(state, testDispatchParameters(nil), "request:planning")
 	require.NoError(t, err)
@@ -250,7 +250,7 @@ func TestContinuationIssueApproval(t *testing.T) {
 	t.Run("one successor per approval Issue", func(t *testing.T) {
 		other := testWork(t, "q", nil)
 		log, dispatchID, worker := boundParent(t, log, other, "203")
-		second, err := ContinuationChild(other, WorkContinuation{Route: "issue", Message: "again"}, &testApproval)
+		second, err := continuationChild(other, WorkContinuation{Route: "issue", Message: "again"}, &testApproval)
 		require.NoError(t, err)
 		_, err = finishWithChild(t, log, dispatchID, worker, second)
 		requireCode(t, err, "issue_binding_conflict")
@@ -261,29 +261,29 @@ func TestContinuationIssueApproval(t *testing.T) {
 func TestContinuationReplacesPendingSlot(t *testing.T) {
 	parent := auditParent(t)
 	fillers := []WorkDefinition{}
-	for index := range MaxPendingWork - 1 {
+	for index := range maxPendingWork - 1 {
 		fillers = append(fillers, testWork(t, fmt.Sprintf("filler-%d", index), func(work *WorkDefinition) { work.GraphID, work.Priority = "fillers", 5 }))
 	}
 	log := testSubmit(t, nil, parent)
 	for start := 0; start < len(fillers); start += OperationsPerCommit {
 		log = testSubmit(t, log, fillers[start:min(start+OperationsPerCommit, len(fillers))]...)
 	}
-	full, err := Replay(log)
+	full, err := replay(log)
 	require.NoError(t, err)
-	require.Equal(t, MaxPendingWork, full.Stats.Available)
+	require.Equal(t, maxPendingWork, full.Stats.Available)
 	overflow := testWork(t, "overflow", nil)
 	_, err = AppendCommit(full, buildTestCommit(t, log, testProducer, "submit", WorkIDsParameters{WorkIDs: []string{overflow.WorkID}}, mustOps(t, overflow)))
 	requireCode(t, err, "resource_limit")
 
 	log, dispatchID, worker := claimAndBind(t, log, "201", "21")
-	child, err := ContinuationChild(parent, WorkContinuation{Route: "workqueue", Message: "Audit page 2"}, nil)
+	child, err := continuationChild(parent, WorkContinuation{Route: "workqueue", Message: "Audit page 2"}, nil)
 	require.NoError(t, err)
 	_, err = finishWithChild(t, log, dispatchID, worker, child)
 	require.NoError(t, err, "the Completion frees the slot its successor takes")
 
 	t.Run("continuation child inherits parent deadline", func(t *testing.T) {
 		withDeadline := testWork(t, "deadlined", func(w *WorkDefinition) { w.Deadline = 30 })
-		inherited, err := ContinuationChild(withDeadline, WorkContinuation{Route: "workqueue", Message: "next", Remaining: 1}, nil)
+		inherited, err := continuationChild(withDeadline, WorkContinuation{Route: "workqueue", Message: "next", Remaining: 1}, nil)
 		require.NoError(t, err)
 		require.Equal(t, 30, inherited.Deadline)
 	})

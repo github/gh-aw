@@ -7,9 +7,9 @@ import (
 	"strings"
 )
 
-// RenderBoardRows bounds the card rows of each kanban column, keeping the board readable
+// renderBoardRows bounds the card rows of each kanban column, keeping the board readable
 // and well inside GitHub's Issue body limit for any pool size.
-const RenderBoardRows = 30
+const renderBoardRows = 30
 
 // renderColumns are the board columns: the issue status of each Work state, in board order.
 var renderColumns = [...][2]string{{"available", "Todo"}, {"claimed", "In progress"}, {"completed", "Done"}, {"cancelled", "Not planned"}}
@@ -31,9 +31,9 @@ func renderID8(work *WorkState) string {
 	return work.WorkID[:min(8, len(work.WorkID))]
 }
 
-// RenderPool renders one pool's kanban board as a Markdown table whose columns are the
+// renderPool renders one pool's kanban board as a Markdown table whose columns are the
 // issue statuses of task Issues. It is pure.
-func RenderPool(state Projection, pool string) string {
+func renderPool(state Projection, pool string) string {
 	works := make([]*WorkState, 0)
 	for _, work := range state.Works {
 		if work.Pool == pool {
@@ -94,8 +94,8 @@ func renderBoard(out *strings.Builder, state Projection, works []*WorkState) {
 	out.WriteString("|" + strings.Repeat(" --- |", len(renderColumns)) + "\n")
 	rows := 0
 	for _, lane := range lanes {
-		height := min(len(lane), RenderBoardRows)
-		if len(lane) > RenderBoardRows {
+		height := min(len(lane), renderBoardRows)
+		if len(lane) > renderBoardRows {
 			height++
 		}
 		rows = max(rows, height)
@@ -104,10 +104,10 @@ func renderBoard(out *strings.Builder, state Projection, works []*WorkState) {
 		cells := make([]string, len(lanes))
 		for column, lane := range lanes {
 			switch {
-			case row < min(len(lane), RenderBoardRows):
+			case row < min(len(lane), renderBoardRows):
 				cells[column] = renderCard(state, lane[row])
-			case row == RenderBoardRows && len(lane) > RenderBoardRows:
-				cells[column] = "+" + strconv.Itoa(len(lane)-RenderBoardRows) + " more"
+			case row == renderBoardRows && len(lane) > renderBoardRows:
+				cells[column] = "+" + strconv.Itoa(len(lane)-renderBoardRows) + " more"
 			}
 		}
 		out.WriteString("| " + strings.Join(cells, " | ") + " |\n")

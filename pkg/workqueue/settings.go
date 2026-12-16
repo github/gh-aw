@@ -54,8 +54,8 @@ type PoolSettings struct {
 // DefaultFrequency schedules a pool's dispatcher when aw.json omits frequency.
 const DefaultFrequency = "every 1h"
 
-// DailyDeadlineMinutes is the implicit Work deadline for pools with a daily frequency.
-const DailyDeadlineMinutes = ConversionDeadlineMinutes
+// dailyDeadlineMinutes is the implicit Work deadline for pools with a daily frequency.
+const dailyDeadlineMinutes = conversionDeadlineMinutes
 
 // max_attempts includes the first try, so the default permits two retries.
 func defaultSettings() Settings {

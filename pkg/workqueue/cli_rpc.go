@@ -16,16 +16,16 @@ import (
 const maxRPCRequestBytes = 256 * 1024 * 1024
 
 // rpcHandler serves one `work-queue rpc <op>` request of the JavaScript seam.
-type rpcHandler func(ctx context.Context, runtime *Runtime, request json.RawMessage) (any, error)
+type rpcHandler func(ctx context.Context, runtime *runtime, request json.RawMessage) (any, error)
 
 // rpcOps lists every rpc operation; each component registers its own in init.
 var rpcOps = map[string]rpcHandler{}
 
 func registerRPC(op string, handler rpcHandler) { rpcOps[op] = handler }
 
-// RPCErrorFields carries the extra error properties the JavaScript caller
+// rpcErrorFields carries the extra error properties the JavaScript caller
 // rethrows (e.g. a claim proof's state and suppressed flag).
-type RPCErrorFields interface {
+type rpcErrorFields interface {
 	RPCFields() map[string]any
 }
 
@@ -46,14 +46,14 @@ func rpcCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			response := serveRPC(cmd.Context(), NewRuntime(cmd.ErrOrStderr(), cmd.ErrOrStderr()), args[0], request)
+			response := serveRPC(cmd.Context(), newRuntime(cmd.ErrOrStderr(), cmd.ErrOrStderr()), args[0], request)
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(response)
 		},
 	}
 }
 
 // serveRPC answers one request: {"ok":true,"result":…} or {"ok":false,"error":{…}}.
-func serveRPC(ctx context.Context, runtime *Runtime, op string, request []byte) map[string]any {
+func serveRPC(ctx context.Context, runtime *runtime, op string, request []byte) map[string]any {
 	handler, ok := rpcOps[op]
 	if !ok {
 		return rpcFailure(&ProtocolError{Code: "rpc_unknown_operation", Message: "unknown work queue rpc operation " + quoteASCII(op)})
@@ -70,11 +70,11 @@ func serveRPC(ctx context.Context, runtime *Runtime, op string, request []byte) 
 
 func rpcFailure(err error) map[string]any {
 	failure := rpcError{Code: ErrorCode(err), Message: err.Error()}
-	var script *ScriptError
+	var script *scriptError
 	if errors.As(err, &script) {
 		failure.Name = script.Name
 	}
-	var fields RPCErrorFields
+	var fields rpcErrorFields
 	if errors.As(err, &fields) {
 		extra := fields.RPCFields()
 		if state, ok := extra["state"].(string); ok {

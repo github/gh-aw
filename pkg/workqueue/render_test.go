@@ -8,10 +8,10 @@ import (
 )
 
 func TestRenderPool(t *testing.T) {
-	require.Equal(t, "No tasks in pool `missing`.\n", RenderPool(NewProjection(), "missing"))
+	require.Equal(t, "No tasks in pool `missing`.\n", renderPool(NewProjection(), "missing"))
 
 	log, works := pruningLedger(t)
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	id := func(key string) string { return works[key].WorkID[:8] }
 	expected := strings.Join([]string{
@@ -22,5 +22,5 @@ func TestRenderPool(t *testing.T) {
 		"|  |  | #73 `" + id("backed") + "` |  |",
 		"",
 	}, "\n")
-	require.Equal(t, expected, RenderPool(state, "default"))
+	require.Equal(t, expected, renderPool(state, "default"))
 }

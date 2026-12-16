@@ -17,8 +17,8 @@ import (
 // collectedIntentFiles are the staged files the agent job copies.
 var collectedIntentFiles = []string{"work-queue.intents.jsonl", "work-queue.finish.jsonl"}
 
-// IntentCollection is the outcome of one staged file.
-type IntentCollection struct {
+// intentCollection is the outcome of one staged file.
+type intentCollection struct {
 	Filename string `json:"filename"`
 	Bytes    *int   `json:"bytes,omitempty"`
 	Status   string `json:"status"`
@@ -35,10 +35,10 @@ func copyIntentFile(source, destination string) (int, error) {
 	}
 	defer input.Close()
 	info, err := input.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > MaxIntentBytes {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxIntentBytes {
 		return 0, errors.Join(plainError("work_queue_collection_limit"), err)
 	}
-	data, err := io.ReadAll(io.LimitReader(input, MaxIntentBytes+1))
+	data, err := io.ReadAll(io.LimitReader(input, maxIntentBytes+1))
 	if err != nil {
 		return 0, err
 	}
@@ -48,7 +48,7 @@ func copyIntentFile(source, destination string) (int, error) {
 			nonblank++
 		}
 	}
-	if len(data) > MaxIntentBytes || nonblank > MaxIntents {
+	if len(data) > maxIntentBytes || nonblank > maxIntents {
 		return 0, plainError("work_queue_collection_limit")
 	}
 	output, err := openIntentDestination(destination)
@@ -70,14 +70,14 @@ func copyIntentFile(source, destination string) (int, error) {
 }
 
 // collectIntents copies each present staged file of sourceDir into outputDir.
-func collectIntents(runtime *Runtime, sourceDir, outputDir string) ([]IntentCollection, error) {
+func collectIntents(runtime *runtime, sourceDir, outputDir string) ([]intentCollection, error) {
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
 		return nil, err
 	}
 	if info, err := os.Lstat(outputDir); err != nil || !info.IsDir() {
 		return nil, errors.Join(plainError("work_queue_collection_destination_invalid"), err)
 	}
-	results := []IntentCollection{}
+	results := []intentCollection{}
 	failed := false
 	for _, filename := range collectedIntentFiles {
 		source := filepath.Join(sourceDir, filename)
@@ -91,12 +91,12 @@ func collectIntents(runtime *Runtime, sourceDir, outputDir string) ([]IntentColl
 			return copyIntentFile(source, filepath.Join(outputDir, filename))
 		}()
 		if err != nil {
-			results = append(results, IntentCollection{Filename: filename, Status: "rejected"})
+			results = append(results, intentCollection{Filename: filename, Status: "rejected"})
 			runtime.Error("Work queue intent collection rejected " + filename)
 			failed = true
 			continue
 		}
-		results = append(results, IntentCollection{Filename: filename, Bytes: &bytes, Status: "collected"})
+		results = append(results, intentCollection{Filename: filename, Bytes: &bytes, Status: "collected"})
 	}
 	if failed {
 		return results, &ExitError{Code: 1}
@@ -106,7 +106,7 @@ func collectIntents(runtime *Runtime, sourceDir, outputDir string) ([]IntentColl
 
 // runCollectIntentsStep copies the agent's staged intents from
 // ${RUNNER_TEMP}/gh-aw/safeoutputs/work-queue to /tmp/gh-aw.
-func runCollectIntentsStep(runtime *Runtime) error {
+func runCollectIntentsStep(runtime *runtime) error {
 	temp := runtime.Getenv("RUNNER_TEMP")
 	if temp == "" {
 		return plainError("work_queue_collection_runner_temp_missing")

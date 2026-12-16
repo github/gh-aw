@@ -15,18 +15,18 @@ import (
 
 func TestDifferentialCodec(t *testing.T) {
 	t.Run("canonical", func(t *testing.T) {
-		var canonical struct {
+		var canonicalFixture struct {
 			Valid []struct {
 				Input string `json:"input"`
 			} `json:"valid"`
 			Invalid []string `json:"invalid"`
 		}
-		loadFixture(t, "canonical.json", &canonical)
+		loadFixture(t, "canonical.json", &canonicalFixture)
 		texts := []string{}
-		for _, fixture := range canonical.Valid {
+		for _, fixture := range canonicalFixture.Valid {
 			texts = append(texts, fixture.Input)
 		}
-		texts = append(texts, canonical.Invalid...)
+		texts = append(texts, canonicalFixture.Invalid...)
 		var codec struct {
 			Codec []struct {
 				Input string `json:"input"`
@@ -40,7 +40,7 @@ func TestDifferentialCodec(t *testing.T) {
 		actual := make([]string, len(texts))
 		for index, text := range texts {
 			inputs[index] = map[string]string{"text": text}
-			value, err := Canonical([]byte(text))
+			value, err := canonical([]byte(text))
 			actual[index] = oracleResult(t, string(value), err)
 		}
 		requireOracle(t, texts, oracleBatch(t, "canonical", "fixtures", inputs), actual)

@@ -28,7 +28,7 @@ const maxClaimSnapshotFileBytes = 162 * 1024 * 1024
 func queueEnabled(env map[string]string) bool { return env["GH_AW_WORK_QUEUE_ENABLED"] == "true" }
 
 // runEventPayload is the run's own event payload: the Actions event file, when present.
-func runEventPayload(rt *Runtime) (object, bool, error) {
+func runEventPayload(rt *runtime) (object, bool, error) {
 	path := rt.Getenv("GITHUB_EVENT_PATH")
 	if path == "" {
 		return nil, false, nil
@@ -40,25 +40,25 @@ func runEventPayload(rt *Runtime) (object, bool, error) {
 	return payload, err == nil, err
 }
 
-// ReadClaimScopeContext reads the trusted Claim context of this job from its
+// readClaimScopeContext reads the trusted Claim context of this job from its
 // activation snapshot; nil when the queue is disabled or the job is an observer.
 // payload is the run's event payload (present=false when unavailable).
-func ReadClaimScopeContext(rt *Runtime, payload object, present bool) (*ClaimScope, error) {
+func readClaimScopeContext(rt *runtime, payload object, present bool) (*claimScope, error) {
 	if !queueEnabled(rt.Env) {
 		return nil, nil
 	}
 	configured, hasConfigured := rt.LookupEnv("GH_AW_WORK_QUEUE_ROLE")
-	if hasConfigured && !slices.Contains(SnapshotRoles, configured) {
+	if hasConfigured && !slices.Contains(snapshotRoles, configured) {
 		return nil, claimScopeError("invalid protected compiler role")
 	}
 	if configured == "observer" {
-		if _, err := ResolveWorkQueueRuntime(payload, configured, false); err != nil {
+		if _, err := resolveWorkQueueRuntime(payload, configured, false); err != nil {
 			return nil, err
 		}
 	}
 	filename := rt.Getenv("GH_AW_WORK_QUEUE_SNAPSHOT")
 	if filename == "" {
-		filename = DefaultSnapshotPath
+		filename = defaultSnapshotPath
 	}
 	info, err := os.Lstat(filename)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -80,7 +80,7 @@ func ReadClaimScopeContext(rt *Runtime, payload object, present bool) (*ClaimSco
 	if !utf8.Valid(data) {
 		return nil, typeError("The encoded data was not valid for encoding utf-8")
 	}
-	snapshot, err := ParseSnapshotEnvelope(data)
+	snapshot, err := parseSnapshotEnvelope(data)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ func ReadClaimScopeContext(rt *Runtime, payload object, present bool) (*ClaimSco
 	if role == "observer" {
 		return nil, nil
 	}
-	scope := &ClaimScope{Role: role, TransactionLog: snapshot.TransactionLog, Snapshot: ClaimSnapshotSummary{SHA: snapshot.SHA, EmptyLog: snapshot.TransactionLog == "", WorkerNull: snapshot.Worker == nil}}
+	scope := &claimScope{Role: role, TransactionLog: snapshot.TransactionLog, Snapshot: claimSnapshotSummary{SHA: snapshot.SHA, EmptyLog: snapshot.TransactionLog == "", WorkerNull: snapshot.Worker == nil}}
 	if snapshot.hasVisible {
 		scope.Snapshot.VisibleWorkIDs = snapshot.VisibleWorkIDs
 	}
@@ -108,7 +108,7 @@ func ReadClaimScopeContext(rt *Runtime, payload object, present bool) (*ClaimSco
 	}
 	scope.Assignment = snapshot.Worker
 	if present {
-		inbound, err := ReadInboundWorkQueueAssignment(payload)
+		inbound, err := readInboundWorkQueueAssignment(payload)
 		if err != nil {
 			return nil, err
 		}
@@ -168,8 +168,8 @@ func assertEffectScope(normalized object, resource any, hasResource bool, effect
 	return nil
 }
 
-// ClaimAuthorizationRequest is one authorizeWorkerClaim call.
-type ClaimAuthorizationRequest struct {
+// claimAuthorizationRequest is one authorizeWorkerClaim call.
+type claimAuthorizationRequest struct {
 	Assignment any
 	// ClaimHandle is checked against the message's handle when set.
 	ClaimHandle *string
@@ -181,14 +181,14 @@ type ClaimAuthorizationRequest struct {
 	RequireCompletion bool
 }
 
-// AuthorizeWorkerClaim proves one Claim-scoped output: the Claim is open, its
+// authorizeWorkerClaim proves one Claim-scoped output: the Claim is open, its
 // Dispatch is bound to this run attempt, the compiled policy still routes its pool
 // to its worker, every target repository equals the policy's effect scope and,
 // when completion is required, the finish intent for its handle is completed.
-func AuthorizeWorkerClaim(ctx context.Context, rt *Runtime, request ClaimAuthorizationRequest) (ClaimProof, error) {
-	assignment, err := NormalizeAssignment(request.Assignment)
+func authorizeWorkerClaim(ctx context.Context, rt *runtime, request claimAuthorizationRequest) (claimProof, error) {
+	assignment, err := normalizeAssignment(request.Assignment)
 	if err != nil {
-		return ClaimProof{}, err
+		return claimProof{}, err
 	}
 	message := request.Message
 	if !request.HasMessage {
@@ -197,21 +197,21 @@ func AuthorizeWorkerClaim(ctx context.Context, rt *Runtime, request ClaimAuthori
 			message = object{"claim_handle": *request.ClaimHandle}
 		}
 	}
-	normalized, err := NormalizeClaimScope(message, assignment)
+	normalized, err := normalizeClaimScope(message, assignment)
 	if err != nil {
-		return ClaimProof{}, err
+		return claimProof{}, err
 	}
 	if request.ClaimHandle != nil && normalized["claim_handle"] != *request.ClaimHandle {
-		return ClaimProof{}, plainError("work_queue_claim_scope_invalid")
+		return claimProof{}, plainError("work_queue_claim_scope_invalid")
 	}
 	member := assignmentMember(assignment)
 	queue, err := rt.OpenQueue("worker", nil)
 	if err != nil {
-		return ClaimProof{}, err
+		return claimProof{}, err
 	}
 	snapshot, err := queue.Load(ctx)
 	if err != nil {
-		return ClaimProof{}, err
+		return claimProof{}, err
 	}
 	state := snapshot.State
 	claimID, _ := member["claim_id"].(string)
@@ -219,12 +219,12 @@ func AuthorizeWorkerClaim(ctx context.Context, rt *Runtime, request ClaimAuthori
 	claim := state.Claims[claimID]
 	dispatch := state.Dispatches[dispatchID]
 	if claim == nil || dispatch == nil || claim.DispatchID != dispatch.DispatchID || claim.WorkID != member["work_id"] || claim.Handle != member["handle"] {
-		return ClaimProof{}, plainError("work_queue_claim_ownership_invalid")
+		return claimProof{}, plainError("work_queue_claim_ownership_invalid")
 	}
 	runID, runAttempt := rt.RunID(), rt.RunAttempt()
 	handle, _ := member["handle"].(string)
 	workID, _ := member["work_id"].(string)
-	proof := ClaimProof{ClaimHandle: handle, ClaimID: claimID, WorkID: workID, RunID: runID, RunAttempt: runAttempt}
+	proof := claimProof{ClaimHandle: handle, ClaimID: claimID, WorkID: workID, RunID: runID, RunAttempt: runAttempt}
 	suppressed := true
 	if claim.State != "open" {
 		proof.Suppressed, proof.State = &suppressed, claim.State
@@ -234,24 +234,24 @@ func AuthorizeWorkerClaim(ctx context.Context, rt *Runtime, request ClaimAuthori
 		proof.State = "unbound"
 		return proof, nil
 	}
-	policy, err := ReadPolicyEnv(rt.Env)
+	policy, err := readPolicyEnv(rt.Env)
 	if err != nil {
-		return ClaimProof{}, err
+		return claimProof{}, err
 	}
-	if policy == nil || !PolicyAllowsWorker(policy, dispatch.Pool, dispatch.WorkerProfile) {
-		return ClaimProof{}, effectScopeDenied()
+	if policy == nil || !policyAllowsWorker(policy, dispatch.Pool, dispatch.WorkerProfile) {
+		return claimProof{}, effectScopeDenied()
 	}
 	if err := assertEffectScope(normalized, request.Resource, request.HasResource, policy.EffectScope); err != nil {
-		return ClaimProof{}, err
+		return claimProof{}, err
 	}
 	proof.EffectScope = policy.EffectScope
 	if request.RequireCompletion {
-		intents, err := ReadFinishIntents(finishIntentFilePath(rt.Env))
+		intents, err := readFinishIntents(finishIntentFilePath(rt.Env))
 		if err != nil {
 			rt.Warning("Work queue finish intents are invalid; every Claim fails: " + err.Error())
 			intents = nil
 		}
-		completed := slices.ContainsFunc(intents, func(intent FinishIntent) bool {
+		completed := slices.ContainsFunc(intents, func(intent finishIntent) bool {
 			return intent.ClaimHandle == proof.ClaimHandle && intent.Outcome == "completed"
 		})
 		if !completed {
@@ -276,13 +276,13 @@ type claimResourceScope struct {
 // claimExecution is the trusted per-Claim context of a handler pass: the
 // JavaScript AsyncLocalStorage execution with its effect inventory.
 type claimExecution struct {
-	rt         *Runtime
+	rt         *runtime
 	assignment object
-	identity   ClaimIdentityRecord
+	identity   claimIdentityRecord
 	// staged is a read-only preview: resource effects are refused.
 	staged bool
 	// client performs reads and gated writes.
-	client GitHub
+	client gitHub
 	// outputType tags recorded effects with the safe-output type.
 	outputType string
 	// targetRepository fixes the repository of every effect (adapters).
@@ -296,13 +296,13 @@ type claimExecution struct {
 }
 
 // newClaimExecution opens the execution of assignment's Claim.
-func newClaimExecution(rt *Runtime, assignment any, client GitHub) (*claimExecution, error) {
-	normalized, err := NormalizeAssignment(assignment)
+func newClaimExecution(rt *runtime, assignment any, client gitHub) (*claimExecution, error) {
+	normalized, err := normalizeAssignment(assignment)
 	if err != nil {
 		return nil, err
 	}
 	handle, _ := assignmentMember(normalized)["handle"].(string)
-	identity, err := ClaimIdentityOf(handle, normalized)
+	identity, err := claimIdentityOf(handle, normalized)
 	if err != nil {
 		return nil, err
 	}
@@ -319,8 +319,8 @@ type claimAuthorizeOptions struct {
 
 // normalize normalizes a message inside this execution.
 func (x *claimExecution) normalize(message any) (object, error) {
-	scope := &ClaimScope{Assignment: x.assignment}
-	value, err := NormalizeRuntimeMessage(message, scope, x.identity.ClaimHandle, queueEnabled(x.rt.Env), x.rt.Getenv("GH_AW_WORK_QUEUE_ROLE"))
+	scope := &claimScope{Assignment: x.assignment}
+	value, err := normalizeRuntimeMessage(message, scope, x.identity.ClaimHandle, queueEnabled(x.rt.Env), x.rt.Getenv("GH_AW_WORK_QUEUE_ROLE"))
 	if err != nil {
 		return nil, err
 	}
@@ -332,27 +332,27 @@ func (x *claimExecution) normalize(message any) (object, error) {
 }
 
 // authorize is assertClaimAuthorized: it returns the normalized message and the proof.
-func (x *claimExecution) authorize(ctx context.Context, message any, options claimAuthorizeOptions) (object, ClaimProof, error) {
+func (x *claimExecution) authorize(ctx context.Context, message any, options claimAuthorizeOptions) (object, claimProof, error) {
 	normalized, err := x.normalize(message)
 	if err != nil {
-		return nil, ClaimProof{}, err
+		return nil, claimProof{}, err
 	}
 	if options.effect {
 		if x.rt.Getenv("GH_AW_SAFE_OUTPUTS_STAGED") == "true" || x.staged {
 			x.rt.Info("🎭 Staged Mode Preview — blocking resource effects for read-only Claim preview")
-			return nil, ClaimProof{}, claimScopeError("read-only Claim preview cannot perform resource effects")
+			return nil, claimProof{}, claimScopeError("read-only Claim preview cannot perform resource effects")
 		}
 		if writesProhibited(assignmentMember(x.assignment)["work"]) {
-			return nil, ClaimProof{}, claimScopeError("Work effect_contract prohibits resource writes")
+			return nil, claimProof{}, claimScopeError("Work effect_contract prohibits resource writes")
 		}
 		if !options.hasResource {
-			return nil, ClaimProof{}, claimScopeError("resource effects require an independently resolved target")
+			return nil, claimProof{}, claimScopeError("resource effects require an independently resolved target")
 		}
 	}
 	handle, _ := normalized["claim_handle"].(string)
-	proof, err := AuthorizeWorkerClaim(ctx, x.rt, ClaimAuthorizationRequest{Assignment: x.assignment, ClaimHandle: &handle, Message: normalized, HasMessage: true, Resource: options.resource, HasResource: options.hasResource, RequireCompletion: options.requireCompletion})
+	proof, err := authorizeWorkerClaim(ctx, x.rt, claimAuthorizationRequest{Assignment: x.assignment, ClaimHandle: &handle, Message: normalized, HasMessage: true, Resource: options.resource, HasResource: options.hasResource, RequireCompletion: options.requireCompletion})
 	if err != nil {
-		return nil, ClaimProof{}, err
+		return nil, claimProof{}, err
 	}
 	if err := checkClaimProof(proof, handle); err != nil {
 		return nil, proof, err
@@ -428,7 +428,7 @@ func (x *claimExecution) withResourceEffects(ctx context.Context, resources []ob
 	}
 	targets := make([]object, len(resources))
 	for index, resource := range resources {
-		target, err := CanonicalResourceTarget(x.rt.Env, resource)
+		target, err := canonicalResourceTarget(x.rt.Env, resource)
 		if err != nil {
 			return err
 		}

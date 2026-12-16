@@ -86,9 +86,9 @@ func loadFixture(t *testing.T, name string, target any) {
 
 func canonicalJSON(t *testing.T, data []byte) string {
 	t.Helper()
-	canonical, err := Canonical(data)
+	encoded, err := canonical(data)
 	require.NoError(t, err)
-	return string(canonical)
+	return string(encoded)
 }
 
 func serializedProjection(t *testing.T, state Projection) string {
@@ -100,7 +100,7 @@ func serializedProjection(t *testing.T, state Projection) string {
 
 func serializeRaw(t *testing.T, records []json.RawMessage) string {
 	t.Helper()
-	state, err := ReplayRaw(records)
+	state, err := replayRaw(records)
 	require.NoError(t, err)
 	data, err := serializeTransactions(state.Transactions)
 	require.NoError(t, err)
@@ -135,7 +135,7 @@ func TestSharedNativeConformanceFixtures(t *testing.T) {
 					base = *rejection.Base
 				}
 				records := append(append(append([]json.RawMessage{}, ledger.Commits[:base]...), rejection.Extra...), rejection.Commit)
-				_, err := ReplayRaw(records)
+				_, err := replayRaw(records)
 				requireCode(t, err, rejection.Code)
 			})
 		}
@@ -143,18 +143,18 @@ func TestSharedNativeConformanceFixtures(t *testing.T) {
 
 	t.Run("migration", func(t *testing.T) {
 		require.Equal(t, fixture.Migration.Canonical, serializeRaw(t, fixture.Migration.Commits))
-		state, err := ReplayRaw(fixture.Migration.Commits)
+		state, err := replayRaw(fixture.Migration.Commits)
 		require.NoError(t, err)
 		require.Equal(t, canonicalJSON(t, fixture.Migration.Projection), serializedProjection(t, state))
-		_, err = ReplayRaw(append(append([]json.RawMessage{}, fixture.Migration.Commits...), fixture.Migration.LateMigrate.Commit))
+		_, err = replayRaw(append(append([]json.RawMessage{}, fixture.Migration.Commits...), fixture.Migration.LateMigrate.Commit))
 		requireCode(t, err, fixture.Migration.LateMigrate.Code)
 	})
 	t.Run("deadline", func(t *testing.T) {
 		require.Equal(t, fixture.Deadline.Canonical, serializeRaw(t, fixture.Deadline.Commits))
-		state, err := ReplayRaw(fixture.Deadline.Commits)
+		state, err := replayRaw(fixture.Deadline.Commits)
 		require.NoError(t, err)
 		require.Equal(t, canonicalJSON(t, fixture.Deadline.Projection), serializedProjection(t, state))
-		restored, err := ReplayRaw([]json.RawMessage{fixture.Deadline.Checkpoint.Commit})
+		restored, err := replayRaw([]json.RawMessage{fixture.Deadline.Checkpoint.Commit})
 		require.NoError(t, err)
 		require.Equal(t, canonicalJSON(t, fixture.Deadline.Checkpoint.Projection), serializedProjection(t, restored))
 		for _, rejection := range fixture.Deadline.Rejections {
@@ -164,7 +164,7 @@ func TestSharedNativeConformanceFixtures(t *testing.T) {
 					base = *rejection.Base
 				}
 				records := append(append(append([]json.RawMessage{}, fixture.Deadline.Commits[:base]...), rejection.Extra...), rejection.Commit)
-				_, err := ReplayRaw(records)
+				_, err := replayRaw(records)
 				requireCode(t, err, rejection.Code)
 			})
 		}
@@ -174,7 +174,7 @@ func TestSharedNativeConformanceFixtures(t *testing.T) {
 func checkCanonicalWire(t *testing.T, ledger ledgerFixture) {
 	t.Helper()
 	require.Equal(t, ledger.Canonical, serializeRaw(t, ledger.Commits))
-	commits, err := Parse([]byte(ledger.Canonical))
+	commits, err := parse([]byte(ledger.Canonical))
 	require.NoError(t, err)
 	require.Len(t, commits, len(ledger.Commits))
 	for index, commit := range commits {
@@ -188,7 +188,7 @@ func checkLedgerPrefixes(t *testing.T, ledger ledgerFixture, next DispatchParame
 	t.Helper()
 	require.Len(t, ledger.Prefixes, len(ledger.Commits))
 	for index, expected := range ledger.Prefixes {
-		state, err := ReplayRaw(ledger.Commits[:index+1])
+		state, err := replayRaw(ledger.Commits[:index+1])
 		require.NoError(t, err, "prefix %d", index)
 		require.Equal(t, expected.Tip, state.Tip)
 		require.Equal(t, expected.Commits, state.Commits)
@@ -204,7 +204,7 @@ func checkLedgerPrefixes(t *testing.T, ledger ledgerFixture, next DispatchParame
 		require.Equal(t, expected.Next.Keys, nodeKeys(state, decision), "prefix %d", index)
 		require.Equal(t, expected.Next.Reason, decision.Reason, "prefix %d", index)
 	}
-	state, err := ReplayRaw(ledger.Commits)
+	state, err := replayRaw(ledger.Commits)
 	require.NoError(t, err)
 	require.Equal(t, canonicalJSON(t, ledger.Projection), serializedProjection(t, state))
 	var assignment Assignment
@@ -218,10 +218,10 @@ func checkLedgerPrefixes(t *testing.T, ledger ledgerFixture, next DispatchParame
 
 func checkLedgerCheckpoint(t *testing.T, ledger ledgerFixture, dropped string) {
 	t.Helper()
-	restored, err := ReplayRaw([]json.RawMessage{ledger.Checkpoint.Commit})
+	restored, err := replayRaw([]json.RawMessage{ledger.Checkpoint.Commit})
 	require.NoError(t, err)
 	require.Equal(t, canonicalJSON(t, ledger.Checkpoint.Projection), serializedProjection(t, restored))
-	folded, err := ReplayRaw(ledger.Commits)
+	folded, err := replayRaw(ledger.Commits)
 	require.NoError(t, err)
 	// Every folded Work but the dropped one is restored unchanged, with its Claims and Dispatches.
 	for id, work := range folded.Works {
@@ -312,17 +312,17 @@ func TestSharedSelectionFixtures(t *testing.T) {
 				require.NoError(t, err)
 				claims := []any{}
 				for _, key := range selection.Open {
-					claimID, dispatchID, handle := ClaimIdentity(request.ID, byKey[key].WorkID)
+					claimID, dispatchID, handle := claimIdentity(request.ID, byKey[key].WorkID)
 					claims = append(claims, ClaimOperation{Kind: "Claim", WorkID: byKey[key].WorkID, ClaimID: claimID, DispatchID: dispatchID, Handle: handle})
 				}
-				state, err := Replay(log)
+				state, err := replay(log)
 				require.NoError(t, err)
 				commit := BuildCommit(state, testDispatcher, request, mustOps(t, claims...), 1)
 				_, err = AppendCommit(state, commit)
 				require.NoError(t, err)
 				log = append(log, commit)
 			}
-			state, err := Replay(log)
+			state, err := replay(log)
 			require.NoError(t, err)
 			before := serializedProjection(t, state)
 			decision, err := PlanDispatch(state, DispatchParameters{Pool: "default", MaxClaims: selection.Parameters.MaxClaims, MaxDispatches: selection.Parameters.MaxDispatches, Concurrency: selection.Parameters.Concurrency, Profiles: profilesFor(selection.Parameters.Profiles)}, "request:selection-fixture")
@@ -347,7 +347,7 @@ func TestSharedReasonFixtures(t *testing.T) {
 	}
 	loadFixture(t, "reason-validation.json", &fixture)
 	require.Equal(t, Version, fixture.Version)
-	require.Equal(t, ClaimCancellationReasons, fixture.Enums["ClaimCancellation"])
+	require.Equal(t, claimCancellationReasons, fixture.Enums["ClaimCancellation"])
 	require.Equal(t, WorkCancellationReasons, fixture.Enums["WorkCancellation"])
 	require.Equal(t, ReleaseReasons, fixture.Enums["Release"])
 	for _, reason := range fixture.Cases {
@@ -376,7 +376,7 @@ func TestSharedReasonFixtures(t *testing.T) {
 }
 
 func TestSharedCanonicalAndIdentityFixtures(t *testing.T) {
-	var canonical struct {
+	var canonicalFixture struct {
 		Valid []struct {
 			Name     string `json:"name"`
 			Input    string `json:"input"`
@@ -384,14 +384,14 @@ func TestSharedCanonicalAndIdentityFixtures(t *testing.T) {
 		} `json:"valid"`
 		Invalid []string `json:"invalid"`
 	}
-	loadFixture(t, "canonical.json", &canonical)
-	for _, fixture := range canonical.Valid {
-		actual, err := Canonical([]byte(fixture.Input))
+	loadFixture(t, "canonical.json", &canonicalFixture)
+	for _, fixture := range canonicalFixture.Valid {
+		actual, err := canonical([]byte(fixture.Input))
 		require.NoError(t, err, fixture.Name)
 		require.Equal(t, fixture.Expected, string(actual), fixture.Name)
 	}
-	for _, input := range canonical.Invalid {
-		_, err := Canonical([]byte(input))
+	for _, input := range canonicalFixture.Invalid {
+		_, err := canonical([]byte(input))
 		require.Error(t, err, input)
 	}
 	var identities struct {
@@ -442,7 +442,7 @@ func TestCodecFixtures(t *testing.T) {
 	loadFixture(t, "codec.json", &fixtures)
 	require.Equal(t, Version, fixtures.Version)
 	for _, fixture := range fixtures.Codec {
-		actual, err := Canonical([]byte(fixture.Input))
+		actual, err := canonical([]byte(fixture.Input))
 		if fixture.Invalid {
 			require.Error(t, err, fixture.Name)
 			continue

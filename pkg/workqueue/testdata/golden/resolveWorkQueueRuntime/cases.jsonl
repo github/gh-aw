@@ -6,7 +6,6 @@
 {"ok":true,"value":{"assignment":{"dispatch_id":"d_1","version":6},"role":"worker"}}
 {"ok":true,"value":{"assignment":null,"role":"observer"}}
 {"code":"TypeError: work_queue_runtime_role_invalid","ok":false}
-{"code":"TypeError: work_queue_runtime_role_invalid","ok":false}
 {"code":"Error: work_queue_runtime_role_conflict","ok":false}
 {"code":"Error: work_queue_assignment_required","ok":false}
 {"code":"TypeError: work_queue_assignment_invalid","ok":false}

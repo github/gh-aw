@@ -183,12 +183,12 @@ func init() {
 		return http.StatusOK, map[string]any{"data": map[string]any{"viewer": map[string]any{"databaseId": viewer}}}
 	})
 
-	scenarioEntries["project_issues"] = func(ctx context.Context, runtime *Runtime, _ scenarioStep) error {
-		policy, err := ReadPolicyEnv(runtime.Env)
+	scenarioEntries["project_issues"] = func(ctx context.Context, runtime *runtime, _ scenarioStep) error {
+		policy, err := readPolicyEnv(runtime.Env)
 		if err != nil {
 			return err
 		}
-		client, err := runtime.GitHub(TokenQueue)
+		client, err := runtime.GitHub(tokenQueue)
 		if err != nil {
 			return err
 		}
@@ -309,7 +309,7 @@ func issueProjectionScenario() scenario {
 	log = issueScenarioLink(t, log, foreign.WorkID, Resource{Kind: "issue", Host: "github.com", Repository: "other/repo", RepositoryID: "2", ResourceID: "6001", Number: "3"})
 	// running, finished and unlinked (priority 1) are claimed; finished and unlinked complete.
 	log, dispatches := issueScenarioDispatch(t, log, "default", 3)
-	state, _ := Replay(log)
+	state, _ := replay(log)
 	for _, dispatchID := range dispatches {
 		claim := state.OpenClaim(state.Dispatches[dispatchID])
 		if claim.WorkID == running.WorkID {
@@ -380,7 +380,7 @@ func issueClosedScenario() scenario {
 	log = issueScenarioLink(t, log, done.WorkID, issueScenarioTracker(3))
 	log = issueScenarioLink(t, log, reopened.WorkID, issueScenarioTracker(4))
 	log, dispatches := issueScenarioDispatch(t, log, "default", 2)
-	state, _ := Replay(log)
+	state, _ := replay(log)
 	for _, dispatchID := range dispatches {
 		claim := state.OpenClaim(state.Dispatches[dispatchID])
 		if claim.WorkID == done.WorkID {
@@ -432,12 +432,12 @@ func issueSteerScenario() scenario {
 	log = issueScenarioLink(t, log, full.WorkID, issueScenarioTracker(2))
 	log = issueScenarioLink(t, log, done.WorkID, issueScenarioTracker(3))
 	projector := Actor{Role: "projector", Repository: testRepository}
-	for index := range SteerMessages {
-		op := WorkSteerOperation{Kind: "WorkSteer", WorkID: full.WorkID, CommentID: strconv.Itoa(100 + index), Message: fmt.Sprintf("Step %d first.", index+1)}
+	for index := range steerMessages {
+		op := workSteerOperation{Kind: "WorkSteer", WorkID: full.WorkID, CommentID: strconv.Itoa(100 + index), Message: fmt.Sprintf("Step %d first.", index+1)}
 		log = appendTestCommit(t, log, projector, "tracker_link", TrackerLinkParameters{Operations: mustOps(t, op)}, mustOps(t, op))
 	}
 	log, dispatches := issueScenarioDispatch(t, log, "default", 1)
-	state, _ := Replay(log)
+	state, _ := replay(log)
 	run := state.Dispatches[dispatches[0]].Run
 	log = appendTestCommit(t, log, testWorker(run.RunID, run.RunAttempt), "finish", DispatchIDParameters{DispatchID: dispatches[0]}, testFinishOperations(t, log, dispatches[0]))
 	issues := map[string]any{

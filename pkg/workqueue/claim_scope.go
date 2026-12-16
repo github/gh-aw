@@ -12,7 +12,7 @@ import (
 
 // maxAssignmentBytes bounds a snapshot assignment: its Claim's payload plus
 // predecessor effects.
-const maxAssignmentBytes = AssignmentBytes + 16*1024
+const maxAssignmentBytes = assignmentBytes + 16*1024
 
 var (
 	assignmentKeys      = []string{"dispatch_id", "claims"}
@@ -39,9 +39,9 @@ func codedError(code, message string) error {
 	return &jsCodedError{ProtocolError{Code: code, Message: message}}
 }
 
-// NormalizeAssignment validates a snapshot assignment {dispatch_id, claims:[one
+// normalizeAssignment validates a snapshot assignment {dispatch_id, claims:[one
 // Claim]} produced by AssignmentForDispatch and returns a deep copy.
-func NormalizeAssignment(value any) (object, error) {
+func normalizeAssignment(value any) (object, error) {
 	assignment, ok := value.(object)
 	if !ok {
 		return nil, claimScopeError("work queue assignment requires exactly one open Claim")
@@ -73,7 +73,7 @@ func NormalizeAssignment(value any) (object, error) {
 		return nil, claimScopeError("the Claim must include its Work payload and bounded predecessor results")
 	}
 	references, ok := member["result_refs"].([]any)
-	if !ok || len(references) > Predecessors {
+	if !ok || len(references) > predecessors {
 		return nil, claimScopeError("the Claim must include its Work payload and bounded predecessor results")
 	}
 	for key := range member {
@@ -129,35 +129,35 @@ func NormalizeAssignment(value any) (object, error) {
 	return record, nil
 }
 
-// ClaimIdentityRecord is the immutable identity of one Claim of an assignment.
-type ClaimIdentityRecord struct {
+// claimIdentityRecord is the immutable identity of one Claim of an assignment.
+type claimIdentityRecord struct {
 	DispatchID  string `json:"dispatch_id"`
 	ClaimID     string `json:"claim_id"`
 	WorkID      string `json:"work_id"`
 	ClaimHandle string `json:"claim_handle"`
 }
 
-// ClaimIdentityOf returns the identity of handle in a normalized assignment.
-func ClaimIdentityOf(handle string, assignment object) (ClaimIdentityRecord, error) {
+// claimIdentityOf returns the identity of handle in a normalized assignment.
+func claimIdentityOf(handle string, assignment object) (claimIdentityRecord, error) {
 	if _, err := identity(handle, "claim_handle"); err != nil {
-		return ClaimIdentityRecord{}, err
+		return claimIdentityRecord{}, err
 	}
 	if assignment == nil {
-		return ClaimIdentityRecord{}, claimScopeError("Claim identity requires its original assignment")
+		return claimIdentityRecord{}, claimScopeError("Claim identity requires its original assignment")
 	}
 	member := assignmentMember(assignment)
 	if member == nil || member["handle"] != handle {
-		return ClaimIdentityRecord{}, claimScopeError("Claim identity is foreign to its original assignment")
+		return claimIdentityRecord{}, claimScopeError("Claim identity is foreign to its original assignment")
 	}
 	dispatchID, _ := assignment["dispatch_id"].(string)
 	claimID, _ := member["claim_id"].(string)
 	workID, _ := member["work_id"].(string)
-	return ClaimIdentityRecord{DispatchID: dispatchID, ClaimID: claimID, WorkID: workID, ClaimHandle: handle}, nil
+	return claimIdentityRecord{DispatchID: dispatchID, ClaimID: claimID, WorkID: workID, ClaimHandle: handle}, nil
 }
 
-// ClaimNamespace is the SHA-256 of a Claim identity's canonical JSON; it names
+// claimNamespace is the SHA-256 of a Claim identity's canonical JSON; it names
 // the Claim's artifact directory and Claim branches.
-func ClaimNamespace(identity ClaimIdentityRecord) string {
+func claimNamespace(identity claimIdentityRecord) string {
 	data, _ := CanonicalValue(identity)
 	return hashBytes(data)
 }
@@ -183,15 +183,15 @@ func assignmentMember(assignment object) object {
 	return member
 }
 
-// NormalizeClaimScope binds a safe-output message to the Claim of assignment:
+// normalizeClaimScope binds a safe-output message to the Claim of assignment:
 // any claim_handle, claim_id or work_id it names must be the Claim's own, and it
 // cannot carry trusted authority fields.
-func NormalizeClaimScope(message any, assignment any) (object, error) {
+func normalizeClaimScope(message any, assignment any) (object, error) {
 	record, ok := message.(object)
 	if !ok {
 		return nil, claimScopeError("safe-output message must be an object")
 	}
-	normalized, err := NormalizeAssignment(assignment)
+	normalized, err := normalizeAssignment(assignment)
 	if err != nil {
 		return nil, err
 	}
@@ -239,30 +239,30 @@ func normalizeSafeOutputName(name string) string {
 	return name
 }
 
-// ClaimSnapshotSummary is what message normalization needs of an activation
+// claimSnapshotSummary is what message normalization needs of an activation
 // snapshot: whether it is the absent-ledger dispatcher snapshot.
-type ClaimSnapshotSummary struct {
+type claimSnapshotSummary struct {
 	SHA            *string  `json:"sha"`
 	EmptyLog       bool     `json:"empty_log"`
 	WorkerNull     bool     `json:"worker_null"`
 	VisibleWorkIDs []string `json:"visible_work_ids,omitempty"`
 }
 
-// ClaimScope is the trusted Claim context of a process: the snapshot's
+// claimScope is the trusted Claim context of a process: the snapshot's
 // assignment (nil for a settled worker or a dispatcher) and its snapshot.
-type ClaimScope struct {
+type claimScope struct {
 	Role       string
 	Assignment object
-	Snapshot   ClaimSnapshotSummary
+	Snapshot   claimSnapshotSummary
 	// TransactionLog is the snapshot's ledger.
 	TransactionLog string
 }
 
-// NormalizeRuntimeMessage normalizes one safe-output message against the trusted
+// normalizeRuntimeMessage normalizes one safe-output message against the trusted
 // Claim scope (nil when the queue is disabled or the process is an observer).
 // executionHandle is the handle of the enclosing per-Claim execution, if any.
 // enabled and configuredRole are GH_AW_WORK_QUEUE_ENABLED and GH_AW_WORK_QUEUE_ROLE.
-func NormalizeRuntimeMessage(message any, scope *ClaimScope, executionHandle string, enabled bool, configuredRole string) (any, error) {
+func normalizeRuntimeMessage(message any, scope *claimScope, executionHandle string, enabled bool, configuredRole string) (any, error) {
 	if record, ok := message.(object); ok {
 		if kind, ok := record["type"].(string); ok && normalizeSafeOutputName(kind) != kind {
 			copied := make(object, len(record))
@@ -288,7 +288,7 @@ func NormalizeRuntimeMessage(message any, scope *ClaimScope, executionHandle str
 		}
 		return nil, claimScopeError("unassigned dispatcher cannot emit worker safe outputs")
 	}
-	normalized, err := NormalizeClaimScope(message, scope.Assignment)
+	normalized, err := normalizeClaimScope(message, scope.Assignment)
 	if err != nil {
 		return nil, err
 	}
@@ -309,8 +309,8 @@ func writesProhibited(work any) bool {
 	return ok && (contract["kind"] == "none" || contract["no_writes"] == true)
 }
 
-// ClaimProof is the trusted per-Claim authorization of one output or effect.
-type ClaimProof struct {
+// claimProof is the trusted per-Claim authorization of one output or effect.
+type claimProof struct {
 	ClaimHandle string `json:"claim_handle"`
 	ClaimID     string `json:"claim_id"`
 	WorkID      string `json:"work_id"`
@@ -322,21 +322,21 @@ type ClaimProof struct {
 	State       string `json:"state"`
 }
 
-// ClaimDeniedError is a refused Claim proof; suppressed denials skip the output
+// claimDeniedError is a refused Claim proof; suppressed denials skip the output
 // instead of failing it.
-type ClaimDeniedError struct {
+type claimDeniedError struct {
 	jsCodedError
 	State      string
 	Suppressed bool
 }
 
 // RPCFields carries the proof state to the JavaScript caller.
-func (e *ClaimDeniedError) RPCFields() map[string]any {
+func (e *claimDeniedError) RPCFields() map[string]any {
 	return map[string]any{"state": e.State, "suppressed": e.Suppressed}
 }
 
 // checkClaimProof is the decision of assertClaimAuthorized on a proof for handle.
-func checkClaimProof(proof ClaimProof, handle string) error {
+func checkClaimProof(proof claimProof, handle string) error {
 	suppressed := proof.Suppressed != nil && *proof.Suppressed
 	if suppressed && !slices.Contains(suppressedClaimStates, proof.State) {
 		return claimScopeError("trusted per-Claim proof cannot suppress an open Claim")
@@ -354,7 +354,7 @@ func checkClaimProof(proof ClaimProof, handle string) error {
 		case "failed":
 			reason, code = "Claim finish intent is not completed; scoped effects are suppressed", "claim_failed"
 		}
-		return &ClaimDeniedError{jsCodedError: jsCodedError{ProtocolError{Code: code, Message: claimScopeError(reason).Error()}}, State: proof.State, Suppressed: suppressed}
+		return &claimDeniedError{jsCodedError: jsCodedError{ProtocolError{Code: code, Message: claimScopeError(reason).Error()}}, State: proof.State, Suppressed: suppressed}
 	}
 	if !proof.Authorized || proof.ClaimHandle != handle {
 		return claimScopeError("same-Claim ownership, run binding, or repository scope is not authorized")
@@ -362,13 +362,13 @@ func checkClaimProof(proof ClaimProof, handle string) error {
 	return nil
 }
 
-// ClaimArtifactPath is the Claim's private artifact directory under base.
-func ClaimArtifactPath(base, handle string, assignment object) (string, error) {
-	identity, err := ClaimIdentityOf(handle, assignment)
+// claimArtifactPath is the Claim's private artifact directory under base.
+func claimArtifactPath(base, handle string, assignment object) (string, error) {
+	identity, err := claimIdentityOf(handle, assignment)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(base, "claims", ClaimNamespace(identity)), nil
+	return filepath.Join(base, "claims", claimNamespace(identity)), nil
 }
 
 // scopedArtifactFilename moves filename into the Claim's artifact directory of
@@ -377,7 +377,7 @@ func scopedArtifactFilename(filename, handle string, assignment object) (string,
 	if handle == "" {
 		return filename, nil
 	}
-	directory, err := ClaimArtifactPath(filepath.Dir(filename), handle, assignment)
+	directory, err := claimArtifactPath(filepath.Dir(filename), handle, assignment)
 	if err != nil {
 		return "", err
 	}
@@ -400,14 +400,14 @@ func realpath(path string) (string, error) {
 	return filepath.Abs(resolved)
 }
 
-// AssertClaimArtifactDirectory checks that directory is the Claim's own artifact
+// assertClaimArtifactDirectory checks that directory is the Claim's own artifact
 // namespace and that no link redirects it.
-func AssertClaimArtifactDirectory(directory, handle string, assignment object) (string, error) {
+func assertClaimArtifactDirectory(directory, handle string, assignment object) (string, error) {
 	root, err := filepath.Abs(directory)
 	if err != nil {
 		return "", err
 	}
-	namespace, err := ClaimArtifactPath("", handle, assignment)
+	namespace, err := claimArtifactPath("", handle, assignment)
 	if err != nil {
 		return "", err
 	}
@@ -432,10 +432,10 @@ func AssertClaimArtifactDirectory(directory, handle string, assignment object) (
 	return root, nil
 }
 
-// AssertClaimArtifactFile checks that filename lies inside the Claim's artifact
+// assertClaimArtifactFile checks that filename lies inside the Claim's artifact
 // directory without a redirecting link.
-func AssertClaimArtifactFile(filename, directory, handle string, assignment object) error {
-	root, err := AssertClaimArtifactDirectory(directory, handle, assignment)
+func assertClaimArtifactFile(filename, directory, handle string, assignment object) error {
+	root, err := assertClaimArtifactDirectory(directory, handle, assignment)
 	if err != nil {
 		return err
 	}

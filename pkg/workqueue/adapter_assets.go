@@ -104,7 +104,7 @@ func (x *claimExecution) executeUploadAsset(ctx context.Context, config object, 
 		return nil, plainError("Queue asset requires its trusted repository destination")
 	}
 	owner, repo := splitRepository(repository)
-	namespace := ClaimNamespace(x.identity)
+	namespace := claimNamespace(x.identity)
 	branchBase := configString(config, "branch")
 	if branchBase == "" {
 		workflow := x.rt.Getenv("GH_AW_WORKFLOW_ID")
@@ -121,7 +121,7 @@ func (x *claimExecution) executeUploadAsset(ctx context.Context, config object, 
 	if assetsDir == "" {
 		assetsDir = "/tmp/gh-aw/safeoutputs/assets"
 	}
-	root, err := ClaimArtifactPath(assetsDir, handle, x.assignment)
+	root, err := claimArtifactPath(assetsDir, handle, x.assignment)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +147,7 @@ func (x *claimExecution) executeUploadAsset(ctx context.Context, config object, 
 		return nil, plainError("Queue asset extension is outside the trusted adapter policy")
 	}
 	filename := filepath.Join(root, sha256Text(source)+extension)
-	if err := AssertClaimArtifactFile(filename, root, handle, x.assignment); err != nil {
+	if err := assertClaimArtifactFile(filename, root, handle, x.assignment); err != nil {
 		return nil, err
 	}
 	if !maximumOK || maximumKB < 0 {
@@ -172,7 +172,7 @@ func (x *claimExecution) executeUploadAsset(ctx context.Context, config object, 
 	if err == nil {
 		target, _ := data["object"].(object)
 		head, _ = target["sha"].(string)
-	} else if HTTPStatus(err) != http.StatusNotFound {
+	} else if httpStatus(err) != http.StatusNotFound {
 		return nil, err
 	} else if !strings.HasPrefix(branch, "assets/") {
 		return nil, plainError("Only the approved assets/ namespace can create a new asset branch")

@@ -113,8 +113,8 @@ func ParsePolicyEnv(data []byte) (PolicyEnv, error) {
 	for name, pool := range wire.Pools {
 		decoded := PoolEnv{Concurrency: pool.Concurrency, MaxAttempts: pool.MaxAttempts, Mode: pool.Mode}
 		if len(pool.Deadline) > 0 {
-			if err := json.Unmarshal(pool.Deadline, &decoded.Deadline); err != nil || decoded.Deadline < 1 || decoded.Deadline > DeadlineMinutesMax {
-				return PolicyEnv{}, fmt.Errorf("policy_invalid: pool %s deadline must be an integer in 1..%d", name, DeadlineMinutesMax)
+			if err := json.Unmarshal(pool.Deadline, &decoded.Deadline); err != nil || decoded.Deadline < 1 || decoded.Deadline > deadlineMinutesMax {
+				return PolicyEnv{}, fmt.Errorf("policy_invalid: pool %s deadline must be an integer in 1..%d", name, deadlineMinutesMax)
 			}
 		}
 		pools[name] = decoded
@@ -190,8 +190,8 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 		if pool.Mode != "" && pool.Mode != ModeProject {
 			return fmt.Errorf("policy_invalid: pool %s mode must be project when set", name)
 		}
-		if pool.Deadline < 0 || pool.Deadline > DeadlineMinutesMax {
-			return fmt.Errorf("policy_invalid: pool %s deadline must be in 0..%d", name, DeadlineMinutesMax)
+		if pool.Deadline < 0 || pool.Deadline > deadlineMinutesMax {
+			return fmt.Errorf("policy_invalid: pool %s deadline must be in 0..%d", name, deadlineMinutesMax)
 		}
 	}
 	return nil
@@ -230,8 +230,8 @@ func BuildPolicyEnv(settings Settings, repository string, workflows []string) (P
 	return env, nil
 }
 
-// PoolEnvOf returns the configured pool of policy.
-func PoolEnvOf(policy *PolicyEnv, name string) (PoolEnv, error) {
+// poolEnvOf returns the configured pool of policy.
+func poolEnvOf(policy *PolicyEnv, name string) (PoolEnv, error) {
 	if policy != nil {
 		if pool, ok := policy.Pools[name]; ok {
 			return pool, nil
@@ -240,8 +240,8 @@ func PoolEnvOf(policy *PolicyEnv, name string) (PoolEnv, error) {
 	return PoolEnv{}, queueError("pool_invalid", "pool %s is not configured", name)
 }
 
-// PolicyAllowsWorker reports whether policy still routes pool to worker id.
-func PolicyAllowsWorker(policy *PolicyEnv, pool, id string) bool {
+// policyAllowsWorker reports whether policy still routes pool to worker id.
+func policyAllowsWorker(policy *PolicyEnv, pool, id string) bool {
 	if policy == nil {
 		return false
 	}

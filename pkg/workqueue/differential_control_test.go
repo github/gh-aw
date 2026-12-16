@@ -58,7 +58,7 @@ func controlPolicy(t *testing.T, value any) (*PolicyEnv, error) {
 	t.Helper()
 	data, err := json.Marshal(value)
 	require.NoError(t, err)
-	return ReadPolicyEnv(map[string]string{"GH_AW_WORK_QUEUE_POLICY": string(data)})
+	return readPolicyEnv(map[string]string{"GH_AW_WORK_QUEUE_POLICY": string(data)})
 }
 
 func TestDifferentialControlIntents(t *testing.T) {
@@ -97,7 +97,7 @@ func TestDifferentialControlIntents(t *testing.T) {
 		requireControlOp(t, "normalizeSubmitParameters", cases, func(t *testing.T, input object) (any, error) {
 			policy, err := controlPolicy(t, input["policy"])
 			require.NoError(t, err)
-			return NormalizeSubmitParameters(input["parameters"], policy)
+			return normalizeSubmitParameters(input["parameters"], policy)
 		})
 	})
 
@@ -116,7 +116,7 @@ func TestDifferentialControlIntents(t *testing.T) {
 			`{"parameters":"default"}`,
 		}
 		requireControlOp(t, "normalizeDispatchParameters", cases, func(t *testing.T, input object) (any, error) {
-			return NormalizeDispatchParameters(input["parameters"])
+			return normalizeDispatchParameters(input["parameters"])
 		})
 	})
 
@@ -148,7 +148,7 @@ func TestDifferentialControlIntents(t *testing.T) {
 		}
 		requireControlOp(t, "readIntents", cases, func(t *testing.T, input object) (any, error) {
 			return withControlFile(t, input["content"], func(path string) (any, error) {
-				batch, err := ReadStagedIntentBatch(path)
+				batch, err := readStagedIntentBatch(path)
 				if err != nil {
 					return nil, err
 				}
@@ -175,7 +175,7 @@ func TestDifferentialControlIntents(t *testing.T) {
 		}
 		requireControlOp(t, "readFinishIntents", cases, func(t *testing.T, input object) (any, error) {
 			return withControlFile(t, input["content"], func(path string) (any, error) {
-				intents, err := ReadFinishIntents(path)
+				intents, err := readFinishIntents(path)
 				if err != nil {
 					return nil, err
 				}
@@ -207,7 +207,7 @@ func TestDifferentialControlIntents(t *testing.T) {
 		}
 		requireControlOp(t, "stagePlanIntents", cases, func(t *testing.T, input object) (any, error) {
 			return withControlFile(t, input["existing"], func(path string) (any, error) {
-				intents, err := StagePlanIntents(path, input["plan"])
+				intents, err := stagePlanIntents(path, input["plan"])
 				if err != nil {
 					return nil, err
 				}
@@ -229,11 +229,11 @@ func TestDifferentialControlReceipts(t *testing.T) {
 		`{"receipts":[{"request_id":"r4","status":"committed","dispatches":0,"launches":[]},{"intent_id":"i5","status":"blocked","reason":"staged_queue_intents_invalid"}],"remaining":4}`,
 	}
 	requireControlOp(t, "controlResult", cases, func(t *testing.T, input object) (any, error) {
-		var receipts []ControlReceipt
+		var receipts []controlReceipt
 		require.NoError(t, decodeInto(input["receipts"], &receipts))
 		remaining, err := integer(input["remaining"], 0, 4096, "remaining")
 		require.NoError(t, err)
-		return NewControlResult(receipts, int(remaining)), nil
+		return newControlResult(receipts, int(remaining)), nil
 	})
 }
 
@@ -246,11 +246,11 @@ func TestDifferentialControlBackoff(t *testing.T) {
 			}
 		}
 		requireControlOp(t, "backoffLevel", cases, func(t *testing.T, input object) (any, error) {
-			var config BackoffConfig
+			var config backoffConfig
 			require.NoError(t, decodeInto(input["config"], &config))
 			pending, err := integer(input["pending"], 0, 1<<20, "pending")
 			require.NoError(t, err)
-			return BackoffLevel(int(pending), config), nil
+			return backoffLevel(int(pending), config), nil
 		})
 	})
 
@@ -269,7 +269,7 @@ func TestDifferentialControlBackoff(t *testing.T) {
 			cases = append(cases, `{"raw":`+string(data)+`}`)
 		}
 		requireControlOp(t, "parseBackoffConfig", cases, func(t *testing.T, input object) (any, error) {
-			return ParseBackoffConfig(input["raw"].(string))
+			return parseBackoffConfig(input["raw"].(string))
 		})
 	})
 
@@ -291,7 +291,7 @@ func TestDifferentialControlBackoff(t *testing.T) {
 		requireControlOp(t, "cronFiresWithin", cases, func(t *testing.T, input object) (any, error) {
 			after, _ := input["after"].(json.Number).Float64()
 			until, _ := input["until"].(json.Number).Float64()
-			return CronFiresWithin(input["cron"].(string), after, until)
+			return cronFiresWithin(input["cron"].(string), after, until)
 		})
 	})
 }
@@ -443,7 +443,7 @@ func TestDifferentialControlDispatch(t *testing.T) {
 			cases = append(cases, `{"raw":`+string(data)+`}`)
 		}
 		requireControlOp(t, "parseDispatcherConfig", cases, func(t *testing.T, input object) (any, error) {
-			return ParseDispatcherConfig(input["raw"].(string))
+			return parseDispatcherConfig(input["raw"].(string))
 		})
 	})
 
@@ -466,7 +466,7 @@ func TestDifferentialControlDispatch(t *testing.T) {
 					candidates[value.(string)] = struct{}{}
 				}
 			}
-			expired, unreachable := GarbageWork(state, input["pool"].(string), now, candidates)
+			expired, unreachable := garbageWork(state, input["pool"].(string), now, candidates)
 			return object{"expired": expired, "unreachable": unreachable}, nil
 		})
 	})
@@ -504,7 +504,7 @@ func TestDifferentialControlDispatch(t *testing.T) {
 				Revision string `json:"revision"`
 			}
 			require.NoError(t, decodeInto(input["expected"], &expectation))
-			return VerifyLaunchedRun(runValue, LaunchExpectation{Owner: expectation.Owner, Repo: expectation.Repo, RunID: expectation.RunID, Workflow: expectation.Workflow, Revision: expectation.Revision})
+			return verifyLaunchedRun(runValue, launchExpectation{Owner: expectation.Owner, Repo: expectation.Repo, RunID: expectation.RunID, Workflow: expectation.Workflow, Revision: expectation.Revision})
 		})
 	})
 }

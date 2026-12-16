@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"maps"
@@ -33,13 +32,11 @@ import (
 
 const conformanceFixturePath = "../../specs/work-queue/fixtures/canonical-prefix.json"
 
-var updateFixture = flag.Bool("update", false, "rewrite specs/work-queue/fixtures/canonical-prefix.json from the Go generator")
-
 func TestConformanceFixtureIsCurrent(t *testing.T) {
 	var buffer bytes.Buffer
 	writeFixtureJSON(&buffer, (&fixtureGenerator{t: t}).build(), "", 0, false)
 	buffer.WriteByte('\n')
-	if *updateFixture {
+	if *update {
 		require.NoError(t, os.WriteFile(conformanceFixturePath, buffer.Bytes(), 0o644))
 		return
 	}
@@ -377,7 +374,7 @@ func fixtureWork(key string, overrides ...any) *jsObject {
 func workEdgeTo(work *jsObject) *jsObject { return obj("kind", "work", "work_id", work.get("work_id")) }
 
 // continuationChild builds the successor Work a finish commit admits for parent.
-func continuationChild(parent *jsObject, route, message string, remaining int, approval *jsObject) *jsObject {
+func fixtureContinuationChild(parent *jsObject, route, message string, remaining int, approval *jsObject) *jsObject {
 	nodeKey := "continuation:" + parent.str("work_id")
 	dependsOn := []any{workEdgeTo(parent)}
 	if approval != nil {
@@ -427,7 +424,7 @@ func newShadowState() *shadowState {
 }
 
 func shadowGateKey(resource *jsObject, condition string) string {
-	return GateKey(Resource{Kind: resource.str("kind"), Host: resource.str("host"), RepositoryID: resource.str("repository_id"), ResourceID: resource.str("resource_id")}, condition)
+	return gateKey(Resource{Kind: resource.str("kind"), Host: resource.str("host"), RepositoryID: resource.str("repository_id"), ResourceID: resource.str("resource_id")}, condition)
 }
 
 func (s *shadowState) cancelClaim(claim *jsObject, reason string, commit *jsObject) {
@@ -608,7 +605,7 @@ func (s *shadowState) checkpointProjection() *shadowState {
 			folded.dispatches.set(id, s.dispatches.get(id))
 		}
 	}
-	for _, commit := range s.transactions[max(0, len(s.transactions)-RetainedRequests):] {
+	for _, commit := range s.transactions[max(0, len(s.transactions)-retainedRequests):] {
 		folded.requests = append(folded.requests, commit.child("request").str("id"))
 	}
 	for _, id := range folded.works.keys {
@@ -636,9 +633,9 @@ type fixtureGenerator struct {
 
 func (g *fixtureGenerator) canonical(data []byte) string {
 	g.t.Helper()
-	canonical, err := Canonical(data)
+	encoded, err := canonical(data)
 	require.NoError(g.t, err)
-	return string(canonical)
+	return string(encoded)
 }
 
 func rawLog(log []*jsObject) []json.RawMessage {
@@ -652,7 +649,7 @@ func rawLog(log []*jsObject) []json.RawMessage {
 // replay replays a log with the Go engine and the shadow, and requires both to agree.
 func (g *fixtureGenerator) replay(log []*jsObject) *shadowState {
 	g.t.Helper()
-	projection, err := ReplayRaw(rawLog(log))
+	projection, err := replayRaw(rawLog(log))
 	require.NoError(g.t, err)
 	state := newShadowState()
 	for index, commit := range log {
@@ -690,7 +687,7 @@ func buildFixtureCommit(tip string, actor, request *jsObject, operations []any, 
 	if tip != "" {
 		previous, previousID = tip, &tip
 	}
-	return obj("version", Version, "id", CommitID(previousID, request.str("id")), "previous", previous, "request", request, "actor", actor, "at", at, "operations", operations)
+	return obj("version", Version, "id", commitID(previousID, request.str("id")), "previous", previous, "request", request, "actor", actor, "at", at, "operations", operations)
 }
 
 // raw is an unvalidated commit appended to a log prefix (for rejection fixtures).
@@ -711,7 +708,7 @@ func (g *fixtureGenerator) commit(log []*jsObject, actor *jsObject, kind string,
 func (g *fixtureGenerator) commitAt(log []*jsObject, actor *jsObject, kind string, parameters any, operations []any, at int) []*jsObject {
 	g.t.Helper()
 	next := append(slices.Clone(log), g.rawAt(log, actor, kind, parameters, operations, at))
-	_, err := ReplayRaw(rawLog(next))
+	_, err := replayRaw(rawLog(next))
 	require.NoError(g.t, err)
 	return next
 }
@@ -735,7 +732,7 @@ func (g *fixtureGenerator) dispatchNext(log []*jsObject, parameters, actor *jsOb
 	for _, observation := range observations {
 		var typed ObservationOperation
 		require.NoError(g.t, json.Unmarshal(compactJS(observation), &typed))
-		observed.Observations[GateKey(typed.Resource, typed.Condition)] = typed
+		observed.Observations[gateKey(typed.Resource, typed.Condition)] = typed
 		operations = append(operations, observation)
 	}
 	var typedParameters DispatchParameters
@@ -749,7 +746,7 @@ func (g *fixtureGenerator) dispatchNext(log []*jsObject, parameters, actor *jsOb
 		return log, decision
 	}
 	next := append(slices.Clone(log), buildFixtureCommit(state.tip, actor, request, operations, 1))
-	_, err = ReplayRaw(rawLog(next))
+	_, err = replayRaw(rawLog(next))
 	require.NoError(g.t, err)
 	return next, decision
 }
@@ -1028,7 +1025,7 @@ func mustGeneric(t *testing.T, data []byte) any {
 // requireRejected checks the Go engine rejects a case with its fixture code.
 func (g *fixtureGenerator) requireRejected(log []*jsObject, code, name string) {
 	g.t.Helper()
-	_, err := ReplayRaw(rawLog(log))
+	_, err := replayRaw(rawLog(log))
 	var protocol *ProtocolError
 	require.ErrorAs(g.t, err, &protocol, name)
 	require.Equal(g.t, code, protocol.Code, "%s: %v", name, err)
@@ -1066,7 +1063,7 @@ func (g *fixtureGenerator) continuation() *jsObject {
 	run21 := workerActor("21", 1, "")
 	log = g.bind(log, dispatchP, run21)
 	boundP := log
-	c1 := continuationChild(p, "workqueue", "Audit page 2", 1, nil)
+	c1 := fixtureContinuationChild(p, "workqueue", "Audit page 2", 1, nil)
 	log = g.commit(log, run21, "finish", obj("dispatch_id", dispatchP), []any{completionOf(g.replay(log), dispatchP), c1})
 	log, decision = g.dispatchNext(log, next, dispatcherRun("202"))
 	dispatchC1 := decision.Dispatches[0]
@@ -1074,7 +1071,7 @@ func (g *fixtureGenerator) continuation() *jsObject {
 	run22 := workerActor("22", 1, "")
 	log = g.bind(log, dispatchC1, run22)
 	boundC1 := log
-	c2 := continuationChild(c1, "issue", "Audit page 3", 0, fixtureApproval)
+	c2 := fixtureContinuationChild(c1, "issue", "Audit page 3", 0, fixtureApproval)
 	log = g.commit(log, run22, "finish", obj("dispatch_id", dispatchC1), []any{completionOf(g.replay(log), dispatchC1), c2})
 	gated := log
 	log, _ = g.dispatchNext(log, next, dispatcherRun("203"), approvalObservation("waiting"))
@@ -1102,14 +1099,14 @@ func (g *fixtureGenerator) continuation() *jsObject {
 		{"issue continuation gated on completed", boundP, finishP(c1.spread("continuation", c1.child("continuation").spread("route", "issue", "remaining", 0),
 			"depends_on", append(slices.Clone(c1.arr("depends_on")), obj("kind", "issue", "resource", fixtureApproval, "condition", "completed")))), "request_invalid"},
 		{"oversized Unicode continuation message", boundP, finishP(c1.spread("continuation", c1.child("continuation").spread("message", strings.Repeat("é", 8193)))), "resource_limit"},
-		{"automatic continuation without a smaller budget", boundC1, g.raw(boundC1, run22, "finish", obj("dispatch_id", dispatchC1), []any{completionOf(g.replay(boundC1), dispatchC1), continuationChild(c1, "workqueue", "Audit page 3", 1, nil)}), "request_invalid"},
+		{"automatic continuation without a smaller budget", boundC1, g.raw(boundC1, run22, "finish", obj("dispatch_id", dispatchC1), []any{completionOf(g.replay(boundC1), dispatchC1), fixtureContinuationChild(c1, "workqueue", "Audit page 3", 1, nil)}), "request_invalid"},
 		{"submit minting a continuation", log, g.raw(log, fixtureProducer, "submit", obj("work_ids", []any{forged.get("work_id")}), []any{forged}), "request_invalid"},
 		{"Claim before approval", gated, claimRequest(gated, "205"), "approval_required"},
 		{"Claim on a completed observation of the approval Issue", gated, claimRequest(gated, "206", completedApproval), "approval_required"},
 		{"approved_by on a completed gate", gated, claimRequest(gated, "207", closerApproval), "observation_invalid"},
 		{"ready approval without its approver", gated, claimRequest(gated, "208", approvalObservation("ready", "state_reason", "completed")), "observation_invalid"},
 		{"approval closed as not planned", gated, claimRequest(gated, "209", approvalObservation("ready", "state_reason", "not_planned", "approved_by", "583231")), "observation_invalid"},
-		{"second successor pinned to one approval Issue", boundC2, g.raw(boundC2, workerActor("24", 1, ""), "finish", obj("dispatch_id", dispatchC2), []any{completionOf(g.replay(boundC2), dispatchC2), continuationChild(c2, "issue", "Audit page 4", 0, fixtureApproval)}), "issue_binding_conflict"},
+		{"second successor pinned to one approval Issue", boundC2, g.raw(boundC2, workerActor("24", 1, ""), "finish", obj("dispatch_id", dispatchC2), []any{completionOf(g.replay(boundC2), dispatchC2), fixtureContinuationChild(c2, "issue", "Audit page 4", 0, fixtureApproval)}), "issue_binding_conflict"},
 	}
 	return g.ledger(log, dispatchC2, cases)
 }
