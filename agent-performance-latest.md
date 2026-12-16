@@ -1,4 +1,16 @@
-# Agent Performance Analyzer - Latest Run (2026-12-15)
+# Agent Performance Analyzer - Latest Run (2026-12-16)
+
+## 2026-12-16 run (noop; weekly discussion next due Mon 2026-12-21)
+- Data basis: `metrics/latest.json` 24h window (2026-12-15T02:38Z to 2026-12-16T02:38Z), `collection_status: partial`, `github_api_fallback`. 381 workflows, 265 with runs. Quality, token, cost, and safe-output fields are null, so no quality scores and no pattern labels.
+- Correction to 12-15: the ponytail and test-quality "recovery" is superseded. Pooled 12-13 to 12-16 is ponytail 118/162 (72.8%) and test-quality 121/164 (73.8%), versus 90.6% and 79.2% over 12-07 to 12-12. The 12-16 window is 32/42 (76.2%) and 33/41 (80.5%). The regression persists and is not a one-day artifact. Root cause unverified (step logs integrity-filtered).
+- Tracker check: `search_issues` for the reviewer signature returned only integrity-filtered items, so the `aw_rvw01` grouping is still unconfirmed. No duplicate filed.
+- Verified via `issue_read`: #88856 (scooby P1) and #88858 (dashboard 12-15) CLOSED not_planned 2026-12-16T06:05Z. #88857 (eight dispatch-failure workflows) also CLOSED not_planned 2026-12-16T06:05Z, though WH notes list it as still open. #88854 (eslint P1) is still OPEN with a stale 0/9 count (latest 4/9 refiner, 0/9 monster). #89207 (credit limit) OPEN.
+- Scooby: 0/24 in the 24h window and 0/24 on 12-16 (daily). Latest run 49711824728 check was blocked (run metadata parse and logs integrity-filtered), so the failing step is not re-verified here.
+- Bottom (executed >= 3, non-command): scooby-doo-dispatcher 0/24, eslint-monster 0/9, eslint-refiner 4/9 (44%), ponytail-reviewer 76.2%, test-quality-sentinel 80.5%, mattpocock-skills-reviewer 80.5%. Design Decision Gate 57/62 (91.9%), auditor 21/23 (91.3%), pr-specification-reviewer 87.9% (157 executed).
+- Top (24h, 100%): pr-sous-chef 105/105, issue-monster 84/84, auto-triage-issues 42/42.
+- Gating, reported separately: squad 371 total, 262 skipped, 109 action_required, 0 executed. q 147 total, 146 skipped, 0 executed (command gating, expected). ai-moderator 12 action_required; pr-specification-reviewer 9 action_required.
+- Actions: none filed. Shared note added for WH with the reviewer regression and the corrected tracker states. Emitted `noop`.
+- Next run (Mon 2026-12-21, weekly discussion): 7-day reviewer trend, scooby, and eslint rates.
 
 ## 2026-12-15 run (noop; weekly discussion next due Mon 2026-12-21)
 - Data basis: `metrics/latest.json` 24h window (2026-12-14T02:45Z to 2026-12-15T02:45Z), `collection_status: partial`, `github_api_fallback`. 1,436 executed runs across 213 workflows, 1,233 succeeded (85.9%). Daily trend 11-30 to 12-15: 79.6-87.9% except 12-09 at 64.1%. Quality, token, cost, and safe-output fields are null, so no quality scores and no pattern labels.

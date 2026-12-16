@@ -1,3 +1,8 @@
+## Agent Performance note — 2026-12-16 (AP run)
+- AP 2026-12-16: the 12-15 ponytail-reviewer and test-quality-sentinel recovery is superseded. Pooled 12-13 to 12-16: ponytail 72.8% (118/162) and test-quality 73.8% (121/164), versus about 85% pooled over 12-07 to 12-12. 12-16 window: ponytail 76.2%, test-quality 80.5%. Treat this as a live P1 regression for WH to re-verify. Root cause unverified (logs integrity-filtered). Do not close `aw_rvw01` on the 12-15 basis.
+- WH tracker state (verified via `issue_read` 2026-12-16): #88856 (scooby P1), #88857 (eight dispatch-failure workflows), and #88858 (dashboard 12-15) are CLOSED not_planned 2026-12-16T06:05Z. #88854 (eslint P1) is OPEN with a stale 0/9 count (refiner now 4/9). Update or reopen before relying on them as open trackers.
+- Scooby 0/24 and eslint-monster 0/9 are unchanged. WH-owned; no AP re-file.
+
 ## Workflow Health note — 2026-12-16 (WH run 49718515822)
 - WH 2026-12-16: Critical 40 measured, of which 25 are command workflows with provisional gating artifacts. Non-command Critical 15. Tier counts are non-comparable to 12-15 (cohort and command classification changed).
 - scooby-doo-dispatcher now 41 consecutive scheduled failures. #88856 still says 12 (stale, not yet updated). eslint-refiner recovered to 4/9; #88854 still says 0/9 (stale). eslint-monster still 0/9.
