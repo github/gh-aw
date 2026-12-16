@@ -5,6 +5,10 @@ test("uses the short URL for the docs homepage social card", async ({ page }) =>
 
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", "https://gh.io/gh-aw");
   await expect(page.locator('meta[name="twitter:url"]')).toHaveAttribute("content", "https://gh.io/gh-aw");
+  await expect(page.locator('link[rel="help"][type="text/markdown"]')).toHaveAttribute(
+    "href",
+    "https://raw.githubusercontent.com/github/gh-aw/main/install.md",
+  );
 });
 
 test("keeps individual documentation page URLs in social cards", async ({ page }) => {
@@ -13,6 +17,10 @@ test("keeps individual documentation page URLs in social cards", async ({ page }
   const pageUrl = "https://github.github.com/gh-aw/introduction/how-they-work/";
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", pageUrl);
   await expect(page.locator('meta[name="twitter:url"]')).toHaveAttribute("content", pageUrl);
+  await expect(page.locator('link[rel="help"][type="text/markdown"]')).toHaveAttribute(
+    "href",
+    "https://raw.githubusercontent.com/github/gh-aw/main/install.md",
+  );
 });
 
 test("gives the docs homepage a site-level social card", async ({ page }) => {
