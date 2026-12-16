@@ -20,6 +20,50 @@ func TestCompilePolicy_SamplesForPinServicesDoesNotLoadRepoConfig(t *testing.T) 
 	assert.False(t, c.repoConfigLoaded, "reading the samples flag must not replace the repository pins")
 }
 
+func TestCompilePolicy_DirectInput(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "workflow.md"
+	data := &WorkflowData{
+		DisplayName: "Workflow",
+		Triggers:    TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-24.04",
+		Document:    WorkflowDocument{RawMarkdown: "Review the repository.\n", FrontmatterYAML: "on: workflow_dispatch"},
+	}
+	normal := newHostContractCompiler(t, "file", path)
+	normal.actionMode = ActionModeDev
+	dry := newHostContractCompiler(t, "file", path)
+	dry.dryRun = true
+	dry.environmentOverride = "preview"
+
+	data.WorkflowPolicy.Features = map[string]any{"action-mode": "invalid"}
+	before := snapshotWorkflowData(data)
+	_, err := normal.CompileToYAML(data, path)
+	require.ErrorContains(t, err, "invalid action-mode feature flag")
+	_, dryErr := dry.CompileToYAML(data, path)
+	require.EqualError(t, dryErr, err.Error())
+	require.Equal(t, before, snapshotWorkflowData(data))
+
+	data.WorkflowPolicy.Features["action-mode"] = "script"
+	before = snapshotWorkflowData(data)
+	first, err := normal.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Contains(t, first, `bash "${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/setup.sh"`)
+	restricted, err := dry.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Contains(t, restricted, `GH_AW_INFO_DRY_RUN: "true"`)
+	require.Contains(t, extractJobSection(restricted, "agent"), `environment: "preview"`)
+	again, err := normal.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Equal(t, first, again)
+	require.Equal(t, before, snapshotWorkflowData(data))
+
+	data.WorkflowPolicy.Features = nil
+	next, err := normal.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Contains(t, next, "uses: ./actions/setup")
+}
+
 func TestCompilePolicy_NextParseDoesNotInheritStrictness(t *testing.T) {
 	c := NewFileCompiler(CompilerOptions{NoEmit: true})
 	data, err := c.ParseWorkflowString("---\non: workflow_dispatch\n---\nCompile with default strictness.\n", "strict.md")
@@ -60,6 +104,10 @@ Run strict pre-import check.
 	writeAWJSON(t, repoRoot, `{"strict":true}`)
 	repoStrict := NewFileCompiler(CompilerOptions{NoEmit: true})
 	repoStrict.gitRoot = repoRoot
+	_, idErr := repoStrict.ResolveEffectiveEngineID(source, path)
+	require.ErrorContains(t, idErr, "strict mode: write permission 'contents: write' is not allowed")
+	_, configErr := repoStrict.ResolveEffectiveEngineConfig(source, path)
+	require.EqualError(t, configErr, idErr.Error())
 	err = repoStrict.CompileWorkflow(path)
 	require.ErrorContains(t, err, "strict mode: write permission 'contents: write' is not allowed")
 
@@ -83,6 +131,11 @@ Override bundled engine.
 		NoEmit:         true,
 		DiagnosticSink: &diag,
 	})
+	id, err := compiler.ResolveEffectiveEngineID(source, "override.md")
+	require.NoError(t, err)
+	require.Equal(t, "copilot", id)
+	require.Contains(t, diag.String(), "Command line --engine copilot overrides markdown file engine: pi")
+	diag.Reset()
 	data, err := compiler.ParseWorkflowString(source, "override.md")
 	require.NoError(t, err)
 	require.NotNil(t, data.Engine)

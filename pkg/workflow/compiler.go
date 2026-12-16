@@ -122,7 +122,8 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, file fileInputs) 
 	c.ensureSharedActionCacheAndResolver()
 	c.compileState = compileState{
 		active:          true,
-		policy:          c.bindCompilePolicy(workflowData),
+		cache:           &buildCache{},
+		policy:          compilePolicy{Strict: c.workflowStrict(workflowData), UseSamples: c.effectiveUseSamples(workflowData)},
 		features:        featureBindings{adaptive: c.bindAdaptiveRouting(workflowData)},
 		compiledVersion: c.emittedVersion(),
 	}
@@ -190,7 +191,7 @@ func (c *Compiler) buildCompileResult(data *WorkflowData) *CompileResult {
 		DynamicSecretReferences:  slices.Clone(c.compileState.dynamicSecretReferences),
 		ActionResolutionFailures: failures,
 		CompiledVersion:          c.compiledVersionForEmission(),
-		RuntimeRequirements:      cloneRuntimeRequirements(c.compileState.runtimeRequirements),
+		RuntimeRequirements:      cloneRuntimeRequirements(c.compileState.cache.runtimeRequirements),
 		FrontmatterHash:          data.Document.FrontmatterHash,
 		BodyHash:                 data.Document.BodyHash,
 	}
@@ -263,9 +264,11 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 	if err := c.validateActivationChecksForCompile(workflowData, markdownPath); err != nil {
 		return err
 	}
-	if err := c.validateFeatureConfig(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath); err != nil {
+	mode, err := c.validateFeatureConfig(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath)
+	if err != nil {
 		return err
 	}
+	c.compileState.policy.actionModeOverride = mode
 
 	if err := c.validateCodexCompatibility(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
@@ -375,7 +378,7 @@ func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, l
 	}
 
 	if needsAppTokenCheck {
-		if err := c.validateAppTokenPermissions(parsedWorkflow, c.workflowStrict(workflowData), len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
+		if err := c.validateAppTokenPermissions(parsedWorkflow, c.compileState.policy.Strict, len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
@@ -471,13 +474,13 @@ func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, l
 
 // A host selects one sink for both successful output and validation failures.
 type workflowOutput interface {
-	writeLock(lockFile, yamlContent string) (displaySize string, err error)
+	writeLock(lockFile, yamlContent, markdownPath string) (displaySize string, err error)
 	writeInvalid(lockFile, yamlContent, message string)
 }
 
 type memoryWorkflowOutput struct{ yaml string }
 
-func (out *memoryWorkflowOutput) writeLock(_ string, yamlContent string) (string, error) {
+func (out *memoryWorkflowOutput) writeLock(_, yamlContent, _ string) (string, error) {
 	out.yaml = yamlContent
 	return "", nil
 }
@@ -494,7 +497,7 @@ func wroteLock(output workflowOutput) bool {
 	return ok && file.changed
 }
 
-func (out *fileWorkflowOutput) writeLock(lockFile, yamlContent string) (string, error) {
+func (out *fileWorkflowOutput) writeLock(lockFile, yamlContent, _ string) (string, error) {
 	workflowLog.Printf("Writing output to: %s", lockFile)
 	existing, err := os.ReadFile(lockFile)
 	if err == nil && normalizeHeredocDelimiters(string(existing)) == normalizeHeredocDelimiters(yamlContent) {
@@ -543,7 +546,7 @@ func (c *Compiler) writeWorkflowOutput(output workflowOutput, lockFile, yamlCont
 	if err := c.requestContext().Err(); err != nil {
 		return err
 	}
-	size, err := output.writeLock(lockFile, yamlContent)
+	size, err := output.writeLock(lockFile, yamlContent, markdownPath)
 	if err != nil || c.worker != nil {
 		return err
 	}
@@ -711,7 +714,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 	// CompileWorkflowData is also a public entry point, so enforce the
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
-	if err := c.withStrictMode(c.workflowStrict(workflowData), func() error {
+	if err := c.withStrictMode(c.compileState.policy.Strict, func() error {
 		return c.validateStrictFirewall("", nil, &workflowData.Sandbox)
 	}); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
@@ -811,6 +814,13 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 		return nil, formatCompilerError(markdownPath, "error", "YAML generation: "+err.Error(), err)
 	}
 	compileResult := c.buildCompileResult(workflowData)
+	report := postLintReport{markdownPath: markdownPath}
+	if isModelRoutingImplicit(workflowData) {
+		report.implicitEngine = new(workflowData.Engine.ID)
+	}
+	if outcome := workflowData.ModelPolicy.AutoRouting; outcome != nil {
+		report.autoRouting = new(*outcome)
+	}
 
 	// Enforce safe update mode: emit a warning prompt (not a hard error) when unapproved
 	// secrets or action changes are detected.  body* vars contain data collected from the
@@ -818,7 +828,6 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 	//
 	// Emitting a warning instead of failing allows compilation to succeed so that the lock
 	// file is written and the agent receives the actionable guidance embedded in the warning.
-	var enforceErr error
 	if safeUpdateEnabled {
 		prTransition := PullRequestEventTransition{
 			OldHasPullRequest:           oldHasPR,
@@ -826,7 +835,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 			CurrentHasPullRequest:       workflowData.Triggers.HasPullRequest,
 			CurrentHasPullRequestTarget: workflowData.Triggers.HasPullRequestTarget,
 		}
-		enforceErr = EnforceSafeUpdate(SafeUpdateOptions{
+		if err := EnforceSafeUpdate(SafeUpdateOptions{
 			Manifest:                oldManifest,
 			SecretNames:             bodySecrets,
 			DynamicSecretReferences: compileResult.DynamicSecretReferences,
@@ -834,28 +843,15 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 			CurrentRedirect:         workflowData.Redirect,
 			PullRequestTransition:   prTransition,
 			MemoryValidationScripts: collectMemoryValidationScripts(workflowData),
-		})
-	}
-
-	// Publish these effects only after all lint diagnostics were written successfully.
-	publish := func(parent *Compiler) {
-		parent.reportDefaultModelRouting(workflowData, markdownPath)
-		parent.reportAutoModelRouting(workflowData, markdownPath)
-		if enforceErr != nil {
-			parent.AddSafeUpdateWarning(buildSafeUpdateWarningPrompt(enforceErr.Error()))
-			parent.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", enforceErr.Error()))
-			parent.IncrementWarningCount()
-		}
-
-		// Hardcoded generator actions aren't necessarily resolved from Markdown.
-		if resolver := parent.GetSharedActionResolver(); resolver != nil {
-			resolver.MarkCompilerGeneratedActionsAsUsed()
+		}); err != nil {
+			report.safeUpdateViolation = err.Error()
 		}
 	}
+
 	if c.worker != nil {
-		c.worker.enqueue(publish)
+		c.worker.enqueue(report.publish)
 	} else {
-		publish(c)
+		report.publish(c)
 	}
 
 	// Write output
@@ -864,6 +860,32 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 	}
 	compileResult.LockFileChanged = wroteLock(output)
 	return compileResult, nil
+}
+
+// postLintReport owns the resolved routing decisions and violation text, not
+// the caller's workflow. Only after lint reporting succeeds does the accepting
+// compiler apply quiet/batch policy, count warnings and mark generated actions.
+type postLintReport struct {
+	markdownPath        string
+	implicitEngine      *string
+	autoRouting         *AutoModelRoutingOutcome
+	safeUpdateViolation string
+}
+
+func (r postLintReport) publish(c *Compiler) {
+	if r.implicitEngine != nil {
+		c.reportDefaultModelRouting(*r.implicitEngine, r.markdownPath)
+	}
+	c.reportAutoModelRouting(r.autoRouting, r.markdownPath)
+	if r.safeUpdateViolation != "" {
+		c.AddSafeUpdateWarning(buildSafeUpdateWarningPrompt(r.safeUpdateViolation))
+		c.emitCountedWarning(formatCompilerMessage(r.markdownPath, "warning", r.safeUpdateViolation))
+	}
+
+	// Hardcoded generator actions aren't necessarily resolved from Markdown.
+	if resolver := c.GetSharedActionResolver(); resolver != nil {
+		resolver.MarkCompilerGeneratedActionsAsUsed()
+	}
 }
 
 func workflowForCompile(data *WorkflowData) *WorkflowData {

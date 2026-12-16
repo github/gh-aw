@@ -16,7 +16,7 @@ import (
 
 // Authored host code cannot be made read-only by staging safe outputs.
 func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
-	if !c.activePolicy(data).DryRun {
+	if !c.dryRun {
 		return nil
 	}
 	var unsupported []string
