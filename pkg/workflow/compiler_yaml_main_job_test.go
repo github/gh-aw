@@ -1032,7 +1032,70 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 	assert.NotContains(t, result, "uses: github/gh-aw/actions/setup-cli@")
 }
 
-// TestGenerateMainJobStepsStepOrdering tests step ordering validation
+type versionRecordingEngine struct {
+	*configRenderingEngine
+	fallback string
+	seen     []string
+}
+
+func (e *versionRecordingEngine) GetInstallationSteps(run *EngineRun) []GitHubActionStep {
+	version := run.EngineConfig().Version
+	e.seen = append(e.seen, "install:"+version)
+	if version == "" && e.fallback != "" {
+		// Model an installation-only choice on the isolated installation run.
+		*run = *run.WithVersion(e.fallback)
+	}
+	return nil
+}
+
+func (e *versionRecordingEngine) GetDurableExecutionPlan(data *WorkflowData, _ string) (*DurableExecutionPlan, error) {
+	e.seen = append(e.seen, "durable:"+data.Engine.Version)
+	return &DurableExecutionPlan{
+		Files:          []string{"/tmp/gh-aw/agent/example/sessions"},
+		ExecutionSteps: []GitHubActionStep{{"      - name: Continue session"}},
+	}, nil
+}
+
+func (e *versionRecordingEngine) RenderMCPConfig(_ *strings.Builder, _ map[string]any, _ []string, data *WorkflowData) error {
+	e.seen = append(e.seen, "mcp:"+data.Engine.Version)
+	return nil
+}
+
+func (e *versionRecordingEngine) GetExecutionSteps(run *EngineRun, logFile string) []GitHubActionStep {
+	e.seen = append(e.seen, "execute:"+run.EngineConfig().Version)
+	return e.configRenderingEngine.GetExecutionSteps(run, logFile)
+}
+
+func TestPreparedAgentVersionInputs(t *testing.T) {
+	for _, tc := range []struct {
+		name, declared, fallback, want string
+	}{
+		{"explicit", "1.0.0", "2.0.0", "1.0.0"},
+		{"installation default", "", "2.0.0", "2.0.0"},
+		{"no selection", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewCompiler()
+			engine := &versionRecordingEngine{configRenderingEngine: newConfigRenderingEngine(nil), fallback: tc.fallback}
+			require.NoError(t, c.engineRegistry.Register(engine))
+			cfg := &EngineConfig{ID: engine.GetID(), Version: tc.declared}
+			data := &WorkflowData{Engine: cfg, Tools: &ToolsConfig{GitHub: &GitHubToolConfig{}}}
+			agent, err := c.generateEngineInstallAndPreAgentSteps(&strings.Builder{}, data, "", "", false, nil)
+			require.NoError(t, err)
+			c.generateEngineExecutionSteps(&strings.Builder{}, agent, constants.AgentStdioLogPath)
+			require.Equal(t, []string{"install:" + tc.declared, "mcp:" + tc.want, "execute:" + tc.want}, engine.seen)
+			require.Equal(t, tc.declared, cfg.Version)
+
+			engine.seen = nil
+			cfg.Durable = &DurableConfig{RetentionDays: 7}
+			_, err = c.generateEngineInstallAndPreAgentSteps(&strings.Builder{}, data, "", "", false, nil)
+			require.NoError(t, err)
+			require.Equal(t, []string{"install:" + tc.declared, "durable:" + tc.want, "mcp:" + tc.want}, engine.seen)
+			require.Equal(t, tc.declared, cfg.Version)
+		})
+	}
+}
+
 func TestPreparedAgentVersion(t *testing.T) {
 	for _, tc := range []struct {
 		name, id, declared, want string
@@ -1099,6 +1162,7 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	require.Empty(t, cfg.Version)
 }
 
+// TestGenerateMainJobStepsStepOrdering tests step ordering validation
 func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
