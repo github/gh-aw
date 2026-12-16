@@ -79,7 +79,7 @@ func TestDifferentialRender(t *testing.T) {
 	addPrefixes("pruning", rawCommits(t, pruning))
 	addPrefixes("caps", rawCommits(t, renderCapLedger(t)))
 
-	expected := oracleBatch(t, "renderPool", "fixtures", inputs)
+	expected := readGolden(t, "renderPool", "fixtures", len(inputs))
 	labels := make([]string, len(inputs))
 	actual := make([]string, len(inputs))
 	for index, input := range inputs {

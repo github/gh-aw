@@ -180,7 +180,7 @@ func issueCardCases(t *testing.T) ([]string, []issueCardCase) {
 
 func TestDifferentialIssueTitle(t *testing.T) {
 	labels, cases := issueCardCases(t)
-	expected := oracleBatch(t, "issueTitle", "cards", cases)
+	expected := readGolden(t, "issueTitle", "cards", len(cases))
 	actual := make([]string, len(cases))
 	for index, item := range cases {
 		documents := issueTestDocuments(item.Env)
@@ -192,7 +192,7 @@ func TestDifferentialIssueTitle(t *testing.T) {
 
 func TestDifferentialIssueCardBody(t *testing.T) {
 	labels, cases := issueCardCases(t)
-	expected := oracleBatch(t, "cardBody", "cards", cases)
+	expected := readGolden(t, "cardBody", "cards", len(cases))
 	actual := make([]string, len(cases))
 	for index, item := range cases {
 		documents := issueTestDocuments(item.Env)
@@ -285,7 +285,7 @@ func TestDifferentialIssueBoardBody(t *testing.T) {
 		{Transactions: ledger, Pool: "idle_pool", Config: issueTestConfig, Repository: "owner/repo", Branch: "work-queue", Env: env, Context: context},
 		{Transactions: ledger, Pool: "default", Config: IssuesEnv{Label: "wq", TitlePrefix: "Tasks:"}, Repository: "owner/repo", Branch: "queues/main", Env: env, Context: context},
 	}
-	expected := oracleBatch(t, "boardBody", "boards", cases)
+	expected := readGolden(t, "boardBody", "boards", len(cases))
 	actual := make([]string, len(cases))
 	for index, item := range cases {
 		documents := issueTestDocuments(item.Env)
@@ -338,7 +338,7 @@ func TestDifferentialIssueComments(t *testing.T) {
 		{Kind: "footer", Env: attributed, Context: attributedContext},
 		{Kind: "footer", Env: issueTestEnv(t, map[string]string{"GITHUB_REPOSITORY_ID": ""}), Context: context},
 	}
-	expected := oracleBatch(t, "issueComment", "comments", cases)
+	expected := readGolden(t, "issueComment", "comments", len(cases))
 	actual := make([]string, len(cases))
 	for index, item := range cases {
 		documents := issueTestDocuments(item.Env)

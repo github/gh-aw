@@ -50,10 +50,9 @@ type claimCase struct {
 func runClaimCases(t *testing.T, op string, cases []claimCase, fn func(input map[string]any) (any, error)) {
 	t.Helper()
 	labels := make([]string, len(cases))
-	inputs := make([]map[string]any, len(cases))
 	actual := make([]string, len(cases))
 	for index, entry := range cases {
-		labels[index], inputs[index] = entry.label, entry.input
+		labels[index] = entry.label
 		// Round-trip through JSON: the oracle sees exactly this value.
 		data, err := json.Marshal(entry.input)
 		require.NoError(t, err)
@@ -61,7 +60,7 @@ func runClaimCases(t *testing.T, op string, cases []claimCase, fn func(input map
 		value, err := fn(decoded)
 		actual[index] = oracleResult(t, value, err)
 	}
-	requireOracle(t, labels, oracleBatch(t, op, "cases", inputs), actual)
+	requireOracle(t, labels, readGolden(t, op, "cases", len(cases)), actual)
 }
 
 // claimTestEnv is a case environment: only the listed variables are set.

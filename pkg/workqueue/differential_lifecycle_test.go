@@ -102,7 +102,7 @@ func operationsValue(operations []Operation) []Operation {
 
 func runLifecycleDifferential[T any](t *testing.T, op, golden string, labels []string, inputs []T, run func(T) (any, error)) {
 	t.Helper()
-	expected := oracleBatch(t, op, golden, inputs)
+	expected := readGolden(t, op, golden, len(inputs))
 	actual := make([]string, len(inputs))
 	for index, input := range inputs {
 		value, err := run(input)

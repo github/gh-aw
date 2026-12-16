@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -365,7 +366,9 @@ func TestSharedCanonicalAndIdentityFixtures(t *testing.T) {
 			Input    string `json:"input"`
 			Expected string `json:"expected"`
 		} `json:"valid"`
-		Invalid []string `json:"invalid"`
+		Invalid    []string      `json:"invalid"`
+		ErrorCodes []fixtureCode `json:"error_codes"`
+		Typed      []fixtureCode `json:"typed_number_rejections"`
 	}
 	loadFixture(t, "canonical.json", &canonicalFixture)
 	for _, fixture := range canonicalFixture.Valid {
@@ -376,6 +379,24 @@ func TestSharedCanonicalAndIdentityFixtures(t *testing.T) {
 	for _, input := range canonicalFixture.Invalid {
 		_, err := canonical([]byte(input))
 		require.Error(t, err, input)
+	}
+	for _, fixture := range canonicalFixture.ErrorCodes {
+		_, err := canonical([]byte(fixture.Input))
+		requireCode(t, err, fixture.Code)
+	}
+	for _, fixture := range canonicalFixture.Typed {
+		number, err := strconv.ParseFloat(fixture.Input, 64)
+		require.NoError(t, err, fixture.Name)
+		_, err = CanonicalValue(number)
+		requireCode(t, err, fixture.Code)
+	}
+	for value, code := range map[any]string{nil: "invalid_unicode", json.Number("1"): "invalid_unicode", "": "ledger_invalid", "a\x00": "ledger_invalid", "a\x7f": "ledger_invalid", "ok": ""} {
+		_, err := identity(value, "identity")
+		requireOptionalCode(t, err, code)
+	}
+	for value, code := range map[any]string{nil: "ledger_invalid", json.Number("1"): "ledger_invalid", "": "ledger_invalid", "0": "ledger_invalid", "01": "ledger_invalid", "-1": "ledger_invalid", "1.5": "ledger_invalid", "12": ""} {
+		_, err := decimal(value, "native ID", "ledger_invalid")
+		requireOptionalCode(t, err, code)
 	}
 	var identities struct {
 		Identity []struct {
@@ -409,6 +430,49 @@ func TestSharedCanonicalAndIdentityFixtures(t *testing.T) {
 		} else {
 			requireCode(t, err, "ledger_invalid")
 		}
+	}
+}
+
+// fixtureCode is a fixture input with the error code it must fail with.
+type fixtureCode struct {
+	Name  string `json:"name"`
+	Input string `json:"input"`
+	Code  string `json:"code"`
+}
+
+// requireOptionalCode requires err to carry code, or no error when code is "".
+func requireOptionalCode(t *testing.T, err error, code string) {
+	t.Helper()
+	if code == "" {
+		require.NoError(t, err)
+		return
+	}
+	requireCode(t, err, code)
+}
+
+func TestSharedTypedCanonicalFixtures(t *testing.T) {
+	var typed struct {
+		Cases []struct {
+			Name      string `json:"name"`
+			Literal   string `json:"literal"`
+			Container string `json:"container"`
+			Expected  string `json:"expected"`
+			Code      string `json:"code"`
+		} `json:"cases"`
+	}
+	loadFixture(t, "canonical-typed.json", &typed)
+	for _, fixture := range typed.Cases {
+		number, err := strconv.ParseFloat(fixture.Literal, 64)
+		require.NoError(t, err, fixture.Name)
+		value := map[string]any{
+			"root":   number,
+			"object": map[string]any{"value": number},
+			"array":  []any{number},
+			"nested": map[string]any{"payload": map[string]any{"numbers": []any{number}, "sentinel": "9007199254740993"}},
+		}[fixture.Container]
+		encoded, err := CanonicalValue(value)
+		requireOptionalCode(t, err, fixture.Code)
+		require.Equal(t, fixture.Expected, string(encoded), fixture.Name)
 	}
 }
 
