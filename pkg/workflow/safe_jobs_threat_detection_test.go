@@ -1069,7 +1069,7 @@ func TestDetectionJobConditionWithExpression(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	job, err := c.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob returned error: %v", err)
 	}

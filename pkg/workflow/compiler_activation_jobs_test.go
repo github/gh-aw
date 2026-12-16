@@ -139,7 +139,7 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 				"Pre-activation job should not contain reaction step")
 
 			// Activation job should contain the reaction step
-			activationJob, err := compiler.buildActivationJob(workflowData, true, "", "test.lock.yml")
+			activationJob, _, err := compiler.buildActivationJob(workflowData, true, "", "test.lock.yml")
 			require.NoError(t, err)
 			require.NotNil(t, activationJob)
 			stepsStr := strings.Join(activationJob.Steps, "\n")
@@ -210,7 +210,7 @@ func TestBuildActivationJob_Basic(t *testing.T) {
 		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err, "buildActivationJob should succeed")
 	require.NotNil(t, job)
 
@@ -228,7 +228,7 @@ func TestBuildActivationJob_WithPreActivation(t *testing.T) {
 		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, true, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, true, "", "test.lock.yml")
 	require.NoError(t, err, "buildActivationJob should succeed with pre-activation")
 	require.NotNil(t, job)
 
@@ -250,7 +250,7 @@ func TestBuildActivationJob_WithReaction(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -274,7 +274,7 @@ func TestBuildActivationJob_ReactionAfterSetupScripts(t *testing.T) {
 		Prompt: PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err, "buildActivationJob should succeed")
 	require.NotNil(t, job)
 
@@ -304,7 +304,7 @@ func TestBuildActivationJob_SkipsSecretValidationWithEnvironment(t *testing.T) {
 		Environment: "environment: production",
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err, "buildActivationJob should succeed")
 	require.NotNil(t, job)
 
@@ -348,7 +348,7 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 				Environment: tt.environment,
 				Triggers:    TriggerSummary{RunGating: rungating.Resolved{ManualApproval: tt.approval}},
 			}
-			job, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
+			job, _, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, job.Environment)
 		})
@@ -361,7 +361,7 @@ func TestBuildActivationJob_ManualApprovalPreservesEnvironmentDeployment(t *test
 		Triggers:    TriggerSummary{RunGating: rungating.Resolved{ManualApproval: "approval"}},
 	}
 
-	job, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
+	job, _, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err)
 
 	var compiled map[string]any
@@ -384,7 +384,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep(t *testing.T) {
 		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err, "buildActivationJob should succeed")
 	require.NotNil(t, job)
 
@@ -407,7 +407,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep_DefaultTokenExprs(t *testing.T) 
 		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -434,7 +434,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverride(t *testing.T) 
 		},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -460,7 +460,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverrideMultiline(t *te
 		},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -484,7 +484,7 @@ func TestBuildActivationJob_OAuthCheckAfterSecretValidation(t *testing.T) {
 		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -510,7 +510,7 @@ func TestBuildActivationJob_OAuthTokenCheckFailedOutput(t *testing.T) {
 		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -530,7 +530,7 @@ func TestBuildMainJob_Basic(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
-	job, err := compiler.buildMainJob(workflowData, false)
+	job, err := compiler.buildMainJob(workflowData, activationResult{})
 	require.NoError(t, err, "buildMainJob should succeed")
 	require.NotNil(t, job)
 
@@ -549,7 +549,7 @@ func TestBuildMainJob_WithActivation(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
-	job, err := compiler.buildMainJob(workflowData, true)
+	job, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	require.NoError(t, err, "buildMainJob should succeed with activation")
 	require.NotNil(t, job)
 
@@ -570,7 +570,7 @@ func TestBuildMainJob_WithPermissions(t *testing.T) {
 		Permissions: NewPermissionsContentsReadIssuesWrite(),
 	}
 
-	job, err := compiler.buildMainJob(workflowData, false)
+	job, err := compiler.buildMainJob(workflowData, activationResult{})
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -694,7 +694,7 @@ func TestBuildActivationJob_WithWorkflowRunRepoSafety(t *testing.T) {
 	}
 
 	// Test with workflow_run repo safety enabled
-	job, err := compiler.buildActivationJob(workflowData, false, "workflow_run", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "workflow_run", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -734,7 +734,7 @@ func TestBuildMainJob_EngineSpecific(t *testing.T) {
 				Engine:      &EngineConfig{ID: tt.engine},
 			}
 
-			job, err := compiler.buildMainJob(workflowData, false)
+			job, err := compiler.buildMainJob(workflowData, activationResult{})
 			require.NoError(t, err, "buildMainJob should succeed for engine %s", tt.engine)
 			require.NotNil(t, job)
 			assert.NotEmpty(t, job.Steps, "Should have steps for engine %s", tt.engine)

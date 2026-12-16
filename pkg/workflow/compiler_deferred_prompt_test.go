@@ -385,12 +385,12 @@ func TestDeferredPromptStepInputs(t *testing.T) {
 	assert.Contains(t, agent.String(), "GH_AW_DEFERRED_BB: process.env.GH_AW_DEFERRED_BB,")
 	assert.Contains(t, agent.String(), "GH_AW_DEFERRED_AA: process.env.GH_AW_DEFERRED_AA\n")
 
-	steps := NewCompiler().buildDetectionJobSteps(data, detectionPromptInputs{bindings: bindings})
+	steps := NewCompiler().buildDetectionJobSteps(data, activationResult{bindings: bindings})
 	detection := strings.Join(steps, "")
 	assert.Contains(t, detection, "        env:\n"+env)
 	assert.NotContains(t, detection, "ACTIVATION_DOWNLOAD_OUTCOME")
 	assert.Contains(t, detection, `prepare_detection_inputs.sh" --no-activation "/tmp/gh-aw" GH_AW_DEFERRED_BB GH_AW_DEFERRED_AA`)
-	empty := strings.Join(buildPrepareDetectionFilesStep(detectionPromptInputs{}), "")
+	empty := strings.Join(buildPrepareDetectionFilesStep(activationResult{}), "")
 	assert.NotContains(t, empty, "env:")
 	assert.Contains(t, empty, `prepare_detection_inputs.sh" --no-activation "/tmp/gh-aw"`)
 }

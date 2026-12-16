@@ -41,7 +41,7 @@ func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 				Prompt:      PromptConfig{InlinedImports: inlined},
 				Engine:      &EngineConfig{ID: "copilot"},
 			}
-			activation, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+			activation, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
 
 			var steps strings.Builder
@@ -80,7 +80,7 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 			Mentions:         &MentionsConfig{GitHubApp: app},
 		},
 	}
-	activation, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activation, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotContains(t, activation.Outputs, "target_repo")
 	require.NotContains(t, activation.Outputs, "target_repo_name")

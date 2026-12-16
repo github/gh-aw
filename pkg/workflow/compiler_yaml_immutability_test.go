@@ -202,6 +202,54 @@ func TestCompileWorkflowDataValidationFailureLeavesInputAndRetryIntact(t *testin
 	assert.Equal(t, freshDiagnostics, retryDiagnostics)
 }
 
+func TestDeferredPromptRetryIsolation(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "release.md"
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+safe-outputs:
+  create-issue:
+jobs:
+  release:
+    needs: activation
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo release
+---
+Release: ${{ needs.release.result }}
+`
+	reused := newHostContractCompiler(t, "string", path)
+	for _, tc := range []struct{ name, source string }{
+		{"failed", source + "{{#if experiments.reasoning_depth iterative}}\nRetry\n{{/if}}\n"},
+		{"corrected", source},
+		{"ordinary", "---\non: workflow_dispatch\nengine: copilot\n---\nReview the repository.\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fresh := newHostContractCompiler(t, "string", path)
+			data, err := fresh.ParseWorkflowString(tc.source, path)
+			require.NoError(t, err)
+			before := snapshotWorkflowData(data)
+			start := len(reused.BatchReport().Diagnostics)
+			got, err := reused.CompileToYAML(data, path)
+			require.Equal(t, before, snapshotWorkflowData(data))
+			freshStart := len(fresh.BatchReport().Diagnostics)
+			want, wantErr := fresh.CompileToYAML(data, path)
+			require.Equal(t, before, snapshotWorkflowData(data))
+			if tc.name == "failed" {
+				require.ErrorContains(t, wantErr, "prompt expressions")
+				require.EqualError(t, err, wantErr.Error())
+			} else {
+				require.NoError(t, wantErr)
+				require.NoError(t, err)
+				assert.Equal(t, tc.name == "corrected", strings.Contains(got, "GH_AW_DEFERRED_PLACEHOLDERS"))
+			}
+			assert.Equal(t, want, got)
+			assert.Equal(t, fresh.BatchReport().Diagnostics[freshStart:], reused.BatchReport().Diagnostics[start:])
+		})
+	}
+}
+
 func TestCompileWorkQueueMemoryLeavesInputUnchanged(t *testing.T) {
 	for _, host := range []string{"file", "string"} {
 		t.Run(host, func(t *testing.T) {

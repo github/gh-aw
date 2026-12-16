@@ -169,7 +169,6 @@ type compileState struct {
 	compiledPromptMarkdown    []string                        // compiler-substituted prompt templates for runtime metadata provenance
 	compiledMarkdownMetadata  *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
 	installedEngineVersion    string                          // version selected during agent installation, if any
-	deferredPromptExpressions []*ExpressionMapping            // prompt values resolved after activation in the agent job
 	mainWorkflowPromptPath    string                          // compiler-selected author source, not a runtime-import fragment
 	dynamicSecretReferences   []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
 	actionResolutionFailures  []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures

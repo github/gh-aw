@@ -29,7 +29,7 @@ func TestActivationGitHubToken(t *testing.T) {
 			},
 		}
 
-		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+		job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
@@ -46,7 +46,7 @@ func TestActivationGitHubToken(t *testing.T) {
 			},
 		}
 
-		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+		job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
@@ -65,7 +65,7 @@ func TestActivationGitHubToken(t *testing.T) {
 			},
 		}
 
-		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+		job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
@@ -83,7 +83,7 @@ func TestActivationGitHubToken(t *testing.T) {
 			},
 		}
 
-		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+		job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
@@ -119,7 +119,7 @@ func TestActivationGitHubApp(t *testing.T) {
 			},
 		}
 
-		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+		job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
@@ -154,7 +154,7 @@ func TestActivationGitHubApp(t *testing.T) {
 			},
 		}
 
-		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+		job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
@@ -185,7 +185,7 @@ func TestActivationGitHubApp(t *testing.T) {
 			},
 		}
 
-		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+		job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
@@ -220,7 +220,7 @@ func TestActivationGitHubApp(t *testing.T) {
 			},
 		}
 
-		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+		job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
@@ -251,7 +251,7 @@ func TestActivationGitHubApp(t *testing.T) {
 			},
 		}
 
-		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+		job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
@@ -284,7 +284,7 @@ func TestActivationGitHubApp(t *testing.T) {
 			},
 		}
 
-		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+		job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 

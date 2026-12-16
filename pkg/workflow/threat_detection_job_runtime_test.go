@@ -125,7 +125,7 @@ func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
 			primary := collectDockerImages(nil, data, ActionModeRelease)
 			assert.NotContains(t, primary, agent, "Cloud Hypervisor primary boots from its bundle")
 			compiler := NewCompiler()
-			steps := strings.Join(compiler.buildDetectionJobSteps(data, detectionPromptInputs{hasActivation: true}), "")
+			steps := strings.Join(compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 			assert.Contains(t, steps, agent, "detection runs the configured Docker agent")
 			assert.Contains(t, compiler.compileState.dockerImages, agent)
 			assert.Contains(t, compiler.compileState.dockerImagePins, GHAWManifestContainer{Image: agent})
@@ -158,12 +158,12 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 		},
 		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}, DockerImagePullPolicy: sandbox.DockerImagePullPolicyNever},
 	}
-	steps := strings.Join(NewCompiler().buildDetectionJobSteps(data, detectionPromptInputs{hasActivation: true}), "")
+	steps := strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: never") {
 		t.Fatalf("detection download step missing local-only policy: %s", steps)
 	}
 	data.WorkflowPolicy.Features[string(constants.GHAWDetectionFeatureFlag)] = false
-	steps = strings.Join(NewCompiler().buildDetectionJobSteps(data, detectionPromptInputs{hasActivation: true}), "")
+	steps = strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: never") {
 		t.Fatalf("deprecated-flag detection download step missing local-only policy: %s", steps)
 	}
@@ -171,7 +171,7 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 	data.Sandbox.DockerImagePullPolicy = sandbox.DockerImagePullPolicyAlways
 	for _, featureEnabled := range []bool{true, false} {
 		data.WorkflowPolicy.Features[string(constants.GHAWDetectionFeatureFlag)] = featureEnabled
-		steps = strings.Join(NewCompiler().buildDetectionJobSteps(data, detectionPromptInputs{hasActivation: true}), "")
+		steps = strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 		if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: always") {
 			t.Fatalf("detection download step missing explicit pull policy with feature enabled=%v: %s", featureEnabled, steps)
 		}
@@ -188,7 +188,7 @@ func TestBuildDetectionJobStepsCodexAvoidsDuplicateContainerPullStep(t *testing.
 		},
 	}
 
-	steps := compiler.buildDetectionJobSteps(data, detectionPromptInputs{hasActivation: true})
+	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 	stepsString := strings.Join(steps, "")
 
 	if count := strings.Count(stepsString, "name: Download container images"); count != 1 {
@@ -217,7 +217,7 @@ func TestBuildDetectionJobStepsCodexExternalDetectorIncludesContainerDownload(t 
 			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 		}
 
-		steps := compiler.buildDetectionJobSteps(data, detectionPromptInputs{hasActivation: true})
+		steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 		joined := strings.Join(steps, "")
 
 		if !strings.Contains(joined, "Download container images") {
@@ -242,7 +242,7 @@ func TestBuildDetectionJobStepsCodexExternalDetectorIncludesContainerDownload(t 
 			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 		}
 
-		steps := compiler.buildDetectionJobSteps(data, detectionPromptInputs{hasActivation: true})
+		steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 		joined := strings.Join(steps, "")
 
 		// Bundled detection pulls containers directly, including when the deprecated
