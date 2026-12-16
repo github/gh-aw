@@ -52,7 +52,7 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
 	var checkoutStarts []stepFragmentPosition
-	if err := c.generateMainJobSteps(&stepBuilder, data, &checkoutStarts); err != nil {
+	if err := c.generateMainJobSteps(&stepBuilder, data, depends, &checkoutStarts); err != nil {
 		return nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
 	data = c.withInstalledEngineVersion(data)

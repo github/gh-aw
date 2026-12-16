@@ -28,7 +28,7 @@ func TestSafeOutputsAPIKeyImmediateMasking(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData))
+	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil))
 	output := yaml.String()
 
 	assert.NotContains(t, output, "Generate Safe Outputs MCP Server Config",
@@ -62,7 +62,7 @@ func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData))
+	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil))
 	output := yaml.String()
 
 	// Find the MCP Scripts config generation section
@@ -118,7 +118,7 @@ func TestMCPGatewayAPIKeyImmediateMasking(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData))
+	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil))
 	output := yaml.String()
 
 	// Find the MCP gateway agent ID generation
@@ -175,7 +175,7 @@ func TestAPIKeyMaskingNoEmptyDeclaration(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData))
+	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil))
 	output := yaml.String()
 
 	// Verify no empty agent ID declarations before assignment

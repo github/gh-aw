@@ -67,7 +67,7 @@ func TestMCPScriptsStepCodeGenerationStability(t *testing.T) {
 
 	for i := 0; i < iterations; i++ {
 		var yaml strings.Builder
-		require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData))
+		require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil))
 		outputs[i] = yaml.String()
 	}
 
@@ -246,7 +246,7 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 			var yaml strings.Builder
 			mockEngine := NewClaudeEngine()
 
-			require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData))
+			require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil))
 			setupOutput := yaml.String()
 
 			// The setup output should contain the container image with the correct version

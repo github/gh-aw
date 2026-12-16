@@ -37,7 +37,7 @@ func TestRepoMemoryLedgerMCPSetup(t *testing.T) {
 		ID: "default", Ledger: &RepoMemoryLedgerConfig{},
 	}}}}
 	var yaml strings.Builder
-	require.NoError(t, NewCompiler().generateMCPSetup(&yaml, NewClaudeEngine(), data))
+	require.NoError(t, NewCompiler().generateMCPSetup(&yaml, NewClaudeEngine(), data, nil))
 	assert.Contains(t, yaml.String(), `"ledger": {`)
 	assert.Contains(t, yaml.String(), `GH_AW_MEMORY_DIR: /tmp/gh-aw/repo-memory/default`)
 	assert.Contains(t, yaml.String(), `ledger_mcp_server.cjs`)
@@ -122,7 +122,7 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	assert.NotContains(t, pushStep, "LEDGER_COMPACTOR_SCRIPT_B64")
 
 	var setup strings.Builder
-	require.NoError(t, NewCompiler().generateMCPSetup(&setup, NewClaudeEngine(), data))
+	require.NoError(t, NewCompiler().generateMCPSetup(&setup, NewClaudeEngine(), data, nil))
 	assert.NotContains(t, setup.String(), "npm ci")
 
 	var restore strings.Builder

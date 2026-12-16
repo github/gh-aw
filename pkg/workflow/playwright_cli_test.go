@@ -53,7 +53,7 @@ func TestPlaywrightCLIInstallUsesBuilderOptions(t *testing.T) {
 			}
 
 			var yaml strings.Builder
-			_, err := NewCompiler().generateEngineInstallAndPreAgentSteps(&yaml, data, "", "", false)
+			_, err := NewCompiler().generateEngineInstallAndPreAgentSteps(&yaml, data, "", "", false, nil)
 			require.NoError(t, err)
 			before, install, found := strings.Cut(yaml.String(), "- name: Install Playwright CLI\n")
 			require.True(t, found, "expected Playwright CLI install step")
