@@ -3,12 +3,12 @@
 package workqueue
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -49,26 +49,20 @@ func (t issueText) inline(value string) string {
 	return sanitizeText(reportTrim(value), sanitizeOptions{AllowedDomains: t.domains})
 }
 
-func markedWorkID(body string) string {
-	if match := issueMarker.FindStringSubmatch(body); match != nil {
-		return match[1]
+// lastMarker is the value of the last marker of body: the projector writes its
+// markers after every ledger-origin block.
+func lastMarker(marker *regexp.Regexp, body string) string {
+	if matches := marker.FindAllStringSubmatch(body, -1); matches != nil {
+		return matches[len(matches)-1][1]
 	}
 	return ""
 }
 
-func markedBoardPool(body string) string {
-	if match := boardMarker.FindStringSubmatch(body); match != nil {
-		return match[1]
-	}
-	return ""
-}
+func markedWorkID(body string) string { return lastMarker(issueMarker, body) }
 
-func renderedDigest(body string) string {
-	if match := renderMarker.FindStringSubmatch(body); match != nil {
-		return match[1]
-	}
-	return ""
-}
+func markedBoardPool(body string) string { return lastMarker(boardMarker, body) }
+
+func renderedDigest(body string) string { return lastMarker(renderMarker, body) }
 
 // issueCommentMarker is the idempotence marker of a projection comment.
 func issueCommentMarker(workID, state string) string {
@@ -141,52 +135,11 @@ func (t issueText) boardTitle(pool string, config IssuesEnv) string {
 	return config.TitlePrefix + " " + t.inline(pool) + " board"
 }
 
-// Node constructors.
+// text appends ledger-origin text, sanitized to one line.
+func (t issueText) text(l *line, value string) { l.ledger(t.inline(value)) }
 
-func issueLiteral(value string) *reportNode {
-	return &reportNode{Type: "text", Value: value, Tainted: reportProvenance(false)}
-}
-
-func issueLiteralCode(value string) *reportNode {
-	return &reportNode{Type: "code", Value: value, Tainted: reportProvenance(false)}
-}
-
-func (t issueText) ledgerCode(value string) *reportNode {
-	return &reportNode{Type: "code", Value: t.inline(value), Tainted: reportProvenance(true)}
-}
-
-func (t issueText) ledgerText(value string) *reportNode {
-	return &reportNode{Type: "text", Value: t.inline(value), Tainted: reportProvenance(true)}
-}
-
-func issueParagraph(children ...*reportNode) *reportNode {
-	return &reportNode{Type: "paragraph", Children: children, Tainted: reportProvenance(false)}
-}
-
-func issueStrong(word string) *reportNode {
-	return &reportNode{Type: "strong", Children: []*reportNode{issueLiteral(word)}, Tainted: reportProvenance(false)}
-}
-
-func issueRef(number string) *reportNode {
-	return &reportNode{Type: "issue_reference", Number: number, Tainted: reportProvenance(false)}
-}
-
-func issueLink(url string, children ...*reportNode) *reportNode {
-	return &reportNode{Type: "link", URL: url, Children: children, Tainted: reportProvenance(false)}
-}
-
-func issueHeading(text string) *reportNode {
-	return &reportNode{Type: "heading", Level: 3, Children: []*reportNode{issueLiteral(text)}, Tainted: reportProvenance(false)}
-}
-
-func issueList(items ...[]*reportNode) *reportNode {
-	return &reportNode{Type: "list", Items: items, Tainted: reportProvenance(false)}
-}
-
-// issueMarkerNode is a compact <!-- name:value --> marker.
-func issueMarkerNode(name, value string) *reportNode {
-	return &reportNode{Type: "xml_marker", Name: name, Value: value, hasValue: true, Compact: true, Tainted: reportProvenance(false)}
-}
+// code appends ledger-origin text, sanitized to one line, as a code span.
+func (t issueText) code(l *line, value string) { l.ledgerCode(t.inline(value)) }
 
 // issueRun is a worker or submitting run: its ID and (when non-zero) attempt.
 type issueRun struct {
@@ -194,20 +147,20 @@ type issueRun struct {
 	RunAttempt int    `json:"run_attempt,omitempty"`
 }
 
-func issueRunLink(repository string, run issueRun, text string) *reportNode {
+func issueRunLink(l *line, repository string, run issueRun, text string) {
 	url := "https://github.com/" + repository + "/actions/runs/" + run.RunID
 	if run.RunAttempt != 0 {
 		url += "/attempts/" + strconv.Itoa(run.RunAttempt)
 	}
-	return issueLink(url, issueLiteral(text))
+	l.link(url, func(l *line) { l.trusted(text) })
 }
 
-func issueLedgerLink(repository, branch string) *reportNode {
+func issueLedgerLink(l *line, repository, branch string) {
 	segments := strings.Split(branch, "/")
 	for index, segment := range segments {
 		segments[index] = encodeURIComponent(segment)
 	}
-	return issueLink("https://github.com/"+repository+"/blob/"+strings.Join(segments, "/")+"/work-queue.jsonl", issueLiteralCode("work-queue.jsonl"))
+	l.trusted("Ledger: ").link("https://github.com/"+repository+"/blob/"+strings.Join(segments, "/")+"/work-queue.jsonl", func(l *line) { l.code("work-queue.jsonl") })
 }
 
 // encodeURIComponent is the JavaScript function.
@@ -255,18 +208,21 @@ type issueCardView struct {
 	Attempts    []issueEndedAttempt `json:"attempts,omitempty"`
 }
 
-func (t issueText) resourceRef(resource Resource, repository string) *reportNode {
+func (t issueText) resourceRef(l *line, resource Resource, repository string) {
 	if resource.Repository == repository {
-		return issueRef(resource.Number)
+		l.ref(resource.Number)
+		return
 	}
-	return t.ledgerText(resource.Repository + "#" + resource.Number)
+	t.text(l, resource.Repository+"#"+resource.Number)
 }
 
-func (t issueText) taskRef(issue *string, workID string) []*reportNode {
+func (t issueText) taskRef(l *line, issue *string, workID string) {
 	if issue != nil {
-		return []*reportNode{issueRef(*issue)}
+		l.ref(*issue)
+		return
 	}
-	return []*reportNode{issueLiteral("task "), t.ledgerCode(workID[:min(8, len(workID))])}
+	l.trusted("task ")
+	t.code(l, workID[:min(8, len(workID))])
 }
 
 func issueFinishedOn(work *WorkState) string {
@@ -276,51 +232,65 @@ func issueFinishedOn(work *WorkState) string {
 	return "on attempt " + strconv.Itoa(work.Attempts+1)
 }
 
-func (t issueText) reasonPhrase(reason string) *reportNode {
+func (t issueText) reasonPhrase(l *line, reason string) {
 	if phrase, ok := reasonPhrases[reason]; ok {
-		return issueLiteral(phrase)
+		l.trusted(phrase)
+		return
 	}
-	if reason == "" {
-		reason = "unknown"
-	}
-	return t.ledgerCode(reason)
+	t.code(l, cmp.Or(reason, "unknown"))
 }
 
-func (t issueText) attemptItem(attempt issueEndedAttempt, repository string) []*reportNode {
-	line := issueParagraph(issueStrong("Attempt "+strconv.Itoa(attempt.Number)), issueLiteral(" ended: "), t.reasonPhrase(attempt.Reason))
-	if attempt.Run != nil {
-		line.Children = append(line.Children, issueLiteral(" · "), issueRunLink(repository, *attempt.Run, "worker run"))
+func (t issueText) attemptItem(attempt issueEndedAttempt, repository string) func(*markdown) {
+	return func(m *markdown) {
+		m.paragraph(func(l *line) {
+			l.strong("Attempt " + strconv.Itoa(attempt.Number)).trusted(" ended: ")
+			t.reasonPhrase(l, attempt.Reason)
+			if attempt.Run != nil {
+				l.trusted(" · ")
+				issueRunLink(l, repository, *attempt.Run, "worker run")
+			}
+		})
+		if attempt.Message != nil {
+			m.quote(func(m *markdown) { m.paragraph(func(l *line) { t.text(l, *attempt.Message) }) })
+		}
 	}
-	if attempt.Message == nil {
-		return []*reportNode{line}
-	}
-	return []*reportNode{line, {Type: "quote", Children: []*reportNode{issueParagraph(t.ledgerText(*attempt.Message))}, Tainted: reportProvenance(false)}}
 }
 
-func (t issueText) waitingOn(blocker issueBlocker, repository string) []*reportNode {
+func (t issueText) waitingOn(l *line, blocker issueBlocker, repository string) {
 	workID := ""
 	if blocker.WorkID != nil {
 		workID = *blocker.WorkID
 	}
 	switch blocker.Reason {
 	case "dependency_pending":
-		return append(append([]*reportNode{issueLiteral("for ")}, t.taskRef(blocker.Issue, workID)...), issueLiteral(" to finish"))
+		l.trusted("for ")
+		t.taskRef(l, blocker.Issue, workID)
+		l.trusted(" to finish")
 	case "dependency_failed":
-		return append(append([]*reportNode{issueLiteral("blocked because ")}, t.taskRef(blocker.Issue, workID)...), issueLiteral(" was cancelled or removed"))
+		l.trusted("blocked because ")
+		t.taskRef(l, blocker.Issue, workID)
+		l.trusted(" was cancelled or removed")
 	case "external_unobserved", "external_waiting":
 		if blocker.Condition == "approved" {
-			return []*reportNode{issueLiteral("for approval on "), t.resourceRef(*blocker.Resource, repository)}
+			l.trusted("for approval on ")
+			t.resourceRef(l, *blocker.Resource, repository)
+			return
 		}
-		return []*reportNode{issueLiteral("for "), t.resourceRef(*blocker.Resource, repository), issueLiteral(" to be " + blocker.Condition)}
+		l.trusted("for ")
+		t.resourceRef(l, *blocker.Resource, repository)
+		l.trusted(" to be " + blocker.Condition)
+	default:
+		l.trusted("on its dependencies")
 	}
-	return []*reportNode{issueLiteral("on its dependencies")}
 }
 
-func (t issueText) headline(work *WorkState, view issueCardView) *reportNode {
+func (t issueText) headline(l *line, work *WorkState, view issueCardView) {
 	switch work.State {
 	case "available":
 		if view.Blocker != nil {
-			return issueParagraph(append([]*reportNode{issueStrong("Waiting"), issueLiteral(" · ")}, t.waitingOn(*view.Blocker, view.Repository)...)...)
+			l.strong("Waiting").trusted(" · ")
+			t.waitingOn(l, *view.Blocker, view.Repository)
+			return
 		}
 		place := ""
 		if view.Position == 1 {
@@ -332,80 +302,92 @@ func (t issueText) headline(work *WorkState, view issueCardView) *reportNode {
 		if work.Attempts > 0 {
 			retry = fmt.Sprintf(" · attempt %d of %d next", work.Attempts+1, view.MaxAttempts)
 		}
-		return issueParagraph(issueStrong("Queued"), issueLiteral(fmt.Sprintf("%s · priority %d%s", place, work.Priority, retry)))
+		l.strong("Queued").trusted(fmt.Sprintf("%s · priority %d%s", place, work.Priority, retry))
 	case "claimed":
-		line := issueParagraph(issueStrong("Running"), issueLiteral(fmt.Sprintf(" · attempt %d of %d", work.Attempts+1, view.MaxAttempts)))
+		l.strong("Running").trusted(fmt.Sprintf(" · attempt %d of %d", work.Attempts+1, view.MaxAttempts))
 		if view.Run != nil {
-			line.Children = append(line.Children, issueLiteral(" · "), issueRunLink(view.Repository, *view.Run, "watch the run"))
+			l.trusted(" · ")
+			issueRunLink(l, view.Repository, *view.Run, "watch the run")
 		}
-		return line
 	case "completed":
-		return issueParagraph(issueStrong("Done"), issueLiteral(" · finished "+issueFinishedOn(work)))
+		l.strong("Done").trusted(" · finished " + issueFinishedOn(work))
+	default:
+		l.strong("Not planned").trusted(" · ")
+		t.reasonPhrase(l, work.CancellationReason)
 	}
-	return issueParagraph(issueStrong("Not planned"), issueLiteral(" · "), t.reasonPhrase(work.CancellationReason))
 }
 
-func (t issueText) boardLink(work *WorkState, view issueCardView) []*reportNode {
-	if view.Board != nil {
-		return []*reportNode{issueParagraph(issueLink(fmt.Sprintf("https://github.com/%s/issues/%d", view.Repository, *view.Board), issueLiteral("View the "), t.ledgerText(work.Pool), issueLiteral(" board")))}
+func (t issueText) boardLink(m *markdown, work *WorkState, view issueCardView) {
+	url, before, after := "", "View all ", " tasks"
+	switch {
+	case view.Board != nil:
+		url, before, after = fmt.Sprintf("https://github.com/%s/issues/%d", view.Repository, *view.Board), "View the ", " board"
+	case view.PoolLabel != "":
+		url = "https://github.com/" + view.Repository + "/issues?q=" + encodeURIComponent(`is:issue label:"`+view.PoolLabel+`"`)
+	default:
+		return
 	}
-	if view.PoolLabel != "" {
-		url := "https://github.com/" + view.Repository + "/issues?q=" + encodeURIComponent(`is:issue label:"`+view.PoolLabel+`"`)
-		return []*reportNode{issueParagraph(issueLink(url, issueLiteral("View all "), t.ledgerText(work.Pool), issueLiteral(" tasks")))}
-	}
-	return nil
+	m.paragraph(func(l *line) {
+		l.link(url, func(l *line) {
+			l.trusted(before)
+			t.text(l, work.Pool)
+			l.trusted(after)
+		})
+	})
 }
 
-func (t issueText) subjectItems(work *WorkState) [][]*reportNode {
-	if work.Subject == nil {
-		return nil
-	}
+func (t issueText) subject(l *line, work *WorkState) {
+	l.trusted("Subject: ")
 	repository := t.inline(work.Subject.Repository)
-	number := work.Subject.Number
-	if issueSubjectRepo.MatchString(repository) && reportIssueNumber.MatchString(number) {
-		return [][]*reportNode{{issueParagraph(issueLiteral("Subject: "), t.ledgerText(repository), &reportNode{Type: "issue_reference", Number: number, Tainted: reportProvenance(true)})}}
+	if number := work.Subject.Number; issueSubjectRepo.MatchString(repository) && reportIssueNumber.MatchString(number) {
+		t.text(l, repository)
+		l.ref(number)
+		return
 	}
-	return [][]*reportNode{{issueParagraph(issueLiteral("Subject: "), t.ledgerCode(work.Subject.Repository+"#"+work.Subject.Number))}}
+	t.code(l, work.Subject.Repository+"#"+work.Subject.Number)
 }
 
-// cardBlocks is the task card content without its markers.
-func (t issueText) cardBlocks(work *WorkState, view issueCardView) []*reportNode {
+// cardBlocks writes the task card content without its markers. Ledger-origin
+// sections come in the order the size guard cuts them last first.
+func (t issueText) cardBlocks(m *markdown, work *WorkState, view issueCardView) {
 	repository := view.Repository
-	blocks := []*reportNode{t.headline(work, view)}
-	intent := t.payloadText(work, "description")
-	if intent == "" {
-		intent = t.payloadText(work, "task")
-	}
-	if intent == "" {
-		intent = t.payloadText(work, "plan")
-	}
-	if intent != "" {
-		blocks = append(blocks, issueParagraph(&reportNode{Type: "text", Value: issueClip(intent, 300), Tainted: reportProvenance(true)}))
-	}
-	blocks = append(blocks, t.boardLink(work, view)...)
+	m.paragraph(func(l *line) { t.headline(l, work, view) })
+	intent := cmp.Or(t.payloadText(work, "description"), t.payloadText(work, "task"), t.payloadText(work, "plan"))
+	m.section(func(m *markdown) { m.paragraph(func(l *line) { l.ledger(issueClip(intent, 300)) }) })
+	t.boardLink(m, work, view)
 	if issueIsContinuation(work) {
-		follows := append(append([]*reportNode{issueLiteral("Follows up on ")}, t.taskRef(view.ParentIssue, strings.TrimPrefix(work.NodeKey, issueContinuation))...), issueLiteral("."))
-		blocks = append(blocks, issueParagraph(follows...))
-		if work.Continuation != nil && reportTrim(work.Continuation.Message) != "" {
-			blocks = append(blocks, &reportNode{
-				Type: "details", Summary: "Handoff from the previous run", Tainted: reportProvenance(false),
-				Children: []*reportNode{{Type: "code_block", Language: "text", Value: stripExecutionProvenance(work.Continuation.Message, true), Tainted: reportProvenance(true)}},
+		m.paragraph(func(l *line) {
+			l.trusted("Follows up on ")
+			t.taskRef(l, view.ParentIssue, strings.TrimPrefix(work.NodeKey, issueContinuation))
+			l.trusted(".")
+		})
+		if work.Continuation != nil {
+			m.section(func(m *markdown) {
+				m.details("Handoff from the previous run", func(m *markdown) {
+					m.ledgerCodeBlock("text", stripExecutionProvenance(work.Continuation.Message, true))
+				})
 			})
 		}
 	}
 	if len(work.Steering) > 0 {
-		items := make([][]*reportNode, len(work.Steering))
-		for index, entry := range work.Steering {
-			items[index] = []*reportNode{issueParagraph(t.ledgerText(entry.Message))}
-		}
-		blocks = append(blocks, issueHeading("Steering"), issueList(items...))
+		m.section(func(m *markdown) {
+			m.heading("Steering")
+			items := make([]func(*markdown), len(work.Steering))
+			for index, entry := range work.Steering {
+				items[index] = func(m *markdown) { m.paragraph(func(l *line) { t.text(l, entry.Message) }) }
+			}
+			m.list(items...)
+		})
 	}
 	if len(view.Attempts) > 0 {
-		items := make([][]*reportNode, len(view.Attempts))
-		for index, attempt := range view.Attempts {
-			items[index] = t.attemptItem(attempt, repository)
-		}
-		blocks = append(blocks, issueHeading("Earlier attempts"), issueList(items...))
+		m.section(func(m *markdown) {
+			m.heading("Earlier attempts")
+			items := make([]func(*markdown), len(view.Attempts))
+			for index, attempt := range view.Attempts {
+				items[index] = t.attemptItem(attempt, repository)
+			}
+			m.list(items...)
+		})
 	}
 	if work.State == "available" || work.State == "claimed" {
 		steer := " comment on this Issue. Comments from people with write access reach the next attempt; 👀 means it was recorded, 😕 that it was rejected."
@@ -414,209 +396,163 @@ func (t issueText) cardBlocks(work *WorkState, view issueCardView) []*reportNode
 			steer += " The running attempt keeps its original instructions."
 			cancel += " The running worker is not stopped, but it can no longer complete the task."
 		}
-		blocks = append(blocks, issueHeading("What you can do"), issueList(
-			[]*reportNode{issueParagraph(issueStrong("Steer it:"), issueLiteral(steer))},
-			[]*reportNode{issueParagraph(issueStrong("Cancel it:"), issueLiteral(cancel))},
-		))
+		m.heading("What you can do")
+		m.list(
+			func(m *markdown) { m.paragraph(func(l *line) { l.strong("Steer it:").trusted(steer) }) },
+			func(m *markdown) { m.paragraph(func(l *line) { l.strong("Cancel it:").trusted(cancel) }) },
+		)
 	}
-	items := [][]*reportNode{
-		{issueParagraph(issueLiteral("Work: "), t.ledgerCode(work.WorkID))},
-		{issueParagraph(issueLiteral("Graph: "), t.ledgerCode(work.GraphID), issueLiteral(" · node: "), t.ledgerCode(work.NodeKey))},
-		{issueParagraph(issueLiteral("Pool: "), t.ledgerCode(work.Pool), issueLiteral(" · worker: "), t.ledgerCode(work.WorkerProfile))},
-	}
-	items = append(items, t.subjectItems(work)...)
-	if creator := view.Creator; creator != nil {
-		name := creator.Workflow
-		if name == "" {
-			name = creator.Role
+	m.details("Technical details", func(m *markdown) {
+		items := []func(*markdown){
+			func(m *markdown) { m.paragraph(func(l *line) { l.trusted("Work: "); t.code(l, work.WorkID) }) },
+			func(m *markdown) {
+				m.paragraph(func(l *line) {
+					l.trusted("Graph: ")
+					t.code(l, work.GraphID)
+					l.trusted(" · node: ")
+					t.code(l, work.NodeKey)
+				})
+			},
+			func(m *markdown) {
+				m.paragraph(func(l *line) {
+					l.trusted("Pool: ")
+					t.code(l, work.Pool)
+					l.trusted(" · worker: ")
+					t.code(l, work.WorkerProfile)
+				})
+			},
 		}
-		submitted := []*reportNode{issueLiteral("Submitted by: "), t.ledgerCode(name)}
-		if creator.RunID != "" {
-			submitted = append(submitted, issueLiteral(" · "), issueRunLink(repository, issueRun{RunID: creator.RunID, RunAttempt: creator.RunAttempt}, "run "+creator.RunID))
+		if work.Subject != nil {
+			items = append(items, func(m *markdown) { m.paragraph(func(l *line) { t.subject(l, work) }) })
 		}
-		items = append(items, []*reportNode{issueParagraph(submitted...)})
-	}
-	items = append(items, []*reportNode{issueParagraph(issueLiteral("Ledger: "), issueLedgerLink(repository, view.Branch))})
-	return append(blocks, &reportNode{Type: "details", Summary: "Technical details", Children: []*reportNode{issueList(items...)}, Tainted: reportProvenance(false)})
+		if creator := view.Creator; creator != nil {
+			items = append(items, func(m *markdown) {
+				m.paragraph(func(l *line) {
+					l.trusted("Submitted by: ")
+					t.code(l, cmp.Or(creator.Workflow, creator.Role))
+					if creator.RunID != "" {
+						l.trusted(" · ")
+						issueRunLink(l, repository, issueRun{RunID: creator.RunID, RunAttempt: creator.RunAttempt}, "run "+creator.RunID)
+					}
+				})
+			})
+		}
+		items = append(items, func(m *markdown) { m.paragraph(func(l *line) { issueLedgerLink(l, repository, view.Branch) }) })
+		m.list(items...)
+	})
 }
 
-// cardDigest digests everything a card shows (its blocks before normalization)
-// and its title.
-func cardDigest(blocks []*reportNode, title string) string {
-	data, _ := marshalJSON(struct { // strings, numbers and booleans cannot fail to encode
-		Layout int              `json:"layout"`
-		Title  string           `json:"title"`
-		Blocks []cardDigestNode `json:"blocks"`
-	}{issueCardLayout, title, cardDigestNodes(blocks)})
-	sum := sha256.Sum256(data)
+// cardDigest digests a card's rendered content and its title.
+func cardDigest(content, title string) string {
+	sum := sha256.Sum256([]byte(strconv.Itoa(issueCardLayout) + "\n" + title + "\n" + content))
 	return hex.EncodeToString(sum[:])[:16]
 }
 
-// cardDigestNode is a card node in the digest: each node type sets its own
-// members, in this order.
-type cardDigestNode struct {
-	Type         string              `json:"type"`
-	Language     *string             `json:"language,omitempty"`
-	Value        *string             `json:"value,omitempty"`
-	Number       *string             `json:"number,omitempty"`
-	URL          *string             `json:"url,omitempty"`
-	Level        *int                `json:"level,omitempty"`
-	Ordered      *bool               `json:"ordered,omitempty"`
-	Items        *[][]cardDigestNode `json:"items,omitempty"`
-	Summary      *string             `json:"summary,omitempty"`
-	Children     *[]cardDigestNode   `json:"children,omitempty"`
-	AgentTainted *bool               `json:"agentTainted,omitempty"`
-}
-
-func cardDigestNodes(nodes []*reportNode) []cardDigestNode {
-	digest := make([]cardDigestNode, len(nodes))
-	for index, node := range nodes {
-		digest[index] = newCardDigestNode(node)
-	}
-	return digest
-}
-
-func newCardDigestNode(node *reportNode) cardDigestNode {
-	digest := cardDigestNode{Type: node.Type, AgentTainted: node.Tainted}
-	children := func() {
-		nodes := cardDigestNodes(node.Children)
-		digest.Children = &nodes
-	}
-	switch node.Type {
-	case "text", "code":
-		digest.Value = &node.Value
-	case "issue_reference":
-		digest.Number = &node.Number
-	case "link":
-		digest.URL = &node.URL
-		children()
-	case "heading":
-		digest.Level = &node.Level
-		children()
-	case "list":
-		digest.Ordered = &node.Ordered
-		items := make([][]cardDigestNode, len(node.Items))
-		for index, item := range node.Items {
-			items[index] = cardDigestNodes(item)
-		}
-		digest.Items = &items
-	case "details":
-		digest.Summary = &node.Summary
-		children()
-	case "code_block":
-		digest.Language = &node.Language
-		digest.Value = &node.Value
-	default:
-		children()
-	}
-	return digest
-}
-
-// issueBody is the card body: its blocks, the Work marker and the render digest.
-func (t issueText) issueBody(work *WorkState, view issueCardView, title string) []*reportNode {
-	blocks := t.cardBlocks(work, view)
-	return append(blocks, issueMarkerNode("gh-aw-work-queue-issue", work.WorkID), issueMarkerNode("gh-aw-work-queue-render", cardDigest(blocks, title)))
-}
-
-// issueBoardContent is one pool's board: its title, kanban view, digest and tail.
+// issueBoardContent is one pool's board: its title, kanban view and digest.
 type issueBoardContent struct {
-	Title, View, Digest string
-	Tail                []*reportNode
+	Title, View, Digest      string
+	pool, repository, branch string
 }
 
 func (t issueText) boardContent(state Projection, pool string, config IssuesEnv, repository, branch string) issueBoardContent {
 	title := t.boardTitle(pool, config)
 	view := renderPool(state, pool)
 	sum := sha256.Sum256([]byte(strconv.Itoa(issueBoardLayout) + "\n" + title + "\n" + view))
-	digest := hex.EncodeToString(sum[:])[:16]
-	return issueBoardContent{Title: title, View: view, Digest: digest, Tail: []*reportNode{
-		issueParagraph(
-			issueLiteral("Each card links to its task Issue: comment there to steer the task's next attempt, or close it to take the task off the queue. "),
-			issueLiteralCode("P1"), issueLiteral(" is dispatched before "), issueLiteralCode("P5"), issueLiteral("; "), issueLiteralCode("blocked"),
-			issueLiteral(" tasks wait on another task. Done and Not planned tasks stay listed until the next ledger checkpoint."),
-		),
-		issueParagraph(issueLiteral("Ledger: "), issueLedgerLink(repository, branch)),
-		issueMarkerNode("gh-aw-work-queue-board", pool),
-		issueMarkerNode("gh-aw-work-queue-render", digest),
-	}}
+	return issueBoardContent{Title: title, View: view, Digest: hex.EncodeToString(sum[:])[:16], pool: pool, repository: repository, branch: branch}
 }
 
-// boardViewBlocks imports a RenderPool kanban view as report blocks: its table
-// (an Issue reference `#N`, code spans and text per cell) or its one paragraph.
-func boardViewBlocks(view string) []*reportNode {
-	lines := strings.Split(strings.TrimSuffix(view, "\n"), "\n")
-	if !strings.HasPrefix(lines[0], "| ") {
-		blocks := []*reportNode{}
-		for _, line := range lines {
-			if reportTrim(line) != "" {
-				blocks = append(blocks, &reportNode{Type: "paragraph", Children: boardCellInlines(line), Tainted: reportProvenance(false)})
-			}
+// boardBlocks writes a board: its kanban view, legend, ledger link and markers.
+func (content issueBoardContent) boardBlocks(m *markdown) {
+	lines := strings.Split(strings.TrimSuffix(content.View, "\n"), "\n")
+	if strings.HasPrefix(lines[0], "| ") {
+		rows := [][]func(*line){boardCells(lines[0])}
+		for _, text := range lines[2:] {
+			rows = append(rows, boardCells(text))
 		}
-		return blocks
-	}
-	cells := func(line string) [][]*reportNode {
-		parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(line, "| "), " |"), " | ")
-		result := make([][]*reportNode, len(parts))
-		for index, part := range parts {
-			result[index] = boardCellInlines(reportTrim(part))
+		m.table(rows)
+	} else {
+		for _, text := range lines {
+			m.paragraph(boardCell(text))
 		}
-		return result
 	}
-	table := &reportNode{Type: "table", Headers: cells(lines[0]), Tainted: reportProvenance(false)}
-	for _, line := range lines[2:] {
-		table.Rows = append(table.Rows, cells(line))
+	m.paragraph(func(l *line) {
+		l.trusted("Each card links to its task Issue: comment there to steer the task's next attempt, or close it to take the task off the queue. ").
+			code("P1").trusted(" is dispatched before ").code("P5").trusted("; ").code("blocked").
+			trusted(" tasks wait on another task. Done and Not planned tasks stay listed until the next ledger checkpoint.")
+	})
+	m.paragraph(func(l *line) { issueLedgerLink(l, content.repository, content.branch) })
+	m.marker("gh-aw-work-queue-board", content.pool)
+	m.marker("gh-aw-work-queue-render", content.Digest)
+}
+
+// boardCells splits a RenderPool table row into cells.
+func boardCells(text string) []func(*line) {
+	parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(text, "| "), " |"), " | ")
+	cells := make([]func(*line), len(parts))
+	for index, part := range parts {
+		cells[index] = boardCell(reportTrim(part))
 	}
-	return []*reportNode{table}
+	return cells
 }
 
 var boardCellToken = regexp.MustCompile("`[^`]*`|#[1-9][0-9]*")
 
-// boardCellInlines splits rendered kanban text into code spans, Issue references and text.
-func boardCellInlines(text string) []*reportNode {
-	nodes := []*reportNode{}
-	last := 0
-	for _, span := range boardCellToken.FindAllStringIndex(text, -1) {
-		if span[0] > last {
-			nodes = append(nodes, issueLiteral(text[last:span[0]]))
+// boardCell writes RenderPool text (ASCII labels) as code spans, Issue references and text.
+func boardCell(text string) func(*line) {
+	return func(l *line) {
+		last := 0
+		for _, span := range boardCellToken.FindAllStringIndex(text, -1) {
+			l.trusted(text[last:span[0]])
+			if token := text[span[0]:span[1]]; strings.HasPrefix(token, "#") {
+				l.ref(token[1:])
+			} else {
+				l.code(token[1 : len(token)-1])
+			}
+			last = span[1]
 		}
-		token := text[span[0]:span[1]]
-		if strings.HasPrefix(token, "#") {
-			nodes = append(nodes, issueRef(token[1:]))
-		} else {
-			nodes = append(nodes, issueLiteralCode(token[1:len(token)-1]))
-		}
-		last = span[1]
+		l.trusted(text[last:])
 	}
-	if last < len(text) {
-		nodes = append(nodes, issueLiteral(text[last:]))
-	}
-	return nodes
 }
 
-func claimComment(work *WorkState, claim *ClaimState, dispatch *DispatchState, repository string, maxAttempts int) []*reportNode {
+func claimComment(work *WorkState, claim *ClaimState, dispatch *DispatchState, repository string, maxAttempts int) func(*markdown) {
 	run := fmt.Sprintf("https://github.com/%s/actions/runs/%s/attempts/%d", repository, dispatch.Run.RunID, dispatch.Run.RunAttempt)
-	return []*reportNode{
-		issueParagraph(issueLiteral("🏃 "), issueStrong(fmt.Sprintf("Attempt %d of %d started", work.Attempts+1, maxAttempts)), issueLiteral(" · "), issueLink(run, issueLiteral("watch the worker run"))),
-		issueMarkerNode("gh-aw-work-queue", work.WorkID+":claim-"+claim.ClaimID),
+	return func(m *markdown) {
+		m.paragraph(func(l *line) {
+			l.trusted("🏃 ").strong(fmt.Sprintf("Attempt %d of %d started", work.Attempts+1, maxAttempts)).trusted(" · ").
+				link(run, func(l *line) { l.trusted("watch the worker run") })
+		})
+		m.marker("gh-aw-work-queue", work.WorkID+":claim-"+claim.ClaimID)
 	}
 }
 
-func (t issueText) terminalComment(work *WorkState) []*reportNode {
-	outcome := issueParagraph(issueLiteral("🚫 "), issueStrong("Not planned:"), issueLiteral(" "), t.reasonPhrase(work.CancellationReason), issueLiteral("."))
-	if work.State == "completed" {
-		outcome = issueParagraph(issueLiteral("🎉 "), issueStrong("Done!"), issueLiteral(" Finished "+issueFinishedOn(work)+"."))
+func (t issueText) terminalComment(work *WorkState) func(*markdown) {
+	return func(m *markdown) {
+		m.paragraph(func(l *line) {
+			if work.State == "completed" {
+				l.trusted("🎉 ").strong("Done!").trusted(" Finished " + issueFinishedOn(work) + ".")
+				return
+			}
+			l.trusted("🚫 ").strong("Not planned:").trusted(" ")
+			t.reasonPhrase(l, work.CancellationReason)
+			l.trusted(".")
+		})
+		m.marker("gh-aw-work-queue", work.WorkID+":"+work.State)
 	}
-	return []*reportNode{outcome, issueMarkerNode("gh-aw-work-queue", work.WorkID+":"+work.State)}
 }
 
-func orphanComment(workID string) []*reportNode {
-	return []*reportNode{issueParagraph(issueLiteral("🧹 This task is no longer in the work queue, so this Issue is closed.")), issueMarkerNode("gh-aw-work-queue", workID+":orphaned")}
+func orphanComment(workID string) func(*markdown) {
+	return func(m *markdown) {
+		m.paragraph(func(l *line) { l.trusted("🧹 This task is no longer in the work queue, so this Issue is closed.") })
+		m.marker("gh-aw-work-queue", workID+":orphaned")
+	}
 }
 
-func duplicateComment(workID, card string) []*reportNode {
-	return []*reportNode{
-		issueParagraph(issueLiteral("🧹 This Issue duplicates "), issueRef(card), issueLiteral(", the card of the same task, so it is closed.")),
-		issueMarkerNode("gh-aw-work-queue", workID+":duplicate"),
+func duplicateComment(workID, card string) func(*markdown) {
+	return func(m *markdown) {
+		m.paragraph(func(l *line) {
+			l.trusted("🧹 This Issue duplicates ").ref(card).trusted(", the card of the same task, so it is closed.")
+		})
+		m.marker("gh-aw-work-queue", workID+":duplicate")
 	}
 }
 
@@ -652,38 +588,6 @@ func issueFooterContextOf(getenv func(string) string) issueFooterContext {
 	return issueFooterContext{Workflow: getenv("GITHUB_WORKFLOW"), ServerURL: getenv("GITHUB_SERVER_URL"), RunID: decimal("GITHUB_RUN_ID"), RunAttempt: decimal("GITHUB_RUN_ATTEMPT"), Owner: owner, Repo: repo}
 }
 
-// workQueueFooter is the run attribution of projector Issues and comments:
-// `> Generated by [<workflow>](<run>)` and the agentic-workflow marker.
-func workQueueFooter(context issueFooterContext, getenv func(string) string) []*reportNode {
-	workflowName := getenv("GH_AW_WORKFLOW_NAME")
-	if workflowName == "" {
-		workflowName = context.Workflow
-	}
-	if workflowName == "" {
-		workflowName = issueWorkflowName(getenv)
-	}
-	server := context.ServerURL
-	if server == "" {
-		server = getenv("GITHUB_SERVER_URL")
-	}
-	if server == "" {
-		server = "https://github.com"
-	}
-	server = strings.TrimRight(server, "/")
-	runURL := server + "/" + context.Owner + "/" + context.Repo + "/actions"
-	if context.RunID != "" {
-		runURL += "/runs/" + context.RunID
-		if context.RunAttempt != "" {
-			runURL += "/attempts/" + context.RunAttempt
-		}
-	}
-	fields := agenticWorkflowMetadata(workflowName, runURL, getenv)
-	return []*reportNode{
-		{Type: "quote", Tainted: reportProvenance(false), Children: []*reportNode{issueParagraph(issueLiteral("Generated by "), issueLink(runURL, issueLiteral(workflowName)))}},
-		{Type: "xml_marker", Name: fields[0].Key, Value: fields[0].Value, hasValue: true, Fields: fields[1:], Tainted: reportProvenance(false)},
-	}
-}
-
 // issueDocuments renders the projector's Issue and comment bodies for one job
 // environment: sanitized ledger text, the attribution footer and provenance.
 type issueDocuments struct {
@@ -697,47 +601,75 @@ type issueDocuments struct {
 // newIssueDocuments binds rendering to an environment; environ lists its variable names.
 func newIssueDocuments(getenv func(string) string, environ []string) issueDocuments {
 	context := issueFooterContextOf(getenv)
-	workflowName := getenv("GH_AW_WORKFLOW_NAME")
-	if workflowName == "" {
-		workflowName = context.Workflow
-	}
-	if workflowName == "" {
-		workflowName = issueWorkflowName(getenv)
-	}
+	workflowName := cmp.Or(getenv("GH_AW_WORKFLOW_NAME"), context.Workflow, issueWorkflowName(getenv))
 	return issueDocuments{getenv: getenv, text: newIssueText(getenv), report: reportText{secrets: redactSecretValues(getenv, environ)}, context: context, workflowName: workflowName}
 }
 
-func (d issueDocuments) footer() []*reportNode { return workQueueFooter(d.context, d.getenv) }
+// footer writes the run attribution `> Generated by [<workflow>](<run>)`.
+func (d issueDocuments) footer(m *markdown) {
+	workflowName := cmp.Or(d.getenv("GH_AW_WORKFLOW_NAME"), d.context.Workflow, issueWorkflowName(d.getenv))
+	server := strings.TrimRight(cmp.Or(d.context.ServerURL, d.getenv("GITHUB_SERVER_URL"), "https://github.com"), "/")
+	runURL := server + "/" + d.context.Owner + "/" + d.context.Repo + "/actions"
+	if d.context.RunID != "" {
+		runURL += "/runs/" + d.context.RunID
+		if d.context.RunAttempt != "" {
+			runURL += "/attempts/" + d.context.RunAttempt
+		}
+	}
+	m.quote(func(m *markdown) {
+		m.paragraph(func(l *line) { l.trusted("Generated by ").link(runURL, func(l *line) { l.ledger(workflowName) }) })
+	})
+}
 
-// issue renders an Issue of title and blocks (plus footer) with provenance.
-func (d issueDocuments) issue(title string, blocks []*reportNode) (string, string, error) {
-	document, err := appendReportProvenance(report{Title: title, Children: append(slices.Clone(blocks), d.footer()...)}, d.workflowName, d.getenv)
+// render writes build, the footer and this run's provenance, fitted to reportMaxBody.
+func (d issueDocuments) render(build func(*markdown)) (string, error) {
+	m := &markdown{text: d.report}
+	build(m)
+	d.footer(m)
+	if err := m.executionProvenance(d.workflowName, d.getenv); err != nil {
+		return "", err
+	}
+	return m.fit()
+}
+
+// issue renders an Issue: its normalized title and body.
+func (d issueDocuments) issue(title string, build func(*markdown)) (string, string, error) {
+	title, err := d.report.title(title)
 	if err != nil {
 		return "", "", err
 	}
-	return d.report.renderIssue(document)
-}
-
-// comment renders a projector comment of blocks (plus footer) with provenance.
-func (d issueDocuments) comment(blocks []*reportNode) (string, error) {
-	document, err := appendReportProvenance(report{Title: issueCommentsTitle, Children: append(slices.Clone(blocks), d.footer()...)}, d.workflowName, d.getenv)
-	if err != nil {
-		return "", err
+	if title == "" {
+		return "", "", reportError("Report title must not be empty")
 	}
-	_, body, err := d.report.renderSized(document, reportMaxBody)
-	return body, err
+	body, err := d.render(build)
+	return title, body, err
 }
 
-// board renders a pool's board Issue: its kanban view, tail and footer.
+// comment renders a projector comment.
+func (d issueDocuments) comment(build func(*markdown)) (string, error) { return d.render(build) }
+
+// board renders a pool's board Issue.
 func (d issueDocuments) board(content issueBoardContent) (string, string, error) {
-	return d.issue(content.Title, append(boardViewBlocks(content.View), content.Tail...))
+	return d.issue(content.Title, content.boardBlocks)
 }
 
-// card renders a task card: its title, body and digest.
+// cardDigest is the render digest of a card's current content.
+func (d issueDocuments) cardDigest(work *WorkState, view issueCardView, title string) string {
+	m := &markdown{text: d.report}
+	d.text.cardBlocks(m, work, view)
+	return cardDigest(m.String(), title)
+}
+
+// card renders a task card: its title and body with the Work and digest markers.
 func (d issueDocuments) card(work *WorkState, view issueCardView, config IssuesEnv) (string, string, error) {
 	title, err := d.text.issueTitle(work, config, d.report)
 	if err != nil {
 		return "", "", err
 	}
-	return d.issue(title, d.text.issueBody(work, view, title))
+	return d.issue(title, func(m *markdown) {
+		d.text.cardBlocks(m, work, view)
+		digest := cardDigest(m.String(), title)
+		m.marker("gh-aw-work-queue-issue", work.WorkID)
+		m.marker("gh-aw-work-queue-render", digest)
+	})
 }

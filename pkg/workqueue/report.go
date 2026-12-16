@@ -3,9 +3,7 @@ package workqueue
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -14,89 +12,277 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Report documents (report_ast.cjs / report_size.cjs, the subset queue Issues
-// use): a typed block tree normalized (Unicode hardening and secret redaction of
-// every string), rendered to GitHub Markdown with every text escaped, and fitted
-// to a size limit by replacing the largest agent-origin subtrees.
+// Issue and comment Markdown (the subset of report_ast.cjs queue Issues use).
+// A markdown writer emits fixed-shape blocks. Trusted text is the projector's
+// own and is only escaped; ledger text is hardened, redacted, escaped and its
+// mentions neutralized before it reaches the body. Markers come last.
 
 // reportMaxBody bounds a rendered Issue or comment body (UTF-16 code units).
 const reportMaxBody = 65536
 
-// reportSizeNotice replaces content removed to fit the size limit.
+// reportSizeNotice replaces ledger sections cut to fit the size limit.
 const reportSizeNotice = "Content redacted to fit size limit."
 
-// reportMaxDepth bounds block and inline nesting.
-const reportMaxDepth = 16
-
-// reportNode is one report block or inline. Tainted is the node's agent-origin
-// provenance (nil: unset, which counts as agent-tainted).
-type reportNode struct {
-	Type     string
-	Value    string
-	hasValue bool
-	Children []*reportNode
-	Items    [][]*reportNode
-	Ordered  bool
-	Level    int
-	URL      string
-	Number   string
-	Name     string
-	Fields   []reportField
-	Compact  bool
-	Language string
-	Summary  string
-	Headers  [][]*reportNode
-	Rows     [][][]*reportNode
-	Data     *executionMetadata
-	Tainted  *bool
-	// Protected is sizeProtected: never replaced to fit the size limit.
-	Protected bool
-}
-
-// reportField is one key: value of a metadata marker.
-type reportField struct{ Key, Value string }
-
-// executionMetadata is the gh-aw-execution json_marker, members in marker order.
-type executionMetadata struct {
-	Version       int           `json:"version"`
-	RepoID        string        `json:"repo_id"`
-	Repository    string        `json:"repository"`
-	AWWorkflowID  string        `json:"aw_workflow_id"`
-	RunID         string        `json:"run_id"`
-	RunAttempt    string        `json:"run_attempt"`
-	RunURL        string        `json:"run_url"`
-	PublishingJob publishingJob `json:"publishing_job"`
-}
-
-type publishingJob struct {
-	Key        string `json:"key"`
-	CheckRunID string `json:"check_run_id"`
-}
-
-// report is a document: its title and blocks.
-type report struct {
-	Title    string
-	Children []*reportNode
-}
-
-var (
-	reportTrue  = true
-	reportFalse = false
-)
-
-// reportProvenance is a provenance pointer for tainted.
-func reportProvenance(tainted bool) *bool {
-	if tainted {
-		return &reportTrue
-	}
-	return &reportFalse
-}
-
-// reportError is a failure of the report pipeline (message only).
+// reportError is a failure of the rendering pipeline (message only).
 func reportError(message string) error { return errors.New(message) }
 
 // reportText normalizes report strings with the secrets of one publication.
 type reportText struct{ secrets []string }
+
+// markdown is one body being written: rendered blocks joined by blank lines.
+type markdown struct {
+	text   reportText
+	blocks []string
+	// sections are the [start, end) block ranges of ledger-origin sections, cut
+	// last first when the body exceeds reportMaxBody.
+	sections [][2]int
+	err      error
+}
+
+func (m *markdown) fail(err error) {
+	if m.err == nil {
+		m.err = err
+	}
+}
+
+func (m *markdown) add(block string) {
+	if block != "" {
+		m.blocks = append(m.blocks, block)
+	}
+}
+
+func (m *markdown) String() string { return strings.Join(m.blocks, "\n\n") }
+
+// nested renders build into blocks of their own, for list items, quotes and details.
+func (m *markdown) nested(build func(*markdown)) string {
+	inner := &markdown{text: m.text}
+	build(inner)
+	m.fail(inner.err)
+	return inner.String()
+}
+
+// line builds one run of inlines; consecutive text is escaped as one run.
+type line struct {
+	text    reportText
+	out     strings.Builder
+	pending strings.Builder
+	err     error
+}
+
+func (l *line) fail(err error) {
+	if l.err == nil {
+		l.err = err
+	}
+}
+
+// emit writes a rendered fragment; adjacent code spans are kept apart.
+func (l *line) emit(fragment string) {
+	if strings.HasSuffix(l.out.String(), "`") && strings.HasPrefix(fragment, "`") {
+		l.out.WriteByte(' ')
+	}
+	l.out.WriteString(fragment)
+}
+
+func (l *line) flush() {
+	if l.pending.Len() > 0 {
+		l.emit(escapeReportText(reportCollapse(l.pending.String())))
+		l.pending.Reset()
+	}
+}
+
+// ledgerValue is value hardened and redacted, whitespace collapsed.
+func (l *line) ledgerValue(value string) string {
+	normalized, err := l.text.normalize(value, true)
+	l.fail(err)
+	return reportCollapse(normalized)
+}
+
+// trusted appends projector text.
+func (l *line) trusted(value string) *line {
+	l.pending.WriteString(value)
+	return l
+}
+
+// ledger appends ledger-origin text.
+func (l *line) ledger(value string) *line {
+	l.pending.WriteString(l.ledgerValue(value))
+	return l
+}
+
+func (l *line) strong(value string) *line {
+	l.flush()
+	l.emit("**" + escapeReportText(value) + "**")
+	return l
+}
+
+func (l *line) code(value string) *line {
+	if value = reportCollapse(value); value != "" {
+		l.flush()
+		fence := reportFence(value, 1)
+		padding := ""
+		if strings.Trim(value, " ") != "" && (strings.HasPrefix(value, "`") || strings.HasPrefix(value, " ") || strings.HasSuffix(value, "`") || strings.HasSuffix(value, " ")) {
+			padding = " "
+		}
+		l.emit(fence + padding + value + padding + fence)
+	}
+	return l
+}
+
+// ledgerCode appends ledger-origin text as a code span.
+func (l *line) ledgerCode(value string) *line { return l.code(l.ledgerValue(value)) }
+
+// ref appends an Issue reference #number.
+func (l *line) ref(number string) *line {
+	if !reportIssueNumber.MatchString(number) {
+		l.fail(reportError("Invalid report issue reference"))
+		return l
+	}
+	l.flush()
+	l.emit("#" + number)
+	return l
+}
+
+// link appends [text](url); url is built by the projector.
+func (l *line) link(url string, text func(*line)) *line {
+	inner := &line{text: l.text}
+	text(inner)
+	l.fail(inner.err)
+	if rendered := inner.String(); rendered != "" {
+		l.flush()
+		l.emit("[" + rendered + "](" + reportURLEscaper.Replace(url) + ")")
+	}
+	return l
+}
+
+func (l *line) String() string {
+	l.flush()
+	return l.out.String()
+}
+
+// inline renders build as one trimmed line.
+func (m *markdown) inline(build func(*line)) string {
+	l := &line{text: m.text}
+	build(l)
+	m.fail(l.err)
+	return reportTrim(l.String())
+}
+
+func (m *markdown) paragraph(build func(*line)) { m.add(m.inline(build)) }
+
+func (m *markdown) heading(text string) {
+	m.add("### " + reportTrim(escapeReportText(text)))
+}
+
+// list writes one bullet per item; an item may hold several blocks.
+func (m *markdown) list(items ...func(*markdown)) {
+	rendered := []string{}
+	for _, item := range items {
+		if value := m.nested(item); value != "" {
+			rendered = append(rendered, "- "+strings.ReplaceAll(value, "\n", "\n  "))
+		}
+	}
+	m.add(strings.Join(rendered, "\n"))
+}
+
+func (m *markdown) quote(build func(*markdown)) {
+	value := m.nested(build)
+	if value == "" {
+		return
+	}
+	lines := strings.Split(value, "\n")
+	for index, text := range lines {
+		if text == "" {
+			lines[index] = ">"
+		} else {
+			lines[index] = "> " + text
+		}
+	}
+	m.add(strings.Join(lines, "\n"))
+}
+
+// details writes a collapsed section titled by a trusted summary.
+func (m *markdown) details(summary string, build func(*markdown)) {
+	if value := m.nested(build); value != "" {
+		m.add("<details>\n<summary>" + escapeSummaryText(summary, true) + "</summary>\n\n" + value + "\n\n</details>")
+	}
+}
+
+// ledgerCodeBlock writes ledger-origin text as a fenced block.
+func (m *markdown) ledgerCodeBlock(language, value string) {
+	value, err := m.text.normalize(value, true)
+	m.fail(err)
+	if reportTrim(value) == "" {
+		return
+	}
+	newline := "\n"
+	if strings.HasSuffix(value, "\n") {
+		newline = ""
+	}
+	fence := reportFence(value, 3)
+	m.add(fence + language + "\n" + value + newline + fence)
+}
+
+// table writes rows of cells, the first row being the header.
+func (m *markdown) table(rows [][]func(*line)) {
+	rendered := make([]string, 0, len(rows)+1)
+	for index, row := range rows {
+		cells := make([]string, len(row))
+		for cell, build := range row {
+			cells[cell] = escapeTableCell(m.inline(build))
+		}
+		rendered = append(rendered, "| "+strings.Join(cells, " | ")+" |")
+		if index == 0 {
+			rendered = append(rendered, "|"+strings.Repeat(" --- |", len(row)))
+		}
+	}
+	m.add(strings.Join(rendered, "\n"))
+}
+
+// escapeTableCell escapes every unescaped | of a rendered cell.
+func escapeTableCell(rendered string) string {
+	var out strings.Builder
+	for index := range len(rendered) {
+		if rendered[index] == '|' && (index == 0 || rendered[index-1] != '\\') {
+			out.WriteByte('\\')
+		}
+		out.WriteByte(rendered[index])
+	}
+	return out.String()
+}
+
+// marker writes a compact <!-- name:value --> marker of trusted identifiers.
+func (m *markdown) marker(name, value string) {
+	normalized, err := m.text.normalize(value, true)
+	m.fail(err)
+	m.add("<!-- " + name + ":" + strings.NewReplacer(",", "%2C", "<", "%3C", ">", "%3E").Replace(reportTrim(normalized)) + " -->")
+}
+
+// section writes ledger-origin blocks the size guard may cut.
+func (m *markdown) section(build func(*markdown)) {
+	start := len(m.blocks)
+	build(m)
+	if len(m.blocks) > start {
+		m.sections = append(m.sections, [2]int{start, len(m.blocks)})
+	}
+}
+
+// fit is the body, its ledger sections replaced last first by a notice until
+// it fits reportMaxBody.
+func (m *markdown) fit() (string, error) {
+	if m.err != nil {
+		return "", m.err
+	}
+	body := m.String()
+	for section := len(m.sections) - 1; section >= 0 && utf16Length(body) > reportMaxBody; section-- {
+		cut := m.sections[section]
+		m.blocks = append(append(m.blocks[:cut[0]:cut[0]], reportSizeNotice), m.blocks[cut[1]:]...)
+		body = m.String()
+	}
+	if utf16Length(body) > reportMaxBody {
+		return "", fmt.Errorf("ERR_VALIDATION: Report body exceeds maximum length of %d characters; protected markers, footers, and framework content cannot be reduced", reportMaxBody)
+	}
+	return body, nil
+}
 
 var (
 	reportANSI          = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
@@ -105,11 +291,7 @@ var (
 	reportTagCharacters = regexp.MustCompile("[\U000E0000-\U000E007F]")
 	reportBidi          = regexp.MustCompile("[\u202a-\u202e\u2066-\u2069]")
 	reportFullwidth     = regexp.MustCompile("[\uff01-\uff5e]")
-	reportCodeLanguage  = regexp.MustCompile(`^[a-zA-Z0-9_+:-]*$`)
-	reportMarkerName    = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`)
-	reportFieldKey      = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 	reportIssueNumber   = regexp.MustCompile(`^[1-9]\d*$`)
-	reportTemporaryLink = regexp.MustCompile(`(?i)^#aw_[A-Za-z0-9_]{3,12}$`)
 	reportBackticks     = regexp.MustCompile("`+")
 	reportUnescapeParen = regexp.MustCompile(`\\([()])`)
 	reportEscapeSymbols = regexp.MustCompile(`[|#~!]`)
@@ -283,29 +465,6 @@ func (r reportText) title(value string) (string, error) {
 	return string(runes), nil
 }
 
-// reportURL is normalizeReportURL: a canonical HTTPS URL without credentials.
-func (r reportText) url(value string) (string, error) {
-	normalized, err := r.normalize(value, true)
-	if err != nil {
-		return "", err
-	}
-	if normalized != value || strings.ContainsFunc(value, func(char rune) bool { return char == '\\' || isSpace(char) }) {
-		return "", reportError("Report links must contain a canonical HTTPS URL")
-	}
-	parsed, err := url.Parse(value)
-	if err != nil || parsed.Host == "" {
-		return "", reportError("Report link is not a valid HTTPS URL")
-	}
-	if !strings.EqualFold(parsed.Scheme, "https") || parsed.User != nil {
-		return "", reportError("Report links must use HTTPS without credentials")
-	}
-	href := "https://" + strings.ToLower(parsed.Host) + value[len(parsed.Scheme)+3+len(parsed.Host):]
-	if parsed.Path == "" && parsed.RawQuery == "" && parsed.Fragment == "" {
-		href += "/"
-	}
-	return href, nil
-}
-
 // markerValue is normalizeMarkerValue.
 func (r reportText) markerValue(value string) (string, error) {
 	normalized, err := r.normalize(value, true)
@@ -313,507 +472,6 @@ func (r reportText) markerValue(value string) (string, error) {
 		return "", err
 	}
 	return strings.NewReplacer("<", "%3C", ">", "%3E", ",", "%2C").Replace(reportTrim(reportCollapse(normalized))), nil
-}
-
-func reportCheckDepth(depth int) error {
-	if depth > reportMaxDepth {
-		return reportError("Report nesting exceeds the maximum depth")
-	}
-	return nil
-}
-
-func reportTextual(node *reportNode) bool {
-	return node != nil && (node.Type == "text" || node.Type == "code")
-}
-
-// reportHasText is hasInlineTextContent.
-func reportHasText(node *reportNode) bool {
-	return reportTextual(node) || node != nil && slices.ContainsFunc(node.Children, reportHasText)
-}
-
-func reportSameTaint(a, b *bool) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
-}
-
-func reportAt(nodes []*reportNode, index int) *reportNode {
-	if index < 0 || index >= len(nodes) {
-		return nil
-	}
-	return nodes[index]
-}
-
-// withProvenance copies the provenance of source onto node.
-func withProvenance(node, source *reportNode) *reportNode {
-	if source.Tainted != nil {
-		node.Tainted = source.Tainted
-	}
-	if source.Protected {
-		node.Protected = true
-	}
-	return node
-}
-
-// inlines is normalizeInlines.
-func (r reportText) inlines(nodes []*reportNode, depth int, inLink, deferRedaction bool) ([]*reportNode, error) {
-	if err := reportCheckDepth(depth); err != nil {
-		return nil, err
-	}
-	result := []*reportNode{}
-	for index, node := range nodes {
-		start := len(result)
-		switch node.Type {
-		case "issue_reference":
-			if !reportIssueNumber.MatchString(node.Number) {
-				return nil, reportError("Invalid report issue reference")
-			}
-			result = append(result, &reportNode{Type: node.Type, Number: node.Number})
-		case "text", "code":
-			adjacent := deferRedaction || reportHasText(reportAt(nodes, index-1)) || reportHasText(reportAt(nodes, index+1))
-			value, err := r.normalize(node.Value, !adjacent)
-			if err != nil {
-				return nil, err
-			}
-			if value = reportCollapse(value); value == "" {
-				break
-			}
-			if previous := reportAt(result, len(result)-1); previous != nil && previous.Type == node.Type && reportSameTaint(previous.Tainted, node.Tainted) && previous.Protected == node.Protected {
-				previous.Value = reportCollapse(previous.Value + value)
-			} else {
-				result = append(result, &reportNode{Type: node.Type, Value: value})
-			}
-		case "strong", "link":
-			if node.Type == "link" && inLink {
-				return nil, reportError("Report links cannot contain other links")
-			}
-			children, err := r.inlines(node.Children, depth+1, inLink || node.Type == "link", true)
-			if err != nil {
-				return nil, err
-			}
-			if len(children) == 0 {
-				break
-			}
-			normalized := &reportNode{Type: node.Type, Children: children}
-			if node.Type == "link" {
-				if reportTemporaryLink.MatchString(node.URL) {
-					normalized.URL = node.URL
-				} else if normalized.URL, err = r.url(node.URL); err != nil {
-					return nil, err
-				}
-			}
-			result = append(result, normalized)
-		default:
-			return nil, reportError("Unsupported report inline node")
-		}
-		for _, created := range result[start:] {
-			withProvenance(created, node)
-		}
-	}
-	normalized := []*reportNode{}
-	for index := 0; index < len(result); {
-		node := result[index]
-		if !reportTextual(node) {
-			normalized = append(normalized, node)
-			index++
-			continue
-		}
-		end := index + 1
-		for end < len(result) && result[end].Type == node.Type {
-			end++
-		}
-		run := result[index:end]
-		sameOrigin := !slices.ContainsFunc(run, func(item *reportNode) bool {
-			return !reportSameTaint(item.Tainted, node.Tainted) || item.Protected != node.Protected
-		})
-		adjacent := deferRedaction || reportHasText(reportAt(result, index-1)) || reportHasText(reportAt(result, end))
-		if sameOrigin && !adjacent {
-			var joined strings.Builder
-			for _, item := range run {
-				joined.WriteString(item.Value)
-			}
-			value, err := r.normalize(joined.String(), true)
-			if err != nil {
-				return nil, err
-			}
-			if value = reportCollapse(value); value != "" {
-				normalized = append(normalized, withProvenance(&reportNode{Type: node.Type, Value: value}, node))
-			}
-		} else {
-			normalized = append(normalized, run...)
-		}
-		index = end
-	}
-	return normalized, nil
-}
-
-// xmlMarker is normalizeXMLMarker.
-func (r reportText) xmlMarker(node *reportNode) (*reportNode, error) {
-	if !reportMarkerName.MatchString(node.Name) {
-		return nil, reportError("Invalid report metadata name")
-	}
-	if len(node.Fields) > 0 && !node.hasValue {
-		return nil, reportError("Report metadata fields require a marker value")
-	}
-	normalized := &reportNode{Type: "xml_marker", Name: node.Name, Compact: node.Compact, hasValue: node.hasValue}
-	keys := []string{node.Name}
-	for _, field := range node.Fields {
-		if !reportFieldKey.MatchString(field.Key) || slices.Contains(keys, field.Key) {
-			return nil, reportError("Invalid or duplicate report metadata field")
-		}
-		keys = append(keys, field.Key)
-		value, err := r.markerValue(field.Value)
-		if err != nil {
-			return nil, err
-		}
-		normalized.Fields = append(normalized.Fields, reportField{Key: field.Key, Value: value})
-	}
-	if node.hasValue {
-		var err error
-		if node.Fields != nil {
-			normalized.Value, err = r.markerValue(node.Value)
-		} else {
-			normalized.Value, err = r.normalize(node.Value, true)
-			normalized.Value = strings.ReplaceAll(reportTrim(normalized.Value), ",", "%2C")
-		}
-		if err != nil {
-			return nil, err
-		}
-		if strings.Contains(normalized.Value, "\n") {
-			return nil, reportError("Report metadata must fit on one line")
-		}
-	}
-	return normalized, nil
-}
-
-// data is the metadata with every string redacted.
-func (r reportText) data(metadata *executionMetadata) *executionMetadata {
-	if metadata == nil {
-		return nil
-	}
-	redact := func(value string) string { return redactDiagnosticText(value, r.secrets) }
-	return &executionMetadata{
-		Version: metadata.Version, RepoID: redact(metadata.RepoID), Repository: redact(metadata.Repository),
-		AWWorkflowID: redact(metadata.AWWorkflowID), RunID: redact(metadata.RunID), RunAttempt: redact(metadata.RunAttempt),
-		RunURL: redact(metadata.RunURL), PublishingJob: publishingJob{Key: redact(metadata.PublishingJob.Key), CheckRunID: redact(metadata.PublishingJob.CheckRunID)},
-	}
-}
-
-// blocks is normalizeBlocks.
-func (r reportText) blocks(nodes []*reportNode, depth int) ([]*reportNode, error) {
-	if err := reportCheckDepth(depth); err != nil {
-		return nil, err
-	}
-	result := []*reportNode{}
-	for _, node := range nodes {
-		start := len(result)
-		switch node.Type {
-		case "paragraph", "heading":
-			children, err := r.inlines(node.Children, depth+1, false, false)
-			if err != nil {
-				return nil, err
-			}
-			if !slices.ContainsFunc(children, func(child *reportNode) bool { return child.Type != "text" || reportTrim(child.Value) != "" }) {
-				break
-			}
-			normalized := &reportNode{Type: node.Type, Children: children}
-			if node.Type == "heading" {
-				minimum := 2
-				if depth > 0 {
-					minimum = 3
-				}
-				normalized.Level = max(minimum, min(6, node.Level))
-			}
-			result = append(result, normalized)
-		case "code_block":
-			if !reportCodeLanguage.MatchString(node.Language) {
-				return nil, reportError("Invalid report code language")
-			}
-			value, err := r.normalize(node.Value, true)
-			if err != nil {
-				return nil, err
-			}
-			if reportTrim(value) != "" || node.Protected {
-				result = append(result, &reportNode{Type: "code_block", Language: node.Language, Value: value})
-			}
-		case "list":
-			items := [][]*reportNode{}
-			for _, item := range node.Items {
-				normalized, err := r.blocks(item, depth+1)
-				if err != nil {
-					return nil, err
-				}
-				if len(normalized) > 0 {
-					items = append(items, normalized)
-				}
-			}
-			if len(items) > 0 {
-				result = append(result, &reportNode{Type: "list", Ordered: node.Ordered, Items: items})
-			}
-		case "details", "quote":
-			children, err := r.blocks(node.Children, depth+1)
-			if err != nil {
-				return nil, err
-			}
-			if len(children) == 0 {
-				break
-			}
-			normalized := &reportNode{Type: node.Type, Children: children}
-			if node.Type == "details" {
-				summary, err := r.normalize(node.Summary, true)
-				if err != nil {
-					return nil, err
-				}
-				if normalized.Summary = reportTrim(reportCollapse(summary)); normalized.Summary == "" {
-					return nil, reportError("Report details must have a summary")
-				}
-			}
-			result = append(result, normalized)
-		case "table":
-			if len(node.Headers) == 0 || slices.ContainsFunc(node.Rows, func(row [][]*reportNode) bool { return len(row) != len(node.Headers) }) {
-				return nil, reportError("Report table rows must match the header width")
-			}
-			normalized := &reportNode{Type: "table"}
-			for _, cell := range node.Headers {
-				inlines, err := r.inlines(cell, depth+1, false, false)
-				if err != nil {
-					return nil, err
-				}
-				normalized.Headers = append(normalized.Headers, inlines)
-			}
-			for _, row := range node.Rows {
-				cells := [][]*reportNode{}
-				for _, cell := range row {
-					inlines, err := r.inlines(cell, depth+1, false, false)
-					if err != nil {
-						return nil, err
-					}
-					cells = append(cells, inlines)
-				}
-				normalized.Rows = append(normalized.Rows, cells)
-			}
-			result = append(result, normalized)
-		case "xml_marker":
-			marker, err := r.xmlMarker(node)
-			if err != nil {
-				return nil, err
-			}
-			result = append(result, marker)
-		case "json_marker":
-			if !reportMarkerName.MatchString(node.Name) {
-				return nil, reportError("Invalid report metadata name")
-			}
-			result = append(result, &reportNode{Type: "json_marker", Name: node.Name, Data: r.data(node.Data)})
-		default:
-			return nil, reportError("Unsupported report block node")
-		}
-		for _, created := range result[start:] {
-			withProvenance(created, node)
-		}
-	}
-	return result, nil
-}
-
-// collectText is collectInlineText.
-func (r reportText) collectText(nodes []*reportNode, redactEach bool) (string, error) {
-	var out strings.Builder
-	for _, node := range nodes {
-		switch {
-		case reportTextual(node):
-			value := node.Value
-			if redactEach {
-				var err error
-				if value, err = r.normalize(value, true); err != nil {
-					return "", err
-				}
-			}
-			out.WriteString(value)
-		case node.Children != nil:
-			text, err := r.collectText(node.Children, redactEach)
-			if err != nil {
-				return "", err
-			}
-			out.WriteString(text)
-		}
-	}
-	return out.String(), nil
-}
-
-// replaceInlineRange replaces code points [start, end) of the visible text of
-// nodes by one untainted text node.
-func replaceInlineRange(nodes []*reportNode, start, end int, replacement string) []*reportNode {
-	offset := 0
-	inserted := false
-	var visit func(current []*reportNode) ([]*reportNode, bool)
-	visit = func(current []*reportNode) ([]*reportNode, bool) {
-		changed := false
-		result := []*reportNode{}
-		for _, node := range current {
-			if reportTextual(node) {
-				value := []rune(node.Value)
-				nodeStart := offset
-				offset += len(value)
-				if nodeStart >= end || offset <= start {
-					result = append(result, node)
-					continue
-				}
-				changed = true
-				prefixEnd := max(0, min(len(value), start-nodeStart))
-				suffixStart := max(0, min(len(value), end-nodeStart))
-				if prefixEnd > 0 {
-					copied := *node
-					copied.Value = string(value[:prefixEnd])
-					result = append(result, &copied)
-				}
-				if !inserted && replacement != "" {
-					result = append(result, &reportNode{Type: "text", Value: replacement, Tainted: reportProvenance(false)})
-					inserted = true
-				}
-				if suffixStart < len(value) {
-					copied := *node
-					copied.Value = string(value[suffixStart:])
-					result = append(result, &copied)
-				}
-				continue
-			}
-			if node.Children != nil {
-				children, childChanged := visit(node.Children)
-				changed = changed || childChanged
-				if childChanged && node.Type == "link" {
-					result = append(result, children...)
-				} else if len(children) > 0 {
-					copied := *node
-					copied.Children = children
-					result = append(result, &copied)
-				}
-				continue
-			}
-			result = append(result, node)
-		}
-		return result, changed
-	}
-	result, _ := visit(nodes)
-	return result
-}
-
-// redactInlines completes redaction across inline boundaries.
-func (r reportText) redactInlines(nodes []*reportNode) ([]*reportNode, error) {
-	source, err := r.collectText(nodes, false)
-	if err != nil {
-		return nil, err
-	}
-	complete, err := r.normalize(source, true)
-	if err != nil {
-		return nil, err
-	}
-	complete = reportCollapse(complete)
-	independent, err := r.collectText(nodes, true)
-	if err != nil {
-		return nil, err
-	}
-	if complete != reportCollapse(independent) {
-		sourceRunes, completeRunes := []rune(source), []rune(complete)
-		prefix := 0
-		for prefix < len(sourceRunes) && prefix < len(completeRunes) && sourceRunes[prefix] == completeRunes[prefix] {
-			prefix++
-		}
-		suffix := 0
-		for suffix < len(sourceRunes)-prefix && suffix < len(completeRunes)-prefix && sourceRunes[len(sourceRunes)-suffix-1] == completeRunes[len(completeRunes)-suffix-1] {
-			suffix++
-		}
-		return r.redactInlines(replaceInlineRange(nodes, prefix, len(sourceRunes)-suffix, string(completeRunes[prefix:len(completeRunes)-suffix])))
-	}
-	result := make([]*reportNode, len(nodes))
-	for index, node := range nodes {
-		copied := *node
-		switch {
-		case reportTextual(node):
-			value, err := r.normalize(node.Value, true)
-			if err != nil {
-				return nil, err
-			}
-			copied.Value = reportCollapse(value)
-		case node.Children != nil:
-			if copied.Children, err = r.redactInlines(node.Children); err != nil {
-				return nil, err
-			}
-		}
-		result[index] = &copied
-	}
-	return result, nil
-}
-
-// redactBlocks applies redactInlines to every inline run of normalized blocks.
-func (r reportText) redactBlocks(nodes []*reportNode) ([]*reportNode, error) {
-	result := make([]*reportNode, len(nodes))
-	for index, node := range nodes {
-		copied := *node
-		var err error
-		switch node.Type {
-		case "paragraph", "heading":
-			copied.Children, err = r.redactInlines(node.Children)
-		case "details", "quote":
-			copied.Children, err = r.redactBlocks(node.Children)
-		case "list":
-			copied.Items = make([][]*reportNode, len(node.Items))
-			for item, blocks := range node.Items {
-				if copied.Items[item], err = r.redactBlocks(blocks); err != nil {
-					break
-				}
-			}
-		case "table":
-			copied.Headers = make([][]*reportNode, len(node.Headers))
-			for cell, inlines := range node.Headers {
-				if copied.Headers[cell], err = r.redactInlines(inlines); err != nil {
-					break
-				}
-			}
-			copied.Rows = make([][][]*reportNode, len(node.Rows))
-			for row, cells := range node.Rows {
-				copied.Rows[row] = make([][]*reportNode, len(cells))
-				for cell, inlines := range cells {
-					if copied.Rows[row][cell], err = r.redactInlines(inlines); err != nil {
-						break
-					}
-				}
-			}
-		}
-		if err != nil {
-			return nil, err
-		}
-		result[index] = &copied
-	}
-	return result, nil
-}
-
-// prepare is redactReportForRendering: the normalized, redacted document.
-func (r reportText) prepare(document report) (report, error) {
-	title, err := r.title(document.Title)
-	if err != nil {
-		return report{}, err
-	}
-	if title == "" {
-		return report{}, reportError("Report title must not be empty")
-	}
-	children, err := r.blocks(document.Children, 0)
-	if err != nil {
-		return report{}, err
-	}
-	if children, err = r.redactBlocks(children); err != nil {
-		return report{}, err
-	}
-	return report{Title: title, Children: children}, nil
-}
-
-// render is renderReport (trimmed at the end): the title and Markdown body.
-func (r reportText) render(document report) (string, string, error) {
-	prepared, err := r.prepare(document)
-	if err != nil {
-		return "", "", err
-	}
-	body := reportTrim(renderReportBlocks(prepared.Children)) + "\n"
-	return prepared.Title, strings.TrimRightFunc(body, isSpace), nil
 }
 
 // reportMentionEnd returns the end of a mention at index (an @ not preceded by
@@ -950,147 +608,6 @@ func reportFence(value string, minimum int) string {
 
 var reportURLEscaper = strings.NewReplacer("(", "%28", ")", "%29", "<", "%3C", ">", "%3E", `"`, "%22", "'", "%27", "`", "%60")
 
-// renderReportInlines is renderInlines (Markdown).
-func renderReportInlines(nodes []*reportNode) string {
-	runs := []*reportNode{}
-	for _, node := range nodes {
-		if previous := reportAt(runs, len(runs)-1); reportTextual(node) && reportTextual(previous) && previous.Type == node.Type {
-			previous.Value = reportCollapse(previous.Value + node.Value)
-			continue
-		}
-		copied := *node
-		runs = append(runs, &copied)
-	}
-	var rendered strings.Builder
-	for _, node := range runs {
-		var fragment string
-		switch node.Type {
-		case "text":
-			fragment = escapeReportText(node.Value)
-		case "code":
-			fence := reportFence(node.Value, 1)
-			padding := ""
-			if node.Value != "" && strings.Trim(node.Value, " ") != "" && (strings.HasPrefix(node.Value, "`") || strings.HasPrefix(node.Value, " ") || strings.HasSuffix(node.Value, "`") || strings.HasSuffix(node.Value, " ")) {
-				padding = " "
-			}
-			fragment = fence + padding + node.Value + padding + fence
-		case "issue_reference":
-			fragment = "#" + node.Number
-		case "strong":
-			fragment = "**" + renderReportInlines(node.Children) + "**"
-		case "link":
-			fragment = "[" + renderReportInlines(node.Children) + "](" + reportURLEscaper.Replace(node.URL) + ")"
-		}
-		if strings.HasSuffix(rendered.String(), "`") && strings.HasPrefix(fragment, "`") {
-			rendered.WriteByte(' ')
-		}
-		rendered.WriteString(fragment)
-	}
-	return rendered.String()
-}
-
-// renderReportXMLMarker renders <!-- name[: value][, key: value]* -->.
-func renderReportXMLMarker(marker *reportNode) string {
-	var out strings.Builder
-	out.WriteString("<!-- " + marker.Name)
-	if marker.hasValue {
-		if marker.Compact {
-			out.WriteString(":")
-		} else {
-			out.WriteString(": ")
-		}
-		out.WriteString(strings.NewReplacer("<", "%3C", ">", "%3E").Replace(marker.Value))
-	}
-	for _, field := range marker.Fields {
-		out.WriteString(", " + field.Key + ": " + field.Value)
-	}
-	out.WriteString(" -->")
-	return out.String()
-}
-
-// renderReportTableCell renders a table cell with every unescaped | escaped.
-func renderReportTableCell(cell []*reportNode) string {
-	rendered := renderReportInlines(cell)
-	var out strings.Builder
-	for index := range len(rendered) {
-		if rendered[index] == '|' && (index == 0 || rendered[index-1] != '\\') {
-			out.WriteByte('\\')
-		}
-		out.WriteByte(rendered[index])
-	}
-	return out.String()
-}
-
-// renderReportBlocks is renderBlocks: blocks joined by blank lines.
-func renderReportBlocks(nodes []*reportNode) string {
-	var out strings.Builder
-	for index, node := range nodes {
-		var value string
-		switch node.Type {
-		case "paragraph":
-			value = reportTrim(renderReportInlines(node.Children))
-		case "heading":
-			value = strings.Repeat("#", node.Level) + " " + reportTrim(renderReportInlines(node.Children))
-		case "xml_marker":
-			value = renderReportXMLMarker(node)
-		case "json_marker":
-			data, _ := marshalJSON(node.Data) // a struct of strings cannot fail to encode
-			value = "<!-- " + node.Name + ": " + strings.NewReplacer("<", `\u003c`, ">", `\u003e`, "&", `\u0026`).Replace(string(data)) + " -->"
-		case "code_block":
-			fence := reportFence(node.Value, 3)
-			newline := "\n"
-			if strings.HasSuffix(node.Value, "\n") {
-				newline = ""
-			}
-			value = fence + node.Language + "\n" + node.Value + newline + fence
-		case "list":
-			items := make([]string, len(node.Items))
-			for item, blocks := range node.Items {
-				marker := "- "
-				if node.Ordered {
-					marker = strconv.Itoa(item+1) + ". "
-				}
-				items[item] = marker + strings.ReplaceAll(renderReportBlocks(blocks), "\n", "\n"+strings.Repeat(" ", len(marker)))
-			}
-			value = strings.Join(items, "\n")
-		case "quote":
-			lines := strings.Split(renderReportBlocks(node.Children), "\n")
-			for line, text := range lines {
-				if text == "" {
-					lines[line] = ">"
-				} else {
-					lines[line] = "> " + text
-				}
-			}
-			value = strings.Join(lines, "\n")
-		case "details":
-			value = "<details>\n<summary>" + escapeSummaryText(node.Summary, true) + "</summary>\n\n" + renderReportBlocks(node.Children) + "\n\n</details>"
-		case "table":
-			row := func(cells [][]*reportNode) string {
-				rendered := make([]string, len(cells))
-				for cell, inlines := range cells {
-					rendered[cell] = renderReportTableCell(inlines)
-				}
-				return "| " + strings.Join(rendered, " | ") + " |"
-			}
-			separators := make([]string, len(node.Headers))
-			for cell := range separators {
-				separators[cell] = "---"
-			}
-			lines := []string{row(node.Headers), "| " + strings.Join(separators, " | ") + " |"}
-			for _, cells := range node.Rows {
-				lines = append(lines, row(cells))
-			}
-			value = strings.Join(lines, "\n")
-		}
-		if index > 0 {
-			out.WriteString("\n\n")
-		}
-		out.WriteString(value)
-	}
-	return out.String()
-}
-
 // utf16Length is a string's JavaScript length.
 func utf16Length(value string) int {
 	length := 0
@@ -1098,219 +615,4 @@ func utf16Length(value string) int {
 		length += utf16.RuneLen(char)
 	}
 	return length
-}
-
-func reportProtectedType(node *reportNode) bool {
-	return node.Type == "xml_marker" || node.Type == "json_marker"
-}
-
-// reportSizeRedactable is isSizeRedactable: an agent-origin subtree without protected nodes.
-func reportSizeRedactable(node *reportNode) bool {
-	if node.Tainted != nil && !*node.Tainted || node.Protected || reportProtectedType(node) {
-		return false
-	}
-	for _, child := range node.Children {
-		if !reportSizeRedactable(child) {
-			return false
-		}
-	}
-	for _, item := range node.Items {
-		for _, block := range item {
-			if !reportSizeRedactable(block) {
-				return false
-			}
-		}
-	}
-	for _, cell := range reportTableCells(node) {
-		for _, inline := range cell {
-			if !reportSizeRedactable(inline) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-func reportTableCells(node *reportNode) [][]*reportNode {
-	cells := slices.Clone(node.Headers)
-	for _, row := range node.Rows {
-		cells = append(cells, row...)
-	}
-	return cells
-}
-
-// reportTextSize is textSize: the JavaScript length of every string of a normalized node.
-func reportTextSize(node *reportNode) int {
-	size := utf16Length(node.Type)
-	switch node.Type {
-	case "text", "code":
-		size += utf16Length(node.Value)
-	case "issue_reference":
-		size += utf16Length(node.Number)
-	case "link":
-		size += utf16Length(node.URL)
-	case "code_block":
-		size += utf16Length(node.Language) + utf16Length(node.Value)
-	case "details":
-		size += utf16Length(node.Summary)
-	}
-	for _, child := range node.Children {
-		size += reportTextSize(child)
-	}
-	for _, item := range node.Items {
-		for _, block := range item {
-			size += reportTextSize(block)
-		}
-	}
-	for _, cell := range reportTableCells(node) {
-		for _, inline := range cell {
-			size += reportTextSize(inline)
-		}
-	}
-	return size
-}
-
-// reportReplaceSelected replaces the selected nodes by size notices; consecutive notices collapse.
-func reportReplaceSelected(document report, selected map[*reportNode]bool) report {
-	notices := map[*reportNode]bool{}
-	compact := func(nodes []*reportNode) []*reportNode {
-		result := []*reportNode{}
-		for index, node := range nodes {
-			if !notices[node] || index == 0 || !notices[nodes[index-1]] {
-				result = append(result, node)
-			}
-		}
-		return result
-	}
-	var inlines func(nodes []*reportNode) []*reportNode
-	inlines = func(nodes []*reportNode) []*reportNode {
-		mapped := make([]*reportNode, len(nodes))
-		for index, node := range nodes {
-			switch {
-			case selected[node]:
-				notice := &reportNode{Type: "text", Value: reportSizeNotice, Tainted: reportProvenance(false)}
-				notices[notice] = true
-				mapped[index] = notice
-			case node.Children != nil:
-				copied := *node
-				copied.Children = inlines(node.Children)
-				mapped[index] = &copied
-			default:
-				mapped[index] = node
-			}
-		}
-		return compact(mapped)
-	}
-	var blocks func(nodes []*reportNode) []*reportNode
-	blocks = func(nodes []*reportNode) []*reportNode {
-		mapped := make([]*reportNode, len(nodes))
-		for index, node := range nodes {
-			if selected[node] {
-				notice := &reportNode{Type: "paragraph", Tainted: reportProvenance(false), Children: []*reportNode{{Type: "text", Value: reportSizeNotice, Tainted: reportProvenance(false)}}}
-				notices[notice] = true
-				mapped[index] = notice
-				continue
-			}
-			copied := *node
-			switch {
-			case node.Protected || reportProtectedType(node):
-				mapped[index] = node
-				continue
-			case node.Type == "paragraph" || node.Type == "heading":
-				copied.Children = inlines(node.Children)
-			case node.Type == "details" || node.Type == "quote":
-				copied.Children = blocks(node.Children)
-			case node.Type == "list":
-				copied.Items = make([][]*reportNode, len(node.Items))
-				for item, children := range node.Items {
-					copied.Items[item] = blocks(children)
-				}
-			case node.Type == "table":
-				copied.Headers = make([][]*reportNode, len(node.Headers))
-				for cell, children := range node.Headers {
-					copied.Headers[cell] = inlines(children)
-				}
-				copied.Rows = make([][][]*reportNode, len(node.Rows))
-				for row, cells := range node.Rows {
-					copied.Rows[row] = make([][]*reportNode, len(cells))
-					for cell, children := range cells {
-						copied.Rows[row][cell] = inlines(children)
-					}
-				}
-			}
-			mapped[index] = &copied
-		}
-		return compact(mapped)
-	}
-	return report{Title: document.Title, Children: blocks(document.Children)}
-}
-
-// renderSized is renderSizedReport: the rendered title and body, replacing the
-// largest agent-origin subtrees with a notice when the body exceeds maxLength.
-func (r reportText) renderSized(document report, maxLength int) (string, string, error) {
-	title, body, err := r.render(document)
-	if err != nil || utf16Length(body) <= maxLength {
-		return title, body, err
-	}
-	normalized, err := r.prepare(document)
-	if err != nil {
-		return "", "", err
-	}
-	type candidate struct {
-		node *reportNode
-		size int
-	}
-	candidates := []candidate{}
-	var collect func(nodes []*reportNode)
-	collect = func(nodes []*reportNode) {
-		for _, node := range nodes {
-			if node.Protected || reportProtectedType(node) {
-				continue
-			}
-			if reportSizeRedactable(node) {
-				candidates = append(candidates, candidate{node: node, size: reportTextSize(node)})
-				continue
-			}
-			collect(node.Children)
-			for _, item := range node.Items {
-				collect(item)
-			}
-			for _, cell := range reportTableCells(node) {
-				collect(cell)
-			}
-		}
-	}
-	collect(normalized.Children)
-	slices.SortStableFunc(candidates, func(a, b candidate) int { return b.size - a.size })
-	selected := map[*reportNode]bool{}
-	remaining := utf16Length(body) - maxLength
-	for _, item := range candidates {
-		selected[item.node] = true
-		remaining -= max(0, item.size-len(reportSizeNotice))
-		if remaining <= 0 {
-			break
-		}
-	}
-	if title, body, err = r.render(reportReplaceSelected(normalized, selected)); err != nil || utf16Length(body) <= maxLength {
-		return title, body, err
-	}
-	for _, item := range candidates {
-		selected[item.node] = true
-	}
-	if title, body, err = r.render(reportReplaceSelected(normalized, selected)); err != nil || utf16Length(body) <= maxLength {
-		return title, body, err
-	}
-	return "", "", fmt.Errorf("ERR_VALIDATION: Report body exceeds maximum length of %d characters; protected markers, footers, and framework content cannot be reduced", maxLength)
-}
-
-// renderIssue is renderIssueParameters: the sized title and body of an Issue.
-func (r reportText) renderIssue(document report) (string, string, error) {
-	title, body, err := r.renderSized(document, reportMaxBody)
-	if err != nil {
-		return "", "", err
-	}
-	if utf16Length(body) > reportMaxBody {
-		return "", "", errors.New("ERR_VALIDATION: Issue body exceeds GitHub's maximum length of 65536 characters including attribution")
-	}
-	return title, body, nil
 }

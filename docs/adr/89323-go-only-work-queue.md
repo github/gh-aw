@@ -25,6 +25,7 @@ ADR-87850 decisions 3 (wire records declared once in Go) and 4 (deduplicated cat
 - **Sanitizer.** Issue cards and the MCP read view use a strict Go sanitizer (`pkg/workqueue/sanitize.go`). It matches `sanitize_content.cjs` on benign text but not byte for byte on other input. A card whose text changes under it is rewritten once, because its render digest changes.
 - **Fallback explanation.** The fallback control-error explanation names `DEBUG=workqueue:*`.
 - **No ledger conversion.** The Go engine converts no version 3, 4 or 5 ledger. Such a head fails with `unsupported_protocol` for every role until an operator archives and deletes the queue branch. Ledgers already converted, including their `migrate` commits, still replay.
+- **Issue rendering.** Cards, boards and comments are written by a fixed-shape Markdown writer (`pkg/workqueue/report.go`) instead of the general report tree of `report_ast.cjs`. Ledger text is hardened, redacted, escaped and its mentions neutralized; the projector's markers come last. Bodies are unchanged, except that the card render digest now hashes the rendered card, so every card is rewritten once. A body over 65,536 UTF-16 units loses its last ledger-origin section first (attempts, then steering, the handoff and the intent).
 
 ## Alternatives Considered
 

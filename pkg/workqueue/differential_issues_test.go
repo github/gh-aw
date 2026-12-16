@@ -200,7 +200,7 @@ func TestDifferentialIssueCardBody(t *testing.T) {
 		var value any
 		if err == nil {
 			rawTitle, _ := documents.text.issueTitle(item.Work, item.Config, documents.report)
-			value = map[string]string{"digest": cardDigest(documents.text.cardBlocks(item.Work, item.View), rawTitle), "title": title, "body": body}
+			value = map[string]string{"digest": documents.cardDigest(item.Work, item.View, rawTitle), "title": title, "body": body}
 		}
 		actual[index] = issueOracleResult(t, value, err)
 	}
@@ -343,7 +343,7 @@ func TestDifferentialIssueComments(t *testing.T) {
 	for index, item := range cases {
 		documents := issueTestDocuments(item.Env)
 		documents.context = item.Context
-		var blocks []*reportNode
+		blocks := func(*markdown) {}
 		switch item.Kind {
 		case "claim":
 			state, err := replayRaw(item.Transactions)
