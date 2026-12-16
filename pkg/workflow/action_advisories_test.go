@@ -466,7 +466,10 @@ func TestActionAdvisoryCheckerConcurrentLookups(t *testing.T) {
 			}
 			run := func(content string) {
 				index, err := checker.Index(t.Context(), nil, content)
-				assert.NoError(t, err)
+				if err != nil {
+					t.Errorf("indexing %q: %v", content, err)
+					return
+				}
 				if content == warm {
 					assert.Len(t, index["tj-actions/changed-files@v45.0.7"], 1)
 				}
