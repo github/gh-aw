@@ -3,7 +3,6 @@ package workqueue
 import (
 	"errors"
 	"fmt"
-	"io"
 	"net/url"
 	"regexp"
 	"slices"
@@ -48,7 +47,7 @@ type reportNode struct {
 	Summary  string
 	Headers  [][]*reportNode
 	Rows     [][][]*reportNode
-	Data     reportData
+	Data     *executionMetadata
 	Tainted  *bool
 	// Protected is sizeProtected: never replaced to fit the size limit.
 	Protected bool
@@ -57,12 +56,21 @@ type reportNode struct {
 // reportField is one key: value of a metadata marker.
 type reportField struct{ Key, Value string }
 
-// reportData is an ordered JSON object of a json_marker (string, int or nested values).
-type reportData []reportDatum
+// executionMetadata is the gh-aw-execution json_marker, members in marker order.
+type executionMetadata struct {
+	Version       int           `json:"version"`
+	RepoID        string        `json:"repo_id"`
+	Repository    string        `json:"repository"`
+	AWWorkflowID  string        `json:"aw_workflow_id"`
+	RunID         string        `json:"run_id"`
+	RunAttempt    string        `json:"run_attempt"`
+	RunURL        string        `json:"run_url"`
+	PublishingJob publishingJob `json:"publishing_job"`
+}
 
-type reportDatum struct {
-	Key   string
-	Value any
+type publishingJob struct {
+	Key        string `json:"key"`
+	CheckRunID string `json:"check_run_id"`
 }
 
 // report is a document: its title and blocks.
@@ -479,19 +487,17 @@ func (r reportText) xmlMarker(node *reportNode) (*reportNode, error) {
 	return normalized, nil
 }
 
-// data is normalizeReportData: every string redacted.
-func (r reportText) data(value any) any {
-	switch value := value.(type) {
-	case string:
-		return redactDiagnosticText(value, r.secrets)
-	case reportData:
-		normalized := make(reportData, len(value))
-		for index, datum := range value {
-			normalized[index] = reportDatum{Key: redactDiagnosticText(datum.Key, r.secrets), Value: r.data(datum.Value)}
-		}
-		return normalized
+// data is the metadata with every string redacted.
+func (r reportText) data(metadata *executionMetadata) *executionMetadata {
+	if metadata == nil {
+		return nil
 	}
-	return value
+	redact := func(value string) string { return redactDiagnosticText(value, r.secrets) }
+	return &executionMetadata{
+		Version: metadata.Version, RepoID: redact(metadata.RepoID), Repository: redact(metadata.Repository),
+		AWWorkflowID: redact(metadata.AWWorkflowID), RunID: redact(metadata.RunID), RunAttempt: redact(metadata.RunAttempt),
+		RunURL: redact(metadata.RunURL), PublishingJob: publishingJob{Key: redact(metadata.PublishingJob.Key), CheckRunID: redact(metadata.PublishingJob.CheckRunID)},
+	}
 }
 
 // blocks is normalizeBlocks.
@@ -598,8 +604,7 @@ func (r reportText) blocks(nodes []*reportNode, depth int) ([]*reportNode, error
 			if !reportMarkerName.MatchString(node.Name) {
 				return nil, reportError("Invalid report metadata name")
 			}
-			data, _ := r.data(node.Data).(reportData)
-			result = append(result, &reportNode{Type: "json_marker", Name: node.Name, Data: data})
+			result = append(result, &reportNode{Type: "json_marker", Name: node.Name, Data: r.data(node.Data)})
 		default:
 			return nil, reportError("Unsupported report block node")
 		}
@@ -1029,9 +1034,8 @@ func renderReportBlocks(nodes []*reportNode) string {
 		case "xml_marker":
 			value = renderReportXMLMarker(node)
 		case "json_marker":
-			var data strings.Builder
-			writeReportData(&data, node.Data)
-			value = "<!-- " + node.Name + ": " + strings.NewReplacer("<", `\u003c`, ">", `\u003e`, "&", `\u0026`).Replace(data.String()) + " -->"
+			data, _ := marshalJSON(node.Data) // a struct of strings cannot fail to encode
+			value = "<!-- " + node.Name + ": " + strings.NewReplacer("<", `\u003c`, ">", `\u003e`, "&", `\u0026`).Replace(string(data)) + " -->"
 		case "code_block":
 			fence := reportFence(node.Value, 3)
 			newline := "\n"
@@ -1085,72 +1089,6 @@ func renderReportBlocks(nodes []*reportNode) string {
 		out.WriteString(value)
 	}
 	return out.String()
-}
-
-// writeReportData writes JSON as JSON.stringify does (no HTML escaping).
-func writeReportData(out *strings.Builder, value any) {
-	switch value := value.(type) {
-	case reportData:
-		out.WriteByte('{')
-		for index, datum := range value {
-			if index > 0 {
-				out.WriteByte(',')
-			}
-			writeJSString(out, datum.Key)
-			out.WriteByte(':')
-			writeReportData(out, datum.Value)
-		}
-		out.WriteByte('}')
-	case string:
-		writeJSString(out, value)
-	case int:
-		out.WriteString(strconv.Itoa(value))
-	case bool:
-		out.WriteString(strconv.FormatBool(value))
-	case nil:
-		out.WriteString("null")
-	default:
-		panic(fmt.Sprintf("BUG: unsupported report data %T", value))
-	}
-}
-
-// jsStringWriter is a strings.Builder or bytes.Buffer.
-type jsStringWriter interface {
-	io.Writer
-	WriteByte(byte) error
-	WriteRune(rune) (int, error)
-	WriteString(string) (int, error)
-}
-
-// writeJSString writes a JSON string literal as JSON.stringify does: quotes,
-// backslashes and C0 controls only.
-func writeJSString(out jsStringWriter, value string) {
-	out.WriteByte('"')
-	for _, char := range value {
-		switch char {
-		case '"':
-			out.WriteString(`\"`)
-		case '\\':
-			out.WriteString(`\\`)
-		case '\b':
-			out.WriteString(`\b`)
-		case '\f':
-			out.WriteString(`\f`)
-		case '\n':
-			out.WriteString(`\n`)
-		case '\r':
-			out.WriteString(`\r`)
-		case '\t':
-			out.WriteString(`\t`)
-		default:
-			if char < 0x20 {
-				fmt.Fprintf(out, `\u%04x`, char)
-			} else {
-				out.WriteRune(char)
-			}
-		}
-	}
-	out.WriteByte('"')
 }
 
 // utf16Length is a string's JavaScript length.

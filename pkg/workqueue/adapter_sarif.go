@@ -52,17 +52,6 @@ func gzipBase64(data []byte) (string, error) {
 	return base64.StdEncoding.EncodeToString(buffer.Bytes()), nil
 }
 
-// stringifyCompact is JSON.stringify of a Go value with ordered struct fields.
-func stringifyCompact(value any) ([]byte, error) {
-	var buffer bytes.Buffer
-	encoder := json.NewEncoder(&buffer)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(value); err != nil {
-		return nil, err
-	}
-	return bytes.TrimSuffix(buffer.Bytes(), []byte("\n")), nil
-}
-
 // sarifFinding is one SARIF result in JSON.stringify member order.
 type sarifFinding struct {
 	RuleID    string          `json:"ruleId"`
@@ -200,7 +189,7 @@ func (x *claimExecution) executeSARIF(ctx context.Context, config object, messag
 	run := sarifRun{Results: []sarifFinding{finding}}
 	run.Tool.Driver.Name, run.Tool.Driver.Version = driver, "1.0.0"
 	run.AutomationDetails.ID = prefix + "/" + strconv.FormatInt(x.effectOrdinal(), 10)
-	report, err := stringifyCompact(sarifReport{Version: "2.1.0", Schema: "https://json.schemastore.org/sarif-2.1.0.json", Runs: []sarifRun{run}})
+	report, err := marshalJSON(sarifReport{Version: "2.1.0", Schema: "https://json.schemastore.org/sarif-2.1.0.json", Runs: []sarifRun{run}})
 	if err != nil {
 		return nil, err
 	}

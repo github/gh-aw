@@ -187,15 +187,15 @@ func executionProvenanceBlocks(workflowName string, getenv func(string) string) 
 		}
 	}
 	runURL := "https://" + host + "/" + repository + "/actions/runs/" + values["GITHUB_RUN_ID"]
-	metadata := reportData{
-		{"version", 1},
-		{"repo_id", values["GITHUB_REPOSITORY_ID"]},
-		{"repository", repository},
-		{"aw_workflow_id", values["GH_AW_WORKFLOW_ID"]},
-		{"run_id", values["GITHUB_RUN_ID"]},
-		{"run_attempt", values["GITHUB_RUN_ATTEMPT"]},
-		{"run_url", runURL},
-		{"publishing_job", reportData{{"key", values["GITHUB_JOB"]}, {"check_run_id", values["GH_AW_JOB_CHECK_RUN_ID"]}}},
+	metadata := &executionMetadata{
+		Version:       1,
+		RepoID:        values["GITHUB_REPOSITORY_ID"],
+		Repository:    repository,
+		AWWorkflowID:  values["GH_AW_WORKFLOW_ID"],
+		RunID:         values["GITHUB_RUN_ID"],
+		RunAttempt:    values["GITHUB_RUN_ATTEMPT"],
+		RunURL:        runURL,
+		PublishingJob: publishingJob{Key: values["GITHUB_JOB"], CheckRunID: values["GH_AW_JOB_CHECK_RUN_ID"]},
 	}
 	// The marker is generated as one comment line and parsed back: its value runs
 	// to the first ", <key>: " field separator.

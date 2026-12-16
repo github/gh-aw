@@ -20,10 +20,11 @@ func launchAwContextInput(runtime *runtime, payload object) (string, error) {
 	if err := validateInboundWebhookContext(readInboundAwContext(payload)); err != nil {
 		return "", err
 	}
-	return controlJSON(struct {
+	data, err := marshalJSON(struct {
 		TraceID      string `json:"otel_trace_id"`
 		ParentSpanID string `json:"otel_parent_span_id"`
 	}{runtime.Getenv("GITHUB_AW_OTEL_TRACE_ID"), runtime.Getenv("GITHUB_AW_OTEL_PARENT_SPAN_ID")})
+	return string(data), err
 }
 
 // parseInboundAwContext is an aw_context delivered as a JSON string

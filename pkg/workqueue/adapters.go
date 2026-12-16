@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -320,11 +319,10 @@ type preparedAdapter struct {
 	Payload        any
 }
 
-// prepareAdapterContext writes the Claim's adapter input for its messages of kind.
-// orderedAssignment is the assignment as decoded from the snapshot (member order
-// kept); messages are agent output items (ordered objects).
-func prepareAdapterContext(ctx context.Context, rt *runtime, client gitHub, orderedAssignment any, adapterValue any, index string, kind string, messages []any, artifactRoot string) (preparedAdapter, error) {
-	assignment, err := normalizeAssignment(orderedGeneric(orderedAssignment))
+// prepareAdapterContext writes the Claim's adapter input for its messages of kind
+// (agent output items).
+func prepareAdapterContext(ctx context.Context, rt *runtime, client gitHub, assignmentValue any, adapterValue any, index string, kind string, messages []any, artifactRoot string) (preparedAdapter, error) {
+	assignment, err := normalizeAssignment(assignmentValue)
 	if err != nil {
 		return preparedAdapter{}, err
 	}
@@ -346,15 +344,11 @@ func prepareAdapterContext(ctx context.Context, rt *runtime, client gitHub, orde
 	handle := x.identity.ClaimHandle
 	selected := []any{}
 	for _, input := range messages {
-		message, err := normalizeClaimScope(orderedGeneric(input), assignment)
-		if err == nil && message["type"] == kind && message["claim_handle"] == handle {
-			ordered, ok := input.(*orderedObject)
-			if !ok {
-				continue
-			}
-			scoped := &orderedObject{keys: slices.Clone(ordered.keys), values: map[string]any{}}
-			maps.Copy(scoped.values, ordered.values)
-			scoped.set("claim_handle", handle)
+		message, err := normalizeClaimScope(input, assignment)
+		record, ok := input.(object)
+		if err == nil && ok && message["type"] == kind && message["claim_handle"] == handle {
+			scoped := maps.Clone(record)
+			scoped["claim_handle"] = handle
 			selected = append(selected, scoped)
 		}
 	}
@@ -391,16 +385,19 @@ func prepareAdapterContext(ctx context.Context, rt *runtime, client gitHub, orde
 		return preparedAdapter{}, err
 	}
 	prepared := preparedAdapter{Active: true, ClaimHandle: handle, Directory: directory, InputFile: filepath.Join(directory, "adapter-input.json"), OutputFile: outputFile, AssignmentFile: filepath.Join(directory, "original-assignment.json"), Payload: selected[0]}
-	input, err := jsStringify(&orderedObject{keys: []string{"version", "claim_handle", "type", "messages"}, values: map[string]any{"version": json.Number("3"), "claim_handle": handle, "type": kind, "messages": selected}})
+	input, err := canonicalGeneric(object{"version": json.Number("3"), "claim_handle": handle, "type": kind, "messages": selected})
 	if err != nil {
 		return preparedAdapter{}, err
 	}
-	original, err := jsStringify(orderedAssignment)
+	original, err := canonicalGeneric(assignment)
 	if err != nil {
 		return preparedAdapter{}, err
 	}
-	for _, file := range []struct{ path, content string }{{prepared.InputFile, input}, {prepared.AssignmentFile, original}} {
-		if err := writeExclusiveFile(file.path, file.content+"\n", 0o400); err != nil {
+	for _, file := range []struct {
+		path    string
+		content []byte
+	}{{prepared.InputFile, input}, {prepared.AssignmentFile, original}} {
+		if err := writeExclusiveFile(file.path, string(file.content)+"\n", 0o400); err != nil {
 			return preparedAdapter{}, err
 		}
 	}
@@ -427,194 +424,4 @@ func jsSafeIntegerFromString(text string) (int64, bool) {
 		return 0, text == "" || trimmed == ""
 	}
 	return jsSafeInteger(json.Number(trimmed))
-}
-
-// orderedObject is a JSON object that keeps its member order, so JSON.stringify
-// output (insertion order) can be reproduced.
-type orderedObject struct {
-	keys   []string
-	values map[string]any
-}
-
-// set assigns a member, appending new keys (JavaScript property order).
-func (o *orderedObject) set(key string, value any) {
-	if _, ok := o.values[key]; !ok {
-		o.keys = append(o.keys, key)
-	}
-	o.values[key] = value
-}
-
-// decodeOrdered decodes JSON keeping object member order; numbers are json.Number.
-func decodeOrdered(data []byte) (any, error) {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	value, err := readOrdered(decoder)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := decoder.Token(); err != io.EOF {
-		return nil, queueError("codec_invalid", "trailing JSON data")
-	}
-	return value, nil
-}
-
-func readOrdered(decoder *json.Decoder) (any, error) {
-	token, err := decoder.Token()
-	if err != nil {
-		return nil, err
-	}
-	delimiter, ok := token.(json.Delim)
-	if !ok {
-		return token, nil
-	}
-	if delimiter == '[' {
-		items := []any{}
-		for decoder.More() {
-			item, err := readOrdered(decoder)
-			if err != nil {
-				return nil, err
-			}
-			items = append(items, item)
-		}
-		_, err := decoder.Token()
-		return items, err
-	}
-	record := &orderedObject{values: map[string]any{}}
-	for decoder.More() {
-		key, err := decoder.Token()
-		if err != nil {
-			return nil, err
-		}
-		value, err := readOrdered(decoder)
-		if err != nil {
-			return nil, err
-		}
-		name, _ := key.(string)
-		record.set(name, value)
-	}
-	_, err = decoder.Token()
-	return record, err
-}
-
-// orderedGeneric converts an ordered value to a generic one.
-func orderedGeneric(value any) any {
-	switch value := value.(type) {
-	case *orderedObject:
-		record := make(object, len(value.keys))
-		for _, key := range value.keys {
-			record[key] = orderedGeneric(value.values[key])
-		}
-		return record
-	case []any:
-		items := make([]any, len(value))
-		for index, item := range value {
-			items[index] = orderedGeneric(item)
-		}
-		return items
-	}
-	return value
-}
-
-// orderedMember returns an ordered object's member.
-func orderedMember(value any, key string) (any, bool) {
-	record, ok := value.(*orderedObject)
-	if !ok {
-		return nil, false
-	}
-	member, ok := record.values[key]
-	return member, ok
-}
-
-// jsStringify is JSON.stringify: ordered objects keep their member order,
-// generic objects are written with sorted keys.
-func jsStringify(value any) (string, error) {
-	var builder strings.Builder
-	if err := writeJSStringify(&builder, value); err != nil {
-		return "", err
-	}
-	return builder.String(), nil
-}
-
-func writeJSStringify(builder *strings.Builder, value any) error {
-	writeMembers := func(keys []string, get func(string) any) error {
-		builder.WriteByte('{')
-		for index, key := range keys {
-			if index > 0 {
-				builder.WriteByte(',')
-			}
-			builder.WriteString(jsJSONString(key))
-			builder.WriteByte(':')
-			if err := writeJSStringify(builder, get(key)); err != nil {
-				return err
-			}
-		}
-		builder.WriteByte('}')
-		return nil
-	}
-	switch value := value.(type) {
-	case *orderedObject:
-		return writeMembers(value.keys, func(key string) any { return value.values[key] })
-	case object:
-		return writeMembers(sortedKeys(value), func(key string) any { return value[key] })
-	case []any:
-		builder.WriteByte('[')
-		for index, item := range value {
-			if index > 0 {
-				builder.WriteByte(',')
-			}
-			if err := writeJSStringify(builder, item); err != nil {
-				return err
-			}
-		}
-		builder.WriteByte(']')
-	case string:
-		builder.WriteString(jsJSONString(value))
-	case json.Number:
-		number, ok := jsSafeInteger(value)
-		if !ok {
-			return queueError("noncanonical_number", "use finite safe integer numbers or explicit strings for other exact quantities")
-		}
-		builder.WriteString(jsNumberString(number))
-	default:
-		data, err := CanonicalValue(value)
-		if err != nil {
-			return err
-		}
-		builder.Write(data)
-	}
-	return nil
-}
-
-// jsJSONString is JSON.stringify of a string.
-func jsJSONString(text string) string {
-	var builder strings.Builder
-	builder.WriteByte('"')
-	for _, r := range text {
-		switch r {
-		case '"':
-			builder.WriteString(`\"`)
-		case '\\':
-			builder.WriteString(`\\`)
-		case '\b':
-			builder.WriteString(`\b`)
-		case '\f':
-			builder.WriteString(`\f`)
-		case '\n':
-			builder.WriteString(`\n`)
-		case '\r':
-			builder.WriteString(`\r`)
-		case '\t':
-			builder.WriteString(`\t`)
-		default:
-			if r < 0x20 {
-				builder.WriteString(`\u00`)
-				builder.WriteByte("0123456789abcdef"[r>>4])
-				builder.WriteByte("0123456789abcdef"[r&15])
-			} else {
-				builder.WriteRune(r)
-			}
-		}
-	}
-	builder.WriteByte('"')
-	return builder.String()
 }

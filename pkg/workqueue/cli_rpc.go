@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 
 	"github.com/spf13/cobra"
 )
@@ -56,7 +57,7 @@ func rpcCommand() *cobra.Command {
 func serveRPC(ctx context.Context, runtime *runtime, op string, request []byte) map[string]any {
 	handler, ok := rpcOps[op]
 	if !ok {
-		return rpcFailure(&ProtocolError{Code: "rpc_unknown_operation", Message: "unknown work queue rpc operation " + quoteASCII(op)})
+		return rpcFailure(&ProtocolError{Code: "rpc_unknown_operation", Message: "unknown work queue rpc operation " + strconv.Quote(op)})
 	}
 	if len(request) > maxRPCRequestBytes {
 		return rpcFailure(&ProtocolError{Code: "resource_limit", Message: "rpc request exceeds its bounded input limit"})

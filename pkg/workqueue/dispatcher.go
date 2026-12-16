@@ -268,11 +268,11 @@ func runDispatcherTick(ctx context.Context, runtime *runtime) error {
 		}
 	}
 	result := newControlResult([]controlReceipt{receipt}, min(dispatcher.Parallel, maxTickClaims)-dispatches)
-	encoded, err := controlJSON(result)
+	encoded, err := marshalJSON(result)
 	if err != nil {
 		return err
 	}
-	if err := runtime.SetOutput("work_queue_requests", encoded); err != nil {
+	if err := runtime.SetOutput("work_queue_requests", string(encoded)); err != nil {
 		return err
 	}
 	runtime.Info(fmt.Sprintf("Work queue dispatcher: pool %s (frequency %s); collected %d expired, %d unreachable; %d dispatches", dispatcher.Pool, dispatcher.Frequency, collected.DeadlineExceeded, collected.DependencyFailed, dispatches))

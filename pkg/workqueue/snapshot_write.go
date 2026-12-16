@@ -216,11 +216,11 @@ func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 		}
 		snapshot.VisibleWorkIDs = &ids
 	}
-	encoded, err := json.Marshal(snapshot)
+	encoded, err := marshalJSON(snapshot)
 	if err != nil {
 		return err
 	}
-	encoded = append(jsonEscapeLikeJS(encoded), '\n')
+	encoded = append(encoded, '\n')
 	if len(encoded) > maxSnapshotParseBytes {
 		return typeError("work queue snapshot exceeds its bounded input limit")
 	}
@@ -246,35 +246,4 @@ type snapshotDocument struct {
 	Role           string    `json:"role"`
 	Worker         any       `json:"worker"`
 	VisibleWorkIDs *[]string `json:"visible_work_ids,omitempty"`
-}
-
-// jsonEscapeLikeJS undoes encoding/json's HTML escaping so the bytes equal JSON.stringify.
-func jsonEscapeLikeJS(data []byte) []byte {
-	replacer := [][2]string{{`\u003c`, "<"}, {`\u003e`, ">"}, {`\u0026`, "&"}, {`\u2028`, "\u2028"}, {`\u2029`, "\u2029"}}
-	text := string(data)
-	for _, pair := range replacer {
-		text = replaceUnescaped(text, pair[0], pair[1])
-	}
-	return []byte(text)
-}
-
-// replaceUnescaped replaces old with replacement where old is not preceded by an odd run of backslashes.
-func replaceUnescaped(text, old, replacement string) string {
-	var out []byte
-	for index := 0; index < len(text); {
-		if index+len(old) <= len(text) && text[index:index+len(old)] == old {
-			backslashes := 0
-			for back := index - 1; back >= 0 && text[back] == '\\'; back-- {
-				backslashes++
-			}
-			if backslashes%2 == 0 {
-				out = append(out, replacement...)
-				index += len(old)
-				continue
-			}
-		}
-		out = append(out, text[index])
-		index++
-	}
-	return string(out)
 }

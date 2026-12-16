@@ -440,83 +440,76 @@ func (t issueText) cardBlocks(work *WorkState, view issueCardView) []*reportNode
 	return append(blocks, &reportNode{Type: "details", Summary: "Technical details", Children: []*reportNode{issueList(items...)}, Tainted: reportProvenance(false)})
 }
 
-// cardDigest digests everything a card shows (its blocks before normalization,
-// serialized as JSON.stringify serializes the JavaScript objects) and its title.
+// cardDigest digests everything a card shows (its blocks before normalization)
+// and its title.
 func cardDigest(blocks []*reportNode, title string) string {
-	var out strings.Builder
-	out.WriteString(`{"layout":` + strconv.Itoa(issueCardLayout) + `,"title":`)
-	writeJSString(&out, title)
-	out.WriteString(`,"blocks":`)
-	writeCardDigestNodes(&out, blocks)
-	out.WriteByte('}')
-	sum := sha256.Sum256([]byte(out.String()))
+	data, _ := marshalJSON(struct { // strings, numbers and booleans cannot fail to encode
+		Layout int              `json:"layout"`
+		Title  string           `json:"title"`
+		Blocks []cardDigestNode `json:"blocks"`
+	}{issueCardLayout, title, cardDigestNodes(blocks)})
+	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])[:16]
 }
 
-func writeCardDigestNodes(out *strings.Builder, nodes []*reportNode) {
-	out.WriteByte('[')
-	for index, node := range nodes {
-		if index > 0 {
-			out.WriteByte(',')
-		}
-		writeCardDigestNode(out, node)
-	}
-	out.WriteByte(']')
+// cardDigestNode is a card node in the digest: each node type sets its own
+// members, in this order.
+type cardDigestNode struct {
+	Type         string              `json:"type"`
+	Language     *string             `json:"language,omitempty"`
+	Value        *string             `json:"value,omitempty"`
+	Number       *string             `json:"number,omitempty"`
+	URL          *string             `json:"url,omitempty"`
+	Level        *int                `json:"level,omitempty"`
+	Ordered      *bool               `json:"ordered,omitempty"`
+	Items        *[][]cardDigestNode `json:"items,omitempty"`
+	Summary      *string             `json:"summary,omitempty"`
+	Children     *[]cardDigestNode   `json:"children,omitempty"`
+	AgentTainted *bool               `json:"agentTainted,omitempty"`
 }
 
-// writeCardDigestNode writes a card node with the key order of its JavaScript constructor.
-func writeCardDigestNode(out *strings.Builder, node *reportNode) {
-	key := func(name string) { out.WriteString(`,"` + name + `":`) }
-	out.WriteString(`{"type":`)
-	writeJSString(out, node.Type)
+func cardDigestNodes(nodes []*reportNode) []cardDigestNode {
+	digest := make([]cardDigestNode, len(nodes))
+	for index, node := range nodes {
+		digest[index] = newCardDigestNode(node)
+	}
+	return digest
+}
+
+func newCardDigestNode(node *reportNode) cardDigestNode {
+	digest := cardDigestNode{Type: node.Type, AgentTainted: node.Tainted}
+	children := func() {
+		nodes := cardDigestNodes(node.Children)
+		digest.Children = &nodes
+	}
 	switch node.Type {
 	case "text", "code":
-		key("value")
-		writeJSString(out, node.Value)
+		digest.Value = &node.Value
 	case "issue_reference":
-		key("number")
-		writeJSString(out, node.Number)
+		digest.Number = &node.Number
 	case "link":
-		key("url")
-		writeJSString(out, node.URL)
-		key("children")
-		writeCardDigestNodes(out, node.Children)
+		digest.URL = &node.URL
+		children()
 	case "heading":
-		key("level")
-		out.WriteString(strconv.Itoa(node.Level))
-		key("children")
-		writeCardDigestNodes(out, node.Children)
+		digest.Level = &node.Level
+		children()
 	case "list":
-		key("ordered")
-		out.WriteString(strconv.FormatBool(node.Ordered))
-		key("items")
-		out.WriteByte('[')
+		digest.Ordered = &node.Ordered
+		items := make([][]cardDigestNode, len(node.Items))
 		for index, item := range node.Items {
-			if index > 0 {
-				out.WriteByte(',')
-			}
-			writeCardDigestNodes(out, item)
+			items[index] = cardDigestNodes(item)
 		}
-		out.WriteByte(']')
+		digest.Items = &items
 	case "details":
-		key("summary")
-		writeJSString(out, node.Summary)
-		key("children")
-		writeCardDigestNodes(out, node.Children)
+		digest.Summary = &node.Summary
+		children()
 	case "code_block":
-		key("language")
-		writeJSString(out, node.Language)
-		key("value")
-		writeJSString(out, node.Value)
+		digest.Language = &node.Language
+		digest.Value = &node.Value
 	default:
-		key("children")
-		writeCardDigestNodes(out, node.Children)
+		children()
 	}
-	if node.Tainted != nil {
-		key("agentTainted")
-		out.WriteString(strconv.FormatBool(*node.Tainted))
-	}
-	out.WriteByte('}')
+	return digest
 }
 
 // issueBody is the card body: its blocks, the Work marker and the render digest.

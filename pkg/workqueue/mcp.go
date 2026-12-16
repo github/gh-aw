@@ -507,11 +507,11 @@ func newWorkQueueMCPServer(snapshot activationSnapshot, options workQueueToolOpt
 					serverLog.write(tool.name + " failed: " + err.Error())
 					return nil, nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: err.Error()}
 				}
-				text, err := json.Marshal(result)
+				text, err := marshalJSON(result)
 				if err != nil {
 					return nil, nil, err
 				}
-				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(jsonEscapeLikeJS(text))}}}, nil, nil
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}}, nil, nil
 			})
 	}
 	return server

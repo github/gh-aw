@@ -470,13 +470,3 @@ func TestDifferentialClaimMemoryAndAdapters(t *testing.T) {
 		})
 	})
 }
-
-// TestClaimOrderedStringify pins JSON.stringify member order of prepared payloads.
-func TestClaimOrderedStringify(t *testing.T) {
-	value, err := decodeOrdered([]byte(`{"b":1,"a":{"d":"\u0041\n","c":[true,null]}}`))
-	require.NoError(t, err)
-	text, err := jsStringify(value)
-	require.NoError(t, err)
-	//nolint:testifylint // asserts exact key order and bytes; JSONEq would ignore order.
-	require.Equal(t, `{"b":1,"a":{"d":"A\n","c":[true,null]}}`, text)
-}
