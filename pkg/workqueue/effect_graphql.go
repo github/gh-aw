@@ -778,7 +778,8 @@ func (x *claimExecution) graphCall(ctx context.Context, query string, variables 
 	}
 	if !mutation {
 		var response any
-		return response, graphQL(ctx, x.client, query, variables, &response)
+		err := graphQL(ctx, x.client, query, variables, &response)
+		return response, err
 	}
 	repositories, _, err := x.gateGraphMutation(ctx, query, variables)
 	if err != nil {
