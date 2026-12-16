@@ -136,6 +136,26 @@ describe("PR artifacts", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it.each([{ max_attachments: 0 }, { allowed_extensions: [".md"] }, { max_attachments_size: Buffer.from(png, "base64").length - 1 }])("rechecks attachment policy before API calls: %j", async policy => {
+    expect(await (await main(policy))(visual)).toMatchObject({ artifact: { error_class: "invalid_attachment" } });
+    expect(get).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("enforces per-report UTF-8 bytes in preview and publication", async () => {
+    const report = { ...message, content: "éé" };
+    expect(await (await main({ max_size: 4 })).validatePreview(report)).toMatchObject({ success: true });
+    expect(await (await main({ max_size: 3 }))(report)).toMatchObject({ artifact: { error_class: "invalid_content" } });
+    expect(await (await main({ max_size: 32769 }))(report)).toMatchObject({ artifact: { error_class: "limit" } });
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("does not publish when replacing a PNG reference exceeds max-size", async () => {
+    request.mockResolvedValueOnce({ data: { upload_token: "grant" } }).mockResolvedValueOnce({ data: { url: "https://github.com/user-attachments/assets/abc" } });
+    expect(await (await main({ max_size: 32 }))(visual)).toMatchObject({ artifact: { error_class: "invalid_content" } });
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
   it("reserves a PNG, uploads bytes, and binds the rewritten Markdown to the same head", async () => {
     const url = "https://github.com/user-attachments/assets/abcdef-1234";
     request.mockResolvedValueOnce({ data: { upload_token: "grant" } }).mockResolvedValueOnce({ data: { url } });

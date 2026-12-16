@@ -740,7 +740,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       if (entry.pull_request_number !== undefined && (!Number.isSafeInteger(entry.pull_request_number) || entry.pull_request_number < 1))
         return buildIntentErrorResponse("create_pull_request_artifact requires a positive pull_request_number");
       try {
-        entry = resolvePullRequestArtifactFiles(entry);
+        entry = resolvePullRequestArtifactFiles(entry, undefined, policy);
       } catch (error) {
         return buildIntentErrorResponse(getErrorMessage(error));
       }

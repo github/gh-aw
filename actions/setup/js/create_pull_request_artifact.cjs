@@ -8,7 +8,7 @@ const { getErrorStatus } = require("./error_helpers.cjs");
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
 const { sanitizeIssueArtifacts } = require("./issue_artifacts.cjs");
-const { MAX_CONTENT_BYTES, isAllowedArtifactType, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize } = require("./pull_request_artifact_limits.cjs");
+const { artifactLimits, isAllowedArtifactType, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize } = require("./pull_request_artifact_limits.cjs");
 const { transformMarkdownLinkDestinations } = require("./report_markdown.cjs");
 const { containsSensitiveContent, collectEnvironmentSecretValues } = require("./redact_secrets.cjs");
 const { isExactRepoSlug, isSideRepoTarget } = require("./repo_helpers.cjs");
@@ -43,8 +43,8 @@ function screenshot(bytes) {
   return null;
 }
 
-function prepareImages(attachments, body, secrets) {
-  const images = validateArtifactAttachments(attachments);
+function prepareImages(attachments, body, secrets, limits) {
+  const images = validateArtifactAttachments(attachments, limits);
   if (!images.size) return images;
   const referenced = new Set();
   transformMarkdownLinkDestinations(body, (destination, image) => {
@@ -140,11 +140,17 @@ async function main(config = {}) {
     if (!isAllowedArtifactType(type, config.allowed_types)) return fail("invalid_type", "Artifact type not allowed");
     artifact.artifact_type = type;
     if (message.file !== undefined) return fail("invalid_content", "Files must be resolved by the MCP backend");
+    let limits;
+    try {
+      limits = artifactLimits(config);
+    } catch {
+      return fail("limit", "Invalid artifact size, extension or attachment configuration");
+    }
     try {
       validateArtifactMessageSize(message);
-      validateArtifactContent(content);
+      validateArtifactContent(content, limits.size);
     } catch {
-      return fail("invalid_content", "Expected nonblank UTF-8 up to 32 KiB and serialized input up to 64 KiB");
+      return fail("invalid_content", `Expected nonblank UTF-8 up to ${limits.size} bytes and serialized input up to 64 KiB`);
     }
     if (containsSensitiveContent(content, secrets)) return fail("sensitive_content", "Remove sensitive data from the report");
     // The public API does not promise a particular iframe sandbox. Allow
@@ -157,15 +163,15 @@ async function main(config = {}) {
     } catch {
       return fail("invalid_content", "Report failed sanitization");
     }
-    if (Buffer.byteLength(body) > MAX_CONTENT_BYTES || containsSensitiveContent(body, secrets) || (type === "embedded_html" && unsafeHTML(body))) return fail("invalid_content", "Sanitized report exceeds limits or contains unsafe data");
+    if (Buffer.byteLength(body) > limits.size || containsSensitiveContent(body, secrets) || (type === "embedded_html" && unsafeHTML(body))) return fail("invalid_content", "Sanitized report exceeds limits or contains unsafe data");
     Object.assign(artifact, fingerprint(body));
     let images;
     try {
-      images = prepareImages(attachments, body, secrets);
+      images = prepareImages(attachments, body, secrets, limits);
     } catch {
-      return fail("invalid_attachment", "Expected distinct named PNG screenshots totaling at most 32 KiB");
+      return fail("invalid_attachment", `Expected at most ${limits.count} distinct PNG screenshots totaling at most ${limits.bytes} bytes`);
     }
-    if (!images) return fail("invalid_attachment", "Use up to three referenced PNG screenshots totaling at most 32 KiB");
+    if (!images) return fail("invalid_attachment", "Use valid PNG screenshots referenced in Markdown images");
     const targetInfo = { repo: repository, number: pullNumber };
     if (staged) {
       artifact.outcome = "staged";
@@ -189,7 +195,7 @@ async function main(config = {}) {
         }
         body = transformMarkdownLinkDestinations(body, (destination, image) => (image ? (urls.get(destination) ?? destination) : destination));
         Object.assign(artifact, fingerprint(body));
-        if (Buffer.byteLength(body) > MAX_CONTENT_BYTES) return fail("invalid_content", "Report with attachment links exceeds 32 KiB");
+        if (Buffer.byteLength(body) > limits.size) return fail("invalid_content", `Report with attachment links exceeds ${limits.size} bytes`);
         if ((await readHead()).head?.sha !== oid) return fail("stale_head", "PR changed during upload; re-evaluate the current head");
       }
       // PUT by name is scoped to the caller. Never replay an ambiguous write:

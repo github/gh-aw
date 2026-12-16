@@ -21,7 +21,11 @@ Publish a report on the PR's **Artifacts** tab with the [GitHub.com public previ
 safe-outputs:
   create-pull-request-artifact:
     max: 3
+    max-size: 16kb
     allowed-types: [generic, embedded_html]
+    allowed-extensions: [.md, .html, .png]
+    max-attachments: 2
+    max-attachments-size: 12kb
     target: triggering
 ```
 
@@ -86,7 +90,15 @@ attachments ["before.png", "after.png"]. Otherwise report missing evidence.
 
 ### Content limits and troubleshooting
 
-Pass exactly one of `content` or `file` (a basename in `/tmp/gh-aw/agent/`). gh-aw accepts up to 32 KiB of UTF-8 text. Markdown can include up to three distinct PNGs totaling 32 KiB. The complete serialized agent output, including base64 images and other requests, must fit the 64 KiB threat-detection budget. These are **gh-aw limits**, not guaranteed GitHub API limits. Use Actions artifacts for larger files or video. Review screenshots for sensitive pixels; removing metadata cannot redact what is visible.
+Pass exactly one of `content` or `file` (a basename in `/tmp/gh-aw/agent/`). Use `allowed-types` to restrict the published format, including inline reports. `allowed-extensions` filters local filenames only. It matches the final extension case-insensitively against lowercase entries such as `.md`. Omit it to accept any UTF-8 report filename. If you set it, include `.png` to permit screenshots. Other attachment formats are never allowed.
+
+| Setting | Per-report limit | Default and maximum |
+|---|---|---|
+| `max-size` | UTF-8 body bytes before and after sanitization, including final image URLs | 32 KiB |
+| `max-attachments` | Distinct PNGs in Markdown; set `0` to disable | 3 |
+| `max-attachments-size` | Combined PNG bytes before base64 encoding | 32 KiB |
+
+Use positive byte counts or sizes such as `1536` or `1.5kb` for either size setting. The complete serialized agent output, including base64 images and other requests, must fit the 64 KiB threat-detection budget. These are **gh-aw limits**, not guaranteed GitHub API limits. Use Actions artifacts for larger files or video. Review screenshots for sensitive pixels; removing metadata cannot redact what is visible.
 
 GitHub's preview reference does not specify a stable script or network sandbox. gh-aw allows attribute-free HTML report fragments with headings, paragraphs, lists, tables, inline formatting, and interactive `details`/`summary` elements. It rejects scripts, CSS, external resource elements, and HTML attachments. Escape literal `<` as `&lt;`. Never include credentials, unfiltered logs, or private workflow data.
 

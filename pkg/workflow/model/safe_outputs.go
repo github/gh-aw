@@ -154,9 +154,14 @@ type CreateCheckRunOutputConfig struct {
 
 // CreatePullRequestArtifactConfig limits publication to pull requests in this repository.
 type CreatePullRequestArtifactConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-	Target               string   `yaml:"target,omitempty"`
-	AllowedTypes         []string `yaml:"allowed-types,omitempty"`
+	BaseSafeOutputConfig   `yaml:",inline"`
+	Target                 string   `yaml:"target,omitempty"`
+	AllowedTypes           []string `yaml:"allowed-types,omitempty"`
+	AllowedExtensions      []string `yaml:"allowed-extensions,omitempty"`
+	MaxSize                int      `yaml:"max-size,omitempty"`
+	MaxAttachments         int      `yaml:"max-attachments"`
+	MaxAttachmentsSize     int      `yaml:"max-attachments-size,omitempty"`
+	ArtifactSizeParseError error    `json:"-" yaml:"-"`
 }
 
 // CreateCheckRunConfig holds configuration for creating GitHub Check Runs from agent output

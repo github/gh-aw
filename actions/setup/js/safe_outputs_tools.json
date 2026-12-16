@@ -2378,14 +2378,14 @@
           "default": "generic",
           "description": "Markdown or self-contained HTML. Use details/summary for interaction, without scripts, attributes or external resources."
         },
-        "content": { "type": "string", "minLength": 1, "maxLength": 32768, "description": "Complete UTF-8 report, at most 32 KiB." },
-        "file": { "type": "string", "description": "Basename only of a generated UTF-8 report file, at most 32 KiB, directly under /tmp/gh-aw/agent." },
+        "content": { "type": "string", "minLength": 1, "maxLength": 32768, "description": "Complete UTF-8 report within max-size, including final attachment URLs." },
+        "file": { "type": "string", "description": "Basename of a generated UTF-8 report directly under /tmp/gh-aw/agent. Respect max-size and allowed-extensions." },
         "attachments": {
           "type": "array",
           "items": { "type": "string" },
           "maxItems": 3,
           "uniqueItems": true,
-          "description": "Markdown only: generated PNG basenames, at most 32 KiB combined. Reference each as ![description](filename.png). Keep all serialized safe outputs below 64 KiB."
+          "description": "Markdown only: generated PNG basenames within max-attachments and max-attachments-size. Reference each as ![description](filename.png). Keep all serialized safe outputs below 64 KiB."
         },
         "pull_request_number": { "type": "integer", "minimum": 1, "description": "PR in this repository; required for target: '*'. Otherwise inferred." },
         "head_sha": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$", "description": "Full head SHA evaluated. Required when the event does not supply the target PR head; never substitute a newer head." }

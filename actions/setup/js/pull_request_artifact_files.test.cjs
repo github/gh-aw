@@ -41,6 +41,27 @@ describe("PR artifact MCP inputs", () => {
     });
   });
 
+  it("limits UTF-8 bytes and local extensions before queuing reports", () => {
+    const policy = { max_size: 4, allowed_extensions: [".md"] };
+    const submit = entry => resolvePullRequestArtifactFiles(entry, root, policy);
+    fs.writeFileSync(local("report.MD"), "éé");
+    fs.writeFileSync(local("report.txt"), "text");
+    fs.writeFileSync(local("large.md"), "ééé");
+    expect(submit({ file: "report.MD" })).toEqual({ content: "éé" });
+    expect(() => submit({ file: "report.txt" })).toThrow("allowed-extensions");
+    expect(() => submit({ file: "large.md" })).toThrow("4 bytes");
+    expect(() => submit({ content: "ééa" })).toThrow("4 bytes");
+    expect(() => submit({ content: "text", attachments: ["a.png"] })).toThrow("at most 0");
+  });
+
+  it("checks the combined PNG budget before materialization", () => {
+    for (const name of ["a.png", "b.png"]) fs.writeFileSync(local(name), png);
+    const input = { content: "![a](a.png) ![b](b.png)", attachments: ["a.png", "b.png"] };
+    expect(() => resolvePullRequestArtifactFiles(input, root, { max_attachments: 1 })).toThrow("at most 1");
+    expect(() => resolvePullRequestArtifactFiles(input, root, { max_attachments_size: png.length * 2 - 1 })).toThrow("remaining");
+    expect(resolvePullRequestArtifactFiles(input, root, { max_attachments_size: png.length * 2 }).attachments).toHaveLength(2);
+  });
+
   it("rejects ambiguous, ill-formed, and oversized bodies", () => {
     fs.writeFileSync(local("bad"), Buffer.from([0xff]));
     fs.writeFileSync(local("big"), Buffer.alloc(32 * 1024 + 1, 65));
@@ -72,13 +93,14 @@ describe("PR artifact MCP inputs", () => {
 
   it("rejects missing wildcard targets and forbidden default types before consuming quota", () => {
     const append = vi.fn();
-    const handlers = createHandlers(createServer({ name: "safeoutputs", version: "1" }), append, { [type]: { max: 1, target: "*", allowed_types: ["embedded_html"] } });
+    const handlers = createHandlers(createServer({ name: "safeoutputs", version: "1" }), append, { [type]: { max: 1, max_size: 15, target: "*", allowed_types: ["embedded_html"] } });
     const [tool] = attachHandlers(
       require("./safe_outputs_tools.json").filter(definition => definition.name === type),
       handlers
     );
     const report = { name: "Tests", content: "<p>Verified</p>", artifact_type: "embedded_html" };
     expect(tool.handler(report).isError).toBe(true);
+    expect(tool.handler({ ...report, pull_request_number: 7, content: "a".repeat(16) }).isError).toBe(true);
     expect(tool.handler({ ...report, pull_request_number: -1 }).isError).toBe(true);
     expect(tool.handler({ name: "Tests", content: "Verified", pull_request_number: 7 }).isError).toBe(true);
     expect(append).not.toHaveBeenCalled();

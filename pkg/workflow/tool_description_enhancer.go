@@ -549,6 +549,10 @@ func createPullRequestArtifactConstraints(cfg *CreatePullRequestArtifactConfig) 
 		appendTargetConstraint(constraints, config.Target)
 		appendMaxConstraint(constraints, config.Max, "Maximum %d artifact(s) can be created.")
 		*constraints = append(*constraints, "Allowed artifact types: "+strings.Join(config.AllowedTypes, ", ")+".")
+		*constraints = append(*constraints, fmt.Sprintf("Maximum artifact body size: %d UTF-8 bytes. Maximum PNG attachments: %d (%d bytes combined).", config.MaxSize, config.MaxAttachments, config.MaxAttachmentsSize))
+		if len(config.AllowedExtensions) > 0 {
+			*constraints = append(*constraints, "Allowed file extensions: "+strings.Join(config.AllowedExtensions, ", ")+".")
+		}
 	})
 }
 

@@ -19,7 +19,12 @@ func TestCreatePullRequestArtifactCompilation(t *testing.T) {
 		staged                  bool
 	}{
 		{name: "defaults"},
-		{name: "restricted preview", config: "    target: '*'\n    max: 5\n    allowed-types: [embedded_html]\n    staged: true\n", staged: true},
+		{name: "restricted preview", config: "    target: '*'\n    max: 5\n    allowed-types: [embedded_html]\n    max-size: 1.5kb\n    allowed-extensions: [.html]\n    max-attachments: 0\n    max-attachments-size: 1024\n    staged: true\n", staged: true},
+		{name: "oversized body", config: "    max-size: 33kb\n", wantError: "max-size"},
+		{name: "fractional byte", config: "    max-size: 0.1kb\n", wantError: "max-size"},
+		{name: "invalid attachment size", config: "    max-attachments-size: 0kb\n", wantError: "max-attachments-size"},
+		{name: "too many attachments", config: "    max-attachments: 4\n", wantError: "max-attachments"},
+		{name: "invalid extension", config: "    allowed-extensions: ['*.md']\n", wantError: "allowed-extensions"},
 		{name: "disabled detection", config: "  threat-detection: false\n", wantError: "requires threat detection with an AI engine enabled"},
 		{name: "disabled AI", config: "  threat-detection:\n    engine: false\n", wantError: "requires threat detection with an AI engine enabled"},
 		{name: "over limit", config: "    max: 6\n", wantError: "max"},
@@ -70,10 +75,12 @@ Attach a report to a pull request.
 			assert.NotContains(t, compiled.Jobs["agent"].Outputs, "output")
 			assert.Contains(t, string(lock), `GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"`)
 			if tt.staged {
-				assert.Contains(t, string(lock), `\"create_pull_request_artifact\":{\"allowed_types\":[\"embedded_html\"],\"max\":5,\"staged\":true,\"target\":\"*\"`)
+				assert.Contains(t, string(lock), `\"create_pull_request_artifact\":{\"allowed_extensions\":[\".html\"],\"allowed_types\":[\"embedded_html\"],\"max\":5,\"max_attachments\":0,\"max_attachments_size\":1024,\"max_size\":1536,\"staged\":true,\"target\":\"*\"`)
 				assert.Contains(t, string(lock), "Allowed artifact types: embedded_html.")
+				assert.Contains(t, string(lock), "Maximum artifact body size: 1536 UTF-8 bytes.")
+				assert.Contains(t, string(lock), "Allowed file extensions: .html.")
 			} else {
-				assert.Contains(t, string(lock), `\"create_pull_request_artifact\":{\"allowed_types\":[\"generic\",\"embedded_html\"],\"max\":1,\"target\":\"triggering\"`)
+				assert.Contains(t, string(lock), `\"create_pull_request_artifact\":{\"allowed_types\":[\"generic\",\"embedded_html\"],\"max\":1,\"max_attachments\":3,\"max_attachments_size\":32768,\"max_size\":32768,\"target\":\"triggering\"`)
 			}
 		})
 	}

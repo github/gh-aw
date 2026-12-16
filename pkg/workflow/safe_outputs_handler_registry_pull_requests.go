@@ -5,11 +5,16 @@ var createPullRequestArtifactHandler = staticSafeOutput[CreatePullRequestArtifac
 	field:       func(cfg *SafeOutputsConfig) **CreatePullRequestArtifactConfig { return &cfg.CreatePullRequestArtifact },
 	base:        (*CreatePullRequestArtifactConfig).SafeOutputBase,
 	parse:       (*Compiler).parseCreatePullRequestArtifactConfig,
+	beforeMax:   func(c *CreatePullRequestArtifactConfig) error { return c.ArtifactSizeParseError },
 	constraints: createPullRequestArtifactConstraints,
 	permissions: fixedPermissions[CreatePullRequestArtifactConfig](NewPermissionsPRWrite),
 	build: func(_ *SafeOutputsConfig, c *CreatePullRequestArtifactConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
+			AddDefault("max_size", c.MaxSize).
+			AddDefault("max_attachments", c.MaxAttachments).
+			AddDefault("max_attachments_size", c.MaxAttachmentsSize).
+			AddStringSlice("allowed_extensions", c.AllowedExtensions).
 			AddStringSlice("allowed_types", c.AllowedTypes).
 			AddIfNotEmpty("target", c.Target).
 			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "create-pull-request-artifact", c.GitHubToken)).
