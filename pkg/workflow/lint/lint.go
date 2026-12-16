@@ -231,12 +231,9 @@ func (r *Runner) prepare(ctx context.Context, input Input, worker bool) func() (
 	region := trace.StartRegion(ctx, "workflow:lint")
 	defer region.End()
 	checked := 0
+	var started time.Time
 	if performanceLog.Enabled() {
-		started := time.Now()
-		defer func() {
-			performanceLog.Printf("run_complete duration_ns=%d rules=%d diagnostics=%d failed=%t",
-				time.Since(started).Nanoseconds(), checked, len(diagnostics), len(failures) != 0 || ctx.Err() != nil)
-		}()
+		started = time.Now()
 	}
 	var verifier CommitVerifier
 	if worker {
@@ -245,9 +242,9 @@ func (r *Runner) prepare(ctx context.Context, input Input, worker bool) func() (
 	var reachability func()
 	for _, rule := range r.rules {
 		if err := ctx.Err(); err != nil {
-			return func() ([]Diagnostic, error) {
-				return diagnostics, errors.Join(append(failures, err)...)
-			}
+			failures = append(failures, err)
+			reachability = nil
+			break
 		}
 		targets := rule.Targets
 		if targets == 0 {
@@ -277,11 +274,24 @@ func (r *Runner) prepare(ctx context.Context, input Input, worker bool) func() (
 			failures = append(failures, err)
 		}
 	}
+	var elapsed time.Duration
+	if !started.IsZero() {
+		elapsed = time.Since(started)
+	}
 	return func() ([]Diagnostic, error) {
+		if !started.IsZero() {
+			started = time.Now()
+		}
 		if reachability != nil {
 			reachability()
 		}
-		return normalizeDiagnosticsPerformance(ctx, diagnostics), errors.Join(failures...)
+		normalized := normalizeDiagnosticsPerformance(ctx, diagnostics)
+		err := errors.Join(failures...)
+		if !started.IsZero() {
+			performanceLog.Printf("run_complete duration_ns=%d rules=%d diagnostics=%d failed=%t",
+				(elapsed + time.Since(started)).Nanoseconds(), checked, len(normalized), err != nil || ctx.Err() != nil)
+		}
+		return normalized, err
 	}
 }
 
