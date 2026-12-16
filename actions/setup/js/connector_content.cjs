@@ -97,7 +97,7 @@ function plainNode(node) {
     case "list":
       return node.items.map((item, index) => `${node.ordered ? `${index + 1}.` : "-"} ${plainNodes(item, "\n\n")}`).join("\n");
     case "table":
-      return [node.headers, ...node.rows].map(row => row.map(cell => plainNodes(cell, "")).join(" | ")).join("\n");
+      return [...(node.headers.length ? [node.headers] : []), ...node.rows].map(row => row.map(cell => plainNodes(cell, "")).join(" | ")).join("\n");
     case "structured_data":
       return JSON.stringify(node.data);
     case "xml_marker":

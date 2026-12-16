@@ -184,19 +184,66 @@ describe("report HTML import boundary", () => {
           { type: "text", value: "+" },
           { type: "keyboard", children: [{ type: "text", value: "C" }] },
           { type: "text", value: ", then run " },
-          { type: "code", value: "copy()" },
+          { type: "code", value: "copy()", html: true },
           { type: "superscript", children: [{ type: "text", value: "1" }] },
-          { type: "text", value: " \u2014 safely." },
+          { type: "text", value: " " },
+          { type: "text", value: "\u2014", entity: "mdash" },
+          { type: "text", value: " safely." },
         ],
       },
     ]);
     const body = renderReport(input).body;
-    expect(body).toBe("Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run `copy()`<sup>1</sup> \u2014 safely.\n");
+    expect(body).toBe("Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.\n");
     expect(renderReport(parse(body)).body).toBe(body);
     expect(renderReport(parse(sanitizeContent(source))).body).toBe(body);
     const redacted = redactReport(input, node => node.type === "text" && node.value === "Ctrl");
     expect(renderReport(redacted).body).not.toContain("<kbd>Ctrl</kbd>");
     expect(renderReport(redacted).body).toContain("Content redacted.");
+  });
+
+  it("preserves headerless HTML table cells and their formatting across round trips", () => {
+    const source = "<table><tr><td>First<br>line</td><td><code>value</code> &mdash; <kbd>K</kbd></td></tr></table>";
+    const input = parse(source);
+    expect(input.children[0]).toMatchObject({
+      type: "table",
+      headers: [],
+      rows: [
+        [
+          [{ type: "text", value: "First" }, { type: "line_break" }, { type: "text", value: "line" }],
+          [{ type: "code", value: "value", html: true }, { type: "text", value: " " }, { type: "text", entity: "mdash" }, { type: "text", value: " " }, { type: "keyboard" }],
+        ],
+      ],
+    });
+    const body = `${source}\n`;
+    expect(renderReport(input).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+    expect(renderReport(parse(sanitizeContent(source))).body).toBe(body);
+  });
+
+  it("escapes code and unsupported table markup while preserving named dash references", () => {
+    const source = "<table><tr><td><code>&lt;script&gt;attack()&lt;/script&gt;</code></td><td><span>unsafe</span> &ndash;</td></tr></table>";
+    const body = "<table><tr><td><code>&lt;script&gt;attack()&lt;/script&gt;</code></td><td>&lt;span&gt;unsafe&lt;/span&gt; &ndash;</td></tr></table>\n";
+    expect(renderReport(parse(source)).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+    expect(renderReport(parse('<table><tr><td class="x">unsafe</td></tr></table>')).body).toContain('&lt;td class="x"&gt;');
+  });
+
+  it("redacts secrets spanning HTML code and named dashes in headerless cells", () => {
+    vi.stubEnv("GH_AW_SECRET_NAMES", "REPORT_DASH_SECRET");
+    vi.stubEnv("SECRET_REPORT_DASH_SECRET", "secret-prefix\u2014secret-suffix");
+    const source = "<table><tr><td><code>secret-prefix</code>&mdash;secret-suffix</td></tr></table>";
+    const body = renderReport(parse(source)).body;
+    expect(body).not.toContain("secret-prefix");
+    expect(body).not.toContain("secret-suffix");
+    expect(renderReport(parse(body)).body).toBe(body);
+  });
+
+  it("keeps HTML tables with Markdown links escaped rather than importing attributed anchors", () => {
+    const source = "<table><tr><td>[link](https://github.com)</td></tr></table>";
+    const body = renderReport(parse(source)).body;
+    expect(body).toContain("&lt;table&gt;");
+    expect(body).not.toContain("<a ");
+    expect(renderReport(parse(body)).body).toBe(body);
   });
 
   it.each([

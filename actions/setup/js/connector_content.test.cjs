@@ -143,9 +143,16 @@ describe("connector generated footers", () => {
   });
 
   it("keeps typed HTML formatting plain in connector output", () => {
-    const result = format({ content: plainBody }, { content: "<p>Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.</p>" }, { footer: false });
+    const result = format(
+      { content: plainBody },
+      { content: "<p>Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.</p>\n\n<table><tr><td>First</td><td><code>second</code> &mdash; third</td></tr></table>" },
+      { footer: false }
+    );
     expect(result.content).toContain("Press Ctrl+C, then run copy()1 \u2014 safely.");
+    expect(result.content).toContain("\n\nFirst | second \u2014 third");
     expect(result.content).not.toContain("<kbd>");
+    expect(result.content).not.toContain("<table>");
+    expect(result.content).not.toContain("<code>");
     expect(result.content).not.toContain("<sup>");
     expect(result.content).not.toContain("&mdash;");
   });

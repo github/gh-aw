@@ -343,7 +343,7 @@ function parseReportMarkdown(
     const nodes = [];
     const text = value => {
       const previous = nodes.at(-1);
-      if (previous?.type === "text" && previous.agentTainted === agentTainted) previous.value += value;
+      if (previous?.type === "text" && !previous.entity && previous.agentTainted === agentTainted) previous.value += value;
       else nodes.push(fromSource({ type: "text", value }));
     };
     while (source) {
@@ -358,7 +358,8 @@ function parseReportMarkdown(
       } else if ((match = /^\\([\\`*_[\]{}()#+.!|<>~-]|&(?:nbsp|mdash|ndash);)/.exec(source))) {
         text(match[1]);
       } else if ((match = /^&(mdash|ndash);/i.exec(source))) {
-        text(match[1].toLowerCase() === "mdash" ? "\u2014" : "\u2013");
+        const entity = match[1].toLowerCase() === "mdash" ? "mdash" : "ndash";
+        nodes.push(fromSource({ type: "text", value: entity === "mdash" ? "\u2014" : "\u2013", entity }));
       } else if ((match = /^(close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s+((?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)?)(\\?)#([1-9]\d*)\b/i.exec(source)) && !/\w/.test(original[original.length - source.length - 1] || "")) {
         const verb = match[1].toLowerCase();
         if (!referenceAllowed(match[2])) nodes.push(fromSource({ type: "code", value: substitute(match[0]) }));
@@ -436,7 +437,7 @@ function parseReportMarkdown(
         source = source.slice(autolink.length);
         continue;
       } else if ((match = /^<code>([\s\S]*?)<\/code>/i.exec(source))) {
-        nodes.push(fromSource({ type: "code", value: substitute(match[1]) }));
+        nodes.push(fromSource({ type: "code", value: substitute(match[1]), html: true }));
       } else if ((match = /^<(kbd|sup)>([\s\S]*?)<\/\1>/i.exec(source))) {
         nodes.push(fromSource({ type: match[1].toLowerCase() === "kbd" ? "keyboard" : "superscript", children: inline(match[2], inlineDepth + 1, inLink) }));
       } else if ((match = /^<sub>([\s\S]*?)<\/sub>/i.exec(source))) {
@@ -514,6 +515,8 @@ function parseReportMarkdown(
   }
   /** @param {string} source */
   function htmlTable(source) {
+    /** @param {ReportInline} node @returns {boolean} */
+    const hasLink = node => node.type === "link" || ("children" in node && node.children.some(hasLink));
     const rows = [...source.matchAll(/<tr>([\s\S]*?)<\/tr>/gi)];
     if (
       !rows.length ||
@@ -538,8 +541,10 @@ function parseReportMarkdown(
       if (row[1].slice(end).trim() || !cells.length) return undefined;
       parsed.push({ tags, cells });
     }
-    if (!parsed[0].tags.every(tag => tag === "th") || parsed.slice(1).some(row => row.tags.some(tag => tag !== "td") || row.cells.length !== parsed[0].cells.length)) return undefined;
-    return { headers: parsed[0].cells, rows: parsed.slice(1).map(row => row.cells) };
+    const hasHeader = parsed[0].tags.every(tag => tag === "th");
+    if (parsed.some((row, index) => (!(hasHeader && index === 0) && row.tags.some(tag => tag !== "td")) || row.cells.length !== parsed[0].cells.length)) return undefined;
+    if (!hasHeader && parsed.some(row => row.cells.some(cell => cell.some(hasLink)))) return undefined;
+    return { headers: hasHeader ? parsed[0].cells : [], rows: parsed.slice(hasHeader ? 1 : 0).map(row => row.cells) };
   }
   /** @param {string} line */
   function cells(line) {

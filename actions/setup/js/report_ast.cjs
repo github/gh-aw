@@ -14,7 +14,7 @@ const { TEMPORARY_ID_PATTERN } = require("./temporary_id.cjs");
  * @typedef {ReportProvenance & {type: "xml_marker", name: string, value?: string, fields?: ReportMarkerField[], compact?: boolean}} ReportXMLMarker
  * @typedef {ReportProvenance & {type: "json_marker", name: string, data: ReportData}} ReportJSONMarker
  * @typedef {ReportProvenance & {type: "closing_reference", action: "closes" | "fixes" | "resolves", target: {number: string | number, repository?: string}, enabled: boolean}} ReportClosingReference
- * @typedef {ReportProvenance & ({type: "text" | "code", value: string} | {type: "soft_break" | "hard_break" | "line_break" | "nonbreaking_space"} | ReportImage | {type: "mention", login: string} | {type: "issue_reference", number: string} | ReportClosingReference | {type: "strong" | "emphasis" | "strike" | "subscript" | "superscript" | "keyboard", children: ReportInline[]} | {type: "link", url: string, children: ReportInline[]})} ReportInline
+ * @typedef {ReportProvenance & ({type: "text", value: string, entity?: "mdash" | "ndash"} | {type: "code", value: string, html?: true} | {type: "soft_break" | "hard_break" | "line_break" | "nonbreaking_space"} | ReportImage | {type: "mention", login: string} | {type: "issue_reference", number: string} | ReportClosingReference | {type: "strong" | "emphasis" | "strike" | "subscript" | "superscript" | "keyboard", children: ReportInline[]} | {type: "link", url: string, children: ReportInline[]})} ReportInline
  * @typedef {ReportProvenance & ({type: "paragraph", children: ReportInline[]} |
  *   {type: "heading", level: number, children: ReportInline[]} |
  *   {type: "code_block", value: string, language: string, fenceLength?: number} |
@@ -330,12 +330,16 @@ function normalizeInlines(nodes, depth, inLink = false, deferRedaction = false) 
       }
       case "text":
       case "code": {
+        if (node.type === "text" && node.entity !== undefined && !((node.entity === "mdash" && node.value === "\u2014") || (node.entity === "ndash" && node.value === "\u2013"))) throw new TypeError("Invalid report named dash");
+        if (node.type === "code" && node.html !== undefined && node.html !== true) throw new TypeError("Invalid report code format");
         const adjacentRun = deferRedaction || hasInlineTextContent(nodes[nodeIndex - 1]) || hasInlineTextContent(nodes[nodeIndex + 1]);
         const value = normalizeReportText(node.value, { redact: !adjacentRun }).replace(/\s+/g, " ");
         if (!value) break;
         const previous = result.at(-1);
-        if (previous?.type === node.type && previous.agentTainted === node.agentTainted && previous.sizeProtected === node.sizeProtected) previous.value = (previous.value + value).replace(/\s+/g, " ");
-        else result.push({ type: node.type, value });
+        if (previous?.type === node.type && previous.agentTainted === node.agentTainted && previous.sizeProtected === node.sizeProtected && !("entity" in previous || "entity" in node || "html" in previous || "html" in node))
+          previous.value = (previous.value + value).replace(/\s+/g, " ");
+        else if (node.type === "text") result.push({ type: "text", value, ...(node.entity && value === node.value ? { entity: node.entity } : {}) });
+        else result.push({ type: "code", value, ...(node.html ? { html: true } : {}) });
         break;
       }
       case "strong":
@@ -366,13 +370,13 @@ function normalizeInlines(nodes, depth, inLink = false, deferRedaction = false) 
       continue;
     }
     let end = index + 1;
-    while (end < result.length && result[end].type === node.type) end++;
+    while (end < result.length && result[end].type === node.type && !("entity" in result[end] || "html" in result[end]) && !("entity" in node || "html" in node)) end++;
     const run = result.slice(index, end);
     const isSameOrigin = run.every(inline => inline.agentTainted === node.agentTainted && inline.sizeProtected === node.sizeProtected);
     const hasAdjacentInlineRun = deferRedaction || hasInlineTextContent(result[index - 1]) || hasInlineTextContent(result[end]);
     if (isSameOrigin && !hasAdjacentInlineRun) {
       const value = normalizeReportText(run.map(inline => (inline.type === "text" || inline.type === "code" ? inline.value : "")).join("")).replace(/\s+/g, " ");
-      if (value) normalized.push({ type: node.type, value, ...normalizeReportProvenance(node) });
+      if (value) normalized.push(node.type === "text" && node.entity && value !== node.value ? { type: "text", value, ...normalizeReportProvenance(node) } : { ...node, value, ...normalizeReportProvenance(node) });
     } else normalized.push(...run);
     index = end;
   }
@@ -432,7 +436,8 @@ function normalizeBlocks(nodes, depth) {
         break;
       }
       case "table": {
-        if (!node.headers.length || node.rows.some(row => row.length !== node.headers.length)) throw new TypeError("Report table rows must match the header width");
+        const width = node.headers.length || node.rows[0]?.length;
+        if (!width || node.rows.some(row => row.length !== width)) throw new TypeError("Report table rows must match the header width");
         result.push({
           type: "table",
           headers: node.headers.map(cell => normalizeInlines(cell, depth + 1)),
@@ -574,7 +579,11 @@ function redactInlines(nodes) {
     return redactInlines(replaceInlineRange(nodes, prefixLength, source.length - suffixLength, replacement));
   }
   return nodes.map(node => {
-    if (isInlineTextOrCode(node)) return { ...node, value: normalizeReportText(node.value).replace(/\s+/g, " ") };
+    if (isInlineTextOrCode(node)) {
+      const value = normalizeReportText(node.value).replace(/\s+/g, " ");
+      if (node.type === "text" && node.entity && value !== node.value) return { type: "text", value, ...normalizeReportProvenance(node) };
+      return { ...node, value };
+    }
     return "children" in node ? { ...node, children: redactInlines(node.children) } : node;
   });
 }
@@ -591,14 +600,14 @@ function renderInlines(nodes, html = false) {
   const runs = [];
   for (const node of nodes) {
     const previous = runs.at(-1);
-    if (isInlineTextOrCode(node) && isInlineTextOrCode(previous) && previous.type === node.type) {
+    if (isInlineTextOrCode(node) && isInlineTextOrCode(previous) && previous.type === node.type && !("entity" in node || "entity" in previous || "html" in node || "html" in previous)) {
       previous.value = (previous.value + node.value).replace(/\s+/g, " ");
     } else runs.push({ ...node });
   }
   const fragments = runs.map(node => {
-    if (node.type === "text") return html ? escapeSummaryText(node.value) : escapeReportText(node.value);
+    if (node.type === "text") return node.entity ? `&${node.entity};` : html ? escapeSummaryText(node.value) : escapeReportText(node.value);
     if (node.type === "code") {
-      if (html) return `<code>${escapeSummaryText(node.value, false)}</code>`;
+      if (html || node.html) return `<code>${escapeSummaryText(node.value, false)}</code>`;
       const fence = "`".repeat(Array.from(node.value.matchAll(/`+/g)).reduce((length, match) => Math.max(length, match[0].length + 1), 1));
       const padding = /^[` ]|[` ]$/.test(node.value) && !/^ +$/.test(node.value) ? " " : "";
       return `${fence}${padding}${node.value}${padding}${fence}`;
@@ -724,6 +733,7 @@ function renderBlocks(nodes, compactExpiration = false, nestedAlerts, nested = f
         case "details":
           return `<details${node.open === true ? " open" : ""}>\n<summary>${typeof node.summary === "string" ? escapeSummaryText(node.summary) : renderInlines(node.summary, true)}</summary>\n\n${renderBlocks(node.children, false, nestedAlerts, true)}\n\n</details>`;
         case "table": {
+          if (!node.headers.length) return `<table>${node.rows.map(cells => `<tr>${cells.map(cell => `<td>${renderInlines(cell, true)}</td>`).join("")}</tr>`).join("")}</table>`;
           const row = cells => `| ${cells.map(cell => renderInlines(cell).replace(/(?<!\\)\|/g, "\\|")).join(" | ")} |`;
           return [row(node.headers), `| ${node.headers.map(() => "---").join(" | ")} |`, ...node.rows.map(row)].join("\n");
         }

@@ -969,9 +969,10 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
       "<hr>",
       "<pre><code>literal</code></pre>",
       "<table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>",
+      "<table><tr><td>First<br>line</td><td><code>value</code> &mdash; <kbd>K</kbd></td></tr></table>",
     ].join("\n\n");
     const expected = [
-      "Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run `copy()`<sup>1</sup> \u2014 safely.",
+      "Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.",
       "## Heading",
       "#### Indented heading",
       "> Quote",
@@ -981,6 +982,7 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
       "---",
       "```\nliteral\n```",
       "| Key | Value |\n| --- | --- |\n| a | b |",
+      "<table><tr><td>First<br>line</td><td><code>value</code> &mdash; <kbd>K</kbd></td></tr></table>",
     ].join("\n\n");
     const { main } = await import("./update_issue.cjs");
     const handler = await main({ target: "*" });
@@ -991,6 +993,9 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
     const published = mockGithub.rest.issues.update.mock.calls[0][0].body;
     expect(published.startsWith(`${expected}\n\n`)).toBe(true);
     expect(published).not.toContain("Old body to replace");
+    const repeated = await handler({ issue_number: 100, operation: "replace", body: expected }, {});
+    expect(repeated.success).toBe(true);
+    expect(mockGithub.rest.issues.update.mock.calls[1][0].body.startsWith(`${expected}\n\n`)).toBe(true);
   });
 
   it("should apply 'prepend' operation: new content placed before existing body", async () => {
