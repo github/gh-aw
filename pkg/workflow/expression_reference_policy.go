@@ -1,39 +1,12 @@
 package workflow
 
 import (
-	"strings"
-
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
-// interpolationReferences ignores quoted data and plain text outside Actions expressions.
-func interpolationReferences(source string) [][]string {
-	var paths [][]string
-	spans, _ := actionslanguageservice.ExtractExpressions(source)
-	for _, span := range spans {
-		expression, err := actionslanguageservice.ParseSyntax(span.Content)
-		if err == nil {
-			paths = append(paths, actionslanguageservice.References(expression)...)
-		}
-	}
-	return paths
-}
-
-func referenceHasPrefix(path, prefix []string) bool {
-	if len(path) < len(prefix) {
-		return false
-	}
-	for i, part := range prefix {
-		if !strings.EqualFold(path[i], part) {
-			return false
-		}
-	}
-	return true
-}
-
 func expressionReferencePattern(whole bool, prefix []string, length, capture int) actionslanguageservice.Pattern {
 	return actionslanguageservice.ReferencePattern(whole, false, func(path []string) []string {
-		if len(path) != length || !referenceHasPrefix(path, prefix) {
+		if len(path) != length || !actionslanguageservice.ReferenceHasPrefix(path, prefix) {
 			return nil
 		}
 		if capture >= 0 {
@@ -46,7 +19,7 @@ func expressionReferencePattern(whole bool, prefix []string, length, capture int
 func expressionReferenceAccessPattern(prefix []string) actionslanguageservice.Pattern {
 	return actionslanguageservice.Pattern{Filter: func(_ string, expression *actionslanguageservice.Expression) []string {
 		for _, path := range actionslanguageservice.References(expression) {
-			if referenceHasPrefix(path, prefix) {
+			if actionslanguageservice.ReferenceHasPrefix(path, prefix) {
 				return []string{}
 			}
 		}

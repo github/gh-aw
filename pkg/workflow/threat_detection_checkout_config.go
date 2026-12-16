@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	yaml "github.com/goccy/go-yaml"
+
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
 type detectionCheckout struct {
@@ -61,7 +63,7 @@ func (c *Compiler) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, 
 			values = append(values, app.Repositories...)
 		}
 		for _, value := range values {
-			for _, reference := range interpolationReferences(value) {
+			for _, reference := range actionslanguageservice.InterpolationReferences(value) {
 				switch strings.ToLower(reference[0]) {
 				case "steps", "env", "job", "matrix", "strategy":
 					return nil, fmt.Errorf("threat detection cannot replay %s authentication from the agent-only %s context; configure checkout.github-token with a secret or checkout.github-app so detection can obtain its own credentials", checkout.key, reference[0])

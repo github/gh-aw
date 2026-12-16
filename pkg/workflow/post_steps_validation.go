@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
 var (
@@ -140,7 +142,7 @@ func issueCreationError(location string) error {
 }
 
 func containsPostStepSecret(value string) bool {
-	for _, path := range interpolationReferences(value) {
+	for _, path := range actionslanguageservice.InterpolationReferences(value) {
 		if strings.EqualFold(path[0], "secrets") {
 			return true
 		}

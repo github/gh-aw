@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
 // validateTopLevelEnvExpressions rejects expression contexts that GitHub Actions
@@ -33,7 +35,7 @@ func validateTopLevelEnvExpressions(env map[string]any) error {
 
 func findUnavailableContextsInExpression(stringValue string) []string {
 	var unavailableContexts []string
-	for _, path := range interpolationReferences(stringValue) {
+	for _, path := range actionslanguageservice.InterpolationReferences(stringValue) {
 		ctxName := strings.ToLower(path[0])
 		switch ctxName {
 		case "env", "job", "jobs", "matrix", "needs", "runner", "steps", "strategy":

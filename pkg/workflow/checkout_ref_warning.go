@@ -86,13 +86,13 @@ func checkoutRefMayBeUntrusted(repository, ref string) bool {
 			return true
 		}
 		for _, path := range actionslanguageservice.References(expression) {
-			if referenceHasPrefix(path, []string{"needs"}) ||
-				referenceHasPrefix(path, []string{"github", "event"}) ||
-				referenceHasPrefix(path, []string{"github", "head_ref"}) ||
-				referenceHasPrefix(path, []string{"github", "base_ref"}) ||
-				referenceHasPrefix(path, []string{"github", "ref"}) ||
-				referenceHasPrefix(path, []string{"github", "ref_name"}) ||
-				referenceHasPrefix(path, []string{"inputs"}) {
+			if actionslanguageservice.ReferenceHasPrefix(path, []string{"needs"}) ||
+				actionslanguageservice.ReferenceHasPrefix(path, []string{"github", "event"}) ||
+				actionslanguageservice.ReferenceHasPrefix(path, []string{"github", "head_ref"}) ||
+				actionslanguageservice.ReferenceHasPrefix(path, []string{"github", "base_ref"}) ||
+				actionslanguageservice.ReferenceHasPrefix(path, []string{"github", "ref"}) ||
+				actionslanguageservice.ReferenceHasPrefix(path, []string{"github", "ref_name"}) ||
+				actionslanguageservice.ReferenceHasPrefix(path, []string{"inputs"}) {
 				return true
 			}
 		}

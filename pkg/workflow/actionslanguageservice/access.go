@@ -68,6 +68,35 @@ func References(expression *Expression) [][]string {
 	return paths
 }
 
+// InterpolationReferences returns the static references of every parseable
+// ${{ ... }} interpolation in source. Quoted data and plain text outside
+// Actions expressions are ignored, as are interpolations that fail to parse.
+func InterpolationReferences(source string) [][]string {
+	var paths [][]string
+	spans, _ := ExtractExpressions(source)
+	for _, span := range spans {
+		expression, err := ParseSyntax(span.Content)
+		if err == nil {
+			paths = append(paths, References(expression)...)
+		}
+	}
+	return paths
+}
+
+// ReferenceHasPrefix reports whether path begins with prefix, comparing
+// segments case-insensitively as GitHub Actions contexts are case-insensitive.
+func ReferenceHasPrefix(path, prefix []string) bool {
+	if len(path) < len(prefix) {
+		return false
+	}
+	for i, part := range prefix {
+		if !strings.EqualFold(path[i], part) {
+			return false
+		}
+	}
+	return true
+}
+
 // RewriteReferences rewrites complete AST access nodes, never string contents.
 // Invalid source is preserved; callers requiring validation must parse first.
 func RewriteReferences(source string, replace func([]string) (string, bool)) string {

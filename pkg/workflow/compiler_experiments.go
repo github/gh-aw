@@ -305,7 +305,7 @@ func rewriteExpressionReferences(s string, prefix []string, replace func(string)
 				return true
 			}
 			index := len(prefix)
-			if index >= 0 && index < len(path) && len(path) == index+1 && referenceHasPrefix(path, prefix) {
+			if index >= 0 && index < len(path) && len(path) == index+1 && actionslanguageservice.ReferenceHasPrefix(path, prefix) {
 				if replacement, changed := replace(path[index]); changed {
 					start, end := span.Start+3+node.Start, span.Start+3+node.End
 					b.WriteString(s[last:start])

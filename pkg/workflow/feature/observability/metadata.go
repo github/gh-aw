@@ -34,7 +34,7 @@ func resolveMetadataReferencesInPlace(attrs map[string]string, rootMetadata map[
 func resolveMetadataValue(text string, metadata map[string]any, scope string) (string, error) {
 	expression, ok := actionslanguageservice.WrappedExpression(text)
 	path, reference := actionslanguageservice.Reference(expression)
-	if !ok || !reference || len(path) != 4 || !referenceHasPrefix(path, []string{"github", "aw", "metadata"}) {
+	if !ok || !reference || len(path) != 4 || !actionslanguageservice.ReferenceHasPrefix(path, []string{"github", "aw", "metadata"}) {
 		return "", fmt.Errorf("%s must be a whole-value reference in the form ${{ github.aw.metadata.<key> }}", scope)
 	}
 	key := path[3]
@@ -56,29 +56,7 @@ func resolveMetadataValue(text string, metadata map[string]any, scope string) (s
 }
 
 func containsMetadataAccess(value string) bool {
-	spans, _ := actionslanguageservice.ExtractExpressions(value)
-	for _, span := range spans {
-		expression, err := actionslanguageservice.ParseSyntax(span.Content)
-		if err != nil {
-			continue
-		}
-		for _, path := range actionslanguageservice.References(expression) {
-			if referenceHasPrefix(path, []string{"github", "aw", "metadata"}) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func referenceHasPrefix(path, prefix []string) bool {
-	if len(path) < len(prefix) {
-		return false
-	}
-	for i, part := range prefix {
-		if !strings.EqualFold(path[i], part) {
-			return false
-		}
-	}
-	return true
+	return slices.ContainsFunc(actionslanguageservice.InterpolationReferences(value), func(path []string) bool {
+		return actionslanguageservice.ReferenceHasPrefix(path, []string{"github", "aw", "metadata"})
+	})
 }

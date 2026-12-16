@@ -242,7 +242,7 @@ func dryRunReferencedOutputs(values ...any) map[string]map[string]string {
 				visit(value.Elem(), implicitCondition)
 			}
 		case reflect.String:
-			paths := interpolationReferences(value.String())
+			paths := actionslanguageservice.InterpolationReferences(value.String())
 			// Conditions allow bare expressions; other strings remain literal
 			// unless explicitly wrapped in an Actions interpolation.
 			if implicitCondition && !strings.Contains(value.String(), "${{") && value.Type() != reflect.TypeFor[actions.Literal]() {

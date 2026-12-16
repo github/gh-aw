@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
 var validationLog = logger.New("workflow:memory_validation_config")
@@ -101,30 +100,6 @@ func validateIntRange(value, minVal, maxVal int, fieldName string) error {
 			fieldName, minVal, maxVal, value, nestedYAMLExample(fieldName, minVal))
 	}
 	return nil
-}
-
-func interpolationReferences(source string) [][]string {
-	var paths [][]string
-	spans, _ := actionslanguageservice.ExtractExpressions(source)
-	for _, span := range spans {
-		expression, err := actionslanguageservice.ParseSyntax(span.Content)
-		if err == nil {
-			paths = append(paths, actionslanguageservice.References(expression)...)
-		}
-	}
-	return paths
-}
-
-func referenceHasPrefix(pathParts, prefix []string) bool {
-	if len(pathParts) < len(prefix) {
-		return false
-	}
-	for i, part := range prefix {
-		if !strings.EqualFold(pathParts[i], part) {
-			return false
-		}
-	}
-	return true
 }
 
 // ParseAllowedExtensions parses and validates an allowed-extensions list.

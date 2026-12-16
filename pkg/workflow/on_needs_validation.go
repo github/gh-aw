@@ -98,7 +98,7 @@ func (c *Compiler) activationDependencySetForPromptNeeds(data *WorkflowData) map
 func extractNeedsJobReferencesFromPrompt(promptContent string) []string {
 	seen := make(map[string]struct{})
 	var jobNames []string
-	for _, path := range interpolationReferences(wrapExpressionsInTemplateConditionals(promptContent)) {
+	for _, path := range actionslanguageservice.InterpolationReferences(wrapExpressionsInTemplateConditionals(promptContent)) {
 		if len(path) < 3 || !strings.EqualFold(path[0], "needs") {
 			continue
 		}

@@ -20,6 +20,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
 // validateStepsSecrets checks the "pre-steps", "steps", "pre-agent-steps", and "post-steps" frontmatter sections
@@ -225,7 +226,7 @@ func filterBuiltinTokens(refs []string) []string {
 	out := refs[:0:0]
 	for _, ref := range refs {
 		allBuiltin := false
-		for _, path := range interpolationReferences(ref) {
+		for _, path := range actionslanguageservice.InterpolationReferences(ref) {
 			if strings.EqualFold(path[0], "secrets") {
 				if len(path) != 2 || path[1] != "GITHUB_TOKEN" {
 					allBuiltin = false

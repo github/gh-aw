@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
 
@@ -64,8 +65,8 @@ func DefaultCacheEntries() []CacheEntry {
 // ValidateNoCacheKeyRunID rejects user-supplied cache keys that reference
 // github.run_id because the compiler appends run_id automatically.
 func ValidateNoCacheKeyRunID(key string) error {
-	if slices.ContainsFunc(interpolationReferences(key), func(pathParts []string) bool {
-		return referenceHasPrefix(pathParts, []string{"github", "run_id"})
+	if slices.ContainsFunc(actionslanguageservice.InterpolationReferences(key), func(pathParts []string) bool {
+		return actionslanguageservice.ReferenceHasPrefix(pathParts, []string{"github", "run_id"})
 	}) {
 		return newValidationError(
 			"tools.cache-memory.key",

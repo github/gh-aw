@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	yamlparser "github.com/goccy/go-yaml"
 )
 
@@ -360,7 +361,7 @@ func detectorPrerequisiteJobs(prereqs enginePrerequisites, version string, jobs 
 				inspect(child)
 			}
 		case string:
-			for _, path := range interpolationReferences(v) {
+			for _, path := range actionslanguageservice.InterpolationReferences(v) {
 				if len(path) >= 2 {
 					root := [2]string(path)
 					if strings.EqualFold(root[0], "needs") {

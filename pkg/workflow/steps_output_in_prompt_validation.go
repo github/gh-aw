@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/goccy/go-yaml"
 )
 
@@ -40,7 +41,7 @@ func validateStepsOutputsNotInPrompt(workflowData *WorkflowData) error {
 
 	seen := make(map[string]struct{})
 	var offending []string
-	for _, path := range interpolationReferences(workflowData.Prompt.MarkdownContent) {
+	for _, path := range actionslanguageservice.InterpolationReferences(workflowData.Prompt.MarkdownContent) {
 		if len(path) < 2 || !strings.EqualFold(path[0], "steps") {
 			continue
 		}

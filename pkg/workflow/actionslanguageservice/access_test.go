@@ -93,3 +93,33 @@ func TestSyntaxParsingDoesNotChangeSchemaContexts(t *testing.T) {
 		t.Fatal("schema context restriction was bypassed")
 	}
 }
+
+func TestInterpolationReferences(t *testing.T) {
+	source := "text github.fake ${{ github.run_id }} '${{ secrets.TOKEN }}' ${{ ( broken"
+	got := InterpolationReferences(source)
+	want := [][]string{{"github", "run_id"}, {"secrets", "TOKEN"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("InterpolationReferences() = %v, want %v", got, want)
+	}
+	if got := InterpolationReferences("no expressions here"); len(got) != 0 {
+		t.Fatalf("InterpolationReferences(plain text) = %v, want none", got)
+	}
+}
+
+func TestReferenceHasPrefix(t *testing.T) {
+	tests := []struct {
+		path, prefix []string
+		want         bool
+	}{
+		{[]string{"github", "event", "number"}, []string{"github", "event"}, true},
+		{[]string{"GitHub", "Event"}, []string{"github", "event"}, true},
+		{[]string{"github"}, []string{"github", "event"}, false},
+		{[]string{"github", "ref"}, []string{"github", "event"}, false},
+		{[]string{"github"}, nil, true},
+	}
+	for _, tt := range tests {
+		if got := ReferenceHasPrefix(tt.path, tt.prefix); got != tt.want {
+			t.Errorf("ReferenceHasPrefix(%v, %v) = %v, want %v", tt.path, tt.prefix, got, tt.want)
+		}
+	}
+}
