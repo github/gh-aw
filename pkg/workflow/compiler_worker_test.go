@@ -281,6 +281,102 @@ Run the task.
 	require.Contains(t, captured.String(), "B_TOKEN", "a generated lock must not become the trusted baseline")
 }
 
+func TestCompilerWorkerPostLintReport(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeWorkflowFile(t, ".", "implicit.md", "---\non: workflow_dispatch\nengine: copilot\n---\nRun.\n")
+	writeWorkflowFile(t, ".", "explicit.md", "---\non: workflow_dispatch\nengine: copilot\nmodel: auto\n---\nRun.\n")
+	for _, tc := range []struct {
+		name         string
+		quiet, batch bool
+	}{
+		{name: "single"},
+		{name: "quiet", quiet: true},
+		{name: "batch", quiet: true, batch: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var want, got strings.Builder
+			serial := newHostContractCompiler(t, "no-emit", "implicit.md", WithDiagnosticSink(&want))
+			parent := newHostContractCompiler(t, "no-emit", "implicit.md", WithDiagnosticSink(&got))
+			serial.quiet, parent.quiet = tc.quiet, tc.quiet
+			serial.batchMode, parent.batchMode = tc.batch, tc.batch
+			parent.PrepareWorkerBatch()
+			defer parent.FinishWorkerBatch()
+
+			var pending []WorkerOutcome
+			for _, path := range []string{"implicit.md", "explicit.md"} {
+				require.NoError(t, serial.CompileWorkflow(path))
+				worker := parent.CloneForWorker()
+				data, err := worker.ParseWorkflowFile(path)
+				require.NoError(t, err)
+				require.NoError(t, worker.CompileWorkflowData(data, path))
+				pending = append(pending, worker.WorkerOutcome())
+
+				// The caller can reuse the nested settings before either file is accepted.
+				data.Engine.ID = "changed"
+				if path == "implicit.md" {
+					require.True(t, isModelRoutingImplicit(data))
+					data.Engine.ModelRouting.Implicit = false
+				} else {
+					require.NotNil(t, data.ModelPolicy.AutoRouting)
+					data.ModelPolicy.AutoRouting.AuthoredModel = "changed"
+				}
+			}
+			require.Empty(t, got.String())
+			for _, outcome := range pending {
+				_, err := parent.MergeBatchState(outcome)
+				require.NoError(t, err)
+			}
+			require.Equal(t, want.String(), got.String())
+			require.Equal(t, serial.BatchReport(), parent.BatchReport())
+			require.Equal(t, 1, strings.Count(got.String(), "model: auto is deprecated"))
+			if tc.batch {
+				require.Equal(t, 1, parent.BatchReport().DefaultRoutingCount)
+			} else if tc.quiet {
+				require.NotContains(t, got.String(), defaultRoutingNoticeMarker)
+			} else {
+				require.Contains(t, got.String(), "implicit.md: no model or routing configuration")
+			}
+		})
+	}
+}
+
+func TestCompilerWorkerLintFailureSkipsPostLintReport(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeWorkflowFile(t, ".", "lint.md", `---
+on: workflow_dispatch
+strict: true
+jobs:
+  helper:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npx -y cowsay hello
+        env:
+          TOKEN: ${{ secrets.LINT_TEST_TOKEN }}
+---
+Run.
+`)
+	reader, writer := io.Pipe()
+	require.NoError(t, reader.Close())
+	defer writer.Close()
+	parent := newHostContractCompiler(t, "file", "lint.md", WithDiagnosticSink(writer), WithLint(true))
+	parent.batchMode = true
+	const action = "docker/setup-buildx-action"
+	require.True(t, parent.GetSharedActionCache().Set(action, "v1", strings.Repeat("a", 40)))
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	worker := parent.CloneForWorker()
+	require.NoError(t, worker.CompileWorkflow("lint.md"))
+	resolver := parent.GetSharedActionResolver()
+	key := formatActionCacheKey(action, "v1")
+	require.NotContains(t, resolver.GetUsedCacheKeys(), key)
+	_, err := parent.MergeBatchState(worker.WorkerOutcome())
+	require.ErrorContains(t, err, "write workflow lint warning")
+	require.Empty(t, parent.BatchReport().SafeUpdateWarnings)
+	require.Zero(t, parent.BatchReport().DefaultRoutingCount)
+	require.NotContains(t, resolver.GetUsedCacheKeys(), key)
+	require.NoFileExists(t, "lint.lock.yml")
+}
+
 func TestCompilerWorkerCheckedDiagnosticFailure(t *testing.T) {
 	t.Chdir(t.TempDir())
 	reader, writer := io.Pipe()
