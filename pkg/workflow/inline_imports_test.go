@@ -93,7 +93,7 @@ Skill says ` + message + `.
 				assert.NotContains(t, data.Prompt.MainWorkflowMarkdown, "Say hello from greeter.")
 				assert.Contains(t, data.Prompt.PromptMarkdown, "Say hello from greeter.")
 				warnings := compiler.BatchReport().WarningCount
-				compiler.validatePromptTools(data, workflowPath)
+				compiler.validatePromptTools(compiler.engineBinding, data, workflowPath)
 				assert.Equal(t, warnings, compiler.BatchReport().WarningCount, "inline definitions must not affect main-prompt tool validation")
 				require.NoError(t, compiler.CompileWorkflow(workflowPath))
 
