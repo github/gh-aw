@@ -420,13 +420,108 @@ describe("push_signed_commits integration tests", () => {
       githubClient.rest.repos = { get: vi.fn() };
 
       const options = { githubClient, owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, initialCommit, requireAbsentBranch: true };
-      await expect(pushSignedCommits(options)).rejects.toThrow("read ECONNRESET");
+      await expect(pushSignedCommits(options)).rejects.toThrow("remote update could not be verified");
       await expect(pushSignedCommits(options)).rejects.toThrow("already exists");
 
       expect(githubClient.rest.git.createRef).toHaveBeenCalledTimes(2);
       expect(githubClient.rest.git.createRef.mock.calls.every(([call]) => call.ref === `refs/heads/${branch}`)).toBe(true);
       expect(githubClient.rest.repos.get).not.toHaveBeenCalled();
       expect(gitExec.mock.calls.some(([program, args]) => program === "git" && args[0] === "push")).toBe(false);
+    });
+
+    it.each(["lost acknowledgment", "resolved temporary ID", "unchanged head", "competing commit", "wrong parent", "different files", "unverified signature"])("handles a 502 with %s", async scenario => {
+      const branch = "signed-502";
+      const ref = `refs/heads/${branch}`;
+      const git = (args, cwd = workDir) => execGit(args, { cwd }).stdout.trim();
+      const parent = git(["rev-parse", "origin/main"]);
+      execGit(["checkout", "-b", branch], { cwd: workDir });
+      fs.mkdirSync(path.join(workDir, "dir"));
+      const changedPath = "dir/change.txt";
+      fs.writeFileSync(path.join(workDir, changedPath), scenario === "resolved temporary ID" ? "Fixes #aw_issue1\n" : "signed content\n");
+      git(["add", "."]);
+      git(["commit", "-m", "New change", "-m", "Commit body"]);
+      const localHead = git(["rev-parse", "HEAD"]);
+      global.exec = makeRealExec(workDir);
+      const gitExec = vi.spyOn(global.exec, "exec");
+      const githubClient = makeMockGithubClient();
+      const recovered = vi.fn();
+      let remoteHead = parent;
+      githubClient.rest.git.createRef.mockImplementation(async ({ sha }) => {
+        expect(sha).toBe(parent);
+        git(["update-ref", ref, sha], bareDir);
+      });
+      githubClient.rest.git.getRef = vi.fn(async () => ({ data: { ref, object: { type: "commit", sha: git(["rev-parse", ref], bareDir) } } }));
+      githubClient.graphql.mockImplementation(async (_query, { input }) => {
+        expect(input.expectedHeadOid).toBe(parent);
+        if (scenario !== "unchanged head") {
+          const message = scenario === "competing commit" ? "New change\n\nCommit body" : `${input.message.headline}\n\n${input.message.body}`;
+          let tree = git(["rev-parse", `${scenario === "different files" ? parent : localHead}^{tree}`]);
+          if (scenario === "resolved temporary ID") {
+            const contents = Buffer.from(input.fileChanges.additions[0].contents, "base64");
+            expect(contents.toString()).toBe("Fixes #42\n");
+            fs.writeFileSync(path.join(workDir, changedPath), contents);
+            git(["add", changedPath]);
+            tree = git(["write-tree"]);
+          }
+          remoteHead = git(["commit-tree", tree, "-p", scenario === "wrong parent" ? localHead : parent, "-m", message]);
+          // The mock server updates the actual remote before losing the response.
+          git(["push", "origin", `${remoteHead}:${ref}`]);
+        }
+        throw Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 });
+      });
+      githubClient.rest.git.getCommit.mockImplementation(async ({ commit_sha }) => ({
+        data: {
+          sha: commit_sha,
+          tree: { sha: git(["rev-parse", `${commit_sha}^{tree}`], bareDir) },
+          parents: git(["show", "-s", "--format=%P", commit_sha], bareDir)
+            .split(" ")
+            .filter(Boolean)
+            .map(sha => ({ sha })),
+          message: git(["show", "-s", "--format=%B", commit_sha], bareDir),
+          verification: { verified: scenario !== "unverified signature" },
+        },
+      }));
+      githubClient.rest.git.getTree = vi.fn(async ({ tree_sha }) => ({
+        data: {
+          sha: tree_sha,
+          truncated: false,
+          tree: git(["ls-tree", "-r", "-t", tree_sha], bareDir)
+            .split("\n")
+            .filter(Boolean)
+            .map(line => {
+              const [metadata, path] = line.split("\t");
+              const [mode, type, sha] = metadata.split(" ");
+              return { path, sha, mode, type };
+            }),
+        },
+      }));
+
+      const publication = pushSignedCommits({
+        githubClient,
+        owner: "test-owner",
+        repo: "test-repo",
+        branch,
+        baseRef: "origin/main",
+        cwd: workDir,
+        requireAbsentBranch: true,
+        resolvedTemporaryIds: { aw_issue1: { repo: "test-owner/test-repo", number: 42 } },
+        onRecoveredCommit: recovered,
+      });
+      if (scenario === "lost acknowledgment" || scenario === "resolved temporary ID") {
+        const published = await publication;
+        expect(published).toBe(remoteHead);
+        expect(published).not.toBe(localHead);
+        expect(recovered).toHaveBeenCalledOnce();
+      } else {
+        await expect(publication).rejects.toThrow("remote update could not be verified");
+        expect(recovered).not.toHaveBeenCalled();
+      }
+      if (scenario === "unchanged head") expect(githubClient.rest.git.getCommit).not.toHaveBeenCalled();
+      expect(githubClient.rest.git.getRef).toHaveBeenCalledWith({ owner: "test-owner", repo: "test-repo", ref: `heads/${branch}` });
+      expect(githubClient.graphql).toHaveBeenCalledOnce();
+      expect(githubClient.rest.git.createRef).toHaveBeenCalledOnce();
+      expect(gitExec.mock.calls.some(([program, args]) => program === "git" && args[0] === "push")).toBe(false);
+      expect(git(["rev-parse", ref], bareDir)).toBe(remoteHead);
     });
   });
 

@@ -12,7 +12,7 @@ const fs = require("fs");
 /** @type {typeof import("crypto")} */
 const crypto = require("crypto");
 const { updateActivationComment } = require("./update_activation_comment.cjs");
-const { pushSignedCommits } = require("./push_signed_commits.cjs");
+const { pushSignedCommits, SignedCommitPublicationUnconfirmed } = require("./push_signed_commits.cjs");
 const { getTrackerID } = require("./get_tracker_id.cjs");
 const { removeDuplicateTitleFromDescription } = require("./remove_duplicate_title.cjs");
 const { sanitizeTitle, applyTitlePrefix } = require("./sanitize_title.cjs");
@@ -1852,6 +1852,7 @@ async function main(config = {}) {
       let pushTarget;
       let existingPullRequest;
       let bundleProtectionBaseCommit;
+      let recoveredSignedCommit = false;
       const checkAppliedBundleProtection = async baseCommit => {
         if (!baseCommit) throw new Error(`${SAFE_OUTPUT_CONTRACT_FILE_PROTECTION}: Cannot verify bundle file protection without a pinned base commit`);
         const diffResult = await exec.getExecOutput("git", ["diff", "--name-only", "--no-renames", "-z", `${baseCommit}..HEAD`]);
@@ -1931,6 +1932,9 @@ async function main(config = {}) {
           resolvedTemporaryIds,
           currentRepo: itemRepo,
           validationConfig: config,
+          onRecoveredCommit: () => {
+            recoveredSignedCommit = true;
+          },
         });
         if (signedCommits && !pushedSha) {
           throw new Error(`No commits were published to ${pushTarget.expectedRemoteHead ? "replace" : "create"} branch "${branchName}"`);
@@ -2051,6 +2055,9 @@ async function main(config = {}) {
               trace("bper");
               core.error(`Git push failed: ${getErrorMessage(pushError)}`);
 
+              if (pushError instanceof SignedCommitPublicationUnconfirmed) {
+                return { success: false, error: pushError.message, error_type: "push_failed" };
+              }
               if (manifestProtectionFallback) {
                 // Push failed specifically for a protected-file modification. Don't create
                 // a generic push-failed issue — fall through to the manifestProtectionFallback
@@ -2380,6 +2387,9 @@ async function main(config = {}) {
               // Push failed - create fallback issue instead of PR (if fallback is enabled)
               core.error(`Git push failed: ${getErrorMessage(pushError)}`);
 
+              if (pushError instanceof SignedCommitPublicationUnconfirmed) {
+                return { success: false, error: pushError.message, error_type: "push_failed" };
+              }
               if (manifestProtectionFallback) {
                 // Push failed specifically for a protected-file modification. Don't create
                 // a generic push-failed issue — fall through to the manifestProtectionFallback
@@ -2982,13 +2992,15 @@ async function main(config = {}) {
         // Restricting to exactly 1 new commit prevents the CI trigger token being used on
         // multi-commit branches where workflow files may have been iteratively modified.
         transport.assertUnchanged();
-        const ciTriggerResult = await pushExtraEmptyCommit({
-          assertTransportUnchanged: transport.assertUnchanged,
-          branchName,
-          repoOwner: pushRepoParts.owner,
-          repoName: pushRepoParts.repo,
-          newCommitCount,
-        });
+        const ciTriggerResult = recoveredSignedCommit
+          ? { success: true, skipped: true, commit_sha: undefined }
+          : await pushExtraEmptyCommit({
+              assertTransportUnchanged: transport.assertUnchanged,
+              branchName,
+              repoOwner: pushRepoParts.owner,
+              repoName: pushRepoParts.repo,
+              newCommitCount,
+            });
         if (ciTriggerResult.success && !ciTriggerResult.skipped) {
           core.info("Extra empty commit pushed - CI checks should start shortly");
         }

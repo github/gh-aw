@@ -2834,10 +2834,10 @@ describe("Safe Output Handler Manager", () => {
       expect(issueHandler).toHaveBeenCalledTimes(1);
     });
 
-    it("should allow add_comment through when create_pull_request fails via exception", async () => {
+    it.each(["exception", "failure result"])("should report unconfirmed publication when create_pull_request returns a %s", async outcome => {
       const messages = [{ type: "create_pull_request" }, { type: "add_comment", body: "PR created!" }];
-
-      const codePushHandler = vi.fn().mockRejectedValue(new Error("API error"));
+      const error = "GitHub did not acknowledge the signed commit and the remote update could not be verified";
+      const codePushHandler = outcome === "exception" ? vi.fn().mockRejectedValue(new Error(error)) : vi.fn().mockResolvedValue({ success: false, error });
       const commentHandler = vi.fn().mockResolvedValue([{ _tracking: null }]);
 
       const handlers = new Map([
@@ -2850,13 +2850,15 @@ describe("Safe Output Handler Manager", () => {
       expect(result.success).toBe(true);
       expect(result.codePushFailures).toHaveLength(1);
       expect(result.codePushFailures[0].type).toBe("create_pull_request");
-      expect(result.codePushFailures[0].error).toBe("API error");
+      expect(result.codePushFailures[0].error).toBe(error);
       // add_comment is NOT cancelled — handler is called with failure note
       expect(result.results[1].cancelled).toBeUndefined();
       expect(commentHandler).toHaveBeenCalledTimes(1);
       const calledMessage = renderedCommentMessage(commentHandler.mock.calls[0][0]);
       expect(calledMessage.body).toContain("create_pull_request");
-      expect(calledMessage.body).toContain("API error");
+      expect(calledMessage.body).toContain(error);
+      expect(calledMessage.body).toContain("Publication of the code changes is unconfirmed.");
+      expect(calledMessage.body).not.toContain("The code changes were not applied.");
       expect(calledMessage.body).toContain("PR created\\!");
     });
 

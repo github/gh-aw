@@ -602,7 +602,7 @@ describe("create_pull_request - auto-merge configuration", () => {
     }
   });
 
-  it.each(["patch", "bundle", "bundle retry"])("records the commit returned by the %s publication", async transport => {
+  it.each(["patch", "bundle", "bundle retry", "bundle recovered", "bundle unconfirmed"])("handles the commit returned by the %s publication", async transport => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "create-pr-revision-test-"));
     const patchPath = path.join(root, "change.patch");
     const bundlePath = path.join(root, "change.bundle");
@@ -635,13 +635,33 @@ new file mode 100644
       return { exitCode: 0, stdout: "", stderr: "" };
     });
     const transportPaths = vi.spyOn(require("./resolve_transport_paths.cjs"), "resolveTransportPaths").mockReturnValue({ patchPath, bundlePath: transport === "patch" ? undefined : bundlePath });
-    const codePush = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
+    const signedPush = require("./push_signed_commits.cjs");
+    const codePush = vi.spyOn(signedPush, "pushSignedCommits").mockResolvedValue(commitSha);
     if (transport === "bundle retry") codePush.mockRejectedValueOnce(new Error("pushSignedCommits: refusing unsigned push: merge commit"));
+    if (transport === "bundle recovered") {
+      codePush.mockImplementationOnce(async ({ onRecoveredCommit }) => {
+        onRecoveredCommit();
+        return commitSha;
+      });
+    }
+    if (transport === "bundle unconfirmed") {
+      global.github.rest.issues.create = vi.fn();
+      codePush.mockRejectedValueOnce(new signedPush.SignedCommitPublicationUnconfirmed(new Error("Bad Gateway")));
+    }
+    const ciPush = vi.spyOn(require("./extra_empty_commit.cjs"), "pushExtraEmptyCommit");
     try {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({});
       const result = await handler({ title: "Test PR", body: "Test body", branch: "revision-test" }, {});
-      expect(result).toMatchObject({ success: true, commit_sha: commitSha, head_sha: commitSha, revision_status: "confirmed" });
+      if (transport === "bundle unconfirmed") {
+        expect(result).toMatchObject({ success: false, error_type: "push_failed", error: expect.stringContaining("remote update could not be verified") });
+        expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+        expect(global.github.rest.issues.create).not.toHaveBeenCalled();
+      } else {
+        expect(result).toMatchObject({ success: true, commit_sha: commitSha, head_sha: commitSha, revision_status: "confirmed" });
+        expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
+      }
+      if (transport === "bundle recovered" || transport === "bundle unconfirmed") expect(ciPush).not.toHaveBeenCalled();
       expect(codePush).toHaveBeenCalledTimes(transport === "bundle retry" ? 2 : 1);
       if (transport !== "patch") {
         const diffCalls = global.exec.getExecOutput.mock.calls.filter(([command, args]) => command === "git" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames");
@@ -650,6 +670,7 @@ new file mode 100644
       }
     } finally {
       codePush.mockRestore();
+      ciPush.mockRestore();
       transportPaths.mockRestore();
       fs.rmSync(root, { recursive: true, force: true });
     }
