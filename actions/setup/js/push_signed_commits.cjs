@@ -18,8 +18,9 @@ const { isTransientError } = require("./error_recovery.cjs");
 const { getPromptPath, renderTemplateFromFile } = require("./messages_core.cjs");
 const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
 const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
-const { currentClaimHandle, readClaimScopeContext, createClaimEffectBatch, withClaimEffectBatch, discardClaimEffectBatch } = require("./work_queue_claim_scope.cjs");
+const { currentClaimHandle, readClaimScopeContext, createClaimEffectBatch, withClaimEffectBatch, discardClaimEffectBatch, reconcileClaimEffect } = require("./work_queue_claim_scope.cjs");
 const ERROR_CODE_PREFIX_RE = /^(?:ERR_[A-Z_]+|E\d{3}):\s*/;
+const AMBIGUOUS_NETWORK_ERROR_CODES = new Set(["ABORT_ERR", "ECONNABORTED", "ECONNREFUSED", "ECONNRESET", "EAI_AGAIN", "ENOTFOUND", "EPIPE", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_SOCKET"]);
 
 /**
  * Capture Git output instead of writing it directly to process streams, where
@@ -168,9 +169,49 @@ class PushSignedCommitsBaseMoved extends Error {
 }
 
 class SignedCommitPublicationUnconfirmed extends Error {
-  constructor(cause) {
-    super(`${ERR_API}: GitHub did not acknowledge the signed commit and the remote update could not be verified`, { cause });
+  constructor(branchOrCause, cause, evidenceError) {
+    const branch = typeof branchOrCause === "string" ? branchOrCause : "unknown";
+    const mutationError = typeof branchOrCause === "string" ? cause : branchOrCause;
+    const category = publicationFailureCategory(mutationError);
+    const evidence = evidenceError ? `; remote evidence read failed (${publicationFailureCategory(evidenceError)})` : "";
+    super(`${ERR_API}: Signed commit publication on branch '${diagnosticBranch(branch)}' is indeterminate after ${category}${evidence}; inspect the remote branch before retrying`, { cause: mutationError });
+    this.operation_outcome = "indeterminate";
+    this.branch = diagnosticBranch(branch);
+    this.error_category = category;
+    if (evidenceError) this.evidence_error_category = publicationFailureCategory(evidenceError);
   }
+}
+
+function diagnosticBranch(branch) {
+  return (
+    String(branch)
+      .replace(/[^A-Za-z0-9._/-]/g, "_")
+      .slice(0, 120) || "unknown"
+  );
+}
+
+function publicationFailureCategory(error) {
+  let current = error;
+  for (let depth = 0; current && depth < 8; depth++) {
+    const status = getErrorStatus(current);
+    if (status !== undefined) return `HTTP ${status}`;
+    if (typeof current === "object" && current !== null && typeof current.code === "string" && AMBIGUOUS_NETWORK_ERROR_CODES.has(current.code)) return `network error ${current.code}`;
+    current = typeof current === "object" && current !== null ? current.cause || current.originalError : undefined;
+  }
+  const message = getErrorMessage(error).toLowerCase();
+  if (/fetch failed|network error|timed?\s*out|timeout|socket hang up|connection reset|connection refused|econnreset|enotfound|etimedout|econnrefused|econnaborted/.test(message)) return "network transport failure";
+  return "unclassified transport error";
+}
+
+function isAmbiguousPublicationError(error) {
+  let current = error;
+  for (let depth = 0; current && depth < 8; depth++) {
+    const status = getErrorStatus(current);
+    if (status === 408 || (status !== undefined && status >= 500)) return true;
+    if (typeof current === "object" && current !== null && typeof current.code === "string" && AMBIGUOUS_NETWORK_ERROR_CODES.has(current.code)) return true;
+    current = typeof current === "object" && current !== null ? current.cause || current.originalError : undefined;
+  }
+  return /fetch failed|network error|timed?\s*out|timeout|socket hang up|connection reset|connection refused|econnreset|enotfound|etimedout|econnrefused|econnaborted/i.test(getErrorMessage(error));
 }
 
 /**
@@ -1154,7 +1195,7 @@ async function pushSignedCommits({
       const canReconcile = requireAbsentBranch && !stagedReplay;
       // The tree and parent alone cannot distinguish this write from another
       // publisher submitting identical files to the same parent.
-      const mutationBody = canReconcile ? [body, `GH-AW-Publication-ID: ${randomUUID()}`].filter(Boolean).join("\n\n") : body;
+      const mutationBody = canReconcile ? [`GH-AW-Publication-ID ${randomUUID()}`, body].filter(Boolean).join("\n\n") : body;
       const input = {
         branch: { repositoryNameWithOwner: `${owner}/${repo}`, branchName: replayBranch },
         message: { headline, ...(mutationBody ? { body: mutationBody } : {}) },
@@ -1175,10 +1216,8 @@ async function pushSignedCommits({
             { input }
           );
         } catch (error) {
-          const status = getErrorStatus(error);
-          const acknowledgmentLost = status ? status >= 500 : isTransientError(error) || /fetch failed/i.test(getErrorMessage(error));
+          const acknowledgmentLost = isAmbiguousPublicationError(error);
           if (!canReconcile || !acknowledgmentLost) throw error;
-          assertTransportUnchanged?.();
           const git = githubClient.rest.git;
           const repository = { owner, repo };
           const readHead = async () => {
@@ -1186,16 +1225,36 @@ async function pushSignedCommits({
             if (data?.ref === `refs/heads/${branch}` && data.object?.type === "commit" && OID_PATTERN.test(data.object.sha)) return data.object.sha;
           };
           let recoveredOid;
+          let evidenceError;
           try {
-            const head = await readHead();
-            if (head && head !== expectedHeadOid && (await matchesSignedCommit(git, repository, head, expectedHeadOid, `${headline}\n\n${mutationBody}`, input.fileChanges)) && (await readHead()) === head) {
-              recoveredOid = head;
+            assertTransportUnchanged?.();
+            for (let attempt = 0; attempt < 3; attempt++) {
+              const head = await readHead();
+              if (!head) break;
+              if (head === expectedHeadOid) {
+                if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 50));
+                continue;
+              }
+              if ((await matchesSignedCommit(git, repository, head, expectedHeadOid, `${headline}\n\n${mutationBody}`, input.fileChanges)) && (await readHead()) === head) {
+                recoveredOid = head;
+              }
+              break;
             }
-          } catch {
-            core.debug("pushSignedCommits: could not read remote evidence for the signed commit");
+            assertTransportUnchanged?.();
+          } catch (readError) {
+            evidenceError = readError;
           }
-          assertTransportUnchanged?.();
-          if (!recoveredOid) throw new SignedCommitPublicationUnconfirmed(error);
+          if (!recoveredOid) {
+            const unconfirmed = new SignedCommitPublicationUnconfirmed(branch, error, evidenceError);
+            core.error(`pushSignedCommits: ${unconfirmed.message}`);
+            throw unconfirmed;
+          }
+          const reconciledReceipts = reconcileClaimEffect(
+            "graphql",
+            effect => effect.output_type === "create_pull_request" && effect.repository === `${owner}/${repo}` && effect.operation === "createCommitOnBranch" && effect.branch_name === branch && effect.expected_head_oid === expectedHeadOid,
+            { outcome: "succeeded", commit: recoveredOid }
+          );
+          if (reconciledReceipts === 0) throw new Error(`${ERR_API}: Verified signed commit on branch '${diagnosticBranch(branch)}' has no unique pending Claim effect receipt`);
           core.info(`pushSignedCommits: recovered signed commit after lost acknowledgment: ${recoveredOid}`);
           onRecoveredCommit?.();
           return recoveredOid;

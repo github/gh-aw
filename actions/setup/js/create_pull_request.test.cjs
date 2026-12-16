@@ -622,7 +622,9 @@ new file mode 100644
 `
     );
     if (transport !== "patch") fs.writeFileSync(bundlePath, "mock bundle");
-    delete process.env.GH_AW_CI_TRIGGER_TOKEN;
+    const previousCiTriggerToken = process.env.GH_AW_CI_TRIGGER_TOKEN;
+    if (transport === "bundle recovered") process.env.GH_AW_CI_TRIGGER_TOKEN = "ci-trigger-test-token";
+    else delete process.env.GH_AW_CI_TRIGGER_TOKEN;
     global.github.rest.pulls.create.mockResolvedValue({
       data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: commitSha } },
     });
@@ -646,22 +648,39 @@ new file mode 100644
     }
     if (transport === "bundle unconfirmed") {
       global.github.rest.issues.create = vi.fn();
-      codePush.mockRejectedValueOnce(new signedPush.SignedCommitPublicationUnconfirmed(new Error("Bad Gateway")));
+      codePush.mockRejectedValueOnce(new signedPush.SignedCommitPublicationUnconfirmed("revision-test", Object.assign(new Error("Bad Gateway"), { status: 502 })));
     }
     const ciPush = vi.spyOn(require("./extra_empty_commit.cjs"), "pushExtraEmptyCommit");
+    if (transport === "bundle recovered") ciPush.mockResolvedValue({ success: true, commit_sha: "b".repeat(40) });
     try {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({});
       const result = await handler({ title: "Test PR", body: "Test body", branch: "revision-test" }, {});
       if (transport === "bundle unconfirmed") {
-        expect(result).toMatchObject({ success: false, error_type: "push_failed", error: expect.stringContaining("remote update could not be verified") });
+        expect(result).toMatchObject({ success: false, operation_outcome: "indeterminate", error_type: "push_failed", error: expect.stringContaining("branch 'revision-test'"), error: expect.stringContaining("HTTP 502") });
         expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
         expect(global.github.rest.issues.create).not.toHaveBeenCalled();
       } else {
-        expect(result).toMatchObject({ success: true, commit_sha: commitSha, head_sha: commitSha, revision_status: "confirmed" });
+        expect(result).toMatchObject({
+          success: true,
+          commit_sha: commitSha,
+          head_sha: transport === "bundle recovered" ? "b".repeat(40) : commitSha,
+          revision_status: "confirmed",
+        });
         expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
       }
-      if (transport === "bundle recovered" || transport === "bundle unconfirmed") expect(ciPush).not.toHaveBeenCalled();
+      if (transport === "bundle recovered") {
+        expect(ciPush).toHaveBeenCalledOnce();
+        expect(ciPush).toHaveBeenCalledWith(
+          expect.objectContaining({
+            branchName: expect.stringMatching(/^revision-test-/),
+            expectedRemoteHead: commitSha,
+            newCommitCount: 1,
+            requireExistingBranch: true,
+          })
+        );
+      }
+      if (transport === "bundle unconfirmed") expect(ciPush).not.toHaveBeenCalled();
       expect(codePush).toHaveBeenCalledTimes(transport === "bundle retry" ? 2 : 1);
       if (transport !== "patch") {
         const diffCalls = global.exec.getExecOutput.mock.calls.filter(([command, args]) => command === "git" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames");
@@ -672,6 +691,8 @@ new file mode 100644
       codePush.mockRestore();
       ciPush.mockRestore();
       transportPaths.mockRestore();
+      if (previousCiTriggerToken === undefined) delete process.env.GH_AW_CI_TRIGGER_TOKEN;
+      else process.env.GH_AW_CI_TRIGGER_TOKEN = previousCiTriggerToken;
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

@@ -577,7 +577,21 @@ function wrapClaimEffectClient(client, options) {
             const immutableVariables = snapshot.variables;
             return gateGraphMutation(query, immutableVariables).then(async repositories => {
               log.debug("effect.mutate.start", { graphql: true, repositories: repositories.size });
-              const effect = recordClaimEffect({ repository: repositories.size === 1 ? [...repositories][0] : null, number: null, kind: "graphql", outcome: "unknown" });
+              const mutations = mutationArguments(query, immutableVariables);
+              const commitMutation = mutations.length === 1 && mutations[0].field === "createCommitOnBranch" ? mutations[0].args.input : undefined;
+              const effect = recordClaimEffect({
+                repository: repositories.size === 1 ? [...repositories][0] : null,
+                number: null,
+                kind: "graphql",
+                outcome: "unknown",
+                ...(commitMutation
+                  ? {
+                      operation: "createCommitOnBranch",
+                      branch_name: commitMutation.branch?.branchName,
+                      expected_head_oid: commitMutation.expectedHeadOid,
+                    }
+                  : {}),
+              });
               let response;
               try {
                 response = await Reflect.apply(snapshot.target, receiver, immutableArgs);
@@ -588,7 +602,6 @@ function wrapClaimEffectClient(client, options) {
               if (effect) {
                 effect.id = graphEffectIdentity(query, immutableVariables, response);
                 effect.outcome = "succeeded";
-                const mutations = mutationArguments(query, immutableVariables);
                 if (mutations.length === 1 && mutations[0].field === "createCommitOnBranch" && typeof response?.createCommitOnBranch?.commit?.oid === "string") effect.commit = response.createCommitOnBranch.commit.oid;
               }
               log.debug("effect.mutate.complete", { recorded: !!effect });

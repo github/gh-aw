@@ -1934,6 +1934,7 @@ async function main(config = {}) {
           validationConfig: config,
           onRecoveredCommit: () => {
             recoveredSignedCommit = true;
+            newCommitCount = 1;
           },
         });
         if (signedCommits && !pushedSha) {
@@ -2056,7 +2057,13 @@ async function main(config = {}) {
               core.error(`Git push failed: ${getErrorMessage(pushError)}`);
 
               if (pushError instanceof SignedCommitPublicationUnconfirmed) {
-                return { success: false, error: pushError.message, error_type: "push_failed" };
+                return {
+                  success: false,
+                  operation_outcome: "indeterminate",
+                  errorCode: "signed_commit_publication_indeterminate",
+                  error: pushError.message,
+                  error_type: "push_failed",
+                };
               }
               if (manifestProtectionFallback) {
                 // Push failed specifically for a protected-file modification. Don't create
@@ -2388,7 +2395,13 @@ async function main(config = {}) {
               core.error(`Git push failed: ${getErrorMessage(pushError)}`);
 
               if (pushError instanceof SignedCommitPublicationUnconfirmed) {
-                return { success: false, error: pushError.message, error_type: "push_failed" };
+                return {
+                  success: false,
+                  operation_outcome: "indeterminate",
+                  errorCode: "signed_commit_publication_indeterminate",
+                  error: pushError.message,
+                  error_type: "push_failed",
+                };
               }
               if (manifestProtectionFallback) {
                 // Push failed specifically for a protected-file modification. Don't create
@@ -2992,15 +3005,15 @@ async function main(config = {}) {
         // Restricting to exactly 1 new commit prevents the CI trigger token being used on
         // multi-commit branches where workflow files may have been iteratively modified.
         transport.assertUnchanged();
-        const ciTriggerResult = recoveredSignedCommit
-          ? { success: true, skipped: true, commit_sha: undefined }
-          : await pushExtraEmptyCommit({
-              assertTransportUnchanged: transport.assertUnchanged,
-              branchName,
-              repoOwner: pushRepoParts.owner,
-              repoName: pushRepoParts.repo,
-              newCommitCount,
-            });
+        if (recoveredSignedCommit) newCommitCount = 1;
+        const ciTriggerResult = await pushExtraEmptyCommit({
+          assertTransportUnchanged: transport.assertUnchanged,
+          branchName,
+          repoOwner: pushRepoParts.owner,
+          repoName: pushRepoParts.repo,
+          newCommitCount,
+          ...(recoveredSignedCommit ? { requireExistingBranch: true, expectedRemoteHead: pushedCommitSha } : {}),
+        });
         if (ciTriggerResult.success && !ciTriggerResult.skipped) {
           core.info("Extra empty commit pushed - CI checks should start shortly");
         }
