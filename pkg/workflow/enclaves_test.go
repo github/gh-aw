@@ -923,7 +923,10 @@ func TestServerEnclavePolicy(t *testing.T) {
 		require.NoError(t, validateCloudHypervisorEnclaves(data), label)
 	}
 	data.RunsOn = "runs-on: self-hosted"
+	data.Network.Firewall.Version = "v0.29.30"
 	require.ErrorContains(t, validateEnclavesConfig(data), "GitHub-hosted")
+	data.Network.Firewall.Version = ""
+	require.NoError(t, validateEnclavesConfig(data))
 	data.RunsOn = ""
 	data.Sandbox.Agent.Runtime = AgentRuntimeDockerSudoIptables
 	require.ErrorContains(t, validateEnclavesConfig(data), "docker-sudo-iptables")
