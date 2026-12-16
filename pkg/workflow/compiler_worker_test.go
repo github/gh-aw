@@ -46,6 +46,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	parent.workflowIdentifier, parent.markdownPath = "old", "old.md"
 	parent.workflowReads.recordRuntimeImport("old.lock.yml")
 	parent.priorManifests["old.lock.yml"] = &GHAWManifest{}
+	parent.repositoryPins.actions = map[string]string{"source/action@v1": "actions/checkout@main"}
 	parent.engineReleaseWarnings = map[string]bool{"old": true}
 	parent.getSharedImportCache()
 	require.NoError(t, os.MkdirAll(filepath.Join(parent.gitRoot, filepath.Dir(RepoConfigFileName)), 0o755))
