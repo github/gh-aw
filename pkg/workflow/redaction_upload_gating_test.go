@@ -209,7 +209,6 @@ func TestCustomSecretMaskingWorkQueueUploadGates(t *testing.T) {
 	}
 	compiler := NewCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	compiler.compileState.durableExecutionPlan = &DurableExecutionPlan{Files: []string{"/tmp/gh-aw/agent/example/sessions"}}
 	adapter := strings.Join(compiler.finishWorkQueuePreparedAdapterSteps(data, "test", nil), "")
 	assert.NotContains(t, adapter, "GH_AW_DURABLE_")
 	assert.Contains(t, adapter, "steps.claim_adapter_context.outputs.active == 'true' && steps.redact_secrets.outcome == 'success' && steps.custom_mask.outcome == 'success'")
