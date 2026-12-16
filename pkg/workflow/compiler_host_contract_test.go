@@ -170,6 +170,39 @@ func TestCompilerUsesRenderingHostsAdapter(t *testing.T) {
 	require.NotContains(t, output, "Parser config")
 }
 
+func TestResolveEffectiveEngineInspection(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeWorkflowFile(t, ".", "shared.md", hostContractEngine)
+	catalog := NewEngineCatalog(NewEngineRegistry())
+	catalog.Register(&EngineDefinition{ID: "host-engine", RuntimeID: "claude"})
+	c := NewCompiler(WithEngineCatalog(catalog))
+	for _, tc := range []struct {
+		name, fields, id, version string
+	}{
+		{"local", "engine: host-engine", "host-engine", ""},
+		{"import", "imports: [shared.md]", "harness-engine", "1.45.0"},
+		{"workflow override", "imports: [shared.md]\nengine: {id: harness-engine, version: '2.0.0'}", "harness-engine", "2.0.0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := "---\n" + tc.fields + "\n---\nRun.\n"
+			id, err := c.ResolveEffectiveEngineID(source, "main.md")
+			require.NoError(t, err)
+			require.Equal(t, tc.id, id)
+			config, err := c.ResolveEffectiveEngineConfig(source, "main.md")
+			require.NoError(t, err)
+			require.Equal(t, id, config.ID)
+			require.Equal(t, tc.version, config.Version)
+			require.Nil(t, c.engineCatalog.Get("harness-engine"))
+			require.False(t, c.engineRegistry.IsValidEngine("harness-engine"))
+		})
+	}
+	const missing = "---\nimports: [missing.md]\n---\nRun.\n"
+	_, err := c.ResolveEffectiveEngineID(missing, "main.md")
+	require.ErrorContains(t, err, "missing.md")
+	_, configErr := c.ResolveEffectiveEngineConfig(missing, "main.md")
+	require.EqualError(t, configErr, err.Error())
+}
+
 func TestCompilerInterleavedEngineCatalog(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeWorkflowFile(t, ".", "first.md", hostContractEngine)
@@ -188,6 +221,12 @@ Run the task.
 	require.NoError(t, err)
 	_, err = c.ParseWorkflowString(strings.ReplaceAll(source, "first.md", "second.md"), "b.md")
 	require.NoError(t, err)
+	host := c.engineCatalog
+	config, err := c.ResolveEffectiveEngineConfig("---\nimports: [second.md]\n---\n", "inspect.md")
+	require.NoError(t, err)
+	require.Equal(t, "harness-engine", config.ID)
+	require.Same(t, host, c.engineCatalog)
+	require.Nil(t, host.Get("harness-engine"))
 	got, err := c.CompileToYAML(a, "a.md")
 	require.NoError(t, err)
 	want, err := compileContractHost(newHostContractCompiler(t, "string", "a.md"), "string", "a.md", source)

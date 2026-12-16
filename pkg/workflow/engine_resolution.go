@@ -35,15 +35,25 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 		return nil, errors.New("workflow path is required to resolve engine imports")
 	}
 	cleanPath := filepath.Clean(markdownPath)
-	result, err := parser.ExtractFrontmatterFromContent(content, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
+	dir := filepath.Dir(cleanPath)
+	cache := c.getSharedImportCache()
+	result, err := parser.ExtractFrontmatterFromContent(content, parser.WithFrontmatterImports(dir, cache))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse workflow frontmatter: %w", err)
 	}
 
-	// Inspect with fresh parse state without replacing the active workflow's engines or schedule.
-	resolver := *c
-	resolver.resetForParse(cleanPath)
-	setup, err := resolver.resolveWorkflowEngine(result, cleanPath, []byte(content), filepath.Dir(cleanPath), nil)
+	// Engine setup registers declarations and temporarily binds strictness.
+	// Give it only the host inputs it needs, not an active parse or job graph.
+	catalog := c.workflowEngineCatalog(nil)
+	resolver := Compiler{
+		workflowRun: workflowRun{engineCatalog: catalog, engineRegistry: catalog.registry},
+		importCache: cache, readOnly: c.readOnly,
+		gitRoot: c.gitRoot, repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
+		engineOverride: c.engineOverride, strictMode: c.strictMode, failFast: c.failFast,
+		diagnosticSink: c.diagnosticSink, verbose: c.verbose, quiet: c.quiet,
+		batchMode: c.batchMode, batchState: batchState{featureUsage: c.featureUsage},
+	}
+	setup, err := resolver.resolveWorkflowEngine(result, cleanPath, []byte(content), dir, nil)
 	if err != nil {
 		return nil, err
 	}

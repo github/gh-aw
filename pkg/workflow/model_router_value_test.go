@@ -405,11 +405,16 @@ func TestCompileRejectsCostSpeedGoal(t *testing.T) {
 		})
 	}
 
-	t.Run("ResolveEffectiveEngineConfig rejects local cost-speed", func(t *testing.T) {
+	t.Run("only config inspection rejects local cost-speed", func(t *testing.T) {
 		dir := t.TempDir()
 		source := routerValueBase + oldPin + costSpeedEngine + "---\nReport.\n"
-		_, err := NewCompiler().ResolveEffectiveEngineConfig(source, filepath.Join(dir, "main.md"))
-		require.Error(t, err)
+		path := filepath.Join(dir, "main.md")
+		c := NewCompiler()
+		id, err := c.ResolveEffectiveEngineID(source, path)
+		require.NoError(t, err)
+		require.Equal(t, "copilot", id)
+		_, err = c.ResolveEffectiveEngineConfig(source, path)
+		require.EqualError(t, err, validateModelRoutingGoal("cost-speed").Error())
 		require.ErrorContains(t, err, "engine.model-routing.goal")
 		require.ErrorContains(t, err, "cost-speed model routing is no longer supported")
 		require.ErrorContains(t, err, "not an alias for cost")

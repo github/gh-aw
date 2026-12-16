@@ -126,7 +126,7 @@ type workflowRun struct {
 	compileState            compileState
 }
 
-func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
+func (c *Compiler) workflowEngineCatalog(parsed *EngineCatalog) *EngineCatalog {
 	if parsed == nil {
 		parsed = c.baseCatalog.clone()
 	}
@@ -134,9 +134,14 @@ func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
 	catalog := *parsed
 	catalog.offline = c.verifyAuthorization
 	catalog.version = c.version
+	return &catalog
+}
+
+func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
+	catalog := c.workflowEngineCatalog(parsed)
 	return workflowRun{
 		engineRegistry:   catalog.registry,
-		engineCatalog:    &catalog,
+		engineCatalog:    catalog,
 		jobManager:       NewJobManager(),
 		stepOrderTracker: NewStepOrderTracker(),
 		artifactManager:  NewArtifactManager(),
