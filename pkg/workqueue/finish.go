@@ -19,7 +19,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Finish step (finish_work_queue_claim.cjs): publish one `finish` commit for
+// Finish step (`gh aw work-queue step finish`): publish one `finish` commit for
 // this run's Dispatch and set work_queue_outcome.
 
 var claimsLog = logger.New("workqueue:claims")

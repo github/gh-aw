@@ -10,7 +10,7 @@ import (
 	"strconv"
 )
 
-// Scheduled queue workers (work_queue_schedule.cjs): a scheduled run of a queue
+// Scheduled queue workers (`gh aw work-queue step schedule`): a scheduled run of a queue
 // worker submits Work for that worker instead of running the agent.
 
 // scheduledTask is the Work one scheduled run submits for its own worker;

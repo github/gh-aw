@@ -19,7 +19,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 )
 
-// Trusted queue controls (work_queue_dispatch.cjs): staged submit and
+// Trusted queue controls (`gh aw work-queue step controls`): staged submit and
 // dispatch_next intents become ledger requests, dispatch_next launches one
 // worker per committed Dispatch, and every intent yields a control receipt.
 

@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Worker termination and agentics maintenance (reconcile_work_queue_run.cjs).
+// Worker termination and agentics maintenance (`step terminate`, `step maintain`).
 
 var runLog = logger.New("workqueue:run")
 

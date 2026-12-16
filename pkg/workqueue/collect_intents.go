@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Agent intent collection (collect_work_queue_intents.cjs): the agent job copies
+// Agent intent collection (`gh aw work-queue step collect-intents`): the agent job copies
 // the staged intent files out of the safe-outputs directory as bytes, never
 // following links; trusted ingestion validates each intent later.
 

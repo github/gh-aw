@@ -21,8 +21,7 @@ import (
 	"github.com/cli/go-gh/v2/pkg/auth"
 )
 
-// gitLedgerStore is the Git transport of the queue ledger
-// (work_queue_git_transport.cjs, work_queue_git_objects.cjs): ref advertisement
+// gitLedgerStore is the Git transport of the queue ledger: ref advertisement
 // with ls-remote, verified fetches into an isolated temporary bare repository,
 // object reads with cat-file, and leased pushes. It never touches the caller's
 // checkout, and the credential reaches Git only through the child environment.

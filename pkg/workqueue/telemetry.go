@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Queue operation spans (work_queue_telemetry.cjs): one span per outermost
+// Queue operation spans: one span per outermost
 // operation; nested reads and publications add their counts to it. Spans are
 // emitted only when GITHUB_AW_OTEL_TRACE_ID is a valid trace ID.
 

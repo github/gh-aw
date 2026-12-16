@@ -13,7 +13,7 @@ import (
 
 var issuesLog = logger.New("workqueue:issues")
 
-// Issue projection (work_queue_issues.cjs): Work becomes task Issues ("cards")
+// Issue projection: Work becomes task Issues ("cards")
 // with lifecycle comments, each issue-mode pool gets a board Issue, and every
 // Issue mutation is recorded by its own tracker_link commit.
 

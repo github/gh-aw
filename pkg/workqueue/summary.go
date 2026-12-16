@@ -15,7 +15,7 @@ import (
 )
 
 // Conclusion step summary of queue activity between the activation snapshot and
-// the conclusion read (work_queue_summary.cjs).
+// the conclusion read (`gh aw work-queue step summary`).
 
 var summaryLog = logger.New("workqueue:summary")
 

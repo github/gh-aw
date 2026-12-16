@@ -9,8 +9,8 @@ import (
 )
 
 // Generic validators over strictly decoded JSON (map[string]any, []any,
-// string, json.Number, bool, nil). They mirror work_queue_codec.cjs exactly so
-// Go and JS reject the same records with the same codes.
+// string, json.Number, bool, nil). Each rejection carries a stable protocol error code
+// that the frozen goldens pin.
 
 var decimalPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
 

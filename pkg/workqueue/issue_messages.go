@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// Issue card, board and comment documents (work_queue_issue_messages.cjs).
+// Issue card, board and comment documents.
 
 var (
 	issueMarker  = regexp.MustCompile(`<!-- gh-aw-work-queue-issue:([^\s>]+) -->`)

@@ -316,7 +316,7 @@ func readOrdered(decoder *json.Decoder) (any, error) {
 	return nil, errors.New("unexpected JSON token")
 }
 
-// Fixture vocabulary (work_queue_test_helpers.cjs and the generator's constants).
+// Fixture vocabulary (the generator's constants).
 
 const (
 	fixtureNextRequest = "request:prefix-fixture"
@@ -377,7 +377,7 @@ func fixtureWork(key string, overrides ...any) *jsObject {
 
 func workEdgeTo(work *jsObject) *jsObject { return obj("kind", "work", "work_id", work.get("work_id")) }
 
-// continuationChild mirrors work_queue_graph.cjs#continuationChild.
+// continuationChild builds the successor Work a finish commit admits for parent.
 func continuationChild(parent *jsObject, route, message string, remaining int, approval *jsObject) *jsObject {
 	nodeKey := "continuation:" + parent.str("work_id")
 	dependsOn := []any{workEdgeTo(parent)}
@@ -441,7 +441,7 @@ func (s *shadowState) cancelClaim(claim *jsObject, reason string, commit *jsObje
 	work.set("state", "available")
 }
 
-// apply mirrors applyCommit of work_queue_replay.cjs on a commit the Go engine accepted.
+// apply applies a commit the Go engine accepted to the generator's state.
 func (s *shadowState) apply(commit *jsObject) {
 	actor, request := commit.child("actor"), commit.child("request")
 	if s.tip == "" {
@@ -571,7 +571,7 @@ func terminalRecord(work *jsObject) bool {
 	return work.str("state") == "completed" || work.str("state") == "cancelled"
 }
 
-// checkpointProjection mirrors work_queue_replay.cjs#checkpointProjection, including map order.
+// checkpointProjection builds the Checkpoint state, preserving the fixture's map order.
 func (s *shadowState) checkpointProjection() *shadowState {
 	folded := &shadowState{repository: s.repository, tip: s.tip, commits: s.commits, works: obj(), claims: obj(), dispatches: obj(), observations: obj(), creators: obj()}
 	for _, id := range s.works.keys {

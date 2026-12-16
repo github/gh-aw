@@ -9,8 +9,7 @@ import (
 	"strings"
 )
 
-// Trusted Issue events (work_queue_issue_events.cjs, cancel_work_queue_closed_issue.cjs,
-// steer_work_queue_issue.cjs): a closed tracking Issue cancels its Work, a writer's
+// Trusted Issue events (`gh aw work-queue step issue-event`): a closed tracking Issue cancels its Work, a writer's
 // comment steers it, and a committed change is projected onto Issues at once.
 
 const issueClosedReason = "tracker_closed"

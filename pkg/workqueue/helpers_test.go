@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Go mirrors of work_queue_test_helpers.cjs.
+// Ledger and fixture builders shared by the package tests.
 
 const testRepository = "owner/repo"
 const testWorkerWorkflow = ".github/workflows/worker.lock.yml"
