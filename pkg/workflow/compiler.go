@@ -149,6 +149,8 @@ func (c *Compiler) recordDockerImages(images []string, pins []GHAWManifestContai
 	c.compileState.dockerImagePins = mergeDockerImagePins(c.compileState.dockerImagePins, pins)
 }
 
+// Combine source failures with this build's lookups (including safe outputs).
+// Keep source order for linting and let result and manifest sorting use a fresh slice.
 func (c *Compiler) allActionResolutionFailures(data *WorkflowData) []GHAWManifestResolutionFailure {
 	var out []GHAWManifestResolutionFailure
 	if data != nil {
