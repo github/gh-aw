@@ -34,9 +34,9 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult)
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		compilerMainJobLog.Printf("Adding actions-folder checkout and setup steps (ref=%q, scriptMode=%v)", setupActionRef, c.GetActionMode().IsScript())
-		// A queue agent job installs the CLI right here unless dev mode builds it from the
-		// default workspace checkout (generateAppTokenAndDefaultCheckoutSteps).
-		workQueueCLI := isWorkQueueEnabled(data) && !c.agentBuildsWorkQueueCLIFromWorkspace(data)
+		// A queue agent job installs (dev mode: builds from the gh-aw sources of the
+		// actions-folder checkout) the CLI right here, before the workspace checkout.
+		workQueueCLI := isWorkQueueEnabled(data)
 		steps = append(steps, c.generateCheckoutActionsFolderForJob(data, workQueueCLI)...)
 		agentTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		agentParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)

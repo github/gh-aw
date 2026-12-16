@@ -86,7 +86,7 @@ pre-agent-steps:
       assert.ok(work.smoke_mode === undefined || work.smoke_mode === "fail-once", "Unknown smoke_mode");
       // Lineage and attempts come from the replayed ledger, not from the agent-facing view.
       const { execFileSync } = require("node:child_process");
-      const { works } = JSON.parse(execFileSync(path.join(process.env.RUNNER_TEMP, "gh-aw/gh-aw"), ["work-queue", "snapshot", "show"], { encoding: "utf8" })).projection;
+      const { works } = JSON.parse(execFileSync(path.join(process.env.RUNNER_TEMP, "gh-aw/gh-aw"), ["work-queue", "snapshot", "show"], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 })).projection;
       const record = works[claim.work_id];
       assert.ok(record, "Assigned Work must be in the replayed snapshot");
       assert.equal(record.state, "claimed");

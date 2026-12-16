@@ -100,17 +100,9 @@ func (c *Compiler) generateCheckoutActionsFolderForJob(data *WorkflowData, workQ
 	return c.checkoutActionsFolder(getActionTagFromFeatures(data), workQueueCLI)
 }
 
-// agentBuildsWorkQueueCLIFromWorkspace reports whether a queue agent job builds the CLI
-// in dev mode from its default workspace checkout (writeAgentWorkQueueCLIBuildSteps).
-// Every other queue agent job installs it right after Setup Scripts
-// (generateAgentWorkQueueCLIInstallSteps).
-func (c *Compiler) agentBuildsWorkQueueCLIFromWorkspace(data *WorkflowData) bool {
-	return isWorkQueueEnabled(data) && c.workQueueCLIBuildsFromSource(data) && c.shouldAddCheckoutStep(data)
-}
-
 // generateAgentWorkQueueCLIInstallSteps is generateWorkQueueCLIInstallSteps for the agent
-// job, whose install also serves the agentic-workflows MCP server (and then keeps that
-// server's credential): the MCP setup does not install the binary again.
+// job, whose release install also serves the agentic-workflows MCP server (and then keeps
+// that server's credential): the MCP setup does not install the binary again.
 func (c *Compiler) generateAgentWorkQueueCLIInstallSteps(data *WorkflowData) []string {
 	token := workQueueCLIDefaultToken
 	if data.Tools.HasTool("agentic-workflows") {
@@ -119,18 +111,6 @@ func (c *Compiler) generateAgentWorkQueueCLIInstallSteps(data *WorkflowData) []s
 	var b strings.Builder
 	writeWorkQueueCLISteps(&b, c.workQueueCLIInstallMode(data), c.ghAwCLISetupConfig(data, token))
 	return []string{b.String()}
-}
-
-// writeAgentWorkQueueCLIBuildSteps builds the CLI after the agent job's dev-mode default
-// checkout. With the agentic-workflows tool, its dev-mode image build and install move
-// here instead, and the install copies the binary to GhAwBinaryPath.
-func (c *Compiler) writeAgentWorkQueueCLIBuildSteps(yaml *strings.Builder, data *WorkflowData) {
-	if data.Tools.HasTool("agentic-workflows") {
-		c.generateDevModeCLIBuildSteps(yaml)
-		generateAgenticWorkflowsInstallStep(c, yaml, true, data)
-		return
-	}
-	writeWorkQueueCLISteps(yaml, ActionModeDev, ghAwSetupStepConfig{})
 }
 
 // generatedWorkQueueCLISetupConfig is the setup-cli configuration of a repository-level

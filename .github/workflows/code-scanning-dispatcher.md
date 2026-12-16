@@ -61,7 +61,7 @@ steps:
         const { buildCodeScanningPlan, listOpenPullFiles } = require(path.join(actions, "code_scanning_portfolio.cjs"));
         const alerts = await github.paginate(github.rest.codeScanning.listAlertsForRepo, { ...context.repo, state: "open", per_page: 100 });
         const pulls = await listOpenPullFiles(github, context.repo);
-        const queue = JSON.parse(execFileSync(cli, ["work-queue", "snapshot", "show"], { encoding: "utf8" }));
+        const queue = JSON.parse(execFileSync(cli, ["work-queue", "snapshot", "show"], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }));
         const plan = buildCodeScanningPlan({
           alerts,
           pulls,

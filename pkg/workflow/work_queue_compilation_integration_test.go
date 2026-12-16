@@ -201,6 +201,15 @@ Compile each work-queue workflow phase.
 	agentInstall := max(strings.Index(agent, "- name: Build gh-aw CLI\n"), strings.Index(agent, "- name: Copy gh-aw binary for MCP Server\n"))
 	require.Less(t, agentInstall, strings.Index(agent, "User origin ordering marker"))
 	require.Less(t, agentInstall, strings.Index(agent, "Start MCP Gateway"))
+	if compiler.GetActionMode().IsDev() {
+		// Dev mode builds from the gh-aw sources of the actions-folder checkout, never
+		// from the workflow repository's workspace checkout.
+		actionsCheckout := agent[strings.Index(agent, "- name: Checkout actions folder\n"):]
+		require.Contains(t, actionsCheckout[:strings.Index(actionsCheckout, "persist-credentials")], "repository: github/gh-aw\n          sparse-checkout: |\n            actions\n            cmd\n            pkg\n")
+		if checkout := strings.Index(agent, "- name: Checkout repository\n"); checkout >= 0 {
+			require.Less(t, agentInstall, checkout)
+		}
+	}
 }
 
 func TestWorkQueueGlobalPreviewCompilation(t *testing.T) {
