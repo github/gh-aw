@@ -210,35 +210,23 @@ func (r *Runner) Select(ids ...string) (*Runner, error) {
 // Run returns diagnostics even when another rule fails. Tooling failures are
 // errors, not successful empty reports. Rule IDs/severities are registry-owned.
 func (r *Runner) Run(ctx context.Context, input Input) ([]Diagnostic, error) {
-	if input.Workflow == nil && input.Document == nil {
-		return nil, errors.New("workflow lint requires an Actions or AW AST")
-	}
-	suppressions, suppressionErr := r.commentSuppressions(input)
-	diagnostics, err := r.runRules(ctx, input, suppressions, suppressionErr)
-	return normalizeDiagnosticsPerformance(ctx, diagnostics), err
+	return r.prepare(ctx, input, false)()
 }
 
-// PrepareWorkerLint runs local checks now. Only accepted workflows may advance
-// the shared reachability circuit breaker. Parse suppressions and normalize the
-// combined findings once, just as in Run.
+// PrepareWorkerLint runs local checks now and returns the ordered completion
+// step. Only accepted workflows may advance the reachability circuit breaker.
 func (r *Runner) PrepareWorkerLint(ctx context.Context, input Input) func() ([]Diagnostic, error) {
-	suppressions, suppressionErr := r.commentSuppressions(input)
-	ordered := Input{Workflow: input.Workflow, Document: input.Document, SourcePath: input.SourcePath, CommitVerifier: input.CommitVerifier}
-	input.CommitVerifier = nil
-	diagnostics, err := r.runRules(ctx, input, suppressions, suppressionErr)
-	return func() ([]Diagnostic, error) {
-		if ordered.CommitVerifier != nil {
-			reachability := Runner{rules: []Rule{ImpostorCommitRule()}}
-			more, reachErr := reachability.runRules(ctx, ordered, suppressions, nil)
-			diagnostics = append(diagnostics, more...)
-			err = errors.Join(err, reachErr)
-		}
-		return normalizeDiagnosticsPerformance(ctx, diagnostics), err
-	}
+	return r.prepare(ctx, input, true)
 }
 
-func (r *Runner) runRules(ctx context.Context, input Input, suppressions lintSuppressions, suppressionErr error) ([]Diagnostic, error) {
+func (r *Runner) prepare(ctx context.Context, input Input, worker bool) func() ([]Diagnostic, error) {
+	if input.Workflow == nil && input.Document == nil {
+		return func() ([]Diagnostic, error) {
+			return nil, errors.New("workflow lint requires an Actions or AW AST")
+		}
+	}
 	var diagnostics []Diagnostic
+	suppressions, suppressionErr := r.commentSuppressions(input)
 	failures := []error{suppressionErr}
 	region := trace.StartRegion(ctx, "workflow:lint")
 	defer region.End()
@@ -250,9 +238,16 @@ func (r *Runner) runRules(ctx context.Context, input Input, suppressions lintSup
 				time.Since(started).Nanoseconds(), checked, len(diagnostics), len(failures) != 0 || ctx.Err() != nil)
 		}()
 	}
+	var verifier CommitVerifier
+	if worker {
+		verifier, input.CommitVerifier = input.CommitVerifier, nil
+	}
+	var reachability func()
 	for _, rule := range r.rules {
 		if err := ctx.Err(); err != nil {
-			return diagnostics, errors.Join(append(failures, err)...)
+			return func() ([]Diagnostic, error) {
+				return diagnostics, errors.Join(append(failures, err)...)
+			}
 		}
 		targets := rule.Targets
 		if targets == 0 {
@@ -262,31 +257,59 @@ func (r *Runner) runRules(ctx context.Context, input Input, suppressions lintSup
 			continue
 		}
 		checked++
-		findings, err := checkRulePerformance(ctx, rule, input)
-		if err != nil {
-			failures = append(failures, fmt.Errorf("lint rule %s: %w", rule.ID, err))
-		}
-		for _, diagnostic := range findings {
-			if diagnostic.Source == 0 {
-				diagnostic.Source = AWAST
-				if input.Workflow != nil && targets&ActionsAST != 0 {
-					diagnostic.Source = ActionsAST
+		if verifier != nil && rule.ID == ImpostorCommitRule().ID {
+			// Keep analysis errors in registry order even if later rules fail.
+			slot := len(failures)
+			failures = append(failures, nil)
+			ordered := Input{Workflow: input.Workflow, Document: input.Document, SourcePath: input.SourcePath, CommitVerifier: verifier}
+			reachability = func() {
+				if err := ctx.Err(); err != nil {
+					failures[slot] = err
+					return
 				}
+				diagnostics, failures[slot] = rule.appendDiagnostics(ctx, ordered, suppressions, diagnostics)
 			}
-			if suppressions.contains(rule.ID, diagnostic) {
-				continue
-			}
-			diagnostic.RuleID = rule.ID
-			if !slices.Contains(rule.FindingThreatRuleIDs, diagnostic.ThreatRuleID) {
-				diagnostic.ThreatRuleID = rule.ThreatRuleID
-			}
-			if diagnostic.Severity == "" {
-				diagnostic.Severity = rule.Severity
-			}
-			diagnostics = append(diagnostics, diagnostic)
+			continue
+		}
+		var err error
+		diagnostics, err = rule.appendDiagnostics(ctx, input, suppressions, diagnostics)
+		if err != nil {
+			failures = append(failures, err)
 		}
 	}
-	return diagnostics, errors.Join(failures...)
+	return func() ([]Diagnostic, error) {
+		if reachability != nil {
+			reachability()
+		}
+		return normalizeDiagnosticsPerformance(ctx, diagnostics), errors.Join(failures...)
+	}
+}
+
+func (rule Rule) appendDiagnostics(ctx context.Context, input Input, suppressions lintSuppressions, diagnostics []Diagnostic) ([]Diagnostic, error) {
+	findings, err := checkRulePerformance(ctx, rule, input)
+	if err != nil {
+		err = fmt.Errorf("lint rule %s: %w", rule.ID, err)
+	}
+	for _, diagnostic := range findings {
+		if diagnostic.Source == 0 {
+			diagnostic.Source = AWAST
+			if input.Workflow != nil && (rule.Targets == 0 || rule.Targets&ActionsAST != 0) {
+				diagnostic.Source = ActionsAST
+			}
+		}
+		if suppressions.contains(rule.ID, diagnostic) {
+			continue
+		}
+		diagnostic.RuleID = rule.ID
+		if !slices.Contains(rule.FindingThreatRuleIDs, diagnostic.ThreatRuleID) {
+			diagnostic.ThreatRuleID = rule.ThreatRuleID
+		}
+		if diagnostic.Severity == "" {
+			diagnostic.Severity = rule.Severity
+		}
+		diagnostics = append(diagnostics, diagnostic)
+	}
+	return diagnostics, err
 }
 
 func sortDiagnostics(diagnostics []Diagnostic) {

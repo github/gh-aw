@@ -451,6 +451,7 @@ Run.
 	for _, fail := range []bool{false, true} {
 		want, report, issues := run(1, fail)
 		if fail {
+			require.NotEmpty(t, issues)
 			require.Contains(t, issues[0].Message, "write workflow lint warning")
 			require.NotContains(t, want, "LINT_TEST_TOKEN")
 		} else {
@@ -458,10 +459,10 @@ Run.
 			require.Contains(t, want, "LINT_TEST_TOKEN")
 		}
 		require.Contains(t, want, "[unpinned-package-exec]")
-		got, parallel, errors := run(4, fail)
+		got, parallel, parallelIssues := run(4, fail)
 		assert.Equal(t, want, got)
 		assert.Equal(t, report, parallel)
-		assert.Equal(t, issues, errors)
+		assert.Equal(t, issues, parallelIssues)
 	}
 }
 
