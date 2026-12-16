@@ -76,11 +76,12 @@ func compileAdaptiveRouting(t *testing.T, source, repoConfig string, files map[s
 	}
 	compiler := NewCompiler(WithNoEmit(true))
 	compiler.gitRoot = root
+	defer compiler.finishRun(compiler.engineCatalog)
 	var result adaptiveRoutingCompilation
 	result.stderr = testutil.CaptureStderr(t, func() {
 		result.data, result.err = compiler.ParseWorkflowFile(workflowPath)
 		if result.err == nil {
-			result.lock, result.err = compiler.CompileToYAML(result.data, workflowPath)
+			result.lock, result.err = compiler.compileToYAML(result.data, workflowPath)
 			result.hashes = compiler.compileState.hashes
 		}
 	})

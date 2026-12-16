@@ -42,7 +42,8 @@ jobs:
     if: ${{ always() || true }}
 `), "version-check.md")
 	require.NoError(t, err)
-	output, err := compiler.CompileToYAML(data, "version-check.md")
+	defer compiler.finishRun(compiler.engineCatalog)
+	output, err := compiler.compileToYAML(data, "version-check.md")
 	require.NoError(t, err)
 	var compiled struct {
 		Jobs map[string]struct {

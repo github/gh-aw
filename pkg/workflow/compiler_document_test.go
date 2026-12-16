@@ -164,7 +164,8 @@ func TestSourceDocumentHashes(t *testing.T) {
 			default:
 				data.Document.FrontmatterYAML = "on: workflow_dispatch"
 			}
-			_, err := compiler.CompileToYAML(data, path)
+			defer compiler.finishRun(compiler.engineCatalog)
+			_, err := compiler.compileToYAML(data, path)
 			require.NoError(t, err)
 			hashes := compiler.compileState.hashes
 			require.NotNil(t, hashes)

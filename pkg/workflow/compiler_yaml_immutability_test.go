@@ -182,6 +182,26 @@ func TestCompileWorkflowDataValidationFailureLeavesInputAndRetryIntact(t *testin
 	assert.Equal(t, freshDiagnostics, retryDiagnostics)
 }
 
+func TestCompileToYAMLLeavesInputUnchanged(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "workflow.md"
+	compiler := newHostContractCompiler(t, "string", path)
+	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nReview the repository.\n", path)
+	require.NoError(t, err)
+
+	data.Triggers.YAML = "on:\n  pull_request_target:"
+	before := snapshotWorkflowData(data)
+	_, err = compiler.CompileToYAML(data, path)
+	assert.Equal(t, before, snapshotWorkflowData(data))
+	require.ErrorContains(t, err, "pull_request_target changed after parsing")
+
+	data.Triggers.YAML = "on:\n  workflow_dispatch:"
+	before = snapshotWorkflowData(data)
+	_, err = compiler.CompileToYAML(data, path)
+	assert.Equal(t, before, snapshotWorkflowData(data))
+	require.NoError(t, err)
+}
+
 func TestGenerateAndValidateYAML_WorkflowCallSinglePassAndImmutable(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "reusable.md")
