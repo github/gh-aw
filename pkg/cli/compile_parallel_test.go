@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -565,6 +566,60 @@ Run.
 		} else {
 			assert.Equal(t, serial, results[1].Errors)
 		}
+	}
+}
+
+func TestCompileRemoteImportCancellation(t *testing.T) {
+	for _, tc := range []struct {
+		name, source, endpoint string
+		workers                int
+		replay                 bool
+	}{
+		{"serial optional lookup", "---\n@include? owner/repo/shared.md@main\n", "/commits/main", 1, false},
+		{"parallel download", "imports:\n  - owner/repo/shared.md@0123456789abcdef0123456789abcdef01234567\n---\nRun.\n", "/contents/shared.md", 4, false},
+		{"final replay", "---\n@include first.lock.yml\n@include owner/repo/shared.md@main\n", "/commits/main", 4, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := directoryCompileFixture(t, "first", "remote")
+			firstLock := stringutil.MarkdownToLockFile(files[0])
+			remoteLock := stringutil.MarkdownToLockFile(files[1])
+			if tc.workers == 1 {
+				files = files[1:]
+			}
+			require.NoError(t, os.WriteFile(remoteLock, []byte("previous lock\n"), 0o644))
+			require.NoError(t, os.WriteFile(files[len(files)-1], []byte("---\non: workflow_dispatch\n"+tc.source), 0o644))
+			t.Setenv("GH_TOKEN", "test-token")
+			t.Setenv("GH_HOST", "github.com")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			original := http.DefaultTransport
+			t.Cleanup(func() { http.DefaultTransport = original })
+			var requests atomic.Int32
+			http.DefaultTransport = roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+				requests.Add(1)
+				assert.True(t, strings.HasSuffix(req.URL.Path, tc.endpoint), req.URL.Path)
+				cancel()
+				select {
+				case <-req.Context().Done():
+					return nil, req.Context().Err()
+				case <-time.After(2 * time.Second):
+					t.Error("remote import did not observe compilation cancellation")
+					return nil, errors.New("stalled request")
+				}
+			})
+			var results []ValidationResult
+			stage := compilePipelineStage{compiler: workflow.NewCompiler(), config: CompileConfig{Workers: tc.workers}, stats: &CompilationStats{}, results: &results}
+			require.ErrorIs(t, stage.compile(ctx, files, false), context.Canceled)
+			assert.Equal(t, int32(1), requests.Load())
+			content, err := os.ReadFile(remoteLock)
+			require.NoError(t, err)
+			assert.Equal(t, "previous lock\n", string(content))
+			if tc.replay {
+				assert.FileExists(t, firstLock, "the remote lookup should only run during replay")
+			} else {
+				assert.NoFileExists(t, firstLock)
+			}
+		})
 	}
 }
 

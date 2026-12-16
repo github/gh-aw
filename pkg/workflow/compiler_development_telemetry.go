@@ -27,19 +27,11 @@ func (c *Compiler) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData,
 	if err := prepareDryRunWorkflowDispatch(result); err != nil {
 		return nil, err
 	}
-	if result.Env.YAML != "" {
-		env, err := removeDryRunTelemetryEnv(result.Env.YAML)
-		if err != nil {
-			return nil, err
-		}
-		result.Env.YAML = env
+	env, err := filterDryRunWorkflowEnv(result.Env)
+	if err != nil {
+		return nil, err
 	}
-	result.Env.Sources = maps.Clone(data.Env.Sources)
-	for name := range result.Env.Sources {
-		if isDryRunTelemetryEnv(name) {
-			delete(result.Env.Sources, name)
-		}
-	}
+	result.Env = env
 	if result.Engine != nil {
 		engine := *result.Engine
 		engine.Env = maps.Clone(engine.Env)
@@ -51,6 +43,19 @@ func (c *Compiler) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData,
 		result.Engine = &engine
 	}
 	return result, nil
+}
+
+func filterDryRunWorkflowEnv(env WorkflowEnv) (WorkflowEnv, error) {
+	if env.YAML != "" {
+		filtered, err := removeDryRunTelemetryEnv(env.YAML)
+		if err != nil {
+			return WorkflowEnv{}, err
+		}
+		env.YAML = filtered
+	}
+	env.Sources = maps.Clone(env.Sources)
+	maps.DeleteFunc(env.Sources, func(name, _ string) bool { return isDryRunTelemetryEnv(name) })
+	return env, nil
 }
 
 func prepareDryRunWorkflowDispatch(data *WorkflowData) error {

@@ -101,8 +101,33 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	}
 	require.Same(t, parent.priorManifests["old.lock.yml"], worker.priorManifests["old.lock.yml"])
 	require.Equal(t, parent.importCache.GetCacheDir(), worker.importCache.GetCacheDir())
+	require.Same(t, parent.ctx, parent.importCache.Context())
+	require.Same(t, worker.ctx, worker.importCache.Context())
+	next, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	worker.SetContext(next)
+	require.Equal(t, next.Done(), worker.importCache.Context().Done())
+	require.Same(t, parent.ctx, parent.importCache.Context())
 	_, err := worker.importCache.Set("owner", "repo", "shared.md", "sha", []byte("data"))
 	require.ErrorContains(t, err, "read-only import cache")
+}
+
+func TestCompilerRemoteImportCancellation(t *testing.T) {
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	ctx, cancel := context.WithCancel(t.Context())
+	c.SetContext(ctx)
+	cancel()
+	const spec = "owner/repo/shared.md@main"
+	err := scanImportedMarkdownFiles(c.diagnosticSink, []string{spec}, c.gitRoot, c.getSharedImportCache())
+	require.ErrorIs(t, err, context.Canceled)
+
+	source := filepath.Join(c.gitRoot, "remote.md")
+	require.NoError(t, os.WriteFile(source, []byte("---\non: workflow_dispatch\nimports:\n  - "+spec+"\n---\nRun.\n"), 0o644))
+	_, err = c.ParseWorkflowFile(source)
+	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, c.CompileWorkflow(source), context.Canceled)
+	require.NoFileExists(t, stringutil.MarkdownToLockFile(source))
 }
 
 func TestCompilerWorkerBatchSnapshot(t *testing.T) {
@@ -140,7 +165,9 @@ func TestCompilerWorkerOrderedMerge(t *testing.T) {
 			key := strings.ToUpper(strings.TrimSuffix(path, ".md")) + "_TOKEN"
 			writeWorkflowFile(t, ".", path, `---
 on: workflow_dispatch
-engine: copilot
+engine:
+  id: copilot
+  context-window: 1000000
 strict: true
 redirect: owner/repo/workflows/new-location.md@main
 sandbox:
@@ -225,6 +252,7 @@ Run the task.
 	require.Empty(t, stderr)
 	got := captured.String()
 	require.Equal(t, want, got)
+	require.Equal(t, 2, strings.Count(got, "does not support context-window"))
 	require.Equal(t, 2, strings.Count(got, "sandbox.agent.config.filesystem.allow-write is ignored"))
 	require.Equal(t, 2, strings.Count(got, "workflow redirect configured"))
 	require.NotContains(t, got, "discard")

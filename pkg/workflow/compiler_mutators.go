@@ -15,6 +15,9 @@ func (c *Compiler) SetContext(ctx context.Context) {
 		ctx = context.WithValue(ctxutil.OrBackground(ctx), actionUsageKey{}, &c.worker.actionUsage)
 	}
 	c.ctx = ctx
+	if c.importCache != nil {
+		c.importCache.SetContext(ctx)
+	}
 }
 
 // The empty default is meaningful: a public-host request must not inherit a
@@ -218,6 +221,7 @@ func (c *Compiler) getSharedImportCache() *parser.ImportCache {
 			baseDir = cwd
 		}
 		c.importCache = parser.NewImportCache(baseDir)
+		c.importCache.SetContext(c.ctx)
 		logTypes.Print("Initialized shared import cache for compiler")
 	}
 	c.importCache.SetReadOnly(c.readOnly)

@@ -31,6 +31,7 @@ func (c *Compiler) CloneForWorker() *Compiler {
 	w := *c
 	w.worker = &deferredWorkflowOutput{}
 	w.writer = w.worker
+	w.importCache = nil // SetContext must not update the parent's handle.
 	w.SetContext(c.ctx)
 	w.resetForParse("")
 	w.workflowIdentifier = ""
@@ -38,7 +39,6 @@ func (c *Compiler) CloneForWorker() *Compiler {
 	w.allowedDomainsCache = make(map[string]allowedDomain)
 	w.permissionWarningShown = make(map[string]string)
 	w.priorManifests = maps.Clone(c.priorManifests)
-	w.importCache = nil
 	cache := w.getSharedImportCache()
 	cache.SetLocalIncludeObserver(w.workflowReads.recordRuntimeImport)
 	if w.verifyAuthorization {
