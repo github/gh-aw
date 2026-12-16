@@ -788,8 +788,6 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 		return nil, formatCompilerError(markdownPath, "error", "YAML generation: "+err.Error(), err)
 	}
 	compileResult := c.buildCompileResult(workflowData)
-	c.reportDefaultModelRouting(workflowData, markdownPath)
-	c.reportAutoModelRouting(workflowData, markdownPath)
 
 	// Enforce safe update mode: emit a warning prompt (not a hard error) when unapproved
 	// secrets or action changes are detected.  body* vars contain data collected from the
@@ -797,6 +795,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	//
 	// Emitting a warning instead of failing allows compilation to succeed so that the lock
 	// file is written and the agent receives the actionable guidance embedded in the warning.
+	var enforceErr error
 	if safeUpdateEnabled {
 		prTransition := PullRequestEventTransition{
 			OldHasPullRequest:           oldHasPR,
@@ -804,7 +803,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 			CurrentHasPullRequest:       workflowData.Triggers.hasPullRequest,
 			CurrentHasPullRequestTarget: workflowData.Triggers.hasPullRequestTarget,
 		}
-		if enforceErr := EnforceSafeUpdate(SafeUpdateOptions{
+		enforceErr = EnforceSafeUpdate(SafeUpdateOptions{
 			Manifest:                oldManifest,
 			SecretNames:             bodySecrets,
 			DynamicSecretReferences: compileResult.DynamicSecretReferences,
@@ -812,19 +811,28 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 			CurrentRedirect:         workflowData.Redirect,
 			PullRequestTransition:   prTransition,
 			MemoryValidationScripts: collectMemoryValidationScripts(workflowData),
-		}); enforceErr != nil {
-			warningMsg := buildSafeUpdateWarningPrompt(enforceErr.Error())
-			c.AddSafeUpdateWarning(warningMsg)
-			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", enforceErr.Error()))
-			c.IncrementWarningCount()
-		}
+		})
 	}
 
-	// Mark compiler-generated actions as used to prevent pruning.
-	// This handles actions that are hardcoded in code generators (cache.go,
-	// checkout_step_generator.go, etc.) rather than resolved from markdown workflows.
-	if resolver := c.GetSharedActionResolver(); resolver != nil {
-		resolver.MarkCompilerGeneratedActionsAsUsed()
+	// Publish these effects only after all lint diagnostics were written successfully.
+	publish := func(parent *Compiler) {
+		parent.reportDefaultModelRouting(workflowData, markdownPath)
+		parent.reportAutoModelRouting(workflowData, markdownPath)
+		if enforceErr != nil {
+			parent.AddSafeUpdateWarning(buildSafeUpdateWarningPrompt(enforceErr.Error()))
+			parent.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", enforceErr.Error()))
+			parent.IncrementWarningCount()
+		}
+
+		// Hardcoded generator actions aren't necessarily resolved from Markdown.
+		if resolver := parent.GetSharedActionResolver(); resolver != nil {
+			resolver.MarkCompilerGeneratedActionsAsUsed()
+		}
+	}
+	if c.worker != nil {
+		c.worker.enqueue(publish)
+	} else {
+		publish(c)
 	}
 
 	// Write output
