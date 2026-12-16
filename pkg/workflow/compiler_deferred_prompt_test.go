@@ -406,7 +406,7 @@ Result: ${{ needs.release.result }}
 	t.Run("workflow import", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), ".github", "workflows")
 		require.NoError(t, os.MkdirAll(dir, 0o700))
-		writeWorkflowFile(t, dir, "prompt.md", prompt)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "prompt.md"), []byte(prompt), 0o600))
 		checkDeferredPromptJobs(t, dir, "imports: [prompt.md]\n---\nReport the release.\n")
 	})
 }
