@@ -70,7 +70,8 @@ func (c *Compiler) CompileWorkflow(markdownPath string) error {
 func (c *Compiler) compileWorkflow(markdownPath string) error {
 	// Parse the markdown file
 	workflowLog.Printf("Parsing workflow file")
-	workflowData, err := c.ParseWorkflowFile(markdownPath)
+	file := c.inputsFor(markdownPath)
+	workflowData, err := c.parseFile(file)
 	if err != nil {
 		// ParseWorkflowFile already returns formatted compiler errors; pass them through.
 		if isFormattedCompilerError(err) {
@@ -81,40 +82,47 @@ func (c *Compiler) compileWorkflow(markdownPath string) error {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
-	_, err = c.compileWorkflowData(workflowData, markdownPath, c.workflowOutput())
+	_, err = c.compileWorkflowData(workflowData, file, c.workflowOutput())
 	return err
 }
 
 // resetForParse resets per-workflow parse state while preserving long-lived
 // compiler options, shared caches, batch warning lists, and workflowIdentifier.
-func (c *Compiler) resetForParse(markdownPath string) {
+func (c *Compiler) resetForParse(file fileInputs) {
 	c.workflowReads = workflowReadRecorder{}
-	if c.worker != nil && markdownPath != "" {
-		c.workflowReads.recordPath(markdownPath)
+	if c.worker != nil && file.path != "" {
+		c.workflowReads.recordPath(file.path)
 	}
-	c.markdownPath = markdownPath
-	c.workflowRun = c.newWorkflowRun(nil)
+	c.startRun(file)
 	c.configureGHESCompatibility()
+}
+
+func (c *Compiler) startRun(file fileInputs) {
+	c.workflowRun = c.newWorkflowRun(nil)
+	c.file = &file
+	c.markdownPath = file.path
+	if c.importCache != nil {
+		c.importCache.SetContext(file.ctx)
+	}
 }
 
 // compileWorkflowData and compileToYAML start each build here, binding the
 // workflow's declarations to the rendering host's engine registrations.
-func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) error {
+func (c *Compiler) resetForCompile(workflowData *WorkflowData, file fileInputs) error {
 	// A single-use worker must retain reads from the parse phase too.
 	if c.worker == nil {
 		c.workflowReads = workflowReadRecorder{}
 	}
-	c.workflowRun = c.newWorkflowRun(nil)
+	c.startRun(file)
 	maps.Copy(c.engineCatalog.definitions, workflowData.EngineDefinitions.ByID)
 	for _, def := range workflowData.EngineDefinitions.DeclaredRuntimes {
 		if err := c.engineRegistry.registerDeclaredRuntime(def); err != nil {
-			return formatCompilerError(markdownPath, "error", err.Error(), err)
+			return formatCompilerError(file.path, "error", err.Error(), err)
 		}
 	}
 	c.stringRun = workflowData.Document.Source != nil && workflowData.Document.Source.IsVirtual()
 	c.sandboxedSteps.count = workflowData.SandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
-	c.markdownPath = markdownPath
 	c.compileState = compileState{
 		active:          true,
 		policy:          c.bindCompilePolicy(workflowData),
@@ -134,6 +142,9 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 func (c *Compiler) finishRun(host *EngineCatalog) {
 	c.compileState.active = false
 	c.workflowRun = c.newWorkflowRun(host)
+	if c.importCache != nil {
+		c.importCache.SetContext(c.ctx)
+	}
 }
 
 func (c *Compiler) recordActionResolutionFailure(failure GHAWManifestResolutionFailure) {
@@ -673,10 +684,11 @@ func (c *Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath 
 // authorization verification, and SBOM export) without writing them onto workflowData.
 func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error) {
 	defer c.finishRun(c.engineCatalog)
-	return c.compileWorkflowData(workflowData, markdownPath, c.workflowOutput())
+	return c.compileWorkflowData(workflowData, c.inputsFor(markdownPath), c.workflowOutput())
 }
 
-func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath string, output workflowOutput) (*CompileResult, error) { //nolint:largefunc // Existing compilation lifecycle remains centralized.
+func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInputs, output workflowOutput) (*CompileResult, error) { //nolint:largefunc // Existing compilation lifecycle remains centralized.
+	markdownPath := file.path
 	// Track compilation time for performance monitoring
 	startTime := time.Now()
 	defer func() {
@@ -684,7 +696,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	}()
 
 	workflowData = workflowForCompile(workflowData)
-	if err := c.resetForCompile(workflowData, markdownPath); err != nil {
+	if err := c.resetForCompile(workflowData, file); err != nil {
 		return nil, err
 	}
 

@@ -109,7 +109,7 @@ func TestCompileParallelReplay(t *testing.T) {
 	files := directoryCompileFixture(t, "a-target", "b-call", "c-dispatch", "d-import", "e-blocked")
 	for i, contents := range []string{
 		"---\non:\n  workflow_dispatch:\n  workflow_call:\n---\nRun.\n",
-		"---\non: workflow_dispatch\nsafe-outputs:\n  call-workflow:\n    workflows: [a-target]\n---\nRun.\n",
+		"---\non:\n  workflow_dispatch:\n  schedule: daily\nsafe-outputs:\n  call-workflow:\n    workflows: [a-target]\n---\nRun.\n",
 		"---\non: workflow_dispatch\nsafe-outputs:\n  dispatch-workflow:\n    workflows: [alias]\n---\nRun.\n",
 		"---\non: workflow_dispatch\n---\n{{#runtime-import .github/prompt.txt}}\n",
 	} {
@@ -135,7 +135,7 @@ func TestCompileParallelReplay(t *testing.T) {
 		require.NoError(t, os.WriteFile(callee, []byte("on: push\n"), 0o644))
 		require.NoError(t, os.Link(callee, filepath.Join(dir, "alias.yml")))
 		var results []ValidationResult
-		config := CompileConfig{Workers: workers, Validate: true, JSONOutput: true, ExplicitBoolFlags: map[string]bool{"validate": true}}
+		config := CompileConfig{Workers: workers, ScheduleSeed: "locked/repo", Validate: true, JSONOutput: true, ExplicitBoolFlags: map[string]bool{"validate": true}}
 		options := workflow.CompilerOptions{
 			Validate: true, Lint: true, BatchMode: true, Quiet: true,
 			ActionMode: compileActionMode(config.ActionMode, config.ActionTag),
@@ -149,6 +149,8 @@ func TestCompileParallelReplay(t *testing.T) {
 		require.Equal(t, 1, strings.Count(stderr, "Skipped GitHub Security Advisory checks"), stderr)
 		require.Len(t, results, len(files))
 		require.Equal(t, 3, stage.successes)
+		require.Equal(t, "locked/repo", stage.compiler.GetRepositorySlug())
+		require.Len(t, results[1].workflowData.Triggers.ScheduleSources, 1)
 		require.NotEmpty(t, results[3].Errors)
 		require.Contains(t, results[3].Errors[0].Message, "runtime-import")
 		require.NoFileExists(t, stringutil.MarkdownToLockFile(files[3]))

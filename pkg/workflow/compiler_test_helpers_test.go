@@ -11,7 +11,7 @@ import (
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) {
 	if !c.compileState.active {
 		defer c.finishRun(c.engineCatalog)
-		if err := c.resetForCompile(data, markdownPath); err != nil {
+		if err := c.resetForCompile(data, c.inputsFor(markdownPath)); err != nil {
 			return "", nil, nil, err
 		}
 	}

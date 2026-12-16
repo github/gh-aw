@@ -42,7 +42,7 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 
 	// Inspect with fresh parse state without replacing the active workflow's engines or schedule.
 	resolver := *c
-	resolver.resetForParse(cleanPath)
+	resolver.resetForParse(c.inputsFor(cleanPath))
 	setup, err := resolver.resolveWorkflowEngine(result, cleanPath, []byte(content), filepath.Dir(cleanPath), nil)
 	if err != nil {
 		return nil, err

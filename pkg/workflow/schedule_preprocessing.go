@@ -46,19 +46,20 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (p
 	}
 
 	var source scheduleSource
+	file := c.currentInputs()
 	// Scatter fuzzy schedules if workflow identifier is set
-	if parser.IsFuzzyCron(parsedCron) && c.workflowIdentifier != "" {
+	if parser.IsFuzzyCron(parsedCron) && file.identifier != "" {
 		// Combine repo slug/dev prefix and workflow identifier for scattering seed
 		// This ensures workflows with the same name in different repositories
 		// get different execution times, distributing load across an organization.
 		// Format:
 		// - Dev mode: "dev/workflow-path"
 		// - Release mode: "owner/repo/workflow-path" or just "workflow-path" if no repo slug
-		seed := c.workflowIdentifier
+		seed := file.identifier
 		if c.release {
 			// Release mode: use repository slug if available
-			if c.repositorySlug != "" {
-				seed = c.repositorySlug + "/" + c.workflowIdentifier
+			if file.repositorySlug != "" {
+				seed = file.repositorySlug + "/" + file.identifier
 			} else {
 				// Warn if repository slug is not available - scattering will not be org-aware
 				schedulePreprocessingLog.Printf("Warning: repository slug not available for fuzzy schedule scattering")
@@ -67,7 +68,7 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (p
 			}
 		} else {
 			// Dev mode: use "dev" prefix for consistent scattering across all workflows
-			seed = "dev/" + c.workflowIdentifier
+			seed = "dev/" + file.identifier
 			schedulePreprocessingLog.Printf("Using dev mode seed for fuzzy schedule scattering: %s", seed)
 		}
 		scatteredCron, err := parser.ScatterSchedule(parsedCron, seed)
@@ -75,7 +76,7 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (p
 			schedulePreprocessingLog.Printf("Warning: failed to scatter fuzzy schedule: %v", err)
 			// Keep the original fuzzy schedule as fallback
 		} else {
-			schedulePreprocessingLog.Printf("Scattered fuzzy schedule %s to %s for workflow %s", parsedCron, scatteredCron, c.workflowIdentifier)
+			schedulePreprocessingLog.Printf("Scattered fuzzy schedule %s to %s for workflow %s", parsedCron, scatteredCron, file.identifier)
 			source = scheduleSource{FuzzyCron: parsedCron, Seed: seed}
 			parsedCron = scatteredCron
 			// Update the friendly format to show the scattering
