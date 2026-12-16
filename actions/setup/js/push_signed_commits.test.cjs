@@ -433,6 +433,7 @@ describe("push_signed_commits integration tests", () => {
       ["lost acknowledgment", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["two commits", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["Claim receipt", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
+      ["transport changed after verification", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["resolved temporary ID", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["delayed visibility", Object.assign(new Error("request timed out"), { status: 408 })],
       ["timeout status", Object.assign(new Error("request timed out"), { status: 408 })],
@@ -445,8 +446,9 @@ describe("push_signed_commits integration tests", () => {
       ["unverified signature", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
     ])("handles an ambiguous write with %s", async (scenario, acknowledgmentError) => {
       const branch = "signed-502";
-      const owner = scenario === "Claim receipt" ? "owner" : "test-owner";
-      const repoName = scenario === "Claim receipt" ? "repo" : "test-repo";
+      const hasClaim = scenario === "Claim receipt" || scenario === "transport changed after verification";
+      const owner = hasClaim ? "owner" : "test-owner";
+      const repoName = hasClaim ? "repo" : "test-repo";
       const ref = `refs/heads/${branch}`;
       const git = (args, cwd = workDir) => execGit(args, { cwd }).stdout.trim();
       const parent = git(["rev-parse", "origin/main"]);
@@ -457,7 +459,7 @@ describe("push_signed_commits integration tests", () => {
       git(["add", "."]);
       git(["commit", "-m", "New change", "-m", "Commit body\n\nSigned-off-by: Reviewer <reviewer@example.com>\nCo-authored-by: Coauthor <coauthor@example.com>"]);
       const firstLocalHead = git(["rev-parse", "HEAD"]);
-      if (scenario === "two commits") {
+      if (scenario === "two commits" || scenario === "transport changed after verification") {
         fs.writeFileSync(path.join(workDir, changedPath), "second signed content\n");
         git(["add", "."]);
         git(["commit", "-m", "New change", "-m", "Commit body\n\nSigned-off-by: Reviewer <reviewer@example.com>\nCo-authored-by: Coauthor <coauthor@example.com>"]);
@@ -486,7 +488,7 @@ describe("push_signed_commits integration tests", () => {
         if (scenario !== "unchanged head") {
           const competing = scenario === "competing commit" || scenario === "competing after unchanged head";
           const message = competing ? "New change\n\nCommit body" : `${input.message.headline}\n\n${input.message.body}`;
-          const firstOfTwo = scenario === "two commits" && remoteHead === parent;
+          const firstOfTwo = (scenario === "two commits" || scenario === "transport changed after verification") && remoteHead === parent;
           let tree = git(["rev-parse", `${scenario === "different files" ? parent : firstOfTwo ? firstLocalHead : localHead}^{tree}`]);
           if (scenario === "resolved temporary ID") {
             const contents = Buffer.from(input.fileChanges.additions[0].contents, "base64");
@@ -498,7 +500,7 @@ describe("push_signed_commits integration tests", () => {
           remoteHead = git(["commit-tree", tree, "-p", scenario === "wrong parent" ? localHead : remoteHead, "-m", message]);
           // The mock server updates the actual remote before losing the response.
           git(["push", "origin", `${remoteHead}:${ref}`]);
-          if (firstOfTwo) return { createCommitOnBranch: { commit: { oid: remoteHead } } };
+          if (firstOfTwo && scenario === "two commits") return { createCommitOnBranch: { commit: { oid: remoteHead } } };
         }
         throw acknowledgmentError;
       });
@@ -528,7 +530,7 @@ describe("push_signed_commits integration tests", () => {
             }),
         },
       }));
-      const claim = scenario === "Claim receipt" ? signedClaimFixture(undefined, "create_pull_request") : null;
+      const claim = hasClaim ? signedClaimFixture(undefined, "create_pull_request") : null;
       const effects = [];
       if (claim) githubClient.rest.repos = { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) };
 
@@ -543,6 +545,9 @@ describe("push_signed_commits integration tests", () => {
           requireAbsentBranch: true,
           resolvedTemporaryIds: { aw_issue1: { repo: "test-owner/test-repo", number: 42 } },
           onRecoveredCommit: recovered,
+          assertTransportUnchanged: () => {
+            if (scenario === "transport changed after verification" && headReads >= 2) throw new Error("SECURITY: transport changed");
+          },
         });
       const publication = claim ? withClaimExecution({ ...claim, effects }, () => withClaimOutputType("create_pull_request", publish)) : publish();
       if (["lost acknowledgment", "two commits", "Claim receipt", "resolved temporary ID", "delayed visibility", "timeout status", "connection reset code"].includes(scenario)) {
@@ -550,6 +555,10 @@ describe("push_signed_commits integration tests", () => {
         expect(published).toBe(remoteHead);
         expect(published).not.toBe(localHead);
         expect(recovered).toHaveBeenCalledOnce();
+      } else if (scenario === "transport changed after verification") {
+        await expect(publication).rejects.toThrow("SECURITY: transport changed");
+        expect(recovered).not.toHaveBeenCalled();
+        expect(githubClient.rest.git.getRef).toHaveBeenCalledTimes(2);
       } else {
         await expect(publication).rejects.toThrow("indeterminate");
         expect(recovered).not.toHaveBeenCalled();
@@ -559,7 +568,7 @@ describe("push_signed_commits integration tests", () => {
       if (scenario === "delayed visibility") expect(githubClient.rest.git.getRef).toHaveBeenCalledTimes(4);
       if (scenario === "unchanged head") expect(githubClient.rest.git.getRef).toHaveBeenCalledTimes(3);
       if (scenario === "competing after unchanged head") expect(githubClient.rest.git.getRef).toHaveBeenCalledTimes(2);
-      if (scenario === "Claim receipt") {
+      if (hasClaim) {
         expect(effects.filter(effect => effect.kind === "graphql")).toEqual([
           expect.objectContaining({ branch_name: branch, expected_head_oid: parent, commit: remoteHead, operation: "createCommitOnBranch", outcome: "succeeded", output_type: "create_pull_request" }),
         ]);

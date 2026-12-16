@@ -1226,8 +1226,8 @@ async function pushSignedCommits({
           };
           let recoveredOid;
           let evidenceError;
+          assertTransportUnchanged?.();
           try {
-            assertTransportUnchanged?.();
             for (let attempt = 0; attempt < 3; attempt++) {
               const head = await readHead();
               if (!head) break;
@@ -1240,21 +1240,24 @@ async function pushSignedCommits({
               }
               break;
             }
-            assertTransportUnchanged?.();
           } catch (readError) {
             evidenceError = readError;
           }
+          if (recoveredOid) {
+            const reconciledReceipts = reconcileClaimEffect(
+              "graphql",
+              effect =>
+                effect.output_type === "create_pull_request" && effect.repository === `${owner}/${repo}` && effect.operation === "createCommitOnBranch" && effect.branch_name === branch && effect.expected_head_oid === expectedHeadOid,
+              { outcome: "succeeded", commit: recoveredOid }
+            );
+            if (reconciledReceipts === 0) throw new Error(`${ERR_API}: Verified signed commit on branch '${diagnosticBranch(branch)}' has no unique pending Claim effect receipt`);
+          }
+          assertTransportUnchanged?.();
           if (!recoveredOid) {
             const unconfirmed = new SignedCommitPublicationUnconfirmed(branch, error, evidenceError);
             core.error(`pushSignedCommits: ${unconfirmed.message}`);
             throw unconfirmed;
           }
-          const reconciledReceipts = reconcileClaimEffect(
-            "graphql",
-            effect => effect.output_type === "create_pull_request" && effect.repository === `${owner}/${repo}` && effect.operation === "createCommitOnBranch" && effect.branch_name === branch && effect.expected_head_oid === expectedHeadOid,
-            { outcome: "succeeded", commit: recoveredOid }
-          );
-          if (reconciledReceipts === 0) throw new Error(`${ERR_API}: Verified signed commit on branch '${diagnosticBranch(branch)}' has no unique pending Claim effect receipt`);
           core.info(`pushSignedCommits: recovered signed commit after lost acknowledgment: ${recoveredOid}`);
           onRecoveredCommit?.();
           return recoveredOid;
