@@ -331,7 +331,8 @@ func resolveFromGitHub(ctx context.Context, repo, version string) (string, error
 		resolverLog.Printf("Tag lookup for %s@%s failed (%v); falling back to commits endpoint", repo, version, err)
 		sha, fallbackErr := resolveRefViaCommitsEndpoint(ctx, baseRepo, repo, version)
 		if tagErr != nil && fallbackErr != nil {
-			return "", fmt.Errorf("tag lookup: %w; %w", tagErr, fallbackErr)
+			// Wrapping both errors would split one located JSON diagnostic into two.
+			return "", fmt.Errorf("%s (tag lookup: %w)", fallbackErr.Error(), tagErr)
 		}
 		return sha, fallbackErr
 	}

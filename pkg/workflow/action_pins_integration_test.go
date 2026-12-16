@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,6 +44,8 @@ esac
 			}
 			require.ErrorIs(t, err, context.DeadlineExceeded)
 			require.ErrorContains(t, err, "example/action@"+ref)
+			located := fmt.Errorf("workflow.md:1:1: error: plugins[0]: %w", err)
+			require.Equal(t, []string{located.Error()}, ExpandErrorMessages(located))
 			require.NoError(t, t.Context().Err())
 
 			resolver.lookup = func(context.Context, string, string) (string, error) { return sha, nil }

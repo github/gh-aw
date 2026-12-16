@@ -179,8 +179,10 @@ exit 1
 		stage := compilePipelineStage{compiler: createAndConfigureCompiler(config, len(files)), config: config, stats: &CompilationStats{}, results: &results}
 		require.NoError(t, stage.compile(t.Context(), files, false))
 		require.Len(t, results, len(files))
-		for _, result := range results {
-			require.NotEmpty(t, result.Errors)
+		for i, result := range results {
+			require.Len(t, result.Errors, 1)
+			require.Contains(t, result.Errors[0].Message, filepath.Base(files[i])+":1:1:")
+			require.Contains(t, result.Errors[0].Message, "plugins[0]")
 			require.Contains(t, result.Errors[0].Message, "plugin ref not found")
 		}
 		output, err := json.Marshal(results)
