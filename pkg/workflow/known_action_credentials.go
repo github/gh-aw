@@ -213,7 +213,7 @@ func mergeKnownActionEnvVars(a, b map[string]struct {
 func DetectKnownCredentialLeakingActionsFromWorkflowData(workflowData *WorkflowData) map[string]struct {
 } {
 	result := mergeKnownActionEnvVars(
-		detectKnownCredentialLeakingActionsFromYAML(workflowData.CustomSteps),
+		detectKnownCredentialLeakingActionsFromYAML(workflowData.Steps),
 		mergeKnownActionEnvVars(
 			detectKnownCredentialLeakingActionsFromYAML(workflowData.PreSteps),
 			detectKnownCredentialLeakingActionsFromYAML(workflowData.PreAgentSteps),

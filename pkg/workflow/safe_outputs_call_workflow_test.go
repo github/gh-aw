@@ -397,12 +397,11 @@ func TestCallWorkflowConclusionDependencies(t *testing.T) {
 				},
 			},
 		},
-		Triggers:        TriggerSummary{YAML: "issues"},
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		Triggers: TriggerSummary{YAML: "issues"},
+		Document: WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 	}
 
-	err = compiler.buildSafeOutputsJobs(workflowData, "main", testFile)
+	err = compiler.buildSafeOutputsJobs(workflowData, "main", testFile, activationResult{hasActivation: true})
 	require.NoError(t, err, "Should build safe outputs jobs without error")
 
 	// Check conclusion job was created and depends on call-workflow jobs

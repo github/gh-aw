@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 )
 
 // PrepareWorkerBatch loads the batch snapshot once, before any clones are made.
@@ -29,6 +31,7 @@ func (c *Compiler) CloneForWorker() *Compiler {
 	w := *c
 	w.worker = &deferredWorkflowOutput{}
 	w.writer = w.worker
+	w.importCache = nil // SetContext must not update the parent's handle.
 	w.SetContext(c.ctx)
 	w.resetForParse("")
 	w.workflowIdentifier = ""
@@ -36,7 +39,6 @@ func (c *Compiler) CloneForWorker() *Compiler {
 	w.allowedDomainsCache = make(map[string]allowedDomain)
 	w.permissionWarningShown = make(map[string]string)
 	w.priorManifests = maps.Clone(c.priorManifests)
-	w.importCache = nil
 	cache := w.getSharedImportCache()
 	cache.SetLocalIncludeObserver(w.workflowReads.recordRuntimeImport)
 	if w.verifyAuthorization {
@@ -51,7 +53,6 @@ func (c *Compiler) CloneForWorker() *Compiler {
 type deferredWorkflowOutput struct {
 	lockFile, yaml string
 	replay         []func(*Compiler) error
-	lint           func(*Compiler) error
 	actionUsage    actionUsage
 }
 
@@ -112,12 +113,12 @@ func (c *Compiler) recordDiagnostic(d CompilerDiagnostic) {
 // compile result. Discard it without merging to drop a speculative attempt.
 type WorkerOutcome struct {
 	ReadOtherWorkflow                                       bool
+	reads                                                   workflowReadRecorder
 	output                                                  *deferredWorkflowOutput
 	markdownPath                                            string
 	warningCount, experimentalWarnings, lowSeverityWarnings int
-	scheduleWarnings, safeUpdateWarnings                    []string
+	scheduleWarnings                                        []string
 	copilotTipNeeded                                        bool
-	defaultRoutingCount                                     int
 	featureUsage                                            map[string]int
 }
 
@@ -126,15 +127,14 @@ type WorkerOutcome struct {
 func (c *Compiler) WorkerOutcome() WorkerOutcome {
 	return WorkerOutcome{
 		ReadOtherWorkflow:    c.ReadOtherWorkflow(),
+		reads:                c.workflowReads,
 		output:               c.worker,
 		markdownPath:         c.markdownPath,
 		warningCount:         c.warningCount,
 		experimentalWarnings: c.experimentalWarnings,
 		lowSeverityWarnings:  c.lowSeverityWarnings,
 		scheduleWarnings:     c.scheduleWarnings,
-		safeUpdateWarnings:   c.safeUpdateWarnings,
 		copilotTipNeeded:     c.copilotTipNeeded,
-		defaultRoutingCount:  c.defaultRoutingCount,
 		featureUsage:         c.featureUsage,
 	}
 }
@@ -150,9 +150,7 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	c.experimentalWarnings += result.experimentalWarnings
 	c.lowSeverityWarnings += result.lowSeverityWarnings
 	c.scheduleWarnings = append(c.scheduleWarnings, result.scheduleWarnings...)
-	c.safeUpdateWarnings = append(c.safeUpdateWarnings, result.safeUpdateWarnings...)
 	c.copilotTipNeeded = c.copilotTipNeeded || result.copilotTipNeeded
-	c.defaultRoutingCount += result.defaultRoutingCount
 	for feature, count := range result.featureUsage {
 		c.featureUsage[feature] += count
 	}
@@ -162,16 +160,68 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 			return false, err
 		}
 	}
-	if out.lint != nil {
-		if err := out.lint(c); err != nil {
-			return false, err
-		}
-	}
 	if out.lockFile == "" {
 		return false, nil
 	}
 	host := c.workflowOutput()
 	err := c.writeWorkflowOutput(host, out.lockFile, out.yaml, result.markdownPath)
-	file, ok := host.(*fileWorkflowOutput)
-	return ok && file.changed, err
+	return wroteLock(host), err
+}
+
+// LockChanges tracks actual writes in emission order, including serial replays.
+type LockChanges struct {
+	files        map[string]os.FileInfo
+	changedAlias bool
+}
+
+// Record remembers a written lock's identity once for all remaining readers.
+func (changes *LockChanges) Record(path string) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		workflowLog.Printf("Cannot inspect lock path %s for replay: %v", path, err)
+		changes.changedAlias = true
+		return
+	}
+	// A write through a symlink can affect readers of a non-lock destination.
+	if info.Mode()&os.ModeSymlink != 0 {
+		changes.changedAlias = true
+		return
+	}
+	if changes.files == nil {
+		changes.files = make(map[string]os.FileInfo)
+	}
+	changes.files[filepath.Clean(path)] = info
+}
+
+// RequiresReplay checks the live filesystem after emission so even a missing
+// read can now match an earlier write through a differently spelled path.
+func (changes *LockChanges) RequiresReplay(outcome WorkerOutcome) bool {
+	if changes.changedAlias {
+		return true
+	}
+	if len(changes.files) == 0 {
+		return false
+	}
+	if outcome.reads.unresolved {
+		return true
+	}
+	for path := range outcome.reads.paths {
+		if _, ok := changes.files[path]; ok {
+			return true
+		}
+		read, err := os.Stat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			workflowLog.Printf("Cannot inspect input %s for replay: %v", path, err)
+			return true
+		}
+		for _, written := range changes.files {
+			if os.SameFile(read, written) {
+				return true
+			}
+		}
+	}
+	return false
 }

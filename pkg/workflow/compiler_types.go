@@ -107,8 +107,8 @@ type Compiler struct {
 	worker                   *deferredWorkflowOutput
 }
 
-// A parse owns its registrations. Compilation reads that snapshot but never
-// shares job construction or validation state with another attempt.
+// A run binds workflow-local declarations to the consuming host's adapters.
+// No job construction or validation state is shared between attempts.
 type workflowRun struct {
 	stringRun               bool
 	yamlOutput              bool
@@ -146,28 +146,30 @@ func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
 // CompileResult holds post-compile results returned explicitly to callers
 // rather than written back onto WorkflowData.
 type CompileResult struct {
+	LockFileChanged          bool `json:"-"` // Actual write, independent of subsequent CLI validation.
 	WorkQueue                workqueueslice.Bound
 	DynamicSecretReferences  []string
 	ActionResolutionFailures []GHAWManifestResolutionFailure
 	CompiledVersion          string
 	RuntimeRequirements      []RuntimeRequirement
+	FrontmatterHash          string
+	BodyHash                 string
 }
 
 // compileState holds per-compile scratch state and caches that exist only during
 // a single compilation and are reset at the start of every compile.
 type compileState struct {
 	features                  featureBindings
-	active                    bool                            // true while compiling (used to scope nested helper resets and route compile-time pin failures)
-	policy                    compilePolicy                   // effective host compilation policy bound for this compile run
-	dryRunNarrowed            bool                            // true once original declarations validated and semantic dry-run narrowing ran
-	hashesReady               bool                            // true when source fingerprints were computed before rendering
+	active                    bool          // true while compiling (used to scope nested helper resets and route compile-time pin failures)
+	policy                    compilePolicy // effective host compilation policy bound for this compile run
+	dryRunNarrowed            bool          // true once original declarations validated and semantic dry-run narrowing ran
+	jobEnv                    *workflowEnvView
+	hashes                    *workflowHashes                 // source fingerprints computed before rendering
 	jobBodyRenderCount        int                             // number of times the job body was rendered in this compile
 	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
 	compiledPromptMarkdown    []string                        // compiler-substituted prompt templates for runtime metadata provenance
 	compiledMarkdownMetadata  *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
-	durableExecutionPlan      *DurableExecutionPlan           // durable execution plan for the current compile's agent job
 	installedEngineVersion    string                          // version selected during agent installation, if any
-	deferredPromptExpressions []*ExpressionMapping            // prompt values resolved after activation in the agent job
 	mainWorkflowPromptPath    string                          // compiler-selected author source, not a runtime-import fragment
 	dynamicSecretReferences   []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
 	actionResolutionFailures  []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures
@@ -181,8 +183,6 @@ type compileState struct {
 	allowedDomainsReady       bool
 	allowedDomains            string // Agent policy only, never sanitization-only domains.
 	pullRequestTargetWarned   bool
-	activationJobOmitted      bool
-	agentJobNeeds             []string
 }
 
 type allowedDomain struct {

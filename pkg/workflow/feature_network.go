@@ -62,7 +62,7 @@ func appendNetworkAllowedDomains(workflowData *WorkflowData, domains ...string) 
 	if workflowData == nil || len(domains) == 0 {
 		return
 	}
-	workflowData.Slices.Network = workflowData.Slices.Network.WithAddedAllowedDomains(domains...)
+	workflowData.Network = workflowData.Network.WithAddedAllowedDomains(domains...)
 }
 
 func networkDecodeErrorField(err error) string {

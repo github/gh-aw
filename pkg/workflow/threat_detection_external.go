@@ -13,6 +13,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	yamlparser "github.com/goccy/go-yaml"
 )
@@ -203,7 +204,7 @@ func resolveThreatDetectionCACert(data *WorkflowData, engineID string) string {
 // when at least one required AWF role is redirected.
 func buildThreatDetectionContainerImagesWithPins(input engineInput, pins actionPinServices) map[string]string {
 	data := pins.settings(input)
-	if len(data.ContainerPinMappings) == 0 {
+	if len(data.ContainerPinMappings()) == 0 {
 		return nil
 	}
 
@@ -234,14 +235,13 @@ func buildThreatDetectionContainerImagesWithPins(input engineInput, pins actionP
 // plus build-tools on arc-dind). Pre-pulling avoids on-demand pulls at runtime. Only AWF
 // images are pulled here; MCP server images are not needed for detection.
 func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
-	// Build a minimal WorkflowData that represents the detection engine context so
-	// collectDockerImages returns only the AWF firewall images (no MCP tool images).
+	// The inventory needs the read-only CLI proxy, not the agent's MCP tools.
 	pins := c.pinServices()
-	detectionData := newDetectionBase(data, "", pins)
+	opts := detectionBaseOptions(data, "", pins)
 	if isGitHubCLIModeEnabled(data) {
-		detectionData.Tools = &ToolsConfig{GitHub: &GitHubToolConfig{Mode: GitHubMCPModeGHProxy, ReadOnly: true}}
+		opts.GitHubMode = GitHubMCPModeGHProxy
 	}
-
+	detectionData := agentrun.NewDetection(data, opts)
 	images := collectRunDockerImages(map[string]any{}, detectionData, data, c.GetActionMode(), pins)
 	if len(images) == 0 {
 		threatLog.Print("No AWF container images to pre-pull for detection job")
@@ -287,7 +287,9 @@ func (c *Compiler) getThreatDetectionEngineID(data *WorkflowData) string {
 	}
 	// Exact imported IDs take precedence over legacy built-in aliases, matching
 	// main-agent engine resolution through this workflow's registry.
-	if engine, err := c.getAgenticEngine(engineID); err == nil {
+	if def := data.EngineDefinitions.ByID[engineID]; def != nil && def.RuntimeID != "" {
+		engineID = def.RuntimeID
+	} else if engine, err := c.getAgenticEngine(engineID); err == nil {
 		engineID = engine.GetID()
 	}
 	threatLog.Printf("Resolved base threat detection engine: %s", engineID)
@@ -305,10 +307,10 @@ func normalizeThreatDetectionEngineID(data *WorkflowData, engineID string) strin
 	// Helpers outside Compiler retain the workflow's imported identities. Never
 	// reinterpret a declared "codex-private" engine as the built-in Codex engine.
 	if data != nil {
-		if data.engineDefinition != nil && data.engineDefinition.ID == engineID {
+		if data.EngineDefinitions.ByID[engineID] != nil {
 			return engineID
 		}
-		if _, imported := data.enginePrerequisites[engineID]; imported {
+		if _, imported := data.EnginePrerequisites[engineID]; imported {
 			return engineID
 		}
 	}
@@ -416,10 +418,8 @@ func (c *Compiler) hasExternalDetectorAWFInstallStep(data *WorkflowData) bool {
 // Bundled setup starts with the main Node pin before merged overrides are
 // applied. Keep this installation-only input out of detector network grants.
 func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
-	if version := data.Slices.Runtimes.Main["node"].Version; version != "" {
-		previous := detector.Slices.Runtimes.Merged
-		detector.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: version}}
-		defer func() { detector.Slices.Runtimes.Merged = previous }()
+	if version := data.Runtimes.Main["node"].Version; version != "" {
+		detector = detector.WithInstallNode(version)
 	}
 	return getEngineInstallationStepsWithPins(engine, detector, pins)
 }
@@ -467,16 +467,18 @@ func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *Work
 }
 
 func (c *Compiler) externalDetectorSetupData(data *WorkflowData, engineID string) *EngineRun {
-	d := bundledDetectorSetupWithPins(data, engineID, c.pinServices())
-	c.resolveDetectorVersion(data, d.EngineConfig)
-	return d
+	opts := bundledDetectorOptions(data, engineID, c.pinServices())
+	c.resolveDetectorVersion(data, opts.EngineConfig)
+	return agentrun.NewDetection(data, opts)
 }
 
 func (c *Compiler) resolveDetectorVersion(data *WorkflowData, config *EngineConfig) {
 	engineID := config.ID
 	if !isThreatDetectionCapableEngineID(engineID) && config.Version == "" {
-		if data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) && data.EngineConfig.Version != "" {
-			config.Version = data.EngineConfig.Version
+		if data.Engine != nil && sameThreatDetectionEngine(data, engineID) && data.Engine.Version != "" {
+			config.Version = data.Engine.Version
+		} else if def := data.EngineDefinitions.ByID[engineID]; def != nil {
+			config.Version = def.Version
 		} else if def := c.engineCatalog.Get(engineID); def != nil {
 			config.Version = def.Version
 		}
@@ -484,7 +486,7 @@ func (c *Compiler) resolveDetectorVersion(data *WorkflowData, config *EngineConf
 }
 
 func (c *Compiler) buildImportedDetectorInstallation(data *WorkflowData, detectionData *EngineRun, engine *BehaviorDefinedEngine) []string {
-	prereqs, ok := data.enginePrerequisites[engine.GetID()]
+	prereqs, ok := data.EnginePrerequisites[engine.GetID()]
 	if !ok {
 		return nil
 	}
@@ -493,7 +495,7 @@ func (c *Compiler) buildImportedDetectorInstallation(data *WorkflowData, detecti
 	entries := map[string]runtimes.Entry{"node": {}} // the harness always needs Node
 	maps.Copy(entries, prereqs.Runtimes)
 	pins := c.pinServices()
-	requirements := detectRuntimeRequirements(&WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: entries}}}, c.version)
+	requirements := detectRuntimeRequirements(&WorkflowData{Runtimes: runtimes.Resolved{Merged: entries}}, c.version)
 	steps := generateRuntimeSetupStepsWithPins(requirements, data, pins)
 	for _, step := range getEngineInstallationStepsWithPins(engine, detectionData, pins) {
 		// Node was provisioned above, and AWF is installed separately.
@@ -527,9 +529,9 @@ func (c *Compiler) buildImportedDetectorInstallation(data *WorkflowData, detecti
 				if !hasEnv {
 					env = make(map[string]any)
 				}
-				env["GH_AW_ENGINE_VERSION"] = detectionData.EngineConfig.Version
-				env["HOME"] = detectionData.EngineConfig.Env["HOME"]
-				env["PYTHONUSERBASE"] = detectionData.EngineConfig.Env["PYTHONUSERBASE"]
+				env["GH_AW_ENGINE_VERSION"] = detectionData.EngineConfig().Version
+				env["HOME"] = detectionData.EngineConfig().Env["HOME"]
+				env["PYTHONUSERBASE"] = detectionData.EngineConfig().Env["PYTHONUSERBASE"]
 				step["env"] = env
 			}
 			if encoded, err := yamlparser.Marshal(section); err == nil {
@@ -613,9 +615,6 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	builtin := builtinEngine(engineID)
 	imported, importedHarness := engine.(*BehaviorDefinedEngine)
 	importedHarness = importedHarness && !isThreatDetectionCapableEngineID(engineID)
-	if importedHarness {
-		threatDetectionData.Tools = &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"threat_detection_result"}}}
-	}
 
 	// Compute which env vars to exclude from the AWF container. The API proxy
 	// handles authentication, so the raw credentials must not reach the container.
@@ -639,7 +638,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 
 	// The bundled harness still needs npm-installed engine CLIs inside the AWF chroot.
 	npmPathSetup := GetNpmBinPathSetup()
-	if _, python := data.enginePrerequisites[engineID].Runtimes["python"]; importedHarness && python {
+	if _, python := data.EnginePrerequisites[engineID].Runtimes["python"]; importedHarness && python {
 		// Prefer the interpreter selected by setup-python. A system python3
 		// earlier on PATH may use a different minor-version user site or ABI.
 		npmPathSetup += ` && test -x "${pythonLocation:?setup-python must export pythonLocation}/bin/python3" && export PATH="$pythonLocation/bin:$PATH"`
@@ -649,7 +648,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	}
 	codex, isCodex := builtin.(*CodexEngine)
 	if isCodex && (isCodexAzureOIDC(threatDetectionData) || isCodexOpenAIWIF(threatDetectionData)) {
-		npmPathSetup += " && " + codexOIDCReflectionGuard(threatDetectionData.EngineConfig.Auth.Provider)
+		npmPathSetup += " && " + codexOIDCReflectionGuard(threatDetectionData.EngineConfig().Auth.Provider)
 	}
 
 	// Build the complete AWF command. BuildAWFCommand handles config file setup,
@@ -661,14 +660,14 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	pathSetup := c.buildExternalDetectorPathSetup(threatDetectionData, engineID)
 	codexGitHubProvider := isCodex && codex.ResolveLLMProvider(threatDetectionData) == LLMProviderGitHub
 	if codexGitHubProvider {
-		catalogSetup := buildExternalDetectorCodexCatalogSetup(threatDetectionData, isArcDindTopology(threatDetectionData), threatDetectionData.codexDetectorAWFSandbox)
+		catalogSetup := buildExternalDetectorCodexCatalogSetup(threatDetectionData, isArcDindTopology(threatDetectionData), threatDetectionData.CodexDetectorAWFSandbox())
 		if pathSetup.hostSetup != "" {
 			pathSetup.hostSetup = catalogSetup + "\n" + pathSetup.hostSetup
 		} else {
 			pathSetup.hostSetup = catalogSetup
 		}
 	}
-	if threatDetectionData.codexDetectorAWFSandbox {
+	if threatDetectionData.CodexDetectorAWFSandbox() {
 		// Use the same read-only provider configuration on single-host and split-fs runners.
 		// Only the dedicated handoff is writable on the host.
 		pathSetup.commandPrefix += `export CODEX_HOME="` + externalDetectorCodexRuntimeHome(false, true) + `" GH_AW_HARNESS_TELEMETRY_DIR="` + detectorCandidateDir + `" && mkdir -p "$CODEX_HOME" && cp "${RUNNER_TEMP}/gh-aw/mcp-config/config.toml" "$CODEX_HOME/config.toml" && `
@@ -676,22 +675,22 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 			pathSetup.commandPrefix += `cp "${RUNNER_TEMP}/gh-aw/mcp-config/models.json" "$CODEX_HOME/models.json" || exit 1; `
 		}
 	}
-	threatDetectCmd := buildThreatDetectCommand(npmPathSetup, data.SafeOutputs.ThreatDetection, isArcDindTopology(threatDetectionData), threatDetectionData.hostPublishesDetectorCandidate)
+	threatDetectCmd := buildThreatDetectCommand(npmPathSetup, data.SafeOutputs.ThreatDetection, isArcDindTopology(threatDetectionData), threatDetectionData.HostPublishesDetectorCandidate())
 	if pathSetup.commandPrefix != "" {
 		threatDetectCmd = pathSetup.commandPrefix + threatDetectCmd
 	}
 
 	stageArgs := shellEscapeArg(engineID)
-	if threatDetectionData.codexDetectorAWFSandbox {
+	if threatDetectionData.CodexDetectorAWFSandbox() {
 		stageArgs += " --awf-codex-sandbox"
 	}
-	if threatDetectionData.hostPublishesDetectorCandidate {
+	if threatDetectionData.HostPublishesDetectorCandidate() {
 		pathSetup.hostSetup += "\n" + `rm -rf -- "` + detectorCandidateDir + `" && mkdir -m 700 -- "` + detectorCandidateDir + `" || exit 1`
 	}
 	if importedHarness {
 		execution := imported.behavior().Execution
 		binary := execution.CommandName
-		if override := threatDetectionData.EngineConfig.Command; override != "" {
+		if override := threatDetectionData.EngineConfig().Command; override != "" {
 			binary = override
 		}
 		// Encode literal argv so neither shell quoting nor Actions expressions in
@@ -785,7 +784,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	steps = append(steps, c.buildThreatDetectionContextEnvVars(data, continueOnError, continueOnErrorExpr)...)
 	steps = append(steps, "          GH_AW_DETECTION_CHECKOUT_PATHS: ${{ steps.detection_checkout_state.outputs.paths || '[]' }}\n")
 	if _, ok := builtin.(*CopilotEngine); ok {
-		inputDir := threatDetectionData.PromptPath
+		inputDir := threatDetectionData.PromptPath()
 		if isArcDindTopology(threatDetectionData) {
 			inputDir = strings.ReplaceAll(rewriteArcDindPath(inputDir), "${RUNNER_TEMP}", "${{ runner.temp }}")
 		}

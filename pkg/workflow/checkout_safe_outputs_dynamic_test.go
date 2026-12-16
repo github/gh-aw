@@ -68,7 +68,7 @@ func TestSafeOutputDynamicCheckoutTokenPriority(t *testing.T) {
 				staged := TemplatableBool("true")
 				safeOutputs.Staged = &staged
 			}
-			manager, _ := prepareSharedPRCheckout(&WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{&entry}}}, SafeOutputs: safeOutputs})
+			manager, _ := prepareSharedPRCheckout(&WorkflowData{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{&entry}}, SafeOutputs: safeOutputs})
 			pin := func(action string) string { return action + "@test" }
 			safeSteps := strings.Join(manager.GenerateAdditionalCheckoutSteps(pin), "")
 			require.Equal(t, 3, strings.Count(safeSteps, "GH_AW_DYNAMIC_TOKEN: "+tt.want+"\n"), "prepare, checkout and finalize must use identical auth")
@@ -92,7 +92,7 @@ func TestSafeOutputDynamicCheckoutKeepsHostingAndStaticAuth(t *testing.T) {
 		{Repository: "${{ inputs.repositories }}", Path: "targets", Multi: true, AllowedRepos: []string{"org/*"}},
 	}
 	data := &WorkflowData{
-		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: configs}},
+		Checkout: checkout.Resolved{Entries: configs},
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp:          &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"},
 			CreatePullRequests: &CreatePullRequestsConfig{},
@@ -107,10 +107,10 @@ func TestSafeOutputDynamicCheckoutKeepsHostingAndStaticAuth(t *testing.T) {
 func TestSafeOutputDynamicCheckoutDoesNotInheritAnotherEntryApp(t *testing.T) {
 	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 	data := &WorkflowData{
-		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{Repository: "org/current", Path: "current", Current: true, SafeOutputGitHubApp: app},
 			{Repository: "${{ inputs.repositories }}", Path: "targets", Multi: true, AllowedRepos: []string{"org/*"}},
-		}}},
+		}},
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp:          app,
 			CreatePullRequests: &CreatePullRequestsConfig{},

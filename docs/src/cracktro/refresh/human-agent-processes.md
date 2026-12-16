@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-human-agent-processes
-description: Recompute the measured data on the cracktro "Human Agent Processes" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Human Agent Processes" slide and update deck/event-driven-hand-offs.js.
 ---
 
 # Refresh: Human Agent Processes
 
-Plan for recomputing the MEASURED column. Run from the repository root. Read `../SKILL.md` (preview loop) and `../content-rules.md` first. Never read `deck.js` whole.
+Plan for recomputing the MEASURED column. Run from the repository root. Read `../SKILL.md` (preview loop) and `../content-rules.md` first
 
 ## Workflows mined
 
@@ -19,7 +19,7 @@ Plan for recomputing the MEASURED column. Run from the repository root. Read `..
 ## 1. Slide
 
 - Heading: `Human Agent Processes`. Kicker: `Patterns · measured on gh-aw`. Group: `process`.
-- Marker: `grep -n "// Human Agent Processes" docs/public/cracktro/deck.js`.
+- Marker: `grep -n "// Human Agent Processes" docs/public/cracktro/deck/event-driven-hand-offs.js`.
 - CSS prefix: `hap-` (styles block: `grep -n "\.hap-" docs/public/cracktro/deck.js`).
 - Data lives in:
   - `const HAP = [...]`: the 5th element of each row is `[number, label, workflow, "1 of N …"]`, for example `["366", "triage runs", "auto-triage-issues", "1 of 3 issue workflows"]`.
@@ -96,7 +96,7 @@ Baseline (`END=2026-11-14`, 30 days), slide value vs helper:
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/event-driven-hand-offs.js
 python3 -m http.server 4391 --bind 127.0.0.1 --directory docs/public   # async; then stop it
 ```
 
@@ -104,7 +104,7 @@ python3 -m http.server 4391 --bind 127.0.0.1 --directory docs/public   # async; 
 - Screenshot `.slide.active .hap-svg` and check that the header and caption do not clip at the right or bottom edge.
 - Content rules:
   - Workflow and role names only, no people.
-  - No `github/<repo>` strings in `deck.js` and no 40-hex SHAs.
+  - No `github/<repo>` strings in `deck/event-driven-hand-offs.js` and no 40-hex SHAs.
   - The only URL is the allowed docs one.
 - Run `cd docs && npx playwright test tests/talk.spec.ts` (see `../SKILL.md` for local workarounds).
 

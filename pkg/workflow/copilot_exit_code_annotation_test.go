@@ -103,15 +103,15 @@ func TestCopilotExecutionStep_ContainsExitCodeAnnotation(t *testing.T) {
 	}{
 		{
 			name: "direct command",
-			wd:   &WorkflowData{Name: "direct"},
+			wd:   &WorkflowData{DisplayName: "direct"},
 		},
 		{
 			name: "firewall command",
 			wd: &WorkflowData{
-				Name: "firewall",
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				DisplayName: "firewall",
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			},
 		},
 	}
@@ -132,8 +132,8 @@ func TestCompiledDirectExecution_RegistersExitTrapBeforeEvidenceWrites(t *testin
 	var compiled strings.Builder
 	NewCompiler().generateEngineExecutionSteps(
 		&compiled,
-		&WorkflowData{Name: "direct"},
-		NewClaudeEngine(),
+		&WorkflowData{DisplayName: "direct"},
+		&preparedAgent{engine: NewClaudeEngine()},
 		"/tmp/gh-aw/test.log",
 	)
 
@@ -149,7 +149,7 @@ func TestCompiledDirectExecution_RegistersExitTrapBeforeEvidenceWrites(t *testin
 }
 
 func TestAllAgentExecutionSteps_ContainExitCodeAnnotation(t *testing.T) {
-	workflowData := &WorkflowData{Name: "agent"}
+	workflowData := &WorkflowData{DisplayName: "agent"}
 	tests := []struct {
 		name  string
 		steps []GitHubActionStep

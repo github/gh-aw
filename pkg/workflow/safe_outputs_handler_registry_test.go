@@ -147,7 +147,7 @@ func TestTypedSafeOutputReviewAlias(t *testing.T) {
 	require.Equal(t, "dismiss-pull-request-review", h.Key)
 	perms := h.PermissionBuilder(cfg)
 	require.NotNil(t, perms)
-	require.Equal(t, map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}, perms.permissions)
+	require.Equal(t, map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}, perms.Permissions)
 	runtime := dismissPullRequestReviewHandler.typed.build(cfg)
 	require.Equal(t, "${{ steps.dismiss-pull-request-review-app-token.outputs.token }}", runtime["github-token"])
 }

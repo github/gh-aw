@@ -249,9 +249,13 @@ cross-feature checks need an adapter.
 - **Outputs:** In `pkg/workflow`, give an adapter its own settings and named
   facts, not the whole workflow. Return concrete values such as `PromptSection`
   or `postAgentOutputs`. Decide related outputs together (MCP scripts logs and
-  summary). A `conclusionReport` pairs a script and its environment with job
-  outputs and status-comment inputs. The conclusion builder places each report
-  by step ID and owns work-queue restrictions and shared notification gates.
+  summary); keep cross-feature policy and explicit placement in the builder.
+  Return `firewallDomains` for agent egress, not gateway-only link targets.
+  Pair setup and cleanup in `agentStepSlots`; emit them in the agent fragment
+  before redaction scans it, not as late-bound job metadata.
+  A `conclusionReport` pairs a script and its environment with job outputs and
+  status-comment inputs. The conclusion builder places each report by step ID
+  and owns work-queue restrictions and shared notification gates.
   Test the producer directly and preserve lock-file bytes.
 - **Package boundary**: Go rejects import cycles back to the compiler.
   A feature slice never imports `pkg/workflow` or `pkg/parser`, performs no file
@@ -270,11 +274,15 @@ cross-feature checks need an adapter.
 | `triggeraccess` | `on.roles`, `on.bots`, `on.allow-bot-authored-trigger-comment`, `user-rate-limit` (top-level) |
 | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
 | `commands` | `on.slash_command`, deprecated `on.command`, `on.label_command` |
-| `workflowpolicy` | `strict`, `features`, `inlined-imports`, `metadata.docs`, `docker-image-pull-policy`, top-level `github-app` |
+| `workflowpolicy` | Authored `strict`, `features` |
+| `sandbox` | `sandbox`, top-level `docker-image-pull-policy` |
 | `memory` | `tools.cache-memory`, `tools.drive-memory`, `tools.comment-memory`, `tools.repo-memory`, `tools.ledger` |
 | `budgets` | `max-turns`, `max-runs`, `max-ai-credits`, `max-turn-cache-misses`, `max-tool-denials`, `max-tool-calls` |
 | `modelpolicy` | `models`, `model-routing`, top-level `model` |
 
+- **Core settings**: Read `metadata.docs` from `WorkflowData.Metadata.Docs`,
+  `inlined-imports` from `WorkflowData.Prompt.InlinedImports`, and the top-level
+  `github-app` fallback from `WorkflowData.GitHubApp`.
 - **Types and functions**: Use one `Config` type by default (zero value means
   not configured), and add a separate `Resolved` type only when resolution
   genuinely changes the shape. Provide plain package functions: `Decode(section)`
@@ -297,9 +305,9 @@ cross-feature checks need an adapter.
   file when a slice has no YAML rendering or cross-feature logic. Avoid
   deprecated alias re-exports unless external packages import them, and share
   one pattern ADR (`docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md`).
-- **Storage and resolve phases**: Add one exported field to `FeatureSlices` in
-  `pkg/workflow/feature_slices.go` (separated by blank lines to avoid `gofmt`
-  rebase conflicts) and one plain sequential resolve call in the appropriate
+- **Storage and resolve phases**: Add one field on `WorkflowData` by authored
+  path (root, `Triggers` for `on.*`, `Tools` for `tools.*`), update the ownership
+  manifest and add one plain sequential resolve call in the appropriate
   phase function (`resolveSettingsFeatures` before environment merging, or a
   later fact-dependent phase when triggers or commands are needed), passing
   cross-feature facts as plain parameters.

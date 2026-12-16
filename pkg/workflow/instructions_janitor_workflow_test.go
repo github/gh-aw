@@ -25,7 +25,7 @@ func TestInstructionsJanitorPrefixAuditPermission(t *testing.T) {
 
 	const command = "python3 scripts/check-instruction-prefixes.py .github/aw/*.md"
 	require.Contains(t, parts[2], command)
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "claude"}, Tools: NewTools(map[string]any{"bash": frontmatter.Tools.Bash})}
+	data := &WorkflowData{Engine: &EngineConfig{ID: "claude"}, Tools: NewTools(map[string]any{"bash": frontmatter.Tools.Bash})}
 	engine, err := NewCompiler().getAgenticEngine("claude")
 	require.NoError(t, err)
 	require.True(t, promptToolAvailable(data, promptToolRequirement{command: command}, engine.GetCapabilities()))

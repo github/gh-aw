@@ -22,7 +22,7 @@ func TestDeprecatedDetectionFlagWarning(t *testing.T) {
 				compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 				data := &WorkflowData{}
 				if flag != "" {
-					data.Slices.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": flag == "true"}
+					data.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": flag == "true"}
 				}
 				output := testutil.CaptureStderr(t, func() {
 					require.NoError(t, compiler.validateFeatureConfig(data, "deprecated.md"))

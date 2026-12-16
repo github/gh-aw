@@ -125,7 +125,7 @@ func TestAddCommentTargetRepoIntegration(t *testing.T) {
 
 			// Parse workflow data
 			workflowData := &WorkflowData{
-				Name: tt.frontmatter["name"].(string),
+				DisplayName: tt.frontmatter["name"].(string),
 			}
 
 			// Extract safe outputs configuration

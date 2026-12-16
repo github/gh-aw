@@ -31,12 +31,12 @@ func (c *Compiler) resolveActivationChecks(
 		c.emitDiagnostic(console.FormatWarningMessage(warning))
 		c.IncrementWarningCount()
 	}
-	workflowData.Slices.ActivationChecks = resolved
+	workflowData.Triggers.ActivationChecks = resolved
 	return nil
 }
 
 func (c *Compiler) validateActivationChecksForCompile(data *WorkflowData, markdownPath string) error {
-	if _, _, err := activationchecks.Resolve(data.Slices.ActivationChecks, c.workflowStrict(data)); err != nil {
+	if _, _, err := activationchecks.Resolve(data.Triggers.ActivationChecks, c.workflowStrict(data)); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	return nil

@@ -76,12 +76,12 @@ var mcpSetupGeneratorLog = logger.New("workflow:mcp_setup_generator")
 // prepareSafeOutputsConfig resolves dispatch/call workflow targets, builds the
 // sanitized safe-outputs config, and extracts the GH_AW_INPUT_* forwarding
 // allowlist shared by MCP setup and later engine rendering.
-func (c *Compiler) prepareSafeOutputsConfig(workflowData *WorkflowData) (string, error) {
+func (c *Compiler) prepareSafeOutputsConfig(workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
 	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
 		return "", err
 	}
 	populateCallWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath)
-	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), c.compileState.agentJobNeeds...)
+	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), agentJobNeeds...)
 	if err != nil {
 		return "", fmt.Errorf("safe outputs setup preparation failed: %w", err)
 	}
@@ -90,20 +90,20 @@ func (c *Compiler) prepareSafeOutputsConfig(workflowData *WorkflowData) (string,
 }
 
 // generateMCPSetup generates the MCP server configuration setup
-func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData) error { //nolint:largefunc // Existing setup orchestration preserves step ordering.
+func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData, agentJobNeeds []string) error { //nolint:largefunc // Existing setup orchestration preserves step ordering.
 	mcpSetupGeneratorLog.Print("Generating MCP server configuration setup")
 	if workflowData == nil {
 		return nil
 	}
 
-	setup := workflowData.gatewaySetupServers()
+	setup := gatewaySetupServers(workflowData)
 	mcpTools := setup.names
 	tools := toolsWithEnclaveGitHubIssues(setup.tools, workflowData)
 	if err := c.generateLSPMCPSnapshotStep(yaml, workflowData, engine); err != nil {
 		return err
 	}
 
-	safeOutputConfig, err := c.prepareSafeOutputsConfig(workflowData)
+	safeOutputConfig, err := c.prepareSafeOutputsConfig(workflowData, agentJobNeeds)
 	if err != nil {
 		return err
 	}
@@ -115,8 +115,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	// Resolve MCP gateway defaults on a local EngineRun before collecting Docker images
 	// without mutating workflowData.Slices.Sandbox.
 	pins := c.pinServices()
-	dockerRun := pins.settings(workflowData)
-	dockerRun.Slices.Sandbox = resolvedMCPGatewaySandbox(workflowData)
+	dockerRun := pins.settings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
 
 	// Collect all Docker images that will be used and generate download step
 	dockerImages := collectRunDockerImages(tools, dockerRun, workflowData, c.GetActionMode(), pins)
@@ -217,10 +216,10 @@ type gatewayServers struct {
 
 // gatewaySetupServers includes CLI-mounted backends. The mount step needs the
 // complete server list before the runtime can filter the agent's MCP config.
-func (workflowData *WorkflowData) gatewaySetupServers() gatewayServers {
-	tools := workflowData.effectiveTools().ToMap()
+func gatewaySetupServers(workflowData *WorkflowData) gatewayServers {
+	tools := workflowData.EffectiveTools().ToMap()
 	var mcpTools []string
-	if workflowData.effectiveTools().LSP.MCPEnabled() {
+	if workflowData.EffectiveTools().LSP.MCPEnabled() {
 		mcpTools = append(mcpTools, lspMCPServerName)
 	}
 	for toolName, toolValue := range tools {
@@ -241,10 +240,10 @@ func (workflowData *WorkflowData) gatewaySetupServers() gatewayServers {
 	if HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		mcpTools = append(mcpTools, "safe-outputs")
 	}
-	if workflowData.Slices.Memory.Repo.LedgerEntry() != nil {
+	if workflowData.EffectiveTools().Memory.Repo.LedgerEntry() != nil {
 		mcpTools = append(mcpTools, "ledger")
 	}
-	if workflowData.Slices.MCPScripts.Enabled() {
+	if workflowData.MCPScripts.Enabled() {
 		mcpTools = append(mcpTools, "mcp-scripts")
 	}
 	if enclavesEnabled(workflowData) {

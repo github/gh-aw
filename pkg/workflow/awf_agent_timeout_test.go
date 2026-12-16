@@ -56,11 +56,11 @@ func TestBuildAWFConfigJSON_AgentTimeoutDockerRuntime(t *testing.T) {
 				EngineName:     "copilot",
 				AllowedDomains: "github.com",
 				Run: NewMainEngineRun(&WorkflowData{
-					EngineConfig:   &EngineConfig{ID: "copilot"},
+					Engine:         &EngineConfig{ID: "copilot"},
 					TimeoutMinutes: tt.timeoutMinutes,
-					Slices: FeatureSlices{Network: NetworkPermissions{
+					Network: NetworkPermissions{
 						Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
-					}},
+					},
 				}),
 			})
 			require.NoError(t, err)
@@ -100,10 +100,10 @@ func TestResolveAWFAgentTimeoutMinutesUsesEffectiveStepTimeout(t *testing.T) {
 			firewall := &FirewallConfig{Enabled: true, Version: string(constants.AWFAgentTimeoutSteeringMinVersion)}
 			data := &WorkflowData{
 				TimeoutMinutes: "timeout-minutes: 30",
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: firewall,
-					}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime}}},
+				Network: NetworkPermissions{
+					Firewall: firewall,
+				},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime}},
 			}
 
 			assert.Equal(t, 30, resolveAWFAgentTimeoutMinutes(NewMainEngineRun(data), firewall))
@@ -144,12 +144,12 @@ func TestBuildAWFConfigJSON_AgentTimeoutThreatDetection(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			source := &WorkflowData{
-				EngineConfig:   &EngineConfig{ID: "copilot"},
+				Engine:         &EngineConfig{ID: "copilot"},
 				TimeoutMinutes: "timeout-minutes: 45",
 				Jobs:           tt.jobs,
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
-				}},
+				},
 			}
 			detection := newDetectionBase(source, "copilot", actionPinServices{})
 			jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{

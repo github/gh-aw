@@ -22,8 +22,8 @@ import (
 func TestMCPScriptsPostAgentPlacement(t *testing.T) {
 	compiler := NewCompiler()
 	engine := NewCopilotEngine()
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}
-	data.Slices.MCPScripts.Tools = map[string]*MCPScriptToolConfig{"echo": {Run: "echo ok"}}
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
+	data.MCPScripts.Tools = map[string]*MCPScriptToolConfig{"echo": {Run: "echo ok"}}
 	outputs := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil)
 	logs := slices.Index(outputs.artifactPaths, constants.TmpMcpLogsDir)
 	require.GreaterOrEqual(t, logs, 0)
@@ -50,9 +50,9 @@ func TestUnifiedArtifactUploadRequiresProtectedParserSuccess(t *testing.T) {
 func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
 	for _, arcDind := range []bool{false, true} {
 		t.Run(map[bool]string{false: "standard", true: "arc-dind"}[arcDind], func(t *testing.T) {
-			data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}}}
+			data := &WorkflowData{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}}
 			if arcDind {
-				data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind}
+				data.Runner = runner.Config{Topology: runner.TopologyArcDind}
 			}
 			compiler := NewCompiler()
 			paths := compiler.collectPostAgentOutputs(data, NewCopilotEngine(), "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths
@@ -943,7 +943,7 @@ Body.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(testFile)
 	require.NoError(t, err)
-	require.True(t, data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
+	require.True(t, data.ModelPolicy.AdaptiveSetting.Enabled)
 	require.True(t, data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue)
 
 	lockYAML, err := compiler.CompileToYAML(data, testFile)
@@ -979,16 +979,14 @@ Body.
 	// including ARC/DinD path rewriting.
 	var nilSafeOutputs strings.Builder
 	NewCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{
-		Slices: FeatureSlices{ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}}},
+		ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
 	}, "", false)
 	assert.Contains(t, nilSafeOutputs.String(), "name: agent-output-fallback\n")
 
 	var arcDindAdaptive strings.Builder
 	NewCompiler().generateAgentOutputFallbackUpload(&arcDindAdaptive, &WorkflowData{
-		Slices: FeatureSlices{
-			ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
-			Runner:      runner.Config{Topology: runner.TopologyArcDind},
-		},
+		ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
+		Runner:      runner.Config{Topology: runner.TopologyArcDind},
 	}, "", false)
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/routing-refusal.json")
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/upstream-errors-fallback.jsonl")

@@ -182,7 +182,7 @@ func TestBuildMainJobRejectsMalformedDependencyCache(t *testing.T) {
 	for _, cache := range []string{"cache: [", "other: []"} {
 		t.Run(cache, func(t *testing.T) {
 			compiler := NewCompiler()
-			job, err := compiler.buildMainJob(&WorkflowData{Cache: cache}, false)
+			job, err := compiler.buildMainJob(&WorkflowData{Cache: cache}, activationResult{})
 			require.ErrorContains(t, err, "failed to parse cache configuration:")
 			assert.Nil(t, job)
 		})
@@ -191,7 +191,7 @@ func TestBuildMainJobRejectsMalformedDependencyCache(t *testing.T) {
 
 func TestCachePublisherRequiresDetectionAcceptance(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}}}},
+		Tools: &ToolsConfig{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}}}},
 	}
 	compiler := NewCompiler()
 	job, err := compiler.buildUpdateCacheMemoryJob(data, true)

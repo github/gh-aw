@@ -129,7 +129,7 @@ func TestDeriveAndWarnCrossRepoCheckoutPathsViaCompiler(t *testing.T) {
 		c := NewCompiler()
 
 		workflowData := minimalWorkflowData()
-		workflowData.Slices.Checkout.Entries = []*CheckoutConfig{
+		workflowData.Checkout.Entries = []*CheckoutConfig{
 			{Repository: "owner/side-repo"},
 		}
 
@@ -138,14 +138,14 @@ func TestDeriveAndWarnCrossRepoCheckoutPathsViaCompiler(t *testing.T) {
 		require.NoError(t, err, "missing path should be a warning, not an error")
 		assert.Equal(t, 1, c.BatchReport().WarningCount, "expected one warning for missing path")
 		// Confirm auto-derivation happened
-		assert.Equal(t, "side-repo", workflowData.Slices.Checkout.Entries[0].Path)
+		assert.Equal(t, "side-repo", workflowData.Checkout.Entries[0].Path)
 	})
 
 	t.Run("compiler emits no warning when path is explicitly set", func(t *testing.T) {
 		c := NewCompiler()
 
 		workflowData := minimalWorkflowData()
-		workflowData.Slices.Checkout.Entries = []*CheckoutConfig{
+		workflowData.Checkout.Entries = []*CheckoutConfig{
 			{Repository: "owner/side-repo", Path: "side-repo"},
 		}
 
@@ -159,10 +159,10 @@ func TestDeriveAndWarnCrossRepoCheckoutPathsViaCompiler(t *testing.T) {
 // minimalWorkflowData returns a WorkflowData suitable for use in compiler validation tests.
 func minimalWorkflowData() *WorkflowData {
 	return &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test content.",
-		Triggers:        TriggerSummary{YAML: "push:"},
-		Permissions:     NewPermissionsContentsRead(),
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test content."},
+		Triggers:    TriggerSummary{YAML: "push:"},
+		Permissions: NewPermissionsContentsRead(),
 	}
 }
 

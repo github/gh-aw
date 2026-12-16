@@ -21,7 +21,7 @@ func (c *Compiler) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, 
 	if err != nil {
 		return nil, err
 	}
-	manager := NewCheckoutManager(data.Slices.Checkout.Entries)
+	manager := NewCheckoutManager(data.Checkout.Entries)
 	var entries []detectionCheckout
 	nextIndex := len(manager.ordered)
 	addAuthored := func(section string) error {

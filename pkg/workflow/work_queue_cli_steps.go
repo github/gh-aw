@@ -61,7 +61,7 @@ func (c *Compiler) workQueueCLIBuildsFromSource(data *WorkflowData) bool {
 // preActivationRunsWorkQueueCLI reports whether pre_activation needs the queue CLI: it
 // runs the backoff check, or a queue workflow's on.steps may call `gh aw work-queue`.
 func preActivationRunsWorkQueueCLI(data *WorkflowData) bool {
-	return usesPreActivationWorkQueueBackoff(data) || (isWorkQueueEnabled(data) && len(data.Slices.ActivationHooks.Steps) > 0)
+	return usesPreActivationWorkQueueBackoff(data) || (isWorkQueueEnabled(data) && len(data.Triggers.ActivationHooks.Steps) > 0)
 }
 
 // workQueueCLIInstallMode is the mode writeWorkQueueCLISteps runs in for a compiled job.

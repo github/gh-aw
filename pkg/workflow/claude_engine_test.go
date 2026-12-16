@@ -74,7 +74,7 @@ func TestClaudeEngine(t *testing.T) {
 
 	// Test execution steps
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) != 1 {
@@ -164,7 +164,7 @@ func TestClaudeEngineWithOutput(t *testing.T) {
 
 	// Test execution steps with hasOutput=true
 	workflowData := &WorkflowData{
-		Name:        "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{}, // non-nil means hasOutput=true
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
@@ -184,7 +184,7 @@ func TestClaudeEngineWithOutput(t *testing.T) {
 
 func TestClaudeEngineNonAWFKeepsStderrOutOfTranscript(t *testing.T) {
 	engine := NewClaudeEngine()
-	workflowData := &WorkflowData{Name: "test-workflow"}
+	workflowData := &WorkflowData{DisplayName: "test-workflow"}
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
@@ -199,16 +199,16 @@ func TestClaudeEngineNonAWFKeepsStderrOutOfTranscript(t *testing.T) {
 func TestClaudeEngineLLMProviderGitHubUsesCopilotCredentials(t *testing.T) {
 	engine := NewClaudeEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			LLMProvider: LLMProviderGitHub,
 		},
-		Slices: FeatureSlices{
-			Network: NetworkPermissions{
-				Firewall: &FirewallConfig{Enabled: true},
-			}, Sandbox: SandboxConfig{
-				Agent: &AgentSandboxConfig{ID: "awf"},
-			}},
+		Network: NetworkPermissions{
+			Firewall: &FirewallConfig{Enabled: true},
+		},
+		Sandbox: SandboxConfig{
+			Agent: &AgentSandboxConfig{ID: "awf"},
+		},
 	}
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
@@ -229,12 +229,12 @@ func TestClaudeEngineLLMProviderGitHubUsesCopilotCredentials(t *testing.T) {
 func TestClaudeEngineCopilotModelPrefixUsesIsolatedGateway(t *testing.T) {
 	engine := NewClaudeEngine()
 	workflowData := &WorkflowData{
-		Name:  "test-workflow",
-		Model: "copilot/claude-haiku-4.5",
-		Slices: FeatureSlices{
-			Network: NetworkPermissions{
-				Firewall: &FirewallConfig{Enabled: true},
-			}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
+		DisplayName: "test-workflow",
+		Model:       "copilot/claude-haiku-4.5",
+		Network: NetworkPermissions{
+			Firewall: &FirewallConfig{Enabled: true},
+		},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
 	}
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
@@ -255,43 +255,43 @@ func TestClaudeEngineAllowedDomainsFollowEffectiveTarget(t *testing.T) {
 		{
 			name: "default Anthropic target",
 			data: &WorkflowData{
-				Slices: FeatureSlices{Network: NetworkPermissions{Allowed: []string{"claude"}}},
+				Network: NetworkPermissions{Allowed: []string{"claude"}},
 			},
 		},
 		{
 			name: "custom Anthropic base URL",
 			data: &WorkflowData{
-				Slices:       FeatureSlices{Network: NetworkPermissions{Allowed: []string{"claude"}}},
-				EngineConfig: &EngineConfig{Env: map[string]string{"ANTHROPIC_BASE_URL": "https://gateway.example.com/anthropic"}},
+				Network: NetworkPermissions{Allowed: []string{"claude"}},
+				Engine:  &EngineConfig{Env: map[string]string{"ANTHROPIC_BASE_URL": "https://gateway.example.com/anthropic"}},
 			},
 		},
 		{
 			name: "custom engine API target",
 			data: &WorkflowData{
-				Slices:       FeatureSlices{Network: NetworkPermissions{Allowed: []string{"claude"}}},
-				EngineConfig: &EngineConfig{APITarget: "relay.example.com"},
+				Network: NetworkPermissions{Allowed: []string{"claude"}},
+				Engine:  &EngineConfig{APITarget: "relay.example.com"},
 			},
 			wantTarget: "relay.example.com",
 		},
 		{
 			name: "explicit direct Anthropic API opt-in",
 			data: &WorkflowData{
-				Slices: FeatureSlices{Network: NetworkPermissions{Allowed: []string{"claude", "api.anthropic.com"}}},
+				Network: NetworkPermissions{Allowed: []string{"claude", "api.anthropic.com"}},
 			},
 			wantAPI: true,
 		},
 		{
 			name: "GitHub provider gateway",
 			data: &WorkflowData{
-				Model:  "copilot/claude-sonnet-4",
-				Slices: FeatureSlices{Network: NetworkPermissions{Allowed: []string{"claude"}}},
+				Model:   "copilot/claude-sonnet-4",
+				Network: NetworkPermissions{Allowed: []string{"claude"}},
 			},
 			wantTarget: "host.docker.internal",
 		},
 		{
 			name: "Claude set not opted in",
 			data: &WorkflowData{
-				Slices: FeatureSlices{Network: NetworkPermissions{Allowed: []string{"github"}}},
+				Network: NetworkPermissions{Allowed: []string{"github"}},
 			},
 			wantTarget: "github.com",
 		},
@@ -313,12 +313,13 @@ func TestClaudeEngineAllowedDomainsFollowEffectiveTarget(t *testing.T) {
 func TestClaudeEngineCopilotCustomCommandUsesIsolatedGatewayBootstrap(t *testing.T) {
 	engine := NewClaudeEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			LLMProvider: LLMProviderGitHub,
 			Command:     "custom-claude",
 		},
-		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
 	}
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
@@ -331,11 +332,11 @@ func TestClaudeEngineCopilotCustomCommandUsesIsolatedGatewayBootstrap(t *testing
 func TestClaudeEngineDoesNotSetGatewayURLWithoutFirewall(t *testing.T) {
 	engine := NewClaudeEngine()
 	workflowData := &WorkflowData{
-		Name:         "test-workflow",
-		EngineConfig: &EngineConfig{LLMProvider: LLMProviderGitHub},
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{LLMProvider: LLMProviderGitHub},
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Disabled: true},
-		}},
+		},
 	}
 
 	assert.NotContains(t, engine.buildClaudeCommandEnv(NewMainEngineRun(workflowData)), "ANTHROPIC_BASE_URL")
@@ -345,7 +346,7 @@ func TestClaudeEngineAllowsMountedMCPCLICommandsInRestrictedBash(t *testing.T) {
 	engine := NewClaudeEngine()
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Tools: NewTools(map[string]any{
 			"bash":       []any{"echo"},
 			"cli-proxy":  true,
@@ -476,9 +477,9 @@ func TestClaudeEnginePermissionMode(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:         "test-workflow",
-				Tools:        NewTools(tt.tools),
-				EngineConfig: tt.engineConfig,
+				DisplayName: "test-workflow",
+				Tools:       NewTools(tt.tools),
+				Engine:      tt.engineConfig,
 			}
 			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 			require.Len(t, steps, 1, "Expected one execution step")
@@ -612,7 +613,7 @@ func TestClaudeEngineConfiguration(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.workflowName, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name: tc.workflowName,
+				DisplayName: tc.workflowName,
 			}
 			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), tc.logFile)
 			if len(steps) != 1 {
@@ -663,9 +664,9 @@ func TestClaudeEngineWithVersion(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		Name:         "test-workflow",
-		Model:        "claude-3-5-sonnet-20241022",
-		EngineConfig: engineConfig,
+		DisplayName: "test-workflow",
+		Model:       "claude-3-5-sonnet-20241022",
+		Engine:      engineConfig,
 	}
 
 	// Check installation steps for custom version
@@ -716,9 +717,9 @@ func TestClaudeEngineWithoutVersion(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		Name:         "test-workflow",
-		Model:        "claude-3-5-sonnet-20241022",
-		EngineConfig: engineConfig,
+		DisplayName: "test-workflow",
+		Model:       "claude-3-5-sonnet-20241022",
+		Engine:      engineConfig,
 	}
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
@@ -741,8 +742,8 @@ func TestClaudeEngineWithNilConfig(t *testing.T) {
 
 	// Test with nil engine config (should use default latest)
 	workflowData := &WorkflowData{
-		Name:         "test-workflow",
-		EngineConfig: nil,
+		DisplayName: "test-workflow",
+		Engine:      nil,
 	}
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
@@ -765,7 +766,7 @@ func TestClaudeEngineWithMCPServers(t *testing.T) {
 
 	// Test with GitHub MCP tool configured
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Tools: NewTools(map[string]any{
 			"github": map[string]any{},
 		}),
@@ -800,8 +801,8 @@ func TestClaudeEngineWithSafeOutputs(t *testing.T) {
 
 	// Test with safe-outputs configured (which adds safe-outputs MCP server)
 	workflowData := &WorkflowData{
-		Name:  "test-workflow",
-		Tools: NewTools(map[string]any{}),
+		DisplayName: "test-workflow",
+		Tools:       NewTools(map[string]any{}),
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -842,8 +843,8 @@ func TestClaudeEngineNoDoubleEscapePrompt(t *testing.T) {
 	// Test without agent file (standard prompt)
 	t.Run("without_agent_file", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "claude",
 			},
 		}
@@ -866,8 +867,8 @@ func TestClaudeEngineNoDoubleEscapePrompt(t *testing.T) {
 	// file content there); no PROMPT_TEXT shell variable should appear in the step.
 	t.Run("with_agent_file_uses_prompt_txt", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "claude",
 			},
 			AgentFile: ".github/agents/test-agent.md",
@@ -912,8 +913,8 @@ func TestClaudeEngineGetHarnessScriptName(t *testing.T) {
 func TestClaudeEngineHarnessUsesPromptFile(t *testing.T) {
 	engine := NewClaudeEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "claude",
 		},
 	}
@@ -943,8 +944,8 @@ func TestClaudeEngineHarnessUsesPromptFile(t *testing.T) {
 func TestClaudeEngineCustomHarnessOverridesBuiltIn(t *testing.T) {
 	engine := NewClaudeEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID:            "claude",
 			HarnessScript: "my_custom_harness.cjs",
 		},
@@ -973,14 +974,14 @@ func TestClaudeEngineAWFWithAgentFileReadsPromptTxt(t *testing.T) {
 
 	agentSandbox := &AgentSandboxConfig{Type: SandboxTypeAWF}
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "claude",
 		},
 		AgentFile: ".github/agents/test-agent.md",
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		Sandbox: SandboxConfig{
 			Agent: agentSandbox,
-		}},
+		},
 	}
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
@@ -1009,7 +1010,7 @@ func TestClaudeEngineSkipInstallationWithCommand(t *testing.T) {
 
 	// Test with custom command - should skip installation
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{Command: "/usr/local/bin/custom-claude"},
+		Engine: &EngineConfig{Command: "/usr/local/bin/custom-claude"},
 	}
 	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
@@ -1023,8 +1024,8 @@ func TestClaudeEngineEnvOverridesTokenExpression(t *testing.T) {
 
 	t.Run("engine env overrides default token expression", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Env: map[string]string{
 					"ANTHROPIC_API_KEY": "${{ secrets.MY_ORG_ANTHROPIC_KEY }}",
 				},
@@ -1049,8 +1050,8 @@ func TestClaudeEngineEnvOverridesTokenExpression(t *testing.T) {
 
 	t.Run("engine env adds extra environment variables", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Env: map[string]string{
 					"CUSTOM_VAR": "custom-value",
 				},
@@ -1075,8 +1076,8 @@ func TestClaudeEngineWithExpressionVersion(t *testing.T) {
 
 	expressionVersion := "${{ inputs.engine-version }}"
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID:      "claude",
 			Version: expressionVersion,
 		},
@@ -1126,14 +1127,14 @@ func TestIsAnthropicWIF(t *testing.T) {
 		{
 			name: "nil Auth returns false",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{},
+				Engine: &EngineConfig{},
 			},
 			want: false,
 		},
 		{
 			name: "github-oidc without provider returns false",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Auth: &EngineAuthConfig{Type: "github-oidc"},
 				},
 			},
@@ -1142,7 +1143,7 @@ func TestIsAnthropicWIF(t *testing.T) {
 		{
 			name: "github-oidc with azure provider returns false",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "azure"},
 				},
 			},
@@ -1151,7 +1152,7 @@ func TestIsAnthropicWIF(t *testing.T) {
 		{
 			name: "static type with anthropic provider returns false",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Auth: &EngineAuthConfig{Type: "static", Provider: "anthropic"},
 				},
 			},
@@ -1160,7 +1161,7 @@ func TestIsAnthropicWIF(t *testing.T) {
 		{
 			name: "github-oidc with anthropic provider returns true",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "anthropic"},
 				},
 			},
@@ -1178,17 +1179,17 @@ func TestIsAnthropicWIF(t *testing.T) {
 
 func TestClaudeEngineModelRoutingExecutionStep(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name:  "routed-workflow",
-		Model: "claude-opus-5",
-		EngineConfig: &EngineConfig{
+		DisplayName: "routed-workflow",
+		Model:       "claude-opus-5",
+		Engine: &EngineConfig{
 			ID:          "claude",
 			LLMProvider: LLMProviderGitHub,
 			ModelRouting: &CopilotModelRoutingConfig{
 				Goal: "cost", Mode: "balanced", AllowedModels: []string{"claude-opus-5"},
 			},
 		},
-		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
-		Tools:  NewTools(map[string]any{}),
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Tools:   NewTools(map[string]any{}),
 	}
 
 	step := strings.Join([]string(NewClaudeEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")[0]), "\n")
@@ -1203,19 +1204,19 @@ func TestClaudeEngineModelRoutingExecutionStep(t *testing.T) {
 func TestClaudeEngineReflectEnabledOnlyWhenSandboxed(t *testing.T) {
 	engine := NewClaudeEngine()
 	sandboxed := &WorkflowData{
-		Name:         "sandboxed-claude",
-		EngineConfig: &EngineConfig{ID: "claude"},
-		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
-		Tools:        NewTools(map[string]any{}),
+		DisplayName: "sandboxed-claude",
+		Engine:      &EngineConfig{ID: "claude"},
+		Network:     NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Tools:       NewTools(map[string]any{}),
 	}
 	sandboxedStep := strings.Join([]string(engine.GetExecutionSteps(NewMainEngineRun(sandboxed), "test-log")[0]), "\n")
 	require.Contains(t, sandboxedStep, "AWF_REFLECT_ENABLED: 1")
 
 	unsandboxed := &WorkflowData{
-		Name:         "unsandboxed-claude",
-		EngineConfig: &EngineConfig{ID: "claude"},
-		Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}},
-		Tools:        NewTools(map[string]any{}),
+		DisplayName: "unsandboxed-claude",
+		Engine:      &EngineConfig{ID: "claude"},
+		Sandbox:     SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
+		Tools:       NewTools(map[string]any{}),
 	}
 	unsandboxedStep := strings.Join([]string(engine.GetExecutionSteps(NewMainEngineRun(unsandboxed), "test-log")[0]), "\n")
 	require.NotContains(t, unsandboxedStep, "AWF_REFLECT_ENABLED")

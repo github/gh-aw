@@ -107,13 +107,67 @@ func TestCompilerHostServices(t *testing.T) {
 		require.Contains(t, manifestFiles, "CLAUDE.md")
 		short, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nRun.\n", "short.md")
 		require.NoError(t, err)
-		require.Equal(t, "claude", short.engineSettings().resolvedRuntime().GetID())
+		require.Equal(t, "claude", workflowEngineSettings(short).ResolvedRuntime().GetID())
 		parsed, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: config-renderer\n---\nRun.\n", "custom.md")
 		require.NoError(t, err)
-		target, err := parsed.engineCatalog.Resolve(engine.GetID(), parsed.EngineConfig)
-		require.NoError(t, err)
-		require.Same(t, engine, target.Runtime)
+		require.Same(t, engine, tc.c.pinServices().settings(parsed).ResolvedRuntime())
 	}
+}
+
+func TestCompilerHostEngineDefinitionsAreIsolated(t *testing.T) {
+	t.Chdir(t.TempDir())
+	catalog := NewEngineCatalog(NewEngineRegistry())
+	catalog.Register(&EngineDefinition{
+		ID: "host-engine", RuntimeID: "claude", MCP: new(true),
+		Behaviors: &EngineBehaviorDefinition{
+			Plugins:     &EnginePluginsDefinition{InstallArgs: []string{"install"}},
+			OutputFiles: []string{"result.txt"},
+		},
+	})
+	c := NewCompiler(WithEngineCatalog(catalog))
+	c.GetSharedActionResolver().offline = true
+	const source = "---\non: workflow_dispatch\nengine: host-engine\n---\nReview the repository.\n"
+	first, err := c.ParseWorkflowString(source, "first.md")
+	require.NoError(t, err)
+	second, err := c.ParseWorkflowString(source, "second.md")
+	require.NoError(t, err)
+
+	edited := first.SelectedEngine()
+	require.NotNil(t, edited)
+	*edited.MCP = false
+	edited.Behaviors.Plugins.InstallArgs[0] = "changed"
+	edited.Behaviors.OutputFiles[0] = "changed.txt"
+	for _, def := range []*EngineDefinition{second.SelectedEngine(), catalog.Get("host-engine")} {
+		require.NotNil(t, def)
+		require.Equal(t, "install", def.Behaviors.Plugins.InstallArgs[0])
+		require.Equal(t, "result.txt", def.Behaviors.OutputFiles[0])
+		require.True(t, *def.MCP)
+	}
+}
+
+func TestCompilerUsesRenderingHostsAdapter(t *testing.T) {
+	t.Chdir(t.TempDir())
+	newHost := func(step string) *Compiler {
+		registry := NewEngineRegistry()
+		engine := newConfigRenderingEngine([]map[string]any{{"name": step, "run": "echo config"}})
+		require.NoError(t, registry.Register(engine))
+		catalog := NewEngineCatalog(registry)
+		catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: engine.GetID()})
+		c := NewCompiler(WithEngineCatalog(catalog))
+		c.GetSharedActionResolver().offline = true
+		return c
+	}
+	const source = "---\non: workflow_dispatch\nengine: config-renderer\nstrict: false\n---\nReview the repository.\n"
+	parser := newHost("Parser config")
+	renderer := newHost("Renderer config")
+	data, err := parser.ParseWorkflowString(source, "workflow.md")
+	require.NoError(t, err)
+	before := snapshotWorkflowData(data)
+	output, err := renderer.CompileToYAML(data, "workflow.md")
+	require.Equal(t, before, snapshotWorkflowData(data))
+	require.NoError(t, err)
+	require.Contains(t, output, "Renderer config")
+	require.NotContains(t, output, "Parser config")
 }
 
 func TestCompilerInterleavedEngineCatalog(t *testing.T) {
@@ -140,6 +194,36 @@ Run the task.
 	require.NoError(t, err)
 	require.Contains(t, want, "Execute Harness Engine")
 	require.Equal(t, want, got)
+}
+
+func TestDurableRetryIsolation(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const source = "---\non: workflow_dispatch\nstrict: false\nengine:\n  id: copilot\n  cooldown: 0\n  durable: {}\n---\nContinue the task.\n"
+	c := newHostContractCompiler(t, "string", "task.md")
+	for _, tc := range []struct {
+		name, source string
+	}{
+		{"failed", source + strings.Repeat("x", MaxExpressionSize+1)},
+		{"retry", source},
+		{"ordinary", strings.Replace(source, "  durable: {}\n", "", 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fresh := newHostContractCompiler(t, "string", "task.md")
+			want, wantErr := compileContractHost(fresh, "string", "task.md", tc.source)
+			start := len(c.BatchReport().Diagnostics)
+			got, err := compileContractHost(c, "string", "task.md", tc.source)
+			if tc.name == "failed" {
+				require.ErrorContains(t, wantErr, "expression size validation failed")
+				require.EqualError(t, err, wantErr.Error())
+			} else {
+				require.NoError(t, wantErr)
+				require.NoError(t, err)
+				require.Equal(t, tc.name == "retry", strings.Contains(got, DurableRestoreStepName))
+			}
+			require.Equal(t, want, got)
+			require.Equal(t, fresh.BatchReport().Diagnostics, c.BatchReport().Diagnostics[start:])
+		})
+	}
 }
 
 func TestCompilerFailedRunIsolation(t *testing.T) {

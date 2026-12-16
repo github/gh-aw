@@ -16,9 +16,9 @@ var compilerSafeOutputJobsLog = logger.New("workflow:compiler_safe_output_jobs")
 // job containing all safe output operations as steps, plus custom safe-jobs and the conclusion job.
 // When call-workflow is configured, it also generates conditional `uses:` fan-out jobs
 // (one per allowed worker workflow) that run after safe_outputs.
-func (c *Compiler) buildSafeOutputsJobs(data *WorkflowData, jobName, markdownPath string) error {
+func (c *Compiler) buildSafeOutputsJobs(data *WorkflowData, jobName, markdownPath string, prompt activationResult) error {
 	if data.SafeOutputs == nil {
-		if len(data.Slices.Graders.CustomGraderIDs()) > 0 {
+		if len(data.Graders.CustomGraderIDs()) > 0 {
 			return errors.New("custom graders require a conclusion job publishing the unified session")
 		}
 		compilerSafeOutputJobsLog.Print("No safe outputs configured, skipping safe outputs jobs")
@@ -32,7 +32,7 @@ func (c *Compiler) buildSafeOutputsJobs(data *WorkflowData, jobName, markdownPat
 	// explicitly disabled. When engine is false with no custom steps, the detection job has
 	// nothing to run so it is skipped entirely.
 	threatDetectionEnabled := IsDetectionJobEnabled(data.SafeOutputs)
-	if err := c.addSafeOutputDetectionJob(data, threatDetectionEnabled); err != nil {
+	if err := c.addSafeOutputDetectionJob(data, threatDetectionEnabled, prompt); err != nil {
 		return err
 	}
 	safeOutputJobNames, err := c.buildPrimarySafeOutputJobs(data, jobName, markdownPath, threatDetectionEnabled)
@@ -53,13 +53,13 @@ func (c *Compiler) buildSafeOutputsJobs(data *WorkflowData, jobName, markdownPat
 	return c.addSafeOutputConclusionJobs(data, jobName, safeOutputJobNames, threatDetectionEnabled)
 }
 
-func (c *Compiler) addSafeOutputDetectionJob(data *WorkflowData, enabled bool) error {
+func (c *Compiler) addSafeOutputDetectionJob(data *WorkflowData, enabled bool, prompt activationResult) error {
 	// Build the separate detection job. Detection runs by default for all safe-outputs workflows
 	// and is only skipped when ThreatDetection is nil (i.e. threat-detection: false was set).
 	// The detection job runs after the agent job, downloads the agent artifact,
 	// and outputs detection_success and detection_conclusion for downstream jobs.
 	if enabled {
-		detectionJob, err := c.buildDetectionJob(data)
+		detectionJob, err := c.buildDetectionJob(data, prompt)
 		if err != nil {
 			return fmt.Errorf("failed to build detection job: %w", err)
 		}
@@ -449,7 +449,7 @@ func (c *Compiler) addCallWorkflowPermissions(callJob *Job, data *WorkflowData, 
 		}
 	}
 
-	if effectivePerms.hasJobPermissions() && !effectivePerms.isExplicitEmpty() {
+	if effectivePerms.HasJobPermissions() && !effectivePerms.IsExplicitEmpty() {
 		callJob.PermissionsComment = buildCallWorkflowPermissionsComment(workflowName, importedPerms)
 		callJob.Permissions = effectivePerms
 	}

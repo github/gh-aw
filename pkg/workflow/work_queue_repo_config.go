@@ -39,7 +39,7 @@ func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath strin
 				return bound, fmt.Errorf("%s work_queue: %w", RepoConfigFileName, err)
 			}
 		}
-		bound, err = workqueueslice.Bind(data.Slices.WorkQueue, fields.Issues, RepoConfigFileName)
+		bound, err = workqueueslice.Bind(data.EffectiveTools().WorkQueue, fields.Issues, RepoConfigFileName)
 		if err != nil {
 			return bound, err
 		}
@@ -50,7 +50,7 @@ func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath strin
 	if err := validateWorkQueueConfiguration(data); err != nil {
 		return bound, err
 	}
-	if !isWorkQueueParticipant(data) || !data.Slices.WorkQueue.HasPolicy() {
+	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return bound, nil
 	}
 	workers, err := discoverWorkQueueWorkers(&c.workflowReads, markdownPath, isWorkQueueWorker(data), c.getSharedImportCache())
@@ -69,7 +69,7 @@ func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath strin
 }
 
 func (c *Compiler) warnLegacyWorkQueueIssues(data *WorkflowData) {
-	if data == nil || !data.Slices.WorkQueue.Config.WorkflowIssuesDeclared {
+	if data == nil || !data.EffectiveTools().WorkQueue.Config.WorkflowIssuesDeclared {
 		return
 	}
 	c.emitDiagnostic(formatCompilerMessage(RepoConfigFileName, "warning", "tools.work-queue.issues is deprecated; move global Issue projection and label settings to aw.json work_queue.issues"))
@@ -135,9 +135,7 @@ func discoverWorkQueueWorkers(reads *workflowReadRecorder, markdownPath string, 
 	}
 	var workers []string
 	for _, path := range paths {
-		if path != filepath.Clean(markdownPath) {
-			reads.read = true
-		}
+		reads.recordPath(path)
 		declared, err := mdHasWorkQueueWorker(path, caches...)
 		if err != nil {
 			return nil, fmt.Errorf("work-queue: inspect worker %s: %w", path, err)

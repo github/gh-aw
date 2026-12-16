@@ -49,7 +49,7 @@ func dynamicCheckoutFailureOutput(configs []*CheckoutConfig) string {
 }
 
 func buildDynamicCheckoutFailureEnv(data *WorkflowData, jobName string) []string {
-	if dynamicCheckoutFailureOutput(data.Slices.Checkout.Entries) == "" {
+	if dynamicCheckoutFailureOutput(data.Checkout.Entries) == "" {
 		return nil
 	}
 	checkoutError := "needs." + jobName + ".outputs.checkout_error"

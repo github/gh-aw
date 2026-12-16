@@ -20,7 +20,7 @@ func (c *Compiler) resolveSecretMasking(
 	if err != nil {
 		return err
 	}
-	workflowData.Slices.SecretMasking = resolved
+	workflowData.SecretMasking = resolved
 	if len(resolved.Steps) > 0 {
 		secretMaskingLog.Printf("Resolved secret-masking with %d total steps", len(resolved.Steps))
 	}
@@ -42,7 +42,7 @@ func secretMaskingSteps(data *WorkflowData) []map[string]any {
 	if data == nil {
 		return nil
 	}
-	return data.Slices.SecretMasking.Steps
+	return data.SecretMasking.Steps
 }
 
 func hasSecretMaskingSteps(data *WorkflowData) bool {

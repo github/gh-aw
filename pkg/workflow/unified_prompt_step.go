@@ -72,16 +72,16 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
 		unifiedPromptLog.Print("Adding trial mode section")
 		sections = append(sections, buildTrialPromptSection(c.trialLogicalRepoSlug))
 	}
-	sections = append(sections, buildMemoryPromptSections(data.Slices.Memory)...)
+	sections = append(sections, buildMemoryPromptSections(data.EffectiveTools().Memory)...)
 
 	excluded := getMCPCLIExcludeFromAgentConfig(data)
 	githubCLIOnly := slices.Contains(excluded, constants.GitHubMCPServerID.String())
 	cliProxy := isGitHubCLIModeEnabled(data)
 	safeOutputsEnabled := HasSafeOutputsEnabled(data.SafeOutputs)
-	if safeOutputsEnabled || data.Slices.Memory.Comment != nil || data.Slices.Memory.Ledger.Enabled() {
+	if safeOutputsEnabled || data.EffectiveTools().Memory.Comment != nil || data.EffectiveTools().Memory.Ledger.Enabled() {
 		sections = append(sections, buildSafeOutputsPromptSections(c.diagnosticSink, data.SafeOutputs, safeOutputsPromptOptions{
-			commentMemory: data.Slices.Memory.Comment,
-			ledger:        data.Slices.Memory.Ledger,
+			commentMemory: data.EffectiveTools().Memory.Comment,
+			ledger:        data.EffectiveTools().Memory.Ledger,
 			cliOnly: !engineSupportsMCPToolCalls(c.engineCatalog, data) ||
 				slices.Contains(excluded, constants.SafeOutputsMCPServerID.String()),
 			githubCLI: githubCLIOnly || cliProxy,
@@ -97,7 +97,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
 
 	githubEnabled := hasGitHubTool(data.Tools)
 	if githubEnabled {
-		if section := buildGitHubContextSection(c.diagnosticSink, data.Slices.Checkout.Entries, c.effectiveTrial()); section != nil {
+		if section := buildGitHubContextSection(c.diagnosticSink, data.Checkout.Entries, c.effectiveTrial()); section != nil {
 			unifiedPromptLog.Print("Adding GitHub context section")
 			sections = append(sections, *section)
 		}
@@ -328,7 +328,7 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 	}
 	writeYAMLEnv(yaml, "          ", "GH_AW_PROMPT_CONFIG", string(configJSON))
 	if mode := systemPromptMode(data); mode != "" {
-		checkouts, bindings := systemPromptCheckouts(data, activationNeeds)
+		checkouts, bindings := systemPromptCheckouts(data.Checkout.Entries, activationNeeds, c.workflowEnvForJobs(data).values)
 		features, err := json.Marshal(c.systemPromptFeatures(data, checkouts))
 		if err != nil {
 			panic(fmt.Sprintf("BUG: cannot encode system prompt features: %v", err))

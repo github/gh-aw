@@ -210,8 +210,8 @@ func warnGitHubAppPermissionsUnsupportedContexts(sink diagnosticSink, workflowDa
 		app   *GitHubAppConfig
 	}
 	unsupported := []context{
-		{"on.github-app", workflowData.Slices.ActivationCredentials.GitHubApp},
-		{"github-app (top-level fallback)", workflowData.Slices.WorkflowPolicy.GitHubApp},
+		{"on.github-app", workflowData.Triggers.ActivationCredentials.GitHubApp},
+		{"github-app (top-level fallback)", workflowData.GitHubApp},
 	}
 	for _, ctx := range unsupported {
 		if ctx.app != nil && len(ctx.app.Permissions) > 0 {
@@ -244,7 +244,7 @@ func hasGitHubAppConfigured(workflowData *WorkflowData) bool {
 	}
 
 	// Check the activation job github-app
-	if workflowData.Slices.ActivationCredentials.GitHubApp != nil {
+	if workflowData.Triggers.ActivationCredentials.GitHubApp != nil {
 		githubAppPermissionsLog.Print("Found GitHub App in activation config")
 		return true
 	}

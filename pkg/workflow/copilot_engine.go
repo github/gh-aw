@@ -99,13 +99,13 @@ func (e *CopilotEngine) GetRequiredSecretNames(workflowData *EngineRun) []string
 	}
 
 	// Add GitHub token for GitHub MCP server if present
-	if hasGitHubTool(workflowData.Tools) {
+	if hasGitHubTool(workflowData.Tools()) {
 		copilotLog.Print("Adding GITHUB_MCP_SERVER_TOKEN secret")
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
 
 	// Add HTTP MCP header secret names
-	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools())
+	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools().MCPConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}
@@ -137,8 +137,8 @@ func (e *CopilotEngine) GetPluginInstallationSteps(workflowData *WorkflowData) [
 
 func (e *CopilotEngine) getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
 	commandName := "copilot"
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		commandName = workflowData.EngineConfig.Command
+	if workflowData != nil && workflowData.Engine != nil && workflowData.Engine.Command != "" {
+		commandName = workflowData.Engine.Command
 	}
 	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{
 		Command:     commandName,
@@ -205,7 +205,7 @@ func (e *CopilotEngine) GetFirewallLogsCollectionStep(workflowData *WorkflowData
 	// This ensures session files are in /tmp/gh-aw/ where secret redaction can scan them
 	sessionCopyStep := generateCopilotSessionFileCopyStep()
 	steps = append(steps, sessionCopyStep)
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Durable != nil {
+	if workflowData.Engine != nil && workflowData.Engine.Durable != nil {
 		steps = append(steps, durableSessionStep(workflowData, "trim-copilot"))
 	}
 

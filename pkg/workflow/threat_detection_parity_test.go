@@ -72,22 +72,22 @@ func TestBundledDetectionRejectsUnsupportedAgyConfiguration(t *testing.T) {
 }
 
 func TestBundledDetectionGoogleSettingsShareMainToolPolicy(t *testing.T) {
-	data := bundledDetectorSetup(&WorkflowData{EngineConfig: &EngineConfig{ID: "gemini"}}, "gemini")
+	data := bundledDetectorSetup(&WorkflowData{Engine: &EngineConfig{ID: "gemini"}}, "gemini")
 	var settings struct {
 		Tools struct {
 			Core []string `json:"core"`
 		} `json:"tools"`
 	}
 
-	require.NoError(t, json.Unmarshal([]byte(data.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"]), &settings))
-	require.ElementsMatch(t, computeGeminiToolsCore(data.Tools.ToMap()), settings.Tools.Core)
+	require.NoError(t, json.Unmarshal([]byte(data.EngineConfig().Env["GH_AW_GEMINI_BASE_CONFIG"]), &settings))
+	require.ElementsMatch(t, computeGeminiToolsCore(data.Tools().ToMap()), settings.Tools.Core)
 }
 
 func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 	c := NewCompiler()
 	overrides := map[string]string{"GEMINI_API_KEY": "${{ secrets.DETECTOR_KEY }}"}
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "gemini"},
+		Engine: &EngineConfig{ID: "gemini"},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 			EngineConfig: &EngineConfig{ID: "gemini", Env: overrides},
 		}},
@@ -97,7 +97,7 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["GH_AW_GEMINI_BASE_CONFIG","GH_AW_GEMINI_PROXY_URL"],"enabled":true}`)
 	require.Len(t, overrides, 1, "generated Gemini settings must stay out of the authored detector environment")
 
-	data.EngineConfig = &EngineConfig{ID: "gemini", Env: map[string]string{"LANG": "C"}}
+	data.Engine = &EngineConfig{ID: "gemini", Env: map[string]string{"LANG": "C"}}
 	c.buildInstallDetectionEngineForExternalDetectorStep(data)
 	step = strings.Join(c.buildExternalDetectorExecutionStep(data), "")
 	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["LANG"],"enabled":true}`)
@@ -106,19 +106,19 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 func TestBundledDetectionGeminiSetupIsRepeatable(t *testing.T) {
 	c := NewCompiler()
 	env := map[string]string{"LANG": "C"}
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "gemini", Env: env}}
+	data := &WorkflowData{Engine: &EngineConfig{ID: "gemini", Env: env}}
 	first := c.newDetectionEngineRun(data, NewGeminiEngine())
 	second := c.newDetectionEngineRun(data, NewGeminiEngine())
 	require.Equal(t, map[string]string{"LANG": "C"}, env, "generated bindings must stay out of the run's environment")
-	require.Contains(t, first.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"], `"allowed":["LANG"]`)
-	require.Equal(t, first.EngineConfig.Env, second.EngineConfig.Env)
+	require.Contains(t, first.EngineConfig().Env["GH_AW_GEMINI_BASE_CONFIG"], `"allowed":["LANG"]`)
+	require.Equal(t, first.EngineConfig().Env, second.EngineConfig().Env)
 }
 
 func TestBundledDetectionOverrideMatrix(t *testing.T) {
 	for _, main := range bundledDetectionEngineIDs {
 		for _, detector := range bundledDetectionEngineIDs {
 			t.Run(main+"/"+detector, func(t *testing.T) {
-				data := &WorkflowData{EngineConfig: &EngineConfig{ID: main}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: detector}}}}
+				data := &WorkflowData{Engine: &EngineConfig{ID: main}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: detector}}}}
 				err := NewCompiler().validateBundledDetectionEngine(data)
 				if main == detector || slices.Contains(declarableDetectionEngineIDs, detector) {
 					require.NoError(t, err)

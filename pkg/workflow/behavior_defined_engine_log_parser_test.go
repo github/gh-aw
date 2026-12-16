@@ -69,7 +69,7 @@ func TestBehaviorDefinedEngineLogParser_WriteStep(t *testing.T) {
 		engine, err := NewBehaviorDefinedEngine(def)
 		require.NoError(t, err)
 
-		workflowData := &WorkflowData{Name: "test"}
+		workflowData := &WorkflowData{DisplayName: "test"}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 		// Steps: [log-parser write, execution]
@@ -87,7 +87,7 @@ func TestBehaviorDefinedEngineLogParser_WriteStep(t *testing.T) {
 		engine, err := NewBehaviorDefinedEngine(def)
 		require.NoError(t, err)
 
-		workflowData := &WorkflowData{Name: "test"}
+		workflowData := &WorkflowData{DisplayName: "test"}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.GreaterOrEqual(t, len(steps), 2)
 
@@ -111,7 +111,7 @@ func TestBehaviorDefinedEngineLogParser_WriteStep(t *testing.T) {
 		engine, err := NewBehaviorDefinedEngine(def)
 		require.NoError(t, err)
 
-		workflowData := &WorkflowData{Name: "test"}
+		workflowData := &WorkflowData{DisplayName: "test"}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 		// Only execution step, no log-parser write step
@@ -135,7 +135,7 @@ func TestBehaviorDefinedEngineLogParser_WithHarnessAndLogParser(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
 
-	workflowData := &WorkflowData{Name: "test"}
+	workflowData := &WorkflowData{DisplayName: "test"}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 	// Steps: [harness write, log-parser write, execution]

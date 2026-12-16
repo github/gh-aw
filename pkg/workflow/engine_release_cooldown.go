@@ -56,7 +56,7 @@ func (c *Compiler) validateEngineReleaseCooldowns(data *WorkflowData, markdownPa
 		id := c.getThreatDetectionEngineID(data)
 		var def *EngineDefinition
 		if ResolveEngineID(data) == id {
-			def = data.engineDefinition
+			def = data.SelectedEngine()
 		}
 		if err := c.validateReleaseCooldown(bundledDetectorConfig(data, id), def, markdownPath, c.stringInput || c.stringRun); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
@@ -133,7 +133,7 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 	if data == nil {
 		return nil
 	}
-	return c.validateReleaseCooldown(data.EngineConfig, data.engineDefinition, markdownPath, c.stringInput || c.stringRun)
+	return c.validateReleaseCooldown(data.Engine, data.SelectedEngine(), markdownPath, c.stringInput || c.stringRun)
 }
 
 func (c *Compiler) validateReleaseCooldown(config *EngineConfig, def *EngineDefinition, markdownPath string, offline bool) error {

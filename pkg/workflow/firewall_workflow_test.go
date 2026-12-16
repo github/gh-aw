@@ -20,22 +20,22 @@ import (
 func TestFirewallWorkflowNetworkConfiguration(t *testing.T) {
 	// Create workflow data with network defaults, firewall enabled, and web-fetch tool
 	workflowData := &WorkflowData{
-		Name:  "firewall",
-		Model: "claude-3-5-sonnet-20241022",
-		EngineConfig: &EngineConfig{
+		DisplayName: "firewall",
+		Model:       "claude-3-5-sonnet-20241022",
+		Engine: &EngineConfig{
 			ID: "claude",
 		},
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		Network: NetworkPermissions{
 			Allowed:  []string{"claude"},
 			Firewall: &FirewallConfig{Enabled: true},
-		}},
+		},
 		Tools: NewTools(map[string]any{
 			"web-fetch": nil,
 		}),
 	}
 
 	t.Run("example.com is not in default allowed domains", func(t *testing.T) {
-		allowedDomains := GetAllowedDomains(&workflowData.Slices.Network)
+		allowedDomains := GetAllowedDomains(&workflowData.Network)
 		for _, domain := range allowedDomains {
 			if domain == "example.com" {
 				t.Error("example.com should not be in the default allowed domains list")

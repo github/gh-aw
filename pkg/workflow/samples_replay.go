@@ -138,10 +138,10 @@ func collectSampleEntries(config *SafeOutputsConfig) []SampleEntry {
 	}
 	for _, name := range sliceutil.SortedKeys(config.Scripts) {
 		script := config.Scripts[name]
-		if script == nil || script.connectorOptions == nil {
+		if script == nil || script.ConnectorOptions == nil {
 			continue
 		}
-		for _, sample := range script.connectorOptions.Samples {
+		for _, sample := range script.ConnectorOptions.Samples {
 			entries = append(entries, SampleEntry{
 				Tool:      stringutil.NormalizeSafeOutputIdentifier(name),
 				Arguments: maps.Clone(sample),
@@ -320,7 +320,7 @@ func (c *Compiler) generateSamplesReplayStep(yaml *strings.Builder, data *Workfl
 	// Build the per-repo token map so apply_samples.cjs can reach repos that
 	// require a non-default token (cross-repo `checkout:` entries with their
 	// own `github-token:` or `github-app:`).
-	repoTokens := collectSampleRepoTokens(data.Slices.Checkout.Entries)
+	repoTokens := collectSampleRepoTokens(data.Checkout.Entries)
 	repoTokensPayload := marshalRepoTokens(repoTokens)
 
 	yaml.WriteString("      - name: Replay safe-outputs samples (deterministic)\n")
@@ -370,7 +370,7 @@ func safeOutputsMissingSamples(config *SafeOutputsConfig) []string {
 		keys = append(keys, toolDisplayKey(handler.Key))
 	}
 	for name, script := range config.Scripts {
-		if script != nil && script.connectorOptions != nil && len(script.connectorOptions.Samples) == 0 {
+		if script != nil && script.ConnectorOptions != nil && len(script.ConnectorOptions.Samples) == 0 {
 			keys = append(keys, name)
 		}
 	}

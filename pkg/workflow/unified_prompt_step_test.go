@@ -46,12 +46,12 @@ func TestCollectPromptSections_Order(t *testing.T) {
 		},
 		Permissions: NewPermissionsContentsRead(),
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{{ID: "default"}, {ID: "extra"}},
-		}, Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{{ID: "default", BranchName: "memory"}},
-		}}},
 	}
+	data.Tools.Memory = memory.Config{Cache: &CacheMemoryConfig{
+		Caches: []CacheMemoryEntry{{ID: "default"}, {ID: "extra"}},
+	}, Repo: &RepoMemoryConfig{
+		Memories: []RepoMemoryEntry{{ID: "default", BranchName: "memory"}},
+	}}
 
 	sections := compiler.collectPromptSections(data)
 
@@ -249,8 +249,8 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 	// Test with feature flag disabled (default - XPIA should be included)
 	t.Run("XPIA included by default", func(t *testing.T) {
 		data := &WorkflowData{
-			Tools:  NewTools(map[string]any{}),
-			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: nil}},
+			Tools:          NewTools(map[string]any{}),
+			WorkflowPolicy: workflowpolicy.Resolved{Features: nil},
 		}
 
 		sections := compiler.collectPromptSections(data)
@@ -271,9 +271,9 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 	t.Run("XPIA excluded when feature flag enabled", func(t *testing.T) {
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{}),
-			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				"disable-xpia-prompt": true,
-			}}},
+			}},
 		}
 
 		sections := compiler.collectPromptSections(data)
@@ -294,9 +294,9 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 	t.Run("XPIA included when feature flag explicitly disabled", func(t *testing.T) {
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{}),
-			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				"disable-xpia-prompt": false,
-			}}},
+			}},
 		}
 
 		sections := compiler.collectPromptSections(data)
@@ -510,9 +510,9 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 		compiler := &Compiler{}
 
 		data := &WorkflowData{
-			Tools:       NewTools(map[string]any{}),
-			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"cli-proxy": true}}},
-			SafeOutputs: nil,
+			Tools:          NewTools(map[string]any{}),
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"cli-proxy": true}},
+			SafeOutputs:    nil,
 		}
 
 		sections := compiler.collectPromptSections(data)
@@ -528,9 +528,9 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 		compiler := &Compiler{}
 
 		data := &WorkflowData{
-			Tools:       NewTools(map[string]any{"github": true}),
-			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: nil}},
-			SafeOutputs: nil,
+			Tools:          NewTools(map[string]any{"github": true}),
+			WorkflowPolicy: workflowpolicy.Resolved{Features: nil},
+			SafeOutputs:    nil,
 		}
 
 		sections := compiler.collectPromptSections(data)

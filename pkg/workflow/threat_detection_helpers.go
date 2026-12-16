@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 )
@@ -174,10 +175,14 @@ func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
 }
 
 func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
+	return agentrun.NewDetection(data, bundledDetectorOptions(data, engineID, pins))
+}
+
+func bundledDetectorOptions(data *WorkflowData, engineID string, pins actionPinServices) detectorSettings {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
-	run := newDetectorSetup(data, engineID, pins)
-	configureBundledDetector(data, run)
-	return run
+	opts := newDetectorSetup(data, engineID, pins)
+	configureBundledDetector(data, &opts)
+	return opts
 }
 
 func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
@@ -190,14 +195,22 @@ func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
 	return config
 }
 
-func configureBundledDetector(data *WorkflowData, d *EngineRun) {
-	engineID := ResolveEngineID(d)
+func (c *Compiler) detectorAuthRun(data *WorkflowData, id string) *EngineRun {
+	opts := bundledDetectorOptions(data, id, c.detectorSetupPins())
+	if data.SafeOutputs.ThreatDetection.Model == "" {
+		opts.Model = inheritedDetectionModel(data, id)
+	}
+	return agentrun.NewDetection(data, opts)
+}
+
+func configureBundledDetector(data *WorkflowData, d *detectorSettings) {
+	engineID := d.EngineConfig.ID
 	// Preserve explicit policy only for bundled detection, alongside the shared
 	// builder's OTLP exclusions, without aliasing the source workflow's slice.
-	d.Slices.ExcludedEnv = d.Slices.ExcludedEnv.Prepend(data.Slices.ExcludedEnv.Names...)
-	if d.EngineConfig.Auth == nil && data.EngineConfig != nil &&
-		sameThreatDetectionEngine(data, engineID) && data.EngineConfig.Auth != nil {
-		auth := *data.EngineConfig.Auth
+	d.ExcludedEnv = d.ExcludedEnv.Prepend(data.ExcludedEnv.Names...)
+	if d.EngineConfig.Auth == nil && data.Engine != nil &&
+		sameThreatDetectionEngine(data, engineID) && data.Engine.Auth != nil {
+		auth := *data.Engine.Auth
 		d.EngineConfig.Auth = &auth
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Model != "" {
@@ -217,15 +230,15 @@ func configureBundledDetector(data *WorkflowData, d *EngineRun) {
 		// AWF can replace HOME in the sandbox; do not rely on it for pip --user.
 		d.EngineConfig.Env["PYTHONUSERBASE"] = path.Join(home, ".local")
 	}
-	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(d) {
+	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(agentrun.NewDetection(data, *d)) {
 		d.EngineConfig.Auth = resolveOpenAIWIFAuth(d.EngineConfig)
 	}
 	explicitAPITarget := false
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil {
-		_, explicitAPITarget = data.SafeOutputs.ThreatDetection.engineFields["api-target"]
+		_, explicitAPITarget = data.SafeOutputs.ThreatDetection.EngineFields["api-target"]
 	}
-	if d.EngineConfig.APITarget == "" && !explicitAPITarget && data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) {
-		d.EngineConfig.APITarget = data.EngineConfig.APITarget
+	if d.EngineConfig.APITarget == "" && !explicitAPITarget && data.Engine != nil && sameThreatDetectionEngine(data, engineID) {
+		d.EngineConfig.APITarget = data.Engine.APITarget
 	}
 }
 
@@ -263,23 +276,23 @@ func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *E
 		data.SafeOutputs.ThreatDetection.EngineConfig != nil
 	if hasThreatDetectionEngineOverride {
 		config := cloneThreatDetectionEngineConfig(data, engineID, data.SafeOutputs.ThreatDetection.EngineConfig)
-		if data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) {
-			inheritDetectionEngineRuntime(config, data.EngineConfig, data.SafeOutputs.ThreatDetection.engineFields)
+		if data.Engine != nil && sameThreatDetectionEngine(data, engineID) {
+			inheritDetectionEngineRuntime(config, data.Engine, data.SafeOutputs.ThreatDetection.EngineFields)
 		}
 		return config
 	}
-	if data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) {
-		config := cloneThreatDetectionEngineConfig(data, engineID, data.EngineConfig)
+	if data.Engine != nil && sameThreatDetectionEngine(data, engineID) {
+		config := cloneThreatDetectionEngineConfig(data, engineID, data.Engine)
 		resetDetectionEngineTaskSettings(config)
 		return config
 	}
 
 	config := &EngineConfig{ID: engineID}
-	if data.EngineConfig != nil {
-		config.ModelCatalogDisabled = data.EngineConfig.ModelCatalogDisabled
+	if data.Engine != nil {
+		config.ModelCatalogDisabled = data.Engine.ModelCatalogDisabled
 	}
-	if data.EngineConfig != nil && data.EngineConfig.Cooldown != nil {
-		cooldown := *data.EngineConfig.Cooldown
+	if data.Engine != nil && data.Engine.Cooldown != nil {
+		cooldown := *data.Engine.Cooldown
 		config.Cooldown = &cooldown
 	}
 	return config
@@ -287,7 +300,7 @@ func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *E
 
 func resetDetectionEngineTaskSettings(config *EngineConfig) {
 	config.Agent = ""
-	config.deprecatedMaxTurns = ""
+	config.DeprecatedMaxTurns = ""
 	config.MaxContinuations = 0
 	config.Cwd = ""
 	config.Concurrency = ""
@@ -308,7 +321,7 @@ func cloneThreatDetectionEngineConfig(data *WorkflowData, engineID string, sourc
 	cloned.ID = engineID
 	cloned.ModelRouting = nil
 	cloned.Durable = nil
-	cloned.durableError = nil
+	cloned.DurableError = nil
 	if source.ID != "" && normalizeThreatDetectionEngineID(data, source.ID) != engineID {
 		threatLog.Printf("Resetting runtime settings when normalizing %q to detection engine %q", source.ID, engineID)
 		cloned.Version = ""
@@ -338,7 +351,7 @@ func buildDetectionBudgets(data *WorkflowData) budgets.Config {
 		return budgets.Config{}
 	}
 	cfg := budgets.Config{
-		MaxTurnCacheMisses: data.Slices.Budgets.MaxTurnCacheMisses,
+		MaxTurnCacheMisses: data.Budgets.MaxTurnCacheMisses,
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.MaxAICredits != 0 {
 		cfg.MaxAICredits = budgets.CreditLimit{Numeric: data.SafeOutputs.ThreatDetection.MaxAICredits}
@@ -389,10 +402,10 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 	engineID := normalizeThreatDetectionEngineID(data, ResolveEngineID(data))
 	detectionEngineID = normalizeThreatDetectionEngineID(data, detectionEngineID)
 	if engineID == detectionEngineID && data.Model == "" && isModelRoutingEnabled(data) {
-		return data.EngineConfig.ModelRouting.sizeAlias
+		return data.Engine.ModelRouting.SizeAlias
 	}
 	// Cross-engine detection uses built-in aliases, not the main engine's alias definitions.
-	if engineID != detectionEngineID && len(data.Slices.ModelPolicy.Aliases[data.Model]) > 0 {
+	if engineID != detectionEngineID && len(data.ModelPolicy.Aliases[data.Model]) > 0 {
 		return ""
 	}
 	if engineID == detectionEngineID || (isThreatDetectionCapableEngineID(detectionEngineID) &&

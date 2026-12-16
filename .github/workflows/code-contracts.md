@@ -107,13 +107,13 @@ steps:
       default_exts = ["go", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "rs", "java", "kt", "cs", "rb", "php", "c", "cc", "cpp", "h", "hpp", "swift", "sh"]
       all_exts = sorted(set(default_exts + extra_exts))
       CODE_EXT = re.compile(r"\.(" + "|".join(re.escape(e) for e in all_exts) + r")$", re.I)
-      EXCLUDE_DIRS = re.compile(r"(^|/)(vendor|third_party|node_modules|dist|build|target|out|bin|obj|testdata|test_data|fixtures|migrations|docs|docs[-_]?site|website|public)/")
+      EXCLUDE_DIRS = re.compile(r"(^|/)(?:\.[^/]+|vendor|third_party|node_modules|dist|build|target|out|bin|obj|testdata|test_data|fixtures|migrations|docs|docs[-_]?site|website|public)/")
       TEST_RE = re.compile(r"(^|/)(tests?|spec|__tests__)/|[._](test|spec)\.|(^|/)test_|Tests?\.")
 
       all_files = [f for f in sh("git", "ls-files").splitlines() if f]
       src_files, test_files = [], set()
       for f in all_files:
-          if not CODE_EXT.search(f) or EXCLUDE_DIRS.search(f) or f.endswith(".pb.go"):
+          if not CODE_EXT.search(f) or EXCLUDE_DIRS.search(f) or f.endswith((".pb.go", ".d.ts")):
               continue
           try:
               with open(f, "r", encoding="utf-8", errors="strict") as fh:
@@ -345,7 +345,10 @@ steps:
               reverse=True,
           )
           ranked = [k for _, k in recent]
-          ranked.extend(sorted(eligible.keys() - set(ranked), key=lambda k: (visited.get(k, 0), k)))
+          ranked.extend(sorted(
+              eligible.keys() - set(ranked),
+              key=lambda k: (visited.get(k, 0), -sum(sampled_commits[f] for f in eligible[k]), k),
+          ))
           index = offset % len(ranked)
           selected_key = ranked[index]
           selection_mode = "recent-drift" if index < len(recent) else "lru-sweep"
@@ -411,6 +414,7 @@ Read `/tmp/gh-aw/agent/slice.json`.
 - If `"skip": true`, call `noop` with the skip reason and stop immediately.
 - Read `recent_items` first so you **never duplicate an open or recently closed finding** (if your suspected finding overlaps one of those by defect, symbol, or shared file pair, emit `noop`).
 - Read all files listed in `files` and `test_companions`.
+- **Static review only:** Verify contracts from source, callers, and tests. Do not try to execute `go`, `node`, test runners, or container commands, and do not mention blocked execution probes in issues or `noop` notes.
 - **Mandatory context step:** Before proposing any issue, you **must trace at least one real caller/consumer, sibling module, or behavioral test outside the inspected function** (you may read anywhere in the repository) to verify actual usage, module boundaries, and concrete consequences.
 - **Investigation budget:** Around ~25 tool calls, stop opening new leads and commit to your strongest candidate (or `noop`). Use any remaining calls only to verify that single candidate. If it is not verified by ~40 tool calls, emit `noop` noting what you would check next — never file a half-verified issue just to justify the effort spent.
 
@@ -431,13 +435,14 @@ Always check the legitimate exceptions before flagging anything: intentionally i
 
 Pick only your **single highest-impact finding** supported by at least one traced caller/consumer or test and a **concrete consequence** (real bug, silent drift, cross-module change amplification, or unguarded hot invariant — never size, churn, or nesting alone).
 
-Write for a maintainer who does not have the files open: name the design principle(s) plainly (never by number) and avoid brittle line numbers. Every issue MUST include:
-- **Named design principle(s) & summary:** name the relevant principle(s) (for example, `Boundary & Representation Integrity`) followed by a 2-sentence plain-English summary of the contract defect and its concrete consequence.
-- **Concrete example:** a short before/after scenario showing a real input, config, or state, what happens today across the disagreeing paths, and what should happen instead.
-- **Where & supporting evidence:** name the affected components or repository-relative file paths (without line numbers) for at least 2 verified sites (including a traced caller/consumer or conflicting site), plus the observable signal and current test coverage status.
-- **Why exceptions do not apply** (1 sentence).
-- **Proposed single owner / boundary & smallest 1-PR first step** (including what native unit test would keep it fixed) so a maintainer can approve and assign it directly.
+Write for a maintainer who does not have the files open: keep the top summary high-level and easy to scan, then back it up with short verbatim code excerpts from current source so the reader can see the mismatch immediately. Name design principle(s) plainly (never by number) and avoid brittle line numbers. Every issue MUST follow this layered structure:
+- **Summary:** Name the relevant design principle(s) (for example, `Boundary & Representation Integrity`) followed by a 2-sentence plain-English summary of the contract defect and its concrete consequence.
+- **What happens today:** A short before/after scenario showing a real input, config, or state (what happens today versus what should happen instead), followed by **2 short verbatim code excerpts (about 4 to 10 lines each)** from current source showing the two disagreeing sites, each headed by its repository-relative file path and symbol name. Show only existing code that proves the mismatch; do not paste full files or proposed implementation patches.
+- **Scope & coverage:** Affected files or components with at least 2 verified sites (including a traced caller/consumer or conflicting site), the observable signal, and current test coverage status (tuck lists of more than 4 files into a collapsible `<details>` block).
+- **Proposed first PR:** The single owner/boundary and smallest 1-PR first step (including what native unit test would keep it fixed) so a maintainer can approve and assign it directly.
 - A visible footer line at the bottom: plain text `Code-contracts family:` followed by the family in a single inline code span.
+
+Keep prose concise while leaving room for the 2 short verbatim code excerpts. Check legitimate exceptions before filing, but do not print checklist boilerplate (such as "this is not an independent policy") or cite unrelated commits just to note they are non-causal; mention a caveat only when a human reviewer would genuinely question it.
 
 ### Strictly Banned Outputs (Emit `noop` Instead)
 - Style, formatting, comment-only, or purely cosmetic naming issues.

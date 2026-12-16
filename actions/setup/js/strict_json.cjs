@@ -179,7 +179,11 @@ function parseStrictJSON(text, { maxBytes = MAX_PARSE_BYTES, finiteNumbersIn, ex
 function closed(value, required, optional = [], name = "record", code = "ledger_invalid") {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw queueError(code, `${name} must be an object`);
   if (required.some(key => !Object.hasOwn(value, key)) || Object.keys(value).some(key => !required.includes(key) && !optional.includes(key))) {
-    throw queueError(code, `${name} has missing or unknown fields`);
+    const allowed = [...required, ...optional];
+    const missing = required.filter(key => !Object.hasOwn(value, key));
+    const unknown = Object.keys(value).filter(key => !allowed.includes(key));
+    const details = [missing.length && `missing: ${missing.join(", ")}`, unknown.length && `unknown: ${JSON.stringify(unknown).slice(0, 512)}`].filter(Boolean);
+    throw queueError(code, `${name} has missing or unknown fields (${details.join("; ")}; allowed: ${allowed.join(", ")})`);
   }
 }
 

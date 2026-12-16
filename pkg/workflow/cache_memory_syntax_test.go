@@ -234,7 +234,7 @@ func TestCacheMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-		Slices:      FeatureSlices{Memory: memory.Config{Cache: config}},
+		Tools:       &ToolsConfig{Memory: memory.Config{Cache: config}},
 	}
 
 	var validation strings.Builder

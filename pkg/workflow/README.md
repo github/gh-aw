@@ -34,6 +34,12 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 
 You can parse several workflows on one compiler before compiling any of them. Each compile uses the parsed workflow's own engines and a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML. The compiler no longer stores resolved job dependencies on `WorkflowData`.
 
+Only the agent job stages durable session files and passes its plan to redaction. Redaction uses the staged files only for Copilot. Safe-output and work-queue jobs pass no plan, even when the agent is durable, because they redact their own logs.
+
+During activation, prompt construction leaves placeholders for values that arrive later, such as a release ID from a custom job. It returns the bindings with the activation result. The agent and detection receive the same bindings: the agent substitutes the values into its copy of the prompt, while detection waits for the producer jobs and stages their values separately as untrusted evidence.
+
+Only the activation artifact supplies instructions and restores metadata. If activation exists, a failed download stops preparation. Without activation, detection skips that download and rejects any staged prompt. The assessment records "No prompt file found" rather than using the agent's copy, so workflow intent remains unavailable. Structural analysis requires activation and unified-session publication and excludes work-queue participants.
+
 ### Experimental Feature Catalog
 
 `pkg/workflow/data/experimental_features.json` is the single source of truth for
@@ -783,6 +789,7 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 
 ## Design Decisions
 
+- **Dry-run workflow environment**: Validation reads the original declarations. Before building jobs, `filterDryRunWorkflowEnv` returns a `WorkflowEnv` with the filtered YAML and a separate copy of its source annotations. Lookups and rendering use that YAML, and the lock header lists only surviving authored names. Removing an imported telemetry endpoint leaves a local `REGION` override attributed to the main workflow. The caller can compile the original input again.
 - **File-per-domain decomposition**: Each validation concern and job-builder lives in its own file. The 300-line limit is enforced by convention; validation files exceeding it SHOULD be split.
 - **Functional compiler options**: `CompilerOption` functions follow the standard Go functional-options pattern, keeping `NewCompiler` signature stable as options are added.
 - **Engine interface composition**: Rather than one monolithic `Engine` interface, capabilities are split into focused interfaces (`CapabilityProvider`, `WorkflowExecutor`, etc.) and combined via `CodingAgentEngine`. This prevents engines from being forced to implement unused methods.
@@ -1701,7 +1708,7 @@ The following exported types were verified against source (`pkg/workflow/*.go`) 
 | `MemoryJSONSchemaConfig` | struct | JSON schema file/format settings for memory validation |
 | `AgyEngine` | struct | Agy engine (constructed with `NewAgyEngine`) |
 | `WorkQueueClaimAdapter`, `WorkQueueGraphQL`, `WorkQueueGitTree`, `WorkQueueRestRequest`, `WorkQueueRestVerifier` | struct | Work queue claim adapter binding custom output to a verified effect |
-| `WorkQueueMemoryConfig` | struct | Work queue memory configuration (issue configuration and resolved policy live in `FeatureSlices.WorkQueue`) |
+| `WorkQueueMemoryConfig` | struct | Work queue memory configuration (issue configuration and resolved policy live in `Tools.WorkQueue`) |
 
 ### Additional exported declarations (verified 2026-11-26)
 

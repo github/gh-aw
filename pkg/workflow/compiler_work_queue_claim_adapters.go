@@ -144,7 +144,7 @@ func (c *Compiler) newWorkQueuePreparedAdapterJob(data *WorkflowData, name strin
 		job.Needs = append(job.Needs, string(constants.DetectionJobName))
 		job.If += " && (needs.detection.result == 'success' || needs.detection.result == 'skipped')"
 	}
-	for key := range parseEnvYAMLSection(data.Env) {
+	for _, key := range c.workflowEnvForJobs(data).names {
 		if (!strings.HasPrefix(key, "GITHUB_") || key == "GITHUB_TOKEN") && key != "GH_AW_WORK_QUEUE_ENABLED" && key != "GH_AW_WORK_QUEUE_SNAPSHOT" {
 			job.Env[key] = `""`
 		}
@@ -155,7 +155,7 @@ func (c *Compiler) newWorkQueuePreparedAdapterJob(data *WorkflowData, name strin
 
 func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name string, configuration []byte) []string {
 	preparationData := *data
-	preparationData.Slices.Observability = preparationData.Slices.Observability.DryRun()
+	preparationData.Observability = preparationData.Observability.DryRun()
 	steps := c.buildSafeOutputsSetupSteps(&preparationData)
 	steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...)
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
@@ -172,7 +172,7 @@ func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name s
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_CONFIG: %q\n", string(configuration)),
 		"          GH_AW_CLAIM_ADAPTER_INDEX: \"0\"\n",
 	)
-	if data.Slices.WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
+	if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
 		steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 	}
 	steps = append(steps, workQueueStepRun("prepare-claim-adapter")...)
@@ -281,7 +281,7 @@ func (c *Compiler) renderWorkQueuePreparedCustomSteps(data *WorkflowData, name s
 
 func (c *Compiler) finishWorkQueuePreparedAdapterSteps(data *WorkflowData, name string, steps []string) []string {
 	var redaction strings.Builder
-	c.generateTrackedSecretRedactionStep(&redaction, strings.Join(steps, ""), data, false)
+	c.generateTrackedSecretRedactionStep(&redaction, strings.Join(steps, ""), data, nil)
 	steps = append(steps, redaction.String())
 	steps = append(steps,
 		"      - name: Upload isolated Claim adapter preparation\n",

@@ -11,7 +11,6 @@ import (
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -54,15 +53,15 @@ func TestPromptExpressionExtractionFailure(t *testing.T) {
 					markdown = "{{#runtime-import fragment.md}}"
 				}
 				data := &WorkflowData{
-					MainWorkflowMarkdown: markdown, MarkdownContent: markdown,
-					Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: mode == "inlined-imports"}},
+					Prompt: PromptConfig{InlinedImports: mode == "inlined-imports", MainWorkflowMarkdown: markdown, MarkdownContent: markdown},
 				}
 				compiler := NewCompiler()
 				compiler.inlinePrompt = mode == "inline"
 				compiler.markdownPath = filepath.Join(workflows, "main.md")
 				var output strings.Builder
-				err := compiler.generatePrompt(&output, data, false, nil)
+				bindings, err := compiler.generatePrompt(&output, data, false, nil)
 				require.ErrorContains(t, err, "prompt expressions")
+				assert.Empty(t, bindings)
 				require.ErrorContains(t, err, "iterative")
 				assert.Empty(t, output.String(), "do not emit prompt steps without expression bindings")
 			})
@@ -79,25 +78,27 @@ func TestImportedPromptExpressionExtractionFailure(t *testing.T) {
 				workflows := filepath.Join(dir, ".github", "workflows")
 				require.NoError(t, os.MkdirAll(workflows, 0o700))
 				const markdown = "Repository: ${{ github.repository }}\n{{#if experiments.reasoning_depth iterative}}\nSecond pass\n{{/if}}\n"
-				data := &WorkflowData{MainWorkflowMarkdown: "Safe main prompt"}
+				data := &WorkflowData{Prompt: PromptConfig{MainWorkflowMarkdown: "Safe main prompt"}}
 				if fromFile {
 					const importPath = ".github/workflows/fragment.md"
 					require.NoError(t, os.WriteFile(filepath.Join(dir, importPath), []byte(markdown), 0o600))
-					data.Slices.WorkflowPolicy.InlinedImports = true
+					data.Prompt.InlinedImports = true
 					if ordered {
-						data.PromptImports = []parser.PromptImportEntry{{ImportPath: importPath}}
+						data.Prompt.PromptImports = []parser.PromptImportEntry{{ImportPath: importPath}}
 					} else {
-						data.ImportPaths = []string{importPath}
+						data.Prompt.ImportPaths = []string{importPath}
 					}
 				} else if ordered {
-					data.PromptImports = []parser.PromptImportEntry{{Markdown: markdown}}
+					data.Prompt.PromptImports = []parser.PromptImportEntry{{Markdown: markdown}}
 				} else {
-					data.ImportedMarkdown = markdown
+					data.Prompt.ImportedMarkdown = markdown
 				}
 				compiler := NewCompiler()
 				compiler.markdownPath = filepath.Join(workflows, "main.md")
 				var output strings.Builder
-				require.ErrorContains(t, compiler.generatePrompt(&output, data, false, nil), "prompt expressions")
+				bindings, err := compiler.generatePrompt(&output, data, false, nil)
+				require.ErrorContains(t, err, "prompt expressions")
+				assert.Empty(t, bindings)
 				assert.Empty(t, output.String(), "do not emit prompt steps after imported expression extraction fails")
 			})
 		}
@@ -116,19 +117,17 @@ func TestGeneratedPromptEvaluatesRunMetadata(t *testing.T) {
 				source := filepath.Join(workflows, "main.md")
 				require.NoError(t, os.WriteFile(source, []byte("---\non: workflow_dispatch\n---\n"+markdown), 0o600))
 				data := &WorkflowData{
-					MainWorkflowMarkdown: markdown, MarkdownContent: markdown,
-					Slices: FeatureSlices{
-						WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: mode == "inlined-imports"},
-						Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
-							"reasoning_depth": {Variants: []string{"single_pass", "iterative"}},
-						}},
-					},
+					Prompt: PromptConfig{InlinedImports: mode == "inlined-imports", MainWorkflowMarkdown: markdown, MarkdownContent: markdown},
+					Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
+						"reasoning_depth": {Variants: []string{"single_pass", "iterative"}},
+					}},
 				}
 				compiler := NewCompiler()
 				compiler.inlinePrompt = mode == "inline"
 				compiler.markdownPath = source
 				var output strings.Builder
-				require.NoError(t, compiler.generatePrompt(&output, data, false, nil))
+				_, err := compiler.generatePrompt(&output, data, false, nil)
+				require.NoError(t, err)
 				const payload = "${{ github.run_id }} {{#runtime-import missing.md}} __GH_AW_GITHUB_RUN_ID__"
 				result := runGeneratedMetadataPrompt(t, dir, output.String(), map[string]string{
 					"github.repository": "github/gh-aw", "github.run_id": "41739470047",

@@ -132,14 +132,12 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					},
-					ModelPolicy: modelpolicy.Resolved{
-						Aliases: MergeImportedModelAliases(nil, nil),
-					},
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				ModelPolicy: modelpolicy.Resolved{
+					Aliases: MergeImportedModelAliases(nil, nil),
 				},
 			}),
 		}
@@ -155,9 +153,9 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 		assert.Contains(t, jsonStr, `"models"`, "models key must appear in AWF config JSON")
 
 		// the alias map is populated in WorkflowData
-		assert.NotEmpty(t, config.Run.Slices.ModelPolicy.Aliases, "Aliases should be populated on ModelPolicy slice")
-		assert.Contains(t, config.Run.Slices.ModelPolicy.Aliases, "sonnet", "Aliases should include sonnet alias")
-		assert.Contains(t, config.Run.Slices.ModelPolicy.Aliases, "haiku", "Aliases should include haiku alias")
+		assert.NotEmpty(t, config.Run.ModelPolicy().Aliases, "Aliases should be populated on ModelPolicy slice")
+		assert.Contains(t, config.Run.ModelPolicy().Aliases, "sonnet", "Aliases should include sonnet alias")
+		assert.Contains(t, config.Run.ModelPolicy().Aliases, "haiku", "Aliases should include haiku alias")
 	})
 
 	t.Run("imported and frontmatter overrides are reflected in AWF config JSON", func(t *testing.T) {
@@ -172,14 +170,12 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					},
-					ModelPolicy: modelpolicy.Resolved{
-						Aliases: MergeImportedModelAliases(imported, custom),
-					},
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				ModelPolicy: modelpolicy.Resolved{
+					Aliases: MergeImportedModelAliases(imported, custom),
 				},
 			}),
 		}
@@ -208,10 +204,10 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -347,9 +343,9 @@ Say hello.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"copilot/claude-sonnet-4.6"}, data.Slices.ModelPolicy.Aliases["auto"],
+	assert.Equal(t, []string{"copilot/claude-sonnet-4.6"}, data.ModelPolicy.Aliases["auto"],
 		"imported models.auto must override built-in auto during compilation")
-	assert.Nil(t, data.Slices.ModelPolicy.AutoRouting, "custom imported models.auto must not be rewritten to model: router")
+	assert.Nil(t, data.ModelPolicy.AutoRouting, "custom imported models.auto must not be rewritten to model: router")
 
 	require.NoError(t, compiler.CompileWorkflow(mainPath))
 	lock, err := os.ReadFile(filepath.Join(dir, "main.lock.yml"))

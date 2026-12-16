@@ -53,6 +53,7 @@ func adaptiveRoutingSource(on, extra string) string {
 type adaptiveRoutingCompilation struct {
 	lock   string
 	data   *WorkflowData
+	hashes *workflowHashes
 	stderr string
 	err    error
 }
@@ -75,11 +76,13 @@ func compileAdaptiveRouting(t *testing.T, source, repoConfig string, files map[s
 	}
 	compiler := NewCompiler(WithNoEmit(true))
 	compiler.gitRoot = root
+	defer compiler.finishRun(compiler.engineCatalog)
 	var result adaptiveRoutingCompilation
 	result.stderr = testutil.CaptureStderr(t, func() {
 		result.data, result.err = compiler.ParseWorkflowFile(workflowPath)
 		if result.err == nil {
-			result.lock, result.err = compiler.CompileToYAML(result.data, workflowPath)
+			result.lock, result.err = compiler.compileToYAML(result.data, workflowPath)
+			result.hashes = compiler.compileState.hashes
 		}
 	})
 	return result
@@ -110,8 +113,8 @@ func TestAdaptiveRoutingAddsWriterAndJudge(t *testing.T) {
 	require.NoError(t, off.err)
 	on := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", ""), `{"model_routing": {"adaptive": true}}`, nil)
 	require.NoError(t, on.err)
-	require.False(t, on.data.Slices.ModelPolicy.AdaptiveSetting.Enabled, "repository default must not alter the declaration")
-	require.Nil(t, on.data.Slices.Memory.Repo)
+	require.False(t, on.data.ModelPolicy.AdaptiveSetting.Enabled, "repository default must not alter the declaration")
+	require.Nil(t, on.data.EffectiveTools().Memory.Repo)
 	require.NotContains(t, off.lock, "push_routing_history")
 	assert.NotContains(t, on.lock, "push_repo_memory")
 	assert.NotContains(t, on.lock, "repo_memory_prompt")
@@ -189,7 +192,8 @@ func TestAdaptiveRoutingAddsWriterAndJudge(t *testing.T) {
 	assert.NotContains(t, env, "GH_AW_ROUTING_LEVEL", "a compile-time level shares records across levels")
 	assert.Equal(t, "/tmp/gh-aw/usage/aw_session.jsonl", env["GH_AW_ROUTING_SESSION_FILE"])
 	assert.Regexp(t, `^[0-9a-f]{64}:[0-9a-f]{64}$`, env["GH_AW_ROUTING_GENERATION"])
-	assert.Equal(t, on.data.RoutingFrontmatterHash+":"+on.data.BodyHash, env["GH_AW_ROUTING_GENERATION"])
+	require.NotNil(t, on.hashes)
+	assert.Equal(t, on.hashes.routingFrontmatter+":"+on.hashes.body, env["GH_AW_ROUTING_GENERATION"])
 }
 
 func TestAdaptiveRoutingRunTimeLevelHasItsOwnScope(t *testing.T) {
@@ -259,7 +263,7 @@ func TestAdaptiveRoutingComposesWithShortlist(t *testing.T) {
 			}
 			got := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", config), "", files)
 			require.NoError(t, got.err)
-			require.Equal(t, []string{"gpt-5.6-luna"}, got.data.EngineConfig.ModelRouting.AllowedModels)
+			require.Equal(t, []string{"gpt-5.6-luna"}, got.data.Engine.ModelRouting.AllowedModels)
 			require.Contains(t, lockJobs(t, got.lock), pushRoutingHistoryJobName)
 		})
 	}
@@ -366,8 +370,8 @@ func TestAdaptiveRoutingCompileAndPrepare(t *testing.T) {
 	)
 	compiled := compileAdaptiveRouting(t, source, "", nil)
 	require.NoError(t, compiled.err)
-	require.True(t, compiled.data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
-	require.Nil(t, compiled.data.Slices.Memory.Repo)
+	require.True(t, compiled.data.ModelPolicy.AdaptiveSetting.Enabled)
+	require.Nil(t, compiled.data.EffectiveTools().Memory.Repo)
 
 	jobs := lockJobs(t, compiled.lock)
 	assert.NotContains(t, jobs, "push_repo_memory")
@@ -424,7 +428,7 @@ func TestAdaptiveRoutingRequiresCompatibleAWFAndAPIProxy(t *testing.T) {
 
 			defaulted := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", config), `{"model_routing":{"adaptive":true}}`, nil)
 			require.NoError(t, defaulted.err)
-			assert.False(t, defaulted.data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
+			assert.False(t, defaulted.data.ModelPolicy.AdaptiveSetting.Enabled)
 			assert.NotContains(t, defaulted.stderr, "adaptive routing")
 			assert.NotContains(t, defaulted.lock, "adaptiveSummaryFile")
 			assert.NotContains(t, defaulted.lock, prepareRoutingHistoryStepID)
@@ -490,7 +494,7 @@ func TestAdaptiveRoutingPullRequestTriggerWarning(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				data, stderr, warnings, err := compileWithStderr(t, tc.onSection, tc.frontmatter, tc.repoCfg)
 				require.NoError(t, err)
-				assert.Equal(t, tc.repoCfg == "", data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
+				assert.Equal(t, tc.repoCfg == "", data.ModelPolicy.AdaptiveSetting.Enabled)
 				assert.NotContains(t, stderr, "skips")
 				assert.Zero(t, warnings)
 			})
@@ -504,7 +508,7 @@ func TestAdaptiveRoutingPullRequestTriggerWarning(t *testing.T) {
 			"",
 		)
 		require.NoError(t, err)
-		assert.True(t, data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
+		assert.True(t, data.ModelPolicy.AdaptiveSetting.Enabled)
 		assert.Contains(t, stderr, "model-routing.adaptive on reviewer skips pull_request_review runs")
 		assert.NotContains(t, stderr, "skips pull_request,")
 		assert.Positive(t, warnings)
@@ -515,7 +519,7 @@ func TestAdaptiveRoutingPullRequestTriggerWarning(t *testing.T) {
 			`{"model_routing":{"adaptive":true}}`,
 		)
 		require.NoError(t, defErr)
-		assert.False(t, defData.Slices.ModelPolicy.AdaptiveSetting.Enabled)
+		assert.False(t, defData.ModelPolicy.AdaptiveSetting.Enabled)
 		assert.NotContains(t, defStderr, "skips")
 	})
 
@@ -526,7 +530,7 @@ func TestAdaptiveRoutingPullRequestTriggerWarning(t *testing.T) {
 			`{"model_routing":{"adaptive":true}}`,
 		)
 		require.NoError(t, err)
-		assert.False(t, data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
+		assert.False(t, data.ModelPolicy.AdaptiveSetting.Enabled)
 		assert.NotContains(t, stderr, "adaptive routing")
 		assert.Zero(t, warnings)
 	})
@@ -538,7 +542,7 @@ func TestAdaptiveRoutingPullRequestTriggerWarning(t *testing.T) {
 			"",
 		)
 		require.NoError(t, err)
-		assert.True(t, data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
+		assert.True(t, data.ModelPolicy.AdaptiveSetting.Enabled)
 		assert.NotContains(t, stderr, "skips")
 	})
 }
@@ -580,7 +584,7 @@ func TestAdaptiveRoutingPreservesExplicitPermissionDenialsAndRuntimeBypass(t *te
 
 			got := compile("", `{"model_routing":{"adaptive":true}}`)
 			require.NoError(t, got.err)
-			assert.False(t, got.data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
+			assert.False(t, got.data.ModelPolicy.AdaptiveSetting.Enabled)
 			assert.NotContains(t, got.stderr, "adaptive routing")
 			assert.NotContains(t, got.lock, prepareRoutingHistoryStepID)
 			assert.NotContains(t, got.lock, pushRoutingHistoryJobName)
@@ -702,7 +706,7 @@ func TestAdaptiveRoutingDryRunOmitsWriterJob(t *testing.T) {
 			}
 		})
 		require.NoError(t, err)
-		assert.True(t, data.Slices.ModelPolicy.AdaptiveSetting.Enabled, "dry-run compilation must not mutate parsed WorkflowData")
+		assert.True(t, data.ModelPolicy.AdaptiveSetting.Enabled, "dry-run compilation must not mutate parsed WorkflowData")
 		jobs := lockJobs(t, lock)
 		if dryRun {
 			assert.NotContains(t, jobs, pushRoutingHistoryJobName, "dry-run compilation must omit push_routing_history rather than leaving a skipped job")
@@ -733,7 +737,7 @@ func TestAdaptiveRoutingDryRunOmitsWriterJob(t *testing.T) {
 		}
 	})
 	require.NoError(t, err)
-	assert.False(t, defaultData.Slices.ModelPolicy.AdaptiveSetting.Enabled)
+	assert.False(t, defaultData.ModelPolicy.AdaptiveSetting.Enabled)
 	assert.NotContains(t, lockJobs(t, defaultLock), pushRoutingHistoryJobName)
 
 	// Validation of ineligible explicit settings still runs under --dry-run.
@@ -867,6 +871,7 @@ func TestAdaptiveRoutingGenerationHashExcludesRoutingSettings(t *testing.T) {
 		"", nil)
 	require.NoError(t, base.err)
 	baseGen := generationFromLock(t, base.lock)
+	require.NotNil(t, base.hashes)
 
 	for _, tc := range []struct {
 		name       string
@@ -899,7 +904,8 @@ func TestAdaptiveRoutingGenerationHashExcludesRoutingSettings(t *testing.T) {
 			compiled := compileAdaptiveRouting(t, tc.source, tc.repoConfig, nil)
 			require.NoError(t, compiled.err)
 			assert.Equal(t, baseGen, generationFromLock(t, compiled.lock))
-			assert.NotEqual(t, base.data.FrontmatterHash, compiled.data.FrontmatterHash, "lockfile frontmatter hash must still change")
+			require.NotNil(t, compiled.hashes)
+			assert.NotEqual(t, base.hashes.frontmatter, compiled.hashes.frontmatter, "lockfile frontmatter hash must still change")
 		})
 	}
 
@@ -949,11 +955,11 @@ func TestAdaptiveRoutingRequiresAWFConfig(t *testing.T) {
 	require.NoError(t, compiled.err)
 	require.True(t, adaptiveRoutingActive(compiled.data))
 
-	compiled.data.EngineConfig.FallbackModels = []string{"gpt-5.4"}
+	compiled.data.Engine.FallbackModels = []string{"gpt-5.4"}
 	_, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(compiled.data)})
 	require.ErrorContains(t, err, "adaptive routing requires an AWF config")
 
-	compiled.data.Slices.ModelPolicy.AdaptiveSetting.Enabled = false
+	compiled.data.ModelPolicy.AdaptiveSetting.Enabled = false
 	setup, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(compiled.data)})
 	require.NoError(t, err)
 	require.Empty(t, setup)
@@ -990,7 +996,7 @@ func TestAdaptiveRoutingPiEngine(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				compiled := compileAdaptiveRouting(t, piSource(tc.engineBlock, tc.extra), tc.repoConfig, nil)
 				require.NoError(t, compiled.err)
-				require.Equal(t, tc.repoConfig == "", compiled.data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
+				require.Equal(t, tc.repoConfig == "", compiled.data.ModelPolicy.AdaptiveSetting.Enabled)
 
 				jobs := lockJobs(t, compiled.lock)
 				require.Contains(t, jobs, "evals")
@@ -1038,7 +1044,7 @@ func TestAdaptiveRoutingPiEngine(t *testing.T) {
 
 				defaulted := compileAdaptiveRouting(t, piSource("engine: pi\n", tc.extra), `{"model_routing": {"adaptive": true}}`, nil)
 				require.NoError(t, defaulted.err)
-				assert.False(t, defaulted.data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
+				assert.False(t, defaulted.data.ModelPolicy.AdaptiveSetting.Enabled)
 				assert.NotContains(t, defaulted.lock, pushRoutingHistoryJobName)
 			})
 		}
@@ -1047,7 +1053,7 @@ func TestAdaptiveRoutingPiEngine(t *testing.T) {
 		require.ErrorContains(t, nonGitHub.err, "task-level model routing requires GitHub Copilot inference")
 
 		unsupportedReason := adaptiveRoutingIneligibility(&WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID:           "gemini",
 				ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"},
 			},

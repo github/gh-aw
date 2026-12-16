@@ -17,7 +17,7 @@ func evalsBranchName(workflowID string) string {
 }
 
 func (c *Compiler) hasEvalsJob(data *WorkflowData) bool {
-	return data.Slices.Evals.HasEvals() || c.adaptiveRoutingActive(data)
+	return data.Evals.HasEvals() || c.adaptiveRoutingActive(data)
 }
 
 func evalsAgentSucceeded() ConditionNode {
@@ -59,7 +59,7 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	if c.adaptiveRoutingActive(data) {
 		agentFailed := ConditionNode(BuildEquals(BuildPropertyAccess("needs.agent.result"), BuildStringLiteral("failure")))
 		if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
-			if data.Slices.Evals.HasEvals() {
+			if data.Evals.HasEvals() {
 				agentResult = BuildOr(agentResult, BuildAnd(agentFailed, prCond))
 			} else {
 				agentResult = BuildAnd(BuildOr(agentResult, agentFailed), prCond)
@@ -72,12 +72,12 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 
 	// Determine runs-on: use evals override if set, otherwise ubuntu-latest.
 	runsOn := "runs-on: ubuntu-latest"
-	if rendered := renderRunsOnSnippet(data.Slices.Evals.RunsOn); rendered != "" {
+	if rendered := renderRunsOnSnippet(data.Evals.RunsOn); rendered != "" {
 		runsOn = normalizeRunsOnSnippet(rendered)
 	}
 
 	permissions := c.buildEvalsJobPermissions(data, decisionsData)
-	if decisionsData.apiKey == tokenBrokerCopilotRequestOutput {
+	if decisionsData.APIKey() == tokenBrokerCopilotRequestOutput {
 		steps = append(steps, renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script", data), false)...)
 	}
 
@@ -93,7 +93,7 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 		},
 		Steps: steps,
 	}
-	if !data.Slices.Evals.HasEvals() {
+	if !data.Evals.HasEvals() {
 		// Two Decisions requests time out after two minutes each. Bound the new
 		// judge-only job without changing existing workflow evals timeouts.
 		job.TimeoutMinutes = 10
@@ -127,10 +127,10 @@ func (c *Compiler) buildEvalsPreparationSteps(data *WorkflowData) []string {
 
 func (c *Compiler) buildEvalsJobPermissions(data *WorkflowData, input DecisionsInput) *Permissions {
 	perms := NewPermissionsContentsRead()
-	if input.apiKey == decisionsGitHubToken {
+	if input.APIKey() == decisionsGitHubToken {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)
 	}
-	if input.apiKey == tokenBrokerCopilotRequestOutput || hasOTLPGitHubOIDCAuth(data) {
+	if input.APIKey() == tokenBrokerCopilotRequestOutput || hasOTLPGitHubOIDCAuth(data) {
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
 	return perms
@@ -139,7 +139,7 @@ func (c *Compiler) buildEvalsJobPermissions(data *WorkflowData, input DecisionsI
 // buildPushEvalsStateJob creates a job that downloads the evals artifact and commits it to a
 // git branch ("evals/{sanitizedID}") so eval results can be read even when artifacts are absent.
 func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
-	if !data.Slices.Evals.HasEvals() {
+	if !data.Evals.HasEvals() {
 		return nil, nil
 	}
 

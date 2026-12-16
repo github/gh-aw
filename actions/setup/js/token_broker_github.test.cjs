@@ -57,6 +57,7 @@ describe("broker-authenticated agent operations", () => {
       vi.fn((token, options) => getOctokit(token, { ...options, request: { fetch: fetchMock } }))
     );
     // CommonJS requires are not intercepted by vi.mock; spy before loading clients.
+    vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue("a".repeat(40));
     for (const name of moduleNames) delete require.cache[require.resolve(`./${name}.cjs`)];
     scripts = Object.fromEntries(moduleNames.map(name => [name, require(`./${name}.cjs`)]));
   });

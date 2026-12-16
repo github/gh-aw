@@ -625,5 +625,6 @@ describe("offline object-pack recovery", () => {
   it("never treats no-changes or workflow-only exclusions as recovery requests", () => {
     for (const errorCode of ["no_changes", "no_new_commits", "workflow_exclusions"]) expect(canRecoverPatch({ success: false, errorCode })).toBe(false);
     expect(canRecoverPatch({ success: false, errorCode: "missing_base" })).toBe(true);
+    expect(canRecoverPatch({ success: false, errorCode: "patch_too_large" })).toBe(true);
   });
 });

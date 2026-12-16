@@ -116,10 +116,10 @@ func TestDevelopmentModelChecksRequireInventoryWhenConfigured(t *testing.T) {
 	require.Empty(t, configuredModelValidationMessages(nil, nil, true))
 	require.Empty(t, configuredModelValidationMessages(&workflow.WorkflowData{}, nil, true))
 	for _, data := range []*workflow.WorkflowData{
-		{Slices: workflow.FeatureSlices{ModelPolicy: modelpolicy.Resolved{Allowed: []string{"example-model"}}}},
-		{Slices: workflow.FeatureSlices{ModelPolicy: modelpolicy.Resolved{Blocked: []string{"example-model"}}}},
-		{EngineConfig: &workflow.EngineConfig{Models: workflow.ModelSelection{Default: "example-model"}}},
-		{EngineConfig: &workflow.EngineConfig{Models: workflow.ModelSelection{Supported: []string{"example-model"}}}},
+		{ModelPolicy: modelpolicy.Resolved{Allowed: []string{"example-model"}}},
+		{ModelPolicy: modelpolicy.Resolved{Blocked: []string{"example-model"}}},
+		{Engine: &workflow.EngineConfig{Models: workflow.ModelSelection{Default: "example-model"}}},
+		{Engine: &workflow.EngineConfig{Models: workflow.ModelSelection{Supported: []string{"example-model"}}}},
 	} {
 		require.Empty(t, configuredModelValidationMessages(data, nil, false), "ordinary compilation remains best-effort")
 		messages := configuredModelValidationMessages(data, nil, true)

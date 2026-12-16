@@ -110,7 +110,7 @@ func (c *Compiler) setupEngineAndImportsWithConnectors(
 	modelChoiceDeclared := declaresModelOrRoutingChoice(mainEngine.declaresModelChoice, model, importedEngineDefinitions, mergedImportedModel, importedModelChoice, modelPolicy)
 	var engineMaxTurns string
 	if engineConfig != nil {
-		engineMaxTurns = engineConfig.deprecatedMaxTurns
+		engineMaxTurns = engineConfig.DeprecatedMaxTurns
 	}
 	budgetsSlice := c.resolveBudgets(mainBudgets, importsResult, engineMaxTurns)
 	engineConfig, model = c.applyEngineImportDefaults(engineImportDefaultsOptions{
@@ -361,6 +361,9 @@ func scanImportedMarkdownFiles(sink diagnosticSink, importedFiles []string, mark
 		}
 		fullPath, resolveErr := parser.ResolveIncludePath(importFilePath, markdownDir, importCache)
 		if resolveErr != nil {
+			if err := importCache.Context().Err(); err != nil {
+				return err
+			}
 			orchestratorEngineLog.Printf("Skipping security scan for unresolvable import: %s: %v", importedFile, resolveErr)
 			sink.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("Skipping security scan for unresolvable import '%s': %v", importedFile, resolveErr)))
 			continue
@@ -676,7 +679,7 @@ func (c *Compiler) runPostEngineValidations(
 	if err := validateMaxToolCallsConfig(engineConfig, budgetsSlice, agenticEngine); err != nil {
 		return networkSlice, sandboxSlice, err
 	}
-	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{Slices: FeatureSlices{Sandbox: sandboxSlice, Network: networkSlice}}); err != nil {
+	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{Sandbox: sandboxSlice, Network: networkSlice}); err != nil {
 		return networkSlice, sandboxSlice, err
 	}
 	err := c.withStrictMode(strict, func() error {

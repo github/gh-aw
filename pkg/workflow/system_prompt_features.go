@@ -21,12 +21,12 @@ func systemPromptMode(input engineInput) string {
 	if data == nil {
 		return ""
 	}
-	mode, _ := data.features[systemPromptFeature].(string)
+	mode, _ := data.Features()[systemPromptFeature].(string)
 	return mode
 }
 
 func validateSystemPromptMode(data *WorkflowData) error {
-	if _, configured := data.Slices.WorkflowPolicy.Features[systemPromptFeature]; !configured {
+	if _, configured := data.WorkflowPolicy.Features[systemPromptFeature]; !configured {
 		return nil
 	}
 	mode := systemPromptMode(data)
@@ -37,7 +37,7 @@ func validateSystemPromptMode(data *WorkflowData) error {
 }
 
 func validatePiLazySystemPrompt(data *WorkflowData, useSamples ...bool) error {
-	if systemPromptMode(data) != "lazy" || data.EngineConfig == nil || data.EngineConfig.ID != "pi" {
+	if systemPromptMode(data) != "lazy" || data.Engine == nil || data.Engine.ID != "pi" {
 		return nil
 	}
 	if reason := piLazySystemPromptIncompatibility(data, useSamples...); reason != "" {
@@ -47,13 +47,13 @@ func validatePiLazySystemPrompt(data *WorkflowData, useSamples ...bool) error {
 }
 
 func lazySystemPromptSupported(data *WorkflowData, useSamples ...bool) bool {
-	if data == nil || data.EngineConfig == nil {
+	if data == nil || data.Engine == nil {
 		return false
 	}
-	if data.EngineConfig.ID == "pi" {
+	if data.Engine.ID == "pi" {
 		return piLazySystemPromptIncompatibility(data, useSamples...) == ""
 	}
-	engine := data.EngineConfig
+	engine := data.Engine
 	if !slices.Contains([]string{"copilot", "claude", "codex"}, engine.ID) ||
 		engine.IsInlineDefinition || engine.Command != "" || engine.Config != "" ||
 		engine.Driver != "" || engine.InlineDriver != nil || engine.HarnessScript != "" ||
@@ -62,7 +62,7 @@ func lazySystemPromptSupported(data *WorkflowData, useSamples ...bool) bool {
 		effectiveSamplesFlag(data, useSamples...) || enclavesEnabled(data) ||
 		!isFirewallEnabled(data) || isArcDindTopology(data) ||
 		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker ||
-		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.effectiveTools().bashDisabled {
+		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.EffectiveTools().BashDisabled {
 		return false
 	}
 	// These engines read explicitly routed files, not ambient skill directories.
@@ -74,8 +74,8 @@ func systemPromptIsolation(data *WorkflowData, useSamples ...bool) string {
 	if !lazySystemPromptSupported(data, useSamples...) {
 		return ""
 	}
-	if data.EngineConfig.ID == "pi" {
-		if !data.EngineConfig.Bare {
+	if data.Engine.ID == "pi" {
+		if !data.Engine.Bare {
 			return piLazyNativeSkillsIsolation
 		}
 		return "pi-bare-awf-docker"
@@ -85,7 +85,7 @@ func systemPromptIsolation(data *WorkflowData, useSamples ...bool) string {
 
 // piLazySystemPromptIncompatibility admits only the managed Pi CLI and standard AWF bind mounts.
 func piLazySystemPromptIncompatibility(data *WorkflowData, useSamples ...bool) string {
-	engine := data.EngineConfig
+	engine := data.Engine
 	switch {
 	case !engine.Bare && systemPromptMode(data) != "lazy" && !isExpression(systemPromptMode(data)):
 		return "requires a lazy system prompt selection"
@@ -93,9 +93,9 @@ func piLazySystemPromptIncompatibility(data *WorkflowData, useSamples ...bool) s
 		(engine.Version != "" && engine.Version != string(constants.DefaultPiVersion)) ||
 		len(engine.Args)+len(engine.Env)+len(engine.Extensions) != 0:
 		return "requires the default managed Pi CLI without engine overrides"
-	case data.PreSteps != "" || data.CustomSteps != "" || data.PreAgentSteps != "" || data.PostSteps != "":
+	case data.PreSteps != "" || data.Steps != "" || data.PreAgentSteps != "" || data.PostSteps != "":
 		return "custom pre-steps, steps, pre-agent-steps, and post-steps are unsupported"
-	case data.Slices.Plugins.Enabled() || len(ambientFolders(data)) != 0 || data.Slices.Skills.Enabled():
+	case data.Plugins.Enabled() || len(ambientFolders(data)) != 0 || data.Skills.Enabled():
 		return "plugins, ambient folders, and external skills are unsupported"
 	case effectiveSamplesFlag(data, useSamples...):
 		return "sample and detection jobs are unsupported"
@@ -109,10 +109,10 @@ func piLazySystemPromptIncompatibility(data *WorkflowData, useSamples ...bool) s
 }
 
 func systemPromptSandboxSupported(data *WorkflowData) bool {
-	if len(collectMCPServerConfiguredMounts(data.Tools.mcpConnectionTools())) != 0 || data.Slices.MCPScripts.Enabled() {
+	if len(collectMCPServerConfiguredMounts(data.Tools.MCPConnectionTools())) != 0 || data.MCPScripts.Enabled() {
 		return false
 	}
-	if gateway := data.Slices.Sandbox.MCP; gateway != nil {
+	if gateway := data.Sandbox.MCP; gateway != nil {
 		if (gateway.Container != "" && gateway.Container != constants.DefaultMCPGatewayContainer) ||
 			(gateway.Version != "" && gateway.Version != defaultMCPGatewayVersionForWorkflow(data)) ||
 			gateway.Entrypoint != "" || len(gateway.Args)+len(gateway.EntrypointArgs)+len(gateway.Env) != 0 {
@@ -150,29 +150,28 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 		"github-cli":           slices.Contains(cliOnly, constants.GitHubMCPServerID.String()),
 		"safe-outputs-cli":     !engineSupportsMCPToolCalls(c.engineCatalog, data) || slices.Contains(cliOnly, constants.SafeOutputsMCPServerID.String()),
 		"connectors":           len(data.Connectors.Resolved) > 0,
-		"comment-memory":       data.Slices.Memory.Comment != nil,
+		"comment-memory":       data.EffectiveTools().Memory.Comment != nil,
 		"pr-checkout":          c.hasCommentRelatedTriggers(data) && c.shouldAddCheckoutStep(data) && contentsRead,
 		"dispatch-item-number": data.Triggers.HasDispatchItemNumber,
-		"repo-memory-ledger":   data.Slices.Memory.Repo != nil && data.Slices.Memory.Repo.LedgerEntry() != nil,
+		"repo-memory-ledger":   data.EffectiveTools().Memory.Repo != nil && data.EffectiveTools().Memory.Repo.LedgerEntry() != nil,
 	}
 	if trial := c.effectiveTrial(); trial.Enabled {
 		features["trial-repository"] = trial.LogicalRepo
 	}
-	if !data.effectiveTools().bashDisabled {
+	if !data.EffectiveTools().BashDisabled {
 		features["mcp-cli"] = cliServers
 	}
 	features["checkouts"] = checkouts
-	features["enclave-repositories"] = data.Slices.Enclaves.AgentRepositories()
+	features["enclave-repositories"] = data.Enclaves.AgentRepositories()
 	maps.Copy(features, systemPromptMemoryFeatures(data))
 	features["safe-outputs"] = systemPromptSafeOutputs(data)
 	return features
 }
 
-func systemPromptCheckouts(data *WorkflowData, activationNeeds []string) ([]map[string]any, map[string]string) {
+func systemPromptCheckouts(entries []*CheckoutConfig, activationNeeds []string, environment map[string]any) ([]map[string]any, map[string]string) {
 	var checkouts []map[string]any
 	bindings := make(map[string]string)
-	environment := parseEnvYAMLSection(data.Env)
-	for _, checkout := range data.Slices.Checkout.Entries {
+	for _, checkout := range entries {
 		if checkout == nil {
 			continue
 		}
@@ -239,14 +238,14 @@ func systemPromptCheckoutExpressionAvailable(value string, activationNeeds []str
 
 func systemPromptMemoryFeatures(data *WorkflowData) map[string]any {
 	features := make(map[string]any)
-	if config := data.Slices.Memory.Cache; config != nil {
+	if config := data.EffectiveTools().Memory.Cache; config != nil {
 		caches := make([]map[string]any, 0, len(config.Caches))
 		for _, cache := range config.Caches {
 			caches = append(caches, map[string]any{"id": cache.ID, "path": cacheMemoryDirFor(cache.ID), "description": cache.Description, "extensions": cache.AllowedExtensions})
 		}
 		features["cache-memory"] = caches
 	}
-	if config := data.Slices.Memory.Repo; config != nil {
+	if config := data.EffectiveTools().Memory.Repo; config != nil {
 		memories := make([]map[string]any, 0, len(config.Memories))
 		for _, memory := range config.Memories {
 			memories = append(memories, map[string]any{
@@ -257,40 +256,40 @@ func systemPromptMemoryFeatures(data *WorkflowData) map[string]any {
 		}
 		features["repo-memory"] = memories
 	}
-	if config := data.Slices.Memory.Drive; config != nil {
+	if config := data.EffectiveTools().Memory.Drive; config != nil {
 		drives := make([]map[string]any, 0, len(config.Drives))
 		for _, drive := range config.Drives {
 			drives = append(drives, map[string]any{"id": drive.ID, "path": driveMemoryDirFor(drive.ID), "description": drive.Description, "restore-only": drive.RestoreOnly})
 		}
 		features["drive-memory"] = drives
 	}
-	if data.Slices.Memory.Ledger.Enabled() {
+	if data.EffectiveTools().Memory.Ledger.Enabled() {
 		var ledgers []map[string]string
-		for _, ledger := range data.Slices.Memory.Ledger.Ledgers {
+		for _, ledger := range data.EffectiveTools().Memory.Ledger.Ledgers {
 			ledgers = append(ledgers, map[string]string{"name": ledger.Name, "type": ledger.Type, "key": ledger.Key})
 		}
 		features["ledger"] = ledgers
-		features["ledger-compaction"] = len(data.Slices.Memory.Ledger.CompactionEnabledLedgers()) > 0
+		features["ledger-compaction"] = len(data.EffectiveTools().Memory.Ledger.CompactionEnabledLedgers()) > 0
 	}
 	return features
 }
 
-func generateSystemPromptSkillStep(yaml *strings.Builder, data *WorkflowData, operation string, useSamples ...bool) {
-	if operation == "install" {
-		yaml.WriteString("      - name: Install trusted system prompt skills\n")
-		yaml.WriteString("        id: install-system-prompt-skills\n")
-	} else {
-		yaml.WriteString("      - name: Verify and clean trusted system prompt skills\n")
-		yaml.WriteString("        if: ${{ always() && steps.install-system-prompt-skills.outcome == 'success' }}\n")
+func buildSystemPromptSkillSteps(engineID, isolation string) executionStepPair {
+	var env strings.Builder
+	env.WriteString("        env:\n")
+	writeYAMLEnv(&env, "          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
+	writeYAMLEnv(&env, "          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest)
+	if engineID == "pi" {
+		writeYAMLEnv(&env, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", isolation)
+		writeYAMLEnv(&env, "          ", "GH_AW_SYSTEM_PROMPT_OPT_IN", "true")
 	}
-	yaml.WriteString("        env:\n")
-	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
-	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest)
-	if data.EngineConfig.ID == "pi" {
-		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data, useSamples...))
-		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_OPT_IN", "true")
+	run := env.String() + "        run: node \"${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs\" "
+	return executionStepPair{
+		before: "      - name: Install trusted system prompt skills\n" +
+			"        id: install-system-prompt-skills\n" + run + "install\n",
+		after: "      - name: Verify and clean trusted system prompt skills\n" +
+			"        if: ${{ always() && steps.install-system-prompt-skills.outcome == 'success' }}\n" + run + "verify-clean\n",
 	}
-	yaml.WriteString("        run: node \"${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs\" " + operation + "\n")
 }
 
 func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
@@ -314,7 +313,7 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 	for name := range config.Scripts {
 		tools[name] = 1
 	}
-	for _, name := range collectLedgerSafeOutputToolNames(data.Slices.Memory.Ledger) {
+	for _, name := range collectLedgerSafeOutputToolNames(data.EffectiveTools().Memory.Ledger) {
 		tools[name] = 1
 	}
 	shared := make(map[string]any)

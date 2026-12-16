@@ -11,12 +11,12 @@ import (
 
 func TestEmitCustomStepsDoesNotRestoreSharedLogsCache(t *testing.T) {
 	data := &WorkflowData{
-		Triggers:    TriggerSummary{YAML: "schedule: daily"},
-		CustomSteps: "steps:\n  - name: Download logs\n    run: gh aw logs",
+		Triggers: TriggerSummary{YAML: "schedule: daily"},
+		Steps:    "steps:\n  - name: Download logs\n    run: gh aw logs",
 	}
 	var yaml strings.Builder
 
-	(&Compiler{}).emitCustomSteps(&yaml, data, data.CustomSteps, false, nil)
+	(&Compiler{}).emitCustomSteps(&yaml, data, data.Steps, false, nil)
 
 	assert.NotContains(t, yaml.String(), "Restore shared agentic logs cache")
 }

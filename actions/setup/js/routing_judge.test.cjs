@@ -403,7 +403,7 @@ it("asks only the environment question on a failed job and bills one request", a
   expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", model: systemOneModel, runid: "123" }]);
   expect(fs.readFileSync(path.join(root, "evals.jsonl"), "utf8")).not.toMatch(/Summarize|SECRET PRIOR|stopped Model/);
   expect(cost()).toBeCloseTo((100 * 0.000002 + 3 * 0.000004) / 0.01, 12);
-  expect(read("evals_token_usage.jsonl")).toMatchObject({ model: systemOneModel, input_tokens: 100 });
+  expect(read("evals_token_usage.jsonl")).toMatchObject({ model: systemOneModel, purpose: "routing_judge", input_tokens: 100 });
 });
 
 it.each([
@@ -796,7 +796,7 @@ it.each([
   expect(fetch.mock.calls[1][0]).toBe("https://example.invalid/v1/decisions");
   expect(request(fetch.mock.calls[1]).model).toBe("gpt-6-luna-decisions");
   expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", model, runid: "123" }]);
-  expect(usageRows()).toMatchObject([{ model, input_tokens: 100 }]);
+  expect(usageRows()).toMatchObject([{ model, purpose: "routing_judge", input_tokens: 100 }]);
   expect(fs.existsSync(path.join(root, "evals_status.json"))).toBe(false);
   expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("falling back to configured Decisions model"));
   expect(JSON.stringify(core.warning.mock.calls)).not.toContain("SENSITIVE BODY");
@@ -826,11 +826,12 @@ it("calls /v1/decisions directly without System One when provider is openai", as
   expect(fetch.mock.lastCall[0]).toBe("https://example.invalid/v1/decisions");
   expect(request().model).toBe("gpt-6-luna");
   expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", model }]);
+  expect(usageRows()).toMatchObject([{ provider: "openai", model, purpose: "routing_judge", input_tokens: 100, output_tokens: 3 }]);
 });
 
 it("preserves prior workflow evals usage line when System One succeeds in the same evals job", async () => {
   stage("evals.jsonl", '{"id":"workflow","answer":"YES","model":"gpt-6-luna"}\n');
-  recordUsage(usage, model, "github-copilot");
+  recordUsage(usage, model, "github-copilot", "evals");
 
   await main();
 
@@ -839,10 +840,25 @@ it("preserves prior workflow evals usage line when System One succeeds in the sa
     { id: "routing_environment", answer: "NO", model: systemOneModel },
   ]);
   expect(usageRows()).toMatchObject([
-    { provider: "github-copilot", model, input_tokens: 100, output_tokens: 3 },
-    { provider: "github-copilot", model: systemOneModel, input_tokens: 100, output_tokens: 3 },
+    { provider: "github-copilot", model, purpose: "evals", input_tokens: 100, output_tokens: 3 },
+    { provider: "github-copilot", model: systemOneModel, purpose: "routing_judge", input_tokens: 100, output_tokens: 3 },
   ]);
   expect(cost()).toBeCloseTo(2 * ((100 * 0.000002 + 3 * 0.000004) / 0.01), 12);
+});
+
+it("keeps workflow evals and fallback routing-judge usage separate when both share gpt-6-luna", async () => {
+  stage("evals.jsonl", '{"id":"workflow","answer":"YES","model":"gpt-6-luna"}\n');
+  recordUsage({ input_tokens: 240, output_tokens: 6 }, model, "github-copilot", "evals");
+  fetch.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({ error: { message: "not found" } }) });
+
+  await main();
+
+  expect(usageRows()).toMatchObject([
+    { provider: "github-copilot", model, purpose: "evals", input_tokens: 240, output_tokens: 6 },
+    { provider: "github-copilot", model, purpose: "routing_judge", input_tokens: 100, output_tokens: 3 },
+  ]);
+  const expectedCost = (240 * 0.000002 + 6 * 0.000004 + (100 * 0.000002 + 3 * 0.000004)) / 0.01;
+  expect(cost()).toBeCloseTo(expectedCost, 12);
 });
 
 it("does not print an unreadable Decisions response in the failure status", async () => {

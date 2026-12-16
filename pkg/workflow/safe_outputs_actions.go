@@ -16,27 +16,13 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 )
 
 var safeOutputActionsLog = logger.New("workflow:safe_outputs_actions")
 
-// SafeOutputActionConfig holds configuration for a single custom safe output action.
-// Each configured action is resolved at compile time to get its inputs from action.yml,
-// and is mounted as an MCP tool that the AI agent can call once per workflow run.
-type SafeOutputActionConfig struct {
-	Authorization *SafeOutputAuthorization `yaml:"authorization,omitempty"`
-	Staged        *TemplatableBool         `yaml:"staged,omitempty"`
-	Uses          string                   `yaml:"uses"`
-	Description   string                   `yaml:"description,omitempty"` // optional override of the action's description
-	Env           map[string]string        `yaml:"env,omitempty"`         // additional environment variables for the injected step
-
-	// Computed at compile time (not from frontmatter):
-	ResolvedRef       string                      `yaml:"-"` // Pinned action reference (e.g., "owner/repo@sha # v1")
-	Inputs            map[string]*ActionYAMLInput `yaml:"-"` // Inputs parsed from action.yml
-	ActionDescription string                      `yaml:"-"` // Description from action.yml
-	exactPinMapping   bool
-}
+type SafeOutputActionConfig = model.SafeOutputActionConfig
 
 // actionYAMLFile is the parsed structure of a GitHub Action's action.yml.
 type actionYAMLFile struct {
@@ -196,7 +182,7 @@ func (c *Compiler) fetchAndParseActionYAML(actionName string, config *SafeOutput
 
 	if ref.IsLocal {
 		if !inputsFromFrontmatter {
-			actionYAML = readConfiguredLocalActionYAML(actionName, ref, markdownPath)
+			actionYAML = c.readConfiguredLocalActionYAML(actionName, ref, markdownPath)
 		}
 		resolvedRef = config.Uses // local paths stay as-is
 	} else {
@@ -216,7 +202,7 @@ func (c *Compiler) fetchAndParseActionYAML(actionName string, config *SafeOutput
 				return fmt.Errorf("failed to resolve mapped action %q: target %s@%s has no available pin", actionName, metadataRef.Repo, metadataRef.Ref)
 			}
 			resolvedRef = pinned
-			config.exactPinMapping = exactMapped
+			config.ExactPinMapping = exactMapped
 			// Extract the pinned SHA from the reference (format: "repo@sha # tag")
 			// and use it to fetch action.yml so the schema matches the exact pinned version.
 			if sha := extractSHAFromPinnedRef(pinned); sha != "" {
@@ -235,8 +221,8 @@ func (c *Compiler) fetchAndParseActionYAML(actionName string, config *SafeOutput
 	return nil
 }
 
-func readConfiguredLocalActionYAML(actionName string, ref *actionRef, markdownPath string) *actionYAMLFile {
-	actionYAML, err := readLocalActionYAML(ref.LocalPath, markdownPath)
+func (c *Compiler) readConfiguredLocalActionYAML(actionName string, ref *actionRef, markdownPath string) *actionYAMLFile {
+	actionYAML, err := c.readLocalActionYAML(ref.LocalPath, markdownPath)
 	if err != nil {
 		safeOutputActionsLog.Printf("Warning: failed to read local action.yml for %q at %s: %v", actionName, ref.LocalPath, err)
 	}
@@ -388,7 +374,7 @@ func fetchRemoteActionYAML(parent context.Context, repo, subdir, ref string) (*a
 }
 
 // readLocalActionYAML reads and parses a local action.yml file.
-func readLocalActionYAML(localPath, markdownPath string) (*actionYAMLFile, error) {
+func (c *Compiler) readLocalActionYAML(localPath, markdownPath string) (*actionYAMLFile, error) {
 	baseDir := filepath.Dir(markdownPath)
 
 	// Strip leading "./" from the local path
@@ -397,6 +383,7 @@ func readLocalActionYAML(localPath, markdownPath string) (*actionYAMLFile, error
 
 	for _, filename := range []string{"action.yml", "action.yaml"} {
 		fullPath := filepath.Join(actionDir, filename)
+		c.workflowReads.recordPath(fullPath)
 		content, err := os.ReadFile(fullPath)
 		if err != nil {
 			continue
@@ -601,7 +588,7 @@ func buildActionStep(actionName string, config *SafeOutputActionConfig) []string
 	if displayName == "" {
 		displayName = actionName
 	}
-	if config.exactPinMapping {
+	if config.ExactPinMapping {
 		displayName += exactPinMappingMarker
 	}
 

@@ -68,9 +68,9 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 
 	// Validate permission scope names for typos (e.g. "contnts" → "contents")
 	workflowLog.Printf("Validating permission scope names")
-	scopeErr := workflowPermissions.scopeErr
+	scopeErr := workflowPermissions.ScopeErr
 	if scopeErr == nil {
-		scopeErr = validatePermissionScopeNames(workflowPermissions.permissions)
+		scopeErr = validatePermissionScopeNames(workflowPermissions.Permissions)
 	}
 	if scopeErr != nil {
 		return nil, formatCompilerError(markdownPath, "error", scopeErr.Error(), scopeErr)
@@ -105,6 +105,7 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 	if err := c.validateWorkflowRunBranches(workflowData, markdownPath); err != nil {
 		return nil, err
 	}
+	c.warnWorkflowRunDispatchToken(workflowData, markdownPath)
 
 	// Validate pull_request_target trigger security
 	workflowLog.Printf("Validating pull_request_target trigger security")
@@ -121,10 +122,10 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 		hasPermissions := workflowData.Permissions != nil
 
 		workflowLog.Printf("Permission validation check: hasExplicitGitHubTool=%v, hasPermissions=%v",
-			workflowData.effectiveTools().hasExplicitGitHubTool, hasPermissions)
+			workflowData.EffectiveTools().HasExplicitGitHubTool, hasPermissions)
 
 		// Skip validation if permissions exist but GitHub tool was auto-added (not explicit)
-		if hasPermissions && !workflowData.effectiveTools().hasExplicitGitHubTool {
+		if hasPermissions && !workflowData.EffectiveTools().HasExplicitGitHubTool {
 			workflowLog.Printf("Skipping permission validation: permissions exist but tools.github not explicitly configured")
 		} else {
 			// Validate permissions using the typed GitHub tool configuration.
@@ -146,7 +147,7 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 						message += "\n\n" + missingPermissionsDefaultToolsetWarning
 					}
 
-					c.emitPermissionWarning(markdownPath, workflowData.FrontmatterHash, message)
+					c.emitPermissionWarning(markdownPath, workflowData.Document.FrontmatterHash, message)
 					c.IncrementWarningCount()
 				}
 			}
@@ -269,7 +270,7 @@ func shouldEmitCopilotRequestsEnableTip(workflowData *WorkflowData, workflowPerm
 	if workflowData == nil || workflowPermissions == nil {
 		return false
 	}
-	if workflowData.EngineConfig == nil || workflowData.EngineConfig.ID != "copilot" {
+	if workflowData.Engine == nil || workflowData.Engine.ID != "copilot" {
 		return false
 	}
 	if level, exists := workflowPermissions.GetExplicit(PermissionCopilotRequests); exists && level == PermissionNone {
@@ -288,7 +289,7 @@ func shouldWarnClaudeCopilotRequestsPermission(workflowData *WorkflowData, workf
 	if ResolveEngineID(workflowData) != "claude" || tokenBrokerRequestEnabled(workflowData) {
 		return false
 	}
-	if NewClaudeEngine().ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderGitHub {
+	if NewClaudeEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderGitHub {
 		return false
 	}
 	if level, exists := workflowPermissions.GetExplicit(PermissionCopilotRequests); exists && level == PermissionNone {
@@ -305,12 +306,12 @@ func validateOIDCPermissions(workflowData *WorkflowData, workflowPermissions *Pe
 	requiresIDTokenWrite := false
 	errorPrefix := ""
 
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Auth != nil && workflowData.EngineConfig.Auth.Type == "github-oidc" && !usesConnectorInferenceOIDC(workflowData) {
+	if workflowData.Engine != nil && workflowData.Engine.Auth != nil && workflowData.Engine.Auth.Type == "github-oidc" && !usesConnectorInferenceOIDC(workflowData) {
 		requiresIDTokenWrite = true
 		errorPrefix = "engine.auth.type: github-oidc"
 	}
 
-	if !requiresIDTokenWrite && hasGitHubOIDCAuthInTools(workflowData.Tools.mcpConnectionTools()) {
+	if !requiresIDTokenWrite && hasGitHubOIDCAuthInTools(workflowData.Tools.MCPConnectionTools()) {
 		requiresIDTokenWrite = true
 		errorPrefix = "mcp-servers.<name>.auth.type: github-oidc"
 	}
@@ -348,7 +349,7 @@ func validateHTTPMCPOIDCAwfVersion(workflowData *WorkflowData) error {
 	if workflowData == nil {
 		return nil
 	}
-	if !hasGitHubOIDCAuthInTools(workflowData.Tools.mcpConnectionTools()) {
+	if !hasGitHubOIDCAuthInTools(workflowData.Tools.MCPConnectionTools()) {
 		return nil
 	}
 	firewallConfig := getFirewallConfig(workflowData)
@@ -363,9 +364,9 @@ func validateHTTPMCPOIDCAwfVersion(workflowData *WorkflowData) error {
 }
 
 func validateCodexCopilotAwfVersion(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.EngineConfig == nil ||
-		workflowData.EngineConfig.ID != string(constants.CodexEngine) ||
-		NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderGitHub {
+	if workflowData == nil || workflowData.Engine == nil ||
+		workflowData.Engine.ID != string(constants.CodexEngine) ||
+		NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderGitHub {
 		return nil
 	}
 	firewallConfig := getFirewallConfig(workflowData)

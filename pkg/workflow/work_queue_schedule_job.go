@@ -27,7 +27,7 @@ func workQueueSchedulePool(data *WorkflowData) string {
 	if data == nil {
 		return "default"
 	}
-	return data.Slices.WorkQueue.EffectiveSchedulePool()
+	return data.EffectiveTools().WorkQueue.EffectiveSchedulePool()
 }
 
 // addWorkQueueScheduleJob adds the job that turns a scheduled worker run into a
@@ -58,10 +58,10 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 		formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID),
 		formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", workQueueSchedulePool(data)),
 	)
-	if data.Slices.WorkQueue.HasBackoff() {
-		steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.Slices.WorkQueue.Backoff.Env))
+	if data.EffectiveTools().WorkQueue.HasBackoff() {
+		steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.EffectiveTools().WorkQueue.Backoff.Env))
 	}
-	if data.Slices.WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
+	if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
 		steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 	}
 	var staged *TemplatableBool

@@ -36,8 +36,8 @@ func (c *Compiler) validatePromptTools(data *WorkflowData, markdownPath string) 
 	if data == nil {
 		return
 	}
-	contents := []string{data.MarkdownContent, data.MainWorkflowMarkdown, data.ImportedMarkdown}
-	for _, entry := range data.PromptImports {
+	contents := []string{data.Prompt.MarkdownContent, data.Prompt.MainWorkflowMarkdown, data.Prompt.ImportedMarkdown}
+	for _, entry := range data.Prompt.PromptImports {
 		contents = append(contents, entry.Markdown)
 	}
 	contents = append(contents, c.collectRuntimeImportMarkdownForCompilerAnalysis(data))
@@ -401,14 +401,14 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 	// Framework-generated servers are not necessarily present in the tools map.
 	switch requirement.server {
 	case "native-read":
-		return ResolveEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(data.engineSettings()) != LLMProviderGitHub
+		return ResolveEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(data)) != LLMProviderGitHub
 	case "safeoutputs":
 		return slices.Contains(collectSafeOutputsManifestTools(data, useSamples...), requirement.tool)
 	case "mcpscripts":
-		if !data.Slices.MCPScripts.Enabled() {
+		if !data.MCPScripts.Enabled() {
 			return false
 		}
-		tool, present := data.Slices.MCPScripts.Tools[requirement.tool]
+		tool, present := data.MCPScripts.Tools[requirement.tool]
 		return present && tool != nil
 	case "work-queue":
 		if isWorkQueueEnabled(data) {
@@ -448,7 +448,7 @@ func configuredMCPToolAvailable(tools map[string]any, server, tool string) bool 
 }
 
 func promptShellAvailable(data *WorkflowData, command, fullCommand string, capabilities EngineCapabilities) bool {
-	if data.effectiveTools().bashDisabled || data.Tools.bashRefused() {
+	if data.EffectiveTools().BashDisabled || data.Tools.BashRefused() {
 		return !capabilities.BashDisable && !capabilities.BashCommandAllowlist
 	}
 	// Engines without command allowlisting retain their native shell defaults.

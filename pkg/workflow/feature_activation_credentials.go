@@ -28,7 +28,7 @@ func (c *Compiler) resolveActivationCredentials(
 		return err
 	}
 	resolved := activationcredentials.Resolve(mainCfg, importedCfgs)
-	workflowData.Slices.ActivationCredentials = resolved
+	workflowData.Triggers.ActivationCredentials = resolved
 	if resolved.GitHubToken != "" {
 		activationCredentialsLog.Print("Resolved activation github-token")
 	}
@@ -41,11 +41,11 @@ func (c *Compiler) resolveActivationCredentials(
 // validateOnGitHubAppNeedsExpressions checks that any needs.<job>.outputs.*
 // reference in on.github-app targets a custom job available before activation.
 func (c *Compiler) validateOnGitHubAppNeedsExpressions(data *WorkflowData) error {
-	if data == nil || data.Slices.ActivationCredentials.GitHubApp == nil {
+	if data == nil || data.Triggers.ActivationCredentials.GitHubApp == nil {
 		return nil
 	}
 
-	app := data.Slices.ActivationCredentials.GitHubApp
+	app := data.Triggers.ActivationCredentials.GitHubApp
 	var allowed map[string]struct{}
 
 	fields := []struct {
@@ -94,7 +94,7 @@ func (c *Compiler) validateOnGitHubAppNeedsExpressions(data *WorkflowData) error
 // buildActivationAppTokenMintStep has already been called to generate the
 // 'activation-app-token' step.
 func (c *Compiler) resolveActivationToken(data *WorkflowData) string {
-	creds := data.Slices.ActivationCredentials
+	creds := data.Triggers.ActivationCredentials
 	if creds.GitHubApp != nil {
 		if creds.GitHubApp.ShouldIgnoreMissingKey() {
 			return combineTokenExpressions("${{ steps.activation-app-token.outputs.token }}", "${{ secrets.GITHUB_TOKEN }}")
@@ -112,7 +112,7 @@ func (c *Compiler) resolveActivationToken(data *WorkflowData) string {
 // Priority: App token > custom github-token > empty (default).
 // When non-empty, callers should emit `with.github-token: <value>` in the step.
 func (c *Compiler) resolvePreActivationSkipIfToken(data *WorkflowData) string {
-	creds := data.Slices.ActivationCredentials
+	creds := data.Triggers.ActivationCredentials
 	if creds.GitHubApp != nil {
 		appTokenExpr := fmt.Sprintf("${{ steps.%s.outputs.token }}", constants.PreActivationAppTokenStepID)
 		if creds.GitHubApp.ShouldIgnoreMissingKey() {

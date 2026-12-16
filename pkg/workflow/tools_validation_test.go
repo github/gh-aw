@@ -954,7 +954,7 @@ func TestValidateIntegrityReactions(t *testing.T) {
 		if enabled {
 			features["integrity-reactions"] = true
 		}
-		return &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: features}}}
+		return &WorkflowData{WorkflowPolicy: workflowpolicy.Resolved{Features: features}}
 	}
 
 	tests := []struct {
@@ -1177,7 +1177,7 @@ func TestGetDIFCProxyPolicyJSONWithReactions(t *testing.T) {
 		if enabled {
 			features["integrity-reactions"] = true
 		}
-		return &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: features}}}
+		return &WorkflowData{WorkflowPolicy: workflowpolicy.Resolved{Features: features}}
 	}
 
 	tests := []struct {

@@ -100,9 +100,9 @@ func TestBuildMCPGatewayConfigPrivateToPublicFlows(t *testing.T) {
 						PrivateToPublicFlows: tt.privateToPublicFlows,
 					},
 				},
-				Slices: FeatureSlices{Sandbox: SandboxConfig{
+				Sandbox: SandboxConfig{
 					MCP: &sandbox.MCPConfig{},
-				}},
+				},
 			}
 
 			cfg := buildMCPGatewayConfig(wd)
@@ -367,7 +367,7 @@ func TestValidatePrivateToPublicFlowsPolicy(t *testing.T) {
 			compiler.strictMode = tt.strictMode
 			initialWarnings := compiler.BatchReport().WarningCount
 			workflowData := &WorkflowData{
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: !tt.strictMode}},
+				WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: !tt.strictMode},
 				Tools: &Tools{
 					GitHub: &GitHubToolConfig{PrivateToPublicFlows: tt.value},
 				},
@@ -453,10 +453,10 @@ func TestValidatePrivateToPublicFlowsServerIDs(t *testing.T) {
 	t.Run("valid declared servers accepted", func(t *testing.T) {
 		wd := &WorkflowData{
 			Tools: &Tools{
-				GitHub: &GitHubToolConfig{PrivateToPublicFlows: []string{"github", "my-server", "work-queue"}},
-				Custom: map[string]MCPServerConfig{"my-server": {}},
+				GitHub:    &GitHubToolConfig{PrivateToPublicFlows: []string{"github", "my-server", "work-queue"}},
+				Custom:    map[string]MCPServerConfig{"my-server": {}},
+				WorkQueue: workQueueObserverSlice(),
 			},
-			Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()},
 		}
 		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(wd))
 	})

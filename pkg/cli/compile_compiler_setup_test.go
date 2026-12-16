@@ -156,7 +156,7 @@ Check model pricing.
 				} `json:"apiProxy"`
 			}
 			require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
-			modelCostsJSON, err := json.Marshal(data.Slices.ModelPolicy.Costs)
+			modelCostsJSON, err := json.Marshal(data.ModelPolicy.Costs)
 			require.NoError(t, err)
 			var modelCosts modelsCatalogData
 			require.NoError(t, json.Unmarshal(modelCostsJSON, &modelCosts))

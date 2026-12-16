@@ -147,12 +147,12 @@ Test workflow body.
 	require.NoError(t, err)
 
 	// Slice holds merged, main-only, and install-scripts views.
-	assert.True(t, data.Slices.Runtimes.RunInstallScripts)
-	assert.Equal(t, "22", data.Slices.Runtimes.Merged["node"].Version)
-	assert.Equal(t, "3.12", data.Slices.Runtimes.Merged["python"].Version)
-	assert.Len(t, data.Slices.Runtimes.Main, 1)
-	assert.Equal(t, "3.12", data.Slices.Runtimes.Main["python"].Version)
-	assert.NotContains(t, data.Slices.Runtimes.Main, "node")
+	assert.True(t, data.Runtimes.RunInstallScripts)
+	assert.Equal(t, "22", data.Runtimes.Merged["node"].Version)
+	assert.Equal(t, "3.12", data.Runtimes.Merged["python"].Version)
+	assert.Len(t, data.Runtimes.Main, 1)
+	assert.Equal(t, "3.12", data.Runtimes.Main["python"].Version)
+	assert.NotContains(t, data.Runtimes.Main, "node")
 
 	assert.Equal(t, "22", resolveNodeSetupVersion(data))
 }
@@ -222,7 +222,7 @@ Test workflow body.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
-	assert.Equal(t, "22", data.Slices.Runtimes.Merged["node"].Version)
-	assert.NotContains(t, data.Slices.Runtimes.Merged, "python")
-	assert.True(t, data.Slices.Runtimes.RunInstallScripts)
+	assert.Equal(t, "22", data.Runtimes.Merged["node"].Version)
+	assert.NotContains(t, data.Runtimes.Merged, "python")
+	assert.True(t, data.Runtimes.RunInstallScripts)
 }

@@ -11325,12 +11325,10 @@ safe-outputs:
     # (optional)
     preserve-branch-name: true
 
-    # When true (and preserve-branch-name is true), allows the handler to force-delete
-    # an existing remote branch ref and recreate it from the agent's local HEAD. When
-    # false (default), if the agent-specified branch already exists on the remote with
-    # preserve-branch-name enabled, the handler falls back (e.g. opens an issue)
-    # rather than overwriting the remote ref. Useful for long-lived reusable branches
-    # whose previous PR was merged.
+    # When true (and preserve-branch-name is true), allows the handler to replace an
+    # existing remote branch in place without deleting it. The replacement is refused
+    # if the remote head has changed. When false (default), a branch collision with
+    # preserve-branch-name enabled invokes the configured fallback instead.
     # (optional)
     recreate-ref: true
 

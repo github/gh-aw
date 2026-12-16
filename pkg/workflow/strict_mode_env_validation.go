@@ -103,16 +103,13 @@ func (c *Compiler) validateEngineEnvSecrets(mainEngine decodedMainEngine, models
 		authoredConfig := *mainEngine.config
 		authoredConfig.ID = mainEngine.setting
 		data := &WorkflowData{
-			EngineConfig:     &authoredConfig,
-			Model:            mainEngine.model,
-			engineCatalog:    c.engineCatalog,
-			engineDefinition: c.engineCatalog.Get(mainEngine.setting),
-			Slices: FeatureSlices{
-				ModelPolicy: modelpolicy.Resolved{Aliases: models},
-			},
+			Engine:            &authoredConfig,
+			Model:             mainEngine.model,
+			EngineDefinitions: EngineDefinitions{ByID: c.engineCatalog.definitions},
+			ModelPolicy:       modelpolicy.Resolved{Aliases: models},
 		}
 		strictModeValidationLog.Printf("Adding fallback provider secret keys to engine.env allowlist for engine=%s", mainEngine.setting)
-		for _, name := range fallbackProviderSecretNames(data) {
+		for _, name := range fallbackProviderSecretNames(c.pinServices().settings(data)) {
 			if allowedEnvVarKeys == nil {
 				allowedEnvVarKeys = make(map[string]struct{})
 			}
@@ -124,10 +121,10 @@ func (c *Compiler) validateEngineEnvSecrets(mainEngine decodedMainEngine, models
 
 func (c *Compiler) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) error {
 	return c.withStrictMode(c.workflowStrict(ctx.workflowData), func() error {
-		cfg := ctx.workflowData.EngineConfig
+		cfg := ctx.workflowData.Engine
 		if frontmatterDeclaresImports(ctx.frontmatter.Frontmatter) || (cfg != nil && len(cfg.FallbackModels) > 0) {
 			// Top-level env was already checked before imports were merged.
-			if err := c.validateEngineEnvSecrets(ctx.engineSetup.mainEngine, ctx.workflowData.Slices.ModelPolicy.Aliases); err != nil {
+			if err := c.validateEngineEnvSecrets(ctx.engineSetup.mainEngine, ctx.workflowData.ModelPolicy.Aliases); err != nil {
 				return err
 			}
 		}

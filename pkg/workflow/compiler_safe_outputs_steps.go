@@ -64,7 +64,7 @@ func prHandlersUseGlobalApp(safeOutputs *SafeOutputsConfig) bool {
 
 func prepareSharedPRCheckout(data *WorkflowData) (*CheckoutManager, string) {
 	// Build the same CheckoutManager the agent job builds from the workflow's checkout: config.
-	checkoutMgr := NewCheckoutManager(data.Slices.Checkout.Entries)
+	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 
 	// Unlike the agent job, the safe_outputs job performs git fetch/push against the
 	// checked-out repositories (create_pull_request, push_to_pull_request_branch), so its
@@ -95,7 +95,7 @@ func prepareSharedPRCheckout(data *WorkflowData) (*CheckoutManager, string) {
 
 	// The default workspace checkout is skipped below when permissions.contents: none
 	// signals a target-only checkout; suppress its app-token minting step too.
-	checkoutMgr.SetSkipDefaultCheckout(data.Slices.Checkout.SkipDefault)
+	checkoutMgr.SetSkipDefaultCheckout(data.Checkout.SkipDefault)
 	return checkoutMgr, prCheckoutToken
 }
 
@@ -119,7 +119,7 @@ func (c *Compiler) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData, ch
 	// permissions.contents: none signals a target-only checkout (see
 	// Compiler.shouldAddCheckoutStep for the equivalent agent-job gating); the
 	// hosting repository is then never cloned (or credentialed) in either job.
-	if !data.Slices.Checkout.SkipDefault {
+	if !data.Checkout.SkipDefault {
 		job.appendOwnedCheckoutSteps(injectStepCondition(
 			checkoutMgr.GenerateDefaultCheckoutStep(c.trialMode, c.trialLogicalRepoSlug, c.getActionPin),
 			condition,
@@ -167,14 +167,14 @@ func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error)
 		steps = append(steps, "          GH_AW_WORK_QUEUE_FINISH_INTENT: "+constants.WorkQueueFinishIntentPath+"\n")
 		steps = append(steps, "          GH_AW_WORK_QUEUE_EFFECTS: "+constants.WorkQueueEffectsPath+"\n")
 		// Effect authorization resolves the Claim's effect_scope from the compiled policy.
-		if data.Slices.WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
+		if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
 			steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 		}
 	}
 	if err := c.addSafeOutputCoreEnvVars(&steps, data); err != nil {
 		return nil, err
 	}
-	if data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled() {
+	if data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled() {
 		steps = append(steps, fmt.Sprintf("          GH_AW_LEDGER_TRANSACTIONS: %s\n", ledgerTransactionsArtifactPath))
 	}
 	c.addSafeOutputTokenEnvVars(&steps, data)
@@ -239,7 +239,7 @@ func (c *Compiler) addAppTokenMintingSteps(data *WorkflowData) []string {
 			stepID,
 		)...)
 	}
-	if commentMemory := data.Slices.Memory.Comment; commentMemory != nil && commentMemory.GitHubApp != nil &&
+	if commentMemory := data.EffectiveTools().Memory.Comment; commentMemory != nil && commentMemory.GitHubApp != nil &&
 		!templatableBoolIsTrue(data.SafeOutputs.Staged) && !commentMemory.IsStaged() {
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
 			"safe_outputs",
@@ -713,7 +713,7 @@ func (c *Compiler) addSafeOutputCheckoutTokenEnvVars(steps *[]string, data *Work
 	// scenarios (allowed-repos). Without this, the handler falls back to the default
 	// repo-scoped token which lacks access to other repos.
 	if usesPatchesAndCheckouts(data.SafeOutputs) {
-		gitToken, isCustom := resolvePRCheckoutToken(data.SafeOutputs, NewCheckoutManager(data.Slices.Checkout.Entries))
+		gitToken, isCustom := resolvePRCheckoutToken(data.SafeOutputs, NewCheckoutManager(data.Checkout.Entries))
 		// Only override GITHUB_TOKEN when a custom token (app or PAT) is explicitly configured.
 		// When no custom token is set, the default repo-scoped GITHUB_TOKEN from GitHub Actions
 		// is already in the environment and overriding it with the same default is unnecessary.

@@ -51,13 +51,13 @@ func (c *Compiler) needsRoleCheck(data *WorkflowData) bool {
 		return true
 	}
 	// If user explicitly specified "roles: all", no permission checks needed
-	if data.Slices.TriggerAccess.RolesAreAll() {
+	if data.Triggers.TriggerAccess.RolesAreAll() {
 		roleLog.Print("Role check not needed: roles set to 'all'")
 		return false
 	}
 
 	// Command workflows always need permission checks
-	if data.Slices.Commands.Slash.Enabled() {
+	if data.Triggers.Commands.Slash.Enabled() {
 		roleLog.Print("Role check needed: command workflow")
 		return true
 	}
@@ -81,7 +81,7 @@ func (c *Compiler) hasSafeEventsOnly(data *WorkflowData) bool {
 		return false
 	}
 
-	return data.Triggers.safeEventsOnly && (!slices.Contains(data.Triggers.Names, "workflow_dispatch") || slices.Contains(data.Slices.TriggerAccess.Roles, "write"))
+	return data.Triggers.SafeEventsOnly && (!slices.Contains(data.Triggers.Names, "workflow_dispatch") || slices.Contains(data.Triggers.TriggerAccess.Roles, "write"))
 }
 
 func hasOnlySafeOnMapEvents(onMap map[string]any) bool {

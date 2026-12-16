@@ -11,15 +11,15 @@ import (
 func TestChrootModeInAWFContainer(t *testing.T) {
 	t.Run("chroot mode is enabled by default when firewall is enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewCopilotEngine()
@@ -35,15 +35,15 @@ func TestChrootModeInAWFContainer(t *testing.T) {
 
 	t.Run("AWF command is NOT used when firewall is disabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Disabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewCopilotEngine()
@@ -59,15 +59,15 @@ func TestChrootModeInAWFContainer(t *testing.T) {
 
 	t.Run("chroot mode replaces individual binary mounts", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewCopilotEngine()
@@ -98,16 +98,16 @@ func TestChrootModeInAWFContainer(t *testing.T) {
 
 	t.Run("chroot mode works with custom firewall args", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Args:    []string{"--custom-flag", "value"},
 				},
-			}},
+			},
 		}
 
 		engine := NewCopilotEngine()
@@ -127,21 +127,20 @@ func TestChrootModeInAWFContainer(t *testing.T) {
 
 	t.Run("chroot mode works with AWF sandbox type", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			// Explicitly set AWF sandbox type
+
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{
-				Network: NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Enabled: true,
-					},
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{
+					Enabled: true,
 				},
-				// Explicitly set AWF sandbox type
-				Sandbox: SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID: "awf",
-					},
+			},
+			Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					ID: "awf",
 				},
 			},
 		}
@@ -163,15 +162,15 @@ func TestChrootModeInAWFContainer(t *testing.T) {
 func TestChrootModeEnvFlags(t *testing.T) {
 	t.Run("env-all is required for AWF to receive host env vars", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewCopilotEngine()
@@ -198,15 +197,15 @@ func TestChrootModeEnvFlags(t *testing.T) {
 
 	t.Run("github tool adds GITHUB_MCP_SERVER_TOKEN to exclude list", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 			Tools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
 			},

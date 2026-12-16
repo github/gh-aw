@@ -3,11 +3,11 @@ package workflow
 var createDiscussionHandler = staticSafeOutput[CreateDiscussionsConfig]{
 	key: "create-discussion", fieldName: "CreateDiscussions",
 	field:       func(cfg *SafeOutputsConfig) **CreateDiscussionsConfig { return &cfg.CreateDiscussions },
-	base:        (*CreateDiscussionsConfig).safeOutputBase,
+	base:        (*CreateDiscussionsConfig).SafeOutputBase,
 	parse:       (*Compiler).parseCreateDiscussionsConfig,
 	constraints: createDiscussionConstraints,
-	repoTarget: func(c *CreateDiscussionsConfig) *repoTargetConfig {
-		return &repoTargetConfig{allowedRepos: c.AllowedRepos, targetRepoSlug: c.TargetRepoSlug}
+	repoTarget: func(c *CreateDiscussionsConfig) *SafeOutputTargetConfig {
+		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
 	permissions: fixedPermissions[CreateDiscussionsConfig](NewPermissionsIssuesWriteDiscussionsWrite, PermissionDiscussions),
 	build: func(cfg *SafeOutputsConfig, c *CreateDiscussionsConfig) map[string]any {
@@ -36,10 +36,10 @@ var createDiscussionHandler = staticSafeOutput[CreateDiscussionsConfig]{
 var closeDiscussionHandler = staticSafeOutput[CloseDiscussionsConfig]{
 	key: "close-discussion", fieldName: "CloseDiscussions",
 	field:       func(cfg *SafeOutputsConfig) **CloseDiscussionsConfig { return &cfg.CloseDiscussions },
-	base:        (*CloseDiscussionsConfig).safeOutputBase,
+	base:        (*CloseDiscussionsConfig).SafeOutputBase,
 	parse:       (*Compiler).parseCloseDiscussionsConfig,
 	constraints: closeDiscussionConstraints,
-	repoTarget:  (*CloseDiscussionsConfig).repoTarget,
+	repoTarget:  (*CloseDiscussionsConfig).RepoTarget,
 	permissions: fixedPermissions[CloseDiscussionsConfig](NewPermissionsDiscussionsWrite, PermissionDiscussions),
 	build: func(_ *SafeOutputsConfig, c *CloseDiscussionsConfig) map[string]any {
 		return newHandlerConfigBuilder().
@@ -59,10 +59,10 @@ var closeDiscussionHandler = staticSafeOutput[CloseDiscussionsConfig]{
 var updateDiscussionHandler = staticSafeOutput[UpdateDiscussionsConfig]{
 	key: "update-discussion", fieldName: "UpdateDiscussions",
 	field:       func(cfg *SafeOutputsConfig) **UpdateDiscussionsConfig { return &cfg.UpdateDiscussions },
-	base:        (*UpdateDiscussionsConfig).safeOutputBase,
+	base:        (*UpdateDiscussionsConfig).SafeOutputBase,
 	parse:       (*Compiler).parseUpdateDiscussionsConfig,
 	constraints: updateDiscussionConstraints,
-	repoTarget:  (*UpdateDiscussionsConfig).repoTarget,
+	repoTarget:  (*UpdateDiscussionsConfig).RepoTarget,
 	permissions: fixedPermissions[UpdateDiscussionsConfig](NewPermissionsDiscussionsWrite),
 	build: func(cfg *SafeOutputsConfig, c *UpdateDiscussionsConfig) map[string]any {
 		builder := newHandlerConfigBuilder().

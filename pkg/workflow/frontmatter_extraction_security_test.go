@@ -57,11 +57,11 @@ func TestSandboxTargetAuthSchemeFrontmatterToAWFConfig(t *testing.T) {
 				require.NoError(t, yaml.Unmarshal([]byte(frontmatterYAML), &frontmatter))
 				sandboxSlice, err := NewCompiler().resolveSandbox(frontmatter, nil)
 				require.NoError(t, err)
-				data := &WorkflowData{Slices: FeatureSlices{Sandbox: sandboxSlice}}
-				require.True(t, data.Slices.Sandbox.Configured())
-				require.NotNil(t, data.Slices.Sandbox.Agent)
-				require.Contains(t, data.Slices.Sandbox.Agent.Targets, provider)
-				assert.Equal(t, tc.wantScheme, data.Slices.Sandbox.Agent.Targets[provider].AuthScheme)
+				data := &WorkflowData{Sandbox: sandboxSlice}
+				require.True(t, data.Sandbox.Configured())
+				require.NotNil(t, data.Sandbox.Agent)
+				require.Contains(t, data.Sandbox.Agent.Targets, provider)
+				assert.Equal(t, tc.wantScheme, data.Sandbox.Agent.Targets[provider].AuthScheme)
 
 				err = validateTargetAuthSchemes(data)
 				if tc.wantError {

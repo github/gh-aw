@@ -12,14 +12,12 @@ import (
 
 func TestExperimentalSubagentModelPatterns(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{
-			Experiments: testExperiment("model", "small", "large", "small"),
-			ModelPolicy: modelpolicy.Resolved{
-				Aliases: map[string][]string{
-					"small":  {"copilot/*mini*", "nested"},
-					"nested": {"copilot/*haiku*"},
-					"large":  {"copilot/gpt-5.4"},
-				},
+		Experiments: testExperiment("model", "small", "large", "small"),
+		ModelPolicy: modelpolicy.Resolved{
+			Aliases: map[string][]string{
+				"small":  {"copilot/*mini*", "nested"},
+				"nested": {"copilot/*haiku*"},
+				"large":  {"copilot/gpt-5.4"},
 			},
 		},
 	}
@@ -48,7 +46,7 @@ func TestValidateExperimentalSubagentModels(t *testing.T) {
 	} {
 		t.Run(model, func(t *testing.T) {
 			require.NoError(t, validateExperimentalSubagentModels(&WorkflowData{
-				Slices:         FeatureSlices{Experiments: testExperiment("model", "small", "large")},
+				Experiments:    testExperiment("model", "small", "large"),
 				SubAgentModels: []parser.SubAgentModel{{Name: "reader", Model: model}},
 			}))
 		})
@@ -57,13 +55,11 @@ func TestValidateExperimentalSubagentModels(t *testing.T) {
 
 func TestExperimentalSubagentRoutingPolicy(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{
-			Experiments: testExperiment("model", "small", "large"),
-			ModelPolicy: modelpolicy.Resolved{
-				Aliases: map[string][]string{
-					"small": {"copilot/*mini*"},
-					"large": {"copilot/gpt-5.4"},
-				},
+		Experiments: testExperiment("model", "small", "large"),
+		ModelPolicy: modelpolicy.Resolved{
+			Aliases: map[string][]string{
+				"small": {"copilot/*mini*"},
+				"large": {"copilot/gpt-5.4"},
 			},
 		},
 		SubAgentModels: []parser.SubAgentModel{{Name: "reader", Model: "${{ experiments.model }}"}},

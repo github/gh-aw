@@ -94,7 +94,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []stri
 	if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
 		// Direct mode exposes function-backed exec_command, not the unsupported
 		// code-mode exec custom tool.
-		features["shell_tool"] = !workflowData.effectiveTools().bashDisabled
+		features["shell_tool"] = !workflowData.EffectiveTools().BashDisabled
 		features["code_mode"] = false
 		features["code_mode_only"] = false
 		config.Defaults["model_catalog_json"] = path.Join(codexHome(workflowData), "models.json")
@@ -110,8 +110,8 @@ func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []stri
 			"supports_websockets":  false,
 		}
 		configureCodexProxyAuthentication(proxy, workflowData)
-		if workflowData.Slices.Network.HostedWeb != nil &&
-			workflowData.Slices.Network.HostedWeb.Enabled && e.ResolveLLMProvider(workflowData) == LLMProviderOpenAI {
+		if workflowData.Network().HostedWeb != nil &&
+			workflowData.Network().HostedWeb.Enabled && e.ResolveLLMProvider(workflowData) == LLMProviderOpenAI {
 			proxy["supports_standalone_web_search"] = true
 		}
 		config.Defaults["model_providers"] = map[string]any{
@@ -119,9 +119,9 @@ func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []stri
 		}
 	}
 	config.Defaults["mcp_servers"] = codexNativeServerDefaults(workflowData, mcpTools)
-	if workflowData != nil && workflowData.EngineConfig != nil {
+	if workflowData != nil && workflowData.EngineConfig() != nil {
 		var err error
-		config.Overrides, err = parseCodexConfig(workflowData.EngineConfig.Config)
+		config.Overrides, err = parseCodexConfig(workflowData.EngineConfig().Config)
 		if err != nil {
 			return nil, err
 		}
@@ -160,20 +160,20 @@ func codexNativeServerDefaults(workflowData *EngineRun, mcpTools []string) map[s
 			"tool_timeout_sec":    int(constants.DefaultToolTimeout / time.Second),
 		}
 		if workflowData != nil {
-			if timeout := templatableIntValue(&workflowData.ToolsStartupTimeout); timeout > 0 {
+			if timeout := templatableIntValue(new(workflowData.ToolsStartupTimeout())); timeout > 0 {
 				server["startup_timeout_sec"] = timeout
 			}
-			if timeout := templatableIntValue(&workflowData.ToolsTimeout); timeout > 0 {
+			if timeout := templatableIntValue(new(workflowData.ToolsTimeout())); timeout > 0 {
 				server["tool_timeout_sec"] = timeout
 			}
 		}
 		if name == "github" && workflowData != nil {
 			userAgent := "github-agentic-workflow"
-			if workflowData.Name != "" {
-				userAgent = SanitizeArtifactIdentifier(workflowData.Name)
+			if workflowData.Name() != "" {
+				userAgent = SanitizeArtifactIdentifier(workflowData.Name())
 			}
-			if workflowData.EngineConfig != nil && workflowData.EngineConfig.UserAgent != "" {
-				userAgent = workflowData.EngineConfig.UserAgent
+			if workflowData.EngineConfig() != nil && workflowData.EngineConfig().UserAgent != "" {
+				userAgent = workflowData.EngineConfig().UserAgent
 			}
 			server["http_headers"] = map[string]any{"User-Agent": userAgent}
 		}
@@ -265,7 +265,7 @@ func validateCodexManagedConfig(config *codexNativeConfig, firewallEnabled, gith
 
 func codexHome(input engineInput) string {
 	workflowData := engineSettings(input)
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Durable != nil {
+	if workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().Durable != nil {
 		return durableSessionDirectory("codex")
 	}
 	if home := getEngineEnvOverrides(workflowData)["CODEX_HOME"]; home != "" {
@@ -307,11 +307,15 @@ func isSafeCodexHome(home string) bool {
 
 func codexConfigEnv(workflowData *EngineRun) map[string]string {
 	result := make(map[string]string)
-	if workflowData == nil || workflowData.EngineConfig == nil {
+	if workflowData == nil {
 		return result
 	}
-	for name, value := range getEngineEnvOverrides(workflowData) {
-		if strings.Contains(workflowData.EngineConfig.Config, "${"+name+"}") {
+	config := workflowData.EngineConfig()
+	if config == nil {
+		return result
+	}
+	for name, value := range config.Env {
+		if strings.Contains(config.Config, "${"+name+"}") {
 			result[name] = value
 		}
 	}
@@ -338,7 +342,7 @@ func codexShellEnvironmentVars(workflowData *EngineRun) []string {
 				delete(names, name)
 			}
 		}
-		for _, name := range workflowData.Slices.ExcludedEnv.Names {
+		for _, name := range workflowData.ExcludedEnv().Names {
 			delete(names, name)
 		}
 	}
@@ -370,10 +374,10 @@ func (e *CodexEngine) renderConfigurationStep(input engineInput, mcpTools []stri
 }
 
 func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.EngineConfig == nil {
+	if workflowData == nil || workflowData.Engine == nil {
 		return nil
 	}
-	config := workflowData.EngineConfig
+	config := workflowData.Engine
 	engineID := ResolveEngineID(workflowData)
 	if engineID == "" {
 		engineID = config.ID
@@ -391,7 +395,7 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 	if config.Command != "" {
 		return nil
 	}
-	provider := NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings())
+	provider := NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData))
 	if provider != LLMProviderOpenAI && provider != LLMProviderGitHub {
 		return NewValidationError("engine.model-provider", string(provider),
 			"Codex requires an OpenAI Responses-compatible provider",
@@ -402,7 +406,7 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 			"Codex with the GitHub provider requires the AWF sandbox",
 			"Remove sandbox.agent: false to enable authenticated GitHub inference.\n\nExample:\nengine:\n  id: codex\n  model: copilot/gpt-5.3-codex")
 	}
-	if tools := workflowData.Tools; tools.isDisabled("web-fetch") && tools.WebSearch != nil {
+	if tools := workflowData.Tools; tools.IsDisabled("web-fetch") && tools.WebSearch != nil {
 		c.emitDiagnostic(console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
 		c.IncrementWarningCount()
 	}

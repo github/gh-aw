@@ -372,8 +372,8 @@ func collectPackagesFromWorkflow(
 	})
 
 	// Extract from custom steps
-	if workflowData.CustomSteps != "" {
-		pkgs := extractor(workflowData.CustomSteps)
+	if workflowData.Steps != "" {
+		pkgs := extractor(workflowData.Steps)
 		for _, pkg := range pkgs {
 			if !setutil.Contains(seen, pkg) {
 				packages = append(packages, pkg)
@@ -385,7 +385,7 @@ func collectPackagesFromWorkflow(
 
 	// Extract from MCP server configurations (if toolCommand is provided)
 	if toolCommand != "" {
-		for _, toolConfig := range workflowData.Tools.mcpConnectionTools() {
+		for _, toolConfig := range workflowData.Tools.MCPConnectionTools() {
 			// Handle structured MCP config with command and args fields
 			if config, ok := toolConfig.(map[string]any); ok {
 				if command, hasCommand := config["command"]; hasCommand {

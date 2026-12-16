@@ -14,7 +14,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -155,7 +154,10 @@ func TestCompilerEmbedsPiRuntimeImportSkillDescription(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(workflows, "fragment.md"), []byte("## skill: `review`\n---\n"+description+"\n---\nReview.\n"), 0o600))
 	compiler := NewCompiler()
 	compiler.markdownPath = filepath.Join(workflows, "workflow.md")
-	_, catalog := compiler.collectMarkdownMetadataCatalogs(&WorkflowData{EngineConfig: &EngineConfig{ID: "pi"}, RawMarkdown: "{{#runtime-import fragment.md}}\n"})
+	_, catalog := compiler.collectMarkdownMetadataCatalogs(&WorkflowData{
+		Engine:   &EngineConfig{ID: "pi"},
+		Document: WorkflowDocument{RawMarkdown: "{{#runtime-import fragment.md}}\n"},
+	})
 	require.Len(t, catalog.Records, 1)
 	require.JSONEq(t, `{"skill_description":"Reviews a runtime import."}`, string(catalog.Records[0].Value))
 }
@@ -265,7 +267,7 @@ func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 
 func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
 	compiler := NewCompiler()
-	job, err := compiler.buildActivationJob(&WorkflowData{Name: "Test", MarkdownContent: "# Work"}, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(&WorkflowData{DisplayName: "Test", Prompt: PromptConfig{MarkdownContent: "# Work"}}, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	value := json.RawMessage(`{"description":"See # example uses: ","model":"` + strings.Repeat("x", activationMetadataChunkSize) + `"}`)
@@ -323,9 +325,9 @@ func TestCompilerMarkdownMetadataManifest(t *testing.T) {
 	c := &Compiler{markdownPath: filepath.Join(root, ".github", "workflows", "main.md")}
 	c.compileState.compiledPromptMarkdown = []string{"## skill: `dynamic`\n---\ndescription: __GH_AW_EXPR_TEST__\n---\nBody"}
 	data := &WorkflowData{
-		RawMarkdown:          "## agent: `inline`\n---\nmodel: large\ntools: [Read]\n---\nBody",
-		MainWorkflowMarkdown: "{{#runtime-import .github/agents/import.txt}}",
-		Slices:               FeatureSlices{Skills: skills.Config{References: []skills.Reference{{Skill: "guidance"}}}},
+		Document: WorkflowDocument{RawMarkdown: "## agent: `inline`\n---\nmodel: large\ntools: [Read]\n---\nBody"},
+		Prompt:   PromptConfig{MainWorkflowMarkdown: "{{#runtime-import .github/agents/import.txt}}"},
+		Skills:   skills.Config{References: []skills.Reference{{Skill: "guidance"}}},
 	}
 
 	manifest := c.collectMarkdownMetadata(data)
@@ -364,7 +366,7 @@ func TestRepositoryArtifactMetadataGitIgnore(t *testing.T) {
 	scan := func() string {
 		t.Helper()
 		var found strings.Builder
-		scanRepositoryArtifactMetadata(context.Background(), root, func(content, kind string) {
+		scanRepositoryArtifactMetadata(context.Background(), new(workflowReadRecorder), root, func(content, kind string) {
 			require.Equal(t, "artifact", kind)
 			found.WriteString(content)
 		})
@@ -479,13 +481,16 @@ func TestCompilerMarkdownMetadataAcrossPromptChunks(t *testing.T) {
 	c := NewCompiler()
 	c.markdownPath = filepath.Join(root, ".github", "workflows", "main.md")
 	data := &WorkflowData{
-		Name:                 "metadata",
-		WorkflowID:           "metadata",
-		Slices:               FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
-		MainWorkflowMarkdown: "## agent: `reader`\n---\ndescription: |-\n" + strings.Repeat("  Read repository files carefully.\n", 800) + "  ${{ github.event.issue.body }}\nmodel: small\ntools: [Read]\n---\nBody\n## end agent: `reader`",
+		DisplayName: "metadata",
+		WorkflowID:  "metadata",
+		Prompt: PromptConfig{
+			InlinedImports:       true,
+			MainWorkflowMarkdown: "## agent: `reader`\n---\ndescription: |-\n" + strings.Repeat("  Read repository files carefully.\n", 800) + "  ${{ github.event.issue.body }}\nmodel: small\ntools: [Read]\n---\nBody\n## end agent: `reader`",
+		},
 	}
 	var output strings.Builder
-	require.NoError(t, c.generatePrompt(&output, data, false, nil))
+	_, err := c.generatePrompt(&output, data, false, nil)
+	require.NoError(t, err)
 	require.Len(t, c.compileState.compiledPromptMarkdown, 1)
 	require.Greater(t, len(c.compileState.compiledPromptMarkdown[0]), 21000)
 	blocks := parser.ExtractMarkdownMetadataBlocks(c.compileState.compiledPromptMarkdown[0])
@@ -521,8 +526,12 @@ func TestCompilerMarkdownMetadataScopesWorkflowConfiguration(t *testing.T) {
 	c := &Compiler{markdownPath: filepath.Join(workflows, "main.md")}
 	c.compileState.compiledPromptMarkdown = []string{"{{#runtime-import .github/workflows/main.md}}"}
 	data := &WorkflowData{
-		FrontmatterYAML: frontmatter, RawMarkdown: body, MainWorkflowMarkdown: body,
-		ImportedMetadataDocuments: map[string]string{filepath.Join(root, ".github", "aw", "nested", "models.md"): imported},
+		Document: WorkflowDocument{
+			FrontmatterYAML:           frontmatter,
+			RawMarkdown:               body,
+			ImportedMetadataDocuments: map[string]string{filepath.Join(root, ".github", "aw", "nested", "models.md"): imported},
+		},
+		Prompt: PromptConfig{MainWorkflowMarkdown: body},
 	}
 	result := c.collectMarkdownMetadata(data)
 	require.Len(t, result.Records, 1)
@@ -551,7 +560,7 @@ func TestCompilerMarkdownMetadataRepresentativeWorkflowScope(t *testing.T) {
 	result := c.collectMarkdownMetadata(data)
 	encoded, err := json.Marshal(result)
 	require.NoError(t, err)
-	digest := sha256.Sum256([]byte(strings.ReplaceAll(data.FrontmatterYAML, "\r\n", "\n")))
+	digest := sha256.Sum256([]byte(strings.ReplaceAll(data.Document.FrontmatterYAML, "\r\n", "\n")))
 	for _, record := range result.Records {
 		require.NotEqual(t, hex.EncodeToString(digest[:]), record.SHA256, "workflow configuration must not be embedded in the lock")
 		if record.Kind == "artifact" {

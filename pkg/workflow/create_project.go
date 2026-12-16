@@ -1,17 +1,13 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
+)
 
 var createProjectLog = logger.New("workflow:create_project")
 
-// CreateProjectsConfig holds configuration for creating GitHub Projects V2
-type CreateProjectsConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-	TargetOwner          string                   `yaml:"target-owner,omitempty"`      // Default target owner (org/user) for the new project
-	TitlePrefix          string                   `yaml:"title-prefix,omitempty"`      // Default prefix for auto-generated project titles
-	Views                []ProjectView            `yaml:"views,omitempty"`             // Project views to create automatically after project creation
-	FieldDefinitions     []ProjectFieldDefinition `yaml:"field-definitions,omitempty"` // Project field definitions to create automatically after project creation
-}
+type CreateProjectsConfig = model.CreateProjectsConfig
 
 // parseCreateProjectsConfig handles create-project configuration
 func (c *Compiler) parseCreateProjectsConfig(outputMap map[string]any) *CreateProjectsConfig {

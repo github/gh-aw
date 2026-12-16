@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -358,12 +359,12 @@ func TestCompilerLintImpostorCommitSuppression(t *testing.T) {
 				"  - uses: " + reachRepo + "@" + reachSHA + "\n---\nPrompt.\n"
 			document, err := aw.Parse(source)
 			require.NoError(t, err)
-			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document}, compiled, "test.md"))
+			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, compiled, "test.md"))
 			baseline := compiler.BatchReport().WarningCount
 			document, err = aw.Parse(strings.ReplaceAll(source, ignore, ""))
 			require.NoError(t, err)
 			compiler.ResetWarningCount()
-			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document}, compiled, "test.md"), "impostor findings are warnings even in strict mode")
+			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, compiled, "test.md"), "impostor findings are warnings even in strict mode")
 			require.Equal(t, baseline+1, compiler.BatchReport().WarningCount)
 			require.Equal(t, []string{reachCmp, reachRefs}, stub.calls, "compiles in one batch share verification")
 		})
@@ -388,7 +389,7 @@ func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
 		compiled := "jobs:\n  agent:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n" +
 			"      - uses: " + repo + "@" + reachSHA + "\n"
 		worker := parent.CloneForWorker()
-		require.NoError(t, worker.lintCompiledWorkflow(&WorkflowData{SourceDocument: document}, compiled, path))
+		require.NoError(t, worker.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, compiled, path))
 		return worker.WorkerOutcome()
 	}
 	second := compile(later, "b.md")

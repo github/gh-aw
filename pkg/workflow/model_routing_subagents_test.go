@@ -15,15 +15,13 @@ import (
 
 func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{
+		Engine: &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{
 			Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-6-sol"},
 		}},
-		Slices: FeatureSlices{
-			Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.33"}},
-			ModelPolicy: modelpolicy.Resolved{
-				Aliases: map[string][]string{"small": {"copilot/*haiku*"}},
-				Blocked: []string{"gpt-5.4-mini"},
-			},
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.33"}},
+		ModelPolicy: modelpolicy.Resolved{
+			Aliases: map[string][]string{"small": {"copilot/*haiku*"}},
+			Blocked: []string{"gpt-5.4-mini"},
 		},
 		SubAgentModels: []parser.SubAgentModel{
 			{Name: "concrete", Model: "claude-haiku-4.5"},
@@ -52,10 +50,10 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	require.Equal(t, []any{"github-copilot/gpt-6-sol"}, proxy["routing"].(map[string]any)["candidateModels"])
 	require.NotContains(t, proxy, "allowedModels", "candidates and sub-agent models must not become a request allow list")
 	require.Equal(t, []any{"gpt-5.4-mini"}, proxy["disallowedModels"])
-	warnings := subAgentModelPolicyWarnings(data, nil, data.Slices.ModelPolicy.Blocked)
+	warnings := subAgentModelPolicyWarnings(data, nil, data.ModelPolicy.Blocked)
 	require.Equal(t, []string{`sub-agent "blocked" model "gpt-5.4-mini" is outside models.allowed or models.blocked (or resolves to no models); AWF will reject its requests`}, warnings)
 
-	warnings = subAgentModelPolicyWarnings(data, []string{"gpt-6-sol", "claude-haiku-4.5"}, data.Slices.ModelPolicy.Blocked)
+	warnings = subAgentModelPolicyWarnings(data, []string{"gpt-6-sol", "claude-haiku-4.5"}, data.ModelPolicy.Blocked)
 	require.Len(t, warnings, 1)
 	require.Contains(t, warnings[0], `sub-agent "blocked"`)
 
@@ -71,7 +69,7 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	require.False(t, apiProxySupportsRoutingCandidateModels(data))
 
 	setRoutingCandidateModelsProxyImage(data, "0.28.33")
-	data.Slices.Network.Firewall.Version = "v0.28.31"
+	data.Network.Firewall.Version = "v0.28.31"
 	proxy = build()
 	require.NotContains(t, proxy["routing"].(map[string]any), "candidateModels")
 	require.Equal(t, []any{"github-copilot/gpt-6-sol"}, proxy["allowedModels"])
@@ -82,13 +80,13 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 }
 
 func setRoutingCandidateModelsProxyImage(data *WorkflowData, version string) {
-	if data.Slices.Sandbox.Agent == nil {
-		data.Slices.Sandbox.Agent = &AgentSandboxConfig{}
+	if data.Sandbox.Agent == nil {
+		data.Sandbox.Agent = &AgentSandboxConfig{}
 	}
-	if data.Slices.Sandbox.Agent.Images == nil {
-		data.Slices.Sandbox.Agent.Images = make(map[string]string)
+	if data.Sandbox.Agent.Images == nil {
+		data.Sandbox.Agent.Images = make(map[string]string)
 	}
-	data.Slices.Sandbox.Agent.Images[awfImageRoleAPIProxy] = "ghcr.io/github/gh-aw-firewall/api-proxy:" + version + "@sha256:" + strings.Repeat("a", 64)
+	data.Sandbox.Agent.Images[awfImageRoleAPIProxy] = "ghcr.io/github/gh-aw-firewall/api-proxy:" + version + "@sha256:" + strings.Repeat("a", 64)
 }
 
 func TestRoutedInlineSubAgentModelsAreRetainedAndWarned(t *testing.T) {
@@ -169,16 +167,16 @@ Work.
 
 func TestModelRoutingCandidateExpressionsAndImportedCandidates(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 			ModelRouting: &CopilotModelRoutingConfig{
 				Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-6-sol"},
 			},
 		},
-		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.33"}}},
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.33"}},
 	}
 	compiler := &Compiler{}
-	data.EngineConfig = compiler.mergeImportedModelRoutingConfigs(data.EngineConfig, []string{
+	data.Engine = compiler.mergeImportedModelRoutingConfigs(data.Engine, []string{
 		`{"id":"copilot","model-routing":{"goal":"cost","mode":"economy","allowed-models":["claude-haiku-4.5","${{ inputs.extra-model }}"]}}`,
 	}, false)
 	setRoutingCandidateModelsProxyImage(data, "0.28.33")
@@ -245,7 +243,7 @@ sandbox:
 
 	data, err := NewCompiler().ParseWorkflowFile(source)
 	require.NoError(t, err)
-	require.Equal(t, []string{"${{ inputs.model }}", "gpt-6-sol", "claude-haiku-4.5"}, data.EngineConfig.ModelRouting.AllowedModels)
+	require.Equal(t, []string{"${{ inputs.model }}", "gpt-6-sol", "claude-haiku-4.5"}, data.Engine.ModelRouting.AllowedModels)
 	setRoutingCandidateModelsProxyImage(data, "0.28.33")
 
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
@@ -332,8 +330,8 @@ func TestImportedWorkflowModelRoutingOmittedAllowedModelsMeansAnyModel(t *testin
 
 			data, err := NewCompiler().ParseWorkflowFile(source)
 			require.NoError(t, err)
-			require.NotNil(t, data.EngineConfig.ModelRouting)
-			require.Equal(t, tt.expectedModel, data.EngineConfig.ModelRouting.AllowedModels)
+			require.NotNil(t, data.Engine.ModelRouting)
+			require.Equal(t, tt.expectedModel, data.Engine.ModelRouting.AllowedModels)
 			setRoutingCandidateModelsProxyImage(data, "0.28.33")
 
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{

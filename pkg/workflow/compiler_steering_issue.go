@@ -64,7 +64,7 @@ func (c *Compiler) addActivationSteeringIssueStep(ctx *activationJobBuildContext
 		"        id: create-steering-issue\n",
 	)
 	if hasMaxDailyAICGuardrail(ctx.data) {
-		if ctx.data.Slices.DailyAICredits.ContinueOnError {
+		if ctx.data.DailyAICredits.ContinueOnError {
 			ctx.steps = append(ctx.steps, "        if: steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_exceeded != 'true'\n")
 		} else {
 			ctx.steps = append(ctx.steps, "        if: steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_exceeded != 'true' && steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'\n")
@@ -74,18 +74,18 @@ func (c *Compiler) addActivationSteeringIssueStep(ctx *activationJobBuildContext
 		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
 		"        env:\n",
 	)
-	ctx.steps = append(ctx.steps, buildWorkflowMetadataEnvVarsWithTrackerID(ctx.data.Name, ctx.data.Source, ctx.data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))...)
+	ctx.steps = append(ctx.steps, buildWorkflowMetadataEnvVarsWithTrackerID(ctx.data.DisplayName, ctx.data.Source, ctx.data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))...)
 	ctx.steps = append(ctx.steps,
 		fmt.Sprintf("          GH_AW_WORKFLOW_ID: %q\n", ctx.data.WorkflowID),
 		"          GH_AW_ENGINE_ID: ${{ steps.generate_aw_info.outputs.engine_id }}\n",
 	)
 	if isModelRoutingRuntimeGuarded(ctx.data) {
 		ctx.steps = append(ctx.steps, "          GH_AW_ENGINE_MODEL: ${{ "+modelRoutingInactiveInActivation+" && steps.generate_aw_info.outputs.model || '' }}\n")
-	} else if ctx.data.EngineConfig == nil || ctx.data.EngineConfig.ModelRouting == nil {
+	} else if ctx.data.Engine == nil || ctx.data.Engine.ModelRouting == nil {
 		ctx.steps = append(ctx.steps, "          GH_AW_ENGINE_MODEL: ${{ steps.generate_aw_info.outputs.model }}\n")
 	}
-	if ctx.data.EngineConfig != nil && ctx.data.EngineConfig.Version != "" {
-		ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_ENGINE_VERSION: %q\n", ctx.data.EngineConfig.Version))
+	if ctx.data.Engine != nil && ctx.data.Engine.Version != "" {
+		ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_ENGINE_VERSION: %q\n", ctx.data.Engine.Version))
 	}
 	addActivationSafeOutputMessagesEnv(ctx)
 	ctx.steps = append(ctx.steps,

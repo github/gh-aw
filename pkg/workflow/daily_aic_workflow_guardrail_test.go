@@ -640,8 +640,8 @@ func TestDailyAICRepoMemorySelectionAndValidation(t *testing.T) {
 	t.Parallel()
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{
-			DailyAICredits: dailyaicredits.Resolved{Backend: dailyaicredits.BackendRepoMemory},
+		DailyAICredits: dailyaicredits.Resolved{Backend: dailyaicredits.BackendRepoMemory},
+		Tools: &ToolsConfig{
 			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
 				{ID: "first"},
 				{ID: "second"},
@@ -653,7 +653,7 @@ func TestDailyAICRepoMemorySelectionAndValidation(t *testing.T) {
 		t.Fatalf("expected first configured repo-memory entry, got %+v", entry)
 	}
 
-	data.Slices.Memory.Repo = nil
+	data.Tools.Memory.Repo = nil
 	if err := validateDailyAICredits(data); err == nil || !strings.Contains(err.Error(), "requires tools.repo-memory") {
 		t.Fatalf("expected imported repo-memory backend to require repo-memory, got %v", err)
 	}

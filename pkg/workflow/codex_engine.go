@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 )
 
 var codexEngineLog = logger.New("workflow:codex_engine")
@@ -63,19 +64,20 @@ func (e *CodexEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderOpenAI)
 }
 
-func configureCodexDetection(run *EngineRun, _ *WorkflowData) {
-	if run.EngineConfig.LLMProvider == "" &&
+func configureCodexDetection(opts *detectorSettings, data *WorkflowData) {
+	run := agentrun.NewDetection(data, *opts)
+	if run.EngineConfig().LLMProvider == "" &&
 		(isOpenAIWIFWithAWF(run) || isAzureOIDCWithAWF(run) || NewCodexEngine().ResolveLLMProvider(run) != LLMProviderGitHub) {
-		run.EngineConfig.LLMProvider = LLMProviderOpenAI
+		opts.EngineConfig.LLMProvider = LLMProviderOpenAI
 	}
 }
 
 func codexDaybreakBlueEnabled(input engineInput) bool {
 	workflowData := engineSettings(input)
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.ID != "codex" {
+	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().ID != "codex" {
 		return false
 	}
-	for name, value := range workflowData.EngineConfig.Features {
+	for name, value := range workflowData.EngineConfig().Features {
 		if strings.EqualFold(name, string(constants.CodexDaybreakBlueFeatureFlag)) {
 			enabled, ok := value.(bool)
 			return ok && enabled
@@ -85,7 +87,7 @@ func codexDaybreakBlueEnabled(input engineInput) bool {
 }
 
 func (e *CodexEngine) GetHostedWebCapabilities(workflowData *WorkflowData) HostedWebCapabilities {
-	if e.ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderOpenAI {
+	if e.ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderOpenAI {
 		return HostedWebCapabilities{
 			UnsupportedReason: "network.hosted-web is not functional with Codex using Copilot inference; use OpenAI inference to enable standalone web search",
 		}
@@ -130,7 +132,7 @@ func (e *CodexEngine) GetSupportedEnvVarKeys() []string {
 // GetSecretValidationStep returns the secret validation step for the Codex engine.
 // Returns an empty step if custom command is specified.
 func (e *CodexEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubActionStep {
-	provider := e.ResolveLLMProvider(workflowData.engineSettings())
+	provider := e.ResolveLLMProvider(workflowEngineSettings(workflowData))
 	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
 		SecretNames: llmProviderSecretNames(provider),
 		EngineName:  "Codex",
@@ -176,11 +178,11 @@ func (e *CodexEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActi
 }
 
 func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
-	codexEngineLog.Printf("Generating installation steps for Codex engine: workflow=%s", workflowData.Name)
+	codexEngineLog.Printf("Generating installation steps for Codex engine: workflow=%s", workflowData.Name())
 
 	// Skip installation if custom command is specified
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		codexEngineLog.Printf("Skipping Codex CLI installation: custom command specified (%s)", workflowData.EngineConfig.Command)
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
+		codexEngineLog.Printf("Skipping Codex CLI installation: custom command specified (%s)", workflowData.EngineConfig().Command)
 		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false, pins)
 	}
 
@@ -219,8 +221,8 @@ func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionP
 
 func generateCodexMicroVMCLIInstallStep(workflowData *EngineRun) GitHubActionStep {
 	version := string(constants.DefaultCodexVersion)
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Version != "" {
-		version = workflowData.EngineConfig.Version
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Version != "" {
+		version = workflowData.EngineConfig().Version
 	}
 	return GenerateMicroVMNpmCLIInstallStep(
 		codexNpmPackageName,
@@ -257,7 +259,7 @@ func (e *CodexEngine) GetPostConfigPluginInstallationSteps(workflowData *Workflo
 	}
 	commandName := e.codexCommandName(workflowData)
 	var steps []GitHubActionStep
-	for index, ref := range workflowData.Slices.Plugins.References {
+	for index, ref := range workflowData.Plugins.References {
 		parsed := parseSkillRefSpec(ref.Plugin)
 		if !parsed.isRemote || parsed.ref == "" {
 			continue
@@ -319,10 +321,10 @@ func (e *CodexEngine) GetExecutionSteps(workflowData *EngineRun, logFile string)
 }
 
 func (e *CodexEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
-	modelConfigured := workflowData.Model != "" && !isModelRoutingUnconditional(workflowData)
+	modelConfigured := workflowData.Model() != "" && !isModelRoutingUnconditional(workflowData)
 	firewallEnabled := isFirewallEnabled(workflowData)
 	codexEngineLog.Printf("Building Codex execution steps: workflow=%s, modelConfigured=%v, firewall=%v",
-		workflowData.Name, modelConfigured, firewallEnabled)
+		workflowData.Name(), modelConfigured, firewallEnabled)
 
 	modelEnvVar := e.codexModelEnvVar(workflowData)
 	commandName := e.codexCommandName(workflowData)
@@ -347,17 +349,17 @@ func (e *CodexEngine) codexModelEnvVar(workflowData *EngineRun) string {
 
 func (e *CodexEngine) codexCommandName(input engineInput) string {
 	workflowData := engineSettings(input)
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		codexEngineLog.Printf("Using custom command: %s", workflowData.EngineConfig.Command)
-		return workflowData.EngineConfig.Command
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
+		codexEngineLog.Printf("Using custom command: %s", workflowData.EngineConfig().Command)
+		return workflowData.EngineConfig().Command
 	}
 	return "codex"
 }
 
 func (e *CodexEngine) codexHarnessScriptName(workflowData *EngineRun) string {
 	harnessScriptName := e.GetHarnessScriptName()
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.HarnessScript != "" {
-		harnessScriptName = workflowData.EngineConfig.HarnessScript
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().HarnessScript != "" {
+		harnessScriptName = workflowData.EngineConfig().HarnessScript
 		codexEngineLog.Printf("Using custom harness script: %s", harnessScriptName)
 	}
 	return harnessScriptName
@@ -368,7 +370,7 @@ func (e *CodexEngine) buildCodexCommand(workflowData *EngineRun, commandName, ha
 	if isModelRoutingUnconditional(workflowData) {
 		modelParam = ""
 	}
-	if workflowData.EngineConfig != nil && codexArgsSelectModel(workflowData.EngineConfig.Args) {
+	if workflowData.EngineConfig() != nil && codexArgsSelectModel(workflowData.EngineConfig().Args) {
 		modelParam = ""
 	}
 	executionPolicyParam := ` --sandbox workspace-write --skip-git-repo-check -c approval_policy="never" `
@@ -376,19 +378,19 @@ func (e *CodexEngine) buildCodexCommand(workflowData *EngineRun, commandName, ha
 		executionPolicyParam = " --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "
 	}
 	webSearchParam := ` -c web_search="disabled"`
-	if workflowData.Tools != nil && (workflowData.Tools.WebSearch != nil || workflowData.Tools.WebFetch != nil) {
+	if workflowData.Tools() != nil && (workflowData.Tools().WebSearch != nil || workflowData.Tools().WebFetch != nil) {
 		webSearchParam = ""
 	}
 	shellToolParam := ""
-	if workflowData.effectiveTools().bashDisabled {
+	if workflowData.EffectiveTools().BashDisabled {
 		// tools.bash was fully disabled (bash: false, or bash: []). Codex cannot enforce a
 		// per-command allowlist, but it can refuse all shell execution via this feature flag.
 		shellToolParam = ` -c features.shell_tool=false`
 	}
 	customArgsParam := ""
-	if workflowData.EngineConfig != nil && len(workflowData.EngineConfig.Args) > 0 {
+	if workflowData.EngineConfig() != nil && len(workflowData.EngineConfig().Args) > 0 {
 		var sb strings.Builder
-		for _, arg := range workflowData.EngineConfig.Args {
+		for _, arg := range workflowData.EngineConfig().Args {
 			sb.WriteString(arg + " ")
 		}
 		customArgsParam = sb.String()
@@ -399,7 +401,7 @@ func (e *CodexEngine) buildCodexCommand(workflowData *EngineRun, commandName, ha
 			execPrefix, modelParam, webSearchParam, shellToolParam, executionPolicyParam, customArgsParam)
 		return wrapCustomHarnessDecisionCommand(workflowData, e.GetID(), e.GetHarnessScriptName(), command)
 	}
-	return getWorkspaceCommandPrefixFor(workflowData.EngineConfig) + fmt.Sprintf("%s exec%s%s%s%s%s -- \"$INSTRUCTION\"",
+	return getWorkspaceCommandPrefixFor(workflowData.EngineConfig()) + fmt.Sprintf("%s exec%s%s%s%s%s -- \"$INSTRUCTION\"",
 		commandName, modelParam, webSearchParam, shellToolParam, executionPolicyParam, customArgsParam)
 }
 
@@ -462,12 +464,12 @@ mkdir -p "$CODEX_HOME/logs"
 }
 
 func (e *CodexEngine) codexAllowedDomains(workflowData *EngineRun, pins actionPinServices) string {
-	allowedDomains, ok := workflowData.cachedAllowedDomains()
+	allowedDomains, ok := workflowData.CachedAllowedDomains()
 	if !ok {
-		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
+		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
 	}
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
-		allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig.APITarget)
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().APITarget != "" {
+		allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig().APITarget)
 	}
 	return allowedDomains
 }
@@ -504,11 +506,11 @@ func (e *CodexEngine) buildCodexExecutionEnv(workflowData *EngineRun, firewallEn
 	}
 	injectWorkflowCallNetworkAllowedEnv(env, workflowData)
 	env["GH_AW_PHASE"] = workflowRunPhase(workflowData)
-	env["GH_AW_VERSION"] = workflowData.emittedVersion()
-	maps.Copy(env, workflowData.safeOutputEnv)
+	env["GH_AW_VERSION"] = workflowData.EmittedVersion()
+	maps.Copy(env, workflowData.SafeOutputEnv())
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.LLMProvider != "" {
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().LLMProvider != "" {
 		env["GH_AW_LLM_PROVIDER_EXPLICIT"] = "1"
 	}
 	applyTraceContextEnvToMap(env)
@@ -531,8 +533,8 @@ func (e *CodexEngine) buildCodexExecutionEnv(workflowData *EngineRun, firewallEn
 		// Non-secret launch policy; the harness also verifies fresh AWF reflection.
 		env["GH_AW_CODEX_OIDC_AUTH"] = oidcAuth
 	}
-	if !firewallEnabled && provider == LLMProviderOpenAI && workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
-		env["OPENAI_BASE_URL"] = "https://" + path.Join(workflowData.EngineConfig.APITarget, "v1")
+	if !firewallEnabled && provider == LLMProviderOpenAI && workflowData.EngineConfig() != nil && workflowData.EngineConfig().APITarget != "" {
+		env["OPENAI_BASE_URL"] = "https://" + path.Join(workflowData.EngineConfig().APITarget, "v1")
 	}
 	applyModelRoutingEnv(env, workflowData)
 	applyModelAliasesEnv(env, workflowData)
@@ -545,10 +547,10 @@ func applyCodexModelEnv(env map[string]string, workflowData *EngineRun, modelCon
 		return
 	}
 	if modelConfigured {
-		if containsExpression(workflowData.Model) {
+		if containsExpression(workflowData.Model()) {
 			env[constants.EnvVarModelFallback] = builtinEnginePolicies["codex"].modelFallbackExpression(modelEnvVar)
 		}
-		model := codexModelID(workflowData.Model)
+		model := codexModelID(workflowData.Model())
 		codexEngineLog.Printf("Setting %s env var for model: %s", modelEnvVar, model)
 		env[modelEnvVar] = model
 		guardImplicitRoutingModelEnv(env, workflowData, modelEnvVar)

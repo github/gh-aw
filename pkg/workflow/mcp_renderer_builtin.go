@@ -37,6 +37,7 @@ func (r *MCPConfigRendererUnified) RenderWorkQueueMCP(yaml *strings.Builder, wor
 		yaml.WriteString(" }\n")
 		yaml.WriteString("          entrypoint = \"" + GhAwBinaryPath + "\"\n")
 		yaml.WriteString("          entrypointArgs = " + entrypointArgs + "\n")
+		renderGuardPoliciesToml(yaml, deriveWriteSinkGuardPolicyFromWorkflow(workflowData), serverName)
 		return
 	}
 
@@ -56,7 +57,13 @@ func (r *MCPConfigRendererUnified) RenderWorkQueueMCP(yaml *strings.Builder, wor
 	fmt.Fprintf(yaml, "                  \"GH_AW_WORK_QUEUE_ROLE\": %q\n", role) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("                },\n")
 	yaml.WriteString("                \"entrypoint\": \"" + GhAwBinaryPath + "\",\n")
-	yaml.WriteString("                \"entrypointArgs\": " + entrypointArgs + "\n")
+	yaml.WriteString("                \"entrypointArgs\": " + entrypointArgs)
+	if guardPolicies := deriveWriteSinkGuardPolicyFromWorkflow(workflowData); len(guardPolicies) > 0 {
+		yaml.WriteString(",\n")
+		renderGuardPoliciesJSON(yaml, guardPolicies, "                ")
+	} else {
+		yaml.WriteString("\n")
+	}
 	if r.options.IsLast {
 		yaml.WriteString("              }\n")
 	} else {
@@ -117,7 +124,7 @@ func (r *MCPConfigRendererUnified) RenderLedgerMCP(yaml *strings.Builder, workfl
 }
 
 func ledgerMCPConfiguredEnvNames(workflowData *WorkflowData) []string {
-	memory := workflowData.Slices.Memory.Repo.LedgerEntry()
+	memory := workflowData.EffectiveTools().Memory.Repo.LedgerEntry()
 	if memory == nil {
 		return nil
 	}
@@ -233,7 +240,7 @@ func (r *MCPConfigRendererUnified) renderMCPScriptsTOML(yaml *strings.Builder, m
 
 	// Determine host based on whether agent is disabled
 	host := "host.docker.internal"
-	if workflowData != nil && workflowData.Slices.Sandbox.AgentDisabled() {
+	if workflowData != nil && workflowData.Sandbox.AgentDisabled() {
 		// When agent is disabled (no firewall), use localhost instead of host.docker.internal
 		host = "localhost"
 		mcpRendererLog.Print("Using localhost for mcp-scripts (agent disabled)")

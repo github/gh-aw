@@ -25,23 +25,23 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 		for _, topology := range []runner.Topology{"", runner.TopologyArcDind} {
 			t.Run(map[bool]string{false: "flag=false", true: "flag=true"}[external]+"/"+string(topology), func(t *testing.T) {
 				data := &WorkflowData{
-					EngineConfig:     &EngineConfig{ID: "copilot"},
-					Env:              "env:\n  PRIVATE: ${{ secrets.ARBITRARY_SECRET }}",
-					FrontmatterYAML:  "${{ secrets.FRONTMATTER_ONLY_SECRET }}",
-					MarkdownContent:  "${{ secrets.PROMPT_SECRET }}",
-					ImportedMarkdown: "${{ secrets.IMPORTED_PROMPT_SECRET }}",
+					Engine:   &EngineConfig{ID: "copilot"},
+					Env:      WorkflowEnv{YAML: "env:\n  PRIVATE: ${{ secrets.ARBITRARY_SECRET }}"},
+					Document: WorkflowDocument{FrontmatterYAML: "${{ secrets.FRONTMATTER_ONLY_SECRET }}"},
+					Prompt: PromptConfig{
+						MarkdownContent:  "${{ secrets.PROMPT_SECRET }}",
+						ImportedMarkdown: "${{ secrets.IMPORTED_PROMPT_SECRET }}",
+					},
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 						PostSteps: []any{map[string]any{"name": "Late detection output", "run": "echo output"}},
 					}},
-					Slices: FeatureSlices{
-						WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}},
-						Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
-					},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}},
+					Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 				}
 				if topology != "" {
-					data.Slices.Runner = runner.Config{Topology: topology}
+					data.Runner = runner.Config{Topology: topology}
 				}
-				content := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+				content := strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 				var parsed struct {
 					Steps []struct {
 						Name            string            `yaml:"name"`
@@ -230,14 +230,14 @@ Review documentation.
 func TestDetectionRedactionSameEngineInheritedSecret(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID:  "copilot",
 				Env: map[string]string{"COPILOT_GITHUB_TOKEN": "${{ secrets.INHERITED_ENGINE_SECRET }}"},
 			},
-			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}}},
-			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}},
+			SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
-		steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+		steps := strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 		for _, name := range []string{"Redact secrets in detection logs", "Redact secrets in detection artifacts"} {
 			step := extractWorkflowStepByName(t, steps, name)
 			assert.Contains(t, step, "SECRET_INHERITED_ENGINE_SECRET: ${{ secrets.INHERITED_ENGINE_SECRET }}")

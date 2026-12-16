@@ -135,7 +135,7 @@ func TestOIDCEnvVarsInDockerCommand(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData),
+	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil),
 		"generateMCPSetup should succeed")
 	output := yaml.String()
 
@@ -167,7 +167,7 @@ func TestOIDCEnvVarsNotInDockerCommandWithoutOIDCAuth(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData),
+	require.NoError(t, compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil),
 		"generateMCPSetup should succeed")
 	output := yaml.String()
 
@@ -186,7 +186,7 @@ func TestCollectMCPEnvironmentVariables_CodexEngineIncludesCODEXHOME(t *testing.
 		},
 	}
 	mcpTools := []string{"github"}
-	workflowData := &WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}}
+	workflowData := &WorkflowData{Engine: &EngineConfig{ID: "codex"}}
 
 	envVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, false)
 
@@ -206,7 +206,7 @@ func TestCollectMCPEnvironmentVariables_NonCodexEngineExcludesCODEXHOME(t *testi
 
 	for _, engine := range []string{"copilot", "claude", ""} {
 		t.Run("engine="+engine, func(t *testing.T) {
-			workflowData := &WorkflowData{EngineConfig: &EngineConfig{ID: engine}}
+			workflowData := &WorkflowData{Engine: &EngineConfig{ID: engine}}
 			envVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, false)
 			assert.NotContains(t, envVars, "CODEX_HOME",
 				"CODEX_HOME should not be set for %s engine", engine)
@@ -243,7 +243,7 @@ func TestTrialTargetRepoReachesSafeOutputsMCPServer(t *testing.T) {
 	assert.Equal(t, "owner/side-repo", envVars["GH_AW_TARGET_REPO_SLUG"])
 
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, NewClaudeEngine(), workflowData))
+	require.NoError(t, compiler.generateMCPSetup(&yaml, NewClaudeEngine(), workflowData, nil))
 	output := yaml.String()
 	assert.Contains(t, output, "GH_AW_TARGET_REPO_SLUG: owner/side-repo")
 	assert.Contains(t, output, "-e GH_AW_TARGET_REPO_SLUG")

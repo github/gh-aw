@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/goccy/go-yaml"
 )
 
 var compilerYamlStepLifecycleLog = logger.New("workflow:compiler_yaml:steps")
@@ -16,6 +17,47 @@ var compilerYamlStepLifecycleLog = logger.New("workflow:compiler_yaml:steps")
 func writeFormattedYAML(yaml *strings.Builder, format string, args ...any) {
 	formatted := fmt.Sprintf(format, args...)
 	yaml.WriteString(formatted)
+}
+
+func (c *Compiler) executingWorkflowContext(data *WorkflowData) string {
+	if !c.ghesArtifactCompat || data == nil {
+		return "job"
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(data.Triggers.YAML), &parsed); err != nil {
+		return "job"
+	}
+	on, ok := parsed["on"]
+	if !ok {
+		return "job"
+	}
+	switch value := on.(type) {
+	case string:
+		if value == "" {
+			return "job"
+		}
+	case []any:
+		if len(value) == 0 {
+			return "job"
+		}
+		for _, trigger := range value {
+			name, ok := trigger.(string)
+			if !ok || name == "" {
+				return "job"
+			}
+		}
+	case map[string]any:
+		if len(value) == 0 {
+			return "job"
+		}
+	default:
+		return "job"
+	}
+	// A callable workflow must never record its caller as the executing workflow.
+	if containsTrigger(on, "workflow_call") {
+		return "job"
+	}
+	return "github"
 }
 
 func (c *Compiler) generatePreSteps(yaml *strings.Builder, data *WorkflowData) {
@@ -71,8 +113,8 @@ func writeStepsSection(yaml *strings.Builder, stepsYAML string) {
 func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) int { //nolint:largefunc // Existing run-info environment assembly keeps related fields together.
 	// Engine ID (prefer EngineConfig.ID, fallback to AI field for backwards compatibility)
 	engineID := engine.GetID()
-	if data.EngineConfig != nil && data.EngineConfig.ID != "" {
-		engineID = data.EngineConfig.ID
+	if data.Engine != nil && data.Engine.ID != "" {
+		engineID = data.Engine.ID
 
 	}
 
@@ -86,8 +128,8 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	// Version: prefer explicit engine config version, fall back to the installation version
 	// so the run details always show the version being used rather than "(none)".
 	version := agentVersion
-	if data.EngineConfig != nil && data.EngineConfig.Version != "" {
-		version = data.EngineConfig.Version
+	if data.Engine != nil && data.Engine.Version != "" {
+		version = data.Engine.Version
 	}
 
 	// Staged value from safe-outputs configuration
@@ -97,7 +139,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	}
 
 	// Network configuration
-	allowedDomains := data.Slices.Network.Allowed
+	allowedDomains := data.Network.Allowed
 	firewallEnabled := false
 	firewallVersion := ""
 	if firewallConfig := getFirewallConfig(data); firewallConfig != nil {
@@ -117,7 +159,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 
 	// MCP Gateway version
 	mcpGatewayVersion := ""
-	if data.Slices.Sandbox.MCP != nil {
+	if data.Sandbox.MCP != nil {
 		mcpGatewayVersion = effectiveMCPGatewayVersion(data)
 	} else if enclaveDynamicRepositoryPolicyEnabled(data) {
 		mcpGatewayVersion = effectiveMCPGatewayVersion(data)
@@ -132,8 +174,8 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	// Sandbox agent runtime (e.g., "cloud-hypervisor"), stored in aw_info.json
 	// for observability and used by the logs/audit --runtime filter.
 	agentRuntime := ""
-	if data.Slices.Sandbox.Agent != nil {
-		agentRuntime = string(data.Slices.Sandbox.Agent.Runtime)
+	if data.Sandbox.Agent != nil {
+		agentRuntime = string(data.Sandbox.Agent.Runtime)
 	}
 
 	compilerYamlStepLifecycleLog.Printf("Generating aw_info step: engine=%s, modelConfigured=%t, version=%s, firewallEnabled=%t, staged=%s, agentRuntime=%s", engineID, modelConfigured, version, firewallEnabled, stagedValue, agentRuntime)
@@ -179,10 +221,10 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	if c.release {
 		writeFormattedYAML(yaml, "          GH_AW_INFO_CLI_VERSION: \"%s\"\n", c.version)
 	}
-	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_NAME: %q\n", data.Name)
-	// Unlike github.workflow_ref, job.workflow_ref identifies the executing reusable workflow.
-	yaml.WriteString("          GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}\n")
-	yaml.WriteString("          GH_AW_INFO_WORKFLOW_SHA: ${{ job.workflow_sha }}\n")
+	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_NAME: %q\n", data.DisplayName)
+	workflowContext := c.executingWorkflowContext(data)
+	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", workflowContext)
+	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_SHA: ${{ %s.workflow_sha }}\n", workflowContext)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_EXPERIMENTAL: \"%t\"\n", engine.IsExperimental())
 	writeFormattedYAML(yaml, "          GH_AW_INFO_SUPPORTS_TOOLS_ALLOWLIST: \"%t\"\n", engine.GetCapabilities().ToolsAllowlist)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_STAGED: \"%s\"\n", stagedValue)
@@ -219,7 +261,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 		}
 	}
 	// Only emit the cache-memory flag when at least one cache is configured.
-	if data.Slices.Memory.Cache != nil && len(data.Slices.Memory.Cache.Caches) > 0 {
+	if data.EffectiveTools().Memory.Cache != nil && len(data.EffectiveTools().Memory.Cache.Caches) > 0 {
 		yaml.WriteString("          GH_AW_INFO_CACHE_MEMORY: \"true\"\n")
 	}
 	if data.Source != "" {
@@ -228,21 +270,21 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 		// signal when source/body drift is detected before execution.
 		yaml.WriteString("          GH_AW_INFO_BODY_MODIFIED: \"false\"\n")
 	}
-	if data.FrontmatterEmoji != "" {
-		writeFormattedYAML(yaml, "          GH_AW_INFO_FRONTMATTER_EMOJI: %q\n", data.FrontmatterEmoji)
+	if data.Emoji != "" {
+		writeFormattedYAML(yaml, "          GH_AW_INFO_FRONTMATTER_EMOJI: %q\n", data.Emoji)
 	}
 	// Always include strict mode flag for lockdown validation.
 	// validateLockdownRequirements uses this to enforce strict: true for public repositories.
 	writeFormattedYAML(yaml, "          GH_AW_COMPILED_STRICT: \"%t\"\n", c.workflowStrict(data))
 	// When a workflow_call trigger is present, pass the target_repo resolved by the
 	// resolve-host-repo step so it can be stored in aw_info.json for observability.
-	if hasWorkflowCallTrigger(data.Triggers.YAML) && !data.Slices.WorkflowPolicy.InlinedImports {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) && !data.Prompt.InlinedImports {
 		yaml.WriteString("          GH_AW_INFO_WORKFLOW_INPUTS: ${{ toJSON(inputs) }}\n")
 		yaml.WriteString("          GH_AW_INFO_TARGET_REPO: ${{ steps.resolve-host-repo.outputs.target_repo }}\n")
 	}
 	// Include lockdown validation env vars when lockdown is explicitly enabled.
 	// validateLockdownRequirements is called from generate_aw_info.cjs and uses these vars.
-	if github := data.effectiveTools().GitHub; github != nil && github.lockdownSet && github.Lockdown {
+	if github := data.EffectiveTools().GitHub; github != nil && github.LockdownSet && github.Lockdown {
 		yaml.WriteString("          GITHUB_MCP_LOCKDOWN_EXPLICIT: \"true\"\n")
 		yaml.WriteString("          GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}\n")
 		yaml.WriteString("          GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}\n")
@@ -251,14 +293,14 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 		}
 	}
 	// Pass explicit frontmatter model overlays to activation and AWF.
-	if len(data.Slices.ModelPolicy.Costs) > 0 {
-		if modelCostsJSON, err := json.Marshal(data.Slices.ModelPolicy.Costs); err == nil {
+	if len(data.ModelPolicy.Costs) > 0 {
+		if modelCostsJSON, err := json.Marshal(data.ModelPolicy.Costs); err == nil {
 			// Escape single quotes for YAML single-quoted scalar safety
 			escapedModelCostsJSON := strings.ReplaceAll(string(modelCostsJSON), "'", "''")
 			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL_COSTS: '%s'\n", escapedModelCostsJSON)
 		}
 	}
-	runtimeFeatures := runtimeVisibleFeatures(data.Slices.WorkflowPolicy.Features)
+	runtimeFeatures := runtimeVisibleFeatures(data.WorkflowPolicy.Features)
 	if systemPromptMode(data) != "" {
 		runtimeFeatures = maps.Clone(runtimeFeatures)
 		delete(runtimeFeatures, systemPromptFeature)
@@ -270,7 +312,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 			writeFormattedYAML(yaml, "          GH_AW_INFO_FEATURES: '%s'\n", escapedFeaturesJSON)
 		}
 	}
-	if specs := data.Slices.Skills.Specs(); len(specs) > 0 {
+	if specs := data.Skills.Specs(); len(specs) > 0 {
 		if skillsJSON, err := json.Marshal(specs); err == nil {
 			escapedSkillsJSON := strings.ReplaceAll(string(skillsJSON), "'", "''")
 			writeFormattedYAML(yaml, "          GH_AW_INFO_SKILLS: '%s'\n", escapedSkillsJSON)
@@ -307,7 +349,7 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 		}
 	}
 	routedRoles := routedInlineSubAgentRolesWithCache(data, cache)
-	variants := data.Slices.Experiments.Variants()
+	variants := data.Experiments.Variants()
 	for _, agent := range data.SubAgentModels {
 		model := RewriteExperimentsReferenceForDownstreamJobs(agent.Model, variants)
 		if inActivation {
@@ -445,7 +487,7 @@ func (c *Compiler) generateOutputCollectionStep(yaml *strings.Builder, data *Wor
 	yaml.WriteString("          GITHUB_API_URL: ${{ github.api_url }}\n")
 
 	// Add command names for command trigger prevention in safe outputs
-	cmds := data.Slices.Commands
+	cmds := data.Triggers.Commands
 	if cmds.Slash.Enabled() {
 		if commandsJSON, err := json.Marshal(cmds.Slash.Names); err == nil {
 			writeFormattedYAML(yaml, "          GH_AW_COMMANDS: %q\n", string(commandsJSON))

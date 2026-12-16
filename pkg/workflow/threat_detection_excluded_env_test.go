@@ -20,8 +20,8 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 			copy(backing, []string{"HOST_ONLY", "COPILOT_GITHUB_TOKEN", "HOST_ONLY", "OTEL_EXPORTER_OTLP_HEADERS"})
 			before := slices.Clone(backing)
 			data := &WorkflowData{
-				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: backing[:4]}},
-				EngineConfig: &EngineConfig{ID: "copilot", Env: map[string]string{
+				ExcludedEnv: excludedenv.Config{Names: backing[:4]},
+				Engine: &EngineConfig{ID: "copilot", Env: map[string]string{
 					"HOST_ONLY":   "static-value",
 					"AUTO_SECRET": "${{ secrets.DETECTOR_SECRET }}",
 					"AUTO_TOKEN":  "${{ needs.token.outputs.token }}",
@@ -29,7 +29,7 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 				}},
 			}
 			if otlp {
-				data.Env = "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n"
+				data.Env.YAML = "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n"
 			}
 			detector := bundledDetectorSetup(data, "copilot")
 			policies := make(map[string][]string)
@@ -55,8 +55,9 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 			}
 			require.ElementsMatch(t, policies["agent"], policies["detection"])
 			require.Equal(t, before, backing, "building detection must not modify the source backing array")
-			detector.Slices.ExcludedEnv.Names[0] = "DETECTOR_ONLY"
-			require.Equal(t, before, backing, "the detector must own its exclusion slice")
+			inherited := detector.ExcludedEnv().Names
+			backing[0] = "MAIN_ONLY"
+			require.Equal(t, inherited, detector.ExcludedEnv().Names, "the detector must own its exclusion slice")
 		})
 	}
 }

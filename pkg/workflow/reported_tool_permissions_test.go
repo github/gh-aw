@@ -40,14 +40,14 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 			require.NoError(t, err)
 			switch ResolveEngineID(data) {
 			case "claude":
-				assert.False(t, data.Tools.bashDisabled)
+				assert.False(t, data.Tools.BashDisabled)
 				allowed := NewClaudeEngine().computeAllowedClaudeToolsStringWithDynamicWorkflows(
-					data.Tools.ToMap(), data.SafeOutputs != nil, data.Slices.Memory.Cache, data.Slices.Memory.Drive, &data.Slices.MCPScripts, &data.Slices.Sandbox, false)
+					data.Tools.ToMap(), data.SafeOutputs != nil, data.EffectiveTools().Memory.Cache, data.EffectiveTools().Memory.Drive, &data.MCPScripts, &data.Sandbox, false)
 				for _, grant := range tt.grants {
 					assert.Contains(t, strings.Split(allowed, ","), grant)
 				}
 			case "copilot":
-				assert.False(t, data.Tools.bashDisabled)
+				assert.False(t, data.Tools.BashDisabled)
 				args := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(data))
 				for _, grant := range tt.grants {
 					assert.Contains(t, args, grant)
@@ -60,16 +60,16 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 					assert.NotContains(t, args, "shell")
 					assert.NotContains(t, args, "shell(node:*)")
 					assert.NotContains(t, args, "shell(make:*)")
-					assert.NotContains(t, data.MarkdownContent, "full bash access")
-					require.NotEmpty(t, data.ImportedFiles)
-					for _, importedFile := range data.ImportedFiles {
+					assert.NotContains(t, data.Prompt.MarkdownContent, "full bash access")
+					require.NotEmpty(t, data.Document.ImportedFiles)
+					for _, importedFile := range data.Document.ImportedFiles {
 						importedPath := strings.SplitN(importedFile, "#", 2)[0]
 						assert.NotEqual(t, "security-analysis-base.md", filepath.Base(importedPath),
 							"restricted fixer must not import the full-Bash security prompt: %s", importedFile)
 					}
-					assert.Contains(t, data.MarkdownContent, "Tests not run: test execution is not available in this workflow")
-					assert.Contains(t, data.MarkdownContent, "DIFC/policy-filtered result")
-					assert.Contains(t, data.MarkdownContent, "work_queue_claim_finish")
+					assert.Contains(t, data.Prompt.MarkdownContent, "Tests not run: test execution is not available in this workflow")
+					assert.Contains(t, data.Prompt.MarkdownContent, "DIFC/policy-filtered result")
+					assert.Contains(t, data.Prompt.MarkdownContent, "work_queue_claim_finish")
 					github, ok := data.Tools.ToMap()["github"].(map[string]any)
 					require.True(t, ok)
 					assert.Contains(t, github["toolsets"], "repos")
@@ -77,8 +77,8 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 				}
 				if tt.workflow == "tidy" {
 					assert.NotContains(t, args, "shell(git status:*)")
-					assert.NotContains(t, data.MarkdownContent, "git status --porcelain")
-					assert.Contains(t, data.MarkdownContent, "git status` reports a clean working tree")
+					assert.NotContains(t, data.Prompt.MarkdownContent, "git status --porcelain")
+					assert.Contains(t, data.Prompt.MarkdownContent, "git status` reports a clean working tree")
 				}
 				if tt.workflow == "smoke-copilot-aoai-apikey" {
 					assert.Contains(t, getMCPCLIExcludeFromAgentConfig(data), "safeoutputs")
@@ -90,12 +90,12 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 					assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(data), "safeoutputs")
 				}
 			case "codex":
-				assert.True(t, data.Tools.bashDisabled)
-				require.True(t, data.Slices.MCPScripts.Enabled())
+				assert.True(t, data.Tools.BashDisabled)
+				require.True(t, data.MCPScripts.Enabled())
 				assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(data), "mcpscripts")
-				require.Contains(t, data.Slices.MCPScripts.Tools, "read-sighthound-findings")
-				require.Contains(t, data.Slices.MCPScripts.Tools, "read-sighthound-summary")
-				assert.Equal(t, "cat /tmp/gh-aw/agent/sighthound/summary.md", data.Slices.MCPScripts.Tools["read-sighthound-summary"].Run)
+				require.Contains(t, data.MCPScripts.Tools, "read-sighthound-findings")
+				require.Contains(t, data.MCPScripts.Tools, "read-sighthound-summary")
+				assert.Equal(t, "cat /tmp/gh-aw/agent/sighthound/summary.md", data.MCPScripts.Tools["read-sighthound-summary"].Run)
 			default:
 				t.Fatalf("unexpected engine: %s", ResolveEngineID(data))
 			}
@@ -111,7 +111,7 @@ func TestSighthoundFindingsReader(t *testing.T) {
 	compiler.SetWorkflowIdentifier("sighthound-security-scan")
 	data, err := compiler.ParseWorkflowFile(filepath.Join("..", "..", ".github", "workflows", "sighthound-security-scan.md"))
 	require.NoError(t, err)
-	command := data.Slices.MCPScripts.Tools["read-sighthound-findings"].Run
+	command := data.MCPScripts.Tools["read-sighthound-findings"].Run
 	const inputPath = "/tmp/gh-aw/agent/sighthound/actionable.json"
 	require.Contains(t, command, inputPath)
 	command = strings.ReplaceAll(command, inputPath, `"$1"`)

@@ -15,7 +15,7 @@ func resolveRolesForTest(t *testing.T, frontmatter map[string]any) []string {
 	compiler := &Compiler{}
 	data := &WorkflowData{}
 	require.NoError(t, compiler.resolveTriggerAccess(frontmatter, data, nil))
-	return data.Slices.TriggerAccess.Roles
+	return data.Triggers.TriggerAccess.Roles
 }
 
 func TestExtractRoles_OnRoles(t *testing.T) {

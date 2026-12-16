@@ -25,7 +25,9 @@
 //   - File existence validation: Agent files
 //   - Feature compatibility checks: Engine capabilities
 //   - Security validation: workflow_run branch restrictions
-//   - Warning vs error: Some validations warn instead of fail
+//   - The context-window, web-search and bare mode capability checks warn once
+//     per unsupported option and continue. Required capabilities such as
+//     max-turns and restrictions on Copilot's native web tools are errors instead.
 //
 // # Security Considerations
 //
@@ -140,14 +142,14 @@ func validateMaxTurnsConfig(budgetsCfg budgets.Config, engine CodingAgentEngine)
 // emitContextWindowSupportWarning warns when the resolved engine configuration,
 // including imported engine settings, sets context-window for an unsupported engine.
 func (c *Compiler) emitContextWindowSupportWarning(workflowData *WorkflowData) {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.ContextWindow == 0 {
+	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.ContextWindow == 0 {
 		return
 	}
 	engine, err := c.getAgenticEngine(ResolveEngineID(workflowData))
 	if err != nil {
 		return
 	}
-	c.validateContextWindowSupport(workflowData.EngineConfig, engine)
+	c.validateContextWindowSupport(workflowData.Engine, engine)
 }
 
 // validateContextWindowSupport warns when context-window is used with an engine that cannot consume it.
@@ -157,10 +159,9 @@ func (c *Compiler) validateContextWindowSupport(engineConfig *EngineConfig, engi
 	}
 
 	agentValidationLog.Printf("Engine %s does not support context-window, emitting warning", engine.GetID())
-	c.emitDiagnostic(console.FormatWarningMessageStderr(fmt.Sprintf(
+	c.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf(
 		"Engine '%s' does not support context-window (engine.context-window). The setting will be ignored.",
 		engine.GetID())))
-	c.IncrementWarningCount()
 }
 
 // validateMaxContinuationsSupport validates that max-continuations is only used with engines that support this feature
@@ -265,7 +266,7 @@ func (c *Compiler) validateCopilotWebToolsSupport(engine CodingAgentEngine, data
 		return nil
 	}
 
-	if data.effectiveTools().WebSearch == nil {
+	if data.EffectiveTools().WebSearch == nil {
 		return nil
 	}
 	message := "Copilot's native 'web-search' tool is unavailable because offline BYOK mode disables web tools (COPILOT_OFFLINE=true)"
@@ -279,7 +280,7 @@ func (c *Compiler) validateCopilotWebToolsSupport(engine CodingAgentEngine, data
 
 // validateWebSearchSupport validates that web-search tool is only used with engines that support this feature
 func (c *Compiler) validateWebSearchSupport(tools *Tools, engine CodingAgentEngine) {
-	if tools.WebSearch == nil && !tools.isDisabled("web-search") {
+	if tools.WebSearch == nil && !tools.IsDisabled("web-search") {
 		return
 	}
 	if engine.GetID() == string(constants.CopilotEngine) {
@@ -292,9 +293,7 @@ func (c *Compiler) validateWebSearchSupport(tools *Tools, engine CodingAgentEngi
 	// web-search is specified, check if the engine supports it
 	if !engine.GetCapabilities().WebSearch {
 		agentValidationLog.Printf("Engine %s does not natively support web-search tool, emitting warning", engine.GetID())
-		c.emitDiagnostic(console.FormatWarningMessageStderr(fmt.Sprintf("Engine '%s' does not support the web-search tool. See https://github.github.com/gh-aw/guides/web-search/ for alternatives.", engine.GetID())))
-		c.IncrementWarningCount()
-		return
+		c.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf("Engine '%s' does not support the web-search tool. See https://github.github.com/gh-aw/guides/web-search/ for alternatives.", engine.GetID())))
 	}
 }
 
@@ -310,8 +309,7 @@ func (c *Compiler) validateBareModeSupport(engineConfig *EngineConfig, engine Co
 
 	if !engine.GetCapabilities().BareMode {
 		agentValidationLog.Printf("Engine %s does not support bare mode, emitting warning", engine.GetID())
-		c.emitDiagnostic(console.FormatWarningMessageStderr(fmt.Sprintf("Engine '%s' does not support bare mode (engine.bare: true). Bare mode is only supported for the 'copilot' and 'claude' engines. The setting will be ignored.", engine.GetID())))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf("Engine '%s' does not support bare mode (engine.bare: true). Bare mode is only supported for the 'copilot' and 'claude' engines. The setting will be ignored.", engine.GetID())))
 	}
 }
 
@@ -328,17 +326,17 @@ func (c *Compiler) validateBashCommandAllowlistSupport(tools *Tools, engine Codi
 	if capabilities.BashCommandAllowlist {
 		return nil
 	}
-	if !tools.Bash.restricted() {
+	if !tools.Bash.Restricted() {
 		return nil
 	}
-	if capabilities.BashDisable && tools.bashRefused() {
+	if capabilities.BashDisable && tools.BashRefused() {
 		// The engine cannot enforce a per-command allowlist, but tools.bash here requests a
 		// complete refusal of all bash commands (bash: false, or bash: []), which the engine
 		// can honor directly (e.g. Codex's features.shell_tool=false), so this is safe to allow.
 		agentValidationLog.Printf("Engine %s fully disables bash instead of enforcing an allowlist", engine.GetID())
 		return nil
 	}
-	if tools.bashRefused() {
+	if tools.BashRefused() {
 		return fmt.Errorf("engine '%s' cannot disable bash: tools.bash: false and tools.bash: [] cannot be enforced. "+
 			"Remove the tools.bash restriction or switch to an engine that supports disabling bash (copilot, claude, gemini, or codex)", engine.GetID())
 	}
@@ -359,7 +357,7 @@ func (c *Compiler) validateBashCommandAllowlistSupport(tools *Tools, engine Codi
 // This function is used for compile-time validation and by the `gh aw fix` codemods.
 // See hasBashRestrictedAllowlist for the variant used in MCP CLI command injection.
 func HasBashExplicitRestriction(tools map[string]any) bool {
-	return tools["bash"] != nil && parseBashTool(tools["bash"]).restricted()
+	return tools["bash"] != nil && parseBashTool(tools["bash"]).Restricted()
 }
 
 // hasBashFullyDisabled reports true when the tools map's bash configuration represents a

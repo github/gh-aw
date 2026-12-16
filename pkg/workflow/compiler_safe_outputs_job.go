@@ -79,7 +79,7 @@ func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 	}
 	// Ledger compaction dispatches the Agentic Maintenance workflow.
-	if buildLedgerRequestCompactionHandlerConfig(data.Slices.Memory.Ledger) != nil {
+	if buildLedgerRequestCompactionHandlerConfig(data.EffectiveTools().Memory.Ledger) != nil {
 		permissions.Set(PermissionActions, PermissionWrite)
 	}
 	if isWorkQueueParticipant(data) {
@@ -270,7 +270,7 @@ func (c *Compiler) buildSafeOutputsJobFromParts(
 	job := opts.job
 	outputs := opts.outputs
 	if usesPatchesAndCheckouts(data.SafeOutputs) {
-		if checkoutError := dynamicCheckoutFailureOutput(data.Slices.Checkout.Entries); checkoutError != "" {
+		if checkoutError := dynamicCheckoutFailureOutput(data.Checkout.Entries); checkoutError != "" {
 			outputs["checkout_error"] = checkoutError
 		}
 	}

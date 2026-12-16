@@ -76,16 +76,16 @@ func splitContentIntoChunks(content string) []string {
 	return chunks
 }
 
-func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string) error {
+func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string) ([]*ExpressionMapping, error) {
 	defer func() { c.compileState.mainWorkflowPromptPath = "" }()
 	yaml := &strings.Builder{}
-	compilerYamlPromptLog.Printf("Generating prompt for workflow: %s (markdown size: %d bytes)", data.Name, len(data.MarkdownContent))
+	compilerYamlPromptLog.Printf("Generating prompt for workflow: %s (markdown size: %d bytes)", data.DisplayName, len(data.Prompt.MarkdownContent))
 
 	if err := validateSystemPromptMode(data); err != nil {
-		return err
+		return nil, err
 	}
 	if err := validatePiLazySystemPrompt(data, c.effectiveUseSamples(data)); err != nil {
-		return err
+		return nil, err
 	}
 	var builtinSections []PromptSection
 	if systemPromptMode(data) == "" {
@@ -95,20 +95,20 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 
 	userPromptChunks, expressionMappings, err := c.processPromptImportEntries(data)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	expressionMappings, err = c.enrichExpressionMappings(data, expressionMappings, beforeActivationJobs)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	userPromptChunks, expressionMappings, err = c.buildMainWorkflowPromptChunks(data, userPromptChunks, expressionMappings)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	c.compileState.compiledPromptMarkdown = append(c.compileState.compiledPromptMarkdown, strings.Join(userPromptChunks, "\n"))
-	promptMarkdown := data.MarkdownContent + "\n" + data.PromptMarkdown + "\n" + data.ImportedMarkdown + "\n" + c.collectRuntimeImportMarkdownForPromptExpressions(data)
-	expressionMappings, c.compileState.deferredPromptExpressions = rewriteDeferredPromptExpressions(expressionMappings, data.Jobs, beforeActivationJobs, promptMarkdown)
+	promptMarkdown := data.Prompt.MarkdownContent + "\n" + data.Prompt.PromptMarkdown + "\n" + data.Prompt.ImportedMarkdown + "\n" + c.collectRuntimeImportMarkdownForPromptExpressions(data)
+	expressionMappings, bindings := rewriteDeferredPromptExpressions(expressionMappings, data.Jobs, beforeActivationJobs, promptMarkdown)
 	expressionMappings = filterPromptExpressionsForActivation(expressionMappings, data.Jobs, beforeActivationJobs, promptMarkdown)
 
 	// Enhance entity number expressions with || inputs.item_number fallback when the
@@ -137,11 +137,11 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 		generatePlaceholderSubstitutionStep(yaml, allExpressionMappings, "      ", data, c.pinServices())
 	}
 
-	if len(c.compileState.deferredPromptExpressions) > 0 {
+	if len(bindings) > 0 {
 		yaml.WriteString("      - name: Validate prompt placeholders\n        env:\n")
 		fmt.Fprintf(yaml, "          GH_AW_PROMPT: %s\n", constants.AwPromptsFileExpr) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		var placeholders []string
-		for _, mapping := range c.compileState.deferredPromptExpressions {
+		for _, mapping := range bindings {
 			placeholders = append(placeholders, "__"+mapping.EnvVar+"__")
 		}
 		fmt.Fprintf(yaml, "          GH_AW_DEFERRED_PLACEHOLDERS: '%s'\n", strings.Join(placeholders, " ")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
@@ -150,7 +150,10 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 		writePromptBashStep(yaml, "Validate prompt placeholders", "validate_prompt_placeholders.sh")
 	}
 	writePromptBashStep(yaml, "Print prompt", "print_prompt_summary.sh")
-	return writeCredentialFreePromptSteps(output, yaml.String(), data, promptContent)
+	if err := writeCredentialFreePromptSteps(output, yaml.String(), c.workflowEnvForJobs(data).names, promptContent); err != nil {
+		return nil, err
+	}
+	return bindings, nil
 }
 
 func (c *Compiler) usesInlinePrompt() bool {
@@ -160,10 +163,10 @@ func (c *Compiler) usesInlinePrompt() bool {
 // enrichExpressionMappings extracts expressions from the main workflow markdown
 // and appends experiment expression mappings.
 func (c *Compiler) enrichExpressionMappings(data *WorkflowData, expressionMappings []*ExpressionMapping, beforeActivationJobs []string) ([]*ExpressionMapping, error) {
-	if !c.usesInlinePrompt() && !data.Slices.WorkflowPolicy.InlinedImports && data.MainWorkflowMarkdown != "" {
-		compilerYamlPromptLog.Printf("Extracting expressions from main workflow markdown (%d bytes)", len(data.MainWorkflowMarkdown))
+	if !c.usesInlinePrompt() && !data.Prompt.InlinedImports && data.Prompt.MainWorkflowMarkdown != "" {
+		compilerYamlPromptLog.Printf("Extracting expressions from main workflow markdown (%d bytes)", len(data.Prompt.MainWorkflowMarkdown))
 		mainExtractor := newExpressionExtractor(c.diagnosticSink)
-		mainExprMappings, err := mainExtractor.ExtractExpressions(wrapExpressionsInTemplateConditionals(removeXMLComments(data.MainWorkflowMarkdown)))
+		mainExprMappings, err := mainExtractor.ExtractExpressions(wrapExpressionsInTemplateConditionals(removeXMLComments(data.Prompt.MainWorkflowMarkdown)))
 		if err != nil {
 			return nil, fmt.Errorf("failed to extract main workflow prompt expressions: %w", err)
 		}
@@ -183,8 +186,8 @@ func (c *Compiler) enrichExpressionMappings(data *WorkflowData, expressionMappin
 			expressionMappings = append(expressionMappings, runtimeImportExprMappings...)
 		}
 	}
-	if len(data.Slices.Experiments.Experiments) > 0 {
-		experimentMappings := ExperimentExpressionMappings(data.Slices.Experiments.Variants())
+	if len(data.Experiments.Experiments) > 0 {
+		experimentMappings := ExperimentExpressionMappings(data.Experiments.Variants())
 		compilerYamlPromptLog.Printf("Adding %d experiment expression mapping(s)", len(experimentMappings))
 		expressionMappings = append(expressionMappings, experimentMappings...)
 	}
@@ -196,10 +199,10 @@ func (c *Compiler) enrichExpressionMappings(data *WorkflowData, expressionMappin
 // Any expression mappings extracted from inline markdown are appended to expressionMappings.
 func (c *Compiler) buildMainWorkflowPromptChunks(data *WorkflowData, userPromptChunks []string, expressionMappings []*ExpressionMapping) ([]string, []*ExpressionMapping, error) {
 	c.compileState.mainWorkflowPromptPath = ""
-	if c.usesInlinePrompt() || data.Slices.WorkflowPolicy.InlinedImports {
-		promptMarkdown := data.PromptMarkdown
+	if c.usesInlinePrompt() || data.Prompt.InlinedImports {
+		promptMarkdown := data.Prompt.PromptMarkdown
 		if promptMarkdown == "" {
-			promptMarkdown = data.MainWorkflowMarkdown
+			promptMarkdown = data.Prompt.MainWorkflowMarkdown
 		}
 		if promptMarkdown != "" {
 			compilerYamlPromptLog.Printf("Inlining main workflow markdown (%d bytes)", len(promptMarkdown))
@@ -275,7 +278,7 @@ func mergeKnownNeedsExpressions(all, knownNeeds []*ExpressionMapping) []*Express
 // All current engines (Claude, Codex, Gemini, Copilot) use this mechanism: NativeAgentFile is false,
 // and they read the fully-assembled prompt.txt in GetExecutionSteps.
 func (c *Compiler) processPromptImportEntries(data *WorkflowData) (userPromptChunks []string, expressionMappings []*ExpressionMapping, err error) {
-	if len(data.PromptImports) > 0 {
+	if len(data.Prompt.PromptImports) > 0 {
 		return c.processOrderedPromptImports(data)
 	}
 	return c.processLegacyPromptImports(data)
@@ -284,20 +287,20 @@ func (c *Compiler) processPromptImportEntries(data *WorkflowData) (userPromptChu
 // processOrderedPromptImports handles the ordered data.PromptImports list, interleaving
 // compile-time inlined markdown (imports with inputs) and runtime-import macros (imports without inputs).
 func (c *Compiler) processOrderedPromptImports(data *WorkflowData) (userPromptChunks []string, expressionMappings []*ExpressionMapping, err error) {
-	compilerYamlPromptLog.Printf("Processing %d ordered prompt import entries", len(data.PromptImports))
+	compilerYamlPromptLog.Printf("Processing %d ordered prompt import entries", len(data.Prompt.PromptImports))
 	workspaceRoot := ""
-	hasImportInputs := len(data.ImportInputs) > 0
-	if data.Slices.WorkflowPolicy.InlinedImports && c.markdownPath != "" {
+	hasImportInputs := len(data.Document.ImportInputs) > 0
+	if data.Prompt.InlinedImports && c.markdownPath != "" {
 		workspaceRoot = resolveWorkspaceRoot(c.markdownPath)
 	}
-	for _, entry := range data.PromptImports {
+	for _, entry := range data.Prompt.PromptImports {
 		if entry.BodyImport {
 			continue
 		}
 		if entry.Markdown != "" {
 			cleaned := removeXMLComments(entry.Markdown)
 			if hasImportInputs {
-				cleaned = SubstituteImportInputs(cleaned, data.ImportInputs)
+				cleaned = SubstituteImportInputs(cleaned, data.Document.ImportInputs)
 			}
 			chunks, exprMaps, err := extractPromptChunksFromMarkdown(c.diagnosticSink, cleaned)
 			if err != nil {
@@ -339,12 +342,12 @@ func (c *Compiler) processOrderedPromptImports(data *WorkflowData) (userPromptCh
 // processLegacyPromptImports handles the legacy grouped ImportedMarkdown / ImportPaths fields
 // when data.PromptImports is empty.
 func (c *Compiler) processLegacyPromptImports(data *WorkflowData) (userPromptChunks []string, expressionMappings []*ExpressionMapping, err error) {
-	if data.ImportedMarkdown != "" {
-		compilerYamlPromptLog.Printf("Processing imported markdown (%d bytes)", len(data.ImportedMarkdown))
-		cleaned := removeXMLComments(data.ImportedMarkdown)
-		if len(data.ImportInputs) > 0 {
-			compilerYamlPromptLog.Printf("Substituting %d import input values", len(data.ImportInputs))
-			cleaned = SubstituteImportInputs(cleaned, data.ImportInputs)
+	if data.Prompt.ImportedMarkdown != "" {
+		compilerYamlPromptLog.Printf("Processing imported markdown (%d bytes)", len(data.Prompt.ImportedMarkdown))
+		cleaned := removeXMLComments(data.Prompt.ImportedMarkdown)
+		if len(data.Document.ImportInputs) > 0 {
+			compilerYamlPromptLog.Printf("Substituting %d import input values", len(data.Document.ImportInputs))
+			cleaned = SubstituteImportInputs(cleaned, data.Document.ImportInputs)
 		}
 		chunks, exprMaps, err := extractPromptChunksFromMarkdown(c.diagnosticSink, cleaned)
 		if err != nil {
@@ -355,13 +358,13 @@ func (c *Compiler) processLegacyPromptImports(data *WorkflowData) (userPromptChu
 		compilerYamlPromptLog.Printf("Inlined imported markdown with inputs in %d chunks", len(chunks))
 	}
 
-	if len(data.ImportPaths) == 0 {
+	if len(data.Prompt.ImportPaths) == 0 {
 		return userPromptChunks, expressionMappings, nil
 	}
-	if data.Slices.WorkflowPolicy.InlinedImports && c.markdownPath != "" {
-		compilerYamlPromptLog.Printf("Inlining %d imports without inputs at compile time", len(data.ImportPaths))
+	if data.Prompt.InlinedImports && c.markdownPath != "" {
+		compilerYamlPromptLog.Printf("Inlining %d imports without inputs at compile time", len(data.Prompt.ImportPaths))
 		workspaceRoot := resolveWorkspaceRoot(c.markdownPath)
-		for _, importPath := range data.ImportPaths {
+		for _, importPath := range data.Prompt.ImportPaths {
 			importPath = filepath.ToSlash(importPath)
 			rawContent, err := parser.ReadFile(filepath.Join(workspaceRoot, importPath))
 			if err != nil {
@@ -385,8 +388,8 @@ func (c *Compiler) processLegacyPromptImports(data *WorkflowData) (userPromptChu
 		}
 	} else {
 		// Normal mode: generate runtime-import macros (loaded at workflow runtime)
-		compilerYamlPromptLog.Printf("Generating runtime-import macros for %d imports without inputs", len(data.ImportPaths))
-		for _, importPath := range data.ImportPaths {
+		compilerYamlPromptLog.Printf("Generating runtime-import macros for %d imports without inputs", len(data.Prompt.ImportPaths))
+		for _, importPath := range data.Prompt.ImportPaths {
 			importPath = filepath.ToSlash(importPath)
 			userPromptChunks = append(userPromptChunks, fmt.Sprintf("{{#runtime-import %s}}", importPath))
 			compilerYamlPromptLog.Printf("Added runtime-import macro for: %s", importPath)
@@ -444,7 +447,7 @@ func (c *Compiler) collectRuntimeImportMarkdownForPromptExpressions(data *Workfl
 		return ""
 	}
 	promptData := *data
-	promptData.MainWorkflowMarkdown += "\n" + data.PromptMarkdown
+	promptData.Prompt.MainWorkflowMarkdown += "\n" + data.Prompt.PromptMarkdown
 	return c.collectRuntimeImportMarkdownForCompilerAnalysis(&promptData)
 }
 
@@ -454,21 +457,21 @@ func (c *Compiler) collectRuntimeImportMarkdownForCompilerAnalysis(data *Workflo
 	}
 	workspaceRoot := resolveWorkspaceRoot(c.markdownPath)
 	var seed strings.Builder
-	seed.WriteString(data.MarkdownContent)
-	if data.ImportedMarkdown != "" {
+	seed.WriteString(data.Prompt.MarkdownContent)
+	if data.Prompt.ImportedMarkdown != "" {
 		seed.WriteByte('\n')
-		seed.WriteString(data.ImportedMarkdown)
+		seed.WriteString(data.Prompt.ImportedMarkdown)
 	}
-	if data.MainWorkflowMarkdown != "" {
+	if data.Prompt.MainWorkflowMarkdown != "" {
 		seed.WriteByte('\n')
-		seed.WriteString(data.MainWorkflowMarkdown)
+		seed.WriteString(data.Prompt.MainWorkflowMarkdown)
 	}
-	for _, importPath := range data.ImportPaths {
+	for _, importPath := range data.Prompt.ImportPaths {
 		seed.WriteString("\n{{#runtime-import ")
 		seed.WriteString(filepath.ToSlash(importPath))
 		seed.WriteString("}}")
 	}
-	for _, entry := range data.PromptImports {
+	for _, entry := range data.Prompt.PromptImports {
 		if entry.Markdown != "" {
 			seed.WriteByte('\n')
 			seed.WriteString(entry.Markdown)

@@ -29,7 +29,7 @@ func TestDetectRuntimeRequirementsCached_CacheMissReturnsIndependentCopy(t *test
 	compiler := NewCompiler()
 	compiler.compileState.active = true
 	workflowData := &WorkflowData{
-		CustomSteps: "run: node --version",
+		Steps: "run: node --version",
 	}
 
 	first := compiler.detectRuntimeRequirementsCached(workflowData)
@@ -76,6 +76,6 @@ func TestDetectRuntimeRequirementsCached_CacheHitReturnsDeepCopy(t *testing.T) {
 	require.Equal(t, "node", second[0].Runtime.Commands[0])
 
 	compiler.dryRun = true
-	require.NoError(t, compiler.validateRuntimePackages(&WorkflowData{CustomSteps: "run: python3 --version"}))
+	require.NoError(t, compiler.validateRuntimePackages(&WorkflowData{Steps: "run: python3 --version"}))
 	require.Equal(t, "node", compiler.compileState.runtimeRequirements[0].Runtime.ID)
 }

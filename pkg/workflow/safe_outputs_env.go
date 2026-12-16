@@ -150,10 +150,10 @@ func (c *Compiler) buildStandardSafeOutputEnvVars(data *WorkflowData, targetRepo
 	var customEnvVars []string
 
 	// Add workflow metadata (name, source, and tracker-id)
-	customEnvVars = append(customEnvVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.Name, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))...)
+	customEnvVars = append(customEnvVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))...)
 
 	// Add engine metadata (id, version, model) for XML comment marker
-	customEnvVars = append(customEnvVars, buildEngineMetadataEnvVars(data.EngineConfig, data.Model, string(constants.AgentJobName))...)
+	customEnvVars = append(customEnvVars, buildEngineMetadataEnvVars(data.Engine, data.Model, string(constants.AgentJobName))...)
 
 	// Add common safe output job environment variables (staged/target repo)
 	customEnvVars = append(customEnvVars, buildSafeOutputJobEnvVars(
@@ -320,12 +320,17 @@ func (c *Compiler) safeOutputGitHubTokenSource(data *WorkflowData) string {
 	return fmt.Sprintf("${{ steps.safe-outputs-app-token.outputs.token != '' && 'app' || %s }}", fallbackSource)
 }
 
+func isGitHubActionsToken(token string) bool {
+	if !isExpression(token) {
+		return false
+	}
+	expression := strings.TrimSpace(token[3 : len(token)-2])
+	return strings.EqualFold(expression, "secrets.GITHUB_TOKEN") || strings.EqualFold(expression, "github.token")
+}
+
 func safeOutputGitHubTokenSourceForToken(token string) string {
-	if isExpression(token) {
-		expression := strings.TrimSpace(token[3 : len(token)-2])
-		if strings.EqualFold(expression, "secrets.GITHUB_TOKEN") || strings.EqualFold(expression, "github.token") {
-			return `"github_actions"`
-		}
+	if isGitHubActionsToken(token) {
+		return `"github_actions"`
 	}
 	if token != "" {
 		return `"unknown"`

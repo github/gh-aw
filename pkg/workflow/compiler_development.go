@@ -36,28 +36,28 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 // value-copy restrictions in one pure pass without mutating data.
 func (c *Compiler) applyDryRunSemanticNarrowing(data *WorkflowData) *WorkflowData {
 	result := *data
-	result.Slices.TriggerAccess = data.Slices.TriggerAccess.DryRun()
-	result.Slices.Commands = data.Slices.Commands.DryRun()
-	result.Slices.ActivationChecks = data.Slices.ActivationChecks.DryRun()
-	result.Slices.ModelPolicy.AdaptiveSetting.Enabled = false
-	result.Slices.Memory = data.Slices.Memory.DryRun()
-	result.Slices.Experiments = data.Slices.Experiments.DryRun()
+	result.Triggers.TriggerAccess = data.Triggers.TriggerAccess.DryRun()
+	result.Triggers.Commands = data.Triggers.Commands.DryRun()
+	result.Triggers.ActivationChecks = data.Triggers.ActivationChecks.DryRun()
+	result.ModelPolicy.AdaptiveSetting.Enabled = false
+	tools := *data.EffectiveTools()
+	tools.Memory = tools.Memory.DryRun()
+	result.Tools = &tools
+	result.Experiments = data.Experiments.DryRun()
 	applyDryRunWorkQueue(&result)
-	result.Slices.Observability = c.compileState.features.telemetry
+	result.Observability = c.compileState.features.telemetry
 	if !c.compileState.active {
-		result.Slices.Observability = data.Slices.Observability.DryRun()
+		result.Observability = data.Observability.DryRun()
 	}
-	result.Slices.ActivationFeedback = data.Slices.ActivationFeedback.DryRun()
-	result.Slices.RunGating = data.Slices.RunGating.DryRun()
+	result.Triggers.ActivationFeedback = data.Triggers.ActivationFeedback.DryRun()
+	result.Triggers.RunGating = data.Triggers.RunGating.DryRun()
 	applyDryRunDailyAICredits(&result, data)
 	applyDryRunBudgets(&result, data)
-	tools := *data.effectiveTools()
 	if tools.GitHub != nil {
 		github := *tools.GitHub
 		github.ReadOnly = true
 		tools.GitHub = &github
 	}
-	result.Tools = &tools
 	if data.SafeOutputs != nil {
 		outputs := *data.SafeOutputs
 		staged := TemplatableBool("true")

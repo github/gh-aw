@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-delivered-is-not-adopted
-description: Recompute the measured fleet-wide delivery and adoption data on the cracktro "Delivered is not adopted" slide and update deck.js.
+description: Recompute the measured fleet-wide delivery and adoption data on the cracktro "Delivered is not adopted" slide and update deck/delivered-is-not-adopted.js.
 ---
 
 # Refresh "Delivered is not adopted"
 
-Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck/delivered-is-not-adopted.js` whole; `grep -n`, then `view_range`.
 
 ## Workflows mined
 
@@ -17,7 +17,7 @@ Every other gh-aw workflow that delivers safe outputs is counted, not mined indi
 
 ## 1. Slide
 
-- Marker: `// Delivered is not adopted:` (`grep -n "// Delivered is not adopted" docs/public/cracktro/deck.js`). CSS prefix `dna-`. Group `engineering`, main line, pinned `id: "delivered-is-not-adopted"`, between `#the-grader-catalog` and `#turn-intent-into-value`.
+- Marker: `// Delivered is not adopted:` (`grep -n "// Delivered is not adopted" docs/public/cracktro/deck/delivered-is-not-adopted.js`). CSS prefix `dna-`. Group `engineering`, main line, pinned `id: "delivered-is-not-adopted"`, between `#the-grader-catalog` and `#turn-intent-into-value`.
 - Data lives in that block only:
   1. `DELIVERED` and `PR` (`[merged by a person, pull requests delivered]`).
   2. `ROWS`: `[key, count, kind, step, label, note]` for human, bot (automation + legacy lifecycle), delivery (fallback), na, pending, unknown, rejected. Callout totals and percentages derive from `ROWS`.
@@ -72,7 +72,7 @@ Coverage `partial`, 841 unavailable runs, 3,749 deferred.
 ## 6. Validation
 
 - Helper prints no warning; buckets sum to `delivered`.
-- `node --check docs/public/cracktro/deck.js`.
+- `node --check docs/public/cracktro/deck/delivered-is-not-adopted.js`.
 - Preview `#delivered-is-not-adopted` per SKILL.md Preview loop; check the labels do not overlap at every step and capture the last step (`.stage`).
 - `node .github/scripts/prepare_cracktro.mjs --tool evidence` (Show evidence pin) and the content rules.
 

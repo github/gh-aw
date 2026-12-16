@@ -14,14 +14,15 @@ func TestActivationPromptUsesLocalOutputBindings(t *testing.T) {
 	for _, removeLabel := range []bool{false, true} {
 		t.Run(map[bool]string{false: "retain label", true: "remove label"}[removeLabel], func(t *testing.T) {
 			data := &WorkflowData{
-				Name: "Label prompt", MainWorkflowMarkdown: "${{ needs.activation.outputs.label_command }}",
-				Slices: FeatureSlices{
+				DisplayName: "Label prompt",
+				Prompt:      PromptConfig{MainWorkflowMarkdown: "${{ needs.activation.outputs.label_command }}"},
+				Triggers: TriggerSummary{
 					Commands: commands.Config{
 						Label: commands.LabelConfig{Names: []string{"review"}, RemoveLabel: removeLabel},
 					},
 				},
 			}
-			job, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
+			job, _, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
 			steps := strings.Join(job.Steps, "")
 			stepID := constants.GetTriggerLabelStepID
@@ -36,16 +37,19 @@ func TestActivationPromptUsesLocalOutputBindings(t *testing.T) {
 
 func TestActivationPromptOutputRewritePreservesOtherReferences(t *testing.T) {
 	data := &WorkflowData{
-		Name: "Prompt output bindings",
-		MainWorkflowMarkdown: "${{ format('needs.activation.outputs.label_command', needs.activation.outputs.label_command) }}\n" +
-			"${{ needs.pre_activation.outputs.activated }}\n" +
-			"${{ needs.prepare.outputs.value }}\n",
+		DisplayName: "Prompt output bindings",
+		Prompt: PromptConfig{
+			MainWorkflowMarkdown: "${{ format('needs.activation.outputs.label_command', needs.activation.outputs.label_command) }}\n" +
+				"${{ needs.pre_activation.outputs.activated }}\n" +
+				"${{ needs.prepare.outputs.value }}\n",
+		},
 	}
 	var steps []string
-	err := NewCompiler().generatePromptInActivationJob(&steps, data, true, []string{"prepare"}, map[string]string{
+	bindings, err := NewCompiler().generatePromptInActivationJob(&steps, data, true, []string{"prepare"}, map[string]string{
 		"label_command": "${{ steps.get_trigger_label.outputs.label_name || 'fallback' }}",
 	})
 	require.NoError(t, err)
+	assert.Empty(t, bindings)
 	got := strings.Join(steps, "")
 	assert.Contains(t, got, "format('needs.activation.outputs.label_command', (steps.get_trigger_label.outputs.label_name || 'fallback'))")
 	assert.Contains(t, got, "${{ needs.pre_activation.outputs.activated }}")

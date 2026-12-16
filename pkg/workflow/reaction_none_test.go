@@ -53,12 +53,12 @@ Test command workflow with reaction explicitly disabled.
 	}
 
 	// Verify command and reaction fields are parsed correctly
-	if len(workflowData.Slices.Commands.Slash.Names) != 1 || workflowData.Slices.Commands.Slash.Names[0] != "test-bot" {
-		t.Errorf("Expected Slash.Names to be ['test-bot'], got %v", workflowData.Slices.Commands.Slash.Names)
+	if len(workflowData.Triggers.Commands.Slash.Names) != 1 || workflowData.Triggers.Commands.Slash.Names[0] != "test-bot" {
+		t.Errorf("Expected Slash.Names to be ['test-bot'], got %v", workflowData.Triggers.Commands.Slash.Names)
 	}
 
-	if workflowData.Slices.ActivationFeedback.Reaction.Type != "none" {
-		t.Errorf("Expected reaction type to be 'none', got '%s'", workflowData.Slices.ActivationFeedback.Reaction.Type)
+	if workflowData.Triggers.ActivationFeedback.Reaction.Type != "none" {
+		t.Errorf("Expected reaction type to be 'none', got '%s'", workflowData.Triggers.ActivationFeedback.Reaction.Type)
 	}
 
 	// Compile the workflow
@@ -140,17 +140,17 @@ Test command workflow with default (eyes) reaction.
 	}
 
 	// Verify command is parsed correctly
-	if len(workflowData.Slices.Commands.Slash.Names) != 1 || workflowData.Slices.Commands.Slash.Names[0] != "test-bot" {
-		t.Errorf("Expected Slash.Names to be ['test-bot'], got %v", workflowData.Slices.Commands.Slash.Names)
+	if len(workflowData.Triggers.Commands.Slash.Names) != 1 || workflowData.Triggers.Commands.Slash.Names[0] != "test-bot" {
+		t.Errorf("Expected Slash.Names to be ['test-bot'], got %v", workflowData.Triggers.Commands.Slash.Names)
 	}
 
 	// Verify reaction defaults to "eyes" for command workflows
-	if workflowData.Slices.ActivationFeedback.Reaction.Type != "eyes" {
-		t.Errorf("Expected reaction type to default to 'eyes' for command workflows, got '%s'", workflowData.Slices.ActivationFeedback.Reaction.Type)
+	if workflowData.Triggers.ActivationFeedback.Reaction.Type != "eyes" {
+		t.Errorf("Expected reaction type to default to 'eyes' for command workflows, got '%s'", workflowData.Triggers.ActivationFeedback.Reaction.Type)
 	}
 
 	// Verify StatusComment defaults to true for command workflows
-	if !workflowData.Slices.ActivationFeedback.StatusComment.Started() {
+	if !workflowData.Triggers.ActivationFeedback.StatusComment.Started() {
 		t.Error("Expected StatusComment to default to true for command workflows")
 	}
 
@@ -240,8 +240,8 @@ Test command workflow with explicit rocket reaction.
 	}
 
 	// Verify reaction is set to "rocket"
-	if workflowData.Slices.ActivationFeedback.Reaction.Type != "rocket" {
-		t.Errorf("Expected reaction type to be 'rocket', got '%s'", workflowData.Slices.ActivationFeedback.Reaction.Type)
+	if workflowData.Triggers.ActivationFeedback.Reaction.Type != "rocket" {
+		t.Errorf("Expected reaction type to be 'rocket', got '%s'", workflowData.Triggers.ActivationFeedback.Reaction.Type)
 	}
 
 	// Compile the workflow
@@ -317,12 +317,12 @@ Test workflow triggered by issue template with "eyes" reaction.
 	}
 
 	// Verify reaction is set to "eyes"
-	if workflowData.Slices.ActivationFeedback.Reaction.Type != "eyes" {
-		t.Errorf("Expected reaction type to be 'eyes', got '%s'", workflowData.Slices.ActivationFeedback.Reaction.Type)
+	if workflowData.Triggers.ActivationFeedback.Reaction.Type != "eyes" {
+		t.Errorf("Expected reaction type to be 'eyes', got '%s'", workflowData.Triggers.ActivationFeedback.Reaction.Type)
 	}
 
 	// Verify lock-for-agent is set
-	if !workflowData.Slices.ActivationFeedback.LockForAgent {
+	if !workflowData.Triggers.ActivationFeedback.LockForAgent {
 		t.Error("Expected LockForAgent to be true")
 	}
 

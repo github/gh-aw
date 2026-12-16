@@ -38,7 +38,7 @@ Say hello to the world!
 	wd, err := compiler.ParseWorkflowString(markdown, "workflow.md")
 	require.NoError(t, err)
 	assert.NotNil(t, wd)
-	assert.Equal(t, "hello-world", wd.Name)
+	assert.Equal(t, "hello-world", wd.DisplayName)
 }
 
 func TestParseWorkflowString_MissingFrontmatter(t *testing.T) {
@@ -706,7 +706,7 @@ String-only prompt body.
 	stringData, err := compiler.ParseWorkflowString(stringWorkflow, "editor.md")
 	require.NoError(t, err)
 	assert.False(t, compiler.inlinePrompt, "ParseWorkflowString must not leave inlinePrompt enabled")
-	assert.Equal(t, "String Mission", stringData.Name)
+	assert.Equal(t, "String Mission", stringData.DisplayName)
 
 	for attempt := range 2 {
 		yamlOut, compileErr := compiler.CompileToYAML(stringData, "editor.md")
@@ -834,7 +834,7 @@ imports:
 	require.NoError(t, err)
 	assert.Equal(t, "copilot", inspectedEngine)
 	assert.Equal(t, withImportFile, compiler.markdownPath)
-	require.NotNil(t, fileData.engineCatalog.Get("reuse-custom"), "engine inspection must preserve the parsed workflow's custom engine")
+	require.NotNil(t, fileData.EngineDefinitions.ByID["reuse-custom"], "engine inspection must preserve the parsed workflow's custom engine")
 	require.Nil(t, compiler.engineCatalog.Get("reuse-custom"), "imports must not modify the host's catalog")
 	require.NoError(t, compiler.CompileWorkflowData(fileData, withImportFile))
 
@@ -1003,11 +1003,12 @@ Do a basic task.
 	engine, err := compiler.getAgenticEngine("copilot")
 	require.NoError(t, err)
 	var directExecSteps, freshExecSteps strings.Builder
-	compiler.generateEngineExecutionSteps(&directExecSteps, simpleData, engine, "/tmp/agent.log")
+	agent := &preparedAgent{engine: engine}
+	compiler.generateEngineExecutionSteps(&directExecSteps, simpleData, agent, "/tmp/agent.log")
 	freshCompiler := NewCompiler(WithSkipValidation(true))
 	freshCompiler.quiet = true
 	freshCompiler.gitRoot = tmpDir
-	freshCompiler.generateEngineExecutionSteps(&freshExecSteps, simpleData, engine, "/tmp/agent.log")
+	freshCompiler.generateEngineExecutionSteps(&freshExecSteps, simpleData, agent, "/tmp/agent.log")
 	assert.Equal(t, freshExecSteps.String(), directExecSteps.String(), "direct generateEngineExecutionSteps must not reuse prior durable plan")
 
 	var directHeader, freshHeader strings.Builder
@@ -1016,8 +1017,9 @@ Do a basic task.
 	assert.Equal(t, freshHeader.String(), directHeader.String(), "direct generateManifestHeader must not reuse prior markdown metadata")
 	assert.NotContains(t, directHeader.String(), "Assist with release checks.")
 
-	directDetection := strings.Join(compiler.buildPrepareDetectionFilesStep(simpleData), "")
-	assert.NotContains(t, directDetection, "GH_AW_DEFERRED_", "direct buildPrepareDetectionFilesStep must not reuse prior deferred prompt expressions")
+	var substitution strings.Builder
+	compiler.generateDeferredPromptSubstitutionStep(&substitution, simpleData, nil)
+	assert.Empty(t, substitution.String(), "no deferred bindings means no substitution step")
 
 	// Reusing the same compiler for a simpler full compile matches a fresh compiler byte-for-byte.
 	reusedOutput, err := compiler.CompileToYAML(simpleData, "simple.md")
@@ -1275,18 +1277,18 @@ steps:
 # Runtime setup
 `, filename)
 	require.NoError(t, err)
-	steps := data.CustomSteps
+	steps := data.Steps
 
 	first, err := compiler.CompileToYAML(data, filename)
 	require.NoError(t, err)
 	const npmCacheLine = `(?m)^[ \t]+cache: ['"]?npm['"]?[ \t]*$`
 	assert.Regexp(t, npmCacheLine, first)
-	require.Equal(t, steps, data.CustomSteps)
+	require.Equal(t, steps, data.Steps)
 
 	second, err := compiler.CompileToYAML(data, filename)
 	require.NoError(t, err)
 	assert.Regexp(t, npmCacheLine, second)
-	assert.Equal(t, steps, data.CustomSteps)
+	assert.Equal(t, steps, data.Steps)
 }
 
 func TestCompileCaches_IsolatedAcrossCompiles(t *testing.T) {
