@@ -162,6 +162,29 @@ describe("assessment preparation", () => {
     expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
   });
 
+  it("allows reporting injection from PR artifacts even with a static workflow and no patch", () => {
+    vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
+    const items = [
+      { type: "create_pull_request_artifact", name: "Visual", content: "![After](after.png)", attachments: [{ name: "after.png", data: "iVBORw0KGgo=" }] },
+      { type: "create_pull_request_artifact", name: "Report", artifact_type: "embedded_html", content: "<p>Untrusted report text</p>" },
+    ];
+    write("agent_output.json", JSON.stringify({ items }));
+    const result = prepare();
+    expect(result.eligibility).toEqual({ prompt_injection: true, secret_leak: true, malicious_patch: false });
+    expect(result.prompt).toContain("create_pull_request_artifact");
+    expect(result.prompt).toContain("`attachments`");
+    expect(result.prompt).not.toContain("Untrusted report text");
+    expect(JSON.parse(fs.readFileSync(evidence(result).AGENT_OUTPUT_FILE, "utf8")).items).toEqual(items);
+  });
+
+  it("blocks the complete PR artifact batch if the last report exceeds the evidence budget", () => {
+    vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
+    vi.stubEnv("GH_AW_DETECTION_CONTINUE_ON_ERROR", "true");
+    const report = { type: "create_pull_request_artifact", name: "Tests", content: "a".repeat(32768) };
+    write("agent_output.json", JSON.stringify({ items: [report, { ...report, name: "Benchmarks" }] }));
+    expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
+  });
+
   it("rejects complete issue-artifact evidence above the detector context budget", () => {
     vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
     const output = write("agent_output.json", JSON.stringify({ items: [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "\u0001".repeat(12 * 1024) } }] }));

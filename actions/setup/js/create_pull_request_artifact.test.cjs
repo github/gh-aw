@@ -33,6 +33,15 @@ afterEach(() => {
 });
 
 describe("PR artifacts", () => {
+  it.each(["warning", "failure", "skipped", ""])("blocks attachment uploads and HTML publication without a clean verdict (%j)", async conclusion => {
+    vi.stubEnv("GH_AW_DETECTION_CONCLUSION", conclusion);
+    const handlers = await loadHandlers({ [message.type]: { target: "triggering", max: 2 } });
+    const { results } = await processMessages(handlers, [visual, { ...message, artifact_type: "embedded_html", content: "<p>Verified</p>" }]);
+    expect(results.map(result => result.success)).toEqual([false, false]);
+    expect(get).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it.each(["success", "warning", "failure", "skipped", ""])("publishes through the manager only on successful detection (%j)", async conclusion => {
     vi.stubEnv("GH_AW_DETECTION_CONCLUSION", conclusion);
     const handlers = await loadHandlers({ [message.type]: { target: "triggering", allowed_types: ["generic"] } });

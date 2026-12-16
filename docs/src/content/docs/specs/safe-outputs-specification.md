@@ -3215,7 +3215,7 @@ safe-outputs:
 
 #### Type: create_pull_request_artifact
 
-**Purpose**: Publish one [native pull request artifact](https://docs.github.com/en/rest/pulls/artifacts) per call. Opt in with `safe-outputs.create-pull-request-artifact`. The default `max` is 1 (range 1–5). Cross-repository publication is not supported.
+**Purpose (experimental)**: Publish one [native pull request artifact](https://docs.github.com/en/rest/pulls/artifacts) per call. Opt in with `safe-outputs.create-pull-request-artifact`. The default `max` is 1 (range 1–5). Cross-repository publication is not supported.
 
 The MCP tool requires a stable `name` and exactly one of inline `content` or a `file` basename. `artifact_type` defaults to `generic` (Markdown); `embedded_html` is also supported. `allowed-types` MUST be a nonempty subset of these types and defaults to both. Names MUST contain at most 231 Unicode characters, start with a letter or number, and end with a letter, number or combining mark. Only letters, numbers, combining marks, spaces, periods, underscores and hyphens are permitted. ASCII digit-only identifiers are forbidden.
 

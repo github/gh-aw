@@ -13997,8 +13997,8 @@ safe-outputs:
   # 10)
   autofix-code-scanning-alert: null
 
-  # Publish an artifact for an evaluated pull request head in this repository after
-  # AI threat detection.
+  # Experimental: Publish an artifact for the evaluated PR head in this repository
+  # after AI threat detection.
   # (optional)
   create-pull-request-artifact: null
 

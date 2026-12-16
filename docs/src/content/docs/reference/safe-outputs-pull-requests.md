@@ -11,6 +11,10 @@ This page covers pull-request-focused safe outputs: [`create-pull-request`](#pul
 
 ## Pull request artifacts (`create-pull-request-artifact:`)
 
+:::caution[Experimental]
+`gh aw compile` warns when you enable `create-pull-request-artifact`. Its configuration and behavior may change during GitHub's public preview.
+:::
+
 Publish a report on the PR's **Artifacts** tab with the [GitHub.com public preview](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts). Enable **Pull Request Artifacts** in your account's feature preview. The trusted safe-output job needs `pull-requests: write`; the agent does not. Fork PR tokens may be read-only. No CLI extension or writable GitHub MCP server is required.
 
 ```yaml wrap
@@ -86,7 +90,9 @@ Pass exactly one of `content` or `file` (a basename in `/tmp/gh-aw/agent/`). gh-
 
 GitHub's preview reference does not specify a stable script or network sandbox. gh-aw allows attribute-free HTML report fragments with headings, paragraphs, lists, tables, inline formatting, and interactive `details`/`summary` elements. It rejects scripts, CSS, external resource elements, and HTML attachments. Escape literal `<` as `&lt;`. Never include credentials, unfiltered logs, or private workflow data.
 
-Publication requires successful AI threat detection. For authorization or not-found errors, check repository access and preview availability. Wait for the rate limit to reset before rerunning. If the outcome is indeterminate, inspect the Artifacts tab first: retrying can create another version. Uploads occur before publication, so an interrupted run can leave an unreferenced upload.
+AI threat detection reviews the PR target, complete report (including file contents), links, and attachment records. A warning, failure, or missing verdict blocks both screenshot uploads and publication. Detection does not guarantee that screenshot pixels are free of secrets.
+
+For authorization or not-found errors, check repository access and preview availability. Wait for the rate limit to reset before rerunning. If the outcome is indeterminate, inspect the Artifacts tab first: retrying can create another version. Uploads occur before publication, so an interrupted run can leave an unreferenced upload.
 
 ## Pull Request Creation (`create-pull-request:`)
 

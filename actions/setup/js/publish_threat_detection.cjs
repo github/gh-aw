@@ -8,6 +8,7 @@ const { publish } = require("./detect_threats.cjs");
 function publishCandidate(candidate, artifactsDir, output) {
   const arts = loadArtifacts(artifactsDir, { expandBundles: false });
   if (arts.allPrimaryMissing) throw new Error("Missing detection evidence");
+  if (process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true" && arts.warnings.some(w => w.field === "agent_output")) throw new Error("Artifact publication requires readable, complete agent output");
   const analysis = buildAnalysis(arts);
   const report = readSink(candidate, computeEligibility(arts, analysis));
   if ((report.prompt_injection || report.secret_leak || report.malicious_patch) && !report.reasons.length) throw new Error("Missing reason for a finding");

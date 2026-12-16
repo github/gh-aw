@@ -9750,7 +9750,7 @@
         },
         "create-pull-request-artifact": {
           "type": ["object", "null"],
-          "description": "Publish an artifact for an evaluated pull request head in this repository after AI threat detection.",
+          "description": "Experimental: Publish an artifact for the evaluated PR head in this repository after AI threat detection.",
           "properties": {
             "authorization": { "$ref": "#/$defs/safeOutputAuthorization" },
             "max": {

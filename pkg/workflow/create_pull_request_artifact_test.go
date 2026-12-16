@@ -44,12 +44,14 @@ safe-outputs:
 Attach a report to a pull request.
 `
 			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-			err := NewCompiler().CompileWorkflow(path)
+			compiler := NewCompiler()
+			err := compiler.CompileWorkflow(path)
 			if tt.wantError != "" {
 				require.ErrorContains(t, err, tt.wantError)
 				return
 			}
 			require.NoError(t, err)
+			assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 			lock, err := os.ReadFile(filepath.Join(dir, "artifact.lock.yml"))
 			require.NoError(t, err)
 			var compiled struct {
@@ -75,6 +77,11 @@ Attach a report to a pull request.
 			}
 		})
 	}
+}
+
+func TestCreatePullRequestArtifactHostDetection(t *testing.T) {
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequestArtifact: &CreatePullRequestArtifactConfig{}}}
+	assert.Contains(t, buildPublishDetectionCandidateStep(data), "          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n")
 }
 
 func TestCreatePullRequestArtifactWildcard(t *testing.T) {
