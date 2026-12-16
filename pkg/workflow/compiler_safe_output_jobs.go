@@ -16,7 +16,7 @@ var compilerSafeOutputJobsLog = logger.New("workflow:compiler_safe_output_jobs")
 // job containing all safe output operations as steps, plus custom safe-jobs and the conclusion job.
 // When call-workflow is configured, it also generates conditional `uses:` fan-out jobs
 // (one per allowed worker workflow) that run after safe_outputs.
-func (c *Compiler) buildSafeOutputsJobs(data *WorkflowData, jobName, markdownPath string, prompt detectionPromptInputs) error {
+func (c *Compiler) buildSafeOutputsJobs(data *WorkflowData, jobName, markdownPath string, prompt activationResult) error {
 	if data.SafeOutputs == nil {
 		if len(data.Graders.CustomGraderIDs()) > 0 {
 			return errors.New("custom graders require a conclusion job publishing the unified session")
@@ -53,7 +53,7 @@ func (c *Compiler) buildSafeOutputsJobs(data *WorkflowData, jobName, markdownPat
 	return c.addSafeOutputConclusionJobs(data, jobName, safeOutputJobNames, threatDetectionEnabled)
 }
 
-func (c *Compiler) addSafeOutputDetectionJob(data *WorkflowData, enabled bool, prompt detectionPromptInputs) error {
+func (c *Compiler) addSafeOutputDetectionJob(data *WorkflowData, enabled bool, prompt activationResult) error {
 	// Build the separate detection job. Detection runs by default for all safe-outputs workflows
 	// and is only skipped when ThreatDetection is nil (i.e. threat-detection: false was set).
 	// The detection job runs after the agent job, downloads the agent artifact,

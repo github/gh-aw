@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
@@ -95,7 +96,8 @@ tools:
 	testFile := filepath.Join(tmpDir, "test.md")
 	require.NoError(t, os.WriteFile(testFile, []byte(testContent), 0644))
 
-	compiler := NewCompiler()
+	var output strings.Builder
+	compiler := NewCompiler(WithDiagnosticSink(&output))
 
 	// Parse frontmatter
 	frontmatterResult, err := parser.ExtractFrontmatterFromContent(testContent)
@@ -121,6 +123,8 @@ tools:
 
 	assert.NotEmpty(t, result.tools, "Tools should be extracted")
 	assert.NotEmpty(t, result.markdownContent, "Markdown should be extracted")
+	assert.Empty(t, output.String())
+	assert.Zero(t, compiler.BatchReport().WarningCount)
 }
 
 // TestProcessToolsAndMarkdown_ToolsMerging tests tools merging from imports and includes
@@ -364,6 +368,9 @@ on: push
 engine: copilot
 tools:
   timeout: "not-a-number"
+  lsp:
+    languages: [typescript]
+    agent: true
   bash:
     - echo
 ---
@@ -374,7 +381,8 @@ tools:
 	testFile := filepath.Join(tmpDir, "test.md")
 	require.NoError(t, os.WriteFile(testFile, []byte(testContent), 0644))
 
-	compiler := NewCompiler()
+	var output strings.Builder
+	compiler := NewCompiler(WithDiagnosticSink(&output))
 
 	frontmatterResult, err := parser.ExtractFrontmatterFromContent(testContent)
 	require.NoError(t, err)
@@ -382,7 +390,9 @@ tools:
 	agenticEngine, err := compiler.getAgenticEngine("copilot")
 	require.NoError(t, err)
 
-	importsResult := &parser.ImportsResult{}
+	const first = "import 'shared.md': invalid sub-agent frontmatter"
+	const second = "import 'other.md': missing sub-agent description"
+	importsResult := &parser.ImportsResult{Warnings: []string{first, second, first}}
 
 	result, err := compiler.processToolsAndMarkdown(
 		frontmatterResult,
@@ -392,10 +402,13 @@ tools:
 		false,
 	)
 
-	// Should error with invalid timeout
-	require.Error(t, err, "Invalid timeout should cause error")
 	assert.Nil(t, result)
-	require.ErrorContains(t, err, "timeout")
+	require.ErrorContains(t, err, "invalid tools timeout configuration")
+	const deprecated = "'tools.lsp.agent: true' is deprecated. Omit 'agent' to keep native LSP enabled by default."
+	want := console.FormatWarningMessage(first) + "\n" + console.FormatWarningMessage(second) + "\n" +
+		console.FormatWarningMessage(first) + "\n" + console.FormatWarningMessage(deprecated) + "\n"
+	assert.Equal(t, want, output.String())
+	assert.Equal(t, 4, compiler.BatchReport().WarningCount)
 }
 
 // TestProcessToolsAndMarkdown_MCPValidation tests MCP config validation

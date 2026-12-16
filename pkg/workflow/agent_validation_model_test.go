@@ -5,6 +5,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
@@ -121,6 +122,44 @@ func TestValidateContextWindowSupport(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.validateContextWindowSupport(engineConfig, engine)
 			assert.Equal(t, 1, compiler.BatchReport().WarningCount)
+		})
+	}
+}
+
+func TestEngineCapabilityWarnings(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, tc := range []struct {
+		name, settings string
+		want           int
+	}{
+		{"omitted", "gemini-experimental", 0},
+		{"unsupported", "gemini-experimental\n  bare: true\n  context-window: 1000000\ntools:\n  web-search: {}", 3},
+		{"supported tools", "claude\n  model-provider: anthropic\n  bare: true\ntools:\n  web-search: {}", 0},
+		{"supported context", "pi\n  model: copilot/gpt-5\n  context-window: 1000000", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var sink strings.Builder
+			c := newHostContractCompiler(t, "string", "example.md", WithDiagnosticSink(&sink))
+			source := `---
+on: workflow_dispatch
+permissions:
+  contents: read
+  copilot-requests: none
+engine:
+  cooldown: 0
+  id: ` + tc.settings + `
+---
+Run the task.
+`
+			_, err := compileContractHost(c, "string", "example.md", source)
+			require.NoError(t, err)
+			report := c.BatchReport()
+			assert.Equal(t, tc.want, report.WarningCount)
+			assert.Empty(t, report.Diagnostics)
+			assert.Equal(t, tc.want, strings.Count(sink.String(), "' does not support"))
+			if tc.want > 0 {
+				assert.Regexp(t, `(?s)does not support the web-search tool.*does not support bare mode.*does not support context-window`, sink.String())
+			}
 		})
 	}
 }

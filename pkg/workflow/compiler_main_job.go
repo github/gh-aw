@@ -18,7 +18,7 @@ func isBuiltinJobName(jobName string) bool {
 // buildMainJob creates the main agent job that runs the AI agent with the configured engine and tools.
 // This job depends on the activation job if it exists, and handles the main workflow logic.
 // The bulk of the construction is delegated to focused helpers in compiler_main_job_helpers.go.
-func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (*Job, error) {
+func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult) (*Job, error) {
 	workflowLog.Printf("Building main job for workflow: %s", data.DisplayName)
 	hasDependencyCaches := false
 	if data.Cache != "" {
@@ -45,14 +45,14 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 		compilerMainJobLog.Print("Adding runtime-paths step for safe-outputs")
 		steps = append(steps, c.generateSetRuntimePathsStep()...)
 	}
-	jobCondition := c.buildMainJobCondition(data, activationJobCreated)
-	depends, engineEnvContent := c.buildMainJobDependencies(data, activationJobCreated)
+	jobCondition := c.buildMainJobCondition(data, activation.hasActivation)
+	depends, engineEnvContent := c.buildMainJobDependencies(data, activation.hasActivation)
 	c.warnBuiltinJobEnvReferences(depends, engineEnvContent)
 
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
 	var checkoutStarts []stepFragmentPosition
-	if err := c.generateMainJobSteps(&stepBuilder, data, depends, &checkoutStarts); err != nil {
+	if err := c.generateMainJobSteps(&stepBuilder, data, depends, activation.bindings, &checkoutStarts); err != nil {
 		return nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
 	data = c.withInstalledEngineVersion(data)

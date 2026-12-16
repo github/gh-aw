@@ -43,7 +43,7 @@ type preparedAgent struct {
 
 // generateMainJobSteps generates the complete sequence of steps for the main agent execution job
 // This is the heart of the workflow, orchestrating all steps from checkout through AI execution to artifact upload
-func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, origins *[]stepFragmentPosition) error {
+func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]stepFragmentPosition) error {
 	compilerYamlLog.Printf("Generating main job steps for workflow: %s", data.DisplayName)
 	stepSections, err := prepareDetectionCheckoutStepSections(data)
 	if err != nil {
@@ -65,7 +65,7 @@ func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowDat
 	}
 
 	// Phase 2: Runtime detection, custom steps, and workspace setup
-	effectiveCustomSteps, customStepsContainCheckout, err := c.generateRuntimeAndWorkspaceSetupSteps(yaml, data, stepSections.customSteps, needsCheckout)
+	effectiveCustomSteps, customStepsContainCheckout, err := c.generateRuntimeAndWorkspaceSetupSteps(yaml, data, stepSections.customSteps, needsCheckout, bindings)
 	if err != nil {
 		return err
 	}

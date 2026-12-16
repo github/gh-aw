@@ -53,7 +53,7 @@ func TestBundledDetectionDisabledGoogleOIDCPermissions(t *testing.T) {
 		if telemetry {
 			data.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{}}
 		}
-		job, err := NewCompiler().buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+		job, err := NewCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
 		require.NoError(t, err)
 		require.Equal(t, telemetry, strings.Contains(job.Permissions.RenderToYAML(), "id-token: write"))
 		require.Contains(t, strings.Join(job.Steps, ""), "custom-scan")
@@ -71,7 +71,7 @@ func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
 	data := &WorkflowData{Engine: &EngineConfig{ID: def.ID}, Jobs: map[string]any{"prepare": nil},
 		SafeOutputs:         &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true, Steps: []any{map[string]any{"run": "echo custom-scan"}}}},
 		EnginePrerequisites: map[string]enginePrerequisites{def.ID: {PreAgentSteps: "pre-agent-steps:\n  - name: Engine prerequisite\n    run: echo ${{ needs.prepare.outputs.value }}\n    env:\n      KEY: ${{ secrets.SETUP_SECRET }}\n"}}}
-	job, err := compiler.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "prepare")
 	content := strings.Join(job.Steps, "")

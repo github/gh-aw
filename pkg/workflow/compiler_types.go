@@ -160,16 +160,16 @@ type CompileResult struct {
 // a single compilation and are reset at the start of every compile.
 type compileState struct {
 	features                  featureBindings
-	active                    bool                            // true while compiling (used to scope nested helper resets and route compile-time pin failures)
-	policy                    compilePolicy                   // effective host compilation policy bound for this compile run
-	dryRunNarrowed            bool                            // true once original declarations validated and semantic dry-run narrowing ran
+	active                    bool          // true while compiling (used to scope nested helper resets and route compile-time pin failures)
+	policy                    compilePolicy // effective host compilation policy bound for this compile run
+	dryRunNarrowed            bool          // true once original declarations validated and semantic dry-run narrowing ran
+	jobEnv                    *workflowEnvView
 	hashes                    *workflowHashes                 // source fingerprints computed before rendering
 	jobBodyRenderCount        int                             // number of times the job body was rendered in this compile
 	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
 	compiledPromptMarkdown    []string                        // compiler-substituted prompt templates for runtime metadata provenance
 	compiledMarkdownMetadata  *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
 	installedEngineVersion    string                          // version selected during agent installation, if any
-	deferredPromptExpressions []*ExpressionMapping            // prompt values resolved after activation in the agent job
 	mainWorkflowPromptPath    string                          // compiler-selected author source, not a runtime-import fragment
 	dynamicSecretReferences   []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
 	actionResolutionFailures  []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures

@@ -174,7 +174,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData, hasActivation bool) 
 	)
 	env := make(map[string]string)
 	// Workflow-wide variables may contain secrets or alter shell/tool startup.
-	for name := range parseEnvYAMLSection(data.Env.YAML) {
+	for _, name := range c.workflowEnvForJobs(data).names {
 		env[name] = "''"
 	}
 	env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"

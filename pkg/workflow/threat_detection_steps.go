@@ -13,16 +13,11 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 )
 
-type detectionPromptInputs struct {
-	hasActivation bool
-	bindings      []*ExpressionMapping
-}
-
 // buildDetectionJobSteps builds the threat detection steps to be run in the separate detection job.
 // These steps run after the agent job completes and analyze agent output for threats using the
 // same agentic engine with sandbox.agent and fully blocked network.
 // The detection job downloads the agent artifact to access the output files.
-func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt detectionPromptInputs, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
+func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
 	threatLog.Print("Building threat detection steps for detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		return nil
@@ -301,7 +296,7 @@ func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *EngineRun) []string 
 // It then verifies the staging contract, so a setup action that does not honour it
 // (for example an older pinned revision) fails this step instead of passing silently.
 // Deferred prompt values are staged from job outputs as separate untrusted evidence.
-func buildPrepareDetectionFilesStep(prompt detectionPromptInputs) []string {
+func buildPrepareDetectionFilesStep(prompt activationResult) []string {
 	steps := []string{
 		"      - name: Prepare threat detection files\n",
 		"        id: detection_prepare\n",

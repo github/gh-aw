@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -112,6 +113,7 @@ func TestCompileWorkflowDataIsReadOnlyAcrossDryRun(t *testing.T) {
 env:
   REGION: imported
   OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com
+  ZONE: east
 ---
 `)
 	writeWorkflowFile(t, ".", path, `---
@@ -122,6 +124,12 @@ engine: copilot
 imports: [shared.md]
 env:
   REGION: local
+  PATH: custom
+tools:
+  lsp:
+    languages: [typescript]
+    agent: false
+    structural-diffs: true
 safe-outputs:
   create-issue:
     max: 1
@@ -152,9 +160,15 @@ Review the repository for ${{ env.REGION }} and report an issue.
 	assert.NotContains(t, string(dry), "#   - OTEL_EXPORTER_OTLP_ENDPOINT:")
 	for _, lock := range []string{string(first), string(dry)} {
 		assert.Contains(t, lock, "#   - REGION: (main workflow)")
+		assert.Contains(t, lock, "#   - ZONE: shared.md")
 		assert.Contains(t, lock, "  REGION: local")
 		assert.Contains(t, extractWorkflowStepByName(t, lock, "Print prompt"), `REGION: ""`)
+		analysis := extractJobSection(lock, structuralDiffsJobName)
+		assert.Contains(t, analysis, "REGION: ''")
+		assert.Contains(t, analysis, "PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
 	}
+	assert.Contains(t, extractJobSection(string(first), structuralDiffsJobName), "OTEL_EXPORTER_OTLP_ENDPOINT: ''")
+	assert.NotContains(t, extractJobSection(string(dry), structuralDiffsJobName), "OTEL_EXPORTER_OTLP_ENDPOINT:")
 	for _, step := range []string{"Validate prompt placeholders", "Print prompt"} {
 		assert.Contains(t, extractWorkflowStepByName(t, string(first), step), `OTEL_EXPORTER_OTLP_ENDPOINT: ""`)
 		assert.NotContains(t, extractWorkflowStepByName(t, string(dry), step), "OTEL_EXPORTER_OTLP_ENDPOINT:")
@@ -200,6 +214,114 @@ func TestCompileWorkflowDataValidationFailureLeavesInputAndRetryIntact(t *testin
 	fresh, freshDiagnostics := compile(newHostContractCompiler(t, "file", path), newData())
 	assert.Equal(t, fresh, retry)
 	assert.Equal(t, freshDiagnostics, retryDiagnostics)
+}
+
+func TestCompileWorkQueuePreparedEnvironmentEdits(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "worker.md"
+	writeWorkflowFile(t, ".", "shared.md", "---\nenv: {REGION: imported, ZONE: east}\n---\n")
+	writeWorkflowFile(t, ".", path, `---
+on: workflow_dispatch
+engine: copilot
+permissions: {contents: read}
+imports: [shared.md]
+env: {REGION: local}
+tools:
+  work-queue: {worker: true}
+safe-outputs:
+  jobs:
+    custom:
+      steps: [{run: echo prepare}]
+  claim-adapters:
+    custom:
+      mode: prepared
+      effect-type: update_issue
+      target-repo: owner/repo
+      field-map: {body: content}
+      expected: {item_number: 42}
+---
+Prepare work.
+`)
+	compiler := newHostContractCompiler(t, "file", path)
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	prepare := func() string {
+		t.Helper()
+		before := snapshotWorkflowData(data)
+		lock, err := compiler.CompileToYAML(data, path)
+		require.NoError(t, err)
+		require.Equal(t, before, snapshotWorkflowData(data))
+		job := extractJobSection(lock, workQueuePreparedJobName("custom"))
+		require.Contains(t, job, `GH_AW_WORK_QUEUE_ENABLED: "true"`)
+		require.Contains(t, job, fmt.Sprintf("GH_AW_WORK_QUEUE_SNAPSHOT: %q", constants.WorkQueueSnapshotPath))
+		return job
+	}
+	original := prepare()
+	assert.Contains(t, original, `REGION: ""`)
+	assert.Contains(t, original, `ZONE: ""`)
+	data.Env = WorkflowEnv{YAML: "env:\n  NEW_NAME: added\n  GH_AW_WORK_QUEUE_ENABLED: false\n"}
+	edited := prepare()
+	assert.Contains(t, edited, `NEW_NAME: ""`)
+	assert.NotContains(t, edited, "REGION:")
+	assert.NotContains(t, edited, "ZONE:")
+	data.Env = WorkflowEnv{}
+	assert.NotContains(t, prepare(), "NEW_NAME:")
+}
+
+func TestDeferredPromptRetryIsolation(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "release.md"
+	const header = `---
+on: workflow_dispatch
+strict: false
+engine:
+  id: copilot
+  cooldown: 0
+`
+	const source = header + `safe-outputs:
+  create-issue:
+jobs:
+  release:
+    needs: activation
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo release
+---
+Release: ${{ needs.release.result }}
+`
+	reused := newHostContractCompiler(t, "string", path)
+	for _, tc := range []struct{ name, source string }{
+		{"failed", source},
+		{"corrected", source},
+		{"ordinary", header + "---\nReview the repository.\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fresh := newHostContractCompiler(t, "string", path)
+			data, err := fresh.ParseWorkflowString(tc.source, path)
+			require.NoError(t, err)
+			if tc.name == "failed" {
+				// Fail during prompt construction, not source validation.
+				data.Prompt.PromptMarkdown = data.Prompt.MainWorkflowMarkdown + "\n{{#if experiments.reasoning_depth iterative}}\nRetry\n{{/if}}\n"
+			}
+			before := snapshotWorkflowData(data)
+			start := len(reused.BatchReport().Diagnostics)
+			got, err := reused.CompileToYAML(data, path)
+			require.Equal(t, before, snapshotWorkflowData(data))
+			freshStart := len(fresh.BatchReport().Diagnostics)
+			want, wantErr := fresh.CompileToYAML(data, path)
+			require.Equal(t, before, snapshotWorkflowData(data))
+			if tc.name == "failed" {
+				require.ErrorContains(t, wantErr, "prompt expressions")
+				require.EqualError(t, err, wantErr.Error())
+			} else {
+				require.NoError(t, wantErr)
+				require.NoError(t, err)
+				assert.Equal(t, tc.name == "corrected", strings.Contains(got, "GH_AW_DEFERRED_PLACEHOLDERS"))
+			}
+			assert.Equal(t, want, got)
+			assert.Equal(t, fresh.BatchReport().Diagnostics[freshStart:], reused.BatchReport().Diagnostics[start:])
+		})
+	}
 }
 
 func TestCompileWorkQueueMemoryLeavesInputUnchanged(t *testing.T) {
