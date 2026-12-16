@@ -1254,7 +1254,7 @@ func TestBuildJobLevelSafeOutputEnvVarsIncludesCompiledProjectUTC(t *testing.T) 
 func TestCompiledIssueLabelEnvironments(t *testing.T) {
 	for _, label := range []string{"", "area:agentic-workflows", `area: team's "workflows"`} {
 		t.Run(label, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			compiler.repoConfigLoaded = true
 			compiler.repoConfig = &RepoConfig{IssueLabel: label}
 			data := &WorkflowData{DisplayName: "Test", SafeOutputs: &SafeOutputsConfig{}}
@@ -2501,7 +2501,7 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 		{name: "staged-worker", queue: map[string]any{"worker": true}, staged: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			compiler.trialMode = test.staged
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: NewTools(map[string]any{})}
 			if test.queue != nil {

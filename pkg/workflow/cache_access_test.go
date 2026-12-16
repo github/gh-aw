@@ -181,7 +181,7 @@ func TestCompiledCacheAccessNonemptyDependencyArray(t *testing.T) {
 func TestBuildMainJobRejectsMalformedDependencyCache(t *testing.T) {
 	for _, cache := range []string{"cache: [", "other: []"} {
 		t.Run(cache, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			job, err := compiler.buildMainJob(&WorkflowData{Cache: cache}, activationResult{})
 			require.ErrorContains(t, err, "failed to parse cache configuration:")
 			assert.Nil(t, job)

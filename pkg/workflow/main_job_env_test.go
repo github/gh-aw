@@ -65,7 +65,7 @@ func TestMainJobEnvironmentVariables(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Create workflow data
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			compiler.repoConfigLoaded = true
 			compiler.repoConfig = &RepoConfig{}
 			data := &WorkflowData{
@@ -122,7 +122,7 @@ func TestMainJobEnvironmentVariables(t *testing.T) {
 }
 
 func TestMainJobIncludesCompiledProjectUTCEnv(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{UTC: "+02:00"}
 

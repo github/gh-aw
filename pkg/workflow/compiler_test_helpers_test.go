@@ -7,6 +7,13 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// Individual builder tests bypass buildJobs, which normally starts tracking.
+func newJobBuilderCompiler(opts ...CompilerOption) *Compiler {
+	c := NewCompiler(opts...)
+	c.startJobTracking()
+	return c
+}
+
 // Generation-only fixtures can omit host validation, unlike production callers.
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) {
 	if !c.compileState.active {
