@@ -17,7 +17,7 @@ import {
 } from "./work_queue_mcp_server.cjs";
 import { readFinishIntents, readStagedIntents } from "./work_queue_intents.cjs";
 import { createServer, handleMessage, registerTool } from "./mcp_server_core.cjs";
-import { MAX_PARSE_BYTES, MAX_SNAPSHOT_PARSE_BYTES } from "./work_queue_codec.cjs";
+import { MAX_PARSE_BYTES, MAX_SNAPSHOT_PARSE_BYTES } from "./strict_json.cjs";
 
 const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");

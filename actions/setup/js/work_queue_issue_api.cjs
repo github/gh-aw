@@ -4,7 +4,7 @@
 const { buildIssueReport, createReportIssue, renderIssueParameters } = require("./issue_report.cjs");
 const { renderSizedReport } = require("./report_size.cjs");
 const { MAX_COMMENT_LENGTH } = require("./comment_limit_helpers.cjs");
-const { expectedGitHubHost } = require("./work_queue_host.cjs");
+const { expectedGitHubHost } = require("./github_host.cjs");
 const { appendReportExecutionProvenance } = require("./execution_provenance.cjs");
 const { PLANNING_STATUS_HEADERS, listPlanningStatuses } = require("./planning_status.cjs");
 

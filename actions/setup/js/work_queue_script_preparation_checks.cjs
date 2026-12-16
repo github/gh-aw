@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { prepareAdapterContext } = require("./work_queue_prepare_claim_adapter.cjs");
-const { main } = require("./work_queue_prepare_claim_script.cjs");
+const { main } = require("./claim_script_runner.cjs");
 
 function registerTests({ describe, it }) {
   describe("credential-free Claim script preparation", () => {

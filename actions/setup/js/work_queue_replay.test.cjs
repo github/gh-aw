@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");
-const { canonical } = require("./work_queue_codec.cjs");
+const { canonical } = require("./strict_json.cjs");
 const { publishWorkQueueRequest } = require("./work_queue_store.cjs");
 const { LEDGER_BYTES, RETAINED_REQUESTS } = require("./work_queue_limits.cjs");
 const { assignmentForDispatch } = require("./work_queue_scheduler.cjs");

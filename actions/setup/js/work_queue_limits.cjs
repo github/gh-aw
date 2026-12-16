@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 
-const { canonicalBytes, integer, queueError } = require("./work_queue_codec.cjs");
+const { canonicalBytes, integer, queueError } = require("./strict_json.cjs");
 
 // Protocol v6 bounds. They are constants of the wire format, never Policy: the
 // compiled policy environment carries only pool scheduling preferences.

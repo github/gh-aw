@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { MAX_PARSE_BYTES, MAX_SNAPSHOT_PARSE_BYTES, canonical, canonicalBytes, parseStrictJSON, utf8Compare } = require("./work_queue_codec.cjs");
+const { MAX_PARSE_BYTES, MAX_SNAPSHOT_PARSE_BYTES, canonical, canonicalBytes, parseStrictJSON, utf8Compare } = require("./strict_json.cjs");
 
 function registerTests({ describe, it }) {
   describe("work queue canonical codec", () => {

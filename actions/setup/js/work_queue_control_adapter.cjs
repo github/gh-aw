@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 const { SAFE_OUTPUT_E001 } = require("./error_codes.cjs");
-const { parseStrictJSON, utf8Compare } = require("./work_queue_codec.cjs");
+const { parseStrictJSON, utf8Compare } = require("./strict_json.cjs");
 const { API_VERSION, nativeId } = require("./work_queue_native.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 

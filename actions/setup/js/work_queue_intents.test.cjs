@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import fs from "fs";
 import path from "path";
 import os from "node:os";
-import { digest } from "./work_queue_codec.cjs";
+import { digest } from "./strict_json.cjs";
 import { nodeId } from "./work_queue_graph.cjs";
 import {
   MAX_INTENTS,

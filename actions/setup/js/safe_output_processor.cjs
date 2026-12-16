@@ -11,7 +11,7 @@ const { generateStagedPreview } = require("./staged_preview.cjs");
 const { parseAllowedItems, resolveTarget } = require("./safe_output_helpers.cjs");
 const { getSafeOutputConfig, validateMaxCount } = require("./safe_output_validator.cjs");
 const { ERR_VALIDATION } = require("./error_codes.cjs");
-const { assertClaimAuthorized, currentClaimHandle, readClaimScopeContext } = require("./work_queue_claim_scope.cjs");
+const { assertClaimAuthorized, currentClaimHandle, readClaimScopeContext } = require("./work_queue_client.cjs");
 
 /**
  * @typedef {Object} ProcessorConfig

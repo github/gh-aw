@@ -1,6 +1,6 @@
 // @ts-check
 "use strict";
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("mcp");
+const log = require("./work_queue_control_errors.cjs").createWorkQueueLogger("mcp");
 
 const fs = require("fs");
 const path = require("path");
@@ -10,7 +10,7 @@ const { createServer, registerTool, start } = require("./mcp_server_core.cjs");
 const { newState, replayTransactionLog } = require("./work_queue_replay.cjs");
 const { dependencyStatus } = require("./work_queue_graph.cjs");
 const { eligibleWork, fifoCompare } = require("./work_queue_scheduler.cjs");
-const { MAX_PARSE_BYTES, MAX_SNAPSHOT_PARSE_BYTES, closed, identity, integer, parseStrictJSON, utf8Compare } = require("./work_queue_codec.cjs");
+const { MAX_PARSE_BYTES, MAX_SNAPSHOT_PARSE_BYTES, closed, identity, integer, parseStrictJSON, utf8Compare } = require("./strict_json.cjs");
 const { fields: wireFields } = require("./wire_shapes.cjs");
 const { INTENT_VERSION, normalizeDispatchParameters, stageFinishIntent, stageIntent, validateStagedNode, workerSubmitAllowed } = require("./work_queue_intents.cjs");
 const { normalizeAssignment } = require("./work_queue_claim_scope.cjs");

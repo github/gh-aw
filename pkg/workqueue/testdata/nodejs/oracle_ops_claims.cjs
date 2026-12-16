@@ -7,16 +7,7 @@ const path = require("node:path");
 const Module = require("node:module");
 
 // Environment variables a case may set; every other one of these is cleared.
-const CASE_ENV = [
-  "GITHUB_SERVER_URL",
-  "GITHUB_API_URL",
-  "GITHUB_EVENT_PATH",
-  "GH_AW_WORK_QUEUE_ENABLED",
-  "GH_AW_WORK_QUEUE_ROLE",
-  "GH_AW_WORK_QUEUE_SNAPSHOT",
-  "GH_AW_CLAIM_ASSIGNMENT",
-  "GH_AW_SAFE_OUTPUTS_STAGED",
-];
+const CASE_ENV = ["GITHUB_SERVER_URL", "GITHUB_API_URL", "GITHUB_EVENT_PATH", "GH_AW_WORK_QUEUE_ENABLED", "GH_AW_WORK_QUEUE_ROLE", "GH_AW_WORK_QUEUE_SNAPSHOT", "GH_AW_CLAIM_ASSIGNMENT", "GH_AW_SAFE_OUTPUTS_STAGED"];
 
 module.exports = ({ root, load }) => {
   /** Load a module's unexported functions by compiling it with an extra export. */
@@ -85,7 +76,7 @@ module.exports = ({ root, load }) => {
     normalizeRuntimeMessage: input => withEnv(input, () => scope().normalizeRuntimeMessage(input.message)),
     repositoryFromRoute: input => withEnv(input, () => effectClient.repositoryFromRoute(input.route, input.params)),
     mutationArguments: input => effectClient.mutationArguments(input.query, input.variables),
-    effectLine: input => load("work_queue_codec.cjs").canonical(effectClient.effectLine(input.effect)),
+    effectLine: input => load("strict_json.cjs").canonical(effectClient.effectLine(input.effect)),
     graphEffectIdentity: input => load("work_queue_effect_client.cjs").graphEffectIdentity(input.query, input.variables, input.response),
     validateEffectResource: input => withEnv(input, () => load("work_queue_resource_scope.cjs").validateEffectResource(input.resource)),
     canonicalResourceTarget: input => withEnv(input, () => load("work_queue_effect_resource.cjs").canonicalResourceTarget(input.resource)),

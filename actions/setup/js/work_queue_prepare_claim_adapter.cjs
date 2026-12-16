@@ -7,7 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const { normalizeAssignment, normalizeClaimScope, readClaimScopeContext, withClaimExecution, assertClaimAuthorized, claimArtifactPath, assertClaimArtifactDirectory } = require("./work_queue_claim_scope.cjs");
 const { validateAdapter, preparedAdapterPath } = require("./work_queue_claim_adapters.cjs");
-const { parseStrictJSON } = require("./work_queue_codec.cjs");
+const { parseStrictJSON } = require("./strict_json.cjs");
 const { resolveRepositoryTarget } = require("./work_queue_effect_resource.cjs");
 
 async function prepareAdapterContext(options) {

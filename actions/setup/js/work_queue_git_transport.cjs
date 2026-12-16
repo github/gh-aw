@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { queueError } = require("./work_queue_codec.cjs");
+const { queueError } = require("./strict_json.cjs");
 const { buildGitAuthEnv } = require("./git_auth_env.cjs");
 const { createQueueGitObjectReader } = require("./work_queue_git_objects.cjs");
 const { execGitFileSync } = require("./git_helpers.cjs");

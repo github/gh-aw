@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 
-const { queueControlErrorExplanation } = require("./work_queue_logging.cjs");
+const { queueControlErrorExplanation } = require("./work_queue_control_errors.cjs");
 
 /**
  * @typedef {{dispatch_id: string, state: "started" | "launch_failed", reason?: string}} LaunchReceipt

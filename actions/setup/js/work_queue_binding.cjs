@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 
-const { queueError } = require("./work_queue_codec.cjs");
+const { queueError } = require("./strict_json.cjs");
 const { actorFromContext, readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");
 const { openClaim } = require("./work_queue_replay.cjs");
 const { publishWorkQueueRequest, readWorkQueueLog } = require("./work_queue_store.cjs");

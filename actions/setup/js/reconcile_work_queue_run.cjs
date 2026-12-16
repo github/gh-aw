@@ -1,8 +1,8 @@
 // @ts-check
 "use strict";
 
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("run");
-const { canonical } = require("./work_queue_codec.cjs");
+const log = require("./work_queue_control_errors.cjs").createWorkQueueLogger("run");
+const { canonical } = require("./strict_json.cjs");
 const { CHECKPOINT_AFTER_LINES } = require("./work_queue_limits.cjs");
 const { actorFromContext, readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");
 const { openClaim } = require("./work_queue_replay.cjs");

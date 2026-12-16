@@ -19,7 +19,7 @@ const { spawnSync } = require("child_process");
 
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { execLocalGitSync: execGitSync } = require("./git_helpers.cjs");
-const { scopedArtifactFilename } = require("./work_queue_claim_scope.cjs");
+const { scopedArtifactFilename } = require("./work_queue_client.cjs");
 
 /**
  * Debug logging helper - logs to stderr when DEBUG env var matches

@@ -1,10 +1,10 @@
 // @ts-check
 "use strict";
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("replay");
+const log = require("./work_queue_control_errors.cjs").createWorkQueueLogger("replay");
 const { iterateLines, iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 
 const { createHash } = require("node:crypto");
-const { canonical, closed, digest, fields, identity, integer, parseStrictJSON, queueError, utf8Compare } = require("./work_queue_codec.cjs");
+const { canonical, closed, digest, fields, identity, integer, parseStrictJSON, queueError, utf8Compare } = require("./strict_json.cjs");
 const { EFFECTS_BYTES, LEDGER_BYTES, OPERATIONS_PER_COMMIT, RETAINED_REQUESTS, boundedBytes } = require("./work_queue_limits.cjs");
 const { PROFILE_WORKFLOW, decimal, validateActor } = require("./work_queue_policy.cjs");
 const {

@@ -7,7 +7,7 @@ const crypto = require("node:crypto");
 const { withClaimExecution } = require("./work_queue_claim_scope.cjs");
 const { appendClaimEffects } = require("./work_queue_effect_client.cjs");
 const { createClaimAdapterHandler, preparedAdapterPath, validateAdapter } = require("./work_queue_claim_adapters.cjs");
-const { canonical } = require("./work_queue_codec.cjs");
+const { canonical } = require("./strict_json.cjs");
 const { prepareAdapterContext } = require("./work_queue_prepare_claim_adapter.cjs");
 
 const BASE = "a".repeat(40);

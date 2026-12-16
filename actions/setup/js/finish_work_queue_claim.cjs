@@ -3,9 +3,9 @@
 // @safe-outputs-exempt SEC-005 — authorizeWorkerClaim enforces the compiled profile effect_scope for assertClaimAuthorized callers, rejecting foreign message and resource repositories with E004.
 const fs = require("fs");
 const path = require("path");
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("claims");
+const log = require("./work_queue_control_errors.cjs").createWorkQueueLogger("claims");
 
-const { canonical, canonicalBytes, closed, identity, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { canonical, canonicalBytes, closed, identity, parseStrictJSON, queueError } = require("./strict_json.cjs");
 const { EFFECTS_BYTES } = require("./work_queue_limits.cjs");
 const { normalizeAssignment, normalizeClaimScope } = require("./work_queue_claim_scope.cjs");
 const { policyAllowsWorker, readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");

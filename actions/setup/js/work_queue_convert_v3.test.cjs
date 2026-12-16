@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");
-const { canonical } = require("./work_queue_codec.cjs");
+const { canonical } = require("./strict_json.cjs");
 const { parseTransactionLog, replayTransactions } = require("./work_queue_replay.cjs");
 const { convertV3Contents, convertV3Ledger } = require("./work_queue_convert_v3.cjs");
 const { loadQueue } = require("./work_queue_binding.cjs");

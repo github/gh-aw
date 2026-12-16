@@ -6,7 +6,7 @@ import path from "node:path";
 
 const require = createRequire(import.meta.url);
 const { constants, replay, renderLog, snapshot } = require("./work_queue_cli.cjs");
-const { canonical } = require("./work_queue_codec.cjs");
+const { canonical } = require("./strict_json.cjs");
 const { ledgerText, repository, submit, work } = require("./work_queue_test_helpers.cjs");
 
 async function withTempFile(contents, fn) {

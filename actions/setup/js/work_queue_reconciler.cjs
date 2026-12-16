@@ -1,6 +1,6 @@
 // @ts-check
 "use strict";
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("reconciler");
+const log = require("./work_queue_control_errors.cjs").createWorkQueueLogger("reconciler");
 
 const { publishRequest, releaseOperations } = require("./work_queue_binding.cjs");
 

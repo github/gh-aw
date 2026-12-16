@@ -2,7 +2,7 @@
 "use strict";
 
 const { loadQueue, publishRequest } = require("./work_queue_binding.cjs");
-const { queueError } = require("./work_queue_codec.cjs");
+const { queueError } = require("./strict_json.cjs");
 
 const REASON = "tracker_closed";
 

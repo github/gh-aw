@@ -2,7 +2,7 @@
 "use strict";
 
 const { API_VERSION, nativeId } = require("./work_queue_native.cjs");
-const { canonical, digest } = require("./work_queue_codec.cjs");
+const { canonical, digest } = require("./strict_json.cjs");
 const { gateKey } = require("./work_queue_graph.cjs");
 const { matchRepositoryRole, resolveRepositoryRole } = require("./check_permissions_utils.cjs");
 

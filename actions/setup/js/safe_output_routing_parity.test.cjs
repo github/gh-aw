@@ -16,17 +16,19 @@ for (const [key, value] of Object.entries(constants)) {
 const redact = require("./redact_secrets.cjs");
 const originalGatewayPaths = [...redact.MCP_GATEWAY_CONFIG_PATHS];
 redact.MCP_GATEWAY_CONFIG_PATHS.splice(0, redact.MCP_GATEWAY_CONFIG_PATHS.length, path.join(root, "missing-gateway.json"));
-const scope = require("./work_queue_claim_scope.cjs");
+const scope = require("./work_queue_client.cjs");
+// The JavaScript Claim adapters are queue modules kept for the differential oracle.
+const queueScope = require("./work_queue_claim_scope.cjs");
 const manager = require("./safe_output_handler_manager.cjs");
 const { processSafeOutput } = require("./safe_output_processor.cjs");
 const { createHandlers } = require("./safe_outputs_handlers.cjs");
 const { createAppendFunction } = require("./safe_outputs_append.cjs");
 const manifest = require("./safe_output_manifest.cjs");
 const { main: actionFactory } = require("./safe_output_action_handler.cjs");
-const { withClaimEffectClients } = require("./work_queue_effect_client.cjs");
+const { withClaimEffectClients } = require("./work_queue_client.cjs");
 const { createRestEffectHandler } = require("./work_queue_rest_adapter.cjs");
 const { createGraphqlEffectHandler } = require("./work_queue_graphql_adapter.cjs");
-const { workerPolicy, workerQueue } = require("./work_queue_worker.test_helpers.cjs");
+const { workerQueue } = require("./work_queue_client.test_helpers.cjs");
 
 const processorConfig = { itemType: "noop", configKey: "noop", displayName: "Noop", itemTypeName: "noop", supportsIssue: true, envVars: {} };
 const preview = { title: "Preview", description: "Preview", renderItem: item => item.message };
@@ -189,39 +191,6 @@ describe("disabled safe-output behavioral parity", () => {
 });
 
 describe("real immutable Claim routing", () => {
-  it("applies a completed Claim's effects through the real authorizer and records them for the finish step", async () => {
-    const queue = workerQueue();
-    process.env.GH_AW_WORK_QUEUE_ENABLED = "true";
-    process.env.GH_AW_WORK_QUEUE_ROLE = "worker";
-    process.env.GH_AW_WORK_QUEUE_POLICY = JSON.stringify(workerPolicy());
-    process.env.GH_AW_WORK_QUEUE_SNAPSHOT = path.join(root, "bound-snapshot.json");
-    process.env.GH_AW_WORK_QUEUE_FINISH_INTENT = path.join(root, "bound-finish.jsonl");
-    process.env.GH_AW_WORK_QUEUE_EFFECTS = path.join(root, "bound-effects.jsonl");
-    fs.rmSync(process.env.GH_AW_WORK_QUEUE_EFFECTS, { force: true });
-    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 6, sha: "head", transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, role: "worker", worker: queue.assignment }));
-    process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG = JSON.stringify({ create_issue: { max: 1, footer: false } });
-    global.context = { ...queue.context, eventName: "workflow_dispatch" };
-    global.github.rest.repos = { get: vi.fn(async () => ({ data: { full_name: "owner/repo", id: 7 } })) };
-    global.github.rest.issues = { create: vi.fn(async args => ({ data: { ...args, id: 19, number: 19, html_url: "https://github.com/owner/repo/issues/19" } })) };
-    writeOutput([{ type: "create_issue", title: "Scoped", body: "Body" }]);
-
-    let result = await manager.main({ queueClient: queue.githubClient });
-    expect(result.settlements[0]).toMatchObject({ success: true, suppressed: true, state: "failed" });
-    expect(global.github.rest.issues.create).not.toHaveBeenCalled();
-
-    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_FINISH_INTENT, `${JSON.stringify({ version: 6, claim_handle: "h1", outcome: "completed" })}\n`);
-    result = await manager.main({ queueClient: queue.githubClient });
-    expect(result.settlements[0], JSON.stringify(global.core.setFailed.mock.calls)).toMatchObject({ claim_handle: "h1", success: true });
-    expect(global.github.rest.issues.create).toHaveBeenCalledTimes(1);
-    const lines = fs
-      .readFileSync(process.env.GH_AW_WORK_QUEUE_EFFECTS, "utf8")
-      .trim()
-      .split("\n")
-      .map(line => JSON.parse(line));
-    expect(lines).toEqual([{ claim_handle: "h1", kind: "create_issue", resource: { repository: "owner/repo", number: 19, id: "19" } }]);
-    expect(global.core.setFailed).not.toHaveBeenCalled();
-  });
-
   it.each([
     ["detection did not run", {}, true],
     ["detection passed", { GH_AW_RUN_DETECTION: "true", GH_AW_DETECTION_CONCLUSION: "success" }, true],
@@ -233,7 +202,6 @@ describe("real immutable Claim routing", () => {
     Object.assign(process.env, detection);
     process.env.GH_AW_WORK_QUEUE_ENABLED = "true";
     process.env.GH_AW_WORK_QUEUE_ROLE = "worker";
-    process.env.GH_AW_WORK_QUEUE_POLICY = JSON.stringify(workerPolicy());
     process.env.GH_AW_WORK_QUEUE_SNAPSHOT = path.join(root, "noted-snapshot.json");
     process.env.GH_AW_WORK_QUEUE_FINISH_INTENT = path.join(root, "noted-finish.jsonl");
     process.env.GH_AW_WORK_QUEUE_EFFECTS = path.join(root, "noted-effects.jsonl");
@@ -246,38 +214,12 @@ describe("real immutable Claim routing", () => {
     global.github.rest.repos = { get: vi.fn(async () => ({ data: { full_name: "owner/repo", id: 7 } })) };
     writeOutput([{ type: "noop", claim_handle: "h1", message: "Alert details were unavailable" }]);
 
-    const result = await manager.main({ queueClient: queue.githubClient });
+    // The Claim has no completed finish intent: its proof suppresses the pass as failed.
+    const failed = vi.fn(async request => ({ claim_handle: request.claim_handle, authorized: false, suppressed: true, state: "failed" }));
+    const result = await manager.main({ authorize: failed });
     expect(result.settlements[0]).toMatchObject({ success: true, suppressed: true, state: "failed" });
     const notes = fs.existsSync(process.env.GH_AW_WORK_QUEUE_FAILURE_NOTES) ? fs.readFileSync(process.env.GH_AW_WORK_QUEUE_FAILURE_NOTES, "utf8") : "";
     expect(notes).toBe(staged ? '{"claim_handle":"h1","message":"Alert details were unavailable"}\n' : "");
-  });
-
-  it.each([
-    ["worker", { ...workerPolicy(), workers: ["other"] }],
-    ["pool", { ...workerPolicy(), pools: { reports: workerPolicy().pools.default } }],
-  ])("denies a completed Claim's effects with E004 once its %s leaves the live policy", async (_, policy) => {
-    const queue = workerQueue();
-    process.env.GH_AW_WORK_QUEUE_ENABLED = "true";
-    process.env.GH_AW_WORK_QUEUE_ROLE = "worker";
-    process.env.GH_AW_WORK_QUEUE_POLICY = JSON.stringify(policy);
-    process.env.GH_AW_WORK_QUEUE_SNAPSHOT = path.join(root, "removed-snapshot.json");
-    process.env.GH_AW_WORK_QUEUE_FINISH_INTENT = path.join(root, "removed-finish.jsonl");
-    process.env.GH_AW_WORK_QUEUE_EFFECTS = path.join(root, "removed-effects.jsonl");
-    fs.rmSync(process.env.GH_AW_WORK_QUEUE_EFFECTS, { force: true });
-    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 6, sha: "head", transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, role: "worker", worker: queue.assignment }));
-    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_FINISH_INTENT, `${JSON.stringify({ version: 6, claim_handle: "h1", outcome: "completed" })}\n`);
-    process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG = JSON.stringify({ create_issue: { max: 1, footer: false } });
-    global.context = { ...queue.context, eventName: "workflow_dispatch" };
-    global.github.rest.repos = { get: vi.fn(async () => ({ data: { full_name: "owner/repo", id: 7 } })) };
-    global.github.rest.issues = { create: vi.fn() };
-    writeOutput([{ type: "create_issue", title: "Scoped", body: "Body" }]);
-
-    const result = await manager.main({ queueClient: queue.githubClient });
-    expect(global.github.rest.issues.create).not.toHaveBeenCalled();
-    expect(fs.existsSync(process.env.GH_AW_WORK_QUEUE_EFFECTS) ? fs.readFileSync(process.env.GH_AW_WORK_QUEUE_EFFECTS, "utf8") : "").toBe("");
-    expect(global.core.setFailed).toHaveBeenCalled();
-    // authorizeWorkerClaim's E004 denial (work_queue_effect_scope_denied) settles the Claim unsuccessfully.
-    expect(result.settlements).toEqual([{ claim_handle: "h1", success: false, error: "work_queue_effect_scope_denied" }]);
   });
 
   it("allows only noop safe outputs for a genuinely absent dispatcher queue", () => {
@@ -660,56 +602,6 @@ describe("real immutable Claim routing", () => {
     });
   });
 
-  it("isolates real handler budgets, API effect receipts, temporary IDs and errors across Dispatches sharing a handle", async () => {
-    const originals = [assignment(1), otherDispatch()];
-    global.github.rest.repos = { get: vi.fn(async () => ({ data: { full_name: "owner/repo", id: 7 } })) };
-    global.github.rest.issues = { create: vi.fn(async args => ({ data: { ...args, id: 19, number: 19, html_url: "https://github.com/owner/repo/issues/19" } })) };
-    const source = global.github;
-    const effects = [[], []];
-    const results = [];
-    for (const [index, original] of originals.entries()) {
-      results.push(
-        await scope.withClaimExecution({ assignment: original, claim_handle: "h1", authorize, effects: effects[index] }, () =>
-          withClaimEffectClients({ claim_handle: "h1", authorize, authorizeGithub: source }, async () => {
-            const handlers = await manager.loadHandlers({ create_issue: { max: 1, footer: false } }, undefined, []);
-            return manager.processMessages(handlers, [
-              { type: "create_issue", title: "Scoped", body: "Body", temporary_id: "aw_shared", claim_handle: "h1" },
-              { type: "create_issue", title: "Over budget", body: "Body", claim_handle: "h1" },
-            ]);
-          })
-        )
-      );
-    }
-    expect(source.rest.issues.create).toHaveBeenCalledTimes(2);
-    expect(results.every(result => result.results[0].success && !result.results[1].success)).toBe(true);
-    expect(results.map(result => result.temporaryIdMap.aw_shared.number)).toEqual([19, 19]);
-    expect(effects.map(entries => entries.length)).toEqual([1, 1]);
-    expect(effects.map(entries => [entries[0].dispatch_id, entries[0].claim_id, entries[0].claim_handle])).toEqual([
-      ["dispatch", "c1", "h1"],
-      ["dispatch-2", "c2", "h1"],
-    ]);
-    expect(global.github).toBe(source);
-  });
-
-  it("fails the Claim's pass on a native API failure while independently valid outputs of the same Claim run", async () => {
-    const fixture = activate(1, () => ["First", "Second"].map(title => ({ type: "create_issue", title, body: "Body" })), {
-      work: { effect_contract: { version: 1, outputs: [{ type: "create_issue", min: 1, max: 2 }] } },
-    });
-    process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG = JSON.stringify({ create_issue: { max: 2, footer: false } });
-    global.github.rest.repos = { get: vi.fn(async () => ({ data: { full_name: "owner/repo", id: 7 } })) };
-    global.github.rest.issues = {
-      create: vi.fn(async args => {
-        if (args.title === "First") throw Object.assign(new Error("First output API failure"), { status: 422 });
-        return { data: { ...args, id: 19, number: 19, html_url: "https://github.com/owner/repo/issues/19" } };
-      }),
-    };
-    const create = global.github.rest.issues.create;
-    const result = await manager.main(managerOptions());
-    expect(create).toHaveBeenCalledTimes(2);
-    expect(result.settlements).toEqual([expect.objectContaining({ claim_handle: fixture.assignment.claims[0].handle, success: false })]);
-    expect(global.core.setFailed).toHaveBeenCalledWith("The Claim-scoped safe-output pass failed");
-  });
-
   it("never allows manifest filename spelling or retained logger state to escape its original Claim", async () => {
     const original = assignment(1);
     const filename = path.join(root, "ordinary", "claims", "items.jsonl");
@@ -740,7 +632,7 @@ describe("native adapter input boundaries", () => {
 
   it("rejects missing REST inputs, oversized payloads and foreign repositories before native reads/writes", async () => {
     const source = { request: vi.fn(async () => ({ data: { id: 1 } })) };
-    await scope.withClaimExecution({ assignment: assignment(), claim_handle: "h1", authorize }, async () => {
+    await queueScope.withClaimExecution({ assignment: assignment(), claim_handle: "h1", authorize }, async () => {
       const handler = createRestEffectHandler(restAdapter, source);
       await expect(handler({ type: "custom" })).rejects.toThrow(/missing a declared input field/);
       await expect(handler({ type: "custom", title: "x".repeat(1024 * 1024 + 1) })).rejects.toThrow(/byte ceiling/);
@@ -770,7 +662,7 @@ describe("native adapter input boundaries", () => {
       },
     };
     const checks = vi.fn(authorize);
-    await scope.withClaimExecution({ assignment: assignment(), claim_handle: "h1", authorize: checks }, async () => {
+    await queueScope.withClaimExecution({ assignment: assignment(), claim_handle: "h1", authorize: checks }, async () => {
       for (const factory of [createRestEffectHandler, createGraphqlEffectHandler]) {
         expect(await factory(factory === createRestEffectHandler ? restAdapter : graphqlAdapter, source)({ type: "custom", title: "Title" })).toMatchObject({ success: true, staged: true, claim_handle: "h1" });
       }

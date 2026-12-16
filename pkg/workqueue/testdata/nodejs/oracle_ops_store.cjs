@@ -8,8 +8,8 @@ module.exports = ({ root, load }) => {
   const { convertV5Contents } = load("work_queue_convert_v5.cjs");
   const { actorFromContext, readWorkQueuePolicyEnv, validatePolicyEnv } = load("work_queue_policy.cjs");
   const { readWorkQueuePolicyConfig } = load("work_queue_policy_config.cjs");
-  const { parseStrictJSON } = load("work_queue_codec.cjs");
-  const { queueControlErrorCode } = load("work_queue_logging.cjs");
+  const { parseStrictJSON } = load("strict_json.cjs");
+  const { queueControlErrorCode } = load("work_queue_control_errors.cjs");
   const { Context } = require(path.join(root, "node_modules/@actions/github/lib/context"));
 
   /** Runs fn with process.env replaced by env. */

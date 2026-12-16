@@ -1,8 +1,8 @@
 // @ts-check
 "use strict";
 
-const { canonical, queueError } = require("./work_queue_codec.cjs");
-const { expectedGitHubHost } = require("./work_queue_host.cjs");
+const { canonical, queueError } = require("./strict_json.cjs");
+const { expectedGitHubHost } = require("./github_host.cjs");
 
 const RESOURCE_FIELDS = new Set(["repository", "kind", "host", "repository_id", "resource_id", "number", "comment_id", "run_id", "ref", "path"]);
 const DECIMAL_FIELDS = new Set(["repository_id", "resource_id", "number", "comment_id", "run_id"]);
