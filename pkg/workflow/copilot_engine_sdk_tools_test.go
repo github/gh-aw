@@ -4,10 +4,13 @@ package workflow
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
@@ -211,21 +214,69 @@ func TestValidateCopilotSDKEngineArgs(t *testing.T) {
 	tests := []struct {
 		name      string
 		config    *EngineConfig
-		wantError bool
+		wantError string
 	}{
-		{name: "SDK permission flag", config: &EngineConfig{CopilotSDK: true, Args: []string{"--allow-tool", "write"}}, wantError: true},
-		{name: "SDK equals permission flag", config: &EngineConfig{CopilotSDK: true, Args: []string{"--excluded-tools=bash"}}, wantError: true},
+		{name: "SDK permission flag", config: &EngineConfig{CopilotSDK: true, Args: []string{"--allow-tool", "write"}}, wantError: "cannot override Copilot SDK tool permissions"},
+		{name: "SDK equals permission flag", config: &EngineConfig{CopilotSDK: true, Args: []string{"--excluded-tools=bash"}}, wantError: "cannot override Copilot SDK tool permissions"},
 		{name: "SDK unrelated flag", config: &EngineConfig{CopilotSDK: true, Args: []string{"--no-custom-instructions"}}},
+		{name: "SDK URL opt-in", config: &EngineConfig{CopilotSDK: true, Args: []string{"--allow-all-urls"}}},
+		{name: "SDK URL denial alone", config: &EngineConfig{CopilotSDK: true, Args: []string{"--deny-url", "https://example.com"}}},
+		{name: "SDK conflicting URL flags", config: &EngineConfig{CopilotSDK: true, Args: []string{"--allow-all-urls", "--deny-url", "https://example.com"}}, wantError: "cannot combine --allow-all-urls with --deny-url"},
+		{name: "SDK conflicting equals URL flag", config: &EngineConfig{CopilotSDK: true, Args: []string{"--deny-url=https://example.com", "--allow-all-urls"}}, wantError: "cannot combine --allow-all-urls with --deny-url"},
+		{name: "SDK URL opt-in with runtime args", config: &EngineConfig{CopilotSDK: true, Args: []string{"--allow-all-urls", "${{ inputs.extra }}"}}, wantError: "cannot combine --allow-all-urls with Actions expressions"},
+		{name: "custom SDK driver URL flags remain compatible", config: &EngineConfig{CopilotSDK: true, Driver: "custom-driver", Args: []string{"--allow-all-urls", "--deny-url", "https://example.com"}}},
 		{name: "CLI permission flag remains compatible", config: &EngineConfig{CopilotSDK: false, Args: []string{"--allow-tool", "write"}}},
+		{name: "CLI URL flags remain compatible", config: &EngineConfig{Args: []string{"--allow-all-urls", "--deny-url", "https://example.com"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := validateCopilotSDKEngineArgs(&WorkflowData{Engine: tt.config})
-			if tt.wantError && err == nil {
-				t.Fatal("validateCopilotSDKEngineArgs() error = nil, want error")
+			if tt.wantError != "" && (err == nil || !strings.Contains(err.Error(), tt.wantError)) {
+				t.Fatalf("validateCopilotSDKEngineArgs() error = %v, want %q", err, tt.wantError)
 			}
-			if !tt.wantError && err != nil {
+			if tt.wantError == "" && err != nil {
 				t.Fatalf("validateCopilotSDKEngineArgs() error = %v, want nil", err)
+			}
+		})
+	}
+}
+
+func TestCopilotSDKCompiledURLPermissions(t *testing.T) {
+	const workflow = `---
+on: workflow_dispatch
+engine:
+  id: copilot
+  copilot-sdk: true
+  args: %s
+network:
+  allowed: [defaults, example.com]
+tools:
+  bash: ["curl:*"]
+---
+
+# SDK URL permission contract
+`
+	for _, tt := range []struct {
+		name string
+		args string
+		want string
+	}{
+		{name: "default", args: `[]`, want: "reject"},
+		{name: "opt in", args: `["--allow-all-urls"]`, want: "approve-once"},
+		{name: "not a flag after delimiter", args: `["--", "--allow-all-urls"]`, want: "reject"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			compiler := NewCompiler(WithSkipValidation(true))
+			data, err := compiler.ParseWorkflowString(fmt.Sprintf(workflow, tt.args), "sdk-url-permissions.md")
+			if err != nil {
+				t.Fatal(err)
+			}
+			run := NewMainEngineRun(data)
+			_, toolArgs := NewCopilotEngine().buildCopilotArgs(run)
+			config := buildCopilotSDKToolConfigJSON(run, toolArgs)
+			cmd := nodejstest.Command(t, nodejstest.Fixture(t, "copilot_sdk_url_permissions.cjs"), config, tt.want)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("compiled SDK URL permission check failed: %v\n%s", err, out)
 			}
 		})
 	}

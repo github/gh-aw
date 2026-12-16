@@ -29,7 +29,7 @@ const COPILOT_SDK_WORKFLOW_BUILTIN_TOOLS = Object.freeze(["run_dynamic_workflow"
  * @typedef {{
  *   version: number,
  *   capabilities: CopilotSDKToolCapabilities,
- *   permissions: {allowedTools: string[]},
+ *   permissions: {allowedTools: string[], allowAllUrls?: boolean},
  *   maxToolCalls?: number,
  *   explicitlyDisabledTools: string[],
  * }} CopilotSDKToolConfig
@@ -186,12 +186,17 @@ function parseCopilotSDKToolConfig(value) {
   if (allowedTools.length === 0) {
     throw new Error("permissions.allowedTools must not be empty");
   }
+  const { allowAllUrls } = parsed.permissions;
+  if (allowAllUrls !== undefined && typeof allowAllUrls !== "boolean") {
+    throw new Error("permissions.allowAllUrls must be a boolean");
+  }
   const maxToolCalls = Object.hasOwn(parsed, "maxToolCalls") ? parseMaxToolCalls(parsed.maxToolCalls) : undefined;
   const config = {
     version: COPILOT_SDK_TOOL_CONFIG_VERSION,
     capabilities: parseCapabilities(parsed.capabilities),
     permissions: {
       allowedTools,
+      ...(allowAllUrls === undefined ? {} : { allowAllUrls }),
     },
     ...(maxToolCalls === undefined ? {} : { maxToolCalls }),
     explicitlyDisabledTools: parsed.explicitlyDisabledTools == null ? [] : parseStringArray(parsed.explicitlyDisabledTools, "explicitlyDisabledTools"),

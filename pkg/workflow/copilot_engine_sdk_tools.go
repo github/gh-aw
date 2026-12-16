@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -21,6 +22,7 @@ type copilotSDKToolCapabilities struct {
 
 type copilotSDKPermissionConfig struct {
 	AllowedTools []string `json:"allowedTools"`
+	AllowAllURLs bool     `json:"allowAllUrls,omitempty"`
 }
 
 type copilotSDKToolConfig struct {
@@ -75,7 +77,14 @@ func validateCopilotSDKEngineArgs(workflowData *WorkflowData) error {
 	if !isCopilotSDKMode(workflowData) || len(workflowData.Engine.Args) == 0 {
 		return nil
 	}
+	allowAll, deny := builtinCopilotSDKURLFlags(workflowData.Engine)
+	if allowAll && deny {
+		return errors.New("engine.args cannot combine --allow-all-urls with --deny-url in Copilot SDK mode; remove --allow-all-urls to preserve URL denials")
+	}
 	for _, arg := range workflowData.Engine.Args {
+		if allowAll && strings.Contains(arg, "${{") {
+			return errors.New("engine.args cannot combine --allow-all-urls with Actions expressions in Copilot SDK mode; use literal arguments so URL denials can be checked at compile time")
+		}
 		flag, _, _ := strings.Cut(arg, "=")
 		switch flag {
 		case "--allow-tool", "--allow-all-tools", "--deny-tool", "--available-tools", "--excluded-tools", "--allow-all", "--yolo":
@@ -83,6 +92,24 @@ func validateCopilotSDKEngineArgs(workflowData *WorkflowData) error {
 		}
 	}
 	return nil
+}
+
+func builtinCopilotSDKURLFlags(engine *EngineConfig) (allowAll, deny bool) {
+	if engine == nil || engine.Driver != "" {
+		return false, false
+	}
+	for _, arg := range engine.Args {
+		flag, _, hasValue := strings.Cut(arg, "=")
+		switch {
+		case arg == "--":
+			return allowAll, deny
+		case flag == "--allow-all-urls" && !hasValue:
+			allowAll = true
+		case flag == "--deny-url":
+			deny = true
+		}
+	}
+	return allowAll, deny
 }
 
 // validateCopilotSDKModelCatalog rejects engine.copilot-sdk with engine.model-catalog: false:
@@ -175,6 +202,7 @@ func buildCopilotSDKToolConfig(workflowData *EngineRun, toolArgs []string) copil
 		sdkToolArgs = append(sdkToolArgs, "--allow-tool", "workflow")
 	}
 	tools := workflowData.EngineVisibleTools()
+	allowAllURLs, _ := builtinCopilotSDKURLFlags(workflowData.EngineConfig())
 	config := copilotSDKToolConfig{
 		Version:      copilotSDKToolConfigVersion,
 		MaxToolCalls: maxToolCalls,
@@ -188,6 +216,7 @@ func buildCopilotSDKToolConfig(workflowData *EngineRun, toolArgs []string) copil
 		},
 		Permissions: copilotSDKPermissionConfig{
 			AllowedTools: extractCopilotAllowedTools(sdkToolArgs),
+			AllowAllURLs: allowAllURLs,
 		},
 	}
 	for name := range workflowData.EffectiveTools().ExplicitlyDisabledTools {

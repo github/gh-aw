@@ -275,6 +275,15 @@ The effective permission configuration supports:
 
 - `allowAllTools` (boolean)
 - `allowedTools` (string array)
+- `allowAllUrls` (optional boolean, defaults to `false`)
+
+For the built-in SDK driver, the compiler MUST set `permissions.allowAllUrls`
+only when `engine.args` explicitly passes `--allow-all-urls`. The config reader
+MUST reject non-boolean values. The compiler MUST reject combining this opt-in
+with `--deny-url` because the SDK handler does not evaluate per-URL rules.
+With this opt-in, `engine.args` MUST use literal arguments so denials cannot be
+introduced through Actions expressions after compilation.
+Bash permissions and the network allowlist do not grant this opt-in.
 
 In scoped allowlist mode, `read` is treated as a configured permission and MUST be denied unless explicitly allowed.
 
@@ -297,7 +306,7 @@ When scoped rules are active, the implementation MUST evaluate requests as follo
 
 - `read`: MUST be denied unless `allowedTools` contains `read`.
 - `write`: MUST be approved only when `allowedTools` contains `write`.
-- `url`: MUST be approved only when `allowedTools` contains `web_fetch`.
+- `url`: MUST be approved only when `allowAllUrls` is `true` or `allowedTools` contains `web_fetch`. MCP-only sessions MUST still reject `url` requests. Approval does not grant shell access, expose `web_fetch`, or override the AWF firewall.
 - `custom-tool`: MUST be approved only when `allowedTools` contains the request tool name.
 - `mcp`: MUST be approved when either:
   - `allowedTools` contains `<serverName>`, or
@@ -496,7 +505,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 - **T-CSD-103**: Scoped allowlist denies `read` by default when `allowedTools` does not include `read`.
 - **T-CSD-104**: Scoped allowlist approves `read` when `allowedTools` includes `read`.
 - **T-CSD-105**: Scoped allowlist approves `write` only when `allowedTools` includes `write`.
-- **T-CSD-106**: Scoped allowlist approves `url` only when `allowedTools` includes `web_fetch`.
+- **T-CSD-106**: With shell access and no native `web_fetch`, the compiled `--allow-all-urls` opt-in approves `url` requests; omitting it denies them. Existing native `web_fetch` grants still approve URLs. The opt-in does not approve forbidden shell commands or URL requests in MCP-only mode, and conflicts with `--deny-url` are rejected.
 - **T-CSD-107**: Scoped allowlist approves `custom-tool` only when `allowedTools` includes the requested tool name.
 - **T-CSD-108**: Scoped allowlist approves `mcp` by server entry (`<serverName>`) and by server-tool entry (`<serverName>(<toolName>)`).
 - **T-CSD-109**: Scoped allowlist enforces shell matching for `shell`, `shell(<rule>)`, and exact full-command entries.
@@ -563,6 +572,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 - `github(get_file_contents)` authorizes only one MCP tool on one MCP server.
 - `github` authorizes all tools on the `github` MCP server.
 - `web_fetch` authorizes URL requests.
+- `engine.args: ["--allow-all-urls"]` approves SDK URL requests without exposing `web_fetch`. Shell permissions and the AWF firewall continue to apply independently.
 - `write` authorizes file write requests.
 
 ### Appendix B: Error Conditions
