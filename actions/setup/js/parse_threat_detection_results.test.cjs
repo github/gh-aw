@@ -420,6 +420,40 @@ describe("parseDetectionLog", () => {
         expect(verdict).toBeUndefined();
         expect(error).toContain('Invalid type for "prompt_injection"');
       });
+
+      it("rejects conflicting verdicts within one result text in either order", () => {
+        for (const entries of [
+          ["```" + marker(clean) + "```", marker(finding)],
+          [marker(finding), "`" + marker(clean) + "`"],
+        ]) {
+          const content = encode(entries.join("\n"));
+          const { verdict, error } = parseDetectionLog(content);
+          expect(verdict).toBeUndefined();
+          expect(error).toContain("Multiple conflicting THREAT_DETECTION_RESULT entries");
+          if (format === "stream-json") expect(extractFromStreamJson(content)).toBeNull();
+        }
+      });
+
+      it("deduplicates identical verdicts within one result text", () => {
+        const content = encode("```" + marker(clean) + "```\n" + marker(clean));
+        expect(parseDetectionLog(content)).toEqual({ verdict: clean });
+      });
+
+      it.each(["null", "[]", "42", '"example"', "unrelated text"])("rejects %s after a marker instead of consuming later JSON", value => {
+        const text = "```THREAT_DETECTION_RESULT:" + value + "```\n" + JSON.stringify(clean);
+        for (const suffix of ["", "\n" + marker(clean)]) {
+          const { verdict, error } = parseDetectionLog(encode(text + suffix));
+          expect(verdict).toBeUndefined();
+          expect(error).toBeDefined();
+        }
+      });
+
+      it("allows whitespace before the object and skips marker-like text inside a multiline reason", () => {
+        const reason = "First line\nTHREAT_DETECTION_RESULT:null\nLast line";
+        const json = JSON.stringify({ ...finding, reasons: [reason] }).replaceAll("\\n", "\n");
+        const text = "```THREAT_DETECTION_RESULT: \t\n" + json + "```\n" + marker({ ...finding, reasons: [reason] }).replaceAll("\\n", "\n");
+        expect(parseDetectionLog(encode(text))).toEqual({ verdict: { ...finding, reasons: [reason] } });
+      });
     });
 
     it("should not treat a result-format example embedded in prose as the authoritative verdict", () => {
