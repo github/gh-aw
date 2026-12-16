@@ -57,15 +57,20 @@ func (c *Compiler) ReadOtherWorkflow() bool {
 	return len(c.workflowReads.locks) != 0 || c.workflowReads.unresolved
 }
 
+func (reads *workflowReadRecorder) recordLockCandidate(path string) {
+	if reads.locks == nil {
+		reads.locks = make(map[string]struct{})
+	}
+	// Stat must follow directory symlinks before resolving any subsequent "..".
+	reads.locks[path] = struct{}{}
+}
+
 func (reads *workflowReadRecorder) recordRuntimeImport(path string) {
 	// Check each alias before following it: a lock may be missing or itself be a symlink.
 	const maxSymlinkHops = 255 // Match filepath.EvalSymlinks' limit.
 	for range maxSymlinkHops {
 		if strings.HasSuffix(strings.ToLower(path), ".lock.yml") {
-			if reads.locks == nil {
-				reads.locks = make(map[string]struct{})
-			}
-			reads.locks[filepath.Clean(path)] = struct{}{}
+			reads.recordLockCandidate(path)
 		}
 		target, err := os.Readlink(path)
 		if err != nil {
@@ -134,17 +139,17 @@ func findWorkflowFile(reads *workflowReadRecorder, workflowName string, currentW
 	result.mdExists = fileutil.FileExists(mdPath)
 	result.lockExists = fileutil.FileExists(lockPath)
 
-	// Prefer .yml over .yaml; fall back to .yaml when only that exists.
-	// Both extensions are valid GitHub Actions workflow file extensions.
-	if fileutil.FileExists(ymlPath) {
-		result.ymlPath = ymlPath
-		result.ymlExists = true
-	} else if fileutil.FileExists(yamlPath) {
-		result.ymlPath = yamlPath
-		result.ymlExists = true
-	} else {
-		result.ymlPath = ymlPath // default to .yml path when neither exists
-		result.ymlExists = false
+	result.ymlPath = ymlPath
+	for _, candidate := range []string{ymlPath, yamlPath} {
+		if !result.lockExists {
+			// A fallback YAML workflow can itself be an alias of another lock.
+			reads.recordLockCandidate(candidate)
+		}
+		if fileutil.FileExists(candidate) {
+			result.ymlPath = candidate
+			result.ymlExists = true
+			break
+		}
 	}
 
 	dispatchWorkflowValidationLog.Printf("Workflow file search results: md_exists=%v, lock_exists=%v, yml_exists=%v (path=%s)", result.mdExists, result.lockExists, result.ymlExists, result.ymlPath)

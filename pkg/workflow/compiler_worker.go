@@ -206,7 +206,7 @@ func (changes *LockChanges) RequiresReplay(outcome WorkerOutcome) bool {
 		return true
 	}
 	for path := range outcome.reads.locks {
-		if _, ok := changes.files[path]; ok {
+		if _, ok := changes.files[filepath.Clean(path)]; ok {
 			return true
 		}
 		read, err := os.Stat(path)
