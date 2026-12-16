@@ -3,7 +3,6 @@ package workqueue
 import (
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -12,9 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Differential replay (D1): the Go engine and the JavaScript engine must produce
-// the same canonical projection, wire and decision, or reject with the same code,
-// for the shared ledgers, systematic mutations of their commits, and the live ledger.
+// Differential replay (D1): the Go engine must produce the canonical projection,
+// wire and decision, or reject with the code, that the JavaScript engine produced
+// (frozen in testdata/golden/replay) for the shared ledgers and systematic
+// mutations of their commits.
 
 type parityInput struct {
 	Transactions []any               `json:"transactions"`
@@ -136,11 +136,6 @@ type deleteMarker struct{}
 var deleteSentinel any = deleteMarker{}
 
 func TestDifferentialReplay(t *testing.T) {
-	t.Run("fixtures", testDifferentialReplayFixtures)
-	t.Run("live", testDifferentialReplayLive)
-}
-
-func testDifferentialReplayFixtures(t *testing.T) {
 	var fixture prefixFixture
 	loadFixture(t, "canonical-prefix.json", &fixture)
 	parameters := fixture.NextParameters
@@ -206,7 +201,7 @@ func testDifferentialReplayFixtures(t *testing.T) {
 	expected := oracleBatch(t, "replay", "fixtures", inputs)
 	for index, rule := range rules {
 		want, native := expected[len(inputs)-len(rules)+index], goReplayCommand(t, rule.input)
-		require.True(t, oracleMatches(want, native), "%s\n go: %.300s\n js: %.300s", rule.input.label, native, want)
+		require.True(t, oracleMatches(want, native), "%s\n go: %.300s\n golden: %.300s", rule.input.label, native, want)
 		if rule.code == "" {
 			require.False(t, strings.HasPrefix(native, `{"ok":true,"value":{"error"`), "go: %s: %s", rule.input.label, native)
 			continue
@@ -220,23 +215,6 @@ func testDifferentialReplayFixtures(t *testing.T) {
 		actual[index] = goReplayCommand(t, input)
 	}
 	requireOracle(t, labels, expected, actual)
-}
-
-// testDifferentialReplayLive replays the repository's own queue ledger
-// (origin/work-queue) in both engines; it runs only against the live oracle.
-func testDifferentialReplayLive(t *testing.T) {
-	if !liveOracle() {
-		t.Skip("the live ledger has no golden; set GH_AW_WQ_ORACLE=js")
-	}
-	data, err := exec.Command("git", "show", "origin/work-queue:"+FileName).Output()
-	if err != nil {
-		t.Skip("origin/work-queue is not fetched")
-	}
-	records, err := parseRecords(data)
-	require.NoError(t, err)
-	input := parityInput{Transactions: records}
-	expected := runOracle(t, []oracleCase{{Op: "replay", Input: input}})
-	require.Equal(t, expected[0], goReplayCommand(t, input))
 }
 
 // groupedDispatchCase is one input with the literal error code both engines must return,

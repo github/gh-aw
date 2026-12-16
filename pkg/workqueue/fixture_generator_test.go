@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -31,11 +32,13 @@ import (
 
 const conformanceFixturePath = "../../specs/work-queue/fixtures/canonical-prefix.json"
 
+var updateFixture = flag.Bool("update", false, "rewrite specs/work-queue/fixtures/canonical-prefix.json from the Go generator")
+
 func TestConformanceFixtureIsCurrent(t *testing.T) {
 	var buffer bytes.Buffer
 	writeFixtureJSON(&buffer, (&fixtureGenerator{t: t}).build(), "", 0, false)
 	buffer.WriteByte('\n')
-	if *updateGoldens {
+	if *updateFixture {
 		require.NoError(t, os.WriteFile(conformanceFixturePath, buffer.Bytes(), 0o644))
 		return
 	}

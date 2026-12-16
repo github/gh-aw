@@ -85,9 +85,8 @@ var controlsConfig = map[string]any{"work_queue_enabled": true, "workflows": []s
 func controlsStep(now int64, role string, budget int, intents ...string) scenarioStep {
 	config, _ := json.Marshal(controlsConfig)
 	step := scenarioStep{Entry: "controls", Now: now,
-		Options: map[string]any{"config": controlsConfig, "maxDispatches": budget},
-		Env:     map[string]string{"GH_AW_WORK_QUEUE_ROLE": role, "GH_AW_WORK_QUEUE_INTENTS": "$DIR/intents.jsonl", "GH_AW_WORK_QUEUE_CONTROL_CONFIG": string(config), "GH_AW_WORK_QUEUE_DISPATCH_BUDGET": jsonInt(budget)},
-		Files:   map[string]string{"intents.jsonl": strings.Join(intents, "\n")},
+		Env:   map[string]string{"GH_AW_WORK_QUEUE_ROLE": role, "GH_AW_WORK_QUEUE_INTENTS": "$DIR/intents.jsonl", "GH_AW_WORK_QUEUE_CONTROL_CONFIG": string(config), "GH_AW_WORK_QUEUE_DISPATCH_BUDGET": jsonInt(budget)},
+		Files: map[string]string{"intents.jsonl": strings.Join(intents, "\n")},
 	}
 	if role == "" {
 		delete(step.Env, "GH_AW_WORK_QUEUE_ROLE")
@@ -255,7 +254,6 @@ func init() {
 		worker := func(now int64, intents ...string) scenarioStep {
 			step := controlsStep(now, "worker", 1, intents...)
 			step.Event, step.Args = event, []string{"--require-assignment"}
-			step.Options["requireAssignment"] = true
 			return step.withEnv("GITHUB_WORKFLOW_REF", scenarioRepository+"/.github/workflows/worker.lock.yml@refs/heads/main")
 		}
 		children := map[string]any{"nodes": []any{map[string]any{"payload": map[string]any{"task": "child"}, "node_key": "child"}, map[string]any{"payload": map[string]any{"task": "elsewhere"}, "node_key": "elsewhere", "pool": "default", "priority": 1}}}

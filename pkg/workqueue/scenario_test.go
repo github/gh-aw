@@ -7,24 +7,21 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
 
-// Differential scenarios (D5) run scripted multi-step jobs twice: the JavaScript
-// steps through testdata/nodejs/scenario_harness.cjs and the Go steps in
-// process, each against its own fake GitHub seeded with the same data. After
-// every step both report {exit, outputs, summary, files, ledger, api_writes}.
+// Differential scenarios (D5) run scripted multi-step jobs in process against a
+// fake GitHub seeded with the scenario's data. After every step the report
+// {exit, outputs, summary, files, ledger, api_writes} must equal the frozen
+// JavaScript report in testdata/golden/scenario/<name>.jsonl.
 
 const scenarioRepository = "owner/repo"
 
@@ -41,10 +38,10 @@ type scenario struct {
 }
 
 type scenarioStep struct {
-	// Entry names the harness entry; Go runs the step of the same name ("_" → "-")
-	// or a scenarioEntries function.
+	// Entry names the step: the runtime step of the same name ("_" → "-") or a
+	// scenarioEntries function.
 	Entry string `json:"entry"`
-	// Args are the Go step's flags; Options are the JavaScript main options.
+	// Args are the runtime step's flags; Options parameterize scenarioEntries functions.
 	Args    []string          `json:"args,omitempty"`
 	Options map[string]any    `json:"options,omitempty"`
 	Now     int64             `json:"now"`
@@ -119,7 +116,7 @@ func remarshal(value, target any) error {
 	return json.Unmarshal(data, target)
 }
 
-// scenarioUUIDs is the seeded UUID sequence both sides draw from.
+// scenarioUUIDs is the seeded UUID sequence a step draws from.
 func scenarioUUIDs() []string {
 	ids := make([]string, 64)
 	for index := range ids {
@@ -135,7 +132,6 @@ func scenarioEnv(t *testing.T, sc scenario, step scenarioStep, dir string) map[s
 		"GITHUB_REPOSITORY":   scenarioRepository,
 		"GITHUB_SERVER_URL":   "https://github.com",
 		"GITHUB_API_URL":      "https://api.github.com",
-		"GITHUB_GRAPHQL_URL":  "https://api.github.com/graphql",
 		"GITHUB_RUN_ID":       "100",
 		"GITHUB_RUN_ATTEMPT":  "1",
 		"GITHUB_WORKFLOW_REF": scenarioRepository + "/.github/workflows/scenario.yml@refs/heads/main",
@@ -237,37 +233,6 @@ func collectScenarioReport(t *testing.T, fake *fakeGitHub, dir string, exit int)
 	return string(data)
 }
 
-// runJSScenario runs every step through the JavaScript harness.
-func runJSScenario(t *testing.T, sc scenario) []string {
-	t.Helper()
-	fake := newFakeGitHub(scenarioRepository, DefaultBranch, cloneData(t, sc.GitHub), sc.Ledger)
-	fake.scope = sc.scope
-	server := httptest.NewServer(fake)
-	defer server.Close()
-	jsRoot, err := filepath.Abs(filepath.Join("..", "..", "actions", "setup", "js"))
-	require.NoError(t, err)
-	dir := t.TempDir()
-	reports := make([]string, len(sc.Steps))
-	for index, step := range sc.Steps {
-		prepareScenarioStep(t, step, dir)
-		input, err := json.Marshal(map[string]any{"entry": step.Entry, "options": step.Options, "env": scenarioEnv(t, sc, step, dir), "now": step.Now, "api": server.URL, "uuids": scenarioUUIDs()})
-		require.NoError(t, err)
-		command := nodejstest.Command(t, nodejstest.Fixture(t, "scenario_harness.cjs"), jsRoot)
-		command.Stdin = bytes.NewReader(input)
-		var stderr bytes.Buffer
-		command.Stdout, command.Stderr = io.Discard, &stderr
-		exit := 0
-		if err := command.Run(); err != nil {
-			var exitErr *exec.ExitError
-			require.ErrorAs(t, err, &exitErr, stderr.String())
-			exit = exitErr.ExitCode()
-			t.Logf("JavaScript step %d (%s) exited %d: %s", index, step.Entry, exit, stderr.String())
-		}
-		reports[index] = collectScenarioReport(t, fake, dir, exit)
-	}
-	return reports
-}
-
 // runGoScenario runs every step in process.
 func runGoScenario(t *testing.T, sc scenario) []string {
 	t.Helper()
@@ -334,32 +299,11 @@ func cloneData(t *testing.T, data map[string]any) map[string]any {
 	return clone
 }
 
-// requireScenario compares the Go run of sc with the JavaScript run (live) or
-// its golden testdata/golden/scenario/<name>.jsonl.
+// requireScenario compares the Go run of sc with its golden
+// testdata/golden/scenario/<name>.jsonl.
 func requireScenario(t *testing.T, name string, sc scenario) {
 	t.Helper()
-	path := filepath.Join("testdata", "golden", "scenario", name+".jsonl")
-	var expected []string
-	if liveOracle() {
-		expected = runJSScenario(t, sc)
-		var golden strings.Builder
-		for _, line := range expected {
-			golden.WriteString(goldenLine(line))
-			golden.WriteByte('\n')
-		}
-		if *updateGoldens {
-			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
-			require.NoError(t, os.WriteFile(path, []byte(golden.String()), 0o644))
-		} else {
-			committed, err := os.ReadFile(path)
-			require.NoError(t, err, "missing golden; run with GH_AW_WQ_ORACLE=js -update")
-			require.Equal(t, golden.String(), string(committed), "golden %s is stale; run with GH_AW_WQ_ORACLE=js -update", path)
-		}
-	} else {
-		data, err := os.ReadFile(path)
-		require.NoError(t, err, "missing golden; run with GH_AW_WQ_ORACLE=js -update")
-		expected = strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
-	}
+	expected := readGolden(t, "scenario", name, len(sc.Steps))
 	actual := runGoScenario(t, sc)
 	labels := make([]string, len(sc.Steps))
 	for index, step := range sc.Steps {

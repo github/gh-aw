@@ -484,8 +484,7 @@ An implementation MUST produce the recorded results for the shared fixtures in [
 | `reason-validation.json` | Closed reason enums per operation |
 | `selection.json` | Priority-then-FIFO scheduling decisions |
 | `canonical-prefix.json` | Every ledger prefix: projection summary, rejection code, and next plan; the `continuation`, `steering`, and `deadline` ledgers add accepted and rejected handoffs, steering, deadlines, failed-dependency cancellations, assignments, and checkpoint restoration |
-
-`actions/setup/js/work_queue_conformance_fixtures.json` adds codec and replay cases consumed by the `pkg/workqueue` tests.
+| `codec.json` | Hand-derived canonical codec cases |
 
 Producer backoff ([section 10.1](#101-producer-backoff)) is evaluated by `gh aw work-queue step backoff` (`pkg/workqueue/backoff.go`) and does not affect replay; `TestDoubleSchedule` (`pkg/parser`) covers the doubled schedules.
 

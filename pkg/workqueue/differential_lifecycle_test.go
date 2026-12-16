@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Differential tests (D4, D6) of the worker lifecycle against the JavaScript
-// oracle ops in testdata/nodejs/oracle_ops_lifecycle.cjs.
+// Differential tests (D4, D6) of the worker lifecycle against the frozen
+// JavaScript results in testdata/golden.
 
 // lifecycleFixture is a ledger with four Work in pool default: d[0] bound to
 // worker run 500, d[1] launched as run 501, d[2] launched as run 502 and d[3]
