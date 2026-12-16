@@ -52,10 +52,10 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult)
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
 	var checkoutStarts []stepFragmentPosition
-	if err := c.generateMainJobSteps(&stepBuilder, data, depends, activation.bindings, &checkoutStarts); err != nil {
+	data, err := c.generateMainJobSteps(&stepBuilder, data, depends, activation.bindings, &checkoutStarts)
+	if err != nil {
 		return nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
-	data = c.withInstalledEngineVersion(data)
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		for i := range checkoutStarts {
 			checkoutStarts[i].fragment = len(steps)
@@ -90,6 +90,10 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult)
 		cacheMode = "read"
 	}
 
+	// Later jobs and metadata still consume the version through compile state.
+	if data.Engine != nil {
+		c.compileState.installedEngineVersion = data.Engine.Version
+	}
 	compilerMainJobLog.Printf("Built main job: steps=%d, needs=%v, outputs=%d", len(steps), depends, len(outputs))
 	return &Job{
 		Name:                     string(constants.AgentJobName),
