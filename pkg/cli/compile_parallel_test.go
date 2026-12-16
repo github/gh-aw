@@ -571,19 +571,23 @@ Run.
 
 func TestCompileRemoteImportCancellation(t *testing.T) {
 	for _, tc := range []struct {
-		name, ref, endpoint string
-		workers             int
+		name, source, endpoint string
+		workers                int
+		replay                 bool
 	}{
-		{"serial lookup", "main", "/commits/main", 1},
-		{"parallel download", "0123456789abcdef0123456789abcdef01234567", "/contents/shared.md", 4},
+		{"serial optional lookup", "---\n@include? owner/repo/shared.md@main\n", "/commits/main", 1, false},
+		{"parallel download", "imports:\n  - owner/repo/shared.md@0123456789abcdef0123456789abcdef01234567\n---\nRun.\n", "/contents/shared.md", 4, false},
+		{"final replay", "---\n@include first.lock.yml\n@include owner/repo/shared.md@main\n", "/commits/main", 4, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			files := directoryCompileFixture(t, "remote", "other")
+			files := directoryCompileFixture(t, "first", "remote")
+			firstLock := stringutil.MarkdownToLockFile(files[0])
+			remoteLock := stringutil.MarkdownToLockFile(files[1])
 			if tc.workers == 1 {
-				files = files[:1]
+				files = files[1:]
 			}
-			source := "---\non: workflow_dispatch\nimports:\n  - owner/repo/shared.md@" + tc.ref + "\n---\nRun.\n"
-			require.NoError(t, os.WriteFile(files[0], []byte(source), 0o644))
+			require.NoError(t, os.WriteFile(remoteLock, []byte("previous lock\n"), 0o644))
+			require.NoError(t, os.WriteFile(files[len(files)-1], []byte("---\non: workflow_dispatch\n"+tc.source), 0o644))
 			t.Setenv("GH_TOKEN", "test-token")
 			t.Setenv("GH_HOST", "github.com")
 			ctx, cancel := context.WithCancel(t.Context())
@@ -607,8 +611,13 @@ func TestCompileRemoteImportCancellation(t *testing.T) {
 			stage := compilePipelineStage{compiler: workflow.NewCompiler(), config: CompileConfig{Workers: tc.workers}, stats: &CompilationStats{}, results: &results}
 			require.ErrorIs(t, stage.compile(ctx, files, false), context.Canceled)
 			assert.Equal(t, int32(1), requests.Load())
-			for _, file := range files {
-				assert.NoFileExists(t, stringutil.MarkdownToLockFile(file))
+			content, err := os.ReadFile(remoteLock)
+			require.NoError(t, err)
+			assert.Equal(t, "previous lock\n", string(content))
+			if tc.replay {
+				assert.FileExists(t, firstLock, "the remote lookup should only run during replay")
+			} else {
+				assert.NoFileExists(t, firstLock)
 			}
 		})
 	}

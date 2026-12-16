@@ -201,7 +201,7 @@ func TestRemoteIncludeGitCancellation(t *testing.T) {
 		t.Fatal("canceled lookup must not start an uncached download")
 		return nil, nil
 	}
-	_, err := ResolveIncludePath("myorg.ghe.com/owner/repo/shared.md@main", "", cache)
+	_, err := ExpandIncludesForEngines("@include? myorg.ghe.com/owner/repo/shared.md@main\n", "", cache)
 	require.ErrorIs(t, err, context.Canceled)
 
 	ctx, stop := context.WithCancel(t.Context())
@@ -212,7 +212,7 @@ func TestRemoteIncludeGitCancellation(t *testing.T) {
 		require.ErrorIs(t, request.Err(), context.Canceled)
 		return nil, errors.New("interrupted git download")
 	}
-	_, err = ResolveIncludePath("owner/repo/shared.md@0123456789abcdef0123456789abcdef01234567", "", cache)
+	_, _, err = ExpandIncludesWithManifest("@include? owner/repo/shared.md@0123456789abcdef0123456789abcdef01234567\n", "", false, cache)
 	require.ErrorIs(t, err, context.Canceled)
 	require.NoDirExists(t, cache.GetCacheDir())
 }

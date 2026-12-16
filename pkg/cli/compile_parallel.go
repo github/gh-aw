@@ -84,5 +84,5 @@ func (stage *compilePipelineStage) compileParallel(ctx context.Context, files []
 		*stage.results = append(*stage.results, result.validationResult)
 	}
 	compileOrchestrationLog.Printf("Ordered emission and validation finished in %s", time.Since(start))
-	return nil
+	return ctx.Err()
 }
