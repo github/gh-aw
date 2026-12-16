@@ -8,9 +8,9 @@ sidebar:
 
 # Checkout Behavior Specification
 
-**Version**: 1.3.5<br>
+**Version**: 1.4.0<br>
 **Status**: Working Draft  
-**Publication Date**: 2026-10-24<br>
+**Publication Date**: 2026-12-16<br>
 **Editor**: GitHub Agentic Workflows Team  
 **This Version**: [checkout-behavior-specification](/gh-aw/specs/checkout-behavior-specification/)  
 **Latest Published Version**: This document
@@ -88,6 +88,21 @@ Each entry MAY define: `repository` (or `repo`), `multi`, `allowed-repos`, `max-
 `github-token` and `github-app` MUST be mutually exclusive per entry.
 
 `safe-outputs-github-app` applies only to safe_outputs git auth/token resolution. It MUST NOT change agent/activation checkout authentication behavior.
+
+For unsigned `create-pull-request` and `push_to_pull_request_branch` operations
+(`signed-commits: false`), the compiler MUST apply the checkout-scoped
+safe-output App optimization only when the checkout can be statically tied to
+exactly one destination repository. A named checkout repository qualifies. A
+multi checkout qualifies only when `allowed-repos` is a literal list containing
+exactly one destination repository. Runtime-resolved, expression-dependent, or
+multiple-repository scopes MUST NOT be elevated; the compiler MUST warn and
+leave the existing permission request unchanged.
+
+The optimization MUST NOT apply when the checkout enables submodules or LFS.
+In those cases, the compiler MUST leave the existing permission request
+unchanged. Explicit handler `github-token`, fork head-repository/token
+handling, signed pushes, agent or detection checkouts, and safe-output API
+credential handling are unaffected by this optimization.
 
 #### Runtime Repository Lists
 
@@ -264,12 +279,33 @@ Activation token precedence MUST be:
 1. Checkout target `safe-outputs-github-app` minted token (with fallback chain when `ignore-if-missing: true`)
 2. `${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}`
 
-When safe_outputs checkout retention is enabled, checkouts without explicit entry tokens MUST persist the resolved PR checkout token so local git credentials match push/fetch token usage.
+When safe_outputs checkout retention is enabled, checkouts without explicit
+entry tokens MUST persist the resolved PR checkout token so local git
+credentials match push/fetch token usage.
+
+For unsigned `create-pull-request` and `push_to_pull_request_branch` operations,
+when §3.1's static-single-destination conditions are satisfied, the compiler
+MUST request only `contents: write` for that destination repository. The minted
+`safe-outputs-github-app` token MUST be retained in that checkout so local
+credentials match the subsequent push or fetch operation, but MUST NOT be
+installed as a workspace-wide credential or as the default handler credential.
+
+The compiler MUST NOT apply this narrowed permission request to signed pushes,
+explicit handler `github-token` configurations, fork head-repository/token
+handling, agent or detection checkouts, submodule or LFS checkouts, or
+safe-output API credentials. Runtime, expression-dependent, or multiple-repository
+scope MUST retain the existing permission behavior; the compiler MUST emit a
+warning when the optimization is not applied for those scope reasons.
 
 ### 4.4 Credential Lifecycle Boundary
 
 - Agent job checkouts MUST remove persisted credentials by default (`persist-credentials: false`).
-- safe_outputs PR checkout path MUST retain credentials (`persist-credentials: true`) and run explicit git remote credential configuration for root and sub-repo checkouts.
+- safe_outputs PR checkout paths MUST retain credentials
+  (`persist-credentials: true`) and run explicit git remote credential
+  configuration for root and sub-repo checkouts. When the static
+  single-destination optimization in §4.3 applies, credential retention MUST
+  remain scoped to the destination checkout and MUST NOT establish a
+  workspace-wide or default-handler credential.
 - Agent guidance MUST state that authenticated `git fetch/pull/push` is unavailable after checkout unless refs were already fetched.
 
 ### 4.5 Credential-less Safe-outputs MCP Context
@@ -376,7 +412,7 @@ When `GH_AW_TARGET_REPO_SLUG` is set but equals `GITHUB_REPOSITORY`, the impleme
 - **T-CHK-001**: `checkout.github-token` and `checkout.github-app` mutual exclusivity validation
 - **T-CHK-002**: Merge behavior by `(repository,path,wiki)` key
 - **T-CHK-003**: Agent job emits `persist-credentials: false` by default
-- **T-CHK-004**: safe_outputs PR checkout path retains credentials and configures git remotes
+- **T-CHK-004**: safe_outputs PR checkout paths retain credentials and configure git remotes, while optimized unsigned destination checkouts do not install workspace-wide or default-handler credentials
 - **T-CHK-005**: Sparse checkout emits blob-limit filter and partial-clone reset step
 - **T-CHK-006**: Additional `fetch:` emits depth-mirrored fetch with `http.extraheader`
 - **T-CHK-007**: Manifest path resolution rejects absolute/out-of-workspace paths
@@ -385,7 +421,7 @@ When `GH_AW_TARGET_REPO_SLUG` is set but equals `GITHUB_REPOSITORY`, the impleme
 - **T-CHK-010**: `force-clean-git-credentials` cleanup covers `.git/modules/**/config`
 - **T-CHK-011**: `checkout.safe-outputs-github-app` is the sole supported safe_outputs auth override per checkout entry
 - **T-CHK-012**: safe_outputs checkout token MUST NOT use `safe-outputs.github-app` or `safe-outputs.github-token`; only `safe-outputs-github-app` (per entry) or `GITHUB_TOKEN` are permitted
-- **T-CHK-013**: Checkout-manifest generation includes safe_outputs auth metadata without persisting resolved tokens
+- **T-CHK-013**: Checkout-manifest generation includes safe_outputs auth metadata without persisting resolved tokens; retained checkout credentials remain scoped to the checkout
 - **T-CHK-014**: Checkout-manifest path resolution MUST reject paths that are absolute (e.g., `/etc/passwd`) or escape the workspace root (e.g., `../../sensitive`); rejected paths MUST produce an error and MUST NOT be used for checkout or file lookup
 - **T-CHK-015**: `push_to_pull_request_branch` uses side-repo checkout from `GH_AW_TARGET_REPO_SLUG` only when it differs from `GITHUB_REPOSITORY`; emits debug log and ignores it when they match
 - **T-CHK-016**: Workspace git-scan fallback reads `remote.origin.url` with a per-invocation `safe.directory` override (process environment unchanged), and ignores scanned repositories whose remote host is neither `GITHUB_SERVER_URL`'s host nor `github.com`
@@ -393,6 +429,7 @@ When `GH_AW_TARGET_REPO_SLUG` is set but equals `GITHUB_REPOSITORY`, the impleme
 - **T-CHK-018**: Checkout-time and final cleanup fail closed on helper failure or residual credentials, including included config files; successful verified cleanup and the no-checkout case remain usable
 - **T-CHK-019**: Runtime private/internal targets require literal per-entry opt-in and a non-public host; public hosts reject them even with opt-in, merged entries cannot broaden access, and denials reach agent failure issues
 - **T-CHK-020**: Only literal `multi: true` enables lists; omitted/false mode accepts single-repository expressions without multi restrictions, rejects empty/multiple/wildcard resolved slugs before either job's checkout, and remains distinct when imports merge
+- **T-CHK-022**: Unsigned `create-pull-request` and `push_to_pull_request_branch` narrow permissions only for statically identified singleton destinations; named, dynamic-singleton, dynamic-multiple, expression-variable, submodule, signed, explicit-token, and fork cases preserve the specified elevation boundary and warnings
 - **T-CHK-021**: Static and runtime-selected checkouts skip unmatched literal and glob fetch patterns, including suffix-only discovery matches, without blocking matching patterns; preserve authentication and effective depth; stream discovery stdout with bounded memory; treat expression results as data; and fail on discovery errors other than status `2` or on any fetch error
 
 ### 7.2 Compliance Checklist
@@ -400,14 +437,15 @@ When `GH_AW_TARGET_REPO_SLUG` is set but equals `GITHUB_REPOSITORY`, the impleme
 | Requirement | Test ID | Level | Status |
 |---|---|---|---|
 | Checkout parse + merge semantics | T-CHK-001, T-CHK-002 | C1 | Required |
-| Agent vs safe_outputs credential lifecycle | T-CHK-003, T-CHK-004 | C1/C2 | Required |
+| Agent vs safe_outputs credential lifecycle and scoped unsigned destination credentials | T-CHK-003, T-CHK-004 | C1/C2 | Required |
 | Sparse/shallow/fetch semantics | T-CHK-005, T-CHK-006 | C1 | Required |
 | Independent fetch patterns and unmatched-ref handling | T-CHK-021 | C1/C2 | Required |
 | Manifest path safety | T-CHK-007 | C2 | Required |
 | Trial and side-repo behavior | T-CHK-008, T-CHK-009 | C1 | Required |
 | Submodule cleanup behavior | T-CHK-010 | C1/C2 | Required |
 | Checkout-level safe_outputs auth field | T-CHK-011, T-CHK-012 | C1/C2 | Required |
-| Checkout-manifest generation requirements | T-CHK-013 | C1/C2 | Required |
+| Checkout-manifest generation and scoped retained credentials | T-CHK-013 | C1/C2 | Required |
+| Unsigned singleton-destination permission narrowing and exclusions | T-CHK-022 | C1/C2 | Required |
 | Checkout-manifest path-escape rejection | T-CHK-014 | C2 | Required |
 | `push_to_pull_request_branch` side-repo cwd resolution | T-CHK-015 | C2 | Required |
 | Workspace git-scan fallback trust scoping and host constraint | T-CHK-016 | C2 | Required |
@@ -422,11 +460,20 @@ The following MUST-level norms govern credential and token safety during checkou
 
 1. **Token write-to-disk prohibition**: `safe-outputs-github-app` minted tokens MUST NOT be written to disk at any point before the `safe_outputs` job begins its push/PR operations. Token values MUST be passed only as environment variables or via GitHub Actions secret interpolation at the step level. Any intermediate file, log entry, or env export that materializes the token value to disk MUST be treated as a security violation.
 
-2. **Manifest path rejection**: Checkout-manifest paths that are absolute or that escape the workspace root MUST be rejected before any file I/O is performed against them. The rejection MUST produce an actionable error message (see §3.4 and T-CHK-014).
+2. **Scoped permission narrowing**: The unsigned singleton-destination
+   optimization MUST request permissions only for the statically identified
+   destination repository and MUST NOT broaden or establish workspace-wide
+   credentials. The optimization MUST be refused for runtime or
+   multiple-repository scope, submodules, LFS, signed pushes, explicit handler
+   tokens, fork head-repository/token handling, agent or detection checkouts,
+   and safe-output API credentials. Existing permission behavior MUST remain
+   in force when the optimization is refused.
 
-3. **Credential cleanup**: When `force-clean-git-credentials: true` is active and `keep-credentials-for-push` is not, all credential-bearing git config sections MUST be removed from `.git/config` and `.git/modules/**/config` and their absence verified before the untrusted agent starts. Failure MUST block agent execution.
+3. **Manifest path rejection**: Checkout-manifest paths that are absolute or that escape the workspace root MUST be rejected before any file I/O is performed against them. The rejection MUST produce an actionable error message (see §3.4 and T-CHK-014).
 
-4. **Scan trust scoping**: The workspace git-scan fallback MUST NOT grant process-wide git ownership trust to scanned directories, and MUST NOT bind a scanned directory to an `owner/repo` slug when its remote host is neither the host of `GITHUB_SERVER_URL` nor `github.com` (see §3.5 and T-CHK-016).
+4. **Credential cleanup**: When `force-clean-git-credentials: true` is active and `keep-credentials-for-push` is not, all credential-bearing git config sections MUST be removed from `.git/config` and `.git/modules/**/config` and their absence verified before the untrusted agent starts. Failure MUST block agent execution.
+
+5. **Scan trust scoping**: The workspace git-scan fallback MUST NOT grant process-wide git ownership trust to scanned directories, and MUST NOT bind a scanned directory to an `owner/repo` slug when its remote host is neither the host of `GITHUB_SERVER_URL` nor `github.com` (see §3.5 and T-CHK-016).
 
 ---
 
@@ -460,6 +507,17 @@ The following MUST-level norms govern credential and token safety during checkou
 ---
 
 ## 9. Change Log
+
+### Version 1.4.0 (Working Draft)
+
+- **Added**: Defined scoped permission narrowing for unsigned
+  `create-pull-request` and `push_to_pull_request_branch` checkouts that are
+  statically tied to exactly one destination repository.
+- **Changed**: Required retention of the minted checkout App token while
+  prohibiting installation as a workspace-wide or default handler credential.
+- **Changed**: Required warnings and unchanged permissions for runtime or
+  multiple-repository scope, and prohibited optimization for submodules and
+  LFS; added T-CHK-022.
 
 ### Version 1.3.5 (Working Draft)
 
