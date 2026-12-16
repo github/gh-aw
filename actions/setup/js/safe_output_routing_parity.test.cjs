@@ -17,8 +17,6 @@ const redact = require("./redact_secrets.cjs");
 const originalGatewayPaths = [...redact.MCP_GATEWAY_CONFIG_PATHS];
 redact.MCP_GATEWAY_CONFIG_PATHS.splice(0, redact.MCP_GATEWAY_CONFIG_PATHS.length, path.join(root, "missing-gateway.json"));
 const scope = require("./work_queue_client.cjs");
-// The JavaScript Claim adapters are queue modules kept for the differential oracle.
-const queueScope = require("./work_queue_claim_scope.cjs");
 const manager = require("./safe_output_handler_manager.cjs");
 const { processSafeOutput } = require("./safe_output_processor.cjs");
 const { createHandlers } = require("./safe_outputs_handlers.cjs");
@@ -26,8 +24,6 @@ const { createAppendFunction } = require("./safe_outputs_append.cjs");
 const manifest = require("./safe_output_manifest.cjs");
 const { main: actionFactory } = require("./safe_output_action_handler.cjs");
 const { withClaimEffectClients } = require("./work_queue_client.cjs");
-const { createRestEffectHandler } = require("./work_queue_rest_adapter.cjs");
-const { createGraphqlEffectHandler } = require("./work_queue_graphql_adapter.cjs");
 const { workerQueue } = require("./work_queue_client.test_helpers.cjs");
 
 const processorConfig = { itemType: "noop", configKey: "noop", displayName: "Noop", itemTypeName: "noop", supportsIssue: true, envVars: {} };
@@ -619,57 +615,6 @@ describe("real immutable Claim routing", () => {
     await scope.withClaimExecution({ assignment: otherDispatch(), claim_handle: "h1" }, () => {
       expect(() => logger({ type: "create_issue", number: 2 })).toThrow(/original immutable Claim identity/);
     });
-  });
-});
-
-describe("native adapter input boundaries", () => {
-  const restAdapter = {
-    "target-repo": "owner/repo",
-    "field-map": { title: "title" },
-    request: { method: "POST", route: "/repos/{owner}/{repo}/issues", permission: "issues" },
-    verifier: { route: "/repos/{owner}/{repo}/issues/{receipt_id}", fields: { title: "title" }, "resource-kind": "issue", "number-field": "number" },
-  };
-
-  it("rejects missing REST inputs, oversized payloads and foreign repositories before native reads/writes", async () => {
-    const source = { request: vi.fn(async () => ({ data: { id: 1 } })) };
-    await queueScope.withClaimExecution({ assignment: assignment(), claim_handle: "h1", authorize }, async () => {
-      const handler = createRestEffectHandler(restAdapter, source);
-      await expect(handler({ type: "custom" })).rejects.toThrow(/missing a declared input field/);
-      await expect(handler({ type: "custom", title: "x".repeat(1024 * 1024 + 1) })).rejects.toThrow(/byte ceiling/);
-      await expect(handler({ type: "custom", title: "Title", repo: "foreign/repo" })).rejects.toThrow(/conflicts/);
-      expect(source.request).not.toHaveBeenCalled();
-      expect((await handler({ type: "custom", title: "Title" })).success).toBe(true);
-      expect(source.request).toHaveBeenCalledWith("POST /repos/owner/repo/issues", { title: "Title" });
-    });
-  });
-
-  it("preserves REST and GraphQL staged behavior without touching client credentials", async () => {
-    process.env.GH_AW_SAFE_OUTPUTS_STAGED = "true";
-    const source = { request: vi.fn(), graphql: vi.fn() };
-    const graphqlAdapter = {
-      "target-repo": "owner/repo",
-      "field-map": { title: "title" },
-      graphql: {
-        mutation: "createIssue",
-        "input-type": "CreateIssueInput",
-        "response-field": "issue",
-        "resource-type": "Issue",
-        "resource-kind": "issue",
-        "repository-field": "repository.nameWithOwner",
-        "repository-input": "repositoryId",
-        permission: "issues",
-        fields: { title: "title" },
-      },
-    };
-    const checks = vi.fn(authorize);
-    await queueScope.withClaimExecution({ assignment: assignment(), claim_handle: "h1", authorize: checks }, async () => {
-      for (const factory of [createRestEffectHandler, createGraphqlEffectHandler]) {
-        expect(await factory(factory === createRestEffectHandler ? restAdapter : graphqlAdapter, source)({ type: "custom", title: "Title" })).toMatchObject({ success: true, staged: true, claim_handle: "h1" });
-      }
-    });
-    expect(checks.mock.calls.every(([request]) => request.requireCompletion === false)).toBe(true);
-    expect(source.request).not.toHaveBeenCalled();
-    expect(source.graphql).not.toHaveBeenCalled();
   });
 });
 

@@ -15,7 +15,8 @@ func init() {
 }
 
 // buildLedgerStep is one commit of testing.build-ledger: a request with explicit
-// operations, or a planned dispatch_next when plan is set.
+// operations, a planned dispatch_next when plan is set, or (kind "checkpoint")
+// a checkpoint commit that replaces the ledger built so far.
 type buildLedgerStep struct {
 	Actor      Actor             `json:"actor"`
 	Kind       string            `json:"kind"`
@@ -60,6 +61,22 @@ func rpcBuildLedger(_ context.Context, _ *Runtime, request json.RawMessage) (any
 	ledger := []byte(input.Ledger)
 	ids := make([]buildLedgerIDs, 0, len(input.Steps))
 	for _, step := range input.Steps {
+		if step.Kind == "checkpoint" {
+			commit, err := CheckpointCommit(state, step.Actor, step.At)
+			if err != nil {
+				return nil, err
+			}
+			line, err := CanonicalValue(commit)
+			if err != nil {
+				return nil, err
+			}
+			ledger = append(line, '\n')
+			if state, err = ReplayLedger(ledger); err != nil {
+				return nil, err
+			}
+			ids = append(ids, buildLedgerIDs{CommitID: commit.ID, RequestID: commit.Request.ID, Dispatches: []string{}})
+			continue
+		}
 		request, err := NewRequest(step.Kind, step.Actor, step.Parameters)
 		if err != nil {
 			return nil, err

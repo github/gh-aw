@@ -26,64 +26,6 @@ const require = createRequire(import.meta.url);
 // Import module once – globals are resolved at call time, not import time.
 const { pushSignedCommits, unquoteCPath } = require("./push_signed_commits.cjs");
 const { resolveExperimentStateRebaseConflict } = require("./push_experiment_state.cjs");
-// The JavaScript git-effect binding is a queue module kept for the differential oracle;
-// push_signed_commits.cjs itself authorizes through the Go client.
-const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
-const { withClaimExecution, currentClaimResourceEffects } = require("./work_queue_claim_scope.cjs");
-const REPOSITORY = "owner/repo";
-
-function signedClaimFixture() {
-  const assignment = { dispatch_id: "d1", claims: [{ handle: "h1", claim_id: "c1", work_id: "w1", work: { effect_contract: { version: 1, outputs: [{ type: "create_issue", min: 0, max: 1 }] } }, result_refs: [] }] };
-  const authorize = vi.fn(async request => ({ claim_handle: request.claim_handle, authorized: request.message.repo === undefined || request.message.repo === REPOSITORY, state: "open" }));
-  return { assignment, claim_handle: "h1", authorize };
-}
-
-describe("withGitClaimEffects signed replay bindings", () => {
-  const repository = { repository: REPOSITORY, host: "github.com", repository_id: "7" };
-
-  it("deduplicates added/deleted paths, resolves metadata once, and preserves the branch audit field", async () => {
-    const scope = signedClaimFixture([repository]);
-    const github = { rest: { repos: { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) } } };
-    const additions = [{ path: "new.ts" }, { path: "shared.ts" }];
-    const deletions = [{ path: "old.ts" }, { path: "shared.ts" }];
-    await withClaimExecution(scope, () =>
-      withGitClaimEffects({ github, repository: REPOSITORY, branch: "signed-paths", paths: [...additions, ...deletions].map(file => file.path) }, () => {
-        expect(currentClaimResourceEffects("rest.git.createRef")).toEqual(["new.ts", "shared.ts", "old.ts"].map(path => ({ ...repository, ref: "refs/heads/signed-paths", path })));
-      })
-    );
-    expect(github.rest.repos.get).toHaveBeenCalledExactlyOnceWith({ owner: "owner", repo: "repo" });
-    expect(scope.authorize.mock.calls.filter(([request]) => request.resource).map(([request]) => request.resource.path)).toEqual(["new.ts", "shared.ts", "old.ts"]);
-    expect(scope.authorize.mock.calls[0][0].message).toMatchObject({ type: "work_queue_git_effect", repo: REPOSITORY, branch_name: "signed-paths", claim_handle: scope.claim_handle });
-  });
-
-  it.each([undefined, []])("retains repository/ref binding when paths are %j", async paths => {
-    const scope = signedClaimFixture([repository]);
-    const github = { rest: { repos: { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) } } };
-    await withClaimExecution(scope, () =>
-      withGitClaimEffects({ github, repository: REPOSITORY, branch: "signed-paths", paths }, () => {
-        expect(currentClaimResourceEffects("git.push")).toEqual([{ ...repository, ref: "refs/heads/signed-paths" }]);
-      })
-    );
-    expect(github.rest.repos.get).toHaveBeenCalledOnce();
-  });
-
-  it("accepts 4096 concrete paths but rejects 4097 before the callback", async () => {
-    const fixture = signedClaimFixture([repository]);
-    const authorize = vi.fn(async request => ({ authorized: true, claim_handle: request.claim_handle }));
-    const scope = { ...fixture, authorize };
-    const github = { rest: { repos: { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) } } };
-    const callback = vi.fn();
-    const paths = Array.from({ length: 4096 }, (_, index) => `file-${index}.ts`);
-    await withClaimExecution(scope, async () => {
-      await withGitClaimEffects({ github, repository: REPOSITORY, branch: "large", paths }, () => {
-        expect(currentClaimResourceEffects("git.push")).toHaveLength(4096);
-      });
-      await expect(withGitClaimEffects({ github, repository: REPOSITORY, branch: "large", paths: [...paths, "overflow.ts"] }, callback)).rejects.toThrow("bounded concrete targets");
-    });
-    expect(callback).not.toHaveBeenCalled();
-  });
-});
-
 // ──────────────────────────────────────────────────────────────────────────────
 // Unit tests for unquoteCPath
 // ──────────────────────────────────────────────────────────────────────────────
@@ -348,8 +290,6 @@ describe("push_signed_commits integration tests", () => {
   });
 
   describe("Claim-scoped signed replay", () => {
-    const repository = { repository: REPOSITORY, host: "github.com", repository_id: "7" };
-
     it.each([0, 1])("preflights an oversized native payload after %i valid commits without writes or fallback", async validCommits => {
       const branch = "claim-oversized-replay";
       execGit(["checkout", "-b", branch], { cwd: workDir });
