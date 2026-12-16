@@ -2544,6 +2544,16 @@ async function main(config = {}) {
             } catch (pushError) {
               trace("eper");
               transport.assertUnchanged();
+              if (pushError instanceof SignedCommitPublicationUnconfirmed) {
+                core.error(`Git push failed: ${pushError.message}`);
+                return {
+                  success: false,
+                  operation_outcome: "indeterminate",
+                  errorCode: "signed_commit_publication_indeterminate",
+                  error: pushError.message,
+                  error_type: "push_failed",
+                };
+              }
               const error = `Failed to push empty branch: ${getErrorMessage(pushError)}`;
               core.error(error);
               return {

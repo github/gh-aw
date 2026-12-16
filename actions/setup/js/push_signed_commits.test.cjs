@@ -433,11 +433,13 @@ describe("push_signed_commits integration tests", () => {
       ["lost acknowledgment", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["two commits", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["Claim receipt", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
+      ["Claim preflight", Object.assign(new Error("repository lookup failed"), { status: 502 })],
       ["transport changed after verification", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["resolved temporary ID", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["delayed visibility", Object.assign(new Error("request timed out"), { status: 408 })],
       ["timeout status", Object.assign(new Error("request timed out"), { status: 408 })],
       ["connection reset code", Object.assign(new Error("connection reset"), { code: "ECONNRESET" })],
+      ["response body timeout", new Error("terminated", { cause: Object.assign(new Error("body timed out"), { code: "UND_ERR_BODY_TIMEOUT" }) })],
       ["unchanged head", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["competing commit", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["competing after unchanged head", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
@@ -446,7 +448,7 @@ describe("push_signed_commits integration tests", () => {
       ["unverified signature", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
     ])("handles an ambiguous write with %s", async (scenario, acknowledgmentError) => {
       const branch = "signed-502";
-      const hasClaim = scenario === "Claim receipt" || scenario === "transport changed after verification";
+      const hasClaim = scenario === "Claim receipt" || scenario === "Claim preflight" || scenario === "transport changed after verification";
       const owner = hasClaim ? "owner" : "test-owner";
       const repoName = hasClaim ? "repo" : "test-repo";
       const ref = `refs/heads/${branch}`;
@@ -471,9 +473,11 @@ describe("push_signed_commits integration tests", () => {
       const recovered = vi.fn();
       let remoteHead = parent;
       let headReads = 0;
+      let branchCreated = false;
       githubClient.rest.git.createRef.mockImplementation(async ({ sha }) => {
         expect(sha).toBe(parent);
         git(["update-ref", ref, sha], bareDir);
+        branchCreated = true;
       });
       githubClient.rest.git.getRef = vi.fn(async () => {
         headReads++;
@@ -532,7 +536,14 @@ describe("push_signed_commits integration tests", () => {
       }));
       const claim = hasClaim ? signedClaimFixture(undefined, "create_pull_request") : null;
       const effects = [];
-      if (claim) githubClient.rest.repos = { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) };
+      let lookupsAfterBranchCreated = 0;
+      if (claim)
+        githubClient.rest.repos = {
+          get: vi.fn(async () => {
+            if (branchCreated && ++lookupsAfterBranchCreated === 2 && scenario === "Claim preflight") throw acknowledgmentError;
+            return { data: { id: 7, full_name: REPOSITORY } };
+          }),
+        };
 
       const publish = () =>
         pushSignedCommits({
@@ -550,11 +561,16 @@ describe("push_signed_commits integration tests", () => {
           },
         });
       const publication = claim ? withClaimExecution({ ...claim, effects }, () => withClaimOutputType("create_pull_request", publish)) : publish();
-      if (["lost acknowledgment", "two commits", "Claim receipt", "resolved temporary ID", "delayed visibility", "timeout status", "connection reset code"].includes(scenario)) {
+      if (["lost acknowledgment", "two commits", "Claim receipt", "resolved temporary ID", "delayed visibility", "timeout status", "connection reset code", "response body timeout"].includes(scenario)) {
         const published = await publication;
         expect(published).toBe(remoteHead);
         expect(published).not.toBe(localHead);
         expect(recovered).toHaveBeenCalledOnce();
+      } else if (scenario === "Claim preflight") {
+        await expect(publication).rejects.toThrow("repository lookup failed");
+        await expect(publication).rejects.not.toHaveProperty("operation_outcome", "indeterminate");
+        expect(recovered).not.toHaveBeenCalled();
+        expect(githubClient.rest.git.getRef).not.toHaveBeenCalled();
       } else if (scenario === "transport changed after verification") {
         await expect(publication).rejects.toThrow("SECURITY: transport changed");
         expect(recovered).not.toHaveBeenCalled();
@@ -564,20 +580,43 @@ describe("push_signed_commits integration tests", () => {
         expect(recovered).not.toHaveBeenCalled();
       }
       if (scenario === "unchanged head") expect(githubClient.rest.git.getCommit).not.toHaveBeenCalled();
-      expect(githubClient.rest.git.getRef).toHaveBeenCalledWith({ owner, repo: repoName, ref: `heads/${branch}` });
+      if (scenario !== "Claim preflight") expect(githubClient.rest.git.getRef).toHaveBeenCalledWith({ owner, repo: repoName, ref: `heads/${branch}` });
       if (scenario === "delayed visibility") expect(githubClient.rest.git.getRef).toHaveBeenCalledTimes(4);
       if (scenario === "unchanged head") expect(githubClient.rest.git.getRef).toHaveBeenCalledTimes(3);
       if (scenario === "competing after unchanged head") expect(githubClient.rest.git.getRef).toHaveBeenCalledTimes(2);
-      if (hasClaim) {
+      if (hasClaim && scenario !== "Claim preflight") {
         expect(effects.filter(effect => effect.kind === "graphql")).toEqual([
           expect.objectContaining({ branch_name: branch, expected_head_oid: parent, commit: remoteHead, operation: "createCommitOnBranch", outcome: "succeeded", output_type: "create_pull_request" }),
         ]);
       }
-      expect(githubClient.graphql).toHaveBeenCalledTimes(scenario === "two commits" ? 2 : 1);
+      if (scenario === "Claim preflight") expect(effects.filter(effect => effect.kind === "graphql")).toEqual([]);
+      expect(githubClient.graphql).toHaveBeenCalledTimes(scenario === "Claim preflight" ? 0 : scenario === "two commits" ? 2 : 1);
       if (scenario === "two commits") expect(git(["rev-parse", ref], bareDir)).toBe(remoteHead);
       expect(githubClient.rest.git.createRef).toHaveBeenCalledOnce();
       expect(gitExec.mock.calls.some(([program, args]) => program === "git" && args[0] === "push")).toBe(false);
       expect(git(["rev-parse", ref], bareDir)).toBe(remoteHead);
+    });
+
+    it.each([
+      Object.assign(new Error("Forbidden: .github/workflows/timeout.yml"), { status: 403, cause: Object.assign(new Error("connection reset"), { code: "ECONNRESET" }) }),
+      new Error("Unable to determine if workflow can be created or updated due to timeout; `workflows` scope may be required."),
+      Object.assign(new Error("GraphQL failure", { cause: new Error("Unable to determine if workflow can be created or updated due to timeout") }), { status: 502 }),
+    ])("does not reconcile a definite rejection: $message", async rejection => {
+      const branch = "signed-rejected";
+      execGit(["checkout", "-b", branch], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, "change.txt"), "change\n");
+      execGit(["add", "."], { cwd: workDir });
+      execGit(["commit", "-m", "New change"], { cwd: workDir });
+      global.exec = makeRealExec(workDir);
+      const gitExec = vi.spyOn(global.exec, "exec");
+      const githubClient = makeMockGithubClient();
+      githubClient.graphql.mockRejectedValue(rejection);
+      githubClient.rest.git.getRef = vi.fn();
+
+      await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, requireAbsentBranch: true })).rejects.toThrow(rejection.message);
+      expect(githubClient.graphql).toHaveBeenCalledOnce();
+      expect(githubClient.rest.git.getRef).not.toHaveBeenCalled();
+      expect(gitExec.mock.calls.some(([program, args]) => program === "git" && args[0] === "push")).toBe(false);
     });
   });
 

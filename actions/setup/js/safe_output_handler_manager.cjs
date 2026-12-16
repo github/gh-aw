@@ -2033,7 +2033,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
                           failure.operation_outcome === "indeterminate"
                             ? " Publication of the code changes is unconfirmed; inspect the remote branch before retrying."
                             : failure.type === "create_pull_request"
-                              ? " The pull request was not created."
+                              ? " Check for an existing pull request before retrying."
                               : " The code changes were not applied.",
                         agentTainted: false,
                       },

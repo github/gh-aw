@@ -277,6 +277,37 @@ describe("create_pull_request - draft policy enforcement", () => {
     expect(result.execution_trace).toBe("init_ecmt_eper_fail");
   });
 
+  it("preserves an indeterminate signed initialization without further writes", async () => {
+    const signedPush = require("./push_signed_commits.cjs");
+    const push = vi.mocked(signedPush.pushSignedCommits);
+    global.github.rest.issues.create = vi.fn();
+    push.mockRejectedValueOnce(new signedPush.SignedCommitPublicationUnconfirmed("empty-branch", Object.assign(new Error("Bad Gateway"), { status: 502 })));
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ allow_empty: true, signed_commits: true });
+
+    const result = await handler({ title: "Test PR", branch: "empty-branch" }, {});
+
+    expect(result).toMatchObject({ success: false, operation_outcome: "indeterminate", errorCode: "signed_commit_publication_indeterminate", error_type: "push_failed" });
+    expect(result.error).toContain("branch 'empty-branch'");
+    expect(result.error).toContain("HTTP 502");
+    expect(push).toHaveBeenCalledOnce();
+    expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+    expect(global.github.rest.issues.create).not.toHaveBeenCalled();
+    expect(global.exec.exec.mock.calls.some(([, args]) => args[0] === "push")).toBe(false);
+  });
+
+  it("reports a summary failure after creating the pull request", async () => {
+    global.core.summary.write.mockRejectedValueOnce(new Error("summary unavailable"));
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ allow_empty: true });
+
+    const result = await handler({ title: "Test PR" }, {});
+
+    expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("summary unavailable") });
+    expect(result).not.toHaveProperty("operation_outcome");
+  });
+
   it("should propagate the created pull request's durable id and node_id", async () => {
     global.github.rest.pulls.create = vi.fn().mockResolvedValue({
       data: { id: 555111222, node_id: "PR_kwDOtest456", number: 1, html_url: "https://github.com/test", head: { sha: "abc123" } },

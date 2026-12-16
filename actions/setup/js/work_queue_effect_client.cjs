@@ -13,6 +13,8 @@ const READ_METHODS = new Set(["get", "list", "getSarif", "getAnalysis", "getComm
 const DEFAULT_EFFECTS_PATH = "/tmp/gh-aw/work-queue.effects.jsonl";
 /** @type {WeakMap<object, {identity: ReturnType<typeof claimIdentity>, options: Record<string, unknown>}>} */
 const claimClients = new WeakMap();
+/** @type {WeakMap<object, {dispatch_state: string}>} */
+const claimGraphqlRequests = new WeakMap();
 const NODE_QUERY = `query WorkQueueEffectTargets($ids: [ID!]!) {
   nodes(ids: $ids) {
     __typename
@@ -575,7 +577,8 @@ function wrapClaimEffectClient(client, options) {
           const snapshot = graphRequestSnapshot(target, immutableArgs);
           if (/\bmutation\b/.test(query.replace(/#[^\n]*/g, ""))) {
             const immutableVariables = snapshot.variables;
-            return gateGraphMutation(query, immutableVariables).then(async repositories => {
+            const requestState = { dispatch_state: "pre_dispatch" };
+            const mutationRequest = gateGraphMutation(query, immutableVariables).then(async repositories => {
               log.debug("effect.mutate.start", { graphql: true, repositories: repositories.size });
               const mutations = mutationArguments(query, immutableVariables);
               const commitMutation = mutations.length === 1 && mutations[0].field === "createCommitOnBranch" ? mutations[0].args.input : undefined;
@@ -594,6 +597,7 @@ function wrapClaimEffectClient(client, options) {
               });
               let response;
               try {
+                requestState.dispatch_state = "dispatched";
                 response = await Reflect.apply(snapshot.target, receiver, immutableArgs);
               } catch (error) {
                 log.failure("effect.mutate.failed", error);
@@ -607,6 +611,8 @@ function wrapClaimEffectClient(client, options) {
               log.debug("effect.mutate.complete", { recorded: !!effect });
               return response;
             });
+            claimGraphqlRequests.set(mutationRequest, requestState);
+            return mutationRequest;
           }
           return read(snapshot.target, receiver, immutableArgs);
         }
@@ -728,6 +734,16 @@ function effectsPath() {
   return process.env.GH_AW_WORK_QUEUE_EFFECTS || DEFAULT_EFFECTS_PATH;
 }
 
+/** @param {unknown} request @returns {Record<string, unknown> | null} */
+function claimGraphqlRequestState(request) {
+  if (!request || (typeof request !== "object" && typeof request !== "function")) return null;
+  return claimGraphqlRequests.get(request) || null;
+}
+
+function isClaimEffectClient(client) {
+  return client !== null && typeof client === "object" && claimClients.has(client);
+}
+
 /**
  * One effects-file line per succeeded visible effect:
  * `{claim_handle, kind: <safe-output type>, resource: {repository, number?, id?, commit?, status?, claim_ref?}}`.
@@ -760,4 +776,13 @@ function appendClaimEffects(effects, filename = effectsPath()) {
   return lines.length;
 }
 
-module.exports = { DEFAULT_EFFECTS_PATH, appendClaimEffects, effectsPath, wrapClaimEffectClient, withClaimEffectClients, graphEffectIdentity };
+module.exports = {
+  DEFAULT_EFFECTS_PATH,
+  appendClaimEffects,
+  claimGraphqlRequestState,
+  effectsPath,
+  isClaimEffectClient,
+  wrapClaimEffectClient,
+  withClaimEffectClients,
+  graphEffectIdentity,
+};

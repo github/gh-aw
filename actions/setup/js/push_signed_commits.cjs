@@ -14,13 +14,27 @@ const { checkFileProtectionPostApply } = require("./manifest_file_helpers.cjs");
 const { backfillCommitObjects } = require("./git_helpers.cjs");
 const { overridePersistedExtraheader, restorePersistedExtraheader } = require("./git_auth_helpers.cjs");
 const { getErrorMessage, getErrorStatus } = require("./error_helpers.cjs");
-const { isTransientError } = require("./error_recovery.cjs");
+const { isTransientError, isWorkflowsScopeTimeoutError } = require("./error_recovery.cjs");
 const { getPromptPath, renderTemplateFromFile } = require("./messages_core.cjs");
 const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
 const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
+const { claimGraphqlRequestState, isClaimEffectClient } = require("./work_queue_effect_client.cjs");
 const { currentClaimHandle, readClaimScopeContext, createClaimEffectBatch, withClaimEffectBatch, discardClaimEffectBatch, reconcileClaimEffect } = require("./work_queue_claim_scope.cjs");
 const ERROR_CODE_PREFIX_RE = /^(?:ERR_[A-Z_]+|E\d{3}):\s*/;
-const AMBIGUOUS_NETWORK_ERROR_CODES = new Set(["ABORT_ERR", "ECONNABORTED", "ECONNREFUSED", "ECONNRESET", "EAI_AGAIN", "ENOTFOUND", "EPIPE", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_SOCKET"]);
+const AMBIGUOUS_NETWORK_ERROR_CODES = new Set([
+  "ABORT_ERR",
+  "ECONNABORTED",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EAI_AGAIN",
+  "ENOTFOUND",
+  "EPIPE",
+  "ETIMEDOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_SOCKET",
+]);
 
 /**
  * Capture Git output instead of writing it directly to process streams, where
@@ -205,13 +219,16 @@ function publicationFailureCategory(error) {
 
 function isAmbiguousPublicationError(error) {
   let current = error;
+  let networkError = false;
+  let status;
   for (let depth = 0; current && depth < 8; depth++) {
-    const status = getErrorStatus(current);
-    if (status === 408 || (status !== undefined && status >= 500)) return true;
-    if (typeof current === "object" && current !== null && typeof current.code === "string" && AMBIGUOUS_NETWORK_ERROR_CODES.has(current.code)) return true;
+    if (isWorkflowsScopeTimeoutError(current)) return false;
+    status ??= getErrorStatus(current);
+    if (typeof current === "object" && current !== null && typeof current.code === "string" && AMBIGUOUS_NETWORK_ERROR_CODES.has(current.code)) networkError = true;
     current = typeof current === "object" && current !== null ? current.cause || current.originalError : undefined;
   }
-  return /fetch failed|network error|timed?\s*out|timeout|socket hang up|connection reset|connection refused|econnreset|enotfound|etimedout|econnrefused|econnaborted/i.test(getErrorMessage(error));
+  if (status !== undefined) return status === 408 || status >= 500;
+  return networkError || /fetch failed|network error|timed?\s*out|timeout|socket hang up|connection reset|connection refused|econnreset|enotfound|etimedout|econnrefused|econnaborted/i.test(getErrorMessage(error));
 }
 
 /**
@@ -1208,14 +1225,17 @@ async function pushSignedCommits({
       const newOid = await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch: replayBranch, paths }, async () => {
         assertTransportUnchanged?.();
         let result;
+        let mutationRequest;
         try {
-          result = await githubClient.graphql(
+          mutationRequest = githubClient.graphql(
             `mutation($input: CreateCommitOnBranchInput!) {
               createCommitOnBranch(input: $input) { commit { oid } }
             }`,
             { input }
           );
+          result = await mutationRequest;
         } catch (error) {
+          if (isClaimEffectClient(githubClient) && claimGraphqlRequestState(mutationRequest)?.dispatch_state !== "dispatched") throw error;
           const acknowledgmentLost = isAmbiguousPublicationError(error);
           if (!canReconcile || !acknowledgmentLost) throw error;
           const git = githubClient.rest.git;

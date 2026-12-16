@@ -2836,6 +2836,7 @@ describe("Safe Output Handler Manager", () => {
 
     it.each([
       ["pre-write failure", { success: false, error: "Local validation failed" }, false],
+      ["post-creation summary failure", { success: false, error: "summary unavailable" }, false],
       [
         "indeterminate failure",
         {
@@ -2879,7 +2880,7 @@ describe("Safe Output Handler Manager", () => {
           errorCode: "signed_commit_publication_indeterminate",
         });
       } else {
-        expect(calledMessage.body).toContain("The pull request was not created.");
+        expect(calledMessage.body).toContain("Check for an existing pull request before retrying.");
         expect(calledMessage.body).not.toContain("Publication of the code changes is unconfirmed.");
         expect(result.results[0]).not.toHaveProperty("result");
         expect(buildSafeOutputExecutions(result.results).find(execution => execution.type === "create_pull_request")).toMatchObject({ status: "failed" });
@@ -3010,7 +3011,7 @@ describe("Safe Output Handler Manager", () => {
       const body = renderedCommentMessage(message).body;
       expect(body).toContain(`${type}\` operation was skipped:`);
       expect(body).toContain(reason);
-      expect(body).toContain(type === "create_pull_request" ? "The pull request was not created." : "The code changes were not applied.");
+      expect(body).toContain(type === "create_pull_request" ? "Check for an existing pull request before retrying." : "The code changes were not applied.");
       expect(body.indexOf("operation was skipped")).toBeLessThan(body.indexOf("Pushed a fix"));
     });
 
