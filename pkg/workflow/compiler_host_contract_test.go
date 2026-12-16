@@ -157,11 +157,13 @@ func TestCompilerUsesRenderingHostsAdapter(t *testing.T) {
 		c.GetSharedActionResolver().offline = true
 		return c
 	}
-	const source = "---\non: workflow_dispatch\nengine: config-renderer\nstrict: false\n---\nReview the repository.\n"
+	const source = "---\non: workflow_dispatch\nengine:\n  runtime:\n    id: config-renderer\n  provider:\n    id: example\nstrict: false\n---\nReview the repository.\n"
 	parser := newHost("Parser config")
 	renderer := newHost("Renderer config")
 	data, err := parser.ParseWorkflowString(source, "workflow.md")
 	require.NoError(t, err)
+	require.Equal(t, "example", data.SelectedEngine().Provider.Name)
+	require.Empty(t, parser.engineCatalog.Get("config-renderer").Provider.Name)
 	before := snapshotWorkflowData(data)
 	output, err := renderer.CompileToYAML(data, "workflow.md")
 	require.Equal(t, before, snapshotWorkflowData(data))
@@ -225,21 +227,35 @@ imports: [first.md]
 Run the task.
 `
 	c := newHostContractCompiler(t, "string", "a.md")
-	a, err := c.ParseWorkflowString(source, "a.md")
+	host := c.engineCatalog
+	c.configuredModelValidator = func(data *WorkflowData) []string {
+		require.NotNil(t, data.SelectedEngine())
+		require.Same(t, host, c.engineCatalog)
+		require.Nil(t, c.engineCatalog.Get("harness-engine"))
+		require.False(t, c.engineRegistry.IsValidEngine("harness-engine"))
+		return nil
+	}
+	writeWorkflowFile(t, ".", "a.md", source)
+	a, err := c.ParseWorkflowFile("a.md")
 	require.NoError(t, err)
+	writeWorkflowFile(t, ".", "duplicate.md", "---\nengine: claude\n---\n")
+	_, err = c.ParseWorkflowString(strings.Replace(source, "[first.md]", "[first.md, duplicate.md]", 1), "bad.md")
+	require.ErrorContains(t, err, "multiple engine fields found (2 engine specifications detected)")
+	require.Same(t, host, c.engineCatalog)
 	_, err = c.ParseWorkflowString(strings.ReplaceAll(source, "first.md", "second.md"), "b.md")
 	require.NoError(t, err)
-	host := c.engineCatalog
 	config, err := c.ResolveEffectiveEngineConfig("---\nimports: [second.md]\n---\n", "inspect.md")
 	require.NoError(t, err)
 	require.Equal(t, "harness-engine", config.ID)
 	require.Same(t, host, c.engineCatalog)
 	require.Nil(t, host.Get("harness-engine"))
-	got, err := c.CompileToYAML(a, "a.md")
+	renderer := newHostContractCompiler(t, "string", "a.md")
+	got, err := renderer.CompileToYAML(a, "a.md")
 	require.NoError(t, err)
-	want, err := compileContractHost(newHostContractCompiler(t, "string", "a.md"), "string", "a.md", source)
+	want, err := c.CompileToYAML(a, "a.md")
 	require.NoError(t, err)
-	require.Contains(t, want, "Execute Harness Engine")
+	require.Contains(t, got, "Execute Harness Engine")
+	require.NotContains(t, got, "Execute Other Engine")
 	require.Equal(t, want, got)
 }
 

@@ -99,10 +99,12 @@ func (c *EngineCatalog) clone() *EngineCatalog {
 	return &catalog
 }
 
-func (c *Compiler) workflowEngineDefinitions(selected string) EngineDefinitions {
+// Only source declarations and a detached selected definition travel with the
+// workflow. The rendering host supplies adapters and its own lookup policy.
+func (c engineRegistrations) workflowEngineDefinitions(base *EngineCatalog, selected string) EngineDefinitions {
 	defs := EngineDefinitions{ByID: make(map[string]*EngineDefinition), DeclaredRuntimes: c.engineCatalog.declaredRuntimes}
 	for id, def := range c.engineCatalog.definitions {
-		if def != c.baseCatalog.Get(id) {
+		if def != base.Get(id) {
 			defs.ByID[id] = def
 		} else if id == selected {
 			copy := deepCopyEngineDefinition(*def)

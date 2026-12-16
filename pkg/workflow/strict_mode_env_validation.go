@@ -62,10 +62,10 @@ func (c *Compiler) validateEnvSecrets(frontmatter map[string]any) error {
 
 func (c *Compiler) validateEarlyEnvSecrets(frontmatter map[string]any) error {
 	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-	return c.validateEarlyEnvSecretsForEngine(frontmatter, mainEngine)
+	return engineResolution{c, c.engineRegistrations}.validateEarlyEnvSecretsForEngine(frontmatter, mainEngine)
 }
 
-func (c *Compiler) validateEarlyEnvSecretsForEngine(frontmatter map[string]any, mainEngine decodedMainEngine) error {
+func (c engineResolution) validateEarlyEnvSecretsForEngine(frontmatter map[string]any, mainEngine decodedMainEngine) error {
 	if frontmatterDeclaresImports(frontmatter) {
 		// Validate the full top-level env after imported values have been merged.
 		return nil
@@ -87,16 +87,16 @@ func (c *Compiler) validateEnvSecretsWithModels(frontmatter map[string]any, mode
 		return err
 	}
 	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-	return c.validateEngineEnvSecrets(mainEngine, models)
+	return engineResolution{c, c.engineRegistrations}.validateEngineEnvSecrets(mainEngine, models)
 }
 
-func (c *Compiler) validateEngineEnvSecrets(mainEngine decodedMainEngine, models map[string][]string) error {
+func (c engineResolution) validateEngineEnvSecrets(mainEngine decodedMainEngine, models map[string][]string) error {
 	if len(mainEngine.authoredEnv) == 0 {
 		return nil
 	}
 	// Determine which env var keys may carry secrets: those that the engine itself
 	// requires (e.g. COPILOT_GITHUB_TOKEN for the copilot engine).
-	allowedEnvVarKeys := c.getEngineBaseEnvVarKeys(mainEngine.setting)
+	allowedEnvVarKeys := c.engines.getEngineBaseEnvVarKeys(mainEngine.setting)
 	if mainEngine.config != nil && len(mainEngine.config.FallbackModels) > 0 {
 		// Snapshot EngineConfig with the authored engine setting so post-resolution
 		// defaulting of engineConfig.ID does not alter the authored allowlist lookup.
@@ -105,11 +105,11 @@ func (c *Compiler) validateEngineEnvSecrets(mainEngine decodedMainEngine, models
 		data := &WorkflowData{
 			Engine:            &authoredConfig,
 			Model:             mainEngine.model,
-			EngineDefinitions: EngineDefinitions{ByID: c.engineCatalog.definitions},
+			EngineDefinitions: EngineDefinitions{ByID: c.engines.engineCatalog.definitions},
 			ModelPolicy:       modelpolicy.Resolved{Aliases: models},
 		}
 		strictModeValidationLog.Printf("Adding fallback provider secret keys to engine.env allowlist for engine=%s", mainEngine.setting)
-		for _, name := range fallbackProviderSecretNames(c.pinServices().settings(data)) {
+		for _, name := range fallbackProviderSecretNames(c.enginePins().settings(data)) {
 			if allowedEnvVarKeys == nil {
 				allowedEnvVarKeys = make(map[string]struct{})
 			}
@@ -119,7 +119,7 @@ func (c *Compiler) validateEngineEnvSecrets(mainEngine decodedMainEngine, models
 	return c.validateEnvSecretsMap(mainEngine.authoredEnv, "engine.env", allowedEnvVarKeys)
 }
 
-func (c *Compiler) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) error {
+func (c engineResolution) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) error {
 	return c.withStrictMode(c.workflowStrict(ctx.workflowData), func() error {
 		cfg := ctx.workflowData.Engine
 		if frontmatterDeclaresImports(ctx.frontmatter.Frontmatter) || (cfg != nil && len(cfg.FallbackModels) > 0) {
@@ -144,7 +144,7 @@ func (c *Compiler) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) e
 // getEngineBaseEnvVarKeys returns the set of env var key names that the named engine
 // supports as defined in the AWF specification. These keys are allowed to carry secrets
 // in engine.env overrides.
-func (c *Compiler) getEngineBaseEnvVarKeys(engineID string) map[string]struct {
+func (c engineRegistrations) getEngineBaseEnvVarKeys(engineID string) map[string]struct {
 } {
 	if engineID == "" {
 		return nil

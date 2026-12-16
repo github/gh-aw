@@ -21,6 +21,7 @@ var orchestratorEngineLog = logger.New("workflow:compiler_orchestrator_engine")
 
 // engineSetupResult holds the results of engine configuration and validation
 type engineSetupResult struct {
+	engines          engineRegistrations
 	engineSetting    string
 	model            string
 	engineConfig     *EngineConfig
@@ -37,6 +38,21 @@ type engineSetupResult struct {
 	modelChoiceDeclared bool
 }
 
+type engineResolution struct {
+	*Compiler
+	engines engineRegistrations
+}
+
+func (c *Compiler) newEngineResolution() engineResolution {
+	return engineResolution{Compiler: c, engines: c.newEngineRegistrations()}
+}
+
+func (c engineResolution) enginePins() actionPinServices {
+	pins := c.pinServices()
+	pins.engineRegistry = c.engines.engineRegistry
+	return pins
+}
+
 // setupEngineAndImports configures the AI engine, processes imports, and validates network/sandbox settings.
 // This function handles:
 // - Engine extraction and validation
@@ -45,10 +61,10 @@ type engineSetupResult struct {
 // - Sandbox configuration
 // - Strict mode validations
 func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, cleanPath string, content []byte, markdownDir string) (*engineSetupResult, error) {
-	return c.setupEngineAndImportsWithConnectors(result, cleanPath, content, markdownDir, nil)
+	return c.newEngineResolution().setupEngineAndImportsWithConnectors(result, cleanPath, content, markdownDir, nil)
 }
 
-func (c *Compiler) setupEngineAndImportsWithConnectors(
+func (c engineResolution) setupEngineAndImportsWithConnectors(
 	result *parser.FrontmatterResult,
 	cleanPath string,
 	content []byte,
@@ -145,6 +161,7 @@ func (c *Compiler) setupEngineAndImportsWithConnectors(
 	}
 	c.emitGeminiDeprecationNotice(agenticEngine)
 	return &engineSetupResult{
+		engines:             c.engines,
 		engineSetting:       engineSetting,
 		model:               model,
 		engineConfig:        engineConfig,
@@ -160,7 +177,7 @@ func (c *Compiler) setupEngineAndImportsWithConnectors(
 	}, nil
 }
 
-func (c *Compiler) decodeAndValidateMainEngine(
+func (c engineResolution) decodeAndValidateMainEngine(
 	frontmatter map[string]any,
 	mainModelPolicy modelpolicy.Config,
 	connectorConfigs map[string]*WorkflowConnector,
@@ -175,7 +192,7 @@ func (c *Compiler) decodeAndValidateMainEngine(
 	}); err != nil {
 		return decodedMainEngine{}, err
 	}
-	if err := c.validateAndRegisterInlineEngineConfig(decoded.config); err != nil {
+	if err := c.engines.validateAndRegisterInlineEngineConfig(decoded.config); err != nil {
 		return decodedMainEngine{}, err
 	}
 	return decoded, nil
@@ -207,11 +224,11 @@ func (c *Compiler) emitGeminiDeprecationNotice(engine CodingAgentEngine) {
 
 // Import defaults can still change the engine config after this typo check.
 // Imported definitions are registered later and must skip early resolution.
-func (c *Compiler) validateEarlyEngineSetting(frontmatter map[string]any, engineSetting string, engineConfig *EngineConfig) error {
+func (c engineResolution) validateEarlyEngineSetting(frontmatter map[string]any, engineSetting string, engineConfig *EngineConfig) error {
 	if engineSetting == "" || c.engineOverride != "" || frontmatterDeclaresImports(frontmatter) {
 		return nil
 	}
-	_, err := c.engineCatalog.Resolve(engineSetting, engineConfig)
+	_, err := c.engines.engineCatalog.Resolve(engineSetting, engineConfig)
 	if err != nil {
 		orchestratorEngineLog.Printf("Early engine validation failed for %q: %v", engineSetting, err)
 	}
@@ -238,7 +255,7 @@ func frontmatterDeclaresImports(frontmatter map[string]any) bool {
 	return false
 }
 
-func (c *Compiler) validateAndRegisterInlineEngineConfig(engineConfig *EngineConfig) error {
+func (c engineRegistrations) validateAndRegisterInlineEngineConfig(engineConfig *EngineConfig) error {
 	if engineConfig == nil || !engineConfig.IsInlineDefinition {
 		return nil
 	}
@@ -252,7 +269,7 @@ func (c *Compiler) validateAndRegisterInlineEngineConfig(engineConfig *EngineCon
 	return nil
 }
 
-func (c *Compiler) runStrictFrontmatterValidations(frontmatter map[string]any, networkPermissions *NetworkPermissions, mainEngine decodedMainEngine, strict bool, features map[string]any) error {
+func (c engineResolution) runStrictFrontmatterValidations(frontmatter map[string]any, networkPermissions *NetworkPermissions, mainEngine decodedMainEngine, strict bool, features map[string]any) error {
 	return c.withStrictMode(strict, func() error {
 		orchestratorEngineLog.Printf("Performing strict mode validation (strict=%v)", c.effectiveStrictMode())
 		if err := c.validateStrictMode(frontmatter, networkPermissions, features); err != nil {
@@ -298,11 +315,11 @@ func (c *Compiler) applyEngineOverride(engineSetting string, engineConfig *Engin
 	return c.engineOverride, engineConfig
 }
 
-func (c *Compiler) injectBuiltinEngineImportIfNeeded(frontmatter map[string]any, isStringForm, selectsEngine bool, engineSetting string, engineConfig *EngineConfig) (string, *EngineConfig, bool) {
+func (c engineResolution) injectBuiltinEngineImportIfNeeded(frontmatter map[string]any, isStringForm, selectsEngine bool, engineSetting string, engineConfig *EngineConfig) (string, *EngineConfig, bool) {
 	if c.engineOverride != "" || !isStringForm || engineSetting == "" {
 		return engineSetting, engineConfig, selectsEngine
 	}
-	if c.engineRuntimeID(engineSetting) != engineSetting {
+	if c.engines.engineRuntimeID(engineSetting) != engineSetting {
 		return engineSetting, engineConfig, selectsEngine
 	}
 	builtinPath := builtinEnginePath(engineSetting)
@@ -382,7 +399,7 @@ func scanImportedMarkdownFiles(sink diagnosticSink, importedFiles []string, mark
 	return nil
 }
 
-func (c *Compiler) resolveEngineFromIncludesAndImports(
+func (c engineResolution) resolveEngineFromIncludesAndImports(
 	result *parser.FrontmatterResult,
 	markdownDir string,
 	importedEngines []string,
@@ -409,7 +426,7 @@ func (c *Compiler) resolveEngineFromIncludesAndImports(
 		engineSetting = finalEngineSetting
 	}
 	for _, engineJSON := range allEngines {
-		if err := c.registerNamedEngineDefinitionFromJSON(engineJSON); err != nil {
+		if err := c.engines.registerNamedEngineDefinitionFromJSON(engineJSON); err != nil {
 			return "", nil, "", nil, fmt.Errorf("failed to register engine definition from included file: %w", err)
 		}
 	}
@@ -419,7 +436,7 @@ func (c *Compiler) resolveEngineFromIncludesAndImports(
 	}
 	engineConfig = c.mergeImportedModelRoutingConfigs(engineConfig, allEngines, mainDisablesModelRouting)
 	if engineSetting == "" {
-		defaultEngine := c.engineRegistry.GetDefaultEngine()
+		defaultEngine := c.engines.engineRegistry.GetDefaultEngine()
 		engineSetting = defaultEngine.GetID()
 		workflowLog.Printf("No 'engine:' setting found, defaulting to: %s", engineSetting)
 	}
@@ -501,7 +518,7 @@ func (c *Compiler) mergeImportedModelRoutingConfigs(engineConfig *EngineConfig, 
 // overrides, so the imported engine config must still be extracted and the overrides
 // re-applied on top of it; otherwise imported settings such as `engine.auth` would be
 // silently dropped.
-func (c *Compiler) mergeImportedEngineConfig(
+func (c engineResolution) mergeImportedEngineConfig(
 	selectsEngine bool,
 	allEngines []string,
 	engineConfig *EngineConfig,
@@ -539,7 +556,7 @@ func (c *Compiler) mergeImportedEngineConfig(
 		if model == "" {
 			model = extractedModel
 		}
-		if err := c.validateAndRegisterInlineEngineConfig(importedConfig); err != nil {
+		if err := c.engines.validateAndRegisterInlineEngineConfig(importedConfig); err != nil {
 			return nil, "", err
 		}
 		return importedConfig, model, nil
@@ -619,9 +636,9 @@ func findImportedEngineDefinition(engineDefinitions []string, id string) *Engine
 	return nil
 }
 
-func (c *Compiler) resolveEngineRuntimeConfig(engineSetting string, engineConfig *EngineConfig, budgetsSlice budgets.Config) (CodingAgentEngine, error) {
+func (c engineResolution) resolveEngineRuntimeConfig(engineSetting string, engineConfig *EngineConfig, budgetsSlice budgets.Config) (CodingAgentEngine, error) {
 	orchestratorEngineLog.Printf("Resolving engine setting: %s", engineSetting)
-	resolvedEngine, err := c.engineCatalog.Resolve(engineSetting, engineConfig)
+	resolvedEngine, err := c.engines.engineCatalog.Resolve(engineSetting, engineConfig)
 	if err != nil {
 		orchestratorEngineLog.Printf("Engine resolution failed: %v", err)
 		return nil, err

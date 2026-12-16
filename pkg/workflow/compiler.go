@@ -98,8 +98,7 @@ func (c *Compiler) resetForParse(file fileInputs) {
 }
 
 func (c *Compiler) startRun(file fileInputs) {
-	c.workflowRun = c.newWorkflowRun(nil)
-	c.file = &file
+	c.workflowRun = workflowRun{file: &file}
 	c.markdownPath = file.path
 	if c.importCache != nil {
 		c.importCache.SetContext(file.ctx)
@@ -111,6 +110,7 @@ func (c *Compiler) startRun(file fileInputs) {
 func (c *Compiler) resetForCompile(workflowData *WorkflowData, file fileInputs) error {
 	c.workflowReads = workflowReadRecorder{}
 	c.startRun(file)
+	c.engineRegistrations = c.newEngineRegistrations()
 	maps.Copy(c.engineCatalog.definitions, workflowData.EngineDefinitions.ByID)
 	for _, def := range workflowData.EngineDefinitions.DeclaredRuntimes {
 		if err := c.engineRegistry.registerDeclaredRuntime(def); err != nil {
@@ -135,12 +135,15 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, file fileInputs) 
 	return nil
 }
 
-// Restore the host's built-ins without reloading the embedded definitions.
-// Complete reads even when parsing or build setup returned an error.
 func (c *Compiler) finishRun(host *EngineCatalog) {
+	c.engineRegistrations = engineRegistrations{engineRegistry: host.registry, engineCatalog: host}
+	c.finishFile()
+}
+
+// Complete reads even when parsing or build setup returned an error.
+func (c *Compiler) finishFile() {
 	c.collectWorkflowReads()
-	c.compileState.active = false
-	c.workflowRun = c.newWorkflowRun(host)
+	c.workflowRun = workflowRun{}
 	if c.importCache != nil {
 		c.importCache.SetContext(c.ctx)
 	}

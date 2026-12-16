@@ -69,7 +69,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	workflowLog.Printf("ParseWorkflowString: parsing %d bytes with virtual path %s", len(content), virtualPath)
 
 	cleanPath := filepath.Clean(virtualPath)
-	defer c.finishRun(c.engineCatalog)
+	defer c.finishFile()
 	c.resetForParse(c.inputsFor(cleanPath))
 
 	c.stringRun = true

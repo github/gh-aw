@@ -44,7 +44,7 @@ var engineInlineDefinitionLog = logger.New("workflow:engine_inline_definition_va
 // Returns an error if:
 //   - The required runtime.id field is missing
 //   - The runtime.id does not match a known runtime adapter
-func (c *Compiler) validateEngineInlineDefinition(config *EngineConfig) error {
+func (c engineRegistrations) validateEngineInlineDefinition(config *EngineConfig) error {
 	if !config.IsInlineDefinition {
 		return nil
 	}
@@ -81,7 +81,7 @@ func (c *Compiler) validateEngineInlineDefinition(config *EngineConfig) error {
 // registerInlineEngineDefinition registers an inline engine definition in the session
 // catalog. If the runtime ID already exists in the catalog (e.g. a built-in), the
 // existing display name and description are preserved while provider overrides are applied.
-func (c *Compiler) registerInlineEngineDefinition(config *EngineConfig) {
+func (c engineRegistrations) registerInlineEngineDefinition(config *EngineConfig) {
 	def := &EngineDefinition{
 		ID:          config.ID,
 		RuntimeID:   config.ID,
@@ -125,7 +125,7 @@ func (c *Compiler) registerInlineEngineDefinition(config *EngineConfig) {
 
 // validateEngineAuthDefinition validates AuthDefinition fields for an inline engine definition.
 // Returns an error describing the first (or all, in non-fail-fast mode) validation problems found.
-func (c *Compiler) validateEngineAuthDefinition(config *EngineConfig) error {
+func (c engineRegistrations) validateEngineAuthDefinition(config *EngineConfig) error {
 	auth := config.InlineProviderAuth
 	if auth == nil {
 		return nil

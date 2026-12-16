@@ -33,7 +33,8 @@ func (c *Compiler) CloneForWorker() *Compiler {
 	w.writer = w.worker
 	w.importCache = nil // SetContext must not update the parent's handle.
 	w.SetContext(c.ctx)
-	w.workflowRun = w.newWorkflowRun(nil)
+	w.workflowRun = workflowRun{}
+	w.engineRegistrations = w.newEngineRegistrations()
 	w.workflowReads = workflowReadRecorder{}
 	w.markdownPath = ""
 	w.workflowIdentifier = ""

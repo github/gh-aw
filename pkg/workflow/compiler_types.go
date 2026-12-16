@@ -43,6 +43,7 @@ type Compiler struct {
 	batchState
 	stringInput bool
 	workflowRun
+	engineRegistrations
 	compilerBuild
 	defaultGHHost            string
 	baseCatalog              *EngineCatalog  // Immutable registration snapshot shared by workers.
@@ -128,15 +129,12 @@ func (c *Compiler) currentInputs() fileInputs {
 	return c.inputsFor(c.markdownPath)
 }
 
-// A run binds workflow-local declarations to the consuming host's adapters.
 // No job construction or validation state is shared between attempts.
 type workflowRun struct {
 	file                    *fileInputs
 	stringRun               bool
 	yamlOutput              bool
 	strictOverride          *bool
-	engineRegistry          *EngineRegistry
-	engineCatalog           *EngineCatalog
 	jobManager              *JobManager
 	stepOrderTracker        *StepOrderTracker
 	scheduleFriendlyFormats map[int]string
@@ -146,18 +144,17 @@ type workflowRun struct {
 	compileState            compileState
 }
 
-func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
-	if parsed == nil {
-		parsed = c.baseCatalog.clone()
-	}
-	// Offline resolution belongs to the consuming host, not the parser.
-	catalog := *parsed
+// Each source and each build gets independent indexes over the host's adapters.
+type engineRegistrations struct {
+	engineRegistry *EngineRegistry
+	engineCatalog  *EngineCatalog
+}
+
+func (c *Compiler) newEngineRegistrations() engineRegistrations {
+	catalog := c.baseCatalog.clone()
 	catalog.offline = c.verifyAuthorization
 	catalog.version = c.version
-	return workflowRun{
-		engineRegistry: catalog.registry,
-		engineCatalog:  &catalog,
-	}
+	return engineRegistrations{engineRegistry: catalog.registry, engineCatalog: catalog}
 }
 
 // CompileResult holds post-compile results returned explicitly to callers
