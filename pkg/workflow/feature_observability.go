@@ -135,7 +135,7 @@ func observabilitySecretsSerializationExpressions(workflowData *WorkflowData) []
 	return found
 }
 
-func (c *Compiler) generateOTLPOIDCMintStep(data *WorkflowData) []string {
+func (c *compilation) generateOTLPOIDCMintStep(data *WorkflowData) []string {
 	lines, _ := c.generateOTLPOIDCMintStepForJob("", data)
 	return lines
 }

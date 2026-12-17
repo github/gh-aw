@@ -864,26 +864,7 @@ engine: reuse-custom
 	_, err = compiler.ParseWorkflowFile(withoutImportFile)
 	require.Error(t, err, "ParseWorkflowFile must reset custom engine registrations from earlier string parse")
 
-	// 5. CompileToYAML resets wildcardAppTokenSteps just like CompileWorkflowData.
-	plainWorkflow := `---
-name: plain-workflow
-on:
-  workflow_dispatch:
-engine: copilot
----
-
-# Plain workflow
-`
-	plainData, err := compiler.ParseWorkflowString(plainWorkflow, "plain.md")
-	require.NoError(t, err)
-	compiler.compileState.wildcardAppTokenSteps = appTokenOrigins{
-		{jobName: "previous", id: "stale", clientID: "id", privateKey: "key"}: true,
-	}
-	_, err = compiler.CompileToYAML(plainData, "plain.md")
-	require.NoError(t, err)
-	assert.Empty(t, compiler.compileState.wildcardAppTokenSteps, "CompileToYAML must reset wildcardAppTokenSteps")
-
-	// 6. Back-to-back parses without compiling keep schedule comments separate.
+	// 5. Back-to-back parses without compiling keep schedule comments separate.
 	friendlyScheduleWorkflow := `---
 name: friendly-schedule
 on:
@@ -976,7 +957,6 @@ Assist with release checks.
 	assert.Contains(t, string(firstLock), "Resolve deferred prompt expressions")
 	assert.Contains(t, string(firstLock), "GH_AW_INFO_MARKDOWN_METADATA")
 	assert.Contains(t, string(firstLock), ".github/workflows/rich.md")
-	assert.Equal(t, compileState{}, compiler.compileState, "per-compile scratch state must be cleared once compilation finishes")
 
 	require.NoError(t, os.Remove(lockPath))
 	require.NoError(t, compiler.CompileWorkflowData(richData, richPath))
@@ -1024,7 +1004,6 @@ Do a basic task.
 	// Reusing the same compiler for a simpler full compile matches a fresh compiler byte-for-byte.
 	reusedOutput, err := compiler.CompileToYAML(simpleData, "simple.md")
 	require.NoError(t, err)
-	assert.Equal(t, compileState{}, compiler.compileState)
 
 	freshData, err := freshCompiler.ParseWorkflowString(simpleWorkflow, "simple.md")
 	require.NoError(t, err)
@@ -1091,7 +1070,6 @@ Check runtime setup.
 		}
 	}
 	assert.True(t, hasPython, "CompileResult.RuntimeRequirements should include detected python runtime")
-	assert.Equal(t, compileState{}, compiler.compileState, "compileState must be cleared after compilation")
 
 	// Safe update must detect the newly introduced computed secret selector via CompileResult.
 	expectedSelectorHash := normalizeDynamicSecretReferences([]string{"${{ secrets[inputs.secret_name] }}"})[0]
@@ -1347,12 +1325,10 @@ tools:
 	firstOutput, err := compiler.CompileToYAML(issuesData, "issues.md")
 	require.NoError(t, err)
 	assert.Contains(t, firstOutput, "example.com")
-	assert.Equal(t, compileState{}, compiler.compileState, "per-compile caches must clear after compile")
 
 	secondOutput, err := compiler.CompileToYAML(issuesData, "issues.md")
 	require.NoError(t, err)
 	assert.Equal(t, firstOutput, secondOutput, "compiling the same parsed workflow twice must produce identical output")
-	assert.Equal(t, compileState{}, compiler.compileState)
 
 	// 2. Different network and toolset configurations compiled on the same reused compiler
 	// must not inherit allowed domains or parsed toolsets from the first workflow, and must
@@ -1385,7 +1361,6 @@ tools:
 	require.NoError(t, err)
 	assert.Contains(t, reusedOtherOutput, "other.example.org")
 	assert.NotContains(t, reusedOtherOutput, "example.com", "allowed domains must not leak across workflows")
-	assert.Equal(t, compileState{}, compiler.compileState)
 
 	freshCompiler := NewCompiler(
 		WithNoEmit(true),
@@ -1447,7 +1422,6 @@ tools:
 	_, err = compiler.CompileToYAML(mismatchedData, "mismatched.md")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "issues")
-	assert.Equal(t, compileState{}, compiler.compileState)
 
 	// 5. Concurrency group expression validation errors must persist across repeated compiles
 	// of the same parsed workflow and must not leak to subsequent valid workflows.
@@ -1468,14 +1442,12 @@ concurrency:
 		_, err = compiler.CompileToYAML(invalidConcurrencyData, "invalid-concurrency.md")
 		require.Error(t, err, "invalid concurrency attempt %d must fail", attempt+1)
 		assert.Contains(t, err.Error(), "workflow-level concurrency validation failed")
-		assert.Equal(t, compileState{}, compiler.compileState)
 	}
 
 	// Compiling a valid workflow afterward on the same compiler must still succeed.
 	recompiledIssuesOutput, err := compiler.CompileToYAML(issuesData, "issues.md")
 	require.NoError(t, err)
 	assert.Equal(t, firstOutput, recompiledIssuesOutput)
-	assert.Equal(t, compileState{}, compiler.compileState)
 
 	// 6. Pi's default-model shallow copy must still reuse the per-compile allowed-domains
 	// cache so configured hosts (e.g. GITHUB_COPILOT_BASE_URL) stay in the AWF allow-list.
@@ -1503,7 +1475,6 @@ network:
 	network, ok := agentConfig["network"].(map[string]any)
 	require.True(t, ok, "agent AWF config must include network policy")
 	assert.Contains(t, network["allowDomains"], "copilot-proxy.example.internal")
-	assert.Equal(t, compileState{}, compiler.compileState)
 }
 
 func TestResolvedPermissions_RepeatedCompilation(t *testing.T) {
@@ -1530,16 +1501,13 @@ Review the pull request.
 `
 	data, err := compiler.ParseWorkflowString(validWorkflow, "permissions-parity.md")
 	require.NoError(t, err)
-	assert.Equal(t, compileState{}, compiler.compileState, "parsing must not leave compile state populated")
 
 	firstOutput, err := compiler.CompileToYAML(data, "permissions-parity.md")
 	require.NoError(t, err)
-	assert.Equal(t, compileState{}, compiler.compileState, "compile state must be cleared once compilation finishes")
 
 	secondOutput, err := compiler.CompileToYAML(data, "permissions-parity.md")
 	require.NoError(t, err)
 	assert.Equal(t, firstOutput, secondOutput, "compiling the same parsed workflow twice must produce identical output")
-	assert.Equal(t, compileState{}, compiler.compileState)
 
 	// Invalid permission scope name errors must be preserved across repeated compiles
 	// of the same parsed WorkflowData and must not leak state after failure.
@@ -1549,11 +1517,9 @@ Review the pull request.
 	_, err = compiler.CompileToYAML(&invalidScopeData, "permissions-parity.md")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "contnts")
-	assert.Equal(t, compileState{}, compiler.compileState, "compile state must be cleared when compilation fails")
 
 	_, err = compiler.CompileToYAML(&invalidScopeData, "permissions-parity.md")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "contnts")
-	assert.Equal(t, compileState{}, compiler.compileState)
 
 }

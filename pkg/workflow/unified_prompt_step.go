@@ -154,7 +154,7 @@ func buildSafeOutputsPromptSections(sink diagnosticSink, config *SafeOutputsConf
 //
 // The function handles chunking for large content and ensures proper environment variable handling.
 // Returns the combined expression mappings for use in the placeholder substitution step.
-func (c *Compiler) generateUnifiedPromptCreationStep(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData) []*ExpressionMapping {
+func (c *compilation) generateUnifiedPromptCreationStep(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData) []*ExpressionMapping {
 	mappings, _ := c.generateUnifiedPromptCreationStepWithContent(c.engineCatalog, yaml, builtinSections, assembledPrompt{chunks: userPromptChunks}, expressionMappings, data)
 	return mappings
 }

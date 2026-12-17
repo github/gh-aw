@@ -412,7 +412,9 @@ func (c *compilerInputs) workQueueWorkerContinuationRoute(mdPath string) (string
 	if err != nil || result == nil {
 		return "", err
 	}
-	config := c.extractSafeOutputsConfig(result.Frontmatter)
+	resolver := c.sourceResolver(mdPath, c.getSharedImportCache())
+	resolver.batchState = c.batchState
+	config := resolver.extractSafeOutputsConfig(result.Frontmatter)
 	var imported []string
 	if frontmatterDeclaresImports(result.Frontmatter) {
 		imports, err := parser.ProcessImportsFromFrontmatterWithSource(result.Frontmatter, filepath.Dir(mdPath), c.getSharedImportCache(), mdPath, string(content))
@@ -427,7 +429,7 @@ func (c *compilerInputs) workQueueWorkerContinuationRoute(mdPath string) (string
 	}
 	imported = append(imported, included...)
 	if len(imported) > 0 {
-		if config, err = c.MergeSafeOutputs(config, imported, nil); err != nil {
+		if config, err = resolver.MergeSafeOutputs(config, imported, nil); err != nil {
 			return "", err
 		}
 	}

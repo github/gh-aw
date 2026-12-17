@@ -62,7 +62,7 @@ func validatePipCommandPackageArg(pkgName string) error {
 
 // validatePythonPackagesWithPip is a generic helper that validates Python packages using pip index.
 // It accepts a package list, package type name for error messaging, and a validated pip executable path.
-func (c *Compiler) validatePythonPackagesWithPip(packages []string, packageType string, pipPath string) {
+func (c *compilerInputs) validatePythonPackagesWithPip(packages []string, packageType string, pipPath string) {
 	validatedPipPath, err := fileutil.ValidateExecutablePath(pipPath)
 	if err != nil {
 		pipValidationLog.Printf("Invalid pip executable path: %v", err)
@@ -229,7 +229,7 @@ func (c *compilerInputs) validateUvPackages(workflowData *WorkflowData) error {
 	return c.validateUvPackagesWithExecutable(packages, uvPath)
 }
 
-func (c *Compiler) validateUvPackagesWithExecutable(packages []string, uvPath string) error {
+func (c *compilerInputs) validateUvPackagesWithExecutable(packages []string, uvPath string) error {
 	validatedUvPath, err := fileutil.ValidateExecutablePath(uvPath)
 	if err != nil {
 		return NewOperationError(
@@ -281,7 +281,7 @@ func (c *Compiler) validateUvPackagesWithExecutable(packages []string, uvPath st
 }
 
 // validateUvPackagesWithPip validates uv packages using pip index
-func (c *Compiler) validateUvPackagesWithPip(packages []string, pipPath string) error {
+func (c *compilerInputs) validateUvPackagesWithPip(packages []string, pipPath string) error {
 	c.validatePythonPackagesWithPip(packages, "uv", pipPath)
 	return nil
 }

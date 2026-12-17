@@ -221,7 +221,7 @@ func assertDryRunTelemetryOptOuts(t *testing.T, env map[string]any, requireAll b
 }
 
 func TestDryRunTelemetryConfiguration(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Observability: observability.Resolved{
 			State:                  observability.StateConfigured,

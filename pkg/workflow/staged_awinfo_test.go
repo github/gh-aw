@@ -9,7 +9,7 @@ import (
 
 func TestGenerateCreateAwInfoWithStaged(t *testing.T) {
 	// Create a compiler instance
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 
 	// Test with staged: true
 	workflowData := &WorkflowData{

@@ -137,7 +137,7 @@ func (c *compilation) connectorGitHubAppSteps(data *WorkflowData, phase string) 
 			if app.Phase != phase {
 				continue
 			}
-			condition, staged, enabled := connectorCredentialMintCondition(c, data, config, secret, phase)
+			condition, staged, enabled := c.connectorCredentialMintCondition(data, config, secret, phase)
 			if !enabled {
 				continue
 			}

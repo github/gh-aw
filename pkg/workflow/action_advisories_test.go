@@ -272,7 +272,7 @@ jobs:
 `
 	t.Run("advisory match fails compilation", func(t *testing.T) {
 		calls := 0
-		compiler := NewCompiler(WithLint(true))
+		compiler := newJobBuilderCompiler(WithLint(true))
 		compiler.actionAdvisories = NewActionAdvisoryChecker(mockAdvisoryFetcher(t, &calls))
 		err := compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md")
 		require.ErrorContains(t, err, "[known-vulnerable-actions]")
@@ -280,7 +280,7 @@ jobs:
 		require.ErrorContains(t, err, "uses: tj-actions/changed-files@v46.0.1")
 	})
 	t.Run("lookup failure only warns", func(t *testing.T) {
-		compiler := NewCompiler(WithLint(true))
+		compiler := newJobBuilderCompiler(WithLint(true))
 		compiler.actionAdvisories = NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
 			return nil, errors.New("offline")
 		})
@@ -555,7 +555,7 @@ jobs:
       - uses: owner/action@v1.0.0
 `
 	lint := func(advisories ...GitHubActionAdvisory) error {
-		compiler := NewCompiler(WithLint(true))
+		compiler := newJobBuilderCompiler(WithLint(true))
 		compiler.actionAdvisories = NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
 			return advisories, nil
 		})

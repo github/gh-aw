@@ -354,7 +354,7 @@ Review.
 			live, enabled, err := connectorCredentialLiveCondition(config, secrets["add-comment"][0], data.SafeOutputs.Staged, false)
 			require.NoError(t, err)
 			require.True(t, enabled)
-			_, staged, enabled := connectorCredentialMintCondition(c, data, config, secrets["add-comment"][0], "safe-output")
+			_, staged, enabled := c.connectorCredentialMintCondition(data, config, secrets["add-comment"][0], "safe-output")
 			require.True(t, enabled)
 			driverConfig, err := json.Marshal(map[string]any{
 				"live": live, "staged": stripExpressionWrapper(staged), "shared": shared,

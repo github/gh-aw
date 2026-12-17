@@ -188,7 +188,7 @@ func TestSafeOutputsConfigGeneration(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			config := compiler.extractSafeOutputsConfig(tt.frontmatter)
 
 			// Test the config generation in generateOutputCollectionStep by creating a mock workflow data

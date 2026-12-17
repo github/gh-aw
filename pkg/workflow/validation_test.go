@@ -275,7 +275,7 @@ func TestValidateRuntimePackages(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			err := compiler.validateRuntimePackages(tt.workflowData)
 
 			// If we expect an error and got one, or don't expect one and didn't get one, test passes

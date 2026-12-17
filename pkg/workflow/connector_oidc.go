@@ -78,7 +78,7 @@ func (c *compilation) connectorOIDCSteps(data *WorkflowData, phase string) []str
 			if oidc.Phase != phase || !slices.Contains(plan.Secrets(), secret) {
 				continue
 			}
-			condition, staged, enabled := connectorCredentialMintCondition(c, data, config, secret, phase)
+			condition, staged, enabled := c.connectorCredentialMintCondition(data, config, secret, phase)
 			if !enabled {
 				continue
 			}

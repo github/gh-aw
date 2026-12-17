@@ -20,7 +20,7 @@ import (
 // the agent produced any outputs. This ensures detection is never bypassed for noop/boop runs;
 // the detection_guard step inside the job handles the no-output case.
 func TestDetectionJobLevelCondition(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "test-workflow",
@@ -222,7 +222,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 // is added to the detection job when threat detection is enabled, allowing the
 // bundled reader to resolve prerequisites from the prepared repository.
 func TestWorkspaceCheckoutForDetectionStep(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "test-workflow",
@@ -274,7 +274,7 @@ func TestWorkspaceCheckoutForDetectionStep(t *testing.T) {
 // receives contents: read permission (required for the workspace checkout step),
 // even in production mode.
 func TestDetectionJobAlwaysHasContentsRead(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "test-workflow",
@@ -302,7 +302,7 @@ func TestDetectionJobAlwaysHasContentsRead(t *testing.T) {
 // detection engine is disabled but custom steps exist, the detection job
 // still includes the workspace checkout step (custom steps may also need context).
 func TestWorkspaceCheckoutPresentWithCustomSteps(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "test-workflow",
@@ -334,7 +334,7 @@ func TestWorkspaceCheckoutPresentWithCustomSteps(t *testing.T) {
 // TestWorkspaceCheckoutStepOrdering verifies that the workspace checkout step
 // appears after the artifact download and before the detection steps.
 func TestWorkspaceCheckoutStepOrdering(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "test-workflow",
@@ -377,7 +377,7 @@ func TestWorkspaceCheckoutStepOrdering(t *testing.T) {
 }
 
 func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "test-workflow",
@@ -486,7 +486,7 @@ func TestDetectionSetupDependentConditions(t *testing.T) {
 		{name: "local action mode ARC DinD", arc: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			if tt.mode != "" {
 				compiler.actionMode = tt.mode
 			}
@@ -540,7 +540,7 @@ func TestDetectionSetupDependentConditions(t *testing.T) {
 }
 
 func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "test-workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
@@ -595,7 +595,7 @@ func TestDetectionActivationArtifactDownloadUsesActivationPrefixForWorkflowCall(
 // exists, the referenced custom job is still added to the detection job's needs.
 // This tests the merged-env dependency scan path.
 func TestBuildDetectionJobNeedsIncludesMainEngineEnvJobs(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{
 			ID: "codex",
@@ -752,7 +752,7 @@ func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 }
 
 func TestDetectionJobWithoutActivationJob(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "test-workflow",
 		Engine:      &EngineConfig{ID: "copilot"},

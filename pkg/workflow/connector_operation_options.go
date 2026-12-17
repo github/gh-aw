@@ -163,7 +163,7 @@ func connectorStagedValue(value any) *TemplatableBool {
 	return &staged
 }
 
-func connectorCredentialMintCondition(c *compilation, data *WorkflowData, config *WorkflowConnector, secret, phase string) (string, string, bool) {
+func (c *compilerInputs) connectorCredentialMintCondition(data *WorkflowData, config *WorkflowConnector, secret, phase string) (string, string, bool) {
 	if phase != "safe-output" {
 		return "", "", true
 	}

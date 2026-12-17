@@ -196,13 +196,12 @@ func TestCompileValidationUsesLocalEngines(t *testing.T) {
 			before := snapshotWorkflowData(data)
 			for _, host := range []string{"string", "verification"} {
 				c := newHostContractCompiler(t, host, path, WithVersion("v4.5.6"))
-				defer c.finishRun(c.engineCatalog)
 				working := workflowForCompile(data)
-				engines, err := c.startCompile(working, c.inputsFor(path))
-				require.NoError(t, err)
+				build := c.testBuild(t, working, c.inputsFor(path))
+				engines := build.engineBinding
 				require.Equal(t, host == "verification", engines.engineCatalog.offline)
 				require.Equal(t, c.version, engines.engineCatalog.version)
-				require.NoError(t, c.validateWorkflowData(engines, working, path))
+				require.NoError(t, build.validateWorkflowData(engines, working, path))
 				engine, err := engines.getAgenticEngine(data.Engine.ID)
 				require.NoError(t, err)
 				require.Equal(t, tc.runtime, engine.GetID())
@@ -327,17 +326,15 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	data.EngineDefinitions = EngineDefinitions{ByID: map[string]*EngineDefinition{
 		"local-alias": {ID: "local-alias", RuntimeID: "claude"},
 	}}
-	defer c.finishRun(c.engineCatalog)
-	engines, err := c.startCompile(data, c.inputsFor(path))
-	require.NoError(t, err)
-	in := jobInputs{engines, path}
+	build := c.testBuild(t, data, c.inputsFor(path))
+	in := jobInputs{build.engineBinding, path}
 	require.Nil(t, c.engineCatalog.Get("local-alias"))
 
 	// Fail after generating the agent, retaining the first graph and its steps.
 	first, firstOrder := NewJobManager(), NewStepOrderTracker()
 	existing := &Job{Name: "agent", RunsOn: "ubuntu-latest", Steps: []string{"      - run: echo existing\n"}}
 	require.NoError(t, first.AddJob(existing))
-	_, _, err = c.buildInitialJobs(in, data, first, firstOrder)
+	_, _, err = build.buildInitialJobs(in, data, first, firstOrder)
 	require.ErrorContains(t, err, "job 'agent' already exists")
 	activation, ok := first.GetJob("activation")
 	require.True(t, ok)
@@ -348,12 +345,12 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	early := NewStepOrderTracker()
 	early.MarkAgentExecutionComplete()
 	early.RecordArtifactUpload("Upload durable checkpoint artifact", []string{durableStateDirectory + "/bundle/"})
-	_, _, err = c.buildInitialJobs(in, data, NewJobManager(), early)
+	_, _, err = build.buildInitialJobs(in, data, NewJobManager(), early)
 	require.ErrorContains(t, err, "must happen before artifact uploads")
 	require.ErrorContains(t, err, "Upload durable checkpoint artifact")
 
 	next, order := NewJobManager(), NewStepOrderTracker()
-	installed, result, err := c.buildInitialJobs(in, data, next, order)
+	installed, result, err := build.buildInitialJobs(in, data, next, order)
 	require.NoError(t, err)
 	require.True(t, result.hasActivation)
 	require.Equal(t, "local-alias", installed.Engine.ID)
@@ -364,7 +361,7 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	require.NotSame(t, activation, next.GetAllJobs()["activation"])
 	require.Contains(t, next.GetAllJobs()["agent"].Needs, "activation")
 
-	require.Nil(t, c.stepOrderTracker)
+	require.Nil(t, c.engineCatalog.Get("local-alias"))
 }
 
 func TestDurableRetryIsolation(t *testing.T) {
@@ -570,7 +567,7 @@ Run the task.
 	_, err = compileContractHost(c, "string", "bad.md", bad+strings.Repeat("x", MaxExpressionSize+1))
 	require.ErrorContains(t, err, "expression size validation failed")
 
-	require.Nil(t, c.stepOrderTracker)
+	require.Empty(t, c.markdownPath)
 	before := len(c.BatchReport().Diagnostics)
 	got, err := c.CompileToYAML(data, "valid.md")
 	require.NoError(t, err)

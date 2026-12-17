@@ -18,7 +18,7 @@ import (
 )
 
 func TestCleanFirewallDirsStepPresent(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
@@ -47,7 +47,7 @@ func TestCleanFirewallDirsStepPresent(t *testing.T) {
 }
 
 func TestCleanFirewallDirsStepOrdering(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
@@ -188,7 +188,7 @@ func TestCopilotDetectionGitHubPackageEffectiveRules(t *testing.T) {
 func TestExternalDetectorRuntimeOverridesDoNotChangeFirewall(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude", "codex"} {
 		t.Run(engine, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{
 				Engine:      &EngineConfig{ID: engine},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
@@ -252,7 +252,7 @@ func TestExternalDetectorPreservesBlocksWithoutAllowDomains(t *testing.T) {
 }
 
 func TestThreatDetectionExecutionPreservesBlockedVendorDomains(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	for _, blocked := range []string{"auth.openai.com", "openai.com"} {
 		for name, build := range map[string]func(*WorkflowData) []string{
 
@@ -291,7 +291,7 @@ func TestThreatDetectionExecutionPreservesBlockedVendorDomains(t *testing.T) {
 }
 
 func TestThreatDetectionNetworkIsolation(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	require.NoError(t, compiler.registerNamedEngineDefinitionFromJSON(`{"id":"fixture-agent","display-name":"Fixture","models":{"default":"copilot/gpt-5.2"},"detection-engine":"fixture-agent","behaviors":{"execution":{"command-name":"fixture","provider-env-mode":"universal-llm-consumer"},"secret-strategy":"universal-llm-consumer","harness-script":"fixture","network":{"defaults":["browsing.example"],"provider-domains":{"copilot":"api.githubcopilot.com","openai":"api.openai.com"}}}}`))
 	for _, engine := range []string{"copilot", "claude", "codex", "fixture-agent"} {
 		literalModel := "copilot/gpt-5.2"

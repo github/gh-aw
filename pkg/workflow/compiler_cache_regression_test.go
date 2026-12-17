@@ -10,7 +10,7 @@ import (
 )
 
 func TestComputeAllowedDomainsForSanitizationCacheReplacesByPath(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.markdownPath = "/tmp/workflow-a.md"
 
 	data := &WorkflowData{
@@ -22,7 +22,6 @@ func TestComputeAllowedDomainsForSanitizationCacheReplacesByPath(t *testing.T) {
 	first, err := compiler.computeAllowedDomainsForSanitization(data)
 	require.NoError(t, err)
 	require.NotEmpty(t, first)
-	require.Empty(t, compiler.compileState, "standalone queries must not populate build state")
 	require.Len(t, compiler.allowedDomainsCache, 1)
 	require.Equal(t, "hash-1", compiler.allowedDomainsCache["/tmp/workflow-a.md"].frontmatterHash)
 
@@ -54,15 +53,15 @@ func TestComputeAllowedDomainsForSanitizationCacheReplacesByPath(t *testing.T) {
 func TestBuildCacheDoesNotFollowCompilerToNextBuild(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{Network: NetworkPermissions{ExplicitlyDefined: true}}
-	require.NoError(t, c.resetForCompile(data, c.inputsFor("a.md")))
-	domains, err := c.computeAllowedDomainsForFirewall(data)
+	run := c.testBuild(t, data, c.inputsFor("a.md"))
+	domains, err := run.computeAllowedDomainsForFirewall(data)
 	require.NoError(t, err)
 	require.Empty(t, domains)
-	first := c.pinServices()
+	first := run.pinServices()
 
 	next := &WorkflowData{Network: NetworkPermissions{Allowed: []string{"next.example.org"}}}
-	require.NoError(t, c.resetForCompile(next, c.inputsFor("b.md")))
-	domains, err = c.computeAllowedDomainsForFirewall(next)
+	run = c.testBuild(t, next, c.inputsFor("b.md"))
+	domains, err = run.computeAllowedDomainsForFirewall(next)
 	require.NoError(t, err)
 	require.Contains(t, domains, "next.example.org")
 	got, ok := newMainEngineRun(data, first, nil).CachedAllowedDomains()

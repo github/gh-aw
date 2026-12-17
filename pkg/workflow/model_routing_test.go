@@ -113,7 +113,7 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 			require.NotContains(t, config["apiProxy"].(map[string]any), "routing")
 			require.NotContains(t, config["container"].(map[string]any)["images"].(map[string]any), awfImageRoleRouter)
 
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			for path, build := range map[string]func(*WorkflowData) []string{
 				"external": compiler.buildExternalDetectorExecutionStep,
 			} {
@@ -882,7 +882,7 @@ func TestRoutedEnginesDoNotRouteThreatDetection(t *testing.T) {
 			require.NotContains(t, config["apiProxy"].(map[string]any), "routing")
 			require.NotContains(t, config["container"].(map[string]any)["images"].(map[string]any), awfImageRoleRouter)
 
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			for name, build := range map[string]func(*WorkflowData) []string{
 				"external": compiler.buildExternalDetectorExecutionStep,
 			} {

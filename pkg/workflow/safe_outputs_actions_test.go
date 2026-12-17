@@ -338,7 +338,7 @@ func TestFetchAndParseActionYAMLUsesMappedTargetMetadata(t *testing.T) {
 	cache.SetActionDescription("internal/script", "v1", "Mapped action")
 
 	data := &WorkflowData{}
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "internal/script@v1"}
 	config := &SafeOutputActionConfig{Uses: "actions/source@v1"}
 	compiler.actionCache = cache
@@ -355,7 +355,7 @@ func TestFetchAndParseActionYAMLIsolatesMetadata(t *testing.T) {
 	contents := base64.StdEncoding.EncodeToString([]byte("description: Fetched action\ninputs:\n  title:\n    required: true\n"))
 	fakeGHBin(t, "echo "+contents)
 	cache := NewActionCache(t.TempDir())
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.actionCache = cache
 	compiler.actionResolver = NewActionResolver(cache)
 
@@ -398,7 +398,7 @@ func TestFetchAndParseActionYAMLRefreshesUsedNestedMetadata(t *testing.T) {
 	require.NotEqual(t, oldSHA, newSHA)
 	cache := NewActionCache(t.TempDir())
 	require.True(t, cache.setActionMetadata(nested, oldSHA, oldSHA, &actionYAMLFile{Description: "Old schema"}))
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.actionCache = cache
 	for attempt := range 2 {
 		if attempt == 1 {

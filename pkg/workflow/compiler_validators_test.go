@@ -615,7 +615,7 @@ func TestValidatePermissions(t *testing.T) {
 			tmpDir := testutil.TempDir(t, "perms-test")
 			markdownPath := filepath.Join(tmpDir, "test.md")
 
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			compiler.strictMode = tt.strictMode
 
 			perms, err := compiler.validatePermissions(tt.workflowData, markdownPath)
@@ -726,7 +726,7 @@ func TestValidatePermissions_EmitsCopilotRequestsTipOncePerCompiler(t *testing.T
 		},
 	}
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	stderr := testutil.CaptureStderr(t, func() {
 		_, err := compiler.validatePermissions(workflowData, markdownPath)
@@ -775,7 +775,7 @@ func TestValidatePermissions_QuietSuppressesCopilotRequestsTip(t *testing.T) {
 			ID: "copilot",
 		},
 	}
-	compiler := NewFileCompiler(CompilerOptions{Quiet: true})
+	compiler := withTestJobs(NewFileCompiler(CompilerOptions{Quiet: true}))
 
 	stderr := testutil.CaptureStderr(t, func() {
 		_, err := compiler.validatePermissions(workflowData, "test.md")

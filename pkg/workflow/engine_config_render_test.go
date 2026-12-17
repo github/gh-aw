@@ -66,7 +66,7 @@ func TestRenderConfig_BuiltinEnginesReturnNil(t *testing.T) {
 // TestGenerateMainJobSteps_ConfigStepsBeforeExecution verifies that steps returned
 // by RenderConfig are emitted before the AI execution steps in the compiled YAML.
 func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	const configStepName = "Write engine config"
@@ -102,7 +102,7 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 // TestGenerateMainJobSteps_NoConfigSteps verifies that when config steps are nil
 // the YAML output is unaffected (no spurious steps or errors).
 func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{

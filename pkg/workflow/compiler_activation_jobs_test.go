@@ -17,7 +17,7 @@ import (
 
 // TestBuildPreActivationJob_WithPermissionCheck tests building pre-activation job with permission checks
 func TestBuildPreActivationJob_WithPermissionCheck(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -46,7 +46,7 @@ func TestBuildPreActivationJob_WithPermissionCheck(t *testing.T) {
 
 // TestBuildPreActivationJob_WithoutPermissionCheck tests building pre-activation job without permission checks
 func TestBuildPreActivationJob_WithoutPermissionCheck(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -65,7 +65,7 @@ func TestBuildPreActivationJob_WithoutPermissionCheck(t *testing.T) {
 
 // TestBuildPreActivationJob_WithStopTime tests building pre-activation job with stop-time validation
 func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -91,7 +91,7 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 
 // TestBuildPreActivationJob_WithReaction tests that reaction step is NOT in pre-activation (it moved to activation)
 func TestBuildPreActivationJob_WithReaction(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	tests := []struct {
 		name               string
@@ -166,7 +166,7 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 
 // TestBuildPreActivationJob_WithCustomStepsAndOutputs tests custom steps/outputs extraction
 func TestBuildPreActivationJob_WithCustomStepsAndOutputs(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	// Create workflow data with custom pre-activation job
 	workflowData := &WorkflowData{
@@ -202,7 +202,7 @@ func TestBuildPreActivationJob_WithCustomStepsAndOutputs(t *testing.T) {
 
 // TestBuildActivationJob_Basic tests building a basic activation job
 func TestBuildActivationJob_Basic(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -220,7 +220,7 @@ func TestBuildActivationJob_Basic(t *testing.T) {
 
 // TestBuildActivationJob_WithPreActivation tests activation job when pre-activation exists
 func TestBuildActivationJob_WithPreActivation(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -239,7 +239,7 @@ func TestBuildActivationJob_WithPreActivation(t *testing.T) {
 
 // TestBuildActivationJob_WithReaction tests activation job with reaction configuration
 func TestBuildActivationJob_WithReaction(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -264,7 +264,7 @@ func TestBuildActivationJob_WithReaction(t *testing.T) {
 // after generate_aw_info (so aw_info is captured even if reaction fails) and that both appear
 // early in the job before secret validation steps.
 func TestBuildActivationJob_ReactionAfterSetupScripts(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -297,7 +297,7 @@ func TestBuildActivationJob_ReactionAfterSetupScripts(t *testing.T) {
 // TestBuildActivationJob_SkipsSecretValidationWithEnvironment verifies that top-level
 // environment configuration disables activation token validation.
 func TestBuildActivationJob_SkipsSecretValidationWithEnvironment(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -377,7 +377,7 @@ func TestBuildActivationJob_ManualApprovalPreservesEnvironmentDeployment(t *test
 // includes a step to check for OAuth tokens in COPILOT_GITHUB_TOKEN, GH_AW_GITHUB_TOKEN,
 // and GH_AW_GITHUB_MCP_SERVER_TOKEN.
 func TestBuildActivationJob_OAuthTokenCheckStep(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -400,7 +400,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep(t *testing.T) {
 // TestBuildActivationJob_OAuthTokenCheckStep_DefaultTokenExprs verifies that default
 // secret expressions are used when no engine env overrides are set.
 func TestBuildActivationJob_OAuthTokenCheckStep_DefaultTokenExprs(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -421,7 +421,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep_DefaultTokenExprs(t *testing.T) 
 // TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverride verifies that when
 // engine.env overrides COPILOT_GITHUB_TOKEN, the OAuth check uses the overridden expression.
 func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverride(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -447,7 +447,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverride(t *testing.T) 
 // TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverrideMultiline verifies that
 // multiline engine.env overrides are emitted as a YAML literal block scalar in the OAuth check step.
 func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverrideMultiline(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -477,7 +477,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverrideMultiline(t *te
 // TestBuildActivationJob_OAuthCheckAfterSecretValidation verifies the step order:
 // the OAuth token check appears after the secret validation step.
 func TestBuildActivationJob_OAuthCheckAfterSecretValidation(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -503,7 +503,7 @@ func TestBuildActivationJob_OAuthCheckAfterSecretValidation(t *testing.T) {
 // TestBuildActivationJob_OAuthTokenCheckFailedOutput verifies that the activation job
 // exposes oauth_token_check_failed as an output derived from the check-oauth-tokens step.
 func TestBuildActivationJob_OAuthTokenCheckFailedOutput(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -648,7 +648,7 @@ func TestExtractPreActivationCustomFields_InvalidSteps(t *testing.T) {
 
 // TestBuildPreActivationJob_Integration tests complete pre-activation job with multiple features
 func TestBuildPreActivationJob_Integration(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Integration Test Workflow",
@@ -685,7 +685,7 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 
 // TestBuildActivationJob_WithWorkflowRunRepoSafety tests activation with workflow_run repo safety
 func TestBuildActivationJob_WithWorkflowRunRepoSafety(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",

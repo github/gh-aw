@@ -78,7 +78,7 @@ func TestOutputCollectionGitHubAppToken(t *testing.T) {
 				GitHubToken: "${{ secrets.WRITE_PAT }}", AddComments: &AddCommentsConfig{},
 				Mentions: &MentionsConfig{GitHubApp: app, GitHubToken: tt.pat, AllowedTeams: []string{"my-org/my-team"}},
 			}}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			output := strings.Join(compiler.addAppTokenMintingSteps(data), "")
 			assert.Contains(t, output, "owner: my-org\n")
 			assert.Contains(t, output, "repositories: |-\n            my-repo\n            another-repo\n")
@@ -114,7 +114,7 @@ func TestOutputCollectionGitHubAppOwnerAndWildcard(t *testing.T) {
 				Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:\n"},
 				SafeOutputs: &SafeOutputsConfig{Mentions: &MentionsConfig{GitHubApp: app}},
 			}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			output := strings.Join(compiler.addAppTokenMintingSteps(data), "")
 			assert.Contains(t, output, "- name: Derive GitHub App owner for mention resolution\n")
 			assert.Contains(t, output, "GH_AW_TARGET_REPOSITORY: ${{ needs.activation.outputs.target_repo || github.repository }}")

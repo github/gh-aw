@@ -211,7 +211,7 @@ func TestGenerateRepositoryImportCheckouts(t *testing.T) {
 }
 
 func TestGenerateImportCheckoutAndMergeStepsRejectsWindowsRunner(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	var yaml strings.Builder
 	data := &WorkflowData{
 		RunsOn:   "runs-on: windows-latest",
@@ -682,7 +682,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			compiler.stepOrderTracker = NewStepOrderTracker()
 
 			if tt.setupCompiler != nil {
@@ -713,7 +713,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 
 // TestGenerateMainJobStepsWithDevMode tests dev mode CLI build steps integration
 func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.actionMode = ActionModeDev
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
@@ -749,7 +749,7 @@ func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 }
 
 func TestGenerateMainJobStepsArcDindRedirectsToolCacheToRunnerTemp(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
@@ -778,7 +778,7 @@ func TestGenerateMainJobStepsArcDindRedirectsToolCacheToRunnerTemp(t *testing.T)
 func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(t *testing.T) {
 	// When runtime setup is deferred to after a custom checkout, ARC/DinD should still
 	// emit the Node relocation step immediately after Setup Node.js.
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	customStepsWithCheckout := `steps:
@@ -827,7 +827,7 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 }
 
 func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondition(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	customStepsWithCheckout := `steps:
@@ -867,7 +867,7 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 }
 
 func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	customStepsWithCheckoutAndOwnedSetupNode := `steps:
@@ -904,7 +904,7 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 }
 
 func TestGenerateMainJobStepsNonArcDeferredNodeSetupDoesNotInsertNodePathStep(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	customStepsWithCheckout := `steps:
@@ -935,7 +935,7 @@ func TestGenerateMainJobStepsNonArcDeferredNodeSetupDoesNotInsertNodePathStep(t 
 }
 
 func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
@@ -965,7 +965,7 @@ func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.
 }
 
 func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePathStep(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	customStepsWithCheckout := `steps:
@@ -1009,7 +1009,7 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 	})
 	SetIsRelease(false)
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.actionMode = ActionModeDev
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
@@ -1077,7 +1077,7 @@ func TestPreparedAgentVersionInputs(t *testing.T) {
 		{"no selection", "", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := NewCompiler()
+			c := newJobBuilderCompiler()
 			engine := &versionRecordingEngine{configRenderingEngine: newConfigRenderingEngine(nil), fallback: tc.fallback}
 			require.NoError(t, c.engineRegistry.Register(engine))
 			cfg := &EngineConfig{ID: engine.GetID(), Version: tc.declared}
@@ -1238,7 +1238,7 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 
 // TestGenerateMainJobStepsStepOrdering tests step ordering validation
 func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
@@ -1452,7 +1452,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 	}
 
 	t.Run("restore step added in dev mode with external root checkout", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		compiler.actionMode = ActionModeDev
 		compiler.stepOrderTracker = NewStepOrderTracker()
 
@@ -1472,7 +1472,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 	})
 
 	t.Run("restore step NOT added in dev mode with external subdirectory checkout only", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		compiler.actionMode = ActionModeDev
 		compiler.stepOrderTracker = NewStepOrderTracker()
 
@@ -1489,7 +1489,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 	})
 
 	t.Run("restore step NOT added in dev mode with no external checkouts", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		compiler.actionMode = ActionModeDev
 		compiler.stepOrderTracker = NewStepOrderTracker()
 
@@ -1504,7 +1504,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 	})
 
 	t.Run("restore step NOT added in action mode even with external root checkout", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		compiler.actionMode = ActionModeAction
 		compiler.stepOrderTracker = NewStepOrderTracker()
 
@@ -1525,7 +1525,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 // restore steps are emitted before user custom steps so that deterministic steps: code
 // can read memory without requiring an LLM turn.
 func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{

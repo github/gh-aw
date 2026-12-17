@@ -34,7 +34,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}}
 			block := strings.Join(compiler.buildSharedPRCheckoutSteps(data), "")
 			job := &Job{Name: tc.job, RunsOn: "runs-on: ubuntu-latest"}
@@ -96,7 +96,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 
 func TestCompilerLintRetainedMultiRepoCheckouts(t *testing.T) {
 	t.Parallel()
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
 		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{

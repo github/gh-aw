@@ -58,9 +58,12 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	worker := parent.CloneForWorker()
 
 	src, dst := reflect.ValueOf(parent).Elem(), reflect.ValueOf(worker).Elem()
-	for i := range src.NumField() {
-		name := src.Type().Field(i).Name
-		a, b := src.Field(i), dst.Field(i)
+	for _, field := range reflect.VisibleFields(src.Type()) {
+		if len(field.Index) > 2 || (len(field.Index) == 2 && field.Index[0] != 0) || field.Anonymous && len(field.Index) == 1 {
+			continue
+		}
+		name := field.Name
+		a, b := src.FieldByIndex(field.Index), dst.FieldByIndex(field.Index)
 		switch name {
 		case "diagnosticSink":
 			require.Same(t, worker.worker, worker.destination())
@@ -96,7 +99,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "batchState":
 			require.Equal(t, newBatchState(), worker.batchState)
 			require.NotEqual(t, reflect.ValueOf(parent.featureUsage).Pointer(), reflect.ValueOf(worker.featureUsage).Pointer())
-		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "workflowRun", "importRequestBound":
+		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "sandboxedSteps", "importRequestBound":
 			require.True(t, b.IsZero(), "inherited scratch %s", name)
 		default:
 			t.Errorf("classify Compiler.%s as copied, synchronized or isolated", name)

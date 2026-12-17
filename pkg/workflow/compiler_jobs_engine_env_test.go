@@ -23,7 +23,7 @@ import (
 // needs.<customJob>.outputs.* expressions, the referenced custom job is added as a direct
 // dependency of the agent job (issue: agent 'needs' does not incorporate jobs in engine.env).
 func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
@@ -73,7 +73,7 @@ func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
 // TestBuildMainJobEngineEnvNeedsNotDuplicated verifies that a job referenced in both
 // engine.env and regular job dependencies is not duplicated in the agent's needs list.
 func TestBuildMainJobEngineEnvNeedsNotDuplicated(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
@@ -317,7 +317,7 @@ func TestBuildDetectionJobInheritedTargetNeedsReferences(t *testing.T) {
 // custom job dependencies. Both the detection-specific env and the main engine env are
 // included so that expressions merged into the detection step have their jobs listed in needs.
 func TestBuildDetectionJobEngineEnvNeedsExpression(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
@@ -386,7 +386,7 @@ func TestBuildDetectionJobEngineEnvNeedsExpression(t *testing.T) {
 // TestBuildDetectionJobEngineEnvNeedsNotDuplicated verifies that a job referenced in
 // engine.env is not duplicated in the detection job's needs list.
 func TestBuildDetectionJobEngineEnvNeedsNotDuplicated(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{

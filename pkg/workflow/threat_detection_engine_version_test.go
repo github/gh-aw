@@ -21,7 +21,7 @@ func TestDetectionEngineDoesNotInheritCustomEngineVersion(t *testing.T) {
 					},
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "copilot"}}},
 				}
-				compiler := NewCompiler()
+				compiler := newJobBuilderCompiler()
 				for _, steps := range [][]string{
 					compiler.buildInstallDetectionEngineForExternalDetectorStep(data),
 				} {
@@ -52,7 +52,7 @@ func TestDetectionEngineVersionOverrides(t *testing.T) {
 				Engine:         &EngineConfig{ID: "copilot", Version: "1.0.87"},
 				SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: test.override}},
 			}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			for _, steps := range [][]string{
 				compiler.buildInstallDetectionEngineForExternalDetectorStep(data),
 			} {

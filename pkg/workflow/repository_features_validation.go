@@ -173,7 +173,7 @@ func (c *compilerInputs) validateRepositoryFeatures(workflowData *WorkflowData) 
 	return collector.FormattedError("repository features")
 }
 
-func (c *Compiler) currentRepositoryDetails() (currentRepository, error) {
+func (c *compilerInputs) currentRepositoryDetails() (currentRepository, error) {
 	host := requestGHHost(c.requestContext())
 	if host == "" {
 		return getCurrentRepositoryDetails()

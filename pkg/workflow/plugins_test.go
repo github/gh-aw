@@ -304,7 +304,7 @@ func TestCopilotPluginInstallationSteps(t *testing.T) {
 }
 
 func TestPluginInstallationFollowsEngineInstallation(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
+	compiler := newJobBuilderCompiler(WithVersion("dev"))
 	data := &WorkflowData{
 		DisplayName: "plugins-order",
 		Engine:      &EngineConfig{ID: "copilot"},
@@ -609,7 +609,7 @@ func TestPluginTokenExpression(t *testing.T) {
 }
 
 func TestGeneratePluginAuthTokenSteps(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
+	compiler := newJobBuilderCompiler(WithVersion("dev"))
 
 	t.Run("no steps without any github-app plugin", func(t *testing.T) {
 		data := &WorkflowData{Plugins: testPlugins("octo-org/agent-plugin@main")}

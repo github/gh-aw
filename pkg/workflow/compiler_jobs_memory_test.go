@@ -14,7 +14,7 @@ import (
 )
 
 func TestOptionalJobsUseSuppliedGraphAfterConflict(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	newInputs := func() outputJobInputs {
 		in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding(), markdownPath: "example.md"}
 		for _, name := range []string{"activation", "agent", "safe_outputs", "conclusion"} {

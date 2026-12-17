@@ -42,7 +42,7 @@ const pullRequestActivationRef = "${{ (github.event_name == 'pull_request' || gi
 const sameRepoCondition = "steps.resolve-host-repo.outputs.target_repo == github.repository"
 
 func TestActivationArtifactUploadRunsAfterSuccessOrFailure(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	job, _, err := compiler.buildActivationJob(&WorkflowData{DisplayName: "Test Workflow"}, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
@@ -60,7 +60,7 @@ func TestDynamicWorkflowsSavedWhenPRCheckoutDisabled(t *testing.T) {
 	enabled, disabled := true, false
 	engine := NewClaudeEngine()
 	engine.id = "dynamic-test"
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	require.NoError(t, compiler.engineRegistry.Register(engine))
 	data := &WorkflowData{
 		DisplayName: "Dynamic workflows",
@@ -185,7 +185,7 @@ func TestCopilotDynamicWorkflowsSnapshotWithPRCheckoutDisabled(t *testing.T) {
 }
 
 func TestWorkQueueSnapshotIsPreparedAndUploaded(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "Work Queue",
 		Tools:       &ToolsConfig{WorkQueue: workQueueObserverSlice()},
@@ -221,7 +221,7 @@ func TestWorkQueueWorkerActivationCanPublishOnlyTrustedBindingBeforeEffects(t *t
 
 func TestActivationInfoArtifactUpload(t *testing.T) {
 	t.Run("uploads archived info artifact", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		job, _, err := compiler.buildActivationJob(&WorkflowData{DisplayName: "Test Workflow"}, false, "", "test.lock.yml")
 		require.NoError(t, err)
 		require.NotNil(t, job)
@@ -237,7 +237,7 @@ func TestActivationInfoArtifactUpload(t *testing.T) {
 	})
 
 	t.Run("uses GHES-compatible upload action", func(t *testing.T) {
-		compiler := NewFileCompiler(CompilerOptions{GHESCompat: true})
+		compiler := withTestJobs(NewFileCompiler(CompilerOptions{GHESCompat: true}))
 		compiler.configureGHESCompatibility()
 		job, _, err := compiler.buildActivationJob(&WorkflowData{DisplayName: "Test Workflow"}, false, "", "test.lock.yml")
 		require.NoError(t, err)
@@ -583,7 +583,7 @@ func TestGenerateGitHubFolderCheckoutStep(t *testing.T) {
 // TestGenerateResolveHostRepoStep verifies that the resolve-host-repo step uses
 // job.workflow_* context fields to resolve the platform repository.
 func TestGenerateResolveHostRepoStep(t *testing.T) {
-	c := NewCompiler(WithVersion("dev"))
+	c := newJobBuilderCompiler(WithVersion("dev"))
 	c.actionMode = ActionModeDev
 
 	result := c.generateResolveHostRepoStep(nil)
@@ -655,7 +655,7 @@ func TestActivationCrossRepoGuidanceStepRequiresResolveHostRepo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler(WithVersion("dev"))
+			compiler := newJobBuilderCompiler(WithVersion("dev"))
 			compiler.actionMode = ActionModeDev
 
 			workflowData := &WorkflowData{
@@ -739,7 +739,7 @@ func TestActivationJobTargetRepoOutput(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler(WithVersion("dev"))
+			compiler := newJobBuilderCompiler(WithVersion("dev"))
 			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
@@ -810,7 +810,7 @@ func TestActivationJobTargetRefOutput(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler(WithVersion("dev"))
+			compiler := newJobBuilderCompiler(WithVersion("dev"))
 			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
@@ -883,7 +883,7 @@ func TestActivationJobTargetCheckoutRefOutput(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler(WithVersion("dev"))
+			compiler := newJobBuilderCompiler(WithVersion("dev"))
 			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
@@ -916,7 +916,7 @@ func TestActivationJobTargetCheckoutRefOutput(t *testing.T) {
 // dispatch-compatible step output (not target_checkout_ref/SHA), and that the activation
 // checkout uses target_checkout_ref for exact-revision pinning.
 func TestActivationJobTargetRefIsDispatchCompatible(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
+	compiler := newJobBuilderCompiler(WithVersion("dev"))
 	compiler.actionMode = ActionModeDev
 
 	data := &WorkflowData{
@@ -994,7 +994,7 @@ func TestActivationJobTargetRepoNameOutput(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler(WithVersion("dev"))
+			compiler := newJobBuilderCompiler(WithVersion("dev"))
 			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
@@ -1419,7 +1419,7 @@ func TestHashCheckTokenPropagation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler(WithVersion("dev"))
+			compiler := newJobBuilderCompiler(WithVersion("dev"))
 			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
@@ -1467,7 +1467,7 @@ func TestHashCheckTokenPropagation(t *testing.T) {
 // addActivationRepositoryAndOutputSteps are wrapped with the expected context prefix,
 // making it easier to attribute compilation failures to that specific sub-step.
 func TestBuildActivationJobWrapsRepositoryStepErrors(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
+	compiler := newJobBuilderCompiler(WithVersion("dev"))
 	compiler.actionMode = ActionModeDev
 
 	// Using the Pi engine with a malformed model (leading slash → empty provider prefix)
@@ -1493,7 +1493,7 @@ func TestBuildActivationJobWrapsRepositoryStepErrors(t *testing.T) {
 // buildActivationPermissions are wrapped with the expected context prefix,
 // making it easier to attribute compilation failures to the permissions sub-step.
 func TestBuildActivationJobWrapsPermissionsErrors(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
+	compiler := newJobBuilderCompiler(WithVersion("dev"))
 	compiler.actionMode = ActionModeDev
 
 	// Activation pre-steps that call a write gh command cause addActivationScriptPermissions

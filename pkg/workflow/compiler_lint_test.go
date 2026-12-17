@@ -107,7 +107,7 @@ jobs:
       - run: echo "${{ inputs.message }}"
 `
 	data := &WorkflowData{}
-	compiler := NewCompiler(WithLint(true))
+	compiler := newJobBuilderCompiler(WithLint(true))
 	err := compiler.lintCompiledWorkflow(data, content, "haiku.md")
 	require.ErrorContains(t, err, "[template-injection]")
 	require.ErrorContains(t, err, "CTR-006")
@@ -684,14 +684,14 @@ Maintain the repository.
 	compiler.gitRoot = dir
 	compiler.readOnly = true
 	compiler.skipValidation = true
-	require.NoError(t, compiler.compileWorkflow(path))
+	require.NoError(t, compiler.CompileWorkflow(path))
 	require.Zero(t, compiler.BatchReport().WarningCount)
 	lock, err := os.ReadFile(filepath.Join(dir, "pr-checkout.lock.yml"))
 	require.NoError(t, err)
 	require.Contains(t, string(lock), "persist-credentials: true")
 	require.Contains(t, string(lock), "Configure Git credentials")
 	require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\ntools:\n  github: false\n---\nNo PR checkout.\n"), 0o600))
-	require.NoError(t, compiler.compileWorkflow(path))
+	require.NoError(t, compiler.CompileWorkflow(path))
 	require.Zero(t, compiler.BatchReport().WarningCount)
 }
 
@@ -773,9 +773,9 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 				Document:       WorkflowDocument{Source: model.NewSourceDocument(document)},
 				WorkflowPolicy: resolvedPolicy,
 			}
-			defer compiler.finishRun(compiler.engineCatalog)
-			require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor("test.md")))
-			err = compiler.lintCompiledWorkflow(data, "on:\n  workflow_run:\n    workflows: [Build]\n    branches: ['*']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md")
+
+			run := compiler.testBuild(t, data, compiler.inputsFor("test.md"))
+			err = run.lintCompiledWorkflow(data, "on:\n  workflow_run:\n    workflows: [Build]\n    branches: ['*']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md")
 			if policy == "authored" {
 				require.NoError(t, err)
 				require.Positive(t, compiler.BatchReport().WarningCount)
@@ -1073,7 +1073,7 @@ func TestCompilerGeneratedActionRefsOwnership(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			pins := &pinEvidence{generatedActionRefs: map[string]struct{}{reference: {}}}
 			compiler.compileState.pins = pins
 			data := &WorkflowData{Jobs: tc.jobs}
@@ -1096,7 +1096,7 @@ func TestCompilerLintSafeOutputActionOrigins(t *testing.T) {
 	}}}
 	rendered := cloneRenderSafeOutputs(data, false)
 	rendered.SafeOutputs.Actions["custom"].ResolvedRef = resolved + " # v1"
-	compiler := NewCompiler(WithLint(true))
+	compiler := newJobBuilderCompiler(WithLint(true))
 	compiler.compileState.pins = &pinEvidence{}
 	compiler.compileState.pins.recordGeneratedActionRef(authored)
 	compiler.compileState.pins.recordGeneratedActionRef(resolved)

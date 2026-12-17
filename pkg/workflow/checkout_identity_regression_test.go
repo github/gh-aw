@@ -15,7 +15,7 @@ import (
 )
 
 func TestTrialGitCredentialCheckoutIdentity(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	c.trialMode = true
 	c.trialLogicalRepoSlug = "org/trial"
 	data := &WorkflowData{

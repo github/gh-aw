@@ -43,7 +43,7 @@ func TestWorkQueueClaimAdapterParsingRejectsMalformedDeclarations(t *testing.T) 
 func TestWorkQueuePreparedAdapterChunkedPolicy(t *testing.T) {
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: &SafeOutputsConfig{}}
 	data.Tools.WorkQueue.PolicyResolved = true
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"workers":[` + strings.Repeat(`"worker",`, 2000) + `"worker"]}`
 	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engineBinding, data, "custom", []byte("{}"))
 	var compiled struct {
@@ -138,8 +138,12 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	compiler := newJobBuilderCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"version":5}`
 	jobs := NewJobManager()
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(outputJobInputs{jobs: jobs, engines: compiler.engineBinding}, data, false)
+	order := NewStepOrderTracker()
+	order.MarkAgentExecutionComplete()
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(outputJobInputs{jobs: jobs, order: order, engines: compiler.engineBinding}, data, false)
 	require.NoError(t, err)
+	require.True(t, order.secretRedactionAdded)
+	require.Empty(t, compiler.stepOrderTracker.steps)
 	require.Equal(t, []string{"work_queue_prepare_custom_0"}, names)
 	require.Empty(t, compiler.jobManager.GetAllJobs())
 	require.Len(t, jobs.GetAllJobs(), 1)

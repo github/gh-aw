@@ -176,7 +176,7 @@ func TestEngineCooldownSecondaryJobInheritance(t *testing.T) {
 	data := releasePinnedWorkflowData()
 	days := 7
 	data.Engine.Cooldown = &days
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	assert.Contains(t, strings.Join(c.buildInstallDetectionEngineForExternalDetectorStep(data), ""), "--cooldown-days 0")
 	assert.NotContains(t, strings.Join(evalsDecisionSteps(c, data), ""), "--cooldown-days")
 	cloned := cloneThreatDetectionEngineConfig(nil, "copilot", &EngineConfig{ID: "pi", Cooldown: &days})
@@ -197,7 +197,7 @@ func TestEngineCooldownInheritedWithDeprecatedDetectionFlag(t *testing.T) {
 		},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	detectionConfig := resolveExternalDetectorEngineConfig(data, "pi")
 	require.NotNil(t, detectionConfig.Cooldown)
 	assert.Equal(t, days, *detectionConfig.Cooldown)

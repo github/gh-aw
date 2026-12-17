@@ -48,10 +48,11 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				enabled := repo == "true" || (repo != "false" && workflow == "true")
 				require.Equal(t, workflow == "true", data.Triggers.RunGating.Admission)
 				assert.Zero(t, compiler.BatchReport().WarningCount)
-				output, err := compiler.compileToYAML(data, filepath.Join(root, "workflow.md"))
+				run := compiler.testBuild(t, data, compiler.inputsFor(filepath.Join(root, "workflow.md")))
+				output, err := run.compileToYAML(workflowForCompile(data))
 				require.NoError(t, err)
 				var header strings.Builder
-				inventory := compiler.compileState.headerInventory(data, GHAWMarkdownMetadata{})
+				inventory := run.compileState.headerInventory(data, GHAWMarkdownMetadata{})
 				require.NoError(t, compiler.generateManifestHeader(&header, data, inventory))
 				manifest, err := ExtractGHAWManifestFromLockFile(header.String())
 				require.NoError(t, err)
@@ -133,7 +134,7 @@ func TestAdmissionOutputGatingCompilesWithLint(t *testing.T) {
 					compiler.readOnly = true
 					compiler.skipValidation = true
 					compiler.dryRun = dryRun
-					require.NoError(t, compiler.compileWorkflow(path))
+					require.NoError(t, compiler.CompileWorkflow(path))
 					require.Zero(t, compiler.BatchReport().WarningCount)
 					lock, err := os.ReadFile(filepath.Join(dir, "admission.lock.yml"))
 					require.NoError(t, err)
@@ -289,7 +290,7 @@ func TestAdmissionComponentExecutionWiring(t *testing.T) {
 					Engine:      &EngineConfig{ID: engine},
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}
-				compiler := NewCompiler()
+				compiler := newJobBuilderCompiler()
 				evals := strings.Join(evalsDecisionSteps(compiler, data), "")
 				assert.NotContains(t, evals, "GH_AW_ADMISSION_MAX_AI_CREDITS")
 				assert.NotContains(t, evals, "GH_AW_ADMISSION_RESULT")
@@ -315,7 +316,7 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 	file := filepath.Join(dir, "admission.md")
 	require.NoError(t, os.WriteFile(file, []byte("---\non:\n  workflow_dispatch:\n  admission: true\n  stale-check: false\nsafe-outputs:\n  add-comment:\n    max: 1\n---\nAdmission runtime\n"), 0o644))
 	compiler := NewCompiler()
-	require.NoError(t, compiler.compileWorkflow(file))
+	require.NoError(t, compiler.CompileWorkflow(file))
 	content, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
 	require.NoError(t, err)
 	yaml := string(content)

@@ -17,7 +17,7 @@ func TestDetectionReusesConfiguredCheckouts(t *testing.T) {
 			{Repository: "org/side", Path: "side", Ref: "release", FetchDepth: &depth, GitHubToken: "${{ secrets.SIDE_TOKEN }}"},
 		}},
 	}
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	steps := strings.Join(c.buildWorkspaceCheckoutForDetectionStep(data), "")
 	var parsed struct {
 		Steps []map[string]any `yaml:"steps"`
@@ -91,7 +91,7 @@ func TestDetectionCheckoutStateAndCleanupOrdering(t *testing.T) {
 }
 
 func TestDetectionCheckoutDisabledAndRuntimeSelection(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	data := &WorkflowData{Checkout: checkout.Resolved{Disabled: true}}
 	require.NotContains(t, strings.Join(c.buildWorkspaceCheckoutForDetectionStep(data), ""), "uses: actions/checkout@")
 	data.Checkout.Entries = []*CheckoutConfig{{Repository: "${{ needs.select.outputs.repos }}", Multi: true, Path: "targets", AllowedRepos: []string{"org/*"}}}
@@ -103,7 +103,7 @@ func TestDetectionCheckoutDisabledAndRuntimeSelection(t *testing.T) {
 }
 
 func TestDetectionCheckoutAppCredentialsAndDependencies(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
 		Checkout: checkout.Resolved{
@@ -130,7 +130,7 @@ func TestDetectionCheckoutAppCredentialsAndDependencies(t *testing.T) {
 }
 
 func TestDetectionAuthoredCheckoutAndAgentExpressions(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Checkout:    checkout.Resolved{Disabled: true},
 		Steps:       "steps:\n  - uses: actions/checkout@v6\n    with:\n      repository: ${{ steps.select.outputs.repo }}\n      path: ${{ steps.select.outputs.path }}\n      token: ${{ secrets.READ_TOKEN }}\n      fetch-depth: 7\n",

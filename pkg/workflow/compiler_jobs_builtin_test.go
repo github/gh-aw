@@ -19,7 +19,7 @@ import (
 
 // TestBuildPreActivationJobWithPermissionCheck tests building a pre-activation job with permission checks
 func TestBuildPreActivationJobWithPermissionCheck(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -56,7 +56,7 @@ func TestBuildPreActivationJobWithPermissionCheck(t *testing.T) {
 
 // TestBuildPreActivationJobWithStopTime tests building a pre-activation job with stop-time
 func TestBuildPreActivationJobWithStopTime(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -78,7 +78,7 @@ func TestBuildPreActivationJobWithStopTime(t *testing.T) {
 
 // TestBuildActivationJob tests building an activation job
 func TestBuildActivationJob(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -103,7 +103,7 @@ func TestBuildActivationJob(t *testing.T) {
 
 // TestBuildActivationJobWithReaction tests building an activation job with AI reaction
 func TestBuildActivationJobWithReaction(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -136,7 +136,7 @@ func TestBuildActivationJobWithReaction(t *testing.T) {
 // TestBuildActivationJobLockFilename tests that lock filenames are passed through
 // unchanged to the activation job environment.
 func TestBuildActivationJobLockFilename(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -161,7 +161,7 @@ func TestBuildActivationJobLockFilename(t *testing.T) {
 
 // TestBuildMainJobWithActivation tests building the main job with activation dependency
 func TestBuildMainJobWithActivation(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	// Initialize stepOrderTracker
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
@@ -220,7 +220,7 @@ func TestBuildMainJobSkipsBuiltInJobCustomizationsFromNeeds(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			compiler.stepOrderTracker = NewStepOrderTracker()
 
 			workflowData := &WorkflowData{

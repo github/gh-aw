@@ -76,7 +76,7 @@ func (e *durablePreparationEngine) GetDurableExecutionPlan(*WorkflowData, string
 }
 
 func TestDurableAgentPreparation(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	engine := &durablePreparationEngine{configRenderingEngine: newConfigRenderingEngine(nil)}
 	require.NoError(t, c.engineRegistry.Register(engine))
 	data := &WorkflowData{Engine: &EngineConfig{ID: engine.GetID(), Durable: &DurableConfig{RetentionDays: 7}}}

@@ -293,7 +293,7 @@ func TestMixedLedgerStoragePreservesGitCompactionAndPermissions(t *testing.T) {
 			}},
 		},
 	}
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	job, err := compiler.buildPushLedgerChangesJob(data, false)
 	require.NoError(t, err)
 	require.Contains(t, job.Permissions.RenderToYAML(), "contents: write")

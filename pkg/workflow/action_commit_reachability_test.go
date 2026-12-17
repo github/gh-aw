@@ -389,7 +389,6 @@ func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
 		compiled := "jobs:\n  agent:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n" +
 			"      - uses: " + repo + "@" + reachSHA + "\n"
 		worker := parent.CloneForWorker()
-		worker.startJobTracking()
 		require.NoError(t, worker.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, compiled, path))
 		// Ordinary diagnostics precede accepted lint regardless of registration order.
 		worker.emitDiagnostic("prepared " + path)

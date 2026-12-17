@@ -29,7 +29,7 @@ func evalsTestData() *WorkflowData {
 }
 
 func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := evalsTestData()
 	graders, err := ParseGradersFromFrontmatter(map[string]any{"graders": map[string]any{
 		"custom-count": map[string]any{"script": "return 1"},
@@ -82,7 +82,7 @@ func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
 			data := evalsTestData()
 			data.Model = "unrelated-agent-model"
 			data.Engine = &EngineConfig{ID: engine, Command: "custom-command", HarnessScript: "custom.cjs", Agent: "custom-agent"}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			steps := strings.Join(compiler.buildEvalsJobSteps(data, compiler.buildEvalsDecisionData(data)), "")
 			assert.Contains(t, steps, "name: Execute BinEval Decisions")
 			assert.Contains(t, steps, "id: evals_decisions_execution")
@@ -142,7 +142,7 @@ func TestEvalsDecisionsIndependentOfSandboxTopology(t *testing.T) {
 func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 	for _, model := range []string{"copilot/gpt-6-luna-decisions", "openai/gpt-6-luna", "${{ inputs.model }}"} {
 		t.Run(model, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := evalsTestData()
 			data.Evals.Model = model
 			before := strings.Join(compiler.buildEvalsJobSteps(data, compiler.buildEvalsDecisionData(data)), "")
@@ -184,7 +184,7 @@ func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 func TestEvalsDecisionsFailureAndPublicationContract(t *testing.T) {
 	data := evalsTestData()
 	data.Evals.Model = "${{ inputs.model }}"
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	steps := strings.Join(compiler.buildEvalsJobSteps(data, compiler.buildEvalsDecisionData(data)), "")
 	assert.Contains(t, steps, "GH_AW_EVALS_MODEL: ${{ inputs.model }}")
 	assert.Contains(t, steps, "GH_AW_MODEL_FALLBACK: ${{ vars.GH_AW_DEFAULT_EVALS_MODEL || 'copilot/gpt-6-luna-decisions' }}")

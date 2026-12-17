@@ -16,7 +16,7 @@ import (
 )
 
 func TestNpmLockfileEvidence(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	for _, tt := range []struct {
 		name                    string
 		packages                []any
@@ -105,7 +105,7 @@ func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 func TestThreatDetectionDeprecatedFlagStepsDependencies(t *testing.T) {
 	// Test that bundled detection steps are generated when threat detection is enabled
 	// and that safe-output jobs can check detection results via agent job outputs
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
@@ -144,7 +144,7 @@ func TestThreatDetectionDeprecatedFlagStepsDependencies(t *testing.T) {
 }
 
 func TestThreatDetectionStepsOrdering(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("pre-steps come before engine execution", func(t *testing.T) {
 		data := &WorkflowData{
@@ -367,7 +367,7 @@ func TestCustomThreatDetectionStepsGuardCondition(t *testing.T) {
 }
 
 func TestThreatDetectionStepsIncludeUpload(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{

@@ -401,7 +401,7 @@ func TestGitHubGuardPolicyLegacyReposFailsClosed(t *testing.T) {
 
 // TestGenerateStartDIFCProxyStep verifies the YAML generated for the proxy start step.
 func TestGenerateStartDIFCProxyStep(t *testing.T) {
-	c := &Compiler{}
+	c := withTestJobs(&Compiler{})
 
 	t.Run("no proxy when guard policy not configured", func(t *testing.T) {
 		var yaml strings.Builder
@@ -973,7 +973,7 @@ func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 // CLI_PROXY_POLICY, using a visibility-aware default when no guard policy is
 // configured in the frontmatter.
 func TestBuildStartCliProxyStepYAML(t *testing.T) {
-	c := &Compiler{}
+	c := withTestJobs(&Compiler{})
 
 	t.Run("uses the GitHub App token in gh-proxy mode", func(t *testing.T) {
 		data := &WorkflowData{
@@ -1234,7 +1234,7 @@ func TestProxyContainerImagePins(t *testing.T) {
 			if tt.pinned {
 				cache.SetContainerPin(image, digest, pinnedImage)
 			}
-			c := &Compiler{actionCache: cache}
+			c := withTestJobs(&Compiler{compilerInputs: compilerInputs{actionCache: cache}})
 			if tt.mapped {
 				c.repositoryPins.containers = map[string]string{image: mappedImage}
 			}

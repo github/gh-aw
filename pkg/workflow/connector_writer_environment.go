@@ -20,7 +20,7 @@ func (c *compilation) isolateConnectorWriterEnvironment(jobs *JobManager, data *
 			if config.AzureRoute(secret) == nil {
 				continue
 			}
-			if _, _, live := connectorCredentialMintCondition(c, data, config, secret, "safe-output"); live {
+			if _, _, live := c.connectorCredentialMintCondition(data, config, secret, "safe-output"); live {
 				return c.reserveConnectorWriterEnvironment(jobs, data)
 			}
 		}

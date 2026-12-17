@@ -727,7 +727,7 @@ func TestAddAppTokenMintingSteps(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			workflowData := &WorkflowData{
 				SafeOutputs: tt.safeOutputs,
 			}
@@ -827,7 +827,7 @@ func TestAddSafeOutputCoreEnvVars(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,

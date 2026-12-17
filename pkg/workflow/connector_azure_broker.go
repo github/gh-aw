@@ -64,7 +64,7 @@ func (c *compilation) connectorAzureBrokerSteps(data *WorkflowData, phase string
 			if !slices.Contains(plan.Secrets(), secret) {
 				continue
 			}
-			condition, staged, enabled := connectorCredentialMintCondition(c, data, config, secret, phase)
+			condition, staged, enabled := c.connectorCredentialMintCondition(data, config, secret, phase)
 			if !enabled {
 				continue
 			}
@@ -137,7 +137,7 @@ func (c *compilation) connectorAzureBrokerAuditSteps(data *WorkflowData, phase s
 			if !slices.Contains(plan.Secrets(), secret) {
 				continue
 			}
-			if _, _, enabled := connectorCredentialMintCondition(c, data, config, secret, phase); !enabled {
+			if _, _, enabled := c.connectorCredentialMintCondition(data, config, secret, phase); !enabled {
 				continue
 			}
 			step := "steps." + connectorAppStepID(secret)
@@ -199,7 +199,7 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 		if config.SafeOutputs != nil {
 			for _, secret := range config.SafeOutputs.Secrets() {
 				if azure := config.AzureRoute(secret); azure != nil {
-					if _, _, live := connectorCredentialMintCondition(c, data, config, secret, "safe-output"); !live {
+					if _, _, live := c.connectorCredentialMintCondition(data, config, secret, "safe-output"); !live {
 						continue
 					}
 					addAzureIdentities(writers, azure)
@@ -262,7 +262,7 @@ func (c *compilation) connectorAzureTierIdentities(data *WorkflowData) (readers,
 		if config.SafeOutputs != nil {
 			for _, secret := range config.SafeOutputs.Secrets() {
 				if azure := config.AzureRoute(secret); azure != nil {
-					if _, _, live := connectorCredentialMintCondition(c, data, config, secret, "safe-output"); live {
+					if _, _, live := c.connectorCredentialMintCondition(data, config, secret, "safe-output"); live {
 						addRoute(writerSet, azure)
 					}
 				}

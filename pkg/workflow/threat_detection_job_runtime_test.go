@@ -125,11 +125,11 @@ func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
 			primary := collectDockerImages(nil, data, ActionModeRelease)
 			assert.NotContains(t, primary, agent, "Cloud Hypervisor primary boots from its bundle")
 			compiler := NewCompiler()
-			require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor("detection.md")))
-			steps := strings.Join(compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
+			run := compiler.testBuild(t, data, compiler.inputsFor("detection.md"))
+			steps := strings.Join(run.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 			assert.Contains(t, steps, agent, "detection runs the configured Docker agent")
-			assert.Contains(t, compiler.compileState.pins.dockerImages, agent)
-			assert.Contains(t, compiler.compileState.pins.dockerImagePins, GHAWManifestContainer{Image: agent})
+			assert.Contains(t, run.compileState.pins.dockerImages, agent)
+			assert.Contains(t, run.compileState.pins.dockerImagePins, GHAWManifestContainer{Image: agent})
 		})
 	}
 }
@@ -180,7 +180,7 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 }
 
 func TestBuildDetectionJobStepsCodexAvoidsDuplicateContainerPullStep(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "codex"},
@@ -202,7 +202,7 @@ func TestBuildDetectionJobStepsCodexExternalDetectorIncludesContainerDownload(t 
 	// detector path), the detection job must include a "Download container images" step.
 	// Previously the step was omitted under the incorrect assumption that MCP setup generation
 	// would emit it — MCP setup is only called for the inline codex detection path.
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("codex with gh-aw-detection includes Download container images", func(t *testing.T) {
 		data := &WorkflowData{
@@ -256,7 +256,7 @@ func TestBuildDetectionJobStepsCodexExternalDetectorIncludesContainerDownload(t 
 }
 
 func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	tests := []struct {
 		name                 string
@@ -419,7 +419,7 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 }
 
 func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("cli-proxy image included when GitHub gh-proxy mode is enabled", func(t *testing.T) {
 		data := &WorkflowData{
@@ -641,7 +641,7 @@ func TestBuildThreatDetectionAWFConfigTargets(t *testing.T) {
 }
 
 func TestDetectionExecutionStepsCACert(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	for _, engine := range []string{"claude", "codex", "copilot"} {
 		for _, override := range []string{"", "/tmp/detection-ca.pem"} {
 			data := &WorkflowData{
@@ -795,7 +795,7 @@ func TestBuildThreatDetectionWorkflowDataPropagatesModelCosts(t *testing.T) {
 }
 
 func TestBuildPullAWFContainersStepUsesSandboxAgentImages(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	mirrorRegistry := "mirror.example.com/awf/"
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
@@ -822,7 +822,7 @@ func TestBuildPullAWFContainersStepUsesSandboxAgentImages(t *testing.T) {
 }
 
 func TestBuildPullAWFContainersStepUsesContainerPinMappings(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	source := constants.DefaultFirewallRegistry + "/squid:1.2.3"
 	target := "mirror.example.com/awf/squid:1.2.3@sha256:" + strings.Repeat("a", 64)
 	data := &WorkflowData{
@@ -915,7 +915,7 @@ func TestBuildThreatDetectionContainerImagesRequiresPinnedOptionalRoles(t *testi
 }
 
 func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	buildToolsImagePrefix := constants.DefaultFirewallRegistry + "/build-tools:"
 
 	t.Run("arc-dind includes build-tools image", func(t *testing.T) {

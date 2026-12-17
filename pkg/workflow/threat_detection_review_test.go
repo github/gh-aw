@@ -62,7 +62,7 @@ func TestBundledDetectionDisabledGoogleOIDCPermissions(t *testing.T) {
 }
 
 func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	def := &EngineDefinition{ID: "setup-test", Behaviors: &EngineBehaviorDefinition{Execution: &EngineExecutionDefinition{CommandName: "python3"}}}
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
