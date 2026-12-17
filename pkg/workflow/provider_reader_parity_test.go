@@ -119,6 +119,8 @@ func readerParityArguments(op connectors.ReadTool, grants map[string][]string) m
 			args[name] = 3
 		case op.Resources[name] != "":
 			args[name] = grants[op.Resources[name]][0]
+		case name == "issue-id":
+			args[name] = "ENG-123"
 		}
 	}
 	return args
@@ -195,6 +197,40 @@ func readerParityFixture(op connectors.ReadTool, args map[string]any, grants map
 	for name, pointer := range op.Project {
 		if name == "total" {
 			response = readerParityReplace(response, pointer, 1)
+		}
+	}
+	for _, pointer := range op.ResponseRequired {
+		if _, exists := op.ResponseInputs[pointer]; exists {
+			continue
+		}
+		if _, exists := op.ResponseResources[pointer]; exists {
+			continue
+		}
+		if _, exists := op.ResponseContains[pointer]; exists {
+			continue
+		}
+		if _, exists := op.ResponseChecks[pointer]; exists {
+			continue
+		}
+		if _, exists := op.ResponseLimits[pointer]; exists {
+			continue
+		}
+		var value any = "fixture"
+		switch op.ResponseTypes[pointer] {
+		case "boolean":
+			value = true
+		case "integer", "number":
+			value = 1
+		case "array":
+			value = []any{}
+		case "object":
+			value = map[string]any{}
+		}
+		response = readerParityReplace(response, pointer, value)
+	}
+	for input, pointers := range op.ResponseAnyInputs {
+		if len(pointers) > 0 {
+			response = readerParityReplace(response, pointers[0], args[input])
 		}
 	}
 	if op.Tool == "get-issue-remote-links" {

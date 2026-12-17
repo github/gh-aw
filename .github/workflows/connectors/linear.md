@@ -300,9 +300,9 @@ connectors:
           - /data/issue/identifier
         responseTypes: *linear-team-issue-types
         responseInputs: *linear-team-issue-response
-        responseAnyInputs: *linear-team-issue-identity
         responseLimits:
           /data/issue/comments/nodes: 25
+        responseAnyInputs: *linear-team-issue-identity
         project:
           comments: /data/issue/comments
       list-comments:
