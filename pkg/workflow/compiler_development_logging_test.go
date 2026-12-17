@@ -72,8 +72,8 @@ func TestDryRunMutationLogging(t *testing.T) {
 			Engine:      &EngineConfig{},
 			SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 		}
-		compiler := NewFileCompiler(CompilerOptions{DryRun: true})
-		compiler.startJobTracking()
+		compiler := withTestJobs(NewFileCompiler(CompilerOptions{DryRun: true}))
+
 		prepared, err := compiler.prepareDryRunWorkflowData(data)
 		require.NoError(t, err)
 		assert.True(t, data.Tools.WorkQueue.Enabled())
@@ -83,8 +83,8 @@ func TestDryRunMutationLogging(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, prepared, repeated)
 		require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "push_custom", If: "true"}))
-		compiler.disableDryRunPushJobs()
-		compiler.disableDryRunPushJobs()
+		compiler.disableDryRunPushJobs(compiler.jobManager)
+		compiler.disableDryRunPushJobs(compiler.jobManager)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

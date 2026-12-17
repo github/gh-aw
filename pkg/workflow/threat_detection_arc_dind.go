@@ -32,15 +32,16 @@ func usesArcDindDetectionMount(data *EngineRun) bool {
 	return agent != nil && slices.Contains(agent.Mounts, threatDetectionRWMount)
 }
 
-func buildResetDetectionResultsStep(data *WorkflowData) []string {
+func buildResetDetectionResultsStep(data *WorkflowData, hasSetup bool) []string {
+	arcDind := isArcDindTopology(data)
 	steps := []string{
 		"      - name: Reset threat detection staging\n",
 		"        id: detection_staging_reset\n",
-		"        if: always()\n",
+		"        if: " + detectionSetupCondition(arcDind && hasSetup) + "\n",
 		"        run: |\n",
 		"          rm -rf /tmp/gh-aw/threat-detection /tmp/gh-aw/threat-detection-inputs\n",
 	}
-	if isArcDindTopology(data) {
+	if arcDind {
 		steps = append(steps, "          bash \"${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_arc_dind.sh\" reset\n")
 	}
 	return steps

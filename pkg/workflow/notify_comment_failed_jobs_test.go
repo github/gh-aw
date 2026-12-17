@@ -92,7 +92,7 @@ func TestConclusionJobResultsEnvironmentExcludesOutputs(t *testing.T) {
 		require.NoError(t, compiler.jobManager.AddJob(&Job{Name: id}))
 	}
 	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "pre_activation"}))
-	require.NoError(t, compiler.ensureConclusionIsLastJob(false))
+	require.NoError(t, compiler.jobManager.ensureConclusionIsLastJob(false))
 
 	var rendered strings.Builder
 	compiler.jobManager.WriteJobsYAML(&rendered)
@@ -172,7 +172,7 @@ func TestConclusionCustomPrerequisiteFailureReportingPath(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, compiler.jobManager.AddJob(conclusion))
 	require.NoError(t, compiler.buildCustomJobs(data, true))
-	require.NoError(t, compiler.finalizeBuiltJobs(data))
+	require.NoError(t, compiler.finalizeBuiltJobs(compiler.jobManager, data))
 
 	require.Contains(t, agent.Needs, "snapshot")
 	require.NotContains(t, agent.Needs, "follow_up")

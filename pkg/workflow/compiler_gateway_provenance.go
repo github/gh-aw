@@ -64,11 +64,11 @@ func (c *Compiler) addGatewayProvenanceJob(engines engineBinding, jobs *JobManag
 
 // Apply after job augmentation and typed condition lowering so no author-defined
 // job, status function, or activation output can bypass either gateway gate.
-func (c *Compiler) guardGatewayProvenanceJobs(data *WorkflowData) error {
+func (jm *JobManager) guardGatewayProvenanceJobs(data *WorkflowData) error {
 	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
-	for name, job := range c.jobManager.GetAllJobs() {
+	for name, job := range jm.ordered {
 		// Central trust settings must not resolve from an author-selected environment.
 		if name == gatewayProvenanceJobName {
 			job.Environment = ""

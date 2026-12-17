@@ -303,19 +303,19 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, in jobInp
 		return "", nil, nil, err
 	}
 	// Schema, taint, lint and checkout provenance must see exactly the bytes returned.
-	if err := c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content); err != nil {
+	if err := c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content, c.compileState.wildcardAppTokenSteps); err != nil {
 		return "", nil, nil, err
 	}
 	if c.lint {
 		refs := c.compilerGeneratedActionRefs(workflowData, doc.data.SafeOutputs)
-		if err := c.lintFinalWorkflow(workflowData, content, markdownPath, refs); err != nil {
+		if err := c.lintFinalWorkflow(workflowData, content, markdownPath, lintOrigins{actions: refs, checkouts: doc.checkouts}); err != nil {
 			return "", nil, nil, err
 		}
 	}
 	return content, secrets, actions, nil
 }
 
-func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput, requireSelfHostedRunners bool, yamlContent string) error { //nolint:largefunc // Validators share the parsed final document.
+func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput, requireSelfHostedRunners bool, yamlContent string, appSteps appTokenOrigins) error { //nolint:largefunc // Validators share the parsed final document.
 	// Always validate expression sizes - this is a hard limit from GitHub Actions (21KB)
 	// that cannot be bypassed, so we validate it unconditionally
 	workflowLog.Print("Validating expression sizes")
@@ -373,7 +373,7 @@ func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, l
 	}
 
 	if needsAppTokenCheck {
-		if err := c.validateAppTokenPermissions(parsedWorkflow, c.compileState.policy.Strict, len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
+		if err := c.validateAppTokenPermissions(parsedWorkflow, c.compileState.policy.Strict, len(workflowData.Connectors.WebhookSubscriptions) > 0, appSteps); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}

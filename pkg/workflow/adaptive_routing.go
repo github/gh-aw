@@ -405,15 +405,15 @@ func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, dat
 
 // finalizeAdaptiveRoutingMaxRunTime patches GH_AW_ROUTING_MAX_RUN_TIME_MINUTES in the
 // agent job's prepare step once all workflow jobs and needs edges have been finalized.
-func (c *Compiler) finalizeAdaptiveRoutingMaxRunTime(data *WorkflowData) {
+func (c *Compiler) finalizeAdaptiveRoutingMaxRunTime(jobs *JobManager, data *WorkflowData) {
 	if !c.adaptiveRoutingActive(data) {
 		return
 	}
-	agentJob, exists := c.jobManager.GetJob(string(constants.AgentJobName))
+	agentJob, exists := jobs.GetJob(string(constants.AgentJobName))
 	if !exists || agentJob == nil {
 		return
 	}
-	maxMinutes := strconv.Itoa(adaptiveRoutingMaxRunTimeMinutes(c.jobManager.GetAllJobs()))
+	maxMinutes := strconv.Itoa(adaptiveRoutingMaxRunTimeMinutes(jobs.GetAllJobs()))
 	for i, step := range agentJob.Steps {
 		if strings.Contains(step, adaptiveRoutingMaxRunTimePlaceholder) {
 			agentJob.Steps[i] = strings.ReplaceAll(step, adaptiveRoutingMaxRunTimePlaceholder, maxMinutes)

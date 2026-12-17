@@ -82,7 +82,7 @@ func TestBuildActivationJob_IncludesInlineSkillInventory(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	steps := strings.Join(job.Steps, "")
-	assert.Contains(t, steps, "Inventory installed skills")
+	assert.Contains(t, steps, "name: Inventory installed skills\n        if: (success() || failure()) && steps.setup.outcome == 'success'\n")
 	assert.Contains(t, steps, "/tmp/gh-aw/skill_inventory.json")
 }
 

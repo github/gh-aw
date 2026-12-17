@@ -106,8 +106,8 @@ func (c *Compiler) connectorOIDCSteps(data *WorkflowData, phase string) []string
 	return steps
 }
 
-func (c *Compiler) ensureConnectorOIDCJobPermissions(data *WorkflowData) {
-	for jobName, job := range c.jobManager.GetAllJobs() {
+func (c *Compiler) ensureConnectorOIDCJobPermissions(jobs *JobManager, data *WorkflowData) {
+	for jobName, job := range jobs.ordered {
 		phase := "agent"
 		switch jobName {
 		case string(constants.AgentJobName):

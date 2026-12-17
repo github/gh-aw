@@ -782,12 +782,12 @@ func buildFailedJobsDisplayNames(jobs map[string]*Job) map[string]string {
 
 // finalizeConclusionJobInventory shares one inventory after all jobs and author
 // overrides are known, using the same names that the compiler emits.
-func (c *Compiler) finalizeConclusionJobInventory() error {
-	conclusion, exists := c.jobManager.GetJob(string(constants.ConclusionJobName))
+func (jm *JobManager) finalizeConclusionJobInventory() error {
+	conclusion, exists := jm.GetJob(string(constants.ConclusionJobName))
 	if !exists {
 		return nil
 	}
-	jobs := c.jobManager.GetAllJobs()
+	jobs := jm.GetAllJobs()
 	names := buildFailedJobsDisplayNames(jobs)
 	eligible := make(map[string]bool, len(jobs))
 	for id, job := range jobs {

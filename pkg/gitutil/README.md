@@ -36,7 +36,7 @@ The `gitutil` package contains helpers for:
 | `ReadFileFromHEAD` | `func(filePath, gitRoot string) (string, error)` | Reads a file's content from the `HEAD` commit without `git show HEAD:path` interpolation by resolving a literal tree entry with `git ls-tree` and then reading the blob with `git cat-file`; rejects paths that escape the repository; requires `git` on `PATH` |
 | `SourceCommandContext` | `func(ctx context.Context, remoteURL string, args ...string) *exec.Cmd` | Constructs an isolated Git command for disposable source downloads and their follow-up operations; allows only HTTPS transport, disables hooks, templates, fsmonitor, credential helpers, interactive prompts and automatic maintenance, and ignores inherited Git configuration and environment overrides |
 | `SourceCommandOutputContext` | `func(ctx context.Context, remoteURL string, args ...string) ([]byte, error)` | Runs an isolated Git command capturing stdout, retrying anonymously if the configured token is rejected |
-| `SourceCommandCombinedOutputContext` | `func(ctx context.Context, remoteURL string, args ...string) ([]byte, error)` | Runs an isolated Git command capturing combined output, retrying anonymously if the configured token is rejected |
+| `SourceCommandCombinedOutputContext` | `func(ctx context.Context, remoteURL string, args ...string) ([]byte, error)` | Runs an isolated Git command capturing combined output (bounded to the first and last 32 KiB), retrying anonymously if the configured token is rejected |
 | `CreateSourceTempDir` | `func(pattern string) (string, error)` | Creates an absolute temporary directory for source-download clones |
 
 **Behavioral contracts**:

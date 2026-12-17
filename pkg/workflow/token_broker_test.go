@@ -321,11 +321,9 @@ func TestTokenBrokerRequestOnlyPreservesTaskCredentials(t *testing.T) {
 			source := "---\non: workflow_dispatch\nstrict: false\nengine: claude\ntoken-broker:\n  copilot-request: true\nsafe-outputs:\n  threat-detection: false\n" + tc.handler + "---\nTest."
 			data, err := compiler.ParseWorkflowString(source, "broker.md")
 			require.NoError(t, err)
-			_, err = compiler.compileToYAML(data, "broker.md")
+			output, err := compiler.CompileToYAML(data, "broker.md")
 			require.NoError(t, err)
-			job, exists := compiler.jobManager.GetJob("safe_outputs")
-			require.True(t, exists)
-			steps := strings.Join(job.Steps, "")
+			steps := extractJobSection(output, "safe_outputs")
 			assert.Contains(t, steps, tc.env+": ${{ secrets.GH_AW_AGENT_TOKEN")
 			assert.NotContains(t, steps, tokenBrokerURLEnv+":")
 			assert.NotContains(t, steps, `\"_token_broker\"`)
@@ -430,11 +428,11 @@ func TestTokenBrokerDoesNotGrantOIDCToCustomJobs(t *testing.T) {
 	source := "---\non: workflow_dispatch\nstrict: false\nengine: claude\ntoken-broker:\n  copilot-task: true\nsafe-outputs:\n  assign-to-agent:\n  threat-detection: false\njobs:\n  custom:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo custom\n        env:\n          GH_AW_TOKEN_BROKER_URL: ${{ secrets.GH_AW_TOKEN_BROKER_URL }}\n---\nTest."
 	data, err := compiler.ParseWorkflowString(source, "broker.md")
 	require.NoError(t, err)
-	_, err = compiler.compileToYAML(data, "broker.md")
+	output, err := compiler.CompileToYAML(data, "broker.md")
 	require.NoError(t, err)
-	job, exists := compiler.jobManager.GetJob("custom")
+	job, exists := lockJobs(t, output)["custom"]
 	require.True(t, exists)
-	assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token")
+	assert.NotContains(t, ExtractMapField(job, "permissions"), "id-token")
 }
 
 func TestTokenBrokerSupportsDetectionInference(t *testing.T) {
@@ -451,9 +449,9 @@ func TestTokenBrokerSupportsDetectionInference(t *testing.T) {
 	assert.Contains(t, output, "COPILOT_GITHUB_TOKEN: "+tokenBrokerCopilotRequestOutput)
 	assert.Contains(t, output, "name: Invalidate brokered Copilot credentials\n        if: always()")
 	assert.NotContains(t, output, "copilot-requests: write")
-	job, exists := compiler.jobManager.GetJob("detection")
-	require.True(t, exists)
-	assertTokenBrokerInvalidationLast(t, job)
+	_, steps, ok := strings.Cut(extractJobSection(output, "detection"), "\n    steps:\n")
+	require.True(t, ok)
+	assertTokenBrokerInvalidationLast(t, steps)
 }
 
 func TestTokenBrokerSupportsEvalsInference(t *testing.T) {
@@ -472,7 +470,7 @@ func TestTokenBrokerSupportsEvalsInference(t *testing.T) {
 	assert.Contains(t, steps, "id: token_broker_copilot_request")
 	assert.Contains(t, steps, "GH_AW_DECISIONS_API_KEY: "+tokenBrokerCopilotRequestOutput)
 	assert.Contains(t, strings.Join(job.Steps, ""), "name: Invalidate brokered Copilot credentials\n        if: always()")
-	assertTokenBrokerInvalidationLast(t, job)
+	assertTokenBrokerInvalidationLast(t, steps)
 	data.Evals.Model = "codex/gpt-6-luna"
 	job, err = compiler.buildEvalsJob(data)
 	require.NoError(t, err)
@@ -483,7 +481,7 @@ func TestTokenBrokerSupportsEvalsInference(t *testing.T) {
 	assert.NotContains(t, steps, tokenBrokerURLEnv)
 }
 
-func assertTokenBrokerInvalidationLast(t *testing.T, job *Job) {
+func assertTokenBrokerInvalidationLast(t *testing.T, steps string) {
 	t.Helper()
 	var compiled struct {
 		Steps []struct {
@@ -493,7 +491,7 @@ func assertTokenBrokerInvalidationLast(t *testing.T, job *Job) {
 			Env  map[string]string `yaml:"env"`
 		} `yaml:"steps"`
 	}
-	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(job.Steps, "")), &compiled))
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+steps), &compiled))
 	require.NotEmpty(t, compiled.Steps)
 	requestIndex := -1
 	invalidationIndex := -1

@@ -61,8 +61,8 @@ func TestConclusionPublishesUnarchivedUnifiedSession(t *testing.T) {
 		{name: "GHES", trigger: "issues", ghes: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewFileCompiler(CompilerOptions{GHESCompat: tt.ghes})
-			compiler.startJobTracking()
+			compiler := withTestJobs(NewFileCompiler(CompilerOptions{GHESCompat: tt.ghes}))
+
 			compiler.configureGHESCompatibility()
 			job, err := compiler.buildConclusionJob(&WorkflowData{
 				DisplayName: "Test workflow", Triggers: TriggerSummary{YAML: tt.trigger}, SafeOutputs: &SafeOutputsConfig{},
