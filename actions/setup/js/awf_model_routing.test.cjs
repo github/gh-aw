@@ -206,11 +206,10 @@ describe("awf_model_routing.cjs", () => {
   });
 
   it("codex_routing_effort_contract_requires_pin_review", () => {
-    // Reviewed pair: Codex 0.172.0 preserves all seven AWF routing-contract efforts unchanged
-    // (openai/codex rust-v0.172.0 codex-rs/protocol/src/openai_models.rs). Its additional parser
-    // values remain outside this contract. Both values are hard-coded on purpose; a pin bump must
-    // re-review the model-selection capabilities in pkg/workflow/data/engines/codex.md.
-    const reviewedCodexVersion = "0.172.0";
+    // Verified against openai/codex rust-v0.175.0 codex-rs/protocol/src/openai_models.rs.
+    // Keep the reviewed pin independent of the default: each bump needs a fresh review.
+    // Additional parser values remain outside the seven-effort AWF contract.
+    const reviewedCodexVersion = "0.175.0";
     const reviewedCodexEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
     const versionConstants = fs.readFileSync(new URL("../../../pkg/constants/version_constants.go", import.meta.url), "utf8");
     const pinned = versionConstants.match(/^const DefaultCodexVersion Version = "([^"]+)"/m)?.[1];
