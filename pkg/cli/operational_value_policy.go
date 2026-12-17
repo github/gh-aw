@@ -26,7 +26,7 @@ func defaultValueWindowPolicy() valueWindowPolicy {
 	return valueWindowPolicy{
 		Version: 1, Baseline: "exact_parent", BeforeDays: 7, AfterDays: 7,
 		DurabilityDays: 7, SampleEveryHours: 24, TrendEveryDays: 7,
-		MinimumBefore: 7, MinimumAfter: 7, IsolationBeforeDays: 7, IsolationAfterDays: 7, Overlap: "workflow",
+		MinimumBefore: 7, MinimumAfter: 7, IsolationBeforeDays: 7, IsolationAfterDays: 7, Overlap: "changed_files",
 	}
 }
 
@@ -37,6 +37,9 @@ func resolveValueWindowPolicy(recipe *valueRecipe) (valueWindowPolicy, error) {
 func resolveValuePolicy(recipe *valueRecipe, baseline string) (valueWindowPolicy, error) {
 	policy := defaultValueWindowPolicy()
 	policy.Baseline = baseline
+	if baseline == "paired_observation" {
+		policy.Overlap = "workflow"
+	}
 	if recipe != nil && len(recipe.Window) != 0 {
 		if err := decodeValueDeclaration(recipe.Window, &policy); err != nil {
 			return policy, err

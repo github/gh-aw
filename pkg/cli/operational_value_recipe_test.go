@@ -88,7 +88,17 @@ esac
 	assert.Nil(t, batch.Attributed)
 	assert.Equal(t, "batch_not_attributed", batch.Reason)
 	assert.Equal(t, new(5.0), single.Attributed)
-	assert.Equal(t, new(5.0), report.AttributedValue)
+	for i, want := range []struct {
+		kind  string
+		value float64
+	}{{"merge_record", 1}, {"merge_record", 1}, {"explicit_human", 5}} {
+		window := report.Windows[i]
+		assert.Equal(t, "all_gates_passed", window.Reason, "PR %d", window.PR)
+		assert.Equal(t, want.kind, window.AcceptanceKind, "PR %d", window.PR)
+		assert.Equal(t, new(want.value), window.Attributed, "PR %d", window.PR)
+	}
+	// Individually isolated batch merges count; only the descriptive batch aggregate is never attributed.
+	assert.Equal(t, new(7.0), report.AttributedValue)
 	for _, inspected := range report.InspectedWindows {
 		require.Len(t, inspected.Samples, 14)
 		for _, sample := range inspected.Samples {
@@ -157,7 +167,7 @@ func TestOperationalValueSlidesWindowSelection(t *testing.T) {
 				PR: pr, MergedAt: at, Before: valueSnapshot{Value: new(1.0)},
 				After: valueSnapshot{Value: new(2.0)}, Change: valueChange{Value: new(1.0),
 					Coverage: &valueCoverageChange{Closed: []string{"same-gap"}, Removed: []string{"retired"}}},
-				Status: "unavailable", Reason: "native_human_adoption_missing",
+				Status: "unavailable", Reason: "adoption_missing",
 			}
 			for d := -7; d < 7; d++ {
 				window.Samples = append(window.Samples, &valueSnapshot{At: at.Add(time.Duration(d) * 24 * time.Hour)})

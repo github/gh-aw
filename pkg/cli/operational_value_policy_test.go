@@ -59,7 +59,7 @@ func TestOperationalValuePolicySampling(t *testing.T) {
 func TestOperationalValuePolicyOverlap(t *testing.T) {
 	at := valueTestTime(t, "2026-09-28T16:37:55Z")
 	policy := defaultValueWindowPolicy()
-	policy.Overlap, policy.IsolationBeforeDays, policy.IsolationAfterDays = "changed_files", 1, 2
+	policy.IsolationBeforeDays, policy.IsolationAfterDays = 1, 2
 	window := valueWindow{PR: 1, MergedAt: at, ChangedFiles: []string{"a.go"}, Policy: policy}
 	outputs := []valueOutput{{PR: 2, Merged: at.Add(24 * time.Hour), Files: []string{"b.go"}}}
 	assert.Empty(t, valueOverlapReason(&window, outputs))
@@ -69,7 +69,9 @@ func TestOperationalValuePolicyOverlap(t *testing.T) {
 	assert.Equal(t, "overlap_evidence_missing", valueOverlapReason(&window, outputs))
 	outputs[0].Merged = at.Add(2*24*time.Hour + time.Second)
 	assert.Empty(t, valueOverlapReason(&window, outputs))
-	window.Policy = defaultValueWindowPolicy()
+	var err error
+	window.Policy, err = resolveValueWindowPolicy(&valueRecipe{Window: json.RawMessage(`{"overlap":"workflow"}`)})
+	require.NoError(t, err)
 	assert.Equal(t, "shared_workflow_merge_window", valueOverlapReason(&window, outputs))
 }
 

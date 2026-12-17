@@ -25,6 +25,8 @@ type valueOutput struct {
 	SHA       string    `json:"merge_sha,omitempty"`
 	Files     []string  `json:"changed_files,omitempty"`
 	base      string    // Verified whole-PR baseline, not necessarily inferable from a linear merge SHA.
+	// mergeVerified records that GitHub's PR metadata confirmed this URL merged at Merged with SHA.
+	mergeVerified bool
 }
 
 type valuePullRequest struct {
@@ -161,7 +163,7 @@ func resolveValueMerge(git valueGit, definition valueMeasurementDefinition, outp
 	if err != nil {
 		return err
 	}
-	output.SHA = pull.SHA
+	output.SHA, output.mergeVerified = pull.SHA, !pull.MergedAt.IsZero()
 	output.base, output.Files = "", nil
 	parents := strings.Fields(result)
 	// A single-parent tip of a multi-commit PR could be the last rebased commit.
