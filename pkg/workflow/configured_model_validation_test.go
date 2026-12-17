@@ -74,8 +74,8 @@ func TestWarnCopilotIntegrationModelAvailability(t *testing.T) {
 			os.Stderr = writer
 			defer func() { os.Stderr = oldStderr }()
 			compiler.warnCopilotIntegrationModelAvailability(&WorkflowData{
-				Model:        tt.model,
-				EngineConfig: &EngineConfig{ID: tt.engine, Env: tt.env},
+				Model:  tt.model,
+				Engine: &EngineConfig{ID: tt.engine, Env: tt.env},
 			}, "test.md")
 			require.NoError(t, writer.Close())
 			output, err := io.ReadAll(reader)
@@ -102,30 +102,30 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 		{
 			name: "general-purpose Copilot model",
 			data: &WorkflowData{
-				Model:        "copilot/mai-code-1.1-flash",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "copilot/mai-code-1.1-flash",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 			wantWarning: true,
 		},
 		{
 			name: "Copilot auto model",
 			data: &WorkflowData{
-				Model:        "copilot/auto",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "copilot/auto",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 		},
 		{
 			name: "bare auto with GitHub provider",
 			data: &WorkflowData{
-				Model:        "auto",
-				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: LLMProviderGitHub},
+				Model:  "auto",
+				Engine: &EngineConfig{ID: "codex", LLMProvider: LLMProviderGitHub},
 			},
 		},
 		{
 			name: "explicit GitHub provider",
 			data: &WorkflowData{
 				Model: "gpt-5.4",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:          "codex",
 					LLMProvider: LLMProviderGitHub,
 				},
@@ -135,15 +135,15 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 		{
 			name: "Codex Copilot model",
 			data: &WorkflowData{
-				Model:        "copilot/gpt-5.3-codex?effort=high",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "copilot/gpt-5.3-codex?effort=high",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 		},
 		{
 			name: "unknown GPT Copilot model",
 			data: &WorkflowData{
-				Model:        "copilot/gpt-6-unknown",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "copilot/gpt-6-unknown",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 			wantWarning: true,
 		},
@@ -151,7 +151,7 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 			name: "explicit GitHub provider with a modern Codex model",
 			data: &WorkflowData{
 				Model: "gpt-6-sol",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:          "codex",
 					LLMProvider: LLMProviderGitHub,
 				},
@@ -160,29 +160,29 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 		{
 			name: "modern Codex model with normalized prefix and effort",
 			data: &WorkflowData{
-				Model:        " Copilot/GPT-6.1-SOL?effort=high ",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  " Copilot/GPT-6.1-SOL?effort=high ",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 		},
 		{
 			name: "runtime expression",
 			data: &WorkflowData{
-				Model:        "copilot/${{ inputs.model }}",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "copilot/${{ inputs.model }}",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 		},
 		{
 			name: "OpenAI model",
 			data: &WorkflowData{
-				Model:        "openai/gpt-5.4",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "openai/gpt-5.4",
+				Engine: &EngineConfig{ID: "codex"},
 			},
 		},
 		{
 			name: "Copilot engine",
 			data: &WorkflowData{
-				Model:        "copilot/mai-code-1.1-flash",
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Model:  "copilot/mai-code-1.1-flash",
+				Engine: &EngineConfig{ID: "copilot"},
 			},
 		},
 	}
@@ -194,8 +194,8 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 		tests = append(tests, testCase{
 			name: "modern Codex Copilot model " + model,
 			data: &WorkflowData{
-				Model:        "copilot/" + model,
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Model:  "copilot/" + model,
+				Engine: &EngineConfig{ID: "codex"},
 			},
 		})
 	}
@@ -297,9 +297,10 @@ func TestWarnsWhenEngineCannotResolveAlias(t *testing.T) {
 				network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.firewallVersion}}
 			}
 			compiler.warnEngineCannotResolveModelAlias(&WorkflowData{
-				Model:        tt.model,
-				EngineConfig: &EngineConfig{ID: tt.engine, ModelCatalogDisabled: tt.catalogOff},
-				Slices:       FeatureSlices{Network: network, ModelPolicy: modelpolicy.Resolved{Aliases: aliases}},
+				Model:       tt.model,
+				Engine:      &EngineConfig{ID: tt.engine, ModelCatalogDisabled: tt.catalogOff},
+				Network:     network,
+				ModelPolicy: modelpolicy.Resolved{Aliases: aliases},
 			}, "test.md")
 			require.NoError(t, writer.Close())
 			output, err := io.ReadAll(reader)

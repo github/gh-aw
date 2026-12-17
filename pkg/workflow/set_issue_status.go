@@ -1,18 +1,13 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
+)
 
 var setIssueStatusLog = logger.New("workflow:set_issue_status")
 
-// SetIssueStatusConfig controls planning-status changes independently of legacy issue state.
-type SetIssueStatusConfig struct {
-	BaseSafeOutputConfig   `yaml:",inline"`
-	SafeOutputTargetConfig `yaml:",inline"`
-	SafeOutputFilterConfig `yaml:",inline"`
-	Allowed                []any `yaml:"allowed,omitempty"`
-	AllowClose             bool  `yaml:"allow-close,omitempty"`
-	AllowReopen            bool  `yaml:"allow-reopen,omitempty"`
-}
+type SetIssueStatusConfig = model.SetIssueStatusConfig
 
 func (c *Compiler) parseSetIssueStatusConfig(outputMap map[string]any) *SetIssueStatusConfig {
 	return parseConfigScaffold(outputMap, "set-issue-status", setIssueStatusLog,

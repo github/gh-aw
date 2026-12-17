@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,7 +70,8 @@ func (c *Compiler) CompileWorkflow(markdownPath string) error {
 func (c *Compiler) compileWorkflow(markdownPath string) error {
 	// Parse the markdown file
 	workflowLog.Printf("Parsing workflow file")
-	workflowData, err := c.ParseWorkflowFile(markdownPath)
+	file := c.inputsFor(markdownPath)
+	workflowData, err := c.parseFile(file)
 	if err != nil {
 		// ParseWorkflowFile already returns formatted compiler errors; pass them through.
 		if isFormattedCompilerError(err) {
@@ -80,35 +82,32 @@ func (c *Compiler) compileWorkflow(markdownPath string) error {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
-	_, err = c.compileWorkflowData(workflowData, markdownPath, c.workflowOutput())
+	_, err = c.compileWorkflowData(workflowData, file, c.workflowOutput())
 	return err
 }
 
-// resetForParse resets per-workflow parse state while preserving long-lived
-// compiler options, shared caches, batch warning lists, and workflowIdentifier.
-func (c *Compiler) resetForParse(markdownPath string) {
+func (c *Compiler) startCompile(workflowData *WorkflowData, file fileInputs) (engineBinding, error) {
 	c.workflowReads = workflowReadRecorder{}
-	c.markdownPath = markdownPath
-	c.workflowRun = c.newWorkflowRun(nil)
-	c.configureGHESCompatibility()
-}
-
-// resetForCompile resets per-workflow compile state while keeping parse results
-// needed by compilation (such as custom engine registrations) and long-lived
-// compiler options/caches intact.
-func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) {
-	// A single-use worker must retain reads from the parse phase too.
-	if c.worker == nil {
-		c.workflowReads = workflowReadRecorder{}
+	c.workflowRun = workflowRun{file: &file}
+	c.markdownPath = file.path
+	if c.importCache != nil {
+		c.importCache.SetContext(file.ctx)
 	}
-	c.workflowRun = c.newWorkflowRun(workflowData.engineCatalog)
-	c.stringRun = workflowData.SourceDocument != nil && workflowData.SourceDocument.Location.Virtual
-	c.sandboxedSteps.count = workflowData.sandboxedAgentStepCount
+	engines := c.newEngineBinding()
+	maps.Copy(engines.engineCatalog.definitions, workflowData.EngineDefinitions.ByID)
+	for _, def := range workflowData.EngineDefinitions.DeclaredRuntimes {
+		if err := engines.engineRegistry.registerDeclaredRuntime(def); err != nil {
+			return engineBinding{}, formatCompilerError(file.path, "error", err.Error(), err)
+		}
+	}
+	c.stringRun = workflowData.Document.Source != nil && workflowData.Document.Source.IsVirtual()
+	c.sandboxedSteps.count = workflowData.SandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
-	c.markdownPath = markdownPath
 	c.compileState = compileState{
-		active:          true,
-		policy:          c.bindCompilePolicy(workflowData),
+		cache:           &buildCache{},
+		pins:            &pinEvidence{},
+		policy:          compilePolicy{Strict: c.workflowStrict(workflowData), UseSamples: c.effectiveUseSamples(workflowData)},
+		features:        featureBindings{adaptive: c.bindAdaptiveRouting(workflowData)},
 		compiledVersion: c.emittedVersion(),
 	}
 
@@ -116,43 +115,37 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 	if c.ghesArtifactCompat {
 		actionPinsLog.Print("GHES compatibility mode enabled: artifact actions will use v3-compatible pins")
 	}
+	return engines, nil
 }
 
-// Restore the host's built-ins without reloading the embedded definitions.
-// The path and read recorder remain available for the worker outcome.
 func (c *Compiler) finishRun(host *EngineCatalog) {
-	c.compileState.active = false
-	c.workflowRun = c.newWorkflowRun(host)
-}
-
-func (c *Compiler) recordActionResolutionFailure(failure GHAWManifestResolutionFailure) {
-	if c == nil {
-		return
+	c.engineBinding = engineBinding{engineRegistry: host.registry, engineCatalog: host}
+	c.collectWorkflowReads()
+	c.workflowRun = workflowRun{}
+	if c.importCache != nil {
+		c.importCache.SetContext(c.ctx)
 	}
-	c.compileState.actionResolutionFailures = append(c.compileState.actionResolutionFailures, failure)
 }
 
-func (c *Compiler) recordDockerImages(images []string, pins []GHAWManifestContainer) {
-	if c == nil {
-		return
-	}
-	c.compileState.dockerImages = mergeDockerImages(c.compileState.dockerImages, images)
-	c.compileState.dockerImagePins = mergeDockerImagePins(c.compileState.dockerImagePins, pins)
+func (p *pinEvidence) recordActionResolutionFailure(failure GHAWManifestResolutionFailure) {
+	p.actionResolutionFailures = append(p.actionResolutionFailures, failure)
 }
 
-func (c *Compiler) allActionResolutionFailures(data *WorkflowData) []GHAWManifestResolutionFailure {
-	var parseFailures []GHAWManifestResolutionFailure
+func (p *pinEvidence) recordDockerImages(images []string, pins []GHAWManifestContainer) {
+	p.dockerImages = mergeDockerImages(p.dockerImages, images)
+	p.dockerImagePins = mergeDockerImagePins(p.dockerImagePins, pins)
+}
+
+// Combine source failures with this build's lookups (including safe outputs).
+// Keep source order for linting and let result and manifest sorting use a fresh slice.
+func (p pinEvidence) allActionResolutionFailures(data *WorkflowData) []GHAWManifestResolutionFailure {
+	var out []GHAWManifestResolutionFailure
 	if data != nil {
-		parseFailures = data.parseActionResolutionFailures
+		for _, ref := range data.Document.UnresolvedActions {
+			out = append(out, GHAWManifestResolutionFailure{Repo: ref.Repo, Ref: ref.Ref, ErrorType: string(ref.ErrorType)})
+		}
 	}
-	total := len(parseFailures) + len(c.compileState.actionResolutionFailures)
-	if total == 0 {
-		return nil
-	}
-	out := make([]GHAWManifestResolutionFailure, 0, total)
-	out = append(out, parseFailures...)
-	out = append(out, c.compileState.actionResolutionFailures...)
-	return out
+	return append(out, p.actionResolutionFailures...)
 }
 
 func (c *Compiler) compiledVersionForEmission() string {
@@ -166,13 +159,16 @@ func (c *Compiler) compiledVersionForEmission() string {
 }
 
 func (c *Compiler) buildCompileResult(data *WorkflowData) *CompileResult {
-	failures := c.allActionResolutionFailures(data)
+	failures := c.compileState.pins.allActionResolutionFailures(data)
 	slices.SortFunc(failures, compareResolutionFailures)
 	return &CompileResult{
+		WorkQueue:                c.compileState.features.queue,
 		DynamicSecretReferences:  slices.Clone(c.compileState.dynamicSecretReferences),
 		ActionResolutionFailures: failures,
 		CompiledVersion:          c.compiledVersionForEmission(),
-		RuntimeRequirements:      cloneRuntimeRequirements(c.compileState.runtimeRequirements),
+		RuntimeRequirements:      cloneRuntimeRequirements(c.compileState.cache.runtimeRequirements),
+		FrontmatterHash:          data.Document.FrontmatterHash,
+		BodyHash:                 data.Document.BodyHash,
 	}
 }
 
@@ -193,28 +189,35 @@ func (c *Compiler) configureGHESCompatibility() {
 //   - validateFeatureConfig: feature flags and action-mode override
 //   - validatePermissions: permissions parsing, MCP tool constraints, workflow_run security
 //   - validateToolConfiguration: safe-outputs, GitHub tools, dispatches, and resources
-func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath string) error {
+func (c *Compiler) validateWorkflowData(engines engineBinding, workflowData *WorkflowData, markdownPath string) error {
+	if isCopilotSDKMode(workflowData) && workflowData.Engine.Driver == "" {
+		if err := validateCopilotSDKEngineArgs(workflowData); err != nil {
+			return formatCompilerError(markdownPath, "error", err.Error(), err)
+		}
+	}
 	if err := c.validateWebhookWorkflow(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	// Public callers can change the rendered trigger block after parsing. Never
 	// apply a different workflow's target policy to the emitted events.
 	triggers := &workflowData.Triggers
-	if triggers.hasPullRequestTarget != (strings.Contains(triggers.YAML, "pull_request_target") && onSectionHasAnyTrigger(triggers.YAML, "pull_request_target")) {
+	if triggers.HasPullRequestTarget != (strings.Contains(triggers.YAML, "pull_request_target") && onSectionHasAnyTrigger(triggers.YAML, "pull_request_target")) {
 		return formatCompilerError(markdownPath, "error", "pull_request_target changed after parsing; reparse the workflow before compiling", nil)
 	}
-	if err := checkout.ValidateRuntimeEntries(workflowData.Slices.Checkout.Entries); err != nil {
+	if err := checkout.ValidateRuntimeEntries(workflowData.Checkout.Entries); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := c.validateEngineRuntimeRequirements(workflowData); err != nil {
+	if err := engines.validateEngineRuntimeRequirements(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateReservedWorkflowInputs(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := c.PrepareWorkQueuePolicy(workflowData, markdownPath); err != nil {
+	queue, err := c.PrepareWorkQueuePolicy(workflowData, markdownPath)
+	if err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
+	c.compileState.features.queue = queue
 	if err := c.validateWorkQueueTargets(workflowData, markdownPath); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
@@ -226,7 +229,7 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
-	if err := workflowData.Slices.Runner.Validate(); err != nil {
+	if err := workflowData.Runner.Validate(); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -237,15 +240,17 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 	if err := c.validateExpressions(workflowData, markdownPath); err != nil {
 		return err
 	}
-	c.validatePromptTools(workflowData, markdownPath)
+	c.validatePromptTools(engines, workflowData, markdownPath)
 	if err := c.validateActivationChecksForCompile(workflowData, markdownPath); err != nil {
 		return err
 	}
-	if err := c.validateFeatureConfig(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath); err != nil {
+	mode, err := c.validateFeatureConfig(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath)
+	if err != nil {
 		return err
 	}
+	c.compileState.policy.actionModeOverride = mode
 
-	if err := c.validateCodexCompatibility(workflowData); err != nil {
+	if err := c.validateCodexCompatibility(engines, workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -254,7 +259,7 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 		return err
 	}
 
-	return c.validateToolConfiguration(workflowData, markdownPath, workflowPermissions)
+	return c.validateToolConfiguration(engines, workflowData, markdownPath, workflowPermissions)
 }
 
 // shouldDowngradeDefaultToolsetPermissionError returns true when strict-mode
@@ -272,13 +277,10 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 	return slices.Equal(githubTool.Toolset, []GitHubToolset{"default"})
 }
 
-// generateAndValidateYAML generates GitHub Actions YAML and validates
-// the output size and format.
-func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput) (string, []string, []string, error) { //nolint:largefunc // Existing YAML generation and validation remains centralized.
-	if !c.compileState.active {
-		defer c.finishRun(c.engineCatalog)
-		c.resetForCompile(workflowData, markdownPath)
-	}
+// generateAndValidateYAML requires a build prepared by startCompile.
+// The caller owns cleanup, including when setup or rendering fails.
+func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, in jobInputs, lockFile string, output workflowOutput) (string, []string, []string, error) {
+	markdownPath := in.markdownPath
 	requireSelfHostedRunners, err := compilerenv.ResolveRequireSelfHostedRunners()
 	if err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
@@ -290,13 +292,20 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		requireSelfHostedRunners = requireSelfHostedRunners || repoConfig.RequireSelfHostedRunners
 	}
 
-	// Generate the YAML content along with the collected body secrets and action refs
-	// (returned to avoid a second scan of the full YAML in the caller for safe update enforcement).
-	yamlContent, bodySecrets, bodyActions, err := c.generateYAML(workflowData, markdownPath)
+	doc, err := c.prepareWorkflowYAML(workflowData, in)
 	if err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
 	}
+	return doc.finalize(markdownPath, func(content string) error {
+		if err := c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content); err != nil || !c.lint {
+			return err
+		}
+		refs := c.compilerGeneratedActionRefs(workflowData, doc.data.SafeOutputs)
+		return c.lintFinalWorkflow(workflowData, content, markdownPath, refs)
+	})
+}
 
+func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput, requireSelfHostedRunners bool, yamlContent string) error { //nolint:largefunc // Validators share the parsed final document.
 	// Always validate expression sizes - this is a hard limit from GitHub Actions (21KB)
 	// that cannot be bypassed, so we validate it unconditionally
 	workflowLog.Print("Validating expression sizes")
@@ -304,7 +313,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		// Store error first so we can write invalid YAML before returning
 		formattedErr := formatCompilerError(markdownPath, "error", fmt.Sprintf("expression size validation failed: %v", err), err)
 		output.writeInvalid(lockFile, yamlContent, "Invalid workflow YAML written to: ")
-		return "", nil, nil, formattedErr
+		return formattedErr
 	}
 
 	// Template injection validation and GitHub Actions schema validation both require a
@@ -331,7 +340,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 				if requireSelfHostedRunners {
 					reason = "self-hosted runner policy could not inspect compiled workflow"
 				}
-				return "", nil, nil, formatCompilerError(markdownPath, "error",
+				return formatCompilerError(markdownPath, "error",
 					fmt.Sprintf("%s: %v", reason, parseErr), parseErr)
 			}
 			// If parsing fails here the subsequent validators would also fail; keep going
@@ -342,7 +351,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 
 	if requireSelfHostedRunners {
 		if err := validateSelfHostedRunners(parsedWorkflow); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
+			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
 
@@ -354,8 +363,8 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 	}
 
 	if needsAppTokenCheck {
-		if err := c.validateAppTokenPermissions(parsedWorkflow, c.workflowStrict(workflowData), len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
+		if err := c.validateAppTokenPermissions(parsedWorkflow, c.compileState.policy.Strict, len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
+			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
 
@@ -378,7 +387,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 	}
 	if templateErr != nil {
 		if !isThreatDetectionDiagnosticSuppressed(templateErr, workflowData.ThreatDetectionSuppressions, time.Now()) {
-			return "", nil, nil, templateErr
+			return templateErr
 		}
 		templateInjectionValidationLog.Print("Skipping CTR-006 diagnostic due to active threat-detection-suppress entry")
 	}
@@ -402,7 +411,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 			// the source frontmatter so the error is IDE-navigable.
 			fieldLine := 1
 			if fieldName := extractSchemaErrorField(schemaErr); fieldName != "" {
-				frontmatterLines := strings.Split(strings.ReplaceAll(workflowData.FrontmatterYAML, "\r\n", "\n"), "\n") //nolint:splitlinesonnewline // Normalize CRLF while preserving source line coordinates.
+				frontmatterLines := strings.Split(strings.ReplaceAll(workflowData.Document.FrontmatterYAML, "\r\n", "\n"), "\n") //nolint:splitlinesonnewline // Normalize CRLF while preserving source line coordinates.
 				if line := findFrontmatterFieldLine(frontmatterLines, 2, fieldName); line > 0 {
 					fieldLine = line
 				}
@@ -411,7 +420,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 			formattedErr := formatCompilerErrorWithPosition(markdownPath, fieldLine, 1, "error",
 				fmt.Sprintf("invalid workflow: %v", schemaErr), schemaErr)
 			output.writeInvalid(lockFile, yamlContent, "Invalid workflow YAML written to: ")
-			return "", nil, nil, formattedErr
+			return formattedErr
 		}
 
 		// Validate container images used in MCP configurations
@@ -426,41 +435,37 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		// Validate runtime packages (npx, uv)
 		workflowLog.Print("Validating runtime packages")
 		if err := c.validateRuntimePackages(workflowData); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("runtime package validation failed: %v", err), err)
+			return formatCompilerError(markdownPath, "error", fmt.Sprintf("runtime package validation failed: %v", err), err)
 		}
 
 		// Validate firewall configuration (log-level enum)
 		workflowLog.Print("Validating firewall configuration")
 		if err := c.validateFirewallConfig(workflowData); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("firewall configuration validation failed: %v", err), err)
+			return formatCompilerError(markdownPath, "error", fmt.Sprintf("firewall configuration validation failed: %v", err), err)
 		}
 
 		// Validate repository features (discussions, issues)
 		workflowLog.Print("Validating repository features")
 		if err := c.validateRepositoryFeatures(workflowData); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("repository feature validation failed: %v", err), err)
+			return formatCompilerError(markdownPath, "error", fmt.Sprintf("repository feature validation failed: %v", err), err)
 		}
 	} else if c.verbose {
 		c.emitDiagnostic(console.FormatWarningMessageStderr("Schema validation available but skipped (use SetSkipValidation(false) to enable)"))
 		c.IncrementWarningCount()
 	}
 
-	if err := c.lintCompiledWorkflow(workflowData, yamlContent, markdownPath); err != nil {
-		return "", nil, nil, err
-	}
-
-	return yamlContent, bodySecrets, bodyActions, nil
+	return nil
 }
 
 // A host selects one sink for both successful output and validation failures.
 type workflowOutput interface {
-	writeLock(lockFile, yamlContent string) (displaySize string, err error)
+	writeLock(lockFile, yamlContent, markdownPath string) (displaySize string, err error)
 	writeInvalid(lockFile, yamlContent, message string)
 }
 
 type memoryWorkflowOutput struct{ yaml string }
 
-func (out *memoryWorkflowOutput) writeLock(_ string, yamlContent string) (string, error) {
+func (out *memoryWorkflowOutput) writeLock(_, yamlContent, _ string) (string, error) {
 	out.yaml = yamlContent
 	return "", nil
 }
@@ -472,7 +477,12 @@ type fileWorkflowOutput struct {
 	changed bool
 }
 
-func (out *fileWorkflowOutput) writeLock(lockFile, yamlContent string) (string, error) {
+func wroteLock(output workflowOutput) bool {
+	file, ok := output.(*fileWorkflowOutput)
+	return ok && file.changed
+}
+
+func (out *fileWorkflowOutput) writeLock(lockFile, yamlContent, _ string) (string, error) {
 	workflowLog.Printf("Writing output to: %s", lockFile)
 	existing, err := os.ReadFile(lockFile)
 	if err == nil && normalizeHeredocDelimiters(string(existing)) == normalizeHeredocDelimiters(yamlContent) {
@@ -518,7 +528,10 @@ func (c *Compiler) workflowOutput() workflowOutput {
 }
 
 func (c *Compiler) writeWorkflowOutput(output workflowOutput, lockFile, yamlContent, markdownPath string) error {
-	size, err := output.writeLock(lockFile, yamlContent)
+	if err := c.requestContext().Err(); err != nil {
+		return err
+	}
+	size, err := output.writeLock(lockFile, yamlContent, markdownPath)
 	if err != nil || c.worker != nil {
 		return err
 	}
@@ -659,22 +672,21 @@ func (c *Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath 
 // authorization verification, and SBOM export) without writing them onto workflowData.
 func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error) {
 	defer c.finishRun(c.engineCatalog)
-	return c.compileWorkflowData(workflowData, markdownPath, c.workflowOutput())
+	return c.compileWorkflowData(workflowData, c.inputsFor(markdownPath), c.workflowOutput())
 }
 
-func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath string, output workflowOutput) (*CompileResult, error) { //nolint:largefunc // Existing compilation lifecycle remains centralized.
+func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInputs, output workflowOutput) (*CompileResult, error) { //nolint:largefunc // Existing compilation lifecycle remains centralized.
+	markdownPath := file.path
 	// Track compilation time for performance monitoring
 	startTime := time.Now()
 	defer func() {
 		workflowLog.Printf("Compilation completed in %v", time.Since(startTime))
 	}()
 
-	c.resetForCompile(workflowData, markdownPath)
-
-	// Direct callers can reuse WorkflowData and change RunsOn between compiles.
-	// Parsed workflows already distinguish explicit runners from defaults.
-	if workflowData.SourceDocument == nil {
-		workflowData.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(workflowData.RunsOn))
+	workflowData = workflowForCompile(workflowData)
+	engines, err := c.startCompile(workflowData, file)
+	if err != nil {
+		return nil, err
 	}
 
 	// Generate lock file name
@@ -688,8 +700,8 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	// CompileWorkflowData is also a public entry point, so enforce the
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
-	if err := c.withStrictMode(c.workflowStrict(workflowData), func() error {
-		return c.validateStrictFirewall("", nil, &workflowData.Slices.Sandbox)
+	if err := c.withStrictMode(c.compileState.policy.Strict, func() error {
+		return c.validateStrictFirewall("", nil, &workflowData.Sandbox)
 	}); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
@@ -733,6 +745,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 			}
 		} else {
 			workflowLog.Printf("Lock file %s not found in HEAD commit (%v); falling back to filesystem read.", lockFile, readErr)
+			c.workflowReads.recordPath(lockFile)
 			if existingContent, fsErr := os.ReadFile(lockFile); fsErr == nil {
 				oldHasPR, oldHasPRTarget = extractPullRequestEventPresenceFromCompiledWorkflow(string(existingContent))
 				if m, parseErr := ExtractGHAWManifestFromLockFile(string(existingContent)); parseErr == nil {
@@ -755,7 +768,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	}
 
 	// Validate workflow data
-	if err := c.validateWorkflowData(workflowData, markdownPath); err != nil {
+	if err := c.validateWorkflowData(engines, workflowData, markdownPath); err != nil {
 		// validateWorkflowData always returns formatCompilerError results; pass through directly.
 		// If an unformatted error somehow slips through, wrap it with compiler context.
 		if isFormattedCompilerError(err) {
@@ -763,9 +776,11 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 		}
 		return nil, formatCompilerError(markdownPath, "error", "workflow validation: "+err.Error(), err)
 	}
+	// Generation still reads the run's engines. Reuse the validated binding.
+	c.engineBinding = engines
 
 	// Note: Markdown content size is now handled by splitting into multiple steps in generatePrompt
-	workflowLog.Printf("Workflow: %s, Tools: %d", workflowData.Name, len(workflowData.Tools.GetToolNames()))
+	workflowLog.Printf("Workflow: %s, Tools: %d", workflowData.DisplayName, len(workflowData.Tools.GetToolNames()))
 
 	// Note: compute-text functionality is now inlined directly in the task job
 	// instead of using a shared action file
@@ -777,7 +792,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	// Generate and validate YAML (also embeds the new gh-aw-manifest in the header).
 	// Returns the collected body secrets and action refs to avoid duplicate scans for
 	// safe update enforcement.
-	yamlContent, bodySecrets, bodyActions, err := c.generateAndValidateYAML(workflowData, markdownPath, lockFile, output)
+	yamlContent, bodySecrets, bodyActions, err := c.generateAndValidateYAML(workflowData, jobInputs{engines, markdownPath}, lockFile, output)
 	if err != nil {
 		// generateAndValidateYAML always returns formatCompilerError results; pass through directly.
 		// If an unformatted error somehow slips through, wrap it with compiler context.
@@ -787,8 +802,13 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 		return nil, formatCompilerError(markdownPath, "error", "YAML generation: "+err.Error(), err)
 	}
 	compileResult := c.buildCompileResult(workflowData)
-	c.reportDefaultModelRouting(workflowData, markdownPath)
-	c.reportAutoModelRouting(workflowData, markdownPath)
+	report := postLintReport{markdownPath: markdownPath}
+	if isModelRoutingImplicit(workflowData) {
+		report.implicitEngine = new(workflowData.Engine.ID)
+	}
+	if outcome := workflowData.ModelPolicy.AutoRouting; outcome != nil {
+		report.autoRouting = new(*outcome)
+	}
 
 	// Enforce safe update mode: emit a warning prompt (not a hard error) when unapproved
 	// secrets or action changes are detected.  body* vars contain data collected from the
@@ -800,10 +820,10 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 		prTransition := PullRequestEventTransition{
 			OldHasPullRequest:           oldHasPR,
 			OldHasPullRequestTarget:     oldHasPRTarget,
-			CurrentHasPullRequest:       workflowData.Triggers.hasPullRequest,
-			CurrentHasPullRequestTarget: workflowData.Triggers.hasPullRequestTarget,
+			CurrentHasPullRequest:       workflowData.Triggers.HasPullRequest,
+			CurrentHasPullRequestTarget: workflowData.Triggers.HasPullRequestTarget,
 		}
-		if enforceErr := EnforceSafeUpdate(SafeUpdateOptions{
+		if err := EnforceSafeUpdate(SafeUpdateOptions{
 			Manifest:                oldManifest,
 			SecretNames:             bodySecrets,
 			DynamicSecretReferences: compileResult.DynamicSecretReferences,
@@ -811,25 +831,57 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 			CurrentRedirect:         workflowData.Redirect,
 			PullRequestTransition:   prTransition,
 			MemoryValidationScripts: collectMemoryValidationScripts(workflowData),
-		}); enforceErr != nil {
-			warningMsg := buildSafeUpdateWarningPrompt(enforceErr.Error())
-			c.AddSafeUpdateWarning(warningMsg)
-			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", enforceErr.Error()))
-			c.IncrementWarningCount()
+		}); err != nil {
+			report.safeUpdateViolation = err.Error()
 		}
 	}
 
-	// Mark compiler-generated actions as used to prevent pruning.
-	// This handles actions that are hardcoded in code generators (cache.go,
-	// checkout_step_generator.go, etc.) rather than resolved from markdown workflows.
-	if resolver := c.GetSharedActionResolver(); resolver != nil {
-		resolver.MarkCompilerGeneratedActionsAsUsed()
+	if c.worker != nil {
+		c.worker.postLint = &report
+	} else {
+		report.publish(c)
 	}
 
 	// Write output
 	if err := c.writeWorkflowOutput(output, lockFile, yamlContent, markdownPath); err != nil {
 		return nil, err
 	}
-
+	compileResult.LockFileChanged = wroteLock(output)
 	return compileResult, nil
+}
+
+// postLintReport owns the resolved routing decisions and violation text, not
+// the caller's workflow. Only after lint reporting succeeds does the accepting
+// compiler apply quiet/batch policy, count warnings and mark generated actions.
+type postLintReport struct {
+	markdownPath        string
+	implicitEngine      *string
+	autoRouting         *AutoModelRoutingOutcome
+	safeUpdateViolation string
+}
+
+func (r postLintReport) publish(c *Compiler) {
+	if r.implicitEngine != nil {
+		c.reportDefaultModelRouting(*r.implicitEngine, r.markdownPath)
+	}
+	c.reportAutoModelRouting(r.autoRouting, r.markdownPath)
+	if r.safeUpdateViolation != "" {
+		c.AddSafeUpdateWarning(buildSafeUpdateWarningPrompt(r.safeUpdateViolation))
+		c.emitCountedWarning(formatCompilerMessage(r.markdownPath, "warning", r.safeUpdateViolation))
+	}
+
+	// Hardcoded generator actions aren't necessarily resolved from Markdown.
+	if resolver := c.GetSharedActionResolver(); resolver != nil {
+		resolver.MarkCompilerGeneratedActionsAsUsed()
+	}
+}
+
+func workflowForCompile(data *WorkflowData) *WorkflowData {
+	// Source hashes and direct-caller runner metadata belong to this attempt.
+	// Parsed workflows already distinguish explicit runners from defaults.
+	working := *data
+	if working.Document.Source == nil {
+		working.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(working.RunsOn))
+	}
+	return &working
 }

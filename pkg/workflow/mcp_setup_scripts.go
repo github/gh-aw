@@ -13,12 +13,12 @@ import (
 var mcpSetupScriptsLog = logger.New("workflow:mcp_setup_scripts")
 
 func generateMCPScriptsSetup(yaml *strings.Builder, workflowData *WorkflowData) error {
-	if !workflowData.Slices.MCPScripts.Enabled() {
+	if !workflowData.MCPScripts.Enabled() {
 		mcpSetupScriptsLog.Print("MCP scripts not enabled, skipping setup generation")
 		return nil
 	}
 
-	mcpScripts := &workflowData.Slices.MCPScripts
+	mcpScripts := &workflowData.MCPScripts
 	mcpSetupScriptsLog.Printf("Generating MCP scripts setup: tools=%d", len(mcpScripts.Tools))
 	yaml.WriteString("      - name: Write MCP Scripts Config\n")
 	yaml.WriteString("        # runner-guard:ignore RGS-018 -- writes first-party mcp-scripts tools.json manifest and mcp-server.cjs shim generated verbatim from the gh-aw compiler template, not an attacker-controlled dropper.\n")

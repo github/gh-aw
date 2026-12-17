@@ -965,14 +965,14 @@ Analyze outputs.
 			{
 				name: "native OpenAI",
 				data: &WorkflowData{
-					EngineConfig: &EngineConfig{ID: "codex"},
-					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+					Engine:      &EngineConfig{ID: "codex"},
+					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				},
 			},
 			{
 				name: "Azure OIDC",
 				data: &WorkflowData{
-					EngineConfig: &EngineConfig{
+					Engine: &EngineConfig{
 						ID: "codex",
 						Auth: &EngineAuthConfig{
 							Type: "github-oidc", Provider: "azure",
@@ -985,7 +985,7 @@ Analyze outputs.
 			{
 				name: "OpenAI WIF",
 				data: &WorkflowData{
-					EngineConfig: &EngineConfig{
+					Engine: &EngineConfig{
 						ID: "codex",
 						Auth: &EngineAuthConfig{
 							Type: "github-oidc", Provider: "openai",
@@ -998,7 +998,7 @@ Analyze outputs.
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				compiler := NewCompiler()
-				prepare := strings.Join(compiler.buildPrepareDetectionEngineConfigForExternalDetectorStep(tc.data), "")
+				prepare := strings.Join(compiler.buildPrepareDetectionEngineConfigForExternalDetectorStep(tc.data, compiler.getThreatDetectionEngineID(tc.data)), "")
 				execStep := strings.Join(compiler.buildExternalDetectorExecutionStep(tc.data), "")
 				for _, forbidden := range []string{"--direct-tools", "models.json", "model_catalog_json", "[features]", "code_mode"} {
 					require.NotContains(t, prepare, forbidden)
@@ -1379,7 +1379,7 @@ func TestStandaloneCLIProxyStep(t *testing.T) {
 	data := &WorkflowData{Tools: NewTools(map[string]any{"github": map[string]any{"mode": "cli"}})}
 	wantImage := resolveProxyContainerImage(resolvedMCPGatewaySandbox(data).MCP, data)
 	gotStep := NewCompiler().buildStartCliProxyStepYAML(data)
-	if data.Slices.Sandbox.MCP != nil {
+	if data.Sandbox.MCP != nil {
 		t.Fatal("rendering the CLI proxy step mutated the workflow's MCP configuration")
 	}
 	wantStep := `      - name: Start CLI Proxy
@@ -1404,12 +1404,14 @@ func TestStandaloneCLIProxyStep(t *testing.T) {
 
 func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 	cliTools := func() map[string]any { return map[string]any{"github": map[string]any{"mode": "cli"}} }
-	detectionData := newDetectionBase(&WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}, "claude", actionPinServices{})
-	detectionData.Tools = NewTools(cliTools())
+	detectionData := testRun(runPhaseDetection, &WorkflowData{
+		Engine: &EngineConfig{ID: "claude"}, Tools: NewTools(cliTools()),
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+	})
 	evalsData := testRun(runPhaseEvals, &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "claude"},
-		Tools:        NewTools(cliTools()),
-		Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
+		Engine:  &EngineConfig{ID: "claude"},
+		Tools:   NewTools(cliTools()),
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 	})
 
 	for _, tt := range []struct {

@@ -41,9 +41,9 @@ func TestClaudeEngineWithToolsTimeout(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				ToolsTimeout: tt.toolsTimeout,
-				Tools:        NewTools(map[string]any{}),
+				Tools: NewTools(map[string]any{}),
 			}
+			workflowData.Tools.ResolvedTimeout = tt.toolsTimeout
 
 			// Get execution steps
 			executionSteps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
@@ -138,12 +138,12 @@ func TestCodexEngineWithToolsTimeout(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				ToolsTimeout: tt.toolsTimeout,
-				Name:         "test-workflow",
 				Tools: NewTools(map[string]any{
 					"github": map[string]any{},
 				}),
+				DisplayName: "test-workflow",
 			}
+			workflowData.Tools.ResolvedTimeout = tt.toolsTimeout
 
 			// Render MCP config
 			var configBuilder strings.Builder
@@ -337,9 +337,9 @@ func TestCopilotEngineWithToolsTimeout(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				ToolsTimeout: tt.toolsTimeout,
-				Tools:        NewTools(map[string]any{}),
+				Tools: NewTools(map[string]any{}),
 			}
+			workflowData.Tools.ResolvedTimeout = tt.toolsTimeout
 
 			// Get execution steps
 			executionSteps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")

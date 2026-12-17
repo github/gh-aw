@@ -288,6 +288,68 @@ func TestWasmGolden_CompileWithImports(t *testing.T) {
 	})
 }
 
+func TestWasmGolden_PromptEnvironmentEdits(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "workflow.md"
+	compiler := newHostContractCompiler(t, "string", path)
+	data, err := compiler.ParseWorkflowString(`---
+on: workflow_dispatch
+engine: copilot
+features:
+  system-prompt: eager
+checkout:
+  - path: ${{ env.CHECKOUT_PATH }}
+env:
+  REGION: local
+  CHECKOUT_PATH: docs
+---
+Review ${{ env.REGION }}.
+`, path)
+	require.NoError(t, err)
+	compile := func() (string, error) {
+		t.Helper()
+		before := snapshotWorkflowData(data)
+		output, err := compiler.CompileToYAML(data, path)
+		require.Equal(t, before, snapshotWorkflowData(data))
+		return output, err
+	}
+	original, err := compile()
+	require.NoError(t, err)
+	const metrics = "  GH_AW_OTEL_METRICS: ${{ vars.GH_AW_OTEL_METRICS || 'true' }}"
+	require.Contains(t, original, metrics)
+	require.Contains(t, extractWorkflowStepByName(t, original, "Print prompt"), `REGION: ""`)
+	const binding = "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_PATH:"
+	require.Contains(t, extractWorkflowStepByName(t, original, "Create prompt with built-in context"), binding)
+
+	data.Env.YAML = "env:\n  REGION: ${{ secrets.PRIVATE }}\n  INVALID: ${{ runner.os }}\n"
+	_, err = compile()
+	require.ErrorContains(t, err, "env.INVALID")
+	data.Env.YAML = "env:\n  REGION: ${{ secrets.PRIVATE }}\n"
+	_, err = compile()
+	const message = "prompt expression env.REGION references a credential; prompt creation has no secrets available. Use a non-secret environment variable or pass credentials only to the step that needs them"
+	require.EqualError(t, err, formatCompilerError(path, "error", message, nil).Error())
+
+	data.Env.YAML = "env:\n  REGION: updated\n  CHECKOUT_PATH: ${{ secrets.PRIVATE }}\n  OTEL_SERVICE_NAME: custom\n  NOTES: |\n    first\n    second\n"
+	updated, err := compile()
+	require.NoError(t, err)
+	require.NotContains(t, updated, metrics, "compilation must not reapply parse-time defaults after caller edits")
+	require.Contains(t, updated, "  REGION: updated")
+	require.Contains(t, extractWorkflowStepByName(t, updated, "Print prompt"), `NOTES: ""`)
+	require.NotContains(t, extractWorkflowStepByName(t, updated, "Create prompt with built-in context"), binding)
+
+	require.Contains(t, updated, "  OTEL_SERVICE_NAME: custom")
+	compiler.dryRun = true
+	dry, err := compile()
+	require.NoError(t, err)
+	require.Contains(t, dry, "  NOTES: |\n    first\n    second\n")
+	require.NotContains(t, dry, "  OTEL_SERVICE_NAME: custom")
+	require.NotContains(t, extractWorkflowStepByName(t, dry, "Print prompt"), "OTEL_SERVICE_NAME:")
+	compiler.dryRun = false
+	again, err := compile()
+	require.NoError(t, err)
+	require.Equal(t, updated, again)
+}
+
 // TestWasmGolden_RoundTrip verifies that compiling the same input twice produces
 // identical output (determinism check for the wasm compiler path).
 func TestWasmGolden_RoundTrip(t *testing.T) {

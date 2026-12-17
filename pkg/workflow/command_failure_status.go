@@ -21,7 +21,7 @@ func commandFailureStatusPermissions(data *WorkflowData) *Permissions {
 			perms.Set(PermissionIssues, PermissionWrite)
 		}
 	}
-	cmds := data.Slices.Commands
+	cmds := data.Triggers.Commands
 	if cmds.Slash.Enabled() {
 		for _, event := range FilterCommentEvents(cmds.Slash.Events) {
 			addEvent(event.EventName)
@@ -35,8 +35,8 @@ func commandFailureStatusPermissions(data *WorkflowData) *Permissions {
 	return perms
 }
 
-func (c *Compiler) commandFailureStatusCondition(data *WorkflowData) (string, error) {
-	cmds := data.Slices.Commands
+func commandFailureStatusCondition(jobs *JobManager, data *WorkflowData) (string, error) {
+	cmds := data.Triggers.Commands
 	var matches []ConditionNode
 	if cmds.Slash.Enabled() {
 		match := BuildNotEquals(
@@ -67,7 +67,7 @@ func (c *Compiler) commandFailureStatusCondition(data *WorkflowData) (string, er
 		&ExpressionNode{Expression: "failure() && !cancelled()"},
 		BuildDisjunction(false, matches...),
 	)
-	if _, exists := c.jobManager.GetJob(string(constants.PreActivationJobName)); exists {
+	if _, exists := jobs.GetJob(string(constants.PreActivationJobName)); exists {
 		condition = BuildAnd(condition, &ExpressionNode{
 			Expression: "needs.pre_activation.result == 'success' && needs.pre_activation.outputs.activated == 'true'",
 		})
@@ -77,7 +77,7 @@ func (c *Compiler) commandFailureStatusCondition(data *WorkflowData) (string, er
 
 func commandFailureStatusNativeSlashEvents(data *WorkflowData) ConditionNode {
 	var events []ConditionNode
-	for _, event := range FilterCommentEvents(data.Slices.Commands.Slash.Events) {
+	for _, event := range FilterCommentEvents(data.Triggers.Commands.Slash.Events) {
 		eventCheck := ConditionNode(BuildEventTypeEquals(GetActualGitHubEventName(event.EventName)))
 		if event.IsIssueComment || event.IsPRComment {
 			issue := BuildPropertyAccess("github.event.issue")
@@ -93,27 +93,27 @@ func commandFailureStatusNativeSlashEvents(data *WorkflowData) ConditionNode {
 	return BuildDisjunction(false, events...)
 }
 
-func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
-	if !data.Slices.ActivationFeedback.StatusComment.FailureOnly() {
+func (c *Compiler) addCommandFailureStatusJob(jobs *JobManager, data *WorkflowData) error {
+	if !data.Triggers.ActivationFeedback.StatusComment.FailureOnly() {
 		return nil
 	}
 	if _, exists := data.Jobs[commandFailureStatusJob]; exists {
 		return errors.New("jobs.command_failure_status is reserved when on.status-comment is failure-only; rename the custom job")
 	}
-	condition, err := c.commandFailureStatusCondition(data)
+	condition, err := commandFailureStatusCondition(jobs, data)
 	if err != nil {
 		return err
 	}
 	perms := commandFailureStatusPermissions(data)
 	jobPerms := NewPermissions()
 	jobPerms.Set(PermissionContents, PermissionRead)
-	if data.Slices.ActivationCredentials.MayUseGitHubToken() {
+	if data.Triggers.ActivationCredentials.MayUseGitHubToken() {
 		jobPerms.Merge(perms)
 	}
 	steps := c.generateCheckoutActionsFolder(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	steps = append(steps, c.generateSetupStepForJob(commandFailureStatusJob, data, setupRef, SetupActionDestination, false, "", "", "")...)
-	if app := data.Slices.ActivationCredentials.GitHubApp; app != nil {
+	if app := data.Triggers.ActivationCredentials.GitHubApp; app != nil {
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
 			commandFailureStatusJob, app, perms, "", "",
 			"Generate GitHub App token for failure status comment", "activation-app-token",
@@ -125,7 +125,7 @@ func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
 	)
 	env := &activationJobBuildContext{data: data}
 	addActivationSafeOutputMessagesEnv(env)
-	cmds := data.Slices.Commands
+	cmds := data.Triggers.Commands
 	if cmds.Label.Enabled() && (cmds.Label.Decentralized || cmds.Slash.Centralized) {
 		labels, err := json.Marshal(cmds.Label.Names)
 		if err != nil {
@@ -154,11 +154,11 @@ func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
 		generateCommandFailureStatusScript(),
 	)
 	var environment string
-	if activation, ok := c.jobManager.GetJob(string(constants.ActivationJobName)); ok {
+	if activation, ok := jobs.GetJob(string(constants.ActivationJobName)); ok {
 		environment = activation.Environment
 	}
 	// Every other job must have settled, including jobs that run after conclusion.
-	return c.jobManager.AddJob(&Job{
+	return jobs.AddJob(&Job{
 		Name:             commandFailureStatusJob,
 		DisplayName:      "Command failure status",
 		RunsOn:           c.formatFrameworkJobRunsOn(data),
@@ -166,7 +166,7 @@ func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
 		actionsCondition: true,
 		Permissions:      jobPerms,
 		Environment:      environment,
-		Needs:            sliceutil.SortedKeys(c.jobManager.GetAllJobs()),
+		Needs:            sliceutil.SortedKeys(jobs.GetAllJobs()),
 		Steps:            steps,
 	})
 }

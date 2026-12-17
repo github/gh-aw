@@ -53,37 +53,37 @@ func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
 	if !ok {
 		return
 	}
-	if data.Slices.ModelPolicy.HasCustomAlias("auto") {
+	if data.ModelPolicy.HasCustomAlias("auto") {
 		modelRoutingAutoLog.Printf("Preserving custom models.auto alias in %s", filepath.Base(ctx.cleanPath))
 		return
 	}
 	fromImport := !ctx.engineSetup.mainEngine.authoredAutoModelLocally
 	canPinLocalProvider := ctx.engineSetup.mainEngine.canPinGitHubProviderLocally
-	if data.EngineConfig == nil {
+	if data.Engine == nil {
 		outcome := modelpolicy.KeepAutoRoutingOutcome(authored, "", fromImport, "no engine configuration")
-		data.Slices.ModelPolicy.AutoRouting = outcome
+		data.ModelPolicy.AutoRouting = outcome
 		return
 	}
-	if data.EngineConfig.ModelRouting != nil {
+	if data.Engine.ModelRouting != nil {
 		outcome := &AutoModelRoutingOutcome{
 			AuthoredModel:            authored,
-			EngineID:                 data.EngineConfig.ID,
+			EngineID:                 data.Engine.ID,
 			FromImport:               fromImport,
 			AlreadyConfiguredRouting: true,
 		}
-		data.Slices.ModelPolicy.AutoRouting = outcome
+		data.ModelPolicy.AutoRouting = outcome
 		modelRoutingAutoLog.Printf("Model %q is overridden by existing model-routing config in %s", authored, filepath.Base(ctx.cleanPath))
 		return
 	}
 	outcome := c.resolveAutoModelRouting(data, authored, fromImport, canPinLocalProvider, filepath.Base(ctx.cleanPath))
-	data.Slices.ModelPolicy.AutoRouting = outcome
+	data.ModelPolicy.AutoRouting = outcome
 }
 
 func (c *Compiler) resolveAutoModelRouting(data *WorkflowData, authored string, fromImport, canPinLocalProvider bool, workflowFile string) *AutoModelRoutingOutcome {
 	addedGitHubProvider := false
 
 	if reason := tryModelRouting(data, func(candidate *WorkflowData) string {
-		config := candidate.EngineConfig
+		config := candidate.Engine
 		// On engines whose default provider is not GitHub Copilot (claude, codex),
 		// `copilot/auto` without an explicit `engine.model-provider` selects GitHub
 		// Copilot inference. Preserve that provider for routing, without overriding
@@ -105,7 +105,7 @@ func (c *Compiler) resolveAutoModelRouting(data *WorkflowData, authored string, 
 		config.ModelRouting = &CopilotModelRoutingConfig{
 			Goal:      routerModelGoal,
 			Mode:      defaultModelRoutingMode,
-			requested: "router",
+			Requested: "router",
 		}
 		reason := modelRoutingValidationFailure(c, candidate, conciseValidationReason)
 		if reason != "" {
@@ -113,12 +113,12 @@ func (c *Compiler) resolveAutoModelRouting(data *WorkflowData, authored string, 
 		}
 		return reason
 	}); reason != "" {
-		return keepAutoModelOutcome(authored, data.EngineConfig.ID, fromImport, reason)
+		return keepAutoModelOutcome(authored, data.Engine.ID, fromImport, reason)
 	}
 
 	modelRoutingAutoLog.Printf("Normalized model %q to model: router in %s for engine %s (addedGitHubProvider=%v, fromImport=%v)",
-		authored, workflowFile, data.EngineConfig.ID, addedGitHubProvider, fromImport)
-	return modelpolicy.RoutedAutoRoutingOutcome(authored, data.EngineConfig.ID, fromImport, addedGitHubProvider, canPinLocalProvider)
+		authored, workflowFile, data.Engine.ID, addedGitHubProvider, fromImport)
+	return modelpolicy.RoutedAutoRoutingOutcome(authored, data.Engine.ID, fromImport, addedGitHubProvider, canPinLocalProvider)
 }
 
 func keepAutoModelOutcome(authored, engineID string, fromImport bool, reason string) *AutoModelRoutingOutcome {
@@ -166,11 +166,11 @@ func autoModelThreatDetectionProviderChange(data *WorkflowData, authored string)
 // main-agent `model: auto` or `model: copilot/auto` after routing eligibility
 // and validation have settled. It runs only from the compilation path so
 // parse-only callers stay quiet, and remains a warning even in strict mode.
-func (c *Compiler) reportAutoModelRouting(data *WorkflowData, markdownPath string) {
-	if data == nil || data.Slices.ModelPolicy.AutoRouting == nil {
+func (c *Compiler) reportAutoModelRouting(outcome *AutoModelRoutingOutcome, markdownPath string) {
+	if outcome == nil {
 		return
 	}
-	message := FormatAutoModelRoutingWarning(data.Slices.ModelPolicy.AutoRouting)
+	message := FormatAutoModelRoutingWarning(outcome)
 	c.recordDiagnostic(CompilerDiagnostic{
 		Path:    markdownPath,
 		Level:   "warning",
@@ -275,5 +275,5 @@ func InspectAutoModelRouting(content, filePath string, readOnly ...bool) (*AutoM
 		}
 		return nil, err
 	}
-	return data.Slices.ModelPolicy.AutoRouting, nil
+	return data.ModelPolicy.AutoRouting, nil
 }

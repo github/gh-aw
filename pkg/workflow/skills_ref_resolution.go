@@ -19,11 +19,11 @@ func (c *Compiler) resolveFrontmatterSkillRefs(data *WorkflowData, markdownPath 
 		return
 	}
 	// Dry-run copies can share the original references.
-	refs := slices.Clone(data.Slices.Skills.References)
+	refs := slices.Clone(data.Skills.References)
 	for i, ref := range refs {
 		refs[i].Skill = c.resolveSkillRefSpec(markdownPath, ref.Skill, i)
 	}
-	data.Slices.Skills.References = refs
+	data.Skills.References = refs
 }
 
 // resolveSkillRefSpec resolves a single skills[] entry, returning the (possibly

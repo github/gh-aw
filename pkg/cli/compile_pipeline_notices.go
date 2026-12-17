@@ -64,8 +64,8 @@ func writeMCPCompileProgress(progressPath string, results []ValidationResult) {
 func appendDuplicateWorkflowNameWarnings(workflowDataList []*workflow.WorkflowData, validationResultIndexes []int, validationResults *[]ValidationResult) ([]ValidationIssue, error) {
 	workflowIDsByName := make(map[string][]string)
 	for _, workflowData := range workflowDataList {
-		if workflowData != nil && workflowData.Name != "" {
-			workflowIDsByName[workflowData.Name] = append(workflowIDsByName[workflowData.Name], workflowData.WorkflowID)
+		if workflowData != nil && workflowData.DisplayName != "" {
+			workflowIDsByName[workflowData.DisplayName] = append(workflowIDsByName[workflowData.DisplayName], workflowData.WorkflowID)
 		}
 	}
 
@@ -83,18 +83,18 @@ func appendDuplicateWorkflowNameWarnings(workflowDataList []*workflow.WorkflowDa
 	var warnings []ValidationIssue
 	reportedNames := make(map[string]struct{})
 	for workflowIndex, workflowData := range workflowDataList {
-		if workflowData == nil || workflowData.Name == "" {
+		if workflowData == nil || workflowData.DisplayName == "" {
 			continue
 		}
 
-		warning, duplicate := warningsByName[workflowData.Name]
+		warning, duplicate := warningsByName[workflowData.DisplayName]
 		if !duplicate {
 			continue
 		}
 
-		if _, reported := reportedNames[workflowData.Name]; !reported {
+		if _, reported := reportedNames[workflowData.DisplayName]; !reported {
 			warnings = append(warnings, warning)
-			reportedNames[workflowData.Name] = struct{}{}
+			reportedNames[workflowData.DisplayName] = struct{}{}
 		}
 
 		if workflowIndex < 0 || workflowIndex >= len(validationResultIndexes) {

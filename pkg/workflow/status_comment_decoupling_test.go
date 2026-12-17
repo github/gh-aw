@@ -103,7 +103,7 @@ Check the triggering item.
 				assert.Contains(t, status.If, "github.event_name == 'workflow_dispatch'", "notification must recognize routed dispatches")
 				workflow := &WorkflowData{
 					WorkflowID: "check",
-					Slices: FeatureSlices{
+					Triggers: TriggerSummary{
 						ActivationFeedback: activationfeedback.Config{
 							Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 							StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentFailureOnly},
@@ -111,9 +111,9 @@ Check the triggering item.
 					},
 				}
 				if tt.slash {
-					workflow.Slices.Commands.Slash.Names, workflow.Slices.Commands.Slash.Centralized = []string{"check"}, true
+					workflow.Triggers.Commands.Slash.Names, workflow.Triggers.Commands.Slash.Centralized = []string{"check"}, true
 				} else {
-					workflow.Slices.Commands.Label.Names, workflow.Slices.Commands.Label.Decentralized = []string{"check"}, true
+					workflow.Triggers.Commands.Label.Names, workflow.Triggers.Commands.Label.Decentralized = []string{"check"}, true
 				}
 				slashRoutes, labelRoutes, _ := collectCentralCommandRoutes([]*WorkflowData{workflow})
 				routes := slashRoutes["check"]

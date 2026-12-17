@@ -66,8 +66,8 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 	}
 	c.warnDeprecatedFrontmatterFields(result.Frontmatter)
 	safeOutputs := c.extractSafeOutputsConfig(result.Frontmatter)
-	if safeOutputs != nil && safeOutputs.claimAdaptersParseError != nil {
-		return nil, safeOutputs.claimAdaptersParseError
+	if safeOutputs != nil && safeOutputs.ClaimAdaptersParseError != nil {
+		return nil, safeOutputs.ClaimAdaptersParseError
 	}
 	toolsData, err := c.resolveToolsConfiguration(result, effectiveMarkdown, markdownDir, setup)
 	if err != nil {
@@ -187,9 +187,9 @@ func (c *Compiler) extractEffectiveMarkdown(importsResult *parser.ImportsResult,
 	orchestratorToolsLog.Printf("Effective markdown after stripping sub-agent and skill sections: %d bytes", len(effectiveMarkdown))
 	orchestratorToolsLog.Printf("Extracted inline sub-agents: count=%d", len(subAgents))
 	orchestratorToolsLog.Printf("Extracted inline skills: count=%d", len(inlineSkills))
+	// Unlike once-per-batch notices, every import warning counts, even repeated messages.
 	for _, w := range importsResult.Warnings {
-		c.emitDiagnostic(console.FormatWarningMessage(w))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(w))
 	}
 	return effectiveMarkdown, nil
 }
@@ -235,8 +235,7 @@ func (c *Compiler) resolveToolsConfiguration(
 		return nil, err
 	}
 	if resolvedLSP.WarnDeprecatedAgentTrue {
-		c.emitDiagnostic(console.FormatWarningMessage("'tools.lsp.agent: true' is deprecated. Omit 'agent' to keep native LSP enabled by default."))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage("'tools.lsp.agent: true' is deprecated. Omit 'agent' to keep native LSP enabled by default."))
 	}
 	if resolvedLSP.MCPEnabled() && hasLSPMCP {
 		return nil, errors.New("tools.lsp.mcp conflicts with mcp-servers.lsp; rename the custom server or set tools.lsp.mcp: false")
@@ -266,8 +265,7 @@ func (c *Compiler) resolveToolsConfiguration(
 		return nil, err
 	}
 	for _, warning := range mcpWarnings {
-		c.emitDiagnostic(console.FormatWarningMessage(warning))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
 	tools, err = enforceMCPProxyTools(agenticEngine, tools)
 	if err != nil {
@@ -448,8 +446,7 @@ func (c *Compiler) warnDeprecatedAPMImports(frontmatter map[string]any) {
 		return
 	}
 	if _, hasAPMPackages := importsMap["apm-packages"]; hasAPMPackages {
-		c.emitDiagnostic(console.FormatWarningMessage("The 'imports.apm-packages' field is deprecated and no longer supported. Migrate to 'imports: - uses: shared/apm.md' to configure APM packages."))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage("The 'imports.apm-packages' field is deprecated and no longer supported. Migrate to 'imports: - uses: shared/apm.md' to configure APM packages."))
 	}
 }
 
@@ -471,8 +468,7 @@ func (c *Compiler) adjustToolsForEngineCapabilities(hasTools bool, agenticEngine
 		if _, hasQueue := tools["work-queue"]; hasQueue {
 			message = fmt.Sprintf("Native tool allow-list ignored for engine: %s; work-queue controls and CLI transport remain enabled", agenticEngine.GetID())
 		}
-		c.emitDiagnostic(console.FormatWarningMessageStderr(message))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessageStderr(message))
 	}
 	// Queue assignment and CLI transport are framework controls, not native
 	// engine tool allow-list entries. Preserve them for dispatch-only workers.
@@ -493,7 +489,7 @@ func (c *Compiler) validateEngineToolRequirements(mainConfig *EngineConfig, agen
 	parsedTools := NewTools(tools)
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
 		for _, name := range []string{"edit", "web-fetch", "web-search"} {
-			if parsedTools.isDisabled(name) {
+			if parsedTools.IsDisabled(name) {
 				return fmt.Errorf("experimental agy cannot enforce tools.%s: false; its native permission profile enables tools inside the outer sandbox", name)
 			}
 		}
@@ -702,8 +698,7 @@ func (c *Compiler) hasContentContext(frontmatter map[string]any) bool {
 // the warning text so deprecations self-document without per-field plumbing.
 func (c *Compiler) warnDeprecatedFrontmatterFields(frontmatter map[string]any) {
 	if warning := parser.LegacyModelRoutingWarning(frontmatter); warning != "" {
-		c.emitDiagnostic(console.FormatWarningMessage(warning))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
 	deprecatedFields, err := parser.GetMainWorkflowDeprecatedFieldsDeep()
 	if err != nil {
@@ -725,7 +720,6 @@ func (c *Compiler) warnDeprecatedFrontmatterFields(frontmatter map[string]any) {
 		if msg == "" {
 			msg = fmt.Sprintf("'%s' is deprecated", f.Path)
 		}
-		c.emitDiagnostic(console.FormatWarningMessage(msg))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(msg))
 	}
 }

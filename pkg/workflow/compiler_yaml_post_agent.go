@@ -28,11 +28,16 @@ func buildConditionalAWFReflectArtifactPath(arcDind bool) string {
 	return "${{ steps.awf_reflect_summary.outputs.artifact_ready == 'true' && " + reflectPath + " || '' }}"
 }
 
-// collectArtifactPaths gathers all paths for the unified artifact upload.
+type postAgentOutputs struct {
+	artifactPaths []string
+	summaryStep   string
+}
+
+// collectPostAgentOutputs gathers paths for the unified upload and the associated summary.
 // It starts from the initial paths already accumulated by generateAgentRunSteps and appends
 // engine-declared output paths, log directories, observability files, safe-outputs files,
 // patch/bundle paths, and firewall audit paths.
-func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEngine, logFileFull string, initialPaths []string) []string { //nolint:largefunc // Existing artifact policy remains explicit and ordered.
+func (c *Compiler) collectPostAgentOutputs(data *WorkflowData, engine CodingAgentEngine, logFileFull string, initialPaths []string) postAgentOutputs { //nolint:largefunc // Existing artifact policy remains explicit and ordered.
 	paths := initialPaths
 	paths = append(paths, agentExecutionEvidencePath, agentExecutionExitCodePath,
 		constants.TmpGhAwDirSlash+"agent-session.jsonl", constants.TmpGhAwDirSlash+"agent-errors.jsonl",
@@ -40,10 +45,10 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 	if hasSandboxedAgentRunSteps(data) {
 		paths = append(paths, sandboxedRunStepEventArtifact)
 	}
-	if data.Slices.Plugins.Enabled() {
+	if data.Plugins.Enabled() {
 		paths = append(paths, pluginInstallationsPath)
 	}
-	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
+	if data.Engine != nil && data.Engine.Durable != nil {
 		paths = append(paths, constants.TmpGhAwDirSlash+"agent/durable-session.jsonl")
 	}
 	if hasSkillInventory(data, c.effectiveUseSamples(data)) {
@@ -60,10 +65,10 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 	// Collect DIFC proxy logs (proxy-tls certs + container stderr) when proxy was injected
 	paths = append(paths, difcProxyLogPaths(data)...)
 
-	// Collect MCPScripts logs path if mcp-scripts is enabled
-	if data.Slices.MCPScripts.Enabled() {
-		paths = append(paths, constants.TmpMcpScriptsLogsDir)
-	}
+	scripts := buildMCPScriptsPostAgentOutputs(data.MCPScripts, func(repo string) string {
+		return c.getCachedActionPin(repo, data)
+	})
+	paths = append(paths, scripts.artifactPaths...)
 
 	// Include the aggregated agent_usage.json in the agent artifact so third-party
 	// tools can consume structured token data without parsing the step summary.
@@ -122,7 +127,7 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 		paths = append(paths, constants.TmpGhAwDirSlash+constants.SafeOutputsFilename.String())
 		// Processed agent output JSON produced by collect_ndjson_output.cjs
 		paths = append(paths, constants.TmpGhAwDirSlash+constants.AgentOutputFilename.String())
-		if data.Slices.Memory.Comment != nil {
+		if data.EffectiveTools().Memory.Comment != nil {
 			paths = append(paths, constants.TmpCommentMemoryDir)
 		}
 		// Custom safe-outputs jobs can declare additional agent-job filesystem paths
@@ -190,22 +195,19 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 	}
 
 	compilerYamlLog.Printf("Collected %d artifact path(s) for unified agent upload", len(paths))
-	return paths
+	return postAgentOutputs{artifactPaths: paths, summaryStep: scripts.summaryStep}
 }
 
 // generateSummarySteps emits all GITHUB_STEP_SUMMARY log-parsing steps for the agent job.
 // It covers agent log parsing, MCP scripts, MCP gateway, firewall logs, token usage,
 // AWF reflect summary, and observability summary.
-func (c *Compiler) generateSummarySteps(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) {
+func (c *Compiler) generateSummarySteps(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, scriptsSummary string) {
 	// Parse agent logs for GITHUB_STEP_SUMMARY
 	if protectedSessionCaptureParserID(engine) == "" {
 		c.generateLogParsing(yaml, data, engine)
 	}
 
-	// Parse mcp-scripts logs for GITHUB_STEP_SUMMARY (if mcp-scripts is enabled)
-	if data.Slices.MCPScripts.Enabled() {
-		c.generateMCPScriptsLogParsing(yaml, data)
-	}
+	yaml.WriteString(scriptsSummary)
 
 	// Parse MCP gateway logs for GITHUB_STEP_SUMMARY.
 	// The MCP gateway is always enabled, even when agent sandbox is disabled.
@@ -215,7 +217,7 @@ func (c *Compiler) generateSummarySteps(yaml *strings.Builder, data *WorkflowDat
 	// This replaces the previous per-engine blocks (Copilot, Codex, Claude) and extends
 	// support to all engines (including Gemini) so every agentic workflow uploads audit logs.
 	if isFirewallEnabled(data) {
-		firewallLogParsing := generateFirewallLogParsingStep(data.Name, data)
+		firewallLogParsing := generateFirewallLogParsingStep(data.DisplayName, data)
 		for _, line := range firewallLogParsing {
 			yaml.WriteString(line)
 			yaml.WriteByte('\n')
@@ -254,25 +256,26 @@ func (c *Compiler) generateOTLPMetricsConclusionStep(yaml *strings.Builder, data
 }
 
 // generatePostAgentCollectionAndUpload orchestrates the post-agent phase:
-// engine output cleanup, artifact path accumulation via collectArtifactPaths,
+// engine output cleanup, artifact path accumulation via collectPostAgentOutputs,
 // step-summary generation via generateSummarySteps, safe-outputs/memory/staging artifact uploads,
 // post-steps, the unified artifact upload, token invalidation, dev-mode actions restore,
 // and step-order validation.
-func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) error { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
+func (c *Compiler) generatePostAgentCollectionAndUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) error { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
 	compilerYamlLog.Print("Generating post-agent collection and upload steps")
 	generateEnclaveDiagnosticsCollect(yaml, data)
 
 	// Generate engine output cleanup step so workspace files are removed after collection.
-	// The engine-declared output paths are gathered by collectArtifactPaths below.
+	// The engine-declared output paths are gathered by collectPostAgentOutputs below.
 	if len(getEngineArtifactPaths(engine)) > 0 {
 		c.generateEngineOutputCleanup(yaml, engine)
 	}
 
 	// Collect all artifact paths for the unified upload.
-	artifactPaths = c.collectArtifactPaths(data, engine, logFileFull, artifactPaths)
+	outputs := c.collectPostAgentOutputs(data, engine, logFileFull, artifactPaths)
+	artifactPaths = outputs.artifactPaths
 
 	// Emit all GITHUB_STEP_SUMMARY log-parsing steps.
-	c.generateSummarySteps(yaml, data, engine)
+	c.generateSummarySteps(yaml, data, engine, outputs.summaryStep)
 
 	// Write a minimal agent_output.json placeholder when the engine fails before
 	// producing any safe outputs, so downstream safe_outputs and conclusion jobs
@@ -355,8 +358,8 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 	behaviorEngine, protectedSessionCapture := engine.(*BehaviorDefinedEngine)
 	protectedSessionCapture = protectedSessionCapture && behaviorEngine.protectedSessionCaptureEnabled()
 	c.generateContinuationEvidenceStep(yaml, data, protectedSessionCapture)
-	c.generateAgentOutputFallbackUpload(yaml, data, agentArtifactPrefix, protectedSessionCapture)
-	c.generateUnifiedArtifactUpload(yaml, artifactPaths, agentArtifactPrefix, data, protectedSessionCapture)
+	c.generateAgentOutputFallbackUpload(order, yaml, data, agentArtifactPrefix, protectedSessionCapture)
+	c.generateUnifiedArtifactUpload(order, yaml, artifactPaths, agentArtifactPrefix, data, protectedSessionCapture)
 
 	// In dev mode the setup action is referenced via a local path (./actions/setup), so its files
 	// live in the workspace. When a checkout: entry targets an external repository without a path
@@ -372,7 +375,7 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 	}
 
 	// Validate step ordering - this is a compiler check to ensure security
-	if err := c.stepOrderTracker.ValidateStepOrdering(); err != nil {
+	if err := order.ValidateStepOrdering(); err != nil {
 		// This is a compiler bug if validation fails
 		return fmt.Errorf("step ordering validation failed: %w", err)
 	}

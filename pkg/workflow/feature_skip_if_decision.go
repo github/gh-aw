@@ -29,7 +29,7 @@ func (c *Compiler) resolveSkipIfDecision(
 	if err != nil {
 		return err
 	}
-	workflowData.Slices.SkipIfDecision = resolved
+	workflowData.SkipIfDecision = resolved
 	return nil
 }
 
@@ -53,12 +53,12 @@ func isSkipIfDecisionEnabled(data *EngineRun) bool {
 	if data == nil {
 		return false
 	}
-	return (skipifdecision.Config{Questions: data.SkipQuestions}).EnabledFor(skipIfDecisionRunKind(data))
+	return (skipifdecision.Config{Questions: data.SkipQuestions()}).EnabledFor(skipIfDecisionRunKind(data))
 }
 
 func wrapCustomHarnessDecisionCommand(data *EngineRun, engineName, defaultHarness, command string) string {
-	if isSkipIfDecisionEnabled(data) && data.EngineConfig != nil &&
-		data.EngineConfig.HarnessScript != "" && data.EngineConfig.HarnessScript != defaultHarness {
+	if isSkipIfDecisionEnabled(data) && data.EngineConfig() != nil &&
+		data.EngineConfig().HarnessScript != "" && data.EngineConfig().HarnessScript != defaultHarness {
 		return buildShellHarnessCommand(engineName, command)
 	}
 	return command
@@ -69,7 +69,7 @@ func applySkipIfDecisionEnv(env map[string]string, data *EngineRun) {
 		return
 	}
 	// The questions remain data, not shell source or an AWF host-side step.
-	encoded, err := json.Marshal(data.SkipQuestions)
+	encoded, err := json.Marshal(data.SkipQuestions())
 	if err != nil {
 		panic(fmt.Sprintf("BUG: failed to marshal skip-if-decision questions: %v", err))
 	}

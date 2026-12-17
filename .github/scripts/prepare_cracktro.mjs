@@ -5,9 +5,9 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const RELEASE = "v0.4.4";
-const REVISION = "42be46c0e90bb3ed3879c24e730190424935e0fd";
-const SHA256 = "2d34a4ec26dbb48a351d3ce58c284725589e6a70c3508f52e2260077508ca552";
+const RELEASE = "v0.5.5";
+const REVISION = "7a4bc99c0ed1083fe83406e7a0b6bf9c826fbf5d";
+const SHA256 = "25c0f73a4741bb10899f64f07b87c3afed6149fded35e10da6844492589a35eb";
 const ARCHIVE = `https://codeload.github.com/githubnext/cracktro/tar.gz/${REVISION}`;
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -22,8 +22,8 @@ const REQUIRED = [
   "build/integration.js",
   "build/slides.js",
   "build/voiceFingerprint.js",
-  "tts/voices/host.flac",
-  "tts/voices/builder.flac",
+  "split-deck.mjs",
+  "tts/voice.json",
   "refresh/repo.mjs",
   "refresh/repo.sh",
 ];
@@ -63,6 +63,12 @@ export function ensureCracktro() {
   });
 }
 
+export async function loadCracktroMetadata() {
+  const build = pathToFileURL(join(ensureCracktro(), "build") + "/");
+  const [slides, voice] = await Promise.all([import(new URL("slides.js", build).href), import(new URL("voiceFingerprint.js", build).href)]);
+  return { slides, readVoiceFingerprint: voice.readVoiceFingerprint };
+}
+
 export function refreshSkill() {
   if (!process.env.GH_AW_WORKFLOW_ID_SANITIZED) return ensureCracktro();
   if (!existsSync(join(WORKFLOW_SKILL, "SKILL.md"))) throw new Error(`The workflow did not restore Cracktro to ${WORKFLOW_SKILL}`);
@@ -97,6 +103,8 @@ if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathTo
       ["voice", "tts/voice.mjs"],
       ["story", "story/check.mjs"],
       ["evidence", "refresh/evidence.mjs"],
+      ["verify", "verify/ci.mjs"],
+      ["split", "split-deck.mjs"],
     ]);
     const entry = tools.get(args[0]);
     if (!entry) throw new Error(`Unknown Cracktro tool: ${args[0]}`);

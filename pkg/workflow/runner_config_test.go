@@ -39,12 +39,12 @@ func TestParseWorkflowFileDecodesRunnerSlice(t *testing.T) {
 			Topology:     runner.TopologyArcDind,
 			Installation: runner.InstallationRootless,
 		}
-		assert.Equal(t, want, data.Slices.Runner)
+		assert.Equal(t, want, data.Runner)
 		assert.True(t, isArcDindTopology(data))
-		assert.True(t, data.Slices.Runner.UseRootlessCLIInstallation())
+		assert.True(t, data.Runner.UseRootlessCLIInstallation())
 
 		detectionData := newDetectionBase(data, "", actionPinServices{})
-		assert.Equal(t, want, detectionData.Slices.Runner)
+		assert.Equal(t, want, detectionData.Runner())
 	})
 
 	t.Run("defers topology/installation compatibility error to compile validation", func(t *testing.T) {
@@ -56,7 +56,7 @@ func TestParseWorkflowFileDecodesRunnerSlice(t *testing.T) {
 		assert.Equal(t, runner.Config{
 			Topology:     runner.TopologyArcDind,
 			Installation: runner.InstallationPrivileged,
-		}, data.Slices.Runner)
+		}, data.Runner)
 		require.ErrorContains(t, compiler.CompileWorkflowData(data, path), "not supported with runner.topology: arc-dind")
 	})
 }
@@ -72,7 +72,7 @@ func TestIsArcDindTopology(t *testing.T) {
 
 	t.Run("true when topology is arc-dind", func(t *testing.T) {
 		assert.True(t, isArcDindTopology(&WorkflowData{
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+			Runner: runner.Config{Topology: runner.TopologyArcDind},
 		}))
 	})
 }
@@ -84,7 +84,7 @@ func TestGetRunnerTopology(t *testing.T) {
 
 	t.Run("returns topology when set", func(t *testing.T) {
 		wd := &WorkflowData{
-			Slices: FeatureSlices{Runner: runner.Config{Topology: "arc-dind"}},
+			Runner: runner.Config{Topology: "arc-dind"},
 		}
 		assert.Equal(t, runner.TopologyArcDind, getRunnerTopology(NewMainEngineRun(wd)))
 	})

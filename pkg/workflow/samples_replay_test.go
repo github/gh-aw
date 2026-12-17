@@ -76,7 +76,7 @@ Trivial workflow whose only job is to be compiled with --use-samples.
 		if !compiler.effectiveUseSamples(workflowData) {
 			t.Fatal("Expected compiler.effectiveUseSamples to be true with UseSamples: true")
 		}
-		if workflowData.Slices.WorkflowPolicy.SamplesEnabled() {
+		if workflowData.WorkflowPolicy.SamplesEnabled() {
 			t.Fatal("Expected CLI UseSamples not to persist on WorkflowPolicy")
 		}
 		lockPath := strings.TrimSuffix(tmpFile.Name(), ".md") + ".lock.yml"
@@ -199,7 +199,7 @@ Trivial workflow that opts into samples replay via features.samples.
 	if err != nil {
 		t.Fatalf("ParseWorkflowFile failed: %v", err)
 	}
-	if !workflowData.Slices.WorkflowPolicy.SamplesEnabled() {
+	if !workflowData.WorkflowPolicy.SamplesEnabled() {
 		t.Fatal("Expected workflowData.Slices.WorkflowPolicy.SamplesEnabled() to be true from features.samples: true, without SetUseSamples")
 	}
 
@@ -290,7 +290,7 @@ Test that features.samples: true from an import enables samples replay.
 	if err != nil {
 		t.Fatalf("ParseWorkflowFile failed: %v", err)
 	}
-	if !workflowData.Slices.WorkflowPolicy.SamplesEnabled() {
+	if !workflowData.WorkflowPolicy.SamplesEnabled() {
 		t.Fatal("Expected workflowData.Slices.WorkflowPolicy.SamplesEnabled() to be true from imported features.samples: true")
 	}
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {

@@ -27,6 +27,8 @@ const TMP_GH_AW_PATH = "/tmp/gh-aw";
  */
 const GITHUB_API_VERSION = "2026-03-10";
 
+const PR_HEAD_BASE_REF = "refs/remotes/origin/pr-head";
+
 // ---------------------------------------------------------------------------
 // GitHub reviewer bot
 // ---------------------------------------------------------------------------
@@ -213,6 +215,7 @@ module.exports = {
   AGENT_OUTPUT_FILENAME,
   TMP_GH_AW_PATH,
   GITHUB_API_VERSION,
+  PR_HEAD_BASE_REF,
   COPILOT_REVIEWER_BOT,
   COPILOT_REVIEWER_BOT_ID,
   FAQ_CREATE_PR_PERMISSIONS_URL,

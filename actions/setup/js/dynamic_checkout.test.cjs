@@ -14,6 +14,10 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const { execFile } = require("node:child_process");
 const { getCurrentCheckoutRepo, checkoutRepo, createCheckoutManager } = require("./dynamic_checkout.cjs");
 
 describe("dynamic_checkout exports", () => {
@@ -208,58 +212,141 @@ describe("checkoutRepo extraheader credential handling", () => {
   let mockCore;
   let originalExec;
   let originalCore;
-
-  /** Build an exec mock whose `git config --get-all ...extraheader` returns `persisted`. */
-  function makeExec(persisted) {
-    return {
-      exec: vi.fn().mockResolvedValue(0),
-      getExecOutput: vi.fn().mockImplementation((_cmd, args) => {
-        if (args && args[0] === "config" && args.includes("--get-all")) {
-          return Promise.resolve({ stdout: persisted, stderr: "", exitCode: persisted ? 0 : 1 });
-        }
-        return Promise.resolve({ stdout: "", stderr: "", exitCode: 0 });
-      }),
-    };
-  }
-
-  /** Returns true if any exec.exec call configured an http.<...>.extraheader. */
-  function injectedExtraheader(exec) {
-    return exec.exec.mock.calls.some(([, args]) => Array.isArray(args) && args[0] === "config" && args.some(a => typeof a === "string" && a.endsWith(".extraheader")));
-  }
+  let originalServerUrl;
 
   beforeEach(() => {
     originalExec = global.exec;
     originalCore = global.core;
-    mockCore = { info: vi.fn(), error: vi.fn(), warning: vi.fn(), debug: vi.fn() };
+    originalServerUrl = process.env.GITHUB_SERVER_URL;
+    mockCore = { info: vi.fn(), error: vi.fn(), warning: vi.fn(), debug: vi.fn(), setSecret: vi.fn() };
     global.core = mockCore;
+    mockExec = {
+      exec: vi.fn().mockResolvedValue(0),
+      getExecOutput: vi.fn().mockImplementation((_command, args) =>
+        Promise.resolve({
+          stdout: args[0] === "remote" ? `${process.env.GITHUB_SERVER_URL || "https://github.com"}/owner/repo.git\n` : "Authorization: basic ROOT",
+          stderr: "",
+          exitCode: 0,
+        })
+      ),
+    };
+    global.exec = mockExec;
   });
 
   afterEach(() => {
     global.exec = originalExec;
     global.core = originalCore;
+    if (originalServerUrl === undefined) delete process.env.GITHUB_SERVER_URL;
+    else process.env.GITHUB_SERVER_URL = originalServerUrl;
   });
 
-  it("does not inject a second extraheader when the checkout already persisted one", async () => {
-    mockExec = makeExec("AUTHORIZATION: basic PERSISTED");
-    global.exec = mockExec;
+  it("uses only the fallback token even with persisted root and destination credentials", async () => {
+    const requests = [];
+    const server = http.createServer((request, response) => {
+      const authorizations = [];
+      for (let i = 0; i < request.rawHeaders.length; i += 2) {
+        if (request.rawHeaders[i].toLowerCase() === "authorization") authorizations.push(request.rawHeaders[i + 1]);
+      }
+      requests.push({ url: request.url, authorizations });
+      response.writeHead(403);
+      response.end();
+    });
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    const serverUrl = `http://127.0.0.1:${server.address().port}`;
+    process.env.GITHUB_SERVER_URL = serverUrl;
+    const configPath = path.join(process.cwd(), `.dynamic-checkout-auth-${process.pid}-${Date.now()}.config`);
+    const config = `[http "${serverUrl}/"]\n\textraheader = Authorization: basic ROOT\n[http "${serverUrl}/owner/repo.git"]\n\textraheader = Authorization: basic SCOPED\n`;
 
-    const result = await checkoutRepo("owner/repo", "fake-token", { baseBranch: "main" });
+    try {
+      fs.writeFileSync(configPath, config, { flag: "wx" });
+      const realFetch = (repo, env) =>
+        new Promise(resolve => {
+          execFile(
+            "git",
+            ["fetch", `${serverUrl}/${repo}.git`, "--prune"],
+            {
+              env: { ...env, GIT_CONFIG_GLOBAL: configPath, GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" },
+            },
+            () => resolve()
+          );
+        });
+      mockExec.exec.mockImplementation(async (_command, args, options) => {
+        if (args[0] !== "fetch") return 0;
+        await realFetch("owner/repo", options.env);
+        await realFetch("other/repo", options.env);
+        return 0;
+      });
+      const result = await checkoutRepo("owner/repo", "fallback-token", { independentAuth: true });
+      await realFetch("other/root", { ...process.env, GIT_CONFIG_COUNT: "0" });
 
-    expect(result.success).toBe(true);
-    expect(injectedExtraheader(mockExec)).toBe(false);
-    // origin is still repointed at the target repo so the persisted credential applies
-    const setUrl = mockExec.exec.mock.calls.find(([, args]) => Array.isArray(args) && args[0] === "remote" && args[1] === "set-url");
-    expect(setUrl).toBeDefined();
+      expect(result.success).toBe(true);
+      expect(requests).toHaveLength(3);
+      expect(requests[0].url).toMatch(/^\/owner\/repo\.git\//);
+      expect(requests[0].authorizations).toEqual([`basic ${Buffer.from("x-access-token:fallback-token").toString("base64")}`]);
+      expect(requests[1].url).toMatch(/^\/other\/repo\.git\//);
+      expect(requests[1].authorizations).toEqual(["basic ROOT"]);
+      expect(requests[2].url).toMatch(/^\/other\/root\.git\//);
+      expect(requests[2].authorizations).toEqual(["basic ROOT"]);
+      expect(fs.readFileSync(configPath, "utf8")).toBe(config);
+      expect(mockExec.exec).toHaveBeenCalledWith("git", ["remote", "set-url", "origin", `${serverUrl}/owner/repo.git`]);
+      expect(mockExec.exec.mock.calls.map(([, args]) => args)).not.toContainEqual(expect.arrayContaining(["fallback-token"]));
+      expect(JSON.stringify([...mockCore.info.mock.calls, ...mockCore.error.mock.calls])).not.toContain("fallback-token");
+      expect(mockCore.setSecret).toHaveBeenCalledWith("fallback-token");
+    } finally {
+      if (fs.existsSync(configPath)) fs.unlinkSync(configPath);
+      await new Promise(resolve => server.close(resolve));
+    }
   });
 
-  it("injects an extraheader when no credential is persisted", async () => {
-    mockExec = makeExec("");
-    global.exec = mockExec;
-
-    const result = await checkoutRepo("owner/repo", "fake-token", { baseBranch: "main" });
-
+  it("keeps the token scoped to the fetch without writing git config", async () => {
+    const result = await checkoutRepo("owner/repo", "fake-token", { independentAuth: true });
     expect(result.success).toBe(true);
-    expect(injectedExtraheader(mockExec)).toBe(true);
+    const calls = mockExec.exec.mock.calls;
+    expect(calls.some(([, args]) => args[0] === "config")).toBe(false);
+    const fetch = calls.find(([, args]) => args[0] === "fetch");
+    const count = Number(fetch[2].env.GIT_CONFIG_COUNT);
+    expect(fetch[2].env[`GIT_CONFIG_VALUE_${count - 2}`]).toBe(`Authorization: basic ${Buffer.from("x-access-token:fake-token").toString("base64")}`);
+    expect(calls.filter(([, args]) => args[0] !== "fetch").every(([, , options]) => !options?.env)).toBe(true);
+  });
+
+  it("preserves the default persisted-credential behavior", async () => {
+    const result = await checkoutRepo("owner/repo", "fake-token");
+    expect(result.success).toBe(true);
+    expect(mockExec.getExecOutput).toHaveBeenCalled();
+    expect(mockExec.exec).toHaveBeenCalledWith("git", ["fetch", "origin", "--prune"]);
+    expect(mockExec.exec.mock.calls.some(([, args]) => args[0] === "config")).toBe(false);
+  });
+
+  it("preserves the default no-persisted-credential behavior", async () => {
+    mockExec.getExecOutput.mockResolvedValue({ stdout: "", stderr: "", exitCode: 1 });
+    const result = await checkoutRepo("owner/repo", "fake-token");
+    expect(result.success).toBe(true);
+    expect(mockExec.exec.mock.calls.some(([, args]) => args[0] === "config")).toBe(true);
+    expect(mockExec.exec).toHaveBeenCalledWith("git", ["fetch", "origin", "--prune"]);
+  });
+
+  it("requires a token before changing the remote for independent authentication", async () => {
+    const result = await checkoutRepo("owner/repo", "", { independentAuth: true });
+    expect(result.success).toBe(false);
+    expect(mockExec.exec).not.toHaveBeenCalled();
+  });
+
+  it("passes independent authentication through the checkout manager", async () => {
+    mockExec.getExecOutput.mockImplementation((_command, args) => Promise.resolve({ stdout: args[0] === "remote" ? "https://github.com/owner/repo.git\n" : "https://github.com/owner/old.git\n", stderr: "", exitCode: 0 }));
+    const manager = createCheckoutManager("fake-token", { independentAuth: true });
+    const result = await manager.switchTo("owner/repo");
+    expect(result.success).toBe(true);
+    const fetch = mockExec.exec.mock.calls.find(([, args]) => args[0] === "fetch");
+    const count = Number(fetch[2].env.GIT_CONFIG_COUNT);
+    expect(fetch[2].env[`GIT_CONFIG_VALUE_${count - 2}`]).toBe(`Authorization: basic ${Buffer.from("x-access-token:fake-token").toString("base64")}`);
+  });
+
+  it("refuses a rewritten remote before sending credentials", async () => {
+    mockExec.getExecOutput.mockResolvedValue({ stdout: "https://attacker.invalid/owner/repo.git\n", stderr: "", exitCode: 0 });
+    const result = await checkoutRepo("owner/repo", "fake-token", { independentAuth: true });
+    expect(result.success).toBe(false);
+    expect(mockExec.exec.mock.calls.some(([, args]) => args[0] === "fetch")).toBe(false);
+    expect(JSON.stringify(mockCore.error.mock.calls)).not.toContain("attacker.invalid");
   });
 });
 

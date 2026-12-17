@@ -134,11 +134,11 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 	userAgent := "github-agentic-workflow"
 	if workflowData != nil {
 		// Check if user_agent is configured in engine config first
-		if workflowData.EngineConfig != nil && workflowData.EngineConfig.UserAgent != "" {
-			userAgent = workflowData.EngineConfig.UserAgent
-		} else if workflowData.Name != "" {
+		if workflowData.Engine != nil && workflowData.Engine.UserAgent != "" {
+			userAgent = workflowData.Engine.UserAgent
+		} else if workflowData.DisplayName != "" {
 			// Fall back to sanitizing the workflow name as an artifact/user-agent identifier
-			userAgent = SanitizeArtifactIdentifier(workflowData.Name)
+			userAgent = SanitizeArtifactIdentifier(workflowData.DisplayName)
 		}
 	}
 	yaml.WriteString("          user_agent = \"" + userAgent + "\"\n")
@@ -146,8 +146,8 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 	// Use tools.startup-timeout if specified, otherwise default to DefaultMCPStartupTimeout
 	// For GitHub Actions expressions, fall back to default (TOML format doesn't support expressions)
 	startupTimeout := int(constants.DefaultMCPStartupTimeout / time.Second)
-	if workflowData != nil && workflowData.ToolsStartupTimeout != "" {
-		if n := templatableIntValue(&workflowData.ToolsStartupTimeout); n > 0 {
+	if workflowData != nil && workflowData.EffectiveTools().ResolvedStartupTimeout != "" {
+		if n := templatableIntValue(&workflowData.EffectiveTools().ResolvedStartupTimeout); n > 0 {
 			startupTimeout = n
 		}
 	}
@@ -156,8 +156,8 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 	// Use tools.timeout if specified, otherwise default to DefaultToolTimeout
 	// For GitHub Actions expressions, fall back to default (TOML format doesn't support expressions)
 	toolTimeout := int(constants.DefaultToolTimeout / time.Second)
-	if workflowData != nil && workflowData.ToolsTimeout != "" {
-		if n := templatableIntValue(&workflowData.ToolsTimeout); n > 0 {
+	if workflowData != nil && workflowData.EffectiveTools().ResolvedTimeout != "" {
+		if n := templatableIntValue(&workflowData.EffectiveTools().ResolvedTimeout); n > 0 {
 			toolTimeout = n
 		}
 	}

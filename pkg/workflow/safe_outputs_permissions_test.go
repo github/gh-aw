@@ -610,7 +610,7 @@ func TestComputePermissionsForSafeOutputs(t *testing.T) {
 			}
 
 			// Check that no unexpected permissions are present
-			for scope := range permissions.permissions {
+			for scope := range permissions.Permissions {
 				_, expected := tt.expected[scope]
 				assert.True(t, expected, "Unexpected permission scope: %s", scope)
 			}
@@ -658,7 +658,7 @@ func TestCompileMergePullRequestCheckPermissions(t *testing.T) {
 				}
 				if app == "per-handler" {
 					appPermissions := computePermissionsForSafeOutputs(data.SafeOutputs, true)
-					assert.NotContains(t, appPermissions.permissions, PermissionChecks)
+					assert.NotContains(t, appPermissions.Permissions, PermissionChecks)
 				}
 			})
 		}
@@ -683,8 +683,8 @@ func TestComputePermissionsForSafeOutputsExcludesPerHandlerAppsFromGlobalAppToke
 
 	perms := computePermissionsForSafeOutputs(safeOutputs, true)
 	require.NotNil(t, perms)
-	assert.Equal(t, PermissionWrite, perms.permissions[PermissionActions])
-	assert.Equal(t, PermissionRead, perms.permissions[PermissionIssues])
+	assert.Equal(t, PermissionWrite, perms.Permissions[PermissionActions])
+	assert.Equal(t, PermissionRead, perms.Permissions[PermissionIssues])
 }
 
 func TestComputePermissionsForSafeOutputsExcludesHandlerTokensFromGlobalAppToken(t *testing.T) {
@@ -701,11 +701,11 @@ func TestComputePermissionsForSafeOutputsExcludesHandlerTokensFromGlobalAppToken
 
 	appPermissions := computePermissionsForSafeOutputs(safeOutputs, true)
 	require.NotNil(t, appPermissions)
-	assert.NotContains(t, appPermissions.permissions, PermissionActions)
+	assert.NotContains(t, appPermissions.Permissions, PermissionActions)
 
 	jobPermissions := computePermissionsForSafeOutputs(safeOutputs, false)
 	require.NotNil(t, jobPermissions)
-	assert.Equal(t, PermissionWrite, jobPermissions.permissions[PermissionActions])
+	assert.Equal(t, PermissionWrite, jobPermissions.Permissions[PermissionActions])
 }
 
 func TestComputePermissionsForSafeOutputsDispatchRepositoryAppSplit(t *testing.T) {
@@ -729,7 +729,7 @@ func TestComputePermissionsForSafeOutputsDispatchRepositoryAppSplit(t *testing.T
 
 	perms := computePermissionsForSafeOutputs(safeOutputs, true)
 	require.NotNil(t, perms)
-	assert.Equal(t, PermissionWrite, perms.permissions[PermissionContents])
+	assert.Equal(t, PermissionWrite, perms.Permissions[PermissionContents])
 }
 
 func TestComputePermissionsForSafeOutputsDispatchRepositoryGitHubTokenSplit(t *testing.T) {
@@ -754,7 +754,7 @@ func TestComputePermissionsForSafeOutputsDispatchRepositoryGitHubTokenSplit(t *t
 
 	jobPermissions := computeDispatchRepositoryPermissions(safeOutputs, false)
 	require.NotNil(t, jobPermissions)
-	assert.Equal(t, PermissionWrite, jobPermissions.permissions[PermissionContents])
+	assert.Equal(t, PermissionWrite, jobPermissions.Permissions[PermissionContents])
 }
 
 func TestComputePermissionsForSafeOutputsDispatchRepositoryMixedGitHubTokenConfig(t *testing.T) {
@@ -778,11 +778,11 @@ func TestComputePermissionsForSafeOutputsDispatchRepositoryMixedGitHubTokenConfi
 
 	appPermissions := computeDispatchRepositoryPermissions(safeOutputs, true)
 	require.NotNil(t, appPermissions)
-	assert.Equal(t, PermissionWrite, appPermissions.permissions[PermissionContents])
+	assert.Equal(t, PermissionWrite, appPermissions.Permissions[PermissionContents])
 
 	jobPermissions := computeDispatchRepositoryPermissions(safeOutputs, false)
 	require.NotNil(t, jobPermissions)
-	assert.Equal(t, PermissionWrite, jobPermissions.permissions[PermissionContents])
+	assert.Equal(t, PermissionWrite, jobPermissions.Permissions[PermissionContents])
 }
 
 func TestComputePermissionsForSafeOutputsExcludesParsedPerHandlerApps(t *testing.T) {
@@ -821,9 +821,9 @@ Test workflow.
 
 	perms := computePermissionsForSafeOutputs(workflowData.SafeOutputs, true)
 	require.NotNil(t, perms)
-	assert.Equal(t, PermissionRead, perms.permissions[PermissionIssues])
-	assert.NotContains(t, perms.permissions, PermissionPullRequests)
-	assert.Equal(t, PermissionWrite, perms.permissions[PermissionContents])
+	assert.Equal(t, PermissionRead, perms.Permissions[PermissionIssues])
+	assert.NotContains(t, perms.Permissions, PermissionPullRequests)
+	assert.Equal(t, PermissionWrite, perms.Permissions[PermissionContents])
 }
 
 func TestMentionResolutionPermissionsIncludeIssuesReadForPullRequestOnlyComments(t *testing.T) {
@@ -835,13 +835,13 @@ func TestMentionResolutionPermissionsIncludeIssuesReadForPullRequestOnlyComments
 	}
 
 	jobPermissions := computePermissionsForSafeOutputs(safeOutputs, true)
-	require.Equal(t, PermissionRead, jobPermissions.permissions[PermissionIssues])
-	assert.Equal(t, PermissionWrite, jobPermissions.permissions[PermissionPullRequests])
+	require.Equal(t, PermissionRead, jobPermissions.Permissions[PermissionIssues])
+	assert.Equal(t, PermissionWrite, jobPermissions.Permissions[PermissionPullRequests])
 
 	mentionTokenPermissions := buildMentionResolutionPermissions(safeOutputs)
-	assert.Equal(t, PermissionRead, mentionTokenPermissions.permissions[PermissionIssues])
-	assert.Equal(t, PermissionRead, mentionTokenPermissions.permissions[PermissionPullRequests])
-	assert.Equal(t, PermissionRead, mentionTokenPermissions.permissions[PermissionMembers])
+	assert.Equal(t, PermissionRead, mentionTokenPermissions.Permissions[PermissionIssues])
+	assert.Equal(t, PermissionRead, mentionTokenPermissions.Permissions[PermissionPullRequests])
+	assert.Equal(t, PermissionRead, mentionTokenPermissions.Permissions[PermissionMembers])
 }
 
 func TestBuildPreambleTokenStepsExcludesParsedPerHandlerApps(t *testing.T) {
@@ -979,7 +979,7 @@ func TestComputePermissionsForSafeOutputs_NoOpAndMissingTool(t *testing.T) {
 
 	// NoOp and MissingTool alone don't require any permissions
 	// The conclusion job will handle commenting through add-comment if configured
-	assert.Empty(t, permissions.permissions, "NoOp and MissingTool alone should not add permissions")
+	assert.Empty(t, permissions.Permissions, "NoOp and MissingTool alone should not add permissions")
 }
 
 func TestStepsRequireIDToken(t *testing.T) {
@@ -1372,7 +1372,7 @@ func TestComputePermissionsForSafeOutputs_Staged(t *testing.T) {
 			}
 
 			// Check that no unexpected permissions are present
-			for scope := range permissions.permissions {
+			for scope := range permissions.Permissions {
 				_, expected := tt.expected[scope]
 				assert.True(t, expected, "Unexpected permission scope: %s", scope)
 			}
@@ -1465,13 +1465,13 @@ func TestComputePermissionsForSafeOutputs_StagedReads(t *testing.T) {
 						expected[handler.filterScope] = PermissionRead
 					}
 					permissions := ComputePermissionsForSafeOutputs(safeOutputs)
-					assert.Equal(t, expected, permissions.permissions)
+					assert.Equal(t, expected, permissions.Permissions)
 					appPermissions := descriptor.PermissionBuilder(safeOutputs)
 					if len(expected) == 0 {
 						assert.Nil(t, appPermissions)
 					} else {
 						require.NotNil(t, appPermissions)
-						assert.Equal(t, expected, appPermissions.permissions)
+						assert.Equal(t, expected, appPermissions.Permissions)
 					}
 				})
 			}
@@ -1488,7 +1488,7 @@ func TestComputePermissionsForSafeOutputs_StagedReadsPreserveWrite(t *testing.T)
 		},
 	}
 	assert.Equal(t, map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite},
-		ComputePermissionsForSafeOutputs(safeOutputs).permissions)
+		ComputePermissionsForSafeOutputs(safeOutputs).Permissions)
 }
 
 func TestComputePermissionsForSafeOutputs_StagedAddCommentDiscussionOnly(t *testing.T) {
@@ -1509,7 +1509,7 @@ func TestComputePermissionsForSafeOutputs_StagedAddCommentDiscussionOnly(t *test
 		} else {
 			safeOutputs.AddComments.Staged = templatableBoolPtr("true")
 		}
-		assert.Empty(t, ComputePermissionsForSafeOutputs(safeOutputs).permissions)
+		assert.Empty(t, ComputePermissionsForSafeOutputs(safeOutputs).Permissions)
 		handler, ok := getSafeOutputHandlerByKey("add-comment")
 		require.True(t, ok)
 		assert.Nil(t, handler.PermissionBuilder(safeOutputs))

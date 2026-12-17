@@ -2,16 +2,12 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var markPullRequestAsReadyForReviewLog = logger.New("workflow:mark_pull_request_as_ready_for_review")
 
-// MarkPullRequestAsReadyForReviewConfig holds configuration for marking draft PRs as ready for review
-type MarkPullRequestAsReadyForReviewConfig struct {
-	BaseSafeOutputConfig   `yaml:",inline"`
-	SafeOutputTargetConfig `yaml:",inline"`
-	SafeOutputFilterConfig `yaml:",inline"`
-}
+type MarkPullRequestAsReadyForReviewConfig = model.MarkPullRequestAsReadyForReviewConfig
 
 // parseMarkPullRequestAsReadyForReviewConfig handles mark-pull-request-as-ready-for-review configuration
 func (c *Compiler) parseMarkPullRequestAsReadyForReviewConfig(outputMap map[string]any) *MarkPullRequestAsReadyForReviewConfig {

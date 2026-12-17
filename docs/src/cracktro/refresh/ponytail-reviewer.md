@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-ponytail-reviewer
-description: Recompute the measured data on the cracktro "Ponytail Reviewer" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Ponytail Reviewer" slide and update deck/ponytail-reviewer.js.
 ---
 
 # Refresh "Ponytail Reviewer"
 
-Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck/ponytail-reviewer.js` whole; `grep -n`, then `view_range`.
 
 ## Workflows mined
 
@@ -18,7 +18,7 @@ Never name the author of the external `ponytail-review` skill (a personal handle
 
 ## 1. Slide
 
-- Marker: `// Ponytail Reviewer (ready` (`grep -n "// Ponytail Reviewer (ready" docs/public/cracktro/deck.js`). CSS prefix `pnt-` (strip `pnt-m`, built on the shared `dhm` strip classes). Group `process`, `under: "prr"`. `#ponytail-reviewer` in `slides.md` (Notes `illustrative`: the diff, findings and verdict animation stay synthetic).
+- Marker: `// Ponytail Reviewer (ready` (`grep -n "// Ponytail Reviewer (ready" docs/public/cracktro/deck/ponytail-reviewer.js`). CSS prefix `pnt-` (strip `pnt-m`, built on the shared `dhm` strip classes). Group `process`, `under: "prr"`. `#ponytail-reviewer` in `slides.md` (Notes `illustrative`: the diff, findings and verdict animation stay synthetic).
 - Data lives inside that block only:
   1. `KINDS`: `[label, class, count]` for tagged findings (`yagni`, `shrink`, `delete`, `stdlib/native` summed) plus `untagged`.
   2. `AICM`: `[month, median AIC per review]` from review footers.
@@ -77,10 +77,10 @@ SAMPLE=5 node docs/src/cracktro/refresh/ponytail-reviewer.mjs 2026-08-06 2026-11
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/ponytail-reviewer.js
 python3 -m http.server 4369 --bind 127.0.0.1 --directory docs/public   # async
 # browser canvas: http://127.0.0.1:4369/cracktro/#ponytail-reviewer, screenshot after ~3 s (findings) and ~10 s (end)
-grep -nE '\b[0-9a-f]{40}\b|https?://' docs/public/cracktro/deck.js | grep -v 'introduction/overview\|agentics-beyond-code\|api.github.com/repositories/\|www.w3.org/2000/svg'   # must be empty
+grep -nE '\b[0-9a-f]{40}\b|https?://' docs/public/cracktro/deck/ponytail-reviewer.js | grep -v 'introduction/overview\|agentics-beyond-code\|api.github.com/repositories/\|www.w3.org/2000/svg'   # must be empty
 cd docs && npx playwright test tests/talk.spec.ts                       # if node_modules exists
 ```
 
@@ -94,4 +94,4 @@ cd docs && npx playwright test tests/talk.spec.ts                       # if nod
 - Artifacts expire after ~90 days, so the run sample window starts later than the review window.
 - Bracket escaping and en/em dashes vary across months; the `LINES` and `AIC` regexes accept `-`, `−`, `–` and `\~`.
 - The reviewer can post two reviews on one PR (ready for review, then `/ponytail`), so reviews > PRs is expected.
-- Link the slide by its stable id `#ponytail-reviewer` and find it in `deck.js` by its marker.
+- Link the slide by its stable id `#ponytail-reviewer` and find it in `deck/ponytail-reviewer.js` by its marker.

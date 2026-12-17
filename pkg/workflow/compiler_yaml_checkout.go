@@ -50,13 +50,13 @@ func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *
 	compilerYamlLog.Printf("Checkout step needed: %t", needsCheckout)
 
 	// Build a CheckoutManager with any user-configured checkouts
-	checkoutMgr := NewCheckoutManager(data.Slices.Checkout.Entries)
+	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 
 	// Propagate the platform (host) repo resolved by the activation job so that
 	// checkout steps in this job and in safe_outputs can use the correct repository
 	// for .github/.agents sparse checkouts when called cross-repo.
 	// The activation job exposes this as needs.activation.outputs.target_repo.
-	if hasWorkflowCallTrigger(data.Triggers.YAML) && !data.Slices.WorkflowPolicy.InlinedImports {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) && !data.Prompt.InlinedImports {
 		checkoutMgr.SetCrossRepoTargetRepo("${{ needs.activation.outputs.target_repo }}")
 	}
 
@@ -113,9 +113,9 @@ func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder
 	)
 	writeOwnedCheckoutSteps(yaml, defaultLines, origins)
 
-	// Add CLI build steps in dev mode (after automatic checkout, before other steps)
-	// This builds the gh-aw CLI and Docker image for use by the agentic-workflows MCP server
-	// Only generate build steps if agentic-workflows tool is enabled
+	// Build the CLI and Docker image for the agentic-workflows MCP server in dev mode
+	// (after automatic checkout, before other steps). A queue agent job's CLI was
+	// already built from the gh-aw sources of its actions-folder checkout.
 	if c.GetActionMode().IsDev() {
 		if data.Tools.HasTool("agentic-workflows") {
 			compilerYamlLog.Printf("Generating CLI build steps for dev mode (agentic-workflows tool enabled)")
@@ -131,26 +131,26 @@ func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder
 // folder into the workspace. Each repository import is checked out into a temporary
 // folder so the merge script can copy files from it.
 func (c *Compiler) generateImportCheckoutAndMergeSteps(yaml *strings.Builder, data *WorkflowData) error {
-	hasLegacyAgentImport := data.AgentFile != "" && data.AgentImportSpec != ""
-	hasRepositoryImports := len(data.RepositoryImports) > 0
+	hasLegacyAgentImport := data.AgentFile != "" && data.Document.AgentImportSpec != ""
+	hasRepositoryImports := len(data.Document.RepositoryImports) > 0
 	if (hasRepositoryImports || hasLegacyAgentImport) && strings.Contains(strings.ToLower(data.RunsOn), "windows") {
 		return errors.New("remote .github imports require a Linux runner for symlink-safe merging; Windows runners are unsupported")
 	}
 
-	if len(data.RepositoryImports) > 0 {
-		compilerYamlLog.Printf("Adding checkout steps for %d repository imports", len(data.RepositoryImports))
-		c.generateRepositoryImportCheckouts(yaml, data.RepositoryImports)
+	if len(data.Document.RepositoryImports) > 0 {
+		compilerYamlLog.Printf("Adding checkout steps for %d repository imports", len(data.Document.RepositoryImports))
+		c.generateRepositoryImportCheckouts(yaml, data.Document.RepositoryImports)
 	}
 
 	// Add checkout step for legacy agent import (if present)
 	// This handles the older import format where a specific agent file is imported
 	if hasLegacyAgentImport {
-		compilerYamlLog.Printf("Adding checkout step for legacy agent import: %s", data.AgentImportSpec)
-		c.generateLegacyAgentImportCheckout(yaml, data.AgentImportSpec)
+		compilerYamlLog.Printf("Adding checkout step for legacy agent import: %s", data.Document.AgentImportSpec)
+		c.generateLegacyAgentImportCheckout(yaml, data.Document.AgentImportSpec)
 	}
 
 	// Add merge remote .github folder step for repository imports or agent imports
-	if len(data.RepositoryImports) == 0 && !hasLegacyAgentImport {
+	if len(data.Document.RepositoryImports) == 0 && !hasLegacyAgentImport {
 		return nil
 	}
 
@@ -160,9 +160,9 @@ func (c *Compiler) generateImportCheckoutAndMergeSteps(yaml *strings.Builder, da
 	yaml.WriteString("        env:\n")
 
 	// Set repository imports if present
-	if len(data.RepositoryImports) > 0 {
+	if len(data.Document.RepositoryImports) > 0 {
 		// Convert to JSON array for the script
-		repoImportsJSON, err := json.Marshal(data.RepositoryImports)
+		repoImportsJSON, err := json.Marshal(data.Document.RepositoryImports)
 		if err != nil {
 			return fmt.Errorf("failed to marshal repository imports for merge step: %w", err)
 		}
@@ -172,7 +172,7 @@ func (c *Compiler) generateImportCheckoutAndMergeSteps(yaml *strings.Builder, da
 	// Set agent import spec if present (legacy path)
 	if hasLegacyAgentImport {
 		writeYAMLEnv(yaml, "          ", "GH_AW_AGENT_FILE", data.AgentFile)
-		writeYAMLEnv(yaml, "          ", "GH_AW_AGENT_IMPORT_SPEC", data.AgentImportSpec)
+		writeYAMLEnv(yaml, "          ", "GH_AW_AGENT_IMPORT_SPEC", data.Document.AgentImportSpec)
 	}
 
 	yaml.WriteString("        with:\n")

@@ -87,19 +87,19 @@ func mcpCLIServerNames(input engineInput, standalone bool) []string { //nolint:l
 	}
 
 	var servers []string
-	tools := data.effectiveTools()
+	tools := data.EffectiveTools()
 	var capabilities EngineCapabilities
-	if data.engineDefinition != nil && data.engineDefinition.Behaviors != nil {
-		capabilities = data.engineDefinition.Behaviors.Capabilities.ToRuntimeCapabilities()
+	if data.EngineDefinition() != nil && data.EngineDefinition().Behaviors != nil {
+		capabilities = data.EngineDefinition().Behaviors.Capabilities.ToRuntimeCapabilities()
 	} else if standalone {
 		if engine, err := GetGlobalEngineRegistry().GetEngine(ResolveEngineID(data)); err == nil {
 			capabilities = engine.GetCapabilities()
 		}
-	} else if engine := data.resolvedRuntime(); engine != nil {
+	} else if engine := data.ResolvedRuntime(); engine != nil {
 		capabilities = engine.GetCapabilities()
 	}
 
-	visible := input.engineVisibleTools()
+	visible := input.EngineVisibleTools()
 	// User-facing MCP servers require cli-proxy: true.
 	if tools.CLIProxy {
 		mcpCLIMountLog.Print("cli-proxy enabled, collecting user-facing CLI server names")
@@ -153,10 +153,10 @@ func mcpCLIServerNames(input engineInput, standalone bool) []string { //nolint:l
 	// mcpscripts as shell commands inside the AWF/Copilot chroot without requiring
 	// cli-proxy: true. The PATH setup in GetMCPCLIPathSetup ensures the bin directory
 	// is reachable inside the sandbox.
-	if data.safeOutputsEnabled && !slices.Contains(servers, constants.SafeOutputsMCPServerID.String()) {
+	if data.SafeOutputsEnabled() && !slices.Contains(servers, constants.SafeOutputsMCPServerID.String()) {
 		servers = append(servers, constants.SafeOutputsMCPServerID.String())
 	}
-	if data.Slices.MCPScripts.Enabled() && !slices.Contains(servers, constants.MCPScriptsMCPServerID.String()) {
+	if data.MCPScripts().Enabled() && !slices.Contains(servers, constants.MCPScriptsMCPServerID.String()) {
 		servers = append(servers, constants.MCPScriptsMCPServerID.String())
 	}
 	if enclavesEnabled(data) && !slices.Contains(servers, enclaveMCPServerName) {
@@ -225,7 +225,7 @@ func withMountedCLIShellCommandsInRestrictedBash(input engineInput) map[string]a
 	if workflowData == nil {
 		return nil
 	}
-	tools := input.engineVisibleTools()
+	tools := input.EngineVisibleTools()
 	bashCommands := restrictedBashCommands(tools)
 	if len(bashCommands) == 0 {
 		return tools
@@ -249,7 +249,7 @@ func withMountedCLIShellCommandsInRestrictedBash(input engineInput) map[string]a
 // wrappers do not otherwise prevent native MCP access.
 func getMCPCLIExcludeFromAgentConfig(input engineInput) []string {
 	data := engineSettings(input)
-	if data == nil || !data.effectiveTools().CLIProxy {
+	if data == nil || !data.EffectiveTools().CLIProxy {
 		return nil
 	}
 	return getMCPCLIServerNames(input)
@@ -294,7 +294,7 @@ func (c *Compiler) generateMCPCLIMountStep(yaml *strings.Builder, data *Workflow
 // chain it with && without introducing empty commands.
 func GetMCPCLIPathSetup(input engineInput) string {
 	data, workflow := input.(*WorkflowData)
-	if mcpCLIServerNames(input, workflow && data != nil && data.engineCatalog == nil) == nil {
+	if mcpCLIServerNames(input, workflow && data != nil && data.EngineDefinitions.ByID == nil) == nil {
 		return ""
 	}
 	return `export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH"`
@@ -313,7 +313,7 @@ func GetMCPCLIPathSetup(input engineInput) string {
 // would steer the model towards an unusable tool path (for example telling it to call the
 // safeoutputs CLI from bash when only the safeoutputs MCP tools are reachable).
 func buildMCPCLIPromptSection(data *WorkflowData) *PromptSection {
-	if data != nil && data.effectiveTools().bashDisabled {
+	if data != nil && data.EffectiveTools().BashDisabled {
 		mcpCLIMountLog.Print("Skipping MCP CLI tools prompt section: bash is fully disabled")
 		return nil
 	}
@@ -367,7 +367,7 @@ func staticEnclaveInformationBudgetPromptLines(data *WorkflowData) []string {
 		return nil
 	}
 	var repoLines []string
-	for _, enclave := range data.Slices.Enclaves.Entries {
+	for _, enclave := range data.Enclaves.Entries {
 		if enclave == nil || enclave.Agent == nil {
 			continue
 		}

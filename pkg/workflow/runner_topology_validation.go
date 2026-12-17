@@ -47,7 +47,7 @@ func validateArcDindRootless(workflowData *WorkflowData) error {
 		name    string
 		content string
 	}{
-		{"steps", workflowData.CustomSteps},
+		{"steps", workflowData.Steps},
 		{"pre-steps", workflowData.PreSteps},
 		{"pre-agent-steps", workflowData.PreAgentSteps},
 		{"post-steps", workflowData.PostSteps},

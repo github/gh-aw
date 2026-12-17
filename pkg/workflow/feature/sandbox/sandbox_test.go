@@ -12,6 +12,37 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDecodeDockerImagePullPolicy(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		raw  any
+		want sandbox.DockerImagePullPolicy
+		err  string
+	}{
+		{name: "absent", want: sandbox.DockerImagePullPolicyDefault},
+		{name: "empty", raw: "", want: sandbox.DockerImagePullPolicyDefault},
+		{name: "always", raw: "always", want: sandbox.DockerImagePullPolicyAlways},
+		{name: "never", raw: "never", want: sandbox.DockerImagePullPolicyNever},
+		{name: "non-string", raw: true, err: "docker-image-pull-policy must be a string"},
+		{name: "unknown", raw: "if-not-present", err: `docker-image-pull-policy must be "always" or "never"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := sandbox.DecodeDockerImagePullPolicy(tt.raw)
+			if tt.err != "" {
+				require.ErrorContains(t, err, tt.err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestClonePreservesDockerImagePullPolicy(t *testing.T) {
+	cfg := sandbox.Config{DockerImagePullPolicy: sandbox.DockerImagePullPolicyNever}
+	assert.Equal(t, cfg.DockerImagePullPolicy, cfg.Clone().DockerImagePullPolicy)
+}
+
 func TestDecodeShorthandAndBooleanForms(t *testing.T) {
 	t.Run("nil returns zero config", func(t *testing.T) {
 		cfg, err := sandbox.Decode(nil)

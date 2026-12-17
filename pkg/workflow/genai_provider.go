@@ -41,7 +41,7 @@ func resolveBYOKGenAIEndpoint(workflowData *WorkflowData) string {
 		if endpoint := env["GITHUB_COPILOT_BASE_URL"]; strings.TrimSpace(endpoint) != "" {
 			return endpoint
 		}
-		return workflowData.EngineConfig.APITarget
+		return workflowData.Engine.APITarget
 	}
 }
 
@@ -84,8 +84,8 @@ func resolveEngineAuthProvider(workflowData *WorkflowData) string {
 	if value, ok := getEngineEnvOverrides(workflowData)["AWF_AUTH_PROVIDER"]; ok {
 		return literalLower(value)
 	}
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Auth != nil {
-		return literalLower(workflowData.EngineConfig.Auth.Provider)
+	if workflowData.Engine != nil && workflowData.Engine.Auth != nil {
+		return literalLower(workflowData.Engine.Auth.Provider)
 	}
 	return ""
 }

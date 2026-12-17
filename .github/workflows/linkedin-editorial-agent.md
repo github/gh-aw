@@ -16,7 +16,7 @@ permissions:
 engine: pi
 model: copilot/claude-opus-5.5
 skills:
-  - githubnext/cracktro/skills/cracktro@42be46c0e90bb3ed3879c24e730190424935e0fd
+  - githubnext/cracktro/skills/cracktro@7a4bc99c0ed1083fe83406e7a0b6bf9c826fbf5d
 pre-agent-steps:
   - name: Prepare Cracktro preview runtime
     run: node .github/scripts/prepare_cracktro.mjs --workflow-runtime
@@ -109,7 +109,7 @@ and file one issue asking @pelikhan to review and publish it by hand.
 
 - Never publish, schedule or post to LinkedIn or any other site. You have no LinkedIn access and need none.
 - Read `.pi/skills/cracktro/linkedin/README.md` (helper, ledger, editorial policy, evidence) before writing.
-- Ground every claim in `docs/src/cracktro/slides.md`, the slide's speaker notes in `docs/public/cracktro/deck.js` (grep markers; never read it whole) or files those slides cite. Never invent experiences, opinions, results, numbers or quotes; if a slide is marked illustrative, say so or omit the figure.
+- Ground every claim in `docs/src/cracktro/slides.md`, the speaker notes in `docs/public/cracktro/deck/<id>.js` or files those slides cite. Never invent experiences, opinions, results, numbers or quotes; if a slide is marked illustrative, say so or omit the figure.
 - No engagement bait ("comment YES", "agree?"), no hype, no emoji walls, 0-3 hashtags, at most a few short paragraphs. Do not try to evade AI-content detection.
 - Stop at the first tool denial: call `report_incomplete` naming the denied command.
 - Run repository commands from `$GITHUB_WORKSPACE`. Ledger projection: `L=/tmp/gh-aw/ledgers/linkedin-publications/ledger.db` (absent on the first run; that is fine). Create `/tmp/gh-aw/agent/linkedin/` for scratch files; use absolute scratch paths, including `D=/tmp/gh-aw/agent/linkedin/deck-list.json` and `P=/tmp/gh-aw/agent/linkedin/proposal.json`.

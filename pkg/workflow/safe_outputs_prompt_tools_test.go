@@ -513,7 +513,7 @@ func TestBuildSafeOutputsSectionsLedgerTools(t *testing.T) {
 			require.Equal(t, tt.expected, extractToolNamesFromSections(t, sections))
 
 			for _, safeOutputs := range []*SafeOutputsConfig{nil, {NoOp: &NoOpConfig{}}} {
-				data := &WorkflowData{SafeOutputs: safeOutputs, Slices: FeatureSlices{Memory: memory.Config{Ledger: config}}}
+				data := &WorkflowData{SafeOutputs: safeOutputs, Tools: &ToolsConfig{Memory: memory.Config{Ledger: config}}}
 				names := extractToolNamesFromSections(t, NewCompiler().collectPromptSections(data))
 				require.Subset(t, names, tt.expected)
 				assert.ElementsMatch(t, names, collectSafeOutputsManifestTools(data))

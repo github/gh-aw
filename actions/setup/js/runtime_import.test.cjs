@@ -193,6 +193,11 @@ describe("runtime_import", () => {
         expect(isSafeExpression("github.event.issue.number")).toBe(!0);
         expect(isSafeExpression("github.event_name")).toBe(!0);
       });
+      it("should allow workflow_run.name in imported prompt expressions", async () => {
+        const expression = "${{ github.event.workflow_run.name }}";
+        fs.writeFileSync(path.join(workflowsDir, "workflow-run-name.md"), expression);
+        expect(await processRuntimeImport("workflow-run-name.md", false, tempDir)).toBe(expression);
+      });
       it("should allow dynamic patterns", () => {
         expect(isSafeExpression("needs.job-id.outputs.result")).toBe(!0);
         expect(isSafeExpression("steps.step-id.outputs.value")).toBe(!0);

@@ -9,11 +9,11 @@ import (
 
 func TestBranchNormalizationInlinedInMainJob(t *testing.T) {
 	// Test that normalization logic is inlined in upload_assets.cjs when upload-assets is configured
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	// Create test workflow data with upload-assets configured
 	data := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		Triggers:    TriggerSummary{YAML: "on:\n  push:\n"},
 		Permissions: NewPermissionsContentsRead(),
 		SafeOutputs: &SafeOutputsConfig{
@@ -23,13 +23,12 @@ func TestBranchNormalizationInlinedInMainJob(t *testing.T) {
 				AllowedExts: []string{".png", ".jpg"},
 			},
 		},
-
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		MarkdownContent: "Test content",
+		Engine: &EngineConfig{ID: "copilot"},
+		Prompt: PromptConfig{MarkdownContent: "Test content"},
 	}
 
 	// Build the main job
-	job, err := compiler.buildMainJob(data, false)
+	job, _, err := compiler.buildMainJob(data, activationResult{})
 	if err != nil {
 		t.Fatalf("Failed to build main job: %v", err)
 	}
@@ -50,23 +49,22 @@ func TestBranchNormalizationInlinedInMainJob(t *testing.T) {
 
 func TestBranchNormalizationStepNotAddedWhenNoUploadAssets(t *testing.T) {
 	// Test that no normalization-related content appears when upload-assets is not configured
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	// Create test workflow data WITHOUT upload-assets
 	data := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		Triggers:    TriggerSummary{YAML: "on:\n  push:\n"},
 		Permissions: NewPermissionsContentsRead(),
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
-
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		MarkdownContent: "Test content",
+		Engine: &EngineConfig{ID: "copilot"},
+		Prompt: PromptConfig{MarkdownContent: "Test content"},
 	}
 
 	// Build the main job
-	job, err := compiler.buildMainJob(data, false)
+	job, _, err := compiler.buildMainJob(data, activationResult{})
 	if err != nil {
 		t.Fatalf("Failed to build main job: %v", err)
 	}

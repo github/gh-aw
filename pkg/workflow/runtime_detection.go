@@ -33,14 +33,15 @@ func (c *Compiler) detectRuntimeRequirementsCached(workflowData *WorkflowData) [
 	if c == nil {
 		return DetectRuntimeRequirements(workflowData)
 	}
-	if !c.compileState.active {
+	cache := c.compileState.cache
+	if cache == nil {
 		return detectRuntimeRequirements(workflowData, c.version)
 	}
-	if !c.compileState.runtimeRequirementsReady {
-		c.compileState.runtimeRequirements = detectRuntimeRequirements(workflowData, c.version)
-		c.compileState.runtimeRequirementsReady = true
+	if !cache.runtimesReady {
+		cache.runtimeRequirements = detectRuntimeRequirements(workflowData, c.version)
+		cache.runtimesReady = true
 	}
-	return cloneRuntimeRequirements(c.compileState.runtimeRequirements)
+	return cloneRuntimeRequirements(cache.runtimeRequirements)
 }
 
 // DetectRuntimeRequirements analyzes workflow data to detect required runtimes
@@ -53,16 +54,16 @@ func detectRuntimeRequirements(workflowData *WorkflowData, version string) []Run
 	requirements := make(map[string]*RuntimeRequirement) // map of runtime ID -> requirement
 
 	// Detect from custom steps
-	if workflowData.CustomSteps != "" {
-		detectFromCustomSteps(workflowData.CustomSteps, requirements, version)
+	if workflowData.Steps != "" {
+		detectFromCustomSteps(workflowData.Steps, requirements, version)
 	}
 
 	// Detect from MCP server configurations
 	if workflowData.Tools != nil {
 		detectFromMCPConfigs(workflowData.Tools, requirements)
 	}
-	if workflowData.Slices.MCPScripts.Enabled() {
-		detectFromMCPScripts(&workflowData.Slices.MCPScripts, requirements)
+	if workflowData.MCPScripts.Enabled() {
+		detectFromMCPScripts(&workflowData.MCPScripts, requirements)
 	}
 	detectFromInlineEngineDriver(workflowData, requirements)
 
@@ -105,7 +106,7 @@ func detectRuntimeRequirements(workflowData *WorkflowData, version string) []Run
 	// "node" for npm-based servers). Feeding these through the runtime manager ensures
 	// the runtime is set up via a properly SHA-pinned setup action rather than
 	// relying on whatever version happens to be pre-installed on the runner.
-	settings := &workflowData.effectiveTools().LSP
+	settings := &workflowData.EffectiveTools().LSP
 	detectFromLSPServers(settings.AgentServers, requirements)
 	if settings.MCPEnabled() {
 		if nodeRuntime := findRuntimeByID("node"); nodeRuntime != nil {
@@ -122,7 +123,7 @@ func detectRuntimeRequirements(workflowData *WorkflowData, version string) []Run
 		}
 	}
 
-	applyRuntimeOverrides(workflowData.Slices.Runtimes.Merged, requirements)
+	applyRuntimeOverrides(workflowData.Runtimes.Merged, requirements)
 
 	// Add Python as dependency when uv is detected (uv requires Python)
 	if _, hasUV := requirements["uv"]; hasUV {
@@ -157,11 +158,11 @@ func detectRuntimeRequirements(workflowData *WorkflowData, version string) []Run
 // requiresNodeForEngineHarness returns true when workflow runtime setup must ensure Node.js
 // for engine.harness execution based on current engine wrapper support.
 func requiresNodeForEngineHarness(workflowData *WorkflowData) bool {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.HarnessScript == "" {
+	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.HarnessScript == "" {
 		return false
 	}
 
-	engineID := workflowData.EngineConfig.ID
+	engineID := workflowData.Engine.ID
 	if engineID == "" {
 		engineID = string(constants.DefaultEngine)
 	}
@@ -180,26 +181,26 @@ func requiresNodeForEngineHarness(workflowData *WorkflowData) bool {
 // This does not apply when engine.command is set (e.g., "ts-node driver.ts"), since those
 // configurations manage their own TypeScript toolchain independently.
 func requiresNode24ForTypeScriptSDKDriver(workflowData *WorkflowData) bool {
-	if workflowData == nil || workflowData.EngineConfig == nil {
+	if workflowData == nil || workflowData.Engine == nil {
 		return false
 	}
-	if !workflowData.EngineConfig.CopilotSDK {
+	if !workflowData.Engine.CopilotSDK {
 		return false
 	}
 	// engine.command takes precedence; the user manages the toolchain explicitly.
-	if workflowData.EngineConfig.Command != "" {
+	if workflowData.Engine.Command != "" {
 		return false
 	}
-	ext := filepath.Ext(workflowData.EngineConfig.Driver)
+	ext := filepath.Ext(workflowData.Engine.Driver)
 	return strings.EqualFold(ext, ".ts") || strings.EqualFold(ext, ".mts")
 }
 
 func detectFromInlineEngineDriver(workflowData *WorkflowData, requirements map[string]*RuntimeRequirement) {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.InlineDriver == nil {
+	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.InlineDriver == nil {
 		return
 	}
 
-	runtime := findRuntimeByID(workflowData.EngineConfig.InlineDriver.Runtime)
+	runtime := findRuntimeByID(workflowData.Engine.InlineDriver.Runtime)
 	if runtime != nil {
 		updateRequiredRuntime(runtime, "", requirements)
 	}

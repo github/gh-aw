@@ -22,12 +22,12 @@ func createTestCompiler(t *testing.T) *Compiler {
 func createTestWorkflowData(t *testing.T, threatConfig *ThreatDetectionConfig) *WorkflowData {
 	t.Helper()
 	return &WorkflowData{
-		Name:            "Test Workflow",
-		Description:     "Test Description",
-		MarkdownContent: "Test markdown content",
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+		DisplayName: "Test Workflow",
+		Description: "Test Description",
+		Prompt:      PromptConfig{MarkdownContent: "Test markdown content"},
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			"gh-aw-detection": false,
-		}}},
+		}},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: threatConfig,
 		},
@@ -40,7 +40,7 @@ func TestThreatDetectionSteps_UseFilePathReferences(t *testing.T) {
 	compiler := createTestCompiler(t)
 	data := createTestWorkflowData(t, &ThreatDetectionConfig{})
 
-	steps := compiler.buildDetectionJobSteps(data)
+	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 	stepsString := strings.Join(steps, "")
 
 	tests := []struct {

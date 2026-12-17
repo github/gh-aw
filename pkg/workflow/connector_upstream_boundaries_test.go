@@ -16,7 +16,7 @@ import (
 
 func TestConnectorArtifactUploadRequiresCompletedRedaction(t *testing.T) {
 	compiler, data, path := parseAzureDevOpsConsumer(t, "safe-outputs:\n  staged: true\n  azure-devops-upload-attachment:\n")
-	data.Slices.SecretMasking = secretmasking.Config{Steps: []map[string]any{
+	data.SecretMasking = secretmasking.Config{Steps: []map[string]any{
 		{"id": "connector_fixture_mask", "continue-on-error": true, "run": "exit 1"},
 	}}
 	require.True(t, usesSafeOutputsArtifactStaging(data.SafeOutputs))

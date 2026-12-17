@@ -213,8 +213,7 @@ func TestValidateExpressionsValidatesGeneratedRuntimeImportMacros(t *testing.T) 
 
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		MarkdownContent: "No inline runtime imports.",
-		ImportPaths:     []string{".github/shared/unsafe.md"},
+		Prompt: PromptConfig{MarkdownContent: "No inline runtime imports.", ImportPaths: []string{".github/shared/unsafe.md"}},
 	}
 
 	err := compiler.validateExpressions(data, filepath.Join(workflowsDir, "workflow.md"))
@@ -233,7 +232,7 @@ func TestValidateExpressionsValidatesLegacyRuntimeImportMacros(t *testing.T) {
 
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		MarkdownContent: "{{#import: shared/unsafe.md}}",
+		Prompt: PromptConfig{MarkdownContent: "{{#import: shared/unsafe.md}}"},
 	}
 
 	err := compiler.validateExpressions(data, filepath.Join(workflowsDir, "workflow.md"))

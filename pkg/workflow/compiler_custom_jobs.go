@@ -21,15 +21,14 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
-// buildCustomJobs creates custom jobs defined in the frontmatter jobs section
-func (c *Compiler) buildCustomJobs(data *WorkflowData, activationJobCreated bool) error {
+func (c *Compiler) assembleCustomJobs(in outputJobInputs, data *WorkflowData, activationJobCreated bool) error {
 	compilerJobsLog.Printf("Building %d custom jobs", len(data.Jobs))
 
-	promptReferencedJobs, onNeedsJobs := c.getCustomJobDependencySets(data)
+	promptReferencedJobs, onNeedsJobs := c.getCustomJobDependencySets(in, data)
 
 	// Sandboxed steps receive workflow-wide indices in construction order.
 	for _, jobName := range sliceutil.SortedKeys(data.Jobs) {
-		if c.shouldSkipCustomJob(jobName) {
+		if in.jobs.shouldSkipCustomJob(jobName) {
 			continue
 		}
 		if isBuiltinJobName(normalizeBuiltinJobAlias(jobName)) {
@@ -52,7 +51,7 @@ func (c *Compiler) buildCustomJobs(data *WorkflowData, activationJobCreated bool
 			return err
 		}
 
-		if err := c.jobManager.AddJob(job); err != nil {
+		if err := in.jobs.AddJob(job); err != nil {
 			return fmt.Errorf("custom job '%s' could not be added: %w. Check the job configuration for conflicting names or unsupported fields", jobName, err)
 		}
 		compilerJobsLog.Printf("Successfully added custom job '%s' with %d needs dependencies", jobName, len(job.Needs))
@@ -62,10 +61,10 @@ func (c *Compiler) buildCustomJobs(data *WorkflowData, activationJobCreated bool
 	return nil
 }
 
-func (c *Compiler) getCustomJobDependencySets(data *WorkflowData) (map[string]struct{}, map[string]struct{}) {
+func (c *Compiler) getCustomJobDependencySets(in outputJobInputs, data *WorkflowData) (map[string]struct{}, map[string]struct{}) {
 	// Pre-compute jobs referenced in the markdown body with no explicit needs.
 	// These run before activation (not after), so we must not auto-add activation to them.
-	promptReferencedJobsSlice := c.getCustomJobsReferencedInPromptWithNoActivationDep(data)
+	promptReferencedJobsSlice := c.getCustomJobsReferencedInPromptWithNoActivationDep(in.markdownPath, data)
 	promptReferencedJobs := make(map[string]struct{}, len(promptReferencedJobsSlice))
 	for _, j := range promptReferencedJobsSlice {
 		promptReferencedJobs[j] = struct{}{}
@@ -75,11 +74,11 @@ func (c *Compiler) getCustomJobDependencySets(data *WorkflowData) (map[string]st
 	// These run before activation (activation depends on them for secret validation etc.),
 	// so we must not auto-add activation to them either — doing so would create a cycle
 	// (activation → job → activation).
-	for _, j := range c.getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data) {
+	for _, j := range in.engines.getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data) {
 		promptReferencedJobs[j] = struct{}{}
 	}
 
-	onNeeds := data.Slices.ActivationHooks.Needs
+	onNeeds := data.Triggers.ActivationHooks.Needs
 	onNeedsJobs := make(map[string]struct{}, len(onNeeds))
 	for _, j := range onNeeds {
 		onNeedsJobs[j] = struct{}{}
@@ -88,16 +87,16 @@ func (c *Compiler) getCustomJobDependencySets(data *WorkflowData) (map[string]st
 	return promptReferencedJobs, onNeedsJobs
 }
 
-func (c *Compiler) shouldSkipCustomJob(jobName string) bool {
+func (jobs *JobManager) shouldSkipCustomJob(jobName string) bool {
 	// Skip jobs.pre-activation (or pre_activation) as it's handled specially in buildPreActivationJob
 	if jobName == string(constants.PreActivationJobName) || jobName == "pre-activation" {
 		compilerJobsLog.Printf("Skipping jobs.%s (handled in buildPreActivationJob)", jobName)
 		return true
 	}
 
-	// Built-in jobs are already created before buildCustomJobs; treat jobs.<builtin>
+	// Built-in jobs are already created before custom jobs; treat jobs.<builtin>
 	// entries as customization-only and do not create duplicate jobs.
-	if _, exists := c.jobManager.GetJob(jobName); exists {
+	if _, exists := jobs.GetJob(jobName); exists {
 		compilerJobsLog.Printf("Skipping jobs.%s (built-in job already exists)", jobName)
 		return true
 	}

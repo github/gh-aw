@@ -1,11 +1,11 @@
 ---------------------------- MODULE WorkQueueV4 ----------------------------
 (***************************************************************************)
-(* Bounded model of work queue protocol v4 (time-free).                    *)
+(* Bounded model of work queue protocol v6.                                *)
 (*                                                                         *)
 (* One pool, one worker profile. Every action is one ledger commit, so the  *)
 (* serialized append-only log (compare-and-swap on refs/heads/work-queue)  *)
 (* is the interleaving itself. The model mirrors the replay transitions of *)
-(* actions/setup/js/work_queue_replay.cjs and pkg/workqueue:               *)
+(* pkg/workqueue (replay.go):                                              *)
 (*                                                                         *)
 (*   Work      available -> claimed -> completed | available | cancelled  *)
 (*             (submit, or a finish admitting a continuation successor)   *)
@@ -25,8 +25,8 @@
 (* run id and increment the run attempt. Each Dispatch records the        *)
 (* dispatcher run attempt that reserved it (reserved_by); only that       *)
 (* attempt can record its launch, so maintenance judges a reserved        *)
-(* Dispatch by that attempt's status alone. Nothing reads a clock: there  *)
-(* are no deadlines, grace periods, expiry, backoff or observation ages.   *)
+(* Dispatch by that attempt's status alone. The only clock is the Work     *)
+(* deadline, modelled as the always-enabled CancelWork step.               *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
@@ -139,6 +139,14 @@ Submit(w) ==
     /\ work[w].state = "none"
     /\ work' = [work EXCEPT ![w].state = "available",
                             ![w].pos = Cardinality({x \in Works : work[x].state # "none"}) + 1]
+    /\ UNCHANGED <<attempt, run, dispatcher>>
+
+\* cancel_work by a reconciler, producer or administrator: operator,
+\* tracker_closed, deadline_exceeded, dependency_failed. The deadline clock and
+\* the dependency graph are abstracted: any available Work may be cancelled.
+CancelWork(w) ==
+    /\ work[w].state = "available"
+    /\ work' = [work EXCEPT ![w].state = "cancelled"]
     /\ UNCHANGED <<attempt, run, dispatcher>>
 
 (* Dispatcher *)
@@ -308,6 +316,7 @@ MaintainRelease(d) ==
 
 Next ==
     \/ \E w \in Works : Submit(w)
+    \/ \E w \in Works : CancelWork(w)
     \/ Plan
     \/ \E d \in D :
         \/ LaunchOK(d) \/ LaunchFail(d) \/ DispatcherEnd(d)

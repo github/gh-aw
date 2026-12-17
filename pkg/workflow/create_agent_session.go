@@ -2,17 +2,12 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var createAgentSessionLog = logger.New("workflow:create_agent_session")
 
-// CreateAgentSessionConfig holds configuration for creating GitHub Copilot coding agent sessions from agent output
-type CreateAgentSessionConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-	Base                 string   `yaml:"base,omitempty"`          // Base branch for the pull request
-	TargetRepoSlug       string   `yaml:"target-repo,omitempty"`   // Target repository in format "owner/repo" for cross-repository agent sessions
-	AllowedRepos         []string `yaml:"allowed-repos,omitempty"` // List of additional repositories that agent sessions can be created in (additionally to the target-repo)
-}
+type CreateAgentSessionConfig = model.CreateAgentSessionConfig
 
 // parseAgentSessionConfig handles create-agent-session configuration
 func (c *Compiler) parseAgentSessionConfig(outputMap map[string]any) *CreateAgentSessionConfig {

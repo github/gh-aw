@@ -4,7 +4,7 @@ description: Git-backed work queue agent instructions.
 
 # Work Queue
 
-`tools.work-queue` schedules Work DAGs and Claim-scoped effects (protocol v5).
+`tools.work-queue` schedules Work DAGs and Claim-scoped effects (protocol v6).
 `work-queue.jsonl` on branch `work-queue` is authoritative; there is no storage selector.
 Issues/PRs are dependencies or mirrors, never storage; a `project` mode pool mirrors Work as board cards.
 For issue-backed WorkQueueOps: [deployment](../../docs/src/content/docs/patterns/workqueue-ops.md).
@@ -15,12 +15,12 @@ For issue-backed WorkQueueOps: [deployment](../../docs/src/content/docs/patterns
 - **Producer/dispatcher:** submit bounded, secret-free plans; request pool work
   with `work_queue_dispatch_next`; no arbitrary resource writes.
 - **Worker:** process only the Claims of its `work_queue_assignment`
-  (`{"version":5,"dispatch_id":…}`); never override that input or caller context.
+  (`{"version":6,"dispatch_id":…}`); never override that input or caller context.
 
-Absent branches are empty; reject malformed/unsupported logs. A dispatcher,
-producer, or maintenance run converts v3; workers and observers fail with
-`unsupported_protocol` until then. v4 is never converted; an operator archives
-and deletes that branch.
+Absent branches are empty; reject malformed/unsupported logs.
+A v3 or settled v5 head converts on a dispatcher/producer/maintenance run;
+workers/observers fail with `unsupported_protocol` until then.
+A v4 head is never converted: archive and delete the queue branch.
 
 ## Configure deployment
 
@@ -37,13 +37,13 @@ tools:
 - Workers: set `tools.work-queue.allow-submit: false` to block child submissions.
   Omit `tools.work-queue.memory.base-revision` for a parentless JSON snapshot.
 - `aw.json` `work_queue`: `concurrency` (default 16), `pending_limit` (4,096),
-  `retry.max_attempts` (3 including the first attempt), `mode` (`issue` or `project`), `pools.<name>`
-  (`concurrency`, `retry`, `mode`), `issues`, `prune_claim_branches` (off). Unknown
+  `retry.max_attempts` (3), `mode` (`issue`|`project`), `deadline`
+  (duration|`false`), `pools.<name>` (`concurrency`, `retry`, `mode`,
+  `frequency`, `deadline`), `issues`, `prune_claim_branches` (off). Unknown
   keys fail compilation.
-- The compiler emits pool limits as `GH_AW_WORK_QUEUE_POLICY` on every run.
-  After recompilation, edits apply next run; config is not installed in the
-  ledger and no drain is needed.
-- Every pool routes to all `worker: true` workflows; profile is the workflow ID.
+- Pool limits emit as `GH_AW_WORK_QUEUE_POLICY` on every run; edits apply after
+  recompilation with no ledger install or drain.
+- Every pool routes to all `worker: true` workflows; profile = workflow ID.
 - Standalone seeding is unsupported: the first submission creates the queue.
 - Never expose queue-write credentials to agents or snapshot MCP. Repository access rules are GitHub's responsibility; branch write access is the only queue authority.
 
@@ -60,11 +60,10 @@ its `available` Work (`tracker_closed`) through the generated
 `.github/workflows/agentic-workqueue.yml`.
 See [tracker reference](../../docs/src/content/docs/reference/work-queue.md#trackers).
 
-For project boards, set `work_queue.mode: project` globally or per pool.
-Project mode creates task Issues, no board Issue; it enables Issue projection
-when `issues` is absent and rejects `issues: false`. Create a GitHub Project
-board and configure issue-status sync and pool-label auto-add. See
-[project mode setup](../../docs/src/content/docs/reference/work-queue.md#project-mode).
+For project boards, set `mode: project` on `work_queue` or `pools.<name>`.
+Project mode creates task Issues without a board Issue, enables default `issues`
+when omitted, and rejects `issues: false`. Configure issue-status sync and
+auto-add for `<label>:<pool>` ([project mode](../../docs/src/content/docs/reference/work-queue.md#project-mode)).
 
 ## Plan and dispatch
 
@@ -98,8 +97,10 @@ Empty dispatcher intents fail the controls step; only `blocked` receipts fail it
 
 - Work edges wait for predecessor Completion; Issue edges for `completed`/`closed`,
   PR edges for `merged` observations refreshed by the dispatcher.
-- No clocks: no expiry or deadlines; only producer `backoff-size` reads run times;
-  recovery uses run state.
+- One clock: optional Work `deadline` (minutes after admission; daily pools
+  default to 3 days). Each dispatcher tick runs `gc` (`deadline_exceeded`,
+  `dependency_failed` as `reconciler`) before `dispatch`. Claims and Dispatches
+  have no expiry or leases; recovery uses run state only.
 - Worker conclusion releases its open Claims (`worker_terminated`).
   Maintenance releases Dispatches whose bound or launched run completed
   (`run_terminal`) or is missing (`run_missing`), and a Dispatch with no

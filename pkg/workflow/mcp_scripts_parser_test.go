@@ -233,19 +233,17 @@ Run custom MCP tools.
 	data, err := compiler.ParseWorkflowFile(workflowPath)
 	require.NoError(t, err)
 
-	require.True(t, data.Slices.MCPScripts.Enabled())
-	_, hasLegacyField := reflect.TypeFor[WorkflowData]().FieldByName("MCPScripts")
-	assert.False(t, hasLegacyField, "WorkflowData should not retain a legacy MCPScripts field")
+	require.True(t, data.MCPScripts.Enabled())
 
-	require.Len(t, data.Slices.MCPScripts.Tools, 4)
-	assert.Equal(t, "From main workflow", data.Slices.MCPScripts.Tools["shared-tool"].Description)
-	assert.Equal(t, 120, data.Slices.MCPScripts.Tools["shared-tool"].Timeout)
-	assert.Equal(t, "Only in main", data.Slices.MCPScripts.Tools["main-only"].Description)
-	assert.Equal(t, 60, data.Slices.MCPScripts.Tools["main-only"].Timeout)
-	assert.Equal(t, "Import A wins conflict with B", data.Slices.MCPScripts.Tools["first-only"].Description)
-	assert.Equal(t, 45, data.Slices.MCPScripts.Tools["first-only"].Timeout)
-	assert.Equal(t, "Only in import B", data.Slices.MCPScripts.Tools["second-only"].Description)
-	assert.Equal(t, 60, data.Slices.MCPScripts.Tools["second-only"].Timeout)
+	require.Len(t, data.MCPScripts.Tools, 4)
+	assert.Equal(t, "From main workflow", data.MCPScripts.Tools["shared-tool"].Description)
+	assert.Equal(t, 120, data.MCPScripts.Tools["shared-tool"].Timeout)
+	assert.Equal(t, "Only in main", data.MCPScripts.Tools["main-only"].Description)
+	assert.Equal(t, 60, data.MCPScripts.Tools["main-only"].Timeout)
+	assert.Equal(t, "Import A wins conflict with B", data.MCPScripts.Tools["first-only"].Description)
+	assert.Equal(t, 45, data.MCPScripts.Tools["first-only"].Timeout)
+	assert.Equal(t, "Only in import B", data.MCPScripts.Tools["second-only"].Description)
+	assert.Equal(t, 60, data.MCPScripts.Tools["second-only"].Timeout)
 
 	// Only the imported tool uses Python.
 	assert.Condition(t, func() bool {

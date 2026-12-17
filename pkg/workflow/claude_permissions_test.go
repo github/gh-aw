@@ -25,9 +25,9 @@ func TestClaudeRestrictivePermissions(t *testing.T) {
 
 func TestClaudeWebFetchOnlyAllowedTools(t *testing.T) {
 	data := &WorkflowData{
-		Tools:        NewTools(map[string]any{"web-fetch": nil}),
-		Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
-		EngineConfig: &EngineConfig{ID: "claude", LLMProvider: LLMProviderAnthropic},
+		Tools:   NewTools(map[string]any{"web-fetch": nil}),
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+		Engine:  &EngineConfig{ID: "claude", LLMProvider: LLMProviderAnthropic},
 	}
 	_, _, allowed := NewClaudeEngine().buildClaudeCliArgs(NewMainEngineRun(data), "/tmp/log")
 	assert.Contains(t, strings.Split(allowed, ","), "WebFetch")
@@ -37,11 +37,11 @@ func TestClaudeWebFetchOnlyAllowedTools(t *testing.T) {
 
 func TestClaudeScopedMemoryPermissions(t *testing.T) {
 	data := &WorkflowData{
-		Tools:  NewTools(map[string]any{"edit": false, "cache-memory": true}),
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: ""}}}}},
+		Tools: NewTools(map[string]any{"edit": false, "cache-memory": true}),
 	}
+	data.Tools.Memory = memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: ""}}}}
 
-	allowed := NewClaudeEngine().computeAllowedClaudeToolsStringWithDynamicWorkflows(data.Tools.ToMap(), false, data.Slices.Memory.Cache, nil, nil, nil, false)
+	allowed := NewClaudeEngine().computeAllowedClaudeToolsStringWithDynamicWorkflows(data.Tools.ToMap(), false, data.EffectiveTools().Memory.Cache, nil, nil, nil, false)
 	assert.Contains(t, allowed, "Edit(//tmp/gh-aw/cache-memory/**)")
 	assert.NotContains(t, allowed, "Write(")
 	assert.NotContains(t, allowed, "MultiEdit(")
@@ -83,10 +83,10 @@ func TestClaudeMemoryOnlyWorkflowDeniesOtherEditorsWithPermissionOverrides(t *te
 	for _, mode := range []string{"dontAsk", "acceptEdits", "bypassPermissions"} {
 		t.Run(mode, func(t *testing.T) {
 			data := &WorkflowData{
-				Tools:        NewTools(map[string]any{"edit": false, "cache-memory": true}),
-				EngineConfig: &EngineConfig{PermissionMode: mode},
-				Slices:       FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}}}},
+				Tools:  NewTools(map[string]any{"edit": false, "cache-memory": true}),
+				Engine: &EngineConfig{PermissionMode: mode},
 			}
+			data.Tools.Memory = memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}}}
 			step := strings.Join(NewClaudeEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/log")[0], "\n")
 			assert.Contains(t, step, "Edit(//tmp/gh-aw/cache-memory/**)")
 			assert.Contains(t, step, "--disallowed-tools AskUserQuestion,WebFetch,WebSearch,Write,MultiEdit,NotebookEdit")
@@ -108,14 +108,14 @@ func TestClaudePermissionModeSchema(t *testing.T) {
 
 func TestClaudeUsesNativeCLIRetryControl(t *testing.T) {
 	data := &WorkflowData{
-		Name:         "claude-cli-retries",
-		EngineConfig: &EngineConfig{ID: "claude"},
+		DisplayName: "claude-cli-retries",
+		Engine:      &EngineConfig{ID: "claude"},
 	}
 	step := strings.Join(NewClaudeEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/log")[0], "\n")
 	assert.Contains(t, step, "CLAUDE_CODE_MAX_RETRIES: 0")
 	assert.NotContains(t, step, "ANTHROPIC_MAX_RETRIES:")
 
-	data.EngineConfig.Env = map[string]string{"CLAUDE_CODE_MAX_RETRIES": "2"}
+	data.Engine.Env = map[string]string{"CLAUDE_CODE_MAX_RETRIES": "2"}
 	override := strings.Join(NewClaudeEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/log")[0], "\n")
 	assert.Contains(t, override, "CLAUDE_CODE_MAX_RETRIES: 2")
 }

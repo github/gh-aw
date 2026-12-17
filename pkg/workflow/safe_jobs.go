@@ -10,40 +10,12 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var safeJobsLog = logger.New("workflow:safe_jobs")
 
-// SafeJobConfig defines a safe job configuration with GitHub Actions job properties
-type SafeJobConfig struct {
-	Authorization *SafeOutputAuthorization `yaml:"authorization,omitempty"`
-	Staged        *TemplatableBool         `yaml:"staged,omitempty"`
-	// Standard GitHub Actions job properties
-	Name           string            `yaml:"name,omitempty"`
-	Description    string            `yaml:"description,omitempty"`
-	RunsOn         string            `yaml:"runs-on,omitempty"`
-	If             string            `yaml:"if,omitempty"`
-	Needs          []string          `yaml:"needs,omitempty"`
-	Steps          []any             `yaml:"steps,omitempty"`
-	Env            map[string]string `yaml:"env,omitempty"`
-	Outputs        map[string]string `yaml:"outputs,omitempty"`
-	Permissions    map[string]string `yaml:"permissions,omitempty"`
-	RawPermissions any               `yaml:"-"`
-
-	// Additional safe-job specific properties
-	Inputs      map[string]*InputDefinition `yaml:"inputs,omitempty"`
-	GitHubToken string                      `yaml:"github-token,omitempty"`
-	Output      string                      `yaml:"output,omitempty"`
-	Max         int                         `yaml:"max,omitempty"` // Maximum number of times this output type may be emitted per run (default: 1)
-	// Artifacts declares additional agent-job filesystem paths (files, directories, or globs
-	// rooted under /tmp/gh-aw/) that this job's steps depend on. The compiler persists these
-	// paths in the unified "agent" artifact upload so the job can read them after the agent
-	// job completes. Without declaring a path here, any file the agent writes outside the
-	// compiler's built-in known paths is silently dropped and never reaches this job.
-	Artifacts      []string `yaml:"artifacts,omitempty"`
-	runsOnError    error    `yaml:"-"`
-	artifactsError error    `yaml:"-"`
-}
+type SafeJobConfig = model.SafeJobConfig
 
 // parseSafeJobsConfig parses safe-jobs configuration from a jobs map.
 // This function expects a map of job configurations directly (from safe-outputs.jobs).
@@ -83,7 +55,7 @@ func (c *Compiler) parseSafeJobsConfig(jobsMap map[string]any) map[string]*SafeJ
 		// Parse runs-on using the shared custom-job parser.
 		runsOnJob := &Job{}
 		if err := c.extractCustomJobRunsOn(runsOnJob, jobName, jobConfig); err != nil {
-			safeJob.runsOnError = err
+			safeJob.RunsOnError = err
 		} else if isEmptySafeJobRunsOn(jobConfig["runs-on"]) {
 			safeJob.RunsOn = ""
 		} else {
@@ -203,17 +175,17 @@ func (c *Compiler) parseSafeJobsConfig(jobsMap map[string]any) map[string]*SafeJ
 				for _, artifact := range artifactsList {
 					artifactStr, ok := artifact.(string)
 					if !ok {
-						safeJob.artifactsError = fmt.Errorf("safe-job %q: artifacts entries must be strings", jobName)
+						safeJob.ArtifactsError = fmt.Errorf("safe-job %q: artifacts entries must be strings", jobName)
 						break
 					}
 					if err := validateSafeJobArtifactPath(artifactStr); err != nil {
-						safeJob.artifactsError = fmt.Errorf("safe-job %q: %w", jobName, err)
+						safeJob.ArtifactsError = fmt.Errorf("safe-job %q: %w", jobName, err)
 						break
 					}
 					safeJob.Artifacts = append(safeJob.Artifacts, artifactStr)
 				}
 			} else {
-				safeJob.artifactsError = fmt.Errorf("safe-job %q: artifacts must be an array of strings", jobName)
+				safeJob.ArtifactsError = fmt.Errorf("safe-job %q: artifacts must be an array of strings", jobName)
 			}
 		}
 
@@ -299,7 +271,7 @@ func isEmptySafeJobRunsOn(value any) bool {
 }
 
 // buildSafeJobs creates custom safe-output jobs defined in SafeOutputs.Jobs
-func (c *Compiler) buildSafeJobs(data *WorkflowData, threatDetectionEnabled bool) ([]string, error) { //nolint:largefunc // Existing orchestration of job needs, condition, steps, and permissions remains explicit and ordered.
+func (c *Compiler) buildSafeJobs(in outputJobInputs, data *WorkflowData, threatDetectionEnabled bool) ([]string, error) { //nolint:largefunc // Existing orchestration of job needs, condition, steps, and permissions remains explicit and ordered.
 	if data.SafeOutputs == nil || len(data.SafeOutputs.Jobs) == 0 {
 		return nil, nil
 	}
@@ -329,7 +301,7 @@ func (c *Compiler) buildSafeJobs(data *WorkflowData, threatDetectionEnabled bool
 		job := &Job{
 			Name:        normalizedJobName,
 			Environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-			Env:         c.buildJobLevelSafeOutputEnvVars(data, GetWorkflowIDFromPath(c.markdownPath)),
+			Env:         c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath),
 			Outputs:     maps.Clone(jobConfig.Outputs),
 		}
 
@@ -353,14 +325,14 @@ func (c *Compiler) buildSafeJobs(data *WorkflowData, threatDetectionEnabled bool
 		const defaultRunsOn = "ubuntu-latest"
 
 		// Set runs-on, defaulting to ubuntu-latest when omitted.
-		if jobConfig.runsOnError != nil {
-			return nil, fmt.Errorf("invalid runs-on for safe-job '%s': %w", normalizedJobName, jobConfig.runsOnError)
+		if jobConfig.RunsOnError != nil {
+			return nil, fmt.Errorf("invalid runs-on for safe-job '%s': %w", normalizedJobName, jobConfig.RunsOnError)
 		}
 
 		// Reject invalid artifacts declarations up front with a clear, actionable error
 		// rather than letting them surface later as an opaque step-ordering compiler bug.
-		if jobConfig.artifactsError != nil {
-			return nil, fmt.Errorf("invalid artifacts for safe-job '%s': %w", normalizedJobName, jobConfig.artifactsError)
+		if jobConfig.ArtifactsError != nil {
+			return nil, fmt.Errorf("invalid artifacts for safe-job '%s': %w", normalizedJobName, jobConfig.ArtifactsError)
 		}
 		runsOn := jobConfig.RunsOn
 		if runsOn == "" {
@@ -413,7 +385,7 @@ func (c *Compiler) buildSafeJobs(data *WorkflowData, threatDetectionEnabled bool
 		steps = append(steps, downloadSteps...)
 		authorizationRequired := data.SafeOutputs.AuthorizationRequirements[normalizedJobName] != nil
 		if authorizationRequired {
-			steps = append(steps, c.buildSafeOutputsSetupSteps(data)...)
+			steps = append(steps, c.buildSafeOutputsSetupSteps(in.engines, data)...)
 		}
 		authorStepOffset := len(steps)
 
@@ -512,7 +484,7 @@ func (c *Compiler) buildSafeJobs(data *WorkflowData, threatDetectionEnabled bool
 		}
 
 		// Add the job to the job manager
-		if err := c.jobManager.AddJob(job); err != nil {
+		if err := in.jobs.AddJob(job); err != nil {
 			safeJobsLog.Printf("Failed to add safe-job %s: %v", normalizedJobName, err)
 			return nil, fmt.Errorf("failed to add safe job %s: %w", normalizedJobName, err)
 		}

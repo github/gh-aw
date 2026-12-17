@@ -521,7 +521,7 @@ func TestThreatDetectionCustomPrompt(t *testing.T) {
 
 	customPrompt := "Look for suspicious API calls to external services and check for backdoor installations."
 	data := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		Description: "Test Description",
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
@@ -530,7 +530,7 @@ func TestThreatDetectionCustomPrompt(t *testing.T) {
 		},
 	}
 
-	steps := compiler.buildDetectionJobSteps(data)
+	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 	if steps == nil {
 		t.Fatal("Expected bundled detection steps to be created")
 	}

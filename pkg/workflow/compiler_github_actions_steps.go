@@ -118,8 +118,8 @@ func promptDeferredBindingsJSON(mappings []*ExpressionMapping) string {
 	return "{" + strings.Join(bindings, ",") + "}"
 }
 
-func (c *Compiler) generateDeferredPromptSubstitutionStep(yaml *strings.Builder, data *WorkflowData) {
-	if len(c.compileState.deferredPromptExpressions) == 0 {
+func (c *Compiler) generateDeferredPromptSubstitutionStep(engines engineBinding, yaml *strings.Builder, data *WorkflowData, bindings []*ExpressionMapping) {
+	if len(bindings) == 0 {
 		return
 	}
 	yaml.WriteString("      - name: " + constants.DeferredPromptStepName + "\n")
@@ -127,15 +127,15 @@ func (c *Compiler) generateDeferredPromptSubstitutionStep(yaml *strings.Builder,
 	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        env:\n")
 	fmt.Fprintf(yaml, "          GH_AW_PROMPT: %s\n", constants.AwPromptsFile) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	generatePlaceholderEnvironment(yaml, c.compileState.deferredPromptExpressions, "      ")
+	generatePlaceholderEnvironment(yaml, bindings, "      ")
 	engineID := ""
-	if data.EngineConfig != nil {
-		engineID = data.EngineConfig.ID
+	if data.Engine != nil {
+		engineID = data.Engine.ID
 	}
-	baseDir := c.engineConfigBaseDir(engineID)
-	generatePlaceholderSubstitutionScript(yaml, c.compileState.deferredPromptExpressions, "      ",
-		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "agents"), Extension: parser.GetEngineSubAgentExt(c.engineRuntimeID(engineID))},
-		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "skills"), Extension: engineInlineSkillExt(c.engineRuntimeID(engineID))},
+	baseDir := engines.engineConfigBaseDir(engineID)
+	generatePlaceholderSubstitutionScript(yaml, bindings, "      ",
+		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "agents"), Extension: parser.GetEngineSubAgentExt(engines.engineRuntimeID(engineID))},
+		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "skills"), Extension: engineInlineSkillExt(engines.engineRuntimeID(engineID))},
 	)
 }
 

@@ -150,11 +150,11 @@ func TestApplyContainerPins_DefaultFirewallVersion(t *testing.T) {
 // without writing them back onto WorkflowData.
 func TestCollectDockerImages_RecordsInventoryWithoutMutatingWorkflowData(t *testing.T) {
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		Sandbox: SandboxConfig{
 			MCP: &sandbox.MCPConfig{
 				Container: constants.DefaultMCPGatewayContainer,
 			},
-		}},
+		},
 	}
 
 	tools := map[string]any{}
@@ -172,9 +172,9 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
 		t.Run(string(runtime), func(t *testing.T) {
 			data := &WorkflowData{
-				Slices: FeatureSlices{Sandbox: SandboxConfig{
+				Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{Runtime: runtime},
-				}},
+				},
 			}
 
 			images := collectDockerImages(nil, data, ActionModeRelease)
@@ -188,9 +188,9 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDocker},
-		}},
+		},
 	}
 	assert.NotContains(t, collectDockerImages(nil, data, ActionModeRelease), defaultMicroVMProbeImage)
 }
@@ -218,22 +218,22 @@ func TestCollectDockerImages_SandboxAgentImagesAndProjectMappings(t *testing.T) 
 	mappedSquid := "mirror.example.com/squid:0.28.4@sha256:" + strings.Repeat("e", 64)
 
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "claude"},
-		Slices: FeatureSlices{
-			Network: NetworkPermissions{
-				Firewall: &FirewallConfig{
-					Enabled: true,
-					Version: "0.28.4",
+		Engine: &EngineConfig{ID: "claude"},
+		Network: NetworkPermissions{
+			Firewall: &FirewallConfig{
+				Enabled: true,
+				Version: "0.28.4",
+			},
+		},
+		Sandbox: SandboxConfig{
+			Agent: &AgentSandboxConfig{
+				Images: map[string]string{
+					awfImageRoleSquid:    pinnedSquid,
+					awfImageRoleAgent:    pinnedAgent,
+					awfImageRoleAPIProxy: pinnedAPIProxy,
 				},
-			}, Sandbox: SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Images: map[string]string{
-						awfImageRoleSquid:    pinnedSquid,
-						awfImageRoleAgent:    pinnedAgent,
-						awfImageRoleAPIProxy: pinnedAPIProxy,
-					},
-				},
-			}},
+			},
+		},
 	}
 	pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
 		constants.DefaultFirewallRegistry + "/squid:0.28.4": mappedSquid,
@@ -260,19 +260,19 @@ func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *tes
 	pinnedSquid := "registry.example.com/shared/image:v0.28.4@sha256:" + strings.Repeat("a", 64)
 	mappedMCP := "mirror.example.com/mcp/image:v0.28.4@sha256:" + strings.Repeat("b", 64)
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "claude"},
-		Slices: FeatureSlices{
-			Network: NetworkPermissions{
-				Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
-			}, Sandbox: SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Images: map[string]string{
-						awfImageRoleSquid:    pinnedSquid,
-						awfImageRoleAgent:    testPinnedAgent,
-						awfImageRoleAPIProxy: testPinnedAPIProxy,
-					},
+		Engine: &EngineConfig{ID: "claude"},
+		Network: NetworkPermissions{
+			Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
+		},
+		Sandbox: SandboxConfig{
+			Agent: &AgentSandboxConfig{
+				Images: map[string]string{
+					awfImageRoleSquid:    pinnedSquid,
+					awfImageRoleAgent:    testPinnedAgent,
+					awfImageRoleAPIProxy: testPinnedAPIProxy,
 				},
-			}},
+			},
+		},
 	}
 	pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{pinnedSquid: mappedMCP}}}
 	tools := map[string]any{
@@ -293,16 +293,16 @@ func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *tes
 func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 	newData := func() *WorkflowData {
 		return &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "claude"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "claude"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
-			}},
+			},
 		}
 	}
 
 	t.Run("enclaves include the selected executor and shared MCP server", func(t *testing.T) {
 		data := newData()
-		data.Slices.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{Script: &ScriptEnclaveConfig{}}}}
+		data.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{Script: &ScriptEnclaveConfig{}}}}
 
 		images := collectDockerImages(nil, data, ActionModeRelease)
 
@@ -312,7 +312,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 	t.Run("raw DIFC proxy configuration includes the CLI proxy sidecar", func(t *testing.T) {
 		data := newData()
-		data.Slices.Sandbox = SandboxConfig{
+		data.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{Args: []string{"--difc-proxy-host=awmg-mcpg:18443"}},
 		}
 
@@ -323,7 +323,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 	t.Run("legacy DNS-over-HTTPS includes the DoH sidecar", func(t *testing.T) {
 		data := newData()
-		data.Slices.Sandbox = SandboxConfig{
+		data.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Runtime: AgentRuntimeDockerSudoIptables,
 				Args:    []string{"--dns-over-https=https://dns.google/dns-query"},
@@ -337,7 +337,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 	t.Run("DinD pre-staging includes its helper image", func(t *testing.T) {
 		data := newData()
-		data.Slices.Network.Firewall.Args = []string{"--dind-pre-stage-dirs"}
+		data.Network.Firewall.Args = []string{"--dind-pre-stage-dirs"}
 
 		images := collectDockerImages(nil, data, ActionModeRelease)
 
@@ -540,7 +540,7 @@ func TestResolveMCPGatewayContainerImagePreservesDigest(t *testing.T) {
 	})
 	t.Run("default gateway reviewed digest", func(t *testing.T) {
 		image := string(constants.DefaultMCPGatewayContainer) + ":" + string(constants.DefaultMCPGatewayVersion)
-		assert.Equal(t, image+"@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43",
+		assert.Equal(t, image+"@sha256:356c8bc3afc73379fe8aa4bc56d60c79ea97f8562130c3f7d457380aaa22e562",
 			resolveMCPGatewayContainerImage(image, nil))
 	})
 	t.Run("mapped digest", func(t *testing.T) {

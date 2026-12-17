@@ -368,8 +368,52 @@ Release result: ${{ needs.release.result }}
 	}
 }
 
+func TestDeferredPromptStepInputs(t *testing.T) {
+	bindings := []*ExpressionMapping{
+		{EnvVar: "GH_AW_DEFERRED_BB", Content: "needs.release.result"},
+		{EnvVar: "GH_AW_DEFERRED_AA", Content: "needs.release.outputs.release_id"},
+	}
+	const env = "          GH_AW_DEFERRED_BB: ${{ needs.release.result }}\n" +
+		"          GH_AW_DEFERRED_AA: ${{ needs.release.outputs.release_id }}\n"
+	data := &WorkflowData{
+		Engine:      &EngineConfig{ID: "copilot"},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+	}
+	var agent strings.Builder
+	builder := NewCompiler()
+	builder.generateDeferredPromptSubstitutionStep(builder.engineBinding, &agent, data, bindings)
+	assert.Contains(t, agent.String(), env)
+	assert.Contains(t, agent.String(), "GH_AW_DEFERRED_BB: process.env.GH_AW_DEFERRED_BB,")
+	assert.Contains(t, agent.String(), "GH_AW_DEFERRED_AA: process.env.GH_AW_DEFERRED_AA\n")
+
+	steps := NewCompiler().buildDetectionJobSteps(data, activationResult{bindings: bindings})
+	detection := strings.Join(steps, "")
+	assert.Contains(t, detection, "        env:\n"+env)
+	assert.NotContains(t, detection, "ACTIVATION_DOWNLOAD_OUTCOME")
+	assert.Contains(t, detection, `prepare_detection_inputs.sh" --no-activation "/tmp/gh-aw" GH_AW_DEFERRED_BB GH_AW_DEFERRED_AA`)
+	empty := strings.Join(buildPrepareDetectionFilesStep(activationResult{}), "")
+	assert.NotContains(t, empty, "env:")
+	assert.Contains(t, empty, `prepare_detection_inputs.sh" --no-activation "/tmp/gh-aw"`)
+}
+
 func TestDeferredPromptValuesStagedForDetection(t *testing.T) {
-	dir := t.TempDir()
+	const prompt = `Release ID: ${{ needs.release.outputs.release_id }}
+Again: ${{ needs.release.outputs.release_id }}
+Result: ${{ needs.release.result }}
+`
+	t.Run("inline", func(t *testing.T) {
+		checkDeferredPromptJobs(t, t.TempDir(), "---\n"+prompt)
+	})
+	t.Run("workflow import", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), ".github", "workflows")
+		require.NoError(t, os.MkdirAll(dir, 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "prompt.md"), []byte(prompt), 0o600))
+		checkDeferredPromptJobs(t, dir, "imports: [prompt.md]\n---\nReport the release.\n")
+	})
+}
+
+func checkDeferredPromptJobs(t *testing.T, dir, suffix string) {
+	t.Helper()
 	source := `---
 on: workflow_dispatch
 engine: copilot
@@ -384,9 +428,7 @@ jobs:
     steps:
       - id: release
         run: echo "id=123" >> "$GITHUB_OUTPUT"
----
-Release ID: ${{ needs.release.outputs.release_id }}
-`
+` + suffix
 	path := filepath.Join(dir, "release.md")
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 	compiler := NewFileCompiler(CompilerOptions{Quiet: true})
@@ -398,27 +440,23 @@ Release ID: ${{ needs.release.outputs.release_id }}
 	var document struct {
 		Jobs map[string]struct {
 			Needs any `yaml:"needs"`
-			Steps []struct {
-				ID  string         `yaml:"id"`
-				Env map[string]any `yaml:"env"`
-			} `yaml:"steps"`
 		} `yaml:"jobs"`
 	}
 	require.NoError(t, yaml.Unmarshal(content, &document))
-	detection := document.Jobs["detection"]
-	assert.Contains(t, detection.Needs, "release")
-	found := false
-	for _, step := range detection.Steps {
-		if step.ID == "detection_prepare" {
-			found = true
-			var deferredVals []any
-			for envVar, val := range step.Env {
-				if strings.HasPrefix(envVar, "GH_AW_DEFERRED_") {
-					deferredVals = append(deferredVals, val)
-				}
-			}
-			assert.Equal(t, []any{"${{ needs.release.outputs.release_id }}"}, deferredVals)
-		}
+	assert.NotContains(t, document.Jobs["activation"].Needs, "release")
+	const result = "GH_AW_DEFERRED_1BB5A73FB422BC4B"
+	const id = "GH_AW_DEFERRED_FDC3B57685CC7919"
+	const env = "          " + result + ": ${{ needs.release.result }}\n" +
+		"          " + id + ": ${{ needs.release.outputs.release_id }}\n"
+	lock := string(content)
+	activation := extractJobSection(lock, "activation")
+	assert.Contains(t, activation, "__"+result+"__")
+	assert.Contains(t, activation, "__"+id+"__")
+	assert.NotContains(t, activation, "${{ needs.release.outputs.release_id }}")
+	for _, job := range []string{"agent", "detection"} {
+		assert.Contains(t, document.Jobs[job].Needs, "release")
+		assert.Contains(t, extractJobSection(lock, job), env)
 	}
-	assert.True(t, found)
+	assert.Equal(t, 2, strings.Count(lock, env), "agent and detection use the same ordered bindings")
+	assert.Contains(t, lock, `prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw" `+result+" "+id+"\n")
 }

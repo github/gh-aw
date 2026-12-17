@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-road-to-ga
-description: Recompute the measured data on the cracktro "Road to GA" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Road to GA" slide and update deck/road-to-ga.js.
 ---
 
 # Refresh: Road to GA
 
-Recompute the milestone dates and daily commit counts from git, then patch `deck.js`. Read-only; edit only the files listed in step 5.
+Recompute the milestone dates and daily commit counts from git, then patch `deck/road-to-ga.js`. Read-only; edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -16,7 +16,7 @@ Recompute the milestone dates and daily commit counts from git, then patch `deck
 
 ## 1. Slide
 
-- Marker: `grep -n "// Road to GA:" docs/public/cracktro/deck.js`, then `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// Road to GA:" docs/public/cracktro/deck/road-to-ga.js`, then `view_range`
 - Id `road-to-ga`, `group: "data"`, CSS prefix `rtg-`; the timeline is the runtime `aw.history` (`hs-` classes).
 - Data: `events` passed to `aw.history` (`date`, `title`, optional `sub`, `big` for announcements).
 - Activity grid: `aw.activity({ start, counts, caption, unit })` (`ac-` classes), `counts` a comma-separated string of one count per day from `start`; `onProgress` passes the playhead date to `act.show`.
@@ -64,7 +64,7 @@ Baseline (December 2026): first commit 2025-08-12; docs 2025-09-11; v0.0.21 2025
 
 ## 6. Validation
 
-- `node --check docs/public/cracktro/deck.js`.
+- `node --check docs/public/cracktro/deck/road-to-ga.js`.
 - Preview `#road-to-ga`, press End, screenshot `.stage`: cards must not overlap and the big month date must read Oct 2026.
 - Re-read `content-rules.md`: no SHAs, no people, no URLs.
 

@@ -268,7 +268,7 @@ describe("Decisions BinEval harness", () => {
     const cost = 750 * pricing.input + 200 * pricing.cache_read + 50 * (pricing.cache_write || pricing.input) + 80 * pricing.output + 20 * (pricing.reasoning || pricing.output);
     expect(usage.cost_usd).toBeCloseTo(cost, 12);
     expect(usage.ai_credits).toBeCloseTo(cost / 0.01, 12);
-    expect(usage).toMatchObject({ input_tokens: 1000, output_tokens: 80, cache_read_tokens: 200, cache_write_tokens: 50, reasoning_tokens: 20, input_tokens_include_cache: true });
+    expect(usage).toMatchObject({ purpose: "evals", input_tokens: 1000, output_tokens: 80, cache_read_tokens: 200, cache_write_tokens: 50, reasoning_tokens: 20, input_tokens_include_cache: true });
     expect(sumAICFromUsageJSONLFiles([usagePath], { strict: true })).toBeCloseTo(usage.ai_credits, 12);
     await summarizeUsageMain();
     expect(core.setOutput).toHaveBeenCalledWith("aic", String(usage.ai_credits));
@@ -385,14 +385,34 @@ describe("Decisions BinEval harness", () => {
         answers: { routing_quality: { type: "choice", choice: "YES" } },
       }),
     });
-    const response = await requestEvalsDecisions([evalsChoiceQuestion("routing_quality", "Genuine?")], { proposed_outputs: "ok" }, { model: "microsoft-decision-1-1", protocol: "systemone" });
+    const response = await requestEvalsDecisions([evalsChoiceQuestion("routing_quality", "Genuine?")], { proposed_outputs: "ok" }, { model: "microsoft-decision-1-1", protocol: "systemone", purpose: "routing_judge" });
     expect(fetch.mock.calls[0][0]).toBe("https://api.githubcopilot.com/v1/systemone");
     expect(JSON.parse(fetch.mock.calls[0][1].body).model).toBe("microsoft-decision-1-1");
     expect(response.model).toBe("microsoft-decision-1-1");
     expect(response.answers).toEqual([{ type: "choice", name: "routing_quality", choice: "YES" }]);
     const usageLines = fs.readFileSync(usagePath, "utf8").trim().split("\n").map(JSON.parse);
     expect(usageLines).toHaveLength(1);
-    expect(usageLines[0]).toMatchObject({ provider: "github-copilot", model: "microsoft-decision-1-1", input_tokens: 500, output_tokens: 4 });
+    expect(usageLines[0]).toMatchObject({ provider: "github-copilot", model: "microsoft-decision-1-1", purpose: "routing_judge", input_tokens: 500, output_tokens: 4 });
+  });
+
+  it("keeps evals, routing_judge, and untagged rows separate on the same (provider, model)", async () => {
+    fs.writeFileSync(usagePath, '{"provider":"github-copilot","model":"gpt-6-luna","input_tokens":25,"output_tokens":1,"ai_credits":0.0054,"cost_usd":0.000054}\n');
+    recordUsage({ input_tokens: 100, output_tokens: 10 }, "gpt-6-luna", "github-copilot", "evals");
+    recordUsage({ input_tokens: 50, output_tokens: 4 }, "gpt-6-luna", "github-copilot", "routing_judge");
+    recordUsage({ input_tokens: 20, output_tokens: 2 }, "gpt-6-luna", "github-copilot", "evals");
+
+    const lines = fs.readFileSync(usagePath, "utf8").trim().split("\n").map(JSON.parse);
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).not.toHaveProperty("purpose");
+    expect(lines[0]).toMatchObject({ provider: "github-copilot", model: "gpt-6-luna", input_tokens: 25, output_tokens: 1 });
+    expect(lines[1]).toMatchObject({ provider: "github-copilot", model: "gpt-6-luna", purpose: "evals", input_tokens: 120, output_tokens: 12 });
+    expect(lines[2]).toMatchObject({ provider: "github-copilot", model: "gpt-6-luna", purpose: "routing_judge", input_tokens: 50, output_tokens: 4 });
+
+    const expectedAIC = lines[0].ai_credits + lines[1].ai_credits + lines[2].ai_credits;
+    expect(sumAICFromUsageJSONLFiles([usagePath], { strict: true })).toBeCloseTo(expectedAIC, 12);
+    await summarizeUsageMain();
+    expect(core.setOutput).toHaveBeenCalledWith("aic", String(expectedAIC));
+    expect(core.summary.addDetails).toHaveBeenCalledWith("Evals Token Usage", expect.stringContaining("Input tokens: 195; output tokens: 17;"));
   });
 
   it("keeps separate JSONL lines per (provider, model) and sums multi-line usage in summarizeUsageMain", async () => {

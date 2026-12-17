@@ -1,6 +1,6 @@
 ---
 name: cracktro-refresh-inlined-skills-agents
-description: Recompute the measured data on the cracktro "Inlined Skills & Agents" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Inlined Skills & Agents" slide and update deck/inlined-skills-and-agents.js.
 ---
 
 # Refresh: Inlined Skills & Agents
@@ -81,7 +81,7 @@ Baseline:
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/inlined-skills-and-agents.js
 node --check docs/src/cracktro/refresh/inlined-skills-agents.mjs
 python3 scripts/check-instruction-prefixes.py docs/src/cracktro/refresh/inlined-skills-agents.md
 ```

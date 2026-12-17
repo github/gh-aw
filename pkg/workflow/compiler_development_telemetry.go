@@ -16,41 +16,46 @@ type dryRunEnvEdit struct {
 }
 
 func (c *Compiler) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData, error) {
-	if !c.activePolicy(data).DryRun {
+	if !c.dryRun {
 		return data, nil
 	}
 	result := applyDryRunSemanticNarrowing(data)
 	defer logDryRunWorkflowChanges(data, result)
 	// Remove authored code and credentials before job construction and token wiring.
-	result.CustomSteps = ""
+	result.Steps = ""
 	result.PostSteps = ""
 	if err := prepareDryRunWorkflowDispatch(result); err != nil {
 		return nil, err
 	}
-	if result.Env != "" {
-		env, err := removeDryRunTelemetryEnv(result.Env)
-		if err != nil {
-			return nil, err
-		}
-		result.Env = env
+	env, err := filterDryRunWorkflowEnv(result.Env)
+	if err != nil {
+		return nil, err
 	}
-	result.EnvSources = maps.Clone(data.EnvSources)
-	for name := range result.EnvSources {
-		if isDryRunTelemetryEnv(name) {
-			delete(result.EnvSources, name)
-		}
-	}
-	if result.EngineConfig != nil {
-		engine := *result.EngineConfig
+	result.Env = env
+	if result.Engine != nil {
+		engine := *result.Engine
 		engine.Env = maps.Clone(engine.Env)
 		for name := range engine.Env {
 			if isDryRunTelemetryEnv(name) {
 				delete(engine.Env, name)
 			}
 		}
-		result.EngineConfig = &engine
+		result.Engine = &engine
 	}
 	return result, nil
+}
+
+func filterDryRunWorkflowEnv(env WorkflowEnv) (WorkflowEnv, error) {
+	if env.YAML != "" {
+		filtered, err := removeDryRunTelemetryEnv(env.YAML)
+		if err != nil {
+			return WorkflowEnv{}, err
+		}
+		env.YAML = filtered
+	}
+	env.Sources = maps.Clone(env.Sources)
+	maps.DeleteFunc(env.Sources, func(name, _ string) bool { return isDryRunTelemetryEnv(name) })
+	return env, nil
 }
 
 func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
@@ -84,11 +89,11 @@ func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
 			}
 		}
 		on.Content = append(on.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "workflow_dispatch"}, dispatch)
-		data.Triggers.dispatchInputs = data.Triggers.callInputs
-		data.Triggers.hasDispatchInputs = len(data.Triggers.callInputs) > 0
+		data.Triggers.DispatchInputs = data.Triggers.CallInputs
+		data.Triggers.HasDispatchInputs = len(data.Triggers.CallInputs) > 0
 		changed = true
 	}
-	data.Triggers.addDispatch()
+	data.Triggers.AddDispatch()
 	if changed {
 		var rendered strings.Builder
 		encoder := yaml.NewEncoder(&rendered)

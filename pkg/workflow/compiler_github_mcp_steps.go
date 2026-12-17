@@ -3,11 +3,36 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"path"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 )
+
+func (c *Compiler) buildAgentRateLimitSteps(data *WorkflowData) executionStepPair {
+	setup := gatewaySetupServers(data)
+	if !slices.Contains(setup.names, "github") {
+		return executionStepPair{}
+	}
+	// Both snapshots must observe the same identity and token precedence as GitHub MCP.
+	token := collectMCPEnvironmentVariables(setup.tools, setup.names, data, false)["GITHUB_MCP_SERVER_TOKEN"]
+	pin := c.getCachedActionPin("actions/github-script", data)
+	snapshot := func(phase, condition string) string {
+		return "      - name: Log GitHub rate limits at agent " + phase + "\n" + condition +
+			"        continue-on-error: true\n" +
+			"        uses: " + pin + "\n" +
+			"        with:\n" +
+			"          github-token: " + token + "\n" +
+			"          script: |\n" +
+			"            const { setupGlobals } = require('" + path.Join(SetupActionDestination, "setup_globals.cjs") + "');\n" +
+			"            setupGlobals(core, github, context, exec, io, getOctokit);\n" +
+			"            const { fetchAndLogRateLimit } = require('" + path.Join(SetupActionDestination, "github_rate_limit_logger.cjs") + "');\n" +
+			"            await fetchAndLogRateLimit(github, 'agent_" + phase + "', true);\n"
+	}
+	return executionStepPair{before: snapshot("start", ""), after: snapshot("end", "        if: always()\n")}
+}
 
 // githubLockdownDetectionStepEnabled reports whether the determine-automatic-lockdown step
 // is generated for a workflow. Consumers that reference the step outputs (guard policies,
@@ -39,14 +64,14 @@ func githubLockdownDetectionStepEnabled(data *WorkflowData) bool {
 	if staticEnclaveWriteSinkGuardPolicy(data) != nil {
 		return true
 	}
-	tools := data.effectiveTools()
+	tools := data.EffectiveTools()
 	if tools.GitHub != nil {
 		return true
 	}
 	// Default-tool resolution removes the "github" key when tools.github is false, so an
 	// absent key is only a refusal when it was explicitly disabled in the frontmatter.
-	_, explicitlyDisabled := tools.explicitlyDisabledTools["github"]
-	return !explicitlyDisabled && !tools.isDisabled("github")
+	_, explicitlyDisabled := tools.ExplicitlyDisabledTools["github"]
+	return !explicitlyDisabled && !tools.IsDisabled("github")
 }
 
 // githubLockdownStepConfiguredGuardValues extracts the guard policy configuration already
@@ -84,7 +109,7 @@ func githubLockdownStepConfiguredGuardValues(githubTool any) (minIntegrity strin
 // This applies regardless of whether a GitHub App token is configured, because repo-scoping
 // is not a substitute for author-integrity filtering inside a repository.
 func (c *Compiler) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder, data *WorkflowData) error {
-	githubTool := data.effectiveTools().GitHub.toMap()
+	githubTool := data.EffectiveTools().GitHub.ToMap()
 	if !githubLockdownDetectionStepEnabled(data) {
 		githubConfigLog.Print("Skipping GitHub MCP lockdown detection step: GitHub tool not enabled")
 		return nil
@@ -279,7 +304,7 @@ func parseGuardVarsStepExtraValues(data *WorkflowData) (blockedUsers string, tru
 }
 
 func (c *Compiler) generateParseGuardVarsStep(yaml *strings.Builder, data *WorkflowData) {
-	githubToolMap := data.effectiveTools().GitHub.toMap()
+	githubToolMap := data.EffectiveTools().GitHub.ToMap()
 	if githubToolMap == nil {
 		githubConfigLog.Print("Skipping parse-guard-vars step: GitHub tool not enabled")
 		return

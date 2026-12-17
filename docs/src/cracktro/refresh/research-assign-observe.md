@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-research-assign-observe
-description: Recompute the measured data on the cracktro "Research · Assign · Observe" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Research · Assign · Observe" slide and update deck/research-assign-observe.js.
 ---
 
 # Refresh: Research · Assign · Observe
 
-Load the installed Cracktro skill first. Never read `deck.js` whole; use `grep -n` plus `view_range`.
+Load the installed Cracktro skill first. Never read `deck/research-assign-observe.js` whole; use `grep -n` plus `view_range`.
 
 ## Workflows mined
 
@@ -17,9 +17,9 @@ Load the installed Cracktro skill first. Never read `deck.js` whole; use `grep -
 
 ## 1. Slide
 
-- File: `docs/public/cracktro/deck.js`. Marker: `// Research → Assign → Observe: production telemetry`.
+- File: `docs/public/cracktro/deck/research-assign-observe.js`. Marker: `// Research → Assign → Observe: production telemetry`.
 - CSS prefix: `rob-` (measured panel). `rao-` is the simulated fleet; do not touch it.
-- Find the data: `grep -n 'FUNNEL = \[\|FIXES = \[\|rob-cap\|regression issues filed\|median 6.8 h' docs/public/cracktro/deck.js`.
+- Find the data: `grep -n 'FUNNEL = \[\|FIXES = \[\|rob-cap\|regression issues filed\|median 6.8 h' docs/public/cracktro/deck/research-assign-observe.js`.
 - Constants to update (baseline 14 Nov 2026):
   - Comment above `const RX`: `// Measured (gh-aw, 13 Mar to 25 Oct 2026): ...`.
   - `FUNNEL` rows `[n, label, cls]`: `116 regression issues filed`, `101 assigned to Copilot`, `72 picked by Issue Monster` (`" m"`), `62 fixes merged`.
@@ -97,12 +97,12 @@ Pick FIXES rows from `issues.fixes`: 5 rows spread across the window, sorted by 
 3. Update the subtitle window, the median/within-a-day line, the comment above `const RX`, and the caption (issue window, benchmark count and window, snapshot date, `fleet and spans simulated`).
 4. Update `notes:` with the same numbers and windows. Keep the sentence `Illustrative: the production fleet, its numbers and the span stream are simulated in the browser.` so notes still match `/illustrative|synthetic|simulated/i`.
 5. Update the `Research · Assign · Observe slide (22, rob- classes)` Exception bullet in `docs/src/cracktro/content-rules.md` (window, counts, median, snapshots).
-6. Do not add issue/PR numbers, SHAs or `github/<repo>` text to deck.js.
+6. Do not add issue/PR numbers, SHAs or `github/<repo>` text to deck/research-assign-observe.js.
 
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/research-assign-observe.js
 grep -c 'Research · Assign · Observe' docs/tests/talk.spec.ts   # heading unchanged → 1
 cd docs && npx playwright test tests/talk.spec.ts                 # needs npm ci; say so if not run
 ```

@@ -98,8 +98,11 @@ describe("generate_usage_artifacts.cjs", () => {
     const [visible, unavailable] = graderSummary.split(/<details><summary>Unavailable grader results \(\d+\)<\/summary>/);
     expect(visible).toContain("<h3>Grader results</h3>");
     expect(visible).toContain("<table><tr><th>Status</th><th>Grader</th><th>Source</th><th>Value</th><th>Unit</th></tr>");
-    expect(visible).toContain("<td>Tool Success Rate</td>");
+    expect(visible).toContain("<td>Tool Failure Count</td>");
+    expect(visible).not.toContain("<td>Tool Success Rate</td>");
     expect(visible).not.toContain("<td>Peak Context Tokens</td>");
+    expect(unavailable).toContain("<td>Unavailable</td><td>Tool Success Rate</td>");
+    expect(unavailable).toContain("<td>Unavailable</td><td>Trajectory Efficiency</td>");
     expect(unavailable).toContain("<td>Unavailable</td><td>Peak Context Tokens</td>");
     expect(unavailable.trimEnd()).toMatch(/<\/table>\n<\/details>$/);
     expect(summary).toContain("### Conversation");
@@ -112,6 +115,8 @@ describe("generate_usage_artifacts.cjs", () => {
     expect(core.warning).not.toHaveBeenCalled();
     const graderOutput = JSON.parse(fs.readFileSync(path.join(usageDirectory, "graders", "grader_results.json"), "utf8"));
     expect(graderOutput.results).toContainEqual(expect.objectContaining({ id: "peak-context-tokens", status: "unavailable", value: null }));
+    expect(graderOutput.results).toContainEqual(expect.objectContaining({ id: "tool-success-rate", status: "unavailable", value: null, message: "no tool calls recorded" }));
+    expect(graderOutput.results).toContainEqual(expect.objectContaining({ id: "trajectory-efficiency", status: "unavailable", value: null, message: "no tool calls recorded" }));
     expect(graderOutput.results.some(result => result.id === "trajectory-ndtw")).toBe(false);
     expect(events.some(event => event.type === "grader.result" && event.provenance.phase === "conclusion")).toBe(true);
   });

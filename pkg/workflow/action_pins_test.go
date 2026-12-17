@@ -1682,8 +1682,8 @@ func TestGHESArtifactCompatPinsExist(t *testing.T) {
 
 func TestGeneratedArtifactStepsHonorGHESCompat(t *testing.T) {
 	t.Run("firewall log upload uses host compatibility", func(t *testing.T) {
-		data := &WorkflowData{Name: "GHES Firewall"}
-		step := strings.Join([]string(generateSquidLogsUploadStep(data.Name, data, actionPinServices{ghes: true})), "\n")
+		data := &WorkflowData{DisplayName: "GHES Firewall"}
+		step := strings.Join([]string(generateSquidLogsUploadStep(data.DisplayName, data, actionPinServices{ghes: true})), "\n")
 		if !strings.Contains(step, "actions/upload-artifact@c6a366c94c3e0affe28c06c8df20a878f24da3cf # v3.2.2") {
 			t.Fatalf("expected GHES upload-artifact pin in firewall step, got:\n%s", step)
 		}
@@ -1696,9 +1696,11 @@ func TestGeneratedArtifactStepsHonorGHESCompat(t *testing.T) {
 		c := NewFileCompiler(CompilerOptions{GHESCompat: true})
 		c.configureGHESCompatibility()
 		data := &WorkflowData{
-			Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
-				Memories: []RepoMemoryEntry{{ID: "default"}},
-			}}},
+			Tools: &ToolsConfig{
+				Memory: memory.Config{Repo: &RepoMemoryConfig{
+					Memories: []RepoMemoryEntry{{ID: "default"}},
+				}},
+			},
 		}
 		step := strings.Join(c.buildPushRepoMemoryDownloadSteps(data, false), "\n")
 		if !strings.Contains(step, "actions/download-artifact@a9bc5e6ef2cb54c177f32aa5726adaa15e7e2d59 # v3.1.0") {

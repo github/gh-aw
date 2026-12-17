@@ -51,25 +51,31 @@ func collectConnectorConfigsForManifest(data *WorkflowData) []GHAWManifestConnec
 	return configs
 }
 
+type headerInventory struct {
+	markdown GHAWMarkdownMetadata
+	secrets  []string
+	actions  []string
+}
+
 // generateWorkflowHeader generates the YAML header section including comments
 // for description, source, imports/includes, frontmatter-hash, stop-time, and manual-approval.
 // All ANSI escape codes are stripped from the output.
 // The gh-aw-metadata line is placed first for easy machine parsing.
-func (c *Compiler) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash string, bodyHash string, secrets []string, actions []string, repoConfig *RepoConfig) error {
+func (c *Compiler) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string, inventory headerInventory, repoConfig *RepoConfig) error {
 	// Skip the ASCII art banner in wasm/editor mode — it takes up too much space
 	if c.skipHeader || c.yamlOutput {
 		compilerYAMLHeaderLog.Print("Skipping workflow header generation (skipHeader set)")
 		return nil
 	}
-	compilerYAMLHeaderLog.Printf("Generating workflow header: secrets=%d, actions=%d, has_frontmatter_hash=%t", len(secrets), len(actions), frontmatterHash != "")
+	compilerYAMLHeaderLog.Printf("Generating workflow header: secrets=%d, actions=%d, has_frontmatter_hash=%t", len(inventory.secrets), len(inventory.actions), frontmatterHash != "")
 	c.generateLockMetadataHeader(yaml, data, frontmatterHash, bodyHash)
-	if err := c.generateManifestHeader(yaml, data, secrets, actions); err != nil {
+	if err := c.generateManifestHeader(yaml, data, inventory); err != nil {
 		return err
 	}
 	c.generateDescriptiveHeader(yaml, data, shouldIncludeLockFileLogo(repoConfig, c.noLogo))
 	generateSourceHeader(yaml, data)
-	generateConfigHeader(yaml, data, secrets, actions, c.compileState.dockerImages)
-	generateApprovalHeader(yaml, data)
+	generateConfigHeader(yaml, data, inventory.secrets, inventory.actions, c.compileState.pinInventory().dockerImages)
+	c.generateApprovalHeader(yaml, data)
 	return nil
 }
 
@@ -79,8 +85,8 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 	if frontmatterHash != "" {
 		agentInfo := AgentMetadataInfo{}
 		// Agent ID: prefer EngineConfig.ID, fall back to legacy AI field
-		if data.EngineConfig != nil && data.EngineConfig.ID != "" {
-			agentInfo.AgentID = data.EngineConfig.ID
+		if data.Engine != nil && data.Engine.ID != "" {
+			agentInfo.AgentID = data.Engine.ID
 
 		}
 		// Agent model: only include if statically configured
@@ -97,9 +103,9 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 		}
 		agentInfo.EngineVersions = c.collectEngineVersionsForMetadata(data)
 		agentInfo.AgentImageRunner = data.AgentImageRunner
-		metadata := c.lockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Slices.RunGating.StopTime, c.workflowStrict(data), agentInfo)
-		metadata.Docs = data.Slices.WorkflowPolicy.Docs
-		metadata.DryRun = c.activePolicy(data).DryRun
+		metadata := c.lockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Triggers.RunGating.StopAfter, c.workflowStrict(data), agentInfo)
+		metadata.Docs = data.Metadata.Docs
+		metadata.DryRun = c.dryRun
 		if metadata.CompilerVersion == "" && c.GetActionTag() != "" {
 			metadata.CompilerVersion = c.GetVersion()
 		}
@@ -114,27 +120,26 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 	}
 }
 
-func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowData, secrets, actions []string) error {
+func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory headerInventory) error {
 	// Embed the gh-aw-manifest immediately after gh-aw-metadata for easy machine parsing.
 	// The manifest records safe-update inventory and normalized webhook declarations
 	// for CAO discovery without interpreting generated workflow steps.
-	manifest := NewGHAWManifest(secrets, actions, c.allActionResolutionFailures(data), c.compileState.dockerImagePins, data.Redirect, data.Slices.Skills.Specs(), data.Slices.Plugins.Strings(), data.Triggers.hasPullRequest, data.Triggers.hasPullRequestTarget)
+	pins := c.compileState.pinInventory()
+	manifest := NewGHAWManifest(inventory.secrets, inventory.actions, pins.allActionResolutionFailures(data), pins.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.HasPullRequest, data.Triggers.HasPullRequestTarget)
 	manifest.DynamicSecretReferences = normalizeDynamicSecretReferences(c.compileState.dynamicSecretReferences)
 	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data)
-	metadata := c.compileState.compiledMarkdownMetadata
-	if metadata == nil {
-		metadata = c.collectMarkdownMetadata(data)
-	}
-	// Manifest deduplication must not mutate the self-contained activation catalog.
-	manifest.MarkdownMetadata = &GHAWMarkdownMetadata{Version: metadata.Version, Records: slices.Clone(metadata.Records)}
+	// Deduplication replaces records with header references, not self-contained values.
+	metadata := inventory.markdown
+	metadata.Records = slices.Clone(metadata.Records)
+	manifest.MarkdownMetadata = &metadata
 	if isWorkQueueWorker(data) {
 		manifest.WorkQueue = &GHAWManifestWorkQueue{Worker: true}
 	}
 	manifest.ThreatDetectionSuppressions = data.ThreatDetectionSuppressions
 	manifest.MemoryValidationScripts = collectMemoryValidationScripts(data)
-	manifest.MCPServers = data.manifestInventory(c.effectiveUseSamples(data))
+	manifest.MCPServers = manifestInventory(data, c.effectiveUseSamples(data))
 	manifest.ThreatDetection = collectDetectionPolicyForManifest(data)
-	manifest.Admission = data.Slices.RunGating.Admission
+	manifest.Admission = c.compileState.features.admission
 	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {
 		manifest.SafeOutputAuthorization = data.SafeOutputs.AuthorizationCoverage
 	}
@@ -206,13 +211,13 @@ func generateSourceHeader(yaml *strings.Builder, data *WorkflowData) {
 	// Build a user-visible imports list by filtering out internal builtin engine paths
 	// (e.g. "@builtin:engines/copilot.md") which are implementation details.
 	var visibleImports []string
-	for _, file := range data.ImportedFiles {
+	for _, file := range data.Document.ImportedFiles {
 		if !strings.HasPrefix(file, parser.BuiltinPathPrefix) {
 			visibleImports = append(visibleImports, file)
 		}
 	}
 
-	if len(visibleImports) > 0 || len(data.IncludedFiles) > 0 {
+	if len(visibleImports) > 0 || len(data.Document.IncludedFiles) > 0 {
 		yaml.WriteString("#\n")
 		yaml.WriteString("# Resolved workflow manifest:\n")
 
@@ -226,9 +231,9 @@ func generateSourceHeader(yaml *strings.Builder, data *WorkflowData) {
 			}
 		}
 
-		if len(data.IncludedFiles) > 0 {
+		if len(data.Document.IncludedFiles) > 0 {
 			yaml.WriteString("#   Includes:\n")
-			for _, file := range data.IncludedFiles {
+			for _, file := range data.Document.IncludedFiles {
 				cleanFile := stringutil.StripANSI(file)
 				// Normalize to Unix paths (forward slashes) for cross-platform compatibility
 				cleanFile = filepath.ToSlash(cleanFile)
@@ -238,7 +243,7 @@ func generateSourceHeader(yaml *strings.Builder, data *WorkflowData) {
 	}
 
 	// Add inlined-imports comment to indicate the field was used at compile time
-	if data.Slices.WorkflowPolicy.InlinedImports {
+	if data.Prompt.InlinedImports {
 		yaml.WriteString("#\n")
 		yaml.WriteString("# inlined-imports: true\n")
 	}
@@ -247,13 +252,13 @@ func generateSourceHeader(yaml *strings.Builder, data *WorkflowData) {
 func generateConfigHeader(yaml *strings.Builder, data *WorkflowData, secrets, actions, dockerImages []string) {
 	// Add frontmatter-declared env vars with source attribution.
 	// Note: programmatically injected env vars (e.g. OTEL_* from OTLP config) are not listed here.
-	if len(data.EnvSources) > 0 {
+	if len(data.Env.Sources) > 0 {
 		yaml.WriteString("#\n")
 		yaml.WriteString("# Frontmatter env variables:\n")
 		// Sort keys for deterministic output
-		keys := sliceutil.SortedKeys(data.EnvSources)
+		keys := sliceutil.SortedKeys(data.Env.Sources)
 		for _, k := range keys {
-			fmt.Fprintf(yaml, "#   - %s: %s\n", k, data.EnvSources[k]) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+			fmt.Fprintf(yaml, "#   - %s: %s\n", k, data.Env.Sources[k]) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		}
 	}
 
@@ -285,18 +290,18 @@ func generateConfigHeader(yaml *strings.Builder, data *WorkflowData, secrets, ac
 	}
 }
 
-func generateApprovalHeader(yaml *strings.Builder, data *WorkflowData) {
+func (c *Compiler) generateApprovalHeader(yaml *strings.Builder, data *WorkflowData) {
 	// Add stop-time comment if configured
-	if data.Slices.RunGating.HasStopTime() {
+	if data.Triggers.RunGating.HasStopTime() {
 		yaml.WriteString("#\n")
-		cleanStopTime := stringutil.StripANSI(data.Slices.RunGating.StopTime)
+		cleanStopTime := stringutil.StripANSI(data.Triggers.RunGating.StopAfter)
 		fmt.Fprintf(yaml, "# Effective stop-time: %s\n", cleanStopTime) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 
 	// Add manual-approval comment if configured
-	if data.Slices.RunGating.HasManualApproval() {
+	if data.Triggers.RunGating.HasManualApproval() {
 		yaml.WriteString("#\n")
-		cleanManualApproval := stringutil.StripANSI(data.Slices.RunGating.ManualApproval)
+		cleanManualApproval := stringutil.StripANSI(data.Triggers.RunGating.ManualApproval)
 		fmt.Fprintf(yaml, "# Manual approval required: environment '%s'\n", cleanManualApproval) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 

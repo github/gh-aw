@@ -736,7 +736,7 @@ func TestEffectiveSafeUpdate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &Compiler{approve: tt.approveFlag}
 			data := &WorkflowData{
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: tt.strictDisabled}},
+				WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: tt.strictDisabled},
 			}
 			got := c.effectiveSafeUpdate(data)
 			assert.Equal(t, tt.want, got, "effectiveSafeUpdate result")

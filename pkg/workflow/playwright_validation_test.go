@@ -318,7 +318,7 @@ func TestEmitPlaywrightBrowserInstallWarning(t *testing.T) {
 				compiler.emitPlaywrightBrowserInstallWarning(&WorkflowData{
 					Tools:         NewTools(tt.tools),
 					PreSteps:      tt.preSteps,
-					CustomSteps:   tt.customSteps,
+					Steps:         tt.customSteps,
 					PreAgentSteps: tt.preAgentSteps,
 					PostSteps:     tt.postSteps,
 				}, "test.md")

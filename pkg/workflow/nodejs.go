@@ -51,7 +51,7 @@ func resolveNodeSetupActionOverride(data *EngineRun) (string, string) {
 	if data == nil {
 		return "", ""
 	}
-	node := data.Slices.Runtimes.Merged["node"]
+	node := data.Runtimes().Merged["node"]
 	return node.ActionRepo, node.ActionVersion
 }
 
@@ -60,7 +60,7 @@ func resolveNodeSetupVersion(input engineInput) string {
 	if data == nil {
 		return ""
 	}
-	return data.Slices.Runtimes.Merged["node"].Version
+	return data.Runtimes().Merged["node"].Version
 }
 
 // resolveNodeSetupActionRef returns the `uses:` reference for the Setup Node.js
@@ -207,8 +207,8 @@ func buildStandardNpmEngineInstallSteps(
 
 	// Use version from engine config if provided, otherwise default to pinned version
 	version := defaultVersion
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Version != "" {
-		version = workflowData.EngineConfig.Version
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Version != "" {
+		version = workflowData.EngineConfig().Version
 		nodejsLog.Printf("Using engine config version: %s", version)
 	}
 
@@ -484,7 +484,7 @@ func resolveRuntimeCooldown(workflowData *WorkflowData, runtimeID string) bool {
 		return true
 	}
 
-	settings := workflowData.Slices.Runtimes
+	settings := workflowData.Runtimes
 	if cooldown := settings.Main[runtimeID].Cooldown; cooldown != nil {
 		return *cooldown
 	}

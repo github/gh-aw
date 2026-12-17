@@ -4,7 +4,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { readBundleDiff } = require("./threat_bundle_diff.cjs");
 
-it("renders only the new commits in an incremental bundle without modifying the base checkout", () => {
+it("renders an incremental bundle from the available checkout without modifying it", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-review-"));
   const git = (...args) =>
     execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=test@example.org", ...args], {
@@ -27,13 +27,16 @@ it("renders only the new commits in an incremental bundle without modifying the 
     git("checkout", "--detach", "-q", base);
     // A local Git command would try to parse this broken repository config.
     fs.writeFileSync(path.join(checkout, ".git/config"), "[broken\n");
+    vi.stubEnv("GH_AW_DETECTION_CHECKOUT_PATHS", '["missing-side-checkout","."]');
     const diff = readBundleDiff(file, checkout);
     expect(diff).toContain("+addition");
     expect(diff).toContain("new commit");
     expect(diff).not.toContain("old commit");
     expect(git("rev-parse", "HEAD")).toBe(base);
-    expect(() => readBundleDiff(file, "")).toThrow(/local base/);
+    vi.stubEnv("GH_AW_DETECTION_CHECKOUT_PATHS", '["missing-side-checkout"]');
+    expect(() => readBundleDiff(file, checkout)).toThrow(/no local base checkout/);
   } finally {
+    vi.unstubAllEnvs();
     fs.rmSync(root, { force: true, recursive: true });
   }
 });

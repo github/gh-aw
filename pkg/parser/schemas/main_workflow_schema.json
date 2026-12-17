@@ -4999,7 +4999,7 @@
     },
     "max-tool-calls": {
       "$ref": "#/$defs/templatable_positive_integer",
-      "description": "Maximum aggregate number of tool dispatches for the workflow run, including nested calls. Enforced before execution by the built-in Copilot SDK driver and Pi CLI, SDK, and RPC drivers. Supports GitHub Actions expressions. Custom drivers cannot enforce this contract.",
+      "description": "Maximum aggregate number of tool dispatches for the workflow run, including nested calls. Enforced before execution by the built-in Copilot SDK driver and Pi CLI, SDK, and RPC drivers. The built-in Copilot SDK driver requires a literal positive integer; Pi supports GitHub Actions expressions. Copilot CLI and custom Copilot drivers or harnesses cannot enforce this contract.",
       "examples": [100, "${{ inputs.max-tool-calls }}"]
     },
     "max-ai-credits": {
@@ -9011,7 +9011,7 @@
                 },
                 "recreate-ref": {
                   "type": "boolean",
-                  "description": "When true (and preserve-branch-name is true), allows the handler to force-delete an existing remote branch ref and recreate it from the agent's local HEAD. When false (default), if the agent-specified branch already exists on the remote with preserve-branch-name enabled, the handler falls back (e.g. opens an issue) rather than overwriting the remote ref. Useful for long-lived reusable branches whose previous PR was merged.",
+                  "description": "When true (and preserve-branch-name is true), allows the handler to replace an existing remote branch in place without deleting it. The replacement is refused if the remote head has changed. When false (default), a branch collision with preserve-branch-name enabled invokes the configured fallback instead.",
                   "default": false
                 },
                 "exclude-lock-yml": {

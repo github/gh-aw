@@ -14,13 +14,11 @@ func TestClaudeDetectionPreservesProviderAndContextPolicy(t *testing.T) {
 	config := &EngineConfig{
 		ID: "claude", LLMProvider: LLMProviderAnthropic, Bare: true, PermissionMode: "dontAsk",
 		Auth:               &EngineAuthConfig{Type: "github-oidc", Provider: "anthropic"},
-		deprecatedMaxTurns: "10", Agent: "main-only", Cwd: "/main-only",
+		DeprecatedMaxTurns: "10", Agent: "main-only", Cwd: "/main-only",
 	}
 	data := &WorkflowData{
-		EngineConfig: config,
-		Slices: FeatureSlices{
-			Budgets: budgets.Config{MaxTurns: "10", MaxAICredits: budgets.CreditLimit{Numeric: 50}},
-		},
+		Engine:      config,
+		Budgets:     budgets.Config{MaxTurns: "10", MaxAICredits: budgets.CreditLimit{Numeric: 50}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	step := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
@@ -31,16 +29,16 @@ func TestClaudeDetectionPreservesProviderAndContextPolicy(t *testing.T) {
 	assert.True(t, external.Bare)
 	assert.Equal(t, "dontAsk", external.PermissionMode)
 	assert.Equal(t, LLMProviderAnthropic, external.LLMProvider)
-	assert.Empty(t, external.deprecatedMaxTurns)
+	assert.Empty(t, external.DeprecatedMaxTurns)
 	assert.Empty(t, external.Agent)
 	assert.Empty(t, external.Cwd)
 	assert.Equal(t, "main-only", config.Agent)
-	assert.Equal(t, int64(50), data.Slices.Budgets.MaxAICredits.Numeric)
+	assert.Equal(t, int64(50), data.Budgets.MaxAICredits.Numeric)
 }
 
 func TestDetectionDoesNotEnableMainCopilotSDK(t *testing.T) {
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true}}
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot", CopilotSDK: true}}
 	config := resolveExternalDetectorEngineConfig(data, "copilot")
 	assert.False(t, config.CopilotSDK)
-	assert.True(t, data.EngineConfig.CopilotSDK)
+	assert.True(t, data.Engine.CopilotSDK)
 }

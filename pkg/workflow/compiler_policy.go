@@ -1,5 +1,59 @@
 package workflow
 
+import (
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
+)
+
+// Only decisions needed across phases survive on the build. Routing is bound
+// at entry for hashing, queue policy during validation for jobs and the result,
+// and admission at render time for activation, conclusion and the manifest.
+type featureBindings struct {
+	adaptive  modelpolicy.AdaptiveSetting
+	queue     workqueueslice.Bound
+	admission bool
+}
+
+// Routing must be bound before computing the generation hash, not just before
+// job assembly. Explicit choices already passed declaration validation.
+func (c *Compiler) bindAdaptiveRouting(data *WorkflowData) modelpolicy.AdaptiveSetting {
+	repo, err := c.loadRepoConfig()
+	adaptive := modelpolicy.Bind(data.ModelPolicy, err == nil && repo != nil && repo.AdaptiveRouting)
+	if adaptive.Enabled && !adaptive.Explicit {
+		if reason := adaptiveRoutingIneligibilityWithCache(data, c.actionCache); reason != "" {
+			adaptiveRoutingLog.Printf("Repository default model-routing.adaptive skipped for %s: %s", data.WorkflowID, reason)
+			adaptive.Enabled = false
+		}
+	}
+	return adaptive
+}
+
+func (c *Compiler) needsRoutingHash() bool {
+	return c.compileState.features.adaptive.Enabled && !c.compileState.policy.UseSamples && !c.dryRun
+}
+
+// Bind the deadline against this source's prior lock for pre-activation and
+// the header. Dry-run narrowing later drops engine admission overrides, not
+// the admission checks themselves.
+func (c *Compiler) bindRenderFeatures(data *WorkflowData, path string) (*WorkflowData, error) {
+	gates, _, err := c.bindRunGating(data.Triggers.RunGating, path)
+	if err != nil {
+		return nil, err
+	}
+	features := &c.compileState.features
+	features.admission = gates.Admission
+	render := *data
+	render.Triggers.RunGating.Admission = gates.Admission
+	render.Triggers.RunGating.StopAfter = gates.StopTime
+	render.ModelPolicy.AdaptiveSetting = features.adaptive
+	if features.queue.Issues != nil {
+		tools := *data.EffectiveTools()
+		tools.WorkQueue.Config.Issues = features.queue.Issues
+		render.Tools = &tools
+	}
+	return &render, nil
+}
+
 // trialPolicy holds host-supplied trial-mode settings bound at compile time,
 // kept separate from dry-run restrictions and execution roles.
 type trialPolicy struct {
@@ -16,19 +70,18 @@ type dryRunEffects struct {
 	StripTelemetry    bool
 }
 
-// compilePolicy holds the effective compile-time host policy bound for a single
-// compile run, keeping host overrides off WorkflowData and resolved feature slices.
+// Only workflow-dependent choices need binding. Source checks can resolve
+// strictness and samples independently, before all imports are available.
+// Trial, dry-run and environment settings are fixed by the receiving host;
+// validate original declarations before narrowing or overriding emitted jobs.
 type compilePolicy struct {
-	Strict      bool
-	UseSamples  bool
-	DryRun      bool
-	Trial       trialPolicy
-	Environment string
-	Effects     dryRunEffects
+	Strict             bool
+	UseSamples         bool
+	actionModeOverride ActionMode // Set only after feature validation succeeds.
 }
 
-func newDryRunEffects(dryRun bool) dryRunEffects {
-	if !dryRun {
+func (c *Compiler) dryRunEffects() dryRunEffects {
+	if c == nil || !c.dryRun {
 		return dryRunEffects{}
 	}
 	return dryRunEffects{
@@ -54,61 +107,22 @@ func (c *Compiler) bindStrictMode(authoredStrict bool) bool {
 	return c.hostStrictForced() || authoredStrict
 }
 
-func (c *Compiler) bindCompilePolicy(data *WorkflowData) compilePolicy {
-	if c == nil {
-		return compilePolicy{}
-	}
-	authoredStrict := true
-	if data != nil {
-		authoredStrict = data.Slices.WorkflowPolicy.Strict()
-	}
-	return compilePolicy{
-		Strict:      c.bindStrictMode(authoredStrict),
-		UseSamples:  effectiveSamplesFlag(data, c.useSamples),
-		DryRun:      c.dryRun,
-		Trial:       trialPolicy{Enabled: c.trialMode, LogicalRepo: c.trialLogicalRepoSlug},
-		Environment: c.environmentOverride,
-		Effects:     newDryRunEffects(c.dryRun),
-	}
-}
-
-func (c *Compiler) activePolicy(data *WorkflowData) compilePolicy {
-	if c != nil && c.compileState.active {
-		return c.compileState.policy
-	}
-	return c.bindCompilePolicy(data)
-}
-
 func (c *Compiler) effectiveUseSamples(data *WorkflowData) bool {
-	if c != nil && c.compileState.active {
-		return c.compileState.policy.UseSamples
-	}
-	// Pin resolution also reads this during parsing, before compile policy is bound.
 	return effectiveSamplesFlag(data, c != nil && c.useSamples)
 }
 
 func (c *Compiler) effectiveTrial() trialPolicy {
-	if c != nil && c.compileState.active {
-		return c.compileState.policy.Trial
-	}
 	if c == nil {
 		return trialPolicy{}
 	}
 	return trialPolicy{Enabled: c.trialMode, LogicalRepo: c.trialLogicalRepoSlug}
 }
 
-func (c *Compiler) dryRunEffects() dryRunEffects {
-	if c != nil && c.compileState.active {
-		return c.compileState.policy.Effects
-	}
-	return newDryRunEffects(c != nil && c.dryRun)
-}
-
 func effectiveSamplesFlag(data *WorkflowData, useSamples ...bool) bool {
 	if len(useSamples) > 0 && useSamples[0] {
 		return true
 	}
-	return data != nil && data.Slices.WorkflowPolicy.SamplesEnabled()
+	return data != nil && data.WorkflowPolicy.SamplesEnabled()
 }
 
 // applyCompileTimeSamplesPolicy returns a shallow copy of data with threat

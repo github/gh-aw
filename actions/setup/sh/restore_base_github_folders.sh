@@ -54,7 +54,7 @@ SNAPSHOT_DIR="${SRC}/.restore.$$"
 trap 'rm -rf "${SNAPSHOT_DIR}"' EXIT
 if [ -f "${SRC}/snapshot.tar" ]; then
   # Validate actual tar metadata, not human-readable listings, before extraction.
-  node - "${SRC}/snapshot.tar" "${GH_AW_AGENT_FOLDERS:-}" "${GH_AW_AGENT_FILES:-}" <<'NODE'
+  "${GH_AW_NODE:-node}" - "${SRC}/snapshot.tar" "${GH_AW_AGENT_FOLDERS:-}" "${GH_AW_AGENT_FILES:-}" <<'NODE'
 const fs = require("node:fs");
 const path = require("node:path").posix;
 const [archive, folderList, fileList] = process.argv.slice(2);

@@ -29,7 +29,10 @@ func TestAuthorizationInventoryIncludesUnconfiguredRoutes(t *testing.T) {
 		config := authorizationTestConfig(t, raw)
 		data := &WorkflowData{
 			SafeOutputs: config,
-			Slices:      FeatureSlices{WorkQueue: workQueueWorkerSlice(), Memory: memory.Config{Comment: &CommentMemoryConfig{}, Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes", Ledger: &RepoMemoryLedgerConfig{}}}}, Ledger: &LedgerToolConfig{Ledgers: []LedgerConfig{{Name: "events", Compaction: &LedgerCompactionConfig{}}}}}},
+			Tools: &ToolsConfig{
+				WorkQueue: workQueueWorkerSlice(),
+				Memory:    memory.Config{Comment: &CommentMemoryConfig{}, Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes", Ledger: &RepoMemoryLedgerConfig{}}}}, Ledger: &LedgerToolConfig{Ledgers: []LedgerConfig{{Name: "events", Compaction: &LedgerCompactionConfig{}}}}},
+			},
 		}
 		require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
 		routes := map[string]AuthorizationRoute{}
@@ -96,7 +99,7 @@ func TestAuthorizationCompilerRejectsUncontrolledInputs(t *testing.T) {
 		} else {
 			err := compiler.resolveRunGating(map[string]any{"on": map[string]any{"stop-after": stop}}, data, path)
 			require.NoError(t, err)
-			require.Equal(t, stop, data.Slices.RunGating.StopTime)
+			require.Equal(t, stop, data.Triggers.RunGating.StopAfter)
 		}
 	}
 	_, _, _, err = NewCompiler().CompileAuthorizationSnapshot(path)

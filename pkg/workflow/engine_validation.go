@@ -58,12 +58,12 @@ func (c *Compiler) validateEngineVersion(workflowData *WorkflowData) error {
 	if err := c.validatePiEngineConfig(workflowData); err != nil {
 		return err
 	}
-	if workflowData.EngineConfig == nil || workflowData.EngineConfig.Version == "" {
+	if workflowData.Engine == nil || workflowData.Engine.Version == "" {
 		// No explicit version set; the compiler uses its own pinned default.
 		return nil
 	}
 
-	if !strings.EqualFold(workflowData.EngineConfig.Version, "latest") {
+	if !strings.EqualFold(workflowData.Engine.Version, "latest") {
 		return nil
 	}
 
@@ -79,27 +79,32 @@ func (c *Compiler) validateEngineVersion(workflowData *WorkflowData) error {
 	return nil
 }
 
-func (c *Compiler) validateEngineRuntimeRequirements(workflowData *WorkflowData) error {
+func (engines engineBinding) selectedDefinition(data *WorkflowData) *EngineDefinition {
+	if def := data.SelectedEngine(); def != nil {
+		return def
+	}
+	if data.Engine != nil && engines.engineCatalog != nil {
+		return engines.engineCatalog.Get(data.Engine.ID)
+	}
+	return nil
+}
+
+func (engines engineBinding) validateEngineRuntimeRequirements(workflowData *WorkflowData) error {
 	if workflowData == nil {
 		return nil
 	}
-	if err := validateEngineFeatures(workflowData.EngineConfig); err != nil {
+	if err := validateEngineFeatures(workflowData.Engine); err != nil {
 		return err
 	}
-	definition := workflowData.engineDefinition
-	if definition == nil && workflowData.EngineConfig != nil && c.engineCatalog != nil {
-		definition = c.engineCatalog.Get(workflowData.EngineConfig.ID)
-	}
-
-	return validatePipInstallationRuntime(definition, workflowData)
+	return validatePipInstallationRuntime(engines.selectedDefinition(workflowData), workflowData)
 }
 
 func validateEngineFeatures(config *EngineConfig) error {
 	if config == nil {
 		return nil
 	}
-	if config.featuresError != nil {
-		return config.featuresError
+	if config.FeaturesError != nil {
+		return config.FeaturesError
 	}
 	for name, value := range config.Features {
 		if strings.HasPrefix(strings.ToLower(name), "codex-") && config.ID != "codex" {
@@ -117,11 +122,11 @@ func validateEngineFeatures(config *EngineConfig) error {
 // validateEngineMCPSessionTimeout validates optional engine.mcp.session-timeout configuration.
 // The value must be a valid Go duration string of at least 5m (no upper bound).
 func (c *Compiler) validateEngineMCPSessionTimeout(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.MCPSessionTimeout == "" {
+	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.MCPSessionTimeout == "" {
 		return nil
 	}
 
-	raw := workflowData.EngineConfig.MCPSessionTimeout
+	raw := workflowData.Engine.MCPSessionTimeout
 
 	d, err := time.ParseDuration(raw)
 	if err != nil {
@@ -139,11 +144,11 @@ func (c *Compiler) validateEngineMCPSessionTimeout(workflowData *WorkflowData) e
 // validateEngineMCPToolTimeout validates optional engine.mcp.tool-timeout configuration.
 // The value must be a valid Go duration string between 10s and 600s inclusive.
 func (c *Compiler) validateEngineMCPToolTimeout(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.MCPToolTimeout == "" {
+	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.MCPToolTimeout == "" {
 		return nil
 	}
 
-	raw := workflowData.EngineConfig.MCPToolTimeout
+	raw := workflowData.Engine.MCPToolTimeout
 
 	d, err := time.ParseDuration(raw)
 	if err != nil {

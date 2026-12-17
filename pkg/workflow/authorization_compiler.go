@@ -44,21 +44,22 @@ func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, str
 		authorizationCompilerLog.Printf("Rejecting snapshot source outside candidate root: path=%s, root=%s", path, c.gitRoot)
 		return nil, "", nil, errors.New("authorization source must be contained in the candidate snapshot")
 	}
-	c.SetWorkflowIdentifier(filepath.ToSlash(relative))
+	file := c.inputsFor(path)
+	file.identifier = filepath.ToSlash(relative)
 	c.importCache.SetLocalOnlyRoot(c.gitRoot)
-	data, err := c.ParseWorkflowFile(path)
+	data, err := c.parseFile(file)
 	if err != nil {
 		return nil, "", nil, err
 	}
 	if err := validateAuthorizationActionMetadata(data); err != nil {
 		return nil, "", nil, err
 	}
-	if data.Slices.RunGating.AuthoredRelativeStopAfter {
+	if data.Triggers.RunGating.AuthoredRelativeStopAfter {
 		return nil, "", nil, errors.New("protected verification requires an absolute or expression stop-after value")
 	}
 	var output memoryWorkflowOutput
 	defer c.finishRun(c.engineCatalog)
-	result, err := c.compileWorkflowData(data, path, &output)
+	result, err := c.compileWorkflowData(data, file, &output)
 	if err != nil {
 		return nil, "", nil, err
 	}
@@ -66,7 +67,7 @@ func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, str
 		authorizationCompilerLog.Printf("Rejecting snapshot: unpinned action references=%d", len(result.ActionResolutionFailures))
 		return nil, "", nil, errors.New("protected verification requires all action references to be pinned")
 	}
-	for _, ref := range data.Slices.Skills.References {
+	for _, ref := range data.Skills.References {
 		parsed := skills.ParseSpec(ref.Skill)
 		if parsed.IsRemote && !parsed.IsFullSHA {
 			return nil, "", nil, fmt.Errorf("protected verification requires a full commit SHA for remote skill %q", ref.Skill)

@@ -201,13 +201,14 @@ func (result *compileWorkflowFileResult) finish(ctx context.Context, compiler *w
 		return
 	}
 	err := validateCompiledWorkflow(ctx, compiler, resolvedFile, CompileValidationOptions{
-		Verbose:            opts.verbose && !opts.jsonOutput,
-		NoEmit:             opts.noEmit,
-		RunZizmorPerFile:   opts.zizmor && !opts.noEmit,
-		RunPoutinePerFile:  opts.poutine && !opts.noEmit,
-		Strict:             opts.strict,
-		ValidateActionSHAs: opts.validate && !opts.noEmit,
-		FailOnWarnings:     opts.failOnWarnings,
+		Verbose:              opts.verbose && !opts.jsonOutput,
+		NoEmit:               opts.noEmit,
+		RunZizmorPerFile:     opts.zizmor && !opts.noEmit,
+		RunPoutinePerFile:    opts.poutine && !opts.noEmit,
+		Strict:               opts.strict,
+		ValidateActionSHAs:   opts.validate && !opts.noEmit,
+		deferActionCacheSave: true,
+		FailOnWarnings:       opts.failOnWarnings,
 	})
 	if err != nil {
 		result.fail("compilation_error", err)
@@ -216,7 +217,7 @@ func (result *compileWorkflowFileResult) finish(ctx context.Context, compiler *w
 
 	workflowData := result.workflowData
 	if opts.validateSBOM && opts.noEmit {
-		if err := validateCompileSBOMSource(result.lockFile, workflowData); err != nil {
+		if err := validateCompileSBOMSource(result.lockFile, result.validationResult.compileResult); err != nil {
 			result.fail("sbom_error", err)
 			return
 		}
@@ -296,7 +297,7 @@ func extractSafeOutputLabels(data *workflow.WorkflowData) []string {
 		}
 	}
 
-	for _, l := range data.Slices.Commands.Label.Names {
+	for _, l := range data.Triggers.Commands.Label.Names {
 		addLabel(l)
 	}
 

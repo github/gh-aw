@@ -43,11 +43,11 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 		return nil
 	}
 
-	if !workflowData.Slices.Sandbox.Configured() {
+	if !workflowData.Sandbox.Configured() {
 		return nil // No sandbox config is valid
 	}
 
-	sandboxConfig := &workflowData.Slices.Sandbox
+	sandboxConfig := &workflowData.Sandbox
 	if err := validateHostGitHubTokenConfig(workflowData); err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 	// This requires the "dangerously-disable-sandbox-agent" feature to be explicitly enabled.
 	if sandboxConfig.Agent != nil && sandboxConfig.Agent.Disabled {
 		flag := string(constants.DangerouslyDisableSandboxAgentFeatureFlag)
-		value, found := getFeatureValueCaseInsensitive(workflowData.Slices.WorkflowPolicy.Features, flag)
+		value, found := getFeatureValueCaseInsensitive(workflowData.WorkflowPolicy.Features, flag)
 		enabled, isBoolean := value.(bool)
 		if !found || !isBoolean || !enabled {
 			return NewValidationError(
@@ -75,7 +75,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 		sandboxValidationLog.Printf("sandbox.agent: false permitted by features.%s: true", flag)
 
 		if ResolveEngineID(workflowData) == string(constants.CodexEngine) &&
-			NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings()) == LLMProviderGitHub {
+			NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) == LLMProviderGitHub {
 			return NewValidationError(
 				"sandbox.agent",
 				"false",
@@ -84,7 +84,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 			)
 		}
 		if ResolveEngineID(workflowData) == string(constants.ClaudeEngine) &&
-			NewClaudeEngine().ResolveLLMProvider(workflowData.engineSettings()) == LLMProviderGitHub {
+			NewClaudeEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) == LLMProviderGitHub {
 			return NewValidationError(
 				"sandbox.agent",
 				"false",
@@ -241,7 +241,7 @@ func explicitlySelfHostedRunner(input engineInput) bool {
 	if data == nil {
 		return false
 	}
-	runsOn := parseRunsOnSnippetValue(data.RunsOn)
+	runsOn := parseRunsOnSnippetValue(data.RunsOn())
 	if group, ok := runsOn.(map[string]any); ok {
 		// A group may contain GitHub-hosted larger runners. Only its labels
 		// can establish self-hosting before the workflow runs.
@@ -258,8 +258,8 @@ func validateMicroVMRunner(input engineInput, runtime AgentRuntime) error {
 		return NewValidationError("sandbox.agent.runtime", string(runtime), string(runtime)+" is incompatible with runner.topology: arc-dind",
 			"Run the agent job directly on the host without ARC DinD. "+microVMRunnerRequirements)
 	}
-	if data != nil && data.Container != "" {
-		return NewValidationError("container", data.Container, string(runtime)+" cannot run inside a containerized workflow job",
+	if data != nil && data.Container() != "" {
+		return NewValidationError("container", data.Container(), string(runtime)+" cannot run inside a containerized workflow job",
 			"Remove container and run the agent job directly on the host. "+microVMRunnerRequirements)
 	}
 	if explicitlySelfHostedRunner(data) && !supportsSelfHostedMicroVM(data) {

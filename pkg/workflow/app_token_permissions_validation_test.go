@@ -153,6 +153,13 @@ func TestAppTokenPermissionsGeneratedWildcardRepositories(t *testing.T) {
 			stepID: "github-mcp-app-token",
 		},
 		{
+			name: "plugin checkout",
+			config: "plugins:\n  - plugin: octo-org/private-plugin@" + testPluginSHA + "\n" +
+				"    github-app:\n      app-id: \"123456\"\n      private-key: ${{ secrets.APP_KEY }}\n      repositories: [\"*\"]\n",
+			stepID:   "plugin-app-token-0",
+			warnings: 1, // Plugins are experimental.
+		},
+		{
 			name:   "safe outputs",
 			config: "safe-outputs:\n  github-app:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n    repositories: [\"*\"]\n  create-issue:\n",
 			stepID: "safe-outputs-app-token",
@@ -228,6 +235,9 @@ func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testi
 	if err := compiler.validateAppTokenPermissions(workflow, true, false); err == nil || !strings.Contains(err.Error(), "repositories input") {
 		t.Fatalf("duplicate matching step in the generated job must still require repository scoping, got %v", err)
 	}
+	if err := compiler.validateAppTokenPermissions(workflow, false, false); err != nil || compiler.warningCount != 1 {
+		t.Fatalf("expected one warning for the extra matching step, got %d warnings and %v", compiler.warningCount, err)
+	}
 	workflow["jobs"].(map[string]any)["custom"] = map[string]any{"steps": []any{
 		map[string]any{
 			"id": "generated-token", "uses": "actions/create-github-app-token@sha",
@@ -238,6 +248,13 @@ func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testi
 	}}
 	if err := compiler.validateAppTokenPermissions(workflow, true, false); err == nil || !strings.Contains(err.Error(), "repositories input") {
 		t.Fatalf("matching steps in another job must still require repository scoping, got %v", err)
+	}
+	if err := compiler.resetForCompile(&WorkflowData{}, compiler.inputsFor("next.md")); err != nil {
+		t.Fatal(err)
+	}
+	workflow = map[string]any{"jobs": map[string]any{"agent": map[string]any{"steps": []any{generated}}}}
+	if err := compiler.validateAppTokenPermissions(workflow, true, false); err == nil || !strings.Contains(err.Error(), "repositories input") {
+		t.Fatalf("a lookalike in a later build must not inherit a wildcard exemption, got %v", err)
 	}
 }
 
@@ -372,14 +389,12 @@ Test push permissions.
 func TestAppTokenPermissionsGeneratedOTLPAndSideRepoSteps(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		Slices: FeatureSlices{
-			Observability: observability.Resolved{
-				State: observability.StateConfigured,
-				GitHubApp: &observability.GitHubAppAuth{
-					Credentials: &GitHubAppConfig{
-						AppID:      "app-id",
-						PrivateKey: "private-key",
-					},
+		Observability: observability.Resolved{
+			State: observability.StateConfigured,
+			GitHubApp: &observability.GitHubAppAuth{
+				Credentials: &GitHubAppConfig{
+					AppID:      "app-id",
+					PrivateKey: "private-key",
 				},
 			},
 		},

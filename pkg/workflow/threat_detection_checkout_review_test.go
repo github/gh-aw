@@ -50,7 +50,9 @@ func TestDetectionDynamicCheckoutRequiresPreparedPlan(t *testing.T) {
 			require.Equal(t, outcome == "success", evaluateDetectionRedactionGate(t, node, values))
 		}
 	}
-	data := &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Disabled: true, Entries: []*CheckoutConfig{{Multi: true, Repository: "${{ inputs.repos }}", Path: "targets", AllowedRepos: []string{"org/*"}}}}}}
+	data := &WorkflowData{
+		Checkout: checkout.Resolved{Disabled: true, Entries: []*CheckoutConfig{{Multi: true, Repository: "${{ inputs.repos }}", Path: "targets", AllowedRepos: []string{"org/*"}}}},
+	}
 	for _, step := range detectionReviewSteps(t, strings.Join(NewCompiler().buildWorkspaceCheckoutForDetectionStep(data), "")) {
 		if step["uses"] == "./.gh-aw/checkouts/0" || step["name"] == "Finalize runtime checkouts (0)" {
 			require.Contains(t, step["if"], "always()")
@@ -160,7 +162,10 @@ Make a change.
 		if id == "capture_checkout_state" {
 			env := step["env"].(map[string]any)
 			require.Equal(t, "${{ steps.initial.outcome }}", env["GH_AW_CHECKOUT_STATE_0_OUTCOME"])
+			require.Equal(t, "0", env["GH_AW_CHECKOUT_STATE_0_FETCH_DEPTH"])
 			require.Equal(t, "${{ steps.gh-aw-captured-checkout-1.outcome }}", env["GH_AW_CHECKOUT_STATE_1_OUTCOME"])
+			_, hasDepth1 := env["GH_AW_CHECKOUT_STATE_1_FETCH_DEPTH"]
+			require.False(t, hasDepth1, "positive-depth checkout must not mark full-history replay")
 		}
 	}
 	require.True(t, ids["initial"])
@@ -171,7 +176,7 @@ Make a change.
 func TestDetectionCheckoutStepIDsAreStableAcrossSections(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		PreSteps:      "pre-steps:\n  - uses: actions/checkout@v7 # checkout version\n",
-		CustomSteps:   "steps:\n  - uses: actions/checkout@v7\n",
+		Steps:         "steps:\n  - uses: actions/checkout@v7\n",
 		PreAgentSteps: "pre-agent-steps:\n  - id: existing\n    uses: actions/checkout@v7\n",
 	}
 	orig := *data

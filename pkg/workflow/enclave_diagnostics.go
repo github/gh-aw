@@ -35,7 +35,7 @@ func validateEnclaveDiagnosticsWithCache(input engineInput, cache *ActionCache) 
 		return fmt.Errorf("sandbox.agent.enclave-debug-public: %s; use static public-only default Docker enclaves with AWF %s", reason, enclaveDiagnosticsRelease)
 	}
 	agent := getAgentConfig(data)
-	if !enclavesEnabled(data) || len(data.Slices.Enclaves.Entries) != 1 || !isAWFNetworkIsolationEnabled(data) ||
+	if !enclavesEnabled(data) || len(data.Enclaves().Entries) != 1 || !isAWFNetworkIsolationEnabled(data) ||
 		(agent.Runtime != "" && agent.Runtime != AgentRuntimeDocker) ||
 		isArcDindTopology(data) || agent.Command != "" || len(agent.Args) > 0 || len(agent.Mounts) > 0 {
 		return reject("unsupported runtime or custom execution scope")
@@ -54,7 +54,7 @@ func validateEnclaveDiagnosticsWithCache(input engineInput, cache *ActionCache) 
 	if len(agent.Images) > 0 || hasAWFRouterSidecarWithCache(data, cache) {
 		return reject("explicit or model-routing image manifests are ineligible")
 	}
-	for _, enclave := range data.Slices.Enclaves.Entries {
+	for _, enclave := range data.Enclaves().Entries {
 		if enclave == nil || enclave.Dynamic != nil || enclave.Image != "" ||
 			(enclave.Runtime != "" && enclave.Runtime != "docker") || len(enclave.Repos) == 0 {
 			return reject("dynamic, mixed, custom-image or empty repository scope")

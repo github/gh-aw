@@ -28,14 +28,14 @@ func TestClaudeCopilotProviderResolution(t *testing.T) {
 		{"copilot", &WorkflowData{Model: "copilot/claude-haiku-4.5"}, LLMProviderGitHub},
 		{"copilot auto", &WorkflowData{Model: "copilot/auto"}, LLMProviderGitHub},
 		{"native auto", &WorkflowData{Model: "auto"}, LLMProviderAnthropic},
-		{"bare Copilot auto", &WorkflowData{Model: "auto", EngineConfig: &EngineConfig{LLMProvider: LLMProviderGitHub}}, LLMProviderGitHub},
+		{"bare Copilot auto", &WorkflowData{Model: "auto", Engine: &EngineConfig{LLMProvider: LLMProviderGitHub}}, LLMProviderGitHub},
 		{"expression", &WorkflowData{Model: "copilot/${{ inputs.model }}"}, LLMProviderGitHub},
 		{"case and whitespace", &WorkflowData{Model: " COPILOT/claude-sonnet-4.6 "}, LLMProviderGitHub},
 		{"explicit provider wins", &WorkflowData{
-			Model: "copilot/claude-sonnet-4.6", EngineConfig: &EngineConfig{LLMProvider: LLMProviderAnthropic},
+			Model: "copilot/claude-sonnet-4.6", Engine: &EngineConfig{LLMProvider: LLMProviderAnthropic},
 		}, LLMProviderAnthropic},
 		{"explicit GitHub alias", &WorkflowData{
-			Model: "claude-haiku-4.5", EngineConfig: &EngineConfig{LLMProvider: "copilot"},
+			Model: "claude-haiku-4.5", Engine: &EngineConfig{LLMProvider: "copilot"},
 		}, LLMProviderGitHub},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -49,9 +49,10 @@ func TestClaudeCopilotCredentialsAndModel(t *testing.T) {
 	for _, permission := range []string{"", "copilot-requests: write"} {
 		t.Run(permission, func(t *testing.T) {
 			data := &WorkflowData{
-				Model: "copilot/claude-haiku-4.5", Permissions: NewPermissionsParser(permission).ToPermissions(),
-				EngineConfig: &EngineConfig{ID: "claude"},
-				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+				Model:       "copilot/claude-haiku-4.5",
+				Permissions: NewPermissionsParser(permission).ToPermissions(),
+				Engine:      &EngineConfig{ID: "claude"},
+				Network:     NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 			}
 			env := engine.buildClaudeCommandEnv(NewMainEngineRun(data))
 			assert.Equal(t, "github", env["GH_AW_LLM_PROVIDER"])
@@ -165,15 +166,13 @@ func TestClaudeCopilotAuthoredDefaultModelCompilation(t *testing.T) {
 
 func TestClaudeCopilotRequiresSandbox(t *testing.T) {
 	data := &WorkflowData{
-		Model:        "copilot/claude-haiku-4.5",
-		EngineConfig: &EngineConfig{ID: "claude"},
-		Slices: FeatureSlices{
-			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
-			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
-		},
+		Model:          "copilot/claude-haiku-4.5",
+		Engine:         &EngineConfig{ID: "claude"},
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+		Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 	}
 	require.ErrorContains(t, validateSandboxConfig(data), "requires the agent sandbox")
-	data.EngineConfig.LLMProvider = LLMProviderAnthropic
+	data.Engine.LLMProvider = LLMProviderAnthropic
 	require.NoError(t, validateSandboxConfig(data))
 }
 
@@ -181,15 +180,13 @@ func TestCopilotRequiresSandboxForLegacyEngine(t *testing.T) {
 	for _, engine := range []string{"claude", "codex"} {
 		t.Run(engine, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: engine},
-				Model:        "copilot/claude-haiku-4.5",
-				Slices: FeatureSlices{
-					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
-					Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
-				},
+				Engine:         &EngineConfig{ID: engine},
+				Model:          "copilot/claude-haiku-4.5",
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+				Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 			}
 			require.ErrorContains(t, validateSandboxConfig(data), "requires the agent sandbox")
-			data.EngineConfig = &EngineConfig{ID: engine, LLMProvider: LLMProviderAnthropic}
+			data.Engine = &EngineConfig{ID: engine, LLMProvider: LLMProviderAnthropic}
 			require.NoError(t, validateSandboxConfig(data))
 		})
 	}

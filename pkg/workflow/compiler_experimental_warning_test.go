@@ -17,10 +17,8 @@ func TestExperimentalFeatureNoticeClassification(t *testing.T) {
 	for _, batch := range []bool{false, true} {
 		compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 		data := &WorkflowData{
-			Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}}},
-			Slices: FeatureSlices{
-				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}},
-			},
+			Tools:          &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}}},
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}},
 		}
 		var output bytes.Buffer
 		compiler.emitExperimentalFeatureWarningsTo(data, &output)
@@ -57,8 +55,8 @@ func TestSandboxedRunStepsExperimentalNoticeClassification(t *testing.T) {
 		want int
 	}{
 		{name: "plain steps", data: &WorkflowData{}},
-		{name: "top-level network only", data: &WorkflowData{Slices: FeatureSlices{Network: NetworkPermissions{Allowed: []string{"defaults"}}}}},
-		{name: "agent steps", data: &WorkflowData{sandboxedAgentStepCount: 2}, want: 1},
+		{name: "top-level network only", data: &WorkflowData{Network: NetworkPermissions{Allowed: []string{"defaults"}}}},
+		{name: "agent steps", data: &WorkflowData{SandboxedAgentStepCount: 2}, want: 1},
 		{name: "custom job steps", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"steps": []any{map[string]any{"run": "echo hi", "network": map[string]any{}}}}}}, want: 1},
 		{name: "custom job pre-steps", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"pre-steps": []any{map[string]any{"run": "echo hi", "sandbox": map[string]any{}}}}}}, want: 1},
 		{name: "plain custom job", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"steps": []any{map[string]any{"run": "echo hi"}}}}}},
@@ -88,7 +86,7 @@ func TestSkipIfDecisionExperimentalNoticeClassification(t *testing.T) {
 	for _, batch := range []bool{false, true} {
 		for _, data := range []*WorkflowData{
 			{},
-			{Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{}}}},
+			{SkipIfDecision: skipifdecision.Config{Questions: []string{}}},
 		} {
 			compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 			var output bytes.Buffer
@@ -100,7 +98,7 @@ func TestSkipIfDecisionExperimentalNoticeClassification(t *testing.T) {
 		compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 		var output bytes.Buffer
 		compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{
-			Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Done?"}}},
+			SkipIfDecision: skipifdecision.Config{Questions: []string{"Done?"}},
 		}, &output)
 		assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 		assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
@@ -120,14 +118,14 @@ func TestDurableExperimentalNoticeClassification(t *testing.T) {
 	for _, batch := range []bool{false, true} {
 		for _, engine := range []string{"copilot", "claude", "codex", "gemini", "agy", "pi", "custom"} {
 			compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: engine}}
+			data := &WorkflowData{Engine: &EngineConfig{ID: engine}}
 			var output bytes.Buffer
 			compiler.emitExperimentalFeatureWarningsTo(data, &output)
 			assert.Empty(t, output.String())
 			assert.Zero(t, compiler.BatchReport().ExperimentalWarnings)
 			assert.Empty(t, compiler.BatchReport().FeatureUsage)
 
-			data.EngineConfig.Durable = &DurableConfig{RetentionDays: 7}
+			data.Engine.Durable = &DurableConfig{RetentionDays: 7}
 			compiler.emitExperimentalFeatureWarningsTo(data, &output)
 			assert.Equal(t, 1, compiler.BatchReport().WarningCount, "engine: %s, batch: %t", engine, batch)
 			assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)

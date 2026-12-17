@@ -127,7 +127,7 @@ func TestSourceOnlyCallWorkflowImportedConstants(t *testing.T) {
 	tools, err := generateDynamicTools(new(workflowReadRecorder), data, caller, c.getSharedImportCache())
 	require.NoError(t, err)
 	require.NotEmpty(t, tools)
-	job, err := c.buildCallWorkflowJob(data, "worker", caller)
+	job, err := c.buildCallWorkflowJob(c.jobManager, data, "worker", caller)
 	require.NoError(t, err)
 	require.Contains(t, job.With, "message")
 	require.Contains(t, c.getSharedImportCache().ResolvedLocalFiles(), filepath.Join(dir, "defaults.md"))
@@ -181,7 +181,10 @@ func TestTargetReadersRespectImportPolicy(t *testing.T) {
 		"continuation worker route":    func() error { _, err := compiler.workQueueWorkerContinuationRoute(target); return err },
 		"compiler dispatch validation": func() error { return compiler.validateDispatchWorkflow(dispatchData, caller) },
 		"compiler call validation":     func() error { return compiler.validateCallWorkflow(callData, caller) },
-		"call job":                     func() error { _, err := compiler.buildCallWorkflowJob(callData, "worker", caller); return err },
+		"call job": func() error {
+			_, err := compiler.buildCallWorkflowJob(compiler.jobManager, callData, "worker", caller)
+			return err
+		},
 		"dispatch mapping": func() error {
 			return populateDispatchWorkflowFiles(new(workflowReadRecorder), dispatchData, caller, localOnly)
 		},
@@ -221,7 +224,7 @@ func TestDispatchMappingSkipsSourceWithoutClaimInput(t *testing.T) {
 	require.NoError(t, os.WriteFile(target+".md", []byte("---\nimports: [owner/repo/defaults.md@0123456789abcdef0123456789abcdef01234567]\non: workflow_dispatch\n---\n"), 0o600))
 	require.NoError(t, os.WriteFile(target+".lock.yml", []byte("on:\n  workflow_dispatch:\n    inputs:\n      aw_context: {type: string}\n"), 0o600))
 	data := &WorkflowData{
-		Slices:      FeatureSlices{WorkQueue: workQueueObserverSlice()},
+		Tools:       &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}},
 	}
 	c := NewAuthorizationVerificationCompiler(root)
@@ -270,4 +273,6 @@ func TestResolveEffectiveEngineIDImportedConstants(t *testing.T) {
 	remote := "---\nimports: [owner/repo/defaults.md@0123456789abcdef0123456789abcdef01234567]\non: workflow_dispatch\nengine: *engine\n---\nPrompt.\n"
 	_, err = c.ResolveEffectiveEngineID(remote, path)
 	require.ErrorContains(t, err, "protected verification requires local dependency inputs")
+	_, configErr := c.ResolveEffectiveEngineConfig(remote, path)
+	require.EqualError(t, configErr, err.Error())
 }

@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.20.4"
+version: "2.21.1"
 status: Draft
-publication_date: "2026-12-14"
+publication_date: "2026-12-16"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.20.4<br>
+**Version**: 2.21.1<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-14<br>
+**Publication Date**: 2026-12-16<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.20.4 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.21.1 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -116,6 +116,39 @@ JSONL accounting, activity summary, and result files remain available.
 | Per-turn report | Accounting for one distinct model turn or response, not a session-total snapshot. |
 | Snapshot | An accounting observation covering work already reported, rather than additional work. |
 | Projection | A derived compatibility or presentation view, not a replacement for the canonical trace. |
+
+### 1.4 Producing sessions outside gh-aw
+
+A recorder outside the gh-aw conclusion job can write a UAS v1 JSONL file for
+built-in graders. Start with the `session.format` header defined in
+[Section 3.5](#35-conclusion-session-artifact). For each main-agent observation,
+set `provenance.component` and `provenance.phase` to `"agent"`. Use a non-empty
+relative `provenance.path` for the producer's own source and a dense, zero-based
+`provenance.index` within each source's normalized event sequence. The graders
+scope main-agent statistics by `phase`, use `component` as well for the
+trajectory event sequence, and need a source `path` for `tool-result-coverage`.
+The format header retains its own collector provenance.
+
+- For usage-based grades, write `usage.report` with observed `data.usage.inputTokens`,
+  `data.usage.outputTokens`, and `data.durationMs`. Set `usage.inputTokensIncludeCache`
+  to `true` when `inputTokens` is complete, including cached input. When
+  `inputTokens` excludes cached input, set it to `false` and supply both
+  `cacheReadInputTokens` and `cacheCreationInputTokens` in `usage`, using zero only
+  when observed. See [Section 6.1](#61-canonical-token-fields).
+- For tool-based grades, write `tool.execution_start` and the observed
+  `tool.execution_complete` with the same source path and `data.toolCallId`. Keep the same
+  `data.agentId` and `data.sessionId` on both records if known, or omit unknown
+  IDs consistently. Include an observed result or error on the completion when
+  available; a success flag alone does not establish tool-result coverage.
+
+Omit gh-aw-specific records such as `firewall.*`, `harness.*`,
+`routing.observation`, and `session.collection` rather than inferring them from
+a local transcript. Emit `context.coverage` claims only when the producer has
+evidence to support them. A valid file can leave grades unavailable when it
+lacks the required observations.
+
+The [external-producer JSONL fixture](https://github.com/github/gh-aw/blob/main/actions/setup/js/fixtures/uas-external-producer.jsonl)
+shows these records and is checked with the unified validator and default graders.
 
 ## 2. Conformance (Normative)
 
@@ -794,6 +827,8 @@ execution evidence and cannot recover missing downstream artifacts.
 Ambiguous called-workflow artifact matches and invalid published files fail
 explicitly; invalid published data does not silently fall back to reconstruction.
 
+To fetch the unarchived `uas.jsonl` itself instead of using `gh aw sessions download`, use the REST API artifact download endpoint as shown in [Download from the command line](/gh-aw/reference/artifacts/#download-from-the-command-line).
+
 ### 3.8 Compact unified session (Normative)
 
 A **compact unified session**, compact profile version `1`, is a deterministic,
@@ -1172,8 +1207,8 @@ imply that an engine selected the wrong skill.
 
 `firewall.token_usage` and its `usage.report` alias expose the following
 source-dependent fields: `provider`, `model`, `purpose` (for example `agent`,
-`subagent`, or `routing_classification`), `agentName`, `callerSource`, `path`,
-`xInitiator`, `requestId`,
+`subagent`, `routing_classification`, `evals`, or `routing_judge`), `agentName`,
+`callerSource`, `path`, `xInitiator`, `requestId`,
 `status`, `durationMs`, `aic`, `totalAic`, `premiumRequests`, `steering`,
 `steeringDelivery`, and `usage`. `firewall.token_usage` additionally exposes
 `modelFallback`, an identifier-only projection of AWF's per-request
@@ -3239,6 +3274,16 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.21.1 - Draft (2026-12-16)
+
+- **Changed**: Added an informative cross-reference from Section 3.7 to the command-line instructions for retrieving unarchived `uas.jsonl`.
+- Retained serialization-format version 1.
+
+### Version 2.21.0 - Draft (2026-12-15)
+
+- **Added**: Documented `evals` and `routing_judge` as usage purposes, preserving purpose on `usage.report` events, including compact unified sessions, while keeping untagged historical records separate and unattributed.
+- **Retained**: Serialization-format version 1.
 
 ### Version 2.20.4 - Draft (2026-12-14)
 

@@ -46,12 +46,12 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				data, err := compiler.ParseWorkflowString(source, filepath.Join(root, "workflow.md"))
 				require.NoError(t, err)
 				enabled := repo == "true" || (repo != "false" && workflow == "true")
-				require.Equal(t, enabled, data.Slices.RunGating.Admission)
+				require.Equal(t, workflow == "true", data.Triggers.RunGating.Admission)
 				assert.Zero(t, compiler.BatchReport().WarningCount)
 				output, err := compiler.compileToYAML(data, filepath.Join(root, "workflow.md"))
 				require.NoError(t, err)
 				var header strings.Builder
-				require.NoError(t, compiler.generateManifestHeader(&header, data, nil, nil))
+				require.NoError(t, compiler.generateManifestHeader(&header, data, headerInventory{}))
 				manifest, err := ExtractGHAWManifestFromLockFile(header.String())
 				require.NoError(t, err)
 				require.NotNil(t, manifest)
@@ -204,7 +204,7 @@ func TestAdmissionRuntimeBudgetSelection(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := testRun(testRunPhase(tc.component, tc.evals), &WorkflowData{
-				Slices: FeatureSlices{Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: tc.local}}},
+				Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: tc.local}},
 			})
 			script, config := buildMaxAICreditsExport(AWFCommandConfig{Run: data}, `{"apiProxy":{"maxRuns":1,"maxAiCredits":777}}`)
 			assert.Equal(t, 1, strings.Count(config, `"maxAiCredits"`))
@@ -240,12 +240,15 @@ func TestAdmissionComponentBudgetOutputs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := map[string]string{}
-			applyDefaultMaxAICreditsEnvToMap(env, testRun(tc.name, &WorkflowData{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}, Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}}}}))
+			applyDefaultMaxAICreditsEnvToMap(env, testRun(tc.name, &WorkflowData{
+				Triggers: TriggerSummary{RunGating: rungating.Resolved{Admission: true}},
+				Budgets:  budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
+			}))
 			assert.Equal(t, "${{ needs.activation.outputs."+tc.output+" }}", env["GH_AW_ADMISSION_MAX_AI_CREDITS"])
 			assert.Equal(t, "${{ needs.activation.outputs.admission-result }}", env["GH_AW_ADMISSION_RESULT"])
 			for _, disabled := range []*EngineRun{
-				testRun(tc.name, &WorkflowData{Slices: FeatureSlices{Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}}}}),
-				testRun(tc.name, &WorkflowData{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}.DryRun()}}),
+				testRun(tc.name, &WorkflowData{Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}}}),
+				testRun(tc.name, &WorkflowData{Triggers: TriggerSummary{RunGating: rungating.Resolved{Admission: true}.DryRun()}}),
 			} {
 				env := map[string]string{}
 				applyDefaultMaxAICreditsEnvToMap(env, disabled)
@@ -279,12 +282,10 @@ func TestAdmissionComponentExecutionWiring(t *testing.T) {
 					runGating = runGating.DryRun()
 				}
 				data := &WorkflowData{
-					Slices: FeatureSlices{
-						RunGating: runGating,
-						Budgets:   budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
-					},
-					EngineConfig: &EngineConfig{ID: engine},
-					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+					Triggers:    TriggerSummary{RunGating: runGating},
+					Budgets:     budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
+					Engine:      &EngineConfig{ID: engine},
+					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}
 				compiler := NewCompiler()
 				evals := strings.Join(evalsDecisionSteps(compiler, data), "")
@@ -293,8 +294,8 @@ func TestAdmissionComponentExecutionWiring(t *testing.T) {
 				assert.NotContains(t, evals, "needs.activation.outputs.admission-max-ai-credits-threat-detection")
 				assert.NotContains(t, evals, "GH_AW_MAX_AI_CREDITS")
 				for _, external := range []bool{false, true} {
-					data.Slices.WorkflowPolicy.Features = map[string]any{string(constants.GHAWDetectionFeatureFlag): external}
-					detection := strings.Join(compiler.buildDetectionJobSteps(data), "")
+					data.WorkflowPolicy.Features = map[string]any{string(constants.GHAWDetectionFeatureFlag): external}
+					detection := strings.Join(compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 					assert.Equal(t, !dryRun, strings.Contains(detection, "GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits-threat-detection }}"))
 					assert.Equal(t, !dryRun, strings.Contains(detection, "GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}"))
 					assert.NotContains(t, detection, "needs.activation.outputs.admission-max-ai-credits-evals")
@@ -398,16 +399,14 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 }
 
 func TestAdmissionConclusionWorkQueueParticipant(t *testing.T) {
+	compiler := newJobBuilderCompiler()
+	compiler.compileState.features.admission = true
 	data := &WorkflowData{
-		Slices: FeatureSlices{
-			RunGating: rungating.Resolved{Admission: true},
-			WorkQueue: workQueueWorkerSlice(),
-		},
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
-		SafeOutputs:     &SafeOutputsConfig{},
+		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
+		SafeOutputs: &SafeOutputsConfig{},
 	}
-	job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
+	job, err := compiler.buildConclusionJob(data, "agent", []string{"safe_outputs"})
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
@@ -415,7 +414,7 @@ func TestAdmissionConclusionWorkQueueParticipant(t *testing.T) {
 	for _, name := range []string{"Generate usage activity summary and unified session", "Report admission conclusion", "Upload usage artifact"} {
 		assert.Equal(t, 1, strings.Count(steps, "name: "+name+"\n"))
 	}
-	assert.Less(t, strings.Index(steps, "reconcile_work_queue_run.cjs"), strings.Index(steps, "Generate usage activity summary and unified session"))
+	assert.Less(t, strings.Index(steps, "work-queue step terminate"), strings.Index(steps, "Generate usage activity summary and unified session"))
 	assert.Less(t, strings.Index(steps, "Generate usage activity summary and unified session"), strings.Index(steps, "Upload usage artifact"))
 	assert.Greater(t, strings.Index(steps, "Retry upload usage artifact"), strings.Index(steps, "Upload usage artifact"))
 	assert.Less(t, strings.Index(steps, "Retry upload usage artifact"), strings.Index(steps, "Report admission conclusion"))
@@ -425,9 +424,9 @@ func TestAdmissionConclusionUploadOrdering(t *testing.T) {
 	for _, worker := range []bool{false, true} {
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}
 		if worker {
-			data.Slices.WorkQueue = workQueueWorkerSlice()
+			data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
 		}
-		job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+		job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 		require.NoError(t, err)
 		require.NotNil(t, job)
 		steps := strings.Join(job.Steps, "")
@@ -457,12 +456,12 @@ func TestConclusionAdmissionRequiresValidWorkflowHashes(t *testing.T) {
 		{name: "uppercase hash", frontmatterHash: strings.Repeat("A", 64), bodyHash: strings.Repeat("b", 64)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := NewCompiler().buildConclusionJob(&WorkflowData{
-				Name:            "test",
-				Slices:          FeatureSlices{RunGating: rungating.Resolved{Admission: true}},
-				SafeOutputs:     &SafeOutputsConfig{},
-				FrontmatterHash: tc.frontmatterHash,
-				BodyHash:        tc.bodyHash,
+			compiler := newJobBuilderCompiler()
+			compiler.compileState.features.admission = true
+			_, err := compiler.buildConclusionJob(&WorkflowData{
+				DisplayName: "test",
+				SafeOutputs: &SafeOutputsConfig{},
+				Document:    WorkflowDocument{FrontmatterHash: tc.frontmatterHash, BodyHash: tc.bodyHash},
 			}, "agent", nil)
 			require.EqualError(t, err, "admission requires 64-character lowercase SHA-256 workflow hashes")
 		})
@@ -479,8 +478,9 @@ func TestAdmissionJobCannotBeCustomized(t *testing.T) {
 			{"steps": []any{map[string]any{"run": "echo unsafe"}}},
 		} {
 			data := &WorkflowData{Jobs: map[string]any{name: config}}
-			require.ErrorContains(t, NewCompiler().applyBuiltinJobPreSteps(data), "jobs."+name+" is compiler-owned")
-			require.ErrorContains(t, NewCompiler().applyBuiltinJobAugmentations(data), "jobs."+name+" is compiler-owned")
+			compiler := newJobBuilderCompiler()
+			require.ErrorContains(t, compiler.applyBuiltinJobPreSteps(compiler.jobManager, data), "jobs."+name+" is compiler-owned")
+			require.ErrorContains(t, compiler.applyBuiltinJobAugmentations(data), "jobs."+name+" is compiler-owned")
 		}
 	}
 

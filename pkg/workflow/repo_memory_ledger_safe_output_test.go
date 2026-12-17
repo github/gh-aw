@@ -20,7 +20,7 @@ func TestLedgerMutationSafeOutputConfig(t *testing.T) {
 
 	configJSON, err := generateSafeOutputsConfig(&WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
-		Slices:      FeatureSlices{Memory: memory.Config{Repo: withLedger}},
+		Tools:       &ToolsConfig{Memory: memory.Config{Repo: withLedger}},
 	}, nil)
 	require.NoError(t, err)
 	var config map[string]any
@@ -29,7 +29,7 @@ func TestLedgerMutationSafeOutputConfig(t *testing.T) {
 
 	configJSON, err = generateSafeOutputsConfig(&WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
-		Slices:      FeatureSlices{Memory: memory.Config{Repo: withoutLedger}},
+		Tools:       &ToolsConfig{Memory: memory.Config{Repo: withoutLedger}},
 	}, nil)
 	require.NoError(t, err)
 	config = map[string]any{}
@@ -44,7 +44,9 @@ func TestLedgerMutationHandlerManagerConfig(t *testing.T) {
 	var steps []string
 	compiler.addHandlerManagerConfigEnvVar(&steps, &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
-		Slices:      FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}},
+		},
 	})
 	require.NotEmpty(t, steps)
 	assert.Contains(t, steps[0], "ledger_mutation")
@@ -70,7 +72,7 @@ func TestLedgerAuditMergeStepGeneration(t *testing.T) {
 	var enabled strings.Builder
 	compiler.generateLedgerAuditMergeStep(&enabled, &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
-		Slices:      FeatureSlices{Memory: memory.Config{Repo: withLedger}},
+		Tools:       &ToolsConfig{Memory: memory.Config{Repo: withLedger}},
 	})
 	assert.Contains(t, enabled.String(), "Merge ledger audit entries")
 	assert.Contains(t, enabled.String(), "merge_ledger_transactions.cjs")
@@ -78,17 +80,21 @@ func TestLedgerAuditMergeStepGeneration(t *testing.T) {
 	var noLedger strings.Builder
 	compiler.generateLedgerAuditMergeStep(&noLedger, &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
-		Slices:      FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes"}}}}},
+		Tools:       &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes"}}}}},
 	})
 	assert.Empty(t, noLedger.String())
 
 	var noSafeOutputs strings.Builder
-	compiler.generateLedgerAuditMergeStep(&noSafeOutputs, &WorkflowData{Slices: FeatureSlices{Memory: memory.Config{Repo: withLedger}}})
+	compiler.generateLedgerAuditMergeStep(&noSafeOutputs, &WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{Repo: withLedger}}})
 	assert.Contains(t, noSafeOutputs.String(), "Merge ledger audit entries")
 }
 
 func TestLedgerOnlyEnablesAuditWithoutIssueCreation(t *testing.T) {
-	data := &WorkflowData{Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}}}}
+	data := &WorkflowData{
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}},
+		},
+	}
 	applyDefaultCreateIssue(data)
 	require.NotNil(t, data.SafeOutputs)
 	assert.Nil(t, data.SafeOutputs.CreateIssues)

@@ -23,7 +23,7 @@ LITERAL_HELPER="$SCRIPT_DIR/prompt_literal_values.cjs"
 if [ ! -f "$LITERAL_HELPER" ]; then
     LITERAL_HELPER="$SCRIPT_DIR/../js/prompt_literal_values.cjs"
 fi
-AUTHOR_PROMPT=$(node "$LITERAL_HELPER" "$PROMPT_FILE")
+AUTHOR_PROMPT=$("${GH_AW_NODE:-node}" "$LITERAL_HELPER" "$PROMPT_FILE")
 STRIPPED_PROMPT=$(printf '%s\n' "$AUTHOR_PROMPT" | sed 's/`[^`]*`//g')
 # Only compiler-declared late bindings may remain until the agent job.
 read -r -a DEFERRED_PLACEHOLDERS <<< "${GH_AW_DEFERRED_PLACEHOLDERS:-}"

@@ -19,7 +19,7 @@ import (
 func TestConnectorSafeScriptThreatWarningPolicy(t *testing.T) {
 	config := map[string]any{}
 	addSafeScriptsConfig(config, map[string]*SafeScriptConfig{
-		"custom-alias-mutate": {connectorInputSchema: map[string]any{}},
+		"custom-alias-mutate": {ConnectorInputSchema: map[string]any{}},
 		"ordinary-script":     {},
 	})
 	require.Equal(t, "abort", config["custom_alias_mutate"].(map[string]any)["threat_warning_policy"])
@@ -27,7 +27,7 @@ func TestConnectorSafeScriptThreatWarningPolicy(t *testing.T) {
 	compiler := NewCompiler()
 	var steps []string
 	compiler.addHandlerManagerConfigEnvVar(&steps, &WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{
-		"custom-alias-mutate": {connectorInputSchema: map[string]any{}},
+		"custom-alias-mutate": {ConnectorInputSchema: map[string]any{}},
 		"ordinary-script":     {},
 	}}})
 	var env map[string]string
@@ -227,9 +227,11 @@ func TestGenerateSafeOutputsConfigExcludesGitHubTokens(t *testing.T) {
 					},
 					Mentions: &MentionsConfig{GitHubToken: token, AllowedTeams: []string{"my-org/my-team"}},
 				},
-				Slices: FeatureSlices{Memory: memory.Config{Comment: &CommentMemoryConfig{
-					GitHubToken: token,
-				}}},
+				Tools: &ToolsConfig{
+					Memory: memory.Config{Comment: &CommentMemoryConfig{
+						GitHubToken: token,
+					}},
+				},
 			}
 
 			result, err := generateSafeOutputsConfig(data, nil)
@@ -287,7 +289,7 @@ func TestGenerateSafeOutputsConfigNeutralizesAllUnresolvableNeedsForms(t *testin
 	assert.Empty(t, addCommentConfig["data_schema"])
 }
 
-func TestGenerateSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing.T) {
+func TestPrepareSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing.T) {
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
 			Needs: []string{"setup", "approval_allowlist"},
@@ -304,10 +306,13 @@ func TestGenerateSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data, nil, "setup")
+	result, err := NewCompiler().prepareSafeOutputsConfig("", data, []string{"setup"})
 	require.NoError(t, err)
 	assert.Contains(t, result, "needs.setup.outputs.pull_request_number")
 	assert.NotContains(t, result, "needs.approval_allowlist")
+	handler, err := marshalSafeOutputsConfig(runtimeSafeOutputBuilder("approve_workflow_run")(data.SafeOutputs))
+	require.NoError(t, err)
+	assert.Contains(t, string(handler), "needs.approval_allowlist.outputs.eligible_pull_request_numbers")
 }
 
 func TestSanitizeAgentSafeOutputsConfigNoOp(t *testing.T) {
@@ -337,10 +342,12 @@ func TestSanitizeAgentSafeOutputsConfigStringExpression(t *testing.T) {
 
 func TestGenerateSafeOutputsConfigCommentMemoryToolsOnly(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Comment: &CommentMemoryConfig{
-			Max:      strPtr("1"),
-			MemoryID: "default",
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Comment: &CommentMemoryConfig{
+				Max:      strPtr("1"),
+				MemoryID: "default",
+			}},
+		},
 	}
 
 	result, err := generateSafeOutputsConfig(data, nil)
@@ -1076,13 +1083,13 @@ func TestGenerateSafeOutputsConfigCreatePullRequestAutoMergeMethod(t *testing.T)
 
 func TestGenerateSafeOutputsConfigInjectsCurrentCheckoutPatchWorkspacePath(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{
 				Repository: "caido/proxy-frontend",
 				Path:       "./proxy-frontend",
 				Current:    true,
 			},
-		}}},
+		}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -1114,12 +1121,12 @@ func TestGenerateSafeOutputsConfigInjectsCurrentCheckoutPatchWorkspacePath(t *te
 
 func TestGenerateSafeOutputsConfigSkipsPatchWorkspacePathForExplicitTargetRepoWhenCurrentRepoIsWorkflowRepo(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{
 				Path:    "./proxy-frontend",
 				Current: true,
 			},
-		}}},
+		}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -1151,7 +1158,7 @@ func TestGenerateSafeOutputsConfigSkipsPatchWorkspacePathForExplicitTargetRepoWh
 
 func TestGenerateSafeOutputsConfigCreatePullRequestIncludesEngineManifests(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "claude"},
+		Engine: &EngineConfig{ID: "claude"},
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -1182,7 +1189,7 @@ func TestGenerateSafeOutputsConfigCreatePullRequestIncludesEngineManifests(t *te
 
 func TestGenerateSafeOutputsConfigCreatePullRequestAppliesProtectedFilesExclude(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "claude"},
+		Engine: &EngineConfig{ID: "claude"},
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig:  BaseSafeOutputConfig{Max: strPtr("1")},
@@ -1292,22 +1299,24 @@ func TestGenerateSafeOutputsConfigCreatePullRequestAutoCloseIssueOmittedByDefaul
 func TestGenerateSafeOutputsConfigRepoMemory(t *testing.T) {
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{
-					ID:           "default",
-					MaxFileSize:  5120,
-					MaxPatchSize: 20480,
-					MaxFileCount: 50,
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{
+						ID:           "default",
+						MaxFileSize:  5120,
+						MaxPatchSize: 20480,
+						MaxFileCount: 50,
+					},
+					{
+						ID:           "notes",
+						MaxFileSize:  2048,
+						MaxPatchSize: 8192,
+						MaxFileCount: 20,
+					},
 				},
-				{
-					ID:           "notes",
-					MaxFileSize:  2048,
-					MaxPatchSize: 8192,
-					MaxFileCount: 20,
-				},
-			},
-		}}},
+			}},
+		},
 	}
 
 	result, err := generateSafeOutputsConfig(data, nil)
@@ -1348,24 +1357,26 @@ func TestGenerateSafeOutputsConfigRepoMemory(t *testing.T) {
 func TestGenerateSafeOutputsConfigRepoMemoryFilters(t *testing.T) {
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{
-					ID:                "default",
-					MaxFileSize:       5120,
-					MaxPatchSize:      20480,
-					MaxFileCount:      50,
-					AllowedExtensions: []string{".json", ".md"},
-					FileGlob:          []string{"*.json", "metrics/**"},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{
+						ID:                "default",
+						MaxFileSize:       5120,
+						MaxPatchSize:      20480,
+						MaxFileCount:      50,
+						AllowedExtensions: []string{".json", ".md"},
+						FileGlob:          []string{"*.json", "metrics/**"},
+					},
+					{
+						ID:           "notes",
+						MaxFileSize:  2048,
+						MaxPatchSize: 8192,
+						MaxFileCount: 20,
+					},
 				},
-				{
-					ID:           "notes",
-					MaxFileSize:  2048,
-					MaxPatchSize: 8192,
-					MaxFileCount: 20,
-				},
-			},
-		}}},
+			}},
+		},
 	}
 
 	result, err := generateSafeOutputsConfig(data, nil)
@@ -1402,7 +1413,7 @@ func TestGenerateSafeOutputsConfigNoRepoMemory(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Repo: nil}},
+		Tools: &ToolsConfig{Memory: memory.Config{Repo: nil}},
 	}
 
 	result, err := generateSafeOutputsConfig(data, nil)
@@ -1424,9 +1435,11 @@ func TestGenerateSafeOutputsConfigEmptyRepoMemory(t *testing.T) {
 			// Include a non-nil handler so the config is non-empty
 			CreateIssues: &CreateIssuesConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")}},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{},
+			}},
+		},
 	}
 
 	result, err := generateSafeOutputsConfig(data, nil)
