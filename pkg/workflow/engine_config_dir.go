@@ -16,7 +16,7 @@ func engineConfigBaseDir(engineID string) string {
 	return engineConfigBaseDirForRegistry(GetGlobalEngineRegistry(), engineID)
 }
 
-func (c *Compiler) engineConfigBaseDir(engineID string) string {
+func (c engineBinding) engineConfigBaseDir(engineID string) string {
 	return engineConfigBaseDirForRegistry(c.engineRegistry, c.engineRuntimeID(engineID))
 }
 

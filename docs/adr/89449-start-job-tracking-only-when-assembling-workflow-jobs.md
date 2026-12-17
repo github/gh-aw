@@ -14,9 +14,11 @@ Creating a compiler host, parsing a source and restoring the idle host each allo
 
 ### Decision
 
-`buildJobs` calls `startJobTracking` once before adding the first job. Each build gets a fresh `JobManager` and `StepOrderTracker`. Both fields are nil on idle hosts, on newly cloned workers and during parsing. Removing the unused compiler field does not change the standalone artifact API.
+`buildJobs` creates a fresh `JobManager` and `StepOrderTracker` before adding the first job. Both fields are nil on idle hosts, on newly cloned workers and during parsing. Removing the unused compiler field does not change the standalone artifact API.
 
-Builders and validators use that same graph and step history through final validation. `finishRun` discards them on success or failure without allocating replacements.
+Initial assembly takes the graph, step history, source path and validated engine binding directly. Admission and activation see the declared version. The main agent uses activation's deferred prompt bindings and checks redaction against its own uploads, including any durable checkpoint.
+
+Only after the agent is added do later builders receive that same graph and step history through the run. They also receive the post-installation workflow settings and activation result, not the agent's durable plan. `finishRun` discards the trackers without allocating replacements.
 
 ### Alternatives Considered
 

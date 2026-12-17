@@ -261,6 +261,10 @@ func (c *Compiler) pinServices() actionPinServices {
 	if c == nil {
 		return actionPinServices{}
 	}
+	return c.pinServicesFor(c.engineBinding)
+}
+
+func (c *Compiler) pinServicesFor(engines engineBinding) actionPinServices {
 	if c.actionPinWarnings == nil {
 		c.actionPinWarnings = make(map[string]bool)
 	}
@@ -290,7 +294,7 @@ func (c *Compiler) pinServices() actionPinServices {
 	if cache := c.compileState.cache; cache != nil {
 		services.allowedDomains = cache.agentDomains
 	}
-	services.engineRegistry = c.engineRegistry
+	services.engineRegistry = engines.engineRegistry
 	return services
 }
 

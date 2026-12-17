@@ -139,7 +139,7 @@ func TestCLIVersionInAwInfo(t *testing.T) {
 			}
 
 			var yaml strings.Builder
-			compiler.generateCreateAwInfo(&yaml, workflowData, engine)
+			compiler.generateCreateAwInfo(compiler.engineRegistry, &yaml, workflowData, engine)
 			output := yaml.String()
 
 			expectedLine := `GH_AW_INFO_CLI_VERSION: "` + tt.cliVersion + `"`
@@ -233,7 +233,7 @@ func TestAwfVersionInAwInfo(t *testing.T) {
 			}
 
 			var yaml strings.Builder
-			compiler.generateCreateAwInfo(&yaml, workflowData, engine)
+			compiler.generateCreateAwInfo(compiler.engineRegistry, &yaml, workflowData, engine)
 			output := yaml.String()
 
 			expectedLine := `GH_AW_INFO_AWF_VERSION: "` + tt.expectedAwfVersion + `"`
@@ -272,7 +272,7 @@ func TestBothVersionsInAwInfo(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	compiler.generateCreateAwInfo(&yaml, workflowData, engine)
+	compiler.generateCreateAwInfo(compiler.engineRegistry, &yaml, workflowData, engine)
 	output := yaml.String()
 
 	// Check for cli_version
@@ -347,7 +347,7 @@ func TestAwmgVersionInAwInfo(t *testing.T) {
 			}
 
 			var yaml strings.Builder
-			compiler.generateCreateAwInfo(&yaml, workflowData, engine)
+			compiler.generateCreateAwInfo(compiler.engineRegistry, &yaml, workflowData, engine)
 			output := yaml.String()
 
 			expectedLine := `GH_AW_INFO_AWMG_VERSION: "` + tt.expectedAwmgVersion + `"`
@@ -391,7 +391,7 @@ func TestAllVersionsInAwInfo(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	compiler.generateCreateAwInfo(&yaml, workflowData, engine)
+	compiler.generateCreateAwInfo(compiler.engineRegistry, &yaml, workflowData, engine)
 	output := yaml.String()
 
 	// Check for cli_version
@@ -451,7 +451,7 @@ func TestFeaturesInAwInfo(t *testing.T) {
 			}
 
 			var yaml strings.Builder
-			compiler.generateCreateAwInfo(&yaml, workflowData, engine)
+			compiler.generateCreateAwInfo(compiler.engineRegistry, &yaml, workflowData, engine)
 			output := yaml.String()
 
 			if tt.shouldInclude {

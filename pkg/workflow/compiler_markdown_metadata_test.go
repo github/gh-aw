@@ -489,7 +489,7 @@ func TestCompilerMarkdownMetadataAcrossPromptChunks(t *testing.T) {
 		},
 	}
 	var output strings.Builder
-	_, err := c.generatePrompt(&output, data, false, nil)
+	_, err := c.generatePrompt(c.builderInputs(), &output, data, false, nil)
 	require.NoError(t, err)
 	require.Len(t, c.compileState.compiledPromptMarkdown, 1)
 	require.Greater(t, len(c.compileState.compiledPromptMarkdown[0]), 21000)

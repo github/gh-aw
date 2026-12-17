@@ -62,12 +62,12 @@ func (c *Compiler) generateDurableFileStage(yaml *strings.Builder, data *Workflo
 	yaml.WriteString("            stageFiles({ core });\n")
 }
 
-func (c *Compiler) generateDurableArtifactUpload(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
+func (c *Compiler) generateDurableArtifactUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
 	if plan == nil {
 		return
 	}
 	bundle := durableStateDirectory + "/bundle/"
-	c.stepOrderTracker.RecordArtifactUpload("Upload durable checkpoint artifact", []string{bundle})
+	order.RecordArtifactUpload("Upload durable checkpoint artifact", []string{bundle})
 	condition := "always() && steps.stage_durable_files.outcome == 'success' && steps.stage_durable_files.outputs.present == 'true' && " + secretRedactionSuccessCondition(data)
 	if data.Engine.ID == "copilot" {
 		condition += " && steps.redact_secrets.outputs.durable_checkpoint_safe != 'false'"

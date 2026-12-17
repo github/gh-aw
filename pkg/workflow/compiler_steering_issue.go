@@ -74,7 +74,7 @@ func (c *Compiler) addActivationSteeringIssueStep(ctx *activationJobBuildContext
 		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
 		"        env:\n",
 	)
-	ctx.steps = append(ctx.steps, buildWorkflowMetadataEnvVarsWithTrackerID(ctx.data.DisplayName, ctx.data.Source, ctx.data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))...)
+	ctx.steps = append(ctx.steps, buildWorkflowMetadataEnvVarsWithTrackerID(ctx.data.DisplayName, ctx.data.Source, ctx.data.TrackerID, buildLocalWorkflowSourceURL(ctx.inputs.markdownPath))...)
 	ctx.steps = append(ctx.steps,
 		fmt.Sprintf("          GH_AW_WORKFLOW_ID: %q\n", ctx.data.WorkflowID),
 		"          GH_AW_ENGINE_ID: ${{ steps.generate_aw_info.outputs.engine_id }}\n",

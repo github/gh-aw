@@ -31,6 +31,7 @@ func newActivationStepsTestContext(data *WorkflowData) *activationJobBuildContex
 		data = &WorkflowData{}
 	}
 	return &activationJobBuildContext{
+		inputs:       NewCompiler().builderInputs(),
 		data:         data,
 		lockFilename: "test.lock.yml",
 		outputs:      map[string]string{},
@@ -197,7 +198,7 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 		t.Cleanup(func() { isReleaseBuild = originalIsRelease })
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
-		ctx := newActivationBuildContext(&WorkflowData{Permissions: NewPermissionsContentsRead()}, false, "", "test.lock.yml")
+		ctx := newActivationBuildContext(compiler.builderInputs(), &WorkflowData{Permissions: NewPermissionsContentsRead()}, false, "", "test.lock.yml")
 
 		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
 
@@ -212,7 +213,7 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 
 	t.Run("returns text output errors", func(t *testing.T) {
 		compiler := newActivationStepsTestCompiler("")
-		ctx := newActivationBuildContext(&WorkflowData{
+		ctx := newActivationBuildContext(compiler.builderInputs(), &WorkflowData{
 			NeedsTextOutput: true,
 			Model:           "/bad-provider",
 			Engine: &EngineConfig{

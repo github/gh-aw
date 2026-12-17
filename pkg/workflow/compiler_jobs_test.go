@@ -475,8 +475,6 @@ Marker: ${{ needs.select.outputs.marker }}
 }
 
 func TestGetReferencedCustomJobs(t *testing.T) {
-	compiler := NewCompiler()
-
 	tests := []struct {
 		name           string
 		content        string
@@ -544,7 +542,7 @@ func TestGetReferencedCustomJobs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.getReferencedCustomJobs(tt.content, tt.customJobs)
+			result := getReferencedCustomJobs(tt.content, tt.customJobs)
 			if len(result) != tt.expectedCount {
 				t.Errorf("getReferencedCustomJobs() returned %d jobs, want %d", len(result), tt.expectedCount)
 			}

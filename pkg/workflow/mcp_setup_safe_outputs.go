@@ -30,7 +30,7 @@ type fileRenderConfig struct {
 	Files []fileRenderItem `json:"files"`
 }
 
-func generateSafeOutputsSetup(c *Compiler, yaml *strings.Builder, safeOutputConfig string, workflowData *WorkflowData) (map[string]string, error) {
+func generateSafeOutputsSetup(c *Compiler, markdownPath string, yaml *strings.Builder, safeOutputConfig string, workflowData *WorkflowData) (map[string]string, error) {
 	if !HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		return nil, nil
 	}
@@ -77,7 +77,7 @@ func generateSafeOutputsSetup(c *Compiler, yaml *strings.Builder, safeOutputConf
 		yaml.WriteString(generateGitHubScriptWithRequire("create_files.cjs"))
 	}
 
-	toolsMetaJSON, err := generateToolsMetaJSON(&c.workflowReads, workflowData, c.markdownPath, c.getSharedImportCache())
+	toolsMetaJSON, err := generateToolsMetaJSON(&c.workflowReads, workflowData, markdownPath, c.getSharedImportCache())
 	if err != nil {
 		return nil, fmt.Errorf("generating tools meta JSON: %w", err)
 	}

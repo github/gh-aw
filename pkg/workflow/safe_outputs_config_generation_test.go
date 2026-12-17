@@ -306,7 +306,8 @@ func TestPrepareSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing.
 		},
 	}
 
-	result, err := NewCompiler().prepareSafeOutputsConfig(data, []string{"setup"})
+	builder1 := NewCompiler()
+	result, err := builder1.prepareSafeOutputsConfig(builder1.markdownPath, data, []string{"setup"})
 	require.NoError(t, err)
 	assert.Contains(t, result, "needs.setup.outputs.pull_request_number")
 	assert.NotContains(t, result, "needs.approval_allowlist")

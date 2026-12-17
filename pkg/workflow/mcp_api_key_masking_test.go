@@ -28,7 +28,7 @@ func TestSafeOutputsAPIKeyImmediateMasking(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil)
+	_, setupErr := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr)
 	output := yaml.String()
 
@@ -63,7 +63,7 @@ func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil)
+	_, setupErr := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr)
 	output := yaml.String()
 
@@ -120,7 +120,7 @@ func TestMCPGatewayAPIKeyImmediateMasking(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil)
+	_, setupErr := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr)
 	output := yaml.String()
 
@@ -178,7 +178,7 @@ func TestAPIKeyMaskingNoEmptyDeclaration(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil)
+	_, setupErr := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr)
 	output := yaml.String()
 

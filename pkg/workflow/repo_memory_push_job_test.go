@@ -95,7 +95,7 @@ func TestRepoMemoryPushReceivesAgentStartingCommit(t *testing.T) {
 	var agentSteps, preActivationSteps strings.Builder
 	compiler.generateRepoMemorySteps(&agentSteps, data, "agent")
 	compiler.generateRepoMemorySteps(&preActivationSteps, data, "pre_activation")
-	outputs := compiler.buildMainJobOutputs(data)
+	outputs := compiler.buildMainJobOutputs(compiler.engineBinding, data)
 
 	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		assert.Contains(t, agentSteps.String(), "        id: clone_repo_memory_"+memory.ID+"\n", "Agent clone step should be addressable")
