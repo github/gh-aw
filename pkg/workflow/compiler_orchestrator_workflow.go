@@ -46,7 +46,7 @@ func (c *Compiler) parseFile(file fileInputs) (*WorkflowData, error) {
 	resolver := c.workflowResolver(file)
 	defer c.acceptResolution(resolver)
 
-	data, err := resolver.parseWorkflowFile(file.path)
+	data, err := c.parseWorkflowFile(resolver)
 	// Formatted import diagnostics intentionally omit the underlying error chain.
 	if cancelErr := resolver.requestContext().Err(); cancelErr != nil {
 		return nil, cancelErr
@@ -71,18 +71,11 @@ func (c *Compiler) workflowResolver(file fileInputs) *Compiler {
 	r.ghesArtifactCompat, r.skipValidation = c.ghesArtifactCompat, c.skipValidation
 	r.allowActionRefs, r.actionMode = c.allowActionRefs, c.actionMode
 	r.actionCache, r.actionResolver, r.actionPinWarnings = c.actionCache, c.actionResolver, c.actionPinWarnings
-	r.forceRefreshActionPins, r.actionCacheCleared = c.forceRefreshActionPins, c.actionCacheCleared
 	r.featureUsage, r.tipsShown = make(map[string]int), c.tipsShown
 	r.worker = c.worker
-	if r.worker != nil {
-		// Keep the same disk cache and authorization evidence, but observe
-		// includes alongside this parse's other reads.
-		imports := *cache
-		imports.SetLocalIncludeObserver(r.workflowReads.recordRuntimeImport)
-		r.importCache = &imports
-		if file.path != "" {
-			r.workflowReads.recordPath(file.path)
-		}
+	c.workflowReads = workflowReadRecorder{}
+	if r.worker != nil && file.path != "" {
+		c.workflowReads.recordPath(file.path)
 	}
 	return r
 }
@@ -91,17 +84,19 @@ func (c *Compiler) workflowResolver(file fileInputs) *Compiler {
 func (c *Compiler) acceptResolution(r *Compiler) {
 	c.importRequestBound = false
 	c.importCache.SetContext(c.ctx)
-	c.actionCache, c.actionResolver, c.actionCacheCleared = r.actionCache, r.actionResolver, r.actionCacheCleared
 	c.addFileContribution(r.fileContribution)
 	c.diagnostics = append(c.diagnostics, r.diagnostics...)
-	r.collectWorkflowReads()
-	c.workflowReads = r.workflowReads
+	// The worker's cache observes includes, including those from nested engine
+	// inspection. Direct reads such as the stop-time lock belong to the resolver.
+	c.workflowReads.absorb(r.workflowReads)
+	c.collectWorkflowReads()
 }
 
-func (c *Compiler) parseWorkflowFile(markdownPath string) (*WorkflowData, error) {
+func (c *Compiler) parseWorkflowFile(resolver *Compiler) (*WorkflowData, error) {
+	markdownPath := resolver.markdownPath
 	orchestratorWorkflowLog.Printf("Starting workflow file parsing: %s", markdownPath)
 
-	parseResult, err := c.parseFrontmatterSection(markdownPath)
+	parseResult, err := resolver.parseFrontmatterSection(markdownPath)
 	if err != nil {
 		return nil, err
 	}
@@ -110,14 +105,14 @@ func (c *Compiler) parseWorkflowFile(markdownPath string) (*WorkflowData, error)
 		return nil, err
 	}
 	ctx := newWorkflowBuildContext(parseResult)
-	if err := c.setupWorkflowBuildContext(ctx); err != nil {
+	if err := resolver.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	c.ensureSharedActionCacheAndResolver()
-	if err := c.validateWorkflowBuildContext(ctx); err != nil {
+	resolver.actionCache, resolver.actionResolver = c.ensureSharedActionCacheAndResolver()
+	if err := resolver.validateWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	if err := c.populateWorkflowBuildContext(ctx); err != nil {
+	if err := resolver.populateWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
 	orchestratorWorkflowLog.Printf("Workflow file parsing completed successfully: %s", markdownPath)

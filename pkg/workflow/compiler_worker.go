@@ -144,16 +144,19 @@ func (c *Compiler) collectWorkflowReads() workflowReadRecorder {
 	if c.worker == nil {
 		return c.workflowReads
 	}
-	reads := &c.worker.reads
-	if reads.paths == nil {
-		reads.paths = c.workflowReads.paths
-	} else {
-		maps.Copy(reads.paths, c.workflowReads.paths)
-	}
+	c.worker.reads.absorb(c.workflowReads)
 	c.workflowReads.paths = nil
-	reads.namedLock = reads.namedLock || c.workflowReads.namedLock
-	reads.unresolved = reads.unresolved || c.workflowReads.unresolved
-	return *reads
+	return c.worker.reads
+}
+
+func (reads *workflowReadRecorder) absorb(other workflowReadRecorder) {
+	if reads.paths == nil {
+		reads.paths = other.paths
+	} else {
+		maps.Copy(reads.paths, other.paths)
+	}
+	reads.namedLock = reads.namedLock || other.namedLock
+	reads.unresolved = reads.unresolved || other.unresolved
 }
 
 // WorkerOutcome transfers the worker's accumulated state after success or
