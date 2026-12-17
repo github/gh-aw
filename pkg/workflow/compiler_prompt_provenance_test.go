@@ -33,16 +33,15 @@ func TestGeneratedPromptSequencePreservesLiteralContext(t *testing.T) {
 		{EnvVar: "GH_AW_NEEDS_RELEASE_OUTPUTS_ID", Content: deferred, IsLiteral: true},
 	}
 	data := &WorkflowData{
-		MarkdownContent: "Context: ${GH_AW_EXPR_CONTEXT}",
+		Prompt: PromptConfig{MarkdownContent: "Context: ${GH_AW_EXPR_CONTEXT}"},
 	}
 	var generated strings.Builder
 	compiler := NewCompiler()
-	compiler.compileState.deferredPromptExpressions = []*ExpressionMapping{
-		{EnvVar: "GH_AW_DEFERRED_RELEASE", Content: "needs.release.outputs.id"},
-	}
-	compiler.generateInterpolationAndTemplateStep(&generated, mappings, data, false)
+	compiler.generateInterpolationAndTemplateStep(compiler.engineBinding, &generated, mappings, data, false)
 	generatePlaceholderSubstitutionStep(&generated, mappings, "      ", data)
-	compiler.generateDeferredPromptSubstitutionStep(&generated, data)
+	compiler.generateDeferredPromptSubstitutionStep(compiler.engineBinding, &generated, data, []*ExpressionMapping{
+		{EnvVar: "GH_AW_DEFERRED_RELEASE", Content: "needs.release.outputs.id"},
+	})
 	var steps []struct {
 		With struct {
 			Script string `yaml:"script"`

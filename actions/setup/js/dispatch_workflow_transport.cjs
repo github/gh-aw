@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("workflow-dispatch");
+const log = require("./github_request_log.cjs").createRequestLogger("workflow-dispatch");
 const { getErrorMessage } = require("./error_helpers.cjs");
 
 async function dispatchWorkflow(githubClient, parameters, { allowLegacyFallback = false, coreApi = global.core } = {}) {

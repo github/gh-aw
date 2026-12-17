@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func TestHandleAgentImportItemSubstitutesModelFromVirtualFile(t *testing.T) {
@@ -48,12 +50,48 @@ Agent instructions.
 				fullPath:   importedAgentPath,
 				importPath: ".github/agents/imported.md",
 				inputs:     test.inputs,
-			}, state)
+			}, state, nil)
 			require.NoError(t, err)
 			require.True(t, handled)
 			require.Equal(t, []SubAgentModel{{Name: "imported.md", Model: test.wantModel}}, state.acc.subAgentModels)
 		})
 	}
+}
+
+func TestAgentImportNestedIncludeDiagnostics(t *testing.T) {
+	root := t.TempDir()
+	agentsDir := filepath.Join(root, ".github", "agents")
+	workflowsDir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(agentsDir, 0755))
+	require.NoError(t, os.MkdirAll(workflowsDir, 0755))
+	require.NoError(t, os.WriteFile(filepath.Join(agentsDir, "review.agent.md"), []byte(`---
+description: Review changes
+import-schema:
+  topic:
+    type: string
+---
+@include? missing.md
+Review changes.
+`), 0644))
+
+	frontmatter := map[string]any{"imports": []any{map[string]any{
+		"path": "../agents/review.agent.md",
+		"with": map[string]any{"topic": "docs"},
+	}}}
+	cache := NewImportCache(root)
+	var diagnostics []string
+	cache.SetDiagnosticSink(func(line string) {
+		diagnostics = append(diagnostics, line)
+	})
+	stderr := testutil.CaptureStderr(t, func() {
+		result, err := ProcessImportsFromFrontmatterWithSource(frontmatter, workflowsDir, cache, "", "")
+		require.NoError(t, err)
+		require.Contains(t, result.MergedMarkdown, "Review changes.")
+	})
+	require.Empty(t, stderr)
+	require.Len(t, diagnostics, 2)
+	require.Contains(t, diagnostics[0], "Deprecated syntax")
+	require.Contains(t, diagnostics[1], "Optional include file not found: missing.md")
 }
 
 func TestCollectInlineSubAgentModelsHonorsImportedSection(t *testing.T) {
@@ -249,4 +287,78 @@ Nested instructions.
 	assert.Equal(t, `is:issue is:open in:title "[nested]"`, nestedOn["skip-if-match"])
 	assert.True(t, result.Frontmatters[2].RelaxedRuntimeValidation)
 	assert.False(t, result.Frontmatters[2].RelaxedValidation, "runtime mode must not change MCP merge behavior")
+}
+
+func TestImportsResultPromptProjections(t *testing.T) {
+	dir := t.TempDir()
+	const agentPath = ".github/agents/imported.md"
+	const input = "${{ github.aw.import-inputs.greeting }}"
+	const schema = "---\nimport-schema:\n  greeting:\n    type: string\n    default: hello\n"
+	require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, agentPath)), 0o755))
+	for path, content := range map[string]string{
+		"runtime.md": "Runtime instructions.",
+		"inline.md":  schema + "---\nSay " + input + ".\n",
+		"empty.md":   schema + "name: " + input + "\n---\n",
+		agentPath:    schema + "description: " + input + "\n---\nAgent instructions.\n",
+		"tail.md":    "Repeat " + input + ".\n\n",
+		"last.md":    "Last runtime instructions.",
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, path), []byte(content), 0o600))
+	}
+
+	withInput := func(path string) map[string]any {
+		return map[string]any{"uses": path, "with": map[string]any{"greeting": "goodbye"}}
+	}
+	resolve := func(t *testing.T, imports ...any) *ImportsResult {
+		t.Helper()
+		result, err := ProcessImportsFromFrontmatterWithSource(
+			map[string]any{"imports": imports}, dir, nil, filepath.Join(dir, "main.md"), "",
+		)
+		require.NoError(t, err)
+		return result
+	}
+
+	for _, tt := range []struct {
+		name        string
+		agentImport any
+		agentEntry  PromptImportEntry
+		wantPaths   []string
+		wantMerged  string
+	}{
+		{
+			name:        "runtime agent",
+			agentImport: agentPath,
+			agentEntry:  PromptImportEntry{ImportPath: agentPath},
+			wantPaths:   []string{"runtime.md", agentPath, "last.md"},
+			wantMerged:  "Say hello.\n\nRepeat goodbye.\n\n",
+		},
+		{
+			name:        "inline agent with inputs",
+			agentImport: withInput(agentPath),
+			agentEntry:  PromptImportEntry{Markdown: "Agent instructions.\n"},
+			wantPaths:   []string{"runtime.md", "last.md"},
+			wantMerged:  "Say hello.\n\nAgent instructions.\n\nRepeat goodbye.\n\n",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			result := resolve(t, "runtime.md", "inline.md", "empty.md", tt.agentImport, withInput("tail.md"), "last.md")
+			assert.Equal(t, []PromptImportEntry{
+				{ImportPath: "runtime.md"},
+				{Markdown: "Say hello."},
+				{},
+				tt.agentEntry,
+				{Markdown: "Repeat goodbye.\n\n"},
+				{ImportPath: "last.md"},
+			}, result.PromptImports)
+			assert.Equal(t, tt.wantPaths, result.ImportPaths)
+			assert.Equal(t, tt.wantMerged, result.MergedMarkdown)
+		})
+	}
+
+	t.Run("empty inline import only", func(t *testing.T) {
+		result := resolve(t, "empty.md")
+		assert.Equal(t, []PromptImportEntry{{}}, result.PromptImports)
+		assert.Nil(t, result.ImportPaths)
+		assert.Empty(t, result.MergedMarkdown)
+	})
 }

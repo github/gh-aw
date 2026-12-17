@@ -100,8 +100,7 @@ tools:
 			r, w, _ := os.Pipe()
 			os.Stderr = w
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			err = compiler.CompileWorkflow(testFile)
 
 			// Restore stderr
@@ -158,8 +157,7 @@ permissions:
 	r, w, _ := os.Pipe()
 	os.Stderr = w
 
-	compiler := NewCompiler()
-	compiler.SetStrictMode(true)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 	err = compiler.CompileWorkflow(testFile)
 
 	// Restore stderr
@@ -231,8 +229,7 @@ permissions:
 			r, w, _ := os.Pipe()
 			os.Stderr = w
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			err = compiler.CompileWorkflow(testFile)
 
 			// Restore stderr

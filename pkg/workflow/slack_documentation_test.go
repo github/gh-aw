@@ -151,7 +151,7 @@ func slackDocumentationCompiler(t *testing.T, content, relativePath string) (*Co
 	compiler := NewCompiler(WithNoEmit(true))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.version = "v0.0.0-1-gdc0f368c6c"
 	data, err := compiler.ParseWorkflowFile(path)
 	return compiler, data, path, err

@@ -150,9 +150,9 @@ func TestAzureDevOpsConnectorDocumentationExample(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeRelease)
-	compiler.SetActionTag("72c8a3ff80e4a7549a83bb82c8ff5a97b879e92d")
-	compiler.SetStrictMode(true)
+	compiler.actionMode = ActionModeRelease
+	compiler.actionTag = "72c8a3ff80e4a7549a83bb82c8ff5a97b879e92d"
+	compiler.strictMode = true
 	compiler.version = "v0.0.0-1-g683ddf9617"
 	require.NoError(t, compiler.CompileWorkflow(path))
 	output, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")

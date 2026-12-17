@@ -24,16 +24,16 @@ func TestValidateLSPSupport(t *testing.T) {
 
 	t.Run("copilot engine accepts lsp", func(t *testing.T) {
 		err := compiler.validateLSPSupport(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices:       FeatureSlices{LSP: lsp.Resolved{AgentServers: validLSP}},
+			Engine: &EngineConfig{ID: "copilot"},
+			Tools:  &ToolsConfig{LSP: lsp.Resolved{AgentServers: validLSP}},
 		})
 		require.NoError(t, err)
 	})
 
 	t.Run("non-copilot engine rejects lsp", func(t *testing.T) {
 		err := compiler.validateLSPSupport(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "codex"},
-			Slices:       FeatureSlices{LSP: lsp.Resolved{AgentServers: validLSP}},
+			Engine: &EngineConfig{ID: "codex"},
+			Tools:  &ToolsConfig{LSP: lsp.Resolved{AgentServers: validLSP}},
 		})
 		require.Error(t, err)
 		require.ErrorContains(t, err, "only supported for engine: copilot")
@@ -43,8 +43,8 @@ func TestValidateLSPSupport(t *testing.T) {
 
 	t.Run("invalid lsp config fails validation", func(t *testing.T) {
 		err := compiler.validateLSPSupport(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
+			Engine: &EngineConfig{ID: "copilot"},
+			Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 				"python": {
 					Command: "",
 					FileExtensions: map[string]string{
@@ -68,16 +68,16 @@ func TestValidateTypeScriptLSPLockedVersion(t *testing.T) {
 				Version:        version,
 			}
 
-			data := &WorkflowData{Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"TypeScript": config}}}}
+			data := &WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"TypeScript": config}}}}
 			err := NewCompiler().validateLSPSupport(data)
 			if version == unsupported {
 				require.ErrorContains(t, err, "lsp.typescript.version")
 				require.ErrorContains(t, err, `version: "`+typescriptLSPVersion+`"`)
 				require.ErrorContains(t, err, "Omit the version")
 				config.Version = ""
-				data.Slices.LSP.AgentServers = map[string]LSPServerConfig{"custom-server": config}
+				data.Tools.LSP.AgentServers = map[string]LSPServerConfig{"custom-server": config}
 				require.NoError(t, NewCompiler().validateLSPSupport(data))
-				require.Empty(t, NewLSPManager(data.Slices.LSP.AgentServers).GenerateInstallSteps(data))
+				require.Empty(t, NewLSPManager(data.Tools.LSP.AgentServers).GenerateInstallSteps(data))
 				return
 			}
 			require.NoError(t, err)
@@ -86,7 +86,7 @@ func TestValidateTypeScriptLSPLockedVersion(t *testing.T) {
 }
 
 func TestValidateLSPInstallVersionWithoutTypeScript(t *testing.T) {
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Slices: FeatureSlices{LSP: lsp.Resolved{
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Tools: &ToolsConfig{LSP: lsp.Resolved{
 		AgentConfigPath: "tools.lsp.servers",
 		AgentServers: map[string]LSPServerConfig{
 			"yaml": {
@@ -112,7 +112,7 @@ func TestValidateJavaLSPProvisioning(t *testing.T) {
 		{name: "custom", command: "other-jdtls", runsOn: "windows-latest"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, RunsOn: tt.runsOn, Slices: FeatureSlices{LSP: lsp.Resolved{
+			data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, RunsOn: tt.runsOn, Tools: &ToolsConfig{LSP: lsp.Resolved{
 				AgentConfigPath: "tools.lsp.servers",
 				AgentServers: map[string]LSPServerConfig{
 					"java": {Command: tt.command, Args: tt.args, Version: tt.version, FileExtensions: map[string]string{".java": "java"}},
@@ -124,7 +124,7 @@ func TestValidateJavaLSPProvisioning(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			steps := NewLSPManager(data.Slices.LSP.AgentServers).GenerateInstallSteps(data)
+			steps := NewLSPManager(data.Tools.LSP.AgentServers).GenerateInstallSteps(data)
 			if tt.install {
 				require.Len(t, steps, 1)
 			} else {

@@ -70,9 +70,9 @@ func defaultMCPGatewayVersionForWorkflow(workflowData engineInput) string {
 func effectiveMCPGatewayVersion(input engineInput) string {
 	workflowData := engineSettings(input)
 	if workflowData != nil &&
-		workflowData.Slices.Sandbox.MCP != nil &&
-		workflowData.Slices.Sandbox.MCP.Version != "" {
-		return workflowData.Slices.Sandbox.MCP.Version
+		workflowData.Sandbox().MCP != nil &&
+		workflowData.Sandbox().MCP.Version != "" {
+		return workflowData.Sandbox().MCP.Version
 	}
 	return defaultMCPGatewayVersionForWorkflow(workflowData)
 }
@@ -81,11 +81,39 @@ func primaryGitHubMCPEnabled(workflowData *WorkflowData) bool {
 	if workflowData == nil {
 		return false
 	}
-	return workflowData.effectiveTools().GitHub != nil && !isGitHubCLIModeEnabled(workflowData)
+	return workflowData.EffectiveTools().GitHub != nil && !isGitHubCLIModeEnabled(workflowData)
 }
 
 func githubBackendIsDynamicDelegationOnly(workflowData *WorkflowData) bool {
 	return enclaveDynamicRepositoryPolicyEnabled(workflowData) && !primaryGitHubMCPEnabled(workflowData)
+}
+
+// resolvedMCPGatewaySandbox returns workflowData's sandbox configuration with
+// mandatory MCP gateway defaults filled in, without mutating workflowData.
+func resolvedMCPGatewaySandbox(workflowData *WorkflowData) SandboxConfig {
+	if workflowData == nil {
+		return SandboxConfig{}
+	}
+
+	if workflowData.Sandbox.MCP == nil {
+		mcpGatewayConfigLog.Print("No MCP gateway configuration found, setting default configuration")
+	} else if len(workflowData.Sandbox.MCP.Mounts) == 0 {
+		mcpGatewayConfigLog.Print("Setting default gateway mounts")
+	}
+	if workflowData.Sandbox.MCP == nil || workflowData.Sandbox.MCP.PayloadDir == "" {
+		mcpGatewayConfigLog.Print("Setting default gateway payloadDir")
+	}
+
+	var extraMounts []string
+	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.UploadAssets != nil {
+		extraMounts = append(extraMounts, safeOutputsMount)
+	}
+	if usesArcDindSafeOutputsExchange(workflowData) {
+		// Make the daemon-shared source visible at the same path to the gateway.
+		// The gateway uses its configured mounts to build the host-path allowlist.
+		extraMounts = append(extraMounts, arcDindSafeOutputsExchangeDir+":"+arcDindSafeOutputsExchangeDir+":rw")
+	}
+	return sandboxWithGatewayDefaults(workflowEngineSettings(workflowData), extraMounts...)
 }
 
 // ensureDefaultMCPGatewayConfig ensures MCP gateway has default configuration if not provided
@@ -94,21 +122,7 @@ func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
 	if workflowData == nil {
 		return
 	}
-
-	if workflowData.Slices.Sandbox.MCP == nil {
-		mcpGatewayConfigLog.Print("No MCP gateway configuration found, setting default configuration")
-	} else if len(workflowData.Slices.Sandbox.MCP.Mounts) == 0 {
-		mcpGatewayConfigLog.Print("Setting default gateway mounts")
-	}
-	if workflowData.Slices.Sandbox.MCP == nil || workflowData.Slices.Sandbox.MCP.PayloadDir == "" {
-		mcpGatewayConfigLog.Print("Setting default gateway payloadDir")
-	}
-
-	var extraMounts []string
-	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.UploadAssets != nil {
-		extraMounts = []string{safeOutputsMount}
-	}
-	workflowData.Slices.Sandbox = sandboxWithGatewayDefaults(workflowData.engineSettings(), extraMounts...)
+	workflowData.Sandbox = resolvedMCPGatewaySandbox(workflowData)
 }
 
 func sandboxWithGatewayDefaults(workflowData *EngineRun, extraMounts ...string) SandboxConfig {
@@ -125,7 +139,7 @@ func sandboxWithGatewayDefaults(workflowData *EngineRun, extraMounts ...string) 
 		PayloadDir: constants.DefaultMCPGatewayPayloadDir,
 	}
 
-	return workflowData.Slices.Sandbox.WithMCPDefaults(defaults, extraMounts...)
+	return workflowData.Sandbox().WithMCPDefaults(defaults, extraMounts...)
 }
 
 // buildMCPGatewayConfig builds the gateway configuration for inclusion in MCP config files
@@ -143,13 +157,12 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 	}
 	mcpGatewayConfigLog.Print("Building MCP gateway configuration")
 
-	// Ensure default configuration is set
-	ensureDefaultMCPGatewayConfig(workflowData)
-	return gatewayRuntimeConfig(workflowData.engineSettings(), workflowData)
+	run := workflowEngineSettings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
+	return gatewayRuntimeConfig(run, workflowData)
 }
 
 func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewayRuntimeConfig {
-	mcpCfg := run.Slices.Sandbox.MCP
+	mcpCfg := run.Sandbox().MCP
 
 	// Get payload size threshold (use default if not configured)
 	payloadSizeThreshold := mcpCfg.PayloadSizeThreshold
@@ -168,9 +181,9 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 	// SessionTimeout comes from engine.mcp.session-timeout in frontmatter (via EngineConfig).
 	// ToolTimeout comes from engine.mcp.tool-timeout in frontmatter (via EngineConfig).
 	var sessionTimeout, toolTimeout string
-	if run.EngineConfig != nil {
-		sessionTimeout = run.EngineConfig.MCPSessionTimeout
-		toolTimeout = run.EngineConfig.MCPToolTimeout
+	if run.EngineConfig() != nil {
+		sessionTimeout = run.EngineConfig().MCPSessionTimeout
+		toolTimeout = run.EngineConfig().MCPToolTimeout
 	}
 
 	// Compute startupTimeout from tools.startup-timeout (integer seconds) or fall back to
@@ -178,8 +191,8 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 	// built-in 30-second default cannot silently evict a safeoutputs backend that starts
 	// slightly late. GitHub Actions expressions (non-numeric strings) fall back to the default.
 	startupTimeout := int(constants.DefaultMCPStartupTimeout / time.Second)
-	if run.ToolsStartupTimeout != "" {
-		if n := templatableIntValue(&run.ToolsStartupTimeout); n > 0 {
+	if run.ToolsStartupTimeout() != "" {
+		if n := templatableIntValue(new(run.ToolsStartupTimeout())); n > 0 {
 			startupTimeout = n
 		}
 	}
@@ -187,7 +200,7 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 	// Derive ForcePublicRepos and SinkVisibilityExemptServers from tools.github.private-to-public-flows.
 	var forcePublicRepos *bool
 	var sinkVisibilityExemptServers []string
-	if github := run.effectiveTools().GitHub; github != nil {
+	if github := run.EffectiveTools().GitHub; github != nil {
 		switch v := github.PrivateToPublicFlows.(type) {
 		case string:
 			if v == "allow" {
@@ -239,7 +252,7 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 		OTLPHeaders:  primaryOTLP.Headers,
 	}
 	if enclaveGitHubDelegationEnabled(workflowData) {
-		manifestServers := workflowData.manifestInventory()
+		manifestServers := manifestInventory(workflowData)
 		primaryServers := make([]string, 0, len(manifestServers))
 		for _, server := range manifestServers {
 			primaryServers = append(primaryServers, server.Name)
@@ -268,7 +281,7 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 			config.AgentPolicies["${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}"] = enclaveGitHubMCPAgentPolicy(workflowData)
 		}
 		if primaryGitHubEnabled {
-			tools, _ := collectGitHubMCPManifestTools(workflowData.effectiveTools().GitHub.toMap())
+			tools, _ := collectGitHubMCPManifestTools(workflowData.EffectiveTools().GitHub.ToMap())
 			config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"] = MCPGatewayAgentPolicy{
 				Servers: primaryServers,
 				Tools:   map[string][]string{"github": tools},
@@ -299,7 +312,7 @@ func isAgentSandboxDisabled(workflowData *WorkflowData) bool {
 		return false
 	}
 	// Check if agent sandbox was explicitly disabled via sandbox.agent: false
-	disabled := workflowData.Slices.Sandbox.AgentDisabled()
+	disabled := workflowData.Sandbox.AgentDisabled()
 	if disabled {
 		mcpGatewayConfigLog.Print("Agent sandbox (firewall) is explicitly disabled via sandbox.agent: false")
 	}

@@ -235,8 +235,7 @@ engine: copilot
 
 # Review pull request
 `), 0644))
-	compiler := workflow.NewCompiler()
-	compiler.SetStrictMode(true)
+	compiler := workflow.NewFileCompiler(workflow.CompilerOptions{StrictMode: true})
 	var result compileWorkflowFileResult
 	output := captureStderrForGuardPolicyReportTest(func() {
 		result = compileWorkflowFile(t.Context(), compiler, path, compileWorkflowFileOptions{strict: true})

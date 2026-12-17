@@ -129,7 +129,7 @@ func buildCallWorkflowPermissionsComment(workflowName string, imported *callWork
 	if imported == nil || imported.permissions == nil {
 		return ""
 	}
-	if !imported.permissions.hasJobPermissions() {
+	if !imported.permissions.HasJobPermissions() {
 		return ""
 	}
 

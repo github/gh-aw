@@ -163,14 +163,12 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 	t.Run("excludes server-only mcp-scripts secrets", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Tools: NewTools(map[string]any{}),
-			Slices: FeatureSlices{
-				MCPScripts: MCPScriptsConfig{
-					Mode: "http",
-					Tools: map[string]*MCPScriptToolConfig{
-						"api": {
-							Env: map[string]string{
-								"API_TOKEN": "${{ secrets.API_TOKEN }}",
-							},
+			MCPScripts: MCPScriptsConfig{
+				Mode: "http",
+				Tools: map[string]*MCPScriptToolConfig{
+					"api": {
+						Env: map[string]string{
+							"API_TOKEN": "${{ secrets.API_TOKEN }}",
 						},
 					},
 				},
@@ -187,7 +185,7 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 	t.Run("model-provider=openai switches core secret requirements", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Tools: NewTools(map[string]any{}),
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				LLMProvider: LLMProviderOpenAI,
 			},
 		}
@@ -232,7 +230,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 	t.Run("WIF: skips ANTHROPIC_API_KEY when github-oidc+anthropic configured", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Tools: NewTools(map[string]any{}),
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				Auth: &EngineAuthConfig{
 					Type:     "github-oidc",
 					Provider: "anthropic",
@@ -250,7 +248,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 			Tools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
 			},
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				Auth: &EngineAuthConfig{
 					Type:     "github-oidc",
 					Provider: "anthropic",
@@ -267,7 +265,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 	t.Run("model-provider=github switches required secret to copilot token", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Tools: NewTools(map[string]any{}),
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				LLMProvider: LLMProviderGitHub,
 			},
 		}

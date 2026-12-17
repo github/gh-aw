@@ -8,25 +8,12 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var mergePullRequestLog = logger.New("workflow:merge_pull_request")
 
-// MergePullRequestConfig holds configuration for merging pull requests with policy checks.
-type MergePullRequestConfig struct {
-	BaseSafeOutputConfig          `yaml:",inline"`
-	SafeOutputTargetConfig        `yaml:",inline"`
-	SafeOutputAllowedLabelsConfig `yaml:",inline"` // Deprecated: allowed-labels is migrated to required-labels
-	RequiredLabels                []string         `yaml:"required-labels,omitempty"`       // Labels that must ALL be present on the PR
-	AllowedBranches               []string         `yaml:"allowed-branches,omitempty"`      // Glob patterns for source branch names; PR branch must match one
-	AllowedBaseBranches           []string         `yaml:"allowed-base-branches,omitempty"` // Owner-declared non-consequential destinations; required and scoped
-	RequiredTitlePrefix           string           `yaml:"required-title-prefix,omitempty"` // Title prefix the PR must have
-	RequiredChecks                []string         `yaml:"required-checks,omitempty"`       // Exact check-run names required on the evaluated head
-	RequiredCheckApps             map[string]int64 `yaml:"required-check-apps,omitempty"`   // Expected GitHub App IDs by required check name
-	RequiredApprovers             []string         `yaml:"required-approvers,omitempty"`    // At least one independent human from this allowlist must approve the head
-	ProtectedFilesPolicy          string           `yaml:"protected-files,omitempty"`       // blocked (default) or allowed
-	ProtectedFilesExclude         []string         `yaml:"-"`
-}
+type MergePullRequestConfig = model.MergePullRequestConfig
 
 // parseMergePullRequestConfig handles merge-pull-request configuration.
 func (c *Compiler) parseMergePullRequestConfig(outputMap map[string]any) *MergePullRequestConfig {

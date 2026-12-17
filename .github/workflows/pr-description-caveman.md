@@ -169,7 +169,7 @@ Do not read additional files or invoke shell tools. The chunk content is provide
 ## agent: `pr-description-synthesizer`
 ---
 description: Combines per-chunk analysis results and diff metadata into a final structured PR description optimised for agentic analysis.
-model: large
+model: medium
 ---
 
 You receive:

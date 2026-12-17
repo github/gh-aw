@@ -12,7 +12,6 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -37,16 +36,16 @@ func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 		t.Run(map[bool]string{false: "host imports", true: "inlined imports"}[inlined], func(t *testing.T) {
 			compiler := NewCompiler()
 			data := &WorkflowData{
-				Name:         "repository-checkout",
-				Triggers:     TriggerSummary{YAML: "on:\n  workflow_call:\n"},
-				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: inlined}},
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				DisplayName: "repository-checkout",
+				Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:\n"},
+				Prompt:      PromptConfig{InlinedImports: inlined},
+				Engine:      &EngineConfig{ID: "copilot"},
 			}
-			activation, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+			activation, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
 
 			var steps strings.Builder
-			manager, _, err := compiler.generateInitialAndCheckoutSteps(&steps, data, nil)
+			manager, _, err := compiler.generateInitialAndCheckoutSteps(&steps, data, data.PreSteps, nil)
 			require.NoError(t, err)
 			if inlined {
 				assert.NotContains(t, activation.Outputs, "target_repo")
@@ -69,10 +68,10 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 	data := &WorkflowData{
-		Name:         "inlined-repository-fallbacks",
-		Triggers:     TriggerSummary{YAML: "on:\n  workflow_call:\n"},
-		Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		DisplayName: "inlined-repository-fallbacks",
+		Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:\n"},
+		Prompt:      PromptConfig{InlinedImports: true},
+		Engine:      &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp:        app,
 			AddComments:      &AddCommentsConfig{},
@@ -81,7 +80,7 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 			Mentions:         &MentionsConfig{GitHubApp: app},
 		},
 	}
-	activation, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activation, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotContains(t, activation.Outputs, "target_repo")
 	require.NotContains(t, activation.Outputs, "target_repo_name")
@@ -90,7 +89,7 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 	require.NoError(t, err)
 	conclusion, err := compiler.buildConclusionJob(data, string(constants.AgentJobName), nil)
 	require.NoError(t, err)
-	output, err := compiler.buildSafeOutputJob(data, SafeOutputJobConfig{
+	output, err := compiler.buildSafeOutputJob(compiler.markdownPath, data, SafeOutputJobConfig{
 		JobName: "create_issue", StepName: "Create issue", StepID: "create_issue", MainJobName: string(constants.AgentJobName),
 		Script: "return {}",
 	})

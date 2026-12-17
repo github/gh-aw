@@ -127,7 +127,7 @@ func computeGeminiShellTools(bashConfig any) []string {
 //     the context and tools settings.
 func (e *GeminiEngine) geminiBaseConfigJSON(input engineInput) string {
 	workflowData := engineSettings(input)
-	geminiToolsLog.Printf("Generating Gemini settings step for: %s", workflowData.Name)
+	geminiToolsLog.Printf("Generating Gemini settings step for: %s", workflowData.Name())
 
 	tools := withMountedCLIShellCommandsInRestrictedBash(workflowData)
 
@@ -200,8 +200,8 @@ func (e *GeminiEngine) geminiShellEnvironment(data *EngineRun) []string {
 	excluded := ComputeAWFExcludeEnvVarNames(data, e.GetRequiredSecretNames(data))
 	agentConfig := getAgentConfig(data)
 	var allowed []string
-	if data.EngineConfig != nil {
-		for name, value := range data.EngineConfig.Env {
+	if data.EngineConfig() != nil {
+		for name, value := range data.EngineConfig().Env {
 			if agentConfig != nil {
 				if override, ok := agentConfig.Env[name]; ok {
 					value = override

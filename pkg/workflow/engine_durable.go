@@ -10,11 +10,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-type DurableConfig struct {
-	RetentionDays int `json:"retention-days"`
-}
+type DurableConfig = model.DurableConfig
 
 const durableStateDirectory = "/tmp/gh-aw/agent/durable"
 const defaultDurableRetentionDays = 7
@@ -32,27 +31,27 @@ func applyEngineDurableField(config *EngineConfig, options map[string]any) {
 	}
 	object, ok := raw.(map[string]any)
 	if !ok {
-		config.durableError = errors.New("engine.durable must be an object with optional retention-days (1-90)")
+		config.DurableError = errors.New("engine.durable must be an object with optional retention-days (1-90)")
 		return
 	}
 	for field, value := range object {
 		if field != "retention-days" || value == nil {
-			config.durableError = errors.New("engine.durable supports only retention-days (1-90); state is stored in a GitHub Actions artifact")
+			config.DurableError = errors.New("engine.durable supports only retention-days (1-90); state is stored in a GitHub Actions artifact")
 			return
 		}
 	}
 	encoded, err := json.Marshal(object)
 	if err != nil {
-		config.durableError = fmt.Errorf("invalid engine.durable configuration: %w", err)
+		config.DurableError = fmt.Errorf("invalid engine.durable configuration: %w", err)
 		return
 	}
 	durable := &DurableConfig{RetentionDays: defaultDurableRetentionDays}
 	if err := json.Unmarshal(encoded, durable); err != nil {
-		config.durableError = fmt.Errorf("engine.durable.retention-days must be an integer from 1 to 90: %w", err)
+		config.DurableError = fmt.Errorf("engine.durable.retention-days must be an integer from 1 to 90: %w", err)
 		return
 	}
 	if durable.RetentionDays < 1 || durable.RetentionDays > 90 {
-		config.durableError = errors.New("engine.durable.retention-days must be an integer from 1 to 90")
+		config.DurableError = errors.New("engine.durable.retention-days must be an integer from 1 to 90")
 		return
 	}
 	config.Durable = durable
@@ -60,9 +59,9 @@ func applyEngineDurableField(config *EngineConfig, options map[string]any) {
 
 func durableWorkflowID(input engineInput) string {
 	data := engineSettings(input)
-	id := data.WorkflowID
+	id := data.WorkflowID()
 	if id == "" {
-		id = data.Name
+		id = data.Name()
 	}
 	return strings.ReplaceAll(stringutil.SanitizeForFilename(id), ".", "-")
 }
@@ -72,37 +71,45 @@ func durableCheckpointName(data *EngineRun) string {
 	return "pi-durable-" + durableWorkflowID(data) + ".json"
 }
 
-func (c *Compiler) validateEngineDurable(data *WorkflowData) error {
-	if data.EngineConfig == nil {
+func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
+	if data.Engine == nil {
 		return nil
 	}
-	if data.EngineConfig.durableError != nil {
-		return data.EngineConfig.durableError
+	if data.Engine.DurableError != nil {
+		return data.Engine.DurableError
 	}
-	if data.EngineConfig.Durable == nil {
+	if data.Engine.Durable == nil {
 		return nil
 	}
-	if data.EngineConfig.Durable.RetentionDays < 1 || data.EngineConfig.Durable.RetentionDays > 90 {
+	if data.Engine.Durable.RetentionDays < 1 || data.Engine.Durable.RetentionDays > 90 {
 		return errors.New("engine.durable.retention-days must be an integer from 1 to 90")
 	}
-	if data.Concurrency != "" || data.EngineConfig.Concurrency != "" {
+	if data.Concurrency != "" || data.Engine.Concurrency != "" {
 		return errors.New("engine.durable manages workflow concurrency; remove explicit concurrency settings to serialize checkpoint publication")
 	}
-	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.Slices.WorkQueue.HasPolicy() {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.EffectiveTools().WorkQueue.HasPolicy() {
 		return errors.New("engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 	}
-	engine, err := c.getAgenticEngine(ResolveEngineID(data))
+	engine, err := c.engines.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return err
 	}
-	plan, err := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, c.pinServices())
+	_, err = validatedDurablePlan(engine, data, c.enginePins())
+	return err
+}
+
+func validatedDurablePlan(engine CodingAgentEngine, data *WorkflowData, pins actionPinServices) (*DurableExecutionPlan, error) {
+	plan, err := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, pins)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if plan == nil || len(plan.ExecutionSteps) == 0 {
-		return fmt.Errorf("engine %q returned an incomplete durable execution plan", engine.GetID())
+		return nil, fmt.Errorf("engine %q returned an incomplete durable execution plan", engine.GetID())
 	}
-	return validateDurableFiles(plan.Files)
+	if err := validateDurableFiles(plan.Files); err != nil {
+		return nil, err
+	}
+	return plan, nil
 }
 
 func validateDurableFiles(files []string) error {
@@ -126,7 +133,7 @@ func validateDurableFiles(files []string) error {
 
 func durableExecutionEnv(input engineInput) (map[string]string, error) {
 	data := engineSettings(input)
-	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
+	if data.EngineConfig() == nil || data.EngineConfig().Durable == nil {
 		return nil, errors.New("engine.durable is required for durable execution")
 	}
 
@@ -140,7 +147,7 @@ func durableExecutionEnv(input engineInput) (map[string]string, error) {
 }
 
 func applyDurableExecutionEnv(env map[string]string, data *EngineRun) {
-	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
+	if data.EngineConfig() == nil || data.EngineConfig().Durable == nil {
 		return
 	}
 	durableEnv, err := durableExecutionEnv(data)

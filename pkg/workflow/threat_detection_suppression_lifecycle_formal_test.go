@@ -123,8 +123,8 @@ func TestFormal_ActiveSuppressionRetainsAuditFields(t *testing.T) {
 	// so assert the serialized gh-aw-manifest, not just the parsed struct.
 	var header strings.Builder
 	require.NoError(t, (&Compiler{}).generateWorkflowHeader(&header, &WorkflowData{
-		ParsedFrontmatter: parsedConfig,
-	}, "", "", nil, nil, nil))
+		ThreatDetectionSuppressions: parsed,
+	}, "", "", headerInventory{}, nil))
 	require.Contains(t, header.String(), `"threat_detection_suppressions":[{"rule":"CTR-011","reason":"documented exception for internal domain","expires":"2026-12-31"}]`)
 }
 

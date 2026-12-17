@@ -3,13 +3,13 @@ package workflow
 var createPullRequestHandler = staticSafeOutput[CreatePullRequestsConfig]{
 	key: "create-pull-request", fieldName: "CreatePullRequests",
 	field:       func(cfg *SafeOutputsConfig) **CreatePullRequestsConfig { return &cfg.CreatePullRequests },
-	base:        (*CreatePullRequestsConfig).safeOutputBase,
+	base:        (*CreatePullRequestsConfig).SafeOutputBase,
 	parse:       (*Compiler).parseCreatePullRequestsConfig,
 	promptFile:  safeOutputsCreatePRFile,
 	outputs:     map[string]string{"created_pr_number": "created_pr_number", "created_pr_url": "created_pr_url"},
 	constraints: createPullRequestConstraints,
-	repoTarget: func(c *CreatePullRequestsConfig) *repoTargetConfig {
-		return &repoTargetConfig{allowedRepos: c.AllowedRepos, targetRepoSlug: c.TargetRepoSlug}
+	repoTarget: func(c *CreatePullRequestsConfig) *SafeOutputTargetConfig {
+		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
 	permissions: func(c *CreatePullRequestsConfig, staged bool) *Permissions {
 		if staged {
@@ -30,13 +30,13 @@ var createPullRequestHandler = staticSafeOutput[CreatePullRequestsConfig]{
 var pushToPullRequestBranchHandler = staticSafeOutput[PushToPullRequestBranchConfig]{
 	key: "push-to-pull-request-branch", fieldName: "PushToPullRequestBranch",
 	field:       func(cfg *SafeOutputsConfig) **PushToPullRequestBranchConfig { return &cfg.PushToPullRequestBranch },
-	base:        (*PushToPullRequestBranchConfig).safeOutputBase,
+	base:        (*PushToPullRequestBranchConfig).SafeOutputBase,
 	parse:       (*Compiler).parsePushToPullRequestBranchConfig,
 	promptFile:  safeOutputsPushToBranchFile,
 	outputs:     map[string]string{"push_commit_sha": "push_commit_sha", "push_commit_url": "push_commit_url"},
 	constraints: pushToPullRequestBranchConstraints,
-	repoTarget: func(c *PushToPullRequestBranchConfig) *repoTargetConfig {
-		return &repoTargetConfig{allowedRepos: c.AllowedRepos, targetRepoSlug: c.TargetRepoSlug}
+	repoTarget: func(c *PushToPullRequestBranchConfig) *SafeOutputTargetConfig {
+		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
 	permissions: func(c *PushToPullRequestBranchConfig, staged bool) *Permissions {
 		if staged {
@@ -108,13 +108,13 @@ var pushToPullRequestBranchHandler = staticSafeOutput[PushToPullRequestBranchCon
 var updatePullRequestHandler = staticSafeOutput[UpdatePullRequestsConfig]{
 	key: "update-pull-request", fieldName: "UpdatePullRequests",
 	field:       func(cfg *SafeOutputsConfig) **UpdatePullRequestsConfig { return &cfg.UpdatePullRequests },
-	base:        (*UpdatePullRequestsConfig).safeOutputBase,
+	base:        (*UpdatePullRequestsConfig).SafeOutputBase,
 	parse:       (*Compiler).parseUpdatePullRequestsConfig,
 	constraints: updatePullRequestConstraints,
-	repoTarget:  (*UpdatePullRequestsConfig).repoTarget,
+	repoTarget:  (*UpdatePullRequestsConfig).RepoTarget,
 	permissions: func(c *UpdatePullRequestsConfig, staged bool) *Permissions {
 		if staged {
-			return stagedFilterReads(c.hasIssueFilters() || c.RequiredAuthor != "")
+			return stagedFilterReads(c.HasIssueFilters() || c.RequiredAuthor != "")
 		}
 		if c.UpdateBranch != nil && *c.UpdateBranch {
 			return NewPermissionsContentsWritePRWrite()
@@ -142,11 +142,11 @@ var updatePullRequestHandler = staticSafeOutput[UpdatePullRequestsConfig]{
 var mergePullRequestHandler = staticSafeOutput[MergePullRequestConfig]{
 	key: "merge-pull-request", fieldName: "MergePullRequest",
 	field: func(cfg *SafeOutputsConfig) **MergePullRequestConfig { return &cfg.MergePullRequest },
-	base:  (*MergePullRequestConfig).safeOutputBase,
+	base:  (*MergePullRequestConfig).SafeOutputBase,
 	parse: (*Compiler).parseMergePullRequestConfig,
 	// Merge decisions are consumed by the runtime, not advertised to the agent.
 	runtimeOnly: true,
-	repoTarget:  (*MergePullRequestConfig).repoTarget,
+	repoTarget:  (*MergePullRequestConfig).RepoTarget,
 	permissions: func(_ *MergePullRequestConfig, staged bool) *Permissions {
 		if staged {
 			return stagedReads(PermissionPullRequests, PermissionContents, PermissionChecks, PermissionAdministration)
@@ -188,10 +188,10 @@ var mergePullRequestHandler = staticSafeOutput[MergePullRequestConfig]{
 var closePullRequestHandler = staticSafeOutput[ClosePullRequestsConfig]{
 	key: "close-pull-request", fieldName: "ClosePullRequests",
 	field:       func(cfg *SafeOutputsConfig) **ClosePullRequestsConfig { return &cfg.ClosePullRequests },
-	base:        (*ClosePullRequestsConfig).safeOutputBase,
+	base:        (*ClosePullRequestsConfig).SafeOutputBase,
 	parse:       (*Compiler).parseClosePullRequestsConfig,
 	constraints: closePullRequestConstraints,
-	repoTarget:  (*ClosePullRequestsConfig).repoTarget,
+	repoTarget:  (*ClosePullRequestsConfig).RepoTarget,
 	permissions: fixedPermissions[ClosePullRequestsConfig](NewPermissionsPRWrite, PermissionPullRequests),
 	build: func(_ *SafeOutputsConfig, c *ClosePullRequestsConfig) map[string]any {
 		return newHandlerConfigBuilder().
@@ -210,13 +210,13 @@ var closePullRequestHandler = staticSafeOutput[ClosePullRequestsConfig]{
 var addReviewerHandler = staticSafeOutput[AddReviewerConfig]{
 	key: "add-reviewer", fieldName: "AddReviewer",
 	field:           func(cfg *SafeOutputsConfig) **AddReviewerConfig { return &cfg.AddReviewer },
-	base:            (*AddReviewerConfig).safeOutputBase,
+	base:            (*AddReviewerConfig).SafeOutputBase,
 	parse:           (*Compiler).parseAddReviewerConfig,
 	managerOptional: true,
 	outputs:         map[string]string{"add_reviewer_reviewers_added": "reviewers_added"},
 	constraints:     addReviewerConstraints,
-	repoTarget:      (*AddReviewerConfig).repoTarget,
-	permissions:     filteredPermissions(NewPermissionsPRWrite, (*AddReviewerConfig).hasIssueFilters),
+	repoTarget:      (*AddReviewerConfig).RepoTarget,
+	permissions:     filteredPermissions(NewPermissionsPRWrite, (*AddReviewerConfig).HasIssueFilters),
 	build: func(_ *SafeOutputsConfig, c *AddReviewerConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -234,13 +234,13 @@ var addReviewerHandler = staticSafeOutput[AddReviewerConfig]{
 var dismissPullRequestReviewHandler = staticSafeOutput[DismissPullRequestReviewConfig]{
 	key: "dismiss-pull-request-review", fieldName: "DismissPullRequestReview",
 	field:           func(cfg *SafeOutputsConfig) **DismissPullRequestReviewConfig { return &cfg.DismissPullRequestReview },
-	base:            (*DismissPullRequestReviewConfig).safeOutputBase,
+	base:            (*DismissPullRequestReviewConfig).SafeOutputBase,
 	parse:           (*Compiler).parseDismissPullRequestReviewConfig,
 	aliases:         []string{"dismiss-review"},
 	managerOptional: true,
 	constraints:     dismissPullRequestReviewConstraints,
-	repoTarget:      (*DismissPullRequestReviewConfig).repoTarget,
-	permissions:     filteredPermissions(NewPermissionsPRWrite, (*DismissPullRequestReviewConfig).hasIssueFilters),
+	repoTarget:      (*DismissPullRequestReviewConfig).RepoTarget,
+	permissions:     filteredPermissions(NewPermissionsPRWrite, (*DismissPullRequestReviewConfig).HasIssueFilters),
 	build: func(_ *SafeOutputsConfig, c *DismissPullRequestReviewConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -258,11 +258,11 @@ var dismissPullRequestReviewHandler = staticSafeOutput[DismissPullRequestReviewC
 var submitPullRequestReviewHandler = staticSafeOutput[SubmitPullRequestReviewConfig]{
 	key: "submit-pull-request-review", fieldName: "SubmitPullRequestReview",
 	field:       func(cfg *SafeOutputsConfig) **SubmitPullRequestReviewConfig { return &cfg.SubmitPullRequestReview },
-	base:        (*SubmitPullRequestReviewConfig).safeOutputBase,
+	base:        (*SubmitPullRequestReviewConfig).SafeOutputBase,
 	parse:       (*Compiler).parseSubmitPullRequestReviewConfig,
 	constraints: submitPullRequestReviewConstraints,
-	repoTarget:  (*SubmitPullRequestReviewConfig).repoTarget,
-	permissions: filteredPermissions(NewPermissionsPRWrite, (*SubmitPullRequestReviewConfig).hasIssueFilters, PermissionPullRequests),
+	repoTarget:  (*SubmitPullRequestReviewConfig).RepoTarget,
+	permissions: filteredPermissions(NewPermissionsPRWrite, (*SubmitPullRequestReviewConfig).HasIssueFilters, PermissionPullRequests),
 	build: func(cfg *SafeOutputsConfig, c *SubmitPullRequestReviewConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -285,11 +285,11 @@ var resolvePullRequestReviewThreadHandler = staticSafeOutput[ResolvePullRequestR
 	field: func(cfg *SafeOutputsConfig) **ResolvePullRequestReviewThreadConfig {
 		return &cfg.ResolvePullRequestReviewThread
 	},
-	base:        (*ResolvePullRequestReviewThreadConfig).safeOutputBase,
+	base:        (*ResolvePullRequestReviewThreadConfig).SafeOutputBase,
 	parse:       (*Compiler).parseResolvePullRequestReviewThreadConfig,
 	constraints: resolvePullRequestReviewThreadConstraints,
-	repoTarget:  (*ResolvePullRequestReviewThreadConfig).repoTarget,
-	permissions: filteredPermissions(NewPermissionsPRWrite, (*ResolvePullRequestReviewThreadConfig).hasIssueFilters, PermissionPullRequests),
+	repoTarget:  (*ResolvePullRequestReviewThreadConfig).RepoTarget,
+	permissions: filteredPermissions(NewPermissionsPRWrite, (*ResolvePullRequestReviewThreadConfig).HasIssueFilters, PermissionPullRequests),
 	build: func(_ *SafeOutputsConfig, c *ResolvePullRequestReviewThreadConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -309,13 +309,13 @@ var createPullRequestReviewCommentHandler = staticSafeOutput[CreatePullRequestRe
 	field: func(cfg *SafeOutputsConfig) **CreatePullRequestReviewCommentsConfig {
 		return &cfg.CreatePullRequestReviewComments
 	},
-	base:        (*CreatePullRequestReviewCommentsConfig).safeOutputBase,
+	base:        (*CreatePullRequestReviewCommentsConfig).SafeOutputBase,
 	parse:       (*Compiler).parsePullRequestReviewCommentsConfig,
 	constraints: createPullRequestReviewCommentConstraints,
-	repoTarget: func(c *CreatePullRequestReviewCommentsConfig) *repoTargetConfig {
-		return &repoTargetConfig{allowedRepos: c.AllowedRepos, targetRepoSlug: c.TargetRepoSlug}
+	repoTarget: func(c *CreatePullRequestReviewCommentsConfig) *SafeOutputTargetConfig {
+		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
-	permissions: filteredPermissions(NewPermissionsPRWrite, (*CreatePullRequestReviewCommentsConfig).hasIssueFilters, PermissionPullRequests),
+	permissions: filteredPermissions(NewPermissionsPRWrite, (*CreatePullRequestReviewCommentsConfig).HasIssueFilters, PermissionPullRequests),
 	build: func(_ *SafeOutputsConfig, c *CreatePullRequestReviewCommentsConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -338,11 +338,11 @@ var replyToPullRequestReviewCommentHandler = staticSafeOutput[ReplyToPullRequest
 	field: func(cfg *SafeOutputsConfig) **ReplyToPullRequestReviewCommentConfig {
 		return &cfg.ReplyToPullRequestReviewComment
 	},
-	base:        (*ReplyToPullRequestReviewCommentConfig).safeOutputBase,
+	base:        (*ReplyToPullRequestReviewCommentConfig).SafeOutputBase,
 	parse:       (*Compiler).parseReplyToPullRequestReviewCommentConfig,
 	constraints: replyToPullRequestReviewCommentConstraints,
-	repoTarget:  (*ReplyToPullRequestReviewCommentConfig).repoTarget,
-	permissions: filteredPermissions(NewPermissionsPRWrite, (*ReplyToPullRequestReviewCommentConfig).hasIssueFilters),
+	repoTarget:  (*ReplyToPullRequestReviewCommentConfig).RepoTarget,
+	permissions: filteredPermissions(NewPermissionsPRWrite, (*ReplyToPullRequestReviewCommentConfig).HasIssueFilters),
 	build: func(cfg *SafeOutputsConfig, c *ReplyToPullRequestReviewCommentConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).

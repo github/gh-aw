@@ -1,6 +1,6 @@
 ---
 name: cracktro-refresh-personas-probe-patch
-description: Recompute the measured data on the cracktro "Personas · Probe · Patch" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Personas · Probe · Patch" slide and update deck/personas-probe-patch.js.
 ---
 
 # Refresh: Personas · Probe · Patch
@@ -17,7 +17,7 @@ Reproduce the historical snapshot with `personas-probe-patch.mjs`. The agent was
 ## 1. Slide
 
 - Heading: **Personas · Probe · Patch** (`group: "data"`, AW factory band).
-- Marker: `grep -n "// Personas · Probe · Patch" docs/public/cracktro/deck.js`, then use `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// Personas · Probe · Patch" docs/public/cracktro/deck/personas-probe-patch.js`, then use `view_range`.
 - CSS prefix: `ppx-` (persona chips, guidance file, cut line, rule, stamps, timeline colours). The strip reuses `.dhm`, `.dhm-k`, `.dhm-tl` and `.dhm-cap` from Docs that heal; panels reuse `sdd-`.
 - Data lives in the slide block:
   - `const DAYS = [...]`: one entry per report issue, as days since the first report (repeats allowed).
@@ -91,9 +91,9 @@ Use these steps only to correct the fixed historical snapshot when its evidence 
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/personas-probe-patch.js && node --check docs/public/cracktro/deck/persona-optimization.js
 python3 -m http.server 4339 --bind 127.0.0.1 --directory docs/public   # async; pick a free port; open http://127.0.0.1:4339/cracktro/#personas-probe-patch
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/personas-probe-patch.js docs/public/cracktro/deck/persona-optimization.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 

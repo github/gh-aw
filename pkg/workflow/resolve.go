@@ -345,10 +345,10 @@ func IsIntentionalFailure(workflowPath string) bool {
 		return false
 	}
 
-	cfg, err := workflowpolicy.Decode(workflowpolicy.Section{Features: result.Frontmatter["features"]})
+	features, err := workflowpolicy.DecodeFeatures(result.Frontmatter["features"])
 	if err != nil {
 		return false
 	}
-	b, ok := cfg.Features["intentional-failure"].(bool)
+	b, ok := features["intentional-failure"].(bool)
 	return ok && b
 }

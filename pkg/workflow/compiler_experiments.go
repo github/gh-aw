@@ -75,16 +75,16 @@ func ParseExperimentMetricOutcomeReference(metric string) (string, bool) {
 //  2. Pick variants              – same as cache mode
 //  3. Upload experiment artifact – same as cache mode (NO cache save; a separate push job commits state)
 func (c *Compiler) generateExperimentSteps(data *WorkflowData) []string {
-	if len(data.Slices.Experiments.Experiments) == 0 {
+	if len(data.Experiments.Experiments) == 0 {
 		return nil
 	}
 
-	storage := data.Slices.Experiments.EffectiveStorage()
-	experimentNames := sliceutil.SortedKeys(data.Slices.Experiments.Experiments)
+	storage := data.Experiments.EffectiveStorage()
+	experimentNames := sliceutil.SortedKeys(data.Experiments.Experiments)
 	experimentsLog.Printf("Generating experiment steps for %d experiment(s): %v (storage=%s)", len(experimentNames), experimentNames, storage)
 
 	if storage == experiments.StorageBroker {
-		if data.DryRun {
+		if data.Experiments.DryRunSuppressed {
 			steps := []string{initializeBrokerExperimentStateStep()}
 			steps = append(steps, c.generatePickExperimentStep(data)...)
 			return append(steps, c.generateExperimentArtifactUploadStep(data, SanitizeWorkflowIDForCacheKey(data.WorkflowID))...)
@@ -122,7 +122,7 @@ func (c *Compiler) generateExperimentCacheSteps(data *WorkflowData) []string {
 	steps = append(steps, c.generatePickExperimentStep(data)...)
 
 	// ── Step 3: Save experiment cache ─────────────────────────────────────────
-	if !data.DryRun {
+	if !data.Experiments.DryRunSuppressed {
 		steps = append(steps,
 			"      - name: Save experiment state\n",
 			"        if: always()\n",
@@ -170,7 +170,7 @@ func (c *Compiler) generateExperimentRepoSteps(data *WorkflowData) []string {
 
 // generatePickExperimentStep generates the "Pick experiment variants" step shared by both storage modes.
 func (c *Compiler) generatePickExperimentStep(data *WorkflowData) []string {
-	specJSON := buildExperimentSpecJSON(data.Slices.Experiments.Experiments)
+	specJSON := buildExperimentSpecJSON(data.Experiments.Experiments)
 	harnessVersion := experimentHarnessVersion(data)
 	return []string{
 		"      - name: Pick experiment variants\n",
@@ -192,14 +192,14 @@ func (c *Compiler) generatePickExperimentStep(data *WorkflowData) []string {
 
 func experimentHarnessVersion(data *WorkflowData) string {
 	switch {
-	case data.FrontmatterHash == "" && data.BodyHash == "":
+	case data.Document.FrontmatterHash == "" && data.Document.BodyHash == "":
 		return "unknown"
-	case data.FrontmatterHash == "":
-		return data.BodyHash
-	case data.BodyHash == "":
-		return data.FrontmatterHash
+	case data.Document.FrontmatterHash == "":
+		return data.Document.BodyHash
+	case data.Document.BodyHash == "":
+		return data.Document.FrontmatterHash
 	default:
-		return data.FrontmatterHash + ":" + data.BodyHash
+		return data.Document.FrontmatterHash + ":" + data.Document.BodyHash
 	}
 }
 
@@ -379,7 +379,7 @@ func experimentArtifactDownloadName(data *WorkflowData) string {
 // so experiment state and assignments can be staged into the usage artifact. It returns an
 // empty string when no experiments are declared.
 func usageExperimentArtifactName(data *WorkflowData) string {
-	if len(data.Slices.Experiments.Experiments) == 0 {
+	if len(data.Experiments.Experiments) == 0 {
 		return ""
 	}
 	return experimentArtifactDownloadName(data)
@@ -391,7 +391,7 @@ func usageExperimentArtifactName(data *WorkflowData) string {
 // The step is a no-op when no experiments are declared.
 // pinAction resolves the download-artifact action reference; pass c.getActionPin from Compiler methods.
 func buildExperimentArtifactDownloadSteps(data *WorkflowData, pinAction func(string) string) []string {
-	if len(data.Slices.Experiments.Experiments) == 0 {
+	if len(data.Experiments.Experiments) == 0 {
 		return nil
 	}
 	artifactName := experimentArtifactDownloadName(data)
@@ -406,7 +406,7 @@ func buildExperimentArtifactDownloadSteps(data *WorkflowData, pinAction func(str
 // commits it to a git branch ("experiments/{sanitizedID}") for durable storage across runs.
 // Returns nil when there are no experiments or the storage mode is not "repo".
 func (c *Compiler) buildPushExperimentsStateJob(data *WorkflowData) (*Job, error) {
-	if len(data.Slices.Experiments.Experiments) == 0 || data.Slices.Experiments.EffectiveStorage() != experiments.StorageRepo {
+	if len(data.Experiments.Experiments) == 0 || data.Experiments.EffectiveStorage() != experiments.StorageRepo {
 		return nil, nil
 	}
 
@@ -428,7 +428,7 @@ func (c *Compiler) buildPushExperimentsStateSteps(data *WorkflowData) []string {
 	steps = append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...)
 	steps = append(steps, c.buildPushExperimentsStateDownloadStep(data))
 	steps = append(steps, c.buildPushExperimentsStateScriptStep(data))
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
 	return steps
@@ -436,7 +436,7 @@ func (c *Compiler) buildPushExperimentsStateSteps(data *WorkflowData) []string {
 
 func (c *Compiler) buildPushExperimentsStateSetupSteps(data *WorkflowData) []string {
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.actionMode.IsScript() {
+	if setupActionRef == "" && !c.GetActionMode().IsScript() {
 		return nil
 	}
 	traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)

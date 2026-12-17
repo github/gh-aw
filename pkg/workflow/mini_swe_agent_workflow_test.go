@@ -142,7 +142,7 @@ func TestMiniSweAgentSampleExecution(t *testing.T) {
 		{"anthropic/claude-sonnet-4-5", "anthropic"},
 	} {
 		t.Run(test.model, func(t *testing.T) {
-			data := &WorkflowData{Name: "mini-SWE-agent", Model: test.model, EngineConfig: &EngineConfig{Version: def.Version}}
+			data := &WorkflowData{DisplayName: "mini-SWE-agent", Model: test.model, Engine: &EngineConfig{Version: def.Version}}
 			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")

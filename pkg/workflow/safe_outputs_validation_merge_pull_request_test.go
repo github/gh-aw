@@ -349,8 +349,7 @@ safe-outputs:
 Evaluate the pull request.
 `, patterns)
 			require.NoError(t, os.WriteFile(path, []byte(content), 0600))
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			err = compiler.CompileWorkflow(path)
 			if !tc.valid {
 				require.ErrorContains(t, err, "allowed-base-branches")

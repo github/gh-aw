@@ -166,7 +166,7 @@ safe-outputs:
 
 ### Detector network isolation
 
-Inline and bundled detector sandboxes do not inherit the main workflow’s `network.allowed` grants, vendor sets, tool domains, or runtime ecosystems. They use fixed transport policies and reach inference endpoints through AWF’s API proxy. The compiler does not add custom inference endpoints to detector allow-lists. AWF v0.29.24 independently adds custom API targets to its runtime allow-list, so complete custom-target isolation requires a firewall update. Main-workflow `network.blocked` restrictions still apply. There is no detector-specific general network allow-list.
+Bundled detector sandboxes do not inherit the main workflow’s `network.allowed` grants, vendor sets, tool domains, or runtime ecosystems. They use fixed transport policies and reach inference endpoints through AWF’s API proxy. The compiler does not add custom inference endpoints to detector allow-lists. AWF v0.29.24 independently adds custom API targets to its runtime allow-list, so complete custom-target isolation requires a firewall update. Main-workflow `network.blocked` restrictions still apply. There is no detector-specific general network allow-list.
 
 The npm metadata feature below is a separate trusted runner operation. Its network authorization does not grant the model registry access.
 
@@ -379,15 +379,25 @@ Replace `vendor/model` with the provider's model ID. `model-catalog: false` pass
 
 Pi detection runs a fresh SDK session with the detector's prompt and reporting tool. Main-agent prompts, sessions, skills, and custom drivers are not reused. Omit the detection engine override to inherit Pi automatically.
 
+### Verdicts and compatibility
+
+Newly compiled AI detection jobs use only the bundled detector. Its reporting tool writes structured verdict files; conclusion validates those files before publishing detection outputs. Missing or malformed verdicts are detection failures, never clean results.
+
+The bundled detector inspects at most four Git bundles. If there are more bundles, or the replayed checkouts cannot supply a prerequisite commit for an incremental bundle, the detector fails without issuing a verdict. The configured `continue-on-error` policy still determines how safe outputs are handled.
+
+The local `detection.log` remains available for redaction, usage accounting, and failure diagnostics, including the bundled `THREAT_DETECTION_STATUS:` marker. It is not uploaded as a detection artifact. The `THREAT_DETECTION_RESULT:` log contract remains supported for custom-only scanners (`engine: false`), and audit/log readers continue to understand artifacts from historical inline runs. Existing locks pinned to older actions keep their original behavior until recompiled.
+
 ### Workflows Using a Custom Engine
 
 Bundled detection selects the imported main engine automatically. Its definition must declare `behaviors.harness-script`, `behaviors.execution.command-name`, and `behaviors.secret-strategy: universal-llm-consumer`, without direct-auth bindings. The definition must be imported so the compiler can capture its runtimes and setup prerequisites. Missing requirements fail compilation with guidance to choose a supported replacement or disable AI detection.
 
+For imported harnesses using the shared automatic selector, including Aider and OpenCode, an explicit or inherited `copilot/auto` resolves through AWF before detection starts when the model catalogue is enabled and the proxy advertises `/select-model`. Selection uses the detector's provider and the harness's supported endpoint and effort. An unavailable selection stops detector startup. This tier selection is independent of main-agent task routing and does not overwrite main-agent model-resolution records.
+
 Use a provider-qualified model such as `copilot/gpt-5.2` unless the definition supplies the provider prefix. The compiler also validates setup dependencies and rejects incomplete model selection. Existing imported replacement detectors remain supported when these requirements are satisfied.
 
-The definition-level `detection-engine` field does not select or opt into bundled detection; it is retained only for the legacy inline path. The workflow-level `safe-outputs.threat-detection.engine` is the bundled path's only selection override.
+The definition-level `detection-engine` field does not select or opt into bundled detection; it is accepted for compatibility and ignored. The workflow-level `safe-outputs.threat-detection.engine` is the bundled path's only selection override.
 
-The harness receives its normal executable and arguments, reads the assessment from the file named by `GH_AW_PROMPT`, and records a verdict with `threat_detection_result` on `PATH`. The detection job installs the selected engine's prerequisites; it doesn't rerun the consuming workflow's `pre-agent-steps`. The legacy inline detector cannot run imported harnesses.
+The harness receives its normal executable and arguments, reads the assessment from the file named by `GH_AW_PROMPT`, and records a verdict with `threat_detection_result` on `PATH`. The detection job installs the selected engine's prerequisites; it doesn't rerun the consuming workflow's `pre-agent-steps`.
 
 A positive `safe-outputs.threat-detection.max-turns` also caps AWF API proxy requests across retries. A lower detection-engine proxy limit still applies. When `max-turns` is omitted or zero, Pi, Gemini, Agy, and imported engines use a proxy ceiling of 50; Copilot, Claude, and Codex retain their normal proxy limit. The proxy does not count local tool calls.
 

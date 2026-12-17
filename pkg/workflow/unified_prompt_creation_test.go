@@ -137,7 +137,7 @@ func TestGenerateUnifiedPromptCreationStep_QuotesExpressionEnvVars(t *testing.T)
 
 	var creation strings.Builder
 	mappings := compiler.generateUnifiedPromptCreationStep(&creation, []PromptSection{section}, nil, nil, data)
-	compiler.generateInterpolationAndTemplateStep(&creation, mappings, data, false)
+	compiler.generateInterpolationAndTemplateStep(compiler.engineBinding, &creation, mappings, data, false)
 
 	var workflow struct {
 		Jobs map[string]struct {
@@ -169,7 +169,7 @@ func TestGenerateUnifiedPromptCreationStep_QuotesLiteralEnvVarsOnce(t *testing.T
 	require.Len(t, mappings, 1)
 	assert.True(t, mappings[0].IsLiteral)
 	assert.Equal(t, literal, mappings[0].environmentValue())
-	compiler.generateInterpolationAndTemplateStep(&creation, mappings, data, false)
+	compiler.generateInterpolationAndTemplateStep(compiler.engineBinding, &creation, mappings, data, false)
 
 	var workflow struct {
 		Jobs map[string]struct {
@@ -708,16 +708,16 @@ func TestGenerateUnifiedPromptCreationStep_CacheAndRepoMemory(t *testing.T) {
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{}),
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		}, Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{ID: "default", BranchName: "memory"},
-			},
-		}}},
 	}
+	data.Tools.Memory = memory.Config{Cache: &CacheMemoryConfig{
+		Caches: []CacheMemoryEntry{
+			{ID: "default"},
+		},
+	}, Repo: &RepoMemoryConfig{
+		Memories: []RepoMemoryEntry{
+			{ID: "default", BranchName: "memory"},
+		},
+	}}
 
 	builtinSections := compiler.collectPromptSections(data)
 	userPromptChunks := []string{"# User Task"}
@@ -816,12 +816,12 @@ func TestGenerateUnifiedPromptCreationStep_AllToolsCombined(t *testing.T) {
 		},
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
 		Permissions: NewPermissionsContentsRead(),
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{{ID: "default"}},
-		}, Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{{ID: "default", BranchName: "memory"}},
-		}}},
 	}
+	data.Tools.Memory = memory.Config{Cache: &CacheMemoryConfig{
+		Caches: []CacheMemoryEntry{{ID: "default"}},
+	}, Repo: &RepoMemoryConfig{
+		Memories: []RepoMemoryEntry{{ID: "default", BranchName: "memory"}},
+	}}
 
 	builtinSections := compiler.collectPromptSections(data)
 	userPromptChunks := []string{"# User Task"}

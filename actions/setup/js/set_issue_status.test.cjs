@@ -4,6 +4,7 @@ const { main } = require("./set_issue_status.cjs");
 const { PLANNING_STATUS_HEADERS, resolvePlanningStatus } = require("./planning_status.cjs");
 const { extractCreatedItemFromResult } = require("./safe_output_manifest.cjs");
 const { buildSafeOutputExecutions } = require("./safe_output_execution.cjs");
+const draft = { id: 0, name: "Draft", category: "backlog" };
 const statuses = [
   { id: 1, name: "Backlog", category: "backlog" },
   { id: 2, name: "Todo", category: "planned" },
@@ -35,7 +36,7 @@ beforeEach(() => {
     },
     request: vi.fn(async (route, parameters) => {
       if (route.startsWith("GET ")) return { data: available };
-      const status = statuses.find(value => value.name === parameters.status);
+      const status = available.find(value => value.name === parameters.status);
       lastPatchedStatus = status;
       return { data: updated || { ...current, status, state: status.id > 4 ? "closed" : "open", state_reason: status.id > 4 ? status.category : null } };
     }),
@@ -122,7 +123,12 @@ describe("native planning status resolution", () => {
   });
 
   it.each(statuses.slice(4))("forbids closed initial status $name", async status => {
-    await expect(resolvePlanningStatus(client, "owner", "repo", status.id, [], true)).rejects.toThrow("open category");
+    await expect(resolvePlanningStatus(client, "owner", "repo", status.id, [], { initial: true })).rejects.toThrow("open category");
+  });
+
+  it("does not accept ID zero for a non-Draft status", async () => {
+    available = [{ ...statuses[0], id: 0 }];
+    await expect(resolvePlanningStatus(client, "owner", "repo", "Backlog", [], { allowDraft: true })).rejects.toThrow("Unknown");
   });
 });
 
@@ -147,6 +153,31 @@ describe("set_issue_status", () => {
     const result = await handle();
     expect(extractCreatedItemFromResult("set_issue_status", result)).toMatchObject({ status: "success", url: current.html_url, number: 42, before_state: result.before_state, after_state: result.after_state });
     expect(buildSafeOutputExecutions([{ type: "set_issue_status", result }])[0]).toMatchObject({ type: "set_issue_status", status: "success", url: current.html_url });
+  });
+
+  it("sets Draft as an open status and records the native ID", async () => {
+    available = [draft, ...statuses];
+    expect(await handle({ status: " dRaFt " }, { allow_draft: true, allowed: ["Draft"] })).toMatchObject({
+      success: true,
+      after_state: { state: "open", planning_status: draft },
+    });
+    expect(patches()[0][1].status).toBe("Draft");
+  });
+
+  it.each([
+    ["Draft", 0],
+    [8, 8],
+  ])("rejects Draft selector %j without trusted opt-in", async (status, id) => {
+    available = [{ ...draft, id }, ...statuses];
+    expect(await handle({ status, allow_draft: true }, { allow_draft: "true" })).toMatchObject({ success: false, error: expect.stringContaining("features.draft-issues: true") });
+    expect(patches()).toHaveLength(0);
+  });
+
+  it("requires reopening authorization to move a closed issue to Draft", async () => {
+    available = [draft, ...statuses];
+    current = { ...current, state: "closed", state_reason: "completed", status: statuses[4] };
+    expect((await handle({ status: "Draft" }, { allow_draft: true })).error).toContain("allow-reopen: true");
+    expect(patches()).toHaveLength(0);
   });
 
   it.each(["Done", "Not planned", "Duplicate"])("requires explicit close authorization for %s", async status => {

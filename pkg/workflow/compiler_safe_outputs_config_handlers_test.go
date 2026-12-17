@@ -20,7 +20,7 @@ func TestHandlerConfigMaxValues(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -62,7 +62,7 @@ func TestHandlerConfigAllowedLabels(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				SafeOutputAllowedLabelsConfig: SafeOutputAllowedLabelsConfig{AllowedLabels: []string{"bug", "enhancement", "documentation"}},
@@ -105,7 +105,7 @@ func TestHandlerConfigReviewers(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				Reviewers:     []string{"user1", "user2", "copilot"},
@@ -160,7 +160,7 @@ func TestHandlerConfigAddReviewerTeamReviewers(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			AddReviewer: &AddReviewerConfig{
 				AllowedReviewers:     []string{"user1"},
@@ -204,7 +204,7 @@ func TestHandlerConfigAssignees(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				Assignees: []string{"user1", "user2"},
@@ -328,7 +328,7 @@ func TestHandlerConfigBooleanFields(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 
@@ -399,7 +399,7 @@ func TestHandlerConfigUpdateFields(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					UpdateIssues: tt.config,
 				},
@@ -464,7 +464,7 @@ func TestUpdatePullRequestUpdateBranchHandlerConfig(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					UpdatePullRequests: &UpdatePullRequestsConfig{
 						UpdateBranch:       tt.updateBranch,

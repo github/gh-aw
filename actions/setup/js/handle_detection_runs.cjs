@@ -14,7 +14,7 @@ const { getDetectionReasonText } = require("./threat_detection_warning.cjs");
 const { getDetectionModelAttributionBlocks } = require("./messages_run_status.cjs");
 
 /**
- * Classify the warning/failure reasons emitted by parse_threat_detection_results.
+ * Classify the warning/failure reasons emitted by bundled or custom-only detection conclusion.
  * Other detection metadata (such as detection_skipped) is not a problem reason.
  * @param {string} reason
  * @returns {{category: string, reason: string, description: string}}

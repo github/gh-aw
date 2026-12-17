@@ -191,7 +191,7 @@ func (c *Compiler) shouldSkipLocalDispatchWorkflowValidation(targetRepoSlug stri
 		return false
 	}
 
-	currentOwner, currentRepo, ok := parseRepoSlugLiteral(strings.TrimSpace(c.GetRepositorySlug()))
+	currentOwner, currentRepo, ok := parseRepoSlugLiteral(strings.TrimSpace(c.currentInputs().repositorySlug))
 	if ok && strings.EqualFold(targetOwner, currentOwner) && strings.EqualFold(targetRepo, currentRepo) {
 		return false
 	}

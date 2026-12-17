@@ -31,7 +31,7 @@ func TestExtractSkipAuthorAssociations(t *testing.T) {
 
 	data := &WorkflowData{}
 	require.NoError(t, compiler.resolveSkipConditions(frontmatter, data, nil))
-	got := data.Slices.SkipConditions.AuthorAssociations
+	got := data.Triggers.SkipConditions.AuthorAssociations
 	want := map[string][]string{
 		"issue_comment":               {"CONTRIBUTOR"},
 		"pull_request_review_comment": {"OWNER", "MEMBER"},

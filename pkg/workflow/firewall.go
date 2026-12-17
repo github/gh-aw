@@ -17,7 +17,7 @@ type FirewallConfig = network.FirewallConfig
 // isFirewallDisabledBySandboxAgent checks if the firewall is disabled via sandbox.agent: false
 func isFirewallDisabledBySandboxAgent(input engineInput) bool {
 	workflowData := engineSettings(input)
-	return workflowData != nil && workflowData.Slices.Sandbox.AgentDisabled()
+	return workflowData != nil && workflowData.Sandbox().AgentDisabled()
 }
 
 // isFirewallEnabled checks if AWF firewall is enabled for the workflow
@@ -34,15 +34,15 @@ func isFirewallEnabled(input engineInput) bool {
 	}
 
 	// Check network.firewall configuration (deprecated)
-	if workflowData != nil && workflowData.Slices.Network.Firewall != nil {
-		enabled := workflowData.Slices.Network.Firewall.Enabled
+	if workflowData != nil && workflowData.Network().Firewall != nil {
+		enabled := workflowData.Network().Firewall.Enabled
 		firewallLog.Printf("Firewall enabled check: %v", enabled)
 		return enabled
 	}
 
 	// Check if sandbox is enabled (via sandbox.agent or legacy sandbox.type field)
 	// When sandbox is enabled, the firewall is implicitly enabled
-	if workflowData != nil && isSandboxEnabled(&workflowData.Slices.Sandbox, &workflowData.Slices.Network) {
+	if workflowData != nil && isSandboxEnabled(new(workflowData.Sandbox()), new(workflowData.Network())) {
 		firewallLog.Print("Firewall implicitly enabled via sandbox configuration")
 		return true
 	}
@@ -65,8 +65,8 @@ func getFirewallConfig(input engineInput) *FirewallConfig {
 	}
 
 	// Check resolved firewall configuration from network permissions
-	if workflowData.Slices.Network.Firewall != nil {
-		config := workflowData.Slices.Network.Firewall
+	if workflowData.Network().Firewall != nil {
+		config := workflowData.Network().Firewall
 		if agentVersion != "" {
 			if config.Version == agentVersion {
 				return config
@@ -106,7 +106,7 @@ func getAgentConfig(input engineInput) *AgentSandboxConfig {
 		return nil
 	}
 
-	return workflowData.Slices.Sandbox.Agent
+	return workflowData.Sandbox().Agent
 }
 
 // isCloudHypervisorRuntime returns true when the agent should run inside a Cloud
@@ -149,7 +149,7 @@ func isAWFNetworkIsolationEnabled(input engineInput) bool {
 	if isNVXRuntime(workflowData) {
 		return true
 	}
-	// Inline threat detection and evals run a standalone AWF with no MCP sidecars, so
+	// Threat detection and evals run a standalone AWF with no MCP sidecars, so
 	// there is nothing to attach to the isolated topology.
 	if workflowData != nil && (workflowRunPhase(workflowData) == runPhaseDetection || workflowRunPhase(workflowData) == runPhaseEvals) {
 		return false
@@ -159,7 +159,7 @@ func isAWFNetworkIsolationEnabled(input engineInput) bool {
 
 // isAWFAgentOnNetworkIsolationTopology reports whether AWF places the agent on its
 // network-isolation topology, which depends only on the sandbox runtime profile.
-// Unlike isAWFNetworkIsolationEnabled it does not exempt inline threat detection
+// Unlike isAWFNetworkIsolationEnabled it does not exempt threat detection
 // and evals: those runs attach no sidecars, but AWF still runs the agent on the
 // isolated topology, so addresses the agent must reach (such as the LLM gateway on
 // the api-proxy container) must follow it.

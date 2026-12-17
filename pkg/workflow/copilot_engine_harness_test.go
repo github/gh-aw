@@ -26,10 +26,10 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 
 	t.Run("Execution step uses driver in non-sandbox mode", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:         "test-workflow",
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Tools:        NewTools(make(map[string]any)),
-			SafeOutputs:  nil,
+			DisplayName: "test-workflow",
+			Engine:      &EngineConfig{ID: "copilot"},
+			Tools:       NewTools(make(map[string]any)),
+			SafeOutputs: nil,
 		}
 
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
@@ -66,19 +66,19 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 	} {
 		t.Run("AWF execution stages activated Copilot CLI binary for "+tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name: "test-workflow",
-				EngineConfig: &EngineConfig{
+				DisplayName: "test-workflow",
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							ID:      "awf",
-							Runtime: tt.runtime,
-						},
-					}},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						ID:      "awf",
+						Runtime: tt.runtime,
+					},
+				},
 			}
 
 			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
@@ -106,14 +106,14 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 
 	t.Run("AWF custom command does not require installed Copilot CLI binary", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID:      "copilot",
 				Command: "custom-copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}
 
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
@@ -126,8 +126,8 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 
 	t.Run("Execution step uses configured custom driver instead of built-in", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID:            "copilot",
 				HarnessScript: "custom_copilot_harness.cjs",
 			},
@@ -155,8 +155,8 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 
 	t.Run("Execution serializes engine.command into shell script", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID:      "copilot",
 				Command: `bash -lc 'echo custom command'`,
 			},
@@ -218,17 +218,17 @@ func TestCopilotGeneratedHarnessCommandSupportsSpacedRunnerPaths(t *testing.T) {
 	}{
 		{
 			name:         "CLI",
-			workflowData: &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}},
+			workflowData: &WorkflowData{Engine: &EngineConfig{ID: "copilot"}},
 			wantArgs:     []string{harnessPath, mountedCopilotPath},
 		},
 		{
 			name:         "SDK",
-			workflowData: &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true}},
+			workflowData: &WorkflowData{Engine: &EngineConfig{ID: "copilot", CopilotSDK: true}},
 			wantArgs:     []string{harnessPath, nodePath, sdkDriverPath, mountedCopilotPath},
 		},
 		{
 			name:         "SDK arbitrary driver",
-			workflowData: &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true, Driver: "custom-driver"}},
+			workflowData: &WorkflowData{Engine: &EngineConfig{ID: "copilot", CopilotSDK: true, Driver: "custom-driver"}},
 			wantArgs:     []string{harnessPath, "custom-driver", mountedCopilotPath},
 		},
 	}
@@ -281,8 +281,8 @@ func TestCopilotSandboxHarnessPreservesRunnerTemp(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				data := &WorkflowData{
-					EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: sdk},
-					Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}}},
+					Engine:  &EngineConfig{ID: "copilot", CopilotSDK: sdk},
+					Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}},
 				}
 				commandName, _ := engine.resolveCopilotCommand(NewMainEngineRun(data), true)
 				invocation := buildAWFInvocationCommand(buildAWFCommandScriptInput{

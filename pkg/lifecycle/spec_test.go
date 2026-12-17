@@ -4,6 +4,7 @@ package lifecycle_test
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -27,14 +28,6 @@ func specIdentity() lifecycle.Identity {
 func TestSpec_Constants_RuleVersion(t *testing.T) {
 	assert.Equal(t, "gh-aw-adoption-v1", lifecycle.RuleVersion,
 		"Public API documents the adoption rule version")
-}
-
-func TestSpec_FallbackEffectClass(t *testing.T) {
-	rule, ok := lifecycle.RuleFor("create_pull_request_fallback_issue")
-	require.True(t, ok)
-	assert.Equal(t, "fallback", rule.EffectClass)
-	assert.False(t, rule.ValueEligible)
-	assert.False(t, rule.FallbackToDelivery)
 }
 
 func TestSpec_PublicAPI_Delivered(t *testing.T) {
@@ -122,25 +115,34 @@ func TestSpec_PublicAPI_IsHuman(t *testing.T) {
 	}
 }
 
-func TestSpec_DesignDecision_RuleForClonesSignals(t *testing.T) {
+// TestSpec_ThreadSafety_RuleForClonesSignals derives from Thread Safety and
+// Design Decisions: callers may independently mutate returned signal slices.
+func TestSpec_ThreadSafety_RuleForClonesSignals(t *testing.T) {
 	original, ok := lifecycle.RuleFor("create_issue")
 	require.True(t, ok, "the output type in the usage example must have a rule")
 	original.HumanDecision = slices.Clone(original.HumanDecision)
 	original.Rejection = slices.Clone(original.Rejection)
 	original.Reversal = slices.Clone(original.Reversal)
-	copyRule, ok := lifecycle.RuleFor("create_issue")
-	require.True(t, ok, "the documented output rule must remain registered")
+	for caller := range 8 {
+		t.Run("caller "+strconv.Itoa(caller), func(t *testing.T) {
+			t.Parallel()
+			copyRule, ok := lifecycle.RuleFor("create_issue")
+			require.True(t, ok, "the documented output rule must remain registered")
 
-	for _, signals := range [][]string{copyRule.HumanDecision, copyRule.Rejection, copyRule.Reversal} {
-		for i := range signals {
-			signals[i] = "caller-owned-change"
-		}
+			// A distinct marker per caller also exposes sharing between callers.
+			marker := "caller-owned-change-" + strconv.Itoa(caller)
+			for _, signals := range [][]string{copyRule.HumanDecision, copyRule.Rejection, copyRule.Reversal} {
+				for i := range signals {
+					signals[i] = marker
+				}
+			}
+			copyRule.EffectClass = marker
+
+			fresh, ok := lifecycle.RuleFor("create_issue")
+			require.True(t, ok, "changing a returned rule must not remove its registration")
+			assert.Equal(t, original, fresh, "RuleFor must isolate registered rules from concurrent callers")
+		})
 	}
-	copyRule.EffectClass = "caller-owned-change"
-
-	fresh, ok := lifecycle.RuleFor("create_issue")
-	require.True(t, ok, "changing a returned rule must not remove its registration")
-	assert.Equal(t, original, fresh, "RuleFor must isolate registered rules and all signal slices from callers")
 
 	_, ok = lifecycle.RuleFor("unregistered-spec-test-output")
 	assert.False(t, ok, "RuleFor must identify an unregistered output type")
@@ -240,3 +242,5 @@ func TestSpec_PublicAPI_Merge(t *testing.T) {
 // SPEC_AMBIGUITY: README.md does not enumerate valid observation states and
 // signals or their authority ordering, so Observe transitions and observation
 // precedence in Merge cannot be specified here without adding assumptions.
+// It also does not map output types to effect classes, so concrete fallback
+// and infrastructure registrations cannot be asserted from this specification.

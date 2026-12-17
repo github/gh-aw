@@ -23,7 +23,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -72,13 +71,13 @@ func normalizeCopilotBashCommand(cmdStr string) string {
 // It handles bash/shell tools, edit tools, safe outputs, mcp-scripts, and MCP server tools.
 // Returns a sorted list of arguments ready to be passed to the Copilot CLI.
 func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []string { //nolint:largefunc // Existing engine permission mapping is intentionally centralized.
-	tools := workflowData.engineVisibleTools()
+	tools := workflowData.EngineVisibleTools()
 	copilotEngineToolsLog.Printf("Computing tool arguments: tools=%d", len(tools))
 
 	var args []string
 	hasRestrictedBashAllowlist := false
 	hasUnrestrictedBash := false
-	bashDisabled := workflowData.effectiveTools().bashDisabled
+	bashDisabled := workflowData.EffectiveTools().BashDisabled
 
 	// Check if bash has wildcard - if so, use --allow-all-tools in CLI mode.
 	// SDK mode and restricted-network workflows must keep shell permission scoped
@@ -90,7 +89,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []s
 				if cmdStr, ok := cmd.(string); ok {
 					if cmdStr == ":*" || cmdStr == "*" {
 						if isCopilotSDKMode(workflowData) ||
-							hasNetworkRestrictions(&workflowData.Slices.Network) {
+							hasNetworkRestrictions(new(workflowData.Network())) {
 							hasUnrestrictedBash = true
 							break
 						}
@@ -127,7 +126,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []s
 						} else {
 							sanitized, wasSanitized := sanitizeCopilotShellCommand(cmdStr)
 							if wasSanitized {
-								fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+								workflowData.EmitDiagnostic(console.FormatWarningMessage(
 									fmt.Sprintf("bash tool %q contains single quotes that crash Copilot CLI; "+
 										"truncated to safe prefix %q for shell() prefix-matching. "+
 										"Use %q in your workflow to silence this warning.",
@@ -162,17 +161,17 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []s
 
 	// Handle safe_outputs MCP server - allow all tools if safe outputs are enabled
 	// This includes both safeOutputs config and safeOutputs.Jobs
-	if workflowData.safeOutputsEnabled {
+	if workflowData.SafeOutputsEnabled() {
 		copilotEngineToolsLog.Print("Safe-outputs enabled, adding MCP server permission")
 		args = append(args, "--allow-tool", constants.SafeOutputsMCPServerID.String())
 	}
 
 	// Handle mcp_scripts MCP server - allow the server if mcp-scripts are configured and feature flag is enabled
-	if workflowData.Slices.MCPScripts.Enabled() {
+	if workflowData.MCPScripts().Enabled() {
 		args = append(args, "--allow-tool", constants.MCPScriptsMCPServerID.String())
 	}
 
-	if workflowData.Slices.LSP.MCPEnabled() {
+	if workflowData.EffectiveTools().LSP.MCPEnabled() {
 		for _, tool := range lspMCPTools(workflowData) {
 			args = append(args, "--allow-tool", fmt.Sprintf("%s(%s)", lspMCPServerName, tool))
 		}
@@ -206,7 +205,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []s
 		// GitHub is a special case - it's an MCP server but doesn't have explicit MCP config in the workflow
 		// It gets MCP configuration through the parser's processBuiltinMCPTool
 		if toolName == "github" {
-			if _, explicitlyDisabled := workflowData.effectiveTools().explicitlyDisabledTools["github"]; explicitlyDisabled {
+			if _, explicitlyDisabled := workflowData.EffectiveTools().ExplicitlyDisabledTools["github"]; explicitlyDisabled {
 				continue
 			}
 			if toolConfigMap, ok := toolConfig.(map[string]any); ok {

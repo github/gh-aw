@@ -31,20 +31,22 @@ func TestPushRepoMemoryJobConditionalDetection(t *testing.T) {
 
 	expr := "${{ inputs.enable-threat-detection }}"
 	data := &WorkflowData{
-		Name:         "Test Workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		RunsOn:       "runs-on: ubuntu-latest",
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{TitlePrefix: "[bot] "},
 			ThreatDetection: &ThreatDetectionConfig{
 				EnabledExpr: &expr,
 			},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{ID: "default"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{ID: "default"},
+				},
+			}},
+		},
 	}
 
 	// When detection is conditional, IsDetectionJobEnabled returns true
@@ -84,20 +86,22 @@ func TestUpdateCacheMemoryJobConditionalDetection(t *testing.T) {
 
 	expr := "${{ inputs.enable-threat-detection }}"
 	data := &WorkflowData{
-		Name:         "Test Workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		RunsOn:       "runs-on: ubuntu-latest",
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{TitlePrefix: "[bot] "},
 			ThreatDetection: &ThreatDetectionConfig{
 				EnabledExpr: &expr,
 			},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default"},
+				},
+			}},
+		},
 	}
 
 	// When detection is conditional, IsDetectionJobEnabled returns true
@@ -138,14 +142,14 @@ func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:         "Test Workflow",
-		WorkflowID:   "my-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		RunsOn:       "runs-on: ubuntu-latest",
-		Slices: FeatureSlices{Experiments: experiments.Config{
+		DisplayName: "Test Workflow",
+		WorkflowID:  "my-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Experiments: experiments.Config{
 			Storage:     experiments.StorageRepo,
 			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
-		}},
+		},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -167,20 +171,19 @@ func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
 }
 
 func TestBuildPushExperimentsStateJob_GHESUsesExactArtifactName(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetGHESCompat(true)
+	compiler := NewFileCompiler(CompilerOptions{GHESCompat: true})
 	compiler.configureGHESCompatibility()
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:         "Test Workflow",
-		WorkflowID:   "my-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		RunsOn:       "runs-on: ubuntu-latest",
-		Slices: FeatureSlices{Experiments: experiments.Config{
+		DisplayName: "Test Workflow",
+		WorkflowID:  "my-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Experiments: experiments.Config{
 			Storage:     experiments.StorageRepo,
 			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
-		}},
+		},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -201,14 +204,14 @@ func TestBuildPushExperimentsStateJob_CacheStorage(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:         "Test Workflow",
-		WorkflowID:   "my-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		RunsOn:       "runs-on: ubuntu-latest",
-		Slices: FeatureSlices{Experiments: experiments.Config{
+		DisplayName: "Test Workflow",
+		WorkflowID:  "my-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Experiments: experiments.Config{
 			Storage:     experiments.StorageCache,
 			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
-		}},
+		},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -223,11 +226,11 @@ func TestBuildPushExperimentsStateJob_NoExperiments(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:         "Test Workflow",
-		WorkflowID:   "my-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		RunsOn:       "runs-on: ubuntu-latest",
-		Slices:       FeatureSlices{Experiments: experiments.Config{Storage: experiments.StorageRepo}},
+		DisplayName: "Test Workflow",
+		WorkflowID:  "my-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Experiments: experiments.Config{Storage: experiments.StorageRepo},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -280,15 +283,13 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:         "Test Workflow",
-		WorkflowID:   "my-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		RunsOn:       "runs-on: ubuntu-latest",
-		Slices: FeatureSlices{
-			Evals: evals.Config{
-				Questions: []evals.Question{
-					{ID: "builds", Question: "Does it build?"},
-				},
+		DisplayName: "Test Workflow",
+		WorkflowID:  "my-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Evals: evals.Config{
+			Questions: []evals.Question{
+				{ID: "builds", Question: "Does it build?"},
 			},
 		},
 	}
@@ -315,7 +316,7 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 	assert.NotContains(t, stepsYAML, "evals_status.json", "the not-evaluated marker must not be pushed as answer history")
 
 	assert.NotContains(t, job.Needs, string(constants.AgentJobName))
-	data.Slices.ModelPolicy.AdaptiveRouting = true
+	data.ModelPolicy.AdaptiveSetting.Enabled = true
 	job, err = compiler.buildPushEvalsStateJob(data)
 	require.NoError(t, err)
 	assert.Contains(t, job.Needs, string(constants.AgentJobName))
@@ -323,21 +324,18 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 }
 
 func TestBuildPushEvalsStateJob_GHESUsesExactArtifactName(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetGHESCompat(true)
+	compiler := NewFileCompiler(CompilerOptions{GHESCompat: true})
 	compiler.configureGHESCompatibility()
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:         "Test Workflow",
-		WorkflowID:   "my-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		RunsOn:       "runs-on: ubuntu-latest",
-		Slices: FeatureSlices{
-			Evals: evals.Config{
-				Questions: []evals.Question{
-					{ID: "builds", Question: "Does it build?"},
-				},
+		DisplayName: "Test Workflow",
+		WorkflowID:  "my-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Evals: evals.Config{
+			Questions: []evals.Question{
+				{ID: "builds", Question: "Does it build?"},
 			},
 		},
 	}

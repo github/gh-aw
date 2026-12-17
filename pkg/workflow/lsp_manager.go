@@ -60,11 +60,7 @@ func (m *LSPManager) CopilotLSPServers() map[string]LSPServerConfig {
 //
 // Pass nil for workflowData to get secure defaults (scripts disabled, cooldown on).
 func (m *LSPManager) GenerateInstallSteps(workflowData *WorkflowData) []GitHubActionStep {
-	var pins LSPInstallPins
-	if workflowData != nil {
-		pins = workflowData.Slices.LSP.Pins
-	}
-	return m.generateInstallSteps(workflowData, false, pins)
+	return m.generateInstallSteps(workflowData, false, workflowData.EffectiveTools().LSP.Pins)
 }
 
 func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated bool, pins LSPInstallPins) []GitHubActionStep {
@@ -79,7 +75,7 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 	runInstallScripts := false
 	cooldownEnabled := true
 	if workflowData != nil {
-		runInstallScripts = workflowData.Slices.Runtimes.RunInstallScripts
+		runInstallScripts = workflowData.Runtimes.RunInstallScripts
 		cooldownEnabled = resolveRuntimeCooldown(workflowData, "node")
 	}
 

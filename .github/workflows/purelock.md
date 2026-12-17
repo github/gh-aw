@@ -283,7 +283,7 @@ Always — on pull request, noop, or exhausted list — write `/tmp/gh-aw/cache-
 
 ---
 description: Confirms purity and writes a maximum-coverage testify suite for a single pure Go function
-model: large
+model: medium
 ---
 
 You are a focused test writer for a single Go function. Your only job is to generate and validate the test suite for the function described in your input file, then write the result.

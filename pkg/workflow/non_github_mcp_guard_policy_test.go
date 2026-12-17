@@ -222,7 +222,9 @@ func TestAgenticWorkflowsMCPWithGuardPoliciesJSON(t *testing.T) {
 	}
 
 	var output strings.Builder
-	renderAgenticWorkflowsMCPConfigWithOptions(&output, true, false, ActionModeRelease, guardPolicies, nil, false)
+	renderAgenticWorkflowsMCPConfigWithOptions(&output, MCPRendererOptions{
+		IsLast: true, ActionMode: ActionModeRelease, WriteSinkGuardPolicies: guardPolicies,
+	})
 
 	result := output.String()
 	assert.Contains(t, result, "\"guard-policies\"", "agentic-workflows should have guard-policies in JSON")

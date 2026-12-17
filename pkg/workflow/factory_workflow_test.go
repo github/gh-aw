@@ -55,10 +55,10 @@ func TestFactorySampleExecution(t *testing.T) {
 	assert.False(t, def.Behaviors.Installation.PostInstallScripts)
 
 	data := &WorkflowData{
-		Name:         "factory-test",
-		Model:        "copilot/gpt-5.2",
-		EngineConfig: &EngineConfig{ID: "factory", Version: def.Version},
-		Slices:       FeatureSlices{ExcludedEnv: excludedenv.Config{Names: factoryExcludedEnv}},
+		DisplayName: "factory-test",
+		Model:       "copilot/gpt-5.2",
+		Engine:      &EngineConfig{ID: "factory", Version: def.Version},
+		ExcludedEnv: excludedenv.Config{Names: factoryExcludedEnv},
 	}
 	var installation strings.Builder
 	for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
@@ -76,7 +76,7 @@ func TestFactorySampleExecution(t *testing.T) {
 	assert.Contains(t, execution.String(), "factory_harness.cjs")
 	assert.Contains(t, execution.String(), "FACTORY_MODEL: copilot/gpt-5.2")
 	assert.NotContains(t, execution.String(), "FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}")
-	for _, name := range data.Slices.ExcludedEnv.Names {
+	for _, name := range data.ExcludedEnv.Names {
 		assert.Contains(t, execution.String(), "--exclude-env "+name)
 	}
 	assert.Contains(t, execution.String(), "GH_AW_ENGINE_VERSION: "+def.Version)

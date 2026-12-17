@@ -51,12 +51,16 @@ func safeOutputsJobTimeoutMinutes(data *WorkflowData) int {
 // the built-in job default, the built-in default is raised to cover it. When
 // AWF enforces a literal agentTimeout, the implicit default reserves setup and
 // artifact-upload headroom above the padded execution step within runner limits.
-func resolveAgentJobTimeoutValue(data *WorkflowData) string {
+func resolveAgentJobTimeoutValue(data *WorkflowData, useSamples ...bool) string {
 	if override, ok := builtinJobTimeoutOverride(data, string(constants.AgentJobName)); ok {
 		return override
 	}
 	requiredJob := int(constants.DefaultAgentJobTimeout / time.Minute)
-	if agentTimeout := awfEnforcedAgentTimeoutMinutes(data); agentTimeout > 0 {
+	agentTimeout := 0
+	if !effectiveSamplesFlag(data, useSamples...) {
+		agentTimeout = awfEnforcedAgentTimeoutMinutes(data)
+	}
+	if agentTimeout > 0 {
 		runnerMax := agentRunnerMaxTimeoutMinutes(data)
 		paddedStep := addHeadroomWithinCap(agentTimeout, awfStepTimeoutHeadroomMinutes, minPositive(runnerMax, githubActionsMaxStepTimeoutMinutes))
 		if candidate := addHeadroomWithinCap(paddedStep, awfAgentJobHeadroomMinutes, runnerMax); candidate > requiredJob {
@@ -92,7 +96,7 @@ func resolveExecutionStepTimeoutValue(data *EngineRun) string {
 // expression.
 func awfEnforcedAgentTimeoutMinutes(input engineInput) int {
 	data := engineSettings(input)
-	if data == nil || workflowRunPhase(data) == runPhaseDetection || data.skipTimeoutHeadroom || !isFirewallEnabled(data) {
+	if data == nil || workflowRunPhase(data) == runPhaseDetection || data.SkipTimeoutHeadroom() || !isFirewallEnabled(data) {
 		return 0
 	}
 	return resolveAWFAgentTimeoutMinutes(data, getFirewallConfig(data))
@@ -100,7 +104,7 @@ func awfEnforcedAgentTimeoutMinutes(input engineInput) int {
 
 func agentStepHeadroomCapMinutes(data *EngineRun) int {
 	capMinutes := minPositive(agentRunnerMaxTimeoutMinutes(data), githubActionsMaxStepTimeoutMinutes)
-	return minPositive(capMinutes, data.agentJobCapMinutes)
+	return minPositive(capMinutes, data.AgentJobCapMinutes())
 }
 
 // agentRunnerMaxTimeoutMinutes returns the known GitHub Actions job timeout cap
@@ -108,14 +112,14 @@ func agentStepHeadroomCapMinutes(data *EngineRun) int {
 // expression-based.
 func agentRunnerMaxTimeoutMinutes(input engineInput) int {
 	data := engineSettings(input)
-	if data == nil || strings.TrimSpace(data.RunsOn) == "" {
+	if data == nil || strings.TrimSpace(data.RunsOn()) == "" {
 		return githubHostedRunnerMaxJobTimeoutMinutes
 	}
-	if strings.Contains(data.RunsOn, "${{") {
+	if strings.Contains(data.RunsOn(), "${{") {
 		return 0
 	}
 	var parsed map[string]any
-	if err := yaml.Unmarshal([]byte(data.RunsOn), &parsed); err != nil {
+	if err := yaml.Unmarshal([]byte(data.RunsOn()), &parsed); err != nil {
 		return 0
 	}
 	runsOn, exists := parsed["runs-on"]

@@ -12,19 +12,19 @@ import (
 // all job-level outputs derived from the handler, SARIF artifact upload, custom action steps,
 // and the named convenience outputs for first-created items.
 // It returns the collected steps, outputs map, and the list of safe-output step names registered.
-func (c *Compiler) buildSafeOutputsHandlerOutputsAndActionSteps(data *WorkflowData, agentArtifactPrefix, markdownPath string) ([]string, map[string]string, []string, error) {
+func (c *Compiler) buildSafeOutputsHandlerOutputsAndActionSteps(in outputJobInputs, data *WorkflowData, agentArtifactPrefix string) ([]string, map[string]string, []string, error) {
 	state := safeOutputsHandlerOutputsAndActionState{outputs: make(map[string]string)}
 	if err := c.appendCustomScriptFilesStep(data, &state); err != nil {
 		return nil, nil, nil, err
 	}
 	c.appendUploadArtifactStagingDownloadStep(data, agentArtifactPrefix, &state)
-	if err := c.appendHandlerManagerStep(data, &state); err != nil {
+	if err := c.appendHandlerManagerStep(in.engines, data, &state); err != nil {
 		return nil, nil, nil, err
 	}
-	state.steps = append(state.steps, c.buildWorkQueueFinishStep(data)...)
+	state.steps = append(state.steps, c.buildWorkQueueFinishStep(in.engines, data)...)
 	c.appendLedgerTransactionsArtifactUpload(data, &state)
 	c.appendSarifArtifactUploadStep(data, agentArtifactPrefix, &state)
-	if err := c.appendCustomActionSteps(data, markdownPath, &state); err != nil {
+	if err := c.appendCustomActionSteps(data, in.markdownPath, &state); err != nil {
 		return nil, nil, nil, err
 	}
 	addNamedSafeOutputHandlerOutputs(data, state.outputs)
@@ -50,11 +50,11 @@ func hasHandlerManagerTypes(data *WorkflowData) bool {
 		isRoutedRequestContinuation(data.SafeOutputs) || // Process Safe Outputs is the only route consumer
 		len(data.SafeOutputs.Scripts) > 0 || // Custom scripts run in the handler loop
 		len(data.SafeOutputs.Actions) > 0 || // Custom actions need handler to export their payloads
-		(data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled())
+		(data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled())
 }
 
 func (c *Compiler) appendLedgerTransactionsArtifactUpload(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) {
-	if data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled() {
+	if data.EffectiveTools().Memory.Ledger == nil || !data.EffectiveTools().Memory.Ledger.Enabled() {
 		return
 	}
 	state.steps = append(state.steps,
@@ -116,14 +116,17 @@ func (c *Compiler) appendUploadArtifactStagingDownloadStep(data *WorkflowData, a
 
 // appendHandlerManagerStep appends the consolidated handler manager step, when the workflow
 // declares any safe-output type it handles, and records its outputs and step name.
-func (c *Compiler) appendHandlerManagerStep(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) error {
+func (c *Compiler) appendHandlerManagerStep(engines engineBinding, data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) error {
 	if hasHandlerManagerTypes(data) {
 		consolidatedSafeOutputsJobLog.Print("Using handler manager for safe outputs")
-		handlerManagerSteps, err := c.buildHandlerManagerStep(data)
+		handlerManagerSteps, err := c.buildBoundHandlerManagerStep(engines, data)
 		if err != nil {
 			return err
 		}
 		state.steps = append(state.steps, handlerManagerSteps...)
+		checkouts := NewCheckoutManager(data.Checkout.Entries)
+		checkouts.resolveUnsignedCheckoutPushes(data.SafeOutputs)
+		state.steps = append(state.steps, checkouts.unsignedPushCleanupSteps()...)
 		state.safeOutputStepNames = append(state.safeOutputStepNames, "process_safe_outputs")
 		addHandlerManagerOutputs(data, state.outputs)
 	}
@@ -188,7 +191,7 @@ func addHandlerManagerOutputs(data *WorkflowData, outputs map[string]string) {
 // addConditionalHandlerManagerOutputs exposes trusted queue-control and handler-manager
 // outputs only when the corresponding queue role or safe-output type is configured.
 func addConditionalHandlerManagerOutputs(data *WorkflowData, outputs map[string]string) {
-	if isWorkQueueParticipant(data) && data.Slices.WorkQueue.HasPolicy() {
+	if isWorkQueueParticipant(data) && data.EffectiveTools().WorkQueue.HasPolicy() {
 		outputs["work_queue_requests"] = "${{ steps.work_queue_controls.outputs.work_queue_requests }}"
 	}
 	if workQueueRequiresAssignment(data) {

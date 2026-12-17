@@ -41,8 +41,8 @@ func TestCustomJobStagingWithoutAuthorization(t *testing.T) {
 				raw["staged"] = test.global
 			}
 			config := authorizationTestConfig(t, raw)
-			compiler := NewCompiler()
-			_, err := compiler.buildSafeJobs(&WorkflowData{SafeOutputs: config}, false)
+			compiler := newJobBuilderCompiler()
+			_, err := compiler.buildSafeJobs(compiler.outputInputs(compiler.markdownPath), &WorkflowData{SafeOutputs: config}, false)
 			require.NoError(t, err)
 			job, exists := compiler.jobManager.GetJob("notify")
 			require.True(t, exists)
@@ -116,7 +116,7 @@ func TestGlobalAuthorizationIsNotAnAgentTool(t *testing.T) {
 		"authorization": authorizationTestAuthority("https://authority.example/a"),
 		"add-comment":   map[string]any{},
 	})
-	generated, err := generateSafeOutputsConfig(&WorkflowData{SafeOutputs: config})
+	generated, err := generateSafeOutputsConfig(&WorkflowData{SafeOutputs: config}, nil)
 	require.NoError(t, err)
 	var agentConfig map[string]any
 	require.NoError(t, json.Unmarshal([]byte(generated), &agentConfig))

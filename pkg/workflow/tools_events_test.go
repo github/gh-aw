@@ -13,7 +13,7 @@ import (
 // types in the generated on: section.
 func TestBuildCommandTriggerEventsMap_SlashCommandOnly_NoLabeledEvent(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{
+		Triggers: TriggerSummary{
 			Commands: commands.Config{
 				Slash: commands.SlashConfig{
 					Names:       []string{"deploy"},
@@ -42,7 +42,7 @@ func TestBuildCommandTriggerEventsMap_SlashCommandOnly_NoLabeledEvent(t *testing
 // label_command is configured alongside slash_command, the "labeled" type IS included.
 func TestBuildCommandTriggerEventsMap_WithLabelCommand_IncludesLabeledEvent(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{
+		Triggers: TriggerSummary{
 			Commands: commands.Config{
 				Slash: commands.SlashConfig{
 					Names:       []string{"deploy"},

@@ -8,10 +8,10 @@ import (
 )
 
 func (e *BehaviorDefinedEngine) RenderMCPConfig(sb *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
-	return e.renderMCPConfig(sb, tools, mcpTools, workflowData, actionPinServices{})
+	return e.renderMCPConfig(sb, tools, mcpTools, workflowData, mcpRenderInputs{})
 }
 
-func (e *BehaviorDefinedEngine) renderMCPConfig(sb *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, pins actionPinServices) error {
+func (e *BehaviorDefinedEngine) renderMCPConfig(sb *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
 	// The rendered config is piped to start_mcp_gateway.cjs, which is what actually
 	// launches the MCP gateway container. It must therefore be emitted even when the
 	// engine declares no MCP config path (e.g. engines with `mcp: false` that consume
@@ -21,7 +21,7 @@ func (e *BehaviorDefinedEngine) renderMCPConfig(sb *strings.Builder, tools map[s
 	if behavior := e.behavior(); behavior != nil && behavior.MCP != nil && behavior.MCP.ConfigPath != "" {
 		configPath = behavior.MCP.ConfigPath
 	}
-	return renderDefaultJSONMCPConfig(sb, tools, mcpTools, workflowData, configPath, pins)
+	return renderDefaultJSONMCPConfig(sb, tools, mcpTools, workflowData, configPath, inputs)
 }
 
 // harnessScriptHeredocDelimiter is the shell heredoc delimiter used when writing

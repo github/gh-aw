@@ -36,6 +36,7 @@ const (
 	StateUnset State = iota
 	StateDisabled
 	StateConfigured
+	stateSuppressed // render-only; unlike otlp: false, also excludes local metrics
 )
 
 // EndpointForm records how observability.otlp.endpoint was authored so
@@ -213,7 +214,6 @@ type Config struct {
 // enterprise defaults. Its zero value means observability has not been resolved.
 type Resolved struct {
 	State                  State
-	Suppressed             bool
 	EndpointForm           EndpointForm
 	Endpoints              []ResolvedEndpoint
 	UsesEnterpriseDefaults bool
@@ -225,15 +225,21 @@ type Resolved struct {
 	WorkloadIdentity       *WorkloadIdentity
 }
 
-// DryRun returns the telemetry-suppressed observability state used for dry runs
-// and isolated preparation jobs.
-func (Resolved) DryRun() Resolved {
-	return Resolved{Suppressed: true}
+// Bind leaves enterprise default expressions for Actions to evaluate at runtime.
+func Bind(r Resolved, suppress bool) Resolved {
+	if suppress {
+		return Resolved{State: stateSuppressed}
+	}
+	return r
+}
+
+func (r Resolved) DryRun() Resolved {
+	return Bind(r, true)
 }
 
 // IsResolved reports whether Resolve or DryRun produced this value.
 func (r Resolved) IsResolved() bool {
-	return r.Suppressed || r.State == StateDisabled || len(r.Endpoints) > 0
+	return r.IsSuppressed() || r.State == StateDisabled || len(r.Endpoints) > 0
 }
 
 // IsDisabled reports whether the main workflow explicitly set observability.otlp: false.
@@ -243,13 +249,13 @@ func (r Resolved) IsDisabled() bool {
 
 // IsSuppressed reports whether telemetry was suppressed via DryRun.
 func (r Resolved) IsSuppressed() bool {
-	return r.Suppressed
+	return r.State == stateSuppressed
 }
 
 // PrimaryEndpoint returns the first resolved OTLP endpoint, or the zero value
 // when observability is disabled, suppressed, or unresolved.
 func (r Resolved) PrimaryEndpoint() ResolvedEndpoint {
-	if r.Suppressed || r.State == StateDisabled || len(r.Endpoints) == 0 {
+	if r.IsSuppressed() || r.State == StateDisabled || len(r.Endpoints) == 0 {
 		return ResolvedEndpoint{}
 	}
 	return r.Endpoints[0]
@@ -258,13 +264,13 @@ func (r Resolved) PrimaryEndpoint() ResolvedEndpoint {
 // NeedsDefaultCredentialsCheck reports whether the runtime check validating
 // enterprise default OTLP credentials should be emitted.
 func (r Resolved) NeedsDefaultCredentialsCheck() bool {
-	return !r.Suppressed && r.State != StateDisabled && r.UsesEnterpriseDefaults
+	return !r.IsSuppressed() && r.State != StateDisabled && r.UsesEnterpriseDefaults
 }
 
 // GitHubAppCredentials returns the parsed GitHub App credential config when
 // observability is active and configured with client-id/app-id and private-key.
 func (r Resolved) GitHubAppCredentials() *githubapp.Config {
-	if r.Suppressed || r.State == StateDisabled || r.GitHubApp == nil {
+	if r.IsSuppressed() || r.State == StateDisabled || r.GitHubApp == nil {
 		return nil
 	}
 	return r.GitHubApp.CredentialConfig()
@@ -273,7 +279,7 @@ func (r Resolved) GitHubAppCredentials() *githubapp.Config {
 // ActiveWorkloadIdentity returns the workload identity config when
 // observability is active (neither disabled nor suppressed).
 func (r Resolved) ActiveWorkloadIdentity() *WorkloadIdentity {
-	if r.Suppressed || r.State == StateDisabled {
+	if r.IsSuppressed() || r.State == StateDisabled {
 		return nil
 	}
 	return r.WorkloadIdentity
@@ -282,7 +288,7 @@ func (r Resolved) ActiveWorkloadIdentity() *WorkloadIdentity {
 // ActiveGitHubAppOIDC returns the credential-less GitHub App OIDC config when
 // observability is active and uses OIDC rather than GitHub App credentials.
 func (r Resolved) ActiveGitHubAppOIDC() *GitHubAppAuth {
-	if r.Suppressed || r.State == StateDisabled || r.GitHubApp == nil || !r.GitHubApp.IsOIDC() {
+	if r.IsSuppressed() || r.State == StateDisabled || r.GitHubApp == nil || !r.GitHubApp.IsOIDC() {
 		return nil
 	}
 	return r.GitHubApp
@@ -291,7 +297,7 @@ func (r Resolved) ActiveGitHubAppOIDC() *GitHubAppAuth {
 // HasGitHubOIDCAuth reports whether OTLP export requires job-level
 // id-token: write (either workload identity or credential-less github-app OIDC).
 func (r Resolved) HasGitHubOIDCAuth() bool {
-	if r.Suppressed || r.State == StateDisabled {
+	if r.IsSuppressed() || r.State == StateDisabled {
 		return false
 	}
 	return r.WorkloadIdentity != nil || r.GitHubApp.IsOIDC()
@@ -359,7 +365,7 @@ func EncodeAttributes(attrs map[string]string) string {
 // AllowedDomains returns the statically resolvable hostnames needed for
 // workload identity exchange and configured OTLP trace/metrics endpoints.
 func (r Resolved) AllowedDomains() []string {
-	if r.Suppressed || r.State == StateDisabled {
+	if r.IsSuppressed() || r.State == StateDisabled {
 		return nil
 	}
 	var domains []string

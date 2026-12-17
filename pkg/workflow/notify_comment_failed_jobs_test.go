@@ -15,25 +15,25 @@ import (
 
 func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{Slices: FeatureSlices{Evals: evals.Config{Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}}}}}
+	data := &WorkflowData{Evals: evals.Config{Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}}}}
 	render := func() string {
-		steps, err := compiler.buildConclusionReportFailedJobsStep(data, "agent", false)
+		steps, err := compiler.buildConclusionReportFailedJobsStep(compiler.markdownPath, data, "agent", false)
 		require.NoError(t, err)
 		return strings.Join(steps, "")
 	}
 	require.NotContains(t, render(), "GH_AW_REPORT_EVALS_FAILURE")
-	data.Slices.ModelPolicy.AdaptiveRouting = true
+	data.ModelPolicy.AdaptiveSetting.Enabled = true
 	require.Contains(t, render(), "GH_AW_REPORT_EVALS_FAILURE: ${{ needs.agent.result == 'success' }}")
-	data.Slices.Evals = evals.Config{}
+	data.Evals = evals.Config{}
 	require.Contains(t, render(), `GH_AW_REPORT_EVALS_FAILURE: "false"`)
 }
 
 func TestConclusionMemorySaveEnvironment(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	for _, memories := range [][]RepoMemoryEntry{nil, {{ID: "default"}, {ID: "notes"}}} {
 		data := &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{},
-			Slices:      FeatureSlices{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: memories}}},
+			Tools:       &ToolsConfig{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: memories}}},
 		}
 		job, err := compiler.buildConclusionJob(data, "agent", nil)
 		require.NoError(t, err)
@@ -68,9 +68,9 @@ func TestConclusionMemorySaveEnvironment(t *testing.T) {
 }
 
 func TestConclusionJobResultsEnvironmentExcludesOutputs(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	job, err := compiler.buildConclusionJob(&WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{},
 	}, "agent", []string{"safe_outputs", "send_report"})
 	require.NoError(t, err)
@@ -144,9 +144,9 @@ func TestConclusionJobResultsEnvironmentExcludesOutputs(t *testing.T) {
 }
 
 func TestConclusionCustomPrerequisiteFailureReportingPath(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
-		Name: "Snapshot research",
+		DisplayName: "Snapshot research",
 		SafeOutputs: &SafeOutputsConfig{
 			ReportFailureAsIssue: templatableBoolPtr("false"),
 		},
@@ -171,7 +171,7 @@ func TestConclusionCustomPrerequisiteFailureReportingPath(t *testing.T) {
 	conclusion, err := compiler.buildConclusionJob(data, "agent", nil)
 	require.NoError(t, err)
 	require.NoError(t, compiler.jobManager.AddJob(conclusion))
-	require.NoError(t, compiler.buildFrontmatterCustomJobs(data, true))
+	require.NoError(t, compiler.buildCustomJobs(data, true))
 	require.NoError(t, compiler.finalizeBuiltJobs(data))
 
 	require.Contains(t, agent.Needs, "snapshot")

@@ -54,7 +54,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		awfConfig.Experimental = &AWFExperimentalConfig{ModelRouting: true}
 	}
 	if config.Run != nil {
-		awfConfig.Enclaves = buildAWFEnclavesConfig(config.Run.Slices.Enclaves)
+		awfConfig.Enclaves = buildAWFEnclavesConfig(config.Run.Enclaves())
 		if err := validateEnclaveDiagnosticsWithCache(config.Run, actionCache); err != nil {
 			return "", err
 		}
@@ -71,7 +71,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 
 	// ── Network section ──────────────────────────────────────────────────────
-	if config.AllowedDomains != "" || (config.Run != nil && config.Run.Slices.Network.ExplicitlyDefined) {
+	if config.AllowedDomains != "" || (config.Run != nil && config.Run.Network().ExplicitlyDefined) {
 		allowList := buildAWFAllowDomains(splitDomainList(config.AllowedDomains))
 		awfConfig.Network = &AWFNetworkConfig{
 			AllowDomains: allowList,
@@ -80,7 +80,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 	// Blocked domains (if configured in the workflow)
 	if config.Run != nil {
-		blockedDomainsStr := formatBlockedDomains(&config.Run.Slices.Network)
+		blockedDomainsStr := formatBlockedDomains(new(config.Run.Network()))
 		if blockedDomainsStr != "" {
 			if awfConfig.Network == nil {
 				awfConfig.Network = &AWFNetworkConfig{}
@@ -101,7 +101,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 
 	// ── Filesystem section ───────────────────────────────────────────────────
-	if config.Run != nil && config.Run.codexDetectorAWFSandbox {
+	if config.Run != nil && config.Run.CodexDetectorAWFSandbox() {
 		awfConfig.Filesystem = &AWFFilesystemConfig{AllowWrite: []string{detectorCandidateDir}}
 	} else if agent := getAgentConfig(config.Run); agent != nil &&
 		agent.Config != nil &&
@@ -133,7 +133,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	maxRuns := constants.DefaultMaxRuns
 	maxTurnCacheMisses := compilerenv.ResolveDefaultMaxTurnCacheMisses(constants.DefaultMaxTurnCacheMisses)
 	if config.Run != nil {
-		budgetCfg := config.Run.Slices.Budgets
+		budgetCfg := config.Run.Budgets()
 		if budgetCfg.MaxAICredits.Numeric != 0 {
 			maxAICredits = budgetCfg.MaxAICredits.Numeric
 		}
@@ -169,7 +169,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		EnableTokenSteering: tokenSteeringEnabled,
 	}
 	if isModelRoutingEnabled(config.Run) {
-		routing := config.Run.EngineConfig.ModelRouting
+		routing := config.Run.EngineConfig().ModelRouting
 		var endpoints []string
 		if apiProxySupportsRoutingEndpointsWithCache(config.Run, actionCache) {
 			endpoints = modelRoutingEngineEndpointsForWorkflow(config.EngineName, config.Run)
@@ -179,7 +179,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 			supportedEfforts = modelRoutingEngineSupportedEffortsForWorkflow(config.EngineName, config.Run)
 		}
 		var adaptiveSummaryFile string
-		if config.Run != nil && config.Run.Slices.ModelPolicy.AdaptiveRouting {
+		if config.Run != nil && config.Run.ModelPolicy().AdaptiveSetting.Enabled {
 			adaptiveSummaryFile = awfAdaptiveRoutingSummaryRuntimePathExpr
 		}
 		apiProxy.Routing = &AWFModelRoutingConfig{
@@ -208,7 +208,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		awfConfigLog.Printf("Skipping apiProxy.enableTokenSteering: AWF version %q requires at least %s", getAWFImageTag(firewallConfig), constants.AWFTokenSteeringMinVersion)
 	}
 
-	if usesConnectorInference(config.Run) || (config.Run != nil && config.Run.EngineConfig != nil && len(config.Run.EngineConfig.FallbackModels) > 0) {
+	if usesConnectorInference(config.Run) || (config.Run != nil && config.Run.EngineConfig() != nil && len(config.Run.EngineConfig().FallbackModels) > 0) {
 		// An exact connector grant or explicit chain must not silently insert a catalog-selected model.
 		disabled := TemplatableBool("false")
 		apiProxy.ModelFallback = &AWFModelFallbackConfig{Enabled: &disabled}
@@ -239,8 +239,8 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 
 	openaiTarget := extractAPIProxyTargetHost(config.Run, "OPENAI_BASE_URL", firewallConfig)
 	codexOpenAITarget := config.EngineName == "codex" && NewCodexEngine().ResolveLLMProvider(config.Run) == LLMProviderOpenAI
-	if codexOpenAITarget && config.Run != nil && config.Run.EngineConfig != nil && config.Run.EngineConfig.APITarget != "" {
-		openaiTarget = config.Run.EngineConfig.APITarget
+	if codexOpenAITarget && config.Run != nil && config.Run.EngineConfig() != nil && config.Run.EngineConfig().APITarget != "" {
+		openaiTarget = config.Run.EngineConfig().APITarget
 	}
 	if openaiTarget != "" {
 		targets["openai"] = &AWFAPITargetConfig{Host: openaiTarget}
@@ -273,7 +273,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		awfConfigLog.Printf("API proxy: custom %s authHeader=%s", provider, authHeader)
 	}
 	copilotTarget := resolveCopilotAPITarget(config.Run, awfSupportsHTTPAPITargets(firewallConfig))
-	if codexOpenAITarget && config.Run != nil && config.Run.EngineConfig != nil && config.Run.EngineConfig.APITarget != "" {
+	if codexOpenAITarget && config.Run != nil && config.Run.EngineConfig() != nil && config.Run.EngineConfig().APITarget != "" {
 		copilotTarget = ""
 	}
 	if copilotTarget != "" {
@@ -332,10 +332,10 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 
 	// ── Models section (nested under apiProxy per AWF config schema) ──────────
 	// Keep engine.model-catalog: false self-contained on gh-aw by omitting apiProxy.models.
-	if config.Run != nil && len(config.Run.Slices.ModelPolicy.Aliases) > 0 &&
-		(config.Run.EngineConfig == nil || !config.Run.EngineConfig.ModelCatalogDisabled) {
-		apiProxy.Models = config.Run.Slices.ModelPolicy.Aliases
-		awfConfigLog.Printf("Models section: %d alias entries", len(config.Run.Slices.ModelPolicy.Aliases))
+	if config.Run != nil && len(config.Run.ModelPolicy().Aliases) > 0 &&
+		(config.Run.EngineConfig() == nil || !config.Run.EngineConfig().ModelCatalogDisabled) {
+		apiProxy.Models = config.Run.ModelPolicy().Aliases
+		awfConfigLog.Printf("Models section: %d alias entries", len(config.Run.ModelPolicy().Aliases))
 	}
 	allowedModels, disallowedModels := resolveModelPolicyForAWFConfig(config.Run)
 	if isModelRoutingEnabled(config.Run) {
@@ -483,7 +483,7 @@ func marshalAWFConfigJSON(awfConfig *AWFConfigFile, input engineInput) (string, 
 
 	awfConfigLog.Printf("AWF config JSON generated: %d bytes", len(jsonStr))
 
-	if workflowData != nil && workflowData.ValidateAWFConfig {
+	if workflowData != nil && workflowData.ValidateAWFConfig() {
 		if err := validateAWFConfigJSON(jsonStr); err != nil {
 			return "", fmt.Errorf("invalid generated AWF config: expected awf-config JSON to satisfy the embedded schema; review the referenced field path and fix that workflow/frontmatter value: %w", err)
 		}
@@ -496,19 +496,11 @@ func buildHostedWebConfig(engineName, engineRuntimeID string, workflowData *Engi
 	if workflowData == nil {
 		return nil
 	}
-	networkCfg := workflowData.Slices.Network
+	networkCfg := workflowData.Network()
 	if networkCfg.HostedWeb == nil && !networkCfg.ExplicitlyDefined {
 		return nil
 	}
 	runtimeID := hostedWebRuntimeID(engineName, engineRuntimeID)
-	if runtimeID != "claude" && runtimeID != "codex" {
-		return nil
-	}
-	if !awfSupportsHostedWeb(firewallConfig) {
-		awfConfigLog.Printf("Skipping apiProxy.hostedWeb: AWF version %q requires at least %s", getAWFImageTag(firewallConfig), constants.AWFHostedWebMinVersion)
-		return nil
-	}
-
 	policy := networkCfg.HostedWeb
 	if policy == nil {
 		policy = &HostedWebPolicy{}
@@ -520,14 +512,20 @@ func buildHostedWebConfig(engineName, engineRuntimeID string, workflowData *Engi
 		BlockedDomains: policy.Blocked,
 		MaxUses:        policy.MaxUses,
 	}
+	config := &AWFHostedWebConfig{}
 	switch runtimeID {
 	case "claude":
-		return &AWFHostedWebConfig{Claude: awfPolicy}
+		config.Claude = awfPolicy
 	case "codex":
-		return &AWFHostedWebConfig{Codex: awfPolicy}
+		config.Codex = awfPolicy
 	default:
 		return nil
 	}
+	if !awfSupportsHostedWeb(firewallConfig) {
+		awfConfigLog.Printf("Skipping apiProxy.hostedWeb: AWF version %q requires at least %s", getAWFImageTag(firewallConfig), constants.AWFHostedWebMinVersion)
+		return nil
+	}
+	return config
 }
 
 func buildAWFCloudHypervisorConfig() *AWFCloudHypervisorConfig {
@@ -663,7 +661,7 @@ func extractDefaultAiCreditsPricing(workflowData *EngineRun) *AiCreditsPricingCo
 	if workflowData == nil {
 		return nil
 	}
-	p := workflowData.Slices.ModelPolicy.DefaultPricing
+	p := workflowData.ModelPolicy().DefaultPricing
 	if p == nil {
 		return nil
 	}
@@ -677,12 +675,12 @@ func extractDefaultAiCreditsPricing(workflowData *EngineRun) *AiCreditsPricingCo
 }
 
 func extractModelCostProviders(workflowData *EngineRun) map[string]any {
-	if workflowData == nil || len(workflowData.Slices.ModelPolicy.Costs) == 0 {
+	if workflowData == nil || len(workflowData.ModelPolicy().Costs) == 0 {
 		return nil
 	}
-	providers, ok := workflowData.Slices.ModelPolicy.Costs["providers"].(map[string]any)
+	providers, ok := workflowData.ModelPolicy().Costs["providers"].(map[string]any)
 	if !ok {
-		awfConfigLog.Printf("API proxy: authored models.providers has unexpected type %T; skipping provider overlay", workflowData.Slices.ModelPolicy.Costs["providers"])
+		awfConfigLog.Printf("API proxy: authored models.providers has unexpected type %T; skipping provider overlay", workflowData.ModelPolicy().Costs["providers"])
 		return nil
 	}
 	if len(providers) == 0 {
@@ -699,11 +697,11 @@ func getRunnerTopology(workflowData *EngineRun) runner.Topology {
 	if workflowData == nil {
 		return ""
 	}
-	return workflowData.Slices.Runner.Topology
+	return workflowData.Runner().Topology
 }
 
 // isArcDindTopology returns true when the workflow targets ARC/DinD runners.
 func isArcDindTopology(input engineInput) bool {
 	workflowData := engineSettings(input)
-	return workflowData != nil && workflowData.Slices.Runner.IsArcDind()
+	return workflowData != nil && workflowData.Runner().IsArcDind()
 }

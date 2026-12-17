@@ -11,6 +11,10 @@ import (
 )
 
 func TestHasMCPServers(t *testing.T) {
+	cacheOnly := NewTools(map[string]any{"github": false})
+	cacheOnly.Memory.Cache = &memory.CacheConfig{Caches: memory.DefaultCacheEntries()}
+	disabled := NewTools(map[string]any{"github": false, "cache-memory": false})
+	disabled.Memory.Cache = &memory.CacheConfig{}
 	tests := []struct {
 		name         string
 		workflowData *WorkflowData
@@ -44,18 +48,14 @@ func TestHasMCPServers(t *testing.T) {
 		{
 			name: "cache-only workflow still needs MCP bootstrap",
 			workflowData: &WorkflowData{
-				Tools: NewTools(map[string]any{"github": false}),
-				Slices: FeatureSlices{Memory: memory.Config{
-					Cache: &memory.CacheConfig{Caches: memory.DefaultCacheEntries()},
-				}},
+				Tools: cacheOnly,
 			},
 			expected: true,
 		},
 		{
 			name: "explicitly disabled cache memory does not need MCP bootstrap",
 			workflowData: &WorkflowData{
-				Tools:  NewTools(map[string]any{"github": false, "cache-memory": false}),
-				Slices: FeatureSlices{Memory: memory.Config{Cache: &memory.CacheConfig{}}},
+				Tools: disabled,
 			},
 			expected: false,
 		},
@@ -103,16 +103,14 @@ func TestHasMCPServers(t *testing.T) {
 			name: "workflow with mcp-scripts enabled",
 			workflowData: &WorkflowData{
 				Tools: NewTools(map[string]any{}),
-				Slices: FeatureSlices{
-					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
-						"mcp-scripts": true,
-					}},
-					MCPScripts: MCPScriptsConfig{
-						Tools: map[string]*MCPScriptToolConfig{
-							"test-tool": {
-								Name: "test-tool",
-								Run:  "echo test",
-							},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+					"mcp-scripts": true,
+				}},
+				MCPScripts: MCPScriptsConfig{
+					Tools: map[string]*MCPScriptToolConfig{
+						"test-tool": {
+							Name: "test-tool",
+							Run:  "echo test",
 						},
 					},
 				},
@@ -221,15 +219,13 @@ func TestHasMCPServers_EdgeCases(t *testing.T) {
 
 	t.Run("mcp-scripts without feature flag", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: NewTools(map[string]any{}),
-			Slices: FeatureSlices{
-				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{}},
-				MCPScripts: MCPScriptsConfig{
-					Tools: map[string]*MCPScriptToolConfig{
-						"test-tool": {
-							Name: "test-tool",
-							Run:  "echo test",
-						},
+			Tools:          NewTools(map[string]any{}),
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{}},
+			MCPScripts: MCPScriptsConfig{
+				Tools: map[string]*MCPScriptToolConfig{
+					"test-tool": {
+						Name: "test-tool",
+						Run:  "echo test",
 					},
 				},
 			},

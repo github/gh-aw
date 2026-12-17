@@ -3,9 +3,13 @@
 package workflow
 
 import (
+	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
@@ -210,8 +214,8 @@ func TestGenerateImportCheckoutAndMergeStepsRejectsWindowsRunner(t *testing.T) {
 	compiler := NewCompiler()
 	var yaml strings.Builder
 	data := &WorkflowData{
-		RunsOn:            "runs-on: windows-latest",
-		RepositoryImports: []string{"github/example@main"},
+		RunsOn:   "runs-on: windows-latest",
+		Document: WorkflowDocument{RepositoryImports: []string{"github/example@main"}},
 	}
 
 	err := compiler.generateImportCheckoutAndMergeSteps(&yaml, data)
@@ -565,9 +569,9 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			name: "basic workflow with copilot engine",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:            "Test Workflow",
-					MarkdownContent: "Test prompt",
-					EngineConfig: &EngineConfig{
+					DisplayName: "Test Workflow",
+					Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+					Engine: &EngineConfig{
 						ID: "copilot",
 					},
 					Tools: &ToolsConfig{},
@@ -588,10 +592,10 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			name: "workflow with repository imports",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:              "Test Workflow",
-					MarkdownContent:   "Test prompt",
-					RepositoryImports: []string{"github/example@main"},
-					EngineConfig: &EngineConfig{
+					DisplayName: "Test Workflow",
+					Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+					Document:    WorkflowDocument{RepositoryImports: []string{"github/example@main"}},
+					Engine: &EngineConfig{
 						ID: "copilot",
 					},
 					Tools: &ToolsConfig{},
@@ -610,12 +614,12 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			name: "workflow with custom steps",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:            "Test Workflow",
-					MarkdownContent: "Test prompt",
-					CustomSteps: `steps:
+					DisplayName: "Test Workflow",
+					Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+					Steps: `steps:
   - name: Custom Build
     run: make build`,
-					EngineConfig: &EngineConfig{
+					Engine: &EngineConfig{
 						ID: "copilot",
 					},
 					Tools: &ToolsConfig{},
@@ -632,12 +636,12 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			name: "workflow with safe outputs",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:            "Test Workflow",
-					MarkdownContent: "Test prompt",
+					DisplayName: "Test Workflow",
+					Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
 					SafeOutputs: &SafeOutputsConfig{
 						CreatePullRequests: &CreatePullRequestsConfig{},
 					},
-					EngineConfig: &EngineConfig{
+					Engine: &EngineConfig{
 						ID: "copilot",
 					},
 					Tools: &ToolsConfig{},
@@ -653,11 +657,13 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			name: "workflow with legacy agent import",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:            "Test Workflow",
-					MarkdownContent: "Test prompt",
-					AgentFile:       "test-agent.md",
-					AgentImportSpec: "github/example@main", // Parser only handles owner/repo format
-					EngineConfig: &EngineConfig{
+					// Parser only handles owner/repo format
+
+					DisplayName: "Test Workflow",
+					Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+					AgentFile:   "test-agent.md",
+					Document:    WorkflowDocument{AgentImportSpec: "github/example@main"},
+					Engine: &EngineConfig{
 						ID: "copilot",
 					},
 					Tools: &ToolsConfig{},
@@ -686,7 +692,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			data := tt.setupData()
 			var yaml strings.Builder
 
-			err := compiler.generateMainJobSteps(&yaml, data, nil)
+			_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 
 			if tt.shouldError {
 				require.Error(t, err, "expected error but got none")
@@ -712,9 +718,9 @@ func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 		Tools: NewTools(map[string]any{
@@ -723,7 +729,7 @@ func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil)
+	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 
 	require.NoError(t, err, "generateMainJobSteps should not error in dev mode")
 	result := yaml.String()
@@ -747,17 +753,17 @@ func TestGenerateMainJobStepsArcDindRedirectsToolCacheToRunnerTemp(t *testing.T)
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+		Runner: runner.Config{Topology: runner.TopologyArcDind},
 		Tools:  NewTools(nil),
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil)
+	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -785,21 +791,19 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 `
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{
-			Runner:   runner.Config{Topology: runner.TopologyArcDind},
-			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
-		},
-		CustomSteps: customStepsWithCheckout,
-		Tools:       NewTools(nil),
+		Runner:   runner.Config{Topology: runner.TopologyArcDind},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
+		Steps:    customStepsWithCheckout,
+		Tools:    NewTools(nil),
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil)
+	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -834,21 +838,19 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 `
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{
-			Runner:   runner.Config{Topology: runner.TopologyArcDind},
-			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {If: "hashFiles('package.json') != ''"}}},
-		},
-		CustomSteps: customStepsWithCheckout,
-		Tools:       NewTools(nil),
+		Runner:   runner.Config{Topology: runner.TopologyArcDind},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {If: "hashFiles('package.json') != ''"}}},
+		Steps:    customStepsWithCheckout,
+		Tools:    NewTools(nil),
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil)
+	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -880,21 +882,19 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 `
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Run npm --version",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Run npm --version"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{
-			Runner:   runner.Config{Topology: runner.TopologyArcDind},
-			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
-		},
-		CustomSteps: customStepsWithCheckoutAndOwnedSetupNode,
-		Tools:       NewTools(nil),
+		Runner:   runner.Config{Topology: runner.TopologyArcDind},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
+		Steps:    customStepsWithCheckoutAndOwnedSetupNode,
+		Tools:    NewTools(nil),
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil)
+	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -915,18 +915,18 @@ func TestGenerateMainJobStepsNonArcDeferredNodeSetupDoesNotInsertNodePathStep(t 
 `
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Run npm --version",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Run npm --version"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		CustomSteps: customStepsWithCheckout,
-		Tools:       NewTools(nil),
-		Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}}},
+		Steps:    customStepsWithCheckout,
+		Tools:    NewTools(nil),
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil)
+	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -939,20 +939,18 @@ func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Run npm --version",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Run npm --version"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{
-			Runner:   runner.Config{Topology: runner.TopologyArcDind},
-			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
-		},
-		Tools: NewTools(nil),
+		Runner:   runner.Config{Topology: runner.TopologyArcDind},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
+		Tools:    NewTools(nil),
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil)
+	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -978,21 +976,19 @@ func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePath
 `
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{
-			Runner:   runner.Config{Topology: runner.TopologyArcDind},
-			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}, "python": {}}},
-		},
-		CustomSteps: customStepsWithCheckout,
-		Tools:       NewTools(nil),
+		Runner:   runner.Config{Topology: runner.TopologyArcDind},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}, "python": {}}},
+		Steps:    customStepsWithCheckout,
+		Tools:    NewTools(nil),
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil)
+	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -1018,17 +1014,17 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Tools:  NewTools(nil),
-		Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"gh-aw": {}}}},
+		Tools:    NewTools(nil),
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"gh-aw": {}}},
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil)
+	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error in dev mode with gh-aw runtime")
 
 	result := yaml.String()
@@ -1038,15 +1034,217 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 	assert.NotContains(t, result, "uses: github/gh-aw/actions/setup-cli@")
 }
 
+type versionRecordingEngine struct {
+	*configRenderingEngine
+	fallback string
+	seen     []string
+}
+
+func (e *versionRecordingEngine) GetInstallationSteps(run *EngineRun) []GitHubActionStep {
+	version := run.EngineConfig().Version
+	e.seen = append(e.seen, "install:"+version)
+	if version == "" && e.fallback != "" {
+		// Model an installation-only choice on the isolated installation run.
+		*run = *run.WithVersion(e.fallback)
+	}
+	return nil
+}
+
+func (e *versionRecordingEngine) GetDurableExecutionPlan(data *WorkflowData, _ string) (*DurableExecutionPlan, error) {
+	e.seen = append(e.seen, "durable:"+data.Engine.Version)
+	return &DurableExecutionPlan{
+		Files:          []string{"/tmp/gh-aw/agent/example/sessions"},
+		ExecutionSteps: []GitHubActionStep{{"      - name: Continue session"}},
+	}, nil
+}
+
+func (e *versionRecordingEngine) RenderMCPConfig(_ *strings.Builder, _ map[string]any, _ []string, data *WorkflowData) error {
+	e.seen = append(e.seen, "mcp:"+data.Engine.Version)
+	return nil
+}
+
+func (e *versionRecordingEngine) GetExecutionSteps(run *EngineRun, logFile string) []GitHubActionStep {
+	e.seen = append(e.seen, "execute:"+run.EngineConfig().Version)
+	return e.configRenderingEngine.GetExecutionSteps(run, logFile)
+}
+
+func TestPreparedAgentVersionInputs(t *testing.T) {
+	for _, tc := range []struct {
+		name, declared, fallback, want string
+	}{
+		{"explicit", "1.0.0", "2.0.0", "1.0.0"},
+		{"installation default", "", "2.0.0", "2.0.0"},
+		{"no selection", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewCompiler()
+			engine := &versionRecordingEngine{configRenderingEngine: newConfigRenderingEngine(nil), fallback: tc.fallback}
+			require.NoError(t, c.engineRegistry.Register(engine))
+			cfg := &EngineConfig{ID: engine.GetID(), Version: tc.declared}
+			data := &WorkflowData{Engine: cfg, Tools: &ToolsConfig{GitHub: &GitHubToolConfig{}}}
+			agent, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, "", "", false, nil)
+			require.NoError(t, err)
+			c.generateEngineExecutionSteps(c.engineBinding, &strings.Builder{}, agent, constants.AgentStdioLogPath)
+			require.Equal(t, []string{"install:" + tc.declared, "mcp:" + tc.want, "execute:" + tc.want}, engine.seen)
+			require.Equal(t, tc.declared, cfg.Version)
+
+			engine.seen = nil
+			cfg.Durable = &DurableConfig{RetentionDays: 7}
+			_, err = c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, "", "", false, nil)
+			require.NoError(t, err)
+			require.Equal(t, []string{"install:" + tc.declared, "durable:" + tc.want, "mcp:" + tc.want}, engine.seen)
+			require.Equal(t, tc.declared, cfg.Version)
+		})
+	}
+}
+
+func TestPreparedAgentVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name, id, declared, want string
+	}{
+		{"explicit", "gemini", "0.62.0", "0.62.0"},
+		{"installation default", "gemini", "", string(constants.DefaultGeminiVersion)},
+		{"no selection", "claude", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &EngineConfig{ID: tc.id, Version: tc.declared}
+			data := &WorkflowData{Engine: cfg, Permissions: NewPermissionsContentsRead()}
+			job, installed, err := newJobBuilderCompiler().buildMainJob(data, activationResult{})
+			require.NoError(t, err)
+			require.Equal(t, tc.want, installed.Engine.Version)
+			require.Same(t, cfg, data.Engine)
+			require.Equal(t, tc.declared, cfg.Version)
+
+			steps := strings.Join(job.Steps, "")
+			before, _, ok := strings.Cut(steps, "id: agentic_execution")
+			require.True(t, ok)
+			if tc.want == "" {
+				require.Contains(t, before, "GH_AW_INFO_VERSION: "+strconv.Quote(string(constants.DefaultClaudeCodeVersion)))
+				require.Contains(t, before, "Execute Claude Code CLI")
+				require.NotContains(t, job.Env, "GH_AW_ENGINE_VERSION")
+				return
+			}
+			setup, install, ok := strings.Cut(before, "Install Gemini CLI")
+			require.True(t, ok)
+			// Setup reports a default independently even when the declaration is empty.
+			require.Contains(t, setup, "GH_AW_INFO_VERSION: "+strconv.Quote(tc.want))
+			require.NotContains(t, setup, "GH_AW_ENGINE_VERSION:")
+			require.Contains(t, install, "@google/gemini-cli@"+tc.want)
+			require.Contains(t, install, "Execute Gemini CLI")
+			require.Equal(t, strconv.Quote(tc.want), job.Env["GH_AW_ENGINE_VERSION"])
+		})
+	}
+}
+
+func TestInstalledVersionHandoff(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "task.md"
+	const source = `---
+on: workflow_dispatch
+strict: false
+inlined-imports: true
+engine:
+  id: config-renderer
+  cooldown: 0
+safe-outputs:
+  create-issue:
+    max: 1
+  threat-detection:
+    engine:
+      id: copilot
+      version: "1.0.87"
+      cooldown: 0
+---
+Review the repository.
+`
+	// An installation-only default cannot be recovered from the engine catalog.
+	newCompiler := func() *Compiler {
+		registry := NewEngineRegistry()
+		engine := &versionRecordingEngine{configRenderingEngine: newConfigRenderingEngine(nil), fallback: "2.0.0"}
+		require.NoError(t, registry.Register(engine))
+		catalog := NewEngineCatalog(registry)
+		catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: engine.GetID()})
+		return newHostContractCompiler(t, "file", path, WithEngineCatalog(catalog))
+	}
+	compile := func(c *Compiler) string {
+		t.Helper()
+		data, err := c.ParseWorkflowFile(path)
+		require.NoError(t, err)
+		before := snapshotWorkflowData(data)
+		_, err = c.CompileWorkflowDataWithResult(data, path)
+		require.NoError(t, err)
+		require.Equal(t, before, snapshotWorkflowData(data))
+		lock, err := os.ReadFile("task.lock.yml")
+		require.NoError(t, err)
+		return string(lock)
+	}
+	c := newCompiler()
+	writeWorkflowFile(t, ".", path, source+strings.Repeat("x", MaxExpressionSize+1))
+	err := c.CompileWorkflow(path)
+	require.ErrorContains(t, err, "expression size validation failed")
+	for _, tc := range []struct {
+		name, engine, id, version string
+	}{
+		{"retry", "config-renderer", "config-renderer", "2.0.0"},
+		{"no selection", "claude", "claude", string(constants.DefaultClaudeCodeVersion)},
+		{"explicit", "config-renderer\n  version: \"1.2.3\"", "config-renderer", "1.2.3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeWorkflowFile(t, ".", path, strings.Replace(source, "config-renderer", tc.engine, 1))
+			start := len(c.BatchReport().Diagnostics)
+			got := compile(c)
+			fresh := newCompiler()
+			require.Equal(t, compile(fresh), got)
+			require.True(t, slices.Equal(fresh.BatchReport().Diagnostics, c.BatchReport().Diagnostics[start:]))
+			metadata, _, err := ExtractMetadataFromLockFile(got)
+			require.NoError(t, err)
+			require.NotNil(t, metadata)
+			require.Equal(t, tc.version, metadata.EngineVersions[tc.id])
+			require.Equal(t, "1.0.87", metadata.EngineVersions["copilot"])
+			require.Contains(t, extractJobSection(got, "safe_outputs"), "GH_AW_INFO_VERSION: "+strconv.Quote(tc.version))
+		})
+	}
+}
+
+func TestPreparedAgentVersionAfterFailure(t *testing.T) {
+	c := newJobBuilderCompiler()
+	cfg := &EngineConfig{ID: "gemini", Durable: &DurableConfig{RetentionDays: 7}, Driver: "custom.cjs"}
+	data := &WorkflowData{Engine: cfg}
+	_, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, "", "", false, nil)
+	require.ErrorContains(t, err, "drivers")
+	require.Empty(t, cfg.Version)
+
+	plain := &WorkflowData{Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead()}
+	job, _, err := c.buildMainJob(plain, activationResult{})
+	require.NoError(t, err)
+	want, _, err := newJobBuilderCompiler().buildMainJob(plain, activationResult{})
+	require.NoError(t, err)
+	require.Equal(t, want.Steps, job.Steps)
+	require.Equal(t, want.Env, job.Env)
+
+	cfg.Driver = ""
+	var setup, fresh strings.Builder
+	agent, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &setup, data, "", "", false, nil)
+	require.NoError(t, err)
+	builder := NewCompiler()
+	other, err := builder.generateEngineInstallAndPreAgentSteps(builder.builderInputs(), &fresh, data, "", "", false, nil)
+	require.NoError(t, err)
+	require.Equal(t, fresh.String(), setup.String())
+	require.Equal(t, other.durablePlan.ExecutionSteps, agent.durablePlan.ExecutionSteps)
+	require.Equal(t, string(constants.DefaultGeminiVersion), agent.data.Engine.Version)
+	require.Same(t, cfg, data.Engine)
+	require.Empty(t, cfg.Version)
+}
+
 // TestGenerateMainJobStepsStepOrdering tests step ordering validation
 func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 		Tools: &ToolsConfig{
@@ -1055,7 +1253,7 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil)
+	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 
 	// Should not error - step ordering should be valid
 	require.NoError(t, err, "step ordering validation should pass")
@@ -1079,6 +1277,37 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 	require.NotEqual(t, -1, detection)
 	assert.Less(t, end, detection, "capture the agent's final quota before post-agent error handling")
 	assert.Contains(t, output[upload:], "/tmp/gh-aw/github_rate_limits.jsonl")
+}
+
+func TestAgentRuntimeStepSlots(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		samples bool
+		docker  bool
+	}{
+		{name: "nvx"},
+		{name: "samples still clean up", samples: true},
+		{name: "other runtime", docker: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := validNVXWorkflowData()
+			if tc.samples {
+				data.WorkflowPolicy.Features = map[string]any{"samples": true}
+			}
+			if tc.docker {
+				data.Sandbox.Agent.Runtime = AgentRuntimeDocker
+			}
+			var yaml strings.Builder
+			builder := NewCompiler()
+			agent, err := builder.generateEngineInstallAndPreAgentSteps(builder.builderInputs(), &yaml, data, "", "", false, nil)
+			require.NoError(t, err)
+			assert.Equal(t, !tc.docker, strings.Contains(yaml.String(), "Verify and stage trusted NVX artifacts"))
+			yaml.Reset()
+			agent.afterAgent.writeTo(&yaml)
+			assert.Equal(t, !tc.docker && !tc.samples, strings.Contains(yaml.String(), "Collect NVX guest outputs"))
+			assert.Equal(t, !tc.docker, strings.Contains(yaml.String(), "Remove staged NVX artifacts"))
+		})
+	}
 }
 
 func TestGenerateAgentRateLimitSnapshotStepTokenPrecedence(t *testing.T) {
@@ -1115,11 +1344,9 @@ func TestGenerateAgentRateLimitSnapshotStepTokenPrecedence(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			for _, phase := range []string{"start", "end"} {
-				var yaml strings.Builder
-				data := &WorkflowData{Tools: NewTools(tt.tools)}
-				NewCompiler().generateAgentRateLimitSnapshotStep(&yaml, data, phase)
-				output := yaml.String()
+			data := &WorkflowData{Tools: NewTools(tt.tools)}
+			steps := NewCompiler().buildAgentRateLimitSteps(data)
+			for phase, output := range map[string]string{"start": steps.before, "end": steps.after} {
 				if !tt.githubEnabled {
 					assert.Empty(t, output)
 					continue
@@ -1151,7 +1378,7 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 			name: "checkout needed in dev mode (default)",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name: "Test",
+					DisplayName: "Test",
 				}
 			},
 			expectCheckout: true,
@@ -1160,7 +1387,7 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 			name: "checkout required in release mode without agent file",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name: "Test",
+					DisplayName: "Test",
 				}
 			},
 			setupCompiler: func(c *Compiler) {
@@ -1172,8 +1399,8 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 			name: "checkout required when agent file specified",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:      "Test",
-					AgentFile: "custom-agent.md",
+					DisplayName: "Test",
+					AgentFile:   "custom-agent.md",
 				}
 			},
 			setupCompiler: func(c *Compiler) {
@@ -1185,8 +1412,8 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 			name: "no checkout when custom steps contain checkout",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name: "Test",
-					CustomSteps: `steps:
+					DisplayName: "Test",
+					Steps: `steps:
   - name: Checkout
     uses: actions/checkout@v4`,
 				}
@@ -1216,11 +1443,11 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 	makeData := func(checkoutConfigs []*CheckoutConfig) *WorkflowData {
 		return &WorkflowData{
-			Name:            "Test Workflow",
-			MarkdownContent: "Test prompt",
-			EngineConfig:    &EngineConfig{ID: "copilot"},
-			Tools:           &ToolsConfig{},
-			Slices:          FeatureSlices{Checkout: checkout.Resolved{Entries: checkoutConfigs}},
+			DisplayName: "Test Workflow",
+			Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+			Engine:      &EngineConfig{ID: "copilot"},
+			Tools:       &ToolsConfig{},
+			Checkout:    checkout.Resolved{Entries: checkoutConfigs},
 		}
 	}
 
@@ -1234,7 +1461,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data, nil)
+		_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1254,7 +1481,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data, nil)
+		_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1269,7 +1496,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		data := makeData(nil)
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data, nil)
+		_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1286,7 +1513,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data, nil)
+		_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1302,29 +1529,30 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		Tools:           &ToolsConfig{},
-		CustomSteps: `steps:
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine:      &EngineConfig{ID: "copilot"},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default", Key: "memory-test-${{ github.run_id }}"},
+				},
+			}, Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{
+						ID:         "default",
+						BranchName: "memory/default",
+					},
+				},
+			}},
+		},
+		Steps: `steps:
   - name: My Custom Step
     run: echo "hello"`,
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default", Key: "memory-test-${{ github.run_id }}"},
-			},
-		}, Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{
-					ID:         "default",
-					BranchName: "memory/default",
-				},
-			},
-		}}},
 	}
 
 	var buf strings.Builder
-	err := compiler.generateMainJobSteps(&buf, data, nil)
+	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &buf, data, nil, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error")
 
 	result := buf.String()

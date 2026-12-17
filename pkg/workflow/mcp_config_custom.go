@@ -10,13 +10,14 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/types"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var mcpCustomLog = logger.New("workflow:mcp-config-custom")
 
 // renderCustomMCPConfigWrapperWithContext generates custom MCP server configuration wrapper with workflow context
 // This version includes workflowData to determine if localhost URLs should be rewritten
-func renderCustomMCPConfigWrapperWithContext(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool, workflowData *WorkflowData) error {
+func renderCustomMCPConfigWrapperWithContext(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool, workflowData *WorkflowData, pins actionPinServices) error {
 	mcpCustomLog.Printf("Rendering custom MCP config wrapper with context for tool: %s", toolName)
 	fmt.Fprintf(yaml, "              \"%s\": {\n", toolName)
 
@@ -30,7 +31,8 @@ func renderCustomMCPConfigWrapperWithContext(yaml *strings.Builder, toolName str
 		Format:                   "json",
 		RewriteLocalhostToDocker: rewriteLocalhost,
 		GuardPolicies:            deriveWriteSinkGuardPolicyFromWorkflow(workflowData),
-		ContainerPinMappings:     workflowData.getContainerPinMappings(),
+		ContainerPinMappings:     pins.containers,
+		actionPins:               pins,
 	}
 
 	err := renderSharedMCPConfig(yaml, toolName, toolConfig, renderer)
@@ -176,7 +178,7 @@ func customGatewayServer(config *parser.RegistryMCPServerConfig, renderer MCPCon
 		}
 	}
 	if config.Type == "stdio" {
-		server.Container = mcpGatewayValue(resolveGatewayContainerFromMappings(config.Container, renderer.ContainerPinMappings))
+		server.Container = mcpGatewayValue(renderer.actionPins.resolveGatewayContainerFromMappings(config.Container, renderer.ContainerPinMappings))
 		server.Entrypoint = mcpGatewayValue(config.Entrypoint)
 		server.EntrypointArgs = sliceutil.Map(config.EntrypointArgs, mcpGatewayValue)
 		server.Mounts = sliceutil.Map(config.Mounts, mcpGatewayValue)
@@ -220,7 +222,7 @@ func renderCustomMCPTOML(yaml *strings.Builder, config *parser.RegistryMCPServer
 			writeTOMLInlineStringMapSection(yaml, renderer.IndentLevel, "http_headers", renderCustomMCPHeadersTOML(config.Headers, headerSecrets))
 		}
 	} else {
-		scalar("container", resolveGatewayContainerFromMappings(config.Container, renderer.ContainerPinMappings))
+		scalar("container", renderer.actionPins.resolveGatewayContainerFromMappings(config.Container, renderer.ContainerPinMappings))
 		scalar("entrypoint", config.Entrypoint)
 		renderMCPTOMLArray(yaml, renderer, "entrypointArgs", config.EntrypointArgs)
 		renderMCPTOMLArray(yaml, renderer, "mounts", config.Mounts)
@@ -509,27 +511,4 @@ func getMCPConfig(toolConfig map[string]any, toolName string) (*parser.RegistryM
 	return result, nil
 }
 
-// hasMCPConfig checks if a tool configuration has MCP configuration
-func hasMCPConfig(toolConfig map[string]any) (bool, string) {
-	// Check for direct type field
-	if mcpType, hasType := toolConfig["type"]; hasType {
-		if typeStr, ok := mcpType.(string); ok && parser.IsMCPType(typeStr) {
-			// Normalize "local" to "stdio" for consistency
-			if typeStr == "local" {
-				return true, "stdio"
-			}
-			return true, typeStr
-		}
-	}
-
-	// Infer type from presence of fields (same logic as getMCPConfig)
-	if _, hasURL := toolConfig["url"]; hasURL {
-		return true, "http"
-	} else if _, hasCommand := toolConfig["command"]; hasCommand {
-		return true, "stdio"
-	} else if _, hasContainer := toolConfig["container"]; hasContainer {
-		return true, "stdio"
-	}
-
-	return false, ""
-}
+func hasMCPConfig(toolConfig map[string]any) (bool, string) { return model.HasMCPConfig(toolConfig) }

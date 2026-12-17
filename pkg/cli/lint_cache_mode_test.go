@@ -80,9 +80,9 @@ printf '[]\n'
 	t.Setenv("PATH", dir)
 	argsPath := filepath.Join(dir, "args.txt")
 	t.Setenv("ACTIONLINT_TEST_ARGS", argsPath)
-	originalVersion, originalStats := actionlintVersion, actionlintStats
-	actionlintVersion, actionlintStats = "", nil
-	t.Cleanup(func() { actionlintVersion, actionlintStats = originalVersion, originalStats })
+	originalVersion := actionlintVersion
+	actionlintVersion = ""
+	t.Cleanup(func() { actionlintVersion = originalVersion })
 
 	for _, scope := range []string{"workflow", "job"} {
 		for _, test := range []struct {

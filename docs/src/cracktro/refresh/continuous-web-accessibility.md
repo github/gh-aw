@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-continuous-web-accessibility
-description: Recompute the measured data on the cracktro "Continuous Web Accessibility" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Continuous Web Accessibility" slide and update deck/continuous-web-accessibility.js.
 ---
 
 # Refresh: Continuous Web Accessibility
 
-Recompute with `continuous-web-accessibility.mjs`, curate the candidates by hand, then patch `deck.js`. Read-only on GitHub; edit only the files listed in step 5.
+Recompute with `continuous-web-accessibility.mjs`, curate the candidates by hand, then patch `deck/continuous-web-accessibility.js`. Read-only on GitHub; edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -17,7 +17,7 @@ Recompute with `continuous-web-accessibility.mjs`, curate the candidates by hand
 ## 1. Slide
 
 - Heading: **Continuous Web Accessibility** (`group: "process"`, `under: "improvers"`, after Go Fan).
-- Marker: `grep -n "// Continuous Web Accessibility" docs/public/cracktro/deck.js`, then use `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// Continuous Web Accessibility" docs/public/cracktro/deck/continuous-web-accessibility.js`, then use `view_range`.
 - CSS prefix: `a11y-` (block headed `/* --- Continuous Web Accessibility (a11y-)`).
 - Data lives in the slide block:
   - `const FIX = [[merged, PR, lane, fix, before, after, criteria, re], ...]`: one row per curated PR, sorted by merge date. `lane` indexes `LANES`; `re` = 1 marks a re-fix after a regression.
@@ -84,9 +84,9 @@ Baseline at the 2026-12-04 snapshot:
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/continuous-web-accessibility.js
 python3 -m http.server 4338 --bind 127.0.0.1 --directory docs/public   # async; open http://127.0.0.1:4338/cracktro/#continuous-web-accessibility
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|(^|[^.])github/[a-z]|https://|who:'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/continuous-web-accessibility.js | grep '^+' | grep -nE '[0-9a-f]{40}|(^|[^.])github/[a-z]|https://|who:'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 

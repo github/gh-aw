@@ -18,7 +18,7 @@ import (
 func TestCopilotEngineExecutionSteps(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
@@ -120,7 +120,7 @@ func TestCopilotEngineExecutionSteps(t *testing.T) {
 func TestCopilotEngineExecutionStepsWithNativeWebFetchOmitsPermission(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Tools: NewTools(map[string]any{
 			"web-fetch": nil,
 		}),
@@ -142,7 +142,7 @@ func TestCopilotEngineExecutionStepsWithNativeWebFetchOmitsPermission(t *testing
 func TestCopilotEngineExecutionStepsWithNativeWebSearchOmitsPermission(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Tools: NewTools(map[string]any{
 			"web-search": nil,
 		}),
@@ -164,8 +164,8 @@ func TestCopilotEngineExecutionStepsWithNativeWebSearchOmitsPermission(t *testin
 func TestCopilotEngineExecutionStepsWithSDKWebFetchAndWildcardBashScopesTools(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name:         "test-workflow",
-		EngineConfig: &EngineConfig{CopilotSDK: true},
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{CopilotSDK: true},
 		Tools: NewTools(map[string]any{
 			"bash":      []any{"*"},
 			"web-fetch": nil,
@@ -191,7 +191,7 @@ func TestCopilotEngineExecutionStepsWithSDKWebFetchAndWildcardBashScopesTools(t 
 func TestCopilotEngineDisablesRubberDuck(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
@@ -220,8 +220,8 @@ func TestCopilotEngineDisablesRubberDuck(t *testing.T) {
 func TestCopilotEngineExecutionSteps_WithLSPConfig(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
+		DisplayName: "test-workflow",
+		Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"typescript": {
 				Command: "typescript-language-server",
 				Args:    []string{"--stdio"},
@@ -253,8 +253,8 @@ func TestCopilotDynamicWorkflowsSettings(t *testing.T) {
 	}{
 		{name: "nil workflow"},
 		{name: "default", data: &WorkflowData{}},
-		{name: "enabled", data: &WorkflowData{EngineConfig: &EngineConfig{DynamicWorkflows: &enabled}}, want: true},
-		{name: "disabled", data: &WorkflowData{EngineConfig: &EngineConfig{DynamicWorkflows: &disabled}}},
+		{name: "enabled", data: &WorkflowData{Engine: &EngineConfig{DynamicWorkflows: &enabled}}, want: true},
+		{name: "disabled", data: &WorkflowData{Engine: &EngineConfig{DynamicWorkflows: &disabled}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var settings copilotSettings
@@ -287,7 +287,7 @@ func TestCopilotDynamicWorkflowsExecution(t *testing.T) {
 		} {
 			t.Run(mode.name+"/"+setting.name, func(t *testing.T) {
 				data := &WorkflowData{
-					EngineConfig: &EngineConfig{
+					Engine: &EngineConfig{
 						DynamicWorkflows: setting.value,
 						CopilotSDK:       mode.sdk,
 						Env: map[string]string{
@@ -297,7 +297,7 @@ func TestCopilotDynamicWorkflowsExecution(t *testing.T) {
 					Tools: NewTools(map[string]any{"bash": []any{"*"}}),
 				}
 				if mode.firewall {
-					data.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
+					data.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
 				}
 				engine := NewCopilotEngine()
 				args, _ := engine.buildCopilotArgs(NewMainEngineRun(data))
@@ -327,7 +327,7 @@ func TestCopilotDynamicWorkflowsExecution(t *testing.T) {
 func TestCopilotEngineExecutionStepsWithOutput(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name:        "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{}, // Non-nil to trigger output handling
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
@@ -349,19 +349,19 @@ func TestCopilotEngineExecutionStepsWithOutput(t *testing.T) {
 func TestCopilotEngineExecutionStepsAlwaysInjectsIntegrationIDAfterEnvMerges(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			Env: map[string]string{
 				constants.CopilotCLIIntegrationIDEnvVar: "override-from-engine",
 			},
 		},
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Env: map[string]string{
 					constants.CopilotCLIIntegrationIDEnvVar: "override-from-agent",
 				},
 			},
-		}},
+		},
 	}
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
@@ -385,14 +385,16 @@ func TestCopilotEngineExecutionStepsAlwaysInjectsIntegrationIDAfterEnvMerges(t *
 func TestCopilotEngineExecutionStepsWithCacheMemory(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-				{ID: "session"},
-				{ID: "logs"},
-			},
-		}}},
+		DisplayName: "test-workflow",
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default"},
+					{ID: "session"},
+					{ID: "logs"},
+				},
+			}},
+		},
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
@@ -428,8 +430,8 @@ func TestCopilotEngineExecutionStepsWithCacheMemory(t *testing.T) {
 func TestCopilotEngineExecutionStepsWithCustomAddDirArgs(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			Args: []string{"--add-dir", "/custom/path/", "--verbose"},
 		},
 	}

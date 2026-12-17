@@ -28,8 +28,8 @@ func TestEnvironmentOverrideSerializesLiteralNames(t *testing.T) {
 	for _, name := range []string{"debug", "true", "123", "test: #1", `debug "quoted" \ name`, "- debug", "é"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			compiler := NewCompiler()
-			compiler.SetEnvironmentOverride(name)
+			compiler := NewFileCompiler(CompilerOptions{EnvironmentOverride: name})
+			compiler.startJobTracking()
 			require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "test", RunsOn: "runs-on: ubuntu-latest"}))
 			require.NoError(t, compiler.applyEnvironmentOverride())
 
@@ -49,8 +49,8 @@ func TestEnvironmentOverrideSerializesLiteralNames(t *testing.T) {
 
 func TestEnvironmentOverrideReusableCallerFailsWithoutPartialChanges(t *testing.T) {
 	t.Parallel()
-	compiler := NewCompiler()
-	compiler.SetEnvironmentOverride("debug")
+	compiler := NewFileCompiler(CompilerOptions{EnvironmentOverride: "debug"})
+	compiler.startJobTracking()
 	normal := &Job{Name: "normal", Environment: "environment: production"}
 	require.NoError(t, compiler.jobManager.AddJob(normal))
 	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "caller", Uses: "./.github/workflows/reusable.yml"}))
@@ -91,9 +91,7 @@ jobs:
 Test environment overrides.
 `
 	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetEnvironmentOverride("debug")
+	compiler := NewFileCompiler(CompilerOptions{EnvironmentOverride: "debug"})
 	require.NoError(t, compiler.CompileWorkflow(path))
 
 	content, err := os.ReadFile(filepath.Join(dir, "test.lock.yml"))
@@ -113,7 +111,7 @@ Test environment overrides.
 		assert.Equal(t, "debug", job["environment"], "job %s must use the override", name)
 	}
 
-	compiler.SetEnvironmentOverride("")
+	compiler.environmentOverride = ""
 	require.NoError(t, compiler.CompileWorkflow(path))
 	content, err = os.ReadFile(filepath.Join(dir, "test.lock.yml"))
 	require.NoError(t, err)

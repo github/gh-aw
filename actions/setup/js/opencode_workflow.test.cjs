@@ -618,7 +618,7 @@ describe("OpenCode shared workflow harness", () => {
     expect(JSON.parse(result.stdout.trim().split("\n").at(-1))).toMatchObject({ type: "opencode.max_turns", data: { maxTurns: 2 } });
   });
 
-  it("uses the shared AWF tier selector for copilot/auto on /chat/completions while preserving optional roster entries", async () => {
+  it.each(["agent", "detection"])("uses the shared AWF tier selector for copilot/auto in %s while preserving optional roster entries", async phase => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-tier-selector-"));
     try {
       let capturedBody = null;
@@ -639,7 +639,7 @@ describe("OpenCode shared workflow harness", () => {
         return { ok: true, status: 200, json: async () => selected };
       });
       const result = await harness({
-        env: { OPENCODE_MODEL: "copilot/auto", GH_AW_OPENCODE_MODELS: " fast , helper ", GH_AW_TMP_DIR: tmpDir },
+        env: { OPENCODE_MODEL: "copilot/auto", GH_AW_OPENCODE_MODELS: " fast , helper ", GH_AW_TMP_DIR: tmpDir, GH_AW_PHASE: phase, GH_AW_MODEL_ROUTING: "0" },
         modelSelector: { endpoint: "/select-model", method: "POST" },
         fetchImpl,
       });
@@ -663,6 +663,11 @@ describe("OpenCode shared workflow harness", () => {
         fast: { name: "fast" },
         helper: { name: "helper" },
       });
+      if (phase === "detection") {
+        expect(fs.existsSync(path.join(tmpDir, "agent/model-resolution.json"))).toBe(false);
+        expect(result.stderr).toContain("role=detection");
+        return;
+      }
       expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent/model-resolution.json"), "utf8"))).toEqual([
         {
           engine: "opencode",
@@ -759,20 +764,26 @@ describe("OpenCode shared workflow harness", () => {
     expect(result.config.providers["awf-proxy"].models).toEqual({ [expectedModel]: { name: expectedModel } });
   });
 
-  it.each([
-    ["incompatible Responses-only selection", { status: "selected", provider: "copilot", wire_model: "gpt-6.2-sol", endpoint: "/responses", effort: "high", tier: "high", selection_source: "tier_fallback" }, "unsupported_endpoint"],
-    ["empty eligible pool", { status: "no_eligible_candidate", provider: "copilot" }, "no_eligible_candidate"],
-  ])("fails closed and records failed provenance on %s", async (_label, payload, expectedCause) => {
+  it.each(
+    [
+      ["incompatible Responses-only selection", { status: "selected", provider: "copilot", wire_model: "gpt-6.2-sol", endpoint: "/responses", effort: "high", tier: "high", selection_source: "tier_fallback" }, "unsupported_endpoint"],
+      ["empty eligible pool", { status: "no_eligible_candidate", provider: "copilot" }, "no_eligible_candidate"],
+    ].flatMap(test => ["agent", "detection"].map(phase => [phase, ...test]))
+  )("fails closed in %s on %s", async (phase, _label, payload, expectedCause) => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-tier-fail-"));
     try {
       const fetchImpl = vi.fn(async () => ({ ok: true, status: 200, json: async () => payload }));
       const result = await harness({
-        env: { OPENCODE_MODEL: "copilot/auto", GH_AW_TMP_DIR: tmpDir },
+        env: { OPENCODE_MODEL: "copilot/auto", GH_AW_TMP_DIR: tmpDir, GH_AW_PHASE: phase, GH_AW_MODEL_ROUTING: "0" },
         modelSelector: { endpoint: "/select-model", method: "POST" },
         fetchImpl,
       });
       expect(result.process.exitCode).toBe(1);
       expect(result.runProcess).not.toHaveBeenCalled();
+      if (phase === "detection") {
+        expect(fs.existsSync(path.join(tmpDir, "agent/model-resolution.json"))).toBe(false);
+        return;
+      }
       expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent/model-resolution.json"), "utf8"))).toEqual([
         {
           engine: "opencode",

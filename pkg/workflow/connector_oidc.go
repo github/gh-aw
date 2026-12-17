@@ -8,16 +8,14 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 type ConnectorToken struct {
 	Secret string `json:"secret"`
 }
 
-type ConnectorGitHubOIDC struct {
-	Audience string `json:"audience"`
-	phase    string
-}
+type ConnectorGitHubOIDC = model.ConnectorGitHubOIDC
 
 func validateConnectorOIDC(alias string, registration ConnectorRegistration) error {
 	for name, oidc := range registration.OIDCTokens {
@@ -41,7 +39,7 @@ func validateConnectorOIDC(alias string, registration ConnectorRegistration) err
 				return errors.New("connector github-oidc.audience cannot contain control characters")
 			}
 		}
-		oidc.phase = credential.Phase
+		oidc.Phase = credential.Phase
 	}
 	return nil
 }
@@ -77,7 +75,7 @@ func (c *Compiler) connectorOIDCSteps(data *WorkflowData, phase string) []string
 		for _, name := range sliceutil.SortedKeys(config.OIDCTokens) {
 			oidc := config.OIDCTokens[name]
 			secret := connectorAppSecret(alias, name)
-			if oidc.phase != phase || !slices.Contains(plan.Secrets(), secret) {
+			if oidc.Phase != phase || !slices.Contains(plan.Secrets(), secret) {
 				continue
 			}
 			condition, staged, enabled := connectorCredentialMintCondition(c, data, config, secret, phase)

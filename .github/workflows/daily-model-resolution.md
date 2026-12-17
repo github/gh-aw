@@ -4,9 +4,7 @@ emoji: "🔬"
 name: Daily Sub-Agent Model Resolution Audit
 description: >
   Daily audit that downloads a sample of agentic workflow runs with inlined
-  sub-agents, parses the api-proxy event logs, and verifies each sub-agent is
-  resolved to the correct model size (small → mini/haiku/flash/nano, large →
-  everything else).
+  sub-agents and verifies their model bindings against proxy evidence.
 on:
   schedule: daily
   workflow_dispatch:
@@ -69,12 +67,14 @@ logs captured in each run.
 
 ## Model Size Classification
 
-Use these rules throughout the analysis:
+For `small`, `medium`, and `large`, check protected selections first (run-analyzer
+Step 4). These are routing preferences, not model-name constraints. Apply the
+following heuristics only to confirmed legacy alias resolution:
 
 | Declared alias | Expected actual model | Detection pattern (case-insensitive) |
 |---|---|---|
 | `small` / `mini` | Any mini/haiku/flash/nano model | contains `mini`, `haiku`, `flash`, or `nano` |
-| `large` / `sonnet` / `opus` | Any non-small model | does **not** contain `mini`, `haiku`, `flash`, or `nano` |
+| `medium` / `large` / `sonnet` / `opus` | Any non-small model | does **not** contain `mini`, `haiku`, `flash`, or `nano` |
 | `inherited` | Same as parent workflow model | compare against parent model in `aw_info.json` |
 
 As a regex: `/(mini|haiku|flash|nano)/i` classifies a model as **small**; anything not matching is **large**.
@@ -90,14 +90,14 @@ A **mismatch** is any case where:
 ## Phase 1 — Download Run Logs
 
 Use the `agentic-workflows` MCP `logs` tool to download a representative
-sample of recent runs. Request the **agent artifact** so that api-proxy logs
-and `agent-stdio.log` are included:
+sample of recent runs. Request the agent and usage artifacts for proxy logs,
+`agent-stdio.log` and `aw_session.jsonl`:
 
 ```json
 {
   "count": 30,
   "start_date": "-2d",
-  "artifacts": ["agent"]
+  "artifacts": ["agent", "usage"]
 }
 ```
 
@@ -301,6 +301,16 @@ Read `{run_dir}/aw_info.json` for:
 
 ### Step 4 — Classify Model Sizes
 
+For `small`, `medium`, and `large`, first look for the exact role's
+`firewall.model_routing` event with `data.stage: subagent_selection` in
+`aw_session.jsonl`. Require agent-phase firewall provenance from
+`sandbox/firewall/{logs,audit}/api-proxy-logs/model-routing.jsonl`.
+For `router` or `tier_fallback` selections, compare the bound provider and
+wire model to attributable usage, not to name substrings. A matching pick
+passes regardless of size. Skip the legacy checks below for these roles.
+If the evidence is missing or ambiguous, report `unknown` unless legacy
+resolution is confirmed. Never attribute a different role's calls by size.
+
 For each observed model from token-usage.jsonl, apply:
 - **small**: contains `mini`, `haiku`, `flash`, or `nano` (case-insensitive) → `"small"`
 - **large**: does not match any of those substrings → `"large"`
@@ -311,7 +321,7 @@ For each dispatch request, apply the same classification to the `requested_model
 string (it may be a full model ID or an alias like `small`/`large`/`gpt-5-mini`).
 
 If the requested alias is literally `small`, `mini`, or `haiku`, classify it as
-expected-small. If it is `large`, `sonnet`, `opus`, or a specific large model ID,
+expected-small. If it is `medium`, `large`, `sonnet`, `opus`, or a specific large model ID,
 classify as expected-large.
 
 ### Step 5 — Determine Mismatch

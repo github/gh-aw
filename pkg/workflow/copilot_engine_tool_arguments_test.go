@@ -76,7 +76,7 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 				"bash": []any{"*"},
 			},
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Network: NetworkPermissions{Allowed: []string{"example.com"}}},
+				Network: NetworkPermissions{Allowed: []string{"example.com"}},
 			},
 			expected: []string{"--allow-tool", "shell"},
 		},
@@ -230,7 +230,7 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 			tools: map[string]any{
 				"web-fetch": nil,
 			},
-			workflowData: &WorkflowData{EngineConfig: &EngineConfig{CopilotSDK: true}},
+			workflowData: &WorkflowData{Engine: &EngineConfig{CopilotSDK: true}},
 			expected:     []string{"--allow-tool", "web-fetch"},
 		},
 		{
@@ -246,7 +246,7 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 				"web-search": nil,
 			},
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{Version: "1.0.86"},
+				Engine: &EngineConfig{Version: "1.0.86"},
 			},
 			expected: []string{},
 		},
@@ -580,19 +580,19 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 				"bash":       false,
 				"work-queue": true,
 			},
-			workflowData: &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}},
+			workflowData: &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}},
 			expected:     []string{"--allow-tool", "work-queue(work_queue_claim_finish)"},
 		},
 		{
 			name:         "work-queue observer gets no native queue grant",
 			tools:        map[string]any{"work-queue": true},
-			workflowData: &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}},
+			workflowData: &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()}},
 			expected:     []string{},
 		},
 		{
 			name:         "work-queue dispatcher keeps safeoutputs without native queue grant",
 			tools:        map[string]any{"work-queue": true},
-			workflowData: &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}},
+			workflowData: &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()}},
 			safeOutputs: &SafeOutputsConfig{
 				DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}},
 			},
@@ -606,10 +606,14 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 			if data == nil {
 				data = &WorkflowData{}
 			}
-			data.Tools = NewTools(tt.tools)
+			tools := NewTools(tt.tools)
+			if data.Tools != nil {
+				tools.WorkQueue = data.Tools.WorkQueue
+			}
+			data.Tools = tools
 			data.SafeOutputs = tt.safeOutputs
 			if tt.mcpScripts != nil {
-				data.Slices.MCPScripts = *tt.mcpScripts
+				data.MCPScripts = *tt.mcpScripts
 			}
 			result := engine.computeCopilotToolArguments(NewMainEngineRun(data))
 
@@ -629,7 +633,7 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 
 func TestCopilotEngineGrantsLSPMCPTools(t *testing.T) {
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
+		Tools: &ToolsConfig{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
 	}
 	args := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(workflowData))
 	for _, tool := range []string{"lsp(list_symbols)", "lsp(get_symbol)", "lsp(find_symbol)", "lsp(find_references)"} {

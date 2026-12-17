@@ -63,11 +63,11 @@ func buildCopilotSettingsContent(workflowData *EngineRun) string {
 	settings := copilotSettings{
 		BuiltInAgents: map[string]bool{"rubberDuck": false},
 		EnabledFeatureFlags: map[string]bool{
-			"EXTENSIONS": workflowData != nil && workflowData.EngineConfig.DynamicWorkflowsEnabled(),
+			"EXTENSIONS": workflowData != nil && workflowData.EngineConfig().DynamicWorkflowsEnabled(),
 		},
 	}
 	if workflowData != nil {
-		manager := NewLSPManager(workflowData.Slices.LSP.AgentServers)
+		manager := NewLSPManager(workflowData.EffectiveTools().LSP.AgentServers)
 		settings.LSPServers = manager.CopilotLSPServers()
 	}
 	settingsBytes, err := json.Marshal(settings)
@@ -172,17 +172,17 @@ func copilotSDKDriverExecArgs(driverName string) (runtimeCmd, driverArg string) 
 // It returns one of: python, typescript, ruby, or node (default/fallback).
 // engine.command takes precedence; otherwise runtime is inferred from engine.driver extension.
 func copilotSDKRuntimeID(workflowData *EngineRun) string {
-	if workflowData == nil || workflowData.EngineConfig == nil {
+	if workflowData == nil || workflowData.EngineConfig() == nil {
 		return "node"
 	}
-	if runtimeID := copilotSDKInlineDriverRuntimeID(workflowData.EngineConfig); runtimeID != "" {
+	if runtimeID := copilotSDKInlineDriverRuntimeID(workflowData.EngineConfig()); runtimeID != "" {
 		return runtimeID
 	}
-	command := workflowData.EngineConfig.Command
+	command := workflowData.EngineConfig().Command
 	if command != "" {
 		return detectRuntimeFromCopilotCommand(command)
 	}
-	ext := strings.ToLower(filepath.Ext(workflowData.EngineConfig.Driver))
+	ext := strings.ToLower(filepath.Ext(workflowData.EngineConfig().Driver))
 	switch ext {
 	case ".py":
 		return "python"
@@ -201,12 +201,12 @@ func (e *CopilotEngine) GetExecutionSteps(workflowData *EngineRun, logFile strin
 }
 
 func (e *CopilotEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
-	copilotExecLog.Printf("Generating execution steps for Copilot: workflow=%s, firewall=%v", workflowData.Name, isFirewallEnabled(workflowData))
+	copilotExecLog.Printf("Generating execution steps for Copilot: workflow=%s, firewall=%v", workflowData.Name(), isFirewallEnabled(workflowData))
 
 	sandboxEnabled := isFirewallEnabled(workflowData)
 	llmProvider := e.ResolveLLMProvider(workflowData)
 	isBYOKMode := isCopilotBYOKMode(workflowData, sandboxEnabled)
-	modelConfigured := workflowData.Model != ""
+	modelConfigured := workflowData.Model() != ""
 	copilotArgs, copilotToolArgs := e.buildCopilotArgs(workflowData)
 	mkdirCommands := buildCopilotMkdirCommands(copilotArgs)
 	modelEnvVar := getCopilotModelEnvVar(workflowData)
@@ -247,7 +247,7 @@ func (e *CopilotEngine) buildCopilotArgs(workflowData *EngineRun) ([]string, []s
 	// Add --no-ask-user to enable fully autonomous runs (suppresses interactive prompts).
 	// Emitted for both agent and detection jobs when the Copilot CLI version supports it
 	// (v1.0.19+). Latest and unspecified versions always include the flag.
-	if copilotSupportsNoAskUser(workflowData.EngineConfig) {
+	if copilotSupportsNoAskUser(workflowData.EngineConfig()) {
 		copilotExecLog.Print("Adding --no-ask-user for fully autonomous run")
 		copilotArgs = append(copilotArgs, "--no-ask-user")
 	}
@@ -255,15 +255,15 @@ func (e *CopilotEngine) buildCopilotArgs(workflowData *EngineRun) ([]string, []s
 	// Add --agent flag if specified via engine.agent
 	// Note: Agent imports (.github/agents/*.md) still work for importing markdown content,
 	// but they do NOT automatically set the --agent flag. Only engine.agent controls the flag.
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Agent != "" {
-		agentIdentifier := workflowData.EngineConfig.Agent
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Agent != "" {
+		agentIdentifier := workflowData.EngineConfig().Agent
 		copilotExecLog.Printf("Using agent from engine.agent: %s", agentIdentifier)
 		copilotArgs = append(copilotArgs, "--agent", agentIdentifier)
 	}
 	// Add --autopilot and --max-autopilot-continues when max-continuations > 1
 	// Never apply autopilot flags to detection jobs; they are only meaningful for the agent run.
-	if !isDetectionJob && workflowData.EngineConfig != nil && workflowData.EngineConfig.MaxContinuations > 1 {
-		maxCont := workflowData.EngineConfig.MaxContinuations
+	if !isDetectionJob && workflowData.EngineConfig() != nil && workflowData.EngineConfig().MaxContinuations > 1 {
+		maxCont := workflowData.EngineConfig().MaxContinuations
 		copilotExecLog.Printf("Enabling autopilot mode with max-autopilot-continues=%d", maxCont)
 		copilotArgs = append(copilotArgs, "--autopilot", "--max-autopilot-continues", strconv.Itoa(maxCont))
 	}
@@ -291,38 +291,38 @@ func (e *CopilotEngine) buildCopilotFeatureArgs(workflowData *EngineRun, copilot
 		copilotExecLog.Printf("Adding %d tool permission arguments", len(toolArgs))
 	}
 	copilotArgs = append(copilotArgs, toolArgs...)
-	if dynamicWorkflowsEnabled(e, workflowData.EngineConfig) {
+	if dynamicWorkflowsEnabled(e, workflowData.EngineConfig()) {
 		copilotArgs = append(copilotArgs, "--allow-tool", "workflow")
 	} else {
 		// Denial takes precedence over --allow-all-tools and explicit experimental flags.
 		copilotArgs = append(copilotArgs, "--deny-tool", "workflow")
 	}
 	// Add --add-dir for each configured memory backend.
-	if workflowData.Slices.Memory.Cache != nil {
-		for _, cache := range workflowData.Slices.Memory.Cache.Caches {
+	if workflowData.Memory().Cache != nil {
+		for _, cache := range workflowData.Memory().Cache.Caches {
 			cacheDir := cacheMemoryDirFor(cache.ID) + "/"
 			copilotArgs = append(copilotArgs, "--add-dir", cacheDir)
 		}
 	}
 	// Drive-memory is exposed through /tmp symlinks outside the repository workspace.
-	if workflowData.Slices.Memory.Drive != nil {
-		for _, drive := range workflowData.Slices.Memory.Drive.Drives {
+	if workflowData.Memory().Drive != nil {
+		for _, drive := range workflowData.Memory().Drive.Drives {
 			copilotArgs = append(copilotArgs, "--add-dir", driveMemoryDirFor(drive.ID)+"/")
 		}
 	}
 	// Add --allow-all-paths when edit tool is enabled to allow write on all paths
 	// See: https://github.com/github/copilot-cli/issues/67#issuecomment-3411256174
-	if isCopilotEditToolEnabled(workflowData.engineVisibleTools(), workflowData) {
+	if isCopilotEditToolEnabled(workflowData.EngineVisibleTools(), workflowData) {
 		copilotArgs = append(copilotArgs, "--allow-all-paths")
 	}
 	// Add --no-custom-instructions when bare mode is enabled to suppress automatic
 	// loading of custom instructions from .github/AGENTS.md and user-level configs.
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Bare {
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Bare {
 		copilotExecLog.Print("Bare mode enabled: adding --no-custom-instructions")
 		copilotArgs = append(copilotArgs, "--no-custom-instructions")
 	}
-	if workflowData.EngineConfig != nil && len(workflowData.EngineConfig.Args) > 0 {
-		copilotArgs = append(copilotArgs, workflowData.EngineConfig.Args...)
+	if workflowData.EngineConfig() != nil && len(workflowData.EngineConfig().Args) > 0 {
+		copilotArgs = append(copilotArgs, workflowData.EngineConfig().Args...)
 	}
 	return copilotArgs
 }
@@ -355,9 +355,9 @@ func getCopilotTimeoutValue(workflowData *EngineRun) string {
 }
 
 func (e *CopilotEngine) resolveCopilotCommand(workflowData *EngineRun, sandboxEnabled bool) (string, string) {
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
 		copilotExecLog.Printf("Using serialized custom command script: %s", customEngineCommandScriptPath)
-		return customEngineCommandScriptPath, buildEngineCommandScriptSetup(workflowData.EngineConfig.Command)
+		return customEngineCommandScriptPath, buildEngineCommandScriptSetup(workflowData.EngineConfig().Command)
 	}
 	if sandboxEnabled {
 		// Docker and Cloud Hypervisor mount RUNNER_TEMP/gh-aw read-only; NVX
@@ -382,15 +382,15 @@ func (e *CopilotEngine) buildCopilotExecPrefix(workflowData *EngineRun, commandN
 	// - Fall back to `command -v node` if GH_AW_NODE_BIN points to a non-mounted toolcache path.
 	// This prevents agent startup failures when host toolcache paths are not present in the AWF container.
 	harnessScriptName := e.GetHarnessScriptName()
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.HarnessScript != "" {
-		harnessScriptName = workflowData.EngineConfig.HarnessScript
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().HarnessScript != "" {
+		harnessScriptName = workflowData.EngineConfig().HarnessScript
 	}
 	if harnessScriptName == "" {
 		return commandName
 	}
 	harnessScriptPath := fmt.Sprintf(`"%s/%s"`, SetupActionDestinationShell, harnessScriptName)
 	runtimeResolutionCommand := nodeRuntimeResolutionCommand
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.CopilotSDK {
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().CopilotSDK {
 		runtimeResolutionCommand = nodeRuntimeResolutionCommandForCopilotSDK
 		return e.buildCopilotSDKExecPrefix(workflowData, commandName, harnessScriptPath, runtimeResolutionCommand)
 	}
@@ -399,9 +399,9 @@ func (e *CopilotEngine) buildCopilotExecPrefix(workflowData *EngineRun, commandN
 
 func (e *CopilotEngine) buildCopilotSDKExecPrefix(workflowData *EngineRun, commandName, harnessScriptPath, runtimeResolutionCommand string) string {
 	sdkDriverScriptName := "copilot_sdk_driver.cjs"
-	customSDKDriverConfigured := workflowData.EngineConfig != nil && workflowData.EngineConfig.Driver != ""
+	customSDKDriverConfigured := workflowData.EngineConfig() != nil && workflowData.EngineConfig().Driver != ""
 	if customSDKDriverConfigured {
-		sdkDriverScriptName = workflowData.EngineConfig.Driver
+		sdkDriverScriptName = workflowData.EngineConfig().Driver
 	}
 	// Driver mode: the harness receives the driver runtime command and the driver path (or just
 	// the arbitrary command) as its argv, then calls runProcess(command, args) on the driver.
@@ -438,7 +438,7 @@ func (e *CopilotEngine) buildCopilotCommand(workflowData *EngineRun, copilotArgs
 }
 
 func (e *CopilotEngine) buildCopilotBaseCommand(workflowData *EngineRun, copilotArgs []string, execPrefix string) (string, string) {
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.CopilotSDK {
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().CopilotSDK {
 		return e.buildCopilotSDKCommand(workflowData, execPrefix, copilotArgs)
 	}
 	// On ARC/DinD, /tmp/gh-aw is not daemon-visible; prompts are copied to ${RUNNER_TEMP}/gh-aw/
@@ -449,7 +449,7 @@ func (e *CopilotEngine) buildCopilotBaseCommand(workflowData *EngineRun, copilot
 	if isFirewallEnabled(workflowData) {
 		// Sandbox mode: add workspace dir and pass prompt file path directly
 		trustedDir := ""
-		if systemPromptMode(workflowData) != "" && workflowData.promptIsolation == "awf-docker-files" {
+		if systemPromptMode(workflowData) != "" && workflowData.PromptIsolation() == "awf-docker-files" {
 			trustedDir = ` --add-dir /gh-aw-runtime/trusted-system-prompt`
 		}
 		return fmt.Sprintf(`%s %s --add-dir "${GITHUB_WORKSPACE}"%s --prompt-file %s`, execPrefix, shellJoinArgs(copilotArgs), trustedDir, promptFilePath), ""
@@ -500,11 +500,11 @@ func (e *CopilotEngine) buildCopilotFirewallCommand(workflowData *EngineRun, cop
 func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *EngineRun, pins actionPinServices) string {
 	// For detection runs use the minimal detection domain list; normal agent runs use the full domain set.
 	if workflowRunPhase(workflowData) == runPhaseDetection {
-		return threatDetectionAllowedDomains(string(constants.CopilotEngine), workflowData)
+		return threatDetectionAllowedDomains(string(constants.CopilotEngine))
 	}
-	allowedDomains, ok := workflowData.cachedAllowedDomains()
+	allowedDomains, ok := workflowData.CachedAllowedDomains()
 	if !ok {
-		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
+		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
 	}
 	for _, copilotTarget := range GetCopilotAllowlistTargets(workflowData) {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, copilotTarget)
@@ -513,12 +513,12 @@ func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *EngineRun, pins
 }
 
 func (e *CopilotEngine) buildCopilotAWFPathSetup(workflowData *EngineRun, customCommandScriptSetup string) string {
-	stepSummaryPath := copilotStepSummaryPath(workflowData)
+	stepSummaryPath := AgentStepSummaryPath
 	pathSetup := "touch " + stepSummaryPath + "\n" +
 		"GH_AW_NODE_BIN=$(command -v node 2>/dev/null || true)\n" +
 		"export GH_AW_NODE_BIN\n" +
 		"export COPILOT_API_KEY=\"$" + constants.CopilotBYOKDummyAPIKeyEnvVar + "\""
-	usesInstalledCopilotBinary := workflowData.EngineConfig == nil || workflowData.EngineConfig.Command == ""
+	usesInstalledCopilotBinary := workflowData.EngineConfig() == nil || workflowData.EngineConfig().Command == ""
 	if usesInstalledCopilotBinary && !isArcDindTopology(workflowData) {
 		pathSetup = copilotBinaryPathSetup + "\n" + pathSetup
 	}
@@ -534,14 +534,6 @@ func (e *CopilotEngine) buildCopilotAWFPathSetup(workflowData *EngineRun, custom
 	return homeExport + buildCopilotSettingsCleanupAndExitCodeTrap() + buildCopilotSettingsSetup(buildCopilotSettingsContent(workflowData), customCommandScriptSetup != "") + buildCopilotMCPConfigExport(workflowData) + pathSetup
 }
 
-func copilotStepSummaryPath(workflowData *EngineRun) string {
-	if workflowData != nil && workflowRunPhase(workflowData) == runPhaseDetection &&
-		!isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData) {
-		return constants.ThreatDetectionStepSummaryPath
-	}
-	return AgentStepSummaryPath
-}
-
 func (e *CopilotEngine) buildCopilotDirectCommand(workflowData *EngineRun, copilotCommand, customCommandScriptSetup, mkdirCommands, logFile string) string {
 	// Run copilot command without AWF wrapper.
 	// Prepend a touch command to create the agent step summary file before copilot runs.
@@ -555,7 +547,7 @@ func (e *CopilotEngine) buildCopilotDirectCommand(workflowData *EngineRun, copil
 printf '%%s' "$(date +%%s%%3N)" > %s
 touch %s
 (umask 177 && touch %s)
-%s%s 2>&1 | tee %s`, AgentCLIStartMsPath, copilotStepSummaryPath(workflowData), logFile, preCommandSetup, copilotCommand, logFile)
+%s%s 2>&1 | tee %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, preCommandSetup, copilotCommand, logFile)
 }
 
 type copilotStepEnvFlags struct {
@@ -586,7 +578,7 @@ func (e *CopilotEngine) buildCopilotStepEnv(
 
 func (e *CopilotEngine) buildCopilotBaseStepEnv(input engineInput, llmProvider LLMProvider, timeoutValue string, isBYOKMode, useCopilotRequests bool) map[string]string {
 	workflowData := engineSettings(input)
-	env := map[string]string{"COPILOT_AGENT_RUNNER_TYPE": "STANDALONE", "GITHUB_STEP_SUMMARY": copilotStepSummaryPath(workflowData), "GITHUB_HEAD_REF": "${{ github.head_ref }}", "GITHUB_REF_NAME": "${{ github.ref_name }}", "GITHUB_WORKSPACE": "${{ github.workspace }}", "RUNNER_TEMP": "${{ runner.temp }}", "GH_AW_TIMEOUT_MINUTES": timeoutValue, "GITHUB_SERVER_URL": "${{ github.server_url }}", "GITHUB_API_URL": "${{ github.api_url }}", "GH_AW_LLM_PROVIDER": string(llmProvider)}
+	env := map[string]string{"COPILOT_AGENT_RUNNER_TYPE": "STANDALONE", "GITHUB_STEP_SUMMARY": AgentStepSummaryPath, "GITHUB_HEAD_REF": "${{ github.head_ref }}", "GITHUB_REF_NAME": "${{ github.ref_name }}", "GITHUB_WORKSPACE": "${{ github.workspace }}", "RUNNER_TEMP": "${{ runner.temp }}", "GH_AW_TIMEOUT_MINUTES": timeoutValue, "GITHUB_SERVER_URL": "${{ github.server_url }}", "GITHUB_API_URL": "${{ github.api_url }}", "GH_AW_LLM_PROVIDER": string(llmProvider)}
 	// Auto-configure Copilot BYOK routing when engine.model-provider selects a non-GitHub provider.
 	// Explicit engine.env values still win later via maps.Copy.
 	if llmProvider != LLMProviderGitHub && isFirewallEnabled(workflowData) {
@@ -639,28 +631,24 @@ func (e *CopilotEngine) addCopilotWorkflowStepEnv(env map[string]string, workflo
 	// Tag the step as a GitHub AW agentic execution for discoverability by agents
 	env["GITHUB_AW"] = "true"
 	env["GH_AW_PHASE"] = workflowRunPhase(workflowData)
-	if IsRelease() {
-		env["GH_AW_VERSION"] = GetVersion()
-	} else {
-		env["GH_AW_VERSION"] = "dev"
-	}
+	env["GH_AW_VERSION"] = workflowData.EmittedVersion()
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
-	maps.Copy(env, workflowData.safeOutputEnv)
+	maps.Copy(env, workflowData.SafeOutputEnv())
 	applyTraceContextEnvToMap(env)
 	applyOptionalEngineToolTimeouts(env, workflowData)
 	applyEngineMaxTurnsEnv(env, workflowData)
 	applyEngineHarnessRetryEnv(env, workflowData)
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.CopilotSDK {
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().CopilotSDK {
 		env[constants.EnvVarMaxToolDenials] = strconv.Itoa(constants.DefaultMaxToolDenials)
-		if workflowData.Slices.Budgets.MaxToolDenials != "" {
-			env[constants.EnvVarMaxToolDenials] = workflowData.Slices.Budgets.MaxToolDenials
+		if workflowData.Budgets().MaxToolDenials != "" {
+			env[constants.EnvVarMaxToolDenials] = workflowData.Budgets().MaxToolDenials
 		}
 	}
 }
 
 func (e *CopilotEngine) addCopilotGitHubToolEnv(env map[string]string, workflowData *EngineRun) {
-	github := workflowData.effectiveTools().GitHub
+	github := workflowData.EffectiveTools().GitHub
 	if github == nil {
 		return
 	}
@@ -689,17 +677,17 @@ func (e *CopilotEngine) addCopilotModelEnv(env map[string]string, workflowData *
 	// The model is always passed via the native COPILOT_MODEL env var, which the Copilot CLI reads directly.
 	// When model is not configured, map the GitHub org variable to COPILOT_MODEL so users can set a default.
 	if modelConfigured {
-		if containsExpression(workflowData.Model) {
+		if containsExpression(workflowData.Model()) {
 			if workflowRunPhase(workflowData) == runPhaseDetection {
-				catalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
+				catalogDisabled := workflowData.EngineConfig() != nil && workflowData.EngineConfig().ModelCatalogDisabled
 				fallback := compilerenv.ResolveDefaultDetectionModel(builtinDetectionModel(e, catalogDisabled))
 				env[constants.EnvVarModelFallback] = compilerenv.BuildModelOverrideExpression(modelEnvVar, policy.defaultVar, fallback)
 			} else {
 				env[constants.EnvVarModelFallback] = policy.modelFallbackExpression(modelEnvVar)
 			}
 		}
-		copilotExecLog.Printf("Setting %s env var for model: %s", constants.CopilotCLIModelEnvVar, workflowData.Model)
-		env[constants.CopilotCLIModelEnvVar] = workflowData.Model
+		copilotExecLog.Printf("Setting %s env var for model: %s", constants.CopilotCLIModelEnvVar, workflowData.Model())
+		env[constants.CopilotCLIModelEnvVar] = workflowData.Model()
 		guardImplicitRoutingModelEnv(env, workflowData, constants.CopilotCLIModelEnvVar)
 		return
 	}
@@ -715,9 +703,9 @@ func (e *CopilotEngine) addCopilotFinalStepEnv(env map[string]string, workflowDa
 	// Always inject the Copilot integration ID for agentic workflows after all env merges
 	// so user-supplied env does not override this value.
 	env[constants.CopilotCLIIntegrationIDEnvVar] = constants.CopilotCLIIntegrationIDValue
-	env["GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS"] = strconv.FormatBool(dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
+	env["GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS"] = strconv.FormatBool(dynamicWorkflowsEnabled(e, workflowData.EngineConfig()))
 	// Add HTTP MCP header secrets to env for passthrough
-	for varName, secretExpr := range collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools()) {
+	for varName, secretExpr := range collectHTTPMCPHeaderSecrets(workflowData.Tools().MCPConnectionTools()) {
 		if _, exists := env[varName]; !exists {
 			env[varName] = secretExpr
 		}
@@ -735,7 +723,7 @@ func (e *CopilotEngine) addCopilotSandboxEnv(env map[string]string, sandboxEnabl
 
 func (e *CopilotEngine) addCopilotSDKStepEnv(env map[string]string, workflowData *EngineRun, copilotSDKServerArgsJSON string, copilotSDKToolConfigJSON string) {
 	// When copilot-sdk: true, provide the SDK URI that the harness uses to start a separate headless server.
-	if workflowData.EngineConfig == nil || !workflowData.EngineConfig.CopilotSDK {
+	if workflowData.EngineConfig() == nil || !workflowData.EngineConfig().CopilotSDK {
 		return
 	}
 	env[constants.CopilotSDKURIEnvVar] = fmt.Sprintf("http://127.0.0.1:%d", constants.DefaultCopilotSDKPort)

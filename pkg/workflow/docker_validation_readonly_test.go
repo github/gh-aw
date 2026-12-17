@@ -81,10 +81,7 @@ func TestValidateContainerImages_ReadOnly(t *testing.T) {
 			t.Setenv("FAKE_DOCKER_INSPECT_RESULT", tt.inspectResult)
 			t.Setenv("FAKE_DOCKER_PULL_RESULT", tt.pullResult)
 
-			compiler := NewCompiler()
-			compiler.SetNoEmit(tt.noEmit)
-			compiler.SetReadOnly(tt.readOnly)
-			compiler.SetRequireDocker(tt.requireDocker)
+			compiler := NewFileCompiler(CompilerOptions{NoEmit: tt.noEmit, ReadOnly: tt.readOnly, RequireDocker: tt.requireDocker})
 			err := compiler.validateContainerImages(&WorkflowData{
 				Tools: NewTools(map[string]any{
 					"test-mcp": map[string]any{
@@ -133,10 +130,10 @@ Test the default validation path without pulling an uncached image.
 `
 	require.NoError(t, os.WriteFile("workflow.md", []byte(content), 0o600))
 	compiler := NewCompiler(WithSkipValidation(false))
-	compiler.SetNoEmit(true)
-	compiler.SetReadOnly(true)
+	compiler.noEmit = true
+	compiler.readOnly = true
 	require.NoError(t, compiler.CompileWorkflow("workflow.md"), "missing local images remain compiler warnings")
-	require.Positive(t, compiler.GetWarningCount(), "missing local images should produce an actionable warning")
+	require.Positive(t, compiler.BatchReport().WarningCount, "missing local images should produce an actionable warning")
 	log, err := os.ReadFile(logPath)
 	require.NoError(t, err)
 	require.Contains(t, string(log), "image inspect example/mcp:latest\n")

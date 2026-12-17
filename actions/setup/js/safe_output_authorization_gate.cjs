@@ -5,7 +5,7 @@ const { ERR_PERMISSION } = require("./error_codes.cjs");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { parseStrictJSON } = require("./work_queue_codec.cjs");
+const { parseStrictJSON } = require("./strict_json.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 const { canonicalDigest, buildAuthorizationCaller, prepareInvocation, authorizePreparedInvocation, assertAuthorizationBatchFresh, recordAuthorizationOutcome, authorizationEvidencePath } = require("./safe_output_authorization.cjs");
 
@@ -162,7 +162,7 @@ async function main(options = {}) {
   if (String(descriptor.instance || "").endsWith(":prepare_claim_adapter") && !claimHandle) {
     throw new Error(ERR_PERMISSION + ": Safe-output authorization preparation requires a trusted Claim identity");
   }
-  const claim = claimHandle ? options.claimIdentity || require("./work_queue_claim_scope.cjs").claimIdentity(claimHandle) : null;
+  const claim = claimHandle ? options.claimIdentity || require("./work_queue_client.cjs").claimIdentity(claimHandle) : null;
   if (claim) {
     if (claim.claim_handle !== claimHandle) throw new Error(ERR_PERMISSION + ": Safe-output authorization preparation has a foreign Claim identity");
     records = records.filter(record => record.inputs.claim_handle === claimHandle);

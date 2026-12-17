@@ -186,6 +186,7 @@ func TestDeepCopyEngineDefinition_BehaviorsAreIndependent(t *testing.T) {
 	assert.Equal(t, "bar", dst.Behaviors.Execution.Env["FOO"])
 }
 
+//nolint:staticcheck // Legacy cooldown pointers must also be independent in cached definitions.
 func TestDeepCopyEngineDefinition_NestedFieldsAreIndependent(t *testing.T) {
 	cooldown := true
 	src := EngineDefinition{
@@ -200,13 +201,18 @@ func TestDeepCopyEngineDefinition_NestedFieldsAreIndependent(t *testing.T) {
 			Installation: &EngineInstallationDefinition{
 				Requirements:        []EnginePythonRequirement{{Name: "package"}},
 				ExcludeDependencies: []string{"orjson"},
+				Cooldown:            new(true),
 			},
 			ConfigFile: &EngineConfigFileDefinition{Path: "config"},
 			MCP:        &EngineMCPDefinition{ConfigPath: "mcp"},
 			Durable: &EngineDurableDefinition{
-				Files:        []string{"durable"},
-				Installation: []EngineInstallationDefinition{{Cooldown: &cooldown}},
-				Execution:    &EngineExecutionDefinition{Args: []string{"arg"}, Env: map[string]string{"key": "value"}},
+				Files: []string{"durable"},
+				Installation: []EngineInstallationDefinition{{
+					Cooldown:            &cooldown,
+					Requirements:        []EnginePythonRequirement{{Name: "durable-package"}},
+					ExcludeDependencies: []string{"other"},
+				}},
+				Execution: &EngineExecutionDefinition{Args: []string{"arg"}, Env: map[string]string{"key": "value"}},
 			},
 		},
 	}
@@ -223,10 +229,13 @@ func TestDeepCopyEngineDefinition_NestedFieldsAreIndependent(t *testing.T) {
 	dst.Behaviors.Network.ProviderDomains["provider"] = "changed"
 	dst.Behaviors.Installation.Requirements[0].Name = "changed"
 	dst.Behaviors.Installation.ExcludeDependencies[0] = "changed"
+	*dst.Behaviors.Installation.Cooldown = false
 	dst.Behaviors.ConfigFile.Path = "changed"
 	dst.Behaviors.MCP.ConfigPath = "changed"
 	dst.Behaviors.Durable.Files[0] = "changed"
 	*dst.Behaviors.Durable.Installation[0].Cooldown = false
+	dst.Behaviors.Durable.Installation[0].Requirements[0].Name = "changed"
+	dst.Behaviors.Durable.Installation[0].ExcludeDependencies[0] = "changed"
 	dst.Behaviors.Durable.Execution.Args[0] = "changed"
 	dst.Behaviors.Durable.Execution.Env["key"] = "changed"
 
@@ -240,10 +249,13 @@ func TestDeepCopyEngineDefinition_NestedFieldsAreIndependent(t *testing.T) {
 	assert.Equal(t, "domain", src.Behaviors.Network.ProviderDomains["provider"])
 	assert.Equal(t, "package", src.Behaviors.Installation.Requirements[0].Name)
 	assert.Equal(t, []string{"orjson"}, src.Behaviors.Installation.ExcludeDependencies)
+	assert.True(t, *src.Behaviors.Installation.Cooldown)
 	assert.Equal(t, "config", src.Behaviors.ConfigFile.Path)
 	assert.Equal(t, "mcp", src.Behaviors.MCP.ConfigPath)
 	assert.Equal(t, []string{"durable"}, src.Behaviors.Durable.Files)
 	assert.True(t, *src.Behaviors.Durable.Installation[0].Cooldown)
+	assert.Equal(t, "durable-package", src.Behaviors.Durable.Installation[0].Requirements[0].Name)
+	assert.Equal(t, "other", src.Behaviors.Durable.Installation[0].ExcludeDependencies[0])
 	assert.Equal(t, []string{"arg"}, src.Behaviors.Durable.Execution.Args)
 	assert.Equal(t, "value", src.Behaviors.Durable.Execution.Env["key"])
 }

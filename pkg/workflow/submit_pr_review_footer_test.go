@@ -369,7 +369,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 		compiler := NewCompiler()
 		footerValue := "if-body"
 		workflowData := &WorkflowData{
-			Name: "Test",
+			DisplayName: "Test",
 			SafeOutputs: &SafeOutputsConfig{
 				SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
 					BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -419,7 +419,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 	t.Run("footer not in handler config when not set", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			Name: "Test",
+			DisplayName: "Test",
 			SafeOutputs: &SafeOutputsConfig{
 				SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
 					BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -458,7 +458,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 		compiler := NewCompiler()
 		targetValue := "123"
 		workflowData := &WorkflowData{
-			Name: "Test",
+			DisplayName: "Test",
 			SafeOutputs: &SafeOutputsConfig{
 				SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
 					BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: strPtr("1")},
@@ -496,7 +496,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 	t.Run("target-repo included in submit_pull_request_review handler config when set", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			Name: "Test",
+			DisplayName: "Test",
 			SafeOutputs: &SafeOutputsConfig{
 				SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
 					BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: strPtr("1")},
@@ -534,7 +534,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 	t.Run("allowed_events included in submit_pull_request_review handler config when set", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			Name: "Test",
+			DisplayName: "Test",
 			SafeOutputs: &SafeOutputsConfig{
 				SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
 					BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -576,7 +576,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 	t.Run("allowed_events not in handler config when not set", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			Name: "Test",
+			DisplayName: "Test",
 			SafeOutputs: &SafeOutputsConfig{
 				SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
 					BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -614,7 +614,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 	t.Run("supersede_older_reviews included in submit_pull_request_review handler config when true", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			Name: "Test",
+			DisplayName: "Test",
 			SafeOutputs: &SafeOutputsConfig{
 				SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
 					BaseSafeOutputConfig:  BaseSafeOutputConfig{Max: strPtr("1")},
@@ -654,7 +654,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 
 func TestHeadSHAExpressionForTrigger(t *testing.T) {
 	headSHAExpressionForTrigger := func(on any) string {
-		return summarizeTriggers(map[string]any{"on": on}).headSHAExpression
+		return summarizeTriggers(map[string]any{"on": on}).HeadSHAExpression
 	}
 	t.Run("workflow_run takes precedence and list triggers do not supply a head SHA", func(t *testing.T) {
 		assert.Equal(t, "${{ github.event.workflow_run.head_sha }}", headSHAExpressionForTrigger(map[string]any{"workflow_run": nil, "pull_request": nil}))
@@ -718,7 +718,7 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 	t.Run("GH_AW_HEAD_SHA set for workflow_run trigger", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			Name: "Test",
+			DisplayName: "Test",
 			Triggers: summarizeTriggers(map[string]any{
 				"on": map[string]any{
 					"workflow_run": map[string]any{"workflows": []any{"CI"}},
@@ -732,7 +732,7 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 	t.Run("GH_AW_HEAD_SHA set for pull_request trigger", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			Name: "Test",
+			DisplayName: "Test",
 			Triggers: summarizeTriggers(map[string]any{
 				"on": map[string]any{
 					"pull_request": map[string]any{"types": []any{"opened"}},
@@ -746,7 +746,7 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 	t.Run("GH_AW_HEAD_SHA not set for issues trigger", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			Name: "Test",
+			DisplayName: "Test",
 			Triggers: summarizeTriggers(map[string]any{
 				"on": map[string]any{
 					"issues": map[string]any{"types": []any{"opened"}},
@@ -760,7 +760,7 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 
 	t.Run("GH_AW_HEAD_SHA not set when no frontmatter on field", func(t *testing.T) {
 		compiler := NewCompiler()
-		workflowData := &WorkflowData{Name: "Test"}
+		workflowData := &WorkflowData{DisplayName: "Test"}
 		envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 		_, hasHeadSHA := envVars["GH_AW_HEAD_SHA"]
 		assert.False(t, hasHeadSHA, "GH_AW_HEAD_SHA should not be set when no on: field")

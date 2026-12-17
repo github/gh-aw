@@ -19,7 +19,7 @@ Use as `${{ <name> }}`, e.g. `${{ github.event.issue.number }}`.
 - **Releases**: `github.event.release.id`, `github.event.release.name`, `github.event.release.tag_name`, `github.event.release.assets[0].id` (first asset)
 - **Deployments**: `github.event.deployment.id`, `github.event.deployment.environment`, `github.event.deployment_status.id`
 - **Checks**: `github.event.check_run.id`, `github.event.check_suite.id`
-- **Workflow jobs/runs**: `github.event.workflow_job.id`, `github.event.workflow_job.run_id`, `github.event.workflow_run.id`, `github.event.workflow_run.number`, `github.event.workflow_run.run_number`, `github.event.workflow_run.conclusion`, `github.event.workflow_run.status`, `github.event.workflow_run.event` (triggering event), `github.event.workflow_run.html_url`, `github.event.workflow_run.head_sha`
+- **Workflow jobs/runs**: `github.event.workflow_job.id`, `github.event.workflow_job.run_id`, `github.event.workflow_run.id`, `github.event.workflow_run.name`, `github.event.workflow_run.number`, `github.event.workflow_run.run_number`, `github.event.workflow_run.conclusion`, `github.event.workflow_run.status`, `github.event.workflow_run.event` (triggering event), `github.event.workflow_run.html_url`, `github.event.workflow_run.head_sha`
 - **Other IDs**: `github.event.installation.id` (GitHub App installation), `github.event.label.id`, `github.event.milestone.id`, `github.event.milestone.number`, `github.event.organization.id`, `github.event.page.id` (GitHub Pages page), `github.event.project.id`, `github.event.project_card.id`, `github.event.project_column.id`, `github.event.repository.id`, `github.event.repository.default_branch`, `github.event.sender.id` (triggering user)
 
 #### Special Pattern Expressions
@@ -28,7 +28,7 @@ Use as `${{ <name> }}`, e.g. `${{ github.event.issue.number }}`.
 - **`${{ steps.* }}`** - Any outputs from previous steps (e.g., `${{ steps.my-step.outputs.result }}`)
 - **`${{ github.event.inputs.* }}`** - Any workflow inputs when triggered by workflow_dispatch (e.g., `${{ github.event.inputs.environment }}`)
 
-`aw_context` is reserved and injected by the compiler into supported dispatch and reusable-workflow triggers; do not declare it as a user input. Workflows with `tools.work-queue` receive a compiler-managed `work_queue_assignment` dispatch input: `{"version":4,"dispatch_id":"d_…"}`. The worker reads its Claims from the queue snapshot; do not declare or construct this input.
+`aw_context` is reserved and injected by the compiler into supported dispatch and reusable-workflow triggers; do not declare it as a user input. Workflows with `tools.work-queue` receive a compiler-managed `work_queue_assignment` dispatch input: `{"version":6,"dispatch_id":"d_…"}`. The worker reads its Claims from the queue snapshot; do not declare or construct this input.
 
 ### Sanitized Context Text (`steps.sanitized.outputs.text`)
 

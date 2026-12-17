@@ -60,10 +60,10 @@ func (e *AgyEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 		return []string{constants.GeminiAPIKey}
 	}
 	secrets := append([]string{constants.GeminiAPIKey}, collectCommonMCPSecrets(workflowData)...)
-	if hasGitHubTool(workflowData.Tools) {
+	if hasGitHubTool(workflowData.Tools()) {
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
-	for name := range collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools()) {
+	for name := range collectHTTPMCPHeaderSecrets(workflowData.Tools().MCPConnectionTools()) {
 		secrets = append(secrets, name)
 	}
 	slices.Sort(secrets)

@@ -5,7 +5,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
-const { parseStrictJSON, utf8Compare, validString } = require("./work_queue_codec.cjs");
+const { parseStrictJSON, utf8Compare, validString } = require("./strict_json.cjs");
 const { readBoundedBody } = require("./admission_protocol.cjs");
 const { withRetry } = require("./error_recovery.cjs");
 const { buildServiceRequestHeaders, isWellFormedUnicodeString } = require("./service_correlation.cjs");
@@ -522,15 +522,22 @@ function assertAuthorizationFresh({ authorization }) {
   const proof = authorization && freshness.get(authorization);
   if (!proof || authorization.state !== "allowed") throw new SafeOutputAuthorizationError("invalid_preparation");
   if (proof.now() >= proof.deadline || utc(authorization.expires_at) - proof.currentUTC() < MIN_VALIDITY_MS) {
-    let projection = { ...authorization, state: "error", reason_code: "invalid_validity" };
-    try {
-      persist(proof.evidencePath, projection);
-    } catch {
-      projection = { ...projection, reason_code: "evidence_failed" };
-    }
+    const projection = recordAuthorizationExpiry({ evidencePath: proof.evidencePath, authorization });
     throw new SafeOutputAuthorizationError(projection.reason_code, freeze(projection));
   }
   return authorization;
+}
+
+// Persist the invalid_validity record of an allowed decision whose validity
+// ended before its operation ran; returns the persisted projection.
+function recordAuthorizationExpiry({ evidencePath, authorization }) {
+  const projection = { ...authorization, state: "error", reason_code: "invalid_validity" };
+  try {
+    persist(evidencePath, projection);
+    return projection;
+  } catch {
+    return { ...projection, reason_code: "evidence_failed" };
+  }
 }
 
 function assertAuthorizationBatchFresh({ authorizations }) {
@@ -576,5 +583,6 @@ module.exports = {
   authorizePreparedInvocation,
   assertAuthorizationFresh,
   assertAuthorizationBatchFresh,
+  recordAuthorizationExpiry,
   recordAuthorizationOutcome,
 };

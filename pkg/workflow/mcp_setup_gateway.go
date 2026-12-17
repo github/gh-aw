@@ -57,18 +57,20 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 			}
 		}
 	}
-	ensureDefaultMCPGatewayConfig(workflowData)
-	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows)
-	if err := writeGatewayBootstrap(yaml, workflowData.engineSettings(), workflowData, engine, tools, mcpTools, mcpEnvVars, safeOutputsInputEnvVars, pins); err != nil {
+	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows, pins.trial)
+	run := pins.settings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
+	if err := writeGatewayBootstrap(yaml, run, workflowData, engine, tools, mcpTools, mcpEnvVars, safeOutputsInputEnvVars, pins); err != nil {
 		return err
 	}
-	return renderEngineMCPConfigWithPins(engine, yaml, tools, mcpTools, workflowData, pins)
+	return renderEngineMCPConfig(engine, yaml, tools, mcpTools, workflowData, mcpRenderInputs{
+		pins: pins, safeOutputInputs: safeOutputsInputEnvVars,
+	})
 }
 
 func writeGatewayBootstrap(yaml *strings.Builder, run *EngineRun, workflowData *WorkflowData, engine CodingAgentEngine, tools map[string]any, mcpTools []string, mcpEnvVars, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error {
 	yaml.WriteString("      - name: Start MCP Gateway\n")
 	yaml.WriteString("        id: start-mcp-gateway\n")
-	gatewayConfig := run.Slices.Sandbox.MCP
+	gatewayConfig := run.Sandbox().MCP
 	stepEnvVars := maps.Clone(mcpEnvVars)
 	stepEnvVars["DEBUG"] = mcpDebugEnv
 	customGatewayEnvNames := sanitizedGatewayEnvNames(gatewayConfig.Env)
@@ -76,6 +78,9 @@ func writeGatewayBootstrap(yaml *strings.Builder, run *EngineRun, workflowData *
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          set -eo pipefail\n")
 	yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/mcp-config\"\n")
+	if usesArcDindSafeOutputsExchange(workflowData) {
+		writeFormattedYAML(yaml, "          mkdir -m 700 %q\n", arcDindSafeOutputsExchangeDir)
+	}
 	yaml.WriteString("          if [ -n \"${GITHUB_EVENT_PATH:-}\" ] && [ -r \"${GITHUB_EVENT_PATH}\" ]; then\n")
 	yaml.WriteString("            GH_AW_SAFEOUTPUTS_EVENT_PATH=\"${RUNNER_TEMP}/gh-aw/safeoutputs/github_event.json\"\n")
 	yaml.WriteString("            cp \"${GITHUB_EVENT_PATH}\" \"${GH_AW_SAFEOUTPUTS_EVENT_PATH}\"\n")
@@ -230,7 +235,7 @@ func resolveMCPGatewayValues(input engineInput, gatewayConfig *sandbox.MCPConfig
 	}
 	domain := gatewayConfig.Domain
 	if domain == "" {
-		if workflowData != nil && workflowData.Slices.Sandbox.AgentDisabled() {
+		if workflowData != nil && workflowData.Sandbox().AgentDisabled() {
 			domain = "localhost"
 		} else if isAWFNetworkIsolationEnabled(workflowData) {
 			domain = "awmg-mcpg"
@@ -405,7 +410,7 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 		yaml.WriteString("          } >> \"$GITHUB_ENV\"\n")
 	}
 	yaml.WriteString("          export GH_AW_ENGINE=\"" + engine.GetID() + "\"\n")
-	if workflowData != nil && workflowData.Slices.LSP.MCPEnabled() {
+	if workflowData != nil && workflowData.EffectiveTools().LSP.MCPEnabled() {
 		yaml.WriteString("          export GH_AW_MCP_GATEWAY_WARM_LSP=1\n")
 	}
 	if usesWebFetchMCPForEngine(engine, workflowData) {
@@ -460,7 +465,7 @@ func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions
 	workflowData := opts.workflowData
 	run := opts.run
 	if run == nil {
-		run = workflowData.engineSettings()
+		run = opts.actionPins.settings(workflowData)
 	}
 	gatewayConfig := opts.gatewayConfig
 	mcpEnvVars := opts.mcpEnvVars
@@ -822,7 +827,7 @@ func appendMCPGatewayConditionalEnvFlags(containerCmd *strings.Builder, workflow
 	if needsRemoteGitHubTokenAlias(engine, hasGitHub, githubTool) {
 		containerCmd.WriteString(" -e GITHUB_PERSONAL_ACCESS_TOKEN")
 	}
-	if workflowData != nil && workflowData.Slices.MCPScripts.Enabled() {
+	if workflowData != nil && workflowData.MCPScripts.Enabled() {
 		containerCmd.WriteString(" -e GH_AW_MCP_SCRIPTS_PORT")
 		containerCmd.WriteString(" -e GH_AW_MCP_SCRIPTS_API_KEY")
 	}
@@ -906,7 +911,7 @@ func buildAddedGatewayEnvVarSet(workflowData *WorkflowData, customGatewayEnvName
 	if needsRemoteGitHubTokenAlias(engine, hasGitHub, githubTool) {
 		addedEnvVars["GITHUB_PERSONAL_ACCESS_TOKEN"] = struct{}{}
 	}
-	if workflowData != nil && workflowData.Slices.MCPScripts.Enabled() {
+	if workflowData != nil && workflowData.MCPScripts.Enabled() {
 		addedEnvVars["GH_AW_MCP_SCRIPTS_PORT"] = struct{}{}
 		addedEnvVars["GH_AW_MCP_SCRIPTS_API_KEY"] = struct{}{}
 	}

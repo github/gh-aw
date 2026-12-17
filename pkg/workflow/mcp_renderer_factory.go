@@ -65,7 +65,7 @@ func rewriteLocalhostToDockerHost(rawURL string) string {
 // running on the host. Rewriting is enabled whenever the agent sandbox is active
 // (i.e. sandbox.agent is not explicitly disabled).
 func shouldRewriteLocalhostToDocker(workflowData *WorkflowData) bool {
-	result := workflowData != nil && !workflowData.Slices.Sandbox.AgentDisabled()
+	result := workflowData != nil && !workflowData.Sandbox.AgentDisabled()
 	mcpRenderingLog.Printf("shouldRewriteLocalhostToDocker: %v (agent sandbox active)", result)
 	return result
 }
@@ -85,7 +85,7 @@ type renderStandardJSONMCPConfigOptions struct {
 	inlineArgs           bool
 	renderCustom         RenderCustomMCPToolConfigHandler
 	filterTool           func(string) bool
-	actionPins           actionPinServices
+	inputs               mcpRenderInputs
 }
 
 // renderDefaultJSONMCPConfig is a convenience wrapper for renderStandardJSONMCPConfig used by
@@ -97,16 +97,16 @@ func renderDefaultJSONMCPConfig(
 	mcpTools []string,
 	workflowData *WorkflowData,
 	configPath string,
-	pins actionPinServices,
+	inputs mcpRenderInputs,
 ) error {
 	return renderStandardJSONMCPConfig(sb, renderStandardJSONMCPConfigOptions{
 		tools:        tools,
 		mcpTools:     mcpTools,
 		workflowData: workflowData,
 		configPath:   configPath,
-		actionPins:   pins,
+		inputs:       inputs,
 		renderCustom: func(builder *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error {
-			return renderCustomMCPConfigWrapperWithContext(builder, toolName, toolConfig, isLast, workflowData)
+			return renderCustomMCPConfigWrapperWithContext(builder, toolName, toolConfig, isLast, workflowData, inputs.pins)
 		},
 	})
 }
@@ -127,7 +127,7 @@ func renderStandardJSONMCPConfig(
 	renderCustom := opts.renderCustom
 	filterTool := opts.filterTool
 	mcpRenderingLog.Printf("Rendering standard JSON MCP config: config_path=%s tools=%d mcp_tools=%d", configPath, len(tools), len(mcpTools))
-	createRenderer := buildMCPRendererFactory(workflowData, "json", includeCopilotFields, inlineArgs, opts.actionPins)
+	createRenderer := buildMCPRendererFactory(workflowData, "json", includeCopilotFields, inlineArgs, opts.inputs)
 
 	// CLI-mounted servers are NOT excluded from the gateway config.
 	// The gateway must start their Docker containers so that:
@@ -137,22 +137,23 @@ func renderStandardJSONMCPConfig(
 	// convert_gateway_config_*.cjs script via GH_AW_MCP_CLI_SERVERS.
 
 	return RenderJSONMCPConfig(yaml, tools, mcpTools, workflowData, JSONMCPConfigOptions{
-		ConfigPath:    configPath,
-		GatewayConfig: buildMCPGatewayConfig(workflowData),
-		Renderers:     buildStandardJSONMCPRenderers(workflowData, createRenderer, renderCustom),
-		FilterTool:    filterTool,
+		diagnosticSink: opts.inputs.pins.diagnosticSink,
+		ConfigPath:     configPath,
+		GatewayConfig:  buildMCPGatewayConfig(workflowData),
+		Renderers:      buildStandardJSONMCPRenderers(workflowData, createRenderer, renderCustom),
+		FilterTool:     filterTool,
 	})
 }
 
 // buildMCPRendererFactory creates a factory function for MCPConfigRendererUnified instances.
 // The returned function accepts isLast as a parameter and creates a renderer with engine-specific
 // options derived from the provided parameters and workflowData at call time.
-func buildMCPRendererFactory(workflowData *WorkflowData, format string, includeCopilotFields, inlineArgs bool, pins actionPinServices) func(bool) *MCPConfigRendererUnified {
+func buildMCPRendererFactory(workflowData *WorkflowData, format string, includeCopilotFields, inlineArgs bool, inputs mcpRenderInputs) func(bool) *MCPConfigRendererUnified {
 	mcpRenderingLog.Printf("Building MCP renderer factory: format=%s, copilotFields=%t, inlineArgs=%t", format, includeCopilotFields, inlineArgs)
 	return func(isLast bool) *MCPConfigRendererUnified {
 		allowWrites := false
 		if workflowData != nil {
-			config := workflowData.effectiveTools().AgenticWorkflows
+			config := workflowData.EffectiveTools().AgenticWorkflows
 			allowWrites = config != nil && config.AllowWriteTools
 		}
 		return NewMCPConfigRenderer(MCPRendererOptions{
@@ -161,10 +162,11 @@ func buildMCPRendererFactory(workflowData *WorkflowData, format string, includeC
 			InlineArgs:                 inlineArgs,
 			Format:                     format,
 			IsLast:                     isLast,
-			ActionMode:                 GetActionModeFromWorkflowData(workflowData),
+			ActionMode:                 inputs.pins.actionMode,
 			WriteSinkGuardPolicies:     deriveWriteSinkGuardPolicyFromWorkflow(workflowData),
-			ContainerPinMappings:       workflowData.getContainerPinMappings(),
-			actionPins:                 pins,
+			ContainerPinMappings:       inputs.pins.containers,
+			actionPins:                 inputs.pins,
+			safeOutputInputs:           inputs.safeOutputInputs,
 		})
 	}
 }

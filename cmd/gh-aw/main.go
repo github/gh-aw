@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -469,6 +470,7 @@ type compileCmdOptions struct {
 	forceOverwrite            bool
 	refreshStopTime           bool
 	forceRefreshActionPins    bool
+	workers                   int
 	forceRefreshContainerPins bool
 	allowActionRefs           bool
 	zizmor                    bool
@@ -522,6 +524,10 @@ func getCompileCmdOptions(cmd *cobra.Command) compileCmdOptions {
 	forceOverwrite, _ := cmd.Flags().GetBool("force")
 	refreshStopTime, _ := cmd.Flags().GetBool("refresh-stop-time")
 	forceRefreshActionPins, _ := cmd.Flags().GetBool("force-refresh-action-pins")
+	workers, _ := cmd.Flags().GetInt("workers")
+	if workers == 0 {
+		workers = max(1, runtime.GOMAXPROCS(0))
+	}
 	forceRefreshContainerPins, _ := cmd.Flags().GetBool("force-refresh-container-pins")
 	allowActionRefs, _ := cmd.Flags().GetBool("allow-action-refs")
 	zizmor, _ := cmd.Flags().GetBool("zizmor")
@@ -554,6 +560,7 @@ func getCompileCmdOptions(cmd *cobra.Command) compileCmdOptions {
 		dir: dir, workflowsDir: workflowsDir, logicalRepo: logicalRepo, scheduleSeed: scheduleSeed, priorManifestFile: priorManifestFile, mcpProgressFile: mcpProgressFile,
 		environment: environment, dryRun: dryRun, allowExperimental: allowExperimental,
 		validate: validate, watch: watch, noEmit: noEmit, readOnly: readOnly, noLogo: noLogo, purge: purge, strict: strict, requireSelfHostedRunners: requireSelfHostedRunners, trial: trial, dependabot: dependabot,
+		workers:     workers,
 		actionsLock: actionsLock, sbom: sbom, forceOverwrite: forceOverwrite, refreshStopTime: refreshStopTime, forceRefreshActionPins: forceRefreshActionPins, forceRefreshContainerPins: forceRefreshContainerPins, allowActionRefs: allowActionRefs,
 		zizmor: zizmor, poutine: poutine, actionlint: actionlint, skipLint: skipLint, runnerGuard: runnerGuard, syft: syft, grype: grype, grant: grant, yamllint: yamllint, shellcheck: shellcheck,
 		jsonOutput: jsonOutput, showAllErrors: showAllErrors, fix: fix, stats: stats, models: models, failFast: failFast, noCheckUpdate: noCheckUpdate,
@@ -613,6 +620,7 @@ func (o *compileCmdOptions) workflowDir() string {
 func (o *compileCmdOptions) toCompileConfig(args []string) cli.CompileConfig {
 	return cli.CompileConfig{
 		ExplicitBoolFlags: o.explicitBoolFlags,
+		Workers:           o.workers,
 		MarkdownFiles:     args, Verbose: o.verbose, EngineOverride: o.engineOverride, ActionMode: o.actionMode, ActionTag: o.actionTag,
 		ActionsRepo: o.actionsRepo, Validate: o.validate, Watch: o.watch, WorkflowDir: o.workflowDir(),
 		NoEmit: o.noEmit, ReadOnly: o.readOnly, NoLogo: o.noLogo, Purge: o.purge, TrialMode: o.trial, TrialLogicalRepoSlug: o.logicalRepo, Strict: o.strict,
@@ -628,6 +636,9 @@ func (o *compileCmdOptions) toCompileConfig(args []string) cli.CompileConfig {
 
 func runCompileCmd(cmd *cobra.Command, args []string) error {
 	opts := getCompileCmdOptions(cmd)
+	if err := cli.ValidateCompileWorkers(opts.workers); err != nil {
+		return err
+	}
 	if err := cli.ValidateDevelopmentCompileFlags(opts.dryRun, opts.explicitBoolFlags); err != nil {
 		return err
 	}
@@ -905,6 +916,7 @@ func configureCompileBuildFlags() {
 	compileCmd.Flags().String("gh-aw-ref", "", "Pin compiled workflows to a specific branch, tag, or commit SHA of github/gh-aw (e.g. main, my-feature, abc123). Branch and tag names are resolved to their full commit SHA at compile time so the baked-in ref is immutable. Equivalent to --action-mode release --action-tag <resolved-sha>. Cannot be combined with --action-tag or --action-mode. Use this to E2E-test workflows against a specific gh-aw revision")
 	compileCmd.Flags().Bool("validate", false, "Enable GitHub Actions workflow schema validation, container image validation, action SHA validation, and GitHub Security Advisory checks for actions")
 	compileCmd.Flags().BoolP("watch", "w", false, "Watch for changes to workflow files and recompile automatically")
+	compileCmd.Flags().Int("workers", 0, "Maximum concurrent directory compilations (0: GOMAXPROCS, 1: sequential)")
 	compileCmd.Flags().StringP("dir", "d", "", "Workflow directory (default: $GH_AW_WORKFLOWS_DIR or .github/workflows)")
 	compileCmd.Flags().String("workflows-dir", "", "Deprecated: use --dir instead")
 	_ = compileCmd.Flags().MarkDeprecated("workflows-dir", "use --dir instead")

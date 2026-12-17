@@ -6,15 +6,13 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var threatDetectionSuppressionRulePattern = regexp.MustCompile(`^CTR-\d{3}$`)
 
-type ThreatDetectionSuppression struct {
-	Rule    string `json:"rule"`
-	Reason  string `json:"reason"`
-	Expires string `json:"expires,omitempty"`
-}
+type ThreatDetectionSuppression = model.ThreatDetectionSuppression
 
 type threatDetectionDiagnosticError struct {
 	Rule string

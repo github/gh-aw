@@ -20,7 +20,8 @@ func rewriteArcDindPath(path string) string {
 func rewriteArcDindEngineCommand(command string) string {
 	arcDindPathLog.Print("Rewriting engine command for arc-dind topology")
 	rewritten := rewriteArcDindPath(command)
-	return fmt.Sprintf("export HOME=%s\nexport GH_AW_HARNESS_TELEMETRY_DIR=\"%s/sandbox/agent\"\n%s", awfArcDindHomePathExpr, awfArcDindRootPathExpr, rewritten)
+	return fmt.Sprintf("export HOME=%s\nexport GH_AW_HARNESS_TELEMETRY_DIR=\"%s/sandbox/agent\"\nexport GH_AW_PROMPT=\"%s\"\n%s",
+		awfArcDindHomePathExpr, awfArcDindRootPathExpr, rewriteArcDindPath(constants.AwPromptsFile), rewritten)
 }
 
 // buildAWFImageTagWithDigests returns an image tag value for AWF's --image-tag flag.
@@ -94,11 +95,11 @@ func defaultDockerEnclaveImageRolesWithCache(input engineInput, cache *ActionCac
 	if !enclavesEnabled(data) || len(getSandboxAgentImagesWithCache(data, cache)) > 0 {
 		return nil
 	}
-	if data.Slices.Enclaves.Server() != nil {
+	if data.Enclaves().Server() != nil {
 		return []string{"enclave-mcp-server"}
 	}
 	var roles []string
-	for _, enclave := range data.Slices.Enclaves.Entries {
+	for _, enclave := range data.Enclaves().Entries {
 		if enclave == nil || enclave.Runtime == string(AgentRuntimeCloudHypervisor) {
 			continue
 		}
@@ -159,8 +160,7 @@ func lookupContainerDigestWithCache(image string, cache *ActionCache) string {
 }
 
 // buildArcDindChrootConfigPatchBody returns the Node.js command that patches the AWF
-// config file with chroot.binariesSourcePath and chroot.identity.*. It is designed to be
-// embedded inside a bash if-block that already guards on DOCKER_HOST=tcp://...
+// config file with chroot.binariesSourcePath and chroot.identity.*.
 //
 // Using the repository JavaScript helper avoids a runtime Python dependency and keeps the
 // patch logic aligned with the rest of the actions/setup/js helpers.

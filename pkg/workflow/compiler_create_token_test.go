@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -288,7 +289,7 @@ func TestCreateTokenPreservesExplicitAndJobScopedBindings(t *testing.T) {
 `, tt.value))
 			}
 			require.NoError(t, compiler.jobManager.AddJob(job))
-			require.NoError(t, compiler.wireCreateTokenJobs(&WorkflowData{SafeOutputs: tt.safeOutputs, EngineConfig: tt.engineConfig}))
+			require.NoError(t, compiler.wireCreateTokenJobs(&WorkflowData{SafeOutputs: tt.safeOutputs, Engine: tt.engineConfig}))
 			assert.Contains(t, job.Steps[0], "GITHUB_MCP_SERVER_TOKEN: "+tt.value)
 			assert.NotContains(t, job.Steps[0], "steps.create-token.outputs.token")
 			if tt.jobName == "safe_outputs" {
@@ -311,13 +312,15 @@ func TestCreateTokenIgnoresAuthoredSafeOutputs(t *testing.T) {
 `, value)}}
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	require.NoError(t, compiler.wireCreateTokenJobs(&WorkflowData{
-		SourceDocument: &aw.Document{Frontmatter: map[string]any{
-			"safe-outputs": map[string]any{
-				"create-pull-request": map[string]any{
-					"github-token": value,
+		Document: WorkflowDocument{
+			Source: model.NewSourceDocument(&aw.Document{Frontmatter: map[string]any{
+				"safe-outputs": map[string]any{
+					"create-pull-request": map[string]any{
+						"github-token": value,
+					},
 				},
-			},
-		}},
+			}}),
+		},
 	}))
 	assert.Contains(t, strings.Join(job.Steps, ""), "steps.create-token.outputs.token")
 }

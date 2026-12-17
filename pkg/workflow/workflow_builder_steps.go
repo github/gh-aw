@@ -42,7 +42,7 @@ func collectCopilotSetupSteps(importsResult *parser.ImportsResult) []any {
 }
 
 func (c *Compiler) prepareImportedSteps(steps []any, sectionName string, workflowData *WorkflowData) ([]any, error) {
-	expanded, err := expandSandboxedRunSteps(steps, sectionName, workflowData, c.actionCache)
+	expanded, err := c.sandboxedSteps.expandSandboxedRunSteps(steps, sectionName, workflowData, c.actionCache)
 	if err != nil {
 		return nil, fmt.Errorf("imported %s: %w", sectionName, err)
 	}
@@ -50,7 +50,7 @@ func (c *Compiler) prepareImportedSteps(steps []any, sectionName string, workflo
 	if err != nil {
 		return nil, fmt.Errorf("imported %s could not be converted to typed steps, expected each entry to be a valid step object: %w", sectionName, err)
 	}
-	typed, err = c.applyActionPinsToTypedSteps(typed, workflowData)
+	typed, err = c.applySourceActionPins(typed, workflowData)
 	if err != nil {
 		return nil, fmt.Errorf("imported %s: %w", sectionName, err)
 	}
@@ -61,13 +61,13 @@ func (c *Compiler) prepareImportedSteps(steps []any, sectionName string, workflo
 func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error { //nolint:largefunc // Existing step merge handles main and imported steps together.
 	workflowBuilderLog.Print("Processing and merging custom steps")
 
-	workflowData.CustomSteps = c.extractTopLevelYAMLSection(frontmatter, "steps")
+	workflowData.Steps = c.extractTopLevelYAMLSection(frontmatter, "steps")
 
 	// Collect copilot-setup-steps from structured YAML workflow imports (these go at the start)
 	var copilotSetupSteps []any
 	if rawCopilotSteps := collectCopilotSetupSteps(importsResult); len(rawCopilotSteps) > 0 {
 		var err error
-		copilotSetupSteps, err = expandSandboxedRunSteps(rawCopilotSteps, "steps", workflowData, c.actionCache)
+		copilotSetupSteps, err = c.sandboxedSteps.expandSandboxedRunSteps(rawCopilotSteps, "steps", workflowData, c.actionCache)
 		if err != nil {
 			return fmt.Errorf("copilot-setup steps: %w", err)
 		}
@@ -77,7 +77,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 			workflowBuilderLog.Printf("Failed to convert copilot-setup steps to typed steps: %v", err)
 		} else {
 			// Apply action pinning to copilot-setup steps
-			typedCopilotSteps, err = c.applyActionPinsToTypedSteps(typedCopilotSteps, workflowData)
+			typedCopilotSteps, err = c.applySourceActionPins(typedCopilotSteps, workflowData)
 			if err != nil {
 				return fmt.Errorf("copilot-setup steps: %w", err)
 			}
@@ -100,15 +100,15 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 
 	// If there are main workflow steps, parse them
 	var mainSteps []any
-	if workflowData.CustomSteps != "" {
+	if workflowData.Steps != "" {
 		var mainStepsWrapper map[string]any
-		if err := yaml.Unmarshal([]byte(workflowData.CustomSteps), &mainStepsWrapper); err != nil {
+		if err := yaml.Unmarshal([]byte(workflowData.Steps), &mainStepsWrapper); err != nil {
 			return fmt.Errorf("custom steps YAML is not recognized, expected a 'steps:' mapping with a valid list of steps: %w", err)
 		}
 		if mainStepsVal, hasSteps := mainStepsWrapper["steps"]; hasSteps {
 			if steps, ok := mainStepsVal.([]any); ok {
 				var err error
-				mainSteps, err = expandSandboxedRunSteps(steps, "steps", workflowData, c.actionCache)
+				mainSteps, err = c.sandboxedSteps.expandSandboxedRunSteps(steps, "steps", workflowData, c.actionCache)
 				if err != nil {
 					return err
 				}
@@ -118,7 +118,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 					return fmt.Errorf("main steps could not be converted to typed steps, expected each entry to be a valid step object: %w", err)
 				}
 				// Apply action pinning to main steps
-				typedMainSteps, err = c.applyActionPinsToTypedSteps(typedMainSteps, workflowData)
+				typedMainSteps, err = c.applySourceActionPins(typedMainSteps, workflowData)
 				if err != nil {
 					return fmt.Errorf("steps: %w", err)
 				}
@@ -143,7 +143,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 		stepsYAML, err := yaml.Marshal(stepsWrapper)
 		if err == nil {
 			// Remove quotes from uses values with version comments
-			workflowData.CustomSteps = unquoteUsesWithComments(string(stepsYAML))
+			workflowData.Steps = unquoteUsesWithComments(string(stepsYAML))
 		}
 	}
 	return nil
@@ -170,7 +170,7 @@ func (c *Compiler) processAndMergePreSteps(frontmatter map[string]any, workflowD
 // processAndMergePreAgentSteps handles processing and merging of pre-agent-steps with action pinning.
 // Imported pre-agent-steps are prepended in dependency order so main workflow pre-agent-steps run last.
 func (c *Compiler) processAndMergePreAgentSteps(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error {
-	for id, prereqs := range workflowData.enginePrerequisites {
+	for id, prereqs := range workflowData.EnginePrerequisites {
 		var steps []any
 		if prereqs.PreAgentSteps != "" {
 			if err := yaml.Unmarshal([]byte(prereqs.PreAgentSteps), &steps); err != nil {
@@ -185,7 +185,7 @@ func (c *Compiler) processAndMergePreAgentSteps(frontmatter map[string]any, work
 			return fmt.Errorf("engine %q prerequisites: %w", id, err)
 		}
 		prereqs.PreAgentSteps = pinned
-		workflowData.enginePrerequisites[id] = prereqs
+		workflowData.EnginePrerequisites[id] = prereqs
 	}
 	importedSteps, err := CollectImportedMarkdownSteps(importsResult.FrontmattersInDependencyOrder(), "pre-agent-steps")
 	if err != nil {
@@ -218,7 +218,7 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 		if mainVal, ok := mainWrapper[sectionName]; ok {
 			if steps, ok := mainVal.([]any); ok {
 				var err error
-				mainSteps, err = expandSandboxedRunSteps(steps, sectionName, workflowData, c.actionCache)
+				mainSteps, err = c.sandboxedSteps.expandSandboxedRunSteps(steps, sectionName, workflowData, c.actionCache)
 				if err != nil {
 					return err
 				}
@@ -226,7 +226,7 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 				if err != nil {
 					return fmt.Errorf("%s could not be converted to typed steps, expected each entry to be a valid step object: %w", sectionName, err)
 				}
-				typedMain, err = c.applyActionPinsToTypedSteps(typedMain, workflowData)
+				typedMain, err = c.applySourceActionPins(typedMain, workflowData)
 				if err != nil {
 					return fmt.Errorf("%s: %w", sectionName, err)
 				}
@@ -279,7 +279,7 @@ func (c *Compiler) processAndMergePostSteps(frontmatter map[string]any, workflow
 		if mainVal, ok := mainWrapper["post-steps"]; ok {
 			if steps, ok := mainVal.([]any); ok {
 				var err error
-				mainPostSteps, err = expandSandboxedRunSteps(steps, "post-steps", workflowData, c.actionCache)
+				mainPostSteps, err = c.sandboxedSteps.expandSandboxedRunSteps(steps, "post-steps", workflowData, c.actionCache)
 				if err != nil {
 					return err
 				}
@@ -287,7 +287,7 @@ func (c *Compiler) processAndMergePostSteps(frontmatter map[string]any, workflow
 				if err != nil {
 					return fmt.Errorf("post-steps could not be converted to typed steps, expected each entry to be a valid step object: %w", err)
 				}
-				typedMain, err = c.applyActionPinsToTypedSteps(typedMain, workflowData)
+				typedMain, err = c.applySourceActionPins(typedMain, workflowData)
 				if err != nil {
 					return fmt.Errorf("post-steps: %w", err)
 				}

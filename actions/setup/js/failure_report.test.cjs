@@ -37,7 +37,7 @@ describe("failure report structure", () => {
     expect(body).toContain("`PR #123`");
   });
 
-  it("has a fixed overview, next step, and details order with one debugging prompt", () => {
+  it("has a fixed overview, next step, and details order with one audit and fix prompt", () => {
     const ast = buildFailureReport(
       template,
       "[aw] Smoke Codex: is missing required tools",
@@ -68,7 +68,9 @@ describe("failure report structure", () => {
     expect(body).toContain("**assign this issue to a coding agent** to investigate");
     expect(body).toContain("If an agentic threat is detected, complete manual review before assigning or using any follow-up automation");
     expect(body).toContain("After any required manual threat review");
-    expect(body.match(/<summary>Copy a debugging prompt<\/summary>/g)).toHaveLength(1);
+    expect(body.match(/<summary>Copy an audit and fix prompt<\/summary>/g)).toHaveLength(1);
+    expect(body).toContain('Audit and fix if possible the agentic workflow "smoke-codex" failure.');
+    expect(body).toContain("Failed run: https://github.com/github/gh-aw/actions/runs/39046125927");
     expect(body).not.toContain("Manually invoke the agent");
     expect(body).not.toContain("<summary>Runtime evidence");
     expect(body).not.toMatch(/\{\w+\}/);
@@ -150,9 +152,9 @@ describe("failure report structure", () => {
     expect(body.match(/^### /gm)).toHaveLength(3);
     expect(body).toContain("&lt;img src=x&gt;");
     expect(body).toContain("``feature/` </details><img src=x>``");
-    expect(body).toContain("````text\nDebug");
+    expect(body).toContain("````text\nAudit and fix if possible");
     expect(body).not.toMatch(/^\{|\{\w+\}/m);
-    expect(body).toContain('````text\nDebug the agentic workflow "smoke\n```\n</details>\n# Injected" failure.');
+    expect(body).toContain('````text\nAudit and fix if possible the agentic workflow "smoke\n```\n</details>\n# Injected" failure.');
     expect(body.match(/^<details>$/gm)).toHaveLength(2);
   });
 

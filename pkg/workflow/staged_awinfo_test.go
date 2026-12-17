@@ -13,7 +13,7 @@ func TestGenerateCreateAwInfoWithStaged(t *testing.T) {
 
 	// Test with staged: true
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")}},
 			Staged:       templatableBoolPtr("true"),
@@ -24,7 +24,7 @@ func TestGenerateCreateAwInfoWithStaged(t *testing.T) {
 	engine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	c.generateCreateAwInfo(&yaml, workflowData, engine)
+	c.generateCreateAwInfo(c.engineRegistry, &yaml, workflowData, engine)
 
 	result := yaml.String()
 
@@ -37,7 +37,7 @@ func TestGenerateCreateAwInfoWithStaged(t *testing.T) {
 	workflowData.SafeOutputs.Staged = templatableBoolPtr("false")
 
 	yaml.Reset()
-	c.generateCreateAwInfo(&yaml, workflowData, engine)
+	c.generateCreateAwInfo(c.engineRegistry, &yaml, workflowData, engine)
 
 	result = yaml.String()
 
@@ -50,7 +50,7 @@ func TestGenerateCreateAwInfoWithStaged(t *testing.T) {
 	workflowData.SafeOutputs = nil
 
 	yaml.Reset()
-	c.generateCreateAwInfo(&yaml, workflowData, engine)
+	c.generateCreateAwInfo(c.engineRegistry, &yaml, workflowData, engine)
 
 	result = yaml.String()
 

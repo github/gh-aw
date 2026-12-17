@@ -9,6 +9,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestDetectionJobLevelCondition verifies that the detection job-level `if:` condition
@@ -19,8 +21,8 @@ func TestDetectionJobLevelCondition(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name:         "test-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 			CreateIssues: &CreateIssuesConfig{
@@ -29,7 +31,7 @@ func TestDetectionJobLevelCondition(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("Unexpected error building detection job: %v", err)
 	}
@@ -77,8 +79,8 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 		{
 			name: "copilot-requests permission produces correctly indented permissions",
 			data: &WorkflowData{
-				Name:         "test-workflow",
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				DisplayName: "test-workflow",
+				Engine:      &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -98,8 +100,8 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 		{
 			name: "copilot-requests permission omitted from output when not configured",
 			data: &WorkflowData{
-				Name:         "test-workflow",
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				DisplayName: "test-workflow",
+				Engine:      &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -111,8 +113,8 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 		{
 			name: "github-oidc engine auth adds id-token: write to detection job",
 			data: &WorkflowData{
-				Name: "test-workflow",
-				EngineConfig: &EngineConfig{
+				DisplayName: "test-workflow",
+				Engine: &EngineConfig{
 					ID:   "claude",
 					Auth: &EngineAuthConfig{Type: "github-oidc"},
 				},
@@ -127,8 +129,8 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 		{
 			name: "complete OpenAI OIDC environment adds id-token permission",
 			data: &WorkflowData{
-				Name: "test-workflow",
-				EngineConfig: &EngineConfig{
+				DisplayName: "test-workflow",
+				Engine: &EngineConfig{
 					ID: "codex",
 					Env: map[string]string{
 						"AWF_AUTH_TYPE":                        "github-oidc",
@@ -138,7 +140,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 						"AWF_AUTH_OIDC_AUDIENCE":               "https://api.openai.com/v1",
 					},
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -148,8 +150,8 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 		{
 			name: "unvalidated OIDC environment does not grant id-token permission",
 			data: &WorkflowData{
-				Name: "test-workflow",
-				EngineConfig: &EngineConfig{
+				DisplayName: "test-workflow",
+				Engine: &EngineConfig{
 					ID: "codex",
 					Env: map[string]string{
 						"AWF_AUTH_TYPE":     "github-oidc",
@@ -165,16 +167,14 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 		{
 			name: "observability.otlp.github-app auth adds id-token: write to detection job",
 			data: &WorkflowData{
-				Name:         "test-workflow",
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				DisplayName: "test-workflow",
+				Engine:      &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
-				Slices: FeatureSlices{
-					Observability: observability.Resolved{
-						State:     observability.StateConfigured,
-						GitHubApp: &observability.GitHubAppAuth{},
-					},
+				Observability: observability.Resolved{
+					State:     observability.StateConfigured,
+					GitHubApp: &observability.GitHubAppAuth{},
 				},
 			},
 			wantContains:    []string{"      id-token: write"},
@@ -184,9 +184,9 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 
-			job, err := compiler.buildDetectionJob(tt.data)
+			job, err := compiler.buildDetectionJob(tt.data, activationResult{hasActivation: true})
 			if err != nil {
 				t.Fatalf("buildDetectionJob() error: %v", err)
 			}
@@ -223,14 +223,14 @@ func TestWorkspaceCheckoutForDetectionStep(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name:         "test-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -275,14 +275,14 @@ func TestDetectionJobAlwaysHasContentsRead(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name:         "test-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -303,8 +303,8 @@ func TestWorkspaceCheckoutPresentWithCustomSteps(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name:         "test-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
 				EngineDisabled: true,
@@ -315,7 +315,7 @@ func TestWorkspaceCheckoutPresentWithCustomSteps(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -335,14 +335,14 @@ func TestWorkspaceCheckoutStepOrdering(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name:         "test-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -378,14 +378,14 @@ func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name:         "test-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -447,14 +447,14 @@ func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		Name:         "test-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -502,7 +502,7 @@ func TestDetectionActivationArtifactDownloadUsesActivationPrefixForWorkflowCall(
 func TestBuildDetectionJobNeedsIncludesMainEngineEnvJobs(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "codex",
 			Env: map[string]string{
 				// This expression references a custom job "router" from the main engine env.
@@ -526,7 +526,7 @@ func TestBuildDetectionJobNeedsIncludesMainEngineEnvJobs(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -541,7 +541,7 @@ func TestBuildDetectionJobNeedsIncludesMainEngineEnvJobs(t *testing.T) {
 	data.SafeOutputs.ThreatDetection.EngineConfig.ID = "copilot"
 	data.SafeOutputs.ThreatDetection.EngineConfig.Env["CUSTOM_FLAG"] = "${{ needs.detection_router.outputs.flag }}"
 	data.Jobs["detection_router"] = map[string]any{}
-	job, err = compiler.buildDetectionJob(data)
+	job, err = compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() with different engine error: %v", err)
 	}
@@ -613,12 +613,12 @@ func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 
 			data := &WorkflowData{
-				Name:         "test-workflow",
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Environment:  tt.topLevelEnv,
+				DisplayName: "test-workflow",
+				Engine:      &EngineConfig{ID: "copilot"},
+				Environment: tt.topLevelEnv,
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						Environment: tt.detectionEnv,
@@ -626,7 +626,7 @@ func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 				},
 			}
 
-			job, err := compiler.buildDetectionJob(data)
+			job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 			if err != nil {
 				t.Fatalf("buildDetectionJob() error: %v", err)
 			}
@@ -659,40 +659,34 @@ func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 func TestDetectionJobWithoutActivationJob(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		Name:                 "test-workflow",
-		EngineConfig:         &EngineConfig{ID: "copilot"},
-		SafeOutputs:          &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-		activationJobOmitted: true,
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
+	with, err := compiler.buildDetectionJob(data, activationResult{
+		hasActivation: true,
+		bindings:      []*ExpressionMapping{{EnvVar: "GH_AW_DEFERRED_AA", Content: "needs.release.outputs.release_id"}},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, with)
+	assert.Equal(t, []string{"agent", "activation", "release"}, with.Needs)
+	assert.Contains(t, strings.Join(with.Steps, ""), "GH_AW_DEFERRED_AA: ${{ needs.release.outputs.release_id }}")
 
-	job, err := compiler.buildDetectionJob(data)
-	if err != nil {
-		t.Fatalf("buildDetectionJob() error: %v", err)
-	}
-	if job == nil {
-		t.Fatal("buildDetectionJob() returned nil job")
-	}
-	for _, need := range job.Needs {
-		if need == string(constants.ActivationJobName) {
-			t.Errorf("detection job must not need %q when no activation job is emitted", need)
-		}
-	}
-
-	stepsString := strings.Join(job.Steps, "")
+	without, err := compiler.buildDetectionJob(data, activationResult{})
+	require.NoError(t, err)
+	require.NotNil(t, without)
+	assert.Equal(t, []string{"agent"}, without.Needs)
+	assert.Equal(t, with.If, without.If)
+	stepsString := strings.Join(without.Steps, "")
 	for _, unexpected := range []string{
 		"Download activation artifact",
 		"Restore activation metadata",
 		"ACTIVATION_DOWNLOAD_OUTCOME",
 		"needs.activation.",
+		"GH_AW_DEFERRED_AA",
 	} {
-		if strings.Contains(stepsString, unexpected) {
-			t.Errorf("detection job without activation should not contain %q", unexpected)
-		}
+		assert.NotContains(t, stepsString, unexpected)
 	}
-	if !strings.Contains(stepsString, "prepare_detection_inputs.sh\" --no-activation") {
-		t.Error("prepare step should stage inputs in --no-activation mode")
-	}
-	if !strings.Contains(stepsString, "Download agent output artifact") {
-		t.Error("detection job should still download the agent output artifact")
-	}
+	assert.Contains(t, stepsString, `prepare_detection_inputs.sh" --no-activation`)
+	assert.Contains(t, stepsString, "Download agent output artifact")
 }

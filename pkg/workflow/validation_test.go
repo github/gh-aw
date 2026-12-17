@@ -95,14 +95,14 @@ func TestExtractNpxPackages(t *testing.T) {
 		{
 			name: "no npx packages",
 			workflowData: &WorkflowData{
-				CustomSteps: "echo hello",
+				Steps: "echo hello",
 			},
 			expected: []string{},
 		},
 		{
 			name: "npx in custom steps",
 			workflowData: &WorkflowData{
-				CustomSteps: "npx @playwright/mcp@latest",
+				Steps: "npx @playwright/mcp@latest",
 			},
 			expected: []string{"@playwright/mcp@latest"},
 		},
@@ -121,7 +121,7 @@ func TestExtractNpxPackages(t *testing.T) {
 		{
 			name: "multiple npx packages",
 			workflowData: &WorkflowData{
-				CustomSteps: "npx package1 && npx package2",
+				Steps: "npx package1 && npx package2",
 				Tools: NewTools(map[string]any{
 					"tool1": map[string]any{
 						"command": "npx",
@@ -233,22 +233,20 @@ func TestValidateRuntimePackages(t *testing.T) {
 		{
 			name: "no runtime packages",
 			workflowData: &WorkflowData{
-				CustomSteps: "echo hello",
+				Steps: "echo hello",
 			},
 			expectError: false,
 		},
 		{
 			name: "invalid mcp-scripts pip dependency name",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{
-					MCPScripts: MCPScriptsConfig{
-						Tools: map[string]*MCPScriptToolConfig{
-							"fetch-url": {
-								Name:         "fetch-url",
-								Description:  "Fetch URL",
-								Py:           "print('ok')",
-								Dependencies: []string{"re quests"},
-							},
+				MCPScripts: MCPScriptsConfig{
+					Tools: map[string]*MCPScriptToolConfig{
+						"fetch-url": {
+							Name:         "fetch-url",
+							Description:  "Fetch URL",
+							Py:           "print('ok')",
+							Dependencies: []string{"re quests"},
 						},
 					},
 				},
@@ -258,15 +256,13 @@ func TestValidateRuntimePackages(t *testing.T) {
 		{
 			name: "floating mcp-scripts pip dependency",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{
-					MCPScripts: MCPScriptsConfig{
-						Tools: map[string]*MCPScriptToolConfig{
-							"fetch-url": {
-								Name:         "fetch-url",
-								Description:  "Fetch URL",
-								Py:           "print('ok')",
-								Dependencies: []string{"requests"},
-							},
+				MCPScripts: MCPScriptsConfig{
+					Tools: map[string]*MCPScriptToolConfig{
+						"fetch-url": {
+							Name:         "fetch-url",
+							Description:  "Fetch URL",
+							Py:           "print('ok')",
+							Dependencies: []string{"requests"},
 						},
 					},
 				},
@@ -324,7 +320,7 @@ func TestCollectPackagesFromWorkflow(t *testing.T) {
 		{
 			name: "extract from custom steps only",
 			workflowData: &WorkflowData{
-				CustomSteps: "command1",
+				Steps: "command1",
 			},
 			toolCommand: "",
 			expected:    []string{"pkg1", "pkg2"},
@@ -358,7 +354,7 @@ func TestCollectPackagesFromWorkflow(t *testing.T) {
 		{
 			name: "deduplicate across custom steps and MCP tools",
 			workflowData: &WorkflowData{
-				CustomSteps: "command1",
+				Steps: "command1",
 				Tools: NewTools(map[string]any{
 					"test-tool": map[string]any{
 						"command": "test-cmd",

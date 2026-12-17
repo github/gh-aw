@@ -142,6 +142,21 @@ describe("connector generated footers", () => {
     expect(result.content).toContain("workflow_id: trusted-review");
   });
 
+  it("keeps typed HTML formatting plain in connector output", () => {
+    const result = format(
+      { content: plainBody },
+      { content: "<p>Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.</p>\n\n<table><tr><td>First</td><td><code>second</code> &mdash; third</td></tr></table>" },
+      { footer: false }
+    );
+    expect(result.content).toContain("Press Ctrl+C, then run copy()1 \u2014 safely.");
+    expect(result.content).toContain("\n\nFirst | second \u2014 third");
+    expect(result.content).not.toContain("<kbd>");
+    expect(result.content).not.toContain("<table>");
+    expect(result.content).not.toContain("<code>");
+    expect(result.content).not.toContain("<sup>");
+    expect(result.content).not.toContain("&mdash;");
+  });
+
   it("preserves plain attribution when the visible footer is disabled and sizes Unicode content only", () => {
     const config = { footer: false, body_footer: "Policy for {workflow_name}: {run_url}" };
     const suffix = format({ content: plainBody }, { content: "" }, config).content;

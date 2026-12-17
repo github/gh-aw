@@ -61,11 +61,11 @@ func isFeatureEnabled(flag constants.FeatureFlag, input engineInput) bool {
 }
 
 func getFeatureValueFromFrontmatter(flagLower string, workflowData *EngineRun, logEnabled bool) (bool, bool) {
-	if workflowData == nil || workflowData.features == nil {
+	if workflowData == nil || workflowData.Features() == nil {
 		return false, false
 	}
 
-	features := workflowData.features
+	features := workflowData.Features()
 	if value, exists := features[flagLower]; exists {
 		if enabled, found := parseFeatureValue(value); found {
 			if logEnabled {

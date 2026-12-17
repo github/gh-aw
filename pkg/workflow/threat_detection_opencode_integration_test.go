@@ -19,26 +19,40 @@ import (
 // publication. npm/the CLI, AWF and its provider discovery are offline stand-ins;
 // this test does not claim to exercise a live model or container isolation.
 func TestImportedOpenCodeRunsInDetection(t *testing.T) {
-	dir := t.TempDir()
-	definition, err := os.ReadFile("../../.github/workflows/shared/opencode.md")
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "opencode.md"), definition, 0600))
-	source := "---\non: workflow_dispatch\nimports: [opencode.md]\nengine:\n  id: opencode\n  cooldown: 0\nmodel: copilot/gpt-5.2\nsafe-outputs:\n  noop:\n  threat-detection:\n    continue-on-error: false\n---\nInspect the repository.\n"
-	file := filepath.Join(dir, "workflow.md")
-	require.NoError(t, os.WriteFile(file, []byte(source), 0600))
-	require.NoError(t, NewCompiler().CompileWorkflow(file))
-	lock, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
-	require.NoError(t, err)
-	detection := extractJobSection(string(lock), "detection")
-	require.Contains(t, detection, `stage_threat_detection_runtime.cjs" opencode`)
-	require.Contains(t, detection, "Install OpenCode CLI")
-	require.Contains(t, extractJobSection(string(lock), "agent"), "Execute OpenCode CLI")
-	var shared struct{ Engine EngineDefinition }
-	require.NoError(t, yaml.Unmarshal([]byte(strings.SplitN(string(definition), "---", 3)[1]), &shared))
-	runCompiledOpenCodeDetector(t, lock, shared.Engine.Version)
+	for _, tc := range []struct{ name, mainEngine, mainModel, detectorModel string }{
+		{"concrete", "opencode", "copilot/gpt-5.2", "copilot/gpt-5.2"},
+		{"automatic", "opencode", "copilot/auto", "copilot/auto"},
+		{"different main provider", "claude", "claude-sonnet-5.5", "copilot/auto"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			definition, err := os.ReadFile("../../.github/workflows/shared/opencode.md")
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "opencode.md"), definition, 0600))
+			detectorOverride := ""
+			if tc.mainEngine != "opencode" {
+				detectorOverride = "    engine:\n      id: opencode\n      model: " + tc.detectorModel + "\n"
+			}
+			source := "---\non: workflow_dispatch\nimports: [opencode.md]\nengine:\n  id: " + tc.mainEngine + "\n  cooldown: 0\nmodel: " + tc.mainModel + "\nsafe-outputs:\n  noop:\n  threat-detection:\n" + detectorOverride + "    continue-on-error: false\n---\nInspect the repository.\n"
+			file := filepath.Join(dir, "workflow.md")
+			require.NoError(t, os.WriteFile(file, []byte(source), 0600))
+			require.NoError(t, NewCompiler().CompileWorkflow(file))
+			lock, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
+			require.NoError(t, err)
+			detection := extractJobSection(string(lock), "detection")
+			require.Contains(t, detection, `stage_threat_detection_runtime.cjs" opencode`)
+			require.Contains(t, detection, "Install OpenCode CLI")
+			if tc.mainEngine == "opencode" {
+				require.Contains(t, extractJobSection(string(lock), "agent"), "Execute OpenCode CLI")
+			}
+			var shared struct{ Engine EngineDefinition }
+			require.NoError(t, yaml.Unmarshal([]byte(strings.SplitN(string(definition), "---", 3)[1]), &shared))
+			runCompiledOpenCodeDetector(t, lock, shared.Engine.Version, tc.detectorModel)
+		})
+	}
 }
 
-func runCompiledOpenCodeDetector(t *testing.T, lock []byte, version string) {
+func runCompiledOpenCodeDetector(t *testing.T, lock []byte, version, detectorModel string) {
 	t.Helper()
 	var workflow struct {
 		Jobs map[string]struct {
@@ -72,7 +86,7 @@ func runCompiledOpenCodeDetector(t *testing.T, lock []byte, version string) {
 	write(filepath.Join(host, "agent_output.json"), `{"items":[]}`)
 	base := []string{"PATH=" + root + ":" + os.Getenv("PATH"), "HOME=" + root, "TMPDIR=" + root, "RUNNER_TEMP=" + runner,
 		"RUNNER_TOOL_CACHE=" + filepath.Join(root, "tool cache"), "GITHUB_WORKSPACE=" + root, "GITHUB_OUTPUT=" + filepath.Join(root, "outputs"), "RUN_DETECTION=true", "HAS_PATCH=true",
-		"FIXTURE_ROOT=" + root, "FIXTURE_VERSION=" + version, "FIXTURE_HOST=" + host, "GH_AW_DETECTION_CONTINUE_ON_ERROR=false"}
+		"FIXTURE_ROOT=" + root, "FIXTURE_VERSION=" + version, "FIXTURE_HOST=" + host, "FIXTURE_MODEL=" + detectorModel, "GH_AW_DETECTION_CONTINUE_ON_ERROR=false"}
 	seen := map[string]bool{}
 	for _, step := range workflow.Jobs["detection"].Steps {
 		key := step.ID
@@ -97,8 +111,8 @@ func runCompiledOpenCodeDetector(t *testing.T, lock []byte, version string) {
 			if strings.Contains(v, "${{") {
 				switch k {
 				case "OPENCODE_MODEL":
-					require.Contains(t, v, "copilot/gpt-5.2")
-					v = "copilot/gpt-5.2"
+					require.Contains(t, v, detectorModel)
+					v = detectorModel
 				case "ACTIVATION_DOWNLOAD_OUTCOME", "DETECTION_AGENTIC_EXECUTION_OUTCOME", "DETECTION_COLLECTION_OUTCOME":
 					v = "success"
 				default:
@@ -139,6 +153,15 @@ func runCompiledOpenCodeDetector(t *testing.T, lock []byte, version string) {
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(content, &launch))
 	require.Equal(t, "imported", launch.Convention)
+	selectorCalls := filepath.Join(root, "selector-calls.jsonl")
+	if detectorModel == "copilot/auto" {
+		calls, err := os.ReadFile(selectorCalls)
+		require.NoError(t, err)
+		require.Len(t, strings.Split(strings.TrimSpace(string(calls)), "\n"), 1)
+	} else {
+		require.NoFileExists(t, selectorCalls)
+	}
+	require.NoFileExists(t, filepath.Join(host, "agent/model-resolution.json"))
 }
 
 func writeOpenCodeDetectorStandIns(t *testing.T, root, actions string, write func(string, string)) {
@@ -165,6 +188,9 @@ const config = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT);
 assert.deepEqual(config.mcp.servers, {});
 assert.equal(config.providers["awf-proxy"].settings.apiKey, "awf-proxy");
 assert.equal(config.providers["awf-proxy"].settings.baseURL, "http://api-proxy:10002/v1");
+if (process.env.FIXTURE_MODEL === "copilot/auto") {
+  assert.equal(config.providers["awf-proxy"].models["gpt-5.2"].settings.reasoningEffort, "medium");
+}
 let prompt = "";
 process.stdin.on("data", chunk => prompt += chunk);
 process.stdin.on("end", () => {
@@ -178,10 +204,20 @@ process.stdin.on("end", () => {
 `)
 	require.NoError(t, os.Rename(filepath.Join(actions, "awf_reflect.cjs"), filepath.Join(actions, "awf_reflect_actual.cjs")))
 	write(filepath.Join(actions, "awf_reflect.cjs"), `const assert = require("node:assert/strict");
+globalThis.fetch = async (url, init) => {
+  assert.equal(new URL(url).pathname, "/select-model");
+  assert.equal(init.method, "POST");
+  assert.equal(process.env.GH_AW_PHASE, "detection");
+  assert.equal(process.env.GH_AW_MODEL_ROUTING, "0");
+  const body = JSON.parse(init.body);
+  assert.deepEqual(body, {provider:"copilot", endpoints:["/chat/completions"], supported_efforts:["none","minimal","low","medium","high","xhigh","max"]});
+  require("node:fs").appendFileSync(require("node:path").join(process.env.FIXTURE_ROOT, "selector-calls.jsonl"), JSON.stringify(body) + "\n");
+  return {ok:true, status:200, json:async () => ({status:"selected",provider:"copilot",wire_model:"gpt-5.2",endpoint:"/chat/completions",effort:"medium",tier:"standard",selection_source:"tier_fallback"})};
+};
 module.exports = {...require("./awf_reflect_actual.cjs"), fetchAWFReflect: async () => {
   assert.equal(process.env.AWF_REFLECT_ENABLED, "1");
   assert.equal(process.env.GH_AW_LLM_PROVIDER, "github");
-  return {ok:true, reflectData:{endpoints:[{provider:"copilot",configured:true,models_url:"http://api-proxy:10002/v1/models",models:["gpt-5.2"]}]}};
+  return {ok:true, reflectData:{model_selector:{endpoint:"/select-model",method:"POST"},endpoints:[{provider:"copilot",configured:true,models_url:"http://api-proxy:10002/v1/models",models:["gpt-5.2"]}]}};
 }};
 `)
 	write(filepath.Join(root, "awf"), `#!/usr/bin/env bash

@@ -60,6 +60,13 @@ func (c *ActionCache) FreezePinView() {
 	c.newestEntryKeys = nil
 }
 
+func (c *ActionCache) unfreezePinView() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.frozenPins = nil
+	c.newestEntryKeys = nil
+}
+
 func (c *ActionCache) frozenPinView() map[string]ActionCacheEntry {
 	c.mu.RLock()
 	defer c.mu.RUnlock()

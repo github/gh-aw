@@ -62,7 +62,7 @@ func getWorkspaceCommandPrefixFor(config *EngineConfig) string {
 //     (BYOK mode — the external provider handles authentication, so COPILOT_GITHUB_TOKEN
 //     is not required for model routing).
 func (e *CopilotEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubActionStep {
-	provider := e.ResolveLLMProvider(workflowData.engineSettings())
+	provider := e.ResolveLLMProvider(workflowEngineSettings(workflowData))
 	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
 		SecretNames: llmProviderSecretNames(provider),
 		EngineName:  "GitHub Copilot CLI",
@@ -91,7 +91,7 @@ func (e *CopilotEngine) GetSecretValidationStep(workflowData *WorkflowData) GitH
 // When the workflow uses a non-GitHub provider (engine.model-provider: openai or anthropic),
 // the copilot-requests: write permission does not apply and an empty string is returned instead.
 func (e *CopilotEngine) GetSecretFailureMessage(workflowData *WorkflowData) string {
-	if e.ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderGitHub {
+	if e.ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderGitHub {
 		return ""
 	}
 	return "**Alternative**: If your organization has a Copilot subscription, you can avoid the need for a personal access token by adding a top-level `permissions` block to your workflow file. " +
@@ -114,12 +114,12 @@ func (e *CopilotEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubAc
 }
 
 func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
-	copilotInstallLog.Printf("Generating installation steps for Copilot engine: workflow=%s", workflowData.Name)
+	copilotInstallLog.Printf("Generating installation steps for Copilot engine: workflow=%s", workflowData.Name())
 	inlineDriverWriteStep := buildInlineCopilotSDKDriverWriteStep(workflowData)
 	sdkInstallStep := buildCopilotSDKInstallStep(workflowData)
 
 	// Skip standard Copilot CLI installation if custom command is specified.
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
 		return getCustomCopilotCommandInstallationSteps(workflowData, inlineDriverWriteStep, sdkInstallStep, pins)
 	}
 
@@ -128,14 +128,14 @@ func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actio
 	// reviewed default version and checksum instead of resolving it at runtime.
 	copilotVersion := ""
 	checksumsSHA256 := ""
-	if workflowData.EngineConfig != nil {
-		copilotVersion = workflowData.EngineConfig.Version
-		checksumsSHA256 = workflowData.EngineConfig.ChecksumsSHA256
+	if workflowData.EngineConfig() != nil {
+		copilotVersion = workflowData.EngineConfig().Version
+		checksumsSHA256 = workflowData.EngineConfig().ChecksumsSHA256
 		if copilotVersion != "" {
 			copilotInstallLog.Printf("Using engine.version for Copilot CLI installation: %s", copilotVersion)
 		}
 	}
-	if copilotVersion == "" && checksumsSHA256 == "" && usesDefaultCopilotSDKNPM(workflowData.EngineConfig) {
+	if copilotVersion == "" && checksumsSHA256 == "" && usesDefaultCopilotSDKNPM(workflowData.EngineConfig()) {
 		copilotVersion = string(constants.DefaultCopilotSDKNPMCLIVersion)
 		checksumsSHA256 = constants.DefaultCopilotSDKNPMCLIChecksumsSHA256
 	}
@@ -146,7 +146,7 @@ func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actio
 	// Pass --rootless so the script installs to ${RUNNER_TEMP}/gh-aw/bin without sudo.
 	// The "Copy Copilot CLI to daemon-visible path" step in nodejs.go only copies
 	// when the CLI is not already at the daemon-visible destination where AWF expects it.
-	rootless := workflowData != nil && workflowData.Slices.Runner.UseRootlessCLIInstallation()
+	rootless := workflowData != nil && workflowData.Runner().UseRootlessCLIInstallation()
 	compiledVersion := pins.compiledVersion
 	npmSteps := generateCopilotInstallerSteps(copilotVersion, "Install GitHub Copilot CLI", rootless, compiledVersion, string(constants.CopilotSessionIDMinVersion), getNVXGuestLibc(workflowData), checksumsSHA256, resolveEngineCooldownDays(workflowData))
 	if len(inlineDriverWriteStep) > 0 {
@@ -168,19 +168,19 @@ func getCustomCopilotCommandInstallationSteps(workflowData *EngineRun, inlineDri
 	}
 
 	if isFirewallEnabled(workflowData) {
-		copilotInstallLog.Printf("Skipping Copilot CLI installation: custom command specified (%s); keeping AWF runtime installation because firewall is enabled", workflowData.EngineConfig.Command)
+		copilotInstallLog.Printf("Skipping Copilot CLI installation: custom command specified (%s); keeping AWF runtime installation because firewall is enabled", workflowData.EngineConfig().Command)
 		return buildNpmEngineInstallStepsWithAWF(steps, workflowData, false, pins)
 	}
 	if len(sdkInstallStep) > 0 {
-		copilotInstallLog.Printf("Skipping Copilot CLI installation: custom command specified (%s); keeping Copilot SDK install step", workflowData.EngineConfig.Command)
+		copilotInstallLog.Printf("Skipping Copilot CLI installation: custom command specified (%s); keeping Copilot SDK install step", workflowData.EngineConfig().Command)
 	} else {
-		copilotInstallLog.Printf("Skipping installation steps: custom command specified (%s)", workflowData.EngineConfig.Command)
+		copilotInstallLog.Printf("Skipping installation steps: custom command specified (%s)", workflowData.EngineConfig().Command)
 	}
 	return steps
 }
 
 func buildCopilotSDKInstallStep(workflowData *EngineRun) GitHubActionStep {
-	spec := selectCopilotSDKInstallSpec(workflowData.EngineConfig)
+	spec := selectCopilotSDKInstallSpec(workflowData.EngineConfig())
 	if spec.stepName == "" {
 		return nil
 	}
@@ -202,7 +202,7 @@ func selectCopilotSDKInstallSpec(config *EngineConfig) copilotSDKInstallSpec {
 	}
 	spec := selectDefaultCopilotSDKInstallSpec(config)
 	if pin := config.CopilotSDKPin; pin != nil && spec.npm != nil {
-		if !pin.valid() {
+		if !pin.Valid() {
 			return copilotSDKInstallSpec{
 				stepName: spec.stepName,
 				command:  `echo "::error::Invalid engine.copilot-sdk version or sha256" >&2; exit 1`,

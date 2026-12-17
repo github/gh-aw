@@ -252,7 +252,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", deprecatedMaxTurns: "5"},
+			expectedConfig:        &EngineConfig{ID: "claude", DeprecatedMaxTurns: "5"},
 		},
 		{
 			name: "object format - complete with max-turns",
@@ -265,7 +265,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", Version: "beta", deprecatedMaxTurns: "10"},
+			expectedConfig:        &EngineConfig{ID: "claude", Version: "beta", DeprecatedMaxTurns: "10"},
 			expectedModel:         "claude-3-5-sonnet-20241022",
 		},
 		{
@@ -279,7 +279,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", deprecatedMaxTurns: "100"},
+			expectedConfig:        &EngineConfig{ID: "claude", DeprecatedMaxTurns: "100"},
 		},
 		{
 			name: "object format - with env vars",
@@ -327,7 +327,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", Version: "beta", deprecatedMaxTurns: "5", Env: map[string]string{"AWS_REGION": "us-west-2", "API_ENDPOINT": "https://api.example.com"}},
+			expectedConfig:        &EngineConfig{ID: "claude", Version: "beta", DeprecatedMaxTurns: "5", Env: map[string]string{"AWS_REGION": "us-west-2", "API_ENDPOINT": "https://api.example.com"}},
 			expectedModel:         "claude-3-5-sonnet-20241022",
 		},
 		{
@@ -414,7 +414,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "codex",
-			expectedConfig:        &EngineConfig{ID: "codex", Version: "beta", deprecatedMaxTurns: "3", UserAgent: "complete-custom-agent", Env: map[string]string{"CUSTOM_VAR": "value1"}},
+			expectedConfig:        &EngineConfig{ID: "codex", Version: "beta", DeprecatedMaxTurns: "3", UserAgent: "complete-custom-agent", Env: map[string]string{"CUSTOM_VAR": "value1"}},
 			expectedModel:         "gpt-4o",
 		},
 		{
@@ -511,8 +511,8 @@ func TestExtractEngineConfig(t *testing.T) {
 					t.Errorf("Expected model '%s', got '%s'", test.expectedModel, model)
 				}
 
-				if config.deprecatedMaxTurns != test.expectedConfig.deprecatedMaxTurns {
-					t.Errorf("Expected config.deprecatedMaxTurns '%s', got '%s'", test.expectedConfig.deprecatedMaxTurns, config.deprecatedMaxTurns)
+				if config.DeprecatedMaxTurns != test.expectedConfig.DeprecatedMaxTurns {
+					t.Errorf("Expected config.deprecatedMaxTurns '%s', got '%s'", test.expectedConfig.DeprecatedMaxTurns, config.DeprecatedMaxTurns)
 				}
 
 				if config.UserAgent != test.expectedConfig.UserAgent {
@@ -800,21 +800,21 @@ This is a test workflow.`,
 
 			// Check EngineConfig
 			if test.expectedConfig == nil {
-				if workflowData.EngineConfig != nil {
-					t.Errorf("Expected nil EngineConfig, got %+v", workflowData.EngineConfig)
+				if workflowData.Engine != nil {
+					t.Errorf("Expected nil EngineConfig, got %+v", workflowData.Engine)
 				}
 			} else {
-				if workflowData.EngineConfig == nil {
+				if workflowData.Engine == nil {
 					t.Errorf("Expected EngineConfig %+v, got nil", test.expectedConfig)
 					return
 				}
 
-				if workflowData.EngineConfig.ID != test.expectedConfig.ID {
-					t.Errorf("Expected EngineConfig.ID '%s', got '%s'", test.expectedConfig.ID, workflowData.EngineConfig.ID)
+				if workflowData.Engine.ID != test.expectedConfig.ID {
+					t.Errorf("Expected EngineConfig.ID '%s', got '%s'", test.expectedConfig.ID, workflowData.Engine.ID)
 				}
 
-				if workflowData.EngineConfig.Version != test.expectedConfig.Version {
-					t.Errorf("Expected EngineConfig.Version '%s', got '%s'", test.expectedConfig.Version, workflowData.EngineConfig.Version)
+				if workflowData.Engine.Version != test.expectedConfig.Version {
+					t.Errorf("Expected EngineConfig.Version '%s', got '%s'", test.expectedConfig.Version, workflowData.Engine.Version)
 				}
 
 				if workflowData.Model != test.expectedModel {
@@ -1041,9 +1041,9 @@ func TestEngineConfigurationWithModel(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:         "test-workflow",
-				Model:        tt.expectedModel,
-				EngineConfig: tt.engineConfig,
+				DisplayName: "test-workflow",
+				Model:       tt.expectedModel,
+				Engine:      tt.engineConfig,
 			}
 			steps := tt.engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 
@@ -1129,8 +1129,8 @@ func TestEngineConfigurationWithCustomEnvVars(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:         "test-workflow",
-				EngineConfig: tt.engineConfig,
+				DisplayName: "test-workflow",
+				Engine:      tt.engineConfig,
 			}
 			if tt.hasOutput {
 				workflowData.SafeOutputs = &SafeOutputsConfig{}
@@ -1190,7 +1190,7 @@ func TestNilEngineConfig(t *testing.T) {
 		t.Run(engine.GetID(), func(t *testing.T) {
 			// Should not panic when engineConfig is nil
 			workflowData := &WorkflowData{
-				Name: "test-workflow",
+				DisplayName: "test-workflow",
 			}
 			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 
@@ -1377,8 +1377,8 @@ func TestEngineBareFieldExtraction(t *testing.T) {
 
 func TestEngineBareModeCopilotArgs(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID:   "copilot",
 			Bare: true,
 		},
@@ -1403,8 +1403,8 @@ func TestEngineBareModeCopilotArgs(t *testing.T) {
 
 func TestEngineBareModeCopilotArgsNotPresent(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID:   "copilot",
 			Bare: false,
 		},
@@ -1425,8 +1425,8 @@ func TestEngineBareModeCopilotArgsNotPresent(t *testing.T) {
 
 func TestEngineBareModeClaude(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID:   "claude",
 			Bare: true,
 		},
@@ -1451,8 +1451,8 @@ func TestEngineBareModeClaude(t *testing.T) {
 
 func TestEngineBareModeClaude_NotPresent(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID:   "claude",
 			Bare: false,
 		},
@@ -1537,8 +1537,8 @@ func TestSupportsContextWindow(t *testing.T) {
 func TestBareMode_UnsupportedEngineNoFlag(t *testing.T) {
 	t.Run("codex does not inject --no-system-prompt", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID:   "codex",
 				Bare: true,
 			},
@@ -1557,8 +1557,8 @@ func TestBareMode_UnsupportedEngineNoFlag(t *testing.T) {
 
 	t.Run("gemini does not inject GEMINI_SYSTEM_MD=/dev/null", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID:   "gemini",
 				Bare: true,
 			},

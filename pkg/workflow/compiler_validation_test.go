@@ -307,7 +307,7 @@ This is a test workflow.
 
 func TestValidateWorkflowSchema(t *testing.T) {
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(false) // Enable validation for testing
+	compiler.skipValidation = false // Enable validation for testing
 
 	tests := []struct {
 		name    string
@@ -798,7 +798,6 @@ Do nothing.
 			tmpFile.Close()
 
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 
 			workflowData, err := compiler.ParseWorkflowFile(tmpFile.Name())
 			if err != nil {

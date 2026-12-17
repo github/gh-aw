@@ -15,7 +15,7 @@ func TestGenerateMaintenanceWorkflow_PushTrigger(t *testing.T) {
 
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{
 					Expires: 48,
@@ -248,7 +248,7 @@ func TestGenerateMaintenanceWorkflow_PushTrigger(t *testing.T) {
 func TestGenerateMaintenanceWorkflow_ActionTag(t *testing.T) {
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{
 					Expires: 48,
@@ -292,7 +292,7 @@ func TestGenerateMaintenanceWorkflow_ActionTag(t *testing.T) {
 
 		workflowDataList := []*WorkflowData{
 			{
-				Name: "test-workflow",
+				DisplayName: "test-workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues: &CreateIssuesConfig{
 						Expires: 48,

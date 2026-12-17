@@ -42,10 +42,7 @@ func getDefaultGHHost() string {
 // GitHubCLIHost returns the host used by gh helpers, including repository detection.
 // An empty result lets go-gh resolve the host from the user's gh configuration.
 func GitHubCLIHost() string {
-	if host := lookupProcessEnv("GH_HOST"); host != "" {
-		return host
-	}
-	return getDefaultGHHost()
+	return requestGHHost(context.Background())
 }
 
 // setupGHCommand creates an exec.Cmd for gh CLI with proper token configuration.
@@ -73,11 +70,16 @@ func setupGHCommand(ctx context.Context, args ...string) *exec.Cmd {
 		cmd.Env = append(filteredGHCLIEnv(ghToken, githubToken, ghHost), "GH_TOKEN="+githubToken)
 	}
 	if ghHost == "" {
-		defaultHost := getDefaultGHHost()
-		if defaultHost != "" && defaultHost != "github.com" && cmd.Env == nil {
-			cmd.Env = filteredGHCLIEnv(ghToken, githubToken, ghHost)
+		defaultHost := requestDefaultGHHost(ctx)
+		_, compilerScoped := ctx.Value(defaultGHHostKey{}).(string)
+		if defaultHost == "github.com" && compilerScoped {
+			forceGitHubComGHEnv(ctx, cmd)
+		} else if defaultHost != "" && defaultHost != "github.com" {
+			if cmd.Env == nil {
+				cmd.Env = filteredGHCLIEnv(ghToken, githubToken, ghHost)
+			}
+			SetGHHostEnv(cmd, defaultHost)
 		}
-		SetGHHostEnv(cmd, defaultHost)
 	}
 
 	return cmd
@@ -146,10 +148,19 @@ func enrichGHError(err error) error {
 	return err
 }
 
-// runGHWithSpinnerContext executes a gh CLI command with context support, a spinner,
-// and returns the output. This is the core implementation for all RunGH* functions.
-// If stdin is non-nil it is attached to the command's standard input.
-func runGHWithSpinnerContext(ctx context.Context, spinnerMessage string, combined bool, stdin io.Reader, args ...string) (result []byte, resultErr error) {
+type ghRunOptions struct {
+	stdin     io.Reader
+	combined  bool
+	noSpinner bool
+}
+
+// Workers share a terminal. Suppress only the spinner, not timing or stderr details.
+func (c *Compiler) runMetadataGH(message string, args ...string) ([]byte, error) {
+	return runGHCommand(c.requestContext(), message, ghRunOptions{noSpinner: c.worker != nil}, args...)
+}
+
+// runGHCommand reports the same operation and error with or without a spinner.
+func runGHCommand(ctx context.Context, spinnerMessage string, opts ghRunOptions, args ...string) (result []byte, resultErr error) {
 	var operation strings.Builder
 	operation.WriteString("GitHub CLI: ")
 	operation.WriteString(spinnerMessage)
@@ -164,27 +175,15 @@ func runGHWithSpinnerContext(ctx context.Context, spinnerMessage string, combine
 	finish := ctxutil.StartOperation(ctx, operation.String())
 	defer func() { finish(resultErr) }()
 	cmd := ExecGHContext(ctx, args...)
-	if stdin != nil {
-		cmd.Stdin = stdin
-	}
+	cmd.Stdin = opts.stdin
 
-	// Show spinner in interactive terminals
-	if tty.IsStderrTerminal() {
+	if !opts.noSpinner && tty.IsStderrTerminal() {
 		spinner := console.NewSpinner(spinnerMessage)
 		spinner.Start()
 		defer spinner.Stop()
-		var output []byte
-		var err error
-		if combined {
-			output, err = cmd.CombinedOutput()
-		} else {
-			output, err = cmd.Output()
-			err = enrichGHError(err)
-		}
-		return output, err
 	}
 
-	if combined {
+	if opts.combined {
 		return cmd.CombinedOutput()
 	}
 	output, err := cmd.Output()
@@ -199,7 +198,7 @@ func runGHWithSpinnerContext(ctx context.Context, spinnerMessage string, combine
 //
 //	output, err := RunGHInputContext(ctx, "Creating project...", bytes.NewReader(jsonBody), "api", "graphql", "--input", "-")
 func RunGHInputContext(ctx context.Context, spinnerMessage string, input io.Reader, args ...string) ([]byte, error) {
-	return runGHWithSpinnerContext(ctx, spinnerMessage, false, input, args...)
+	return runGHCommand(ctx, spinnerMessage, ghRunOptions{stdin: input}, args...)
 }
 
 // RunGH executes a gh CLI command with a spinner and returns the stdout output.
@@ -221,7 +220,7 @@ func RunGH(spinnerMessage string, args ...string) ([]byte, error) {
 //
 //	output, err := RunGHContext(ctx, "Fetching user info...", "api", "/user")
 func RunGHContext(ctx context.Context, spinnerMessage string, args ...string) ([]byte, error) {
-	return runGHWithSpinnerContext(ctx, spinnerMessage, false, nil, args...)
+	return runGHCommand(ctx, spinnerMessage, ghRunOptions{}, args...)
 }
 
 // RunGHCombined executes a gh CLI command with a spinner and returns combined stdout+stderr output.
@@ -243,7 +242,7 @@ func RunGHCombined(spinnerMessage string, args ...string) ([]byte, error) {
 //
 //	output, err := RunGHCombinedContext(ctx, "Fetching releases...", "api", "/repos/owner/repo/releases")
 func RunGHCombinedContext(ctx context.Context, spinnerMessage string, args ...string) ([]byte, error) {
-	return runGHWithSpinnerContext(ctx, spinnerMessage, true, nil, args...)
+	return runGHCommand(ctx, spinnerMessage, ghRunOptions{combined: true}, args...)
 }
 
 // RunGHContextWithHost executes a gh CLI command with context support, a spinner,
@@ -309,9 +308,13 @@ func ForceGHHostEnv(cmd *exec.Cmd, host string) {
 // github.com; gh then falls back to its stored github.com login, if any, or
 // makes anonymous requests.
 func ForceGitHubComGHEnv(cmd *exec.Cmd) {
+	forceGitHubComGHEnv(context.Background(), cmd)
+}
+
+func forceGitHubComGHEnv(ctx context.Context, cmd *exec.Cmd) {
 	ForceGHHostEnv(cmd, "github.com")
 	token := lookupProcessEnv(GitHubComTokenEnvVar)
-	enterpriseHost := configuredEnterpriseGitHubHost()
+	enterpriseHost := configuredEnterpriseGitHubHost(ctx)
 	if token == "" && enterpriseHost == "" {
 		return
 	}
@@ -335,8 +338,8 @@ func ForceGitHubComGHEnv(cmd *exec.Cmd) {
 // or "" when gh-aw targets github.com. When no host is configured, it falls
 // back to the cached origin-remote host so enterprise credentials are not sent
 // to github.com from repositories whose host is known only from git.
-func configuredEnterpriseGitHubHost() string {
-	hosts := []string{GitHubCLIHost(), parser.GetGitHubHost()}
+func configuredEnterpriseGitHubHost(ctx context.Context) string {
+	hosts := []string{requestGHHost(ctx), parser.GetGitHubHost()}
 	if !parser.IsAnyGitHubHostEnvVarSet() {
 		hosts = append(hosts, originRemoteGitHubHost())
 	}

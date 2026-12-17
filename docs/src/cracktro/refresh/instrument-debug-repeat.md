@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-instrument-debug-repeat
-description: Recompute the measured data on the cracktro "Instrument · Debug · Repeat" slide (Go Logger cohort and pkg/ logger grid) and update deck.js.
+description: Recompute the measured data on the cracktro "Instrument · Debug · Repeat" slide (Go Logger cohort and pkg/ logger grid) and update deck/instrument-debug-repeat.js.
 ---
 
 # Refresh: Instrument · Debug · Repeat
 
-Recompute with `instrument-debug-repeat.mjs`, then patch `deck.js`. Read-only on GitHub; edit only the files listed in step 5.
+Recompute with `instrument-debug-repeat.mjs`, then patch `deck/instrument-debug-repeat.js`. Read-only on GitHub; edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -48,7 +48,7 @@ Replace `D` in the slide with `grid.codes`, `grid.dirs`, `grid.sections`, `grid.
 
 ## 6. Validation
 
-`node --check docs/public/cracktro/deck.js`; `node .github/scripts/prepare_cracktro.mjs --tool story`; `node .github/scripts/prepare_cracktro.mjs --tool evidence`; `.stage` screenshots of each beat (arrow keys step them); content rules (no PR numbers, people or URLs on the slide).
+`node --check docs/public/cracktro/deck/instrument-debug-repeat.js`; `node .github/scripts/prepare_cracktro.mjs --tool story`; `node .github/scripts/prepare_cracktro.mjs --tool evidence`; `.stage` screenshots of each beat (arrow keys step them); content rules (no PR numbers, people or URLs on the slide).
 
 ## 7. Pitfalls
 

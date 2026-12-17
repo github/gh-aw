@@ -101,7 +101,7 @@ execFileSync("threat_detection_result", ["--prompt-injection=false", "--secret-l
 					// Run exactly the compiled cleanup body against private fixture paths.
 					data := &WorkflowData{}
 					if topology == "arc" {
-						data.Slices.Runner = runnerfeature.Config{Topology: runnerfeature.TopologyArcDind}
+						data.Runner = runnerfeature.Config{Topology: runnerfeature.TopologyArcDind}
 					}
 					reset := strings.Join(buildResetDetectionResultsStep(data), "")
 					_, reset, ok := strings.Cut(reset, "        run: |\n")

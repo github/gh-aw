@@ -2,6 +2,7 @@
 package workflow
 
 import (
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 )
@@ -18,7 +20,7 @@ var threatLog = logger.New("workflow:threat_detection")
 
 const defaultThreatDetectionMaxTurns = 50
 
-// detectionStepCondition is the if condition applied to inline detection steps.
+// detectionStepCondition is the if condition applied to detection steps.
 // Detection steps only run when the detection guard determines there's output to analyze.
 const detectionCredentialsCondition = "steps.detection_checkout_credentials.outcome == 'success'"
 const detectionStepCondition = "always() && steps.detection_guard.outputs.run_detection == 'true' && " + detectionCredentialsCondition
@@ -35,11 +37,39 @@ func appendDeferredPromptProducers(needs []string, mappings []*ExpressionMapping
 	return needs
 }
 
-// A successful setup step can still return early in warn mode without preparing a detector prompt.
-const detectionExecutionCondition = detectionStepCondition + " && steps.detection_setup.outcome == 'success' && steps.detection_setup.outputs.ready == 'true'"
-
 // stepEnvIndent is the indentation prefix used for env var lines in rendered step YAML.
 const stepEnvIndent = "        "
+
+func detectionConclusion(enabled, report bool, workflowEnv []string) conclusionReport {
+	if !enabled {
+		return conclusionReport{commentEnv: []string{
+			"          GH_AW_DETECTION_ACCEPTED: \"false\"\n",
+			"          GH_AW_DETECTION_CONCLUSION: \"\"\n",
+		}}
+	}
+	var envVars []string
+	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_CONCLUSION: ${{ needs.%s.outputs.detection_conclusion }}\n", constants.DetectionJobName))
+	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_REASON: ${{ needs.%s.outputs.detection_reason }}\n", constants.DetectionJobName))
+	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_THREAT_KINDS: ${{ needs.%s.outputs.detection_threat_kinds }}\n", constants.DetectionJobName))
+	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_MODELS: ${{ needs.%s.outputs.detection_models || '[]' }}\n", constants.DetectionJobName))
+	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.%s.outputs.detection_model_names_unavailable || 'false' }}\n", constants.DetectionJobName))
+	envVars = append(envVars, fmt.Sprintf("          GH_AW_RUN_DETECTION: ${{ needs.%s.outputs.run_detection }}\n", constants.DetectionJobName))
+	// Acceptance can also be true for skipped scans; publication still requires an explicit clean conclusion.
+	comment := []string{fmt.Sprintf("          GH_AW_DETECTION_ACCEPTED: ${{ %s }}\n", RenderCondition(buildDetectionAcceptedCondition()))}
+	comment = append(comment, envVars...)
+	comment = append(comment, fmt.Sprintf("          GH_AW_THREAT_DETECTION_AIC: ${{ needs.%s.outputs.aic }}\n", constants.DetectionJobName))
+	result := conclusionReport{commentEnv: comment}
+	if report {
+		logEnv := append(slices.Clone(workflowEnv), "          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
+		result.step = &GitHubScriptStepConfig{
+			StepName:      "Log detection run",
+			StepID:        "detection_runs",
+			CustomEnvVars: append(logEnv, envVars...),
+			ScriptFile:    "handle_detection_runs.cjs",
+		}
+	}
+	return result
+}
 
 // IsDetectionJobEnabled reports whether a detection job should be created for
 // the given safe-outputs configuration. This is the single source of truth
@@ -95,22 +125,11 @@ func isThreatDetectionExplicitlyDisabledInConfigs(configs []string) bool {
 // threatDetectionAllowedDomains is the compiler's fixed detector policy. Inference,
 // including custom endpoints, goes through the API proxy. Main-agent network,
 // tool, runtime and provider settings never add detector egress permissions.
-func threatDetectionAllowedDomains(engineID string, input engineInput) string {
-	data := engineSettings(input)
-	switch engineID {
-	case string(constants.CopilotEngine):
-		if !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
-			return GetThreatDetectionAllowedDomains(nil)
-		}
-		return ""
-	case string(constants.CodexEngine):
-		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
-			return mergeDomainsWithNetworkToolsAndRuntimes(CodexDefaultDomains, nil, nil, nil)
-		}
-		return ""
-	default:
-		return ""
+func threatDetectionAllowedDomains(engineID string) string {
+	if engineID == "codex" {
+		return mergeDomainsWithNetworkToolsAndRuntimes(CodexDefaultDomains, nil, nil, nil)
 	}
+	return ""
 }
 
 // mergeThreatDetectionEngineEnv composes detection engine env vars from the main
@@ -140,6 +159,15 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 	return resolver.ResolveLLMProvider(data), true
 }
 
+// Detector setup inherits container redirects without consulting the live pin
+// cache. Mapping notices still belong to the worker.
+func (c *Compiler) detectorSetupPins() actionPinServices {
+	pins := c.pinWarningServices()
+	pins.ctx = c.requestContext()
+	pins.containers = c.repositoryPins.containers
+	return pins
+}
+
 // Installation and provider validation need the detector's setup settings,
 // without execution-only mounts or runtime model fallback expressions.
 func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
@@ -147,10 +175,14 @@ func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
 }
 
 func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
+	return agentrun.NewDetection(data, bundledDetectorOptions(data, engineID, pins))
+}
+
+func bundledDetectorOptions(data *WorkflowData, engineID string, pins actionPinServices) detectorSettings {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
-	run := newDetectorSetup(data, engineID, bundledDetection, pins)
-	configureBundledDetector(data, run)
-	return run
+	opts := newDetectorSetup(data, engineID, pins)
+	configureBundledDetector(data, &opts)
+	return opts
 }
 
 func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
@@ -163,14 +195,22 @@ func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
 	return config
 }
 
-func configureBundledDetector(data *WorkflowData, d *EngineRun) {
-	engineID := ResolveEngineID(d)
+func (c *Compiler) detectorAuthRun(data *WorkflowData, id string) *EngineRun {
+	opts := bundledDetectorOptions(data, id, c.detectorSetupPins())
+	if data.SafeOutputs.ThreatDetection.Model == "" {
+		opts.Model = inheritedDetectionModel(data, id)
+	}
+	return agentrun.NewDetection(data, opts)
+}
+
+func configureBundledDetector(data *WorkflowData, d *detectorSettings) {
+	engineID := d.EngineConfig.ID
 	// Preserve explicit policy only for bundled detection, alongside the shared
 	// builder's OTLP exclusions, without aliasing the source workflow's slice.
-	d.Slices.ExcludedEnv = d.Slices.ExcludedEnv.Prepend(data.Slices.ExcludedEnv.Names...)
-	if d.EngineConfig.Auth == nil && data.EngineConfig != nil &&
-		sameThreatDetectionEngine(data, engineID) && data.EngineConfig.Auth != nil {
-		auth := *data.EngineConfig.Auth
+	d.ExcludedEnv = d.ExcludedEnv.Prepend(data.ExcludedEnv.Names...)
+	if d.EngineConfig.Auth == nil && data.Engine != nil &&
+		sameThreatDetectionEngine(data, engineID) && data.Engine.Auth != nil {
+		auth := *data.Engine.Auth
 		d.EngineConfig.Auth = &auth
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Model != "" {
@@ -190,15 +230,15 @@ func configureBundledDetector(data *WorkflowData, d *EngineRun) {
 		// AWF can replace HOME in the sandbox; do not rely on it for pip --user.
 		d.EngineConfig.Env["PYTHONUSERBASE"] = path.Join(home, ".local")
 	}
-	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(d) {
+	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(agentrun.NewDetection(data, *d)) {
 		d.EngineConfig.Auth = resolveOpenAIWIFAuth(d.EngineConfig)
 	}
 	explicitAPITarget := false
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil {
-		_, explicitAPITarget = data.SafeOutputs.ThreatDetection.engineFields["api-target"]
+		_, explicitAPITarget = data.SafeOutputs.ThreatDetection.EngineFields["api-target"]
 	}
-	if d.EngineConfig.APITarget == "" && !explicitAPITarget && data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) {
-		d.EngineConfig.APITarget = data.EngineConfig.APITarget
+	if d.EngineConfig.APITarget == "" && !explicitAPITarget && data.Engine != nil && sameThreatDetectionEngine(data, engineID) {
+		d.EngineConfig.APITarget = data.Engine.APITarget
 	}
 }
 
@@ -218,16 +258,13 @@ func applyDetectorProxyLimit(data *WorkflowData, limits *budgets.Config, engineI
 }
 
 // resolveExternalDetectorEngineConfig determines the EngineConfig used to install and
-// execute the engine on both detector paths. Precedence:
+// execute the bundled detector. Precedence:
 //  1. An explicit safe-outputs.threat-detection.engine override — cloned with its ID
-//     normalized to the resolved detection engine ID (handles cases like the pi->copilot
-//     detection normalization where the override's declared ID differs from the engine
-//     actually used). Bundled same-engine overrides inherit omitted provider and
+//     normalized to the resolved detection engine ID. Same-engine overrides inherit omitted provider and
 //     runtime settings from the main configuration.
 //  2. No override configured and the resolved detection engine matches the main
 //     engine — inherit Version/Config/Args/HarnessScript/Driver from the main engine
-//     config. This mirrors the inline detection path (buildDetectionEngineExecutionStep)
-//     and ensures behavior-defined engines (e.g. a pinned npm package version declared
+//     config. This ensures behavior-defined engines (e.g. a pinned npm package version declared
 //     via a shared engine definition's default Version) install the same version in the
 //     detection job as in the main agent job, instead of silently falling back to the
 //     package's "latest" version.
@@ -239,23 +276,23 @@ func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *E
 		data.SafeOutputs.ThreatDetection.EngineConfig != nil
 	if hasThreatDetectionEngineOverride {
 		config := cloneThreatDetectionEngineConfig(data, engineID, data.SafeOutputs.ThreatDetection.EngineConfig)
-		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) && data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) {
-			inheritDetectionEngineRuntime(config, data.EngineConfig, data.SafeOutputs.ThreatDetection.engineFields)
+		if data.Engine != nil && sameThreatDetectionEngine(data, engineID) {
+			inheritDetectionEngineRuntime(config, data.Engine, data.SafeOutputs.ThreatDetection.EngineFields)
 		}
 		return config
 	}
-	if data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) {
-		config := cloneThreatDetectionEngineConfig(data, engineID, data.EngineConfig)
+	if data.Engine != nil && sameThreatDetectionEngine(data, engineID) {
+		config := cloneThreatDetectionEngineConfig(data, engineID, data.Engine)
 		resetDetectionEngineTaskSettings(config)
 		return config
 	}
 
 	config := &EngineConfig{ID: engineID}
-	if data.EngineConfig != nil {
-		config.ModelCatalogDisabled = data.EngineConfig.ModelCatalogDisabled
+	if data.Engine != nil {
+		config.ModelCatalogDisabled = data.Engine.ModelCatalogDisabled
 	}
-	if data.EngineConfig != nil && data.EngineConfig.Cooldown != nil {
-		cooldown := *data.EngineConfig.Cooldown
+	if data.Engine != nil && data.Engine.Cooldown != nil {
+		cooldown := *data.Engine.Cooldown
 		config.Cooldown = &cooldown
 	}
 	return config
@@ -263,7 +300,7 @@ func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *E
 
 func resetDetectionEngineTaskSettings(config *EngineConfig) {
 	config.Agent = ""
-	config.deprecatedMaxTurns = ""
+	config.DeprecatedMaxTurns = ""
 	config.MaxContinuations = 0
 	config.Cwd = ""
 	config.Concurrency = ""
@@ -284,7 +321,7 @@ func cloneThreatDetectionEngineConfig(data *WorkflowData, engineID string, sourc
 	cloned.ID = engineID
 	cloned.ModelRouting = nil
 	cloned.Durable = nil
-	cloned.durableError = nil
+	cloned.DurableError = nil
 	if source.ID != "" && normalizeThreatDetectionEngineID(data, source.ID) != engineID {
 		threatLog.Printf("Resetting runtime settings when normalizing %q to detection engine %q", source.ID, engineID)
 		cloned.Version = ""
@@ -314,7 +351,7 @@ func buildDetectionBudgets(data *WorkflowData) budgets.Config {
 		return budgets.Config{}
 	}
 	cfg := budgets.Config{
-		MaxTurnCacheMisses: data.Slices.Budgets.MaxTurnCacheMisses,
+		MaxTurnCacheMisses: data.Budgets.MaxTurnCacheMisses,
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.MaxAICredits != 0 {
 		cfg.MaxAICredits = budgets.CreditLimit{Numeric: data.SafeOutputs.ThreatDetection.MaxAICredits}
@@ -356,21 +393,23 @@ func resolveThreatDetectionModel(data *WorkflowData, engineID string, engine Cod
 }
 
 // inheritedDetectionModel returns the main workflow model when the detection engine can
-// interpret it. Workflows using a custom engine run detection on a built-in engine that
-// does not understand the custom engine's model IDs, so their model is not inherited and
-// the detection engine's own default model is used instead.
+// interpret it. Cross-engine detection does not inherit custom-engine model IDs
+// or main-engine alias definitions that the selected detector cannot resolve.
 func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) string {
 	if data == nil {
 		return ""
 	}
 	engineID := normalizeThreatDetectionEngineID(data, ResolveEngineID(data))
 	detectionEngineID = normalizeThreatDetectionEngineID(data, detectionEngineID)
+	if engineID == detectionEngineID && data.Model == "" && isModelRoutingEnabled(data) {
+		return data.Engine.ModelRouting.SizeAlias
+	}
 	// Cross-engine detection uses built-in aliases, not the main engine's alias definitions.
-	if engineID != detectionEngineID && len(data.Slices.ModelPolicy.Aliases[data.Model]) > 0 {
+	if engineID != detectionEngineID && len(data.ModelPolicy.Aliases[data.Model]) > 0 {
 		return ""
 	}
 	if engineID == detectionEngineID || (isThreatDetectionCapableEngineID(detectionEngineID) &&
-		(engineID == "" || builtinEnginePolicies[engineID].detection.inlineFallback != "" || slices.Contains(declarableDetectionEngineIDs, engineID))) {
+		(engineID == "" || engineID == "pi" || slices.Contains(declarableDetectionEngineIDs, engineID))) {
 		return data.Model
 	}
 	return ""
@@ -378,8 +417,7 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 
 // defaultDetectionModel preserves an explicit compiler override, but lets runtime
 // organization/repository variables override the built-in detection default. The fallback
-// was accidentally removed from inline detection in a93e36ea4; sharing it here keeps inline
-// and external detection from diverging again.
+// is shared by detector configuration and execution.
 //
 // Without a live model catalogue (`engine.model-catalog: false`) the `detection` alias
 // cannot resolve and would reach the provider verbatim, so the built-in fallback is the

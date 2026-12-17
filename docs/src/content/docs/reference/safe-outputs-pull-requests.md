@@ -40,7 +40,7 @@ safe-outputs:
     auto-close-issue: false       # don't auto-add "Fixes #N" to PR description (default: true)
     normalize-closing-keywords: true # strip backticks around recognized issue-closing keywords in PR body text
     preserve-branch-name: true    # omit random salt suffix from branch name (default: false)
-    recreate-ref: true            # force-recreate remote branch when it already exists (requires preserve-branch-name; default: false)
+    recreate-ref: true            # replace an existing remote branch in place (requires preserve-branch-name; default: false)
     exclude-lock-yml: true        # omit compiled workflow locks (default: false)
     excluded-files:               # strip these files from the patch entirely
       - "**/*.lock"
@@ -58,6 +58,8 @@ safe-outputs:
 ```
 
 `target-repo` names the upstream repository that owns the base branch. `head-repo`, when set, names the automation-owned fork that receives the pushed branch. When they differ, the created PR uses an owner-qualified head (`fork-owner:branch`), and both repositories must be allowlisted. See [Cross-Repository Operations](/gh-aw/reference/cross-repository/) for `target-repo`, `allowed-repos`, and authentication.
+
+When a separate fork uses `head-github-token` or `head-github-app` to publish the branch, the upstream credential opens the PR with maintainer edits disabled (`maintainer_can_modify: false`). This avoids asking the upstream credential to grant write access to the fork, but upstream maintainers can no longer push fixes to that fork branch. Existing PRs keep their current maintainer edit setting.
 
 ### Steering issues
 
@@ -142,7 +144,9 @@ safe-outputs:
 
 ### Branch naming
 
-By default, a random hex suffix is appended to the agent-provided branch name to avoid collisions. Set `preserve-branch-name: true` to omit it, for example in repositories that enforce naming conventions such as Jira keys. If the branch already exists on the remote, `recreate-ref: true` (which requires `preserve-branch-name`) force-deletes and recreates it. Use this for long-lived branches whose previous PR was merged.
+By default, a random hex suffix is appended to the agent-provided branch name to avoid collisions. Set `preserve-branch-name: true` to omit it, for example in repositories that enforce naming conventions such as Jira keys. With `recreate-ref: true`, an existing branch is replaced in place only if its head has not changed since the collision check. A rejected push leaves the branch and its open pull request intact. After a successful replacement, the handler reuses an open pull request with the same head and base. Repository rules must permit the update and, for signed pushes, creation of a temporary branch.
+
+Before replacement, an existing pull request must match the configured draft state. When independent review is required, replacement is refused if auto-merge is enabled, approvals exist, or those conditions cannot be verified. Protected changes configured to fall back to an issue use an artifact instead of replacing an existing branch. Reused pull requests receive the current title and body.
 
 ### Patch limits
 
@@ -168,6 +172,8 @@ The agent's commits are packaged as a **git bundle** and uploaded as an Actions 
 
 The default `initial-commit: graphql` restores GraphQL signing compatibility, but briefly publishes the branch at the base SHA. External CI can build that intermediate ref and overwrite the base commit's status with a skipped or cancelled result ([#76888](https://github.com/github/gh-aw/issues/76888)).
 
+GraphQL commits on new PR branches include a `GH-AW-Publication-ID` marker before the original commit body, preserving existing sign-off and co-author trailers. If GitHub does not acknowledge the write, gh-aw uses the marker, expected parent, submitted file changes, and verified signature to check the remote commit. If the check succeeds, PR creation continues without pushing that commit again. Otherwise, publication is reported as unconfirmed and PR creation stops. A configured CI-trigger commit is only added when exactly one new commit was confirmed; after recovery, the branch must still point to the verified tip.
+
 Set `initial-commit: rest` to create and verify the first commit before publishing the branch, so the new branch first appears containing the proposed changes. Remaining commits still use GraphQL. This option applies only to new branches with signed commits enabled; existing branches continue to use GraphQL.
 
 ```yaml wrap
@@ -181,6 +187,8 @@ In REST mode, if GitHub does not verify the initial signature, the handler refus
 If the base advances between agent start and apply, the PR can be rebased when the necessary bundle objects are available. Otherwise, missing prerequisites fail the handler unless recovery is enabled. If a non-fast-forward race occurs during the push, the job creates a fallback PR from a temporary branch so no changes are lost.
 
 For unsigned bundle pushes, the handler validates against the exact pinned base tip. Older-ancestor baselines are opt-in through `allow-merged-base-baseline: true` under `safe-outputs.push-to-pull-request-branch`. That setting enables only bounded metadata discovery. It does not fetch base objects or enable history recovery.
+
+For incremental bundle pushes without file exclusions, the merge preview and bundle omit commits reachable from an independently verified pre-run base commit pinned outside the agent workspace. If that commit is unavailable or missing locally, both retain the full history for inspection. The push job validates the actual bundle independently. With `patch-format: am`, a merge is represented by a single patch from the old PR head to the resolved tree, so the patch still includes any net upstream file changes.
 
 An older **patch transport** (`git format-patch` / `git am --3way`) is used when bundle data is unavailable. If `--3way` cannot resolve cleanly against an updated base, the patch is applied at the agent's original base commit, and the PR UI shows the conflicts for manual resolution.
 
@@ -528,6 +536,8 @@ This prevents failures from a wrong or synthetic branch name (see [issue #37835]
 With `signed-commits: true` (the default), pushes are replayed through GitHub's signed commit API. Set `signed-commits: false` only for repositories that do not require signed commits. That uses direct `git push`, which can preserve merge commits the signed API cannot represent. Both `create-pull-request` and `push-to-pull-request-branch` support this field.
 
 Signed replay checks each commit's synthesized file changes before it creates a remote branch or publishes commits. Each commit is limited to 4096 additions and deletions combined, within the configured patch limits. Exceeding that bound fails the push, with no unsigned fallback.
+
+For a signed incremental bundle push containing a merge, replay linearizes the resolved tree against the original PR head. Although the compact preview can omit upstream history, signed publication still needs the full contents of additions absent from that head, including upstream-only files. Their decoded bytes count toward `max-patch-size` (4096 KB by default, or the configured override), so a large upstream addition can prevent publication even when the resolution is small.
 
 For unsigned bundle pushes, the handler pins the current PR base tip with an exact-ref, metadata-only `git ls-remote`. It then uses that tip to exempt the base's own changes from protected-file and history checks. Only the exact pinned tip qualifies. Other ancestors keep PR-head protection, because reachability does not prove a historical base state. Agent changes and conflict resolutions remain subject to every check. Agent-created octopus merges (three or more parents) are rejected. Discovery is bounded by per-command timeouts, output caps, and a small REST request budget. When a limit is reached, the handler keeps conservative PR-head validation. Discovery never fetches base objects or deepens a shallow checkout. Local bundle import denies all Git transports, including lazy promisor downloads. The push is append-only, so merge an already-provisioned base ref rather than rebasing existing PR commits.
 

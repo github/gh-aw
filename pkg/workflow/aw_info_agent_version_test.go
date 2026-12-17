@@ -99,12 +99,12 @@ func TestAgentVersionInAwInfo(t *testing.T) {
 
 			// Create workflow data
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 			}
 
 			// Set explicit version if provided
 			if tt.explicitVersion != "" {
-				workflowData.EngineConfig = &EngineConfig{
+				workflowData.Engine = &EngineConfig{
 					ID:      tt.engineID,
 					Version: tt.explicitVersion,
 				}
@@ -112,7 +112,7 @@ func TestAgentVersionInAwInfo(t *testing.T) {
 
 			// Generate aw-info
 			var yaml strings.Builder
-			compiler.generateCreateAwInfo(&yaml, workflowData, engine)
+			compiler.generateCreateAwInfo(compiler.engineRegistry, &yaml, workflowData, engine)
 			output := yaml.String()
 
 			// Check that GH_AW_INFO_AGENT_VERSION is set correctly
@@ -214,7 +214,7 @@ func TestGetInstallationVersion(t *testing.T) {
 
 			workflowData := &WorkflowData{}
 			if tt.explicitVersion != "" {
-				workflowData.EngineConfig = &EngineConfig{
+				workflowData.Engine = &EngineConfig{
 					Version: tt.explicitVersion,
 				}
 			}

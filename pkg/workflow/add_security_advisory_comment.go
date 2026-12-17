@@ -1,11 +1,12 @@
 package workflow
 
-import "strconv"
+import (
+	"strconv"
 
-// AddSecurityAdvisoryCommentConfig enables comments on advisories in the workflow repository.
-type AddSecurityAdvisoryCommentConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-}
+	"github.com/github/gh-aw/pkg/workflow/model"
+)
+
+type AddSecurityAdvisoryCommentConfig = model.AddSecurityAdvisoryCommentConfig
 
 func (c *Compiler) parseAddSecurityAdvisoryCommentConfig(outputMap map[string]any) *AddSecurityAdvisoryCommentConfig {
 	value, exists := outputMap["add-security-advisory-comment"]

@@ -96,9 +96,9 @@ function bindReviewSnapshot(client, runtime, target, configuredPins, readRetryCo
         const candidates = data.filter(review => SUBMITTED_STATES.has(review.state) && review.submitted_at && review.commit_id?.toLowerCase() === expectedHead && review.body?.split(/\r?\n/).includes(marker));
         if (candidates.length > 0) {
           if (!authenticatedLogin) {
-            const { data: user } = await read(() => client.rest.users.getAuthenticated(), "users.getAuthenticated");
-            if (typeof user?.login !== "string" || !user.login.trim()) throw new Error("GitHub did not return the authenticated reviewer login");
-            authenticatedLogin = user.login.toLowerCase();
+            const identity = await read(() => client.graphql("query { viewer { login } }"), "viewer.login");
+            if (typeof identity?.viewer?.login !== "string" || !identity.viewer.login.trim()) throw new Error("GitHub did not return the authenticated reviewer login");
+            authenticatedLogin = identity.viewer.login.toLowerCase();
           }
           duplicate = candidates.some(review => review.user?.login?.toLowerCase() === authenticatedLogin);
           if (duplicate) break;

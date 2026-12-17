@@ -57,12 +57,12 @@ func (c *Compiler) validateNetworkAllowedDomains(networkPermissions *NetworkPerm
 	return nil
 }
 
-func (c *Compiler) validateHostedWebPolicy(workflowData *WorkflowData) error {
-	if workflowData == nil || (workflowData.Slices.Network.HostedWeb == nil && !workflowData.Slices.Network.ExplicitlyDefined) {
+func (c engineBinding) validateHostedWebPolicy(workflowData *WorkflowData) error {
+	if workflowData == nil || (workflowData.Network.HostedWeb == nil && !workflowData.Network.ExplicitlyDefined) {
 		return nil
 	}
 
-	policy := workflowData.Slices.Network.HostedWeb
+	policy := workflowData.Network.HostedWeb
 	capabilityProvider, err := c.resolveHostedWebCapabilityProvider(workflowData, policy)
 	if err != nil {
 		return err
@@ -126,7 +126,7 @@ func validateHostedWebCapabilities(workflowData *WorkflowData, provider HostedWe
 	return capabilities, nil
 }
 
-func (c *Compiler) resolveHostedWebCapabilityProvider(workflowData *WorkflowData, policy *HostedWebPolicy) (HostedWebCapabilityProvider, error) {
+func (c engineBinding) resolveHostedWebCapabilityProvider(workflowData *WorkflowData, policy *HostedWebPolicy) (HostedWebCapabilityProvider, error) {
 	engine, err := c.resolveHostedWebEngine(workflowData)
 	if err != nil {
 		return nil, fmt.Errorf("network.hosted-web: failed to resolve engine runtime: %w", err)
@@ -138,13 +138,13 @@ func (c *Compiler) resolveHostedWebCapabilityProvider(workflowData *WorkflowData
 	return capabilityProvider, nil
 }
 
-func (c *Compiler) resolveHostedWebEngine(workflowData *WorkflowData) (CodingAgentEngine, error) {
-	if workflowData == nil || workflowData.EngineConfig == nil {
+func (c engineBinding) resolveHostedWebEngine(workflowData *WorkflowData) (CodingAgentEngine, error) {
+	if workflowData == nil || workflowData.Engine == nil {
 		return nil, nil
 	}
-	engineID := workflowData.EngineConfig.ID
-	if workflowData.EngineConfig.IsInlineDefinition {
-		if c == nil || c.engineRegistry == nil {
+	engineID := workflowData.Engine.ID
+	if workflowData.Engine.IsInlineDefinition {
+		if c.engineRegistry == nil {
 			return nil, nil
 		}
 		engine, err := c.engineRegistry.GetEngine(hostedWebRuntimeID(engineID, ""))
@@ -153,10 +153,10 @@ func (c *Compiler) resolveHostedWebEngine(workflowData *WorkflowData) (CodingAge
 		}
 		return engine, nil
 	}
-	if c == nil || c.engineCatalog == nil {
+	if c.engineCatalog == nil {
 		return nil, nil
 	}
-	resolved, err := c.engineCatalog.Resolve(engineID, workflowData.EngineConfig)
+	resolved, err := c.engineCatalog.Resolve(engineID, workflowData.Engine)
 	if err != nil {
 		if c.engineCatalog.Get(engineID) != nil {
 			return nil, err

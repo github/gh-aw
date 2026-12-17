@@ -193,7 +193,7 @@ func TestHandlerManagerGitHubTokenEnvVarForCrossRepo(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name:        "test-workflow",
+				DisplayName: "test-workflow",
 				SafeOutputs: compiler.extractSafeOutputsConfig(tt.frontmatter),
 			}
 
@@ -355,7 +355,7 @@ func TestHandlerManagerProjectGitHubTokenEnvVar(t *testing.T) {
 
 			// Parse frontmatter
 			workflowData := &WorkflowData{
-				Name:        "test-workflow",
+				DisplayName: "test-workflow",
 				SafeOutputs: compiler.extractSafeOutputsConfig(tt.frontmatter),
 			}
 
@@ -411,7 +411,7 @@ func TestHandlerManagerGitHubTokenIsolationAcrossSafeOutputHandlers(t *testing.T
 
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:        "test-workflow",
+				DisplayName: "test-workflow",
 				SafeOutputs: safeOutputs,
 			}
 

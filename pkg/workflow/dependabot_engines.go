@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"maps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -25,29 +24,17 @@ func (c *Compiler) forEachManifestEngine(data *WorkflowData, visit func(*EngineC
 	if data == nil {
 		return
 	}
-	if data.EngineConfig != nil {
-		visit(data.EngineConfig, data.engineDefinition)
+	if data.Engine != nil {
+		visit(data.Engine, data.SelectedEngine())
 	}
 	if IsDetectionJobEnabled(data.SafeOutputs) && !data.SafeOutputs.ThreatDetection.EngineDisabled {
-		engineID := c.manifestDetectionEngineID(data)
+		// Manifests are collected after the batch, outside any compile run.
+		engineID := c.getThreatDetectionEngineID(data)
 		dependabotEnginesLog.Printf("Including detection engine for manifest: engineID=%s", engineID)
-		visit(bundledDetectorConfig(data, engineID), nil)
+		config := bundledDetectorConfig(data, engineID)
+		c.resolveDetectorVersion(data, config)
+		visit(config, data.EngineDefinitions.ByID[engineID])
 	}
-}
-
-func (c *Compiler) manifestDetectionEngineID(data *WorkflowData) string {
-	if data.engineDefinition == nil {
-		return c.getThreatDetectionEngineID(data)
-	}
-	// Imports are scoped to one workflow. Restore only that workflow's metadata
-	// when resolving its detector after another workflow reset the catalog.
-	dependabotEnginesLog.Printf("Restoring engine definition %q in a scoped catalog copy for detection resolution", data.engineDefinition.ID)
-	resolver := *c
-	catalog := *c.engineCatalog
-	catalog.definitions = maps.Clone(catalog.definitions)
-	catalog.definitions[data.engineDefinition.ID] = data.engineDefinition
-	resolver.engineCatalog = &catalog
-	return resolver.getThreatDetectionEngineID(data)
 }
 
 func (c *Compiler) resolveManifestEngine(engineID string, def *EngineDefinition) (string, *EngineDefinition) {

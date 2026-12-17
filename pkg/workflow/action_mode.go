@@ -76,7 +76,11 @@ func DetectActionMode(version string) ActionMode {
 // detectActionMode is the testable core of DetectActionMode. It accepts an explicit
 // compilerenv.EnvGetter so callers can provide env values without relying on process env.
 func detectActionMode(version string, getenv compilerenv.EnvGetter) ActionMode {
-	actionModeLog.Printf("Detecting action mode: version=%s, isRelease=%v", version, IsRelease())
+	return compilerBuild{version: version, release: IsRelease()}.detectActionMode(getenv)
+}
+
+func (b compilerBuild) detectActionMode(getenv compilerenv.EnvGetter) ActionMode {
+	actionModeLog.Printf("Detecting action mode: version=%s, isRelease=%v", b.version, b.release)
 
 	// Check for explicit override via environment variable
 	if envMode := getenv("GH_AW_ACTION_MODE"); envMode != "" {
@@ -90,7 +94,7 @@ func detectActionMode(version string, getenv compilerenv.EnvGetter) ActionMode {
 
 	// Check if this binary was built as a release using the release flag
 	// This flag is set at build time via -X linker flag and does not rely on version string heuristics
-	if IsRelease() {
+	if b.release {
 		actionModeLog.Printf("Detected action mode from build flag (isReleaseBuild=true)")
 		return ActionModeAction
 	}
@@ -116,14 +120,6 @@ func detectActionMode(version string, getenv compilerenv.EnvGetter) ActionMode {
 	// 2. Running locally (no GITHUB_REF)
 	// 3. Running on any other branch (including main)
 	// 4. Non-release builds (isReleaseBuild=false)
-	actionModeLog.Printf("Detected dev mode (default): isRelease=%v, ref=%s", IsRelease(), githubRef)
-	return ActionModeDev
-}
-
-// GetActionModeFromWorkflowData extracts the ActionMode from WorkflowData, defaulting to dev mode if nil
-func GetActionModeFromWorkflowData(workflowData *WorkflowData) ActionMode {
-	if workflowData != nil {
-		return workflowData.ActionMode
-	}
+	actionModeLog.Printf("Detected dev mode (default): isRelease=%v, ref=%s", b.release, githubRef)
 	return ActionModeDev
 }

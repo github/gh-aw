@@ -37,10 +37,10 @@ func TestGetGitIdentityEnvVars(t *testing.T) {
 // sandboxWorkflowData builds a WorkflowData with AWF firewall enabled.
 func sandboxWorkflowData(name string) *WorkflowData {
 	return &WorkflowData{
-		Name: name,
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		DisplayName: name,
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		}},
+		},
 	}
 }
 
@@ -69,7 +69,7 @@ func TestCopilotEngineGitIdentityEnvSandbox(t *testing.T) {
 	})
 
 	t.Run("non-sandbox mode does not include git identity env vars", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test-copilot-no-fw"}), "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "test-copilot-no-fw"}), "test.log")
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
@@ -97,7 +97,7 @@ func TestClaudeEngineGitIdentityEnvSandbox(t *testing.T) {
 	})
 
 	t.Run("non-sandbox mode does not include git identity env vars", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test-claude-no-fw"}), "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "test-claude-no-fw"}), "test.log")
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
@@ -125,7 +125,7 @@ func TestCodexEngineGitIdentityEnvSandbox(t *testing.T) {
 	})
 
 	t.Run("non-sandbox mode does not include git identity env vars", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test-codex-no-fw"}), "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "test-codex-no-fw"}), "test.log")
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
@@ -153,7 +153,7 @@ func TestGeminiEngineGitIdentityEnvSandbox(t *testing.T) {
 	})
 
 	t.Run("non-sandbox mode does not include git identity env vars", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test-gemini-no-fw"}), "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "test-gemini-no-fw"}), "test.log")
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {

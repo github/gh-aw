@@ -32,6 +32,8 @@
  * it only works with the PR from the triggering event.
  */
 
+const fs = require("fs");
+const path = require("path");
 const { getErrorMessage, getApiErrorStatus } = require("./error_helpers.cjs");
 const { redactAndBoundDiagnostics } = require("./diagnostic_sanitization.cjs");
 const { renderTemplateFromFile, getPromptPath } = require("./messages_core.cjs");
@@ -39,12 +41,12 @@ const { detectForkPR } = require("./pr_helpers.cjs");
 const { parseAllowedBots, isAllowedBot, canonicalizeBotIdentifier } = require("./check_permissions_utils.cjs");
 const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
 const { ERR_API, ERR_PERMISSION } = require("./error_codes.cjs");
+const { PR_HEAD_BASE_REF } = require("./constants.cjs");
 const TRUSTED_CHECKOUT_PERMISSIONS = ["write", "maintain", "admin"];
 const TRUSTED_BOT_PR_ACTIONS = ["opened", "synchronize", "ready_for_review", "reopened"];
 // Centralized command/label routing uses the repository GITHUB_TOKEN, whose
 // GitHub-authenticated actor is fixed to this platform identity.
 const CENTRALIZED_ROUTER_ACTOR = "github-actions[bot]";
-const PR_HEAD_BASE_REF = "refs/remotes/origin/pr-head";
 
 /** @param {string} text */
 function redactCheckoutDiagnostics(text) {
@@ -193,8 +195,32 @@ async function resolveCheckedOutHeadSha() {
   }
 }
 
-async function exportPRHeadBaseline({ branchName, baseRepo, headRepo, prNumber, expectedSha }) {
+async function exportPRHeadBaseline({ branchName, baseRepo, headRepo, prNumber, expectedSha, base }) {
   const baseSha = await assertCheckedOutRevision(expectedSha);
+  if (process.env.RUNNER_TEMP) {
+    const baselinePath = path.join(process.env.RUNNER_TEMP, "gh-aw", "safeoutputs", "pr-base-baseline.json");
+    try {
+      fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
+      if (/^[0-9a-f]{40}$/i.test(base?.sha || "") && base.ref && base.repo?.full_name && Number.isSafeInteger(prNumber)) {
+        const fd = fs.openSync(baselinePath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW, 0o600);
+        try {
+          fs.fchmodSync(fd, 0o600);
+          fs.writeFileSync(fd, JSON.stringify({ base_ref: base.ref, base_sha: base.sha, base_repo: base.repo.full_name, pr_number: prNumber }));
+        } finally {
+          fs.closeSync(fd);
+        }
+      } else {
+        fs.rmSync(baselinePath, { force: true });
+      }
+    } catch (error) {
+      core.warning(`Could not record PR base baseline: ${getErrorMessage(error)}`);
+      try {
+        fs.rmSync(baselinePath, { force: true });
+      } catch {
+        core.warning("Could not remove the unavailable PR base baseline.");
+      }
+    }
+  }
   if (!branchName) {
     return;
   }
@@ -686,6 +712,7 @@ async function main() {
         headRepo: pullRequest.head?.repo?.full_name,
         prNumber: pullRequest.number,
         expectedSha,
+        base: pullRequest.base,
       });
       core.info(`✅ Successfully checked out branch: ${branchName}`);
     } else {
@@ -746,6 +773,7 @@ async function main() {
         headRepo: fullPR.head?.repo?.full_name,
         prNumber,
         expectedSha,
+        base: fullPR.base,
       });
       core.info(`✅ Successfully checked out PR #${prNumber}`);
       core.info(`Current branch: ${branchName}`);

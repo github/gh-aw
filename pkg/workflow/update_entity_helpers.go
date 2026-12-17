@@ -75,6 +75,7 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var updateEntityHelpersLog = logger.New("workflow:update_entity_helpers")
@@ -89,25 +90,12 @@ const (
 	UpdateEntityRelease     UpdateEntityType = "release"
 )
 
-// UpdateEntityConfig holds the configuration for an update entity operation
-type UpdateEntityConfig struct {
-	BaseSafeOutputConfig   `yaml:",inline"`
-	SafeOutputTargetConfig `yaml:",inline"`
-	// Type-specific fields are stored in the concrete config structs
-}
-
-// setUpdateEntityConfig assigns the parsed base configuration. Because entity-specific
-// config structs embed UpdateEntityConfig, this method is promoted to all of them,
-// which lets parseUpdateEntityConfigTyped assign the base config generically without
-// enumerating every entity type.
-func (u *UpdateEntityConfig) setUpdateEntityConfig(base UpdateEntityConfig) {
-	*u = base
-}
+type UpdateEntityConfig = model.UpdateEntityConfig
 
 // updateEntityConfigSetter is implemented by every entity-specific update config
 // through the promoted setUpdateEntityConfig method of the embedded UpdateEntityConfig.
 type updateEntityConfigSetter interface {
-	setUpdateEntityConfig(UpdateEntityConfig)
+	SetUpdateEntityConfig(UpdateEntityConfig)
 }
 
 // updateEntityFooterField returns the field spec for the "footer" field, which is
@@ -458,7 +446,7 @@ func parseUpdateEntityConfigTyped[T any, PT interface {
 		// UpdateEntityConfig before entity-specific fields are parsed, so field
 		// specs targeting promoted base fields (e.g. Footer) survive.
 		AfterBaseParse: func(baseConfig *UpdateEntityConfig) {
-			PT(cfg).setUpdateEntityConfig(*baseConfig)
+			PT(cfg).SetUpdateEntityConfig(*baseConfig)
 		},
 	}
 

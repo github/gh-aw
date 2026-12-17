@@ -31,8 +31,8 @@ func TestGatewayCommands(t *testing.T) {
 			assert.Equal(t, []string{"github"}, subscription.Orgs)
 			assert.Equal(t, []string{"github/repo"}, subscription.Repos)
 			assert.Empty(t, subscription.Conditions)
-			assert.Empty(t, data.Slices.Commands.Slash.Names)
-			assert.Empty(t, data.Slices.Commands.Label.Names)
+			assert.Empty(t, data.Triggers.Commands.Slash.Names)
+			assert.Empty(t, data.Triggers.Commands.Label.Names)
 			output, err := compiler.CompileToYAML(data, "gateway-review.md")
 			require.NoError(t, err)
 			var compiled map[string]any

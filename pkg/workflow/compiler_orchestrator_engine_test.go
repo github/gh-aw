@@ -64,9 +64,9 @@ func TestSetupEngineAndImports_GeminiDeprecation(t *testing.T) {
 			frontmatter, err := parser.ExtractFrontmatterFromContent(content)
 			require.NoError(t, err)
 			compiler := NewCompiler(WithEngineOverride(tt.override))
-			compiler.SetStrictMode(true)
-			compiler.SetBatchMode(tt.batchMode)
-			compiler.SetQuiet(tt.quiet)
+			compiler.strictMode = true
+			compiler.batchMode = tt.batchMode
+			compiler.quiet = tt.quiet
 			output := testutil.CaptureStderr(t, func() {
 				result, err := compiler.setupEngineAndImports(frontmatter, filepath.Join(tmpDir, "test.md"), []byte(content), tmpDir)
 				require.NoError(t, err)
@@ -83,8 +83,8 @@ func TestSetupEngineAndImports_GeminiDeprecation(t *testing.T) {
 				}
 			})
 			assert.Equal(t, tt.wantNotices, strings.Count(output, "The gemini engine is deprecated"))
-			assert.Equal(t, tt.wantBatchUse, compiler.GetExperimentalFeatureUsage()["gemini deprecation"])
-			assert.Equal(t, tt.wantWarnings, compiler.GetWarningCount())
+			assert.Equal(t, tt.wantBatchUse, compiler.BatchReport().FeatureUsage["gemini deprecation"])
+			assert.Equal(t, tt.wantWarnings, compiler.BatchReport().WarningCount)
 			if tt.wantNotices > 0 {
 				assert.Contains(t, output, "Use engine: agy where supported")
 				assert.Contains(t, output, "retain engine: gemini for Google WIF")
@@ -534,26 +534,12 @@ imports:
 	assert.Equal(t, "2.0.0", result.engineConfig.Version)
 }
 
-func TestSetupEngineAndImports_ImportedEngineVersionDefaultDoesNotLeakAcrossWorkflows(t *testing.T) {
+func TestSetupEngineAndImports_ImportedEngineDoesNotLeakAcrossWorkflows(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "engine-imported-version-no-leak")
 
-	sharedContent := `---
-engine:
-  id: harness-engine
-  version: "1.45.0"
-  display-name: Harness Engine
-  behaviors:
-    secret-strategy: universal-llm-consumer
-    execution:
-      command-name: harness-engine
-      step-name: Execute Harness Engine
----
-
-# Shared Engine Definition
-`
 	sharedDir := filepath.Join(tmpDir, "shared")
 	require.NoError(t, os.MkdirAll(sharedDir, 0755))
-	require.NoError(t, os.WriteFile(filepath.Join(sharedDir, "engine.md"), []byte(sharedContent), 0644))
+	writeWorkflowFile(t, sharedDir, "engine.md", hostContractEngine)
 
 	importingContent := `---
 on: push
@@ -568,7 +554,7 @@ imports:
 	importingFile := filepath.Join(tmpDir, "importing.md")
 	require.NoError(t, os.WriteFile(importingFile, []byte(importingContent), 0644))
 
-	compiler := NewCompiler()
+	compiler := NewAuthorizationVerificationCompiler(tmpDir)
 	importingFrontmatter, err := parser.ExtractFrontmatterFromContent(importingContent)
 	require.NoError(t, err)
 	importingResult, err := compiler.setupEngineAndImports(importingFrontmatter, importingFile, []byte(importingContent), tmpDir)
@@ -590,12 +576,10 @@ engine:
 	plainFrontmatter, err := parser.ExtractFrontmatterFromContent(plainContent)
 	require.NoError(t, err)
 
-	plainResult, err := compiler.setupEngineAndImports(plainFrontmatter, plainFile, []byte(plainContent), tmpDir)
-	require.NoError(t, err)
-	require.NotNil(t, plainResult)
-	require.NotNil(t, plainResult.engineConfig)
-	assert.Equal(t, "harness-engine", plainResult.engineSetting)
-	assert.Empty(t, plainResult.engineConfig.Version)
+	_, err = compiler.setupEngineAndImports(plainFrontmatter, plainFile, []byte(plainContent), tmpDir)
+	require.ErrorContains(t, err, `unknown engine "harness-engine"`)
+	_, freshErr := NewAuthorizationVerificationCompiler(tmpDir).setupEngineAndImports(plainFrontmatter, plainFile, []byte(plainContent), tmpDir)
+	require.EqualError(t, freshErr, err.Error())
 }
 
 // TestSetupEngineAndImports_MainMaxTurnCacheMissesTakesPrecedenceOverImport verifies that
@@ -877,7 +861,7 @@ strict: false
 
 			compiler := NewCompiler()
 			if tt.cliStrict {
-				compiler.SetStrictMode(true)
+				compiler.strictMode = true
 			}
 
 			content := []byte(testContent)

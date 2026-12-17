@@ -11,7 +11,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -49,11 +48,14 @@ func RoutingHistoryBranchName(workflowID string) (string, bool) {
 	return RoutingHistoryBranchPrefix + workflowID, true
 }
 
+func (c *Compiler) adaptiveRoutingActive(data *WorkflowData) bool {
+	return !c.useSamples && adaptiveRoutingActive(data)
+}
+
 func adaptiveRoutingActive(data *WorkflowData) bool {
 	return data != nil &&
-		data.Slices.ModelPolicy.AdaptiveRouting &&
-		!data.DryRun &&
-		!data.Slices.WorkflowPolicy.UseSamples
+		data.ModelPolicy.AdaptiveSetting.Enabled &&
+		!data.WorkflowPolicy.SamplesEnabled()
 }
 
 // adaptiveRoutingIneligibility returns why the workflow cannot keep a routing history,
@@ -77,15 +79,15 @@ func adaptiveRoutingIneligibilityWithCache(data *WorkflowData, cache *ActionCach
 	if !routed {
 		return "its primary model is not chosen by model routing"
 	}
-	switch strings.ToLower(data.EngineConfig.ID) {
+	switch strings.ToLower(data.Engine.ID) {
 	case string(constants.CopilotEngine), string(constants.ClaudeEngine), string(constants.CodexEngine), string(constants.PiEngine):
 	default:
-		return fmt.Sprintf("the %s engine is not supported; recording routing history requires Copilot, Claude, Codex, or Pi", data.EngineConfig.ID)
+		return fmt.Sprintf("the %s engine is not supported; recording routing history requires Copilot, Claude, Codex, or Pi", data.Engine.ID)
 	}
 	if isWorkQueueWorker(data) {
 		return "work-queue workers are not supported"
 	}
-	if len(data.Slices.Experiments.Experiments) > 0 {
+	if len(data.Experiments.Experiments) > 0 {
 		return "workflows that run experiments are not supported"
 	}
 	if hasWorkflowCallTrigger(data.Triggers.YAML) {
@@ -109,7 +111,7 @@ var adaptiveRoutingRequiredReads = [...]PermissionScope{PermissionContents, Perm
 // permissions (at workflow level or in jobs.agent.permissions) that the pre-AWF
 // prepare step requires. Explicit denials are never widened.
 func adaptiveRoutingPermissionConflict(data *WorkflowData) string {
-	if data.Permissions.isExplicitEmpty() {
+	if data.Permissions.IsExplicitEmpty() {
 		return "permissions: {} denies contents: read and actions: read required by adaptive routing"
 	}
 	checkPerms := func(perms *Permissions, source string) string {
@@ -141,33 +143,26 @@ func adaptiveRoutingPermissionConflict(data *WorkflowData) string {
 	return ""
 }
 
-func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
+func (c *Compiler) validateAdaptiveRouting(ctx *workflowBuildContext) error {
 	data := ctx.workflowData
-	if err := wrapModelPolicyError(data.Slices.ModelPolicy.ValidateAdaptive()); err != nil {
+	if err := wrapModelPolicyError(ctx.engineSetup.modelDiagnostics.Adaptive); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	setting := data.Slices.ModelPolicy.AdaptiveSetting
+	setting := data.ModelPolicy.AdaptiveSetting
 	if !setting.Enabled {
 		return nil
 	}
 	if reason := adaptiveRoutingIneligibilityWithCache(data, c.actionCache); reason != "" {
-		if !setting.Explicit {
-			adaptiveRoutingLog.Printf("Repository default model-routing.adaptive skipped for %s: %s", data.WorkflowID, reason)
-			return nil
-		}
 		err := NewValidationError("model-routing.adaptive", "true", "cannot enable adaptive routing: "+reason,
 			"Update the workflow to meet the requirement, or set adaptive to false.")
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if setting.Explicit {
-		if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.Triggers.YAML); len(excluded) > 0 && hasOther {
-			warning := fmt.Sprintf("model-routing.adaptive on %s skips %s runs because they execute from the pull request branch; these runs will not record routing history",
-				data.WorkflowID, strings.Join(excluded, ", "))
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
-			c.IncrementWarningCount()
-		}
+	if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.Triggers.YAML); len(excluded) > 0 && hasOther {
+		warning := fmt.Sprintf("model-routing.adaptive on %s skips %s runs because they execute from the pull request branch; these runs will not record routing history",
+			data.WorkflowID, strings.Join(excluded, ", "))
+		c.emitDiagnostic(console.FormatWarningMessageStderr(warning))
+		c.IncrementWarningCount()
 	}
-	data.Slices.ModelPolicy.AdaptiveRouting = true
 	adaptiveRoutingLog.Printf("model-routing.adaptive enabled for %s", data.WorkflowID)
 	return nil
 }
@@ -232,7 +227,7 @@ func adaptiveRoutingPullRequestPrepareCondition(data *WorkflowData) ConditionNod
 		return nil
 	}
 	notPR := BuildNotEquals(BuildPropertyAccess("github.event_name"), BuildStringLiteral("pull_request"))
-	if data.Slices.ActivationChecks.UsesCurrentActivationContext() {
+	if data.Triggers.ActivationChecks.UsesCurrentActivationContext() {
 		// The lockfile does not pin activation inputs loaded from the PR commit.
 		return notPR
 	}
@@ -286,7 +281,7 @@ func adaptiveRoutingConcurrencyMode(data *WorkflowData) string {
 	if group == "gh-aw-${{ github.workflow }}" {
 		return "queued"
 	}
-	if data.EngineConfig != nil && data.EngineConfig.Durable != nil &&
+	if data.Engine != nil && data.Engine.Durable != nil &&
 		group == "gh-aw-durable-"+durableWorkflowID(data) {
 		return "queued"
 	}
@@ -360,10 +355,10 @@ func effectiveJobTimeoutMinutes(job *Job) int {
 // routing tier, goal, and the adaptive setting preserves learned failure history
 // across tier-only edits.
 func routingGenerationHash(data *WorkflowData) string {
-	if data == nil || !isSHA256Hex(data.RoutingFrontmatterHash) || !isSHA256Hex(data.BodyHash) {
+	if data == nil || !isSHA256Hex(data.Document.RoutingFrontmatterHash) || !isSHA256Hex(data.Document.BodyHash) {
 		return ""
 	}
-	return data.RoutingFrontmatterHash + ":" + data.BodyHash
+	return data.Document.RoutingFrontmatterHash + ":" + data.Document.BodyHash
 }
 
 func writeAdaptiveRoutingCoreEnv(yaml *strings.Builder, data *WorkflowData, engineID string) {
@@ -371,11 +366,11 @@ func writeAdaptiveRoutingCoreEnv(yaml *strings.Builder, data *WorkflowData, engi
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID)
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GENERATION: %q\n", routingGenerationHash(data))
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_ENGINE: %q\n", engineID)
-	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.EngineConfig.ModelRouting.Goal)
+	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.Engine.ModelRouting.Goal)
 }
 
 func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) {
-	if !adaptiveRoutingActive(data) {
+	if !c.adaptiveRoutingActive(data) {
 		return
 	}
 	yaml.WriteString("      - name: Prepare adaptive routing summary\n")
@@ -385,12 +380,12 @@ func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, dat
 	}
 	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        env:\n")
-	writeAdaptiveRoutingCoreEnv(yaml, data, strings.ToLower(data.EngineConfig.ID))
+	writeAdaptiveRoutingCoreEnv(yaml, data, strings.ToLower(data.Engine.ID))
 	if isModelRoutingDynamic(data) {
 		yaml.WriteString("          GH_AW_ROUTING_LEVEL: ${{ " + modelRoutingModeDownstream + " }}\n")
 		yaml.WriteString("          GH_AW_ROUTING_DYNAMIC_LEVEL: \"true\"\n")
 	} else {
-		fmt.Fprintf(yaml, "          GH_AW_ROUTING_LEVEL: %q\n", data.EngineConfig.ModelRouting.Mode) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		fmt.Fprintf(yaml, "          GH_AW_ROUTING_LEVEL: %q\n", data.Engine.ModelRouting.Mode) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 	fmt.Fprintf(yaml, "          GH_AW_ROUTING_CONCURRENCY_MODE: %q\n", adaptiveRoutingConcurrencyMode(data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("          GH_AW_ROUTING_MAX_RUN_TIME_MINUTES: \"" + adaptiveRoutingMaxRunTimePlaceholder + "\"\n")
@@ -411,7 +406,7 @@ func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, dat
 // finalizeAdaptiveRoutingMaxRunTime patches GH_AW_ROUTING_MAX_RUN_TIME_MINUTES in the
 // agent job's prepare step once all workflow jobs and needs edges have been finalized.
 func (c *Compiler) finalizeAdaptiveRoutingMaxRunTime(data *WorkflowData) {
-	if !adaptiveRoutingActive(data) {
+	if !c.adaptiveRoutingActive(data) {
 		return
 	}
 	agentJob, exists := c.jobManager.GetJob(string(constants.AgentJobName))
@@ -429,8 +424,8 @@ func (c *Compiler) finalizeAdaptiveRoutingMaxRunTime(data *WorkflowData) {
 // augmentPermissionsForAdaptiveRouting grants the agent job missing read permissions
 // required by the prepare step without ever overriding explicit
 // denials (permissions: {} or explicit none).
-func augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permissions) {
-	if !adaptiveRoutingActive(data) || permissions.isExplicitEmpty() {
+func (c *Compiler) augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permissions) {
+	if !c.adaptiveRoutingActive(data) || permissions.IsExplicitEmpty() {
 		return
 	}
 	for _, scope := range adaptiveRoutingRequiredReads {
@@ -444,11 +439,11 @@ func augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permi
 // It runs after conclusion, which builds the unified session the verdict lives in,
 // and writes through repo-memory's save loop with its own contents: write token.
 // No concurrency group: the save loop converges concurrent writers itself.
-func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
-	if !adaptiveRoutingActive(data) {
+func (c *Compiler) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowData) error {
+	if !c.adaptiveRoutingActive(data) {
 		return nil
 	}
-	if _, exists := c.jobManager.GetJob(string(constants.ConclusionJobName)); !exists {
+	if _, exists := jobs.GetJob(string(constants.ConclusionJobName)); !exists {
 		return errors.New("model-routing.adaptive requires the conclusion job, which publishes the run's unified session")
 	}
 	permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
@@ -457,7 +452,7 @@ func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
 	if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
 		jobCond = BuildAnd(jobCond, prCond)
 	}
-	return c.jobManager.AddJob(&Job{
+	return jobs.AddJob(&Job{
 		Name:           pushRoutingHistoryJobName,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Needs:          []string{string(constants.ActivationJobName), string(constants.AgentJobName), string(constants.ConclusionJobName)},
@@ -495,7 +490,7 @@ func (c *Compiler) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) st
 func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 	var steps []string
 	setupRef := c.resolveActionReference("./actions/setup", data)
-	if setupRef != "" || c.actionMode.IsScript() {
+	if setupRef != "" || c.GetActionMode().IsScript() {
 		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		steps = append(steps, c.generateSetupStepForJob(pushRoutingHistoryJobName, data, setupRef, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")...)
@@ -523,10 +518,10 @@ func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 		ContinueOnError: new(false),
 	}, c.getActionPin)...)
 	steps = append(steps, c.buildPushRoutingHistoryScriptStep(data, verifiedCond))
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStepWithJobResult(data))
 	} else if setupRef != "" {
 		steps = append(steps, generateRecordJobResultStep())
@@ -535,7 +530,7 @@ func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 }
 
 func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCondition string) string {
-	engineID := strings.ToLower(data.EngineConfig.ID)
+	engineID := strings.ToLower(data.Engine.ID)
 	var step strings.Builder
 	step.WriteString("      - name: Record the run in the routing history\n")
 	step.WriteString("        id: push_routing_history\n")

@@ -85,16 +85,16 @@ func workQueueDispatchCron(frequency, seed string) (string, error) {
 
 // GenerateWorkQueueDispatcherWorkflowsOptions configures dispatcher workflow generation.
 type GenerateWorkQueueDispatcherWorkflowsOptions struct {
-	WorkflowDataList []*WorkflowData
-	WorkflowDir      string
-	Version          string
-	ActionMode       ActionMode
-	ActionTag        string
-	RepoConfig       *RepoConfig
-	RepoSlug         string
-	Resolver         SHAResolver
-	PinWarnings      map[string]bool
-	NoLogo           bool
+	WorkQueuePolicies WorkQueuePolicies
+	WorkflowDir       string
+	Version           string
+	ActionMode        ActionMode
+	ActionTag         string
+	RepoConfig        *RepoConfig
+	RepoSlug          string
+	Resolver          SHAResolver
+	PinWarnings       map[string]bool
+	NoLogo            bool
 	// RequireSelfHostedRunners requires the dispatch job to select a self-hosted runner, in
 	// addition to GH_AW_REQUIRE_SELF_HOSTED_RUNNERS and aw.json require_self_hosted_runners.
 	RequireSelfHostedRunners bool
@@ -107,7 +107,7 @@ type GenerateWorkQueueDispatcherWorkflowsOptions struct {
 // a dispatcher's only in case, or a hosted runner under a self-hosted runner policy fails
 // generation before any file changes.
 func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWorkQueueDispatcherWorkflowsOptions) error {
-	policy := workQueueRepositoryPolicyJSON(opts.WorkflowDataList)
+	policy := opts.WorkQueuePolicies.repositoryPolicyJSON()
 	dispatchers, err := collectWorkQueueDispatchers(opts.RepoConfig, policy)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrWorkQueueDispatcherWorkflow, err)
@@ -128,11 +128,11 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 			actionMode:     opts.ActionMode,
 			version:        opts.Version,
 			setupActionRef: ResolveSetupActionReference(ctx, opts.ActionMode, opts.Version, opts.ActionTag, resolver),
-			resolver:       resolver,
+			cliSetup:       generatedWorkQueueCLISetupConfig(ctx, opts.Version, opts.ActionTag, resolver),
 			runsOn:         runsOn,
 			logo:           shouldIncludeLockFileLogo(opts.RepoConfig, opts.NoLogo),
 			policy:         policy,
-			issues:         WorkQueueIssueMirroringEnabled(opts.WorkflowDataList),
+			issues:         opts.WorkQueuePolicies.IssueMirroringEnabled(),
 		}
 		pinWarnings := opts.PinWarnings
 		if pinWarnings == nil {
@@ -259,10 +259,11 @@ type workQueueDispatcherWorkflowBuild struct {
 	actionMode     ActionMode
 	version        string
 	setupActionRef string
-	resolver       SHAResolver
-	runsOn         string // runs-on value: a label or a flow sequence of labels
-	logo           bool
-	policy         string
+	// cliSetup installs the gh-aw binary the dispatch step runs outside dev mode.
+	cliSetup ghAwSetupStepConfig
+	runsOn   string // runs-on value: a label or a flow sequence of labels
+	logo     bool
+	policy   string
 	// issues grants issues: write to refresh mirrored task cards and boards.
 	issues bool
 }
@@ -271,9 +272,9 @@ type workQueueDispatcherWorkflowBuild struct {
 // dispatcher workflow's spans to the enterprise-default OTLP endpoint. The expressions
 // resolve at run time, so export is a no-op while GH_AW_DEFAULT_OTLP_ENDPOINT is unset.
 func buildWorkQueueDispatcherOTLPEnv(workflowName, workflowID string) string {
-	data := &WorkflowData{Name: workflowName, WorkflowID: workflowID}
+	data := &WorkflowData{DisplayName: workflowName, WorkflowID: workflowID}
 	resolved, _ := observability.Resolve(observability.Config{}, nil, nil)
-	return "env:\n" + buildOTLPConfigEnvLines(data, resolved, resolved.PrimaryEndpoint().URL, otelServiceName(data)) + "\n\n"
+	return withWorkflowEnvDefaults(data.Env, otlpEnvDefaults(data, resolved)).YAML + "\n\n"
 }
 
 // writeWorkQueueDispatcherSetupSteps emits the setup step with the job name and workflow
@@ -297,7 +298,7 @@ func writeWorkQueueDispatcherSetupSteps(b *strings.Builder, setupActionRef, work
 	b.WriteString("\n" + generateOTLPHeadersMaskStep() + "\n" + generateOTLPDefaultCredentialsCheckStep() + "\n")
 }
 
-// workQueueDispatcherConfig is the GH_AW_WORK_QUEUE_DISPATCHER record read by workqueue.cjs.
+// workQueueDispatcherConfig is the GH_AW_WORK_QUEUE_DISPATCHER record read by `gh aw work-queue step dispatch`.
 type workQueueDispatcherConfig struct {
 	Pool      string `json:"pool"`
 	Parallel  int    `json:"parallel"`
@@ -352,25 +353,21 @@ concurrency:
       pull-requests: read
     steps:
 `)
-	writeMaintenanceConditionalActionsCheckoutStep(&b, buildMaintenanceWorkflowYAMLOptions{actionMode: build.actionMode})
+	writeWorkQueueActionsCheckoutStep(&b, build.actionMode)
 	writeWorkQueueDispatcherSetupSteps(&b, build.setupActionRef, workflowName, workflowID, build.version)
-	b.WriteString(`      - name: Dispatch work queue pool ` + dispatcher.pool + `
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", build.resolver) + `
+	writeWorkQueueCLISteps(&b, build.actionMode, build.cliSetup)
+	b.WriteString(`
+      - name: Dispatch work queue pool ` + dispatcher.pool + `
         env:
+          GH_AW_WORK_QUEUE_TOKEN: ` + workQueueCLIDefaultToken + `
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "` + workflowID + `"
 `)
 	for _, line := range workQueuePolicyJSONEnvironment(build.policy) {
 		b.WriteString(line)
 	}
-	b.WriteString(`          GH_AW_WORK_QUEUE_DISPATCHER: ` + fmt.Sprintf("%q", config) + `
-        with:
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/workqueue.cjs');
-            await main();
-`)
+	b.WriteString(`          GH_AW_WORK_QUEUE_DISPATCHER: ` + fmt.Sprintf("%q", config) + "\n")
+	b.WriteString(strings.Join(workQueueStepRun("dispatch"), ""))
 	finalized, err := finalizeRunnerTempSafety(b.String())
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)

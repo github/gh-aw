@@ -154,7 +154,7 @@ func TestUploadAssetsJobUsesFileInput(t *testing.T) {
 	// Test that the upload_assets job reads from file (via env var) not JSON payload
 	c := NewCompiler()
 	data := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			UploadAssets: &UploadAssetsConfig{
 				BranchName:  "assets/test",
@@ -164,7 +164,7 @@ func TestUploadAssetsJobUsesFileInput(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildUploadAssetsJob(data, "agent", false)
+	job, err := c.buildUploadAssetsJob(c.outputInputs(c.markdownPath), data, "agent", false)
 	if err != nil {
 		t.Fatalf("Failed to build upload assets job: %v", err)
 	}

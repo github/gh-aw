@@ -17,6 +17,8 @@ permissions:
   contents: read
 name: Smoke Copilot Small
 model: small
+# Exercise the catalogue alias rather than economy routing.
+model-routing: false
 engine:
   id: copilot
   bare: true
