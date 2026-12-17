@@ -1,4 +1,13 @@
-# Agent Performance Analyzer - Latest Run (2026-12-16)
+# Agent Performance Analyzer - Latest Run (2026-12-17)
+
+## 2026-12-17 run (noop; weekly discussion next due Mon 2026-12-21)
+- Data basis: `metrics/latest.json` 24h window (2026-12-16T02:39Z to 2026-12-17T02:39Z), `collection_status: partial`, `github_api_fallback`. 385 workflows, 232 with runs. 2,846 runs, 1,323 executed, 1,097 succeeded (82.9%). Quality, token, cost, and safe-output fields are null, so no quality scores and no pattern labels.
+- Reviewer regression persists. Pooled 12-13 to 12-17: ponytail-reviewer 77.2% (169/219), test-quality-sentinel 76.1% (169/222), versus 90.6% and 79.2% over 12-07 to 12-12. Root cause unverified. Routed to WH in shared-alerts.
+- Corrections, verified 2026-12-17: #88854 (eslint P1) and #89207 (credit limit) are CLOSED, so the OPEN states in memory were stale.
+- Bottom (executed >= 3, non-command): code-scanning-dispatcher 0/6 (no open dispatcher tracker found; WH to file), scooby-doo-dispatcher 0/23 (no open tracker; WH-owned), daily-go-test-parallelizer 1/11 (covered by #89649 and #89580), front-page-copy-guard 1/5, visual-regression-checker 8/13 (61.5%), pr-specification-reviewer 159/199 (79.9%, 9 action_required). Top (24h, 100%): issue-monster 94/94, auto-triage-issues 71/71, design-decision-gate 69/69, ai-moderator 61/61.
+- Gating, reported separately: squad 453 total, 107 action_required, 0 executed. q 196 total, 196 skipped (command gating, expected).
+- Actions: none filed. Shared note added for WH. Emitted `noop`.
+- Next run (Mon 2026-12-21, weekly discussion): 7-day reviewer trend, scooby and code-scanning-dispatcher tracker status.
 
 ## 2026-12-16 run (noop; weekly discussion next due Mon 2026-12-21)
 - Data basis: `metrics/latest.json` 24h window (2026-12-15T02:38Z to 2026-12-16T02:38Z), `collection_status: partial`, `github_api_fallback`. 381 workflows, 265 with runs. Quality, token, cost, and safe-output fields are null, so no quality scores and no pattern labels.
