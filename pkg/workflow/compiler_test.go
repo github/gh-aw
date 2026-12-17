@@ -501,8 +501,6 @@ func TestCompilerJobTrackingLifetime(t *testing.T) {
 		require.Nil(t, c.stepOrderTracker)
 	}
 	requireIdle()
-	c.resetForParse(c.inputsFor(path))
-	requireIdle()
 	id, err := c.ResolveEffectiveEngineID("---\nengine: copilot\n---\n", "inspect.md")
 	require.NoError(t, err)
 	require.Equal(t, "copilot", id)
@@ -640,7 +638,7 @@ func TestValidateWorkflowData(t *testing.T) {
 
 			compiler := NewCompiler()
 			compiler.strictMode = tt.strictMode
-			err := compiler.validateWorkflowData(tt.workflowData, markdownPath)
+			err := compiler.validateWorkflowData(compiler.engineBinding, tt.workflowData, markdownPath)
 
 			if tt.shouldError {
 				require.Error(t, err, "Expected validation to fail")

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
-	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/stretchr/testify/require"
 )
@@ -109,7 +108,6 @@ func TestConclusionWorkQueueReferencesOnlyGeneratedSteps(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Triggers: TriggerSummary{RunGating: rungating.Resolved{Admission: true}},
 				Tools:    &ToolsConfig{WorkQueue: tc.queue},
 				Document: WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 				SafeOutputs: &SafeOutputsConfig{
@@ -121,7 +119,9 @@ func TestConclusionWorkQueueReferencesOnlyGeneratedSteps(t *testing.T) {
 			if tc.dispatch {
 				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
 			}
-			job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
+			compiler := newJobBuilderCompiler()
+			compiler.compileState.features.admission = true
+			job, err := compiler.buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			steps := strings.Join(job.Steps, "")

@@ -29,6 +29,7 @@ import (
 func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	parent := NewCompiler(WithVerbose(true), WithEngineOverride("copilot"), WithVersion("v1.2.3"), WithDefaultGHHost("ghe.example.com"))
 	parent.ctx, parent.gitRoot = t.Context(), t.TempDir()
+	parent.stringInput = true
 	parent.quiet, parent.batchMode, parent.lint, parent.noEmit = true, true, true, true
 	parent.readOnly, parent.verifyAuthorization, parent.strictMode, parent.allowActionRefs = true, true, true, true
 	parent.approve, parent.forceStaged, parent.dryRun, parent.trialMode = true, true, true, true
@@ -45,9 +46,15 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	parent.workflowIdentifier, parent.markdownPath = "old", "old.md"
 	parent.workflowReads.recordRuntimeImport("old.lock.yml")
 	parent.priorManifests["old.lock.yml"] = &GHAWManifest{}
+	parent.repositoryPins.actions = map[string]string{"source/action@v1": "actions/checkout@main"}
 	parent.engineReleaseWarnings = map[string]bool{"old": true}
 	parent.getSharedImportCache()
+	require.NoError(t, os.MkdirAll(filepath.Join(parent.gitRoot, filepath.Dir(RepoConfigFileName)), 0o755))
+	writeWorkflowFile(t, parent.gitRoot, RepoConfigFileName, `{`)
+	parent.writer = io.Discard
 	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	require.Error(t, parent.repoConfigErr)
 	worker := parent.CloneForWorker()
 
 	src, dst := reflect.ValueOf(parent).Elem(), reflect.ValueOf(worker).Elem()
@@ -61,7 +68,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 			require.Equal(t, parent.ctx.Done(), worker.ctx.Done())
 			require.Nil(t, parent.ctx.Value(actionUsageKey{}))
 			require.Same(t, &worker.worker.actionUsage, worker.ctx.Value(actionUsageKey{}))
-		case "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "compilerBuild", "defaultGHHost", "baseCatalog",
+		case "stringInput", "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "compilerBuild", "defaultGHHost", "baseCatalog",
 			"skipValidation", "lint", "noEmit", "readOnly", "verifyAuthorization", "strictMode",
 			"allowActionRefs", "approve", "forceStaged", "dryRun", "environmentOverride", "trialMode",
 			"trialLogicalRepoSlug", "useSamples", "refreshStopTime", "forceRefreshActionPins", "failFast",
@@ -77,11 +84,9 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "actionAdvisories", "actionCache", "actionResolver", "ownerTypeCache", "engineReleaseCache", "engineReleaseClient":
 			require.False(t, a.IsNil(), "unprepared service %s", name)
 			require.True(t, a.Equal(b), "not sharing synchronized service %s", name)
-		case "workflowRun":
+		case "engineBinding":
 			require.NotSame(t, parent.engineCatalog, worker.engineCatalog)
 			require.NotSame(t, parent.engineRegistry, worker.engineRegistry)
-			require.Nil(t, worker.jobManager)
-			require.Nil(t, worker.stepOrderTracker)
 		case "importCache", "priorManifests", "actionPinWarnings",
 			"permissionWarningShown", "allowedDomainsCache", "worker":
 			require.False(t, b.IsNil(), "missing private state %s", name)
@@ -91,9 +96,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "batchState":
 			require.Equal(t, newBatchState(), worker.batchState)
 			require.NotEqual(t, reflect.ValueOf(parent.featureUsage).Pointer(), reflect.ValueOf(worker.featureUsage).Pointer())
-		case "stringInput":
-			require.True(t, a.Equal(b))
-		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads":
+		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "workflowRun", "importRequestBound":
 			require.True(t, b.IsZero(), "inherited scratch %s", name)
 		default:
 			t.Errorf("classify Compiler.%s as copied, synchronized or isolated", name)
@@ -369,8 +372,9 @@ Run.
 	resolver := parent.GetSharedActionResolver()
 	key := formatActionCacheKey(action, "v1")
 	require.NotContains(t, resolver.GetUsedCacheKeys(), key)
-	_, err := parent.MergeBatchState(worker.WorkerOutcome())
+	changed, err := parent.MergeBatchState(worker.WorkerOutcome())
 	require.ErrorContains(t, err, "write workflow lint warning")
+	require.False(t, changed)
 	require.Empty(t, parent.BatchReport().SafeUpdateWarnings)
 	require.Zero(t, parent.BatchReport().DefaultRoutingCount)
 	require.NotContains(t, resolver.GetUsedCacheKeys(), key)
@@ -382,15 +386,21 @@ func TestCompilerWorkerCheckedDiagnosticFailure(t *testing.T) {
 	reader, writer := io.Pipe()
 	require.NoError(t, reader.Close())
 	defer writer.Close()
-	parent := newHostContractCompiler(t, "file", "test.md", WithDiagnosticSink(writer))
+	parent := newHostContractCompiler(t, "file", "test.md", WithDiagnosticSink(writer), WithLint(true))
+	writeWorkflowFile(t, ".", "test.md", "---\non: pull_request_target\nstrict: true\ncheckout: false\n---\nReview.\n")
+	// Direct validation stops before counting the checked warning.
+	require.ErrorContains(t, parent.CompileWorkflow("test.md"), "write pull_request_target warning")
+	require.Zero(t, parent.BatchReport().WarningCount)
+	require.NoFileExists(t, "test.lock.yml")
+
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
-	writeWorkflowFile(t, ".", "test.md", "---\non: pull_request_target\nstrict: true\ncheckout: false\n---\nReview.\n")
 	worker := parent.CloneForWorker()
 	require.NoError(t, worker.CompileWorkflow("test.md"))
 	changed, err := parent.MergeBatchState(worker.WorkerOutcome())
 	require.ErrorIs(t, err, io.ErrClosedPipe)
 	require.ErrorContains(t, err, "write pull_request_target warning")
+	require.Zero(t, parent.BatchReport().WarningCount)
 	require.False(t, changed)
 	require.NoFileExists(t, "test.lock.yml")
 }
@@ -520,15 +530,38 @@ func TestCompilerWorkerSnapshotDependencies(t *testing.T) {
 	parent := NewAuthorizationVerificationCompiler(root)
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
-	for _, name := range []string{"first", "second"} {
-		imported := name + "-shared.md"
+	writeSource := func(name, imported string) {
 		writeWorkflowFile(t, root, imported, "Shared instructions.\n")
 		writeWorkflowFile(t, root, name+".md", "---\non: workflow_dispatch\nengine: copilot\nimports: ["+imported+"]\npermissions:\n  contents: read\n---\nDo the task.\n")
+	}
+	writeSource("first", "discarded.md")
+	writeSource("second", "second-shared.md")
+	type attempt struct {
+		dependencies []string
+		outcome      WorkerOutcome
+		err          error
+	}
+	compile := func(name string) attempt {
 		w := parent.CloneForWorker()
 		_, _, dependencies, err := w.CompileAuthorizationSnapshot(filepath.Join(root, name+".md"))
-		require.NoError(t, err)
-		require.Equal(t, []string{filepath.Join(root, imported)}, dependencies)
-		_, err = parent.MergeBatchState(w.WorkerOutcome())
+		return attempt{dependencies, w.WorkerOutcome(), err}
+	}
+	var first, second attempt
+	var wg sync.WaitGroup
+	wg.Go(func() { first = compile("first") })
+	wg.Go(func() { second = compile("second") })
+	wg.Wait()
+	require.NoError(t, first.err)
+	require.NoError(t, second.err)
+	require.Equal(t, []string{filepath.Join(root, "discarded.md")}, first.dependencies)
+	require.Equal(t, []string{filepath.Join(root, "second-shared.md")}, second.dependencies)
+
+	writeSource("first", "retry.md")
+	retry := compile("first")
+	require.NoError(t, retry.err)
+	require.Equal(t, []string{filepath.Join(root, "retry.md")}, retry.dependencies)
+	for _, result := range []attempt{retry, second} {
+		_, err := parent.MergeBatchState(result.outcome)
 		require.NoError(t, err)
 	}
 	require.Empty(t, parent.importCache.ResolvedLocalFiles())
@@ -593,6 +626,29 @@ func TestCompilerWorkerAliasedLocalInputs(t *testing.T) {
 			require.True(t, changed.RequiresReplay(worker.WorkerOutcome()))
 		})
 	}
+}
+
+func TestCompilerWorkerInspectionReadsDuringParse(t *testing.T) {
+	dir := makeTestWorkflowsDir(t)
+	path := filepath.Join(dir, "reader.md")
+	writeWorkflowFile(t, dir, "reader.md", "---\non: workflow_dispatch\n---\nRun.\n")
+	parent := NewCompiler()
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	worker := parent.CloneForWorker()
+	worker.configuredModelValidator = func(*WorkflowData) []string {
+		_, err := worker.ResolveEffectiveEngineID("---\nengine: copilot\n---\n@include earlier.lock.yml\n", path)
+		require.ErrorContains(t, err, "earlier.lock.yml")
+		return nil
+	}
+	_, err := worker.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	require.True(t, worker.ReadOtherWorkflow())
+	outcome := worker.WorkerOutcome()
+	writeWorkflowFile(t, dir, "earlier.lock.yml", "Instructions.\n")
+	var changed LockChanges
+	changed.Record(filepath.Join(dir, "earlier.lock.yml"))
+	require.True(t, changed.RequiresReplay(outcome))
 }
 
 func TestCompilerWorkerCompletedReads(t *testing.T) {
@@ -794,8 +850,8 @@ func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
 				},
 			}
 			w.repositoryPins.containers = map[string]string{source: target}
-			require.NoError(t, w.validateBYOKProviderHostAllowlist(data, "test.md"))
-			require.NoError(t, w.validateWIFEngineAuth(data))
+			require.NoError(t, w.validateBYOKProviderHostAllowlist(w.engineBinding, data, "test.md"))
+			require.NoError(t, w.validateWIFEngineAuth(w.engineBinding, data))
 			job, err := w.buildDetectionJob(data, activationResult{hasActivation: true})
 			require.NoError(t, err)
 			require.NotNil(t, job)

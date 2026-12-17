@@ -669,7 +669,7 @@ func TestStaticEnclaveGitHubScopeOverrideWarningIncrementsWarningCount(t *testin
 	data := enclaveGitHubToolsWorkflowData()
 	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 
-	require.NoError(t, compiler.validateCoreToolConfiguration(data, ""))
+	require.NoError(t, compiler.validateCoreToolConfiguration(compiler.engineBinding, data, ""))
 
 	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 }

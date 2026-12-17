@@ -71,7 +71,7 @@ func (c *Compiler) applyBuiltinJobPreSteps(data *WorkflowData) error {
 		}
 
 		job.insertActivationStepsBeforeArtifactStaging(regularSteps)
-		job.insertPreStepsAtEarliestBoundary(preSteps, targetJobName == string(constants.ActivationJobName) && c.admissionEnabled(data))
+		job.insertPreStepsAtEarliestBoundary(preSteps, targetJobName == string(constants.ActivationJobName) && c.compileState.features.admission)
 		job.insertLegacySteps(0, setupSteps)
 		compilerJobsLog.Printf("Inserted %d setup-step(s), %d pre-step(s), and %d step(s) into built-in job '%s'", len(setupSteps), len(preSteps), len(regularSteps), targetJobName)
 	}

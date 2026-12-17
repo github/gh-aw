@@ -379,38 +379,38 @@ func TestDatabricksOIDCDetectorValidation(t *testing.T) {
 	}
 	compiler := NewCompiler()
 	data := newData()
-	require.NoError(t, compiler.validateWIFEngineAuth(data))
+	require.NoError(t, compiler.validateWIFEngineAuth(compiler.engineBinding, data))
 	data.SafeOutputs.ThreatDetection.EngineConfig.Env["ANTHROPIC_BASE_URL"] = "${{ vars.BASE }}/gateway"
-	require.ErrorContains(t, compiler.validateWIFEngineAuth(data), "safe-outputs.threat-detection")
+	require.ErrorContains(t, compiler.validateWIFEngineAuth(compiler.engineBinding, data), "safe-outputs.threat-detection")
 	data.SafeOutputs.ThreatDetection.EngineDisabled = true
-	require.NoError(t, compiler.validateWIFEngineAuth(data))
+	require.NoError(t, compiler.validateWIFEngineAuth(compiler.engineBinding, data))
 	data = newData()
 	data.Engine = data.SafeOutputs.ThreatDetection.EngineConfig
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "claude", Env: map[string]string{"AWF_AUTH_DATABRICKS_HOST": "https://evil.example.com"}}
-	require.ErrorContains(t, compiler.validateWIFEngineAuth(data), "safe-outputs.threat-detection")
+	require.ErrorContains(t, compiler.validateWIFEngineAuth(compiler.engineBinding, data), "safe-outputs.threat-detection")
 	for _, key := range []string{"AWF_AUTH_TYPE", "AWF_AUTH_PROVIDER"} {
 		for _, value := range []string{"", "${{ vars.OVERRIDE }}", "other"} {
 			data = newData()
 			data.Engine = data.SafeOutputs.ThreatDetection.EngineConfig
 			data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "claude", Env: map[string]string{key: value}}
-			require.ErrorContains(t, compiler.validateWIFEngineAuth(data), "safe-outputs.threat-detection", key, value)
+			require.ErrorContains(t, compiler.validateWIFEngineAuth(compiler.engineBinding, data), "safe-outputs.threat-detection", key, value)
 		}
 	}
 	data = newData()
 	data.SafeOutputs.ThreatDetection.EngineConfig.Auth = nil
 	data.SafeOutputs.ThreatDetection.EngineConfig.Env["AWF_AUTH_TYPE"] = "github-oidc"
 	data.SafeOutputs.ThreatDetection.EngineConfig.Env["AWF_AUTH_PROVIDER"] = "databricks"
-	require.ErrorContains(t, compiler.validateWIFEngineAuth(data), "requires engine.auth")
+	require.ErrorContains(t, compiler.validateWIFEngineAuth(compiler.engineBinding, data), "requires engine.auth")
 
 	data = newData()
 	data.Model = "copilot/gpt-4.1"
 	data.Engine.ModelRouting = &CopilotModelRoutingConfig{Selector: "dynamic"}
-	require.ErrorContains(t, compiler.validateWIFEngineAuth(data), "Anthropic inference provider")
+	require.ErrorContains(t, compiler.validateWIFEngineAuth(compiler.engineBinding, data), "Anthropic inference provider")
 	data.SafeOutputs.ThreatDetection.Model = "claude-sonnet-4-5"
-	require.NoError(t, compiler.validateWIFEngineAuth(data))
+	require.NoError(t, compiler.validateWIFEngineAuth(compiler.engineBinding, data))
 	data.Model = "claude-sonnet-4-5"
 	data.SafeOutputs.ThreatDetection.Model = "copilot/gpt-4.1"
-	require.ErrorContains(t, compiler.validateWIFEngineAuth(data), "Anthropic inference provider")
+	require.ErrorContains(t, compiler.validateWIFEngineAuth(compiler.engineBinding, data), "Anthropic inference provider")
 }
 
 func TestDatabricksOIDCRequiresDeclaredAuth(t *testing.T) {

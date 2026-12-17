@@ -14,13 +14,28 @@ func newJobBuilderCompiler(opts ...CompilerOption) *Compiler {
 	return c
 }
 
+// Builder fixtures skip validation and need the generation binding immediately.
+func (c *Compiler) resetForCompile(data *WorkflowData, file fileInputs) error {
+	engines, err := c.startCompile(data, file)
+	if err == nil {
+		c.engineBinding = engines
+	}
+	return err
+}
+
+// Direct lint fixtures have no rendered safe outputs.
+func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath string) error {
+	if !c.lint {
+		return nil
+	}
+	return c.lintFinalWorkflow(data, content, sourcePath, c.compilerGeneratedActionRefs(data, nil))
+}
+
 // Generation-only fixtures can omit host validation, unlike production callers.
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) {
-	if !c.compileState.active {
-		defer c.finishRun(c.engineCatalog)
-		if err := c.resetForCompile(data, c.inputsFor(markdownPath)); err != nil {
-			return "", nil, nil, err
-		}
+	defer c.finishRun(c.engineCatalog)
+	if err := c.resetForCompile(data, c.inputsFor(markdownPath)); err != nil {
+		return "", nil, nil, err
 	}
 	doc, err := c.prepareWorkflowYAML(data, markdownPath)
 	if err != nil {

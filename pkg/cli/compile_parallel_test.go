@@ -643,9 +643,15 @@ func TestCompileParallelCancellation(t *testing.T) {
 	})
 	var results []ValidationResult
 	stage := compilePipelineStage{compiler: compiler, config: CompileConfig{Workers: 2}, stats: &CompilationStats{}, results: &results}
+	cache := compiler.GetSharedActionCache()
+	cache.Set("example/action", "v1", "first")
 	require.ErrorIs(t, stage.compile(ctx, files, false), context.Canceled)
 	assert.Equal(t, int32(2), calls.Load())
 	assert.Empty(t, results)
+	cache.Set("example/action", "v2", "second")
+	_, pin, ok := cache.FindNewestEntryForRepo("example/action")
+	require.True(t, ok)
+	assert.Equal(t, "v2", pin.Version, "cancellation must release the batch pin snapshot")
 	for _, file := range files {
 		assert.NoFileExists(t, stringutil.MarkdownToLockFile(file))
 	}
