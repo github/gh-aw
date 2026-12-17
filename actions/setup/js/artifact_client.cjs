@@ -219,18 +219,36 @@ function ensureUnzipAvailable() {
   }
 }
 
-function createZipFromFiles(files, rootDirectory, outputPath) {
+function validateUploadFiles(files, rootDirectory) {
   const relativeFiles = files.map(file => path.relative(rootDirectory, file));
-  const invalid = relativeFiles.find(rel => !rel || rel.startsWith("..") || path.isAbsolute(rel));
-  if (invalid) {
+  const isOutside = rel => !rel || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+  const invalid = relativeFiles.find(isOutside);
+  if (invalid !== undefined) {
     throw new Error(`all upload artifact files must be under rootDirectory (invalid path: ${invalid})`);
   }
+  const resolvePath = file => {
+    try {
+      return fs.realpathSync(file);
+    } catch (error) {
+      throw new Error(`Failed to resolve upload artifact path ${file}: ${getErrorMessage(error)}`, { cause: error });
+    }
+  };
+  const realRoot = resolvePath(rootDirectory);
+  for (const file of files) {
+    if (isOutside(path.relative(realRoot, resolvePath(file)))) {
+      throw new Error(`all upload artifact files must be under rootDirectory (invalid path: ${file})`);
+    }
+  }
+  return relativeFiles;
+}
+
+function createZipFromFiles(relativeFiles, rootDirectory, outputPath) {
   const leadingDashFilename = relativeFiles.find(rel => path.basename(rel).startsWith("-"));
   if (leadingDashFilename) {
     throw new Error(`upload artifact files must not have leading-dash filenames (invalid path: ${leadingDashFilename})`);
   }
   ensureZipAvailable();
-  const result = spawnSync("zip", ["-q", "-r", outputPath, ...relativeFiles.map(file => `./${file}`)], {
+  const result = spawnSync("zip", ["-q", "-r", "-y", outputPath, ...relativeFiles.map(file => `./${file}`)], {
     cwd: rootDirectory,
     encoding: "utf8",
     timeout: ARCHIVE_COMMAND_TIMEOUT_MS,
@@ -479,6 +497,10 @@ class DefaultArtifactClient {
       if (files.length !== 1) {
         throw new Error("skipArchive option is only supported when uploading a single file");
       }
+    }
+    const relativeFiles = validateUploadFiles(files, rootDirectory);
+
+    if (options.skipArchive) {
       uploadPath = files[0];
       contentType = "application/octet-stream";
     } else {
@@ -488,7 +510,7 @@ class DefaultArtifactClient {
 
     try {
       if (!options.skipArchive) {
-        createZipFromFiles(files, rootDirectory, uploadPath);
+        createZipFromFiles(relativeFiles, rootDirectory, uploadPath);
       }
       const { workflowRunBackendId, workflowJobRunBackendId } = getBackendIdsFromRuntimeToken();
       const createRequest = {
