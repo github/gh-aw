@@ -6,12 +6,42 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/cli"
+	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCompilerVersionStartup(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, ".git"), 0755))
+	path := filepath.Join(dir, workflow.RepoConfigFileName)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0755))
+	t.Chdir(filepath.Dir(path))
+	oldVersion := workflow.GetVersion()
+	t.Cleanup(func() {
+		workflow.SetVersion(oldVersion)
+		rootCmd.SetArgs(nil)
+	})
+	workflow.SetVersion("v2.0.0")
+	require.NoError(t, os.WriteFile(path, []byte(`{"compiler_version":">=1.2.0 <2.0.0"}`), 0644))
+	for _, args := range [][]string{{"compile"}, {"work-queue"}, {"parse", "missing.md"}} {
+		rootCmd.SetArgs(args)
+		err := rootCmd.Execute()
+		require.ErrorIs(t, err, workflow.ErrCompilerVersion)
+		require.ErrorContains(t, err, "v2.0.0")
+		require.ErrorContains(t, err, ">=1.2.0 <2.0.0")
+	}
+	rootCmd.SetArgs([]string{"version"})
+	require.NoError(t, rootCmd.Execute())
+	rootCmd.SetArgs([]string{"compile"})
+	require.NoError(t, os.WriteFile(path, []byte(`{"compiler_version":false}`), 0644))
+	require.ErrorIs(t, rootCmd.Execute(), workflow.ErrCompilerVersion)
+}
 
 func TestRunCancelsContext(t *testing.T) {
 	for _, tt := range []struct {

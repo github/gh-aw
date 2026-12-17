@@ -1,12 +1,62 @@
 package workflow
 
 import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
 	"sync"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/semverutil"
 )
 
 var versionLog = logger.New("workflow:version")
+
+// ErrCompilerVersion identifies a repository requirement that must stop CLI startup.
+var ErrCompilerVersion = errors.New(RepoConfigFileName + ": compiler_version")
+
+var compilerComparison = regexp.MustCompile(`^(>=|<=|>|<|=)?\s*([^,\s]+)(?:\s*,\s*|\s+|$)`)
+
+// A nil version validates the range without imposing it on library callers.
+func checkCompilerVersion(constraint string, version *string) error {
+	var current string
+	if version != nil {
+		current = semverutil.NormalizeGitDescribeSemver(*version)
+	}
+	matches := true
+	for rest := strings.TrimSpace(constraint); rest != ""; {
+		parts := compilerComparison.FindStringSubmatch(rest)
+		if parts == nil || !semverutil.IsValid(parts[2]) || strings.HasSuffix(parts[0], ",") {
+			return fmt.Errorf("invalid compiler version range %q. Expected comparisons such as %q: %w", constraint, ">=1.2.0 <2.0.0", ErrCompilerVersion)
+		}
+		rest = rest[len(parts[0]):]
+		if version != nil && !matchesVersionComparison(current, parts[1], parts[2]) {
+			matches = false
+		}
+	}
+	if version != nil && (!semverutil.IsValid(current) || !matches) {
+		return fmt.Errorf("this repository requires gh aw %q, but the current version is %q. Install a compatible gh aw release: %w", constraint, *version, ErrCompilerVersion)
+	}
+	return nil
+}
+
+func matchesVersionComparison(version, operator, bound string) bool {
+	comparison := semverutil.Compare(version, bound)
+	switch operator {
+	case ">=":
+		return comparison >= 0
+	case "<=":
+		return comparison <= 0
+	case ">":
+		return comparison > 0
+	case "<":
+		return comparison < 0
+	case "=", "":
+		return comparison == 0
+	}
+	return false
+}
 
 type compilerBuild struct {
 	version string

@@ -65,15 +65,21 @@ SBOM.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
+| `compiler_version` | string | Unrestricted | Required semantic version or range for the `gh aw` CLI. |
 | `lock_file_logo` | boolean | `true` | Include the ASCII logo in generated workflow headers, including companion workflows. Set to `false` to omit only the logo. |
 | `issue_label` | string | `"agentic-workflows"` | Label used to create and find gh-aw's own issues, including detection trackers, failure issues, and maintenance reports. |
 | `model_routing.adaptive` | Boolean | `false` | Enable [adaptive routing](/gh-aw/reference/adaptive-routing/) on eligible workflows. Ineligible workflows are skipped; `model-routing.adaptive` in the workflow or an import takes precedence. |
 
 ```json title=".github/workflows/aw.json"
 {
+  "compiler_version": ">=1.2.0 <2.0.0",
   "lock_file_logo": false
 }
 ```
+
+`gh aw` checks `compiler_version` before running commands in the repository. The example accepts 1.2.0 and later versions below 2.0.0. Separate comparisons with spaces or commas. Use `<`, `<=`, `>`, `>=`, or `=`; a version without an operator is an exact match. The `v` prefix is optional.
+
+Invalid ranges, incompatible versions, and unversioned builds such as `dev` stop the command. Local Git describe builds use their base release tag. Help and `gh aw version` remain available.
 
 `gh aw compile --no-logo` disables the logo for a single invocation, even when `lock_file_logo` is `true`. Omitting the flag does not override `lock_file_logo: false`. Nothing else changes.
 

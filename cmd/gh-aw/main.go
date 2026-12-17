@@ -103,11 +103,16 @@ Common Tasks:
 
 For detailed help on any command, use:
   ` + string(constants.CLIExtensionPrefix) + ` [command] --help`,
-	PersistentPreRun: func(_ *cobra.Command, _ []string) {
-		cli.ConfigureProjectTimezone()
-		if bannerFlag {
+	PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+		if cmd.HasParent() && cmd.Name() != "version" && cmd.Name() != "help" {
+			if err := cli.ConfigureProject(); err != nil {
+				return err
+			}
+		}
+		if bannerFlag && cmd.Name() != "parse" && cmd.Name() != "work-queue" {
 			console.PrintBanner()
 		}
+		return nil
 	},
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		versionFlag, err := cmd.Flags().GetBool("version")
@@ -820,6 +825,8 @@ Use "` + string(constants.CLIExtensionPrefix) + ` help all" to show help for all
 }
 
 func configureRootCommand() {
+	// Run the repository compatibility check even for commands with their own hooks.
+	cobra.EnableTraverseRunHooks = true
 	rootCmd.AddGroup(&cobra.Group{ID: "setup", Title: "Setup Commands:"})
 	rootCmd.AddGroup(&cobra.Group{ID: "development", Title: "Development Commands:"})
 	rootCmd.AddGroup(&cobra.Group{ID: "execution", Title: "Execution Commands:"})

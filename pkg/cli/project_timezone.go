@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -13,17 +14,19 @@ import (
 var projectTimezoneLog = logger.New("cli:project_timezone")
 
 var findGitRootForProjectTimezone = gitutil.FindGitRoot
-var loadRepoConfigForProjectTimezone = workflow.LoadRepoConfig
+var loadRepoConfigForProjectTimezone = workflow.LoadCLIRepoConfig
 
-// ConfigureProjectTimezone applies the configured project timezone to CLI time rendering.
+// ConfigureProject checks compiler compatibility and applies the project timezone.
 // Repo-level aw.json takes precedence over the enterprise default env var.
-func ConfigureProjectTimezone() {
+func ConfigureProject() error {
 	utcOffset := strings.TrimSpace(compilerenv.ResolveDefaultUTC(""))
 
 	gitRoot, err := findGitRootForProjectTimezone()
 	if err == nil {
 		if repoConfig, loadErr := loadRepoConfigForProjectTimezone(gitRoot); loadErr == nil && repoConfig != nil && strings.TrimSpace(repoConfig.UTC) != "" {
 			utcOffset = strings.TrimSpace(repoConfig.UTC)
+		} else if errors.Is(loadErr, workflow.ErrCompilerVersion) {
+			return loadErr
 		} else if loadErr != nil {
 			projectTimezoneLog.Printf("Failed to load repo config for UTC offset resolution: %v", loadErr)
 		}
@@ -33,16 +36,17 @@ func ConfigureProjectTimezone() {
 
 	if utcOffset == "" {
 		console.ResetTimeLocation()
-		return
+		return nil
 	}
 
 	location, err := workflow.ParseUTCOffsetLocation(utcOffset)
 	if err != nil {
 		projectTimezoneLog.Printf("Invalid configured UTC offset %q: %v", utcOffset, err)
 		console.ResetTimeLocation()
-		return
+		return nil
 	}
 
 	projectTimezoneLog.Printf("Configuring CLI rendered times to use UTC offset %q", utcOffset)
 	console.SetTimeLocation(location)
+	return nil
 }

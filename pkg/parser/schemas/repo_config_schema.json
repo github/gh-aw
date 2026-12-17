@@ -16,6 +16,12 @@
     }
   },
   "properties": {
+    "compiler_version": {
+      "description": "Required gh aw compiler SemVer range. All space- or comma-separated comparisons must match.",
+      "type": "string",
+      "pattern": "\\S",
+      "examples": [">=1.2.0 <2.0.0"]
+    },
     "issue_label": {
       "description": "Label used to create and find gh-aw's own issues. Recompile workflows after changing this setting.",
       "type": "string",
