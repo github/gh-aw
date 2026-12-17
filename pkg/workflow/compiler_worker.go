@@ -28,29 +28,40 @@ func (c *Compiler) FinishWorkerBatch() {
 // synchronized services and immutable settings are shared. Injected callbacks
 // must be safe to call concurrently.
 func (c *Compiler) CloneForWorker() *Compiler {
-	w := *c
-	w.worker = &deferredWorkflowOutput{}
-	w.writer = w.worker
-	w.importCache = nil // SetContext must not update the parent's handle.
+	out := &deferredWorkflowOutput{}
+	w := &Compiler{
+		worker: out, diagnosticSink: diagnosticSink{writer: out},
+		compilerBuild: c.compilerBuild, defaultGHHost: c.defaultGHHost, baseCatalog: c.baseCatalog,
+		stringInput: c.stringInput, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
+		engineOverride: c.engineOverride, customOutput: c.customOutput, environmentOverride: c.environmentOverride,
+		skipValidation: c.skipValidation, lint: c.lint, noEmit: c.noEmit, readOnly: c.readOnly,
+		verifyAuthorization: c.verifyAuthorization, strictMode: c.strictMode, failFast: c.failFast,
+		allowActionRefs: c.allowActionRefs, approve: c.approve, forceStaged: c.forceStaged, dryRun: c.dryRun,
+		trialMode: c.trialMode, trialLogicalRepoSlug: c.trialLogicalRepoSlug, useSamples: c.useSamples,
+		refreshStopTime: c.refreshStopTime, forceRefreshActionPins: c.forceRefreshActionPins,
+		actionMode: c.actionMode, actionTag: c.actionTag, actionsRepo: c.actionsRepo,
+		skipHeader: c.skipHeader, noLogo: c.noLogo, inlinePrompt: c.inlinePrompt,
+		requireDocker: c.requireDocker, requireSelfHosted: c.requireSelfHosted,
+
+		gitRoot: c.gitRoot, repositorySlug: c.repositorySlug, repositorySlugLocked: c.repositorySlugLocked,
+		repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
+		repositoryPins: c.repositoryPins, ghesCompatFromCLI: c.ghesCompatFromCLI,
+		ghesArtifactCompat: c.ghesArtifactCompat, ghesCompatConfigured: c.ghesCompatConfigured,
+
+		actionCache: c.actionCache, actionResolver: c.actionResolver, actionCacheCleared: c.actionCacheCleared,
+		actionAdvisories: c.actionAdvisories, ownerTypeCache: c.ownerTypeCache,
+		engineReleaseCache: c.engineReleaseCache, engineReleaseClient: c.engineReleaseClient,
+		engineReleaseNow: c.engineReleaseNow, configuredModelValidator: c.configuredModelValidator,
+	}
+	w.initLocalState(c.priorManifests)
 	w.SetContext(c.ctx)
-	w.workflowRun = workflowRun{}
-	w.engineBinding = w.newEngineBinding()
-	w.workflowReads = workflowReadRecorder{}
-	w.markdownPath = ""
-	w.workflowIdentifier = ""
-	w.fileTracker = nil // Only the parent runs post-processing generators.
-	w.allowedDomainsCache = make(map[string]allowedDomain)
-	w.permissionWarningShown = make(map[string]string)
-	w.priorManifests = maps.Clone(c.priorManifests)
 	cache := w.getSharedImportCache()
 	cache.SetLocalIncludeObserver(w.workflowReads.recordRuntimeImport)
 	if w.verifyAuthorization {
 		cache.SetLocalOnlyRoot(w.gitRoot)
 	}
 
-	w.batchState = newBatchState()
-	w.actionPinWarnings = make(map[string]bool)
-	return &w
+	return w
 }
 
 // Each worker compiles one file once, so it can prepare at most one lint
