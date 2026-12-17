@@ -156,8 +156,7 @@ func (c *compilerInputs) validateCustomSetupUVCache(customSteps string) error {
 	}
 
 	for _, warning := range warnings {
-		c.emitDiagnostic(console.FormatWarningMessage(warning))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
 	return nil
 }
@@ -527,8 +526,7 @@ func (c *compilerInputs) sanitizeAndWarnCustomSteps(customSteps string) string {
 		return customSteps
 	}
 	for _, w := range warnings {
-		c.emitDiagnostic(console.FormatWarningMessage(w))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(w))
 	}
 	return sanitized
 }

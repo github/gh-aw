@@ -22,7 +22,7 @@ func (c *compilerInputs) loadRepoConfig() (*RepoConfig, error) {
 			c.emitDiagnostic(formatCompilerMessage(RepoConfigFileName, "error", fmt.Sprintf("invalid global work_queue configuration: %v", c.repoConfigErr)))
 			return c.repoConfig, c.repoConfigErr
 		}
-		c.emitDiagnostic(
+		c.emitCountedWarning(
 			formatCompilerMessage(
 				RepoConfigFileName,
 				"warning",
@@ -33,7 +33,6 @@ func (c *compilerInputs) loadRepoConfig() (*RepoConfig, error) {
 				),
 			),
 		)
-		c.IncrementWarningCount()
 	} else {
 		repoConfigLog.Print("loadRepoConfig: repo config loaded successfully")
 		if cfg := c.repoConfig; cfg != nil {

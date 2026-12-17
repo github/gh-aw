@@ -88,6 +88,11 @@ type Entry struct {
 	// This does not change activation/agent checkout authentication.
 	SafeOutputGitHubApp *githubapp.Config `json:"safe-outputs-github-app,omitempty"`
 
+	// Detection credentials replace agent checkout auth only when replaying this
+	// checkout in the detection job. The two overrides are mutually exclusive.
+	DetectionGitHubToken string            `json:"detection-github-token,omitempty"`
+	DetectionGitHubApp   *githubapp.Config `json:"detection-github-app,omitempty"`
+
 	// FetchDepth controls the number of commits to fetch.
 	// 0 fetches all history (full clone). 1 is a shallow clone (default).
 	FetchDepth *int `json:"fetch-depth,omitempty"`
@@ -488,6 +493,23 @@ func decodeEntryAuth(m map[string]any, cfg *Entry) error {
 		log.Print("Rejecting checkout config: github-token and github-app are mutually exclusive")
 		return errors.New("checkout: github-token and github-app are mutually exclusive; use one or the other")
 	}
+	if v, ok := m["detection-github-token"]; ok {
+		s, ok := v.(string)
+		if !ok || strings.TrimSpace(s) == "" {
+			return errors.New("checkout.detection-github-token must be a non-empty string")
+		}
+		cfg.DetectionGitHubToken = s
+	}
+	if v, ok := m["detection-github-app"]; ok {
+		app, err := decodeAppConfig("detection-github-app", v)
+		if err != nil {
+			return err
+		}
+		cfg.DetectionGitHubApp = app
+	}
+	if cfg.DetectionGitHubToken != "" && cfg.DetectionGitHubApp != nil {
+		return errors.New("checkout: detection-github-token and detection-github-app are mutually exclusive; use one or the other")
+	}
 
 	log.Printf("Parsed checkout config: repo=%q, ref=%q, path=%q, current=%v, hasToken=%v, hasApp=%v",
 		cfg.Repository, cfg.Ref, cfg.Path, cfg.Current, cfg.GitHubToken != "", cfg.GitHubApp != nil)
@@ -649,7 +671,7 @@ func validateRuntimeEntry(cfg *Entry) error {
 	if cfg.Submodules != "" && cfg.Submodules != "false" {
 		return errors.New("runtime repository-list checkout does not support enabled submodules because submodule URLs can bypass allowed-repos; set checkout.submodules to false")
 	}
-	for _, app := range []*githubapp.Config{cfg.GitHubApp, cfg.SafeOutputGitHubApp} {
+	for _, app := range []*githubapp.Config{cfg.GitHubApp, cfg.SafeOutputGitHubApp, cfg.DetectionGitHubApp} {
 		if app != nil && (app.Owner == "" || len(app.Repositories) == 0) {
 			return errors.New("runtime repository-list checkout GitHub App authentication requires explicit owner and repositories")
 		}

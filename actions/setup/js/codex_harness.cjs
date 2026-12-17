@@ -70,6 +70,7 @@ const { stopForPermissionDenied } = require("./harness_failure_handling.cjs");
 const { hasAttemptTerminalSafeOutput } = require("./harness_safe_outputs.cjs");
 const { resolveHarnessPromptFileArgs } = require("./harness_prompt_input.cjs");
 const { applyModelFallback, injectModelFlagAfterExec, modelFlagPrefix, normalizeCodexModel, normalizeCodexModelArgs } = require("./model_fallback.cjs");
+const { recordRoutedBaseline } = require("./routing_analytics.cjs");
 const { ModelAliasResolutionError, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadModelAliasMap, recordModelResolution, resolveConfiguredModel, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const { applyCodexSubagentModels, isDetectionPhase, modelEndpointSupport, restrictReflectToEndpoint } = require("./engine_subagent_models.cjs");
 const { calculateWorkingSetFromJSONL } = require("./working_set_metrics.cjs");
@@ -1413,6 +1414,16 @@ async function main() {
       process.exit(1);
       return;
     }
+    const overrides = extractCodexRuntimeOverrides(resolvedArgs, process.env.CODEX_HOME);
+    const provider = process.env.GH_AW_LLM_PROVIDER || "openai";
+    await recordRoutedBaseline({
+      engine: "codex",
+      provider,
+      runtimeModel: overrides.hasCliModel ? overrides.cliModel : (codexModelEnvVar ? process.env[codexModelEnvVar]?.trim() : "") || overrides.tomlModel || "",
+      effortOverride: overrides.cliEffort || overrides.tomlEffort,
+      reflectData: restrictReflectToEndpoint(reflectData, reflectProviderAliases(provider) || new Set([provider]), getAWFModelRoutingPolicy("codex").endpoints[0]),
+      logger: log,
+    });
     resolvedModel = result.model;
     resolvedArgs = result.args;
     const endpointOverride = result.selection.selected_endpoint && result.selection.selected_endpoint !== result.selection.endpoint ? ` selected_endpoint=${result.selection.selected_endpoint}` : "";

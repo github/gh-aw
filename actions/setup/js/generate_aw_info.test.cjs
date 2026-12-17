@@ -599,6 +599,16 @@ describe("generate_aw_info.cjs", () => {
     expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining("ERR_CONFIG"));
   });
 
+  it("preserves authored-model provenance in run info", async () => {
+    process.env.GH_AW_INFO_MODEL_AUTHORED = "true";
+    try {
+      await main(mockCore, mockContext);
+      expect(JSON.parse(fs.readFileSync(awInfoPath, "utf8")).model_authored).toBe(true);
+    } finally {
+      delete process.env.GH_AW_INFO_MODEL_AUTHORED;
+    }
+  });
+
   it.each(["router", "router/economy", "router/balanced", "router/robust", "router/fast", "Router/Economy", "router/economy?effort=high"])(
     "fails before the agent starts when an unrouted main model resolves to the router value %s",
     async model => {

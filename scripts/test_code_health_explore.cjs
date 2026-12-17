@@ -115,7 +115,7 @@ test("normalizes absolute/relative paths, rejects untracked files, and recovers 
   assert.equal(recovered.picked.length, 2);
 });
 
-test("compiled code-health workflows allow sampling with a read-only checkout", () => {
+test("compiled code-health workflows allow sampling and guarded duplicate searches with a read-only checkout", () => {
   const lockFiles = readdirSync(WORKFLOWS_DIR)
     .filter(name => /^code-health-.*\.lock\.yml$/.test(name))
     .sort();
@@ -136,6 +136,13 @@ test("compiled code-health workflows allow sampling with a read-only checkout", 
     assert.equal(toolConfig.capabilities?.edit, false, `${name}: expected edit capability disabled`);
 
     const handler = buildCopilotSDKPermissionHandler(toolConfig.permissions, () => ({ kind: "approve-once" }), { workspaceRoot: "/repo" });
+    const githubTools = toolConfig.permissions.allowedTools.filter(tool => tool === "github" || tool.startsWith("github("));
+    assert.deepEqual(githubTools.sort(), ["github(search_issues)", "github(search_pull_requests)"], `${name}: only allow duplicate searches`);
+    assert.ok(content.includes('"repos": "public"'), `${name}: retain public repository scope`);
+    assert.ok(content.includes('"min-integrity": "approved"'), `${name}: retain approved integrity policy`);
+    assert.ok(content.includes('"blocked-users": ${GH_AW_GUARD_BLOCKED_USERS}'), `${name}: retain configured user filters`);
+    assert.ok(!content.includes('"tool-call-limits":'), `${name}: gateway v0.5.21 rejects call limits during guard initialization`);
+
     const cooldown = name === "code-health-contracts.lock.yml" ? 14 : 30;
     const sampler = "node .github/workflows/shared/code-health-explore.cjs";
     assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} pick --cooldown-days=${cooldown}` }).kind, "approve-once", `${name}: pick must be allowed`);
