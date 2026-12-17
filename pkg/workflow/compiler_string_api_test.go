@@ -883,7 +883,7 @@ engine: copilot
 	require.NoError(t, err)
 	assert.Empty(t, compiler.wildcardAppTokenSteps, "CompileToYAML must reset wildcardAppTokenSteps")
 
-	// 6. Back-to-back parses without compiling clear scheduleFriendlyFormats.
+	// 6. Back-to-back parses without compiling keep schedule comments separate.
 	friendlyScheduleWorkflow := `---
 name: friendly-schedule
 on:
@@ -907,7 +907,7 @@ engine: copilot
 	require.NoError(t, err)
 	rawCronData, err := compiler.ParseWorkflowString(rawCronWorkflow, "raw-cron.md")
 	require.NoError(t, err)
-	assert.NotContains(t, rawCronData.Triggers.YAML, "Friendly format:", "second parse must not inherit previous scheduleFriendlyFormats")
+	assert.NotContains(t, rawCronData.Triggers.YAML, "Friendly format:", "second parse must not inherit previous schedule comments")
 
 	// 7. Long-lived caches, batch warnings, and workflowIdentifier stay intact.
 	assert.Same(t, actionCache, compiler.GetSharedActionCache(), "shared actionCache must persist across resets")

@@ -853,7 +853,9 @@ Parsing and compilation each start with fresh reads. `ReadOtherWorkflow()` repor
 
 Each pending lock keeps the original Markdown path alongside its destination and YAML. The parent uses that source path for the success message, even if the lock is unchanged or `--no-emit` is set. Collecting the outcome does not need the worker's current file.
 
-Merge accepted outcomes once in input order with `parent.MergeBatchState(outcome)`. This retains the first safe-update baseline before publishing pending output and returns whether a lock actually changed. Discarding an outcome drops its pending files, success message, batch notices and safe-update warnings. Advisory lookups share a failure cache, but only an accepted result can consume the warning. Other per-file stderr output is not buffered.
+Merge accepted outcomes once in input order with `parent.MergeBatchState(outcome)`. The parent adds the file's contributions, replays earlier diagnostics and retains the first safe-update baseline. It then finishes lint, publishes routing and safe-update reports, records generated actions and finally writes the lock. The return value reports whether a lock actually changed.
+
+A checked failure stops later stages without undoing counts or messages already delivered. For example, a failed lint write keeps earlier warnings but prevents the safe-update report and lock write. Discarding an outcome instead skips all these stages, including commit-reachability lookups. Advisory lookups share a failure cache, but only an accepted result can consume the warning. Other per-file stderr output is not buffered.
 
 Constants (`MaxLockFileSize`) and action pin data are read-only after initialization and are safe for concurrent access.
 

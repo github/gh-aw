@@ -25,6 +25,7 @@ type frontmatterParseResult struct {
 	isSharedWorkflow         bool
 	document                 *aw.Document
 	skills                   skills.Config
+	schedules                scheduleAnnotations
 	// isRedirectOnly is true when the file has a redirect field but no 'on' trigger.
 	// Such files are redirect-only placeholders that point to a workflow's new location.
 	isRedirectOnly bool
@@ -100,7 +101,8 @@ func (c *Compiler) parseFrontmatterSection(markdownPath string) (*frontmatterPar
 	}
 
 	// Preprocess schedule fields to convert human-friendly format to cron expressions
-	if err := c.preprocessScheduleFields(result.Frontmatter, cleanPath, contentString); err != nil {
+	schedules, err := c.preprocessScheduleFields(result.Frontmatter, cleanPath, contentString)
+	if err != nil {
 		orchestratorFrontmatterLog.Printf("Schedule preprocessing failed: %v", err)
 		return nil, err
 	}
@@ -136,6 +138,7 @@ func (c *Compiler) parseFrontmatterSection(markdownPath string) (*frontmatterPar
 	parsed := createFrontmatterParseResult(cleanPath, content, result, frontmatterForValidation)
 	parsed.document = document
 	parsed.skills = skillsCfg
+	parsed.schedules = schedules
 	return parsed, nil
 }
 
