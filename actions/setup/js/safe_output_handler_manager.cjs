@@ -1315,7 +1315,10 @@ function buildSkippedResult(type, messageIndex, result) {
 
 /** @param {string} type @param {Record<string, unknown>} result @param {boolean} trustedRepoSelector */
 function projectFailedHandlerEvidence(type, { execution_trace, errorCode }, trustedRepoSelector) {
-  const contractCode = (CODE_PUSH_TYPES.has(type) && isSafeOutputContractError(errorCode)) || (trustedRepoSelector && errorCode === SAFE_OUTPUT_CONTRACT_TARGET_REPO);
+  const contractCode =
+    (CODE_PUSH_TYPES.has(type) && isSafeOutputContractError(errorCode)) ||
+    (type === "create_pull_request" && errorCode === "signed_commit_publication_indeterminate") ||
+    (trustedRepoSelector && errorCode === SAFE_OUTPUT_CONTRACT_TARGET_REPO);
   return projectSafeOutputData({ execution_trace, errorCode: contractCode ? errorCode : undefined });
 }
 
@@ -1398,7 +1401,7 @@ function sortMessagesByTemporaryIdDependencies(messages) {
  * @param {Array<Object>} messages - Array of safe output messages
  * @param {((item: {type: string, url?: string, number?: number, repo?: string, temporaryId?: string}) => void)|null} [onItemCreated] - Optional callback invoked after each successful create operation (for manifest logging)
  * @param {((results: Array<any>, protectedTargets: Set<string>, requiredComments: Map<string, any[]>) => Promise<void>)|null} [finalizeBufferedOutputs] - Finalize buffered effects before resolving waiting dependencies
- * @returns {Promise<{success: boolean, results: Array<any>, temporaryIdMap: Object, artifactUrlMap: Map<string, string>, outputsWithUnresolvedIds: Array<any>, missings: Object, codePushFailures: Array<{type: string, error: string}>, authorizeSyntheticUpdate: Function}>}
+ * @returns {Promise<{success: boolean, results: Array<any>, temporaryIdMap: Object, artifactUrlMap: Map<string, string>, outputsWithUnresolvedIds: Array<any>, missings: Object, codePushFailures: Array<{type: string, error: string, operation_outcome?: string}>, authorizeSyntheticUpdate: Function}>}
  */
 async function processMessages(messageHandlers, messages, onItemCreated = null, finalizeBufferedOutputs = null) {
   const trustedConfig = handlerConfigurations.get(messageHandlers) || {};
@@ -1736,7 +1739,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
   const deferredMessages = [];
 
   // Track code-push failures for later comment annotations and conclusion reporting.
-  /** @type {Array<{type: string, error: string}>} */
+  /** @type {Array<{type: string, error: string, operation_outcome?: string}>} */
   const codePushFailures = [];
 
   /** @type {{type: string, error: string, skipped: boolean}|null} */
@@ -2023,7 +2026,17 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
                       { type: "text", value: "The ", agentTainted: false },
                       { type: "code", value: failure.type, agentTainted: false },
                       { type: "text", value: "skipped" in failure ? " operation was skipped: " : " operation failed: ", agentTainted: false },
-                      { type: "text", value: `${failure.error}. The code changes were not applied.`, agentTainted: true },
+                      { type: "text", value: `${failure.error}.`, agentTainted: true },
+                      {
+                        type: "text",
+                        value:
+                          failure.operation_outcome === "indeterminate"
+                            ? " Publication of the code changes is unconfirmed; inspect the remote branch before retrying."
+                            : failure.type === "create_pull_request"
+                              ? " Check for an existing pull request before retrying."
+                              : " The code changes were not applied.",
+                        agentTainted: false,
+                      },
                     ],
                   },
                 ],
@@ -2085,7 +2098,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
         });
         // Track code-push failures for later comment annotations and conclusion reporting.
         if (CODE_PUSH_TYPES.has(messageType)) {
-          codePushFailures.push({ type: messageType, error: errorMsg });
+          codePushFailures.push({ type: messageType, error: errorMsg, ...(result.operation_outcome === "indeterminate" ? { operation_outcome: result.operation_outcome } : {}) });
           core.warning(`⚠️ Code push operation '${messageType}' failed — continuing with remaining safe outputs (add_comment messages will include a failure note)`);
         }
         return;

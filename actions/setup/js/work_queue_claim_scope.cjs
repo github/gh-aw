@@ -377,6 +377,22 @@ function markClaimEffects(kind, fields, matches = () => true) {
   return matching.length;
 }
 
+/**
+ * Complete the single unknown effect whose remote outcome was verified by read-only evidence.
+ * @param {string} kind
+ * @param {(effect: any) => boolean} matches
+ * @param {Record<string, unknown>} fields
+ * @returns {number | null} The number reconciled, or null outside a Claim execution.
+ */
+function reconcileClaimEffect(kind, matches, fields) {
+  const execution = claimExecution.getStore();
+  if (!execution || !Array.isArray(execution.effects)) return null;
+  const matching = execution.effects.filter(effect => effect.kind === kind && effect.outcome === "unknown" && matches(effect));
+  if (matching.length !== 1) return 0;
+  Object.assign(matching[0], fields);
+  return 1;
+}
+
 function createClaimEffectBatch() {
   const execution = claimExecution.getStore();
   if (!execution || !Array.isArray(execution.effects)) return null;
@@ -439,5 +455,6 @@ module.exports = {
   withClaimEffectBatch,
   discardClaimEffectBatch,
   markClaimEffects,
+  reconcileClaimEffect,
   scopedArtifactFilename,
 };

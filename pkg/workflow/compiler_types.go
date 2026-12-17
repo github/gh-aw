@@ -180,7 +180,6 @@ type compileState struct {
 	wildcardAppTokenSteps     appTokenOrigins
 	compiledPromptMarkdown    []string              // compiler-substituted prompt templates for runtime metadata provenance
 	compiledMarkdownMetadata  *GHAWMarkdownMetadata // full markdown metadata catalog built for the current compile
-	mainWorkflowPromptPath    string                // compiler-selected author source, not a runtime-import fragment
 	dynamicSecretReferences   []string              // computed secret selectors tracked for redaction, manifest, and safe updates
 	resolvedSafeOutputActions map[string]*SafeOutputActionConfig
 	compiledVersion           string // emitted compiler version (GetCompiledVersionForEmission(c.version))

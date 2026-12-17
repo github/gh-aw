@@ -593,8 +593,9 @@ func TestBuildMainWorkflowPromptChunks(t *testing.T) {
 				Prompt: PromptConfig{InlinedImports: tt.inlinedImports, MainWorkflowMarkdown: tt.mainWorkflowMarkdown},
 			}
 
-			chunks, _, err := c.buildMainWorkflowPromptChunks(data, nil, nil)
+			prompt, _, err := c.buildMainWorkflowPromptChunks(data, nil, nil)
 			require.NoError(t, err)
+			chunks := prompt.chunks
 
 			if tt.wantChunkCount > 0 && len(chunks) != tt.wantChunkCount {
 				t.Errorf("buildMainWorkflowPromptChunks() got %d chunks, want %d", len(chunks), tt.wantChunkCount)
@@ -623,6 +624,49 @@ func TestBuildMainWorkflowPromptChunks(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAssembledPromptKeepsAuthorSource(t *testing.T) {
+	const main = "{{#runtime-import .github/workflows/team/main.md}}"
+	const other = "{{#runtime-import .github/workflows/shared/main.md}}"
+	c := NewCompiler()
+	c.markdownPath = ".github/workflows/team/main.md"
+	data := &WorkflowData{}
+	file, _, err := c.buildMainWorkflowPromptChunks(data, []string{main, other}, nil)
+	require.NoError(t, err)
+
+	// Assemble the same reference inline before rendering either prompt.
+	c.inlinePrompt = true
+	data.Prompt.MainWorkflowMarkdown = main
+	inline, _, err := c.buildMainWorkflowPromptChunks(data, nil, nil)
+	require.NoError(t, err)
+
+	var output strings.Builder
+	c.generateUnifiedPromptCreationStepWithContent(&output, nil, file, nil, data)
+	const author = "{{#author-prompt .github/workflows/team/main.md}}"
+	require.Equal(t, author+"\n"+other+"\n"+author+"\n", promptRenderPlan(t, output.String()))
+	output.Reset()
+	c.generateUnifiedPromptCreationStepWithContent(&output, nil, inline, nil, data)
+	require.Equal(t, main+"\n", promptRenderPlan(t, output.String()))
+}
+
+func TestVirtualPromptAfterFilePromptFailure(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const header = "---\non: workflow_dispatch\nengine: copilot\nstrict: false\n---\n"
+	writeWorkflowFile(t, ".", "main.md", header+"{{#if experiments.reasoning_depth iterative}}\nMore\n{{/if}}\n")
+	c := newHostContractCompiler(t, "file", "main.md")
+	require.ErrorContains(t, c.CompileWorkflow("main.md"), "prompt expressions")
+
+	const source = header + "Review ${{ github.repository }}.\n"
+	fresh := newHostContractCompiler(t, "string", "main.md")
+	want, err := compileContractHost(fresh, "string", "main.md", source)
+	require.NoError(t, err)
+	start := len(c.BatchReport().Diagnostics)
+	got, err := compileContractHost(c, "string", "main.md", source)
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+	require.Equal(t, fresh.BatchReport().Diagnostics, c.BatchReport().Diagnostics[start:])
+	require.NotContains(t, promptRenderPlan(t, got), "{{#author-prompt ")
 }
 
 // TestBuildMainWorkflowPromptChunksExpressionExtraction verifies that inline mode extracts
