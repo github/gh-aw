@@ -61,8 +61,7 @@ func (c *Compiler) assembleConsolidatedSafeOutputsJob(in outputJobInputs, data *
 	return c.buildSafeOutputsJobFromParts(buildSafeOutputsJobFromPartsOptions{
 		data:                   data,
 		mainJobName:            mainJobName,
-		jobs:                   in.jobs,
-		markdownPath:           in.markdownPath,
+		in:                     in,
 		agentArtifactPrefix:    agentArtifactPrefix,
 		job:                    job,
 		outputs:                outputs,
@@ -247,10 +246,9 @@ func (c *Compiler) buildSafeOutputsUserProvidedSteps(data *WorkflowData) ([]stri
 // buildSafeOutputsJobFromPartsOptions bundles the inputs required by buildSafeOutputsJobFromParts
 // to assemble the final safe_outputs job.
 type buildSafeOutputsJobFromPartsOptions struct {
-	jobs                   *JobManager
+	in                     outputJobInputs
 	data                   *WorkflowData
 	mainJobName            string
-	markdownPath           string
 	agentArtifactPrefix    string
 	job                    *Job
 	outputs                map[string]string
@@ -267,7 +265,6 @@ func (c *Compiler) buildSafeOutputsJobFromParts(
 ) (*Job, []string, error) {
 	data := opts.data
 	mainJobName := opts.mainJobName
-	markdownPath := opts.markdownPath
 	agentArtifactPrefix := opts.agentArtifactPrefix
 	job := opts.job
 	outputs := opts.outputs
@@ -286,15 +283,14 @@ func (c *Compiler) buildSafeOutputsJobFromParts(
 	// Build and insert preamble token minting steps (GitHub App tokens) before checkout/safe-output steps.
 	preambleTokenSteps := c.buildPreambleTokenSteps(data, outputs)
 	if len(preambleTokenSteps) > 0 {
-		job.insertLegacySteps(c.preambleTokenStepBoundary(job.Steps, data, agentArtifactPrefix), preambleTokenSteps)
+		job.insertLegacySteps(c.preambleTokenStepBoundary(opts.in.engines, job.Steps, data, agentArtifactPrefix), preambleTokenSteps)
 	}
 
 	job.Steps = c.appendFinalSafeOutputSteps(data, job.Steps, agentArtifactPrefix)
 
 	jobCondition := buildSafeOutputsJobCondition(data, threatDetectionEnabled)
-	needs := buildSafeOutputsJobNeeds(opts.jobs, data, mainJobName, threatDetectionEnabled)
-
-	jobEnv := c.buildJobLevelSafeOutputEnvVars(data, markdownPath)
+	needs := buildSafeOutputsJobNeeds(opts.in.jobs, data, mainJobName, threatDetectionEnabled)
+	jobEnv := c.buildJobLevelSafeOutputEnvVars(data, opts.in.markdownPath)
 
 	concurrencyConfig, err := generateSafeOutputsConcurrencyConfig(data)
 	if err != nil {

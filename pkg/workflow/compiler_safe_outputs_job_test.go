@@ -213,7 +213,7 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 		state := &safeOutputsHandlerOutputsAndActionState{}
 		compiler.appendUploadArtifactStagingDownloadStep(after, "", state)
 		assert.Equal(t, len(state.steps),
-			compiler.calculatePreambleInsertIndex(nil, after, "")-compiler.calculatePreambleInsertIndex(nil, before, ""))
+			compiler.calculatePreambleInsertIndex(compiler.engineBinding, nil, after, "")-compiler.calculatePreambleInsertIndex(compiler.engineBinding, nil, before, ""))
 	})
 	t.Run("no staged-file consumer emits no download", func(t *testing.T) {
 		compiler := NewCompiler()

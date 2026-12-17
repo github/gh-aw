@@ -85,8 +85,8 @@ func (c *Compiler) buildPreambleTokenSteps(data *WorkflowData, outputs map[strin
 
 // preambleTokenStepBoundary locates the complete-step boundary after setup and
 // downloads but before checkout and safe-output handlers.
-func (c *Compiler) preambleTokenStepBoundary(steps []string, data *WorkflowData, agentArtifactPrefix string) int {
-	insertIndex := c.calculatePreambleInsertIndex(steps, data, agentArtifactPrefix)
+func (c *Compiler) preambleTokenStepBoundary(engines engineBinding, steps []string, data *WorkflowData, agentArtifactPrefix string) int {
+	insertIndex := c.calculatePreambleInsertIndex(engines, steps, data, agentArtifactPrefix)
 
 	// The insertion index is line-oriented; if it lands in the middle of a
 	// multi-line run/with block, move it to the next step boundary.
@@ -105,7 +105,7 @@ func (c *Compiler) preambleTokenStepBoundary(steps []string, data *WorkflowData,
 
 // calculatePreambleInsertIndex computes the line-offset index at which preamble token steps
 // should be inserted: after setup, OTLP mask, artifact download, and patch download steps.
-func (c *Compiler) calculatePreambleInsertIndex(steps []string, data *WorkflowData, agentArtifactPrefix string) int {
+func (c *Compiler) calculatePreambleInsertIndex(engines engineBinding, steps []string, data *WorkflowData, agentArtifactPrefix string) int {
 	if isWorkQueueEnabled(data) {
 		// Queue workflows mint preamble tokens right before the trusted control step.
 		for i, line := range steps {
@@ -127,7 +127,7 @@ func (c *Compiler) calculatePreambleInsertIndex(steps []string, data *WorkflowDa
 		insertIndex += len(c.generateCheckoutActionsFolderForJob(data, workQueueCLI))
 		countTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		countParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		insertIndex += len(c.generateSetupStep(data, setupActionRef, SetupActionDestination, data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil, countTraceID, countParentSpanID))
+		insertIndex += len(c.generateBoundSetupStep(engines, "", data, setupActionRef, SetupActionDestination, data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil, countTraceID, countParentSpanID, ""))
 	}
 	if isOTLPHeadersPresent(data) {
 		insertIndex += strings.Count(generateOTLPHeadersMaskStep(), stepNameLinePrefix)

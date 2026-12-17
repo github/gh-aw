@@ -19,6 +19,10 @@ func (c *Compiler) outputInputs(path string) outputJobInputs {
 	return outputJobInputs{jobs: c.jobManager, engines: c.engineBinding, markdownPath: path}
 }
 
+func (c *Compiler) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
+	return c.generateSetupStepForJob("", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
+}
+
 func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
 	return c.assembleConsolidatedSafeOutputsJob(c.outputInputs(path), data, name)
 }
