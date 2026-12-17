@@ -63,8 +63,7 @@ engine: copilot
 				os.Stderr = oldStderr
 			})
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			compileErr := compiler.CompileWorkflow(testFile)
 
 			_ = w.Close()
@@ -85,7 +84,7 @@ engine: copilot
 				if !strings.Contains(stderrOutput, expectedMessage) {
 					t.Errorf("expected warning containing %q, got stderr:\n%s", expectedMessage, stderrOutput)
 				}
-				if compiler.GetWarningCount() == 0 {
+				if compiler.BatchReport().WarningCount == 0 {
 					t.Error("expected warning count > 0 but got 0")
 				}
 				return

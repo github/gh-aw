@@ -183,8 +183,8 @@ func TestImportedEngineAuthPreservedWithPreferenceOnlyEngineIntegration(t *testi
   mcp:
     tool-timeout: 90s`,
 			verify: func(t *testing.T, data *WorkflowData, lockStr string) {
-				require.NotNil(t, data.EngineConfig)
-				assert.Equal(t, "90s", data.EngineConfig.MCPToolTimeout)
+				require.NotNil(t, data.Engine)
+				assert.Equal(t, "90s", data.Engine.MCPToolTimeout)
 			},
 		},
 	}

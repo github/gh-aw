@@ -42,16 +42,14 @@ func TestValidateBYOKProviderHostAllowlist(t *testing.T) {
 					env["COPILOT_PROVIDER_BASE_URL"] = tt.baseURL
 				}
 				data := &WorkflowData{
-					AI:           "copilot",
-					EngineConfig: &EngineConfig{ID: "copilot", Env: env},
-					Slices: FeatureSlices{Network: NetworkPermissions{
+					Engine: &EngineConfig{ID: "copilot", Env: env},
+					Network: NetworkPermissions{
 						Allowed:  tt.allowed,
 						Firewall: &FirewallConfig{Enabled: !tt.noFirewall, Version: tt.version},
-					}},
+					},
 				}
-				compiler := NewCompiler()
-				compiler.SetStrictMode(strict)
-				err := compiler.validateBYOKProviderHostAllowlist(data, "workflow.md")
+				compiler := NewFileCompiler(CompilerOptions{StrictMode: strict})
+				err := compiler.validateBYOKProviderHostAllowlist(compiler.engineBinding, data, "workflow.md")
 				if tt.wantError {
 					require.Error(t, err)
 					assert.Contains(t, err.Error(), "COPILOT_PROVIDER_BASE_URL")
@@ -63,7 +61,7 @@ func TestValidateBYOKProviderHostAllowlist(t *testing.T) {
 				} else {
 					require.NoError(t, err)
 				}
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			})
 		}
 	}
@@ -92,8 +90,7 @@ engine:
 Report.
 `, strict, context)
 				require.NoError(t, os.WriteFile(path, []byte(content), 0600))
-				compiler := NewCompiler()
-				compiler.SetStrictMode(strict)
+				compiler := NewFileCompiler(CompilerOptions{StrictMode: strict})
 				err := compiler.CompileWorkflow(path)
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), "COPILOT_PROVIDER_BASE_URL")
@@ -107,8 +104,7 @@ Report.
 					t.Run(variant.name, func(t *testing.T) {
 						supported := strings.Replace(content, "sandbox:\n  agent:\n    version: v0.25.40\n", variant.sandbox, 1)
 						require.NoError(t, os.WriteFile(path, []byte(supported), 0600))
-						compiler := NewCompiler()
-						compiler.SetStrictMode(strict)
+						compiler := NewFileCompiler(CompilerOptions{StrictMode: strict})
 						require.NoError(t, compiler.CompileWorkflow(path))
 						lock, err := os.ReadFile(filepath.Join(filepath.Dir(path), "byok.lock.yml"))
 						require.NoError(t, err)
@@ -149,14 +145,15 @@ func TestBYOKProviderHostEffectiveEnvironments(t *testing.T) {
 				agent.Env = map[string]string{"COPILOT_PROVIDER_BASE_URL": *tt.agentURL}
 			}
 			data := &WorkflowData{
-				AI:           tt.engine,
-				EngineConfig: &EngineConfig{ID: tt.engine, Env: map[string]string{"COPILOT_PROVIDER_BASE_URL": tt.engineURL}},
-				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{Agent: agent}},
+				Engine:  &EngineConfig{ID: tt.engine, Env: map[string]string{"COPILOT_PROVIDER_BASE_URL": tt.engineURL}},
+				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				Sandbox: SandboxConfig{Agent: agent},
 			}
 			if tt.detector != nil {
 				data.SafeOutputs = &SafeOutputsConfig{ThreatDetection: tt.detector}
 			}
-			err := NewCompiler().validateBYOKProviderHostAllowlist(data, "workflow.md")
+			compiler := NewCompiler()
+			err := compiler.validateBYOKProviderHostAllowlist(compiler.engineBinding, data, "workflow.md")
 			if tt.wantTarget == "" {
 				require.NoError(t, err)
 			} else {

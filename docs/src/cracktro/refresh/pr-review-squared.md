@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-pr-review-squared
-description: Recompute the measured data on the cracktro "PR Review²" slide and update deck.js.
+description: Recompute the measured data on the cracktro "PR Review²" slide and update deck/pull-request-review-squared.js.
 ---
 
 # Refresh "PR Review²"
 
-Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck/pull-request-review-squared.js` whole; `grep -n`, then `view_range`.
 
 ## Workflows mined
 
@@ -19,7 +19,7 @@ Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.j
 
 ## 1. Slide
 
-- Marker: `// PR Review²: the classic review gains a ready-for-review step` (`grep -n "// PR Review²" docs/public/cracktro/deck.js`).
+- Marker: `// PR Review²: the classic review gains a ready-for-review step` (`grep -n "// PR Review²" docs/public/cracktro/deck/pull-request-review-squared.js`).
 - CSS prefix: `prq-` (strip: `prq-card`, `prq-cap`, `prq-stat`, `prq-v`, `prq-sl`). Group `process`.
 - Data lives in three places inside that slide block only:
   1. `const STATS = [ ... ]`: six `[edgeId, value, [label1, label2]]` rows. Keep edge ids and order (`p1, p1, p2, p3, p4, p6`).
@@ -87,10 +87,10 @@ Output shape → slide field:
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/pull-request-review-squared.js
 python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public   # async + detached
 # browser canvas: http://127.0.0.1:4329/cracktro/#pull-request-review-squared → step to the end, screenshot the strip
-grep -nE '\b[0-9a-f]{40}\b|https?://' docs/public/cracktro/deck.js | grep -v 'introduction/overview'   # must be empty
+grep -nE '\b[0-9a-f]{40}\b|https?://' docs/public/cracktro/deck/pull-request-review-squared.js | grep -v 'introduction/overview'   # must be empty
 cd docs && npx playwright test tests/talk.spec.ts                       # if node_modules exists
 ```
 
@@ -107,4 +107,4 @@ cd docs && npx playwright test tests/talk.spec.ts                       # if nod
 - Footers can change: re-read each workflow's `footer:` before running; update `REVIEWERS` in the script if it changed.
 - `truncated` PRs may undercount; spot-check them if the list grows.
 - GraphQL rate limits: the script retries 3 times with backoff; rerun if it still fails.
-- Link the slide by its stable id `#pull-request-review-squared` and find it in `deck.js` by its marker.
+- Link the slide by its stable id `#pull-request-review-squared` and find it in `deck/pull-request-review-squared.js` by its marker.

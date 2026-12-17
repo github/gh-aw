@@ -52,7 +52,6 @@ timeout-minutes: 10
 strict: true
 features:
   system-prompt: lazy
-  gh-aw-detection: false
 evals:
   - id: ledger_status_checked
     question: Did the agent successfully inspect repo-memory ledger status?

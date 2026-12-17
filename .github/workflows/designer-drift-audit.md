@@ -4,7 +4,6 @@ emoji: 🔍
 description: Manually preview a draft PR for verified drift between aw reference docs and workflow designer guidance
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 on:
   workflow_dispatch:
 permissions:

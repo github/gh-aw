@@ -80,13 +80,16 @@ jobs:
 }
 
 func TestImpostorCommitNilJob(t *testing.T) {
-	runner, err := New(ImpostorCommitRule())
+	runner, err := New(ImpostorCommitRule(), JobTimeoutRule())
 	require.NoError(t, err)
-	_, err = runner.Run(context.Background(), Input{
+	input := Input{
 		Workflow:       &actions.Workflow{Jobs: []*actions.Job{nil}},
 		CommitVerifier: &fakeCommitVerifier{},
-	})
+	}
+	_, err = runner.Run(t.Context(), input)
 	require.ErrorContains(t, err, "nil Actions job")
+	_, workerErr := runner.PrepareWorkerLint(t.Context(), input)()
+	require.EqualError(t, workerErr, err.Error())
 }
 
 func TestImpostorCommitAuthoredSuppressions(t *testing.T) {
@@ -149,6 +152,9 @@ func TestImpostorCommitAuthoredSuppressions(t *testing.T) {
 			diagnostics, err := runner.Run(context.Background(), input)
 			require.NoError(t, err)
 			assert.Len(t, diagnostics, tt.want)
+			replayed, err := runner.PrepareWorkerLint(t.Context(), input)()
+			require.NoError(t, err)
+			assert.Equal(t, diagnostics, replayed)
 			input.Document, err = aw.Parse("---\n" + strings.ReplaceAll(tt.authored, ignore, "\n") + "\n---\nPrompt.\n")
 			require.NoError(t, err)
 			diagnostics, err = runner.Run(context.Background(), input)

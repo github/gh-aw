@@ -25,7 +25,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/actionpins"
@@ -56,7 +55,7 @@ func (c *Compiler) validateImportedStepsNoAgenticSecrets(engineConfig *EngineCon
 // In strict mode this returns an error; in non-strict mode it emits a warning.
 // Only applies to the agent job. Custom jobs under 'jobs:' are not checked.
 func (c *Compiler) validateCheckoutPersistCredentials(frontmatter map[string]any, importsResult *parser.ImportsResult) error {
-	importedStepsValidationLog.Printf("Validating checkout persist-credentials in agent job steps (strict=%v)", c.strictMode)
+	importedStepsValidationLog.Printf("Validating checkout persist-credentials in agent job steps (strict=%v)", c.effectiveStrictMode())
 
 	var offendingStepNames []string
 	checkSteps := func(raw any) {
@@ -107,12 +106,12 @@ func (c *Compiler) validateCheckoutPersistCredentials(frontmatter map[string]any
 
 	importedStepsValidationLog.Printf("Checkout validation failed: %s", msg)
 
-	if c.strictMode {
+	if c.effectiveStrictMode() {
 		return fmt.Errorf("strict mode: %s", msg)
 	}
 
 	// Non-strict mode: emit a warning
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
+	c.emitDiagnostic(console.FormatWarningMessage(msg))
 	c.IncrementWarningCount()
 	return nil
 }

@@ -21,7 +21,7 @@ func TestValidateOnNeedsTargets(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}}},
+			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}}},
 		}
 
 		require.NoError(t, validateOnNeedsTargets(data), "expected on.needs validation to pass")
@@ -29,8 +29,8 @@ func TestValidateOnNeedsTargets(t *testing.T) {
 
 	t.Run("built-in target rejected", func(t *testing.T) {
 		data := &WorkflowData{
-			Jobs:   map[string]any{"secrets_fetcher": map[string]any{}},
-			Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"activation"}}},
+			Jobs:     map[string]any{"secrets_fetcher": map[string]any{}},
+			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Needs: []string{"activation"}}},
 		}
 
 		err := validateOnNeedsTargets(data)
@@ -41,7 +41,7 @@ func TestValidateOnNeedsTargets(t *testing.T) {
 	t.Run("post-agent maintenance targets rejected", func(t *testing.T) {
 		for job := range constants.MaintenanceJobDependencies {
 			t.Run(job, func(t *testing.T) {
-				data := &WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{job}}}}
+				data := &WorkflowData{Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Needs: []string{job}}}}
 				err := validateOnNeedsTargets(data)
 				require.ErrorContains(t, err, `built-in job "`+job+`"`)
 				require.True(t, constants.IsCompilerOwnedJobName(job))
@@ -54,8 +54,8 @@ func TestValidateOnNeedsTargets(t *testing.T) {
 		for job := range constants.MaintenanceJobDependencies {
 			t.Run(job, func(t *testing.T) {
 				data := &WorkflowData{
-					Jobs:   map[string]any{job: map[string]any{}},
-					Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{job}}},
+					Jobs:     map[string]any{job: map[string]any{}},
+					Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Needs: []string{job}}},
 				}
 				require.NoError(t, validateOnNeedsTargets(data), "authored job should not be treated as generated")
 			})
@@ -69,7 +69,7 @@ func TestValidateOnNeedsTargets(t *testing.T) {
 					"needs": "activation",
 				},
 			},
-			Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}}},
+			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}}},
 		}
 
 		err := validateOnNeedsTargets(data)
@@ -91,7 +91,7 @@ func TestValidateOnNeedsDependencyChains(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}}},
+			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}}},
 		}
 
 		err := c.validateOnNeeds(data)
@@ -110,7 +110,7 @@ func TestValidateOnNeedsDependencyChains(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher", "bootstrap"}}},
+			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher", "bootstrap"}}},
 		}
 
 		require.NoError(t, c.validateOnNeeds(data), "expected transitive chain to be valid when all dependencies are in on.needs")
@@ -127,7 +127,7 @@ func TestValidateOnGitHubAppNeedsExpressions(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}},
 				ActivationCredentials: activationcredentials.Config{
 					GitHubApp: &GitHubAppConfig{
@@ -148,7 +148,7 @@ func TestValidateOnGitHubAppNeedsExpressions(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				ActivationCredentials: activationcredentials.Config{
 					GitHubApp: &GitHubAppConfig{
 						AppID:      "${{ needs.missing_job.outputs.app_id }}",
@@ -170,7 +170,7 @@ func TestValidateOnGitHubAppNeedsExpressions(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				ActivationCredentials: activationcredentials.Config{
 					GitHubApp: &GitHubAppConfig{
 						AppID:      "${{ needs.secrets_fetcher.outputs.app_id }}",
@@ -210,7 +210,7 @@ func TestValidatePromptNeedsAvailableBeforeActivation(t *testing.T) {
 				c := NewCompiler()
 				c.markdownPath = filepath.Join(dir, "workflow.md")
 				data := &WorkflowData{
-					MarkdownContent: "{{#runtime-import prompt.md}}",
+					Prompt: PromptConfig{MarkdownContent: "{{#runtime-import prompt.md}}"},
 					Jobs: map[string]any{
 						"release": map[string]any{"needs": tt.needs, "outputs": map[string]any{"id": "value"}},
 					},
@@ -236,7 +236,7 @@ func TestValidatePromptNeedsAvailableBeforeActivation(t *testing.T) {
 		c := NewCompiler()
 		c.markdownPath = filepath.Join(workflowsDir, "workflow.md")
 		data := &WorkflowData{
-			MarkdownContent: "{{#runtime-import .github/prompts/runtime.md}}",
+			Prompt: PromptConfig{MarkdownContent: "{{#runtime-import .github/prompts/runtime.md}}"},
 			Jobs: map[string]any{
 				"select": map[string]any{
 					"needs": "other",
@@ -261,8 +261,8 @@ func TestValidatePromptNeedsAvailableBeforeActivation(t *testing.T) {
 		c := NewCompiler()
 		c.markdownPath = filepath.Join(workflowsDir, "workflow.md")
 		data := &WorkflowData{
-			MarkdownContent: "{{#runtime-import .github/prompts/runtime.md}}",
-			Slices:          FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"select", "other"}}},
+			Prompt:   PromptConfig{MarkdownContent: "{{#runtime-import .github/prompts/runtime.md}}"},
+			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Needs: []string{"select", "other"}}},
 			Jobs: map[string]any{
 				"select": map[string]any{
 					"needs": "other",
@@ -285,7 +285,7 @@ func TestValidatePromptNeedsAvailableBeforeActivation(t *testing.T) {
 		c := NewCompiler()
 		c.markdownPath = filepath.Join(workflowsDir, "workflow.md")
 		data := &WorkflowData{
-			MarkdownContent: "{{#runtime-import .github/prompts/runtime.md}}",
+			Prompt: PromptConfig{MarkdownContent: "{{#runtime-import .github/prompts/runtime.md}}"},
 			Jobs: map[string]any{
 				"select": map[string]any{},
 			},
@@ -304,7 +304,7 @@ func TestValidatePromptNeedsAvailableBeforeActivation(t *testing.T) {
 		c := NewCompiler()
 		c.markdownPath = filepath.Join(workflowsDir, "workflow.md")
 		data := &WorkflowData{
-			ImportPaths: []string{".github/workflows/shared/runtime.md"},
+			Prompt: PromptConfig{ImportPaths: []string{".github/workflows/shared/runtime.md"}},
 			Jobs: map[string]any{
 				"select": map[string]any{},
 			},

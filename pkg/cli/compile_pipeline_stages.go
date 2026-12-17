@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/workflow"
@@ -15,6 +16,7 @@ type compilePipelineStage struct {
 	stats             *CompilationStats
 	results           *[]ValidationResult
 	workflows         []*workflow.WorkflowData
+	policies          workflow.WorkQueuePolicies
 	resultIndexes     []int
 	compiledLockFiles []string
 	batch             batchToolsOptions
@@ -26,6 +28,20 @@ func (stage *compilePipelineStage) compile(ctx context.Context, files []string, 
 	validate := stage.config.Validate || stage.config.ForceRefreshActionPins
 	if stage.config.ForceRefreshActionPins && !stage.config.Validate {
 		compileOrchestrationLog.Print("Automatically enabling action SHA validation due to --force-refresh-action-pins")
+	}
+
+	opts := compileWorkflowFileOptions{
+		verbose: stage.config.Verbose, jsonOutput: stage.config.JSONOutput,
+		noEmit: stage.config.NoEmit, strict: stage.config.Strict,
+		validate: validate, failOnWarnings: stage.config.DryRun,
+		validateSBOM: stage.config.validateSBOM() && (!stage.config.SBOM || stage.config.NoEmit),
+	}
+	if !resolve && stage.config.directoryWorkers(len(files)) > 1 {
+		if err := stage.compileParallel(ctx, files, opts); err != nil {
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr("Operation cancelled"))
+			return err
+		}
+		return nil
 	}
 
 	for _, file := range files {
@@ -53,12 +69,7 @@ func (stage *compilePipelineStage) compile(ctx context.Context, files []string, 
 			compileOrchestrationLog.Printf("Resolved to: %s", file)
 		}
 
-		result := compileWorkflowFile(ctx, stage.compiler, file, compileWorkflowFileOptions{
-			verbose: stage.config.Verbose, jsonOutput: stage.config.JSONOutput,
-			noEmit: stage.config.NoEmit, strict: stage.config.Strict,
-			validate: validate, failOnWarnings: stage.config.DryRun,
-			validateSBOM: stage.config.validateSBOM() && (!stage.config.SBOM || stage.config.NoEmit),
-		})
+		result := compileWorkflowFile(ctx, stage.compiler, file, opts)
 		stage.recordFile(file, result)
 		if resolve && len(*stage.results) == 0 {
 			appendMCPCachedModelInventoryWarning(stage.config, &result.validationResult)
@@ -66,7 +77,14 @@ func (stage *compilePipelineStage) compile(ctx context.Context, files []string, 
 		*stage.results = append(*stage.results, result.validationResult)
 		writeMCPCompileProgress(stage.config.MCPProgressFile, *stage.results)
 	}
-	return nil
+	return ctx.Err()
+}
+
+func (c CompileConfig) directoryWorkers(files int) int {
+	if c.Workers <= 1 || c.Watch || c.MCPProgressFile != "" || c.ForceRefreshActionPins || runtime.GOARCH == "wasm" {
+		return 1
+	}
+	return min(c.Workers, files)
 }
 
 func (stage *compilePipelineStage) recordFile(file string, result compileWorkflowFileResult) {
@@ -89,6 +107,9 @@ func (stage *compilePipelineStage) recordFile(file string, result compileWorkflo
 	stage.stats.Succeeded++
 	if result.workflowData != nil {
 		stage.workflows = append(stage.workflows, result.workflowData)
+		if compiled := result.validationResult.compileResult; compiled != nil {
+			stage.policies = append(stage.policies, compiled.WorkQueue)
+		}
 		stage.resultIndexes = append(stage.resultIndexes, len(*stage.results))
 	}
 	if stage.config.NoEmit || result.lockFile == "" {

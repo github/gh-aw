@@ -25,22 +25,22 @@ func TestValidateContainerImages(t *testing.T) {
 		{
 			name: "tools without container",
 			workflowData: &WorkflowData{
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"github": map[string]any{
 						"command": "npx",
 						"args":    []any{"@github/github-mcp-server"},
 					},
-				},
+				}),
 			},
 		},
 		{
 			name: "valid container image",
 			workflowData: &WorkflowData{
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"test-tool": map[string]any{
 						"container": validationAlpineImage,
 					},
-				},
+				}),
 			},
 			skipIfNoDocker: true,
 		},
@@ -95,39 +95,39 @@ func TestExtractNpxPackages(t *testing.T) {
 		{
 			name: "no npx packages",
 			workflowData: &WorkflowData{
-				CustomSteps: "echo hello",
+				Steps: "echo hello",
 			},
 			expected: []string{},
 		},
 		{
 			name: "npx in custom steps",
 			workflowData: &WorkflowData{
-				CustomSteps: "npx @playwright/mcp@latest",
+				Steps: "npx @playwright/mcp@latest",
 			},
 			expected: []string{"@playwright/mcp@latest"},
 		},
 		{
 			name: "npx in MCP config",
 			workflowData: &WorkflowData{
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"playwright": map[string]any{
 						"command": "npx",
 						"args":    []any{"@playwright/mcp@latest"},
 					},
-				},
+				}),
 			},
 			expected: []string{"@playwright/mcp@latest"},
 		},
 		{
 			name: "multiple npx packages",
 			workflowData: &WorkflowData{
-				CustomSteps: "npx package1 && npx package2",
-				Tools: map[string]any{
+				Steps: "npx package1 && npx package2",
+				Tools: NewTools(map[string]any{
 					"tool1": map[string]any{
 						"command": "npx",
 						"args":    []any{"package3"},
 					},
-				},
+				}),
 			},
 			expected: []string{"package1", "package2", "package3"},
 		},
@@ -233,22 +233,20 @@ func TestValidateRuntimePackages(t *testing.T) {
 		{
 			name: "no runtime packages",
 			workflowData: &WorkflowData{
-				CustomSteps: "echo hello",
+				Steps: "echo hello",
 			},
 			expectError: false,
 		},
 		{
 			name: "invalid mcp-scripts pip dependency name",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{
-					MCPScripts: MCPScriptsConfig{
-						Tools: map[string]*MCPScriptToolConfig{
-							"fetch-url": {
-								Name:         "fetch-url",
-								Description:  "Fetch URL",
-								Py:           "print('ok')",
-								Dependencies: []string{"re quests"},
-							},
+				MCPScripts: MCPScriptsConfig{
+					Tools: map[string]*MCPScriptToolConfig{
+						"fetch-url": {
+							Name:         "fetch-url",
+							Description:  "Fetch URL",
+							Py:           "print('ok')",
+							Dependencies: []string{"re quests"},
 						},
 					},
 				},
@@ -258,15 +256,13 @@ func TestValidateRuntimePackages(t *testing.T) {
 		{
 			name: "floating mcp-scripts pip dependency",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{
-					MCPScripts: MCPScriptsConfig{
-						Tools: map[string]*MCPScriptToolConfig{
-							"fetch-url": {
-								Name:         "fetch-url",
-								Description:  "Fetch URL",
-								Py:           "print('ok')",
-								Dependencies: []string{"requests"},
-							},
+				MCPScripts: MCPScriptsConfig{
+					Tools: map[string]*MCPScriptToolConfig{
+						"fetch-url": {
+							Name:         "fetch-url",
+							Description:  "Fetch URL",
+							Py:           "print('ok')",
+							Dependencies: []string{"requests"},
 						},
 					},
 				},
@@ -324,7 +320,7 @@ func TestCollectPackagesFromWorkflow(t *testing.T) {
 		{
 			name: "extract from custom steps only",
 			workflowData: &WorkflowData{
-				CustomSteps: "command1",
+				Steps: "command1",
 			},
 			toolCommand: "",
 			expected:    []string{"pkg1", "pkg2"},
@@ -332,12 +328,12 @@ func TestCollectPackagesFromWorkflow(t *testing.T) {
 		{
 			name: "extract from MCP tools when toolCommand provided",
 			workflowData: &WorkflowData{
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"test-tool": map[string]any{
 						"command": "test-cmd",
 						"args":    []any{"pkg4"},
 					},
-				},
+				}),
 			},
 			toolCommand: "test-cmd",
 			expected:    []string{"pkg4"},
@@ -345,12 +341,12 @@ func TestCollectPackagesFromWorkflow(t *testing.T) {
 		{
 			name: "skip MCP tools when toolCommand is empty",
 			workflowData: &WorkflowData{
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"test-tool": map[string]any{
 						"command": "test-cmd",
 						"args":    []any{"pkg4"},
 					},
-				},
+				}),
 			},
 			toolCommand: "",
 			expected:    []string{},
@@ -358,13 +354,13 @@ func TestCollectPackagesFromWorkflow(t *testing.T) {
 		{
 			name: "deduplicate across custom steps and MCP tools",
 			workflowData: &WorkflowData{
-				CustomSteps: "command1",
-				Tools: map[string]any{
+				Steps: "command1",
+				Tools: NewTools(map[string]any{
 					"test-tool": map[string]any{
 						"command": "test-cmd",
 						"args":    []any{"pkg1"}, // Duplicate from custom steps
 					},
-				},
+				}),
 			},
 			toolCommand: "test-cmd",
 			expected:    []string{"pkg1", "pkg2"},

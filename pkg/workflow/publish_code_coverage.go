@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var publishCodeCoverageLog = logger.New("workflow:publish_code_coverage")
@@ -32,14 +33,7 @@ const codeCoverageDownloadPath = "/tmp/gh-aw/upload-code-coverage/"
 // upload_code_coverage job.
 const SafeOutputsUploadCodeCoverageStagingArtifactName = "safe-outputs-upload-code-coverage"
 
-// UploadCodeCoverageConfig holds configuration for uploading a code coverage report via
-// actions/upload-code-coverage from agent output.
-type UploadCodeCoverageConfig struct {
-	BaseSafeOutputConfig     `yaml:",inline"`
-	FailOnError              *bool  `yaml:"fail-on-error,omitempty"`               // Fixed fail-on-error input for actions/upload-code-coverage (default: true); agent cannot override
-	WaitForProcessingTimeout int    `yaml:"wait-for-processing-timeout,omitempty"` // Fixed wait-for-processing-timeout in seconds (default: 160); agent cannot override
-	TargetRef                string `yaml:"target-ref,omitempty"`
-}
+type UploadCodeCoverageConfig = model.UploadCodeCoverageConfig
 
 // parseUploadCodeCoverageConfig handles upload-code-coverage configuration
 func (c *Compiler) parseUploadCodeCoverageConfig(outputMap map[string]any) *UploadCodeCoverageConfig {
@@ -131,7 +125,7 @@ func generateSafeOutputsCodeCoverageStagingUpload(builder *strings.Builder, data
 //     (the job condition checks that upload_code_coverage_file is non-empty)
 //   - does not perform a checkout: actions/upload-code-coverage resolves the commit/ref/PR
 //     number itself from the triggering event context
-func (c *Compiler) buildUploadCodeCoverageJob(data *WorkflowData, mainJobName string) (*Job, error) {
+func (c *Compiler) buildUploadCodeCoverageJob(in outputJobInputs, data *WorkflowData, mainJobName string) (*Job, error) {
 	publishCodeCoverageLog.Print("Building upload_code_coverage job")
 
 	if data.SafeOutputs == nil || data.SafeOutputs.UploadCodeCoverage == nil {
@@ -142,7 +136,7 @@ func (c *Compiler) buildUploadCodeCoverageJob(data *WorkflowData, mainJobName st
 		isSafeOutputHandlerEnabledAndUnstaged(data.SafeOutputs, "UploadCodeCoverage") {
 		permissions.Set(PermissionScope("id-token"), PermissionWrite)
 	}
-	steps, err := c.buildUploadCodeCoverageSteps(data, permissions)
+	steps, err := c.buildUploadCodeCoverageSteps(in.engines, data, permissions)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +145,7 @@ func (c *Compiler) buildUploadCodeCoverageJob(data *WorkflowData, mainJobName st
 	}
 	var jobEnv map[string]string
 	if safeOutputAuthorizationEnabled(data.SafeOutputs) {
-		jobEnv = c.buildJobLevelSafeOutputEnvVars(data, GetWorkflowIDFromPath(c.markdownPath))
+		jobEnv = c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath)
 	}
 	jobCondition := fmt.Sprintf("needs.%s.outputs.upload_code_coverage_file != ''", constants.SafeOutputsJobName)
 	job := &Job{
@@ -159,7 +153,7 @@ func (c *Compiler) buildUploadCodeCoverageJob(data *WorkflowData, mainJobName st
 		If:             jobCondition,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Environment:    c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-		Permissions:    permissions.RenderToYAML(),
+		Permissions:    permissions,
 		TimeoutMinutes: 10,
 		Steps:          steps,
 		Needs:          []string{mainJobName, string(constants.SafeOutputsJobName)},
@@ -169,7 +163,7 @@ func (c *Compiler) buildUploadCodeCoverageJob(data *WorkflowData, mainJobName st
 	return job, nil
 }
 
-func (c *Compiler) buildUploadCodeCoverageSteps(data *WorkflowData, permissions *Permissions) ([]string, error) {
+func (c *Compiler) buildUploadCodeCoverageSteps(engines engineBinding, data *WorkflowData, permissions *Permissions) ([]string, error) {
 	cfg := data.SafeOutputs.UploadCodeCoverage
 	// Artifact prefix for workflow_call context: this job depends directly on the agent job,
 	// so it must use the agent-job-relative prefix expression (mirrors upload_assets).
@@ -178,7 +172,7 @@ func (c *Compiler) buildUploadCodeCoverageSteps(data *WorkflowData, permissions 
 	var steps []string
 	authorizationRequired := data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil
 	if authorizationRequired || usesTokenBrokerCodeCoverage(data) {
-		steps = append(steps, c.buildSafeOutputsSetupSteps(data)...)
+		steps = append(steps, c.buildSafeOutputsSetupSteps(engines, data)...)
 	}
 	if authorizationRequired {
 		steps = append(steps, buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)...)

@@ -235,26 +235,25 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 	for _, mode := range []ActionMode{ActionModeRelease, ActionModeScript} {
 		t.Run(string(mode), func(t *testing.T) {
 			compiler := newWebhookCompiler()
-			compiler.SetActionMode(mode)
+			compiler.actionMode = mode
 			compiler.jobManager = NewJobManager()
 			data := &WorkflowData{
-				Name: "configured", WorkflowID: "configured",
-				Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
-				Slices: FeatureSlices{
-					Observability: observability.Resolved{
-						State:     observability.StateConfigured,
-						Endpoints: []observability.ResolvedEndpoint{{URL: "https://example.com/collector"}},
-						GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
-					},
+				DisplayName: "configured",
+				WorkflowID:  "configured",
+				Connectors:  ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
+				Observability: observability.Resolved{
+					State:     observability.StateConfigured,
+					Endpoints: []observability.ResolvedEndpoint{{URL: "https://example.com/collector"}},
+					GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
 				},
 			}
-			require.NoError(t, compiler.addGatewayProvenanceJob(data))
+			require.NoError(t, compiler.addGatewayProvenanceJob(compiler.engineBinding, compiler.jobManager, data))
 			compiler.ensureOTLPOIDCJobPermissions(data)
 			gate, exists := compiler.jobManager.GetJob(gatewayProvenanceJobName)
 			require.True(t, exists)
 			assert.NotContains(t, strings.Join(gate.Steps, ""), "mint-otlp-oidc-token")
 			assert.NotContains(t, strings.Join(gate.Steps, ""), "https://example.com/collector")
-			assert.NotContains(t, gate.Permissions, "id-token")
+			assert.NotContains(t, gate.Permissions.RenderToYAML(), "id-token")
 			if mode.IsScript() {
 				assert.Contains(t, strings.Join(gate.Steps, ""), "if: always()\n        run: |\n          bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/clean.sh\"")
 			} else {

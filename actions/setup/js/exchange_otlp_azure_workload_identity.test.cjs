@@ -91,6 +91,11 @@ describe("Azure Monitor workload identity exchange", () => {
     await expect(main()).resolves.toBe("access-token");
   });
 
+  it("allows an explicitly empty metrics_url to disable metrics export", async () => {
+    vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: "https://example.ingest.monitor.azure.com/traces", metrics_url: "" }]));
+    await expect(main()).resolves.toBe("access-token");
+  });
+
   it("allows only the logs URL derived from the same Azure stream, path and query", async () => {
     const base = "https://example.ingest.monitor.azure.com/dataCollectionRules/dcr-id/streams/Microsoft-OTLP-Traces/otlp/v1/traces/?api-version=1";
     const logs = "https://example.ingest.monitor.azure.com/dataCollectionRules/dcr-id/streams/Microsoft-OTLP-Logs/otlp/v1/logs?api-version=1";

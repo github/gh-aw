@@ -29,18 +29,11 @@ func TestResolveEngineID(t *testing.T) {
 		{
 			name: "engine config id",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				AI:           "claude",
+				Engine: &EngineConfig{ID: "copilot"},
 			},
 			want: "copilot",
 		},
-		{
-			name: "fallback to ai",
-			workflowData: &WorkflowData{
-				AI: "claude",
-			},
-			want: "claude",
-		},
+
 		{
 			name:         "empty when unavailable",
 			workflowData: &WorkflowData{},
@@ -59,7 +52,7 @@ func TestApplyEngineHarnessRetryEnv(t *testing.T) {
 	t.Run("injects harness policy env vars including watchdog timeout", func(t *testing.T) {
 		env := map[string]string{}
 		workflowData := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				HarnessMaxRetries:        "6",
 				HarnessInitialDelayMs:    "10000",
 				HarnessBackoffMultiplier: "2",
@@ -68,7 +61,7 @@ func TestApplyEngineHarnessRetryEnv(t *testing.T) {
 			},
 		}
 
-		applyEngineHarnessRetryEnv(env, workflowData)
+		applyEngineHarnessRetryEnv(env, NewMainEngineRun(workflowData))
 
 		assert.Equal(t, "6", env["GH_AW_HARNESS_MAX_RETRIES"])
 		assert.Equal(t, "10000", env["GH_AW_HARNESS_INITIAL_DELAY_MS"])
@@ -80,7 +73,7 @@ func TestApplyEngineHarnessRetryEnv(t *testing.T) {
 	t.Run("engine.env override still wins after harness policy env injection", func(t *testing.T) {
 		env := map[string]string{}
 		workflowData := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				HarnessWatchdogTimeoutMs: "120000",
 				Env: map[string]string{
 					"GH_AW_HARNESS_WATCHDOG_TIMEOUT_MS": "90000",
@@ -88,7 +81,7 @@ func TestApplyEngineHarnessRetryEnv(t *testing.T) {
 			},
 		}
 
-		applyEngineHarnessRetryEnv(env, workflowData)
+		applyEngineHarnessRetryEnv(env, NewMainEngineRun(workflowData))
 		applyEngineAndAgentEnv(env, workflowData, nil)
 
 		assert.Equal(t, "90000", env["GH_AW_HARNESS_WATCHDOG_TIMEOUT_MS"])
@@ -267,11 +260,11 @@ exec "$@"
 `), 0o755))
 
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables},
-		}},
+		},
 	}
-	awfCommand := strings.Replace(GetAWFCommandPrefix(workflowData), "/usr/local/bin/awf", fakeAWF, 1)
+	awfCommand := strings.Replace(GetAWFCommandPrefix(NewMainEngineRun(workflowData)), "/usr/local/bin/awf", fakeAWF, 1)
 	hostPath := strings.Join([]string{selectedRubyBin, commandBin, "/usr/bin", "/bin"}, ":")
 	securePath := strings.Join([]string{secureBin, "/usr/bin", "/bin"}, ":")
 	shellCmd := fmt.Sprintf(
@@ -738,14 +731,14 @@ func TestApplyEngineVersionEnv(t *testing.T) {
 		{
 			name: "empty version",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "goose"},
+				Engine: &EngineConfig{ID: "goose"},
 			},
 			wantSet: false,
 		},
 		{
 			name: "explicit version string",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "goose", Version: "1.0.0"},
+				Engine: &EngineConfig{ID: "goose", Version: "1.0.0"},
 			},
 			wantVersion: "1.0.0",
 			wantSet:     true,
@@ -753,7 +746,7 @@ func TestApplyEngineVersionEnv(t *testing.T) {
 		{
 			name: "expression version",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "goose", Version: "${{ inputs.engine-version }}"},
+				Engine: &EngineConfig{ID: "goose", Version: "${{ inputs.engine-version }}"},
 			},
 			wantVersion: "${{ inputs.engine-version }}",
 			wantSet:     true,
@@ -763,7 +756,7 @@ func TestApplyEngineVersionEnv(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env := map[string]string{}
-			applyEngineVersionEnv(env, tt.workflowData)
+			applyEngineVersionEnv(env, NewMainEngineRun(tt.workflowData))
 			got, set := env["GH_AW_ENGINE_VERSION"]
 			if set != tt.wantSet {
 				t.Errorf("expected GH_AW_ENGINE_VERSION to be set=%v, got set=%v", tt.wantSet, set)

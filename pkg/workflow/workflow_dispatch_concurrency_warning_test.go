@@ -13,16 +13,15 @@ import (
 )
 
 func TestWorkflowDispatchConcurrencyWarningForTrialInput(t *testing.T) {
-	c := NewCompiler()
-	c.SetTrialMode(true)
+	c := NewFileCompiler(CompilerOptions{TrialMode: true})
 	data, err := c.ParseWorkflowString("---\non:\n  issues:\n    types: [opened]\nengine: copilot\n---\nReview.\n", "trial.md")
 	require.NoError(t, err)
 	data.SafeOutputs = &SafeOutputsConfig{}
 	output := testutil.CaptureStderr(t, func() {
-		c.emitGeneralToolWarnings(data, "trial.md")
+		c.emitGeneralToolWarnings(c.engineBinding, data, "trial.md")
 	})
 	assert.Contains(t, output, "workflow_dispatch workflow has no concurrency.job-discriminator")
-	assert.Empty(t, data.Triggers.dispatchInputs)
+	assert.Empty(t, data.Triggers.DispatchInputs)
 }
 
 func TestWorkflowDispatchConcurrencyWarning(t *testing.T) {
@@ -104,15 +103,15 @@ func TestWorkflowDispatchConcurrencyWarning(t *testing.T) {
 			}
 
 			output := testutil.CaptureStderr(t, func() {
-				compiler.emitGeneralToolWarnings(workflowData, "test.md")
+				compiler.emitGeneralToolWarnings(compiler.engineBinding, workflowData, "test.md")
 			})
 
 			if tt.expectWarning {
 				assert.Contains(t, output, warning)
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			} else {
 				assert.NotContains(t, output, warning)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
 		})
 	}

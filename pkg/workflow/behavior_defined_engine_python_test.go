@@ -70,10 +70,10 @@ func TestPipInstallationWithoutRequirementsKeepsCustomSteps(t *testing.T) {
 	def := pipEngineDefinition(t, `      []`)
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
-	for _, step := range engine.GetInstallationSteps(&WorkflowData{}) {
+	for _, step := range engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{})) {
 		assert.NotContains(t, strings.Join(step, "\n"), "pip install")
 	}
-	assert.NotContains(t, strings.Join(engine.GetExecutionSteps(&WorkflowData{Name: "py"}, "/tmp/log")[0], "\n"), "GH_AW_PYTHON_PACKAGES")
+	assert.NotContains(t, strings.Join(engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "py"}), "/tmp/log")[0], "\n"), "GH_AW_PYTHON_PACKAGES")
 
 	def = pipEngineDefinition(t, `      - {name: py-agent, version: "1.2.0", sha256: `+testWheelSHA256+`}`)
 	def.Behaviors.Installation.PackageManager = "npm"
@@ -119,7 +119,7 @@ func TestPipInstallationExcludeDependenciesRequireSupportedUV(t *testing.T) {
 		{name: "newer runtime", runtimes: map[string]runtimes.Entry{"uv": {Version: "0.14.0"}}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			data := &WorkflowData{engineDefinition: def, Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: test.runtimes}}}
+			data := &WorkflowData{Engine: &EngineConfig{ID: def.ID}, EngineDefinitions: EngineDefinitions{ByID: map[string]*EngineDefinition{def.ID: def}}, Runtimes: runtimes.Resolved{Merged: test.runtimes}}
 			err := compiler.validateEngineRuntimeRequirements(data)
 			if test.wantErr != "" {
 				require.ErrorContains(t, err, test.wantErr)
@@ -134,9 +134,9 @@ func TestPipInstallationRendering(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(pipEngineDefinition(t, `      - {name: py-agent, version: "1.2.0", sha256: `+testWheelSHA256+`}`))
 	require.NoError(t, err)
 
-	data := &WorkflowData{EngineConfig: &EngineConfig{Version: "1.3.0"}}
+	data := &WorkflowData{Engine: &EngineConfig{Version: "1.3.0"}}
 	var installation strings.Builder
-	for _, step := range engine.GetInstallationSteps(data) {
+	for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 		installation.WriteString(strings.Join(step, "\n") + "\n")
 	}
 	rendered := installation.String()
@@ -148,7 +148,7 @@ func TestPipInstallationRendering(t *testing.T) {
 	assert.Contains(t, rendered, "Verify Py Agent installation")
 	assert.Empty(t, engine.GetSecretValidationStep(data))
 
-	execution := strings.Join(engine.GetExecutionSteps(&WorkflowData{Name: "py"}, "/tmp/log")[0], "\n")
+	execution := strings.Join(engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "py"}), "/tmp/log")[0], "\n")
 	assert.Contains(t, execution, "GH_AW_PYTHON_PACKAGES: /tmp/gh-aw/agent/py-agent-python/site-packages")
 	assert.NotContains(t, execution, "PYTHONPATH")
 }
@@ -175,7 +175,7 @@ func TestSharedPythonEnginesUseHashLockedInstallation(t *testing.T) {
 			engineImport := strings.Index(execution, test.firstImport)
 			require.True(t, target >= 0 && target < shim && shim < engineImport, "activate the shim from the isolated target before importing the engine")
 			var installation strings.Builder
-			for _, step := range engine.GetInstallationSteps(&WorkflowData{}) {
+			for _, step := range engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{})) {
 				installation.WriteString(strings.Join(step, "\n") + "\n")
 			}
 			rendered := installation.String()

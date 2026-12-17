@@ -211,50 +211,44 @@ func TestValidateNetworkAllowedDomains_EcosystemIdentifiers(t *testing.T) {
 
 func TestValidateNetworkFirewallConfig_Integration(t *testing.T) {
 	t.Run("compiler rejects workflow with allow-urls but no ssl-bump", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(false) // Test in non-strict mode
-
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled:   true,
 					SSLBump:   false,
 					AllowURLs: []string{"https://github.com/githubnext/*"},
 				},
-			}},
+			},
 		}
 
 		// Manually call validation (simulating what happens in CompileWorkflowData)
-		err := validateNetworkFirewallConfig(&workflowData.Slices.Network)
+		err := validateNetworkFirewallConfig(&workflowData.Network)
 
 		require.Error(t, err, "Compiler should reject workflow with allow-urls but no ssl-bump")
 		require.ErrorContains(t, err, "allow-urls requires ssl-bump: true", "Error should explain the requirement")
 	})
 
 	t.Run("compiler accepts workflow with allow-urls and ssl-bump", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(false)
-
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled:   true,
 					SSLBump:   true,
 					AllowURLs: []string{"https://github.com/githubnext/*"},
 				},
-			}},
+			},
 		}
 
 		// Manually call validation
-		err := validateNetworkFirewallConfig(&workflowData.Slices.Network)
+		err := validateNetworkFirewallConfig(&workflowData.Network)
 
 		assert.NoError(t, err, "Compiler should accept workflow with allow-urls and ssl-bump enabled")
 	})
@@ -401,8 +395,8 @@ func TestValidateHostedWebPolicy(t *testing.T) {
 				compiler.engineCatalog.Register(&EngineDefinition{ID: tt.engine, RuntimeID: tt.runtime})
 			}
 			err := compiler.validateHostedWebPolicy(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: tt.engine, IsInlineDefinition: tt.inline, LLMProvider: tt.provider},
-				Slices:       FeatureSlices{Network: network},
+				Engine:  &EngineConfig{ID: tt.engine, IsInlineDefinition: tt.inline, LLMProvider: tt.provider},
+				Network: network,
 			})
 			if tt.wantErr == "" {
 				assert.NoError(t, err)

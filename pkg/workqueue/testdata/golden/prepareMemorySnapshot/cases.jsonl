@@ -1,0 +1,30 @@
+{"ok":true,"value":{"files":[{"content":"{\"count\":3,\"mode\":\"a\",\"notes\":[\"a\"],\"work_id\":\"w1\"}\n","path":"memory/state.json"}]}}
+{"code":"Memory work_id conflicts with its original Claim","ok":false}
+{"code":"memory: violates required","ok":false}
+{"code":"memory: violates additionalProperties","ok":false}
+{"code":"memory/notes/0: violates maxLength","ok":false}
+{"code":"memory/notes: violates maxItems","ok":false}
+{"code":"memory/count: violates minimum","ok":false}
+{"code":"memory/count: violates maximum","ok":false}
+{"code":"memory/mode: violates enum","ok":false}
+{"code":"memory/notes: violates type","ok":false}
+{"code":"Memory must contain finite JSON data only","ok":false}
+{"code":"memory: violates type","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"Memory snapshot exceeds max-bytes","ok":false}
+{"code":"Memory requires a fixed relative JSON path","ok":false}
+{"code":"Memory requires a fixed relative JSON path","ok":false}
+{"code":"Memory requires a fixed relative JSON path","ok":false}
+{"code":"Memory requires a fixed relative JSON path","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"Memory schema requires one supported type","ok":false}
+{"code":"Memory requires a bounded object schema","ok":false}
+{"code":"Memory enum requires scalar choices","ok":false}
+{"code":"Memory enum choices must be unique","ok":false}
+{"code":"Memory required must contain unique property names","ok":false}
+{"code":"Memory length bounds must be nonnegative integers","ok":false}
+{"code":"Memory schema description must be a string","ok":false}
+{"code":"Memory additionalProperties must be boolean","ok":false}
+{"code":"Memory preparation requires the compiler-produced original Claim assignment","ok":false}

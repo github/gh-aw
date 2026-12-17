@@ -30,6 +30,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var runsOnValidationLog = logger.New("workflow:runs_on_validation")
@@ -137,46 +138,7 @@ func validateRunsOnValue(value any) error {
 	}
 }
 
-func isEmptyRunsOnValue(value any) bool {
-	switch v := value.(type) {
-	case nil:
-		return true
-	case string:
-		return strings.TrimSpace(v) == ""
-	case []string:
-		for _, label := range v {
-			if strings.TrimSpace(label) != "" {
-				return false
-			}
-		}
-		return true
-	case []any:
-		if len(v) == 0 {
-			return true
-		}
-		for _, label := range v {
-			label, ok := label.(string)
-			if !ok || strings.TrimSpace(label) != "" {
-				return false
-			}
-		}
-		return true
-	case map[string]any:
-		if len(v) == 0 {
-			return true
-		}
-
-		group, hasGroup := v["group"].(string)
-		labelsAny, hasLabelsAny := v["labels"].([]any)
-		labelsStr, hasLabelsStr := v["labels"].([]string)
-		if !hasGroup && !hasLabelsAny && !hasLabelsStr {
-			return false
-		}
-		return strings.TrimSpace(group) == "" && len(labelsAny) == 0 && len(labelsStr) == 0
-	default:
-		return false
-	}
-}
+func isEmptyRunsOnValue(value any) bool { return model.IsEmptyRunsOnValue(value) }
 
 // extractRunnerLabels extracts individual runner label strings from a runs-on value.
 // Handles all supported GitHub Actions runs-on forms:

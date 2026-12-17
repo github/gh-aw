@@ -56,12 +56,12 @@ func TestGitHubContextPromptIncludesNativeIssueStatusContextWithoutStatusFields(
 func TestGitHubContextPrompt_PassesValuesToActionsRenderer(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		Name:        "context",
+		DisplayName: "context",
 		WorkflowID:  "context",
-		ParsedTools: NewTools(map[string]any{"github": map[string]any{}}),
+		Tools:       NewTools(map[string]any{"github": map[string]any{}}),
 	}
 	var output strings.Builder
-	if err := compiler.generatePrompt(&output, data, false, nil); err != nil {
+	if _, err := compiler.generatePrompt(compiler.builderInputs(), &output, data, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	_, rendering, found := strings.Cut(output.String(), "- name: Interpolate variables and render templates\n")

@@ -111,7 +111,7 @@ func TestProviderDocumentationXMLConsumers(t *testing.T) {
 							require.NoError(t, os.WriteFile(path, []byte(consumer), 0600))
 							compiler := NewCompiler(WithVersion("v0.0.0-1-g72c8a3ff80e"))
 							compiler.gitRoot = dir
-							compiler.SetActionMode(ActionModeDev)
+							compiler.actionMode = ActionModeDev
 							data, err := compiler.ParseWorkflowFile(path)
 							require.NoError(t, err)
 							connector := data.Connectors.Resolved[provider]

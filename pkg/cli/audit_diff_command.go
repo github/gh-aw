@@ -122,6 +122,10 @@ func RunAuditDiff(ctx context.Context, baseRunID int64, compareRunIDs []int64, o
 
 	auditDiffLog.Printf("Starting audit diff: base=%d, compare=%v", baseRunID, compareRunIDs)
 
+	if format != "" && format != "pretty" && format != "markdown" {
+		return fmt.Errorf("invalid --format value %q: must be one of pretty, markdown", format)
+	}
+
 	// Validate and resolve artifact sets into a concrete filter.
 	if err := ValidateArtifactSets(artifactSets); err != nil {
 		return err

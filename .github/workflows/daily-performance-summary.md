@@ -47,8 +47,6 @@ imports:
 
 
   - shared/otlp.md
-features:
-  gh-aw-detection: true
 evals:
   - id: performance_data_collected
     question: Did the agent collect performance data for the 90-day window?

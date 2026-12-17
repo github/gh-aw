@@ -3,7 +3,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/github/gh-aw/pkg/console"
 )
@@ -13,10 +12,10 @@ import (
 // non-strict mode warns because workflow logs are public and agents may expose
 // private data through public destinations.
 func (c *Compiler) validatePrivateToPublicFlowsPolicy(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.ParsedTools == nil || workflowData.ParsedTools.GitHub == nil {
+	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
 		return nil
 	}
-	value := workflowData.ParsedTools.GitHub.PrivateToPublicFlows
+	value := workflowData.Tools.GitHub.PrivateToPublicFlows
 	if value == nil {
 		return nil
 	}
@@ -31,8 +30,8 @@ func (c *Compiler) validatePrivateToPublicFlowsPolicy(workflowData *WorkflowData
 		)
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
-		"tools.github.private-to-public-flows is enabled; "+reason+". Remove this setting to keep private data isolated.",
+	c.emitDiagnostic(console.FormatWarningMessage(
+		"tools.github.private-to-public-flows is enabled; " + reason + ". Remove this setting to keep private data isolated.",
 	))
 	c.IncrementWarningCount()
 	return nil

@@ -51,8 +51,8 @@ const (
 	PoutineImage     = "ghcr.io/boostsecurityio/poutine:1.1.6@sha256:f51a9094a94d5842328a89f11175dfbec7ca7cf148c7fdd0030d1747cff7df7f"
 	ActionlintImage  = "rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667"
 	RunnerGuardImage = "ghcr.io/vigilant-llc/runner-guard:3.1.5@sha256:35ae194da08cac6113a21387846092a7cd9ad4183abb5d901087fb95cb459e9c"
-	SyftImage        = "anchore/syft:v1.57.2@sha256:9d36088643581e728c969f35141f88139fec77280b2be23c1f66f8e40e1025e7"
-	GrypeImage       = "anchore/grype:v0.122.1@sha256:445931869ee952c117657579b88a172552240ed4710d3209e77a7178b6f6123e"
+	SyftImage        = "anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a"
+	GrypeImage       = "anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c"
 	GrantImage       = "anchore/grant:v0.8.0@sha256:b1496c1b94608176e6c515108dbc54851b8e6cda5cf7f97b4a4f2a4792e93714"
 	YamllintImage    = "pipelinecomponents/yamllint:latest@sha256:644191058411517e83dc0618c734a668dda774e1e4f9bc08e46a8893743910b1"
 	// ShellcheckImage is the Docker fallback for shellcheck when the binary is not installed.

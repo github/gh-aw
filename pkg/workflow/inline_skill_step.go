@@ -9,12 +9,9 @@ import (
 
 var inlineSkillStepLog = logger.New("workflow:inline_skill_step")
 
-func generateRestoreInlineSkillsStep(yaml *strings.Builder, data *WorkflowData, registry *EngineRegistry) {
-	engineID := ""
-	if data.EngineConfig != nil {
-		engineID = data.EngineConfig.ID
-	}
-	skillDir := engineConfigBaseDirForRegistry(registry, engineID) + "/skills"
+func (c engineBinding) generateRestoreInlineSkillsStep(yaml *strings.Builder, data *WorkflowData) {
+	engineID := ResolveEngineID(data)
+	skillDir := c.engineConfigBaseDir(engineID) + "/skills"
 	inlineSkillStepLog.Printf("Generating restore inline skills step: engine=%s, dir=%s", engineID, skillDir)
 
 	yaml.WriteString("      - name: Restore inline skills from activation artifact\n")

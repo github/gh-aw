@@ -72,8 +72,6 @@ safe-outputs:
     allowed-reasons: [spam]
   noop:
 checkout: false
-features:
-  gh-aw-detection: true
 pre-agent-steps:
   - name: Pre-fetch moderation context
     env:

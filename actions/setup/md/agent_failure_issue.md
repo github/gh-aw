@@ -23,12 +23,12 @@ Review the failure details below for a targeted fix, or **assign this issue to a
 {optimize_token_consumption_context}
 
 <details>
-<summary>Copy a debugging prompt</summary>
+<summary>Copy an audit and fix prompt</summary>
 
 After any required manual threat review, paste this into your coding agent:
 
 ```text
-Debug the agentic workflow "{workflow_id}" failure.
+Audit and fix if possible the agentic workflow "{workflow_id}" failure.
 Follow https://raw.githubusercontent.com/github/gh-aw/main/debug.md
 Failed run: {run_url}
 ```

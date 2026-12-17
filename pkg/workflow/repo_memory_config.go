@@ -8,6 +8,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var repoMemoryLog = logger.New("workflow:repo_memory")
@@ -33,8 +34,4 @@ type RepoMemoryLedgerConfig = memory.RepoLedgerConfig
 // RepoMemoryLedgerCompactionConfig bounds deterministic ledger compaction.
 type RepoMemoryLedgerCompactionConfig = memory.RepoLedgerCompactionConfig
 
-// RepoMemoryToolConfig represents the configuration for repo-memory in tools.
-type RepoMemoryToolConfig struct {
-	// Can be boolean, object, or array - handled by pkg/workflow/feature/memory.
-	Raw any `yaml:"-"`
-}
+type RepoMemoryToolConfig = model.RepoMemoryToolConfig

@@ -69,7 +69,6 @@ imports:
   - shared/reporting.md
 features:
   system-prompt: lazy
-  gh-aw-detection: false
 ---
 
 # Smoke Test: Cross-Repo Pull Request Creation

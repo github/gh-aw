@@ -65,7 +65,7 @@ func TestMergeModelCostOverlayPair(t *testing.T) {
 	}))
 	require.NoError(t, overlayCfg.Validate())
 
-	resolved, err := modelpolicy.Resolve(overlayCfg, []modelpolicy.ImportEntry{{Path: "base.md", Config: baseCfg}}, modelpolicy.ResolveOptions{})
+	resolved, _, err := modelpolicy.Resolve(overlayCfg, []modelpolicy.ImportEntry{{Path: "base.md", Config: baseCfg}}, modelpolicy.ResolveOptions{})
 	require.NoError(t, err)
 	providers, ok := resolved.Costs["providers"].(map[string]any)
 	require.True(t, ok)

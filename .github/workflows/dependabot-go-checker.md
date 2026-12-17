@@ -76,7 +76,6 @@ evals:
     question: Was an issue created for dependency updates, or was noop used when no actionable updates were found?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 engine:
   id: codex
   model-provider: github

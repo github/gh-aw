@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-deliver-accept-attribute
-description: Recompute the measured data on the cracktro "Deliver · Accept · Attribute" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Deliver · Accept · Attribute" slide and update deck/deliver-accept-attribute.js.
 ---
 
 # Refresh "Deliver · Accept · Attribute"
 
-Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`. This slide is the excerpt of From Delivery to Value: run that plan's helper first (`refresh/from-delivery-to-value.md`, section 4) and reuse `$TMPDIR/dtv.json`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck/deliver-accept-attribute.js` whole; `grep -n`, then `view_range`. This slide is the excerpt of From Delivery to Value: run that plan's helper first (`refresh/from-delivery-to-value.md`, section 4) and reuse `$TMPDIR/dtv.json`.
 
 ## Workflows mined
 
@@ -64,7 +64,7 @@ jq -c '.adoption[0] | {kind: .adoption.acceptance_kind, human: .adoption.human_v
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/deliver-accept-attribute.js
 python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public   # async
 # browser canvas: http://127.0.0.1:4329/cracktro/#deliver-accept-attribute, press → to finish, screenshot .stage
 cd docs && npx playwright test tests/talk.spec.ts                       # if node_modules exists

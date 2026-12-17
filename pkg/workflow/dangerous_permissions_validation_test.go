@@ -97,12 +97,12 @@ func TestValidateDangerousPermissions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Permissions: tt.permissions,
-				Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
-				SafeOutputs: tt.safeOutputs,
+				Permissions:    NewPermissionsParser(tt.permissions).ToPermissions(),
+				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
+				SafeOutputs:    tt.safeOutputs,
 			}
 
-			err := validateDangerousPermissions(workflowData, NewPermissionsParser(workflowData.Permissions).ToPermissions())
+			err := validateDangerousPermissions(workflowData, workflowData.Permissions)
 
 			if tt.shouldError {
 				if err == nil {

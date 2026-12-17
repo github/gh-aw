@@ -8,9 +8,9 @@ sidebar:
 
 # AI Credits Specification
 
-**Version**: 1.5.6<br />
+**Version**: 1.6.0<br />
 **Status**: Draft  
-**Publication Date**: 2026-12-05<br />
+**Publication Date**: 2026-12-15<br />
 **Editor**: GitHub Agentic Workflows Team  
 **This Version**: [ai-credits-specification](/gh-aw/specs/ai-credits-specification/)  
 **Latest Published Version**: This document
@@ -437,6 +437,9 @@ A conforming implementation MUST enforce the following at compile time:
 | T-AIC-DG-026 | A cancelled rerun without a verified producer carries usage only from the unique latest earlier executed job with a verified producer; missing accounting, ambiguous prior jobs, and other outcomes fail closed | §9.11 |
 | T-AIC-DG-027 | Run/attempt-bound advisory Decisions failures use the failed-Evaluations accounting policy, preserve other component usage, and replace whole-run estimates on the next scan | §9.11 |
 | T-AIC-DG-028 | Successful Decisions model-unavailable skips require coherent run/selected-attempt evidence and no answer records; other component usage and strict accounting precedence remain intact | §9.11 |
+| T-AIC-DG-029 | `pull_request` activation omits compiler-generated snapshot upload while other supported producer policies remain unchanged | §9.10 |
+| T-AIC-DG-030 | Uncached run resolution uses at most five concurrent workers, stops scheduling after quota/fatal failure, and persists successful in-flight observations without authorizing from the partial snapshot | §9.10, §9.14 |
+| T-AIC-DG-031 | A completed first attempt with `conclusion: skipped` returns confirmed zero without job lookup; skipped reruns inspect all attempts | §9.11 |
 
 ### 9.8 Guardrail Bypass Conditions
 
@@ -486,7 +489,7 @@ The current implementation applies a lower creation-time bound, not an additiona
 | Existing `pull_request_target` producer | Matching workflow ID, path, and repository; no additional head-branch check in this compatibility path |
 | Other events, including `pull_request` | Not trusted |
 
-This describes existing restoration compatibility, not a recommendation to author `pull_request_target` workflows.
+This describes existing restoration compatibility, not a recommendation to author `pull_request_target` workflows. Activation MUST NOT publish `aic-usage-scan-v2` on `pull_request` runs.
 
 Restore excludes the current run, checks recent workflow history, and uses bounded repository history on workflow-history 404. Missing, expired, empty, or unusable snapshot artifacts are misses. API/permission/quota failures during restoration remain errors; exhausted transient restoration failures are not silently converted into a cache miss.
 
@@ -496,11 +499,11 @@ Accepted observation lines MUST have version 2, component-coverage version 2, ma
 
 When merging observations, a newer observation normally wins. Recorded accounting MUST NOT be overwritten by an estimate for the same attempt and creation/update identity. During a fresh scan, reuse additionally requires exact attempt, creation, and update matches and `source: recorded`. Estimates, provenance-less entries, old coverage versions, mismatched reruns, and invalid/expired observations MUST be reinspected.
 
-Individually resolved observations are persisted even if a later historical read fails. Their presence MUST NOT authorize a later scan without another complete authoritative listing. Concurrent incomplete snapshots cause cache misses, not zero usage.
+The scanner MUST resolve uncached runs with no more than five concurrent workers. A quota stop or fatal resolution error MUST stop scheduling new runs. Successfully resolved observations from in-flight workers MUST still be persisted. Persisted observations from an incomplete scan MUST NOT authorize a later scan without another complete authoritative listing. Concurrent incomplete snapshots cause cache misses, not zero usage.
 
 ### 9.11 Per-Run Accounting and Source Fallbacks
 
-The runtime MUST list billable jobs with all attempts, validate completed job metadata, and independently account for Agent, Detection, and Evaluations. It normalizes display names to component IDs, rejects ambiguous same-attempt jobs, and retains the relevant executed job when a failed-only rerun preserves a successful earlier attempt. A complete empty job list or a list containing only skipped billable jobs proves zero for the run without an artifact read.
+A completed run whose authoritative metadata has `run_attempt` equal to `1` and `conclusion` equal to `skipped` MUST count as zero without a job lookup. Otherwise, the runtime MUST list billable jobs with all attempts, including for skipped reruns, validate completed job metadata, and independently account for Agent, Detection, and Evaluations. It normalizes display names to component IDs, rejects ambiguous same-attempt jobs, and retains the relevant executed job when a failed-only rerun preserves a successful earlier attempt. A complete empty job list or a list containing only skipped billable jobs proves zero for the run without an artifact read.
 
 Otherwise, the runtime MUST list all artifacts, order aggregate and producer artifacts by `createdAt` descending, and select the first matching `usage` or invocation-prefixed `*-usage` artifact. Artifact ID MUST NOT determine artifact selection. Missing identity, expiry, missing creation time, or incomplete component coverage is unresolved accounting, not zero. An aggregate artifact MUST cover each executed component's start/end timestamps. On reruns, unless the cancelled-attempt exception below applies, the original component producer artifact MUST also exist, be unexpired, and have a creation time from the job start through strictly before its completion plus one second. Repacking old data with a new aggregate timestamp MUST NOT establish coverage.
 
@@ -739,6 +742,12 @@ explicit workflow pricing overrides, or the specification's minor version change
 
 <a id="change-log"></a>
 ## Change Log
+
+### Version 1.6.0 (2026-12-15)
+
+- **Changed**: §9.10 omits compiler-generated snapshot publication for `pull_request` runs and specifies bounded five-worker uncached-run resolution, quota/fatal scheduling stops, persistence of in-flight successes, and prohibition on authorization from partial snapshots.
+- **Changed**: §9.11 specifies zero accounting without job lookup for completed first attempts concluded `skipped`, while skipped reruns continue to inspect all attempts.
+- **Added**: Compliance tests T-AIC-DG-029 through T-AIC-DG-031 covering the updated compiler, scanner, and skipped-run contracts.
 
 ### Version 1.5.6 (2026-12-05)
 

@@ -340,6 +340,29 @@ identity if the requested status was not applied. The issue can therefore exist
 despite that failure; do not retry creation blindly. It is not automatically
 deleted or reported as a verified status effect.
 
+##### Draft issues (experimental)
+
+Set `features.draft-issues: true` in the main workflow and `draft: true` under
+`create-issue` to create issues with the native Draft status. A draft issue is
+an open repository issue, not a private issue or a Projects draft item.
+
+```aw wrap
+features:
+  draft-issues: true
+safe-outputs:
+  create-issue:
+    draft: true
+```
+
+`draft: true` enforces Draft regardless of the status the agent requests.
+If `allowed-statuses` is configured, it must permit `Draft`. `draft: false`
+disallows creating draft issues. If `draft` is omitted and the feature is
+enabled, the workflow or agent can select `Draft` by name through the normal
+planning-status settings. The API's numeric Draft ID `0` is not a valid selector.
+
+Draft must be available to the workflow's token in the target repository.
+To find draft issues during the preview, use `status:Draft`, not `is:draft`.
+
 > [!TIP]
 > Use `footer: false` to omit the visible AI-generated footer while preserving workflow grouping markers and machine-readable execution provenance. See [Footer Control](/gh-aw/reference/footers/) for details.
 
@@ -895,6 +918,10 @@ ID), and accepts `issue_number` and `repo` subject to the configured target and
 repository restrictions. Names resolve case-insensitively, ignoring surrounding whitespace, against the target
 repository's available planning statuses; numeric IDs must also be present in
 that repository. Statuses cannot be cleared.
+
+With the [experimental Draft issue flag](#draft-issues-experimental), the agent
+can also request `status: Draft` if permitted by `allowed`. Moving a closed issue
+to Draft still requires `allow-reopen: true`.
 
 | Configuration | Default | Meaning |
 |---|---|---|
@@ -2337,6 +2364,8 @@ safe-outputs:
 ### Safe Outputs Dependencies (`needs:`)
 
 Extend the consolidated `safe_outputs` job dependencies with custom workflow jobs (for example, credential fetchers). `safe-outputs.needs` is merged with built-in dependencies (`agent`, `activation`, optional `detection`, optional `unlock`) and deduplicated.
+
+Listing a job here does not add it to the agent's dependencies. During tool setup, the agent can use outputs only from its direct dependencies. For example, if `release` runs before `activation` and only the handler needs its output, the compiler removes the expression from the agent's tool configuration but keeps it for the handler.
 
 ```yaml wrap
 jobs:

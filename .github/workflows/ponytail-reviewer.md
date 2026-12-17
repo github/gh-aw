@@ -26,8 +26,6 @@ tools:
   cli-proxy: true
   github:
     mode: gh-proxy
-features:
-  gh-aw-detection: true
 imports:
   - shared/reporting.md
   - uses: shared/pr-review-base.md

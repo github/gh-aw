@@ -2,17 +2,12 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var hideCommentLog = logger.New("workflow:hide_comment")
 
-// HideCommentConfig holds configuration for hiding comments from agent output
-type HideCommentConfig struct {
-	BaseSafeOutputConfig   `yaml:",inline"`
-	SafeOutputTargetConfig `yaml:",inline"`
-	AllowedReasons         []string `yaml:"allowed-reasons,omitempty"` // List of allowed reasons for hiding comments (default: all reasons allowed)
-	Discussions            *bool    `yaml:"discussions,omitempty"`     // When true, includes discussions:write permission. Default (nil or false) excludes discussions:write.
-}
+type HideCommentConfig = model.HideCommentConfig
 
 // parseHideCommentConfig handles hide-comment configuration
 func (c *Compiler) parseHideCommentConfig(outputMap map[string]any) *HideCommentConfig {

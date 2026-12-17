@@ -1,0 +1,16 @@
+{"ok":true,"value":[{"args":{"input":{"body":"hi","subjectId":"I_1"}},"field":"addComment"}]}
+{"ok":true,"value":[{"args":{"input":{"body":"x","subjectId":"I_1"}},"field":"addComment"}]}
+{"ok":true,"value":[{"args":{"input":{"issueId":"I_1"}},"field":"closeIssue"},{"args":{"input":{"issueId":"I_2"}},"field":"reopenIssue"}]}
+{"code":"Claim GraphQL effects require variable-bound node targets","ok":false}
+{"code":"Claim GraphQL effects require variable-bound repositories","ok":false}
+{"ok":true,"value":[{"args":{"input":{"a":["1","2.5","-3e2",true,null,"ENUM"]}},"field":"x"}]}
+{"code":"Missing Claim GraphQL variable","ok":false}
+{"code":"Duplicate Claim GraphQL argument","ok":false}
+{"code":"Malformed Claim GraphQL operation","ok":false}
+{"code":"Claim GraphQL effects require one explicit mutation operation","ok":false}
+{"code":"Unsupported Claim GraphQL operation syntax","ok":false}
+{"code":"Unsupported Claim GraphQL operation syntax","ok":false}
+{"ok":true,"value":[{"args":{"input":{"a":"A\n"}},"field":"x"}]}
+{"code":"Claim GraphQL effects require one explicit mutation operation","ok":false}
+{"code":"Claim GraphQL argument depth exceeded","ok":false}
+{"code":"Malformed Claim GraphQL field","ok":false}

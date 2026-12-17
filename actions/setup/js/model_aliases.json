@@ -38,6 +38,7 @@
     "evals": ["copilot/gpt-6-luna-decisions"],
     "mini": ["haiku", "gpt-5-mini", "gpt-5-nano", "gemini-flash-lite"],
     "fable": ["copilot/*fable*", "anthropic/*fable*"],
+    "medium": ["sonnet", "gpt-6", "gpt-5-pro", "gpt-5", "gemini-pro"],
     "large": ["sonnet", "gpt-6", "gpt-5-pro", "gpt-5", "gemini-pro"],
     "auto": ["copilot/auto", "large"],
     "any": ["copilot/*", "anthropic/*", "openai/*", "google/*", "gemini/*"],

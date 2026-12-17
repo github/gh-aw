@@ -33,9 +33,10 @@ func TestMicroVMRunnerValidation(t *testing.T) {
 		} {
 			t.Run(string(runtime)+"/"+tc.name, func(t *testing.T) {
 				data := &WorkflowData{
-					RunsOn: renderRunsOnSnippet(tc.runner),
-					Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: floor}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime, Version: tc.version, Command: tc.command}}},
-					Tools:  map[string]any{"github": map[string]any{"mode": "remote"}},
+					RunsOn:  renderRunsOnSnippet(tc.runner),
+					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: floor}},
+					Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime, Version: tc.version, Command: tc.command}},
+					Tools:   NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
 				}
 				err := validateSandboxConfig(data)
 				if tc.want == "" {
@@ -48,7 +49,7 @@ func TestMicroVMRunnerValidation(t *testing.T) {
 		t.Run(string(runtime)+"/containerized", func(t *testing.T) {
 			data := &WorkflowData{
 				Container: "container: ubuntu:24.04",
-				Slices:    FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime, Version: floor}}},
+				Sandbox:   SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime, Version: floor}},
 			}
 			require.ErrorContains(t, validateSandboxConfig(data), "containerized workflow job")
 		})
@@ -129,10 +130,11 @@ func TestSandboxTypeCaseSensitivity(t *testing.T) {
 // says the sandbox removal is a trust boundary change, not just a validator check.
 func TestValidateSandboxConfigTrustBoundaryMessage(t *testing.T) {
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
-			Agent: &AgentSandboxConfig{Disabled: true},
-		}},
 		// No Features — validation must fail
+
+		Sandbox: SandboxConfig{
+			Agent: &AgentSandboxConfig{Disabled: true},
+		},
 	}
 
 	err := validateSandboxConfig(workflowData)
@@ -146,14 +148,14 @@ func TestValidateSandboxConfigTrustBoundaryMessage(t *testing.T) {
 func TestValidateSandboxConfigMCPEnvironmentVariableNames(t *testing.T) {
 	t.Run("valid names pass validation", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Sandbox: SandboxConfig{
 				MCP: &sandbox.MCPConfig{
 					Env: map[string]string{
 						"API_TOKEN": "value",
 						"_DEBUG":    "true",
 					},
 				},
-			}},
+			},
 		}
 
 		require.NoError(t, validateSandboxConfig(workflowData))
@@ -161,13 +163,13 @@ func TestValidateSandboxConfigMCPEnvironmentVariableNames(t *testing.T) {
 
 	t.Run("invalid names fail validation", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Sandbox: SandboxConfig{
 				MCP: &sandbox.MCPConfig{
 					Env: map[string]string{
 						"BAD-NAME": "value",
 					},
 				},
-			}},
+			},
 		}
 
 		err := validateSandboxConfig(workflowData)
@@ -179,13 +181,13 @@ func TestValidateSandboxConfigMCPEnvironmentVariableNames(t *testing.T) {
 
 	t.Run("reserved transport names fail validation", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Sandbox: SandboxConfig{
 				MCP: &sandbox.MCPConfig{
 					Env: map[string]string{
 						"GH_AW_MCP_GATEWAY_ENV_0": "value",
 					},
 				},
-			}},
+			},
 		}
 
 		err := validateSandboxConfig(workflowData)
@@ -198,12 +200,10 @@ func TestValidateSandboxConfigMCPEnvironmentVariableNames(t *testing.T) {
 
 func TestValidateSandboxConfigRejectsCodexCopilotWithoutAgentSandbox(t *testing.T) {
 	workflowData := &WorkflowData{
-		Model:        "copilot/auto",
-		EngineConfig: &EngineConfig{ID: "codex"},
-		Slices: FeatureSlices{
-			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
-			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
-		},
+		Model:          "copilot/auto",
+		Engine:         &EngineConfig{ID: "codex"},
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+		Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 	}
 
 	err := validateSandboxConfig(workflowData)
@@ -243,10 +243,10 @@ func TestValidateAgentMemoryLimit(t *testing.T) {
 func TestValidateSandboxConfigMemory(t *testing.T) {
 	t.Run("valid memory passes validation", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Tools: NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{Memory: "4g"},
-			}},
+			},
 		}
 		err := validateSandboxConfig(workflowData)
 		assert.NoError(t, err, "valid memory should pass validation")
@@ -254,10 +254,10 @@ func TestValidateSandboxConfigMemory(t *testing.T) {
 
 	t.Run("invalid memory format fails validation", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Tools: NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{Memory: "48gb"},
-			}},
+			},
 		}
 		err := validateSandboxConfig(workflowData)
 		require.Error(t, err, "invalid memory format should fail validation")
@@ -266,10 +266,10 @@ func TestValidateSandboxConfigMemory(t *testing.T) {
 
 	t.Run("leading zero memory format explains why it is invalid", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Tools: NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{Memory: "08g"},
-			}},
+			},
 		}
 		err := validateSandboxConfig(workflowData)
 		require.Error(t, err, "leading-zero memory format should fail validation")
@@ -278,10 +278,10 @@ func TestValidateSandboxConfigMemory(t *testing.T) {
 
 	t.Run("absent memory skips validation", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Tools: NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{},
-			}},
+			},
 		}
 		err := validateSandboxConfig(workflowData)
 		assert.NoError(t, err, "absent memory should pass validation")
@@ -291,10 +291,10 @@ func TestValidateSandboxConfigMemory(t *testing.T) {
 func TestValidateSandboxConfigAllowHostPorts(t *testing.T) {
 	t.Run("valid allow-host-ports passes validation", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Tools: NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables, AllowHostPorts: []int{8081, 9000}},
-			}},
+			},
 		}
 
 		err := validateSandboxConfig(workflowData)
@@ -303,10 +303,10 @@ func TestValidateSandboxConfigAllowHostPorts(t *testing.T) {
 
 	t.Run("out-of-range allow-host-ports fails validation", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Tools: NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables, AllowHostPorts: []int{0}},
-			}},
+			},
 		}
 
 		err := validateSandboxConfig(workflowData)
@@ -317,10 +317,10 @@ func TestValidateSandboxConfigAllowHostPorts(t *testing.T) {
 
 	t.Run("dangerous allow-host-ports fails validation", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Tools: NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables, AllowHostPorts: []int{5432}},
-			}},
+			},
 		}
 
 		err := validateSandboxConfig(workflowData)
@@ -333,10 +333,10 @@ func TestValidateSandboxConfigAllowHostPorts(t *testing.T) {
 
 	t.Run("allow-host-ports requires the docker-sudo-iptables runtime", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Tools: NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{AllowHostPorts: []int{9000}},
-			}},
+			},
 		}
 
 		err := validateSandboxConfig(workflowData)
@@ -349,15 +349,15 @@ func TestValidateSandboxConfigAllowHostPorts(t *testing.T) {
 func TestValidateSandboxConfigDynamicEnclaveDelegationControlPort(t *testing.T) {
 	t.Run("port leaving room for the control port passes validation", func(t *testing.T) {
 		data := dynamicEnclaveWorkflowData()
-		data.Tools = map[string]any{"github": map[string]any{"mode": "remote"}}
-		data.Slices.Sandbox.MCP.Port = int(constants.MaxNetworkPort) - enclaveDelegationControlPortOffset
+		data.Tools = NewTools(map[string]any{"github": map[string]any{"mode": "remote"}})
+		data.Sandbox.MCP.Port = int(constants.MaxNetworkPort) - enclaveDelegationControlPortOffset
 		require.NoError(t, validateSandboxConfig(data))
 	})
 
 	t.Run("port that overflows the derived control port fails validation", func(t *testing.T) {
 		data := dynamicEnclaveWorkflowData()
-		data.Tools = map[string]any{"github": map[string]any{"mode": "remote"}}
-		data.Slices.Sandbox.MCP.Port = int(constants.MaxNetworkPort) - enclaveDelegationControlPortOffset + 1
+		data.Tools = NewTools(map[string]any{"github": map[string]any{"mode": "remote"}})
+		data.Sandbox.MCP.Port = int(constants.MaxNetworkPort) - enclaveDelegationControlPortOffset + 1
 		err := validateSandboxConfig(data)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "sandbox.mcp.port")
@@ -366,8 +366,8 @@ func TestValidateSandboxConfigDynamicEnclaveDelegationControlPort(t *testing.T) 
 
 	t.Run("port near the max is fine without dynamic enclave delegation", func(t *testing.T) {
 		data := &WorkflowData{
-			Tools:  map[string]any{"github": map[string]any{"mode": "remote"}},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}, MCP: &sandbox.MCPConfig{Port: int(constants.MaxNetworkPort) - 1}}},
+			Tools:   NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
+			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}, MCP: &sandbox.MCPConfig{Port: int(constants.MaxNetworkPort) - 1}},
 		}
 		require.NoError(t, validateSandboxConfig(data))
 	})

@@ -75,7 +75,6 @@ tools:
   cli-proxy: true
 features:
   system-prompt: eager # Pi lazy mode does not support the PR data and Python setup steps.
-  gh-aw-detection: true
 experiments:
   nlp_prompt_style:
     variants: [concise, structured]

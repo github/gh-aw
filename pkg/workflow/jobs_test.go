@@ -717,9 +717,9 @@ func TestRewriteWindowsPathOutputs(t *testing.T) {
 
 func TestRenderStepForRunnerGivesSafeCopyRunnerTempPaths(t *testing.T) {
 	geminiStep := strings.Join((&GeminiEngine{}).GetPreBundleSteps(nil)[0], "\n") + "\n"
-	detectionSteps := (&Compiler{}).buildCopyDetectionFirewallLogsStep(&WorkflowData{
-		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
-	})
+	detectionSteps := (&Compiler{}).buildCopyDetectionFirewallLogsStep(NewMainEngineRun(&WorkflowData{
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+	}))
 	if len(detectionSteps) == 0 {
 		t.Fatal("detection firewall copy step was not generated")
 	}
@@ -979,9 +979,7 @@ func TestBuildCustomJobsActivationDependency(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := &Compiler{
-				jobManager: NewJobManager(),
-			}
+			c := newJobBuilderCompiler()
 
 			data := &WorkflowData{
 				Jobs: tt.jobs,

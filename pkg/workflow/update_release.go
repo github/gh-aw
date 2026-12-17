@@ -2,14 +2,12 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var updateReleaseLog = logger.New("workflow:update_release")
 
-// UpdateReleaseConfig holds configuration for updating GitHub releases from agent output
-type UpdateReleaseConfig struct {
-	UpdateEntityConfig `yaml:",inline"`
-}
+type UpdateReleaseConfig = model.UpdateReleaseConfig
 
 // parseUpdateReleaseConfig handles update-release configuration
 func (c *Compiler) parseUpdateReleaseConfig(outputMap map[string]any) *UpdateReleaseConfig {

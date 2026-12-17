@@ -30,7 +30,7 @@ func TestRuntimeCheckoutAllowPrivateReposParsing(t *testing.T) {
 		_, err := checkoutConfigFromMap(map[string]any{"multi": true, "repository": "org/a", "allow-private-repos": allowed})
 		require.ErrorContains(t, err, "checkout.allow-private-repos requires checkout.allowed-repos")
 		_, err = NewCompiler().CompileToYAML(&WorkflowData{
-			Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{Multi: true, Repository: "org/a", AllowPrivateRepos: &allowed}}}},
+			Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{Multi: true, Repository: "org/a", AllowPrivateRepos: &allowed}}},
 		}, filepath.Join(t.TempDir(), "worker.md"))
 		require.ErrorContains(t, err, "checkout.allow-private-repos requires checkout.allowed-repos")
 	}

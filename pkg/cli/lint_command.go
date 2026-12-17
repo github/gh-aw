@@ -143,9 +143,9 @@ func runLintCommand(cmd *cobra.Command, args []string) (resultErr error) {
 	if len(actionFiles) == 0 {
 		return workflowLintErr
 	}
-	initActionlintStats()
-	defer displayActionlintSummary()
-	actionlintErr := runActionlintOnFilesWithOptions(cmd.Context(), actionFiles, verbose, true, actionlintRunOptions{
+	stats := newActionlintStats()
+	defer displayActionlintSummary(stats)
+	actionlintErr := runActionlintOnFilesWithOptions(cmd.Context(), actionFiles, verbose, true, stats, actionlintRunOptions{
 		IncludeShellcheck: includeShellcheck,
 		IncludePyflakes:   includePyflakes,
 		IgnorePatterns:    defaultGhAwActionlintIgnorePatterns,

@@ -56,6 +56,7 @@ type MCPConfigRenderer struct {
 	// replacements from aw.json container_pins. Used to redirect the container field
 	// to a private registry mirror. Nil when no container_pins are configured.
 	ContainerPinMappings map[string]string
+	actionPins           actionPinServices
 }
 
 // ToolConfig represents a tool configuration interface for type safety

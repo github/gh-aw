@@ -36,7 +36,7 @@ This is a test workflow with anonymous bash syntax.
 
 	// Create compiler
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(false) // Enable validation
+	compiler.skipValidation = false // Enable validation
 
 	// Try to compile - should fail
 	err = compiler.CompileWorkflow(workflowPath)
@@ -91,8 +91,7 @@ This is a test workflow.
 			err := os.WriteFile(workflowPath, []byte(workflowContent), 0644)
 			require.NoError(t, err, "Failed to create test workflow file")
 
-			compiler := NewCompiler()
-			compiler.SetSkipValidation(false)
+			compiler := NewFileCompiler(CompilerOptions{Validate: true})
 
 			// Should compile successfully
 			err = compiler.CompileWorkflow(workflowPath)

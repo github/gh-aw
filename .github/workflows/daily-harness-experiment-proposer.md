@@ -63,7 +63,6 @@ imports:
 
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 
 steps:
   - name: Build gh-aw from source

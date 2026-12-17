@@ -25,6 +25,59 @@ func compileMCPGatewayConfigSchema(t *testing.T) *jsonschema.Schema {
 	return schema
 }
 
+func TestMCPGatewayExpandedPayload(t *testing.T) {
+	step := reviewBatchMCPGateway(t, "copilot", `tools:
+  github: false
+  bash: [echo]
+  cli-proxy: true
+mcp-servers:
+  docs:
+    type: http
+    url: https://example.com/mcp
+    headers:
+      X-Ref: "${{ github.ref }}"
+    allowed: [search]
+    required: false
+  local:
+    container: example/mcp:v1
+    entrypointArgs: ['--name=literal', '${{ github.run_id }}']
+`)
+	_, list, found := strings.Cut(step["run"].(string), "export GH_AW_MCP_CLI_SERVERS='")
+	require.True(t, found)
+	list, _, found = strings.Cut(list, "'")
+	require.True(t, found)
+	var mounted []string
+	require.NoError(t, json.Unmarshal([]byte(list), &mounted))
+	require.Contains(t, mounted, "docs")
+
+	t.Setenv("MCP_GATEWAY_DOMAIN", "localhost")
+	t.Setenv("MCP_GATEWAY_AGENT_ID", "test-agent")
+	t.Setenv("MCP_GATEWAY_PAYLOAD_DIR", "/tmp/payloads")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://example.com/traces")
+	t.Setenv("GITHUB_AW_OTEL_TRACE_ID", "0123456789abcdef0123456789abcdef")
+	t.Setenv("GITHUB_AW_OTEL_PARENT_SPAN_ID", "0123456789abcdef")
+	expanded := reviewBatchMCPJSON(t, step)
+	payload := reviewBatchMCPResolve(t, expanded, step, map[string]string{
+		"${{ github.ref }}":    "refs/heads/main",
+		"${{ github.run_id }}": "123",
+	})
+	require.NoError(t, compileMCPGatewayConfigSchema(t).Validate(payload))
+	gateway := requireObject(t, payload, "gateway")
+	require.InDelta(t, 8080, gateway["port"], 0)
+	require.Equal(t, "test-agent", gateway["agentId"])
+	servers := requireObject(t, payload, "mcpServers")
+	for _, name := range mounted {
+		require.Contains(t, servers, name)
+	}
+	docs := requireObject(t, servers, "docs")
+	require.Equal(t, "https://example.com/mcp", docs["url"])
+	require.Equal(t, false, docs["required"])
+	require.Equal(t, "refs/heads/main", requireObject(t, docs, "headers")["X-Ref"])
+	local := requireObject(t, servers, "local")
+	require.Equal(t, "example/mcp:v1", local["container"])
+	require.Equal(t, []any{"--name=literal", "123"}, local["entrypointArgs"])
+}
+
 func TestMCPGatewayAzureAuthSchema(t *testing.T) {
 	raw, err := os.ReadFile(mcpGatewayConfigSchemaPath)
 	require.NoError(t, err)

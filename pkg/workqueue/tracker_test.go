@@ -68,3 +68,56 @@ func TestPolicyEnvMode(t *testing.T) {
 	env.Pools["board"] = pool
 	require.ErrorContains(t, ValidatePolicyEnv(env), "policy_invalid: pool board mode must be project when set")
 }
+
+func TestPolicyEnvDeadline(t *testing.T) {
+	settings, err := ParseSettings([]byte(`{"pools":{"daily":{"frequency":"daily"},"hourly":{"frequency":"every 1h"}}}`))
+	require.NoError(t, err)
+	env, err := BuildPolicyEnv(settings, "owner/repo", []string{"worker"})
+	require.NoError(t, err)
+	assert.Equal(t, 4320, env.Pools["daily"].Deadline)
+	assert.Zero(t, env.Pools["hourly"].Deadline)
+	require.NoError(t, ValidatePolicyEnv(env))
+	encoded, err := env.MarshalJSON()
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"daily":{"concurrency":16,"max_attempts":3,"deadline":4320}`)
+	assert.Contains(t, string(encoded), `"hourly":{"concurrency":16,"max_attempts":3}`)
+}
+
+func TestParsePolicyEnvDeadline(t *testing.T) {
+	base := `{"version":6,"pending_limit":4096,"issues":false,"effect_scope":"owner/repo","workers":["worker"],"pools":{"default":{"concurrency":16,"max_attempts":3`
+	for _, tc := range []struct {
+		name      string
+		deadline  string
+		wantError bool
+	}{
+		{name: "omitted"},
+		{name: "positive", deadline: `,"deadline":30`},
+		{name: "null", deadline: `,"deadline":null`, wantError: true},
+		{name: "zero", deadline: `,"deadline":0`, wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := []byte(base + tc.deadline + `}}}`)
+			env, err := ParsePolicyEnv(input)
+			if tc.wantError {
+				require.ErrorContains(t, err, "policy_invalid: pool default deadline")
+				return
+			}
+			require.NoError(t, err)
+			if tc.name == "positive" {
+				assert.Equal(t, 30, env.Pools["default"].Deadline)
+			} else {
+				assert.Zero(t, env.Pools["default"].Deadline)
+			}
+		})
+	}
+}
+
+func TestPolicyEnvMarshalPreservesNilPools(t *testing.T) {
+	nilPools, err := (PolicyEnv{}).MarshalJSON()
+	require.NoError(t, err)
+	emptyPools, err := (PolicyEnv{Pools: map[string]PoolEnv{}}).MarshalJSON()
+	require.NoError(t, err)
+
+	assert.Contains(t, string(nilPools), `"pools":null`)
+	assert.Contains(t, string(emptyPools), `"pools":{}`)
+}

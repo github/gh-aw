@@ -6,45 +6,34 @@ import (
 	"path"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 )
 
-// GraderJobInput excludes the workflow's authentication, environment and telemetry.
-type GraderJobInput struct {
-	workflowName   string
-	actionTag      string
-	setupRef       string
-	artifactPrefix string
-	manifestEnv    string
-}
+type GraderJobInput = agentrun.GraderJobInput
 
 func (c *Compiler) newGraderJobInput(data *WorkflowData) (*GraderJobInput, error) {
-	if len(data.Slices.Graders.CustomGraderIDs()) == 0 {
+	if len(data.Graders.CustomGraderIDs()) == 0 {
 		return nil, nil
 	}
 	if isWorkQueueParticipant(data) {
 		return nil, errors.New("custom graders require a published conclusion session and are not supported for work-queue participant workflows")
 	}
-	env, err := graderEnvironmentForJob(&data.Slices.Graders, true)
+	env, err := graderEnvironmentForJob(&data.Graders, true)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize custom graders: %w", err)
 	}
-	return &GraderJobInput{
-		workflowName:   data.Name,
-		actionTag:      getActionTagFromFeatures(data),
-		setupRef:       c.resolveActionReference("./actions/setup", data),
-		artifactPrefix: artifactPrefixExprForDownstreamJob(data),
-		manifestEnv:    env,
-	}, nil
+	return agentrun.NewGraderJob(data.DisplayName, getActionTagFromFeatures(data),
+		c.resolveActionReference("./actions/setup", data), artifactPrefixExprForDownstreamJob(data), env), nil
 }
 
 func (c *Compiler) buildCustomGradersJob(input *GraderJobInput) *Job {
-	steps := c.checkoutActionsFolder(input.actionTag)
+	steps := c.checkoutActionsFolder(input.ActionTag(), false)
 	steps = append(steps, c.renderSetupStep(setupStep{
-		ref: input.setupRef, destination: SetupActionDestination,
-		env: setupWorkflowEnv(input.workflowName, ""),
+		ref: input.SetupRef(), destination: SetupActionDestination,
+		env: setupWorkflowEnv(input.WorkflowName(), ""),
 	})...)
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
-		ArtifactName:    input.artifactPrefix + constants.UsageArtifactName.String(),
+		ArtifactName:    input.ArtifactPrefix() + constants.UsageArtifactName.String(),
 		DownloadPath:    path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String()),
 		StepName:        "Download unified session",
 		ContinueOnError: new(false),
@@ -52,7 +41,7 @@ func (c *Compiler) buildCustomGradersJob(input *GraderJobInput) *Job {
 	steps = append(steps,
 		"      - name: Run isolated custom graders\n",
 		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
-		"        env:\n", input.manifestEnv,
+		"        env:\n", input.ManifestEnv(),
 		"        with:\n",
 		"          script: |\n",
 		fmt.Sprintf("            const { setupGlobals } = require('%s/setup_globals.cjs');\n", SetupActionDestination),
@@ -63,7 +52,7 @@ func (c *Compiler) buildCustomGradersJob(input *GraderJobInput) *Job {
 		"        if: always()\n",
 		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/upload-artifact")),
 		"        with:\n",
-		fmt.Sprintf("          name: %s%s\n", input.artifactPrefix, constants.GradersArtifactName),
+		fmt.Sprintf("          name: %s%s\n", input.ArtifactPrefix(), constants.GradersArtifactName),
 		"          path: /tmp/gh-aw/custom-graders/*.json\n",
 		"          if-no-files-found: error\n",
 	)
@@ -72,7 +61,7 @@ func (c *Compiler) buildCustomGradersJob(input *GraderJobInput) *Job {
 		RunsOn:         "runs-on: ubuntu-latest",
 		Needs:          []string{string(constants.ActivationJobName), string(constants.ConclusionJobName)},
 		If:             "always() && needs.conclusion.result == 'success'",
-		Permissions:    NewPermissionsContentsRead().RenderToYAML(),
+		Permissions:    NewPermissionsContentsRead(),
 		TimeoutMinutes: 10,
 		Steps:          steps,
 	}

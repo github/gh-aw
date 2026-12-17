@@ -7,6 +7,8 @@ sidebar:
 
 import CopyEntireFileButton from '../../../components/CopyEntireFileButton.astro';
 import Video from '../../../components/Video.astro';
+import { Image } from 'astro:assets';
+import creatingWorkflowFlow from '../../../assets/diagrams/creating-workflows-2026-12-15.svg';
 
 A GitHub Agentic Workflows source is a Markdown file in `.github/workflows/` that describes AI-powered repository automation. YAML frontmatter configures triggers, permissions, tools, safe outputs, and the AI engine; the Markdown body contains natural-language instructions. The `gh aw compile` command turns this source into the `.lock.yml` GitHub Actions workflow that runs GitHub Copilot, Claude Code, OpenAI Codex, Google Gemini, or Pi.
 
@@ -128,6 +130,8 @@ If you prefer to create workflows manually, you can
    ```
 
    This will generate a workflow YAML lock file `.github/workflows/<workflow-name>.lock.yml` based on the content of your markdown file.
+
+<Image src={creatingWorkflowFlow} alt="Manual workflow flow: write the Markdown source in .github/workflows, run gh aw compile to create the lock file, commit both files, then run the workflow." />
 
 5. Add, commit and push the workflow file and its lock file to your repository.
 

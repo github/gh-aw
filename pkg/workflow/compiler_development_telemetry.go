@@ -19,39 +19,43 @@ func (c *Compiler) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData,
 	if !c.dryRun {
 		return data, nil
 	}
-	result := c.dryRunWorkflowData(data)
-	before := *result
-	defer logDryRunWorkflowChanges(&before, result)
+	result := applyDryRunSemanticNarrowing(data)
+	defer logDryRunWorkflowChanges(data, result)
 	// Remove authored code and credentials before job construction and token wiring.
-	result.CustomSteps = ""
+	result.Steps = ""
 	result.PostSteps = ""
 	if err := prepareDryRunWorkflowDispatch(result); err != nil {
 		return nil, err
 	}
-	if result.Env != "" {
-		env, err := removeDryRunTelemetryEnv(result.Env)
-		if err != nil {
-			return nil, err
-		}
-		result.Env = env
+	env, err := filterDryRunWorkflowEnv(result.Env)
+	if err != nil {
+		return nil, err
 	}
-	result.EnvSources = maps.Clone(data.EnvSources)
-	for name := range result.EnvSources {
-		if isDryRunTelemetryEnv(name) {
-			delete(result.EnvSources, name)
-		}
-	}
-	if result.EngineConfig != nil {
-		engine := *result.EngineConfig
+	result.Env = env
+	if result.Engine != nil {
+		engine := *result.Engine
 		engine.Env = maps.Clone(engine.Env)
 		for name := range engine.Env {
 			if isDryRunTelemetryEnv(name) {
 				delete(engine.Env, name)
 			}
 		}
-		result.EngineConfig = &engine
+		result.Engine = &engine
 	}
 	return result, nil
+}
+
+func filterDryRunWorkflowEnv(env WorkflowEnv) (WorkflowEnv, error) {
+	if env.YAML != "" {
+		filtered, err := removeDryRunTelemetryEnv(env.YAML)
+		if err != nil {
+			return WorkflowEnv{}, err
+		}
+		env.YAML = filtered
+	}
+	env.Sources = maps.Clone(env.Sources)
+	maps.DeleteFunc(env.Sources, func(name, _ string) bool { return isDryRunTelemetryEnv(name) })
+	return env, nil
 }
 
 func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
@@ -85,11 +89,11 @@ func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
 			}
 		}
 		on.Content = append(on.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "workflow_dispatch"}, dispatch)
-		data.Triggers.dispatchInputs = data.Triggers.callInputs
-		data.Triggers.hasDispatchInputs = len(data.Triggers.callInputs) > 0
+		data.Triggers.DispatchInputs = data.Triggers.CallInputs
+		data.Triggers.HasDispatchInputs = len(data.Triggers.CallInputs) > 0
 		changed = true
 	}
-	data.Triggers.addDispatch()
+	data.Triggers.AddDispatch()
 	if changed {
 		var rendered strings.Builder
 		encoder := yaml.NewEncoder(&rendered)
@@ -147,34 +151,45 @@ func removeDryRunTelemetryEnv(content string) (string, error) {
 	return rewriteDryRunTelemetryEnv(content, nil)
 }
 
+var dryRunTelemetryOptOuts = map[string]string{
+	"DO_NOT_TRACK":                             "1",
+	"OTEL_SDK_DISABLED":                        "true",
+	"GH_TELEMETRY":                             "false",
+	"DISABLE_TELEMETRY":                        "1",
+	"DISABLE_ERROR_REPORTING":                  "1",
+	"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+}
+
 func disableDryRunTelemetryEnv(content string) (string, error) {
-	return rewriteDryRunTelemetryEnv(content, map[string]string{
-		"DO_NOT_TRACK":                             "1",
-		"OTEL_SDK_DISABLED":                        "true",
-		"GH_TELEMETRY":                             "false",
-		"DISABLE_TELEMETRY":                        "1",
-		"DISABLE_ERROR_REPORTING":                  "1",
-		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-	})
+	return rewriteDryRunTelemetryEnv(content, dryRunTelemetryOptOuts)
 }
 
 func rewriteDryRunTelemetryEnv(content string, optOuts map[string]string) (string, error) {
+	prefix, rewritten, err := rewriteDryRunTelemetryEnvWithPrefix(content, optOuts)
+	if err != nil {
+		return "", err
+	}
+	return prefix + rewritten, nil
+}
+
+func rewriteDryRunTelemetryEnvWithPrefix(content string, optOuts map[string]string) (string, string, error) {
 	var document yaml.Node
 	if err := yaml.Unmarshal([]byte(content), &document); err != nil {
-		return "", fmt.Errorf("cannot remove dry-run telemetry environment variables: %w", err)
+		return "", "", fmt.Errorf("cannot remove dry-run telemetry environment variables: %w", err)
 	}
 	if len(document.Content) != 1 {
-		return "", errors.New("dry-run telemetry filtering requires one workflow YAML document")
+		return "", "", errors.New("dry-run telemetry filtering requires one workflow YAML document")
 	}
 	root := document.Content[0] //nolint:uncheckedsliceindex // Exactly one document is required above.
 	lines := strings.SplitAfter(content, "\n")
 	var edits []dryRunEnvEdit
+	var workflowEnvPrefix string
 	if len(optOuts) > 0 && artifactMappingValue(root, "env") == nil {
 		rendered, err := MarshalWithFieldOrder(map[string]any{"env": optOuts}, []string{"env"})
 		if err != nil {
-			return "", fmt.Errorf("cannot render dry-run telemetry opt-outs: %w", err)
+			return "", "", fmt.Errorf("cannot render dry-run telemetry opt-outs: %w", err)
 		}
-		edits = append(edits, dryRunEnvEdit{content: string(rendered) + "\n"})
+		workflowEnvPrefix = string(rendered) + "\n"
 	}
 	for _, owner := range dryRunEnvOwners(root) {
 		if owner.Kind != yaml.MappingNode {
@@ -187,7 +202,7 @@ func rewriteDryRunTelemetryEnv(content string, optOuts map[string]string) (strin
 			value := owner.Content[i+1] //nolint:uncheckedsliceindex // The value index is checked above.
 			edit, err := dryRunTelemetryEnvEdit(key, value, lines, optOuts, owner == root)
 			if err != nil {
-				return "", err
+				return "", "", err
 			}
 			if edit != nil {
 				edits = append(edits, *edit)
@@ -199,14 +214,14 @@ func rewriteDryRunTelemetryEnv(content string, optOuts map[string]string) (strin
 	start := 0
 	for _, edit := range edits {
 		if edit.start < start {
-			return "", fmt.Errorf("dry-run telemetry environment mappings overlap on line %d", edit.start+1)
+			return "", "", fmt.Errorf("dry-run telemetry environment mappings overlap on line %d", edit.start+1)
 		}
 		result.WriteString(strings.Join(lines[start:edit.start], ""))
 		result.WriteString(edit.content)
 		start = edit.end
 	}
 	result.WriteString(strings.Join(lines[start:], ""))
-	return result.String(), nil
+	return workflowEnvPrefix, result.String(), nil
 }
 
 func dryRunEnvOwners(root *yaml.Node) []*yaml.Node {

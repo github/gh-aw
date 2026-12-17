@@ -52,7 +52,6 @@ evals:
     question: Were conformance violations fixed in validated pull requests, or was noop used when implementation was compliant?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 # Daily Safe Outputs Conformance Checker

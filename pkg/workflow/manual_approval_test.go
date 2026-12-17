@@ -89,8 +89,8 @@ func TestResolveRunGatingManualApproval(t *testing.T) {
 				return
 			}
 
-			if workflowData.Slices.RunGating.ManualApproval != tt.wantApproval {
-				t.Errorf("workflowData.Slices.RunGating.ManualApproval = %v, want %v", workflowData.Slices.RunGating.ManualApproval, tt.wantApproval)
+			if workflowData.Triggers.RunGating.ManualApproval != tt.wantApproval {
+				t.Errorf("workflowData.Slices.RunGating.ManualApproval = %v, want %v", workflowData.Triggers.RunGating.ManualApproval, tt.wantApproval)
 			}
 		})
 	}

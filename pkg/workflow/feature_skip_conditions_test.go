@@ -11,7 +11,6 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
-	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -40,15 +39,15 @@ func TestResolveSkipConditions(t *testing.T) {
 		}
 		require.NoError(t, c.resolveSkipConditions(map[string]any{"on": on}, data, imports))
 
-		assert.Equal(t, &skipconditions.MatchConfig{Query: "is:issue", Max: 4, Scope: "none"}, data.Slices.SkipConditions.IfMatch)
-		assert.Equal(t, []string{"admin", "maintain"}, data.Slices.SkipConditions.Roles)
+		assert.Equal(t, &skipconditions.MatchConfig{Query: "is:issue", Max: 4, Scope: "none"}, data.Triggers.SkipConditions.IfMatch)
+		assert.Equal(t, []string{"admin", "maintain"}, data.Triggers.SkipConditions.Roles)
 		assert.Equal(t, []string{
 			"dependabot[bot]",
 			"copilot-swe-agent",
 			"Copilot",
 			"copilot",
 			"@app/copilot-swe-agent",
-		}, data.Slices.SkipConditions.Bots)
+		}, data.Triggers.SkipConditions.Bots)
 	})
 
 	t.Run("trigger shape controls imported search gates while always unioning roles and bots", func(t *testing.T) {
@@ -111,14 +110,14 @@ func TestResolveSkipConditions(t *testing.T) {
 				require.NoError(t, c.resolveSkipConditions(tc.frontmatter, data, imports))
 
 				if tc.wantSearchGates {
-					assert.Equal(t, &skipconditions.MatchConfig{Query: "is:issue is:open label:imported", Max: 1}, data.Slices.SkipConditions.IfMatch)
-					assert.Equal(t, &skipconditions.NoMatchConfig{Query: "is:pr is:open", Min: 2}, data.Slices.SkipConditions.IfNoMatch)
+					assert.Equal(t, &skipconditions.MatchConfig{Query: "is:issue is:open label:imported", Max: 1}, data.Triggers.SkipConditions.IfMatch)
+					assert.Equal(t, &skipconditions.NoMatchConfig{Query: "is:pr is:open", Min: 2}, data.Triggers.SkipConditions.IfNoMatch)
 				} else {
-					assert.Nil(t, data.Slices.SkipConditions.IfMatch)
-					assert.Nil(t, data.Slices.SkipConditions.IfNoMatch)
+					assert.Nil(t, data.Triggers.SkipConditions.IfMatch)
+					assert.Nil(t, data.Triggers.SkipConditions.IfNoMatch)
 				}
-				assert.Equal(t, []string{"write"}, data.Slices.SkipConditions.Roles)
-				assert.Equal(t, []string{"renovate[bot]"}, data.Slices.SkipConditions.Bots)
+				assert.Equal(t, []string{"write"}, data.Triggers.SkipConditions.Roles)
+				assert.Equal(t, []string{"renovate[bot]"}, data.Triggers.SkipConditions.Bots)
 				assert.True(t, skipConditionsRequirePreActivationJob(data))
 			})
 		}
@@ -136,12 +135,12 @@ func TestResolveSkipConditions(t *testing.T) {
 			},
 		}
 		require.NoError(t, c.resolveSkipConditions(map[string]any{"on": map[string]any{"push": nil}}, data, imports))
-		assert.Equal(t, skipconditions.Config{}, data.Slices.SkipConditions)
+		assert.Equal(t, skipconditions.Config{}, data.Triggers.SkipConditions)
 	})
 
 	t.Run("skip-if-check-failing alone does not require pre_activation job", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				SkipConditions: skipconditions.Config{
 					IfCheckFailing: &skipconditions.CheckFailingConfig{},
 				},
@@ -179,20 +178,15 @@ func TestResolveSkipConditions(t *testing.T) {
 				"workflow_dispatch": nil,
 			},
 		}
-		data := &WorkflowData{
-			Slices: FeatureSlices{
-				TriggerAccess: triggeraccess.Config{
-					Roles: []string{"admin", "maintainer", "write"},
-				},
-				SkipConditions: skipconditions.Config{
-					IfMatch: &skipconditions.MatchConfig{Query: "is:issue is:open", Max: 1},
-				},
-			},
+		data := &WorkflowData{Triggers: summarizeTriggers(frontmatter)}
+		data.Triggers.TriggerAccess.Roles = []string{"admin", "maintainer", "write"}
+		require.False(t, c.needsRoleCheck(data), "safe-only triggers should not need a role check without the search gate")
+		data.Triggers.SkipConditions = skipconditions.Config{
+			IfMatch: &skipconditions.MatchConfig{Query: "is:issue is:open", Max: 1},
 		}
-		data.Triggers = summarizeTriggers(frontmatter)
 		assert.True(t, c.needsRoleCheck(data))
 
-		data.Slices.TriggerAccess.Roles = []string{"all"}
+		data.Triggers.TriggerAccess.Roles = []string{"all"}
 		assert.False(t, c.needsRoleCheck(data))
 	})
 }
@@ -254,7 +248,7 @@ imports:
     types:
       - opened
 # skip-if-match: is:issue is:open label:blocked # Skip-if-match processed as search check in pre-activation job`, data.Triggers.YAML)
-		assert.NotContains(t, data.SourceDocument.Frontmatter["on"], "skip-if-match")
+		assert.NotContains(t, data.Document.Source.Frontmatter()["on"], "skip-if-match")
 
 		output, err := c.CompileToYAML(data, workflowFile)
 		require.NoError(t, err)
@@ -301,7 +295,7 @@ imports:
 # skip-if-match: # Skip-if-match processed as search check in pre-activation job
 # max: 2
 # query: is:issue is:open label:blocked`, data.Triggers.YAML)
-		assert.NotContains(t, data.SourceDocument.Frontmatter["on"], "skip-if-match")
+		assert.NotContains(t, data.Document.Source.Frontmatter()["on"], "skip-if-match")
 
 		output, err := c.CompileToYAML(data, workflowFile)
 		require.NoError(t, err)

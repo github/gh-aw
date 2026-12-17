@@ -193,24 +193,24 @@ func TestDecodeImport_WarningsAndSanitization(t *testing.T) {
 			},
 		}, "second.md")
 
-		resolved, err := Resolve(Config{}, []ImportEntry{
+		resolved, diagnostics, err := Resolve(Config{}, []ImportEntry{
 			{Path: "first.md", Config: first},
 			{Path: "second.md", Config: second},
 		}, ResolveOptions{})
 		require.NoError(t, err)
 		require.NotNil(t, resolved.DefaultPricing)
 		assert.InDelta(t, 5.0, resolved.DefaultPricing.Input, 1e-9)
-		assert.Empty(t, resolved.Warnings, "later malformed pricing must not warn after a valid first import")
+		assert.Empty(t, diagnostics.Warnings, "later malformed pricing must not warn after a valid first import")
 
 		// Reversed order still warns before the valid second import.
-		reversed, err := Resolve(Config{}, []ImportEntry{
+		reversed, diags, err := Resolve(Config{}, []ImportEntry{
 			{Path: "second.md", Config: second},
 			{Path: "first.md", Config: first},
 		}, ResolveOptions{})
 		require.NoError(t, err)
 		require.NotNil(t, reversed.DefaultPricing)
-		require.Len(t, reversed.Warnings, 1)
-		assert.Contains(t, reversed.Warnings[0], "models.default-ai-credits-pricing must be an object")
+		require.Len(t, diags.Warnings, 1)
+		assert.Contains(t, diags.Warnings[0], "models.default-ai-credits-pricing must be an object")
 	})
 }
 
@@ -221,10 +221,10 @@ func TestResolve_AliasPrecedence(t *testing.T) {
 	}
 
 	t.Run("no user aliases returns builtin map directly", func(t *testing.T) {
-		resolved, err := Resolve(Config{}, nil, ResolveOptions{BuiltinAliases: builtins})
+		resolved, _, err := Resolve(Config{}, nil, ResolveOptions{BuiltinAliases: builtins})
 		require.NoError(t, err)
 		assert.Equal(t, builtins, resolved.Aliases)
-		assert.False(t, resolved.HasCustomAutoAlias())
+		assert.False(t, resolved.HasCustomAlias("auto"))
 	})
 
 	t.Run("builtin then first import wins then main wins", func(t *testing.T) {
@@ -240,13 +240,13 @@ func TestResolve_AliasPrecedence(t *testing.T) {
 			Aliases: map[string][]string{"opus": {"copilot/main-opus"}},
 		}
 
-		resolved, err := Resolve(main, []ImportEntry{imp1, imp2}, ResolveOptions{BuiltinAliases: builtins})
+		resolved, _, err := Resolve(main, []ImportEntry{imp1, imp2}, ResolveOptions{BuiltinAliases: builtins})
 		require.NoError(t, err)
 		assert.Equal(t, []string{"copilot/main-opus"}, resolved.Aliases["opus"])
 		assert.Equal(t, []string{"copilot/imp1-team"}, resolved.Aliases["team"])
 		assert.Equal(t, []string{"copilot/imp2-extra"}, resolved.Aliases["extra"])
 		assert.Equal(t, []string{"copilot/builtin-sonnet"}, resolved.Aliases["sonnet"])
-		assert.True(t, resolved.HasCustomAutoAlias())
+		assert.True(t, resolved.HasCustomAlias("auto"))
 		// Builtin map must not be mutated.
 		assert.Equal(t, []string{"copilot/builtin-opus"}, builtins["opus"])
 	})
@@ -254,7 +254,7 @@ func TestResolve_AliasPrecedence(t *testing.T) {
 
 func TestResolve_PolicyUnionAndConflicts(t *testing.T) {
 	t.Run("unions imports and main and sorts deterministically", func(t *testing.T) {
-		resolved, err := Resolve(
+		resolved, _, err := Resolve(
 			Config{Allowed: []string{"gpt-5"}, Blocked: []string{"gemini-pro"}},
 			[]ImportEntry{
 				{Path: "a.md", Config: Config{Allowed: []string{"gpt-5", "claude-sonnet"}, Blocked: []string{"gpt-5-pro"}}},
@@ -268,7 +268,7 @@ func TestResolve_PolicyUnionAndConflicts(t *testing.T) {
 	})
 
 	t.Run("blocked exact and bidirectional wildcard win over allowed", func(t *testing.T) {
-		resolved, err := Resolve(
+		resolved, _, err := Resolve(
 			Config{},
 			[]ImportEntry{
 				{Path: "a.md", Config: Config{
@@ -313,7 +313,7 @@ func TestResolve_CostOverlaysAndDefaultPricing(t *testing.T) {
 		},
 	}
 
-	resolved, err := Resolve(Config{}, []ImportEntry{imp1, imp2}, ResolveOptions{})
+	resolved, _, err := Resolve(Config{}, []ImportEntry{imp1, imp2}, ResolveOptions{})
 	require.NoError(t, err)
 
 	providers := resolved.Costs["providers"].(map[string]any)
@@ -328,7 +328,7 @@ func TestResolve_CostOverlaysAndDefaultPricing(t *testing.T) {
 
 	// Main default pricing overrides imported default pricing.
 	mainPricing := &PricingConfig{Input: 9.0, Output: 18.0}
-	resolvedMain, err := Resolve(Config{DefaultPricing: mainPricing}, []ImportEntry{imp1}, ResolveOptions{})
+	resolvedMain, _, err := Resolve(Config{DefaultPricing: mainPricing}, []ImportEntry{imp1}, ResolveOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, resolvedMain.DefaultPricing)
 	assert.InDelta(t, 9.0, resolvedMain.DefaultPricing.Input, 1e-9)
@@ -336,7 +336,7 @@ func TestResolve_CostOverlaysAndDefaultPricing(t *testing.T) {
 
 func TestResolve_ShortlistConflictsAndEmpty(t *testing.T) {
 	t.Run("single shortlist from import", func(t *testing.T) {
-		resolved, err := Resolve(Config{}, []ImportEntry{
+		resolved, _, err := Resolve(Config{}, []ImportEntry{
 			{Path: "a.md", Config: Config{ShortlistDeclared: true, Shortlist: []string{"gpt-5.6-luna"}}},
 		}, ResolveOptions{})
 		require.NoError(t, err)
@@ -344,7 +344,7 @@ func TestResolve_ShortlistConflictsAndEmpty(t *testing.T) {
 	})
 
 	t.Run("conflict between import and main errors", func(t *testing.T) {
-		_, err := Resolve(
+		_, _, err := Resolve(
 			Config{ShortlistDeclared: true, Shortlist: []string{"gpt-5.6-luna"}},
 			[]ImportEntry{
 				{Path: "a.md", Config: Config{ShortlistDeclared: true, Shortlist: []string{"claude-sonnet-4.6"}}},
@@ -355,7 +355,7 @@ func TestResolve_ShortlistConflictsAndEmpty(t *testing.T) {
 	})
 
 	t.Run("empty shortlist errors", func(t *testing.T) {
-		_, err := Resolve(Config{ShortlistDeclared: true, Shortlist: nil}, nil, ResolveOptions{})
+		_, _, err := Resolve(Config{ShortlistDeclared: true, Shortlist: nil}, nil, ResolveOptions{})
 		require.ErrorContains(t, err, "the router shortlist is empty")
 	})
 }
@@ -366,7 +366,7 @@ func TestResolve_ImportFactsAndRouterOptOut(t *testing.T) {
 		{Path: "b.md", Config: DecodeImport(Section{HasModel: true, Model: "gpt-5.4"}, "b.md")},
 		{Path: "c.md", Config: DecodeImport(Section{HasModelRouting: true, ModelRouting: false}, "c.md")},
 	}
-	resolved, err := Resolve(Config{}, imports, ResolveOptions{})
+	resolved, _, err := Resolve(Config{}, imports, ResolveOptions{})
 	require.NoError(t, err)
 	assert.True(t, resolved.ImportedRouterDisabled)
 	assert.False(t, resolved.MainRouterDisabled)
@@ -404,17 +404,10 @@ func TestResolve_AdaptivePrecedenceAndDryRun(t *testing.T) {
 					Config: Config{Adaptive: imp},
 				})
 			}
-			resolved, err := Resolve(Config{Adaptive: tt.main}, entries, ResolveOptions{RepoAdaptiveRouting: tt.repoDefault})
+			resolved, _, err := Resolve(Config{Adaptive: tt.main}, entries, ResolveOptions{})
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, resolved.AdaptiveSetting)
+			assert.Equal(t, tt.want, Bind(resolved, tt.repoDefault))
 		})
 	}
 
-	t.Run("DryRun suppresses AdaptiveRouting without mutating original", func(t *testing.T) {
-		orig := Resolved{AdaptiveRouting: true, Allowed: []string{"gpt-5"}}
-		dry := orig.DryRun()
-		assert.False(t, dry.AdaptiveRouting)
-		assert.True(t, orig.AdaptiveRouting)
-		assert.Equal(t, []string{"gpt-5"}, dry.Allowed)
-	})
 }

@@ -3,9 +3,15 @@ package actionpins
 import (
 	"fmt"
 	"os"
+
+	"github.com/github/gh-aw/pkg/console"
 )
 
-// emitOnce writes msg to stderr the first time key is seen.
+// WarnOnce reports a pin warning the first time key is seen.
+func (c *PinContext) WarnOnce(key, msg string) {
+	c.emitOnce(key, msg, console.FormatWarningMessage)
+}
+
 func (c *PinContext) emitOnce(key, msg string, format func(string) string) {
 	if c.Warnings == nil {
 		c.Warnings = make(map[string]bool)
@@ -15,6 +21,10 @@ func (c *PinContext) emitOnce(key, msg string, format func(string) string) {
 		return
 	}
 	actionPinsLog.Printf("Emitting message for key=%s", key)
-	fmt.Fprintln(os.Stderr, format(msg))
 	c.Warnings[key] = true
+	if c.EmitWarning != nil {
+		c.EmitWarning(key, format(msg))
+		return
+	}
+	fmt.Fprintln(os.Stderr, format(msg))
 }

@@ -1,10 +1,11 @@
 package workflow
 
-func isOpenAIWIFWithAWF(workflowData *WorkflowData) bool {
+func isOpenAIWIFWithAWF(input engineInput) bool {
+	workflowData := engineSettings(input)
 	if workflowData == nil {
 		return false
 	}
-	auth := resolveOpenAIWIFAuth(workflowData.EngineConfig)
+	auth := resolveOpenAIWIFAuth(workflowData.EngineConfig())
 	return auth != nil && auth.OpenAIIdentityProviderID != "" && auth.ServiceAccountID != "" &&
 		auth.Audience != "" && isFirewallEnabled(workflowData)
 }

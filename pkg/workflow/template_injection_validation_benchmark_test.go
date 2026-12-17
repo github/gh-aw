@@ -7,8 +7,6 @@ import (
 )
 
 func BenchmarkValidateTemplateInjectionFastPath(b *testing.B) {
-	compiler := NewCompiler()
-
 	yamlContent := `
 name: generated-safe-expression
 on: workflow_dispatch
@@ -25,7 +23,7 @@ jobs:
 
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := compiler.validateTemplateInjection(yamlContent, "", "", nil); err != nil {
+		if err := validateTemplateInjection(yamlContent, "", nil); err != nil {
 			b.Fatalf("validateTemplateInjection() error = %v", err)
 		}
 	}

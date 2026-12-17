@@ -5,43 +5,16 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-type ConnectorAzureOIDC struct {
-	TenantID string `json:"azure-tenant-id"`
-	ClientID string `json:"azure-client-id"`
-	Scope    string `json:"azure-scope"`
-	Audience string `json:"audience,omitempty"`
-	Cloud    string `json:"azure-cloud,omitempty"`
-	// AgentID is an optional Entra agent identity. When set, ClientID is its
-	// agent identity blueprint and broker tokens are issued to the agent.
-	AgentID string `json:"azure-agent-id,omitempty"`
-}
+type ConnectorAzureOIDC = model.ConnectorAzureOIDC
 
 var (
 	connectorAzureID    = regexp.MustCompile(`(?i)^(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|\$\{\{\s*vars\.[a-z_][a-z0-9_]*\s*\}\})$`)
 	connectorAzureScope = regexp.MustCompile(`^(?:(?:https|api)://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~-]+)*|[0-9a-fA-F-]{36})/\.default$`)
 )
-
-func (azure *ConnectorAzureOIDC) engineAuth() *EngineAuthConfig {
-	return &EngineAuthConfig{
-		Type: "github-oidc", Provider: "azure",
-		AzureTenantID: azure.TenantID, AzureClientID: azure.ClientID, AzureScope: azure.Scope,
-		Audience: azure.Audience, AzureCloud: azure.Cloud,
-	}
-}
-
-// loginHost returns the Entra authority host for the configured Azure cloud.
-func (azure *ConnectorAzureOIDC) loginHost() string {
-	switch azure.Cloud {
-	case "usgovernment":
-		return "login.microsoftonline.us"
-	case "china":
-		return "login.chinacloudapi.cn"
-	default:
-		return "login.microsoftonline.com"
-	}
-}
 
 func validateConnectorAzureOIDC(alias string, registration ConnectorRegistration) error {
 	for name, azure := range registration.AzureOIDC {

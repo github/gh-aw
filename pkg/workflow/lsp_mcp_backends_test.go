@@ -28,7 +28,7 @@ func TestMarkdownLSPMCPInstallStepHonoursPins(t *testing.T) {
 		version, sum string
 	}{
 		{nil, markdownLSPVersion, "be5098e8213219269c47fc0d916a66fa31ce0602ec967475c722260aabf26087"},
-		{&WorkflowData{Slices: FeatureSlices{LSP: lsp.Resolved{Pins: LSPInstallPins{Markdown: pin}}}}, "2030-01-01", strings.Repeat("a", 64)},
+		{&WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{Pins: LSPInstallPins{Markdown: pin}}}}, "2030-01-01", strings.Repeat("a", 64)},
 	} {
 		step := strings.Join(markdownLSPMCPInstallSteps(tc.data)[0], "\n")
 		for _, want := range []string{"/download/" + tc.version + "/", "digest=" + tc.sum, `install -m 0755 "$download" "${RUNNER_TEMP}/gh-aw/lsp-mcp/markdown/marksman"`} {

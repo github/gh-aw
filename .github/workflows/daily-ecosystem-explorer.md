@@ -58,8 +58,6 @@ imports:
   - shared/github-guard-policy.md
   - shared/otlp.md
   - shared/reporting.md
-features:
-  gh-aw-detection: true
 evals:
   - id: memory_updated
     question: Did the agent update the repo-memory exploration state (backlog, reviewed entries, or run log)?

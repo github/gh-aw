@@ -22,6 +22,15 @@ func TestValidateImportInputType_String(t *testing.T) {
 	err = validateImportInputType("name", strings.Repeat("é", 151), "string", bounded, "import.md")
 	require.ErrorContains(t, err, "at most 150 Unicode characters")
 	require.Error(t, validateImportInputType("name", "a", "string", map[string]any{"maxLength": -1}, "import.md"))
+
+	patterned := map[string]any{"pattern": "^[0-9a-f]{4}$"}
+	require.NoError(t, validateImportInputType("id", "0a9f", "string", patterned, "import.md"))
+	for _, value := range []string{"0A9F", "0a9", "0a9f0", "0a9f\n"} {
+		require.ErrorContains(t, validateImportInputType("id", value, "string", patterned, "import.md"), "does not match its import-schema pattern", value)
+	}
+	require.ErrorContains(t, validateImportInputType("id", "a", "string", map[string]any{"pattern": "("}, "import.md"), "not a valid regular expression")
+	require.ErrorContains(t, validateImportInputType("id", "a", "string", map[string]any{"pattern": 1}, "import.md"), "pattern must be a string of at most 1024 bytes")
+	require.ErrorContains(t, validateImportInputType("id", "a", "string", map[string]any{"pattern": strings.Repeat("a", 1025)}, "import.md"), "at most 1024 bytes")
 }
 
 // TestValidateImportInputType_NumberAllTypes covers all numeric Go types accepted

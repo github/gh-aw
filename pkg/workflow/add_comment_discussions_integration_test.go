@@ -80,7 +80,7 @@ func TestAddCommentDiscussionsFieldIntegration(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name: tt.frontmatter["name"].(string),
+				DisplayName: tt.frontmatter["name"].(string),
 			}
 			workflowData.SafeOutputs = compiler.extractSafeOutputsConfig(tt.frontmatter)
 
@@ -93,9 +93,9 @@ func TestAddCommentDiscussionsFieldIntegration(t *testing.T) {
 				require.NotNil(t, job, "Expected consolidated job to be built")
 
 				if tt.expectDiscussionsWrite {
-					assert.Contains(t, job.Permissions, "discussions: write", "Expected discussions:write permission to be present")
+					assert.Contains(t, job.Permissions.RenderToYAML(), "discussions: write", "Expected discussions:write permission to be present")
 				} else {
-					assert.NotContains(t, job.Permissions, "discussions: write", "Expected discussions:write permission to be absent")
+					assert.NotContains(t, job.Permissions.RenderToYAML(), "discussions: write", "Expected discussions:write permission to be absent")
 				}
 			} else {
 				assert.Error(t, err, "Expected compilation to fail")
@@ -163,8 +163,7 @@ Handle issues.
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.SetSkipValidation(false)
+			compiler := NewFileCompiler(CompilerOptions{Validate: true})
 
 			workflowPath := t.TempDir() + "/test-workflow.md"
 			err := os.WriteFile(workflowPath, []byte(tt.workflowMD), 0644)

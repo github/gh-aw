@@ -222,7 +222,7 @@ func TestExtractRateLimitConfig(t *testing.T) {
 		t.Helper()
 		data := &WorkflowData{}
 		require.NoError(t, c.resolveTriggerAccess(fm, data, nil))
-		return data.Slices.TriggerAccess.RateLimit
+		return data.Triggers.TriggerAccess.RateLimit
 	}
 
 	t.Run("extracts user-rate-limit config", func(t *testing.T) {

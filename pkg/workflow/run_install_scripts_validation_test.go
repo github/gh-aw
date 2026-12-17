@@ -107,17 +107,17 @@ func TestValidateRunInstallScripts_Warning(t *testing.T) {
 	c := &Compiler{strictMode: false}
 	c.ResetWarningCount()
 
-	workflowData := &WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true}}}
+	workflowData := &WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}}
 	err := c.validateRunInstallScripts(workflowData)
 
 	require.NoError(t, err, "Should not return error in non-strict mode")
-	assert.Equal(t, 1, c.GetWarningCount(), "Should increment warning count")
+	assert.Equal(t, 1, c.BatchReport().WarningCount, "Should increment warning count")
 }
 
 func TestValidateRunInstallScripts_StrictModeError(t *testing.T) {
 	c := &Compiler{strictMode: true}
 
-	workflowData := &WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true}}}
+	workflowData := &WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}}
 	err := c.validateRunInstallScripts(workflowData)
 
 	require.Error(t, err, "Should return error in strict mode")
@@ -133,7 +133,7 @@ func TestValidateRunInstallScripts_NotSet(t *testing.T) {
 	err := c.validateRunInstallScripts(workflowData)
 
 	require.NoError(t, err, "Should not return error when run-install-scripts is not set")
-	assert.Equal(t, 0, c.GetWarningCount(), "Should not increment warning count")
+	assert.Equal(t, 0, c.BatchReport().WarningCount, "Should not increment warning count")
 }
 
 func TestFrontmatterConfig_RunInstallScripts_TopLevel_Ignored(t *testing.T) {

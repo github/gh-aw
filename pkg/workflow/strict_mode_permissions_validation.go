@@ -8,7 +8,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -107,7 +106,7 @@ func (c *Compiler) validateStrictDisableXPIA(features map[string]any) error {
 // Ecosystem-owned domains that are not specified as ecosystem identifiers emit a warning suggesting
 // the identifier form, but truly custom domains are allowed without error.
 func (c *Compiler) validateStrictFirewall(engineID string, networkPermissions *NetworkPermissions, sandboxConfig *SandboxConfig) error {
-	if !c.strictMode {
+	if !c.effectiveStrictMode() {
 		strictModeValidationLog.Printf("Strict mode disabled, skipping firewall validation")
 		return nil
 	}
@@ -171,7 +170,7 @@ func (c *Compiler) validateStrictFirewall(engineID string, networkPermissions *N
 
 			infoMsg := "ecosystem identifiers are an optional alternative for maintainability, but may grant broader network access to additional domains and subdomains; keep individual domains for narrower access: " + strings.Join(suggestions, ", ")
 
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(infoMsg))
+			c.emitDiagnostic(console.FormatInfoMessageStderr(infoMsg))
 		}
 	}
 

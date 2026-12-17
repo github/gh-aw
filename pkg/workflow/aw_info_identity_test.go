@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -14,11 +15,39 @@ import (
 )
 
 func TestAwInfoExecutingWorkflowIdentity(t *testing.T) {
-	workflowsDir := filepath.Join(testutil.TempDir(t, "aw-info-identity"), ".github", "workflows")
-	require.NoError(t, os.MkdirAll(workflowsDir, 0755))
+	for _, tt := range []struct {
+		name      string
+		ghes      bool
+		workerOn  string
+		directCtx string
+	}{
+		{name: "GitHub.com", workerOn: " workflow_call", directCtx: "job"},
+		{name: "GHES", ghes: true, workerOn: " workflow_call", directCtx: "github"},
+		{name: "GHES mixed triggers", ghes: true, workerOn: "\n  push: {branches: [main]}\n  workflow_call:", directCtx: "github"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := testutil.TempDir(t, "aw-info-identity")
+			workflowsDir := filepath.Join(root, ".github", "workflows")
+			require.NoError(t, os.MkdirAll(workflowsDir, 0755))
+			config := `{"admission":true}`
+			if tt.ghes {
+				config = `{"ghes":true,"admission":true}`
+			}
+			require.NoError(t, os.WriteFile(filepath.Join(root, RepoConfigFileName), []byte(config), 0600))
 
-	worker := compileAndReadLock(t, filepath.Join(workflowsDir, "worker.md"), `---
-on: workflow_call
+			compile := func(name, markdown string) string {
+				path := filepath.Join(workflowsDir, name+".md")
+				require.NoError(t, os.WriteFile(path, []byte(markdown), 0600))
+				compiler := NewCompiler(WithVersion("1.0.0"))
+				compiler.gitRoot = root
+				require.NoError(t, compiler.CompileWorkflow(path))
+				lock, err := os.ReadFile(stringutil.MarkdownToLockFile(path))
+				require.NoError(t, err)
+				return string(lock)
+			}
+
+			worker := compile("worker", `---
+on:`+tt.workerOn+`
 engine: copilot
 permissions:
   contents: read
@@ -26,8 +55,8 @@ permissions:
 # Worker
 Handle the caller's request.
 `)
-	caller := compileAndReadLock(t, filepath.Join(workflowsDir, "caller.md"), `---
-on: workflow_dispatch
+			caller := compile("caller", `---
+on: push
 engine: copilot
 permissions:
   contents: read
@@ -37,30 +66,65 @@ safe-outputs:
 # Caller
 Call the worker.
 `)
-	assert.Contains(t, caller, "uses: ./.github/workflows/worker.lock.yml")
-	assert.Contains(t, worker, "workflow_call:")
+			assert.Contains(t, caller, "uses: ./.github/workflows/worker.lock.yml")
 
-	for name, compiled := range map[string]string{"caller": caller, "worker": worker} {
-		t.Run(name, func(t *testing.T) {
-			var workflow struct {
-				Jobs map[string]struct {
-					Steps []struct {
-						ID  string            `yaml:"id"`
-						Env map[string]string `yaml:"env"`
-					} `yaml:"steps"`
-				} `yaml:"jobs"`
-			}
-			require.NoError(t, yaml.Unmarshal([]byte(compiled), &workflow))
-			for _, step := range workflow.Jobs["activation"].Steps {
-				if step.ID == "generate_aw_info" {
-					assert.Equal(t, "${{ job.workflow_ref }}", step.Env["GH_AW_INFO_WORKFLOW_ID"],
-						"run metadata must use the executing job's workflow, not github.workflow_ref (the caller)")
-					assert.Equal(t, "${{ job.workflow_sha }}", step.Env["GH_AW_INFO_WORKFLOW_SHA"])
-					return
-				}
-			}
+			assertAwInfoIdentityContext(t, caller, tt.directCtx)
+			assertAwInfoIdentityContext(t, worker, "job")
+		})
+	}
+}
 
-			t.Fatal("generate_aw_info step not found")
+func assertAwInfoIdentityContext(t *testing.T, lock, context string) {
+	t.Helper()
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				ID   string            `yaml:"id"`
+				Name string            `yaml:"name"`
+				Env  map[string]string `yaml:"env"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(lock), &workflow))
+	found := false
+	for _, step := range workflow.Jobs["activation"].Steps {
+		if step.ID == "generate_aw_info" {
+			assert.Equal(t, "${{ "+context+".workflow_ref }}", step.Env["GH_AW_INFO_WORKFLOW_ID"],
+				"run metadata must use the executing workflow, not the caller of a reusable workflow")
+			assert.Equal(t, "${{ "+context+".workflow_sha }}", step.Env["GH_AW_INFO_WORKFLOW_SHA"])
+			found = true
+		}
+	}
+	require.True(t, found, "generate_aw_info step not found")
+	for job, name := range map[string]string{"activation": "Check workflow admission", "conclusion": "Report admission conclusion"} {
+		found = false
+		for _, step := range workflow.Jobs[job].Steps {
+			if step.Name == name {
+				assert.Equal(t, "${{ "+context+".workflow_ref }}", step.Env["GH_AW_INFO_WORKFLOW_ID"])
+				found = true
+			}
+		}
+		assert.True(t, found, "%s step not found", name)
+	}
+}
+
+func TestExecutingWorkflowContextFailsClosed(t *testing.T) {
+	compiler := NewCompiler()
+	compiler.ghesArtifactCompat = true
+	for _, tt := range []struct {
+		name, triggers, want string
+	}{
+		{"direct", "on: push", "github"},
+		{"direct list", "on: [push, workflow_dispatch]", "github"},
+		{"callable", "on: [push, workflow_call]", "job"},
+		{"malformed", "on: [push, workflow_call", "job"},
+		{"missing on", "push: {}", "job"},
+		{"invalid list", "on: [push, 42]", "job"},
+		{"empty", "on: {}", "job"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{Triggers: TriggerSummary{YAML: tt.triggers}}
+			assert.Equal(t, tt.want, compiler.executingWorkflowContext(data))
 		})
 	}
 }

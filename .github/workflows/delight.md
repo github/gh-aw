@@ -146,7 +146,6 @@ evals:
     question: Does the agent output include actionable recommendations rather than only generic observations?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 {{#runtime-import? .github/shared-instructions.md}}
