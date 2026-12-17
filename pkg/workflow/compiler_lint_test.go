@@ -972,6 +972,10 @@ Triage new issues.
 			require.NoError(t, os.WriteFile(path, []byte(authoredSource), 0o600))
 			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin]")
 
+			setupSource := strings.Replace(authoredSource, "    steps:\n", "    setup-steps:\n", 1)
+			require.NoError(t, os.WriteFile(path, []byte(setupSource), 0o600))
+			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin]")
+
 			for _, hook := range []string{
 				"secret-masking:\n  steps:\n    - uses: " + repo + "@v0.93.5\n",
 				"safe-outputs:\n  threat-detection:\n    steps:\n      - uses: " + repo + "@v0.93.5\n",
@@ -991,6 +995,29 @@ Triage new issues.
 			}
 		})
 	}
+}
+
+func TestCompilerLintResolvedSafeOutputFallback(t *testing.T) {
+	t.Parallel()
+	const setup = GitHubActionsOrgRepo + "/setup@v0.93.5"
+	const sha = "0123456789012345678901234567890123456789"
+	dir := t.TempDir()
+	path := filepath.Join(dir, "resolved.md")
+	source := "---\non: workflow_dispatch\nsafe-outputs:\n  actions:\n    custom:\n      uses: " + setup + "\n      inputs: {}\n---\nRun the action.\n"
+	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+	compiler := NewCompiler(WithVersion("v0.93.5"), WithLint(true), WithSkipValidation(true))
+	compiler.gitRoot = dir
+	compiler.actionMode = ActionModeAction
+	compiler.readOnly = true
+	cache, resolver := compiler.ensureSharedActionCacheAndResolver()
+	// The authored action resolves by repository, but generated setup uses its own cache key.
+	require.True(t, cache.Set(GitHubActionsOrgRepo, "v0.93.5", sha))
+	resolver.markFailed(setup, errors.New("missing version"))
+	require.NoError(t, compiler.CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "resolved.lock.yml"))
+	require.NoError(t, err)
+	require.Contains(t, string(lock), "uses: "+setup)
+	require.Contains(t, string(lock), "uses: "+GitHubActionsOrgRepo+"@"+sha)
 }
 
 func TestCompilerLintGhAwRuntimeFallback(t *testing.T) {
