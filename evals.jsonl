@@ -168,3 +168,5 @@
 {"id":"report_with_charts_created","question":"Was a report or discussion created with trending charts and quota analysis?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-15T11:00:26.204Z","runid":"49521670349"}
 {"id":"api_usage_collected","question":"Did the agent collect GitHub REST API consumption data across agentic workflows?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-16T11:02:25.713Z","runid":"49777975541"}
 {"id":"report_with_charts_created","question":"Was a report or discussion created with trending charts and quota analysis?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-16T11:02:25.713Z","runid":"49777975541"}
+{"id":"api_usage_collected","question":"Did the agent collect GitHub REST API consumption data across agentic workflows?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-17T11:01:56.474Z","runid":"50034381969"}
+{"id":"report_with_charts_created","question":"Was a report or discussion created with trending charts and quota analysis?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-17T11:01:56.474Z","runid":"50034381969"}
