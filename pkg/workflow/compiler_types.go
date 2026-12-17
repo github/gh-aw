@@ -180,7 +180,6 @@ type compileState struct {
 	generatedActionRefs      map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
 	compiledPromptMarkdown   []string                        // compiler-substituted prompt templates for runtime metadata provenance
 	compiledMarkdownMetadata *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
-	mainWorkflowPromptPath   string                          // compiler-selected author source, not a runtime-import fragment
 	dynamicSecretReferences  []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
 	actionResolutionFailures []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures
 	dockerImages             []string                        // container images collected during compile (pinned refs when pins are cached)
