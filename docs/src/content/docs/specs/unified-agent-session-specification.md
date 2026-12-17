@@ -1181,6 +1181,11 @@ source-dependent fields: `provider`, `model`, `purpose` (for example `agent`,
 `provider`, and `reason`; malformed or redacted subfields are dropped while retaining `{}`
 whenever AWF supplied an object so fallback presence is never erased. This
 projection applies only to `firewall.token_usage` and `firewall.model_routing`.
+Only protected agent-phase `firewall.token_usage` records can carry the
+optional pair `baselineModel` and `baselineAic`, projected from AWF's
+`baseline_model` and `baseline_ai_credits`. These are a comparison model and
+its estimated credits for this response, not a charge. They never contribute
+to `aic`, `totalAic`, or budget enforcement. A verified zero is a price.
 `steering` is the AWF
 notice delivered on that
 request, retaining only its `type` (`ai_credit`, `timeout`, or `token`) and
@@ -1412,14 +1417,19 @@ absence MUST NOT be read as routing being disabled.
 `routing.enabled: true`, the collector emits one `model.baseline_estimate` event
 with `collector` provenance, phase `conclusion`. Explicitly unrouted runs and runs
 without `model.config` have no estimate; readers MUST treat a missing estimate as
-unknown, not zero. The estimate reprices each agent-phase main-agent proxy request
-(`firewall.token_usage`) at `baselineModel` with `computeInferenceAIC`, using the
-request's recorded input, output, cache-read, cache-write, and reasoning tokens and
-its `input_tokens_include_cache` semantics (provider default when absent). Each
-`request_id` is counted once. Native session accounting copies and detection- or
-evals-phase requests are never included. An unavailable baseline or missing
-price leaves the estimate incomplete, not a zero-cost comparison. Collectors
-do not repeat the startup lookup or reprice historical sessions.
+unknown, not zero. AWF prices the observed usage at the registered baseline
+model while the request's effective prices are available. The collector sums
+these estimates once per main-agent `request_id`. It never repeats the startup
+lookup, reads a local tariff to fill gaps, or reprices historical sessions.
+
+Use only agent-phase `token-usage.jsonl` and `model-routing.jsonl` from
+`sandbox/firewall/logs/api-proxy-logs/` or `sandbox/firewall/audit/api-proxy-logs/`.
+The request ID and canonical provider must agree, and the quote must match
+`model.config.baselineModel` and the configured routing provider (Copilot if
+omitted). A known main request with invalid usage or a missing, conflicting,
+mismatched, negative or non-finite estimate is unpriced. Missing evidence on
+older AWF versions never means zero. Native accounting copies, `usage.report`,
+and detection- or evals-phase requests are never included.
 
 Attribution uses only proxy-written and runner-written evidence: requests with
 `purpose: routing_classification` are the classifier and are excluded; requests
@@ -1452,7 +1462,7 @@ indistinguishable from the main agent in this evidence.
 | `mainRequests` | Main-agent requests attributed by the rules above. |
 | `pricedRequests`, `unpricedRequests` | Main requests with and without baseline pricing and complete token counts. Unknown pricing is unpriced, never zero cost. |
 | `unattributedRequests` | Agent-phase requests that could not be attributed. |
-| `complete` | `true` only when `baselineModel` is known, at least one main request was observed, and no request is unpriced or unattributed. A priced subtotal with unpriced or unattributed requests is incomplete. |
+| `complete` | `true` only when `baselineModel` is known, the protected logs are complete, at least one main request was observed, and no request is unpriced or unattributed. A priced subtotal with unpriced or unattributed requests is incomplete. |
 
 **T-UAS-094 — Routing observation.** The conclusion job's collector emits one
 `routing.observation` event, with `collector` provenance and phase `conclusion`,
@@ -2718,7 +2728,7 @@ evidence; compilation alone is not a conformance claim.
 | T-UAS-075 | Recorded AWF reflection from run 38995410124 with four unconfigured null endpoints; pending-fetch, legacy, and malformed-ID or capability-metadata variants | One inventory event per valid source with endpoint order, `configured`, model IDs, routing endpoints, reasoning efforts, and known context windows; null lists absent rather than empty; malformed sources warn and publish no inventory; projection is idempotent. |
 | T-UAS-076–T-UAS-079 | Conversation/tool events, nested agent payloads, finite and nonfinite scalars, exact 128-record/16 KiB boundaries, Unicode and JSON escaping, giant lines with later accounting, scan-limit fragments, append races, malformed files, and initial/retry artifact IDs | Only bounded allowlisted metadata survives; explicit loss statistics; unchanged full artifact; deterministic output; exact UTF-8 size caps; bounded framing without whole-file reads; invalid sources fail explicitly; full-session retrieval uses verified artifact identity. |
 | T-UAS-080 | Real compiled inputs and agent artifacts of routed SDK, unrouted CLI, and failed routed SDK runs; older sessions without the new metadata | One `model.config` per run with configured (not selected) routing, policy, budget/source, and resolved baseline; `workflow.info` harness, executing reference, and server; older sessions keep the fields absent. |
-| T-UAS-081 | Routed run with main, sub-agent, classifier, and detection requests; replicated proxy copies; unknown pricing, malformed tokens, missing request records, unrouted runs | Only main requests repriced once with `computeInferenceAIC`; unpriced and unattributed coverage explicit; never a complete zero; unrouted runs omit the estimate. |
+| T-UAS-081 | Copilot, native OpenAI and Anthropic main requests with and without AWF quotes; excluded traffic, duplicate and conflicting evidence, malformed tokens and missing attribution | Sum matching protected AWF estimates once per main request. Preserve verified zero, omit `aic` when none are priced, report partial coverage as incomplete and omit the estimate for unrouted runs. |
 | T-UAS-083 | AWF v0.28.70 token records for `main`, `subagent/<name>`, absent, invalid, duplicate, empty-name, illegal-character, over-length, and exact-boundary headers, and AWF-owned classifier purposes; labeled and unlabeled main/sub-agent records sharing model, tokens, and time | Valid caller fields survive projection, rejected or absent fields stay absent, AWF purposes keep `callerSource: awf`; explicit callers determine attribution, unlabeled records keep the correlation fallback, and totals are unchanged. |
 | T-UAS-082 | AWF upstream-error and failed request records from gh-aw-firewall#10211 writers with and without code/type/param/source | Supplied identifiers, status, provider, model, and request ID retained; bodies, headers, and messages excluded; invalid identifiers dropped. |
 | T-UAS-084 | Forged stdout/shared logs, multiple native attempts, inconsistent metadata/files, undrained or truncated collection, and complete nonzero exit | Only final-attempt stderr reaches the parser; invalid collection fails closed; native exit status is retained. |
@@ -3254,7 +3264,7 @@ Native IDs can collide, timestamps can be out of order, and a trace can contain 
 ### Version 2.22.0 - Draft (2026-12-16)
 
 - **Changed**: Clarified `T-UAS-080` `baselineModel` as the independently verified concrete main model a routed run would have used without routing, excluding router and `auto` values and omitting the field when evidence is unavailable.
-- **Changed**: Clarified `T-UAS-081` counterfactual baseline repricing so unavailable baseline models or prices produce an incomplete estimate rather than zero cost.
+- **Changed**: `T-UAS-081` totals AWF's optional `baselineModel` and `baselineAic` evidence from `firewall.token_usage` separately from actual spend. Unavailable prices produce an incomplete estimate rather than zero cost.
 - **Retained**: Serialization-format version 1 and all existing event, provenance, redaction, attribution, and accounting requirements.
 
 ### Version 2.21.0 - Draft (2026-12-15)

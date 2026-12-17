@@ -125,6 +125,7 @@ describe("pi_models_json.cjs", () => {
       fs.writeFileSync(process.env.GH_AW_AWF_CONFIG_PATH, JSON.stringify({ apiProxy: { routing: { endpoints: ["/responses"] } } }));
       const reflectData = {
         models_fetch_complete: true,
+        baseline_pricing: true,
         model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] },
         endpoints: [
           {
@@ -137,10 +138,15 @@ describe("pi_models_json.cjs", () => {
         ],
         routing: { status: "selected", selection: { provider: "github", wire_model: "gpt-5.6-sol", effort: "none", endpoint: "/responses" } },
       };
-      const fetchSelectModel = vi.fn(async () => Response.json({ status: "selected", provider: "copilot", wire_model: "gpt-5.4", endpoint: "/responses", effort: "high", tier: "standard", selection_source: "tier_fallback" }));
+      const fetchSelectModel = vi.fn(async url =>
+        new URL(url).pathname === "/baseline-pricing"
+          ? new Response(null, { status: 204 })
+          : Response.json({ status: "selected", provider: "copilot", wire_model: "gpt-5.4", endpoint: "/responses", effort: "high", tier: "standard", selection_source: "tier_fallback" })
+      );
       await piModelsJson.main({ loadSDK, piSupportsMax: false, fetchReflect: async () => ({ ok: true, reflectData }), fetchSelectModel });
-      expect(fetchSelectModel).toHaveBeenCalledTimes(selections);
+      expect(fetchSelectModel).toHaveBeenCalledTimes(selections + 1);
       if (selections) expect(JSON.parse(fetchSelectModel.mock.calls[0][1].body)).toMatchObject({ effort_override: "high" });
+      expect(JSON.parse(fetchSelectModel.mock.calls[selections][1].body)).toEqual({ provider: "copilot", model: "gpt-5.4" });
       expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "model-baseline.json"), "utf8")).model).toBe("gpt-5.4");
       expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "model-routing-selection.json"), "utf8"))).toMatchObject({ wire_model: "gpt-5.6-sol", mapped_effort: "off" });
     });

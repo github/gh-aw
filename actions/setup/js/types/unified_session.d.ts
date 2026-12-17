@@ -372,7 +372,7 @@ export interface ModelConfigData {
   baselineModel?: string;
 }
 
-/** Collector-written repricing of main-agent requests at the baseline model; routed runs only. */
+/** Sum of AWF's baseline estimates for main-agent requests; routed runs only. */
 export interface ModelBaselineEstimateData {
   estimated: true;
   baselineModel?: string;
@@ -579,6 +579,15 @@ export interface UsageReportData extends UnifiedSessionContextData {
   /** Per-request model recovery metadata recorded by AWF when fallback switched the request away from the requested model. */
   modelFallback?: RequestModelFallback;
   usage?: UnifiedSessionUsage | null;
+}
+
+export interface PricedBaselineUsageData extends UsageReportData {
+  /** Concrete comparison model registered with AWF. */
+  baselineModel: string;
+  /** Estimated credits for this response only, never charged.
+   * @minimum 0
+   */
+  baselineAic: number;
 }
 
 export interface SafeOutputData {
@@ -1350,7 +1359,7 @@ export interface UnifiedSessionEventDataMap {
   "mcp.inventory": McpInventoryData;
   "runtime.container": RuntimeContainerData;
   "firewall.http_access": FirewallAccessData;
-  "firewall.token_usage": UsageReportData;
+  "firewall.token_usage": UsageReportData | PricedBaselineUsageData;
   "firewall.model_routing": ModelRoutingData;
   "firewall.adaptive_routing": FirewallAdaptiveRoutingData;
   "firewall.routing_learning": FirewallAdaptiveRoutingData;

@@ -7,11 +7,9 @@ import { normalizeUnifiedSessionEvent } from "./unified_session_payload.cjs";
 import { validateSession } from "./scripts/validate_session.cjs";
 
 const req = require;
-const { computeInferenceAIC } = req("./model_costs.cjs");
 const { estimateBaseline, persistModelConfigBaseline, projectModelConfig, recordRoutedBaseline } = req("./routing_analytics.cjs");
 const fixtures = req("./fixtures/routing_analytics_runs.cjs");
 const { readJsonlFile } = req("./jsonl_helpers.cjs");
-const { useModelOverrides } = req("./fixtures/model_overrides.cjs");
 
 const { routed, unrouted, routedClaude } = fixtures.RUNS;
 const NEW_INFO_KEYS = ["engine_harness", "workflow_ref", "server_url", "model_config"];
@@ -117,16 +115,21 @@ const ofType = (events, type) => events.filter(event => event.type === type);
 /** The proxy token usage of one run, as the four main tuples are recorded. */
 const proxyTokenUsage = id => [...readJsonlFile(path.join(fixtures.runDir(id), "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl"), { strict: true })];
 const proxyRouting = id => [...readJsonlFile(path.join(fixtures.runDir(id), "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl"), { strict: true })];
+const quotedUsage = () => proxyTokenUsage(routed.id).map(record => (record.purpose === "routing_classification" ? record : { ...record, baseline_model: "claude-sonnet-5.5", baseline_ai_credits: 0.125 }));
+
+function writeProxyLog(root, file, records, layout = "sandbox/firewall/logs") {
+  const dir = path.join(root, layout, "api-proxy-logs");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, file), records.map(record => JSON.stringify(record)).join("\n") + "\n");
+}
 
 describe("routing analytics in aw_session.jsonl", () => {
   let savedEnv;
-  let restoreModels;
   beforeEach(() => {
     savedEnv = { ...process.env };
-    restoreModels = useModelOverrides({ "github-copilot": { models: { "claude-sonnet-5.5": { cost: { input: "0.000002", output: "0.000004", cache_read: "0.0000002", cache_write: "0.0000025" } }, unpriced: {} } } });
+    delete process.env.GH_AW_MODELS_JSON_PATH;
   });
   afterEach(() => {
-    restoreModels();
     for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
     for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key];
     Object.assign(process.env, savedEnv);
@@ -247,6 +250,24 @@ describe("routing analytics in aw_session.jsonl", () => {
     expect(persistModelConfigBaseline(run.env)).toBe("other");
   });
 
+  it.each([204, 409, "timeout"])("registers a pinned comparison once without losing its identity on %s", async status => {
+    const run = baselineRun("copilot", "other", false);
+    run.reflectData.baseline_pricing = true;
+    const fetchImpl = vi.fn(async () => {
+      if (status === "timeout") throw new Error("The requested model is not supported");
+      return new Response(null, { status });
+    });
+    await recordRoutedBaseline({ ...run, fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(String(url)).toBe("http://api-proxy:10000/baseline-pricing");
+    expect(init).toMatchObject({ method: "POST", redirect: "error", signal: expect.any(AbortSignal) });
+    expect(JSON.parse(init.body)).toEqual({ provider: "copilot", model: "other" });
+    expect(persistModelConfigBaseline(run.env)).toBe("other");
+    if (status !== 204) expect(run.logger).toHaveBeenCalledWith(expect.stringMatching(/^warning: no-routing baseline pricing unavailable/));
+    expect(run.logger).not.toHaveBeenCalledWith(expect.stringContaining("not supported"));
+  });
+
   it("keeps unavailable baseline details out of launch diagnostics", async () => {
     const run = baselineRun("claude", "missing", false);
     run.env.GH_AW_MODEL_ALIASES = JSON.stringify({ missing: ["copilot/unlisted"] });
@@ -352,41 +373,16 @@ describe("routing analytics in aw_session.jsonl", () => {
     expect(estimate.data.aic).toBeUndefined();
   });
 
-  it("baseline_estimate_reprices_only_main_requests", async () => {
-    const events = collect(await prepareRoot(routed));
+  it("sums only AWF quotes for attributed main requests", async () => {
+    const root = await prepareRoot(routed);
+    const tokenUsage = quotedUsage();
+    writeProxyLog(root, "token-usage.jsonl", tokenUsage);
+    const events = collect(root);
     const estimates = ofType(events, "model.baseline_estimate");
     expect(estimates).toHaveLength(1);
     expect(estimates[0].provenance).toMatchObject({ component: "collector", phase: "conclusion" });
 
-    const mainIds = new Set(
-      proxyRouting(routed.id)
-        .filter(record => record.stage === "request" && record.routed === "as_selected")
-        .map(record => record.request_id)
-    );
-    const main = proxyTokenUsage(routed.id).filter(record => mainIds.has(record.request_id));
-    expect(main.map(record => [record.input_tokens, record.output_tokens, record.cache_read_tokens, record.cache_write_tokens])).toEqual([
-      [3, 175, 0, 18516],
-      [3, 61, 18516, 339],
-      [3, 210, 18855, 76],
-      [3, 60, 18931, 228],
-    ]);
-    // Copilot's provider-default cache semantics: cache reads are subtracted from input.
-    const expected = main.reduce(
-      (sum, record) =>
-        sum +
-        computeInferenceAIC({
-          provider: "copilot",
-          model: "claude-sonnet-5.5",
-          inputTokens: record.input_tokens,
-          outputTokens: record.output_tokens,
-          cacheReadTokens: record.cache_read_tokens,
-          cacheWriteTokens: record.cache_write_tokens,
-          reasoningTokens: 0,
-        }),
-      0
-    );
-    expect(expected).toBeGreaterThan(0);
-    expect(estimates[0].data).toEqual({ estimated: true, baselineModel: "claude-sonnet-5.5", aic: Number(expected.toFixed(6)), mainRequests: 4, pricedRequests: 4, unpricedRequests: 0, unattributedRequests: 0, complete: true });
+    expect(estimates[0].data).toEqual({ estimated: true, baselineModel: "claude-sonnet-5.5", aic: 0.5, mainRequests: 4, pricedRequests: 4, unpricedRequests: 0, unattributedRequests: 0, complete: true });
 
     // Sub-agent, classifier and detection usage are present but excluded.
     const usage = ofType(events, "firewall.token_usage");
@@ -394,14 +390,107 @@ describe("routing analytics in aw_session.jsonl", () => {
     expect(usage.filter(event => event.provenance.phase === "agent")).toHaveLength(6);
     // Replicated proxy copies of the same request are counted once.
     const config = ofType(events, "model.config")[0].data;
-    const tokenUsage = proxyTokenUsage(routed.id);
     const doubled = estimateBaseline({ config, subAgentModels: fixtures.awInfo(routed.id).sub_agent_models, tokenUsage: [...tokenUsage, ...tokenUsage], routing: proxyRouting(routed.id) });
     expect(doubled).toEqual(estimates[0].data);
   });
 
+  // Sanitized main request IDs, token counts and actual credits from runs 49851918755,
+  // 49851913996 and 49851903459. Only the comparison quotes are synthetic.
+  it.each([
+    [
+      "copilot",
+      "gpt-5.6-luna",
+      "gpt-6.2-sol",
+      [
+        ["f68ec1d5-410c-4758-a707-21c4150bdabf", 17594, 307, 0, 0, 0.38872],
+        ["5f85e72c-010b-49aa-be87-c8360e9d2c12", 18109, 330, 17591, 0, 0.085142],
+        ["d6d2fcd2-210d-42e8-9947-cf4c8bf182ef", 20139, 273, 18106, 0, 0.109632],
+        ["d5534b13-ac25-44c7-ab04-e4581312e574", 20756, 59, 20136, 0, 0.059752],
+      ],
+    ],
+    [
+      "openai",
+      "gpt-5.6-luna",
+      "gpt-6.1-sol",
+      [
+        ["23ee2a5d-2e93-489c-ab8f-b90d539abab5", 10208, 344, 0, 0, 0.24544],
+        ["ee9a5d9f-5876-4994-8a7a-5193ef0fe18d", 14176, 352, 10205, 0, 0.14207],
+        ["943b43f8-b9bc-422a-a137-d02b4eb5a8fc", 16505, 672, 14173, 0, 0.155626],
+        ["5dec0b98-d413-4db3-beb7-28e6ab06a015", 17230, 81, 16502, 0, 0.057284],
+      ],
+    ],
+    [
+      "anthropic",
+      "claude-sonnet-5",
+      "claude-sonnet-5-5",
+      [
+        ["9bb7dac0-6007-489a-b112-6fc02c9aa2da", 2, 65, 0, 20062, 5.0809],
+        ["ff304bce-a197-466c-a042-c5e3770dd2a3", 2, 153, 20062, 71, 0.57239],
+        ["ced9ade4-dde3-4ce3-a064-48cccd2e6e62", 2, 5, 20133, 186, 0.45456],
+      ],
+    ],
+  ])("replays %s after proxy shutdown with and without baseline quotes", (provider, model, baselineModel, rows) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "baseline-replay-"));
+    roots.push(root);
+    const routing = { enabled: true, ...(provider !== "copilot" ? { provider } : {}) };
+    fs.mkdirSync(path.join(root, "runtime"));
+    fs.writeFileSync(path.join(root, "runtime/aw_info.json"), JSON.stringify({ model_config: { routing, baseline_model: baselineModel } }));
+    const records = rows.map(([request_id, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, ai_credits_this_response]) => ({
+      event: "token_usage",
+      provider,
+      model,
+      request_id,
+      input_tokens,
+      output_tokens,
+      cache_read_tokens,
+      cache_write_tokens,
+      ai_credits_this_response,
+    }));
+    writeProxyLog(
+      root,
+      "model-routing.jsonl",
+      records.map(({ request_id }) => ({ event: "model_routing", stage: "request", request_id, provider, requested_model: model, routed: "as_selected" })),
+      "sandbox/firewall/audit"
+    );
+    const replay = usage => {
+      writeProxyLog(root, "token-usage.jsonl", usage, "sandbox/firewall/audit");
+      const events = collect(root);
+      expect(ofType(events, "model.config").map(event => event.data.baselineModel)).toEqual([baselineModel]);
+      const estimates = ofType(events, "model.baseline_estimate");
+      expect(estimates).toHaveLength(1);
+      return { estimate: estimates[0].data, projected: ofType(events, "firewall.token_usage").map(event => event.data) };
+    };
+    const old = replay(records);
+    expect(old.estimate).toMatchObject({ complete: false, pricedRequests: 0, unpricedRequests: rows.length });
+    expect(old.estimate).not.toHaveProperty("aic");
+    const priced = records.map((record, i) => ({ ...record, baseline_model: baselineModel, baseline_ai_credits: i / 10 }));
+    const { estimate, projected } = replay(priced);
+    expect(estimate).toEqual({ estimated: true, baselineModel, aic: rows.length === 4 ? 0.6 : 0.3, mainRequests: rows.length, pricedRequests: rows.length, unpricedRequests: 0, unattributedRequests: 0, complete: true });
+    expect(projected).toEqual(old.projected.map((data, i) => ({ ...data, baselineModel, baselineAic: i / 10 })));
+    expect(projected.map(row => [row.requestId, row.aic])).toEqual(rows.map(row => [row[0], row[5]]));
+    expect(replay([records[0], ...priced.slice(1)]).estimate).toMatchObject({ complete: false, pricedRequests: rows.length - 1, unpricedRequests: 1 });
+    expect(replay(priced.map(record => ({ ...record, baseline_ai_credits: 0 }))).estimate).toMatchObject({ complete: true, aic: 0 });
+  });
+
+  it("rejects unprotected prices and routes without losing actual usage", async () => {
+    const root = await prepareRoot(routed);
+    const untrusted = "sandbox/firewall-audit-logs";
+    writeProxyLog(root, "token-usage.jsonl", quotedUsage(), untrusted);
+    writeProxyLog(root, "model-routing.jsonl", proxyRouting(routed.id), untrusted);
+    const dir = path.join(root, "sandbox/firewall/logs/api-proxy-logs");
+    fs.renameSync(path.join(dir, "token-usage.jsonl"), path.join(dir, "original.jsonl"));
+    const events = collect(root);
+    expect(ofType(events, "firewall.token_usage").some(event => event.data.aic > 0)).toBe(true);
+    expect(ofType(events, "firewall.token_usage").some(event => "baselineAic" in event.data)).toBe(false);
+    expect(ofType(events, "model.baseline_estimate")[0].data).toMatchObject({ complete: false, pricedRequests: 0 });
+    writeProxyLog(root, "token-usage.jsonl", quotedUsage());
+    fs.renameSync(path.join(dir, "model-routing.jsonl"), path.join(dir, "original-routing.jsonl"));
+    expect(ofType(collect(root), "model.baseline_estimate")[0].data).toMatchObject({ complete: false, mainRequests: 0, unattributedRequests: 5 });
+  });
+
   it("baseline_estimate_reports_unknown_pricing_and_coverage", () => {
     const info = fixtures.awInfo(routed.id);
-    const tokenUsage = proxyTokenUsage(routed.id);
+    const tokenUsage = quotedUsage();
     const routing = proxyRouting(routed.id);
     const base = { routing: { enabled: true }, baselineModel: "claude-sonnet-5.5" };
     const estimate = config => estimateBaseline({ config, subAgentModels: info.sub_agent_models, tokenUsage, routing });
@@ -420,6 +509,11 @@ describe("routing analytics in aw_session.jsonl", () => {
     const partial = estimateBaseline({ config: base, subAgentModels: info.sub_agent_models, tokenUsage: tokenUsage.map(record => (record.request_id.startsWith("962c7fa8") ? { ...record, output_tokens: "n/a" } : record)), routing });
     expect(partial).toMatchObject({ mainRequests: 4, pricedRequests: 3, unpricedRequests: 1, complete: false });
     expect(partial.aic).toBeGreaterThan(0);
+    const first = tokenUsage.find(record => record.request_id.startsWith("962c7fa8"));
+    for (const change of [{ provider: "openai" }, { baseline_model: "other" }, { baseline_ai_credits: 1 }, { baseline_ai_credits: -1 }, { baseline_ai_credits: Infinity }, { baseline_ai_credits: null }, { input_tokens: null }]) {
+      const conflicting = estimateBaseline({ config: base, subAgentModels: info.sub_agent_models, routing, tokenUsage: [{ ...first, ...change }, ...tokenUsage] });
+      expect(conflicting).toMatchObject({ mainRequests: 4, pricedRequests: 3, unpricedRequests: 1, complete: false, aic: 0.375 });
+    }
 
     // Requests without proxy request attribution are not silently included.
     const ambiguous = estimateBaseline({ config: base, subAgentModels: info.sub_agent_models, tokenUsage, routing: routing.filter(record => !String(record.request_id).startsWith("786666b6")) });

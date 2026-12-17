@@ -237,6 +237,13 @@ The runner publishes the concrete result as `model.config.baselineModel`
 defaults, and unavailable or unresolved catalogue results leave the baseline
 unknown without failing the routed launch.
 
+When `/reflect` advertises `baseline_pricing: true`, the harness registers the
+verified provider and concrete model once with `POST /baseline-pricing` on the
+same AWF management origin before inference. This includes pins and aliases
+that need no selector call. The optional registration does not change the
+selected model, generate a resolution event or initiate inference. Failure or
+older AWF versions leave model identity intact and must not block launch.
+
 ---
 
 ## 7. Non-Routed Selector Protocol

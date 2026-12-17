@@ -795,30 +795,31 @@ process.exit(1);`,
 
       it("prices a separate native baseline without changing the routed Claude launch", async () => {
         const { persistModelConfigBaseline, projectModelConfig, estimateBaseline } = require("./routing_analytics.cjs");
-        const { useModelOverrides } = require("./fixtures/model_overrides.cjs");
-        const restore = useModelOverrides({ anthropic: { models: { "claude-sonnet-5": { cost: { input: "0.000003", output: "0.000015" } } } } });
         const root = fs.mkdtempSync(path.join(os.tmpdir(), "claude-baseline-"));
         try {
           const env = { GH_AW_TMP_DIR: root, GH_AW_MODEL_ROUTING: "1", GH_AW_LLM_PROVIDER: "anthropic", AWF_REFLECT_ENABLED: "1", CLAUDE_CODE_EFFORT_LEVEL: "unset" };
           const infoPath = path.join(root, "aw_info.json");
           fs.writeFileSync(infoPath, JSON.stringify({ engine_id: "claude", model: "agent", model_config: { routing: { enabled: true, requested: "router/balanced", provider: "anthropic" } } }));
-          const reflect = { ...nativeReflect(), model_selector: { endpoint: "/select-model" } };
+          const reflect = { ...nativeReflect(), model_selector: { endpoint: "/select-model" }, baseline_pricing: true };
           fs.mkdirSync(path.join(root, "agent"));
           fs.writeFileSync(path.join(root, "agent/awf-reflect.json"), JSON.stringify(reflect));
-          const fetchImpl = vi.fn(async () => Response.json({ status: "selected", provider: "anthropic", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: null }));
+          const fetchImpl = vi
+            .fn()
+            .mockResolvedValueOnce(Response.json({ status: "selected", provider: "anthropic", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: null }))
+            .mockResolvedValueOnce(new Response(null, { status: 204 }));
           const child = await buildClaudeChildEnv(reflect, env, vi.fn(), { fetchImpl });
           expect(child).toMatchObject({ ANTHROPIC_MODEL: "claude-sonnet-5-5", CLAUDE_CODE_EFFORT_LEVEL: "high" });
-          expect(fetchImpl).toHaveBeenCalledTimes(1);
+          expect(fetchImpl).toHaveBeenCalledTimes(2);
           expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({ provider: "anthropic", endpoints: ["/v1/messages"], candidate_models: ["claude-*"], supported_efforts: [] });
+          expect(JSON.parse(fetchImpl.mock.calls[1][1].body)).toEqual({ provider: "anthropic", model: "claude-sonnet-5" });
           expect(fs.existsSync(path.join(root, "agent/model-resolution.json"))).toBe(false);
           persistModelConfigBaseline(env);
           const config = projectModelConfig(JSON.parse(fs.readFileSync(infoPath, "utf8")).model_config);
           expect(config.baselineModel).toBe("claude-sonnet-5");
-          const routing = [{ stage: "request", request_id: "main", routed: "as_selected", requested_model: "claude-sonnet-5-5" }];
-          const tokenUsage = [{ provider: "anthropic", request_id: "main", input_tokens: 1000, output_tokens: 100 }];
+          const routing = [{ stage: "request", request_id: "main", provider: "anthropic", routed: "as_selected", requested_model: "claude-sonnet-5-5" }];
+          const tokenUsage = [{ provider: "anthropic", request_id: "main", input_tokens: 1000, output_tokens: 100, baseline_model: "claude-sonnet-5", baseline_ai_credits: 0.45 }];
           expect(estimateBaseline({ config, routing, tokenUsage })).toMatchObject({ complete: true, pricedRequests: 1, aic: 0.45 });
         } finally {
-          restore();
           fs.rmSync(root, { recursive: true, force: true });
         }
       });
