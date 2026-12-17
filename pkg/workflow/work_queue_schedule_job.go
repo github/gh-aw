@@ -33,7 +33,7 @@ func workQueueSchedulePool(data *WorkflowData) string {
 // addWorkQueueScheduleJob adds the job that turns a scheduled worker run into a
 // work-queue submission. Its needs, condition, and environment are copied from
 // the finalized activation job by guardWorkQueueScheduleJobs.
-func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
+func (c *Compiler) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowData) error {
 	if !isScheduledWorkQueueWorker(data) {
 		return nil
 	}
@@ -81,7 +81,7 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	// A rerun reads earlier attempts' jobs so a submitted run is not submitted again.
 	permissions.Set(PermissionActions, PermissionRead)
 
-	return c.jobManager.AddJob(&Job{
+	return jobs.AddJob(&Job{
 		Name:           workQueueScheduleJobName,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Permissions:    permissions,
