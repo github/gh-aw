@@ -201,6 +201,60 @@ describe("report HTML import boundary", () => {
     expect(renderReport(redacted).body).toContain("Content redacted.");
   });
 
+  it("balances nested keyboard tags and keeps Markdown syntax inside code literal", () => {
+    const source = "<p><kbd><kbd>Ctrl</kbd>+[C](https://github.com)</kbd> <code>![x](https://github.com/image.png) [link](https://github.com)</code></p>";
+    const input = parse(source);
+    expect(input.children[0].children[0]).toMatchObject({
+      type: "keyboard",
+      children: [
+        { type: "keyboard", children: [{ type: "text", value: "Ctrl" }] },
+        { type: "text", value: "+" },
+        { type: "link", url: "https://github.com/" },
+      ],
+    });
+
+    const body = renderReport(input).body;
+    expect(body).toContain("<kbd><kbd>Ctrl</kbd>+[C](https://github.com/)</kbd>");
+    expect(body).toContain("`![x](https://github.com/image.png) [link](https://github.com)`");
+    const walker = new Parser().parse(body).walker();
+    const links = [];
+    const images = [];
+    let event;
+    while ((event = walker.next())) {
+      if (!event.entering) continue;
+      if (event.node.type === "link") links.push(event.node.destination);
+      if (event.node.type === "image") images.push(event.node.destination);
+    }
+    expect(links).toEqual(["https://github.com/"]);
+    expect(images).toEqual([]);
+    expect(renderReport(parse(body)).body).toBe(body);
+
+    const substituted = report(
+      parseReportMarkdown("<p><code>{value}</code></p>", {
+        context: { value: "![x](https://github.com/image.png) [link](https://github.com)" },
+        agentTainted: true,
+      })
+    );
+    const substitutedBody = renderReport(substituted).body;
+    expect(substitutedBody).toContain("`![x](https://github.com/image.png) [link](https://github.com)`");
+    expect(renderReport(parse(substitutedBody)).body).toBe(substitutedBody);
+  });
+
+  it("keeps escaped named spaces and dashes literal across repeated round trips", () => {
+    const source = "\\&nbsp; \\&mdash; \\&ndash;";
+    const body = "&amp;nbsp; &amp;mdash; &amp;ndash;\n";
+    expect(renderReport(parse(source)).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+    expect(renderReport(parse("\\&amp;nbsp; \\&amp;mdash; \\&amp;ndash;")).body).toBe(body);
+    expect(renderReport(parse("<kbd>\\&amp;nbsp;</kbd>")).body).toBe("<kbd>&amp;nbsp;</kbd>\n");
+  });
+
+  it("does not consume user text that resembles the private literal-entity marker", () => {
+    const marker = "\uE000gh-aw-literal-entity-0\uE001";
+    expect(parseReportMarkdown(marker)[0].children[0].value).toBe(marker);
+    expect(() => parseReportMarkdown(`\uE000gh-aw-literal-entity-${"_".repeat(40000)}`)).not.toThrow();
+  });
+
   it.each([
     ["<p><EM>value</EM></p>", "emphasis", "*value*\n"],
     ["<p><STRONG>value</STRONG></p>", "strong", "**value**\n"],
@@ -221,10 +275,34 @@ describe("report HTML import boundary", () => {
     expect(renderReport(parse(body)).body).toBe(body);
   });
 
+  it("collapses heading wraps while retaining explicit breaks", () => {
+    const input = parse("<h2>First\nsecond<br>third</h2>");
+    const body = "### First second<br>third\n";
+    expect(input.children[0]).toMatchObject({
+      type: "heading",
+      children: [{ type: "text", value: "First second" }, { type: "line_break" }, { type: "text", value: "third" }],
+    });
+    expect(renderReport(input).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+  });
+
   it("substitutes templates in preformatted HTML blocks", () => {
     const input = report(parseReportMarkdown("<pre><code>{workflow_name}</code></pre>", { context: { workflow_name: "Worker" }, agentTainted: true }));
     const body = "```\nWorker\n```\n";
     expect(input.children[0]).toMatchObject({ type: "code_block", value: "Worker" });
+    expect(renderReport(input).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+  });
+
+  it("unwraps a sole multiline code child in preformatted HTML and retains surrounding whitespace", () => {
+    const input = report(
+      parseReportMarkdown("<pre>\n<code>{workflow_name}</code>\n</pre>", {
+        context: { workflow_name: "Worker" },
+        agentTainted: true,
+      })
+    );
+    expect(input.children[0]).toMatchObject({ type: "code_block", value: "\nWorker\n" });
+    const body = "```\n\nWorker\n```\n";
     expect(renderReport(input).body).toBe(body);
     expect(renderReport(parse(body)).body).toBe(body);
   });
@@ -334,6 +412,13 @@ describe("report HTML import boundary", () => {
     expect(input.children).toHaveLength(1000);
     expect(renderReport(input).body).toContain("&lt;p&gt;Unclosed 0");
     expect(renderReport(input).body).toContain("&lt;p&gt;Unclosed 999");
+  });
+
+  it.each(["code", "kbd", "sup"])("bounds repeated unmatched <%s> candidates", name => {
+    const source = `<${name}>literal `.repeat(2000);
+    const body = renderReport(parse(source)).body;
+    expect(body).toContain(`&lt;${name}&gt;literal`);
+    expect(body.length).toBeGreaterThan(source.length);
   });
 
   it("keeps line breaks and entities literal in code and escapes unsupported markup", () => {

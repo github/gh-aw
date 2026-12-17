@@ -953,6 +953,28 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
     expect(published.split("\n\n", 1)[0]).toBe(table);
   });
 
+  it("preserves literal named entities through consecutive issue updates", async () => {
+    let issue = {
+      number: 100,
+      title: "Test",
+      body: "Existing literals: &amp;nbsp; &amp;mdash; &amp;ndash;",
+      html_url: "https://github.com/testowner/testrepo/issues/100",
+    };
+    mockGithub.rest.issues.get.mockImplementation(async () => ({ data: issue }));
+    mockGithub.rest.issues.update.mockImplementation(async ({ body }) => {
+      issue = { ...issue, body };
+      return { data: issue };
+    });
+
+    const { main } = await import("./update_issue.cjs");
+    const handler = await main({ target: "*" });
+    for (const body of ["First update", "Second update"]) {
+      const result = await handler({ issue_number: 100, operation: "append", body }, {});
+      expect(result.success).toBe(true);
+      expect(issue.body).toContain("Existing literals: &amp;nbsp; &amp;mdash; &amp;ndash;");
+    }
+  });
+
   it("replaces issue bodies with typed inline formatting and supported block elements", async () => {
     const issue = { number: 100, title: "Test", body: "Old body to replace", html_url: "https://github.com/testowner/testrepo/issues/100" };
     mockGithub.rest.issues.get.mockResolvedValue({ data: issue });

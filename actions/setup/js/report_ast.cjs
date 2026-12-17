@@ -607,7 +607,7 @@ function renderInlines(nodes, html = false) {
   const fragments = runs.map(node => {
     if (node.type === "text") return node.entity ? `&${node.entity};` : html ? escapeSummaryText(node.value) : escapeReportText(node.value);
     if (node.type === "code") {
-      if (html || node.html) return `<code>${escapeSummaryText(node.value, false)}</code>`;
+      if (html || (node.html && !/[&@|\\`*_{}\[\]#!~]/.test(node.value))) return `<code>${escapeSummaryText(node.value, false)}</code>`;
       const fence = "`".repeat(Array.from(node.value.matchAll(/`+/g)).reduce((length, match) => Math.max(length, match[0].length + 1), 1));
       const padding = /^[` ]|[` ]$/.test(node.value) && !/^ +$/.test(node.value) ? " " : "";
       return `${fence}${padding}${node.value}${padding}${fence}`;
@@ -651,9 +651,9 @@ function renderInlines(nodes, html = false) {
       case "subscript":
         return `<sub>${renderInlines(node.children, true)}</sub>`;
       case "superscript":
-        return `<sup>${renderInlines(node.children, true)}</sup>`;
+        return `<sup>${renderInlines(node.children, html)}</sup>`;
       case "keyboard":
-        return `<kbd>${renderInlines(node.children, true)}</kbd>`;
+        return `<kbd>${renderInlines(node.children, html)}</kbd>`;
       case "link":
         return html ? `<a href="${escapeHTMLAttribute(node.url)}">${renderInlines(node.children, true)}</a>` : `[${renderInlines(node.children)}](${escapeURLDestination(node.url)})`;
     }

@@ -651,6 +651,15 @@ describe("pr_review_buffer (factory pattern)", () => {
         expect(mockGithub.rest.pulls.submitReview).toHaveBeenCalledWith(expect.objectContaining({ body: `[Finding](${firstUrl}) \`#aw_find1\` [Existing](https://github.com/owner/repo/issues/1#aw_find1)` }));
       });
 
+      it("resolves temporary links nested in keyboard and superscript formatting", async () => {
+        buffer.setReviewMetadata("<kbd>[Finding](#aw_find1)</kbd> and <sup>[Finding](#aw_find1)</sup>", "COMMENT");
+        expect(await buffer.submitReview()).toMatchObject({ success: true });
+        const body = mockGithub.rest.pulls.submitReview.mock.lastCall[0].body;
+        expect(body).toContain(`<kbd>[Finding](${firstUrl})</kbd>`);
+        expect(body).toContain(`<sup>[Finding](${firstUrl})</sup>`);
+        expect(body).not.toContain("#aw_find1");
+      });
+
       it("does not create a pending review for an ID mentioned only in code", async () => {
         buffer.setReviewMetadata("Example: \`#aw_find1\`", "COMMENT");
         expect(await buffer.submitReview()).toMatchObject({ success: true });

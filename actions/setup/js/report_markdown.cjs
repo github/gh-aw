@@ -1,5 +1,6 @@
 // @ts-check
 
+const { randomUUID } = require("node:crypto");
 const { normalizeReportText, normalizeReportAllowedURL, normalizeReportImage, isTemporaryIdLink, isReportReferenceDefinition } = require("./report_ast.cjs");
 const { buildAllowedDomains, buildAllowedGitHubReferences, getCurrentRepoSlug, sanitizeUrlProtocols, sanitizeUrlDomains } = require("./sanitize_content_core.cjs");
 const { isRepoAllowed } = require("./repo_helpers.cjs");
@@ -331,14 +332,44 @@ function parseReportMarkdown(
    * @param {string} source
    * @param {number} [inlineDepth]
    * @param {boolean} [inLink]
+   * @param {{entities: string[], markerPrefix?: string}} [literalEntityContext]
    * @returns {ReportInline[]}
    */
-  function inline(source, inlineDepth = 0, inLink = false) {
+  function inline(source, inlineDepth = 0, inLink = false, literalEntityContext) {
     if (inlineDepth > 16) throw new TypeError("Report inline nesting exceeds the maximum depth");
     // Redact the complete fragment before references or formatting split a secret.
+    const entityContext = literalEntityContext ?? { entities: [] };
+    if (!entityContext.markerPrefix && /\\?&amp;(?:nbsp|mdash|ndash);/i.test(source)) entityContext.markerPrefix = `\uE000gh-aw-literal-entity-${randomUUID()}-`;
+    const markerPrefix = entityContext.markerPrefix;
+    if (markerPrefix && source.includes("&")) {
+      source = source.replace(/\\?&amp;(nbsp|mdash|ndash);/gi, (_match, name) => {
+        entityContext.entities.push(`&${name.toLowerCase()};`);
+        return `${markerPrefix}${entityContext.entities.length - 1}\uE001`;
+      });
+    }
     source = normalizeReportText(source, { preserveImageAttributes: true });
     const original = source;
     const delimiters = source.includes("[") ? markdownDelimiters(source) : undefined;
+    const inlineHTML = new Map();
+    if (original.includes("<")) {
+      const tagStacks = new Map();
+      const tags = /<(\/?)(code|kbd|sup|sub|em|i|strong|b|s|del)>/gi;
+      let tag;
+      while ((tag = tags.exec(original))) {
+        const name = tag[2].toLowerCase();
+        const stack = tagStacks.get(name) ?? [];
+        if (tag[1]) {
+          const opening = stack.pop();
+          if (opening) inlineHTML.set(opening.start, { name, content: original.slice(opening.end, tag.index), raw: original.slice(opening.start, tag.index + tag[0].length) });
+        } else {
+          stack.push({ start: tag.index, end: tags.lastIndex });
+        }
+        tagStacks.set(name, stack);
+      }
+    }
+    const escapedPrefix = markerPrefix?.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const literalEntityAtStart = escapedPrefix ? new RegExp(`^${escapedPrefix}(\\d+)\\uE001`) : undefined;
+    const restoreLiteralEntities = value => (escapedPrefix ? value.replace(new RegExp(`${escapedPrefix}(\\d+)\\uE001`, "g"), (_match, index) => entityContext.entities[Number(index)] ?? "") : value);
     /** @type {ReportInline[]} */
     const nodes = [];
     const text = value => {
@@ -348,10 +379,15 @@ function parseReportMarkdown(
     };
     while (source) {
       let match;
+      const html = inlineHTML.get(original.length - source.length);
+      const literalEntity = literalEntityAtStart?.exec(source);
       const link = delimiters && markdownLink(original, original.length - source.length, delimiters);
       const autolink = bareURL(source);
       const tag = htmlTag(source);
-      if ((match = /^(?: {2,}|\\)\n/.exec(source))) {
+      if (literalEntity) {
+        text(entityContext.entities[Number(literalEntity[1])] ?? "");
+        match = literalEntity;
+      } else if ((match = /^(?: {2,}|\\)\n/.exec(source))) {
         nodes.push(fromSource({ type: "hard_break" }));
       } else if ((match = /^\n/.exec(source))) {
         nodes.push(fromSource({ type: "soft_break" }));
@@ -402,7 +438,7 @@ function parseReportMarkdown(
         text(match[0]);
       } else if (link && (!inLink || link.image)) {
         /** @type {ReportInline[]} */
-        const label = link.image ? [fromSource({ type: "text", value: substitute(link.label) })] : inline(link.label, inlineDepth + 1, true);
+        const label = link.image ? [fromSource({ type: "text", value: substitute(link.label) })] : inline(link.label, inlineDepth + 1, true, entityContext);
         const url = substitute(link.destination);
         try {
           nodes.push(
@@ -436,16 +472,13 @@ function parseReportMarkdown(
         }
         source = source.slice(autolink.length);
         continue;
-      } else if ((match = /^<code>([\s\S]*?)<\/code>/i.exec(source))) {
-        nodes.push(fromSource({ type: "code", value: substitute(match[1]), html: true }));
-      } else if ((match = /^<(kbd|sup)>([\s\S]*?)<\/\1>/i.exec(source))) {
-        nodes.push(fromSource({ type: match[1].toLowerCase() === "kbd" ? "keyboard" : "superscript", children: inline(match[2], inlineDepth + 1, inLink) }));
-      } else if ((match = /^<sub>([\s\S]*?)<\/sub>/i.exec(source))) {
-        nodes.push(fromSource({ type: "subscript", children: inline(match[1], inlineDepth + 1, inLink) }));
-      } else if ((match = /^<(em|i|strong|b|s|del)>([\s\S]*?)<\/\1>/i.exec(source))) {
-        const name = match[1].toLowerCase();
-        const type = ["em", "i"].includes(name) ? "emphasis" : ["strong", "b"].includes(name) ? "strong" : "strike";
-        nodes.push(fromSource({ type, children: inline(match[2], inlineDepth + 1, inLink) }));
+      } else if (html) {
+        match = [html.raw];
+        if (html.name === "code") nodes.push(fromSource({ type: "code", value: substitute(restoreLiteralEntities(html.content)), html: true }));
+        else {
+          const type = html.name === "kbd" ? "keyboard" : html.name === "sup" ? "superscript" : html.name === "sub" ? "subscript" : ["em", "i"].includes(html.name) ? "emphasis" : ["strong", "b"].includes(html.name) ? "strong" : "strike";
+          nodes.push(fromSource({ type, children: inline(html.content, inlineDepth + 1, inLink, entityContext) }));
+        }
       } else if ((match = /^<br[ \t]*\/?>/i.exec(source))) {
         nodes.push(fromSource({ type: "line_break" }));
       } else if ((match = /^&nbsp;/.exec(source))) {
@@ -457,13 +490,13 @@ function parseReportMarkdown(
         source = source.slice(tag.raw.length);
         continue;
       } else if ((match = /^~~(?=\S)([\s\S]*?\S)~~/.exec(source))) {
-        nodes.push(fromSource({ type: "strike", children: inline(match[1], inlineDepth + 1, inLink) }));
+        nodes.push(fromSource({ type: "strike", children: inline(match[1], inlineDepth + 1, inLink, entityContext) }));
       } else if ((match = /^(\*{3}|_{3})(?=\S)([\s\S]*?\S)\1/.exec(source))) {
-        nodes.push(fromSource({ type: "strong", children: [fromSource({ type: "emphasis", children: inline(match[2], inlineDepth + 2, inLink) })] }));
+        nodes.push(fromSource({ type: "strong", children: [fromSource({ type: "emphasis", children: inline(match[2], inlineDepth + 2, inLink, entityContext) })] }));
       } else if ((match = /^(\*\*|__)(?=\S)([\s\S]*?\S)\1/.exec(source))) {
-        nodes.push(fromSource({ type: "strong", children: inline(match[2], inlineDepth + 1, inLink) }));
+        nodes.push(fromSource({ type: "strong", children: inline(match[2], inlineDepth + 1, inLink, entityContext) }));
       } else if ((match = /^([*_])(?=\S)((?:\{\w+\}|[^{\n]|\{(?!\w+\}))+?)(?<=\S)\1/.exec(source)) && (match[1] !== "_" || !/\w/.test(original[original.length - source.length - 1] || ""))) {
-        nodes.push(fromSource({ type: "emphasis", children: inline(match[2], inlineDepth + 1, inLink) }));
+        nodes.push(fromSource({ type: "emphasis", children: inline(match[2], inlineDepth + 1, inLink, entityContext) }));
       } else {
         text(source[0]);
         source = source.slice(1);
@@ -726,7 +759,7 @@ function parseReportMarkdown(
         nodes.push(fromSource({ type: "paragraph", children: inline(match.content) }));
       } else if (htmlTag?.startsWith("h") && (match = htmlBlock(htmlTag))) {
         const level = Number(match.tag[1]);
-        nodes.push(fromSource({ type: "heading", level: Math.max(minimumHeadingLevel, level), children: inline(match.content) }));
+        nodes.push(fromSource({ type: "heading", level: Math.max(minimumHeadingLevel, level), children: inline(match.content.replace(/\r?\n[ \t]*/g, " ")) }));
       } else if (htmlTag === "blockquote" && (match = htmlBlock("blockquote"))) {
         nodes.push(fromSource({ type: "quote", children: nested(match.content) }));
       } else if ((htmlTag === "ul" || htmlTag === "ol") && (match = htmlBlock(htmlTag))) {
@@ -747,8 +780,10 @@ function parseReportMarkdown(
         if (!items.length || match.content.slice(end).trim()) valid = false;
         nodes.push(valid ? fromSource({ type: "list", ordered, items }) : fromSource({ type: "paragraph", children: inline(match.raw) }));
       } else if (htmlTag === "pre" && (match = htmlBlock("pre"))) {
-        const code = /^<code>([\s\S]*?)<\/code>$/i.exec(match.content);
-        nodes.push(fromSource({ type: "code_block", language: "", value: substitute(code ? code[1] : match.content) }));
+        const code = /^([\s\S]*?)<code>([\s\S]*?)<\/code>([\s\S]*)$/i.exec(match.content);
+        const wrappedCode = code && !code[1].trim() && !code[3].trim();
+        const value = wrappedCode ? `${code[1]}${substitute(code[2])}${code[3]}` : substitute(match.content);
+        nodes.push(fromSource({ type: "code_block", language: "", value }));
       } else if (htmlTag === "table" && (match = htmlBlock("table"))) {
         const table = htmlTable(match.content);
         nodes.push(table ? fromSource({ type: "table", ...table }) : fromSource({ type: "paragraph", children: inline(match.raw) }));
