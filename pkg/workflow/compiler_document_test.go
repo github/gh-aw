@@ -51,6 +51,61 @@ func TestParseWorkflowDocumentEditsAndTypedConfig(t *testing.T) {
 	assert.Equal(t, document.Frontmatter, data.Document.Source.Frontmatter())
 }
 
+func TestParseWithoutInstallingWorkflow(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+strict: false
+steps:
+  - run: echo authored
+    network: {}
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo prepare
+        network: {}
+---
+Run the task.
+`
+	c := newHostContractCompiler(t, "file", "original.md")
+	document, err := aw.Parse(source)
+	require.NoError(t, err)
+	before, err := aw.Emit(document)
+	require.NoError(t, err)
+	original, err := c.ParseWorkflowDocument(document, "original.md")
+	require.NoError(t, err)
+	require.True(t, original.Document.Source.IsVirtual())
+	require.Equal(t, 1, original.SandboxedAgentStepCount)
+	require.Empty(t, c.markdownPath)
+
+	writeWorkflowFile(t, ".", "retry.md", "---\non: workflow_dispatch\nimports: [missing.md]\n---\nRun.\n")
+	_, err = c.ParseWorkflowFile("retry.md")
+	require.ErrorContains(t, err, "missing.md")
+	require.Empty(t, c.markdownPath)
+	checked := false
+	c.configuredModelValidator = func(*WorkflowData) []string {
+		checked = true
+		require.Zero(t, c.workflowRun, "even during validation the host has no current workflow")
+		require.Empty(t, c.markdownPath)
+		return nil
+	}
+	writeWorkflowFile(t, ".", "retry.md", documentWorkflowSource)
+	retry, err := c.ParseWorkflowFile("retry.md")
+	require.NoError(t, err)
+	require.True(t, checked)
+	require.False(t, retry.Document.Source.IsVirtual())
+	require.Zero(t, retry.SandboxedAgentStepCount)
+	got, err := c.CompileToYAML(original, "original.md")
+	require.NoError(t, err)
+	require.Regexp(t, `GH_AW_AWF_STEP_INDEX: ["']?000001`, got)
+	require.Regexp(t, `GH_AW_AWF_STEP_INDEX: ["']?000002`, got)
+	after, err := aw.Emit(document)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+}
+
 func TestDocumentConfigurationMatchesFileCompiler(t *testing.T) {
 	document, err := aw.Parse(documentWorkflowSource)
 	require.NoError(t, err)

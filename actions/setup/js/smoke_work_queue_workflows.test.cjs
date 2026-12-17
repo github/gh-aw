@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -8,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { readDocumentMetadata } from "../../../scripts/markdown_metadata_test_adapter.cjs";
 
 const requireSetup = createRequire(import.meta.url);
+const { ledgerCommits, projectLedger, repository: TEST_REPOSITORY, stagePlan, stagedIntents, testLedger, work, workerActor } = requireSetup("./work_queue_client.test_helpers.cjs");
 
 function readWorkflowFile(file, compiled = false) {
   const source = readFileSync(new URL(`../../../.github/workflows/${file}.${compiled ? "lock.yml" : "md"}`, import.meta.url), "utf8");
@@ -47,13 +49,34 @@ function workerStepScript(kind) {
 const SMOKE_PAYLOAD = { task: "Complete the synthetic work queue smoke task.", smoke: "work-queue-v1", effect_contract: { kind: "none" } };
 const FAIL_ONCE_PAYLOAD = { ...SMOKE_PAYLOAD, smoke_mode: "fail-once" };
 const smokeMessage = parent => `Smoke continuation of ${parent}: run the synthetic smoke task once more.`;
-/** A replayed Work record as loadWorkQueueSnapshot().projection.works holds it. */
+/** A replayed Work record as `gh aw work-queue snapshot show` prints it under projection.works. */
 const workRecord = (work_id, overrides = {}) => ({ work_id, graph_id: "g", node_key: "smoke-2", state: "claimed", payload: SMOKE_PAYLOAD, depends_on: [], attempts: 0, ...overrides });
 
 /**
+ * `execFileSync` of `${RUNNER_TEMP}/gh-aw/gh-aw` for workflow scripts: `plan stage --file` stages the
+ * in-memory plan file with the real binary, `snapshot show` serves `works()`, and `replay --json`
+ * is the engine's projection of `ledger()`.
+ */
+function workQueueCli({ runnerTemp, readFile = () => undefined, works = () => [], ledger = () => undefined }) {
+  return (file, args) => {
+    expect(file).toBe(path.join(runnerTemp, "gh-aw/gh-aw"));
+    const command = args
+      .filter(arg => !arg.startsWith("-"))
+      .slice(0, 3)
+      .join(" ");
+    if (command === "work-queue plan stage") return stagePlan(runnerTemp, readFile(args[args.indexOf("--file") + 1]));
+    if (command === "work-queue snapshot show") return JSON.stringify({ projection: { works: Object.fromEntries(works().map(work => [work.work_id, work])) } });
+    if (args[1] === "replay" && args.includes("--json")) {
+      const contents = ledger();
+      return JSON.stringify({ projection: contents === undefined ? { works: {} } : projectLedger(contents) });
+    }
+    throw new Error(`Unexpected work-queue command ${args.join(" ")}`);
+  };
+}
+
+/**
  * Run the worker's trusted pre-agent step for `claim` against replayed `records`; returns the
- * expectation it writes for the agent, post-step and verifier. Ledger objects have
- * null prototypes, while the agent-facing snapshot is parsed from JSON.
+ * expectation it writes for the agent, post-step and verifier.
  */
 function runWorkerPreAgent(claim, records) {
   const files = {
@@ -61,23 +84,18 @@ function runWorkerPreAgent(claim, records) {
     "/tmp/gh-aw/work-queue.snapshot.json": JSON.stringify({ version: 6, worker: { dispatch_id: "d1", claims: [claim] } }),
   };
   const written = {};
+  const execFileSync = workQueueCli({ runnerTemp: "/tmp", works: () => records });
   const sandbox = createContext({
     require: name => {
       if (name === "node:assert/strict") return assert;
       if (name === "node:path") return path;
       if (name === "node:fs") return { readFileSync: file => files[file], writeFileSync: (file, text) => (written[file] = text), mkdirSync() {} };
-      if (name === "/tmp/gh-aw/actions/work_queue_mcp_server.cjs") return { loadWorkQueueSnapshot: () => ({ projection: { works } }) };
+      if (name === "node:child_process") return { execFileSync };
       throw new Error(`Unexpected module ${name}`);
     },
     process: { env: { GH_AW_WORK_QUEUE_ROLE: "worker", GITHUB_EVENT_PATH: "/event", RUNNER_TEMP: "/tmp" } },
     console: { log() {} },
   });
-  const parseLedger = runInContext(
-    `text => JSON.parse(text, (_key, value) =>
-    value && typeof value === "object" && !Array.isArray(value) ? Object.setPrototypeOf(value, null) : value)`,
-    sandbox
-  );
-  const works = new Map(records.map(record => [record.work_id, parseLedger(JSON.stringify(record))]));
   runInContext(workerStepScript("pre-agent-steps"), sandbox);
   return JSON.parse(written["/tmp/gh-aw/agent/smoke-work-queue-claim.json"]);
 }
@@ -99,17 +117,15 @@ describe("native work queue smoke verification", () => {
   it("stages the same three fresh roots for admission on every run and nothing else", () => {
     const script = readWorkflow("dispatcher").steps[0].with.script;
     expect(script).not.toMatch(/logical_limit|native_limit|Policy|dispatch_next|readWorkQueueState|stageIntent\b/);
-    const intents = requireSetup("./work_queue_intents.cjs");
     const runnerTemp = mkdtempSync(path.join(os.tmpdir(), "smoke-admission-"));
     const files = {};
     try {
       const require = name => {
         if (name === "node:fs") return { mkdirSync() {}, writeFileSync: (file, text) => (files[file] = text) };
         if (name === "node:path") return path;
-        if (name === `${runnerTemp}/gh-aw/actions/work_queue_intents.cjs`) return intents;
+        if (name === "node:child_process") return { execFileSync: workQueueCli({ runnerTemp, readFile: file => files[file] }) };
         throw new Error(`Unexpected module ${name}`);
       };
-      // Same realm as the setup modules, as actions/github-script runs it: the codec rejects foreign-realm objects.
       new Function("require", "process", "context", "core", script)(require, { env: { RUNNER_TEMP: runnerTemp } }, { runId: "123", repo: { owner: "owner", repo: "repo" }, payload: { repository: { id: 456 } } }, { info() {} });
       const plan = JSON.parse(files["/tmp/gh-aw/agent/smoke-work-queue-plan.json"]);
       expect(Object.keys(plan).sort()).toEqual(["nodes", "version"]);
@@ -120,17 +136,10 @@ describe("native work queue smoke verification", () => {
       expect(nodes[0].payload.smoke_mode).toBe("fail-once");
       expect(nodes.slice(1).every(node => !Object.hasOwn(node.payload, "smoke_mode"))).toBe(true);
 
-      const file = path.join(runnerTemp, "gh-aw/safeoutputs/work-queue/work-queue.intents.jsonl");
-      const batch = intents.readStagedIntentBatch(file);
-      expect(batch.errors).toEqual([]);
-      expect(batch.intents).toEqual([{ version: 6, intent_id: expect.stringMatching(/^plan:[0-9a-f]{64}:submit$/), kind: "submit", parameters: { nodes } }]);
-      expect(intents.validatePreparedPlanIntentBatch(batch.intents, batch.errors)).toBeNull();
+      const intents = stagedIntents(runnerTemp);
+      expect(intents).toEqual([{ version: 6, intent_id: expect.stringMatching(/^plan:[0-9a-f]{64}:submit$/), kind: "submit", parameters: { nodes } }]);
       // The admission verifier accepts the receipt of exactly this intent.
-      expect(() => verification("dispatcher").run(admissionEnv(admissionReceipt({ intent_id: batch.intents[0].intent_id })))).not.toThrow();
-      // An agent-staged dispatch cannot ride along with the trusted admission.
-      intents.stageIntent(file, { version: 6, intent_id: "agent:dispatch", kind: "dispatch_next", parameters: { pool: "smoke-work-queue", max_claims: 3, max_dispatches: 3 } });
-      const mixed = intents.readStagedIntentBatch(file);
-      expect(intents.validatePreparedPlanIntentBatch(mixed.intents, mixed.errors)).toBe("work_queue_plan_intent_batch_invalid");
+      expect(() => verification("dispatcher").run(admissionEnv(admissionReceipt({ intent_id: intents[0].intent_id })))).not.toThrow();
     } finally {
       rmSync(runnerTemp, { recursive: true, force: true });
     }
@@ -407,12 +416,11 @@ describe("native work queue smoke verification", () => {
       const controls = steps.find(step => step.id === "work_queue_controls");
       expect(controls.env.GH_AW_WORK_QUEUE_ROLE).toBe(name === "worker" ? "worker" : "dispatcher");
       expect(compiledPolicy(controls.env).version).toBe(6);
-      expect(controls.with.script).toContain("work_queue_control_adapter.cjs");
-      expect(controls.with.script).toContain("await main({ core, github, context");
+      expect(controls.run).toContain('"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step controls');
       if (name === "worker") {
         expect(compiled.jobs[id].needs).toContain("activation");
         const activation = compiled.jobs.activation.steps.find(step => step.id === "work_queue_snapshot");
-        expect(activation.with.script).toContain("write_work_queue_snapshot.cjs");
+        expect(activation.run).toContain('"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step snapshot');
         expect(compiled.jobs.activation.outputs.work_queue_assignment_settled).toBe("${{ steps.work_queue_snapshot.outputs.work_queue_assignment_settled }}");
         expect(compiled.jobs.agent.if).toContain("needs.activation.outputs.work_queue_assignment_settled != 'true'");
         expect(compiled.jobs.safe_outputs.if).toContain("needs.activation.outputs.work_queue_assignment_settled != 'true'");
@@ -440,13 +448,31 @@ describe("native work queue smoke verification", () => {
   });
 });
 
-// The monitor's trusted collector runs against real replayed ledgers built with the queue's own
-// helpers; only GitHub reads and the snapshot file are doubled.
+/** A queue branch: one Git commit (40-hex SHA, one parent) per ledger publication. */
+function fakeQueueBranch() {
+  const commits = new Map();
+  const refs = new Map();
+  return {
+    commits,
+    refs,
+    /** Publish `contents` as a new commit on the branch. */
+    install(contents) {
+      const parent = refs.get("work-queue");
+      const sha = createHash("sha1")
+        .update(`${commits.size}\0${parent ?? ""}\0${contents}`)
+        .digest("hex");
+      commits.set(sha, { parents: parent ? [parent] : [], contents });
+      refs.set("work-queue", sha);
+    },
+    /** The ledger at `sha` (default: the branch head); undefined before the first publication. */
+    contents: (sha = refs.get("work-queue")) => commits.get(sha)?.contents,
+  };
+}
+
+// The monitor's trusted collector runs against real ledgers built and replayed by the Go engine;
+// only GitHub reads and the snapshot file are doubled.
 describe("smoke work queue monitor collector", () => {
-  const helpers = requireSetup("./work_queue_test_helpers.cjs");
-  const { checkpointCommit, replayTransactionLog, replayTransactions } = requireSetup("./work_queue_replay.cjs");
-  const { readQueueContentsAtSHA } = requireSetup("./work_queue_store.cjs");
-  const { collectSmokeCycle } = requireSetup("../../../.github/scripts/smoke_work_queue_monitor.cjs");
+  const { collectSmokeCycle } = requireSetup("../../../.github/scripts/smoke_queue_monitor.cjs");
   const POOL = "smoke-work-queue";
   const PROFILE = "smoke-work-queue-worker";
   const SMOKE_WORKER = ".github/workflows/smoke-work-queue-worker.lock.yml";
@@ -455,7 +481,7 @@ describe("smoke work queue monitor collector", () => {
   const repo = { owner: "owner", repo: "repo" };
   const ATTEMPT_ROUTE = "GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}";
   // Smoke dispatcher runs admit Work; pool dispatcher ticks (default actor) claim it.
-  const dispatcherActor = (runId, attempt = 1, workflow = POOL_DISPATCHER) => ({ role: "dispatcher", repository: helpers.repository, workflow, run_id: runId, run_attempt: attempt });
+  const dispatcherActor = (runId, attempt = 1, workflow = POOL_DISPATCHER) => ({ role: "dispatcher", repository: TEST_REPOSITORY, workflow, run_id: runId, run_attempt: attempt });
   const attemptRow = (id, attempt, conclusion = "success", status = "completed") => ({ id: Number(id), run_attempt: attempt, html_url: `https://github.com/owner/repo/actions/runs/${id}/attempts/${attempt}`, status, conclusion });
   const REQUEST_ID = "1B41:A4F74:930C3C:1DF33D1:6AD4920C";
   const denied = (requestId = REQUEST_ID) =>
@@ -469,48 +495,41 @@ describe("smoke work queue monitor collector", () => {
 
   /** A smoke ledger published one Git commit per append, as the store does. */
   function smokeLedger() {
-    const git = helpers.fakeQueueGitHub();
-    let log = [];
-    const publish = next => {
-      log = next;
-      git.install(helpers.ledgerText(log));
-    };
-    const append = step => {
-      const next = step(log);
-      if (next.length > log.length) publish(next);
-    };
+    const branch = fakeQueueBranch();
+    const queue = testLedger({ onCommit: contents => branch.install(contents) });
     return {
-      git,
-      withoutLastLine: () => helpers.ledgerText(log.slice(0, -1)),
+      /** The queue branch with every queued append published. */
+      get git() {
+        queue.text();
+        return branch;
+      },
+      withoutLastLine: () =>
+        queue
+          .text()
+          .split("\n")
+          .slice(0, -2)
+          .map(line => `${line}\n`)
+          .join(""),
       // One smoke dispatcher admission; smoke-1 carries its fail-once mode, as staged in production.
       submit(runId, pool = POOL) {
-        const works = [1, 2, 3].map(index => helpers.work(`smoke-${index}`, { graph_id: `${pool}:${runId}`, pool, worker_profile: PROFILE, ...(index === 1 ? { payload: { task: "smoke-1", smoke_mode: "fail-once" } } : {}) }));
-        append(current => helpers.submit(current, works, dispatcherActor(runId, 1, SMOKE_DISPATCHER)));
+        const works = [1, 2, 3].map(index => work(`smoke-${index}`, { graph_id: `${pool}:${runId}`, pool, worker_profile: PROFILE, ...(index === 1 ? { payload: { task: "smoke-1", smoke_mode: "fail-once" } } : {}) }));
+        queue.submit(works, dispatcherActor(runId, 1, SMOKE_DISPATCHER));
         return works.map(node => node.work_id);
       },
       // Each launch records the worker run that later binds: `${runPrefix}1`, `${runPrefix}2`, ...
       grant(actor, max = 3, runPrefix = "700", pool = POOL) {
-        let claims = [];
-        append(current => {
-          const { log: next, decision } = helpers.dispatchNext(current, { pool, max_claims: max, max_dispatches: max, concurrency: 3, profiles: { [PROFILE]: { workflow: SMOKE_WORKER } } }, actor);
-          claims = decision.operations;
-          return next;
-        });
-        claims.forEach((claim, index) => append(current => helpers.launch(current, claim.dispatch_id, true, actor, `${runPrefix}${index + 1}`)));
+        const claims = queue.dispatchNext({ pool, max_claims: max, max_dispatches: max, concurrency: 3, profiles: { [PROFILE]: { workflow: SMOKE_WORKER } } }, actor);
+        claims.forEach((claim, index) => queue.launch(claim.dispatch_id, actor, `${runPrefix}${index + 1}`));
         return claims;
       },
-      bind: (dispatchId, runId, attempt = 1) => append(current => helpers.bind(current, dispatchId, helpers.workerActor(runId, attempt, SMOKE_WORKER))),
-      finish: (dispatchId, runId, attempt = 1, outcome = "completed") =>
-        append(current => {
-          const state = replayTransactions(current);
-          const outcomes = Object.fromEntries(state.dispatches.get(dispatchId).claims.map(id => [state.claims.get(id).handle, outcome]));
-          return helpers.finish(current, dispatchId, helpers.workerActor(runId, attempt, SMOKE_WORKER), outcomes);
-        }),
-      release: (dispatchId, reason) => append(current => helpers.release(current, dispatchId, reason)),
+      bind: (dispatchId, runId, attempt = 1) => queue.bind(dispatchId, workerActor(runId, attempt, SMOKE_WORKER)),
+      finish: (dispatchId, runId, attempt = 1, outcome = "completed") => queue.finish(dispatchId, workerActor(runId, attempt, SMOKE_WORKER), outcome),
+      release: (dispatchId, reason) => queue.release(dispatchId, reason),
       // Returns the folded tip: the Git commit the checkpoint's segment walks back to.
       checkpoint: () => {
-        const folded = git.refs.get("work-queue");
-        publish([checkpointCommit(replayTransactions(log), helpers.reconciler, 1)]);
+        queue.text();
+        const folded = branch.refs.get("work-queue");
+        queue.checkpoint();
         return folded;
       },
     };
@@ -554,7 +573,7 @@ describe("smoke work queue monitor collector", () => {
   // A completed scheduled smoke dispatcher run; its first-attempt gate found pending Work when `busy`.
   const gateRun = (id, { busy = true, gate = "success", jobId = id * 10 + 1 } = {}) => ({ id, busy, gate, jobId });
 
-  async function monitor({ ledger, attempts, latestRuns = {}, git = {}, loadSnapshot = undefined, readState = projection => projection, gateRuns = [], grantJobs = {} }) {
+  async function monitor({ ledger, attempts, latestRuns = {}, getContent = undefined, loadSnapshot = undefined, readState = projection => projection, gateRuns = [], grantJobs = {} }) {
     const calls = [];
     const warnings = [];
     const gateQueries = [];
@@ -578,8 +597,8 @@ describe("smoke work queue monitor collector", () => {
             const entry = current ? ledger.git.commits.get(current) : undefined;
             return { data: entry ? [{ sha: current, parents: entry.parents.map(parent => ({ sha: parent })) }] : [] };
           },
+          getContent: getContent ?? (async ({ ref }) => ({ data: ledger.git.contents(ref) })),
         },
-        git: { ...ledger.git.githubClient.rest.git, ...git },
       },
       request: async (route, params) => {
         if (route === JOBS_ROUTE) {
@@ -617,8 +636,9 @@ describe("smoke work queue monitor collector", () => {
       github,
       context: { repo },
       core: { warning: message => warnings.push(message) },
-      loadSnapshot: loadSnapshot ?? (() => ({ sha: head, projection: replayTransactionLog(ledger.git.contents()) })),
-      readStateAtSHA: async sha => readState(replayTransactionLog((await readQueueContentsAtSHA({ githubClient: github, ...repo }, sha)).contents)),
+      // As the workflow step does: the CLI's projections plus each segment's ledger commits.
+      loadSnapshot: loadSnapshot ?? (() => ({ sha: head, projection: projectLedger(ledger.git.contents()) })),
+      readStateAtSHA: async sha => readState(projectLedger(String((await github.rest.repos.getContent({ ...repo, path: "work-queue.jsonl", ref: sha, mediaType: { format: "raw" } })).data))),
     });
     return { report, calls, warnings, gateQueries, jobQueries };
   }
@@ -638,8 +658,8 @@ describe("smoke work queue monitor collector", () => {
       ["6002", 1, "success"],
       ["6003", 1, "success"],
     ]);
-    const projection = replayTransactionLog(ledger.git.contents());
-    expect(bWork.map(id => projection.works.get(id).state)).toEqual(["available", "available", "available"]);
+    const projection = projectLedger(ledger.git.contents());
+    expect(bWork.map(id => projection.works[id].state)).toEqual(["available", "available", "available"]);
     expect(calls.filter(call => call.op === "request").every(call => call.route === ATTEMPT_ROUTE)).toBe(true);
     expect(calls.find(call => call.op === "request")).toMatchObject({ run_id: 1002, attempt_number: 1 });
     expect(calls.some(call => call.op === "listCommits")).toBe(false);
@@ -652,7 +672,7 @@ describe("smoke work queue monitor collector", () => {
     expect(earlier.errors).toEqual([]);
     expect(earlier.queue.claims.map(claim => claim.claim_id_prefix).sort()).toEqual(prefixes(a));
     expect(earlier.queue.claims.map(claim => [claim.state, claim.cancellation_reason, claim.dispatch_state])).toEqual(Array(3).fill(["cancelled", "worker_terminated", "closed"]));
-    expect(aWork.map(id => projection.works.get(id).state)).toEqual(["completed", "completed", "completed"]);
+    expect(aWork.map(id => projection.works[id].state)).toEqual(["completed", "completed", "completed"]);
   });
 
   it("accepts the fail-once smoke Work's first worker_failed Claim and nothing else", async () => {
@@ -860,16 +880,16 @@ describe("smoke work queue monitor collector", () => {
     expect(report.queue.claims).toEqual(plain.report.queue.claims);
     expect(report.workers).toEqual(plain.report.workers);
     const head = incident.ledger.git.refs.get("work-queue");
-    const segment = replayTransactionLog(incident.ledger.git.contents()).transactions.length;
+    const segment = ledgerCommits(incident.ledger.git.contents()).length;
     expect(calls.filter(call => call.op === "listCommits")).toEqual([{ op: "listCommits", owner: "owner", repo: "repo", sha: head, path: "work-queue.jsonl", per_page: 1, page: segment }]);
   });
 
   it.each([
-    ["a checkpoint whose parent is not its prior tip", { tamper: true }, {}, { status: null, code: "HISTORY_UNANCHORED", category: "evidence" }],
-    ["a denied history read", {}, { getCommit: async () => Promise.reject(denied()) }, { status: 403, category: "http_4xx", correlation_id: REQUEST_ID }],
-  ])("reports %s instead of falling back to admitted Work", async (_name, options, git, error) => {
+    ["a checkpoint whose parent is not its prior tip", { tamper: true }, undefined, { status: null, code: "HISTORY_UNANCHORED", category: "evidence" }],
+    ["a denied history read", {}, async () => Promise.reject(denied()), { status: 403, category: "http_4xx", correlation_id: REQUEST_ID }],
+  ])("reports %s instead of falling back to admitted Work", async (_name, options, getContent, error) => {
     const incident = fifoIncident({ checkpoint: true, ...options });
-    const { report, warnings } = await monitor({ ...incident, git });
+    const { report, warnings } = await monitor({ ...incident, getContent });
     expect(report.healthy).toBe(false);
     expect(report.dispatcher).toBeNull();
     expect(report.queue.claims).toEqual([]);
@@ -902,9 +922,8 @@ describe("smoke work queue monitor collector", () => {
       attempts.set(`700${index + 1}/1`, attemptRow(7001 + index, 1, null, "in_progress"));
     });
     ledger.checkpoint();
-    const { getCommit } = ledger.git.githubClient.rest.git;
-    const git = { getCommit: async params => (params.commit_sha === folded ? Promise.reject(denied()) : getCommit(params)) };
-    const { report } = await monitor({ ...incident, git });
+    const getContent = async ({ ref }) => (ref === folded ? Promise.reject(denied()) : { data: ledger.git.contents(ref) });
+    const { report } = await monitor({ ...incident, getContent });
     expect(report.dispatcher).toBeNull();
     expect(report.dispatcher_runs.map(run => run.id)).toEqual(["1003"]);
     expect(report.healthy).toBe(false);
@@ -913,7 +932,7 @@ describe("smoke work queue monitor collector", () => {
 
     // Once the newer tick settles, the denied deeper read is never needed.
     newer.forEach((claim, index) => attempts.set(`700${index + 1}/1`, attemptRow(7001 + index, 1)));
-    const settled = (await monitor({ ...incident, git })).report;
+    const settled = (await monitor({ ...incident, getContent })).report;
     expect(settled.dispatcher.id).toBe("1003");
     expect(settled.errors).toEqual([]);
   });
@@ -922,7 +941,7 @@ describe("smoke work queue monitor collector", () => {
     const plain = await monitor(fifoIncident());
     const incident = fifoIncident();
     incident.ledger.checkpoint();
-    expect(replayTransactionLog(incident.ledger.git.contents()).claims.size).toBe(0);
+    expect(projectLedger(incident.ledger.git.contents()).claims).toEqual({});
     const { report } = await monitor(incident);
     expect(report.errors).toEqual([]);
     expect(report.healthy).toBe(true);
@@ -931,16 +950,16 @@ describe("smoke work queue monitor collector", () => {
   });
 
   it.each([
-    ["absent from the segment that granted it", { pruned: true }, (claims, id) => claims.delete(id), "CLAIM_RECORD_MISSING"],
-    ["absent from the snapshot that granted it", { pruned: false }, (claims, id) => claims.delete(id), "CLAIM_RECORD_MISSING"],
-    ["open although a checkpoint pruned it", { pruned: true }, (claims, id) => (claims.get(id).state = "open"), "CLAIM_RECORD_CONFLICT"],
+    ["absent from the segment that granted it", { pruned: true }, (claims, id) => delete claims[id], "CLAIM_RECORD_MISSING"],
+    ["absent from the snapshot that granted it", { pruned: false }, (claims, id) => delete claims[id], "CLAIM_RECORD_MISSING"],
+    ["open although a checkpoint pruned it", { pruned: true }, (claims, id) => (claims[id].state = "open"), "CLAIM_RECORD_CONFLICT"],
   ])("reports a granted Claim %s", async (_name, { pruned }, tamper, code) => {
     const incident = fifoIncident();
     if (pruned) incident.ledger.checkpoint();
     const id = incident.b[0].claim_id;
     const corrupt = projection => (tamper(projection.claims, id), projection);
     const head = incident.ledger.git.refs.get("work-queue");
-    const snapshot = () => ({ sha: head, projection: (pruned ? projection => projection : corrupt)(replayTransactionLog(incident.ledger.git.contents())) });
+    const snapshot = () => ({ sha: head, projection: (pruned ? projection => projection : corrupt)(projectLedger(incident.ledger.git.contents())) });
     const { report } = await monitor({ ...incident, loadSnapshot: snapshot, readState: pruned ? corrupt : undefined });
     expect(report.dispatcher.id).toBe("1002");
     expect(report.healthy).toBe(false);
@@ -1005,16 +1024,16 @@ describe("smoke work queue monitor collector", () => {
   it("gates smoke admission on a drained pool", async () => {
     const gate = readWorkflow("dispatcher").on.steps[0].with.script;
     const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
-    const actions = "/runner/gh-aw/actions/";
     const idle = async ledger => {
       const outputs = {};
+      const execFileSync = workQueueCli({ runnerTemp: "/runner", ledger: () => ledger.git.contents() });
       const require = name => {
         if (name === "node:path") return path;
-        if (name.startsWith(actions)) return requireSetup(`./${name.slice(actions.length)}`);
+        if (name === "node:child_process") return { execFileSync };
         throw new Error(`Unexpected module ${name}`);
       };
       const core = { info() {}, setOutput: (key, value) => (outputs[key] = value) };
-      await new AsyncFunction("require", "github", "context", "core", "process", gate)(require, ledger.git.githubClient, { repo }, core, { env: { RUNNER_TEMP: "/runner" } });
+      await new AsyncFunction("require", "github", "context", "core", "process", gate)(require, {}, { repo }, core, { env: { RUNNER_TEMP: "/runner" } });
       return outputs;
     };
     const ledger = smokeLedger();
@@ -1034,13 +1053,9 @@ describe("smoke work queue monitor collector", () => {
 });
 
 // The code scanning fixer is a production work-queue portfolio. These cases run the github-script
-// bodies from its workflow sources against the real setup modules and replay engine, so queue or
+// bodies from its workflow sources against the real setup modules and the Go engine, so queue or
 // compiler changes that break admission, dispatch, or worker projection fail here.
 describe("code scanning work queue regression", () => {
-  const helpers = requireSetup("./work_queue_test_helpers.cjs");
-  const { readStagedIntents } = requireSetup("./work_queue_intents.cjs");
-  const { replayTransactions } = requireSetup("./work_queue_replay.cjs");
-  const { assignmentForDispatch } = requireSetup("./work_queue_scheduler.cjs");
   const repository = "owner/repo";
   const repo = { owner: "owner", repo: "repo" };
   const dispatchContext = { repo, payload: { repository: { full_name: repository, id: 7 } } };
@@ -1081,8 +1096,8 @@ describe("code scanning work queue regression", () => {
   }
 
   // Runs one workflow github-script body the way actions/github-script does: an async function in
-  // the same realm as the setup modules, whose canonical JSON codec rejects foreign-realm objects.
-  // Agent files are captured in memory; staged intents land in a disposable RUNNER_TEMP.
+  // the same realm as the setup modules. Agent files are captured in memory; staged intents land
+  // in a disposable RUNNER_TEMP.
   async function runScript(script, { github, context = dispatchContext, env = {}, works = [], assignment = null }) {
     const runnerTemp = mkdtempSync(path.join(os.tmpdir(), "code-scanning-smoke-"));
     const actions = `${runnerTemp}/gh-aw/actions/`;
@@ -1096,10 +1111,11 @@ describe("code scanning work queue regression", () => {
         return JSON.stringify({ version: 6, worker: assignment });
       },
     };
+    const execFileSync = workQueueCli({ runnerTemp, readFile: file => JSON.stringify(written.get(file)), works: () => works });
     const require = name => {
       if (name === "node:fs") return fs;
       if (name === "node:path") return path;
-      if (name === `${actions}work_queue_mcp_server.cjs`) return { loadWorkQueueSnapshot: () => ({ projection: { works: new Map(works.map(work => [work.work_id, work])) } }) };
+      if (name === "node:child_process") return { execFileSync };
       if (name.startsWith(actions)) return requireSetup(`./${name.slice(actions.length)}`);
       throw new Error(`Unexpected module ${name}`);
     };
@@ -1107,7 +1123,7 @@ describe("code scanning work queue regression", () => {
     const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
     try {
       await new AsyncFunction("require", "github", "context", "core", "process", script)(require, github, context, core, { env: { ...env, RUNNER_TEMP: runnerTemp } });
-      return { outputs, written, intents: readStagedIntents(path.join(runnerTemp, "gh-aw/safeoutputs/work-queue/work-queue.intents.jsonl")) };
+      return { outputs, written, intents: stagedIntents(runnerTemp) };
     } finally {
       rmSync(runnerTemp, { recursive: true, force: true });
     }
@@ -1116,22 +1132,17 @@ describe("code scanning work queue regression", () => {
   // Applies staged dispatcher submissions to a v6 ledger, as trusted control processing would;
   // `tick` grants Claims as the generated wq-<pool>.yml dispatcher workflow does.
   function codeScanningQueue() {
-    let log = [];
+    const queue = testLedger();
     const profiles = { "code-scanning-fixer-worker": { workflow: ".github/workflows/code-scanning-fixer-worker.lock.yml" } };
     const maintenance = { role: "dispatcher", repository, workflow: ".github/workflows/agentics-maintenance.yml", run_id: "500", run_attempt: 1 };
     return {
-      state: () => replayTransactions(log),
-      works: () => [...replayTransactions(log).works.values()],
+      works: queue.works,
       apply: intents => {
-        for (const { parameters } of intents) {
-          const known = replayTransactions(log).works;
-          const fresh = parameters.nodes.map(node => helpers.work(node.node_key, node)).filter(node => !known.has(node.work_id));
-          if (fresh.length) log = helpers.submit(log, fresh);
-        }
+        for (const { parameters } of intents) queue.admit(parameters.nodes);
       },
-      tick: () => {
-        log = helpers.dispatchNext(log, { pool: "code-scanning", max_claims: 3, max_dispatches: 3, concurrency: 3, profiles }, maintenance).log;
-      },
+      tick: () => queue.dispatchNext({ pool: "code-scanning", max_claims: 3, max_dispatches: 3, concurrency: 3, profiles }, maintenance),
+      /** The worker assignment of every Dispatch. */
+      assignments: () => Object.keys(queue.state().dispatches).map(queue.assignment),
     };
   }
 
@@ -1160,7 +1171,7 @@ describe("code scanning work queue regression", () => {
     queue.tick();
     expect(queue.works().map(work => work.state)).toEqual(["claimed", "claimed"]);
 
-    const assignment = [...queue.state().dispatches.values()].map(dispatch => assignmentForDispatch(queue.state(), dispatch.dispatch_id)).find(candidate => candidate.claims[0].work.ai_scan);
+    const assignment = queue.assignments().find(candidate => candidate.claims[0].work.ai_scan);
     const workerRun = {
       github: fakeGithub({ pulls: [{ number: 302, title: "Tidy b.go", body: "" }], files: { 302: [{ filename: "pkg/x/b.go" }] } }),
       context: { repo, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 6, dispatch_id: assignment.dispatch_id }) } } },

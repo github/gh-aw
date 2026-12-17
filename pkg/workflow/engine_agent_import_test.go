@@ -662,7 +662,7 @@ func TestCompilerIncludesAgentFileViaImportPaths(t *testing.T) {
 	compiler.markdownPath = workflowFile
 
 	var buf strings.Builder
-	compiler.generatePrompt(&buf, workflowData, false, nil)
+	compiler.generatePrompt(compiler.builderInputs(), &buf, workflowData, false, nil)
 	generated := buf.String()
 	plan := promptRenderPlan(t, generated)
 
@@ -710,7 +710,7 @@ func TestGeneratePromptFallsBackWhenPromptImportsIsEmpty(t *testing.T) {
 	compiler.markdownPath = workflowFile
 
 	var buf strings.Builder
-	compiler.generatePrompt(&buf, workflowData, false, nil)
+	compiler.generatePrompt(compiler.builderInputs(), &buf, workflowData, false, nil)
 	generated := buf.String()
 
 	if !strings.Contains(generated, "Legacy parameterized content.") {

@@ -124,6 +124,9 @@ func (c *Compiler) appendHandlerManagerStep(data *WorkflowData, state *safeOutpu
 			return err
 		}
 		state.steps = append(state.steps, handlerManagerSteps...)
+		checkouts := NewCheckoutManager(data.Checkout.Entries)
+		checkouts.resolveUnsignedCheckoutPushes(data.SafeOutputs)
+		state.steps = append(state.steps, checkouts.unsignedPushCleanupSteps()...)
 		state.safeOutputStepNames = append(state.safeOutputStepNames, "process_safe_outputs")
 		addHandlerManagerOutputs(data, state.outputs)
 	}

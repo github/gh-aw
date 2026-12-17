@@ -501,8 +501,6 @@ func TestCompilerJobTrackingLifetime(t *testing.T) {
 		require.Nil(t, c.stepOrderTracker)
 	}
 	requireIdle()
-	c.resetForParse(c.inputsFor(path))
-	requireIdle()
 	id, err := c.ResolveEffectiveEngineID("---\nengine: copilot\n---\n", "inspect.md")
 	require.NoError(t, err)
 	require.Equal(t, "copilot", id)
@@ -714,7 +712,7 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 			require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor(markdownPath)))
 			require.NoError(t, compiler.populateWorkflowHashes(data, markdownPath))
 
-			yamlContent, _, _, err := compiler.generateAndValidateYAML(data, markdownPath, lockFile, compiler.workflowOutput())
+			yamlContent, _, _, err := compiler.generateAndValidateYAML(data, jobInputs{compiler.engineBinding, markdownPath}, lockFile, compiler.workflowOutput())
 			require.NoError(t, err)
 			assert.Contains(t, yamlContent, tt.title)
 			assert.Contains(t, yamlContent, "jobs:")

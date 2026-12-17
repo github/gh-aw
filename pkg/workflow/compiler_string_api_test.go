@@ -833,7 +833,7 @@ imports:
 	inspectedEngine, err := compiler.ResolveEffectiveEngineID("---\nengine: copilot\n---\n", inspectedPath)
 	require.NoError(t, err)
 	assert.Equal(t, "copilot", inspectedEngine)
-	assert.Equal(t, withImportFile, compiler.markdownPath)
+	assert.Empty(t, compiler.markdownPath, "parsing and inspection must not install a source on the host")
 	require.NotNil(t, fileData.EngineDefinitions.ByID["reuse-custom"], "engine inspection must preserve the parsed workflow's custom engine")
 	require.Nil(t, compiler.engineCatalog.Get("reuse-custom"), "imports must not modify the host's catalog")
 	require.NoError(t, compiler.CompileWorkflowData(fileData, withImportFile))
@@ -876,12 +876,12 @@ engine: copilot
 `
 	plainData, err := compiler.ParseWorkflowString(plainWorkflow, "plain.md")
 	require.NoError(t, err)
-	compiler.wildcardAppTokenSteps = map[appTokenStepKey]bool{
+	compiler.compileState.wildcardAppTokenSteps = appTokenOrigins{
 		{jobName: "previous", id: "stale", clientID: "id", privateKey: "key"}: true,
 	}
 	_, err = compiler.CompileToYAML(plainData, "plain.md")
 	require.NoError(t, err)
-	assert.Empty(t, compiler.wildcardAppTokenSteps, "CompileToYAML must reset wildcardAppTokenSteps")
+	assert.Empty(t, compiler.compileState.wildcardAppTokenSteps, "CompileToYAML must reset wildcardAppTokenSteps")
 
 	// 6. Back-to-back parses without compiling keep schedule comments separate.
 	friendlyScheduleWorkflow := `---
@@ -1004,21 +1004,21 @@ Do a basic task.
 	require.NoError(t, err)
 	var directExecSteps, freshExecSteps strings.Builder
 	agent := &preparedAgent{data: simpleData, engine: engine}
-	compiler.generateEngineExecutionSteps(&directExecSteps, agent, "/tmp/agent.log")
+	compiler.generateEngineExecutionSteps(compiler.engineBinding, &directExecSteps, agent, "/tmp/agent.log")
 	freshCompiler := NewCompiler(WithSkipValidation(true))
 	freshCompiler.quiet = true
 	freshCompiler.gitRoot = tmpDir
-	freshCompiler.generateEngineExecutionSteps(&freshExecSteps, agent, "/tmp/agent.log")
+	freshCompiler.generateEngineExecutionSteps(freshCompiler.engineBinding, &freshExecSteps, agent, "/tmp/agent.log")
 	assert.Equal(t, freshExecSteps.String(), directExecSteps.String(), "direct generateEngineExecutionSteps must not reuse prior durable plan")
 
 	var directHeader, freshHeader strings.Builder
-	require.NoError(t, compiler.generateManifestHeader(&directHeader, simpleData, nil, nil))
-	require.NoError(t, freshCompiler.generateManifestHeader(&freshHeader, simpleData, nil, nil))
+	require.NoError(t, compiler.generateManifestHeader(&directHeader, simpleData, headerInventory{}))
+	require.NoError(t, freshCompiler.generateManifestHeader(&freshHeader, simpleData, headerInventory{}))
 	assert.Equal(t, freshHeader.String(), directHeader.String(), "direct generateManifestHeader must not reuse prior markdown metadata")
 	assert.NotContains(t, directHeader.String(), "Assist with release checks.")
 
 	var substitution strings.Builder
-	compiler.generateDeferredPromptSubstitutionStep(&substitution, simpleData, nil)
+	compiler.generateDeferredPromptSubstitutionStep(compiler.engineBinding, &substitution, simpleData, nil)
 	assert.Empty(t, substitution.String(), "no deferred bindings means no substitution step")
 
 	// Reusing the same compiler for a simpler full compile matches a fresh compiler byte-for-byte.

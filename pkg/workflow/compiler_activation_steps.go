@@ -151,11 +151,11 @@ func (c *Compiler) addActivationCheckoutAndBaseRestoreStep(ctx *activationJobBui
 	saveBase := c.shouldRestoreAgentConfigFolders(data, ctx.engine) || stageCopilotSDKAgents
 	// Symlink targets may be anywhere in the trusted repository, including outside
 	// sparse checkout paths. Fetch them during checkout, before credentials are removed.
-	checkoutSteps := c.generateCheckoutGitHubFolderForActivation(data, saveBase)
+	checkoutSteps := c.generateCheckoutGitHubFolderForActivation(ctx.inputs.engineRegistry, data, saveBase)
 	ctx.steps = append(ctx.steps, checkoutSteps...)
 	if len(checkoutSteps) > 0 && saveBase {
 		compilerActivationJobLog.Print("Adding step to save agent config folders for base branch restoration")
-		folders, files := resolveAgentManifestPaths(c.engineRegistry, data)
+		folders, files := resolveAgentManifestPaths(ctx.inputs.engineRegistry, data)
 		ctx.steps = append(ctx.steps, generateSaveBaseGitHubFoldersStep(
 			folders,
 			files,
@@ -227,9 +227,9 @@ func (c *Compiler) addActivationSkillInstallSteps(ctx *activationJobBuildContext
 	}
 
 	engineID := resolveActivationEngineID(ctx.data)
-	skillDir := path.Join(c.engineConfigBaseDir(engineID), "skills")
+	skillDir := path.Join(ctx.inputs.engineConfigBaseDir(engineID), "skills")
 	skillInstallAgentName := ""
-	if engine, err := c.engineRegistry.GetEngine(strings.ToLower(c.engineRuntimeID(engineID))); err == nil {
+	if engine, err := ctx.inputs.engineRegistry.GetEngine(strings.ToLower(ctx.inputs.engineRuntimeID(engineID))); err == nil {
 		skillInstallAgentName = engine.GetGHSkillAgentName()
 	}
 

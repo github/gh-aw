@@ -66,7 +66,7 @@ func (c *Compiler) validateExpressions(workflowData *WorkflowData, markdownPath 
 		}
 	}
 
-	if err := validatePromptSecretBindings(&workflowData.Prompt, c.collectRuntimeImportMarkdownForPromptExpressions(workflowData), env); err != nil {
+	if err := validatePromptSecretBindings(&workflowData.Prompt, c.collectRuntimeImportMarkdownForPromptExpressions(markdownPath, workflowData), env); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	// Warn when the prompt explicitly references /tmp/ or /tmp/gh-aw/ directly instead

@@ -52,7 +52,7 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 	}
 
 	var output memoryWorkflowOutput
-	yamlContent, _, _, err := c.generateAndValidateYAML(workflowData, markdownPath, lockFile, &output)
+	yamlContent, _, _, err := c.generateAndValidateYAML(workflowData, jobInputs{engines, markdownPath}, lockFile, &output)
 	if err != nil {
 		return "", err
 	}
@@ -71,27 +71,25 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	workflowLog.Printf("ParseWorkflowString: parsing %d bytes with virtual path %s", len(content), virtualPath)
 
 	cleanPath := filepath.Clean(virtualPath)
-	defer c.finishFile()
-	c.resetForParse(c.inputsFor(cleanPath))
-
-	c.stringRun = true
-
-	parseResult, err := c.parseStringFrontmatter(content, cleanPath)
+	resolver := c.workflowResolver(c.inputsFor(cleanPath))
+	defer c.acceptResolution(resolver)
+	resolver.stringInput = true
+	parseResult, err := resolver.parseStringFrontmatter(content, cleanPath)
 	if err != nil {
 		return nil, err
 	}
 	ctx := newWorkflowBuildContext(parseResult)
-	if err := c.setupWorkflowBuildContext(ctx); err != nil {
+	if err := resolver.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	c.ensureSharedActionCacheAndResolver()
-	if err := c.validateStringWorkflowData(ctx.workflowData, cleanPath); err != nil {
+	resolver.actionCache, resolver.actionResolver = c.ensureSharedActionCacheAndResolver()
+	if err := resolver.validateStringWorkflowData(ctx.workflowData, cleanPath); err != nil {
 		return nil, err
 	}
-	if err := c.populateWorkflowBuildContext(ctx); err != nil {
+	if err := resolver.populateWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	if err := c.applyDefaults(ctx.workflowData, cleanPath); err != nil {
+	if err := resolver.applyDefaults(ctx.workflowData, cleanPath); err != nil {
 		return nil, err
 	}
 	return ctx.workflowData, nil

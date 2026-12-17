@@ -44,14 +44,13 @@ function compileSchema() {
     for (const match of source.matchAll(/build(?:Double|Array)?Attr\(\s*"([^"]+)"/g)) emittedNames.add(match[1]);
     for (const match of source.matchAll(/\[\s*"((?:gh-aw|gen_ai|github|runner|service|deployment|exception)\.[A-Za-z0-9._-]+)"\s*,\s*"[^"]+"\s*\]/g)) emittedNames.add(match[1]);
   }
-  const queueSource = readFileSync(path.join(root, "actions/setup/js/work_queue_telemetry.cjs"), "utf8");
-  const queuePrefix = queueSource.match(/const PREFIX = "([^"]+)"/)?.[1];
+  const queueSource = readFileSync(path.join(root, "pkg/workqueue/telemetry.go"), "utf8");
+  const queuePrefix = queueSource.match(/const telemetryPrefix = "([^"]+)"/)?.[1];
   if (!queuePrefix) throw new Error("Could not find work-queue telemetry attribute prefix");
-  for (const match of queueSource.matchAll(/\$\{PREFIX\}([^`$]+)`/g)) emittedNames.add(`${queuePrefix}${match[1]}`);
-  for (const match of queueSource.matchAll(/increment\(current,\s*"([^"]+)"/g)) emittedNames.add(`${queuePrefix}${match[1]}`);
-  for (const match of queueSource.matchAll(/"((?:work|delivery|claims|reservations|capacity)\.[A-Za-z0-9._]+)"\s*:/g)) emittedNames.add(`${queuePrefix}${match[1]}`);
-  for (const match of queueSource.matchAll(/\b(initialized|admission_paused|grants_paused):/g)) emittedNames.add(`${queuePrefix}${match[1]}`);
-  const transitions = queueSource.match(/const TRANSITIONS = new Set\(\[([^\]]+)\]\)/)?.[1];
+  for (const match of queueSource.matchAll(/\.(?:set|increment)\("([^"]+)"/g)) if (!match[1].endsWith(".")) emittedNames.add(`${queuePrefix}${match[1]}`);
+  for (const [, list] of queueSource.matchAll(/range \[\]string\{([^}]+)\}/g)) for (const [, key] of list.matchAll(/"([^"]+)"/g)) emittedNames.add(`${queuePrefix}${key}`);
+  for (const match of queueSource.matchAll(/\{"((?:work|claims|dispatches)\.[A-Za-z0-9._]+)",/g)) emittedNames.add(`${queuePrefix}${match[1]}`);
+  const transitions = queueSource.match(/telemetryTransitions\s*=\s*\[\]string\{([^}]+)\}/)?.[1];
   if (!transitions) throw new Error("Could not find work-queue committed-operation names");
   for (const [, operation] of transitions.matchAll(/"([^"]+)"/g)) emittedNames.add(`${queuePrefix}committed.${operation}`);
   const missingNames = [...emittedNames].filter(name => !values.has(name));

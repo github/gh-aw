@@ -86,28 +86,13 @@ func (c *Compiler) compileWorkflow(markdownPath string) error {
 	return err
 }
 
-// resetForParse resets per-workflow parse state while preserving long-lived
-// compiler options, shared caches, batch warning lists, and workflowIdentifier.
-func (c *Compiler) resetForParse(file fileInputs) {
+func (c *Compiler) startCompile(workflowData *WorkflowData, file fileInputs) (engineBinding, error) {
 	c.workflowReads = workflowReadRecorder{}
-	if c.worker != nil && file.path != "" {
-		c.workflowReads.recordPath(file.path)
-	}
-	c.startRun(file)
-	c.configureGHESCompatibility()
-}
-
-func (c *Compiler) startRun(file fileInputs) {
 	c.workflowRun = workflowRun{file: &file}
 	c.markdownPath = file.path
 	if c.importCache != nil {
 		c.importCache.SetContext(file.ctx)
 	}
-}
-
-func (c *Compiler) startCompile(workflowData *WorkflowData, file fileInputs) (engineBinding, error) {
-	c.workflowReads = workflowReadRecorder{}
-	c.startRun(file)
 	engines := c.newEngineBinding()
 	maps.Copy(engines.engineCatalog.definitions, workflowData.EngineDefinitions.ByID)
 	for _, def := range workflowData.EngineDefinitions.DeclaredRuntimes {
@@ -119,8 +104,8 @@ func (c *Compiler) startCompile(workflowData *WorkflowData, file fileInputs) (en
 	c.sandboxedSteps.count = workflowData.SandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
 	c.compileState = compileState{
-		active:          true,
 		cache:           &buildCache{},
+		pins:            &pinEvidence{},
 		policy:          compilePolicy{Strict: c.workflowStrict(workflowData), UseSamples: c.effectiveUseSamples(workflowData)},
 		features:        featureBindings{adaptive: c.bindAdaptiveRouting(workflowData)},
 		compiledVersion: c.emittedVersion(),
@@ -135,11 +120,6 @@ func (c *Compiler) startCompile(workflowData *WorkflowData, file fileInputs) (en
 
 func (c *Compiler) finishRun(host *EngineCatalog) {
 	c.engineBinding = engineBinding{engineRegistry: host.registry, engineCatalog: host}
-	c.finishFile()
-}
-
-// Complete reads even when parsing or build setup returned an error.
-func (c *Compiler) finishFile() {
 	c.collectWorkflowReads()
 	c.workflowRun = workflowRun{}
 	if c.importCache != nil {
@@ -147,31 +127,25 @@ func (c *Compiler) finishFile() {
 	}
 }
 
-func (c *Compiler) recordActionResolutionFailure(failure GHAWManifestResolutionFailure) {
-	if c == nil {
-		return
-	}
-	c.compileState.actionResolutionFailures = append(c.compileState.actionResolutionFailures, failure)
+func (p *pinEvidence) recordActionResolutionFailure(failure GHAWManifestResolutionFailure) {
+	p.actionResolutionFailures = append(p.actionResolutionFailures, failure)
 }
 
-func (c *Compiler) recordDockerImages(images []string, pins []GHAWManifestContainer) {
-	if c == nil {
-		return
-	}
-	c.compileState.dockerImages = mergeDockerImages(c.compileState.dockerImages, images)
-	c.compileState.dockerImagePins = mergeDockerImagePins(c.compileState.dockerImagePins, pins)
+func (p *pinEvidence) recordDockerImages(images []string, pins []GHAWManifestContainer) {
+	p.dockerImages = mergeDockerImages(p.dockerImages, images)
+	p.dockerImagePins = mergeDockerImagePins(p.dockerImagePins, pins)
 }
 
 // Combine source failures with this build's lookups (including safe outputs).
 // Keep source order for linting and let result and manifest sorting use a fresh slice.
-func (c *Compiler) allActionResolutionFailures(data *WorkflowData) []GHAWManifestResolutionFailure {
+func (p pinEvidence) allActionResolutionFailures(data *WorkflowData) []GHAWManifestResolutionFailure {
 	var out []GHAWManifestResolutionFailure
 	if data != nil {
 		for _, ref := range data.Document.UnresolvedActions {
 			out = append(out, GHAWManifestResolutionFailure{Repo: ref.Repo, Ref: ref.Ref, ErrorType: string(ref.ErrorType)})
 		}
 	}
-	return append(out, c.compileState.actionResolutionFailures...)
+	return append(out, p.actionResolutionFailures...)
 }
 
 func (c *Compiler) compiledVersionForEmission() string {
@@ -185,7 +159,7 @@ func (c *Compiler) compiledVersionForEmission() string {
 }
 
 func (c *Compiler) buildCompileResult(data *WorkflowData) *CompileResult {
-	failures := c.allActionResolutionFailures(data)
+	failures := c.compileState.pins.allActionResolutionFailures(data)
 	slices.SortFunc(failures, compareResolutionFailures)
 	return &CompileResult{
 		WorkQueue:                c.compileState.features.queue,
@@ -305,7 +279,8 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 
 // generateAndValidateYAML requires a build prepared by startCompile.
 // The caller owns cleanup, including when setup or rendering fails.
-func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput) (string, []string, []string, error) {
+func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, in jobInputs, lockFile string, output workflowOutput) (string, []string, []string, error) {
+	markdownPath := in.markdownPath
 	requireSelfHostedRunners, err := compilerenv.ResolveRequireSelfHostedRunners()
 	if err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
@@ -317,12 +292,16 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		requireSelfHostedRunners = requireSelfHostedRunners || repoConfig.RequireSelfHostedRunners
 	}
 
-	doc, err := c.prepareWorkflowYAML(workflowData, markdownPath)
+	doc, err := c.prepareWorkflowYAML(workflowData, in)
 	if err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
 	}
 	return doc.finalize(markdownPath, func(content string) error {
-		return c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content)
+		if err := c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content); err != nil || !c.lint {
+			return err
+		}
+		refs := c.compilerGeneratedActionRefs(workflowData, doc.data.SafeOutputs)
+		return c.lintFinalWorkflow(workflowData, content, markdownPath, refs)
 	})
 }
 
@@ -475,7 +454,7 @@ func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, l
 		c.IncrementWarningCount()
 	}
 
-	return c.lintCompiledWorkflow(workflowData, yamlContent, markdownPath)
+	return nil
 }
 
 // A host selects one sink for both successful output and validation failures.
@@ -813,7 +792,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 	// Generate and validate YAML (also embeds the new gh-aw-manifest in the header).
 	// Returns the collected body secrets and action refs to avoid duplicate scans for
 	// safe update enforcement.
-	yamlContent, bodySecrets, bodyActions, err := c.generateAndValidateYAML(workflowData, markdownPath, lockFile, output)
+	yamlContent, bodySecrets, bodyActions, err := c.generateAndValidateYAML(workflowData, jobInputs{engines, markdownPath}, lockFile, output)
 	if err != nil {
 		// generateAndValidateYAML always returns formatCompilerError results; pass through directly.
 		// If an unformatted error somehow slips through, wrap it with compiler context.

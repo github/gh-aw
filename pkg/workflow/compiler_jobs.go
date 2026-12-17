@@ -156,7 +156,7 @@ func (c *Compiler) getCustomJobsDependingOnPreActivation(customJobs map[string]a
 
 // getReferencedCustomJobs returns custom job names that are referenced in the given content.
 // It looks for patterns like "needs.<jobName>." or "${{ needs.<jobName>." in the content.
-func (c *Compiler) getReferencedCustomJobs(content string, customJobs map[string]any) []string {
+func getReferencedCustomJobs(content string, customJobs map[string]any) []string {
 	if content == "" || customJobs == nil {
 		return nil
 	}
@@ -183,17 +183,17 @@ func (c *Compiler) getReferencedCustomJobs(content string, customJobs map[string
 //
 // Only jobs with NO explicit needs are returned - jobs that explicitly depend on activation/pre_activation/etc.
 // are excluded because they either already run before activation or cannot run before it.
-func (c *Compiler) getCustomJobsReferencedInPromptWithNoActivationDep(data *WorkflowData) []string {
+func (c *Compiler) getCustomJobsReferencedInPromptWithNoActivationDep(markdownPath string, data *WorkflowData) []string {
 	if data == nil || data.Jobs == nil {
 		return nil
 	}
 
 	promptContent := data.Prompt.MarkdownContent
-	if runtimeImportMarkdown := c.collectRuntimeImportMarkdownForCompilerAnalysis(data); runtimeImportMarkdown != "" {
+	if runtimeImportMarkdown := c.collectRuntimeImportMarkdownForCompilerAnalysis(markdownPath, data); runtimeImportMarkdown != "" {
 		promptContent += "\n" + runtimeImportMarkdown
 	}
 
-	referencedJobs := c.getReferencedCustomJobs(promptContent, data.Jobs)
+	referencedJobs := getReferencedCustomJobs(promptContent, data.Jobs)
 	var result []string
 	for _, jobName := range referencedJobs {
 		jobConfig, ok := data.Jobs[jobName].(map[string]any)
@@ -222,7 +222,7 @@ func (c *Compiler) getCustomJobsReferencedInPromptWithNoActivationDep(data *Work
 // markdown-body-referenced jobs. Jobs with explicit needs either already run before activation
 // (pre_activation dependency, picked up by getCustomJobsDependingOnPreActivation) or explicitly
 // depend on activation/agent and therefore cannot be activation prerequisites.
-func (c *Compiler) getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data *WorkflowData) []string {
+func (c engineBinding) getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data *WorkflowData) []string {
 	if data == nil || data.Engine == nil || len(data.Engine.Env) == 0 || data.Jobs == nil {
 		return nil
 	}
@@ -237,7 +237,7 @@ func (c *Compiler) getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data *Wor
 		engineEnvBuilder.WriteByte('\n')
 		engineEnvBuilder.WriteString(envValue)
 	}
-	referencedJobs := c.getReferencedCustomJobs(engineEnvBuilder.String(), data.Jobs)
+	referencedJobs := getReferencedCustomJobs(engineEnvBuilder.String(), data.Jobs)
 	var result []string
 	for _, jobName := range referencedJobs {
 		jobConfig, ok := data.Jobs[jobName].(map[string]any)
@@ -260,7 +260,7 @@ func (c *Compiler) getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data *Wor
 // getActivationRenderedEngineEnvValues returns the subset of engine.env values that are
 // rendered in activation steps: required secret validation env vars and COPILOT_GITHUB_TOKEN
 // (used by OAuth token checks).
-func (c *Compiler) getActivationRenderedEngineEnvValues(data *WorkflowData) []string {
+func (c engineBinding) getActivationRenderedEngineEnvValues(data *WorkflowData) []string {
 	if data == nil || data.Engine == nil || len(data.Engine.Env) == 0 {
 		return nil
 	}
@@ -309,49 +309,32 @@ func (c *Compiler) workflowEnvForJobs(data *WorkflowData) *workflowEnvView {
 	return readWorkflowEnv(data.Env)
 }
 
-// Job tracking lives from the start of assembly through final validation.
-// Parsing and restoring the idle host need neither tracker.
-func (c *Compiler) startJobTracking() {
-	c.jobManager = NewJobManager()
-	c.stepOrderTracker = NewStepOrderTracker()
+type jobInputs struct {
+	engineBinding
+	markdownPath string
 }
 
 // buildJobs creates all jobs for the workflow and adds them to the job manager.
 // It returns the render settings in effect after building the agent.
-func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) (*WorkflowData, error) {
-	compilerJobsLog.Printf("Building jobs for workflow: %s", markdownPath)
-	c.startJobTracking()
+func (c *Compiler) buildJobs(data *WorkflowData, in jobInputs) (*WorkflowData, error) {
+	compilerJobsLog.Printf("Building jobs for workflow: %s", in.markdownPath)
 
 	// Only share the current projection, after dry-run filtering, for this build.
 	c.compileState.jobEnv = readWorkflowEnv(data.Env)
 	defer func() { c.compileState.jobEnv = nil }()
 
-	lockFilename := filepath.Base(stringutil.MarkdownToLockFile(markdownPath))
-
-	if err := c.addGatewayProvenanceJob(data); err != nil {
-		return nil, err
-	}
-	if err := c.addGatewayAdmissionJob(data); err != nil {
-		return nil, err
-	}
-
-	if err := c.resolveSafeOutputActionSchemas(data, markdownPath); err != nil {
-		return nil, fmt.Errorf("failed to resolve safe-output action schemas: %w", err)
-	}
-
-	activation, err := c.buildPreActivationAndActivationJobs(data, lockFilename)
+	jobs, order := NewJobManager(), NewStepOrderTracker()
+	data, activation, err := c.buildInitialJobs(in, data, jobs, order)
 	if err != nil {
 		return nil, err
 	}
-	data, err = c.buildMainJobWrapper(data, activation)
-	if err != nil {
-		return nil, err
-	}
+	// Later job families still access this same graph and order through the run.
+	c.jobManager, c.stepOrderTracker = jobs, order
 	if err := c.addWorkQueueScheduleJob(data); err != nil {
 		return nil, err
 	}
 
-	if err := c.buildSafeOutputsAndEvalsJobs(data, markdownPath, activation); err != nil {
+	if err := c.buildSafeOutputsAndEvalsJobs(data, in.markdownPath, activation); err != nil {
 		return nil, err
 	}
 
@@ -385,7 +368,7 @@ func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) (*Workflow
 
 func (c *Compiler) resolveSafeOutputActionSchemas(data *WorkflowData, markdownPath string) error {
 	// Resolve custom safe-output actions early so that tool schemas (derived from action.yml)
-	// are available when buildMainJobWrapper → generateMCPSetup → generateToolsMetaJSON →
+	// are available when buildInitialJobs → generateMCPSetup → generateToolsMetaJSON →
 	// generateDynamicTools runs. Without this early resolution the dynamic_tools entry for
 	// each action tool would have an empty schema because Inputs/ActionDescription are nil.
 	if data.SafeOutputs != nil && len(data.SafeOutputs.Actions) > 0 {
@@ -524,7 +507,7 @@ type activationResult struct {
 }
 
 // buildPreActivationAndActivationJobs returns the same prompt bindings to the agent and detection.
-func (c *Compiler) buildPreActivationAndActivationJobs(data *WorkflowData, lockFilename string) (activationResult, error) {
+func (c *Compiler) buildPreActivationAndActivationJobs(in jobInputs, data *WorkflowData, jobs *JobManager) (activationResult, error) {
 	// Determine if permission checks or stop-time checks are needed
 	needsPermissionCheck := c.needsRoleCheck(data)
 	hasStopTime := data.Triggers.RunGating.HasStopTime()
@@ -544,7 +527,7 @@ func (c *Compiler) buildPreActivationAndActivationJobs(data *WorkflowData, lockF
 	var preActivationJobCreated bool
 	if needsPermissionCheck || hasStopTime || hasSkipConditions || hasCommandTrigger || hasRateLimit || hasCooldown || hasOnSteps || hasOnNeeds || hasLabelNames || data.Triggers.IssueStatusFilter != nil || usesPreActivationWorkQueueBackoff(data) {
 		var err error
-		preActivationJobCreated, err = c.addPreActivationJob(data, needsPermissionCheck)
+		preActivationJobCreated, err = c.addPreActivationJob(in.engineBinding, jobs, data, needsPermissionCheck)
 		if err != nil {
 			return activationResult{}, err
 		}
@@ -562,42 +545,57 @@ func (c *Compiler) buildPreActivationAndActivationJobs(data *WorkflowData, lockF
 
 	// Build activation job if needed (preamble job that handles runtime conditions)
 	compilerJobsLog.Print("Building activation job")
-	activation, bindings, err := c.buildActivationJob(data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
+	lockFilename := filepath.Base(stringutil.MarkdownToLockFile(in.markdownPath))
+	activation, bindings, err := in.buildActivationJob(c, data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
 	if err != nil {
 		return activationResult{}, fmt.Errorf("activation job could not be built: %w. Check the workflow triggers and activation-related frontmatter fields", err)
 	}
-	if err := c.jobManager.AddJob(activation); err != nil {
+	if err := jobs.AddJob(activation); err != nil {
 		return activationResult{}, fmt.Errorf("activation job could not be added: %w. Check that no other job in the workflow reuses its name", err)
 	}
 	compilerJobsLog.Print("Successfully added activation job")
 	return activationResult{hasActivation: true, bindings: bindings}, nil
 }
 
-func (c *Compiler) addPreActivationJob(data *WorkflowData, needsPermissionCheck bool) (bool, error) {
+func (c *Compiler) addPreActivationJob(engines engineBinding, jobs *JobManager, data *WorkflowData, needsPermissionCheck bool) (bool, error) {
 	compilerJobsLog.Print("Building pre-activation job")
-	preActivationJob, err := c.buildPreActivationJob(data, needsPermissionCheck)
+	preActivationJob, err := c.buildPreActivationJob(engines, data, needsPermissionCheck)
 	if err != nil {
 		return false, fmt.Errorf("%s job could not be built: %w. Check the activation-related frontmatter fields (roles, if, stop-time, etc.)", constants.PreActivationJobName, err)
 	}
-	if err := c.jobManager.AddJob(preActivationJob); err != nil {
+	if err := jobs.AddJob(preActivationJob); err != nil {
 		return false, fmt.Errorf("%s job could not be added: %w. Check that no other job in the workflow reuses its name", constants.PreActivationJobName, err)
 	}
 	compilerJobsLog.Printf("Successfully added pre-activation job: %s", constants.PreActivationJobName)
 	return true, nil
 }
 
-// buildMainJobWrapper builds the main workflow job and adds it to the job manager.
-func (c *Compiler) buildMainJobWrapper(data *WorkflowData, activation activationResult) (*WorkflowData, error) {
-	compilerJobsLog.Print("Building main job")
-	mainJob, data, err := c.buildMainJob(data, activation)
-	if err != nil {
-		return nil, fmt.Errorf("main job could not be built: %w. Check the engine and steps configuration in frontmatter", err)
+// Later jobs consume the installed version and activation's prompt bindings.
+// The durable plan and the agent's direct dependencies stay with the agent.
+func (c *Compiler) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *JobManager, order *StepOrderTracker) (*WorkflowData, activationResult, error) {
+	if err := c.addGatewayProvenanceJob(in.engineBinding, jobs, data); err != nil {
+		return nil, activationResult{}, err
 	}
-	if err := c.jobManager.AddJob(mainJob); err != nil {
-		return nil, fmt.Errorf("main job could not be added: %w. Check that no other job in the workflow reuses its name", err)
+	if err := c.addGatewayAdmissionJob(in.engineBinding, jobs, data); err != nil {
+		return nil, activationResult{}, err
+	}
+	if err := c.resolveSafeOutputActionSchemas(data, in.markdownPath); err != nil {
+		return nil, activationResult{}, fmt.Errorf("failed to resolve safe-output action schemas: %w", err)
+	}
+	activation, err := c.buildPreActivationAndActivationJobs(in, data, jobs)
+	if err != nil {
+		return nil, activationResult{}, err
+	}
+	compilerJobsLog.Print("Building main job")
+	mainJob, data, err := in.buildMainJob(c, order, data, activation)
+	if err != nil {
+		return nil, activationResult{}, fmt.Errorf("main job could not be built: %w. Check the engine and steps configuration in frontmatter", err)
+	}
+	if err := jobs.AddJob(mainJob); err != nil {
+		return nil, activationResult{}, fmt.Errorf("main job could not be added: %w. Check that no other job in the workflow reuses its name", err)
 	}
 	compilerJobsLog.Printf("Successfully added main job: %s", string(constants.AgentJobName))
-	return data, nil
+	return data, activation, nil
 }
 
 // buildMemoryManagementJobs builds memory management jobs (push_repo_memory and update_cache_memory).

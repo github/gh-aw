@@ -1,10 +1,13 @@
 package workflow
 
-import "strings"
+import (
+	"context"
+	"strings"
+)
 
 // buildMaintenanceWorkQueueCompactionJobs emits the trusted job that converts a
 // v3 ledger, releases stranded dispatches, checkpoints a long ledger and projects Issues.
-func buildMaintenanceWorkQueueCompactionJobs(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
+func buildMaintenanceWorkQueueCompactionJobs(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
 	var b strings.Builder
 	b.WriteString(`
   work_queue_compaction:
@@ -17,26 +20,22 @@ func buildMaintenanceWorkQueueCompactionJobs(opts buildMaintenanceWorkflowYAMLOp
       issues: write
     steps:
 `)
-	writeMaintenanceConditionalActionsCheckoutStep(&b, opts)
+	writeWorkQueueActionsCheckoutStep(&b, opts.actionMode)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
-	b.WriteString(`      - name: Reconcile and checkpoint work queue
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + "\n")
+	writeWorkQueueCLISteps(&b, opts.actionMode, generatedWorkQueueCLISetupConfig(ctx, opts.version, opts.actionTag, opts.resolver))
+	b.WriteString(`
+      - name: Reconcile and checkpoint work queue
+        env:
+          GH_AW_WORK_QUEUE_TOKEN: ` + workQueueCLIDefaultToken + "\n")
 	if opts.workQueuePolicy != "" {
-		b.WriteString(`        env:
-          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+		b.WriteString(`          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
 `)
 		for _, line := range workQueuePolicyJSONEnvironment(opts.workQueuePolicy) {
 			b.WriteString(line)
 		}
 	}
-	b.WriteString(`        with:
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { maintenance } = require('${{ runner.temp }}/gh-aw/actions/reconcile_work_queue_run.cjs');
-            await maintenance({ projectIssues: true });
-`)
+	b.WriteString(strings.Join(workQueueStepRun("maintain", "--project-issues"), ""))
 	return b.String()
 }
 

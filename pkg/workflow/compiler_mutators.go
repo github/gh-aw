@@ -16,7 +16,7 @@ func (c *Compiler) SetContext(ctx context.Context) {
 		ctx = context.WithValue(ctxutil.OrBackground(ctx), actionUsageKey{}, &c.worker.actionUsage)
 	}
 	c.ctx = ctx
-	if c.importCache != nil && c.file == nil {
+	if c.importCache != nil && c.file == nil && !c.importRequestBound {
 		c.importCache.SetContext(ctx)
 	}
 }
@@ -261,6 +261,10 @@ func (c *Compiler) pinServices() actionPinServices {
 	if c == nil {
 		return actionPinServices{}
 	}
+	return c.pinServicesFor(c.engineBinding)
+}
+
+func (c *Compiler) pinServicesFor(engines engineBinding) actionPinServices {
 	if c.actionPinWarnings == nil {
 		c.actionPinWarnings = make(map[string]bool)
 	}
@@ -279,15 +283,18 @@ func (c *Compiler) pinServices() actionPinServices {
 	services.cache = c.actionCache
 	services.resolver = c.actionResolver
 	services.warnings = c.actionPinWarnings
-	services.recordGeneratedRef = c.recordGeneratedActionRef
-	services.recordResolutionFailure = c.recordActionResolutionFailure
-	services.recordDockerImages = c.recordDockerImages
+	if pins := c.compileState.pins; pins != nil {
+		services.recordGeneratedRef = pins.recordGeneratedActionRef
+		services.recordResolutionFailure = pins.recordActionResolutionFailure
+		services.recordDockerImages = pins.recordDockerImages
+	}
 	services.compiledVersion = c.compiledVersionForEmission()
-	services.build = &c.compilerBuild
+	build := c.compilerBuild
+	services.build = &build
 	if cache := c.compileState.cache; cache != nil {
 		services.allowedDomains = cache.agentDomains
 	}
-	services.engineRegistry = c.engineRegistry
+	services.engineRegistry = engines.engineRegistry
 	return services
 }
 
@@ -296,8 +303,8 @@ func (c *Compiler) pinWarningServices() actionPinServices {
 	if c.worker != nil {
 		services.warnings = c.actionPinWarnings
 		services.emitWarning = c.worker.emitPinWarning
-	} else if c.writer != nil {
-		services.emitWarning = func(_ string, line string) { c.emitDiagnostic(line) }
+	} else if sink := c.diagnosticSink; sink.writer != nil {
+		services.emitWarning = func(_ string, line string) { sink.emitDiagnostic(line) }
 	}
 	return services
 }

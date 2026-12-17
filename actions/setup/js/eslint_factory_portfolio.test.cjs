@@ -3,14 +3,10 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { ESLINT_WORKERS, FACTORY_POOL, RULE_WORKERS, RULES_PER_DAY, buildESLintFactoryPlan, parseESLintRuleIds, rulesForDay } from "./eslint_factory_portfolio.cjs";
-import { normalizeSubmitParameters } from "./work_queue_intents.cjs";
-import { replayTransactions } from "./work_queue_replay.cjs";
-import { frozenResourceScope } from "./work_queue_resource_scope.cjs";
-import { policyAllowsWorker, readWorkQueuePolicyEnv, workerWorkflow } from "./work_queue_policy.cjs";
 import { checkFileProtection, checkFileProtectionPostApply } from "./manifest_file_helpers.cjs";
 
 const require = createRequire(import.meta.url);
-const h = require("./work_queue_test_helpers.cjs");
+const { compiledDispatcherPolicy, dispatcher, policyAllowsWorker, policyFromEnv, testLedger, workerWorkflow } = require("./work_queue_client.test_helpers.cjs");
 const repository = "owner/repo";
 const indexSource = fs.readFileSync(new URL("../../../eslint-factory/src/index.ts", import.meta.url), "utf8");
 const rules = parseESLintRuleIds(indexSource);
@@ -18,22 +14,28 @@ const registryRevision = "a".repeat(40);
 const planOptions = { date: "2026-10-08", repository, repositoryId: "7", registryRevision, rules };
 const DAILY_NODES = 1 + 2 * RULES_PER_DAY;
 const settings = JSON.parse(fs.readFileSync(new URL("../../../.github/workflows/aw.json", import.meta.url), "utf8")).work_queue;
-const compiledPolicy = h.compiledDispatcherPolicy("eslint-factory-dispatcher", repository);
+const compiledPolicy = compiledDispatcherPolicy("eslint-factory-dispatcher", repository);
 
 /** Admit the plan's new Work (existing Work IDs are idempotent no-ops). */
-function admit(log, plan, policy) {
-  const state = replayTransactions(log);
-  const fresh = normalizeSubmitParameters({ nodes: plan.nodes }, policy).filter(work => !state.works.has(work.work_id));
-  return fresh.length ? h.submit(log, fresh, { ...h.producer, run_id: String(10 + log.length) }) : log;
+function admit(queue, plan, policy) {
+  queue.admit(plan.nodes, policy);
+  return queue;
 }
 
 /** Commit a pool dispatcher dispatch_next for one pool with the compiled pool limits. */
-function dispatch(log, plan, policy, runId = "15", poolName = FACTORY_POOL, maxClaims = plan.nodes.length) {
+function dispatch(queue, plan, policy, runId = "15", poolName = FACTORY_POOL, maxClaims = plan.nodes.length) {
   const profiles = Object.fromEntries(ESLINT_WORKERS.map(worker => [worker, { workflow: workerWorkflow(worker) }]));
   const pool = policy.pools[poolName];
   const request = { pool: poolName, max_claims: maxClaims, max_dispatches: maxClaims };
-  return h.dispatchNext(log, { ...request, concurrency: pool.concurrency, profiles }, { ...h.dispatcher, run_id: runId }).log;
+  queue.dispatchNext({ ...request, concurrency: pool.concurrency, profiles }, { ...dispatcher, run_id: runId });
+  return queue;
 }
+
+/** Record counts of the replayed projection. */
+const sizes = queue => {
+  const { works, claims, dispatches } = queue.state();
+  return { works: Object.keys(works).length, claims: Object.keys(claims).length, dispatches: Object.keys(dispatches).length };
+};
 
 /** Decoded GH_AW_WORK_QUEUE_POLICY environments (chunked or not) of a compiled lock file. */
 function compiledPolicyEnvironments(compiled) {
@@ -62,7 +64,7 @@ describe("ESLint factory producer and dispatcher", () => {
     for (const node of plan.nodes) {
       expect(node).toMatchObject({ graph_id: "eslint-factory-cohort:2026-10-08", priority: 3, pool: "eslint-factory", depends_on: [] });
       expect(node.payload.registry_revision).toBe(registryRevision);
-      expect(frozenResourceScope(node.payload)).toEqual({ version: 1, resources: [{ host: "github.com", repository, repository_id: "7" }] });
+      expect(node.payload.resource_scope).toEqual({ version: 1, resources: [{ host: "github.com", repository, repository_id: "7" }] });
       expect(node.payload.effect_contract.version).toBe(1);
     }
     const contract = profile => plan.nodes.find(node => node.worker_profile === profile).payload.effect_contract.outputs;
@@ -143,52 +145,50 @@ describe("ESLint factory producer and dispatcher", () => {
   it("admits seven tasks once per UTC day and preserves dispatch capacity for retries", () => {
     const policy = compiledPolicy;
     const plan = buildESLintFactoryPlan(planOptions);
-    let log = admit([], plan, policy);
-    const original = [...replayTransactions(log).works.values()];
-    log = admit(log, plan, policy);
-    expect([...replayTransactions(log).works.values()]).toEqual(original);
+    const queue = admit(testLedger(), plan, policy);
+    const original = queue.works();
+    admit(queue, plan, policy);
+    expect(queue.works()).toEqual(original);
     expect(original).toHaveLength(DAILY_NODES);
-    log = dispatch(log, plan, policy);
-    let state = replayTransactions(log);
-    expect(state.claims.size).toBe(DAILY_NODES);
-    expect(state.dispatches.size).toBe(DAILY_NODES);
-    for (const record of state.dispatches.values()) expect(record.claims).toHaveLength(1);
-    log = dispatch(admit(log, plan, policy), plan, policy, "16");
-    expect(replayTransactions(log).claims.size).toBe(DAILY_NODES);
+    dispatch(queue, plan, policy);
+    expect(sizes(queue)).toMatchObject({ claims: DAILY_NODES, dispatches: DAILY_NODES });
+    for (const record of Object.values(queue.state().dispatches)) expect(record.claims).toHaveLength(1);
+    dispatch(admit(queue, plan, policy), plan, policy, "16");
+    expect(sizes(queue).claims).toBe(DAILY_NODES);
     const tomorrow = buildESLintFactoryPlan({ ...planOptions, date: "2026-10-09" });
-    log = dispatch(admit(log, tomorrow, policy), tomorrow, policy, "17");
-    state = replayTransactions(log);
-    expect(state.works.size).toBe(2 * DAILY_NODES);
-    expect(state.claims.size).toBe(2 * DAILY_NODES);
+    dispatch(admit(queue, tomorrow, policy), tomorrow, policy, "17");
+    expect(sizes(queue)).toMatchObject({ works: 2 * DAILY_NODES, claims: 2 * DAILY_NODES });
   });
 
   it("dispatches pre-cutover default-pool Work to compatible legacy ESLint workers", () => {
-    const legacy = normalizeSubmitParameters(
-      {
-        nodes: [
-          {
-            pool: "default",
-            worker_profile: "eslint-monster",
-            payload: {
-              plan: "legacy broad scan",
-              effect_contract: {
-                version: 1,
-                outputs: [
-                  { type: "create_issue", min: 0, max: 3 },
-                  { type: "assign_to_agent", min: 0, max: 3 },
-                ],
-              },
+    const queue = testLedger();
+    queue.admit(
+      [
+        {
+          graph_id: "legacy-eslint-scan",
+          node_key: "root",
+          pool: "default",
+          worker_profile: "eslint-monster",
+          payload: {
+            plan: "legacy broad scan",
+            effect_contract: {
+              version: 1,
+              outputs: [
+                { type: "create_issue", min: 0, max: 3 },
+                { type: "assign_to_agent", min: 0, max: 3 },
+              ],
             },
           },
-        ],
-      },
+        },
+      ],
       compiledPolicy
     );
     const plan = buildESLintFactoryPlan(planOptions);
-    let log = h.submit([], legacy, { ...h.producer, run_id: "10" });
-    log = dispatch(log, plan, compiledPolicy, "15", "default", 3);
-    const state = replayTransactions(log);
-    const claimed = [...state.claims.values()].map(claim => state.works.get(claim.work_id)).filter(work => work.pool === "default");
+    dispatch(queue, plan, compiledPolicy, "15", "default", 3);
+    const state = queue.state();
+    const claimed = Object.values(state.claims)
+      .map(claim => state.works[claim.work_id])
+      .filter(work => work.pool === "default");
     expect(claimed).toHaveLength(1);
     expect(claimed[0]).toMatchObject({ pool: "default", worker_profile: "eslint-monster", payload: { plan: "legacy broad scan" } });
     expect(fs.readFileSync(new URL("../../../.github/workflows/eslint-monster.md", import.meta.url), "utf8")).toContain("legacy-unscoped");
@@ -202,7 +202,7 @@ describe("ESLint factory producer and dispatcher", () => {
     expect(source).toContain("repos.listCommits");
     expect(source).toContain("registryRevision");
     expect(source).toContain("cat /tmp/gh-aw/agent/eslint-factory-plan.json");
-    expect(source).toContain("stagePlanIntents(");
+    expect(source).toContain('["work-queue", "plan", "stage", "--file", "/tmp/gh-aw/agent/eslint-factory-plan.json"]');
     expect(source).toContain("shared/work-queue-staged-plan.md");
     expect(source).not.toContain("work-queue-policy:");
   });
@@ -213,7 +213,7 @@ describe("ESLint factory producer and dispatcher", () => {
     const environments = compiledPolicyEnvironments(compiled).map(environment => Object.fromEntries(Object.entries(environment).map(([name, value]) => [name, value.replaceAll("${{ github.repository }}", repository)])));
     expect(environments.length).toBeGreaterThanOrEqual(1);
     for (const environment of environments) {
-      const policy = readWorkQueuePolicyEnv(environment);
+      const policy = policyFromEnv(environment);
       expect(policy).toMatchObject({ version: 6, pending_limit: settings.pending_limit });
       expect(policy.pools.default.concurrency).toBe(settings.concurrency);
       expect(policy.pools["eslint-factory"].concurrency).toBe(settings.pools["eslint-factory"].concurrency);
@@ -255,11 +255,13 @@ describe("ESLint factory producer and dispatcher", () => {
         };
       if (name === "node:path") return { join: (...parts) => parts.join("/") };
       if (name === "/fixture/gh-aw/actions/eslint_factory_portfolio.cjs") return { buildESLintFactoryPlan, parseESLintRuleIds };
-      if (name === "/fixture/gh-aw/actions/work_queue_intents.cjs")
+      if (name === "node:child_process")
         return {
-          stagePlanIntents: (filename, plan) => {
-            expect(filename).toBe("/fixture/gh-aw/safeoutputs/work-queue/work-queue.intents.jsonl");
-            intents.push(plan);
+          execFileSync: (file, args) => {
+            expect(file).toBe("/fixture/gh-aw/gh-aw");
+            expect(args.slice(0, 4)).toEqual(["work-queue", "plan", "stage", "--file"]);
+            intents.push(JSON.parse(files.get(args[4])));
+            return "";
           },
         };
       throw new Error(`Unreviewed preparation dependency: ${name}`);

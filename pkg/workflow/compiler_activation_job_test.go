@@ -196,7 +196,7 @@ func TestWorkQueueSnapshotIsPreparedAndUploaded(t *testing.T) {
 
 	steps := strings.Join(job.Steps, "")
 	snapshotStep := extractWorkflowStepByName(t, steps, "Snapshot work queue state")
-	assert.Contains(t, snapshotStep, "write_work_queue_snapshot.cjs")
+	assert.Contains(t, snapshotStep, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step snapshot`)
 	uploadStep := extractWorkflowStepByName(t, steps, "Upload activation artifact")
 	assert.Contains(t, uploadStep, "/tmp/gh-aw/work-queue.snapshot.json")
 	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
@@ -459,7 +459,7 @@ func TestGenerateCheckoutGitHubFolderForActivation_WorkflowCall(t *testing.T) {
 				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 			}
 
-			result := c.generateCheckoutGitHubFolderForActivation(data, false)
+			result := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 
 			if tt.wantNil {
 				assert.Nil(t, result, "expected nil checkout steps for action-tag case")
@@ -616,7 +616,7 @@ func TestCheckoutDoesNotUseEventNameExpression(t *testing.T) {
   workflow_call:`},
 	}
 
-	result := c.generateCheckoutGitHubFolderForActivation(data, false)
+	result := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 	combined := strings.Join(result, "")
 
 	// Must use the step output, not the broken expression
@@ -943,7 +943,7 @@ func TestActivationJobTargetRefIsDispatchCompatible(t *testing.T) {
 		"target_checkout_ref should be the immutable SHA for checkout pinning")
 
 	// The checkout step itself must use target_checkout_ref (SHA), not target_ref
-	checkoutSteps := compiler.generateCheckoutGitHubFolderForActivation(data, false)
+	checkoutSteps := compiler.generateCheckoutGitHubFolderForActivation(compiler.engineRegistry, data, false)
 	combined := strings.Join(checkoutSteps, "")
 	assert.Contains(t, combined, "ref: ${{ steps.resolve-host-repo.outputs.target_checkout_ref }}",
 		"activation checkout must use target_checkout_ref (SHA) for exact-revision pinning")
@@ -1073,7 +1073,7 @@ func TestCheckoutGitHubFolderIncludesRef(t *testing.T) {
 				Prompt:   PromptConfig{InlinedImports: tt.inlinedImports},
 			}
 
-			result := c.generateCheckoutGitHubFolderForActivation(data, false)
+			result := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 			combined := strings.Join(result, "")
 
 			if tt.wantRef {
@@ -1130,7 +1130,7 @@ func TestGenerateCheckoutGitHubFolderForActivation_ActionsModeSetupPath(t *testi
     types: [opened]`},
 			}
 
-			result := c.generateCheckoutGitHubFolderForActivation(data, false)
+			result := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 			require.NotNil(t, result, "should return checkout steps")
 			combined := strings.Join(result, "")
 
@@ -1158,7 +1158,7 @@ func TestGenerateCheckoutGitHubFolderForActivation_LocalSkillSparseCheckout(t *t
 		),
 	}
 
-	steps := c.generateCheckoutGitHubFolderForActivation(data, false)
+	steps := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 	combined := strings.Join(steps, "")
 
 	assert.Contains(t, combined, "\n            skills\n", "local skill dirs outside .github/.agents should be included in sparse checkout")
@@ -1288,7 +1288,7 @@ func TestCheckoutTokenPropagatedToActivation(t *testing.T) {
 				},
 			}
 
-			result := c.generateCheckoutGitHubFolderForActivation(data, false)
+			result := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 			combined := strings.Join(result, "")
 
 			if tt.wantTokenInStep {
@@ -1381,7 +1381,7 @@ func TestCheckoutSameRepoGuardWithCustomToken(t *testing.T) {
 				},
 			}
 
-			result := c.generateCheckoutGitHubFolderForActivation(data, false)
+			result := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 			combined := strings.Join(result, "")
 
 			if tt.wantSameRepoCondition {
