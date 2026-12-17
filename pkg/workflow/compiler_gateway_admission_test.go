@@ -131,9 +131,9 @@ func TestGatewayAdmissionJobCannotBeCustomized(t *testing.T) {
 func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 	for _, mode := range []ActionMode{ActionModeRelease, ActionModeScript} {
 		t.Run(string(mode), func(t *testing.T) {
-			compiler := newWebhookCompiler()
+			compiler := withTestJobs(newWebhookCompiler())
 			compiler.actionMode = mode
-			compiler.jobManager = NewJobManager()
+
 			data := &WorkflowData{
 				DisplayName: "configured",
 				WorkflowID:  "configured",
@@ -147,7 +147,7 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 			}
 
 			require.NoError(t, compiler.addGatewayAdmissionJob(compiler.engineBinding, compiler.jobManager, data))
-			compiler.ensureOTLPOIDCJobPermissions(data)
+			compiler.jobManager.ensureOTLPOIDCJobPermissions(data)
 			job, exists := compiler.jobManager.GetJob(gatewayAdmissionJobName)
 			require.True(t, exists)
 			steps := strings.Join(job.Steps, "")
@@ -165,7 +165,7 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 }
 
 func TestGatewayAdmissionRequiresCompiledFrontmatterHash(t *testing.T) {
-	compiler := newWebhookCompiler()
+	compiler := withTestJobs(newWebhookCompiler())
 	err := compiler.addGatewayAdmissionJob(compiler.engineBinding, compiler.jobManager, &WorkflowData{
 		WorkflowID: "missing-hash",
 		Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},

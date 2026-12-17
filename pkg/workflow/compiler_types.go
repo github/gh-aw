@@ -142,7 +142,6 @@ type workflowRun struct {
 	stringRun        bool
 	yamlOutput       bool
 	strictOverride   *bool
-	jobManager       *JobManager
 	stepOrderTracker *StepOrderTracker
 	sandboxedSteps   sandboxedStepExpansion
 	compileState     compileState

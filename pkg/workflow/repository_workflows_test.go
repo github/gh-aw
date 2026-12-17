@@ -67,7 +67,7 @@ func TestRepositoryWorkflowsCompileWithoutEmitting(t *testing.T) {
 
 func TestWindowsGrowerProbePermissions(t *testing.T) {
 	t.Chdir(filepath.Join("..", ".."))
-	compilers := make(map[string]*Compiler)
+	locks := make(map[string]string)
 	for _, name := range []string{"windows", "windows-grower"} {
 		compiler := NewCompiler(
 			WithVersion("integration"),
@@ -75,33 +75,33 @@ func TestWindowsGrowerProbePermissions(t *testing.T) {
 			WithNoEmit(true),
 		)
 		compiler.quiet = true
-		require.NoError(t, compiler.compileWorkflow(filepath.Join(".github", "workflows", name+".md")))
-		compilers[name] = compiler
+		path := filepath.Join(".github", "workflows", name+".md")
+		data, err := compiler.ParseWorkflowFile(path)
+		require.NoError(t, err)
+		locks[name], err = compiler.CompileToYAML(data, path)
+		require.NoError(t, err)
 	}
 
 	required := NewPermissions()
-	for _, job := range compilers["windows"].jobManager.GetAllJobs() {
-		required.Merge(job.Permissions)
+	for _, job := range lockJobs(t, locks["windows"]) {
+		if permissions, ok := job["permissions"]; ok {
+			required.Merge(NewPermissionsParserFromValue(permissions).ToPermissions())
+		}
 	}
 	require.NotEmpty(t, required.RenderToYAML(), "the Windows callee must declare job permissions")
 
-	grower := compilers["windows-grower"].jobManager
-	probe, exists := grower.GetJob("windows_probe")
+	grower := lockJobs(t, locks["windows-grower"])
+	probe, exists := grower["windows_probe"]
 	require.True(t, exists)
-	require.Equal(t, "./.github/workflows/windows.lock.yml", probe.Uses)
-	require.Equal(t, []string{"activation"}, probe.Needs)
-	require.True(t, probe.SecretsInherit)
-	require.Equal(t, required.RenderToYAML(), probe.Permissions.RenderToYAML(),
+	require.Equal(t, "./.github/workflows/windows.lock.yml", probe["uses"])
+	require.Equal(t, []string{"activation"}, parseNeedsField(probe["needs"]))
+	require.Equal(t, "inherit", probe["secrets"])
+	require.Equal(t, required.RenderToYAML(), NewPermissionsParserFromValue(probe["permissions"]).ToPermissions().RenderToYAML(),
 		"the reusable caller must grant exactly the union of the callee's job permissions")
 
-	var rendered strings.Builder
-	grower.renderJobTo(&rendered, probe)
-	require.Contains(t, rendered.String(), "    "+required.RenderToYAML(),
-		"reusable calls must retain their job-scoped permissions in the emitted workflow")
-
-	agent, exists := grower.GetJob("agent")
+	agent, exists := grower["agent"]
 	require.True(t, exists)
-	agentPermissions := agent.Permissions
+	agentPermissions := NewPermissionsParserFromValue(agent["permissions"]).ToPermissions()
 	require.Equal(t, map[PermissionScope]PermissionLevel{
 		PermissionActions:         PermissionRead,
 		PermissionContents:        PermissionRead,

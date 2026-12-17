@@ -291,7 +291,7 @@ func azureClientKey(id string) string {
 	return strings.ToLower(strings.Join(strings.Fields(id), ""))
 }
 
-func (c *Compiler) validateConnectorAzureBrokerRunners(data *WorkflowData) error {
+func (c *Compiler) validateConnectorAzureBrokerRunners(jobs *JobManager, data *WorkflowData) error {
 	for _, phase := range []struct{ name, job string }{
 		{"agent", string(constants.AgentJobName)},
 		{"safe-output", string(constants.SafeOutputsJobName)},
@@ -299,7 +299,7 @@ func (c *Compiler) validateConnectorAzureBrokerRunners(data *WorkflowData) error
 		if len(c.connectorAzureBrokerSteps(data, phase.name, false)) == 0 {
 			continue
 		}
-		job, ok := c.jobManager.GetJob(phase.job)
+		job, ok := jobs.GetJob(phase.job)
 		if ok && strings.TrimSpace(strings.TrimPrefix(job.RunsOn, "runs-on:")) == "windows-latest" {
 			return fmt.Errorf("connector Azure OIDC %s requires a non-Windows runner; Windows WSL broker lifecycle is not supported", phase.name)
 		}

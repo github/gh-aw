@@ -607,8 +607,7 @@ func TestBuildHandlerManagerStep(t *testing.T) {
 
 // TestStepOrderInConsolidatedJob tests that steps appear in correct order
 func TestStepOrderInConsolidatedJob(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
