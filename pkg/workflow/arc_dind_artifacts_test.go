@@ -78,7 +78,7 @@ func TestArcDindFailureHandlerUsesDownloadedArtifactPaths(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 		Runner:      runner.Config{Topology: runner.TopologyArcDind},
 	}
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	steps, err := compiler.buildAgentFailureStep(compiler.outputInputs(""), data, "agent", conclusionFailureInputs{})
 	require.NoError(t, err)
 	assert.NotContains(t, strings.Join(steps, ""), "GH_AW_TMP_DIR:")

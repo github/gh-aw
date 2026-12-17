@@ -64,8 +64,8 @@ func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 }
 
 func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
+
 	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 	data := &WorkflowData{
 		DisplayName: "inlined-repository-fallbacks",

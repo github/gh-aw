@@ -109,13 +109,13 @@ func hasAppTokenRevocation(with map[string]any) bool {
 
 // validateAppTokenPermissions checks the compiled jobs, including imported and
 // compiler-generated steps, for scope and mandatory gateway token cleanup.
-func (c *Compiler) validateAppTokenPermissions(workflow map[string]any, strict bool, requireRevocation bool) error {
+func (c *Compiler) validateAppTokenPermissions(workflow map[string]any, strict bool, requireRevocation bool, generated appTokenOrigins) error {
 	jobs, ok := workflow["jobs"].(map[string]any)
 	if !ok {
 		return nil
 	}
 	// An authored lookalike cannot reuse a generated step's exemption.
-	origins := maps.Clone(c.compileState.wildcardAppTokenSteps)
+	origins := maps.Clone(generated)
 	for jobName, jobValue := range jobs {
 		job, ok := jobValue.(map[string]any)
 		if !ok {

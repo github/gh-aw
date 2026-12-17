@@ -29,12 +29,12 @@ const activationRunInfoSlot = "activation-run-info"
 // the step generating run info reads the catalog, and it needs no callee
 // repository token. Repository agent records are omitted: activation recovers
 // them from the checkout's lock headers after checking out .github.
-func (c *Compiler) embedActivationMarkdownMetadata(metadata *GHAWMarkdownMetadata) error {
+func (jm *JobManager) embedActivationMarkdownMetadata(metadata *GHAWMarkdownMetadata) error {
 	metadata = nonEmptyMarkdownMetadata(metadata)
 	if len(metadata.Records) == 0 {
 		return nil
 	}
-	activation, ok := c.jobManager.GetJob(string(constants.ActivationJobName))
+	activation, ok := jm.GetJob(string(constants.ActivationJobName))
 	if !ok {
 		return errors.New("activation job missing: cannot embed Markdown metadata")
 	}
@@ -133,65 +133,58 @@ func withInstalledEngineVersion(data *WorkflowData, version string) *WorkflowDat
 }
 
 // buildJobsAndValidate builds all workflow jobs and validates their dependencies.
-func (c *Compiler) buildJobsAndValidate(data *WorkflowData, in jobInputs) (*WorkflowData, error) {
+func (c *Compiler) buildJobsAndValidate(jobs *JobManager, data *WorkflowData, in jobInputs) (*WorkflowData, error) {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.DisplayName)
 
-	data, err := c.buildJobs(data, in)
+	data, err := c.buildJobs(jobs, data, in)
 	if err != nil {
 		compilerYamlLog.Printf("Failed to build jobs: %v", err)
 		return nil, fmt.Errorf("job generation could not complete; check that each configured job has valid step fields such as run, uses, and with: %w", err)
 	}
 
-	compilerYamlLog.Printf("Built %d jobs successfully", len(c.jobManager.GetAllJobs()))
+	compilerYamlLog.Printf("Built %d jobs successfully", len(jobs.GetAllJobs()))
 
-	c.disableDryRunPushJobs()
-	c.disableDryRunCustomJobs(data)
+	c.disableDryRunPushJobs(jobs)
+	c.disableDryRunCustomJobs(jobs, data)
 
-	if err := c.applyEnvironmentOverride(); err != nil {
+	if err := jobs.applyEnvironmentOverride(c.environmentOverride); err != nil {
 		return nil, err
 	}
 
 	// Validate job dependencies
-	if err := c.jobManager.ValidateDependencies(); err != nil {
+	if err := jobs.ValidateDependencies(); err != nil {
 		return nil, fmt.Errorf("job dependency validation expected each needs entry to reference an existing job id (for example, needs: build): %w", err)
 	}
 
-	if err := c.jobManager.resolveActions(); err != nil {
+	if err := jobs.resolveActions(); err != nil {
 		return nil, fmt.Errorf("resolving GitHub Actions workflow: %w", err)
 	}
-	if err := c.wireCreateTokenJobs(data); err != nil {
+	if err := jobs.wireCreateTokenJobs(data); err != nil {
 		return nil, err
 	}
-	if err := c.guardCustomJobDetection(data); err != nil {
-		return nil, err
-	}
-
-	if err := c.guardGatewayProvenanceJobs(data); err != nil {
-		return nil, err
-	}
-	if err := c.guardWorkQueueScheduleJobs(data); err != nil {
+	if err := jobs.guardCustomJobDetection(data); err != nil {
 		return nil, err
 	}
 
-	if err := c.resolveJobRunnerTimeouts(data); err != nil {
+	if err := jobs.guardGatewayProvenanceJobs(data); err != nil {
+		return nil, err
+	}
+	if err := jobs.guardWorkQueueScheduleJobs(data); err != nil {
 		return nil, err
 	}
 
-	c.finalizeAdaptiveRoutingMaxRunTime(data)
+	if err := jobs.resolveJobRunnerTimeouts(data); err != nil {
+		return nil, err
+	}
+
+	c.finalizeAdaptiveRoutingMaxRunTime(jobs, data)
 
 	// Validate no duplicate steps within jobs (compiler bug detection)
-	if err := c.jobManager.ValidateDuplicateSteps(); err != nil {
+	if err := jobs.ValidateDuplicateSteps(); err != nil {
 		return nil, fmt.Errorf("duplicate step validation found repeated step names within a job; ensure each step name is unique per job: %w", err)
 	}
 
 	return data, nil
-}
-
-// generateWorkflowBody generates the main workflow structure including name, triggers,
-// permissions, concurrency, run-name, environment variables, cache comments, and jobs.
-func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowData) {
-	c.generateWorkflowPreamble(yaml, data, data.Triggers.YAML)
-	c.generateWorkflowJobsBody(yaml, data)
 }
 
 func (c *Compiler) generateWorkflowPreamble(yaml *strings.Builder, data *WorkflowData, onYAML string) {
@@ -233,7 +226,7 @@ func (c *Compiler) generateWorkflowPreamble(yaml *strings.Builder, data *Workflo
 	yaml.WriteString("\n\n")
 }
 
-func (c *Compiler) generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData) {
+func (c *Compiler) generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData, jobs *JobManager) checkoutPositions {
 	c.compileState.jobBodyRenderCount++
 	// Add env section if present
 	if data.Env.YAML != "" {
@@ -248,7 +241,7 @@ func (c *Compiler) generateWorkflowJobsBody(yaml *strings.Builder, data *Workflo
 
 	// Generate jobs section using JobManager — write directly to avoid an
 	// intermediate string allocation.
-	c.jobManager.WriteJobsYAML(yaml)
+	return jobs.writeJobsYAML(yaml)
 }
 
 type workflowHashes struct {
@@ -460,17 +453,18 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*yamlF
 	renderData = cloneRenderSafeOutputs(renderData, c.compileState.features.queue.ApprovalReads)
 
 	// Build all jobs and validate dependencies
-	renderData, err = c.buildJobsAndValidate(renderData, in)
+	jobs := NewJobManager()
+	renderData, err = c.buildJobsAndValidate(jobs, renderData, in)
 	if err != nil {
 		return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
 	}
 	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(renderData)
-	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
+	if err := jobs.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
 		return nil, err
 	}
 	if c.lint {
-		for _, name := range c.jobManager.jobOrder {
-			if err := c.jobManager.jobs[name].indexCheckoutOrigins(); err != nil {
+		for _, job := range jobs.ordered {
+			if err := job.indexCheckoutOrigins(); err != nil {
 				return nil, err
 			}
 		}
@@ -482,12 +476,25 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*yamlF
 
 	var jobsBody strings.Builder
 	jobsBody.Grow(96 * 1024)
-	c.generateWorkflowJobsBody(&jobsBody, renderData)
+	checkouts := c.generateWorkflowJobsBody(&jobsBody, renderData, jobs)
 	return &yamlFinalization{
 		compiler: c, data: renderData, repoConfig: repoConfig,
 		frontmatter: frontmatterYAML, content: jobsBody.String(),
-		inventory: headerInventory{markdown: *fullMetadata},
+		checkouts: checkouts,
+		inventory: c.compileState.headerInventory(renderData, *fullMetadata),
 	}, nil
+}
+
+func (s *compileState) headerInventory(data *WorkflowData, markdown GHAWMarkdownMetadata) headerInventory {
+	pins := s.pinInventory()
+	return headerInventory{
+		markdown:                markdown,
+		dockerImages:            pins.dockerImages,
+		dockerImagePins:         pins.dockerImagePins,
+		resolutionFailures:      pins.allActionResolutionFailures(data),
+		admission:               s.features.admission,
+		dynamicSecretReferences: s.dynamicSecretReferences,
+	}
 }
 
 // yamlFinalization owns the single rendered body, including workflow-level env.
@@ -500,6 +507,7 @@ type yamlFinalization struct {
 	content     string
 	envPrefix   string
 	inventory   headerInventory
+	checkouts   checkoutPositions
 }
 
 func (doc *yamlFinalization) finalize(markdownPath string, validate func(string) error) (string, []string, []string, error) {
@@ -552,10 +560,10 @@ func (doc *yamlFinalization) collectSecretsAndAssembleTriggers() error {
 	bodyContent := preamble.String() + doc.content
 
 	secrets := CollectSecretReferences(bodyContent)
-	c.compileState.dynamicSecretReferences = append(c.compileState.dynamicSecretReferences, CollectDynamicSecretReferences(bodyContent)...)
-	slices.Sort(c.compileState.dynamicSecretReferences)
-	c.compileState.dynamicSecretReferences = slices.Compact(c.compileState.dynamicSecretReferences)
-	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(renderData.Triggers.YAML) && len(workflowCallSecretNames(renderData.Triggers.YAML)) == 0 {
+	dynamic := slices.Concat(doc.inventory.dynamicSecretReferences, CollectDynamicSecretReferences(bodyContent))
+	slices.Sort(dynamic)
+	doc.inventory.dynamicSecretReferences = slices.Compact(dynamic)
+	if len(doc.inventory.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(renderData.Triggers.YAML) && len(workflowCallSecretNames(renderData.Triggers.YAML)) == 0 {
 		return errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}
 	if hasWorkflowCallTrigger(renderData.Triggers.YAML) {

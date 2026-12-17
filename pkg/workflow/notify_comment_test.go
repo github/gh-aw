@@ -529,7 +529,7 @@ Say hello.
 }
 
 func TestConclusionHandlerReceivesActivationResult(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
@@ -543,7 +543,7 @@ func TestConclusionHandlerReceivesActivationResult(t *testing.T) {
 }
 
 func TestAgentFailureNotificationReceivesDetectionModelEvidence(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 
 	coreVars, _, err := compiler.buildAgentFailureCoreVars(compiler.outputInputs(compiler.markdownPath), data, string(constants.AgentJobName))

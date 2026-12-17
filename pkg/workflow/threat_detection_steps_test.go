@@ -436,7 +436,7 @@ func TestDetectionGuardStepCondition(t *testing.T) {
 	compiler := NewCompiler()
 
 	// Build the detection guard step
-	steps := compiler.buildDetectionGuardStep()
+	steps := compiler.buildDetectionGuardStep(false)
 
 	if len(steps) == 0 {
 		t.Fatal("Expected non-empty guard steps")
@@ -460,7 +460,7 @@ func TestDetectionGuardStepCondition(t *testing.T) {
 	}
 
 	// Verify it uses always() to run even after agent failure
-	if !strings.Contains(joined, "if: always()") {
+	if !strings.Contains(joined, "if: always()\n") {
 		t.Error("Expected guard step to use always() condition")
 	}
 

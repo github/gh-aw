@@ -9,11 +9,11 @@ import (
 
 var compilerDevelopmentLog = logger.New("workflow:compiler_development")
 
-func (c *Compiler) disableDryRunPushJobs() {
+func (c *Compiler) disableDryRunPushJobs(jobs *JobManager) {
 	if !c.dryRunEffects().DisablePushJobs {
 		return
 	}
-	for name, job := range c.jobManager.GetAllJobs() {
+	for name, job := range jobs.ordered {
 		if strings.HasPrefix(name, "push_") || name == "update_cache_memory" || name == "update_drive_memory" || name == workQueueScheduleJobName {
 			if job.If != "${{ !always() }}" {
 				job.If = "${{ !always() }}"

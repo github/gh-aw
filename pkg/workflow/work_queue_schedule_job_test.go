@@ -27,10 +27,10 @@ func TestIsScheduledWorkQueueWorker(t *testing.T) {
 	assert.False(t, isScheduledWorkQueueWorker(&WorkflowData{Triggers: TriggerSummary{YAML: scheduledWorkerOn, Names: []string{"schedule", "workflow_dispatch"}}}))
 }
 
-func scheduleGuardCompiler(t *testing.T, extra ...*Job) *Compiler {
+func scheduleGuardCompiler(t *testing.T, extra ...*Job) *jobBuilder {
 	t.Helper()
-	c := NewCompiler()
-	c.jobManager = NewJobManager()
+	c := newJobBuilderCompiler()
+
 	jobs := []*Job{
 		{Name: "pre_activation"},
 		{Name: "fetch", Needs: []string{"pre_activation"}},
@@ -48,7 +48,7 @@ func scheduleGuardCompiler(t *testing.T, extra ...*Job) *Compiler {
 func TestGuardWorkQueueScheduleJobs(t *testing.T) {
 	t.Run("syncs the schedule job from activation and gates every job outside its needs", func(t *testing.T) {
 		c := scheduleGuardCompiler(t)
-		require.NoError(t, c.guardWorkQueueScheduleJobs(scheduledWorkerData()))
+		require.NoError(t, c.jobManager.guardWorkQueueScheduleJobs(scheduledWorkerData()))
 
 		jobs := c.jobManager.GetAllJobs()
 		schedule := jobs[workQueueScheduleJobName]
@@ -67,7 +67,7 @@ func TestGuardWorkQueueScheduleJobs(t *testing.T) {
 
 	t.Run("leaves non-scheduled workflows unchanged", func(t *testing.T) {
 		c := scheduleGuardCompiler(t)
-		require.NoError(t, c.guardWorkQueueScheduleJobs(&WorkflowData{Triggers: TriggerSummary{YAML: scheduledWorkerOn, Names: []string{"schedule", "workflow_dispatch"}}}))
+		require.NoError(t, c.jobManager.guardWorkQueueScheduleJobs(&WorkflowData{Triggers: TriggerSummary{YAML: scheduledWorkerOn, Names: []string{"schedule", "workflow_dispatch"}}}))
 
 		jobs := c.jobManager.GetAllJobs()
 		assert.Empty(t, jobs["agent"].If)
@@ -77,7 +77,7 @@ func TestGuardWorkQueueScheduleJobs(t *testing.T) {
 
 	t.Run("rejects interpolated text conditions", func(t *testing.T) {
 		c := scheduleGuardCompiler(t, &Job{Name: "report", Needs: []string{"agent"}, If: "text ${{ true }}"})
-		err := c.guardWorkQueueScheduleJobs(scheduledWorkerData())
+		err := c.jobManager.guardWorkQueueScheduleJobs(scheduledWorkerData())
 		require.EqualError(t, err, "jobs.report.if must be one GitHub Actions expression, not interpolated text; use one complete ${{ }} wrapper or omit the wrapper")
 	})
 
@@ -85,7 +85,7 @@ func TestGuardWorkQueueScheduleJobs(t *testing.T) {
 		c := scheduleGuardCompiler(t, &Job{Name: "gate", Needs: []string{workQueueScheduleJobName}})
 		activation := c.jobManager.GetAllJobs()["activation"]
 		activation.Needs = append(activation.Needs, "gate")
-		err := c.guardWorkQueueScheduleJobs(scheduledWorkerData())
+		err := c.jobManager.guardWorkQueueScheduleJobs(scheduledWorkerData())
 		require.ErrorContains(t, err, "jobs.work_queue_schedule copies the activation job's needs")
 		require.ErrorContains(t, err, "cycle")
 	})

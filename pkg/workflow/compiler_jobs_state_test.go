@@ -26,8 +26,7 @@ import (
 // always() and buildDetectionPassedCondition() (accepting 'success' or 'skipped') when
 // detection is expression-controlled, so the job still runs when detection is skipped at runtime.
 func TestPushRepoMemoryJobConditionalDetection(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	expr := "${{ inputs.enable-threat-detection }}"
 	data := &WorkflowData{
@@ -81,8 +80,7 @@ func TestPushRepoMemoryJobConditionalDetection(t *testing.T) {
 // but requires detection success (not skipped) when detection is expression-controlled.
 // Detection always runs when the agent ran (even for noop), so 'success' is sufficient.
 func TestUpdateCacheMemoryJobConditionalDetection(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	expr := "${{ inputs.enable-threat-detection }}"
 	data := &WorkflowData{
@@ -138,8 +136,7 @@ func TestUpdateCacheMemoryJobConditionalDetection(t *testing.T) {
 // TestBuildPushExperimentsStateJob_RepoStorage verifies that buildPushExperimentsStateJob
 // creates the push_experiments_state job when experiments are configured with repo storage.
 func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -171,9 +168,8 @@ func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
 }
 
 func TestBuildPushExperimentsStateJob_GHESUsesExactArtifactName(t *testing.T) {
-	compiler := NewFileCompiler(CompilerOptions{GHESCompat: true})
+	compiler := withTestJobs(NewFileCompiler(CompilerOptions{GHESCompat: true}))
 	compiler.configureGHESCompatibility()
-	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -200,8 +196,7 @@ func TestBuildPushExperimentsStateJob_GHESUsesExactArtifactName(t *testing.T) {
 // TestBuildPushExperimentsStateJob_CacheStorage verifies that buildPushExperimentsStateJob
 // returns nil when experiments use cache storage (no extra job needed).
 func TestBuildPushExperimentsStateJob_CacheStorage(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -222,8 +217,7 @@ func TestBuildPushExperimentsStateJob_CacheStorage(t *testing.T) {
 // TestBuildPushExperimentsStateJob_NoExperiments verifies that buildPushExperimentsStateJob
 // returns nil when no experiments are configured.
 func TestBuildPushExperimentsStateJob_NoExperiments(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -279,8 +273,7 @@ Test content`
 }
 
 func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -324,9 +317,8 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 }
 
 func TestBuildPushEvalsStateJob_GHESUsesExactArtifactName(t *testing.T) {
-	compiler := NewFileCompiler(CompilerOptions{GHESCompat: true})
+	compiler := withTestJobs(NewFileCompiler(CompilerOptions{GHESCompat: true}))
 	compiler.configureGHESCompatibility()
-	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",

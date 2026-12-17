@@ -514,7 +514,7 @@ jobs:
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
       - name: Inventory installed skills
-        if: success() || failure()
+        if: (success() || failure()) && steps.setup.outcome == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_SKILL_DIR: ".github/skills"
@@ -3049,7 +3049,7 @@ jobs:
         if: always()
         run: rm -f /tmp/gh-aw/agent_usage.json
       - name: Restore activation metadata
-        if: always()
+        if: always() && steps.setup.outcome == 'success'
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/restore_detection_activation_metadata.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"
       - name: Validate agent checkout state
@@ -3120,7 +3120,7 @@ jobs:
         run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-firewall/agent:AWF_VERSION ghcr.io/github/gh-aw-firewall/api-proxy:AWF_VERSION ghcr.io/github/gh-aw-firewall/squid:AWF_VERSION
       - name: Check if detection needed
         id: detection_guard
-        if: always()
+        if: always() && steps.setup.outcome == 'success'
         env:
           OUTPUT_TYPES: ${{ needs.agent.outputs.output_types }}
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}

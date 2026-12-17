@@ -52,3 +52,15 @@ func TestCommandTreeCommandWritesPathsToStdout(t *testing.T) {
 		t.Fatalf("command tree output = %q, want %q", got, want)
 	}
 }
+
+func TestWorkQueueOperatorCommandsWriteToStdout(t *testing.T) {
+	queue, _, err := rootCmd.Find([]string{"work-queue"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range queue.Commands() {
+		if cmd.OutOrStdout() != os.Stdout {
+			t.Errorf("%s output must not inherit the root command's stderr output", cmd.CommandPath())
+		}
+	}
+}

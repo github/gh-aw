@@ -14,9 +14,8 @@ const ubuntuSlimMaxTimeoutMinutes = 15
 
 // resolveJobRunnerTimeouts runs after job augmentation so it can distinguish
 // author-configured timeouts from compiler defaults on the effective jobs.
-func (c *Compiler) resolveJobRunnerTimeouts(data *WorkflowData) error {
-	for _, name := range c.jobManager.jobOrder {
-		job := c.jobManager.jobs[name]
+func (jm *JobManager) resolveJobRunnerTimeouts(data *WorkflowData) error {
+	for name, job := range jm.ordered {
 		minutes := job.TimeoutMinutes
 		if job.TimeoutMinutesExpression != "" {
 			var err error

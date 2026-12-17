@@ -363,7 +363,7 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	require.Same(t, activation, first.GetAllJobs()["activation"])
 	require.NotSame(t, activation, next.GetAllJobs()["activation"])
 	require.Contains(t, next.GetAllJobs()["agent"].Needs, "activation")
-	require.Nil(t, c.jobManager)
+
 	require.Nil(t, c.stepOrderTracker)
 }
 
@@ -482,6 +482,59 @@ Run the task.
 	require.Equal(t, "python", runtimes[0].Runtime.ID)
 }
 
+func TestJobCompletionRetry(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "completion.md"
+	const source = `---
+on: workflow_dispatch
+engine:
+  id: copilot
+  cooldown: 0
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - run: echo prepare
+  agent:
+    needs: prepare
+---
+Run the task.
+`
+	c := newHostContractCompiler(t, "string", path, WithLint(true))
+	data, err := c.ParseWorkflowString(source, path)
+	require.NoError(t, err)
+	prepare := data.Jobs["prepare"].(map[string]any)
+	prepare["needs"] = "missing"
+	prepare["runs-on"] = "ubuntu-slim"
+	_, err = c.CompileToYAML(data, path)
+	require.ErrorContains(t, err, "missing")
+
+	delete(prepare, "needs")
+	_, err = c.CompileToYAML(data, path)
+	require.ErrorContains(t, err, "jobs.prepare.runs-on")
+
+	prepare["runs-on"] = "ubuntu-latest"
+	before := len(c.BatchReport().Diagnostics)
+	got, err := c.CompileToYAML(data, path)
+	require.NoError(t, err)
+	jobs := lockJobs(t, got)
+	require.Contains(t, parseNeedsField(jobs["agent"]["needs"]), "prepare")
+	require.Contains(t, parseNeedsField(jobs["conclusion"]["needs"]), "prepare")
+	require.Equal(t, "ubuntu-latest", jobs["prepare"]["runs-on"])
+
+	fresh := newHostContractCompiler(t, "string", path, WithLint(true))
+	parsed, err := fresh.ParseWorkflowString(source, path)
+	require.NoError(t, err)
+	start := len(fresh.BatchReport().Diagnostics)
+	want, err := fresh.CompileToYAML(parsed, path)
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+	require.Equal(t, fresh.BatchReport().Diagnostics[start:], c.BatchReport().Diagnostics[before:])
+}
+
 func TestCompilerFailedRunIsolation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const source = `---
@@ -516,7 +569,7 @@ Run the task.
 	bad := strings.Replace(source, "engine: copilot", "engine: claude", 1)
 	_, err = compileContractHost(c, "string", "bad.md", bad+strings.Repeat("x", MaxExpressionSize+1))
 	require.ErrorContains(t, err, "expression size validation failed")
-	require.Nil(t, c.jobManager)
+
 	require.Nil(t, c.stepOrderTracker)
 	before := len(c.BatchReport().Diagnostics)
 	got, err := c.CompileToYAML(data, "valid.md")

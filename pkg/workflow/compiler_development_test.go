@@ -20,13 +20,13 @@ import (
 
 func TestDevelopmentPushJobs(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
-		compiler := NewFileCompiler(CompilerOptions{DryRun: enabled})
-		compiler.startJobTracking()
+		compiler := withTestJobs(NewFileCompiler(CompilerOptions{DryRun: enabled}))
+
 		for _, name := range []string{"push_repo_memory", "push_ledger_changes", "push_experiments_state", "push_evals_state", "push_custom", "update_cache_memory", "update_drive_memory", "agent", "conclusion"} {
 			job := &Job{Name: name, If: "${{ always() }}", Needs: []string{"agent"}}
 			require.NoError(t, compiler.jobManager.AddJob(job))
 		}
-		compiler.disableDryRunPushJobs()
+		compiler.disableDryRunPushJobs(compiler.jobManager)
 		for name, job := range compiler.jobManager.GetAllJobs() {
 			if enabled && (strings.HasPrefix(name, "push_") || name == "update_cache_memory" || name == "update_drive_memory") {
 				assert.Equal(t, "${{ !always() }}", job.If, name)

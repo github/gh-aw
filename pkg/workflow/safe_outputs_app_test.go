@@ -115,7 +115,7 @@ Test workflow with minimal app configuration.
 }
 
 func TestSafeOutputsAppIgnoreIfMissing(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	markdown := `---
 on: issues
@@ -284,7 +284,7 @@ Test workflow without safe outputs.
 // When any permission-* input is specified, the action scopes the token to ONLY those permissions,
 // so omitting permission-discussions would exclude discussions access from the minted token.
 func TestSafeOutputsAppTokenDiscussionsPermission(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	markdown := `---
 on: issues
@@ -333,7 +333,7 @@ Test workflow with discussions permission.
 // The safe_outputs job also includes the built-in report_incomplete issue path, so the
 // least-privilege token must be able to write issues, not just read them.
 func TestSafeOutputsAppTokenUpdateProjectIssuesWritePermission(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	markdown := `---
 on: issues
@@ -376,7 +376,7 @@ Test workflow with update-project permissions.
 // The safe_outputs job also includes the built-in report_incomplete issue path, so the
 // least-privilege token must be able to write issues, not just read them.
 func TestSafeOutputsAppTokenCreateProjectWithItemURLIssuesWritePermission(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	markdown := `---
 on: issues
@@ -422,7 +422,7 @@ Test workflow with create-project item_url permissions.
 // but configures add-comment (issues: true) and add-labels — both needing issues: write.
 // The compiled App token MUST emit `permission-issues: write`, not `read`.
 func TestSafeOutputsAppTokenAddCommentAddLabelsIssuesWrite(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	markdown := `---
 on:
@@ -479,7 +479,7 @@ Test workflow
 }
 
 func TestSafeOutputsAppTokenAddLabelsPullRequestsOptOut(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	markdown := `---
 on:
@@ -527,7 +527,7 @@ Test workflow
 }
 
 func TestSafeOutputsAppTokenRemoveLabelsPullRequestsOptOut(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	markdown := `---
 on:
@@ -567,7 +567,7 @@ Test workflow
 }
 
 func TestSafeOutputsAppTokenRemoveLabelsIssuesOptOut(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	issuesFalse := false
 	workflowData := &WorkflowData{
@@ -604,7 +604,7 @@ func TestSafeOutputsAppTokenRemoveLabelsIssuesOptOut(t *testing.T) {
 // add-comment + add-labels + update-project co-presence case reported after github/gh-aw#30437.
 // update-project must not downgrade issues permission from write to read in the minted GitHub App token.
 func TestSafeOutputsAppTokenUpdateProjectDoesNotDowngradeIssuesWrite(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	markdown := `---
 on:
@@ -660,7 +660,7 @@ Test workflow
 // overrides take effect in the minted token. Users can supply GitHub App-only scopes
 // (e.g. members: read) not expressible via standard safe-output handler declarations.
 func TestSafeOutputsAppTokenPermissionsOverride(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -692,7 +692,7 @@ func TestSafeOutputsAppTokenPermissionsOverride(t *testing.T) {
 // When target is not configured, only checks: write is required.
 // When target is configured, pull-requests: read is added for PR head SHA resolution.
 func TestSafeOutputsCreateCheckRunAppTokenMinimalPermissions(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	t.Run("no target - only checks: write", func(t *testing.T) {
 		workflowData := &WorkflowData{
@@ -762,7 +762,7 @@ func TestSafeOutputsCreateCheckRunAppTokenMinimalPermissions(t *testing.T) {
 // github-app override, a dedicated token step is minted using only issues:write, and the
 // handler config references that per-handler token (not the global token).
 func TestSafeOutputsPerHandlerGitHubAppAddComment(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -809,7 +809,7 @@ func TestSafeOutputsPerHandlerGitHubAppAddComment(t *testing.T) {
 // its own github-app override, a dedicated token step is minted with actions:write
 // and the handler config references that token.
 func TestSafeOutputsPerHandlerGitHubAppDispatchWorkflow(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -854,7 +854,7 @@ func TestSafeOutputsPerHandlerGitHubAppDispatchWorkflow(t *testing.T) {
 // Each handler must mint its own token with only its required permissions.
 // The global token step must not appear when all handlers have per-handler overrides.
 func TestSafeOutputsPerHandlerGitHubAppMultipleHandlers(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -934,7 +934,7 @@ func TestSafeOutputsPerHandlerGitHubAppReportIncomplete(t *testing.T) {
 }
 
 func TestSafeOutputsPerHandlerGitHubAppCloseHandlers(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1040,7 +1040,7 @@ func TestGetHandlerGitHubAppRegisteredHandlers(t *testing.T) {
 // github-app mints a dedicated token step with issues:write and pull-requests:write (defaults),
 // and the handler config references that per-handler token (not the global token).
 func TestSafeOutputsPerHandlerGitHubAppAddLabels(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1089,7 +1089,7 @@ func TestSafeOutputsPerHandlerGitHubAppAddLabels(t *testing.T) {
 // nested github-app and pull-requests: false mints a token with only issues:write.
 // The per-handler app credentials are used, not the global app.
 func TestSafeOutputsPerHandlerGitHubAppAddLabelsIssuesOnly(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	prFalse := false
 	workflowData := &WorkflowData{
@@ -1140,7 +1140,7 @@ func TestSafeOutputsPerHandlerGitHubAppAddLabelsIssuesOnly(t *testing.T) {
 // parses a markdown workflow with github-app nested directly inside add-labels (no global app).
 // Verifies that the per-handler token step is emitted and the handler references it.
 func TestSafeOutputsAppTokenAddLabelsNestedGitHubApp(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	markdown := `---
 on:

@@ -246,7 +246,7 @@ or bypass profiles/effect scope.
 
 | Codes|Check|Remedy|
 | ---|---|---|
-| `unsupported_protocol`|Ledger head version.|v3 or settled v5 head: dispatcher/producer/maintenance converts it; workers wait. v4 head: archive and delete the queue branch.|
+| `unsupported_protocol`|Compiled policy version and ledger head version.|Recompile an outdated workflow policy. Only for a confirmed older ledger: pause all writers, wait for in-flight runs, then follow [Older ledgers](../../docs/src/content/docs/reference/work-queue.md#older-ledgers).|
 | `codec_invalid`, `invalid_json`, `invalid_utf8`, `invalid_unicode`, `duplicate_key`, `noncanonical_number`|Canonical bytes/keys/Unicode/numbers.|Fix producer input; never edit history.|
 | `ledger_invalid`, `checkpoint_invalid`, `ledger_limit`|Commit chain, checkpoint position, 64 MiB cap.|Stop publication; `compact` for size; restore from Git ancestry.|
 | `queue_missing`, `policy_missing`, `policy_invalid`, `pool_invalid`|Branch exists; compiled `GH_AW_WORK_QUEUE_POLICY`; pool in `aw.json`.|First producer submit creates branch; fix `aw.json`, recompile.|

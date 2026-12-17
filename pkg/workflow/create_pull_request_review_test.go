@@ -137,8 +137,8 @@ func TestCreatePullRequestReviewMintTargets(t *testing.T) {
 			data := &WorkflowData{Triggers: TriggerSummary{YAML: tc.on}, SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{
 				Review: &CreatePullRequestReviewConfig{GitHubApp: tc.app},
 			}}}
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
+
 			job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, "agent", "review-test.md")
 			require.NoError(t, err)
 			steps := strings.Join(job.Steps, "")

@@ -290,9 +290,9 @@ func canonicalRaw(raw []byte) string {
 	return string(data)
 }
 
-// runMaintainStep is `work-queue step maintain`: convert a legacy head, release
-// Dispatches whose worker is gone, checkpoint a long ledger and project Issues.
-// Only conversion and checkpoint failures fail the job.
+// runMaintainStep is `work-queue step maintain`: release Dispatches whose worker
+// is gone, checkpoint a long ledger and project Issues. Release and projection
+// failures only warn; a policy, ledger read or checkpoint failure fails the job.
 func runMaintainStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) error {
 	withIssues, _ := cmd.Flags().GetBool("project-issues")
 	policy, err := readPolicyEnv(runtime.Env)

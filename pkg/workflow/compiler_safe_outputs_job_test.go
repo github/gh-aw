@@ -67,7 +67,7 @@ func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
 	require.NotContains(t, second["conclusion"].If, "needs.prepare.result")
 	require.Empty(t, second["safe_outputs"].checkoutStepStarts)
 	require.Contains(t, first["detection"].Needs, "activation")
-	require.Nil(t, c.jobManager)
+
 }
 
 func TestOutputAssemblyUsesBuildEngineAndSource(t *testing.T) {
@@ -232,7 +232,7 @@ func TestSafeOutputsHandlerActionResolutionError(t *testing.T) {
 			"source": {Uses: "actions/source@v1"},
 		}},
 	}
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "./invalid-mapped-action"}
 	steps, outputs, names, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(compiler.outputInputs("workflow.md"), data, "")
 	require.ErrorContains(t, err, "invalid action pin mapping")
@@ -649,8 +649,7 @@ func TestBuildConsolidatedSafeOutputsJob(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
@@ -761,8 +760,7 @@ func TestBuildConsolidatedSafeOutputsJobConcurrencyGroup(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: tt.name,
@@ -869,8 +867,7 @@ func TestActivationCommentCallersExportLinks(t *testing.T) {
 }
 
 func TestBuildConsolidatedSafeOutputsJobNeedsIncludesConfiguredDependencies(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -956,8 +953,7 @@ func TestBuildConsolidatedSafeOutputsJobNeedsPreActivationFromMessages(t *testin
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			if tt.registerPreAct {
 				preActJob := &Job{Name: string(constants.PreActivationJobName)}
@@ -1021,8 +1017,7 @@ func TestBuildConsolidatedSafeOutputsJobTimeoutMinutes(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
@@ -1399,8 +1394,7 @@ func TestBuildDetectionSuccessCondition(t *testing.T) {
 
 // TestJobConditionWithThreatDetection tests job condition building with threat detection
 func TestJobConditionWithThreatDetection(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1428,8 +1422,7 @@ func TestJobConditionWithThreatDetection(t *testing.T) {
 
 // TestJobWithGitHubApp tests job building with GitHub App configuration
 func TestJobWithGitHubApp(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1463,8 +1456,7 @@ func TestJobWithGitHubApp(t *testing.T) {
 // assign-to-agent uses the agent token (GH_AW_ASSIGN_TO_AGENT_TOKEN in the handler manager step)
 // rather than the App installation token. The Copilot assignment API only accepts PATs.
 func TestAssignToAgentWithGitHubAppUsesAgentToken(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1526,8 +1518,7 @@ func TestAssignToAgentWithGitHubAppUsesAgentToken(t *testing.T) {
 // TestAssignToAgentWithGitHubAppAndExplicitToken tests that an explicit github-token
 // on assign-to-agent takes precedence over both the App token and GH_AW_AGENT_TOKEN.
 func TestAssignToAgentWithGitHubAppAndExplicitToken(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1579,8 +1570,7 @@ func TestAssignToAgentWithGitHubAppAndExplicitToken(t *testing.T) {
 
 // TestJobOutputs tests that job outputs are correctly configured
 func TestJobOutputs(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1710,8 +1700,7 @@ func TestJobDependencies(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
@@ -1738,8 +1727,7 @@ func TestJobDependencies(t *testing.T) {
 // when both app and push-to-pull-request-branch are configured
 // Regression test for duplicate step bug reported in issue
 func TestGitHubAppWithPushToPRBranch(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1808,8 +1796,8 @@ func TestSafeOutputsPRCheckoutPersistsGlobalGitHubAppToken(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
+
 			data := &WorkflowData{DisplayName: "Test Workflow", SafeOutputs: tt.safeOutputs}
 
 			job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "test.md")
@@ -1880,8 +1868,7 @@ func TestBuildSafeOutputJobPreStepsRunBeforeGitHubAppToken(t *testing.T) {
 // TestGitHubAppTokenStepWithOTLPHeaders ensures the app token step insertion point
 // stays aligned when OTLP header masking steps are present.
 func TestGitHubAppTokenStepWithOTLPHeaders(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1929,8 +1916,7 @@ func TestGitHubAppTokenStepWithOTLPHeaders(t *testing.T) {
 // TestGitHubAppTokenStepWithOTLPAttributes ensures the app token step insertion point
 // stays aligned when the OTLP attributes masking step is present (GH_AW_OTLP_ATTRIBUTES path).
 func TestGitHubAppTokenStepWithOTLPAttributes(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1977,8 +1963,7 @@ func TestGitHubAppTokenStepWithOTLPAttributes(t *testing.T) {
 // point stays aligned when both OTLP header masking and attribute masking steps are present
 // (insertIndex is incremented twice — highest-risk composition).
 func TestGitHubAppTokenStepWithOTLPHeadersAndAttributes(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -2080,8 +2065,7 @@ func TestHeadGitHubAppTokenStepGenerated(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
@@ -2120,8 +2104,7 @@ func TestHeadGitHubAppTokenStepGenerated(t *testing.T) {
 // This prevents actions/create-github-app-token from receiving an invalid owner/repo slug
 // in the repositories field when owner is also set.
 func TestJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -2157,8 +2140,8 @@ func TestJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
 // needs.activation.outputs.target_repo_name (repo name only) as the repositories fallback
 // for the GitHub App token mint step.
 func TestConclusionJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
+
 	compiler.actionMode = ActionModeDev
 
 	workflowData := &WorkflowData{
@@ -2191,8 +2174,7 @@ func TestConclusionJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *tes
 // TestCallWorkflowOnly_UsesHandlerManagerStep asserts that a workflow configured with only
 // call-workflow (no other handler-manager types) still compiles a "Process Safe Outputs" step.
 func TestCallWorkflowOnly_UsesHandlerManagerStep(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -2317,8 +2299,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
@@ -2470,8 +2451,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 }
 
 func TestCreateCodeScanningAlertUploadJobWorkflowCallDependsOnActivation(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",

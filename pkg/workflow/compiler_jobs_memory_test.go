@@ -49,7 +49,7 @@ func TestOptionalJobsUseSuppliedGraphAfterConflict(t *testing.T) {
 	disabled := newInputs()
 	require.NoError(t, c.assembleOptionalJobs(disabled, &WorkflowData{}, true))
 	require.Len(t, disabled.jobs.GetAllJobs(), 4)
-	require.Nil(t, c.jobManager)
+
 }
 
 // ========================================
@@ -59,8 +59,7 @@ func TestOptionalJobsUseSuppliedGraphAfterConflict(t *testing.T) {
 // TestJobsWithRepoMemoryDependencies tests push_repo_memory job positioning
 // This tests the job creation logic when repo-memory config is present
 func TestJobsWithRepoMemoryDependencies(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	// Create workflow data with repo-memory config
 	data := &WorkflowData{
@@ -89,7 +88,7 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 	}
 
 	// Build activation and agent jobs first
-	compiler.stepOrderTracker = NewStepOrderTracker()
+
 	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
@@ -138,8 +137,8 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 }
 
 func TestJobsWithRepoMemoryWithoutConsolidatedSafeOutputs(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
+
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
@@ -155,7 +154,6 @@ func TestJobsWithRepoMemoryWithoutConsolidatedSafeOutputs(t *testing.T) {
 		},
 	}
 
-	compiler.stepOrderTracker = NewStepOrderTracker()
 	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
@@ -179,8 +177,7 @@ func TestJobsWithRepoMemoryWithoutConsolidatedSafeOutputs(t *testing.T) {
 // TestJobsWithCacheMemoryDependencies tests update_cache_memory job positioning
 // This tests the job creation logic when cache-memory config is present
 func TestJobsWithCacheMemoryDependencies(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	// Create workflow data with cache-memory config
 	data := &WorkflowData{
@@ -208,7 +205,7 @@ func TestJobsWithCacheMemoryDependencies(t *testing.T) {
 	}
 
 	// Build activation and agent jobs first
-	compiler.stepOrderTracker = NewStepOrderTracker()
+
 	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
@@ -254,8 +251,7 @@ func TestJobsWithCacheMemoryDependencies(t *testing.T) {
 // TestUpdateCacheMemoryJobHasWorkflowIDEnv verifies that the update_cache_memory job
 // includes GH_AW_WORKFLOW_ID_SANITIZED in its env block so cache keys match the agent job.
 func TestUpdateCacheMemoryJobHasWorkflowIDEnv(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -275,7 +271,6 @@ func TestUpdateCacheMemoryJobHasWorkflowIDEnv(t *testing.T) {
 		},
 	}
 
-	compiler.stepOrderTracker = NewStepOrderTracker()
 	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
@@ -309,8 +304,7 @@ func TestUpdateCacheMemoryJobHasWorkflowIDEnv(t *testing.T) {
 // job condition requires the agent job to have succeeded (not just not be skipped).
 // This ensures cache is not updated when the agent job fails.
 func TestUpdateCacheMemoryJobConditionRequiresAgentSuccess(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -329,7 +323,6 @@ func TestUpdateCacheMemoryJobConditionRequiresAgentSuccess(t *testing.T) {
 		},
 	}
 
-	compiler.stepOrderTracker = NewStepOrderTracker()
 	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
@@ -359,8 +352,7 @@ func TestUpdateCacheMemoryJobConditionRequiresAgentSuccess(t *testing.T) {
 // has actions: write permission so GitHub's cache-reservation backend allows cache saves.
 // Without this permission, cache saves fail with "token has no writable scopes".
 func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -379,7 +371,6 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 		},
 	}
 
-	compiler.stepOrderTracker = NewStepOrderTracker()
 	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
@@ -405,9 +396,8 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 }
 
 func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
+	compiler := newJobBuilderCompiler(WithVersion("dev"))
 	compiler.actionMode = ActionModeDev
-	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -426,7 +416,6 @@ func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
 		},
 	}
 
-	compiler.stepOrderTracker = NewStepOrderTracker()
 	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
@@ -454,8 +443,7 @@ func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
 }
 
 func TestUpdateCacheMemoryJobSkippedForRestoreOnlyCaches(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -474,7 +462,6 @@ func TestUpdateCacheMemoryJobSkippedForRestoreOnlyCaches(t *testing.T) {
 		},
 	}
 
-	compiler.stepOrderTracker = NewStepOrderTracker()
 	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
