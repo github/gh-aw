@@ -34,6 +34,8 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 
 You can parse several workflows on one compiler before compiling any of them. Each compile uses the parsed workflow's own engines and a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML. The compiler no longer stores resolved job dependencies on `WorkflowData`.
 
+Workflows can share the action cache, resolver and warning history. Each build collects its own generated action references, image pins and lookup failures. Source lookup failures stay with the parsed workflow until reporting. Generated GitHub App steps are tracked separately: only one matching step in the same job and build can use an explicit wildcard repository choice. In a batch, only accepted attempts contribute action usage for cache pruning.
+
 For engine inspection, use `ResolveEffectiveEngineID` for upgrade setup or `ResolveEffectiveEngineConfig` for settings with routing-goal validation. Both apply engine-stage checks, host overrides and import policy without validating the whole workflow or building jobs. Imported engine registrations stay local to the query, so inspection can run between parsing and compiling another workflow.
 
 Only the agent job stages durable session files and passes its plan to redaction. Redaction uses the staged files only for Copilot. Safe-output and work-queue jobs pass no plan, even when the agent is durable, because they redact their own logs.

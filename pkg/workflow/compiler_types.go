@@ -137,15 +137,14 @@ type engineBinding struct {
 }
 
 type workflowRun struct {
-	file                  *fileInputs
-	stringRun             bool
-	yamlOutput            bool
-	strictOverride        *bool
-	jobManager            *JobManager
-	stepOrderTracker      *StepOrderTracker
-	wildcardAppTokenSteps map[appTokenStepKey]bool
-	sandboxedSteps        sandboxedStepExpansion
-	compileState          compileState
+	file             *fileInputs
+	stringRun        bool
+	yamlOutput       bool
+	strictOverride   *bool
+	jobManager       *JobManager
+	stepOrderTracker *StepOrderTracker
+	sandboxedSteps   sandboxedStepExpansion
+	compileState     compileState
 }
 
 // Each source and each build gets independent indexes over the host's adapters.
@@ -177,20 +176,35 @@ type compileState struct {
 	policy                    compilePolicy // effective host compilation policy bound for this compile run
 	dryRunNarrowed            bool          // true once original declarations validated and semantic dry-run narrowing ran
 	jobEnv                    *workflowEnvView
-	hashes                    *workflowHashes                 // source fingerprints computed before rendering
-	jobBodyRenderCount        int                             // number of times the job body was rendered in this compile
-	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
-	compiledPromptMarkdown    []string                        // compiler-substituted prompt templates for runtime metadata provenance
-	compiledMarkdownMetadata  *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
-	mainWorkflowPromptPath    string                          // compiler-selected author source, not a runtime-import fragment
-	dynamicSecretReferences   []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
-	actionResolutionFailures  []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures
-	dockerImages              []string                        // container images collected during compile (pinned refs when pins are cached)
-	dockerImagePins           []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
+	hashes                    *workflowHashes // source fingerprints computed before rendering
+	jobBodyRenderCount        int             // number of times the job body was rendered in this compile
+	pins                      *pinEvidence
+	wildcardAppTokenSteps     appTokenOrigins
+	compiledPromptMarkdown    []string              // compiler-substituted prompt templates for runtime metadata provenance
+	compiledMarkdownMetadata  *GHAWMarkdownMetadata // full markdown metadata catalog built for the current compile
+	mainWorkflowPromptPath    string                // compiler-selected author source, not a runtime-import fragment
+	dynamicSecretReferences   []string              // computed secret selectors tracked for redaction, manifest, and safe updates
 	resolvedSafeOutputActions map[string]*SafeOutputActionConfig
 	compiledVersion           string // emitted compiler version (GetCompiledVersionForEmission(c.version))
 	cache                     *buildCache
 	pullRequestTargetWarned   bool
+}
+
+// Pin services can outlive the call that requested them. Bind their writes to
+// a separate allocation, never to a field overwritten when the host is reused.
+type pinEvidence struct {
+	generatedActionRefs      map[string]struct{}
+	actionResolutionFailures []GHAWManifestResolutionFailure
+	dockerImages             []string
+	dockerImagePins          []GHAWManifestContainer
+}
+
+// Standalone header and lint calls have no generated inventory.
+func (s *compileState) pinInventory() pinEvidence {
+	if s.pins == nil {
+		return pinEvidence{}
+	}
+	return *s.pins
 }
 
 // Only a build owns a cache. Validation and job setup share runtime detection

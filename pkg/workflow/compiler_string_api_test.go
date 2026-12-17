@@ -876,12 +876,12 @@ engine: copilot
 `
 	plainData, err := compiler.ParseWorkflowString(plainWorkflow, "plain.md")
 	require.NoError(t, err)
-	compiler.wildcardAppTokenSteps = map[appTokenStepKey]bool{
+	compiler.compileState.wildcardAppTokenSteps = appTokenOrigins{
 		{jobName: "previous", id: "stale", clientID: "id", privateKey: "key"}: true,
 	}
 	_, err = compiler.CompileToYAML(plainData, "plain.md")
 	require.NoError(t, err)
-	assert.Empty(t, compiler.wildcardAppTokenSteps, "CompileToYAML must reset wildcardAppTokenSteps")
+	assert.Empty(t, compiler.compileState.wildcardAppTokenSteps, "CompileToYAML must reset wildcardAppTokenSteps")
 
 	// 6. Back-to-back parses without compiling keep schedule comments separate.
 	friendlyScheduleWorkflow := `---

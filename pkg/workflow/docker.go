@@ -26,14 +26,10 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 }
 
 func collectDockerImagesWithInventory(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) ([]string, []GHAWManifestContainer) {
-	var collectedImages []string
-	var collectedPins []GHAWManifestContainer
-	pins.recordDockerImages = func(images []string, imagePins []GHAWManifestContainer) {
-		collectedImages = mergeDockerImages(collectedImages, images)
-		collectedPins = mergeDockerImagePins(collectedPins, imagePins)
-	}
+	var inventory pinEvidence
+	pins.recordDockerImages = inventory.recordDockerImages
 	collectRunDockerImages(tools, pins.settings(workflowData), workflowData, actionMode, pins)
-	return collectedImages, collectedPins
+	return inventory.dockerImages, inventory.dockerImagePins
 }
 
 func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inventory *WorkflowData, actionMode ActionMode, pins actionPinServices) []string { //nolint:largefunc // Existing image collection remains centralized.

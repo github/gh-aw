@@ -121,6 +121,7 @@ func (c *Compiler) startCompile(workflowData *WorkflowData, file fileInputs) (en
 	c.compileState = compileState{
 		active:          true,
 		cache:           &buildCache{},
+		pins:            &pinEvidence{},
 		policy:          compilePolicy{Strict: c.workflowStrict(workflowData), UseSamples: c.effectiveUseSamples(workflowData)},
 		features:        featureBindings{adaptive: c.bindAdaptiveRouting(workflowData)},
 		compiledVersion: c.emittedVersion(),
@@ -147,31 +148,25 @@ func (c *Compiler) finishFile() {
 	}
 }
 
-func (c *Compiler) recordActionResolutionFailure(failure GHAWManifestResolutionFailure) {
-	if c == nil {
-		return
-	}
-	c.compileState.actionResolutionFailures = append(c.compileState.actionResolutionFailures, failure)
+func (p *pinEvidence) recordActionResolutionFailure(failure GHAWManifestResolutionFailure) {
+	p.actionResolutionFailures = append(p.actionResolutionFailures, failure)
 }
 
-func (c *Compiler) recordDockerImages(images []string, pins []GHAWManifestContainer) {
-	if c == nil {
-		return
-	}
-	c.compileState.dockerImages = mergeDockerImages(c.compileState.dockerImages, images)
-	c.compileState.dockerImagePins = mergeDockerImagePins(c.compileState.dockerImagePins, pins)
+func (p *pinEvidence) recordDockerImages(images []string, pins []GHAWManifestContainer) {
+	p.dockerImages = mergeDockerImages(p.dockerImages, images)
+	p.dockerImagePins = mergeDockerImagePins(p.dockerImagePins, pins)
 }
 
 // Combine source failures with this build's lookups (including safe outputs).
 // Keep source order for linting and let result and manifest sorting use a fresh slice.
-func (c *Compiler) allActionResolutionFailures(data *WorkflowData) []GHAWManifestResolutionFailure {
+func (p pinEvidence) allActionResolutionFailures(data *WorkflowData) []GHAWManifestResolutionFailure {
 	var out []GHAWManifestResolutionFailure
 	if data != nil {
 		for _, ref := range data.Document.UnresolvedActions {
 			out = append(out, GHAWManifestResolutionFailure{Repo: ref.Repo, Ref: ref.Ref, ErrorType: string(ref.ErrorType)})
 		}
 	}
-	return append(out, c.compileState.actionResolutionFailures...)
+	return append(out, p.actionResolutionFailures...)
 }
 
 func (c *Compiler) compiledVersionForEmission() string {
@@ -185,7 +180,7 @@ func (c *Compiler) compiledVersionForEmission() string {
 }
 
 func (c *Compiler) buildCompileResult(data *WorkflowData) *CompileResult {
-	failures := c.allActionResolutionFailures(data)
+	failures := c.compileState.pins.allActionResolutionFailures(data)
 	slices.SortFunc(failures, compareResolutionFailures)
 	return &CompileResult{
 		WorkQueue:                c.compileState.features.queue,

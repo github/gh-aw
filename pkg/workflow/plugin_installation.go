@@ -27,7 +27,7 @@ func (c *Compiler) buildPluginAgentSteps(data *WorkflowData, engine CodingAgentE
 		stepID := pluginAppTokenStepID(i)
 		for _, step := range install {
 			if strings.Contains(strings.Join(step, "\n"), "id: "+stepID+"\n") {
-				c.recordGeneratedWildcardAppTokenStep("agent", ref.GitHubApp, stepID)
+				c.compileState.wildcardAppTokenSteps.record("agent", ref.GitHubApp, stepID)
 				break
 			}
 		}

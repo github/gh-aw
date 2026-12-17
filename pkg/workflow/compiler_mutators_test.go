@@ -136,6 +136,54 @@ func TestCompilerSharedActionCacheAndResolver(t *testing.T) {
 	assert.Same(t, resolver, c.GetSharedActionResolver())
 }
 
+func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
+	const repo = "example/setup"
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	resolver := c.GetSharedActionResolver()
+	lookups := 0
+	resolver.lookup = func(context.Context, string, string) (string, error) {
+		lookups++
+		return sha, nil
+	}
+	data := &WorkflowData{}
+	require.NoError(t, c.resetForCompile(data, c.inputsFor("first.md")))
+	first := c.pinServices()
+	setup := ghAwSetupStepConfig{actionRepo: repo, cliVersion: "v1", workflowData: data, actionPins: first}
+	uncached, err := resolveGhAwSetupActionRef(setup)
+	require.NoError(t, err)
+	require.Equal(t, repo+"@"+sha+" # v1", uncached)
+	require.NoError(t, c.resetForCompile(data, c.inputsFor("retry.md")))
+	setup.actionPins = c.pinServices()
+	cached, err := resolveGhAwSetupActionRef(setup)
+	require.NoError(t, err)
+	require.Equal(t, uncached, cached)
+	require.Equal(t, 1, lookups)
+
+	// Finish work through the first build's services after the retry has started.
+	resolver.offline = true
+	_, err = resolveGhAwSetupActionRef(ghAwSetupStepConfig{
+		actionRepo: "example/missing", cliVersion: "v2", workflowData: data, actionPins: first,
+	})
+	require.Error(t, err)
+	collectDockerImagesWithPins(map[string]any{
+		"custom": map[string]any{"type": "stdio", "container": "example/first:v1"},
+	}, data, ActionModeRelease, first)
+	collectDockerImagesWithPins(map[string]any{
+		"custom": map[string]any{"type": "stdio", "container": "example/retry:v1"},
+	}, data, ActionModeRelease, setup.actionPins)
+	require.Equal(t, map[string]struct{}{repo + "@" + sha: {}}, c.compilerGeneratedActionRefs(data))
+	var header strings.Builder
+	require.NoError(t, c.generateManifestHeader(&header, data, nil, []string{cached}))
+	manifest, err := ExtractGHAWManifestFromLockFile(header.String())
+	require.NoError(t, err)
+	require.NotNil(t, manifest)
+	require.Equal(t, []GHAWManifestAction{{Repo: repo, SHA: sha, Version: "v1"}}, manifest.Actions)
+	require.Equal(t, []GHAWManifestContainer{{Image: "example/retry:v1"}}, manifest.Containers)
+	require.Empty(t, manifest.ResolutionFailures)
+}
+
 func TestCompilerSharedImportCacheRoot(t *testing.T) {
 	for _, gitRepo := range []bool{false, true} {
 		name := "working-directory-fallback"
