@@ -20,7 +20,7 @@ import (
 )
 
 func TestMCPScriptsPostAgentPlacement(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	engine := NewCopilotEngine()
 	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
 	data.MCPScripts.Tools = map[string]*MCPScriptToolConfig{"echo": {Run: "echo ok"}}

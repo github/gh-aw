@@ -853,6 +853,14 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 - `github.com/cli/go-gh/v2` — GitHub CLI API and repository integration
 - `github.com/santhosh-tekuri/jsonschema/v6` — JSON schema validation
 
+## Choosing where compiler state belongs
+
+- **Resolution** reads one source and its imports. Return declarations on `WorkflowData`, not working engine registrations or jobs.
+- **Compilation** builds one resolved workflow. Treat the supplied data as read-only, bind declarations using the receiving compiler's settings, and keep derived facts on the private build. Pass the graph and step history to the builders that need them. Never store a build on `Compiler` or retain the compiler in a builder callback.
+- **File attempt** keeps the observations and pending effects needed to accept or replay one file, even if resolution or compilation fails. Retain the facts, not the resolver or build.
+
+For example, a retry starts with fresh step history but can reuse action lookups. Previously published warnings still count. See the [ownership decision](../../docs/adr/88818-isolate-per-workflow-run-state.md).
+
 ## Thread Safety
 
 `Compiler` instances are NOT safe for concurrent use. Use a separate compiler for each concurrent compilation. Construction captures the CLI build and default host. Each workflow starts with its own copy of the compiler's base registrations, including in worker clones. The `GetGlobalEngineRegistry()` singleton remains available for standalone callers and is not used by the compiler.

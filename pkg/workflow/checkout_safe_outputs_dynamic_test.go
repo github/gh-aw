@@ -104,7 +104,7 @@ func TestSafeOutputDynamicCheckoutKeepsHostingAndStaticAuth(t *testing.T) {
 			CreatePullRequests: &CreatePullRequestsConfig{},
 		},
 	}
-	steps := strings.Join(NewCompiler().buildSharedPRCheckoutSteps(data), "")
+	steps := strings.Join(newJobBuilderCompiler().buildSharedPRCheckoutSteps(data), "")
 	require.Contains(t, steps, "token: ${{ secrets.HOST_TOKEN }}")
 	require.Equal(t, 2, strings.Count(steps, "token: ${{ secrets.HOST_TOKEN }}"), "hosting and static checkouts keep existing token priority")
 	require.Equal(t, 3, strings.Count(steps, "GH_AW_DYNAMIC_TOKEN: ${{ steps.safe-outputs-app-token.outputs.token }}"))

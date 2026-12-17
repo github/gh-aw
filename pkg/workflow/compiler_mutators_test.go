@@ -55,12 +55,11 @@ esac`)
 		require.NoError(t, err)
 		require.Len(t, data.Triggers.ScheduleSources, 1)
 		assert.Equal(t, tc.seed, data.Triggers.ScheduleSources[0].Seed)
-		host := c.engineCatalog
-		require.NoError(t, c.resetForCompile(data, tc.file))
-		assert.Equal(t, tc.individual, c.repositoryOwnerIsIndividualUser())
-		assert.Equal(t, tc.visibility, c.computeRepositoryVisibility())
-		assert.False(t, c.shouldSkipLocalDispatchWorkflowValidation(tc.file.repositorySlug))
-		c.finishRun(host)
+		run := c.testBuild(t, data, tc.file)
+		assert.Equal(t, tc.individual, run.repositoryOwnerIsIndividualUser())
+		assert.Equal(t, tc.visibility, run.computeRepositoryVisibility())
+		assert.False(t, run.shouldSkipLocalDispatchWorkflowValidation(tc.file.repositorySlug))
+
 	}
 	assert.Equal(t, "team/two", c.GetRepositorySlug())
 }
@@ -148,14 +147,14 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 		return sha, nil
 	}
 	data := &WorkflowData{}
-	require.NoError(t, c.resetForCompile(data, c.inputsFor("first.md")))
-	first := c.pinServices()
+	run := c.testBuild(t, data, c.inputsFor("first.md"))
+	first := run.pinServices()
 	setup := ghAwSetupStepConfig{actionRepo: repo, cliVersion: "v1", workflowData: data, actionPins: first}
 	uncached, err := resolveGhAwSetupActionRef(setup)
 	require.NoError(t, err)
 	require.Equal(t, repo+"@"+sha+" # v1", uncached)
-	require.NoError(t, c.resetForCompile(data, c.inputsFor("retry.md")))
-	setup.actionPins = c.pinServices()
+	run = c.testBuild(t, data, c.inputsFor("retry.md"))
+	setup.actionPins = run.pinServices()
 	cached, err := resolveGhAwSetupActionRef(setup)
 	require.NoError(t, err)
 	require.Equal(t, uncached, cached)
@@ -173,11 +172,11 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 	collectDockerImagesWithPins(map[string]any{
 		"custom": map[string]any{"type": "stdio", "container": "example/retry:v1"},
 	}, data, ActionModeRelease, setup.actionPins)
-	require.Equal(t, map[string]struct{}{repo + "@" + sha: {}}, c.compilerGeneratedActionRefs(data, nil))
+	require.Equal(t, map[string]struct{}{repo + "@" + sha: {}}, run.compilerGeneratedActionRefs(data, nil))
 	var header strings.Builder
-	inventory := c.compileState.headerInventory(data, GHAWMarkdownMetadata{})
+	inventory := run.compileState.headerInventory(data, GHAWMarkdownMetadata{})
 	inventory.actions = []string{cached}
-	c.finishRun(c.engineCatalog)
+
 	require.NoError(t, c.generateManifestHeader(&header, data, inventory))
 	manifest, err := ExtractGHAWManifestFromLockFile(header.String())
 	require.NoError(t, err)

@@ -125,7 +125,7 @@ func generateSafeOutputsCodeCoverageStagingUpload(builder *strings.Builder, data
 //     (the job condition checks that upload_code_coverage_file is non-empty)
 //   - does not perform a checkout: actions/upload-code-coverage resolves the commit/ref/PR
 //     number itself from the triggering event context
-func (c *Compiler) buildUploadCodeCoverageJob(in outputJobInputs, data *WorkflowData, mainJobName string) (*Job, error) {
+func (c *compilation) buildUploadCodeCoverageJob(in outputJobInputs, data *WorkflowData, mainJobName string) (*Job, error) {
 	publishCodeCoverageLog.Print("Building upload_code_coverage job")
 
 	if data.SafeOutputs == nil || data.SafeOutputs.UploadCodeCoverage == nil {
@@ -163,7 +163,7 @@ func (c *Compiler) buildUploadCodeCoverageJob(in outputJobInputs, data *Workflow
 	return job, nil
 }
 
-func (c *Compiler) buildUploadCodeCoverageSteps(engines engineBinding, data *WorkflowData, permissions *Permissions) ([]string, error) {
+func (c *compilation) buildUploadCodeCoverageSteps(engines engineBinding, data *WorkflowData, permissions *Permissions) ([]string, error) {
 	cfg := data.SafeOutputs.UploadCodeCoverage
 	// Artifact prefix for workflow_call context: this job depends directly on the agent job,
 	// so it must use the agent-job-relative prefix expression (mirrors upload_assets).
@@ -241,7 +241,7 @@ func buildVerifyCodeCoverageReportStep(path string) []string {
 	}
 }
 
-func (c *Compiler) buildUploadCodeCoverageAuthorizationSteps(data *WorkflowData) ([]string, error) {
+func (c *compilerInputs) buildUploadCodeCoverageAuthorizationSteps(data *WorkflowData) ([]string, error) {
 	cfg := data.SafeOutputs.UploadCodeCoverage
 	payload := "${{ format('{{\"file\":{0},\"language\":{1},\"label\":{2}}}', toJSON(needs.safe_outputs.outputs.upload_code_coverage_file), toJSON(needs.safe_outputs.outputs.upload_code_coverage_language), toJSON(needs.safe_outputs.outputs.upload_code_coverage_label)) }}"
 	gate, err := c.buildAuthorizationGateStep(data, "upload_code_coverage", "standalone",
@@ -253,7 +253,7 @@ func (c *Compiler) buildUploadCodeCoverageAuthorizationSteps(data *WorkflowData)
 	return gate, nil
 }
 
-func (c *Compiler) buildUploadCodeCoverageToken(data *WorkflowData, permissions *Permissions) ([]string, string) {
+func (c *compilation) buildUploadCodeCoverageToken(data *WorkflowData, permissions *Permissions) ([]string, string) {
 	cfg := data.SafeOutputs.UploadCodeCoverage
 	if usesTokenBrokerCodeCoverage(data) {
 		permissions.Set(PermissionCodeQuality, PermissionNone)

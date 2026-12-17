@@ -7,7 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func (c *Compiler) buildPushLedgerChangesJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
+func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
 	ledgerConfig, err := encodeLedgerConfigBase64(data.EffectiveTools().Memory.Ledger)
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode ledger persistence configuration: %w", err)
@@ -76,7 +76,7 @@ func ledgerCommentMemoryCredentialEnv(data *WorkflowData) []string {
 	}
 }
 
-func (c *Compiler) ledgerPersistenceStagedEnv(data *WorkflowData) []string {
+func (c *compilerInputs) ledgerPersistenceStagedEnv(data *WorkflowData) []string {
 	if !data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
 		return nil
 	}

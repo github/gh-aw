@@ -131,7 +131,7 @@ func TestOIDCEnvVarsInDockerCommand(t *testing.T) {
 		}),
 	}
 
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
@@ -164,7 +164,7 @@ func TestOIDCEnvVarsNotInDockerCommandWithoutOIDCAuth(t *testing.T) {
 		}),
 	}
 
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
@@ -237,7 +237,7 @@ func TestTrialTargetRepoReachesSafeOutputsMCPServer(t *testing.T) {
 		Tools:       NewTools(tools),
 		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
 	}
-	compiler := &Compiler{trialMode: true, trialLogicalRepoSlug: "owner/side-repo"}
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{trialMode: true, trialLogicalRepoSlug: "owner/side-repo"}})
 
 	assert.Equal(t, `""`, compiler.buildMainJobEnv(workflowData)["GH_AW_TARGET_REPO_SLUG"])
 

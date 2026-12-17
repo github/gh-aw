@@ -17,7 +17,7 @@ func workQueuePreparedJobName(name string) string {
 	return "work_queue_prepare_" + name + "_0"
 }
 
-func (c *Compiler) buildWorkQueuePreparedAdapterJobs(in outputJobInputs, data *WorkflowData, threatDetectionEnabled bool) ([]string, error) {
+func (c *compilation) buildWorkQueuePreparedAdapterJobs(in outputJobInputs, data *WorkflowData, threatDetectionEnabled bool) ([]string, error) {
 	var names []string
 	for _, name := range workQueuePreparedAdapterNames(data) {
 		adapter := data.SafeOutputs.ClaimAdapters[name]
@@ -25,7 +25,7 @@ func (c *Compiler) buildWorkQueuePreparedAdapterJobs(in outputJobInputs, data *W
 		if err != nil {
 			return nil, err
 		}
-		job, err := c.assembleWorkQueuePreparedAdapterJob(in.engines, data, name, configuration, threatDetectionEnabled)
+		job, err := c.assembleWorkQueuePreparedAdapterJob(in, data, name, configuration, threatDetectionEnabled)
 		if err != nil {
 			return nil, err
 		}
@@ -37,9 +37,9 @@ func (c *Compiler) buildWorkQueuePreparedAdapterJobs(in outputJobInputs, data *W
 	return names, nil
 }
 
-func (c *Compiler) assembleWorkQueuePreparedAdapterJob(engines engineBinding, data *WorkflowData, name string, configuration []byte, threatDetectionEnabled bool) (*Job, error) {
+func (c *compilation) assembleWorkQueuePreparedAdapterJob(in outputJobInputs, data *WorkflowData, name string, configuration []byte, threatDetectionEnabled bool) (*Job, error) {
 	job := c.newWorkQueuePreparedAdapterJob(data, name, threatDetectionEnabled)
-	steps := c.buildWorkQueuePreparedAdapterSetup(engines, data, name, configuration)
+	steps := c.buildWorkQueuePreparedAdapterSetup(in.engines, data, name, configuration)
 	customSteps := workQueuePreparedCustomJobSteps(data, name, job)
 	if actionSteps := workQueuePreparedCustomActionSteps(data, name); actionSteps != nil {
 		customSteps = actionSteps
@@ -69,7 +69,7 @@ func (c *Compiler) assembleWorkQueuePreparedAdapterJob(engines engineBinding, da
 	}
 	steps = append(steps, authorizationSteps...)
 	steps = append(steps, rendered...)
-	job.Steps = c.finishWorkQueuePreparedAdapterSteps(data, name, steps)
+	job.Steps = c.finishWorkQueuePreparedAdapterSteps(in.order, data, name, steps)
 	if data.SafeOutputs.AuthorizationRequirements[name] != nil {
 		job.Steps = append(job.Steps, c.buildAuthorizationEvidenceUploadStep(data, job.Name)...)
 	}
@@ -98,7 +98,7 @@ func workQueuePreparedAuthorizationConfig(data *WorkflowData, name string) (any,
 	return nil, nil, fmt.Errorf("safe-output %q has no configured Claim adapter executor", name)
 }
 
-func (c *Compiler) buildWorkQueuePreparedAuthorization(data *WorkflowData, name string, job *Job, implementation map[string]any) ([]string, error) {
+func (c *compilerInputs) buildWorkQueuePreparedAuthorization(data *WorkflowData, name string, job *Job, implementation map[string]any) ([]string, error) {
 	if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
 		job.Env["GH_AW_SAFE_OUTPUTS_STAGED"] = fmt.Sprintf("%q", *value)
 	}
@@ -126,7 +126,7 @@ func (c *Compiler) buildWorkQueuePreparedAuthorization(data *WorkflowData, name 
 	})
 }
 
-func (c *Compiler) newWorkQueuePreparedAdapterJob(data *WorkflowData, name string, threatDetectionEnabled bool) *Job {
+func (c *compilation) newWorkQueuePreparedAdapterJob(data *WorkflowData, name string, threatDetectionEnabled bool) *Job {
 	jobName := workQueuePreparedJobName(name)
 	job := &Job{
 		Name: jobName, RunsOn: c.formatFrameworkJobRunsOn(data),
@@ -153,7 +153,7 @@ func (c *Compiler) newWorkQueuePreparedAdapterJob(data *WorkflowData, name strin
 	return job
 }
 
-func (c *Compiler) buildWorkQueuePreparedAdapterSetup(engines engineBinding, data *WorkflowData, name string, configuration []byte) []string {
+func (c *compilation) buildWorkQueuePreparedAdapterSetup(engines engineBinding, data *WorkflowData, name string, configuration []byte) []string {
 	preparationData := *data
 	preparationData.Observability = preparationData.Observability.DryRun()
 	steps := c.buildSafeOutputsSetupSteps(engines, &preparationData)
@@ -224,7 +224,7 @@ func workQueuePreparedCustomActionSteps(data *WorkflowData, name string) []any {
 	return customSteps
 }
 
-func (c *Compiler) buildWorkQueuePreparedCustomScriptSteps(data *WorkflowData, name string) ([]any, []string, error) {
+func (c *compilerInputs) buildWorkQueuePreparedCustomScriptSteps(data *WorkflowData, name string) ([]any, []string, error) {
 	var customSteps []any
 	var steps []string
 	for rawName, config := range data.SafeOutputs.Scripts {
@@ -246,7 +246,7 @@ func (c *Compiler) buildWorkQueuePreparedCustomScriptSteps(data *WorkflowData, n
 	return customSteps, steps, nil
 }
 
-func (c *Compiler) renderWorkQueuePreparedCustomSteps(data *WorkflowData, name string, customSteps []any) ([]string, error) {
+func (c *compilation) renderWorkQueuePreparedCustomSteps(data *WorkflowData, name string, customSteps []any) ([]string, error) {
 	var steps []string
 	for _, value := range customSteps {
 		step, ok := value.(map[string]any)
@@ -279,9 +279,9 @@ func (c *Compiler) renderWorkQueuePreparedCustomSteps(data *WorkflowData, name s
 	return steps, nil
 }
 
-func (c *Compiler) finishWorkQueuePreparedAdapterSteps(data *WorkflowData, name string, steps []string) []string {
+func (c *compilation) finishWorkQueuePreparedAdapterSteps(order *StepOrderTracker, data *WorkflowData, name string, steps []string) []string {
 	var redaction strings.Builder
-	c.generateTrackedSecretRedactionStep(c.stepOrderTracker, &redaction, strings.Join(steps, ""), data, nil)
+	c.generateTrackedSecretRedactionStep(order, &redaction, strings.Join(steps, ""), data, nil)
 	steps = append(steps, redaction.String())
 	steps = append(steps,
 		"      - name: Upload isolated Claim adapter preparation\n",

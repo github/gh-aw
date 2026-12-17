@@ -56,7 +56,7 @@ func TestGenerateCustomSecretMaskingStep(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := NewCompiler()
+			c := newJobBuilderCompiler()
 			c.stepOrderTracker = NewStepOrderTracker()
 			var yaml strings.Builder
 

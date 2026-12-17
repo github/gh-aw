@@ -15,7 +15,7 @@ import (
 )
 
 func TestDetectionModelOverridePrecedence(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	for _, engineID := range []string{"claude", "codex", "copilot"} {
 		t.Run(engineID, func(t *testing.T) {
 			suffix := strings.ToUpper(engineID)

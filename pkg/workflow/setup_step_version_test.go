@@ -123,7 +123,7 @@ func TestGenerateSetupStepIncludesVersion(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler()
-			lines := c.generateSetupStep(tt.data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
+			lines := c.standaloneSteps().generateSetupStep(tt.data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
 			combined := strings.Join(lines, "")
 
 			if tt.noVersionLine {
@@ -170,7 +170,7 @@ func TestGenerateSetupStepIncludesAWContextForCallAndDispatchTriggers(t *testing
 				c := NewFileCompiler(CompilerOptions{ActionMode: mode})
 				data := &WorkflowData{DisplayName: "my-workflow", Triggers: summarizeTriggers(map[string]any{"on": tt.on})}
 
-				combined := strings.Join(c.generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", ""), "")
+				combined := strings.Join(c.standaloneSteps().generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", ""), "")
 				if tt.wantContext && !strings.Contains(combined, "GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}") {
 					t.Fatalf("expected setup step to pass aw_context, got:\n%s", combined)
 				}
@@ -249,7 +249,7 @@ func TestGenerateSetupStepIncludesAWFVersion(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler()
-			lines := c.generateSetupStep(tt.data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
+			lines := c.standaloneSteps().generateSetupStep(tt.data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
 			combined := strings.Join(lines, "")
 
 			if tt.expectNoAWFLine {
@@ -272,7 +272,7 @@ func TestGenerateSetupStepIncludesParentSpanID(t *testing.T) {
 	data := &WorkflowData{DisplayName: "my-workflow"}
 	parentExpr := "${{ needs.activation.outputs.setup-span-id }}"
 
-	lines := c.generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", parentExpr)
+	lines := c.standaloneSteps().generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", parentExpr)
 	combined := strings.Join(lines, "")
 
 	if !strings.Contains(combined, "parent-span-id: "+parentExpr) {
@@ -287,7 +287,7 @@ func TestGenerateSetupStepIncludesEngineID(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
-	lines := c.generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
+	lines := c.standaloneSteps().generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
 	combined := strings.Join(lines, "")
 
 	if !strings.Contains(combined, `GH_AW_INFO_ENGINE_ID: "copilot"`) {
@@ -302,7 +302,7 @@ func TestGenerateSetupStepIncludesEngineIDInScriptModeFromAIField(t *testing.T) 
 		Engine:      &EngineConfig{ID: "claude"},
 	}
 
-	lines := c.generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
+	lines := c.standaloneSteps().generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
 	combined := strings.Join(lines, "")
 
 	if !strings.Contains(combined, `GH_AW_INFO_ENGINE_ID: "claude"`) {
@@ -322,7 +322,7 @@ func TestGenerateSetupStepIncludesOTLPOIDCMintingBeforeSetup(t *testing.T) {
 		},
 	}
 
-	lines := c.generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
+	lines := c.standaloneSteps().generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
 	combined := strings.Join(lines, "")
 
 	if !strings.Contains(combined, "id: mint-otlp-oidc-token") {
@@ -352,7 +352,7 @@ func TestGenerateSetupStepIncludesOTLPOIDCMintingFromSlice(t *testing.T) {
 		},
 	}
 
-	lines := c.generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
+	lines := c.standaloneSteps().generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
 	combined := strings.Join(lines, "")
 
 	if !strings.Contains(combined, "id: mint-otlp-oidc-token") {
@@ -376,7 +376,7 @@ func TestGenerateSetupStepIncludesOTLPOIDCTokenInScriptMode(t *testing.T) {
 		},
 	}
 
-	lines := c.generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
+	lines := c.standaloneSteps().generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")
 	combined := strings.Join(lines, "")
 
 	if !strings.Contains(combined, "id: mint-otlp-oidc-token") {
@@ -401,7 +401,7 @@ func TestGenerateSetupStepExchangesGoogleOTLPWorkloadIdentityToken(t *testing.T)
 		},
 	}
 
-	combined := strings.Join(c.generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", ""), "")
+	combined := strings.Join(c.standaloneSteps().generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", ""), "")
 
 	if !strings.Contains(combined, "id: exchange-otlp-workload-identity-token") {
 		t.Fatalf("expected setup step to include Google workload identity exchange, got:\n%s", combined)
@@ -438,7 +438,7 @@ func TestGenerateSetupStepExchangesGoogleOTLPWorkloadIdentityTokenWithoutService
 		},
 	}
 
-	combined := strings.Join(c.generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", ""), "")
+	combined := strings.Join(c.standaloneSteps().generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", ""), "")
 
 	if !strings.Contains(combined, "id: exchange-otlp-workload-identity-token") {
 		t.Fatalf("expected setup step to include Google workload identity exchange, got:\n%s", combined)

@@ -191,7 +191,7 @@ func resolveProxyContainerImageWithPins(gatewayConfig *sandbox.MCPConfig, data *
 	return resolveContainerImageWithPins(gatewayConfig.Container+":"+version, data, pins)
 }
 
-func (c *Compiler) resolveProxyContainerImage(gatewayConfig *sandbox.MCPConfig, data *WorkflowData) string {
+func (c *compilation) resolveProxyContainerImage(gatewayConfig *sandbox.MCPConfig, data *WorkflowData) string {
 	return resolveProxyContainerImageWithPins(gatewayConfig, data, c.pinServices())
 }
 
@@ -212,7 +212,7 @@ func writeProxyUpstreamEnv(sb *strings.Builder) {
 // buildStartDIFCProxyStepYAML returns the YAML for the "Start DIFC proxy" step,
 // or an empty string if proxy injection is not needed or the policy cannot be built.
 // This is the shared implementation used by both the main job and the indexing job.
-func (c *Compiler) buildStartDIFCProxyStepYAML(data *WorkflowData) string {
+func (c *compilation) buildStartDIFCProxyStepYAML(data *WorkflowData) string {
 	difcProxyLog.Print("Building Start DIFC proxy step YAML")
 
 	githubToolConfig := data.EffectiveTools().GitHub.ToMap()
@@ -256,7 +256,7 @@ func (c *Compiler) buildStartDIFCProxyStepYAML(data *WorkflowData) string {
 //
 // The step is only emitted when hasDIFCProxyNeeded returns true.
 // The generated step calls start_difc_proxy.sh with the guard policy JSON and container image.
-func (c *Compiler) generateStartDIFCProxyStep(yaml *strings.Builder, data *WorkflowData, customSteps string) {
+func (c *compilation) generateStartDIFCProxyStep(yaml *strings.Builder, data *WorkflowData, customSteps string) {
 	if !hasDIFCProxyNeeded(data, customSteps) {
 		return
 	}
@@ -415,7 +415,7 @@ func injectProxyEnvIntoCustomSteps(customSteps string) string {
 // to ensure the proxy container and CA cert are always cleaned up.
 //
 // The step is only emitted when hasDIFCProxyNeeded returns true.
-func (c *Compiler) generateStopDIFCProxyStep(yaml *strings.Builder, data *WorkflowData, customSteps string) {
+func (c *compilerInputs) generateStopDIFCProxyStep(yaml *strings.Builder, data *WorkflowData, customSteps string) {
 	if !hasDIFCProxyNeeded(data, customSteps) {
 		return
 	}
@@ -464,7 +464,7 @@ func isCliProxyNeeded(input engineInput) bool {
 // to this host proxy via host.docker.internal:18443.
 //
 // The step is only emitted when isCliProxyNeeded returns true.
-func (c *Compiler) generateStartCliProxyStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateStartCliProxyStep(yaml *strings.Builder, data *WorkflowData) {
 	if !isCliProxyNeeded(data) {
 		return
 	}
@@ -530,7 +530,7 @@ func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data *WorkflowData
 
 // buildStartCliProxyStepYAML returns the YAML for the "Start CLI proxy" step,
 // or an empty string if the proxy cannot be configured.
-func (c *Compiler) buildStartCliProxyStepYAML(data *WorkflowData) string {
+func (c *compilation) buildStartCliProxyStepYAML(data *WorkflowData) string {
 	difcProxyLog.Print("Building Start CLI proxy step YAML")
 
 	githubToolConfig := data.EffectiveTools().GitHub.ToMap()
@@ -578,7 +578,7 @@ func (c *Compiler) buildStartCliProxyStepYAML(data *WorkflowData) string {
 // to ensure the proxy container is always cleaned up.
 //
 // The step is only emitted when isCliProxyNeeded returns true.
-func (c *Compiler) generateStopCliProxyStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generateStopCliProxyStep(yaml *strings.Builder, data *WorkflowData) {
 	if !isCliProxyNeeded(data) {
 		return
 	}

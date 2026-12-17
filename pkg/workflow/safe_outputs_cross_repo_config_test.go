@@ -737,7 +737,7 @@ func TestHandlerManagerStepPerOutputTokenInHandlerConfig(t *testing.T) {
 				SafeOutputs: tt.safeOutputs,
 			}
 
-			steps, err := compiler.buildHandlerManagerStep(workflowData)
+			steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 			require.NoError(t, err)
 			stepsContent := strings.Join(steps, "")
 

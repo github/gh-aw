@@ -113,7 +113,7 @@ Test workflow for full stale check step.
 			require.NoError(t, os.WriteFile(testFile, []byte(tt.workflowMD), 0644), "Should write workflow file")
 
 			compiler := NewCompiler()
-			err := compiler.compileWorkflow(testFile)
+			err := compiler.CompileWorkflow(testFile)
 			require.NoError(t, err, "Workflow should compile without errors")
 
 			lockFile := stringutil.MarkdownToLockFile(testFile)

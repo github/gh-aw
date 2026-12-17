@@ -16,7 +16,7 @@ var safeOutputsAllowedLabelsValidationLog = logger.New("workflow:safe_outputs_al
 // entirely: all labels are permitted and the restriction is ineffective. This is
 // almost always accidental. Authors should use specific names or narrower patterns
 // such as "team-*" or "priority-*" instead.
-func (c *Compiler) validateSafeOutputsAllowedLabelsGlobScope(config *SafeOutputsConfig) error {
+func (c *compilerInputs) validateSafeOutputsAllowedLabelsGlobScope(config *SafeOutputsConfig) error {
 	if config == nil {
 		return nil
 	}

@@ -65,7 +65,7 @@ import (
 var agentValidationLog = logger.New("workflow:agent_validation")
 
 // validateAgentFile validates that the custom agent file specified in imports exists
-func (c *Compiler) validateAgentFile(workflowData *WorkflowData, markdownPath string) error {
+func (c *compilerInputs) validateAgentFile(workflowData *WorkflowData, markdownPath string) error {
 	// Check if agent file is specified in imports
 	if workflowData.AgentFile == "" {
 		return nil // No agent file specified, no validation needed
@@ -141,7 +141,7 @@ func validateMaxTurnsConfig(budgetsCfg budgets.Config, engine CodingAgentEngine)
 
 // emitContextWindowSupportWarning warns when the resolved engine configuration,
 // including imported engine settings, sets context-window for an unsupported engine.
-func (c *Compiler) emitContextWindowSupportWarning(engines engineBinding, workflowData *WorkflowData) {
+func (c *compilerInputs) emitContextWindowSupportWarning(engines engineBinding, workflowData *WorkflowData) {
 	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.ContextWindow == 0 {
 		return
 	}
@@ -153,7 +153,7 @@ func (c *Compiler) emitContextWindowSupportWarning(engines engineBinding, workfl
 }
 
 // validateContextWindowSupport warns when context-window is used with an engine that cannot consume it.
-func (c *Compiler) validateContextWindowSupport(engineConfig *EngineConfig, engine CodingAgentEngine) {
+func (c *compilerInputs) validateContextWindowSupport(engineConfig *EngineConfig, engine CodingAgentEngine) {
 	if engineConfig == nil || engineConfig.ContextWindow == 0 || engine.GetCapabilities().ContextWindow {
 		return
 	}
@@ -370,7 +370,7 @@ func hasBashFullyDisabled(tools map[string]any) bool {
 
 // validateWorkflowRunBranches validates workflow_run trigger requirements.
 // It enforces required workflows and branch restrictions guidance.
-func (c *Compiler) validateWorkflowRunBranches(workflowData *WorkflowData, markdownPath string) error {
+func (c *compilerInputs) validateWorkflowRunBranches(workflowData *WorkflowData, markdownPath string) error {
 	if !strings.Contains(workflowData.Triggers.YAML, "workflow_run") {
 		return nil
 	}
@@ -431,7 +431,7 @@ on:
 	return formatCompilerError(markdownPath, "error", message, nil)
 }
 
-func (c *Compiler) emitWorkflowRunMissingBranches(markdownPath string) error {
+func (c *compilerInputs) emitWorkflowRunMissingBranches(markdownPath string) error {
 	message := "workflow_run trigger should include branch restrictions for security and performance.\n\n" +
 		"Without branch restrictions, the workflow will run for workflow runs on ALL branches,\n" +
 		"which can cause unexpected behavior and security issues.\n\n" +

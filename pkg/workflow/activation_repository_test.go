@@ -34,7 +34,7 @@ func TestActivationRepositoryFallbackResolution(t *testing.T) {
 func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 	for _, inlined := range []bool{false, true} {
 		t.Run(map[bool]string{false: "host imports", true: "inlined imports"}[inlined], func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{
 				DisplayName: "repository-checkout",
 				Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:\n"},

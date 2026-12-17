@@ -16,7 +16,8 @@ import (
 )
 
 func TestNpmLockfileEvidence(t *testing.T) {
-	c := NewCompiler()
+	host := NewCompiler()
+	c := withTestJobs(host)
 	for _, tt := range []struct {
 		name                    string
 		packages                []any
@@ -31,7 +32,7 @@ func TestNpmLockfileEvidence(t *testing.T) {
 		{"blocked suffix", []any{"semver"}, &NetworkPermissions{Allowed: []string{"node"}, Blocked: []string{"*.npmjs.org"}}, true, true, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			config := c.parseThreatDetectionObjectConfig(map[string]any{"npm-lockfile-packages": tt.packages})
+			config := host.parseThreatDetectionObjectConfig(map[string]any{"npm-lockfile-packages": tt.packages})
 			var networkCfg NetworkPermissions
 			if tt.network != nil {
 				networkCfg = *tt.network
@@ -81,7 +82,7 @@ func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 					}},
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}
-				steps := strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
+				steps := strings.Join(newJobBuilderCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 				assert.NotContains(t, steps, "setup_threat_detection.cjs")
 				// Inspect the execution step itself, not a condition elsewhere in the job.
 				stepID := "id: detection_agentic_execution"
@@ -105,7 +106,7 @@ func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 func TestThreatDetectionDeprecatedFlagStepsDependencies(t *testing.T) {
 	// Test that bundled detection steps are generated when threat detection is enabled
 	// and that safe-output jobs can check detection results via agent job outputs
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
@@ -144,7 +145,7 @@ func TestThreatDetectionDeprecatedFlagStepsDependencies(t *testing.T) {
 }
 
 func TestThreatDetectionStepsOrdering(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("pre-steps come before engine execution", func(t *testing.T) {
 		data := &WorkflowData{
@@ -367,7 +368,7 @@ func TestCustomThreatDetectionStepsGuardCondition(t *testing.T) {
 }
 
 func TestThreatDetectionStepsIncludeUpload(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{

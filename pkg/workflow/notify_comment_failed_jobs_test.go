@@ -14,7 +14,7 @@ import (
 )
 
 func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{Evals: evals.Config{Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}}}}
 	render := func() string {
 		steps, err := compiler.buildConclusionReportFailedJobsStep(compiler.markdownPath, data, "agent", false)

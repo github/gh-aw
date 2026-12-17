@@ -52,7 +52,7 @@ func (origins *appTokenOrigins) record(jobName string, app *GitHubAppConfig, ste
 	(*origins)[appTokenStepKey{jobName: jobName, id: stepID, clientID: app.AppID, privateKey: app.PrivateKey}] = true
 }
 
-func (c *Compiler) buildGitHubAppTokenMintStepForJob(jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {
+func (c *compilation) buildGitHubAppTokenMintStepForJob(jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {
 	steps := c.buildGitHubAppTokenMintStepWithMeta(app, permissions, fallbackRepoExpr, ownerSourceRepository, stepName, stepID, conditions...)
 	c.compileState.wildcardAppTokenSteps.record(jobName, app, stepID)
 	return steps
@@ -109,7 +109,7 @@ func hasAppTokenRevocation(with map[string]any) bool {
 
 // validateAppTokenPermissions checks the compiled jobs, including imported and
 // compiler-generated steps, for scope and mandatory gateway token cleanup.
-func (c *Compiler) validateAppTokenPermissions(workflow map[string]any, strict bool, requireRevocation bool, generated appTokenOrigins) error {
+func (c *compilerInputs) validateAppTokenPermissions(workflow map[string]any, strict bool, requireRevocation bool, generated appTokenOrigins) error {
 	jobs, ok := workflow["jobs"].(map[string]any)
 	if !ok {
 		return nil

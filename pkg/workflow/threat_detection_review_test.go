@@ -53,7 +53,7 @@ func TestBundledDetectionDisabledGoogleOIDCPermissions(t *testing.T) {
 		if telemetry {
 			data.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{}}
 		}
-		job, err := NewCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
+		job, err := newJobBuilderCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
 		require.NoError(t, err)
 		require.Equal(t, telemetry, strings.Contains(job.Permissions.RenderToYAML(), "id-token: write"))
 		require.Contains(t, strings.Join(job.Steps, ""), "custom-scan")
@@ -62,7 +62,7 @@ func TestBundledDetectionDisabledGoogleOIDCPermissions(t *testing.T) {
 }
 
 func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	def := &EngineDefinition{ID: "setup-test", Behaviors: &EngineBehaviorDefinition{Execution: &EngineExecutionDefinition{CommandName: "python3"}}}
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)

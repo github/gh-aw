@@ -84,7 +84,7 @@ jobs:
 }
 
 func TestTokenBrokerHelperPaths(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine:      &EngineConfig{ID: "copilot"},
 		TokenBroker: tokenbroker.Resolved{CopilotRequest: true},
@@ -332,7 +332,7 @@ func TestTokenBrokerRequestOnlyPreservesTaskCredentials(t *testing.T) {
 }
 
 func TestTokenBrokerTaskOnlyDoesNotInvalidateEvalsCredentials(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine:      &EngineConfig{ID: "claude"},
 		TokenBroker: tokenbroker.Resolved{CopilotTask: true},
@@ -440,7 +440,7 @@ func TestTokenBrokerSupportsDetectionInference(t *testing.T) {
 	source := "---\non: workflow_dispatch\nstrict: false\ntoken-broker:\n  copilot-request: true\nengine: claude\nsafe-outputs:\n  noop:\n  threat-detection:\n    engine: copilot\n---\nTest."
 	data, err := compiler.ParseWorkflowString(source, "broker.md")
 	require.NoError(t, err)
-	output, err := compiler.compileToYAML(data, "broker.md")
+	output, err := compiler.CompileToYAML(data, "broker.md")
 	require.NoError(t, err)
 	assert.Contains(t, output, "name: detection")
 	assert.Contains(t, output, "id-token: write")
@@ -455,7 +455,7 @@ func TestTokenBrokerSupportsDetectionInference(t *testing.T) {
 }
 
 func TestTokenBrokerSupportsEvalsInference(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine:      &EngineConfig{ID: "copilot"},
 		TokenBroker: tokenbroker.Resolved{CopilotRequest: true},

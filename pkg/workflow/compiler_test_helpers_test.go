@@ -20,12 +20,9 @@ func lockJobs(t *testing.T, lock string) map[string]map[string]any {
 
 // Standalone builders share a fixture graph, never a graph on the host.
 type jobBuilder struct {
-	*Compiler
-	jobManager *JobManager
-}
-
-func (c *Compiler) startJobTracking() {
-	c.stepOrderTracker = NewStepOrderTracker()
+	*compilation
+	jobManager       *JobManager
+	stepOrderTracker *StepOrderTracker
 }
 
 func newJobBuilderCompiler(opts ...CompilerOption) *jobBuilder {
@@ -33,13 +30,12 @@ func newJobBuilderCompiler(opts ...CompilerOption) *jobBuilder {
 }
 
 func withTestJobs(c *Compiler) *jobBuilder {
-	c.startJobTracking()
-	return &jobBuilder{Compiler: c, jobManager: NewJobManager()}
+	return &jobBuilder{compilation: c.standaloneSteps(), jobManager: NewJobManager(), stepOrderTracker: NewStepOrderTracker()}
 }
 
 // Standalone output fixtures supply the graph and adapters they configured.
 func (c *jobBuilder) outputInputs(path string) outputJobInputs {
-	return outputJobInputs{jobs: c.jobManager, engines: c.engineBinding, markdownPath: path}
+	return outputJobInputs{jobs: c.jobManager, order: c.stepOrderTracker, engines: c.engineBinding, markdownPath: path}
 }
 
 func (c *jobBuilder) buildCustomJobs(data *WorkflowData, hasActivation bool) error {
@@ -50,7 +46,7 @@ func (c *jobBuilder) buildPushRepoMemoryJob(data *WorkflowData, detection bool) 
 	return c.assemblePushRepoMemoryJob(c.jobManager, data, detection)
 }
 
-func (c *Compiler) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
+func (c *compilation) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
 	return c.generateSetupStepForJob("", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
 }
 
@@ -58,65 +54,63 @@ func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, p
 	return c.assembleConsolidatedSafeOutputsJob(c.outputInputs(path), data, name)
 }
 
-func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
+func (c *compilation) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
 	return c.buildBoundHandlerManagerStep(c.engineBinding, data)
 }
 
-func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
+func (c *compilerInputs) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
 	c.addBoundHandlerManagerConfigEnvVar(c.engineBinding, steps, data)
 }
 
-func (c *Compiler) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name string, config []byte, detection bool) (*Job, error) {
-	return c.assembleWorkQueuePreparedAdapterJob(c.engineBinding, data, name, config, detection)
+func (c *jobBuilder) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name string, config []byte, detection bool) (*Job, error) {
+	return c.assembleWorkQueuePreparedAdapterJob(c.outputInputs(c.markdownPath), data, name, config, detection)
 }
 
 func (c *jobBuilder) buildConclusionJob(data *WorkflowData, name string, outputs []string) (*Job, error) {
 	return c.assembleConclusionJob(c.outputInputs(c.markdownPath), data, name, outputs)
 }
 
-func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult) (*Job, error) {
+func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationResult) (*Job, error) {
 	return c.assembleDetectionJob(c.engineBinding, data, prompt)
 }
 
-func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
+func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
 	return c.assembleDetectionSteps(c.engineBinding, data, prompt, false, preceding...)
 }
 
-func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
+func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
 	return c.installDetectorEngine(c.engineBinding, data, c.getThreatDetectionEngineID(data))
 }
 
-func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
+func (c *compilation) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
 	return c.executeDetectorEngine(c.engineBinding, data, c.getThreatDetectionEngineID(data))
 }
 
-func (c *Compiler) builderInputs() jobInputs {
+func (c *compilerInputs) builderInputs() jobInputs {
 	return jobInputs{c.engineBinding, c.markdownPath}
 }
 
-func (c *Compiler) buildActivationJob(data *WorkflowData, preActivation bool, safety, lock string) (*Job, []*ExpressionMapping, error) {
+func (c *compilation) buildActivationJob(data *WorkflowData, preActivation bool, safety, lock string) (*Job, []*ExpressionMapping, error) {
 	return c.builderInputs().buildActivationJob(c, data, preActivation, safety, lock)
 }
 
-func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
-	return c.builderInputs().buildMainJob(c, c.stepOrderTracker, data, activation)
+func (c *jobBuilder) buildMainJob(data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
+	return c.builderInputs().buildMainJob(c.compilation, c.stepOrderTracker, data, activation)
 }
 
-func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
+func (c *compilerInputs) collectPromptSections(data *WorkflowData) []PromptSection {
 	return c.collectBoundPromptSections(c.engineCatalog, data)
 }
 
-// Builder fixtures skip validation and need the generation binding immediately.
-func (c *Compiler) resetForCompile(data *WorkflowData, file fileInputs) error {
-	engines, err := c.startCompile(data, file)
-	if err == nil {
-		c.engineBinding = engines
-	}
-	return err
+func (c *Compiler) testBuild(t *testing.T, data *WorkflowData, file fileInputs) *compilation {
+	t.Helper()
+	build, err := c.beginCompilation(data, file)
+	require.NoError(t, err)
+	return build
 }
 
 // Direct lint fixtures have no rendered safe outputs.
-func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath string) error {
+func (c *compilation) lintCompiledWorkflow(data *WorkflowData, content, sourcePath string) error {
 	if !c.lint {
 		return nil
 	}
@@ -124,21 +118,22 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 }
 
 // Standalone header fixtures bypass document preparation.
-func (c *Compiler) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string, inventory headerInventory, repoConfig *RepoConfig) error {
+func (c *compilerInputs) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string, inventory headerInventory, repoConfig *RepoConfig) error {
 	return c.headerInputs(data).generateWorkflowHeader(yaml, data, frontmatterHash, bodyHash, inventory, repoConfig)
 }
 
-func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory headerInventory) error {
+func (c *compilerInputs) generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory headerInventory) error {
 	return generateManifestHeader(yaml, data, inventory, c.effectiveUseSamples(data))
 }
 
 // Generation-only fixtures can omit host validation, unlike production callers.
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) {
-	defer c.finishRun(c.engineCatalog)
-	if err := c.resetForCompile(data, c.inputsFor(markdownPath)); err != nil {
+	build, err := c.beginCompilation(data, c.inputsFor(markdownPath))
+	if err != nil {
 		return "", nil, nil, err
 	}
-	doc, err := c.prepareWorkflowYAML(data, jobInputs{c.engineBinding, markdownPath})
+	defer c.acceptCompilation(build)
+	doc, err := build.prepareWorkflowYAML(data, jobInputs{build.engineBinding, markdownPath})
 	if err != nil {
 		return "", nil, nil, err
 	}

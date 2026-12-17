@@ -34,7 +34,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}}
 			block := strings.Join(compiler.buildSharedPRCheckoutSteps(data), "")
 			job := &Job{Name: tc.job, RunsOn: "runs-on: ubuntu-latest"}
@@ -96,7 +96,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 
 func TestCompilerLintRetainedMultiRepoCheckouts(t *testing.T) {
 	t.Parallel()
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
 		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
@@ -122,7 +122,7 @@ func TestCompilerLintRetainedMultiRepoCheckouts(t *testing.T) {
 	require.Len(t, exempt, strings.Count(block, "persist-credentials: true"))
 }
 
-func (c *Compiler) buildSharedPRCheckoutSteps(data *WorkflowData) []string {
+func (c *compilation) buildSharedPRCheckoutSteps(data *WorkflowData) []string {
 	job := &Job{}
 	c.appendSharedPRCheckoutSteps(job, data)
 	return job.Steps

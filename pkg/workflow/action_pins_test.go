@@ -1145,7 +1145,7 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Create a compiler with the shared warning cache
-			c := NewFileCompiler(CompilerOptions{AllowActionRefs: true})
+			c := withTestJobs(NewFileCompiler(CompilerOptions{AllowActionRefs: true}))
 			data := &WorkflowData{}
 
 			// Capture stderr to count warnings
@@ -1186,7 +1186,7 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 // for different versions of the same action are NOT deduplicated (each version warns once)
 func TestActionPinWarningDeduplicationAcrossDifferentVersions(t *testing.T) {
 	// Create a compiler with the shared warning cache
-	c := NewFileCompiler(CompilerOptions{AllowActionRefs: true})
+	c := withTestJobs(NewFileCompiler(CompilerOptions{AllowActionRefs: true}))
 	data := &WorkflowData{}
 
 	// Capture stderr

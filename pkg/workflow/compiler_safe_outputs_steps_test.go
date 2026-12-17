@@ -303,7 +303,7 @@ func TestBuildSharedPRCheckoutSteps(t *testing.T) {
 				},
 			}
 
-			steps := compiler.buildSharedPRCheckoutSteps(workflowData)
+			steps := compiler.standaloneSteps().buildSharedPRCheckoutSteps(workflowData)
 
 			require.NotEmpty(t, steps)
 
@@ -365,7 +365,7 @@ func TestBuildSharedPRCheckoutStepsConditions(t *testing.T) {
 				SafeOutputs: safeOutputs,
 			}
 
-			steps := compiler.buildSharedPRCheckoutSteps(workflowData)
+			steps := compiler.standaloneSteps().buildSharedPRCheckoutSteps(workflowData)
 
 			require.NotEmpty(t, steps)
 
@@ -587,7 +587,7 @@ func TestBuildHandlerManagerStep(t *testing.T) {
 				SafeOutputs: tt.safeOutputs,
 			}
 
-			steps, err := compiler.buildHandlerManagerStep(workflowData)
+			steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 			require.NoError(t, err)
 
 			require.NotEmpty(t, steps)
@@ -727,7 +727,7 @@ func TestAddAppTokenMintingSteps(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			workflowData := &WorkflowData{
 				SafeOutputs: tt.safeOutputs,
 			}
@@ -827,7 +827,7 @@ func TestAddSafeOutputCoreEnvVars(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,

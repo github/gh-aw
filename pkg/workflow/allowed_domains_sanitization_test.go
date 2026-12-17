@@ -446,7 +446,7 @@ func TestComputeAllowedDomainsForSanitization(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Create a compiler and workflow data
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			var networkCfg NetworkPermissions
 			if tt.networkPerms != nil {
 				networkCfg = *tt.networkPerms

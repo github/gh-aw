@@ -469,7 +469,7 @@ func TestEngineConfigRestorePrecedesAgentSteps(t *testing.T) {
 				tt.data.Engine.ID = engineID
 				tt.data.PreAgentSteps = "pre-agent-steps:\n  - name: Prepare extensions\n    run: echo prepare\n"
 				var yaml strings.Builder
-				compiler := NewCompiler()
+				compiler := newJobBuilderCompiler()
 				_, err := compiler.generateEngineInstallAndPreAgentSteps(compiler.builderInputs(), &yaml, tt.data, tt.data.Steps, tt.data.PreAgentSteps, false, nil)
 				require.NoError(t, err)
 				steps := yaml.String()
@@ -498,7 +498,7 @@ func TestEngineConfigRestoreUsesRegisteredEngineManifestFolders(t *testing.T) {
 	enabled := true
 	engine := NewClaudeEngine()
 	engine.id = "dynamic-manifest-test"
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	require.NoError(t, compiler.engineRegistry.Register(engine))
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: engine.GetID(), DynamicWorkflows: &enabled},
@@ -553,7 +553,7 @@ func TestResolveAgentManifestPaths(t *testing.T) {
 }
 
 func TestGeneratePRReadyForReviewCheckout_IncludesWorkflowDispatchIssueCommentContext(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	var yaml strings.Builder
 	data := &WorkflowData{
 		Permissions: NewPermissionsContentsRead(),
@@ -571,7 +571,7 @@ func TestGeneratePRReadyForReviewCheckout_IncludesWorkflowDispatchIssueCommentCo
 }
 
 func TestGeneratePRReadyForReviewCheckout_PassesAllowedBots(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	var yaml strings.Builder
 	compiler.generatePRReadyForReviewCheckout(&yaml, &WorkflowData{
 		Permissions: NewPermissionsContentsRead(),

@@ -15,7 +15,7 @@ import (
 )
 
 func TestTrialGitCredentialCheckoutIdentity(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	c.trialMode = true
 	c.trialLogicalRepoSlug = "org/trial"
 	data := &WorkflowData{
@@ -73,7 +73,7 @@ func TestEffectiveRootGitCredentialIdentity(t *testing.T) {
 			}
 			for name, steps := range map[string][]string{
 				"agent":        c.generateGitConfigurationStepsForData(data),
-				"safe outputs": c.buildSharedPRCheckoutSteps(data),
+				"safe outputs": c.standaloneSteps().buildSharedPRCheckoutSteps(data),
 			} {
 				t.Run(name, func(t *testing.T) {
 					content := strings.Join(steps, "")
@@ -123,7 +123,7 @@ func TestTrialWithoutLogicalRepositoryGitCredentialIdentity(t *testing.T) {
 	require.NotContains(t, checkout, "repository:")
 	for name, steps := range map[string][]string{
 		"agent":        c.generateGitConfigurationStepsForData(data),
-		"safe outputs": c.buildSharedPRCheckoutSteps(data),
+		"safe outputs": c.standaloneSteps().buildSharedPRCheckoutSteps(data),
 	} {
 		t.Run(name, func(t *testing.T) {
 			content := strings.Join(steps, "")

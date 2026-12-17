@@ -117,7 +117,7 @@ func buildPRContextSections(config *SafeOutputsConfig) []PromptSection {
 }
 
 // hasCommentRelatedTriggers checks if the workflow has any comment-related event triggers
-func (c *Compiler) hasCommentRelatedTriggers(data *WorkflowData) bool {
+func (c *compilerInputs) hasCommentRelatedTriggers(data *WorkflowData) bool {
 	promptsLog.Printf("Checking for comment-related triggers: command_count=%d, on=%s", len(data.Triggers.Commands.Slash.Names), data.Triggers.YAML)
 
 	// Check for command trigger (which expands to comment events)

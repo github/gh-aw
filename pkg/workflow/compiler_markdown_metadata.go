@@ -36,7 +36,7 @@ type GHAWMarkdownMetadata struct {
 // full catalog and the workflow-only catalog. The workflow-only catalog omits
 // repository agents that the workflow does not reference; they live in the
 // checkout and its compiled lock headers.
-func (c *Compiler) collectMarkdownMetadataCatalogs(data *WorkflowData) (full, workflow *GHAWMarkdownMetadata) {
+func (c *compilation) collectMarkdownMetadataCatalogs(data *WorkflowData) (full, workflow *GHAWMarkdownMetadata) {
 	records := map[string]GHAWMarkdownMetadataRecord{}
 	includeInlineSkillDescriptions := data.Engine != nil && data.Engine.ID == "pi"
 	scan := func(content, documentKind string) {

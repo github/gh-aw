@@ -21,7 +21,7 @@ func TestClaudeDetectionPreservesProviderAndContextPolicy(t *testing.T) {
 		Budgets:     budgets.Config{MaxTurns: "10", MaxAICredits: budgets.CreditLimit{Numeric: 50}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
-	step := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
+	step := strings.Join(newJobBuilderCompiler().buildExternalDetectorExecutionStep(data), "")
 	assert.Contains(t, step, "GH_AW_LLM_PROVIDER: anthropic")
 	assert.NotContains(t, step, "--max-turns 10")
 	external := resolveExternalDetectorEngineConfig(data, "claude")

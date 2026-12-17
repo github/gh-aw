@@ -129,7 +129,7 @@ func TestImportedDetectorRejectsDirectAuth(t *testing.T) {
 }
 
 func TestImportedDetectorRejectsMissingSetupAndModel(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	require.NoError(t, c.registerNamedEngineDefinitionFromJSON(`{"id":"my-agent","display-name":"My Agent","detection-engine":"my-agent","behaviors":{"secret-strategy":"universal-llm-consumer","execution":{"command-name":"python3","model-env-provider-prefix":"provider/"},"harness-script":"fixture"}}`))
 	data := &WorkflowData{Engine: &EngineConfig{ID: "my-agent"}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 	_, err := c.buildDetectionJob(data, activationResult{hasActivation: true})

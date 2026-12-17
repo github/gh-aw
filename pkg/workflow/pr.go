@@ -45,7 +45,7 @@ func isPRCheckoutDisabled(data *WorkflowData) bool {
 	return false
 }
 
-func (c *Compiler) shouldRestoreAgentConfigFolders(data *WorkflowData, engine CodingAgentEngine) bool {
+func (c *compilerInputs) shouldRestoreAgentConfigFolders(data *WorkflowData, engine CodingAgentEngine) bool {
 	return ShouldGeneratePRCheckoutStep(data) ||
 		(dynamicWorkflowsEnabled(engine, data.Engine) && canRestoreAgentConfigFolders(data))
 }
@@ -167,7 +167,7 @@ func generateRestoreBaseGitHubFoldersStep(yaml *strings.Builder, folders, files 
 }
 
 // generatePRReadyForReviewCheckout generates a step to checkout the PR branch when PR context is available
-func (c *Compiler) generatePRReadyForReviewCheckout(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generatePRReadyForReviewCheckout(yaml *strings.Builder, data *WorkflowData) {
 	prLog.Print("Generating PR checkout step")
 	// Check that permissions allow contents read access
 	if !ShouldGeneratePRCheckoutStep(data) {

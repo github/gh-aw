@@ -198,7 +198,7 @@ func TestCacheMemorySyntaxVariations(t *testing.T) {
 }
 
 func TestCacheMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	config, err := testDecodeCacheMemory(map[string]any{
 		"cache-memory": []any{
 			map[string]any{
