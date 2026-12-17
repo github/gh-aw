@@ -568,15 +568,32 @@ jobs:
 Run the task.
 `
 	c := newHostContractCompiler(t, "string", "valid.md")
-	invalid := strings.Replace(source, "echo post", "gh issue create --title bug", 1)
-	_, err := c.ParseWorkflowString(invalid, "valid.md")
-	require.ErrorContains(t, err, "safe-outputs.create-issue")
 	data, err := c.ParseWorkflowString(source, "valid.md")
 	require.NoError(t, err)
 	require.Equal(t, 4, data.SandboxedAgentStepCount)
+	const install = "Install AWF binary for sandboxed run steps"
+	require.Contains(t, data.PreSteps, install)
 	for i, section := range []string{data.Steps, data.PreSteps, data.PreAgentSteps, data.PostSteps} {
 		require.Regexp(t, fmt.Sprintf(`GH_AW_AWF_STEP_INDEX: ["']?%06d`, i+1), section)
 	}
+
+	invalid := strings.Replace(source, "echo post", "gh issue create --title bug", 1)
+	_, err = c.ParseWorkflowString(invalid, "retry.md")
+	require.ErrorContains(t, err, "safe-outputs.create-issue")
+	retry, err := c.ParseWorkflowString(`---
+on: workflow_dispatch
+engine: copilot
+post-steps:
+  - run: echo post
+    network: {}
+---
+Run the task.
+`, "retry.md")
+	require.NoError(t, err)
+	require.Equal(t, 1, retry.SandboxedAgentStepCount)
+	require.Contains(t, retry.PostSteps, install)
+	require.Regexp(t, `GH_AW_AWF_STEP_INDEX: ["']?000001`, retry.PostSteps)
+
 	// Fail after building jobs, then compile an already parsed workflow.
 	// Use a different release so the batch's once-per-release warning still fires for valid.md.
 	bad := strings.Replace(source, "engine: copilot", "engine: claude", 1)
