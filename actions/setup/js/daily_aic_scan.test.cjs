@@ -505,7 +505,7 @@ describe("complete daily AIC phase recovery", () => {
     };
     await restore(cachePath);
     expect(global.github.rest.actions.listWorkflowRuns).toHaveBeenCalledOnce();
-    expect(global.github.rest.actions.listWorkflowRuns).toHaveBeenCalledWith(expect.objectContaining({ per_page: 10 }));
+    expect(global.github.rest.actions.listWorkflowRuns).toHaveBeenCalledWith(expect.objectContaining({ per_page: 50 }));
     expect(listWorkflowRunArtifacts).toHaveBeenCalledTimes(2);
     expect(listWorkflowRunArtifacts.mock.calls.map(([params]) => params.run_id)).toEqual([0, 1]);
     expect(fs.existsSync(cachePath)).toBe(false);
@@ -1485,7 +1485,9 @@ describe("trusted artifact fallback without writable Actions cache", () => {
     const current = { workflow_id: 7, path: ".github/workflows/example.yml" };
     const producer = { ...current, id: 50, event: "push", head_branch: "main", repository: { full_name: repository }, head_repository: { full_name: repository } };
     const listWorkflowRunsForRepo = vi.fn(async ({ page }) =>
-      response({ workflow_runs: page === 1 ? Array.from({ length: 100 }, (_, id) => ({ ...producer, id: id + 100, path: "other.yml" })) : [{ ...producer, id: 51, workflow_id: 8 }, { ...producer, id: 52, head_branch: "topic" }, producer] })
+      response({
+        workflow_runs: page === 1 ? Array.from({ length: 100 }, (_, id) => ({ ...producer, id: id + 100, conclusion: "skipped" })) : [{ ...producer, id: 51, workflow_id: 8 }, { ...producer, id: 52, head_branch: "topic" }, producer],
+      })
     );
     const listWorkflowRunArtifacts = vi.fn(async () => response({ artifacts: [{ id: 100, name: "aic-usage-scan-v2", expired: false }] }));
     global.context = { repo: { owner: "example", repo: "project" }, runId: 99, payload: { repository: { default_branch: "main" } } };
@@ -1507,7 +1509,7 @@ describe("trusted artifact fallback without writable Actions cache", () => {
       return { downloadPath: options.path };
     });
     await restore(cachePath, { createArtifactClient: () => ({ downloadArtifact }) });
-    expect(global.github.rest.actions.listWorkflowRuns).toHaveBeenCalledWith({ owner: "example", repo: "project", workflow_id: 7, status: "completed", created: ">=2025-02-01T12:00:00.000Z", per_page: 10 });
+    expect(global.github.rest.actions.listWorkflowRuns).toHaveBeenCalledWith({ owner: "example", repo: "project", workflow_id: 7, status: "completed", created: ">=2025-02-01T12:00:00.000Z", per_page: 50 });
     expect(listWorkflowRunsForRepo).toHaveBeenCalledTimes(2);
     expect(global.core.info).toHaveBeenCalledWith('[daily-aic-cache] Evaluated repository history page: {"page":1,"listedRuns":100,"trustedCandidates":0}');
     expect(global.core.info).toHaveBeenCalledWith('[daily-aic-cache] Evaluated repository history page: {"page":2,"listedRuns":3,"trustedCandidates":1}');
@@ -1654,7 +1656,7 @@ describe("trusted artifact fallback without writable Actions cache", () => {
     // An old prefix cache may exist; it does not suppress the verified artifact.
     writeEntries([{ run_id: 1, aic: 1 }]);
     await restore(cachePath, { createArtifactClient: () => ({ downloadArtifact }) });
-    expect(global.github.rest.actions.listWorkflowRuns).toHaveBeenCalledWith({ owner: "example", repo: "project", workflow_id: 7, status: "completed", created: ">=2025-02-01T12:00:00.000Z", per_page: 10 });
+    expect(global.github.rest.actions.listWorkflowRuns).toHaveBeenCalledWith({ owner: "example", repo: "project", workflow_id: 7, status: "completed", created: ">=2025-02-01T12:00:00.000Z", per_page: 50 });
     expect(global.github.rest.actions.listWorkflowRunArtifacts).toHaveBeenCalledOnce();
     expect(global.github.rest.actions.listWorkflowRunArtifacts).toHaveBeenCalledWith({ owner: "example", repo: "project", run_id: 50, per_page: 100 });
     expect(global.core.info).toHaveBeenCalledWith(expect.stringContaining("Querying workflow-specific run history"));
@@ -1714,7 +1716,42 @@ describe("trusted artifact fallback without writable Actions cache", () => {
     expect(isTrustedProducer({ ...producer, event: "workflow_dispatch" }, current, repository, "main")).toBe(true);
   });
 
-  it.each(["issues", "issue_comment"])("requires complete default-branch provenance for %s producers", event => {
+  it("restores a workflow_run snapshot behind 30 skipped runs and still counts uncached runs", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    const current = { workflow_id: 7, path: ".github/workflows/example.yml", event: "workflow_run" };
+    const producer = { ...current, id: 50, conclusion: "success", repository: { full_name: repository }, head_repository: { full_name: repository }, head_branch: "main" };
+    const skipped = Array.from({ length: 30 }, (_, index) => ({ ...producer, id: 80 - index, conclusion: "skipped" }));
+    const history = [...skipped, producer, { ...producer, id: 49 }];
+    const listWorkflowRuns = vi.fn(async ({ per_page }) => response({ workflow_runs: history.slice(0, per_page) }));
+    const listWorkflowRunArtifacts = vi.fn(async ({ run_id }) => response({ artifacts: run_id === producer.id ? [{ id: 100, name: "aic-usage-scan-v2", expired: false }] : [] }));
+    global.context = { repo: { owner: "example", repo: "project" }, runId: 99, payload: { repository: { default_branch: "main" } } };
+    global.github = {
+      auth: async () => ({ token: "synthetic" }),
+      rest: {
+        actions: { getWorkflowRun: async () => response(current), listWorkflowRuns, listWorkflowRunArtifacts },
+      },
+    };
+    const downloadArtifact = vi.fn(async (_id, options) => {
+      fs.writeFileSync(path.join(options.path, path.basename(AIC_SCAN_CACHE_FILE_PATH)), JSON.stringify(scanCacheEntry(run(1), 2, repository, 7, now)));
+      return { downloadPath: options.path };
+    });
+
+    await restore(cachePath, { createArtifactClient: () => ({ downloadArtifact }) });
+
+    expect(listWorkflowRunArtifacts).toHaveBeenCalledExactlyOnceWith({ owner: "example", repo: "project", run_id: producer.id, per_page: 100 });
+    expect(listWorkflowRuns).toHaveBeenCalledOnce();
+    expect(downloadArtifact).toHaveBeenCalledOnce();
+    const f = fixture([run(1), run(3)]);
+    const result = await scanDailyAIC(f);
+    expect(result.cacheHits).toBe(1);
+    expect(result.countedRuns).toMatchObject([
+      { id: 1, aic: 2 },
+      { id: 3, aic: 6 },
+    ]);
+    expect(f.getRunAIC).toHaveBeenCalledOnce();
+  });
+
+  it.each(["issues", "issue_comment", "workflow_run"])("requires complete default-branch provenance for %s producers", event => {
     const current = { workflow_id: 7, path: ".github/workflows/example.yml" };
     const producer = { ...current, event, repository: { full_name: repository }, head_repository: { full_name: repository }, head_branch: "main" };
     expect(isTrustedProducer(producer, current, repository, "main")).toBe(true);

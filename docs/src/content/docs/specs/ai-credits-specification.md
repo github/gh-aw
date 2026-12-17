@@ -485,7 +485,7 @@ The current implementation applies a lower creation-time bound, not an additiona
 
 | Producer event | Additional required evidence |
 |---|---|
-| `push`, `schedule`, `workflow_dispatch`, `issues`, `issue_comment` | Known default branch; producer head branch equals it; head repository equals the current repository |
+| `push`, `schedule`, `workflow_dispatch`, `workflow_run`, `issues`, `issue_comment` | Known default branch; producer head branch equals it; head repository equals the current repository |
 | Existing `pull_request_target` producer | Matching workflow ID, path, and repository; no additional head-branch check in this compatibility path |
 | Other events, including `pull_request` | Not trusted |
 
@@ -493,7 +493,7 @@ This describes existing restoration compatibility, not a recommendation to autho
 
 Restore excludes the current run, checks recent workflow history, and uses bounded repository history on workflow-history 404. Missing, expired, empty, or unusable snapshot artifacts are misses. API/permission/quota failures during restoration remain errors; exhausted transient restoration failures are not silently converted into a cache miss.
 
-Workflow-history restoration lists up to ten recent completed runs within the 48-hour observation-retention window, then inspects artifacts from at most two trusted producers. Listed runs and inspected producers have separate bounds so untrusted runs do not hide a usable snapshot in the same page. Repository-history restoration inspects trusted producers on each page before requesting older pages and stops at the first usable snapshot. Snapshot discovery is limited to two history pages and two trusted producers; a bounded miss proceeds to authoritative accounting, not an incomplete total. Stopping restoration early does not establish a complete budget window: the subsequent guardrail MUST still obtain a complete authoritative run listing and resolve every uncached or mismatched attempt.
+Workflow-history restoration lists up to 50 recent completed runs in one request within the 48-hour observation-retention window. Skipped and untrusted runs do not count toward the two-producer artifact inspection limit. Repository-history restoration inspects eligible producers on each page before requesting older pages, up to two pages, and stops at the first usable snapshot. A bounded miss proceeds to authoritative accounting, not an incomplete total. Stopping restoration early does not establish a complete budget window: the subsequent guardrail MUST still obtain a complete authoritative run listing and resolve every uncached or mismatched attempt.
 
 Accepted observation lines MUST have version 2, component-coverage version 2, matching repository/workflow, positive integer run/attempt IDs, finite non-negative AIC, valid creation/update/observation timestamps, and observation age between zero and 48 hours inclusive. Source is `recorded`, `estimated`, or absent for compatibility. Malformed or invalid lines are ignored. Conflicting recorded values for the same attempt/update identity MUST fail, not choose a lower value.
 
