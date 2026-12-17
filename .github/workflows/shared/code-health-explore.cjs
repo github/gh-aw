@@ -1,4 +1,4 @@
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } = require("node:fs");
 const { extname, join, relative, resolve } = require("node:path");
 
@@ -130,22 +130,21 @@ function isSourceCandidate(path) {
 }
 
 function recentCommitCounts(target) {
-  const counts = new Map();
-  let raw = "";
-  try {
-    // -m includes merges; the extra NUL separates commits from NUL-delimited filenames.
-    raw = execFileSync("git", ["log", "--first-parent", "-m", "-z", "--min-parents=1", "-200", "--since=30 days ago", "--name-only", "--format=%x00"], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-  } catch (error) {
-    if (error.status === undefined) throw error;
-    console.error(`Recent history unavailable: ${error.message}`);
+  // -m includes merges; the extra NUL separates commits from NUL-delimited filenames.
+  const log = spawnSync("git", ["log", "--first-parent", "-m", "-z", "--min-parents=1", "-200", "--since=30 days ago", "--name-only", "--format=%x00"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  // History is a hint. Discard partial output on failure or overflow and keep reviewing current source.
+  if (log.error || log.status !== 0) {
+    const reason = log.error?.message ?? log.signal ?? `exit ${log.status}`;
+    console.error(`Recent history unavailable (git log): ${reason}`);
     return null;
   }
-  for (const commit of raw.split("\0\0\n")) {
+  const counts = new Map();
+  for (const commit of log.stdout.split("\0\0\n")) {
     const paths = commit.split("\0").filter(Boolean);
     // Bulk edits still count for sampling but are weak evidence of a shared responsibility.
     if (target && (paths.length > MAX_COCHANGE_PATHS || !paths.includes(target))) continue;

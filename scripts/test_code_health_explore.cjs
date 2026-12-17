@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { dirname, join } = require("node:path");
@@ -30,17 +30,20 @@ function makeFixture(t) {
     writeFileSync(full, content);
   };
 
-  const run = (...args) =>
-    JSON.parse(
-      execFileSync(process.execPath, [SCRIPT, ...args], {
-        cwd: repo,
-        encoding: "utf8",
-        env: { ...process.env, GH_AW_CACHE_DIR: cache },
-        stdio: ["ignore", "pipe", "pipe"],
-      })
-    );
+  const invoke = (...args) =>
+    spawnSync(process.execPath, [SCRIPT, ...args], {
+      cwd: repo,
+      encoding: "utf8",
+      env: { ...process.env, GH_AW_CACHE_DIR: cache },
+    });
+  const run = (...args) => {
+    const result = invoke(...args);
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
 
-  return { repo, cache, git, write, run };
+  return { repo, cache, git, write, run, invoke };
 }
 
 test("filters polyglot source vs tests/generated and weights merge commits", t => {
@@ -153,11 +156,14 @@ test("architecture rotates one starting lens per run and suggests only repeated 
 });
 
 test("unavailable history does not prevent sampling or choosing a lens", t => {
-  const { git, write, run } = makeFixture(t);
+  const { git, write, run, invoke } = makeFixture(t);
   write("src/app.ts", "export const app = true;");
   git("add", "-A");
 
-  assert.deepEqual(run("pick").picked, [{ target: "src/app.ts", recentCommits: null }]);
+  const pick = invoke("pick");
+  assert.equal(pick.status, 0, pick.stderr);
+  assert.match(pick.stderr, /Recent history unavailable \(git log\): exit \d+/);
+  assert.deepEqual(JSON.parse(pick.stdout).picked, [{ target: "src/app.ts", recentCommits: null }]);
   assert.deepEqual(run("focus", "3", "src/app.ts"), { startingLens: "Coupling", changedTogether: null });
 });
 
