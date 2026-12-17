@@ -200,7 +200,7 @@ func actionReferenceFromLine(line string) (string, bool) {
 	return ref, true
 }
 
-func (c *Compiler) generateSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) {
+func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) {
 	// Extract secret references from the generated YAML
 	secretReferences := CollectSecretReferences(yamlContent)
 	secretReferences = append(secretReferences, workflowCallSecretNames(data.Triggers.YAML)...)
@@ -338,7 +338,7 @@ func secretMaskingSuccessCondition(data *WorkflowData) string {
 }
 
 // generateCustomSecretMaskingStep generates a custom secret masking step from configuration
-func (c *Compiler) generateCustomSecretMaskingStep(order *StepOrderTracker, yaml *strings.Builder, step map[string]any, data *WorkflowData) {
+func (c *compilerInputs) generateCustomSecretMaskingStep(order *StepOrderTracker, yaml *strings.Builder, step map[string]any, data *WorkflowData) {
 	// Record the custom secret masking step for validation
 	stepName := "Custom secret masking"
 	if name, ok := step["name"].(string); ok {

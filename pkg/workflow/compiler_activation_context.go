@@ -58,7 +58,7 @@ func resolveActivationEngineID(workflowData *WorkflowData) string {
 }
 
 // newActivationJobBuildContext initializes activation-job state with setup, aw_info, and base outputs.
-func (c *Compiler) newActivationJobBuildContext(
+func (c *compilation) newActivationJobBuildContext(
 	in jobInputs,
 	data *WorkflowData,
 	preActivationJobCreated bool,
@@ -139,7 +139,7 @@ func cacheActivationPreStepPermissions(ctx *activationJobBuildContext) error {
 	return nil
 }
 
-func (c *Compiler) addActivationSetupAndWorkflowCallSteps(ctx *activationJobBuildContext, setupActionRef string) error {
+func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobBuildContext, setupActionRef string) error {
 	workQueueCLI := isWorkQueueEnabled(ctx.data)
 	ctx.steps = append(ctx.steps, c.generateCheckoutActionsFolderForJob(ctx.data, workQueueCLI)...)
 	activationSetupTraceID, activationSetupParentSpanID := buildActivationSetupParentSpans(ctx.preActivationJob)
@@ -179,7 +179,7 @@ func buildActivationSetupParentSpans(preActivationJobCreated bool) (traceID stri
 		setupParentSpanNeedsExpr(constants.PreActivationJobName)
 }
 
-func (c *Compiler) addActivationWorkflowCallResolutionSteps(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationWorkflowCallResolutionSteps(ctx *activationJobBuildContext) {
 	if isOTLPHeadersPresent(ctx.data) {
 		ctx.steps = append(ctx.steps, generateOTLPHeadersMaskStep())
 	}
@@ -201,7 +201,7 @@ func (c *Compiler) addActivationWorkflowCallResolutionSteps(ctx *activationJobBu
 // declared in the frontmatter. These steps run early in the activation job so that the selected
 // variants are available both to the aw_info step (which resolves an engine.model that
 // references an experiment) and to the prompt substitute_placeholders step later in the job.
-func (c *Compiler) addActivationExperimentSteps(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationExperimentSteps(ctx *activationJobBuildContext) {
 	experimentSteps := c.generateExperimentSteps(ctx.data)
 	if len(experimentSteps) == 0 {
 		return
@@ -227,7 +227,7 @@ func addActivationExperimentOutputs(ctx *activationJobBuildContext) {
 	}
 }
 
-func (c *Compiler) addActivationEngineOutputs(ctx *activationJobBuildContext, engine CodingAgentEngine) {
+func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext, engine CodingAgentEngine) {
 	ctx.engine = engine
 	compilerActivationJobLog.Print("Generating aw_info step in activation job")
 	if decisionStep := generateModelRoutingDecisionStep(ctx.data); decisionStep != "" {

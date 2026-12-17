@@ -123,7 +123,7 @@ func TestBuildJobsAndValidate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := tt.setupData()
 
 			jobs := NewJobManager()
@@ -321,7 +321,7 @@ func TestGenerateWorkflowBody(t *testing.T) {
 	tests := []struct {
 		name        string
 		data        *WorkflowData
-		setupJobs   func(*Compiler)
+		setupJobs   func(*jobBuilder)
 		expectInStr []string
 	}{
 		{
@@ -371,7 +371,7 @@ func TestGenerateWorkflowBody(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 
 			if tt.setupJobs != nil {
 				tt.setupJobs(compiler)

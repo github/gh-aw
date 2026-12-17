@@ -24,7 +24,7 @@ func TestSafeOutputsAPIKeyImmediateMasking(t *testing.T) {
 		}),
 	}
 
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
@@ -59,7 +59,7 @@ func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 		Tools: NewTools(map[string]any{}),
 	}
 
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
@@ -116,7 +116,7 @@ func TestMCPGatewayAPIKeyImmediateMasking(t *testing.T) {
 		}),
 	}
 
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
@@ -174,7 +174,7 @@ func TestAPIKeyMaskingNoEmptyDeclaration(t *testing.T) {
 		}),
 	}
 
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder

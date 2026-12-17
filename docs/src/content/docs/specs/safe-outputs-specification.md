@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.43.0<br>
+**Version**: 1.43.1<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-16<br>
+**Publication Date**: 2026-12-17<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -3315,7 +3315,7 @@ The publisher MUST use `PUT /repos/{owner}/{repo}/pulls/{pull_number}/artifacts/
 - `head-repo`: Optional repository that receives the pushed head branch. MUST either equal `target-repo` or identify a configured automation-owned fork
 - `allowed-repos`: Cross-repository allowlist applied to both `target-repo` and `head-repo`
 - `base-branch`: Target base branch for the PR. When omitted, the handler resolves the base branch in this order: (1) the runtime checkout manifest entry for the target repository, (2) the local checkout's `origin/HEAD`, (3) the repository default branch via `GET /repos/{owner}/{repo}`. Explicit configuration is RECOMMENDED when the safe-outputs job runs without repository credentials (e.g. cross-repo private targets).
-- `allowed-branches`: Allowed source branch patterns for `branch` tool input
+- `allowed-branches`: Allowed source branch patterns for `branch` tool input. Matching MUST be case-sensitive. The `*` operator MUST NOT match `/` (for example, `*` matches `fix-foo` but not `fix/foo`), while `**` MAY match across `/` separators.
 - `allowed-base-branches`: Allowed base-branch override patterns for per-run `base` tool input
 - `draft`: Draft status
 - `auto-merge`: `false` (default), `true` (squash), or `squash`, `merge`, `rebase`. Detection caution, protected-files `request-review`, or a failed required `REQUEST_CHANGES` review overrides enablement; see WTD4.
@@ -4646,7 +4646,7 @@ or review bodies to returned or persisted decision evidence.
 - `target`: `"triggering"` (default), `"*"`, or a fixed pull request number
 - `required-labels`: Labels that must ALL be present on the pull request
 - `required-title-prefix`: Title prefix the pull request must start with
-- `allowed-branches`: Source branch glob patterns; the PR's branch must match at least one
+- `allowed-branches`: Source branch glob patterns; the PR's branch MUST match at least one. Matching MUST be case-sensitive. The `*` operator MUST NOT match `/` (for example, `*` matches `fix-foo` but not `fix/foo`), while `**` MAY match across `/` separators.
 - `allowed-base-branches`: REQUIRED non-empty list of static destination branch patterns declared by the owner as non-consequential automated integration targets. Only `*` and `**` glob operators are supported. Expressions, negation, character classes, braces, extglobs, `?`, `+`, and backslash escapes MUST be rejected by the schema, compiler, and runtime. Patterns consisting only of `*` and `/`, such as `"*"`, `"**"`, `"*/*"`, and `"**/*"`, MUST be rejected. The live base branch MUST match at evaluation and final revalidation, including staged and cross-repository operations. Matching MUST be case-sensitive, with `*` restricted to one path segment and `**` spanning `/`. This policy MUST NOT override any other gate. Null/default-only merge configuration MUST be rejected; destination scope MUST NOT be inferred from `allowed-branches`.
 - `required-checks`: Exact check-run names, unioned with branch-policy requirements. Each MUST complete with `success` on the evaluated head SHA. Missing, pending, skipped, neutral, failed, or wrong-revision checks block merging. Missing app identities or multiple apps publishing the same required name also block merging; this does not authenticate an expected producer. The compiler rejects overlap with the workflow's resolved agent-controlled `create-check-run` name. Legacy commit-status contexts are not supported. An empty or omitted list adds no workflow-owned CI requirement; if the union is empty, CI is not queried.
 - `required-check-apps`: Optional map from names in `required-checks` to positive GitHub App IDs. For mapped names, every observed non-deployment check run MUST have the configured app ID, including during final revalidation. Unknown names and invalid IDs MUST fail compilation. App identity does not establish which workflow produced a check; CI workflow definitions still require independent protection.
@@ -8945,6 +8945,10 @@ safe-outputs:
 ---
 
 ## Appendix F: Document History
+
+**Version 1.43.1** (2026-12-17):
+
+- **Changed**: Sections 7.1 and 7.3 now specify case-sensitive path-segment semantics for `allowed-branches`: `*` does not match `/`, while `**` may match across `/`, aligning the formal specification with the implementation and reference guidance.
 
 ### Changelog Alignment (Reviewer, Status-Comment, and Hardening Updates)
 

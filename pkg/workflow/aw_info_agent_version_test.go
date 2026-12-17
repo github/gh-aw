@@ -90,7 +90,7 @@ func TestAgentVersionInAwInfo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			registry := GetGlobalEngineRegistry()
 			engine, err := registry.GetEngine(tt.engineID)
 			if err != nil {

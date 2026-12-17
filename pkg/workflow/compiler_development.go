@@ -9,7 +9,7 @@ import (
 
 var compilerDevelopmentLog = logger.New("workflow:compiler_development")
 
-func (c *Compiler) disableDryRunPushJobs(jobs *JobManager) {
+func (c *compilerInputs) disableDryRunPushJobs(jobs *JobManager) {
 	if !c.dryRunEffects().DisablePushJobs {
 		return
 	}
@@ -23,7 +23,7 @@ func (c *Compiler) disableDryRunPushJobs(jobs *JobManager) {
 	}
 }
 
-func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
+func (c *compilerInputs) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 	if !c.dryRun {
 		return data
 	}

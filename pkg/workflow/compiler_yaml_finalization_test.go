@@ -29,11 +29,11 @@ Inspect the issue.
 	compiler.dryRun = true
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor(path)))
-	doc, err := compiler.prepareWorkflowYAML(data, jobInputs{compiler.engineBinding, path})
+	run := compiler.testBuild(t, data, compiler.inputsFor(path))
+	doc, err := run.prepareWorkflowYAML(data, jobInputs{run.engineBinding, path})
 	require.NoError(t, err)
-	require.Equal(t, 1, compiler.compileState.jobBodyRenderCount)
-	compiler.finishRun(compiler.engineCatalog)
+	require.Equal(t, 1, run.compileState.jobBodyRenderCount)
+
 	compiler.skipHeader = true
 	compiler.trialMode = false
 	compiler.dryRun = false
@@ -50,7 +50,7 @@ Inspect the issue.
 }
 
 func TestYAMLFinalizationInventories(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.repositoryPins.prefixes = map[string]string{"actions/": "mirror/actions-"}
 	checkout := getActionPin("actions/checkout")
 	mapped := strings.Replace(checkout, "actions/", "mirror/actions-", 1)
@@ -101,11 +101,11 @@ func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	data.Document.UnresolvedActions = []actionpins.ResolutionFailure{
 		{Repo: "example/source", Ref: "v1", ErrorType: actionpins.ResolutionErrorTypePinNotFound},
 	}
-	require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor("workflow.md")))
+	run := compiler.testBuild(t, data, compiler.inputsFor("workflow.md"))
 	const selector = "${{ secrets[inputs.name] }}"
-	compiler.compileState.dynamicSecretReferences = []string{selector, "${{ secrets[inputs.other] }}"}
-	compiler.compileState.features.admission = true
-	pins := compiler.compileState.pins
+	run.compileState.dynamicSecretReferences = []string{selector, "${{ secrets[inputs.other] }}"}
+	run.compileState.features.admission = true
+	pins := run.compileState.pins
 	image := GHAWManifestContainer{Image: "example/tool:v1", Digest: "sha256:" + strings.Repeat("a", 64)}
 	image.PinnedImage = image.Image + "@" + image.Digest
 	pins.recordDockerImages([]string{image.Image}, []GHAWManifestContainer{image})
@@ -113,12 +113,12 @@ func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	pins.recordActionResolutionFailure(failure)
 	pins.recordActionResolutionFailure(failure)
 	doc := yamlFinalization{
-		header:    compiler.headerInputs(data),
+		header:    run.headerInputs(data),
 		data:      data,
-		inventory: compiler.compileState.headerInventory(data, GHAWMarkdownMetadata{}),
+		inventory: run.compileState.headerInventory(data, GHAWMarkdownMetadata{}),
 		content:   "env:\n  FIRST: " + selector + "\n  SECOND: ${{ secrets[vars.name] }}\n",
 	}
-	compiler.finishRun(compiler.engineCatalog)
+
 	require.NoError(t, doc.collectSecretsAndAssembleTriggers())
 	require.NoError(t, doc.prependHeader())
 	require.Contains(t, doc.content, "# Container images used:\n#   - "+image.Image)

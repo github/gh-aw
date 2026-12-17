@@ -79,7 +79,7 @@ func TestMiniSweAgentTrajectoryArtifactBinding(t *testing.T) {
 	readConformanceFrontmatter(t, "../../.github/workflows/shared/mini-swe-agent.md", &source)
 	engine, err := NewBehaviorDefinedEngine(&source.Engine)
 	require.NoError(t, err)
-	paths := NewCompiler().collectPostAgentOutputs(&WorkflowData{Engine: &EngineConfig{ID: source.Engine.ID}}, engine, constants.AgentStdioLogPath, nil).artifactPaths
+	paths := newJobBuilderCompiler().collectPostAgentOutputs(&WorkflowData{Engine: &EngineConfig{ID: source.Engine.ID}}, engine, constants.AgentStdioLogPath, nil).artifactPaths
 	require.Contains(t, paths, "/tmp/gh-aw/agent/mini-swe-agent.traj.json")
 	require.Empty(t, engine.GetLogParserScriptId())
 }

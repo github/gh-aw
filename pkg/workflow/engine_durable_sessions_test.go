@@ -76,7 +76,7 @@ func (e *durablePreparationEngine) GetDurableExecutionPlan(*WorkflowData, string
 }
 
 func TestDurableAgentPreparation(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	engine := &durablePreparationEngine{configRenderingEngine: newConfigRenderingEngine(nil)}
 	require.NoError(t, c.engineRegistry.Register(engine))
 	data := &WorkflowData{Engine: &EngineConfig{ID: engine.GetID(), Durable: &DurableConfig{RetentionDays: 7}}}
@@ -165,7 +165,7 @@ func TestDurableThreatDetectionStartsFresh(t *testing.T) {
 			}
 			detection := bundledDetectorSetup(data, id)
 			require.Nil(t, detection.EngineConfig().Durable, "detection must not inherit the primary agent's continuation")
-			text := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
+			text := strings.Join(newJobBuilderCompiler().buildExternalDetectorExecutionStep(data), "")
 			require.NotContains(t, text, "GH_AW_DURABLE_STORAGE")
 			require.NotContains(t, text, durableSessionDirectory(id))
 			require.NotNil(t, data.Engine.Durable)

@@ -381,12 +381,12 @@ func TestDeferredPromptStepInputs(t *testing.T) {
 	}
 	var agent strings.Builder
 	builder := NewCompiler()
-	builder.generateDeferredPromptSubstitutionStep(builder.engineBinding, &agent, data, bindings)
+	builder.standaloneSteps().generateDeferredPromptSubstitutionStep(builder.engineBinding, &agent, data, bindings)
 	assert.Contains(t, agent.String(), env)
 	assert.Contains(t, agent.String(), "GH_AW_DEFERRED_BB: process.env.GH_AW_DEFERRED_BB,")
 	assert.Contains(t, agent.String(), "GH_AW_DEFERRED_AA: process.env.GH_AW_DEFERRED_AA\n")
 
-	steps := NewCompiler().buildDetectionJobSteps(data, activationResult{bindings: bindings})
+	steps := newJobBuilderCompiler().buildDetectionJobSteps(data, activationResult{bindings: bindings})
 	detection := strings.Join(steps, "")
 	assert.Contains(t, detection, "        env:\n"+env)
 	assert.NotContains(t, detection, "ACTIVATION_DOWNLOAD_OUTCOME")

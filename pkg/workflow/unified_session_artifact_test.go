@@ -96,7 +96,7 @@ func TestConclusionPublishesUnarchivedUnifiedSession(t *testing.T) {
 func TestUnifiedSessionAgentArtifactPaths(t *testing.T) {
 	for _, id := range []string{"claude", "copilot", "codex", "gemini", "pi"} {
 		t.Run(id, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			engine, err := compiler.getAgenticEngine(id)
 			require.NoError(t, err)
 			data := &WorkflowData{Engine: &EngineConfig{ID: id}}
@@ -133,7 +133,7 @@ func TestUnifiedArtifactConditionallyIncludesOTLPMetricsMirror(t *testing.T) {
 		{name: "not configured", env: ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			engine, err := compiler.getAgenticEngine("copilot")
 			require.NoError(t, err)
 			data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Env: WorkflowEnv{YAML: tt.env}}
@@ -252,7 +252,7 @@ func TestRuntimeModelMetadataConclusionTransport(t *testing.T) {
 	for _, id := range []string{"copilot", "claude", "pi"} {
 		for _, routed := range []bool{false, true} {
 			t.Run(id+"/"+strconv.FormatBool(routed), func(t *testing.T) {
-				compiler := NewCompiler()
+				compiler := newJobBuilderCompiler()
 				engine, err := compiler.getAgenticEngine(id)
 				require.NoError(t, err)
 				data := &WorkflowData{
@@ -287,7 +287,7 @@ func TestWorkflowMetadataConclusionTransport(t *testing.T) {
 			t.Run(id+"/"+strconv.FormatBool(reusable), func(t *testing.T) {
 				for _, ghes := range []bool{false, true} {
 					t.Run("ghes/"+strconv.FormatBool(ghes), func(t *testing.T) {
-						compiler := NewFileCompiler(CompilerOptions{GHESCompat: ghes})
+						compiler := withTestJobs(NewFileCompiler(CompilerOptions{GHESCompat: ghes}))
 						compiler.configureGHESCompatibility()
 						data := &WorkflowData{
 							Engine:      &EngineConfig{ID: id},

@@ -54,7 +54,7 @@ func writeCopyGhAwBinaryStep(b *strings.Builder) {
 // workQueueCLIBuildsFromSource reports whether a compiled job builds the queue CLI from
 // source: dev mode with a local actions checkout (an action-tag selects remote actions,
 // so those jobs install the tagged release instead).
-func (c *Compiler) workQueueCLIBuildsFromSource(data *WorkflowData) bool {
+func (c *compilerInputs) workQueueCLIBuildsFromSource(data *WorkflowData) bool {
 	return c.GetActionMode().IsDev() && getActionTagFromFeatures(data) == ""
 }
 
@@ -65,7 +65,7 @@ func preActivationRunsWorkQueueCLI(data *WorkflowData) bool {
 }
 
 // workQueueCLIInstallMode is the mode writeWorkQueueCLISteps runs in for a compiled job.
-func (c *Compiler) workQueueCLIInstallMode(data *WorkflowData) ActionMode {
+func (c *compilerInputs) workQueueCLIInstallMode(data *WorkflowData) ActionMode {
 	if c.GetActionMode().IsDev() && !c.workQueueCLIBuildsFromSource(data) {
 		return ActionModeRelease
 	}
@@ -73,7 +73,7 @@ func (c *Compiler) workQueueCLIInstallMode(data *WorkflowData) ActionMode {
 }
 
 // ghAwCLISetupConfig is the setup-cli configuration that installs the gh-aw binary in a compiled job.
-func (c *Compiler) ghAwCLISetupConfig(data *WorkflowData, token string) ghAwSetupStepConfig {
+func (c *compilation) ghAwCLISetupConfig(data *WorkflowData, token string) ghAwSetupStepConfig {
 	cliVersion := resolveAgenticWorkflowsCLIVersion(c, data)
 	return ghAwSetupStepConfig{
 		cliVersion:           cliVersion,
@@ -88,7 +88,7 @@ func (c *Compiler) ghAwCLISetupConfig(data *WorkflowData, token string) ghAwSetu
 // generateWorkQueueCLIInstallSteps returns the queue CLI steps a compiled job emits right
 // after its checkout and Setup Scripts. The job's checkout must come from
 // generateCheckoutActionsFolderForJob(data, true) so dev mode has the Go sources.
-func (c *Compiler) generateWorkQueueCLIInstallSteps(data *WorkflowData) []string {
+func (c *compilation) generateWorkQueueCLIInstallSteps(data *WorkflowData) []string {
 	var b strings.Builder
 	writeWorkQueueCLISteps(&b, c.workQueueCLIInstallMode(data), c.ghAwCLISetupConfig(data, workQueueCLIDefaultToken))
 	return []string{b.String()}
@@ -96,14 +96,14 @@ func (c *Compiler) generateWorkQueueCLIInstallSteps(data *WorkflowData) []string
 
 // generateCheckoutActionsFolderForJob is generateCheckoutActionsFolder for a job that
 // may run queue steps: in dev mode the sparse checkout also holds the CLI sources.
-func (c *Compiler) generateCheckoutActionsFolderForJob(data *WorkflowData, workQueueCLI bool) []string {
+func (c *compilerInputs) generateCheckoutActionsFolderForJob(data *WorkflowData, workQueueCLI bool) []string {
 	return c.checkoutActionsFolder(getActionTagFromFeatures(data), workQueueCLI)
 }
 
 // generateAgentWorkQueueCLIInstallSteps is generateWorkQueueCLIInstallSteps for the agent
 // job, whose release install also serves the agentic-workflows MCP server (and then keeps
 // that server's credential): the MCP setup does not install the binary again.
-func (c *Compiler) generateAgentWorkQueueCLIInstallSteps(data *WorkflowData) []string {
+func (c *compilation) generateAgentWorkQueueCLIInstallSteps(data *WorkflowData) []string {
 	token := workQueueCLIDefaultToken
 	if data.Tools.HasTool("agentic-workflows") {
 		token = resolveGitHubToken("")

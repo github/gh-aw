@@ -229,7 +229,7 @@ func TestDevelopmentConclusion(t *testing.T) {
 }
 
 func TestDryRunExperimentCacheKeepsArtifacts(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		WorkflowID: "dry-run-experiment",
 		Experiments: experiments.Config{

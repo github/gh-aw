@@ -60,7 +60,7 @@ func extractIssueStatusFilter(frontmatter map[string]any) (*IssueStatusFilterCon
 	return &config, nil
 }
 
-func (c *Compiler) appendIssueStatusFilterStep(data *WorkflowData, steps []string) []string {
+func (c *compilation) appendIssueStatusFilterStep(data *WorkflowData, steps []string) []string {
 	if data.Triggers.IssueStatusFilter == nil {
 		return steps
 	}

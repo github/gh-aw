@@ -15,7 +15,7 @@ import (
 )
 
 // Authored host code cannot be made read-only by staging safe outputs.
-func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
+func (c *compilerInputs) validateDryRunEffects(data *WorkflowData) error {
 	if !c.dryRun {
 		return nil
 	}
@@ -116,7 +116,7 @@ func dryRunBuiltinJobEffects(jobs map[string]any) []string {
 	return unsupported
 }
 
-func (c *Compiler) disableDryRunCustomJobs(jobs *JobManager, data *WorkflowData) {
+func (c *compilerInputs) disableDryRunCustomJobs(jobs *JobManager, data *WorkflowData) {
 	if !c.dryRunEffects().DisableCustomJobs {
 		return
 	}
@@ -142,7 +142,7 @@ func (c *Compiler) disableDryRunCustomJobs(jobs *JobManager, data *WorkflowData)
 	}
 }
 
-func (c *Compiler) disableDryRunCustomJob(jobs *JobManager, name string, data *WorkflowData, outputs map[string]string) {
+func (c *compilerInputs) disableDryRunCustomJob(jobs *JobManager, name string, data *WorkflowData, outputs map[string]string) {
 	job, exists := jobs.GetJob(name)
 	if !exists {
 		return
@@ -183,7 +183,7 @@ func makeDryRunJobInert(job *Job, runsOn string) {
 	}
 }
 
-func (c *Compiler) dryRunPlaceholderRunsOn(data *WorkflowData, job *Job) string {
+func (c *compilerInputs) dryRunPlaceholderRunsOn(data *WorkflowData, job *Job) string {
 	requireSelfHosted, err := compilerenv.ResolveRequireSelfHostedRunners()
 	if err != nil {
 		compilerDevelopmentLog.Printf("Cannot resolve self-hosted runner requirement for dry-run placeholder: %v", err)

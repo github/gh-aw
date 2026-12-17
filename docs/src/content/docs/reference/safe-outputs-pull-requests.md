@@ -184,7 +184,9 @@ Review credentials are available only in the trusted safe-output job, never to t
 
 `base-branch` sets the PR target. It defaults to `github.base_ref` on pull request events and `github.ref_name` on push events. To let the agent pick the target at runtime, use `allowed-base-branches`: the agent's `base` value is accepted only if it matches a configured glob.
 
-`allowed-branches` restricts which _source_ branch names the agent may use. The effective branch (agent-provided, or the checkout branch as a fallback) must match a configured glob.
+`allowed-branches` restricts which _source_ branch names the agent may use. The effective branch (agent-provided, or the checkout branch as a fallback) must match a configured glob before `branch-prefix` is applied. For example, with `branch-prefix: signed/` and `allowed-branches: ["*"]`, `fix-foo` is accepted and the resulting branch starts with `signed/fix-foo`, but `fix/foo` is rejected. `*` matches within a single segment, while `**` also matches across `/`.
+
+Previously, `allowed-branches: ["*"]` also accepted names containing `/`. To retain that behavior, replace `"*"` with `"**"` or list the specific patterns to allow.
 
 ### Stacked pull requests
 

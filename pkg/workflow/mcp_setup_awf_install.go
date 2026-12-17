@@ -2,7 +2,7 @@ package workflow
 
 import "strings"
 
-func generateAgenticWorkflowsInstallStep(c *Compiler, yaml *strings.Builder, hasAgenticWorkflows bool, workflowData *WorkflowData) {
+func generateAgenticWorkflowsInstallStep(c *compilation, yaml *strings.Builder, hasAgenticWorkflows bool, workflowData *WorkflowData) {
 	if !hasAgenticWorkflows {
 		return
 	}
@@ -19,7 +19,7 @@ func generateAgenticWorkflowsInstallStep(c *Compiler, yaml *strings.Builder, has
 	writeCopyGhAwBinaryStep(yaml)
 }
 
-func resolveAgenticWorkflowsCLIVersion(c *Compiler, workflowData *WorkflowData) string {
+func resolveAgenticWorkflowsCLIVersion(c *compilation, workflowData *WorkflowData) string {
 	cliVersion := c.actionTag
 	if cliVersion == "" {
 		cliVersion = getActionTagFromFeatures(workflowData)

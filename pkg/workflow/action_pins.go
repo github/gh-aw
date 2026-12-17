@@ -182,7 +182,7 @@ func getActionPinForDataWithPins(repo string, input engineInput, pins actionPinS
 // If the compiler has an action cache and resolver, this method will check the cache for
 // any existing entry and mark it as "used" for orphan pruning. This ensures compiler-generated
 // action references (e.g., actions/cache/save in notify steps) are tracked.
-func (c *Compiler) getActionPin(repo string) string {
+func (c *compilerInputs) getActionPin(repo string) string {
 	if c.ghesArtifactCompat {
 		if pin, ok := actionpins.ResolveGHESActionPin(repo); ok {
 			return pin
@@ -442,11 +442,11 @@ func getActionPinWithData(actionRepo, version string, data *WorkflowData) (strin
 	return resolveActionPinWithPins(actionRepo, version, data, false, actionPinServices{})
 }
 
-func (c *Compiler) getActionPinWithData(actionRepo, version string, data *WorkflowData) (string, error) {
+func (c *compilation) getActionPinWithData(actionRepo, version string, data *WorkflowData) (string, error) {
 	return resolveActionPinWithPins(actionRepo, version, data, false, c.pinServices())
 }
 
-func (c *Compiler) getGeneratedActionPinWithData(actionRepo, version string, data *WorkflowData) (string, error) {
+func (c *compilation) getGeneratedActionPinWithData(actionRepo, version string, data *WorkflowData) (string, error) {
 	return resolveActionPinWithPins(actionRepo, version, data, true, c.pinServices())
 }
 
@@ -491,7 +491,7 @@ func getCachedActionPin(repo string, input engineInput) string {
 	return getCachedActionPinWithPins(repo, input, actionPinServices{})
 }
 
-func (c *Compiler) getCachedActionPin(repo string, input engineInput) string {
+func (c *compilation) getCachedActionPin(repo string, input engineInput) string {
 	return getCachedActionPinWithPins(repo, input, c.pinServices())
 }
 
@@ -643,7 +643,7 @@ func applyActionPinToTypedStep(step *WorkflowStep, data *WorkflowData) (*Workflo
 	return applyActionPinToTypedStepWithPins(step, data, actionPinServices{})
 }
 
-func (c *Compiler) applyActionPinToTypedStep(step *WorkflowStep, data *WorkflowData) (*WorkflowStep, error) {
+func (c *compilation) applyActionPinToTypedStep(step *WorkflowStep, data *WorkflowData) (*WorkflowStep, error) {
 	return applyActionPinToTypedStepWithPins(step, data, c.pinServices())
 }
 

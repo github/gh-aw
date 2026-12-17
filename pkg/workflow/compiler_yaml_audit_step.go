@@ -21,7 +21,7 @@ var auditStepLog = logger.New("workflow:compiler_yaml_audit_step")
 // The step delegates all logic to audit_pre_agent_workspace.sh and runs with
 // continue-on-error so a missing directory or permission error does not block agent
 // execution.
-func (c *Compiler) generatePreAgentAuditStep(yaml *strings.Builder) {
+func (c *compilerInputs) generatePreAgentAuditStep(yaml *strings.Builder) {
 	auditStepLog.Print("Generating pre-agent workspace audit step")
 	yaml.WriteString("      - name: Audit pre-agent workspace\n")
 	yaml.WriteString("        id: pre_agent_audit\n")

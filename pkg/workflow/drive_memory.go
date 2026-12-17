@@ -208,7 +208,7 @@ func generateDriveMemoryBaselineArtifactName(data *WorkflowData, id string) stri
 	return artifactPrefixExprForAgentDownstreamJob(data) + "drive-memory-baseline-" + id
 }
 
-func (c *Compiler) buildUpdateDriveMemoryJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
+func (c *compilation) buildUpdateDriveMemoryJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
 	if !threatDetectionEnabled || data.EffectiveTools().Memory.Drive == nil {
 		return nil, nil
 	}
@@ -252,7 +252,7 @@ func (c *Compiler) buildUpdateDriveMemoryJob(data *WorkflowData, threatDetection
 	}, nil
 }
 
-func (c *Compiler) buildDriveMemoryUpdateSteps(data *WorkflowData, drive DriveMemoryEntry) []string {
+func (c *compilation) buildDriveMemoryUpdateSteps(data *WorkflowData, drive DriveMemoryEntry) []string {
 	mountPath := driveMemoryMountPathFor(drive.ID)
 	steps := []string{
 		c.buildDriveMemoryUpdateCheckoutStep(drive, mountPath),
@@ -267,7 +267,7 @@ func (c *Compiler) buildDriveMemoryUpdateSteps(data *WorkflowData, drive DriveMe
 	return append(steps, c.buildDriveMemoryUpdateCommitStep(drive, mountPath))
 }
 
-func (c *Compiler) buildDriveMemoryUpdateCheckoutStep(drive DriveMemoryEntry, mountPath string) string {
+func (c *compilerInputs) buildDriveMemoryUpdateCheckoutStep(drive DriveMemoryEntry, mountPath string) string {
 	var step strings.Builder
 	fmt.Fprintf(&step, "      - name: Checkout drive-memory for update (%s)\n", drive.ID)
 	fmt.Fprintf(&step, "        id: %s\n", memoryValidationStepID("checkout_drive", drive.ID))
@@ -282,7 +282,7 @@ func (c *Compiler) buildDriveMemoryUpdateCheckoutStep(drive DriveMemoryEntry, mo
 	return step.String()
 }
 
-func (c *Compiler) buildDriveMemoryBaselineDownloadStep(data *WorkflowData, drive DriveMemoryEntry) string {
+func (c *compilerInputs) buildDriveMemoryBaselineDownloadStep(data *WorkflowData, drive DriveMemoryEntry) string {
 	var step strings.Builder
 	fmt.Fprintf(&step, "      - name: Download drive-memory baseline (%s)\n", drive.ID)
 	fmt.Fprintf(&step, "        uses: %s\n", c.getActionPin("actions/download-artifact"))
@@ -292,7 +292,7 @@ func (c *Compiler) buildDriveMemoryBaselineDownloadStep(data *WorkflowData, driv
 	return step.String()
 }
 
-func (c *Compiler) buildDriveMemoryConflictCheckStep(drive DriveMemoryEntry, mountPath string) string {
+func (c *compilerInputs) buildDriveMemoryConflictCheckStep(drive DriveMemoryEntry, mountPath string) string {
 	var step strings.Builder
 	fmt.Fprintf(&step, "      - name: Check drive-memory for concurrent updates (%s)\n", drive.ID)
 	fmt.Fprintf(&step, "        uses: %s\n", c.getActionPin("actions/github-script"))
@@ -318,7 +318,7 @@ func buildDriveMemoryClearStep(drive DriveMemoryEntry, mountPath string) string 
 	return step.String()
 }
 
-func (c *Compiler) buildDriveMemoryDownloadStep(data *WorkflowData, drive DriveMemoryEntry, mountPath string) string {
+func (c *compilerInputs) buildDriveMemoryDownloadStep(data *WorkflowData, drive DriveMemoryEntry, mountPath string) string {
 	var step strings.Builder
 	fmt.Fprintf(&step, "      - name: Download drive-memory artifact (%s)\n", drive.ID)
 	fmt.Fprintf(&step, "        uses: %s\n", c.getActionPin("actions/download-artifact"))
@@ -328,7 +328,7 @@ func (c *Compiler) buildDriveMemoryDownloadStep(data *WorkflowData, drive DriveM
 	return step.String()
 }
 
-func (c *Compiler) buildDriveMemoryUpdateValidationStep(data *WorkflowData, drive DriveMemoryEntry, mountPath string) string {
+func (c *compilation) buildDriveMemoryUpdateValidationStep(data *WorkflowData, drive DriveMemoryEntry, mountPath string) string {
 	if !driveHasValidationStep(drive) {
 		return ""
 	}
@@ -351,7 +351,7 @@ func (c *Compiler) buildDriveMemoryUpdateValidationStep(data *WorkflowData, driv
 	return step.String()
 }
 
-func (c *Compiler) buildDriveMemoryUpdateCommitStep(drive DriveMemoryEntry, mountPath string) string {
+func (c *compilerInputs) buildDriveMemoryUpdateCommitStep(drive DriveMemoryEntry, mountPath string) string {
 	var step strings.Builder
 	fmt.Fprintf(&step, "      - name: Commit drive-memory file share (%s)\n", drive.ID)
 	if driveHasValidationStep(drive) {

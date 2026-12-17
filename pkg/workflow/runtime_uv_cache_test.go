@@ -94,9 +94,9 @@ func TestPrepareRuntimeSetupAndCheckoutInfo_UVCacheValidation(t *testing.T) {
 			data := &WorkflowData{
 				Steps: "steps:\n  - name: Custom uv setup\n    uses: astral-sh/setup-uv@v5\n    with:\n" + tt.with,
 			}
-			compiler := &Compiler{strictMode: tt.strictMode}
+			compiler := &Compiler{compilerInputs: compilerInputs{strictMode: tt.strictMode}}
 
-			_, customSteps, _, err := compiler.prepareRuntimeSetupAndCheckoutInfo(compiler.engineBinding, data, data.Steps)
+			_, customSteps, _, err := compiler.standaloneSteps().prepareRuntimeSetupAndCheckoutInfo(compiler.engineBinding, data, data.Steps)
 			if tt.expectError {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), `step "Custom uv setup"`)
@@ -131,7 +131,7 @@ func TestPrepareRuntimeSetupAndCheckoutInfo_UVCacheValidationWithoutUVCommand(t 
 	}
 	compiler := &Compiler{}
 
-	runtimeSteps, customSteps, _, err := compiler.prepareRuntimeSetupAndCheckoutInfo(compiler.engineBinding, data, data.Steps)
+	runtimeSteps, customSteps, _, err := compiler.standaloneSteps().prepareRuntimeSetupAndCheckoutInfo(compiler.engineBinding, data, data.Steps)
 	require.NoError(t, err)
 	assert.Empty(t, runtimeSteps)
 	assert.Equal(t, 1, compiler.BatchReport().WarningCount)

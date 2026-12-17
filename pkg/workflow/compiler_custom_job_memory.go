@@ -59,7 +59,7 @@ func extractRestoreMemoryConfig(configMap map[string]any, jobName string, data *
 //   - memoryLines: the actual memory restore/clone/prepare steps
 //
 // No write-back steps are ever emitted; all injected steps are read-only.
-func (c *Compiler) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName string, data *WorkflowData) (setupLines []string, memoryLines []string, err error) {
+func (c *compilation) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName string, data *WorkflowData) (setupLines []string, memoryLines []string, err error) {
 	if cfg == nil {
 		return nil, nil, nil
 	}
@@ -98,7 +98,7 @@ func (c *Compiler) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName str
 	return setupLines, memoryLines, nil
 }
 
-func (c *Compiler) generateDriveMemoryRestoreLines(data *WorkflowData) []string {
+func (c *compilerInputs) generateDriveMemoryRestoreLines(data *WorkflowData) []string {
 	if data.EffectiveTools().Memory.Drive == nil {
 		return nil
 	}
@@ -179,7 +179,7 @@ func generateCacheMemoryRestoreLines(data *WorkflowData) []string {
 // generateRepoMemoryRestoreLines produces read-only repo-memory clone steps for a
 // custom job by reusing the existing generateRepoMemorySteps builder and converting
 // its output to the []string line format expected by job.Steps.
-func (c *Compiler) generateRepoMemoryRestoreLines(data *WorkflowData, jobName string) []string {
+func (c *compilation) generateRepoMemoryRestoreLines(data *WorkflowData, jobName string) []string {
 	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return nil
 	}

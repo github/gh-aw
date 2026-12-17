@@ -62,7 +62,7 @@ var runtimeValidationLog = logger.New("workflow:runtime_validation")
 //     many lines but are parsed by GitHub Actions as a single string value.  When such a
 //     block contains at least one ${{ }} expression AND its total length exceeds 21,000
 //     characters, GitHub Actions rejects the workflow with "Exceeded max expression length".
-func (c *Compiler) validateExpressionSizes(yamlContent string) error {
+func (c *compilerInputs) validateExpressionSizes(yamlContent string) error {
 	lines := strings.Split(strings.ReplaceAll(yamlContent, "\r\n", "\n"), "\n") //nolint:splitlinesonnewline // Normalize CRLF and retain source line numbers.
 	runtimeValidationLog.Printf("Validating expression sizes: yaml_lines=%d, max_size=%d", len(lines), MaxExpressionSize)
 	maxSize := MaxExpressionSize
@@ -189,7 +189,7 @@ func validateBlockScalarExpressionSizes(lines []string, maxSize int) error {
 // validateContainerImages validates that container images specified in MCP configs exist and are accessible
 //
 //nolint:largefunc // Preserve the existing daemon-availability and validation flow.
-func (c *Compiler) validateContainerImages(workflowData *WorkflowData) error {
+func (c *compilerInputs) validateContainerImages(workflowData *WorkflowData) error {
 	tools := workflowData.Tools.MCPConnectionTools()
 	if len(tools) == 0 {
 		runtimeValidationLog.Print("No tools configured, skipping container validation")
@@ -260,7 +260,7 @@ func (c *Compiler) validateContainerImages(workflowData *WorkflowData) error {
 }
 
 // validateRuntimePackages validates that packages required by npx, pip, and uv are available
-func (c *Compiler) validateRuntimePackages(workflowData *WorkflowData) error {
+func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error {
 	// Dry-run validation checks the declaration, not the stripped job inputs.
 	var requirements []RuntimeRequirement
 	if c.dryRun {

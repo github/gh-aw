@@ -43,7 +43,7 @@ func TestDefaultCopilotReleaseChecksumPinsPropagateAcrossJobs(t *testing.T) {
 		if config == nil {
 			data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "copilot"}
 		}
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		var main strings.Builder
 		for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 			main.WriteString(strings.Join(step, "\n"))
@@ -162,7 +162,7 @@ func TestSamplesSkipUnusedDetectorReleasePin(t *testing.T) {
 func TestReleaseChecksumPinsPropagateAcrossJobs(t *testing.T) {
 	t.Parallel()
 	data := releasePinnedWorkflowData()
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	var main strings.Builder
 	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		main.WriteString(strings.Join(step, "\n"))
@@ -193,7 +193,7 @@ func TestDetectionReleaseChecksumPinOverrides(t *testing.T) {
 	assert.Equal(t, "1.0.100", config.Version)
 	assert.Equal(t, testAWFChecksumsPin, config.ChecksumsSHA256)
 	for _, steps := range [][]string{
-		NewCompiler().buildInstallDetectionEngineForExternalDetectorStep(data),
+		newJobBuilderCompiler().buildInstallDetectionEngineForExternalDetectorStep(data),
 	} {
 		content := strings.Join(steps, "")
 		assert.Contains(t, content, "--checksums-sha256 "+testAWFChecksumsPin)

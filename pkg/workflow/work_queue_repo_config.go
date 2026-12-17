@@ -19,7 +19,7 @@ const workQueueRepositoryTemplate = "${{ github.repository }}"
 
 // PrepareWorkQueuePolicy is shared by compilation and init. Repository
 // conflicts precede declaration validation, which precedes worker discovery.
-func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath string) (workqueueslice.Bound, error) {
+func (c *compilerInputs) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath string) (workqueueslice.Bound, error) {
 	var bound workqueueslice.Bound
 	var settings workqueue.Settings
 	if isWorkQueueEnabled(data) {
@@ -68,7 +68,7 @@ func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath strin
 	return bound, err
 }
 
-func (c *Compiler) warnLegacyWorkQueueIssues(data *WorkflowData) {
+func (c *compilerInputs) warnLegacyWorkQueueIssues(data *WorkflowData) {
 	if data == nil || !data.EffectiveTools().WorkQueue.Config.WorkflowIssuesDeclared {
 		return
 	}
@@ -102,7 +102,7 @@ func renderWorkQueuePolicy(data *WorkflowData, settings workqueue.Settings, work
 }
 
 // Dispatchers read approval Issues only for workers with an issue continuation route.
-func (c *Compiler) workQueueApprovalReads(markdownPath string, workers []string) (bool, error) {
+func (c *compilerInputs) workQueueApprovalReads(markdownPath string, workers []string) (bool, error) {
 	for _, worker := range workers {
 		path := filepath.Join(filepath.Dir(markdownPath), worker+".md")
 		route, err := c.workQueueWorkerContinuationRoute(path)

@@ -11,7 +11,7 @@ import (
 
 const gatewayProvenanceJobName = "gateway_provenance"
 
-func (c *Compiler) addGatewayProvenanceJob(engines engineBinding, jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) addGatewayProvenanceJob(engines engineBinding, jobs *JobManager, data *WorkflowData) error {
 	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}

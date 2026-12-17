@@ -356,7 +356,7 @@ func TestAiderTierSelectorCompilerWiring(t *testing.T) {
 	assert.NotContains(t, otherExec, "GH_AW_MODEL_CATALOG")
 	assert.NotContains(t, otherExec, "GH_AW_MODEL_ALIASES")
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	aiderArtifacts := compiler.collectPostAgentOutputs(data, aiderEngine, "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths
 	assert.Contains(t, aiderArtifacts, "/tmp/gh-aw/agent/model-resolution.json")
 	otherArtifacts := compiler.collectPostAgentOutputs(otherData, otherEngine, "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths

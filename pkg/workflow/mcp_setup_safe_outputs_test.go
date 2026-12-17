@@ -19,7 +19,7 @@ func TestSafeOutputsMCPGatewayOptionalTargetRepo(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{AddComments: &AddCommentsConfig{}},
 	}
 	var yaml strings.Builder
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	inputs, err := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, NewCopilotEngine(), workflowData, nil)
 	require.NoError(t, err)
 	require.Nil(t, inputs)
@@ -51,7 +51,7 @@ func TestSafeOutputsMCPGatewayOptionalTargetRepo(t *testing.T) {
 }
 
 func TestPreparedAgentSafeOutputInputs(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{

@@ -116,22 +116,28 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 	} else {
 		baseCatalog = NewEngineCatalog(NewEngineRegistry())
 	}
+	baseCatalog.version = build.version
+	baseCatalog.offline = false
 	c := &Compiler{
-		diagnosticSink: diagnosticSink{writer: o.DiagnosticSink},
-		ctx:            context.Background(), gitRoot: findGitRoot(),
-		compilerBuild: build, defaultGHHost: defaultHost, baseCatalog: baseCatalog,
-		ownerTypeCache: &ownerTypeCache{entries: make(map[string]string)},
-		verbose:        o.Verbose, quiet: o.Quiet, batchMode: o.BatchMode,
-		engineOverride: o.EngineOverride, workflowIdentifier: o.WorkflowIdentifier,
-		skipValidation: !o.Validate, lint: o.Lint, noEmit: o.NoEmit, readOnly: o.ReadOnly, failFast: o.FailFast,
-		strictMode: o.StrictMode, allowActionRefs: o.AllowActionRefs, requireDocker: o.RequireDocker,
-		requireSelfHosted: o.RequireSelfHostedRunners, approve: o.Approve, forceStaged: o.ForceStaged,
-		dryRun: o.DryRun, trialMode: o.TrialMode, useSamples: o.UseSamples, environmentOverride: o.EnvironmentOverride,
-		trialLogicalRepoSlug: o.TrialLogicalRepoSlug, refreshStopTime: o.RefreshStopTime,
-		forceRefreshActionPins: o.ForceRefreshActionPins, noLogo: o.NoLogo, ghesCompatFromCLI: o.GHESCompat,
-		actionMode: o.ActionMode, actionTag: o.ActionTag, actionsRepo: o.ActionsRepo,
-		repositorySlug: o.RepositorySlug, repositorySlugLocked: o.RepositorySlugLocked,
-		fileTracker: o.FileTracker, actionAdvisories: o.ActionAdvisoryChecker, configuredModelValidator: o.ConfiguredModelValidator,
+		fileTracker: o.FileTracker, configuredModelValidator: o.ConfiguredModelValidator,
+		compilerInputs: compilerInputs{
+			engineBinding:  engineBinding{engineRegistry: baseCatalog.registry, engineCatalog: baseCatalog},
+			diagnosticSink: diagnosticSink{writer: o.DiagnosticSink},
+			ctx:            context.Background(), gitRoot: findGitRoot(),
+			compilerBuild: build, defaultGHHost: defaultHost,
+			ownerTypeCache: &ownerTypeCache{entries: make(map[string]string)},
+			verbose:        o.Verbose, quiet: o.Quiet, batchMode: o.BatchMode,
+			engineOverride: o.EngineOverride, workflowIdentifier: o.WorkflowIdentifier,
+			skipValidation: !o.Validate, lint: o.Lint, noEmit: o.NoEmit, readOnly: o.ReadOnly, failFast: o.FailFast,
+			strictMode: o.StrictMode, allowActionRefs: o.AllowActionRefs, requireDocker: o.RequireDocker,
+			requireSelfHosted: o.RequireSelfHostedRunners, approve: o.Approve, forceStaged: o.ForceStaged,
+			dryRun: o.DryRun, trialMode: o.TrialMode, useSamples: o.UseSamples, environmentOverride: o.EnvironmentOverride,
+			trialLogicalRepoSlug: o.TrialLogicalRepoSlug, refreshStopTime: o.RefreshStopTime,
+			forceRefreshActionPins: o.ForceRefreshActionPins, noLogo: o.NoLogo, ghesCompatFromCLI: o.GHESCompat,
+			actionMode: o.ActionMode, actionTag: o.ActionTag, actionsRepo: o.ActionsRepo,
+			repositorySlug: o.RepositorySlug, repositorySlugLocked: o.RepositorySlugLocked,
+			actionAdvisories: o.ActionAdvisoryChecker,
+		},
 	}
 	c.initLocalState(o.PriorManifests)
 	return c
@@ -140,7 +146,6 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 // Hosts and workers own their bookkeeping, even when they share lookup services.
 func (c *Compiler) initLocalState(prior map[string]*GHAWManifest) {
 	c.batchState = newBatchState()
-	c.engineBinding = c.newEngineBinding()
 	c.actionPinWarnings = make(map[string]bool)
 	c.permissionWarningShown = make(map[string]string)
 	c.allowedDomainsCache = make(map[string]allowedDomain)

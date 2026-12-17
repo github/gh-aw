@@ -26,7 +26,7 @@ var notifyCommentLog = logger.New("workflow:notify_comment")
 // 2. Agent job was not skipped, activation failed, or a custom prerequisite failed
 // 3. NO add_comment output was produced, or detection produced no verdict
 // This job depends on all safe output jobs to ensure it runs last
-func (c *Compiler) assembleConclusionJob(in outputJobInputs, data *WorkflowData, mainJobName string, safeOutputJobNames []string) (*Job, error) {
+func (c *compilation) assembleConclusionJob(in outputJobInputs, data *WorkflowData, mainJobName string, safeOutputJobNames []string) (*Job, error) {
 	notifyCommentLog.Printf("Building conclusion job: main_job=%s, safe_output_jobs_count=%d", mainJobName, len(safeOutputJobNames))
 	// Always create this job when safe-outputs exist (because noop is always enabled)
 	// This ensures noop messages can be handled even without reactions
@@ -148,7 +148,7 @@ type conclusionReport struct {
 	commentEnv []string
 }
 
-func (c *Compiler) buildConclusionContent(in outputJobInputs, data *WorkflowData, mainJobName string, safeOutputJobNames []string) (*Job, error) {
+func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowData, mainJobName string, safeOutputJobNames []string) (*Job, error) {
 	memory := memoryConclusion(data.EffectiveTools().Memory, mainJobName)
 	job := &Job{Steps: c.buildConclusionSetupSteps(in.engines, data), Outputs: map[string]string{}, Env: memory.jobEnv}
 	job.Steps = append(job.Steps, c.buildWorkQueueTerminationStep(data)...)
@@ -232,7 +232,7 @@ type conclusionCommentInputs struct {
 	noopEnv, detectionEnv []string
 }
 
-func (c *Compiler) buildConclusionStatusComment(data *WorkflowData, mainJobName string, inputs conclusionCommentInputs) ([]string, error) {
+func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobName string, inputs conclusionCommentInputs) ([]string, error) {
 	var token string
 	stepCondition := conclusionCommentStepCondition("always()", inputs.hasAddCommentJob)
 	if data.SafeOutputs.AddComments != nil {
@@ -256,7 +256,7 @@ func (c *Compiler) buildConclusionStatusComment(data *WorkflowData, mainJobName 
 	}), nil
 }
 
-func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
+func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
 	gradersEnv, err := graderEnvironment(&data.Graders)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize grader configuration: %w", err)
