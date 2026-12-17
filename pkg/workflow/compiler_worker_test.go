@@ -449,7 +449,7 @@ func TestCompilerWorkerCancelsFinalPinMapping(t *testing.T) {
 	}
 	const input = "        uses: source/action@0123456789012345678901234567890123456789 # v1\n"
 	doc := yamlFinalization{
-		pins:    parent.CloneForWorker().finalPinContext(),
+		pins:    parent.CloneForWorker().standaloneSteps().finalPinContext(),
 		content: input,
 	}
 	err := doc.mapPinsAndCollectActions()
@@ -460,7 +460,7 @@ func TestCompilerWorkerCancelsFinalPinMapping(t *testing.T) {
 	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	resolver.lookup = func(context.Context, string, string) (string, error) { return sha, nil }
 	parent.SetContext(t.Context())
-	retry := yamlFinalization{pins: parent.finalPinContext(), content: input}
+	retry := yamlFinalization{pins: parent.standaloneSteps().finalPinContext(), content: input}
 	require.NoError(t, retry.mapPinsAndCollectActions())
 	require.Contains(t, retry.content, "actions/checkout@"+sha)
 }
@@ -485,7 +485,7 @@ func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
 		name   string
 	}{{discarded, "discarded"}, {discarded, "accepted"}, {accepted, "accepted"}} {
 		doc := yamlFinalization{
-			pins:    entry.worker.finalPinContext(),
+			pins:    entry.worker.standaloneSteps().finalPinContext(),
 			content: "        uses: source/" + entry.name + "@" + sha + " # v1\n",
 		}
 		require.NoError(t, doc.mapPinsAndCollectActions())
@@ -855,7 +855,7 @@ func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
 			w.repositoryPins.containers = map[string]string{source: target}
 			require.NoError(t, w.validateBYOKProviderHostAllowlist(w.engineBinding, data, "test.md"))
 			require.NoError(t, w.validateWIFEngineAuth(w.engineBinding, data))
-			job, err := w.buildDetectionJob(data, activationResult{hasActivation: true})
+			job, err := w.standaloneSteps().buildDetectionJob(data, activationResult{hasActivation: true})
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			accepted = append(accepted, w.WorkerOutcome())

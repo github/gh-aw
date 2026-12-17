@@ -290,7 +290,7 @@ jobs:
 		assert.Contains(t, output, "Skipped GitHub Security Advisory checks")
 	})
 	t.Run("disabled without checker", func(t *testing.T) {
-		require.NoError(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md"))
+		require.NoError(t, newJobBuilderCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md"))
 	})
 }
 

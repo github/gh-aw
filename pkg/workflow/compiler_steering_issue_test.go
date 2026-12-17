@@ -156,7 +156,7 @@ func TestActivationSteeringIssueWithoutDailyGuardrail(t *testing.T) {
 				data.DailyAICredits = data.DailyAICredits.DryRun()
 			}
 			ctx := &activationJobBuildContext{data: data, outputs: make(map[string]string)}
-			NewCompiler().addActivationSteeringIssueStep(ctx)
+			newJobBuilderCompiler().addActivationSteeringIssueStep(ctx)
 			steps := strings.Join(ctx.steps, "")
 			assert.Contains(t, steps, "id: create-steering-issue")
 			assert.NotContains(t, steps, "daily-ai-credits-workflow-guardrail")
@@ -197,7 +197,7 @@ func TestActivationSteeringIssueOmitsUnresolvedRoutedModel(t *testing.T) {
 	data := steeringTestData()
 	data.Engine = &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{}}
 	ctx := &activationJobBuildContext{data: data, outputs: make(map[string]string)}
-	NewCompiler().addActivationSteeringIssueStep(ctx)
+	newJobBuilderCompiler().addActivationSteeringIssueStep(ctx)
 
 	steps := strings.Join(ctx.steps, "")
 	assert.Contains(t, steps, "GH_AW_ENGINE_ID: ${{ steps.generate_aw_info.outputs.engine_id }}")

@@ -58,7 +58,7 @@ type BatchReport struct {
 	FeatureUsage                                            map[string]int
 }
 
-func (c *Compiler) BatchReport() BatchReport {
+func (c *compilerInputs) BatchReport() BatchReport {
 	return BatchReport{
 		WarningCount: c.warningCount, ExperimentalWarnings: c.experimentalWarnings,
 		LowSeverityWarnings: c.lowSeverityWarnings, EngineReleaseMetadataWarnings: c.engineReleaseMetadataWarnings,

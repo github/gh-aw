@@ -122,7 +122,7 @@ func TestCompilerLintRetainedMultiRepoCheckouts(t *testing.T) {
 	require.Len(t, exempt, strings.Count(block, "persist-credentials: true"))
 }
 
-func (c *Compiler) buildSharedPRCheckoutSteps(data *WorkflowData) []string {
+func (c *compilation) buildSharedPRCheckoutSteps(data *WorkflowData) []string {
 	job := &Job{}
 	c.appendSharedPRCheckoutSteps(job, data)
 	return job.Steps

@@ -159,12 +159,12 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 		},
 		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}, DockerImagePullPolicy: sandbox.DockerImagePullPolicyNever},
 	}
-	steps := strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
+	steps := strings.Join(newJobBuilderCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: never") {
 		t.Fatalf("detection download step missing local-only policy: %s", steps)
 	}
 	data.WorkflowPolicy.Features[string(constants.GHAWDetectionFeatureFlag)] = false
-	steps = strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
+	steps = strings.Join(newJobBuilderCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: never") {
 		t.Fatalf("deprecated-flag detection download step missing local-only policy: %s", steps)
 	}
@@ -172,7 +172,7 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 	data.Sandbox.DockerImagePullPolicy = sandbox.DockerImagePullPolicyAlways
 	for _, featureEnabled := range []bool{true, false} {
 		data.WorkflowPolicy.Features[string(constants.GHAWDetectionFeatureFlag)] = featureEnabled
-		steps = strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
+		steps = strings.Join(newJobBuilderCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 		if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: always") {
 			t.Fatalf("detection download step missing explicit pull policy with feature enabled=%v: %s", featureEnabled, steps)
 		}

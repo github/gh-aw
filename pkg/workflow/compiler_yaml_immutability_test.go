@@ -522,7 +522,7 @@ Check dynamic secret handling.
 		compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
-		run = compiler.testBuild(t, data, compiler.inputsFor(path))
+		run := compiler.testBuild(t, data, compiler.inputsFor(path))
 
 		require.NoError(t, run.populateWorkflowHashes(data, path))
 
@@ -632,7 +632,7 @@ Run checks and open a pull request.
 			compiler := NewFileCompiler(CompilerOptions{NoEmit: true, DryRun: true})
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
-			run = compiler.testBuild(t, data, compiler.inputsFor(path))
+			run := compiler.testBuild(t, data, compiler.inputsFor(path))
 
 			require.NoError(t, run.populateWorkflowHashes(data, path))
 
@@ -666,7 +666,7 @@ Diagnose issue.
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
 		data.Env.YAML = ""
-		require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor(path)))
+		run := compiler.testBuild(t, data, compiler.inputsFor(path))
 
 		require.NoError(t, run.validateWorkflowData(run.engineBinding, data, path))
 		require.NoError(t, run.populateWorkflowHashes(data, path))
@@ -711,7 +711,7 @@ Update repository and create a pull request.
 		compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
-		require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor(path)))
+		run := compiler.testBuild(t, data, compiler.inputsFor(path))
 
 		require.NoError(t, run.validateWorkflowData(run.engineBinding, data, path))
 		require.NoError(t, run.populateWorkflowHashes(data, path))
@@ -759,7 +759,7 @@ Test failure immutability.
 
 		t.Run("missing dependency", func(t *testing.T) {
 
-			run = compiler.testBuild(t, data, compiler.inputsFor(path))
+			run := compiler.testBuild(t, data, compiler.inputsFor(path))
 			require.NoError(t, run.populateWorkflowHashes(data, path))
 
 			before := snapshotWorkflowData(data)

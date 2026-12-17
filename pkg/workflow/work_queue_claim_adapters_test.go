@@ -313,8 +313,9 @@ func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *test
 }
 
 func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
-	compiler := newJobBuilderCompiler()
-	config := compiler.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
+	host := NewCompiler()
+	compiler := withTestJobs(host)
+	config := host.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
 		"jobs": map[string]any{"code": map[string]any{"steps": []any{map[string]any{"run": "node prepare-code.cjs"}}}},
 		"claim-adapters": map[string]any{"code": map[string]any{
 			"mode": "prepared", "effect-type": "git_tree", "target-repo": "owner/repo",
@@ -363,8 +364,9 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 }
 
 func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testing.T) {
-	compiler := newJobBuilderCompiler()
-	config := compiler.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
+	host := NewCompiler()
+	compiler := withTestJobs(host)
+	config := host.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
 		"jobs": map[string]any{"discussion": map[string]any{"steps": []any{map[string]any{"run": "node prepare-discussion.cjs"}}}},
 		"claim-adapters": map[string]any{"discussion": map[string]any{
 			"mode": "prepared", "effect-type": "github_graphql", "target-repo": "owner/repo",
@@ -414,8 +416,9 @@ func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testin
 }
 
 func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
-	compiler := newJobBuilderCompiler()
-	config := compiler.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
+	host := NewCompiler()
+	compiler := withTestJobs(host)
+	config := host.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
 		"scripts": map[string]any{"custom": map[string]any{"script": "return async input => ({success: true});"}},
 		"claim-adapters": map[string]any{"custom": map[string]any{
 			"mode": "script", "effect-type": "update_issue", "target-repo": "owner/repo",
@@ -438,8 +441,9 @@ func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
 }
 
 func TestWorkQueueActionAdapterIsPreparedAndHasNoCredentialedFallback(t *testing.T) {
-	compiler := newJobBuilderCompiler()
-	config := compiler.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
+	host := NewCompiler()
+	compiler := withTestJobs(host)
+	config := host.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
 		"actions": map[string]any{"custom": map[string]any{
 			"uses": "actions/github-script@v9.0.0",
 			"inputs": map[string]any{"script": map[string]any{

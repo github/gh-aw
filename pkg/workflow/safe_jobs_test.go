@@ -156,8 +156,9 @@ func TestBuildSafeJobsDefaultsEmptyRunsOn(t *testing.T) {
 		"empty label":  []any{""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			c := newJobBuilderCompiler()
-			safeJobs := c.parseSafeJobsConfig(map[string]any{
+			host := NewCompiler()
+			c := withTestJobs(host)
+			safeJobs := host.parseSafeJobsConfig(map[string]any{
 				"notify": map[string]any{"runs-on": runsOn},
 			})
 			_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{
@@ -433,9 +434,10 @@ safe-outputs:
 }
 
 func TestParseAndBuildSafeJobsRunsOnList(t *testing.T) {
-	c := newJobBuilderCompiler()
+	host := NewCompiler()
+	c := withTestJobs(host)
 
-	safeJobs := c.parseSafeJobsConfig(map[string]any{
+	safeJobs := host.parseSafeJobsConfig(map[string]any{
 		"deploy": map[string]any{
 			"runs-on": []any{"self-hosted", "linux"},
 			"steps": []any{
@@ -490,8 +492,9 @@ func TestParseAndBuildSafeJobsRunsOnObject(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := newJobBuilderCompiler()
-			safeJobs := c.parseSafeJobsConfig(map[string]any{
+			host := NewCompiler()
+			c := withTestJobs(host)
+			safeJobs := host.parseSafeJobsConfig(map[string]any{
 				"deploy": map[string]any{
 					"runs-on": tt.runsOn,
 					"steps":   []any{map[string]any{"run": "echo 'Deploying'"}},
@@ -514,8 +517,9 @@ func TestParseAndBuildSafeJobsRunsOnObject(t *testing.T) {
 }
 
 func TestBuildSafeJobsRejectsEmptyRunsOnObject(t *testing.T) {
-	c := newJobBuilderCompiler()
-	safeJobs := c.parseSafeJobsConfig(map[string]any{
+	host := NewCompiler()
+	c := withTestJobs(host)
+	safeJobs := host.parseSafeJobsConfig(map[string]any{
 		"deploy": map[string]any{
 			"runs-on": map[string]any{},
 			"steps":   []any{map[string]any{"run": "echo 'Deploying'"}},
@@ -564,9 +568,10 @@ safe-outputs:
 }
 
 func TestParseAndBuildSafeJobsSingleRunsOnList(t *testing.T) {
-	c := newJobBuilderCompiler()
+	host := NewCompiler()
+	c := withTestJobs(host)
 
-	safeJobs := c.parseSafeJobsConfig(map[string]any{
+	safeJobs := host.parseSafeJobsConfig(map[string]any{
 		"deploy": map[string]any{
 			"runs-on": []any{"self-hosted"},
 			"steps": []any{

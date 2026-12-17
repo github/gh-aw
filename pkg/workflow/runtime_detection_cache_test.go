@@ -59,7 +59,7 @@ func TestDetectRuntimeRequirementsCached_CacheHitReturnsDeepCopy(t *testing.T) {
 	}
 	cache.runtimesReady = true
 
-	first := compiler.detectRuntimeRequirementsCached(workflowData)
+	first := run.detectRuntimeRequirementsCached(workflowData)
 	require.Len(t, first, 1, "cache hit should return the cached runtime requirements")
 	require.NotSame(t, cache.runtimeRequirements[0].Runtime, first[0].Runtime)
 
@@ -67,8 +67,8 @@ func TestDetectRuntimeRequirementsCached_CacheHitReturnsDeepCopy(t *testing.T) {
 	first[0].ExtraFields["cache"] = "mutated-cache"
 	first[0].Runtime.Commands[0] = "mutated-command"
 
-	require.NoError(t, compiler.validateRuntimePackages(&WorkflowData{Steps: "run: python3 --version"}))
-	second := compiler.detectRuntimeRequirementsCached(workflowData)
+	require.NoError(t, run.validateRuntimePackages(&WorkflowData{Steps: "run: python3 --version"}))
+	second := run.detectRuntimeRequirementsCached(workflowData)
 	require.Len(t, second, 1, "subsequent cache hits should continue to return one cached runtime requirement")
 	require.Equal(t, "24", second[0].Version, "subsequent cache hits should return the original cached version")
 	require.Equal(t, "npm", second[0].ExtraFields["cache"], "subsequent cache hits should return a deep-cloned extra-fields map")

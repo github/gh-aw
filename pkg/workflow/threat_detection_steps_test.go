@@ -16,7 +16,8 @@ import (
 )
 
 func TestNpmLockfileEvidence(t *testing.T) {
-	c := newJobBuilderCompiler()
+	host := NewCompiler()
+	c := withTestJobs(host)
 	for _, tt := range []struct {
 		name                    string
 		packages                []any
@@ -31,7 +32,7 @@ func TestNpmLockfileEvidence(t *testing.T) {
 		{"blocked suffix", []any{"semver"}, &NetworkPermissions{Allowed: []string{"node"}, Blocked: []string{"*.npmjs.org"}}, true, true, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			config := c.parseThreatDetectionObjectConfig(map[string]any{"npm-lockfile-packages": tt.packages})
+			config := host.parseThreatDetectionObjectConfig(map[string]any{"npm-lockfile-packages": tt.packages})
 			var networkCfg NetworkPermissions
 			if tt.network != nil {
 				networkCfg = *tt.network
@@ -81,7 +82,7 @@ func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 					}},
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}
-				steps := strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
+				steps := strings.Join(newJobBuilderCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 				assert.NotContains(t, steps, "setup_threat_detection.cjs")
 				// Inspect the execution step itself, not a condition elsewhere in the job.
 				stepID := "id: detection_agentic_execution"

@@ -20,7 +20,7 @@ func TestCodexDetectorRequiresAWFWritePolicy(t *testing.T) {
 		Network:     NetworkPermissions{Firewall: &FirewallConfig{Version: "v0.29.21"}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
-	steps := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
+	steps := strings.Join(newJobBuilderCompiler().buildExternalDetectorExecutionStep(data), "")
 	require.NotContains(t, steps, "--awf-codex-sandbox")
 	require.NotContains(t, steps, "--candidate")
 }

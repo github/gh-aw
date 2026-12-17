@@ -112,7 +112,7 @@ func TestPiDetectionPreservesProviderAndBoundsCalls(t *testing.T) {
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "pi"}
 	selected := bundledDetectorSetup(data, "pi")
 	require.Equal(t, LLMProviderOpenAI, selected.EngineConfig().LLMProvider, "an omitted provider inherits from the main Pi engine")
-	content := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}, SafeOutputs: &SafeOutputsConfig{
+	content := strings.Join(newJobBuilderCompiler().buildExternalDetectorExecutionStep(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}, SafeOutputs: &SafeOutputsConfig{
 		ThreatDetection: &ThreatDetectionConfig{Model: "openrouter/vendor/model", EngineConfig: data.Engine},
 	}}), "")
 	require.Contains(t, content, "GH_AW_PI_MODEL: openrouter/vendor/model")

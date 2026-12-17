@@ -93,7 +93,7 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 			if tc.duplicate {
 				require.Contains(t, exempt, diagnostics[1].Path, "only the actual compiler checkout is exempt")
 			}
-			require.NoError(t, compiler.lintFinalWorkflow(&WorkflowData{}, source, "cleanup.md", lintOrigins{checkouts: positions}))
+			require.NoError(t, compiler.standaloneSteps().lintFinalWorkflow(&WorkflowData{}, source, "cleanup.md", lintOrigins{checkouts: positions}))
 			require.Equal(t, tc.warnings-tc.exemptions, compiler.BatchReport().WarningCount)
 		})
 	}

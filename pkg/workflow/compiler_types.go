@@ -145,7 +145,7 @@ type compilation struct {
 }
 
 // Each source and each build gets independent indexes over the host's adapters.
-func (c *Compiler) newEngineBinding() engineBinding {
+func (c *compilerInputs) newEngineBinding() engineBinding {
 	catalog := c.baseCatalog.clone()
 	catalog.offline = c.verifyAuthorization
 	catalog.version = c.version

@@ -89,7 +89,7 @@ func TestClaudeWorkflowsNotSavedWhenDynamicWorkflowsDisabled(t *testing.T) {
 		},
 		Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}},
 	}
-	job, _, err := NewCompiler().buildActivationJob(data, false, "", "claude.lock.yml")
+	job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "claude.lock.yml")
 	require.NoError(t, err)
 
 	assert.NotContains(t, strings.Join(job.Steps, ""), "Save agent config folders for base branch restoration")
@@ -127,7 +127,7 @@ func TestActivationSnapshotCheckoutIncludesSymlinkTargets(t *testing.T) {
   workflow_call:`}, Permissions: NewPermissionsContentsRead()}, wantFull: true, wantRepoRef: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			job, _, err := NewCompiler().buildActivationJob(tt.data, false, "", "test.lock.yml")
+			job, _, err := newJobBuilderCompiler().buildActivationJob(tt.data, false, "", "test.lock.yml")
 			require.NoError(t, err)
 			steps := strings.Join(job.Steps, "")
 			if tt.wantFull {
@@ -170,7 +170,7 @@ func TestCopilotDynamicWorkflowsSnapshotWithPRCheckoutDisabled(t *testing.T) {
 				},
 				Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}},
 			}
-			job, _, err := NewCompiler().buildActivationJob(data, false, "", "copilot.lock.yml")
+			job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "copilot.lock.yml")
 			require.NoError(t, err)
 			steps := strings.Join(job.Steps, "")
 			if tt.want {
@@ -211,7 +211,7 @@ func TestWorkQueueWorkerActivationCanPublishOnlyTrustedBindingBeforeEffects(t *t
 		Tools:    &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
-	job, _, err := NewCompiler().buildActivationJob(data, false, "", "worker.lock.yml")
+	job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "worker.lock.yml")
 	require.NoError(t, err)
 	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: write")
 	assert.Contains(t, job.Permissions.RenderToYAML(), "actions: read")

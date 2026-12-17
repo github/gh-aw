@@ -984,11 +984,11 @@ Do a basic task.
 	require.NoError(t, err)
 	var directExecSteps, freshExecSteps strings.Builder
 	agent := &preparedAgent{data: simpleData, engine: engine}
-	compiler.generateEngineExecutionSteps(compiler.engineBinding, &directExecSteps, agent, "/tmp/agent.log")
+	compiler.standaloneSteps().generateEngineExecutionSteps(compiler.engineBinding, &directExecSteps, agent, "/tmp/agent.log")
 	freshCompiler := NewCompiler(WithSkipValidation(true))
 	freshCompiler.quiet = true
 	freshCompiler.gitRoot = tmpDir
-	freshCompiler.generateEngineExecutionSteps(freshCompiler.engineBinding, &freshExecSteps, agent, "/tmp/agent.log")
+	freshCompiler.standaloneSteps().generateEngineExecutionSteps(freshCompiler.engineBinding, &freshExecSteps, agent, "/tmp/agent.log")
 	assert.Equal(t, freshExecSteps.String(), directExecSteps.String(), "direct generateEngineExecutionSteps must not reuse prior durable plan")
 
 	var directHeader, freshHeader strings.Builder
@@ -998,7 +998,7 @@ Do a basic task.
 	assert.NotContains(t, directHeader.String(), "Assist with release checks.")
 
 	var substitution strings.Builder
-	compiler.generateDeferredPromptSubstitutionStep(compiler.engineBinding, &substitution, simpleData, nil)
+	compiler.standaloneSteps().generateDeferredPromptSubstitutionStep(compiler.engineBinding, &substitution, simpleData, nil)
 	assert.Empty(t, substitution.String(), "no deferred bindings means no substitution step")
 
 	// Reusing the same compiler for a simpler full compile matches a fresh compiler byte-for-byte.

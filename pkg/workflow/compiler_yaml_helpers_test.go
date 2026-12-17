@@ -321,7 +321,7 @@ func TestGenerateWorkflowBody(t *testing.T) {
 	tests := []struct {
 		name        string
 		data        *WorkflowData
-		setupJobs   func(*Compiler)
+		setupJobs   func(*jobBuilder)
 		expectInStr []string
 	}{
 		{

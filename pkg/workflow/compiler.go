@@ -162,7 +162,7 @@ func (c *compilation) buildCompileResult(data *WorkflowData) *CompileResult {
 	}
 }
 
-func (c *Compiler) configureGHESCompatibility() {
+func (c *compilerInputs) configureGHESCompatibility() {
 	if c.ghesCompatConfigured {
 		return
 	}

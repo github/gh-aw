@@ -65,7 +65,8 @@ func TestMainJobEnvironmentVariables(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Create workflow data
-			compiler := newJobBuilderCompiler()
+			host := NewCompiler()
+			compiler := withTestJobs(host)
 			compiler.repoConfigLoaded = true
 			compiler.repoConfig = &RepoConfig{}
 			data := &WorkflowData{
@@ -75,7 +76,7 @@ func TestMainJobEnvironmentVariables(t *testing.T) {
 			}
 
 			// Parse safe-outputs configuration
-			data.SafeOutputs = compiler.extractSafeOutputsConfig(tt.frontmatter)
+			data.SafeOutputs = host.extractSafeOutputsConfig(tt.frontmatter)
 
 			// Build the main job
 			job, _, err := compiler.buildMainJob(data, activationResult{})

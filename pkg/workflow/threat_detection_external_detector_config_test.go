@@ -691,8 +691,9 @@ func TestBuildExternalDetectorWorkflowDataInheritsMaxTurnCacheMisses(t *testing.
 }
 
 func TestBuildExternalDetectorWorkflowDataPreservesExplicitEngineMaxTurns(t *testing.T) {
-	compiler := newJobBuilderCompiler()
-	_, detectorEngineConfig, _ := compiler.ExtractEngineConfig(map[string]any{
+	host := NewCompiler()
+	compiler := withTestJobs(host)
+	_, detectorEngineConfig, _ := host.ExtractEngineConfig(map[string]any{
 		"engine": map[string]any{
 			"id":        "claude",
 			"max-turns": 3,

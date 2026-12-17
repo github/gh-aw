@@ -348,7 +348,7 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 				Environment: tt.environment,
 				Triggers:    TriggerSummary{RunGating: rungating.Resolved{ManualApproval: tt.approval}},
 			}
-			job, _, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
+			job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, job.Environment)
 		})
@@ -361,7 +361,7 @@ func TestBuildActivationJob_ManualApprovalPreservesEnvironmentDeployment(t *test
 		Triggers:    TriggerSummary{RunGating: rungating.Resolved{ManualApproval: "approval"}},
 	}
 
-	job, _, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
+	job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err)
 
 	var compiled map[string]any

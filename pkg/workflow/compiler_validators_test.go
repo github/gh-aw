@@ -709,7 +709,7 @@ func TestValidatePermissions_RejectsProgrammaticScopeTypo(t *testing.T) {
 	data := &WorkflowData{Permissions: NewPermissionsContentsRead()}
 	data.Permissions.Set(PermissionScope("contnts"), PermissionRead)
 
-	_, err := NewCompiler().validatePermissions(data, filepath.Join(t.TempDir(), "test.md"))
+	_, err := newJobBuilderCompiler().validatePermissions(data, filepath.Join(t.TempDir(), "test.md"))
 	require.ErrorContains(t, err, `unknown permission scope "contnts"`)
 	require.ErrorContains(t, err, "Did you mean: contents")
 }
@@ -743,7 +743,7 @@ func TestValidatePermissions_EmitsCopilotRequestsTipOncePerCompiler(t *testing.T
 	assert.Contains(t, stderr, "To suppress this tip when using a PAT, set permissions.copilot-requests: none")
 
 	stderr = testutil.CaptureStderr(t, func() {
-		_, err := NewCompiler().validatePermissions(workflowData, markdownPath)
+		_, err := newJobBuilderCompiler().validatePermissions(workflowData, markdownPath)
 		require.NoError(t, err)
 	})
 	assert.Equal(t, 1, strings.Count(stderr, tipText), "a new compiler should emit the tip again")
@@ -758,7 +758,7 @@ func TestValidatePermissions_BatchCollectsCopilotRequestsTip(t *testing.T) {
 
 	stderr := testutil.CaptureStderr(t, func() {
 		for _, path := range []string{"first.md", "second.md"} {
-			_, err := compiler.validatePermissions(workflowData, path)
+			_, err := compiler.standaloneSteps().validatePermissions(workflowData, path)
 			require.NoError(t, err)
 		}
 	})

@@ -111,7 +111,7 @@ jobs:
 	err := compiler.lintCompiledWorkflow(data, content, "haiku.md")
 	require.ErrorContains(t, err, "[template-injection]")
 	require.ErrorContains(t, err, "CTR-006")
-	require.NoError(t, NewCompiler(WithLint(false)).lintCompiledWorkflow(data, content, "haiku.md"))
+	require.NoError(t, newJobBuilderCompiler(WithLint(false)).lintCompiledWorkflow(data, content, "haiku.md"))
 
 	safe := `name: Haiku
 on: workflow_dispatch
@@ -224,10 +224,10 @@ func TestCompilerLintDangerousTriggers(t *testing.T) {
 			}
 			content := "on: " + tt.trigger + "\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n"
 			compiler := NewCompiler(WithLint(true))
-			require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
+			require.NoError(t, compiler.standaloneSteps().lintCompiledWorkflow(data, content, "test.md"))
 			require.Equal(t, tt.warnings, compiler.BatchReport().WarningCount)
 			compiler = NewCompiler(WithLint(false))
-			require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
+			require.NoError(t, compiler.standaloneSteps().lintCompiledWorkflow(data, content, "test.md"))
 			require.Zero(t, compiler.BatchReport().WarningCount)
 		})
 	}
@@ -254,10 +254,11 @@ func TestCompilerLintPullRequestTargetValidationDeduplication(t *testing.T) {
 			}
 			compiler := NewCompiler(WithLint(true))
 			compiler.skipValidation = true
+			build := compiler.standaloneSteps()
 			if tt.validate {
-				require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
+				require.NoError(t, build.validatePullRequestTargetTrigger(data, "test.md"))
 			}
-			require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
+			require.NoError(t, build.lintCompiledWorkflow(data, content, "test.md"))
 			require.Equal(t, 1, compiler.BatchReport().WarningCount, "exactly one validator or lint warning")
 		})
 	}
@@ -274,14 +275,15 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 		Checkout: checkout.Resolved{ExplicitlyDisabled: true},
 	}
 	compiler := NewCompiler(WithLint(true))
-	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
-	require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
+	build := compiler.standaloneSteps()
+	require.NoError(t, build.validatePullRequestTargetTrigger(data, "test.md"))
+	require.NoError(t, build.lintCompiledWorkflow(data, content, "test.md"))
 	require.Equal(t, 1, compiler.BatchReport().WarningCount)
 
 	// A prior workflow's validation must not suppress a new workflow's lint.
 	nextDocument, err := aw.Parse("---\non: pull_request_target\ncheckout: false\n---\nReview.\n")
 	require.NoError(t, err)
-	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{
+	require.NoError(t, compiler.standaloneSteps().lintCompiledWorkflow(&WorkflowData{
 		Document: WorkflowDocument{Source: model.NewSourceDocument(nextDocument)},
 	}, content, "next.md"))
 	require.Equal(t, 2, compiler.BatchReport().WarningCount)
@@ -291,8 +293,9 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	trigger["acknowledge-risk"] = true
 	data.Document.Source = model.NewSourceDocument(document)
 	data.Triggers = summarizeTriggers(document.Frontmatter)
-	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
-	require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
+	build = compiler.standaloneSteps()
+	require.NoError(t, build.validatePullRequestTargetTrigger(data, "test.md"))
+	require.NoError(t, build.lintCompiledWorkflow(data, content, "test.md"))
 	require.Zero(t, compiler.BatchReport().WarningCount)
 
 	// Revalidate the same data in non-strict mode: only lint emits the advisory.
@@ -300,8 +303,9 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	data.Document.Source = model.NewSourceDocument(document)
 	data.Triggers = summarizeTriggers(document.Frontmatter)
 	data.WorkflowPolicy.StrictDisabled = true
-	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
-	require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
+	build = compiler.standaloneSteps()
+	require.NoError(t, build.validatePullRequestTargetTrigger(data, "test.md"))
+	require.NoError(t, build.lintCompiledWorkflow(data, content, "test.md"))
 	require.Equal(t, 1, compiler.BatchReport().WarningCount)
 
 }
@@ -448,14 +452,14 @@ jobs:
     steps:
       - run: echo safe
 `
-	require.NoError(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(
+	require.NoError(t, newJobBuilderCompiler(WithLint(true)).lintCompiledWorkflow(
 		&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, content, "test.md",
 	))
 }
 
 func TestCompilerLintRejectsInvalidGeneratedAST(t *testing.T) {
 	t.Parallel()
-	require.ErrorContains(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{}, "jobs: [", "test.md"), "cannot parse generated Actions AST")
+	require.ErrorContains(t, newJobBuilderCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{}, "jobs: [", "test.md"), "cannot parse generated Actions AST")
 }
 
 func TestCompilerLintAuthenticatedWebhookPipeline(t *testing.T) {
@@ -486,7 +490,7 @@ jobs:
 			if tc.safeOutput {
 				data.SafeOutputs = &SafeOutputsConfig{Jobs: map[string]*SafeJobConfig{"report-security-finding": {}}}
 			}
-			err := NewCompiler(WithLint(true)).lintCompiledWorkflow(data, content, "webhook.md")
+			err := newJobBuilderCompiler(WithLint(true)).lintCompiledWorkflow(data, content, "webhook.md")
 			if tc.wantError {
 				require.ErrorContains(t, err, "[secret-leak]")
 				require.ErrorContains(t, err, "CTR-017")
@@ -622,7 +626,7 @@ func TestCompilerLintPreservesThreatSuppressions(t *testing.T) {
 				Rule: "CTR-006", Reason: "Test suppression", Expires: expires,
 			}},
 		}
-		err := NewCompiler(WithLint(true)).lintCompiledWorkflow(data, content, "test.md")
+		err := newJobBuilderCompiler(WithLint(true)).lintCompiledWorkflow(data, content, "test.md")
 		if active {
 			require.NoError(t, err)
 		} else {
@@ -645,7 +649,7 @@ func TestCompilerLintCTR017SuppressionDoesNotHideOverprovisionedSecrets(t *testi
 	}
 	content := "jobs:\n  call:\n    uses: octo/shared/.github/workflows/deploy.yml@0123456789abcdef0123456789abcdef01234567\n    secrets: inherit\n"
 
-	err = NewCompiler(WithLint(true)).lintCompiledWorkflow(data, content, "test.md")
+	err = newJobBuilderCompiler(WithLint(true)).lintCompiledWorkflow(data, content, "test.md")
 	require.ErrorContains(t, err, "[overprovisioned-secrets]")
 }
 
@@ -653,7 +657,7 @@ func TestCompilerLintWarningsRemainAdvisory(t *testing.T) {
 	t.Parallel()
 	content := "jobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: example/action@main\n"
 	compiler := NewCompiler(WithLint(true))
-	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, content, "test.md"))
+	require.NoError(t, compiler.standaloneSteps().lintCompiledWorkflow(&WorkflowData{}, content, "test.md"))
 	require.Positive(t, compiler.BatchReport().WarningCount)
 }
 
@@ -800,14 +804,14 @@ func TestCompilerLintAllowsOnlyWellFormedMutableActionRefs(t *testing.T) {
 			data := &WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}
 			compiler := NewCompiler(WithLint(true))
 			compiler.allowActionRefs = allow
-			err = compiler.lintCompiledWorkflow(data, "on: workflow_dispatch\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: example/action@v1\n", "test.md")
+			err = compiler.standaloneSteps().lintCompiledWorkflow(data, "on: workflow_dispatch\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: example/action@v1\n", "test.md")
 			if allow {
 				require.NoError(t, err)
 				require.Positive(t, compiler.BatchReport().WarningCount)
 			} else {
 				require.ErrorContains(t, err, "[action-pin]")
 			}
-			require.ErrorContains(t, compiler.lintCompiledWorkflow(data,
+			require.ErrorContains(t, compiler.standaloneSteps().lintCompiledWorkflow(data,
 				"on: workflow_dispatch\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: example/action\n", "test.md"), "Malformed action")
 		})
 	}
@@ -1118,7 +1122,7 @@ func TestCompilerLintUnavailableJavaScriptDoesNotCountAsWarning(t *testing.T) {
 			t.Parallel()
 			compiler := NewCompiler(WithLint(true))
 			compiler.dryRun = dryRun
-			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}},
+			require.NoError(t, compiler.standaloneSteps().lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}},
 				"on: workflow_dispatch\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md"))
 			require.Zero(t, compiler.BatchReport().WarningCount)
 		})

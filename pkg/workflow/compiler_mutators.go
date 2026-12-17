@@ -107,7 +107,7 @@ func (c *compilerInputs) recordLowSeverityWarning(path, message string) {
 }
 
 // ResetWarningCount resets the warning counter to zero
-func (c *Compiler) ResetWarningCount() {
+func (c *compilerInputs) ResetWarningCount() {
 	c.warningCount = 0
 	c.experimentalWarnings = 0
 	c.lowSeverityWarnings = 0
@@ -242,7 +242,7 @@ func (c *compilerInputs) GetSharedActionResolver() *ActionResolver {
 
 // GetSharedActionPinWarnings returns the shared action pin warning deduplication map
 // used by this compiler instance across all workflows in a batch compile.
-func (c *Compiler) GetSharedActionPinWarnings() map[string]bool {
+func (c *compilerInputs) GetSharedActionPinWarnings() map[string]bool {
 	if c.actionPinWarnings == nil {
 		c.actionPinWarnings = make(map[string]bool)
 	}

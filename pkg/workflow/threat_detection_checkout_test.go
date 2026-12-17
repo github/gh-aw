@@ -162,7 +162,7 @@ func TestDetectionRejectsAgentOnlyCheckoutCredentials(t *testing.T) {
 			Checkout:    checkout.Resolved{Entries: []*CheckoutConfig{{GitHubToken: token}}},
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
-		_, err := NewCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
+		_, err := newJobBuilderCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
 		require.ErrorContains(t, err, "configure checkout.github-token with a secret or checkout.github-app")
 	}
 }

@@ -46,7 +46,7 @@ func (c *jobBuilder) buildPushRepoMemoryJob(data *WorkflowData, detection bool) 
 	return c.assemblePushRepoMemoryJob(c.jobManager, data, detection)
 }
 
-func (c *compilerInputs) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
+func (c *compilation) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
 	return c.generateSetupStepForJob("", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
 }
 
@@ -54,7 +54,7 @@ func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, p
 	return c.assembleConsolidatedSafeOutputsJob(c.outputInputs(path), data, name)
 }
 
-func (c *compilerInputs) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
+func (c *compilation) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
 	return c.buildBoundHandlerManagerStep(c.engineBinding, data)
 }
 

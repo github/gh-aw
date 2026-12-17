@@ -163,7 +163,7 @@ func TestCopilotDetectionGitHubPackageEffectiveRules(t *testing.T) {
 				Network:        NetworkPermissions{Allowed: tt.allowed, Blocked: tt.blocked, ExplicitlyDefined: true},
 				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false}},
 			}
-			command := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
+			command := strings.Join(newJobBuilderCompiler().buildExternalDetectorExecutionStep(data), "")
 			allowed := firewallDomainRules(t, command, "allowDomains")
 			for _, host := range githubPackageRegistryDomains {
 				if slices.Contains(allowed, host) {
@@ -242,7 +242,7 @@ func TestExternalDetectorPreservesBlocksWithoutAllowDomains(t *testing.T) {
 				Network:     NetworkPermissions{Blocked: []string{"blocked.example.com"}},
 				Runtimes:    runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "24.21.0"}}},
 			}
-			command := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
+			command := strings.Join(newJobBuilderCompiler().buildExternalDetectorExecutionStep(data), "")
 			require.Empty(t, firewallDomainRules(t, command, "allowDomains"), "expected an explicitly empty detector allowlist")
 			if got := firewallDomainRules(t, command, "blockDomains"); !slices.Equal(got, []string{"blocked.example.com"}) {
 				t.Errorf("detector block rules = %v", got)

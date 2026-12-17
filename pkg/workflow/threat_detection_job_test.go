@@ -517,7 +517,7 @@ func TestDetectionSetupDependentConditions(t *testing.T) {
 		})
 	}
 
-	steps := parseSteps(strings.Join(NewCompiler().buildDetectionJobSteps(
+	steps := parseSteps(strings.Join(newJobBuilderCompiler().buildDetectionJobSteps(
 		dataForTest(true), activationResult{hasActivation: true},
 	), ""))
 	require.NotContains(t, steps, "Setup Scripts")

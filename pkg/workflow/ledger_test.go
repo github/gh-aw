@@ -124,7 +124,7 @@ func TestCommentBackedLedgerConfiguration(t *testing.T) {
 	require.Contains(t, string(lock), "ledger_map_put")
 	require.Contains(t, string(lock), "github-token: ${{ secrets.MEMORY_TOKEN }}")
 	require.Contains(t, extractJobSection(string(lock), pushLedgerChangesJobName), "queue: max")
-	job, err := compiler.buildPushLedgerChangesJob(data, false)
+	job, err := compiler.standaloneSteps().buildPushLedgerChangesJob(data, false)
 	require.NoError(t, err)
 	require.Equal(t, "always() && needs.safe_outputs.result == 'success'", job.If)
 	require.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
@@ -137,7 +137,7 @@ func TestCommentBackedLedgerConfiguration(t *testing.T) {
 	require.Contains(t, strings.Join(job.Steps, ""), `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
 	require.NotContains(t, strings.Join(job.Steps, ""), "github-token: ${{ secrets.MEMORY_TOKEN }}")
 	var projectionStep strings.Builder
-	require.NoError(t, compiler.generateLedgerProjectionStep(&projectionStep, data))
+	require.NoError(t, compiler.standaloneSteps().generateLedgerProjectionStep(&projectionStep, data))
 	require.Contains(t, projectionStep.String(), "GH_AW_COMMENT_MEMORY_TOKEN: ${{ secrets.MEMORY_TOKEN }}")
 	require.Contains(t, projectionStep.String(), `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
 	require.NotContains(t, projectionStep.String(), "github-token: ${{ secrets.MEMORY_TOKEN }}")
@@ -256,7 +256,7 @@ func TestLedgerPersistenceConcurrencyQueue(t *testing.T) {
 			t.Run(storage.name+"/"+queue.name, func(t *testing.T) {
 				config, err := testDecodeLedger(storage.declaration)
 				require.NoError(t, err)
-				job, err := NewCompiler().buildPushLedgerChangesJob(&WorkflowData{
+				job, err := newJobBuilderCompiler().buildPushLedgerChangesJob(&WorkflowData{
 					WorkflowPolicy: workflowpolicy.Resolved{Features: queue.features},
 					Tools:          &ToolsConfig{Memory: memory.Config{Ledger: config, Comment: &CommentMemoryConfig{}}},
 				}, false)
@@ -330,7 +330,7 @@ func TestCommentMemoryLedgerTokenSource(t *testing.T) {
 				},
 			}
 			var step strings.Builder
-			require.NoError(t, NewCompiler().generateLedgerProjectionStep(&step, data))
+			require.NoError(t, newJobBuilderCompiler().generateLedgerProjectionStep(&step, data))
 			require.Contains(t, step.String(), "GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "+strconv.Quote(tc.source))
 		})
 	}
@@ -776,7 +776,7 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 	require.NoError(t, json.Unmarshal([]byte(handlerJSON), &handlerConfig))
 	require.Equal(t, ledgerDefinitions, handlerConfig["ledger_append"].(map[string]any)["ledgers"])
 
-	job, err := NewCompiler().buildPushLedgerChangesJob(data, false)
+	job, err := newJobBuilderCompiler().buildPushLedgerChangesJob(data, false)
 	require.NoError(t, err)
 	require.Contains(t, job.Needs, "safe_outputs")
 	jobSteps := strings.Join(job.Steps, "")
@@ -806,7 +806,7 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 	require.NotContains(t, safeOutputsEnv, "GH_AW_LEDGER_TRANSACTIONS")
 
 	var projectionStep strings.Builder
-	require.NoError(t, NewCompiler().generateLedgerProjectionStep(&projectionStep, data))
+	require.NoError(t, newJobBuilderCompiler().generateLedgerProjectionStep(&projectionStep, data))
 	require.Contains(t, projectionStep.String(), "Create read-only ledger projections")
 	require.Contains(t, projectionStep.String(), "create_ledger_projection.cjs")
 }
@@ -877,9 +877,9 @@ func TestLedgerConfigEncodingErrors(t *testing.T) {
 
 	data := &WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{Ledger: config}}}
 	var projectionStep strings.Builder
-	require.ErrorContains(t, NewCompiler().generateLedgerProjectionStep(&projectionStep, data), "failed to encode ledger projection configuration")
+	require.ErrorContains(t, newJobBuilderCompiler().generateLedgerProjectionStep(&projectionStep, data), "failed to encode ledger projection configuration")
 
-	_, err = NewCompiler().buildPushLedgerChangesJob(data, false)
+	_, err = newJobBuilderCompiler().buildPushLedgerChangesJob(data, false)
 	require.ErrorContains(t, err, "failed to encode ledger persistence configuration")
 }
 

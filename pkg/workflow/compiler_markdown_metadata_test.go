@@ -598,7 +598,7 @@ func TestCompilerMarkdownMetadataRepresentativeWorkflowScope(t *testing.T) {
 	data, err := c.ParseWorkflowFile(file)
 	require.NoError(t, err)
 	c.markdownPath = file
-	result, _ := c.collectMarkdownMetadataCatalogs(data)
+	result, _ := c.standaloneSteps().collectMarkdownMetadataCatalogs(data)
 	encoded, err := json.Marshal(result)
 	require.NoError(t, err)
 	digest := sha256.Sum256([]byte(strings.ReplaceAll(data.Document.FrontmatterYAML, "\r\n", "\n")))
