@@ -172,22 +172,21 @@ type CompileResult struct {
 // compileState holds per-compile scratch state and caches that exist only during
 // a single compilation and are reset at the start of every compile.
 type compileState struct {
-	features                  featureBindings
-	policy                    compilePolicy // effective host compilation policy bound for this compile run
-	jobEnv                    *workflowEnvView
-	hashes                    *workflowHashes                 // source fingerprints computed before rendering
-	jobBodyRenderCount        int                             // number of times the job body was rendered in this compile
-	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
-	compiledPromptMarkdown    []string                        // compiler-substituted prompt templates for runtime metadata provenance
-	compiledMarkdownMetadata  *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
-	dynamicSecretReferences   []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
-	actionResolutionFailures  []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures
-	dockerImages              []string                        // container images collected during compile (pinned refs when pins are cached)
-	dockerImagePins           []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
-	resolvedSafeOutputActions map[string]*SafeOutputActionConfig
-	compiledVersion           string // emitted compiler version (GetCompiledVersionForEmission(c.version))
-	cache                     *buildCache
-	pullRequestTargetWarned   bool
+	features                 featureBindings
+	policy                   compilePolicy // effective host compilation policy bound for this compile run
+	jobEnv                   *workflowEnvView
+	hashes                   *workflowHashes                 // source fingerprints computed before rendering
+	jobBodyRenderCount       int                             // number of times the job body was rendered in this compile
+	generatedActionRefs      map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
+	compiledPromptMarkdown   []string                        // compiler-substituted prompt templates for runtime metadata provenance
+	compiledMarkdownMetadata *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
+	dynamicSecretReferences  []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
+	actionResolutionFailures []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures
+	dockerImages             []string                        // container images collected during compile (pinned refs when pins are cached)
+	dockerImagePins          []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
+	compiledVersion          string                          // emitted compiler version (GetCompiledVersionForEmission(c.version))
+	cache                    *buildCache
+	pullRequestTargetWarned  bool
 }
 
 // Only a build owns a cache. Validation and job setup share runtime detection
