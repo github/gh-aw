@@ -1,11 +1,15 @@
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
-const { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } = require("node:fs");
+const { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { dirname, join } = require("node:path");
 const test = require("node:test");
 
-const SCRIPT = join(__dirname, "..", ".github", "workflows", "shared", "code-health-explore.cjs");
+const { buildCopilotSDKPermissionHandler } = require("../actions/setup/js/copilot_sdk_permissions.cjs");
+
+const REPO_ROOT = join(__dirname, "..");
+const WORKFLOWS_DIR = join(REPO_ROOT, ".github", "workflows");
+const SCRIPT = join(WORKFLOWS_DIR, "shared", "code-health-explore.cjs");
 
 function makeFixture(t) {
   const root = mkdtempSync(join(tmpdir(), "code-health-explore-test-"));
@@ -109,4 +113,34 @@ test("normalizes absolute/relative paths, rejects untracked files, and recovers 
   writeFileSync(join(cache, "checked.json"), "{not valid json");
   const recovered = run("pick", "--cooldown-days=30");
   assert.equal(recovered.picked.length, 2);
+});
+
+test("compiled code-health workflows allow sampling with a read-only checkout", () => {
+  const lockFiles = readdirSync(WORKFLOWS_DIR)
+    .filter(name => /^code-health-.*\.lock\.yml$/.test(name))
+    .sort();
+  assert.equal(lockFiles.length, 6, `expected 6 code-health lock files, found ${lockFiles.length}`);
+
+  for (const name of lockFiles) {
+    const content = readFileSync(join(WORKFLOWS_DIR, name), "utf8");
+    // Shell redirection and utility output flags are writes at the filesystem layer, not SDK edit requests.
+    const agent = content.split(/\r?\n/).find(line => line.includes("awf --config"));
+    assert.ok(agent?.includes('--mount "${{ github.workspace }}:${{ github.workspace }}:ro"'), `${name}: agent shell must not be able to write to the checkout`);
+    assert.ok(agent.includes("--mount /tmp/gh-aw:/tmp/gh-aw:rw"), `${name}: sampler must be able to update cache memory`);
+
+    const match = content.match(/GH_AW_COPILOT_SDK_TOOL_CONFIG:\s*'([^']+)'/);
+    assert.ok(match, `${name} must run in Copilot SDK mode so multi-word shell(node <script>:*) rules are enforced`);
+
+    const toolConfig = JSON.parse(match[1]);
+    assert.equal(toolConfig.capabilities?.bash, true, `${name}: expected bash capability`);
+    assert.equal(toolConfig.capabilities?.edit, false, `${name}: expected edit capability disabled`);
+
+    const handler = buildCopilotSDKPermissionHandler(toolConfig.permissions, () => ({ kind: "approve-once" }), { workspaceRoot: "/repo" });
+    const cooldown = name === "code-health-contracts.lock.yml" ? 14 : 30;
+    const sampler = "node .github/workflows/shared/code-health-explore.cjs";
+    assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} pick --cooldown-days=${cooldown}` }).kind, "approve-once", `${name}: pick must be allowed`);
+    assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} record clean 'pkg/workflow/compiler.go' --cooldown-days=${cooldown}` }).kind, "approve-once", `${name}: record must be allowed`);
+    assert.equal(handler({ kind: "shell", fullCommandText: "node -e 'process.exit(0)'" }).kind, "reject", `${name}: arbitrary node -e must be rejected`);
+    assert.equal(handler({ kind: "write", fileName: "/repo/pkg/workflow/compiler.go" }).kind, "reject", `${name}: writes must be rejected`);
+  }
 });

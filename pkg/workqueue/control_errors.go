@@ -13,15 +13,17 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 )
 
+const legacyFieldRecovery = "Do not reset the queue for this error alone. Check the ledger version and the rejected record. If you confirm a v5 ledger with the retired fairness_key or per_account_limit protocol fields, follow the work-queue reference (Older ledgers)."
+
 // controlErrorExplanations are the operator explanations of queue control
 // failure codes, shown in step summaries and diagnostics.
 var controlErrorExplanations = map[string]string{
-	"request_invalid":                            "The queue request or one of its operations is malformed. Inspect the staged intent and the compiled policy environment; replay rejects requests outside the closed v6 shapes. A ledger written before fairness_key and per_account_limit were removed must be reset (work-queue reference, Version 5 ledgers with fairness_key).",
+	"request_invalid":                            "The queue request or one of its operations is malformed. Inspect the staged intent and the compiled policy. " + legacyFieldRecovery,
 	"unauthorized_operation":                     "This job's queue role cannot publish the requested operation. Check the workflow's tools.work-queue role; dispatchers claim Work, workers settle only their own bound Claims.",
 	"actor_unauthorized":                         "The publishing job belongs to another repository than the queue. Queue writes come only from workflows of the queue's own repository.",
 	"unsupported_protocol":                       "Check the compiled policy version and the ledger head. Recompile and publish workflows with an outdated policy; do not reset a v6 ledger. " + olderLedgerRecovery,
 	"ledger_invalid":                             "The queue ledger failed validation. Inspect the work-queue branch history; do not delete the queue.",
-	"checkpoint_invalid":                         "The queue checkpoint failed validation. Inspect the work-queue branch history and restore the prior content from Git; do not delete the queue. A checkpoint written before fairness_key was removed cannot be restored; reset the queue instead (work-queue reference, Version 5 ledgers with fairness_key).",
+	"checkpoint_invalid":                         "The queue checkpoint failed validation. For a damaged v6 checkpoint, inspect the work-queue branch history and restore the last valid ledger from Git. " + legacyFieldRecovery,
 	"cas_exhausted":                              "The queue branch changed on every publication attempt. Concurrent writers are active; the next run re-plans against the new head.",
 	"ledger_limit":                               "The ledger reached its byte bound. Run agentics-maintenance to checkpoint the queue.",
 	"repository_unavailable":                     "The queue repository could not be read with the selected token. Check the token's contents permission on this repository.",
