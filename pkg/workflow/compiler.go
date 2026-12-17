@@ -360,8 +360,7 @@ func (c *compilation) validateFinalYAML(workflowData *WorkflowData, markdownPath
 
 	if needsBrokerRunnerCheck {
 		if jobs := tokenBrokerSelfHostedJobs(parsedWorkflow); len(jobs) > 0 {
-			c.emitDiagnostic(console.FormatWarningMessageStderr(tokenBrokerSelfHostedWarning(jobs)))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(console.FormatWarningMessageStderr(tokenBrokerSelfHostedWarning(jobs)))
 		}
 	}
 
@@ -431,8 +430,7 @@ func (c *compilation) validateFinalYAML(workflowData *WorkflowData, markdownPath
 		if err := c.validateContainerImages(workflowData); err != nil {
 			// Treat container image validation failures as warnings, not errors
 			// This is because validation may fail due to auth issues locally (e.g., private registries)
-			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", fmt.Sprintf("container image validation failed: %v", err)))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", fmt.Sprintf("container image validation failed: %v", err)))
 		}
 
 		// Validate runtime packages (npx, uv)
@@ -453,8 +451,7 @@ func (c *compilation) validateFinalYAML(workflowData *WorkflowData, markdownPath
 			return formatCompilerError(markdownPath, "error", fmt.Sprintf("repository feature validation failed: %v", err), err)
 		}
 	} else if c.verbose {
-		c.emitDiagnostic(console.FormatWarningMessageStderr("Schema validation available but skipped (use SetSkipValidation(false) to enable)"))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessageStderr("Schema validation available but skipped (use SetSkipValidation(false) to enable)"))
 	}
 
 	return nil

@@ -169,8 +169,7 @@ func (c *compilerInputs) renderStepFromMap(out *strings.Builder, step map[string
 	if sanitized, warnings, changed := sanitizeRunStepExpressions(step); changed {
 		stepConversionLog.Printf("Sanitized run-step expressions: %d warning(s) emitted", len(warnings))
 		for _, w := range warnings {
-			c.emitDiagnostic(console.FormatWarningMessageStderr(w))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(console.FormatWarningMessageStderr(w))
 		}
 		step = sanitized
 	}

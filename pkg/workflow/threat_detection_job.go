@@ -205,8 +205,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 							"this expression will silently evaluate to an empty string at runtime.",
 						builtinJobName,
 					)
-					c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
-					c.IncrementWarningCount()
+					c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
 				}
 			}
 		}
