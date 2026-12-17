@@ -147,7 +147,8 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 	compiler := &Compiler{}
 	engine := NewCopilotEngine()
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, engine, workflowData, nil))
+	_, setupErr := compiler.generateMCPSetup(&yaml, engine, workflowData, nil)
+	require.NoError(t, setupErr)
 
 	setup := yaml.String()
 	assert.Contains(t, setup, `ghcr.io/github/gh-aw-mcpg:`+string(constants.DefaultMCPGatewayVersion))
@@ -668,7 +669,7 @@ func TestStaticEnclaveGitHubScopeOverrideWarningIncrementsWarningCount(t *testin
 	data := enclaveGitHubToolsWorkflowData()
 	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 
-	require.NoError(t, compiler.validateCoreToolConfiguration(data, ""))
+	require.NoError(t, compiler.validateCoreToolConfiguration(compiler.engineBinding, data, ""))
 
 	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 }

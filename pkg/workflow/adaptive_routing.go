@@ -49,10 +49,7 @@ func RoutingHistoryBranchName(workflowID string) (string, bool) {
 }
 
 func (c *Compiler) adaptiveRoutingActive(data *WorkflowData) bool {
-	if c.compileState.active {
-		return data != nil && c.compileState.features.adaptive.Enabled && !c.compileState.policy.UseSamples && !c.compileState.dryRunNarrowed
-	}
-	return !c.effectiveUseSamples(data) && adaptiveRoutingActive(data)
+	return !c.useSamples && adaptiveRoutingActive(data)
 }
 
 func adaptiveRoutingActive(data *WorkflowData) bool {

@@ -958,7 +958,7 @@ func buildTopLevelOnlyEngineConfig(topLevelModel string) (string, *EngineConfig,
 }
 
 // getAgenticEngine returns the agentic engine for the given engine setting
-func (c *Compiler) getAgenticEngine(engineSetting string) (CodingAgentEngine, error) {
+func (c engineBinding) getAgenticEngine(engineSetting string) (CodingAgentEngine, error) {
 	if engineSetting == "" {
 		defaultEngine := c.engineRegistry.GetDefaultEngine()
 		engineLog.Printf("Using default engine: %s", defaultEngine.GetID())

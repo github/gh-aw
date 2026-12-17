@@ -1,0 +1,10 @@
+{"ok":true,"value":1}
+{"ok":true,"value":3}
+{"ok":true,"value":2}
+{"code":"continuation_config_invalid","ok":false}
+{"code":"continuation_config_invalid","ok":false}
+{"code":"continuation_config_invalid","ok":false}
+{"code":"continuation_inbound_invalid","ok":false}
+{"code":"continuation_inbound_invalid","ok":false}
+{"code":"continuation_inbound_invalid","ok":false}
+{"ok":true,"value":0}

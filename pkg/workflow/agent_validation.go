@@ -141,11 +141,11 @@ func validateMaxTurnsConfig(budgetsCfg budgets.Config, engine CodingAgentEngine)
 
 // emitContextWindowSupportWarning warns when the resolved engine configuration,
 // including imported engine settings, sets context-window for an unsupported engine.
-func (c *Compiler) emitContextWindowSupportWarning(workflowData *WorkflowData) {
+func (c *Compiler) emitContextWindowSupportWarning(engines engineBinding, workflowData *WorkflowData) {
 	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.ContextWindow == 0 {
 		return
 	}
-	engine, err := c.getAgenticEngine(ResolveEngineID(workflowData))
+	engine, err := engines.getAgenticEngine(ResolveEngineID(workflowData))
 	if err != nil {
 		return
 	}

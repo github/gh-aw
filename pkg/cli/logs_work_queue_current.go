@@ -80,12 +80,11 @@ func currentWorkQueueDiagnosticError(stage string, err error) error {
 	return fmt.Errorf("current snapshot %s rejected (%s)", stage, code)
 }
 
-// currentWorkQueueEnvelope defines cli.WorkQueueSnapshot. TransactionLog is a
-// field-set source only: the runtime replays the ledger and omits it from its reply.
+// currentWorkQueueEnvelope is the replayed activation snapshot envelope; the
+// runtime replays the ledger and omits it from its reply.
 type currentWorkQueueEnvelope struct {
 	Version        int                   `json:"version"`
 	SHA            *string               `json:"sha"`
-	TransactionLog string                `json:"transactionLog"`
 	Origin         workqueue.Actor       `json:"origin"`
 	Role           string                `json:"role"`
 	Worker         *workqueue.Assignment `json:"worker"`
@@ -183,7 +182,7 @@ func currentWorkQueueAssignmentReceipt(state workqueue.Projection, assignment wo
 	return &WorkQueueAssignmentReceipt{DispatchID: dispatch.DispatchID, State: dispatch.State, Run: dispatch.Run, Claims: claims}, nil
 }
 
-// workQueueFinishIntent is one line of work-queue.finish.jsonl, written by work_queue_intents.cjs.
+// workQueueFinishIntent is one line of work-queue.finish.jsonl, staged by the work queue MCP server.
 type workQueueFinishIntent struct {
 	Version int    `json:"version"`
 	Handle  string `json:"claim_handle"`

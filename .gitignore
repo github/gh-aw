@@ -134,6 +134,7 @@ examples/*.lock.yml
 
 # Large test data files
 actions/setup/js/test-*/
+actions/setup/js/.cache/
 !actions/setup/js/test-data/
 sample-logs/
 *.invalid.yml

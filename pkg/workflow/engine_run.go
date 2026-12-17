@@ -81,20 +81,16 @@ func (p actionPinServices) mainOptions(data *WorkflowData) agentrun.MainOptions 
 
 // NewMainEngineRun projects execution grants after tool defaults and MCP setup.
 func NewMainEngineRun(data *WorkflowData) *EngineRun {
-	return newMainEngineRun(data, actionPinServices{})
+	return newMainEngineRun(data, actionPinServices{}, nil)
 }
 
-func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
+func newMainEngineRun(data *WorkflowData, pins actionPinServices, safeOutputInputs map[string]string) *EngineRun {
 	if data == nil {
 		return nil
 	}
 	opts := pins.mainOptions(data)
 	opts.AgentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
-	if pins.allowedDomains != nil {
-		if domains, ok := pins.allowedDomains(data); ok {
-			opts.AllowedDomains = &domains
-		}
-	}
+	opts.AllowedDomains = pins.allowedDomains
 	useSamples := effectiveSamplesFlag(data, pins.useSamples)
 	opts.SkipTimeoutHeadroom = useSamples
 	opts.AdaptiveRouting = !useSamples && opts.AdaptiveRouting
@@ -104,7 +100,7 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 		opts.SafeOutputsConfigured = true
 		opts.StageSafeOutputArtifacts = usesSafeOutputsArtifactStaging(data.SafeOutputs)
 		opts.SafeOutputEnv = map[string]string{}
-		applySafeOutputEnvToMap(opts.SafeOutputEnv, data, pins.safeOutputsInputEnvVars, pins.trial)
+		applySafeOutputEnvToMap(opts.SafeOutputEnv, data, safeOutputInputs, pins.trial)
 	}
 	return agentrun.NewMain(data, opts)
 }

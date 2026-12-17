@@ -226,13 +226,14 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		c.SetContext(ctx)
-		require.NoError(t, c.validateEngineDurable(&data))
+		resolution := engineResolution{c, c.engineBinding}
+		require.NoError(t, resolution.validateEngineDurable(&data))
 		_, err := os.Stat(logFile)
 		require.ErrorIs(t, err, os.ErrNotExist, "canceled validation must not invoke gh")
 
 		c.SetContext(t.Context())
 		c.actionResolver = NewActionResolver(c.GetSharedActionCache())
-		require.NoError(t, c.validateEngineDurable(&data))
+		require.NoError(t, resolution.validateEngineDurable(&data))
 		calls, err := os.ReadFile(logFile)
 		require.NoError(t, err)
 		require.Contains(t, string(calls), "octo-org/custom-setup-node")
@@ -355,7 +356,7 @@ func TestSecretRedactionUsesStagedPlan(t *testing.T) {
 	render := func(engine string, plan *DurableExecutionPlan) string {
 		var step strings.Builder
 		data := &WorkflowData{Engine: &EngineConfig{ID: engine}}
-		NewCompiler().generateTrackedSecretRedactionStep(&step, "", data, plan)
+		newJobBuilderCompiler().generateTrackedSecretRedactionStep(&step, "", data, plan)
 		return step.String()
 	}
 

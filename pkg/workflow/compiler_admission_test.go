@@ -399,13 +399,14 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 }
 
 func TestAdmissionConclusionWorkQueueParticipant(t *testing.T) {
+	compiler := newJobBuilderCompiler()
+	compiler.compileState.features.admission = true
 	data := &WorkflowData{
-		Triggers:    TriggerSummary{RunGating: rungating.Resolved{Admission: true}},
 		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{},
 	}
-	job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
+	job, err := compiler.buildConclusionJob(data, "agent", []string{"safe_outputs"})
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
@@ -413,7 +414,7 @@ func TestAdmissionConclusionWorkQueueParticipant(t *testing.T) {
 	for _, name := range []string{"Generate usage activity summary and unified session", "Report admission conclusion", "Upload usage artifact"} {
 		assert.Equal(t, 1, strings.Count(steps, "name: "+name+"\n"))
 	}
-	assert.Less(t, strings.Index(steps, "reconcile_work_queue_run.cjs"), strings.Index(steps, "Generate usage activity summary and unified session"))
+	assert.Less(t, strings.Index(steps, "work-queue step terminate"), strings.Index(steps, "Generate usage activity summary and unified session"))
 	assert.Less(t, strings.Index(steps, "Generate usage activity summary and unified session"), strings.Index(steps, "Upload usage artifact"))
 	assert.Greater(t, strings.Index(steps, "Retry upload usage artifact"), strings.Index(steps, "Upload usage artifact"))
 	assert.Less(t, strings.Index(steps, "Retry upload usage artifact"), strings.Index(steps, "Report admission conclusion"))
@@ -425,7 +426,7 @@ func TestAdmissionConclusionUploadOrdering(t *testing.T) {
 		if worker {
 			data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
 		}
-		job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+		job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 		require.NoError(t, err)
 		require.NotNil(t, job)
 		steps := strings.Join(job.Steps, "")
@@ -455,9 +456,10 @@ func TestConclusionAdmissionRequiresValidWorkflowHashes(t *testing.T) {
 		{name: "uppercase hash", frontmatterHash: strings.Repeat("A", 64), bodyHash: strings.Repeat("b", 64)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := NewCompiler().buildConclusionJob(&WorkflowData{
+			compiler := newJobBuilderCompiler()
+			compiler.compileState.features.admission = true
+			_, err := compiler.buildConclusionJob(&WorkflowData{
 				DisplayName: "test",
-				Triggers:    TriggerSummary{RunGating: rungating.Resolved{Admission: true}},
 				SafeOutputs: &SafeOutputsConfig{},
 				Document:    WorkflowDocument{FrontmatterHash: tc.frontmatterHash, BodyHash: tc.bodyHash},
 			}, "agent", nil)
@@ -476,8 +478,9 @@ func TestAdmissionJobCannotBeCustomized(t *testing.T) {
 			{"steps": []any{map[string]any{"run": "echo unsafe"}}},
 		} {
 			data := &WorkflowData{Jobs: map[string]any{name: config}}
-			require.ErrorContains(t, NewCompiler().applyBuiltinJobPreSteps(data), "jobs."+name+" is compiler-owned")
-			require.ErrorContains(t, NewCompiler().applyBuiltinJobAugmentations(data), "jobs."+name+" is compiler-owned")
+			compiler := newJobBuilderCompiler()
+			require.ErrorContains(t, compiler.applyBuiltinJobPreSteps(data), "jobs."+name+" is compiler-owned")
+			require.ErrorContains(t, compiler.applyBuiltinJobAugmentations(data), "jobs."+name+" is compiler-owned")
 		}
 	}
 

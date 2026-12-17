@@ -11,19 +11,15 @@ import (
 
 const workQueueWorkerRunName = workqueueslice.WorkerRunName
 
-func buildWorkQueueAgentSteps(queue workqueueslice.Resolved, getActionPin func(string) string) agentStepSlots {
+func buildWorkQueueAgentSteps(queue workqueueslice.Resolved) agentStepSlots {
 	if !queue.Enabled() {
 		return agentStepSlots{}
 	}
-	return agentStepSlots{beforeRedaction: agentSteps{{
-		"      - name: Collect work queue intents",
-		"        if: always()",
-		"        uses: " + getActionPin("actions/github-script"),
-		"        with:",
-		"          script: |",
-		"            const { main } = require('${{ runner.temp }}/gh-aw/actions/collect_work_queue_intents.cjs');",
-		"            main({ core });",
-	}}}
+	step := GitHubActionStep{"      - name: Collect work queue intents", "        if: always()"}
+	for _, line := range slices.Concat(workQueueStepEnv(workQueueCLIDefaultToken, nil), workQueueStepRun("collect-intents")) {
+		step = append(step, strings.TrimSuffix(line, "\n"))
+	}
+	return agentStepSlots{beforeRedaction: agentSteps{step}}
 }
 
 func workQueueSubmitDisabled(data *WorkflowData) bool {

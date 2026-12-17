@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { isDeepStrictEqual } = require("node:util");
-const { parseStrictJSON } = require("./work_queue_codec.cjs");
+const { parseStrictJSON } = require("./strict_json.cjs");
 const { CATEGORIES, readBoundedJSON, validateReport, publishableResult } = require("./threat_report_result.cjs");
 
 // Only these fixed diagnostics may be printed. Raw parser and filesystem errors can

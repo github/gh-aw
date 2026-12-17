@@ -190,7 +190,7 @@ func TestAWQueueRejectsGlobalAndWorkflowIssueDefinitions(t *testing.T) {
 	data.Tools.WorkQueue = workqueueslice.FromConfig(workqueueslice.Config{
 		Enabled:                true,
 		WorkflowIssuesDeclared: true,
-		Issues:                 &workqueueslice.IssuesConfig{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30},
+		Issues:                 &workqueue.IssuesSettings{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30},
 	}, workqueueslice.ParseFacts{})
 	_, err := c.PrepareWorkQueuePolicy(data, "dispatcher.md")
 	require.ErrorContains(t, err, "conflicts")
@@ -219,7 +219,7 @@ func TestAWQueueWorkerCarriesCompiledPolicy(t *testing.T) {
 
 func TestAWQueueRepositoryPolicyPrefersIssueProjection(t *testing.T) {
 	plain := workqueueslice.Bound{PolicyJSON: `{"plain":true}`}
-	issues := workqueueslice.Bound{PolicyJSON: `{"issues":true}`, Issues: &workqueueslice.IssuesConfig{Label: "work"}}
+	issues := workqueueslice.Bound{PolicyJSON: `{"issues":true}`, Issues: &workqueue.IssuesSettings{Label: "work"}}
 	observer := workqueueslice.Bound{}
 	require.Empty(t, WorkQueuePolicies{observer}.repositoryPolicyJSON())
 	require.JSONEq(t, `{"plain":true}`, WorkQueuePolicies{observer, plain}.repositoryPolicyJSON())

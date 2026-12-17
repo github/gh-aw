@@ -92,10 +92,9 @@ type actionPinServices struct {
 	recordGeneratedRef                   func(string)
 	recordResolutionFailure              func(GHAWManifestResolutionFailure)
 	recordDockerImages                   func([]string, []GHAWManifestContainer)
-	safeOutputsInputEnvVars              map[string]string
 	compiledVersion                      string
 	build                                *compilerBuild
-	allowedDomains                       func(*WorkflowData) (string, bool)
+	allowedDomains                       *string
 	engineRegistry                       *EngineRegistry
 }
 
@@ -210,7 +209,7 @@ func (c *Compiler) getActionPin(repo string) string {
 					actionPinsLog.Printf("Using cached version for compiler-generated action %s because embedded version is unparseable: cache=%s embedded=%s",
 						repo, entry.Version, latestEmbedded.Version)
 					if resolver != nil {
-						resolver.markCacheKeyForContext(c.ctx, cacheKey)
+						resolver.markCacheKeyForContext(c.currentInputs().ctx, cacheKey)
 					}
 					return actionpins.FormatPinnedActionReference(repo, entry.SHA, entry.Version)
 				}
@@ -223,7 +222,7 @@ func (c *Compiler) getActionPin(repo string) string {
 			}
 			// Mark this cache key as used so it won't be pruned as orphaned
 			if resolver != nil {
-				resolver.markCacheKeyForContext(c.ctx, cacheKey)
+				resolver.markCacheKeyForContext(c.currentInputs().ctx, cacheKey)
 			}
 			return actionpins.FormatPinnedActionReference(repo, entry.SHA, entry.Version)
 		}
@@ -721,14 +720,13 @@ func applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*
 	return applyActionPinsToTypedStepsWithPins(steps, data, actionPinServices{})
 }
 
-func (c *Compiler) applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
+// Source steps are pinned once, so their failures must travel with the parsed workflow.
+func (c *Compiler) applySourceActionPins(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
 	pins := c.pinServices()
-	if !c.compileState.active && data != nil {
-		pins.recordResolutionFailure = func(f GHAWManifestResolutionFailure) {
-			data.Document.UnresolvedActions = append(data.Document.UnresolvedActions, actionpins.ResolutionFailure{
-				Repo: f.Repo, Ref: f.Ref, ErrorType: actionpins.ResolutionErrorType(f.ErrorType),
-			})
-		}
+	pins.recordResolutionFailure = func(f GHAWManifestResolutionFailure) {
+		data.Document.UnresolvedActions = append(data.Document.UnresolvedActions, actionpins.ResolutionFailure{
+			Repo: f.Repo, Ref: f.Ref, ErrorType: actionpins.ResolutionErrorType(f.ErrorType),
+		})
 	}
 	return applyActionPinsToTypedStepsWithPins(steps, data, pins)
 }

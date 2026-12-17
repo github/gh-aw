@@ -140,6 +140,14 @@ const (
 	// FilePermOwnerReadOnly is owner-only read access for immutable snapshots.
 	FilePermOwnerReadOnly fs.FileMode = 0o400
 
+	// FilePermPublicReadOnly is world read-only (0o444). Use for immutable files
+	// another user reads, such as the work queue activation snapshot.
+	FilePermPublicReadOnly fs.FileMode = 0o444
+
+	// FilePermUmask is the default create mode (0o666) that the process umask
+	// narrows. Use only where files must match Node's default fs permissions.
+	FilePermUmask fs.FileMode = 0o666
+
 	// FilePermPublic is owner read/write + world read (0o644). Use for files that
 	// are intentionally world-readable (e.g. generated files for inspection).
 	FilePermPublic fs.FileMode = 0o644
@@ -157,6 +165,10 @@ const (
 
 	// DirPermPublic is standard non-sensitive directory access (0o755).
 	DirPermPublic fs.FileMode = 0o755
+
+	// DirPermUmask is the default directory create mode (0o777) that the process
+	// umask narrows. Use only where directories must match Node's defaults.
+	DirPermUmask fs.FileMode = 0o777
 )
 
 // Network port constants

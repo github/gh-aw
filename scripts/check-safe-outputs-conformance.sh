@@ -2373,12 +2373,14 @@ check_mention_credential_confinement
 
 # SEC-009: Work-Queue Claim Adapter Repository Authorization (Section 3.x cross-repository rules)
 # Declared Claim adapters MUST specify a fixed literal target-repo validated by
-# work_queue_claim_adapters.cjs; every selected repository MUST pass assertClaimAuthorized
-# before effects execute; rejection carries E004 with work_queue_effect_scope_denied.
+# pkg/workqueue/adapters.go; every selected repository MUST pass Claim authorization
+# (assertClaimAuthorized in work_queue_client.cjs) before effects execute; rejection
+# carries E004 with work_queue_effect_scope_denied (pkg/workqueue/claim_authorize.go).
 echo "Running SEC-009: Work-Queue Claim Adapter Repository Authorization..."
 check_claim_adapter_authorization() {
-    local adapters="actions/setup/js/work_queue_claim_adapters.cjs"
-    local finish="actions/setup/js/finish_work_queue_claim.cjs"
+    local adapters="pkg/workqueue/adapters.go"
+    local authorize="pkg/workqueue/claim_authorize.go"
+    local client="actions/setup/js/work_queue_client.cjs"
     local failed=0
 
     if [ ! -f "$adapters" ]; then
@@ -2389,17 +2391,25 @@ check_claim_adapter_authorization() {
             log_high "SEC-009: Claim adapters do not require a fixed literal target-repo"
             failed=1
         fi
-        if ! grep -qE "assertClaimAuthorized\(" "$adapters"; then
-            log_high "SEC-009: Claim adapters do not authorize selected repositories via assertClaimAuthorized"
+        if ! grep -qE "\.authorize\(ctx, message" "$adapters"; then
+            log_high "SEC-009: Claim adapters do not authorize selected repositories before effects execute"
             failed=1
         fi
     fi
 
-    if [ ! -f "$finish" ]; then
-        log_high "SEC-009: Claim authorization module missing: $finish"
+    if [ ! -f "$authorize" ]; then
+        log_high "SEC-009: Claim authorization module missing: $authorize"
         failed=1
-    elif ! grep -qE "work_queue_effect_scope_denied.*E004" "$finish"; then
+    elif ! grep -qE "E004.*work_queue_effect_scope_denied" "$authorize"; then
         log_high "SEC-009: Repository allowlist rejection does not carry E004 with work_queue_effect_scope_denied"
+        failed=1
+    fi
+
+    if [ ! -f "$client" ]; then
+        log_high "SEC-009: Claim client module missing: $client"
+        failed=1
+    elif ! grep -qE "async function assertClaimAuthorized\(" "$client"; then
+        log_high "SEC-009: Claim client does not authorize selected repositories via assertClaimAuthorized"
         failed=1
     fi
 

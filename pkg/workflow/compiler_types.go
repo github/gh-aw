@@ -43,6 +43,7 @@ type Compiler struct {
 	batchState
 	stringInput bool
 	workflowRun
+	engineBinding
 	compilerBuild
 	defaultGHHost            string
 	baseCatalog              *EngineCatalog  // Immutable registration snapshot shared by workers.
@@ -80,6 +81,7 @@ type Compiler struct {
 	actionResolver           *ActionResolver          // Shared resolver for action pins across all workflows
 	actionPinWarnings        map[string]bool          // Shared cache of already-warned action pin failures (key: "repo@version")
 	importCache              *parser.ImportCache      // Shared cache for imported workflow files
+	importRequestBound       bool                     // Nested engine inspection uses the current import request.
 	workflowIdentifier       string                   // Identifier for the current workflow being compiled (for schedule scattering)
 	repositorySlug           string                   // Repository slug (owner/repo) used as seed for scattering
 	repositorySlugLocked     bool                     // If true, repositorySlug was set via --schedule-seed and must not be overridden by per-file detection
@@ -103,44 +105,55 @@ type Compiler struct {
 	engineReleaseCache       *engineReleaseCache
 	engineReleaseClient      *http.Client
 	engineReleaseNow         func() time.Time
-	workflowReads            workflowReadRecorder // Attempt outcome, retained even when compilation fails.
+	workflowReads            workflowReadRecorder // Current operation, also observed by the worker's import cache.
 	worker                   *deferredWorkflowOutput
 }
 
-// A run binds workflow-local declarations to the consuming host's adapters.
-// No job construction or validation state is shared between attempts.
-type workflowRun struct {
-	stringRun               bool
-	yamlOutput              bool
-	actionModeOverride      ActionMode
-	strictOverride          *bool
-	engineRegistry          *EngineRegistry
-	engineCatalog           *EngineCatalog
-	jobManager              *JobManager
-	stepOrderTracker        *StepOrderTracker
-	artifactManager         *ArtifactManager
-	scheduleFriendlyFormats map[int]string
-	scheduleSources         []scheduleSource
-	wildcardAppTokenSteps   map[appTokenStepKey]bool
-	sandboxedSteps          sandboxedStepExpansion
-	compileState            compileState
+// File and string entry points snapshot the receiving host's defaults. A
+// combined parse and compile shares this value, not the parser's working state.
+type fileInputs struct {
+	path           string
+	identifier     string
+	repositorySlug string
+	ctx            context.Context
 }
 
-func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
-	if parsed == nil {
-		parsed = c.baseCatalog.clone()
+func (c *Compiler) inputsFor(path string) fileInputs {
+	return fileInputs{path: path, identifier: c.workflowIdentifier, repositorySlug: c.repositorySlug, ctx: c.ctx}
+}
+
+// Standalone checks outside a parse or build use the current host defaults.
+func (c *Compiler) currentInputs() fileInputs {
+	if c.file != nil {
+		return *c.file
 	}
-	// Offline resolution belongs to the consuming host, not the parser.
-	catalog := *parsed
+	return c.inputsFor(c.markdownPath)
+}
+
+// Resolution records declarations, not adapters. Each build binds them to
+// its receiving host, even when another compiler parsed the workflow.
+type engineBinding struct {
+	engineRegistry *EngineRegistry
+	engineCatalog  *EngineCatalog
+}
+
+type workflowRun struct {
+	file             *fileInputs
+	stringRun        bool
+	yamlOutput       bool
+	strictOverride   *bool
+	jobManager       *JobManager
+	stepOrderTracker *StepOrderTracker
+	sandboxedSteps   sandboxedStepExpansion
+	compileState     compileState
+}
+
+// Each source and each build gets independent indexes over the host's adapters.
+func (c *Compiler) newEngineBinding() engineBinding {
+	catalog := c.baseCatalog.clone()
 	catalog.offline = c.verifyAuthorization
 	catalog.version = c.version
-	return workflowRun{
-		engineRegistry:   catalog.registry,
-		engineCatalog:    &catalog,
-		jobManager:       NewJobManager(),
-		stepOrderTracker: NewStepOrderTracker(),
-		artifactManager:  NewArtifactManager(),
-	}
+	return engineBinding{engineRegistry: catalog.registry, engineCatalog: catalog}
 }
 
 // CompileResult holds post-compile results returned explicitly to callers
@@ -159,30 +172,44 @@ type CompileResult struct {
 // compileState holds per-compile scratch state and caches that exist only during
 // a single compilation and are reset at the start of every compile.
 type compileState struct {
-	features                  featureBindings
-	active                    bool          // true while compiling (used to scope nested helper resets and route compile-time pin failures)
-	policy                    compilePolicy // effective host compilation policy bound for this compile run
-	dryRunNarrowed            bool          // true once original declarations validated and semantic dry-run narrowing ran
-	jobEnv                    *workflowEnvView
-	hashes                    *workflowHashes                 // source fingerprints computed before rendering
-	jobBodyRenderCount        int                             // number of times the job body was rendered in this compile
-	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
-	compiledPromptMarkdown    []string                        // compiler-substituted prompt templates for runtime metadata provenance
-	compiledMarkdownMetadata  *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
-	installedEngineVersion    string                          // version selected during agent installation, if any
-	mainWorkflowPromptPath    string                          // compiler-selected author source, not a runtime-import fragment
-	dynamicSecretReferences   []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
-	actionResolutionFailures  []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures
-	dockerImages              []string                        // container images collected during compile (pinned refs when pins are cached)
-	dockerImagePins           []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
-	safeOutputsInputEnvVars   map[string]string               // sanitized GH_AW_INPUT_* forwarding allowlist for gateway, MCP renderers, engine runs, and sample replay
-	resolvedSafeOutputActions map[string]*SafeOutputActionConfig
-	compiledVersion           string // emitted compiler version (GetCompiledVersionForEmission(c.version))
-	runtimeRequirements       []RuntimeRequirement
-	runtimeRequirementsReady  bool
-	allowedDomainsReady       bool
-	allowedDomains            string // Agent policy only, never sanitization-only domains.
-	pullRequestTargetWarned   bool
+	features                 featureBindings
+	policy                   compilePolicy // effective host compilation policy bound for this compile run
+	jobEnv                   *workflowEnvView
+	hashes                   *workflowHashes // source fingerprints computed before rendering
+	jobBodyRenderCount       int             // number of times the job body was rendered in this compile
+	pins                     *pinEvidence
+	wildcardAppTokenSteps    appTokenOrigins
+	compiledPromptMarkdown   []string              // compiler-substituted prompt templates for runtime metadata provenance
+	compiledMarkdownMetadata *GHAWMarkdownMetadata // full markdown metadata catalog built for the current compile
+	dynamicSecretReferences  []string              // computed secret selectors tracked for redaction, manifest, and safe updates
+	compiledVersion          string                // emitted compiler version (GetCompiledVersionForEmission(c.version))
+	cache                    *buildCache
+	pullRequestTargetWarned  bool
+}
+
+// Pin services can outlive the call that requested them. Bind their writes to
+// a separate allocation, never to a field overwritten when the host is reused.
+type pinEvidence struct {
+	generatedActionRefs      map[string]struct{}
+	actionResolutionFailures []GHAWManifestResolutionFailure
+	dockerImages             []string
+	dockerImagePins          []GHAWManifestContainer
+}
+
+// Standalone header and lint calls have no generated inventory.
+func (s *compileState) pinInventory() pinEvidence {
+	if s.pins == nil {
+		return pinEvidence{}
+	}
+	return *s.pins
+}
+
+// Only a build owns a cache. Validation and job setup share runtime detection
+// unless dry-run filtering changes the inputs. Empty answers are cache hits.
+type buildCache struct {
+	runtimeRequirements []RuntimeRequirement
+	runtimesReady       bool
+	agentDomains        *string // Never includes sanitization-only domains.
 }
 
 type allowedDomain struct {

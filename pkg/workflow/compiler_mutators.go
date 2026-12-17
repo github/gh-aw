@@ -9,13 +9,14 @@ import (
 	"github.com/github/gh-aw/pkg/scanfindings"
 )
 
-// SetContext sets the context used for network operations such as SHA resolution.
+// SetContext sets the default for subsequent operations. An active file keeps
+// its request, including the cancellation signal used by remote imports.
 func (c *Compiler) SetContext(ctx context.Context) {
 	if c.worker != nil {
 		ctx = context.WithValue(ctxutil.OrBackground(ctx), actionUsageKey{}, &c.worker.actionUsage)
 	}
 	c.ctx = ctx
-	if c.importCache != nil {
+	if c.importCache != nil && c.file == nil && !c.importRequestBound {
 		c.importCache.SetContext(ctx)
 	}
 }
@@ -46,7 +47,7 @@ func (c *Compiler) requestContext() context.Context {
 	if c == nil {
 		return context.Background()
 	}
-	return context.WithValue(ctxutil.OrBackground(c.ctx), defaultGHHostKey{}, c.defaultGHHost)
+	return context.WithValue(ctxutil.OrBackground(c.currentInputs().ctx), defaultGHHostKey{}, c.defaultGHHost)
 }
 
 // IsNoEmit reports whether compilation skips generating lock files.
@@ -56,8 +57,8 @@ func (c *Compiler) IsNoEmit() bool {
 
 // GetActionMode returns the current action mode
 func (c *Compiler) GetActionMode() ActionMode {
-	if c.actionModeOverride != "" {
-		return c.actionModeOverride
+	if mode := c.compileState.policy.actionModeOverride; mode != "" {
+		return mode
 	}
 	return c.actionMode
 }
@@ -120,13 +121,13 @@ func (c *Compiler) ResetWarningCount() {
 	c.engineReleaseDetails = nil
 }
 
-// SetWorkflowIdentifier sets the identifier for the current workflow being compiled
-// This is used for deterministic schedule scattering
+// SetWorkflowIdentifier sets the default schedule identity until replaced.
 func (c *Compiler) SetWorkflowIdentifier(identifier string) {
 	c.workflowIdentifier = identifier
 }
 
-// SetRepositorySlug sets the repository slug for schedule scattering
+// SetRepositorySlug sets the default for scheduling, repository checks and
+// post-processing. Parsing and compiling do not clear or replace this default.
 func (c *Compiler) SetRepositorySlug(slug string) {
 	c.repositorySlug = slug
 }
@@ -221,7 +222,7 @@ func (c *Compiler) getSharedImportCache() *parser.ImportCache {
 			baseDir = cwd
 		}
 		c.importCache = parser.NewImportCache(baseDir)
-		c.importCache.SetContext(c.ctx)
+		c.importCache.SetContext(c.currentInputs().ctx)
 		logTypes.Print("Initialized shared import cache for compiler")
 	}
 	c.importCache.SetReadOnly(c.readOnly)
@@ -270,19 +271,25 @@ func (c *Compiler) pinServices() actionPinServices {
 	services.allowRefs = c.allowActionRefs
 	services.ghes = c.ghesArtifactCompat
 	services.validateAWF = !c.skipValidation
-	services.useSamples = c.effectiveUseSamples(nil)
+	// Import lookups have only the host flag. Build lookups also see samples
+	// from the resolved workflow, even when pinning without workflow data.
+	services.useSamples = c.useSamples || c.compileState.policy.UseSamples
 	services.trial = c.effectiveTrial()
 	services.ctx = c.requestContext()
 	services.cache = c.actionCache
 	services.resolver = c.actionResolver
 	services.warnings = c.actionPinWarnings
-	services.recordGeneratedRef = c.recordGeneratedActionRef
-	services.recordResolutionFailure = c.recordActionResolutionFailure
-	services.recordDockerImages = c.recordDockerImages
-	services.safeOutputsInputEnvVars = c.compileState.safeOutputsInputEnvVars
+	if pins := c.compileState.pins; pins != nil {
+		services.recordGeneratedRef = pins.recordGeneratedActionRef
+		services.recordResolutionFailure = pins.recordActionResolutionFailure
+		services.recordDockerImages = pins.recordDockerImages
+	}
 	services.compiledVersion = c.compiledVersionForEmission()
-	services.build = &c.compilerBuild
-	services.allowedDomains = c.cachedAllowedDomains
+	build := c.compilerBuild
+	services.build = &build
+	if cache := c.compileState.cache; cache != nil {
+		services.allowedDomains = cache.agentDomains
+	}
 	services.engineRegistry = c.engineRegistry
 	return services
 }
@@ -292,8 +299,8 @@ func (c *Compiler) pinWarningServices() actionPinServices {
 	if c.worker != nil {
 		services.warnings = c.actionPinWarnings
 		services.emitWarning = c.worker.emitPinWarning
-	} else if c.writer != nil {
-		services.emitWarning = func(_ string, line string) { c.emitDiagnostic(line) }
+	} else if sink := c.diagnosticSink; sink.writer != nil {
+		services.emitWarning = func(_ string, line string) { sink.emitDiagnostic(line) }
 	}
 	return services
 }

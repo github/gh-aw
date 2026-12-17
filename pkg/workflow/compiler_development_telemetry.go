@@ -16,10 +16,10 @@ type dryRunEnvEdit struct {
 }
 
 func (c *Compiler) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData, error) {
-	if !c.activePolicy(data).DryRun {
+	if !c.dryRun {
 		return data, nil
 	}
-	result := c.applyDryRunSemanticNarrowing(data)
+	result := applyDryRunSemanticNarrowing(data)
 	defer logDryRunWorkflowChanges(data, result)
 	// Remove authored code and credentials before job construction and token wiring.
 	result.Steps = ""

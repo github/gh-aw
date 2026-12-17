@@ -833,7 +833,7 @@ imports:
 	inspectedEngine, err := compiler.ResolveEffectiveEngineID("---\nengine: copilot\n---\n", inspectedPath)
 	require.NoError(t, err)
 	assert.Equal(t, "copilot", inspectedEngine)
-	assert.Equal(t, withImportFile, compiler.markdownPath)
+	assert.Empty(t, compiler.markdownPath, "parsing and inspection must not install a source on the host")
 	require.NotNil(t, fileData.EngineDefinitions.ByID["reuse-custom"], "engine inspection must preserve the parsed workflow's custom engine")
 	require.Nil(t, compiler.engineCatalog.Get("reuse-custom"), "imports must not modify the host's catalog")
 	require.NoError(t, compiler.CompileWorkflowData(fileData, withImportFile))
@@ -876,14 +876,14 @@ engine: copilot
 `
 	plainData, err := compiler.ParseWorkflowString(plainWorkflow, "plain.md")
 	require.NoError(t, err)
-	compiler.wildcardAppTokenSteps = map[appTokenStepKey]bool{
+	compiler.compileState.wildcardAppTokenSteps = appTokenOrigins{
 		{jobName: "previous", id: "stale", clientID: "id", privateKey: "key"}: true,
 	}
 	_, err = compiler.CompileToYAML(plainData, "plain.md")
 	require.NoError(t, err)
-	assert.Empty(t, compiler.wildcardAppTokenSteps, "CompileToYAML must reset wildcardAppTokenSteps")
+	assert.Empty(t, compiler.compileState.wildcardAppTokenSteps, "CompileToYAML must reset wildcardAppTokenSteps")
 
-	// 6. Back-to-back parses without compiling clear scheduleFriendlyFormats.
+	// 6. Back-to-back parses without compiling keep schedule comments separate.
 	friendlyScheduleWorkflow := `---
 name: friendly-schedule
 on:
@@ -907,7 +907,7 @@ engine: copilot
 	require.NoError(t, err)
 	rawCronData, err := compiler.ParseWorkflowString(rawCronWorkflow, "raw-cron.md")
 	require.NoError(t, err)
-	assert.NotContains(t, rawCronData.Triggers.YAML, "Friendly format:", "second parse must not inherit previous scheduleFriendlyFormats")
+	assert.NotContains(t, rawCronData.Triggers.YAML, "Friendly format:", "second parse must not inherit previous schedule comments")
 
 	// 7. Long-lived caches, batch warnings, and workflowIdentifier stay intact.
 	assert.Same(t, actionCache, compiler.GetSharedActionCache(), "shared actionCache must persist across resets")
@@ -1003,12 +1003,12 @@ Do a basic task.
 	engine, err := compiler.getAgenticEngine("copilot")
 	require.NoError(t, err)
 	var directExecSteps, freshExecSteps strings.Builder
-	agent := &preparedAgent{engine: engine}
-	compiler.generateEngineExecutionSteps(&directExecSteps, simpleData, agent, "/tmp/agent.log")
+	agent := &preparedAgent{data: simpleData, engine: engine}
+	compiler.generateEngineExecutionSteps(&directExecSteps, agent, "/tmp/agent.log")
 	freshCompiler := NewCompiler(WithSkipValidation(true))
 	freshCompiler.quiet = true
 	freshCompiler.gitRoot = tmpDir
-	freshCompiler.generateEngineExecutionSteps(&freshExecSteps, simpleData, agent, "/tmp/agent.log")
+	freshCompiler.generateEngineExecutionSteps(&freshExecSteps, agent, "/tmp/agent.log")
 	assert.Equal(t, freshExecSteps.String(), directExecSteps.String(), "direct generateEngineExecutionSteps must not reuse prior durable plan")
 
 	var directHeader, freshHeader strings.Builder
@@ -1209,6 +1209,8 @@ func TestCompileResult_SafeOutputActionFailuresSurviveRecompile(t *testing.T) {
 on: workflow_dispatch
 engine: copilot
 strict: false
+steps:
+  - uses: unknown-org/source-action@v2
 safe-outputs:
   actions:
     custom-output:
@@ -1228,6 +1230,9 @@ safe-outputs:
 	compiler.actionResolver.offline = true
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
+	require.Len(t, data.Document.UnresolvedActions, 1)
+	sourceFailure := data.Document.UnresolvedActions[0]
+	require.Equal(t, "unknown-org/source-action", sourceFailure.Repo)
 	require.Len(t, data.SafeOutputs.Actions, 2)
 	for _, action := range data.SafeOutputs.Actions {
 		action.Inputs = map[string]*ActionYAMLInput{}
@@ -1249,15 +1254,26 @@ safe-outputs:
 		}
 		assert.Equal(t, []GHAWManifestResolutionFailure{
 			{Repo: "unknown-org/another-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"},
+			{Repo: "unknown-org/source-action", Ref: "v2", ErrorType: "dynamic_resolution_failed"},
 			{Repo: "unknown-org/unpinned-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"},
 		}, failures)
 		for _, failure := range failures {
 			assert.Contains(t, manifest.ResolutionFailures, failure)
 		}
+		require.Len(t, data.Document.UnresolvedActions, 1)
+		assert.Equal(t, sourceFailure, data.Document.UnresolvedActions[0])
 		for _, action := range data.SafeOutputs.Actions {
 			assert.Empty(t, action.ResolvedRef, "compilation must not store fallback refs on parsed actions")
 		}
 	}
+
+	cleanPath := filepath.Join(dir, "clean.md")
+	require.NoError(t, os.WriteFile(cleanPath, []byte("---\non: workflow_dispatch\nengine: copilot\nstrict: false\n---\n# Clean\n"), 0o600))
+	clean, err := compiler.ParseWorkflowFile(cleanPath)
+	require.NoError(t, err)
+	result, err := compiler.CompileWorkflowDataWithResult(clean, cleanPath)
+	require.NoError(t, err)
+	assert.Empty(t, result.ActionResolutionFailures)
 }
 
 func TestCompileResult_RuntimeSetupPreservesParsedSteps(t *testing.T) {

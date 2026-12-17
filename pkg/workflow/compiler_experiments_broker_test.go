@@ -270,7 +270,7 @@ func TestExperimentsBrokerNestedImportPrecedence(t *testing.T) {
 }
 
 func TestExperimentsBrokerJobsWithoutAssignments(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{Experiments: experiments.Config{Storage: experiments.StorageBroker}}
 	assert.Empty(t, compiler.generateExperimentSteps(data))
 	require.NoError(t, compiler.addReportExperimentsJob(data))

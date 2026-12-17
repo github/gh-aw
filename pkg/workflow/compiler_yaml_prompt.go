@@ -77,7 +77,6 @@ func splitContentIntoChunks(content string) []string {
 }
 
 func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string) ([]*ExpressionMapping, error) {
-	defer func() { c.compileState.mainWorkflowPromptPath = "" }()
 	yaml := &strings.Builder{}
 	compilerYamlPromptLog.Printf("Generating prompt for workflow: %s (markdown size: %d bytes)", data.DisplayName, len(data.Prompt.MarkdownContent))
 
@@ -102,11 +101,11 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 		return nil, err
 	}
 
-	userPromptChunks, expressionMappings, err = c.buildMainWorkflowPromptChunks(data, userPromptChunks, expressionMappings)
+	prompt, expressionMappings, err := c.buildMainWorkflowPromptChunks(data, userPromptChunks, expressionMappings)
 	if err != nil {
 		return nil, err
 	}
-	c.compileState.compiledPromptMarkdown = append(c.compileState.compiledPromptMarkdown, strings.Join(userPromptChunks, "\n"))
+	c.compileState.compiledPromptMarkdown = append(c.compileState.compiledPromptMarkdown, strings.Join(prompt.chunks, "\n"))
 	promptMarkdown := data.Prompt.MarkdownContent + "\n" + data.Prompt.PromptMarkdown + "\n" + data.Prompt.ImportedMarkdown + "\n" + c.collectRuntimeImportMarkdownForPromptExpressions(data)
 	expressionMappings, bindings := rewriteDeferredPromptExpressions(expressionMappings, data.Jobs, beforeActivationJobs, promptMarkdown)
 	expressionMappings = filterPromptExpressionsForActivation(expressionMappings, data.Jobs, beforeActivationJobs, promptMarkdown)
@@ -119,7 +118,7 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	if preActivationJobCreated {
 		activationNeeds = slices.Concat(activationNeeds, []string{string(constants.PreActivationJobName)})
 	}
-	allExpressionMappings, promptContent := c.generateUnifiedPromptCreationStepWithContent(yaml, builtinSections, userPromptChunks, expressionMappings, data, activationNeeds...)
+	allExpressionMappings, promptContent := c.generateUnifiedPromptCreationStepWithContent(yaml, builtinSections, prompt, expressionMappings, data, activationNeeds...)
 
 	// Merge all known needs.* expressions for the substitution step.
 	knownNeedsExpressions := generateKnownNeedsExpressions(data, preActivationJobCreated)
@@ -128,7 +127,7 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 		allExpressionMappings = mergeKnownNeedsExpressions(allExpressionMappings, knownNeedsExpressions)
 	}
 
-	hasRuntimeImports := sliceutil.Any(userPromptChunks, func(chunk string) bool {
+	hasRuntimeImports := sliceutil.Any(prompt.chunks, func(chunk string) bool {
 		return strings.Contains(chunk, "{{#runtime-import ") || strings.Contains(chunk, "{{#runtime-import? ")
 	})
 	c.generateInterpolationAndTemplateStep(yaml, allExpressionMappings, data, hasRuntimeImports)
@@ -194,11 +193,17 @@ func (c *Compiler) enrichExpressionMappings(data *WorkflowData, expressionMappin
 	return expressionMappings, nil
 }
 
+type assembledPrompt struct {
+	chunks []string
+	// Only exact runtime-import macros for this file render as author items.
+	// Inline and virtual prompts have no author file, even when they contain imports.
+	authorFile string
+}
+
 // buildMainWorkflowPromptChunks appends the main workflow content to userPromptChunks.
 // In inline mode it embeds the markdown directly; otherwise it emits a runtime-import macro.
 // Any expression mappings extracted from inline markdown are appended to expressionMappings.
-func (c *Compiler) buildMainWorkflowPromptChunks(data *WorkflowData, userPromptChunks []string, expressionMappings []*ExpressionMapping) ([]string, []*ExpressionMapping, error) {
-	c.compileState.mainWorkflowPromptPath = ""
+func (c *Compiler) buildMainWorkflowPromptChunks(data *WorkflowData, userPromptChunks []string, expressionMappings []*ExpressionMapping) (assembledPrompt, []*ExpressionMapping, error) {
 	if c.usesInlinePrompt() || data.Prompt.InlinedImports {
 		promptMarkdown := data.Prompt.PromptMarkdown
 		if promptMarkdown == "" {
@@ -211,7 +216,7 @@ func (c *Compiler) buildMainWorkflowPromptChunks(data *WorkflowData, userPromptC
 			inlineExtractor := newExpressionExtractor(c.diagnosticSink)
 			inlineExprMappings, err := inlineExtractor.ExtractExpressions(inlinedMarkdown)
 			if err != nil {
-				return nil, nil, fmt.Errorf("failed to extract inline workflow prompt expressions: %w", err)
+				return assembledPrompt{}, nil, fmt.Errorf("failed to extract inline workflow prompt expressions: %w", err)
 			}
 			if len(inlineExprMappings) > 0 {
 				inlinedMarkdown = inlineExtractor.ReplaceExpressionsWithEnvVars(inlinedMarkdown)
@@ -221,7 +226,7 @@ func (c *Compiler) buildMainWorkflowPromptChunks(data *WorkflowData, userPromptC
 			userPromptChunks = append(userPromptChunks, inlinedChunks...)
 			compilerYamlPromptLog.Printf("Inlined main workflow markdown in %d chunks", len(inlinedChunks))
 		}
-		return userPromptChunks, expressionMappings, nil
+		return assembledPrompt{chunks: userPromptChunks}, expressionMappings, nil
 	}
 	// Normal mode: use runtime-import macro so users can edit without recompilation.
 	normalizedPath := filepath.ToSlash(c.markdownPath)
@@ -236,9 +241,8 @@ func (c *Compiler) buildMainWorkflowPromptChunks(data *WorkflowData, userPromptC
 		workflowFilePath = filepath.Base(c.markdownPath)
 	}
 	runtimeImportMacro := fmt.Sprintf("{{#runtime-import %s}}", workflowFilePath)
-	c.compileState.mainWorkflowPromptPath = workflowFilePath
 	compilerYamlPromptLog.Printf("Using runtime-import for main workflow markdown: %s", workflowFilePath)
-	return append(userPromptChunks, runtimeImportMacro), expressionMappings, nil
+	return assembledPrompt{chunks: append(userPromptChunks, runtimeImportMacro), authorFile: workflowFilePath}, expressionMappings, nil
 }
 
 // mergeKnownNeedsExpressions merges knownNeedsExpressions into all, with all-entries taking

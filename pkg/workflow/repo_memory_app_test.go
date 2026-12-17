@@ -227,7 +227,7 @@ func TestRepoMemoryGitHubAppDailyLedger(t *testing.T) {
 					DailyAICredits: dailyaicredits.Resolved{Backend: dailyaicredits.BackendRepoMemory},
 					Tools:          &ToolsConfig{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}}}},
 				}
-				c := NewCompiler()
+				c := newJobBuilderCompiler()
 				activation := strings.Join(c.buildActivationDailyAICGuardrailStep(data), "")
 				job, err := c.buildPushRepoMemoryJob(data, false)
 				require.NoError(t, err)
@@ -473,7 +473,7 @@ func TestRepoMemoryGitHubAppOverridesAndFallback(t *testing.T) {
 		AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}",
 		Owner: "installation", Repositories: []string{"one", "two"}, IgnoreIfMissing: true,
 	}
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	mint := strings.Join(c.buildRepoMemoryAppTokenMintStep(memory, PermissionWrite, pushRepoMemoryJobName), "")
 	assert.Contains(t, mint, "owner: installation")
 	assert.Contains(t, mint, "repositories: |-\n            one\n            two")
@@ -590,7 +590,7 @@ func TestRepoMemoryGitHubAppStepIDsDoNotCollide(t *testing.T) {
 	first.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 	second := first
 	second.ID = "foo-target"
-	job, err := NewCompiler().buildPushRepoMemoryJob(&WorkflowData{
+	job, err := newJobBuilderCompiler().buildPushRepoMemoryJob(&WorkflowData{
 		Tools: &ToolsConfig{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{first, second}}}},
 	}, false)
 	require.NoError(t, err)

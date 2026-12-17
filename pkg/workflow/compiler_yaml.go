@@ -122,8 +122,7 @@ func nonEmptyMarkdownMetadata(metadata *GHAWMarkdownMetadata) *GHAWMarkdownMetad
 }
 
 // Installation can select a default version that earlier steps must not see.
-func (c *Compiler) withInstalledEngineVersion(data *WorkflowData) *WorkflowData {
-	version := c.compileState.installedEngineVersion
+func withInstalledEngineVersion(data *WorkflowData, version string) *WorkflowData {
 	if version == "" || data.Engine == nil || data.Engine.Version == version {
 		return data
 	}
@@ -134,14 +133,14 @@ func (c *Compiler) withInstalledEngineVersion(data *WorkflowData) *WorkflowData 
 }
 
 // buildJobsAndValidate builds all workflow jobs and validates their dependencies.
-func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string) error {
+func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string) (*WorkflowData, error) {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.DisplayName)
 
-	if err := c.buildJobs(data, markdownPath); err != nil {
+	data, err := c.buildJobs(data, markdownPath)
+	if err != nil {
 		compilerYamlLog.Printf("Failed to build jobs: %v", err)
-		return fmt.Errorf("job generation could not complete; check that each configured job has valid step fields such as run, uses, and with: %w", err)
+		return nil, fmt.Errorf("job generation could not complete; check that each configured job has valid step fields such as run, uses, and with: %w", err)
 	}
-	data = c.withInstalledEngineVersion(data)
 
 	compilerYamlLog.Printf("Built %d jobs successfully", len(c.jobManager.GetAllJobs()))
 
@@ -149,43 +148,43 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 	c.disableDryRunCustomJobs(data)
 
 	if err := c.applyEnvironmentOverride(); err != nil {
-		return err
+		return nil, err
 	}
 
 	// Validate job dependencies
 	if err := c.jobManager.ValidateDependencies(); err != nil {
-		return fmt.Errorf("job dependency validation expected each needs entry to reference an existing job id (for example, needs: build): %w", err)
+		return nil, fmt.Errorf("job dependency validation expected each needs entry to reference an existing job id (for example, needs: build): %w", err)
 	}
 
 	if err := c.jobManager.resolveActions(); err != nil {
-		return fmt.Errorf("resolving GitHub Actions workflow: %w", err)
+		return nil, fmt.Errorf("resolving GitHub Actions workflow: %w", err)
 	}
 	if err := c.wireCreateTokenJobs(data); err != nil {
-		return err
+		return nil, err
 	}
 	if err := c.guardCustomJobDetection(data); err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := c.guardGatewayProvenanceJobs(data); err != nil {
-		return err
+		return nil, err
 	}
 	if err := c.guardWorkQueueScheduleJobs(data); err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := c.resolveJobRunnerTimeouts(data); err != nil {
-		return err
+		return nil, err
 	}
 
 	c.finalizeAdaptiveRoutingMaxRunTime(data)
 
 	// Validate no duplicate steps within jobs (compiler bug detection)
 	if err := c.jobManager.ValidateDuplicateSteps(); err != nil {
-		return fmt.Errorf("duplicate step validation found repeated step names within a job; ensure each step name is unique per job: %w", err)
+		return nil, fmt.Errorf("duplicate step validation found repeated step names within a job; ensure each step name is unique per job: %w", err)
 	}
 
-	return nil
+	return data, nil
 }
 
 // generateWorkflowBody generates the main workflow structure including name, triggers,
@@ -261,7 +260,7 @@ type workflowHashes struct {
 // computeWorkflowHashes computes the workflow's source fingerprints without mutating data.
 func (c *Compiler) computeWorkflowHashes(data *WorkflowData, markdownPath string) (workflowHashes, error) {
 	var hashes workflowHashes
-	adaptiveActive := !c.activePolicy(data).DryRun && c.adaptiveRoutingActive(data)
+	adaptiveActive := c.needsRoutingHash()
 	if markdownPath != "" {
 		baseDir := filepath.Dir(markdownPath)
 		cache := c.getSharedImportCache()
@@ -445,8 +444,7 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, markdownPath string) 
 		copied.Document.BodyHash = hashes.body
 		renderData = &copied
 	}
-	adaptiveActive := !c.activePolicy(renderData).DryRun && c.adaptiveRoutingActive(renderData)
-	if adaptiveActive && routingGenerationHash(renderData) == "" {
+	if c.needsRoutingHash() && routingGenerationHash(renderData) == "" {
 		return nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
 	}
 	renderData = workflowDataWithArtifactRetention(renderData, repoConfig)
@@ -458,16 +456,12 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, markdownPath string) 
 	if err != nil {
 		return nil, err
 	}
-	c.compileState.dryRunNarrowed = c.activePolicy(renderData).DryRun
 	renderData = cloneRenderSafeOutputs(renderData, c.compileState.features.queue.ApprovalReads)
 
 	// Build all jobs and validate dependencies
-	if err := c.buildJobsAndValidate(renderData, markdownPath); err != nil {
+	renderData, err = c.buildJobsAndValidate(renderData, markdownPath)
+	if err != nil {
 		return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
-	}
-	renderData = c.withInstalledEngineVersion(renderData)
-	if renderData.SafeOutputs != nil && len(renderData.SafeOutputs.Actions) > 0 {
-		c.compileState.resolvedSafeOutputActions = renderData.SafeOutputs.Actions
 	}
 	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(renderData)
 	c.compileState.compiledMarkdownMetadata = fullMetadata

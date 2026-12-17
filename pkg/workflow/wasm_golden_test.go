@@ -315,6 +315,8 @@ Review ${{ env.REGION }}.
 	}
 	original, err := compile()
 	require.NoError(t, err)
+	const metrics = "  GH_AW_OTEL_METRICS: ${{ vars.GH_AW_OTEL_METRICS || 'true' }}"
+	require.Contains(t, original, metrics)
 	require.Contains(t, extractWorkflowStepByName(t, original, "Print prompt"), `REGION: ""`)
 	const binding = "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_PATH:"
 	require.Contains(t, extractWorkflowStepByName(t, original, "Create prompt with built-in context"), binding)
@@ -330,6 +332,7 @@ Review ${{ env.REGION }}.
 	data.Env.YAML = "env:\n  REGION: updated\n  CHECKOUT_PATH: ${{ secrets.PRIVATE }}\n  OTEL_SERVICE_NAME: custom\n  NOTES: |\n    first\n    second\n"
 	updated, err := compile()
 	require.NoError(t, err)
+	require.NotContains(t, updated, metrics, "compilation must not reapply parse-time defaults after caller edits")
 	require.Contains(t, updated, "  REGION: updated")
 	require.Contains(t, extractWorkflowStepByName(t, updated, "Print prompt"), `NOTES: ""`)
 	require.NotContains(t, extractWorkflowStepByName(t, updated, "Create prompt with built-in context"), binding)

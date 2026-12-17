@@ -135,7 +135,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	data.Tools.WorkQueue.PolicyResolved = true
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"version":5}`
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
 	require.NoError(t, err)
@@ -151,7 +151,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	require.Equal(t, strconv.Quote(constants.WorkQueueSnapshotPath), job.Env["GH_AW_WORK_QUEUE_SNAPSHOT"])
 	require.Empty(t, job.Strategy)
 	steps := strings.Join(job.Steps, "")
-	require.Contains(t, steps, "work_queue_prepare_claim_adapter.cjs")
+	require.Contains(t, steps, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step prepare-claim-adapter`)
 	require.Contains(t, steps, "steps.claim_adapter_context.outputs.active == 'true'")
 	require.Contains(t, steps, "work-queue-claim-adapter-custom-0")
 	require.Contains(t, steps, `GH_AW_CLAIM_ADAPTER_INDEX: "0"`)
@@ -190,7 +190,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	data.SafeOutputs.Jobs["custom"].Staged = &staged
 	configuration, err := json.Marshal(adapter)
 	require.NoError(t, err)
-	stagedJob, err := NewCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
+	stagedJob, err := newJobBuilderCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
 	require.NoError(t, err)
 	require.Equal(t, `"true"`, stagedJob.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
 	data.SafeOutputs.Jobs["custom"].Staged = nil
@@ -256,7 +256,7 @@ func TestWorkQueuePreparedAdapterStagingWithoutAuthorization(t *testing.T) {
 				Tools:       &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 				SafeOutputs: outputs,
 			}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
 			require.NoError(t, err)
 			require.Len(t, names, 1)
@@ -288,7 +288,7 @@ func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *test
 		},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
@@ -307,7 +307,7 @@ func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *test
 }
 
 func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	config := compiler.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
 		"jobs": map[string]any{"code": map[string]any{"steps": []any{map[string]any{"run": "node prepare-code.cjs"}}}},
 		"claim-adapters": map[string]any{"code": map[string]any{
@@ -357,7 +357,7 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 }
 
 func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	config := compiler.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
 		"jobs": map[string]any{"discussion": map[string]any{"steps": []any{map[string]any{"run": "node prepare-discussion.cjs"}}}},
 		"claim-adapters": map[string]any{"discussion": map[string]any{
@@ -408,7 +408,7 @@ func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testin
 }
 
 func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	config := compiler.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
 		"scripts": map[string]any{"custom": map[string]any{"script": "return async input => ({success: true});"}},
 		"claim-adapters": map[string]any{"custom": map[string]any{
@@ -425,14 +425,14 @@ func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
 	require.Equal(t, []string{"custom"}, workQueuePreparedAdapterNames(data))
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
 	require.NoError(t, err)
-	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].Steps, ""), "work_queue_prepare_claim_script.cjs")
+	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].Steps, ""), "claim_script_runner.cjs")
 	ordinary := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: config.Scripts}}
 	require.NoError(t, validateWorkQueueConfiguration(ordinary))
 	require.Empty(t, workQueuePreparedAdapterNames(ordinary))
 }
 
 func TestWorkQueueActionAdapterIsPreparedAndHasNoCredentialedFallback(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	config := compiler.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
 		"actions": map[string]any{"custom": map[string]any{
 			"uses": "actions/github-script@v9.0.0",

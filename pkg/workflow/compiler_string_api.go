@@ -30,20 +30,22 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 	}()
 
 	workflowData = workflowForCompile(workflowData)
-	if err := c.resetForCompile(workflowData, markdownPath); err != nil {
+	engines, err := c.startCompile(workflowData, c.inputsFor(markdownPath))
+	if err != nil {
 		return "", err
 	}
 	if workflowData.EngineDefinitions.ByID == nil {
-		workflowData.EngineDefinitions.ByID = c.engineCatalog.definitions
+		workflowData.EngineDefinitions.ByID = engines.engineCatalog.definitions
 	}
 
 	c.yamlOutput = true
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
-	if err := c.validateWorkflowData(workflowData, markdownPath); err != nil {
+	if err := c.validateWorkflowData(engines, workflowData, markdownPath); err != nil {
 		return "", err
 	}
+	c.engineBinding = engines
 
 	if err := c.populateWorkflowHashes(workflowData, markdownPath); err != nil {
 		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
@@ -54,9 +56,9 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 	if err != nil {
 		return "", err
 	}
-	c.reportAutoModelRouting(workflowData, markdownPath)
+	c.reportAutoModelRouting(workflowData.ModelPolicy.AutoRouting, markdownPath)
 
-	if _, err := output.writeLock(lockFile, yamlContent); err != nil {
+	if _, err := output.writeLock(lockFile, yamlContent, markdownPath); err != nil {
 		return "", err
 	}
 	return output.yaml, nil
@@ -69,27 +71,25 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	workflowLog.Printf("ParseWorkflowString: parsing %d bytes with virtual path %s", len(content), virtualPath)
 
 	cleanPath := filepath.Clean(virtualPath)
-	defer c.finishRun(c.engineCatalog)
-	c.resetForParse(cleanPath)
-
-	c.stringRun = true
-
-	parseResult, err := c.parseStringFrontmatter(content, cleanPath)
+	resolver := c.workflowResolver(c.inputsFor(cleanPath))
+	defer c.acceptResolution(resolver)
+	resolver.stringInput = true
+	parseResult, err := resolver.parseStringFrontmatter(content, cleanPath)
 	if err != nil {
 		return nil, err
 	}
 	ctx := newWorkflowBuildContext(parseResult)
-	if err := c.setupWorkflowBuildContext(ctx); err != nil {
+	if err := resolver.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	c.ensureSharedActionCacheAndResolver()
-	if err := c.validateStringWorkflowData(ctx.workflowData, cleanPath); err != nil {
+	resolver.actionCache, resolver.actionResolver = c.ensureSharedActionCacheAndResolver()
+	if err := resolver.validateStringWorkflowData(ctx.workflowData, cleanPath); err != nil {
 		return nil, err
 	}
-	if err := c.populateWorkflowBuildContext(ctx); err != nil {
+	if err := resolver.populateWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	if err := c.applyDefaults(ctx.workflowData, cleanPath); err != nil {
+	if err := resolver.applyDefaults(ctx.workflowData, cleanPath); err != nil {
 		return nil, err
 	}
 	return ctx.workflowData, nil
@@ -110,7 +110,8 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 	compilerStringAPILog.Printf("ParseWorkflowString: extracted frontmatter with %d fields", len(result.Frontmatter))
 
 	// Preprocess schedule fields
-	if err := c.preprocessScheduleFields(result.Frontmatter, cleanPath, content); err != nil {
+	schedules, err := c.preprocessScheduleFields(result.Frontmatter, cleanPath, content)
+	if err != nil {
 		return nil, err
 	}
 	// Normalize connector syntax on the cloned frontmatter before the native
@@ -154,6 +155,7 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 	document.Location.Virtual = true
 	parsed.document = document
 	parsed.skills = skillsCfg
+	parsed.schedules = schedules
 	return parsed, nil
 }
 
