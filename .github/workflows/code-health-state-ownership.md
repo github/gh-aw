@@ -16,7 +16,6 @@ permissions:
   issues: read
   pull-requests: read
   copilot-requests: write
-engine: copilot
 model: router/balanced
 strict: true
 max-turns: 60

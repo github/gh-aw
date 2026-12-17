@@ -102,8 +102,8 @@ func runConformanceNode(t *testing.T, env []string, file string, args ...string)
 	return command.CombinedOutput()
 }
 
-// conformanceQueueEnv stages a v4 worker: the dispatch input carries only the
-// dispatch ID and the activation snapshot carries the open Claim.
+// conformanceQueueEnv stages a worker with a dispatch reference in the event
+// and the open Claim in its activation snapshot.
 func conformanceQueueEnv(t *testing.T, engine string) []string {
 	t.Helper()
 	worker, err := json.Marshal(map[string]any{
