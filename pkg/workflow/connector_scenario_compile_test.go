@@ -81,18 +81,19 @@ func assertConnectorScenarioAuthority(t *testing.T, data *WorkflowData, scenario
 	require.NotNil(t, data.SafeOutputs)
 	require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
 	require.False(t, usesSafeOutputsArtifactStaging(data.SafeOutputs))
-	if scenario.output == "noop" {
+	switch scenario.output {
+	case "noop":
 		require.Nil(t, connector.SafeOutputs)
 		require.Empty(t, data.SafeOutputs.Scripts)
 		require.Nil(t, data.SafeOutputs.CreateIssues)
 		require.NotNil(t, data.SafeOutputs.NoOp)
-	} else if scenario.output == "create-issue" {
+	case "create-issue":
 		require.Nil(t, connector.SafeOutputs, "handoff workflows select no provider writer")
 		require.Empty(t, data.SafeOutputs.Scripts)
 		require.NotNil(t, data.SafeOutputs.CreateIssues)
 		require.NotNil(t, data.SafeOutputs.CreateIssues.Max)
 		require.Equal(t, "1", *data.SafeOutputs.CreateIssues.Max)
-	} else {
+	default:
 		require.NotNil(t, connector.SafeOutputs)
 		require.Equal(t, []string{strings.TrimPrefix(scenario.output, scenario.provider+"-")}, connector.SafeOutputs.SafeOutputNames())
 		require.Len(t, data.SafeOutputs.Scripts, 1)
