@@ -155,13 +155,13 @@ func buildSafeOutputsPromptSections(sink diagnosticSink, config *SafeOutputsConf
 // The function handles chunking for large content and ensures proper environment variable handling.
 // Returns the combined expression mappings for use in the placeholder substitution step.
 func (c *Compiler) generateUnifiedPromptCreationStep(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData) []*ExpressionMapping {
-	mappings, _ := c.generateUnifiedPromptCreationStepWithContent(yaml, builtinSections, userPromptChunks, expressionMappings, data)
+	mappings, _ := c.generateUnifiedPromptCreationStepWithContent(yaml, builtinSections, assembledPrompt{chunks: userPromptChunks}, expressionMappings, data)
 	return mappings
 }
 
-func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) { //nolint:largefunc // Existing prompt generation preserves emitted YAML ordering.
+func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) { //nolint:largefunc // Existing prompt generation preserves emitted YAML ordering.
 	unifiedPromptLog.Print("Generating unified prompt creation step")
-	unifiedPromptLog.Printf("Built-in sections: %d, User prompt chunks: %d", len(builtinSections), len(userPromptChunks))
+	unifiedPromptLog.Printf("Built-in sections: %d, User prompt chunks: %d", len(builtinSections), len(prompt.chunks))
 
 	// Collect all environment variables from built-in sections and user prompt expressions
 	allEnvVars := make(map[string]string)
@@ -231,7 +231,7 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 	}
 
 	renderConfig := promptRenderConfig{Items: []promptRenderItem{}}
-	if c.compileState.mainWorkflowPromptPath != "" {
+	if prompt.authorFile != "" {
 		renderConfig.AuthorExpressions = promptAuthorExpressions(expressionMappings)
 		renderConfig.BodyImportsInPlace = true
 	}
@@ -280,10 +280,10 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 	renderConfig.SystemItemCount = len(renderConfig.Items)
 
 	userBlankRun := 0
-	for chunkIdx, chunk := range userPromptChunks {
-		unifiedPromptLog.Printf("Preparing user prompt chunk %d/%d", chunkIdx+1, len(userPromptChunks))
-		if c.compileState.mainWorkflowPromptPath != "" && chunk == "{{#runtime-import "+c.compileState.mainWorkflowPromptPath+"}}" {
-			renderConfig.Items = append(renderConfig.Items, promptRenderItem{AuthorFile: c.compileState.mainWorkflowPromptPath})
+	for chunkIdx, chunk := range prompt.chunks {
+		unifiedPromptLog.Printf("Preparing user prompt chunk %d/%d", chunkIdx+1, len(prompt.chunks))
+		if prompt.authorFile != "" && chunk == "{{#runtime-import "+prompt.authorFile+"}}" {
+			renderConfig.Items = append(renderConfig.Items, promptRenderItem{AuthorFile: prompt.authorFile})
 			userBlankRun = 0
 			continue
 		}
