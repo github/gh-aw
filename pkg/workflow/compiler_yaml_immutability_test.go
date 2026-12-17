@@ -440,7 +440,7 @@ Inspect the repository and report findings.
 
 	before := snapshotWorkflowData(data)
 	var out memoryWorkflowOutput
-	yamlContent, secrets, _, err := compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+	yamlContent, secrets, _, err := compiler.generateAndValidateYAML(data, jobInputs{compiler.engineBinding, path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 	require.NoError(t, err)
 	after := snapshotWorkflowData(data)
 
@@ -489,7 +489,7 @@ Check dynamic secret handling.
 
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
-		_, _, _, err = compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+		_, _, _, err = compiler.generateAndValidateYAML(data, jobInputs{compiler.engineBinding, path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 		require.ErrorContains(t, err, "explicitly declared on.workflow_call.secrets")
 		assert.Equal(t, before, snapshotWorkflowData(data), "failed YAML emission must not mutate WorkflowData")
 	})
@@ -528,7 +528,7 @@ Check dynamic secret handling.
 
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
-		yamlContent, secrets, _, err := compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+		yamlContent, secrets, _, err := compiler.generateAndValidateYAML(data, jobInputs{compiler.engineBinding, path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 		require.NoError(t, err)
 		assert.Equal(t, before, snapshotWorkflowData(data), "YAML emission must not mutate WorkflowData")
 		assert.Equal(t, 1, compiler.compileState.jobBodyRenderCount)
@@ -616,7 +616,7 @@ Run checks and open a pull request.
 
 				before := snapshotWorkflowData(data)
 				var out memoryWorkflowOutput
-				yamlContent, _, _, err := compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+				yamlContent, _, _, err := compiler.generateAndValidateYAML(data, jobInputs{compiler.engineBinding, path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 				require.NoError(t, err)
 				assert.Equal(t, before, snapshotWorkflowData(data), "YAML emission must not mutate WorkflowData in %s mode", tc.name)
 				assert.Equal(t, 1, compiler.compileState.jobBodyRenderCount)
@@ -638,7 +638,7 @@ Run checks and open a pull request.
 
 			before := snapshotWorkflowData(data)
 			var out memoryWorkflowOutput
-			_, _, _, err = compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+			_, _, _, err = compiler.generateAndValidateYAML(data, jobInputs{compiler.engineBinding, path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 			require.Error(t, err)
 			assert.Equal(t, before, snapshotWorkflowData(data))
 		})
@@ -673,7 +673,7 @@ Diagnose issue.
 
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
-		yamlContent, _, _, err := compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+		yamlContent, _, _, err := compiler.generateAndValidateYAML(data, jobInputs{compiler.engineBinding, path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 		require.NoError(t, err)
 		assert.Equal(t, before, snapshotWorkflowData(data))
 		assert.Equal(t, 1, compiler.compileState.jobBodyRenderCount)
@@ -718,7 +718,7 @@ Update repository and create a pull request.
 
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
-		yamlContent, _, _, err := compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+		yamlContent, _, _, err := compiler.generateAndValidateYAML(data, jobInputs{compiler.engineBinding, path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 		require.NoError(t, err)
 		assert.Equal(t, before, snapshotWorkflowData(data))
 		assert.Equal(t, 1, compiler.compileState.jobBodyRenderCount)
@@ -764,7 +764,7 @@ Test failure immutability.
 
 			before := snapshotWorkflowData(data)
 			var out memoryWorkflowOutput
-			_, _, _, err := compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+			_, _, _, err := compiler.generateAndValidateYAML(data, jobInputs{compiler.engineBinding, path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 			require.ErrorContains(t, err, "job 'a' depends on non-existent job 'missing_job'")
 			assert.Equal(t, before, snapshotWorkflowData(data), "failed job build during emission must not mutate WorkflowData")
 		})

@@ -86,11 +86,11 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 	return nil
 }
 
-func (c *Compiler) generateStructuralSnapshotUpload(yaml *strings.Builder, data *WorkflowData) {
+func (c *Compiler) generateStructuralSnapshotUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData) {
 	if !data.EffectiveTools().LSP.StructuralDiffs || c.effectiveUseSamples(data) {
 		return
 	}
-	c.stepOrderTracker.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
+	order.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
 	yaml.WriteString(c.structuralSnapshotUploadStep(data))
 }
 

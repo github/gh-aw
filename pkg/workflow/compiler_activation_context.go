@@ -15,6 +15,7 @@ import (
 // It is created once by newActivationJobBuildContext, then incrementally mutated by
 // helper methods in buildActivationJob, and discarded after the final Job is assembled.
 type activationJobBuildContext struct {
+	inputs                 jobInputs
 	data                   *WorkflowData
 	preActivationJob       bool
 	workflowRunRepoSafety  string
@@ -58,6 +59,7 @@ func resolveActivationEngineID(workflowData *WorkflowData) string {
 
 // newActivationJobBuildContext initializes activation-job state with setup, aw_info, and base outputs.
 func (c *Compiler) newActivationJobBuildContext(
+	in jobInputs,
 	data *WorkflowData,
 	preActivationJobCreated bool,
 	workflowRunRepoSafety string,
@@ -71,6 +73,7 @@ func (c *Compiler) newActivationJobBuildContext(
 	}
 
 	ctx := newActivationBuildContext(data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
+	ctx.inputs = in
 	if err := cacheActivationPreStepPermissions(ctx); err != nil {
 		return nil, err
 	}
@@ -86,7 +89,7 @@ func (c *Compiler) newActivationJobBuildContext(
 	// steps.pick-experiment.outputs.<name> when engine.model references an experiment.
 	c.addActivationExperimentSteps(ctx)
 
-	engine, err := c.getAgenticEngine(ResolveEngineID(data))
+	engine, err := in.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get agentic engine: %w", err)
 	}
@@ -145,7 +148,7 @@ func (c *Compiler) addActivationSetupAndWorkflowCallSteps(ctx *activationJobBuil
 	if enableArtifactClient {
 		artifactClientCondition = maxDailyAICreditsConfiguredIfExpr
 	}
-	ctx.steps = append(ctx.steps, c.generateSetupStepForJob(
+	ctx.steps = append(ctx.steps, c.generateBoundSetupStep(ctx.inputs.engineBinding,
 		"activation",
 		ctx.data,
 		setupActionRef,
@@ -236,7 +239,7 @@ func (c *Compiler) addActivationEngineOutputs(ctx *activationJobBuildContext, en
 		}
 	}
 	var awInfoYAML strings.Builder
-	envStart := c.generateCreateAwInfo(&awInfoYAML, ctx.data, engine)
+	envStart := c.generateCreateAwInfo(ctx.inputs.engineRegistry, &awInfoYAML, ctx.data, engine)
 	ctx.runInfoSlot = jobStepSlot{name: activationRunInfoSlot, before: len(ctx.steps), envStart: envStart}
 	ctx.steps = append(ctx.steps, awInfoYAML.String())
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"

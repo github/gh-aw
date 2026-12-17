@@ -135,7 +135,7 @@ func TestOIDCEnvVarsInDockerCommand(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil)
+	_, setupErr := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr,
 		"generateMCPSetup should succeed")
 	output := yaml.String()
@@ -168,7 +168,7 @@ func TestOIDCEnvVarsNotInDockerCommandWithoutOIDCAuth(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(&yaml, mockEngine, workflowData, nil)
+	_, setupErr := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr,
 		"generateMCPSetup should succeed")
 	output := yaml.String()
@@ -245,7 +245,7 @@ func TestTrialTargetRepoReachesSafeOutputsMCPServer(t *testing.T) {
 	assert.Equal(t, "owner/side-repo", envVars["GH_AW_TARGET_REPO_SLUG"])
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(&yaml, NewClaudeEngine(), workflowData, nil)
+	_, setupErr := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, NewClaudeEngine(), workflowData, nil)
 	require.NoError(t, setupErr)
 	output := yaml.String()
 	assert.Contains(t, output, "GH_AW_TARGET_REPO_SLUG: owner/side-repo")
