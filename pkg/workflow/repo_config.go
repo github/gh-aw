@@ -460,8 +460,8 @@ func loadRepoConfig(gitRoot string, version *string) (*RepoConfig, error) {
 	if json.Unmarshal(data, &sections) == nil {
 		if value, configured := sections["gh_aw_version"]; configured {
 			var constraint string
-			if err := json.Unmarshal(value, &constraint); err != nil || strings.TrimSpace(constraint) == "" {
-				return nil, fmt.Errorf("expected a non-empty version range such as %q: %w", ">=1.2.0 <2.0.0", ErrCompilerVersion)
+			if err := json.Unmarshal(value, &constraint); err != nil {
+				return nil, fmt.Errorf("expected a version range string: %w", ErrCompilerVersion)
 			}
 			if err := checkCompilerVersion(constraint, version); err != nil {
 				return nil, err

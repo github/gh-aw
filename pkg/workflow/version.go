@@ -18,8 +18,17 @@ var ErrCompilerVersion = errors.New(RepoConfigFileName + ": gh_aw_version")
 
 var compilerComparison = regexp.MustCompile(`^(>=|<=|>|<|=)?\s*([^,\s]+)(?:\s*,\s*|\s+|$)`)
 
+// CheckCompilerVersion verifies a proposed repository range against the running CLI.
+func CheckCompilerVersion(constraint string) error {
+	version := GetVersion()
+	return checkCompilerVersion(constraint, &version)
+}
+
 // A nil version validates the range without imposing it on library callers.
 func checkCompilerVersion(constraint string, version *string) error {
+	if strings.TrimSpace(constraint) == "" {
+		return fmt.Errorf("expected a non-empty version range such as %q: %w", ">=1.2.0 <2.0.0", ErrCompilerVersion)
+	}
 	var current string
 	if version != nil {
 		current = semverutil.NormalizeGitDescribeSemver(*version)
@@ -36,7 +45,7 @@ func checkCompilerVersion(constraint string, version *string) error {
 		}
 	}
 	if version != nil && (!semverutil.IsValid(current) || !matches) {
-		return fmt.Errorf("this repository requires gh aw %q, but the current version is %q. Install a compatible gh aw release: %w", constraint, *version, ErrCompilerVersion)
+		return fmt.Errorf("gh aw %q does not satisfy %q. Install a compatible release, use --ignore-gh-aw-version once, or run gh aw --update-gh-aw-version to change the requirement: %w", *version, constraint, ErrCompilerVersion)
 	}
 	return nil
 }

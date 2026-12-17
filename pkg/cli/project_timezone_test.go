@@ -28,7 +28,7 @@ func TestConfigureProjectTimezone_UsesRepoConfigOverEnv(t *testing.T) {
 		return &workflow.RepoConfig{UTC: "-04:00"}, nil
 	}
 
-	require.NoError(t, ConfigureProject())
+	require.NoError(t, ConfigureProject(false))
 
 	consoleOutput := console.RenderStructStdout([]struct {
 		CreatedAt time.Time `console:"header:Created"`
@@ -55,7 +55,7 @@ func TestConfigureProjectTimezone_UsesEnvFallback(t *testing.T) {
 		return nil, nil
 	}
 
-	require.NoError(t, ConfigureProject())
+	require.NoError(t, ConfigureProject(false))
 
 	consoleOutput := console.RenderStructStdout([]struct {
 		CreatedAt time.Time `console:"header:Created"`
@@ -83,7 +83,7 @@ func TestConfigureProjectTimezone_InvalidTimezoneResetsOverride(t *testing.T) {
 	console.SetTimeLocation(time.FixedZone("UTC-07:00", -7*60*60))
 	t.Cleanup(console.ResetTimeLocation)
 
-	require.NoError(t, ConfigureProject())
+	require.NoError(t, ConfigureProject(false))
 
 	consoleOutput := console.RenderStructStdout([]struct {
 		CreatedAt time.Time `console:"header:Created"`

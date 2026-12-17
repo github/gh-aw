@@ -18,12 +18,16 @@ var loadRepoConfigForProjectTimezone = workflow.LoadCLIRepoConfig
 
 // ConfigureProject checks compiler compatibility and applies the project timezone.
 // Repo-level aw.json takes precedence over the enterprise default env var.
-func ConfigureProject() error {
+func ConfigureProject(ignoreVersion bool) error {
 	utcOffset := strings.TrimSpace(compilerenv.ResolveDefaultUTC(""))
 
 	gitRoot, err := findGitRootForProjectTimezone()
 	if err == nil {
-		if repoConfig, loadErr := loadRepoConfigForProjectTimezone(gitRoot); loadErr == nil && repoConfig != nil && strings.TrimSpace(repoConfig.UTC) != "" {
+		loadConfig := loadRepoConfigForProjectTimezone
+		if ignoreVersion {
+			loadConfig = workflow.LoadRepoConfig
+		}
+		if repoConfig, loadErr := loadConfig(gitRoot); loadErr == nil && repoConfig != nil && strings.TrimSpace(repoConfig.UTC) != "" {
 			utcOffset = strings.TrimSpace(repoConfig.UTC)
 		} else if errors.Is(loadErr, workflow.ErrCompilerVersion) {
 			return loadErr

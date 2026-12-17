@@ -81,6 +81,10 @@ SBOM.
 
 Invalid ranges, incompatible versions, and unversioned builds such as `dev` stop the command. Local Git describe builds use their base release tag. Help and `gh aw version` remain available.
 
+Use `gh aw compile --ignore-gh-aw-version` to skip the compatibility check once without changing the file. The range must still be valid.
+
+To replace the old requirement, run `gh aw --update-gh-aw-version` to pin the running version or `gh aw --update-gh-aw-version='>=1.5.0 <2.0.0'` to set a range that includes it. The flag creates `aw.json` if needed and preserves other settings. With a subcommand, the update happens before the command runs and persists even if the command fails.
+
 `gh aw compile --no-logo` disables the logo for a single invocation, even when `lock_file_logo` is `true`. Omitting the flag does not override `lock_file_logo: false`. Nothing else changes.
 
 For repositories with prefixed routing labels, set `"issue_label": "area:agentic-workflows"`. The value must be a nonblank label name of at most 50 characters, without control characters or GitHub Actions expressions. Recompile workflows after changing it. Existing issues must carry the configured label to be found by label-based lookups and cleanup; gh-aw does not relabel them automatically. Per-output `labels` remain additive. Command labels such as `agentic-workflows:disable` are unchanged.

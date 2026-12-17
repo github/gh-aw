@@ -44,6 +44,54 @@ func TestCompilerVersionStartup(t *testing.T) {
 	require.ErrorIs(t, rootCmd.Execute(), workflow.ErrCompilerVersion)
 }
 
+func TestCompilerVersionFlags(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, ".git"), 0o755))
+	path := filepath.Join(dir, workflow.RepoConfigFileName)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	t.Chdir(dir)
+	oldVersion := workflow.GetVersion()
+	t.Cleanup(func() {
+		workflow.SetVersion(oldVersion)
+		rootCmd.SetArgs(nil)
+	})
+	execute := func(args ...string) error {
+		t.Helper()
+		defer func() {
+			ignoreGHAWVersion = false
+			updateGHAWVersion = ""
+			rootCmd.PersistentFlags().Lookup("ignore-gh-aw-version").Changed = false
+			rootCmd.PersistentFlags().Lookup("update-gh-aw-version").Changed = false
+		}()
+		rootCmd.SetArgs(args)
+		return rootCmd.Execute()
+	}
+	read := func() string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		return string(data)
+	}
+	workflow.SetVersion("v2.0.0")
+	const original = `{"gh_aw_version":"<2.0.0","strict":true}`
+	require.NoError(t, os.WriteFile(path, []byte(original), 0o644))
+	require.NoError(t, os.WriteFile("sample.md", []byte("# Workflow"), 0o644))
+	require.NoError(t, execute("parse", "sample.md", "--ignore-gh-aw-version"))
+	require.JSONEq(t, original, read())
+	require.ErrorIs(t, execute("parse", "sample.md"), workflow.ErrCompilerVersion)
+	for _, value := range []string{"", "invalid", ">=3.0.0"} {
+		require.ErrorIs(t, execute("--update-gh-aw-version="+value), workflow.ErrCompilerVersion)
+		require.JSONEq(t, original, read())
+	}
+	require.NoError(t, execute("parse", "sample.md", "--update-gh-aw-version=>=2.0.0 <3.0.0"))
+	require.JSONEq(t, `{"strict":true,"gh_aw_version":">=2.0.0 <3.0.0"}`, read())
+	require.NoError(t, execute("--update-gh-aw-version"))
+	require.JSONEq(t, `{"strict":true,"gh_aw_version":"v2.0.0"}`, read())
+	workflow.SetVersion("dev")
+	require.ErrorContains(t, execute("--update-gh-aw-version"), "unversioned")
+	require.JSONEq(t, `{"strict":true,"gh_aw_version":"v2.0.0"}`, read())
+}
+
 func TestRunCancelsContext(t *testing.T) {
 	for _, tt := range []struct {
 		name string

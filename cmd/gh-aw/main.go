@@ -29,6 +29,8 @@ var (
 // Global flags
 var verboseFlag bool
 var bannerFlag bool
+var ignoreGHAWVersion bool
+var updateGHAWVersion string
 
 // printVersion writes the CLI name and version string to the given writer.
 func printVersion(w io.Writer) {
@@ -105,7 +107,12 @@ For detailed help on any command, use:
   ` + string(constants.CLIExtensionPrefix) + ` [command] --help`,
 	PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 		if cmd.HasParent() && cmd.Name() != "version" && cmd.Name() != "help" {
-			if err := cli.ConfigureProject(); err != nil {
+			if cmd.Flags().Changed("update-gh-aw-version") {
+				if err := cli.UpdateProjectVersion(updateGHAWVersion); err != nil {
+					return err
+				}
+			}
+			if err := cli.ConfigureProject(ignoreGHAWVersion); err != nil {
 				return err
 			}
 		}
@@ -128,6 +135,9 @@ For detailed help on any command, use:
 			}
 			printVersion(os.Stdout)
 			return nil
+		}
+		if cmd.Flags().Changed("update-gh-aw-version") {
+			return cli.UpdateProjectVersion(updateGHAWVersion)
 		}
 		return cmd.Help()
 	},
@@ -834,6 +844,9 @@ func configureRootCommand() {
 	rootCmd.AddGroup(&cobra.Group{ID: "utilities", Title: "Utilities:"})
 	rootCmd.PersistentFlags().BoolVarP(&verboseFlag, "verbose", "v", false, "Enable verbose output showing detailed information")
 	rootCmd.PersistentFlags().BoolVar(&bannerFlag, "banner", false, "Display ASCII logo banner with purple GitHub color theme")
+	rootCmd.PersistentFlags().BoolVar(&ignoreGHAWVersion, "ignore-gh-aw-version", false, "Skip the gh_aw_version compatibility check for this invocation")
+	rootCmd.PersistentFlags().StringVar(&updateGHAWVersion, "update-gh-aw-version", "", "Set gh_aw_version in aw.json to the running version or a compatible range supplied with =")
+	rootCmd.PersistentFlags().Lookup("update-gh-aw-version").NoOptDefVal = "current"
 	rootCmd.Flags().Bool("version", false, "Print the current version")
 	rootCmd.SetOut(os.Stderr)
 	rootCmd.SilenceUsage = true

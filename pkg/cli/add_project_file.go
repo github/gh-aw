@@ -16,6 +16,10 @@ import (
 )
 
 func mergeProjectFileWithTracking(resolved *ResolvedWorkflow, tracker *FileTracker, gitRoot string) error {
+	return mergeProjectFile(gitRoot, resolved.Spec.WorkflowPath, resolved.Content, tracker)
+}
+
+func mergeProjectFile(gitRoot, source string, content []byte, tracker *FileTracker) error {
 	destFile := filepath.Join(gitRoot, workflow.RepoConfigFileName)
 	existing := []byte("{}")
 	fileExists := fileutil.FileExists(destFile)
@@ -35,9 +39,9 @@ func mergeProjectFileWithTracking(resolved *ResolvedWorkflow, tracker *FileTrack
 		}
 	}
 
-	merged, err := mergeProjectJSON(existing, resolved.Content)
+	merged, err := mergeProjectJSON(existing, content)
 	if err != nil {
-		return fmt.Errorf("failed to merge package project file %q: %w", resolved.Spec.WorkflowPath, err)
+		return fmt.Errorf("failed to merge package project file %q: %w", source, err)
 	}
 	if err := validateMergedProjectJSON(merged); err != nil {
 		return fmt.Errorf("added package project settings are invalid: %w", err)
@@ -60,7 +64,7 @@ func mergeProjectFileWithTracking(resolved *ResolvedWorkflow, tracker *FileTrack
 			tracker.TrackCreated(destFile)
 		}
 	}
-	if err := os.WriteFile(destFile, merged, constants.FilePermPublic); err != nil {
+	if err := writeFileAtomically(destFile, merged); err != nil {
 		return fmt.Errorf("failed to write project file %q: %w", workflow.RepoConfigFileName, err)
 	}
 	addLog.Printf("Wrote merged project file: dest=%s, size=%d bytes", destFile, len(merged))
@@ -97,11 +101,14 @@ func mergeProjectJSON(existing, added []byte) ([]byte, error) {
 		return nil, errors.New("project files must contain JSON objects")
 	}
 	mergeProjectSettings(existingSettings, addedSettings)
-	merged, err := json.MarshalIndent(existingSettings, "", "  ")
-	if err != nil {
+	var merged bytes.Buffer
+	encoder := json.NewEncoder(&merged)
+	encoder.SetIndent("", "  ")
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(existingSettings); err != nil {
 		return nil, fmt.Errorf("failed to encode merged project file: %w", err)
 	}
-	return append(merged, '\n'), nil
+	return merged.Bytes(), nil
 }
 
 func decodeProjectJSON(content []byte, settings *map[string]any) error {
