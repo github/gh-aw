@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-11-03",
-    "workflow_name": "PR Finisher",
-    "workflow_file": "pr-finisher",
-    "total_aic_analyzed": 297.5,
-    "runs_audited": 11,
-    "recommendations_count": 4,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 10
-  },
-  {
     "date": "2026-11-04",
     "workflow_name": "PR Sous Chef",
     "workflow_file": "pr-sous-chef",
@@ -308,5 +298,16 @@
     "recommendations_count": 3,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 4.2
+  },
+  {
+    "date": "2026-12-17",
+    "workflow_name": "Agent Job Health Monitor",
+    "workflow_file": "agent-job-health",
+    "total_aic_analyzed": 1483.64,
+    "total_tokens_analyzed": 1747953,
+    "runs_audited": 7,
+    "recommendations_count": 5,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 80
   }
 ]
