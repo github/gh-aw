@@ -681,7 +681,7 @@ jobs:
           python-version: '3.12'
       - name: Setup uv
         # zizmor: ignore[github_action_from_unverified_creator_used]
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           version: '0.13.14'
           enable-cache: false
@@ -2818,7 +2818,7 @@ jobs:
       - name: Setup uv
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
         # zizmor: ignore[github_action_from_unverified_creator_used]
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           version: '0.13.14'
           enable-cache: false
