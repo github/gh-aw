@@ -80,6 +80,7 @@ func TestResolveHealthTimeWindow(t *testing.T) {
 
 func TestHealthCommandTimeWindowFlags(t *testing.T) {
 	cmd := NewHealthCommand()
+	assert.Contains(t, cmd.Long, "--start-date cannot\nbe combined with an explicit --days")
 	for _, name := range []string{"start-date", "end-date"} {
 		flag := cmd.Flags().Lookup(name)
 		require.NotNil(t, flag)

@@ -71,8 +71,9 @@ other-branch failure scopes independently. Reuses local Git objects when the
 checkout matches the target, with GitHub API fallback.
 
 Use --start-date and --end-date to bound run creation times. Accepts UTC dates,
-RFC3339 timestamps, or relative times such as -24h and -1w. An explicit start
-replaces --days; otherwise --days counts backward from --end-date (default: now).
+RFC3339 timestamps, or relative times such as -24h and -1w. --start-date cannot
+be combined with an explicit --days. Without --start-date, --days counts backward
+from --end-date (default: now).
 The report remains a bounded current-revision sample, not an exhaustive history.
 Health compares each workflow's Markdown source with its pushed branch version,
 stops at source changes, and excludes superseded failures from investigation.

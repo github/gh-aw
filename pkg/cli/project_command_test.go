@@ -25,6 +25,19 @@ func TestNewProjectCommand(t *testing.T) {
 	assert.NotEmpty(t, cmd.Commands(), "Command should have subcommands")
 }
 
+func TestCreateProjectPermissionGuidance(t *testing.T) {
+	original := projectCommandRunGHInputContext
+	t.Cleanup(func() { projectCommandRunGHInputContext = original })
+	projectCommandRunGHInputContext = func(context.Context, string, io.Reader, ...string) ([]byte, error) {
+		return nil, errors.New("insufficient_scopes")
+	}
+
+	_, err := createProject(context.Background(), "owner", "title", false)
+	require.ErrorContains(t, err, "GH_TOKEN")
+	require.ErrorContains(t, err, "gh CLI")
+	require.NotContains(t, err.Error(), "GH_AW_PROJECT_GITHUB_TOKEN")
+}
+
 func TestNewProjectNewCommand(t *testing.T) {
 	t.Parallel()
 	cmd := NewProjectNewCommand()
