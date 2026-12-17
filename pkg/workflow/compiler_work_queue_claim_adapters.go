@@ -18,7 +18,7 @@ func workQueuePreparedJobName(name string) string {
 }
 
 func (c *Compiler) buildWorkQueuePreparedAdapterJobs(jobs *JobManager, data *WorkflowData, threatDetectionEnabled bool) ([]string, error) {
-	var jobs []string
+	var names []string
 	for _, name := range workQueuePreparedAdapterNames(data) {
 		adapter := data.SafeOutputs.ClaimAdapters[name]
 		configuration, err := json.Marshal(adapter)
@@ -32,9 +32,9 @@ func (c *Compiler) buildWorkQueuePreparedAdapterJobs(jobs *JobManager, data *Wor
 		if err := jobs.AddJob(job); err != nil {
 			return nil, err
 		}
-		jobs = append(jobs, job.Name)
+		names = append(names, job.Name)
 	}
-	return jobs, nil
+	return names, nil
 }
 
 func (c *Compiler) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name string, configuration []byte, threatDetectionEnabled bool) (*Job, error) {
