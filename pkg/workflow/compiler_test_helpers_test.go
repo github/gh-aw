@@ -8,6 +8,10 @@ import (
 )
 
 // Individual builder tests bypass buildJobs, which normally starts tracking.
+func (c *Compiler) startJobTracking() {
+	c.jobManager, c.stepOrderTracker = NewJobManager(), NewStepOrderTracker()
+}
+
 func newJobBuilderCompiler(opts ...CompilerOption) *Compiler {
 	c := NewCompiler(opts...)
 	c.startJobTracking()
@@ -59,6 +63,22 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	return c.executeDetectorEngine(c.engineBinding, data, c.getThreatDetectionEngineID(data))
 }
 
+func (c *Compiler) builderInputs() jobInputs {
+	return jobInputs{c.engineBinding, c.markdownPath}
+}
+
+func (c *Compiler) buildActivationJob(data *WorkflowData, preActivation bool, safety, lock string) (*Job, []*ExpressionMapping, error) {
+	return c.builderInputs().buildActivationJob(c, data, preActivation, safety, lock)
+}
+
+func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
+	return c.builderInputs().buildMainJob(c, c.stepOrderTracker, data, activation)
+}
+
+func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
+	return c.collectBoundPromptSections(c.engineCatalog, data)
+}
+
 // Builder fixtures skip validation and need the generation binding immediately.
 func (c *Compiler) resetForCompile(data *WorkflowData, file fileInputs) error {
 	engines, err := c.startCompile(data, file)
@@ -82,7 +102,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if err := c.resetForCompile(data, c.inputsFor(markdownPath)); err != nil {
 		return "", nil, nil, err
 	}
-	doc, err := c.prepareWorkflowYAML(data, markdownPath)
+	doc, err := c.prepareWorkflowYAML(data, jobInputs{c.engineBinding, markdownPath})
 	if err != nil {
 		return "", nil, nil, err
 	}

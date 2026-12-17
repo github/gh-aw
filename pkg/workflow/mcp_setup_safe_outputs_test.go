@@ -20,7 +20,7 @@ func TestSafeOutputsMCPGatewayOptionalTargetRepo(t *testing.T) {
 	}
 	var yaml strings.Builder
 	compiler := &Compiler{}
-	inputs, err := compiler.generateMCPSetup(&yaml, NewCopilotEngine(), workflowData, nil)
+	inputs, err := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, NewCopilotEngine(), workflowData, nil)
 	require.NoError(t, err)
 	require.Nil(t, inputs)
 	output := yaml.String()
@@ -66,7 +66,7 @@ func TestPreparedAgentSafeOutputInputs(t *testing.T) {
 		},
 	}
 	var setup strings.Builder
-	agent, err := c.generateEngineInstallAndPreAgentSteps(&setup, data, "", "", false, nil)
+	agent, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &setup, data, "", "", false, nil)
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{
 		"GH_AW_INPUT_OWNER": "${{ inputs.owner }}",
@@ -86,14 +86,14 @@ func TestPreparedAgentSafeOutputInputs(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot", Durable: &DurableConfig{RetentionDays: 7}},
 		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{TargetRepoSlug: "org/${{ inputs.other }}"}},
 	}
-	other, err := c.generateEngineInstallAndPreAgentSteps(&strings.Builder{}, durable, "", "", false, nil)
+	other, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, durable, "", "", false, nil)
 	require.NoError(t, err)
 	require.NotNil(t, other.durablePlan)
 	require.NotContains(t, strings.Join(flattenSteps(other.durablePlan.ExecutionSteps), "\n"), "GH_AW_INPUT_")
 	for _, samples := range []bool{false, true} {
 		c.useSamples = samples
 		var execution strings.Builder
-		c.generateEngineExecutionSteps(&execution, agent, "test.log")
+		c.generateEngineExecutionSteps(c.engineBinding, &execution, agent, "test.log")
 		step := execution.String()
 		require.Equal(t, samples, strings.Contains(step, "Replay safe-outputs samples (deterministic)"))
 		require.Contains(t, step, "GH_AW_INPUT_OWNER: ${{ inputs.owner }}")

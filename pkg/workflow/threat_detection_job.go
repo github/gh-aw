@@ -181,7 +181,7 @@ func (c *Compiler) assembleDetectionJob(engines engineBinding, data *WorkflowDat
 	if engineConfigContent != "" {
 		hasNeedsReference := strings.Contains(engineConfigContent, "needs.")
 		if len(data.Jobs) > 0 {
-			engineConfigJobs := c.getReferencedCustomJobs(engineConfigContent, data.Jobs)
+			engineConfigJobs := getReferencedCustomJobs(engineConfigContent, data.Jobs)
 			for _, jobName := range engineConfigJobs {
 				if isBuiltinJobName(jobName) {
 					continue

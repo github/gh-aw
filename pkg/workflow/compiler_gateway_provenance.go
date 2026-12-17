@@ -11,7 +11,7 @@ import (
 
 const gatewayProvenanceJobName = "gateway_provenance"
 
-func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
+func (c *Compiler) addGatewayProvenanceJob(engines engineBinding, jobs *JobManager, data *WorkflowData) error {
 	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
@@ -25,7 +25,7 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 	// Identity verification must not mint user-configured App or OTLP credentials.
 	setupData := &WorkflowData{DisplayName: data.DisplayName, WorkflowID: data.WorkflowID}
 	steps := c.generateCheckoutActionsFolder(data)
-	steps = append(steps, c.generateSetupStepForJob(gatewayProvenanceJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	steps = append(steps, c.generateBoundSetupStep(engines, gatewayProvenanceJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")...)
 	steps = append(steps,
 		"      - name: Verify CAO App provenance\n",
 		"        id: verify-gateway-provenance\n",
@@ -46,7 +46,7 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
 	}
-	return c.jobManager.AddJob(&Job{
+	return jobs.AddJob(&Job{
 		Name:           gatewayProvenanceJobName,
 		DisplayName:    "Verify CAO App provenance",
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
