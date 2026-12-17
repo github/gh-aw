@@ -409,9 +409,8 @@ func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
 		assert.Equal(t, "GH_AW_EXPERIMENTS_SUBAGENT_MODEL", mappings[0].EnvVar)
 		assert.Equal(t, "steps.pick-experiment.outputs.subagent_model", mappings[0].Content)
 		compiler.compileState.compiledPromptMarkdown = []string{prompt}
-		manifest := &GHAWManifest{
-			MarkdownMetadata: compiler.collectMarkdownMetadata(&WorkflowData{}),
-		}
+		full, _ := compiler.collectMarkdownMetadataCatalogs(&WorkflowData{})
+		manifest := &GHAWManifest{MarkdownMetadata: full}
 		require.NoError(t, populateManifestMetadata(manifest))
 		require.Len(t, manifest.AgentMetadata, 1)
 		metadataDir := filepath.Join(workspace, "runtime")
