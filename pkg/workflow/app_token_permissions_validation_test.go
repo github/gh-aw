@@ -153,6 +153,12 @@ func TestAppTokenPermissionsGeneratedWildcardRepositories(t *testing.T) {
 			stepID: "github-mcp-app-token",
 		},
 		{
+			name: "plugin checkout",
+			config: "plugins:\n  - plugin: octo-org/private-plugin@" + testPluginSHA + "\n" +
+				"    github-app:\n      client-id: ${{ vars.APP_ID }}\n      private-key: ${{ secrets.APP_KEY }}\n      repositories: [\"*\"]\n",
+			stepID: "plugin-app-token-0",
+		},
+		{
 			name:   "safe outputs",
 			config: "safe-outputs:\n  github-app:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n    repositories: [\"*\"]\n  create-issue:\n",
 			stepID: "safe-outputs-app-token",
@@ -227,6 +233,9 @@ func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testi
 	)
 	if err := compiler.validateAppTokenPermissions(workflow, true, false); err == nil || !strings.Contains(err.Error(), "repositories input") {
 		t.Fatalf("duplicate matching step in the generated job must still require repository scoping, got %v", err)
+	}
+	if err := compiler.validateAppTokenPermissions(workflow, false, false); err != nil || compiler.warningCount != 1 {
+		t.Fatalf("expected one warning for the extra matching step, got %d warnings and %v", compiler.warningCount, err)
 	}
 	workflow["jobs"].(map[string]any)["custom"] = map[string]any{"steps": []any{
 		map[string]any{
