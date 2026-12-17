@@ -61,7 +61,7 @@ const modelRoutingActiveDownstream = "needs.activation.outputs." + modelRoutingD
 // rather than an authored or imported engine.model-routing block.
 func isModelRoutingImplicit(input engineInput) bool {
 	data := engineSettings(input)
-	return isModelRoutingEnabled(data) && data.EngineConfig.ModelRouting.Implicit
+	return isModelRoutingEnabled(data) && data.EngineConfig().ModelRouting.Implicit
 }
 
 // modelRoutingRuntimeVariables returns the Actions variables that select a fixed
@@ -79,7 +79,7 @@ func isModelRoutingRuntimeGuarded(input engineInput) bool {
 	if !isModelRoutingImplicit(data) && !isModelRoutingDynamic(data) {
 		return false
 	}
-	_, _, ok := modelRoutingRuntimeVariables(data.EngineConfig.ID)
+	_, _, ok := modelRoutingRuntimeVariables(data.EngineConfig().ID)
 	return ok
 }
 
@@ -208,10 +208,7 @@ func (c *Compiler) applyDefaultModelRouting(ctx *workflowBuildContext) {
 // received the implicit routing default. It runs once per compiled workflow from
 // the compilation path, so parse-only callers (such as dry-run baselines) stay
 // silent. Batch compilation counts workflows for one aggregated notice instead.
-func (c *Compiler) reportDefaultModelRouting(data *WorkflowData, markdownPath string) {
-	if data == nil || !isModelRoutingImplicit(data) {
-		return
-	}
+func (c *Compiler) reportDefaultModelRouting(engineID, markdownPath string) {
 	if c.batchMode {
 		c.defaultRoutingCount++
 		return
@@ -219,7 +216,7 @@ func (c *Compiler) reportDefaultModelRouting(data *WorkflowData, markdownPath st
 	if c.quiet {
 		return
 	}
-	c.emitDiagnostic(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), data.Engine.ID)))
+	c.emitDiagnostic(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), engineID)))
 }
 
 // DefaultModelRoutingBatchNotice is the aggregated informational notice for

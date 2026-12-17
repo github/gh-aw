@@ -161,7 +161,7 @@ func validateNVXCompatibility(workflowData *EngineRun, agentConfig *AgentSandbox
 	if agentConfig.Config != nil && agentConfig.Config.EnableWeakerNestedSandbox {
 		return nvxValidationError("sandbox.agent.config.enable-weaker-nested-sandbox", "true", "NVX does not support Docker-in-Docker or weaker nested sandbox options", "Remove enable-weaker-nested-sandbox or select a Docker runtime.")
 	}
-	if len(agentConfig.AllowHostPorts) > 0 || (workflowData != nil && workflowData.ServicePortExpressions != "") {
+	if len(agentConfig.AllowHostPorts) > 0 || (workflowData != nil && workflowData.ServicePortExpressions() != "") {
 		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), "NVX does not support host or host-service access", "Remove allow-host-ports and service port mappings.")
 	}
 	if enclavesEnabled(workflowData) {

@@ -607,8 +607,7 @@ func TestBuildHandlerManagerStep(t *testing.T) {
 
 // TestStepOrderInConsolidatedJob tests that steps appear in correct order
 func TestStepOrderInConsolidatedJob(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -835,7 +834,7 @@ func TestAddSafeOutputCoreEnvVars(t *testing.T) {
 			}
 
 			var steps []string
-			err := compiler.addSafeOutputCoreEnvVars(&steps, workflowData)
+			err := compiler.addSafeOutputCoreEnvVars(compiler.engineBinding, &steps, workflowData)
 			require.NoError(t, err)
 			require.NotEmpty(t, steps)
 

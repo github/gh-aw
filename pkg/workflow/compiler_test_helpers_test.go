@@ -4,22 +4,145 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func lockJobs(t *testing.T, lock string) map[string]map[string]any {
+	t.Helper()
+	var workflow struct {
+		Jobs map[string]map[string]any `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(lock), &workflow))
+	return workflow.Jobs
+}
+
+// Standalone builders share a fixture graph, never a graph on the host.
+type jobBuilder struct {
+	*Compiler
+	jobManager *JobManager
+}
+
+func (c *Compiler) startJobTracking() {
+	c.stepOrderTracker = NewStepOrderTracker()
+}
+
+func newJobBuilderCompiler(opts ...CompilerOption) *jobBuilder {
+	return withTestJobs(NewCompiler(opts...))
+}
+
+func withTestJobs(c *Compiler) *jobBuilder {
+	c.startJobTracking()
+	return &jobBuilder{Compiler: c, jobManager: NewJobManager()}
+}
+
+// Standalone output fixtures supply the graph and adapters they configured.
+func (c *jobBuilder) outputInputs(path string) outputJobInputs {
+	return outputJobInputs{jobs: c.jobManager, engines: c.engineBinding, markdownPath: path}
+}
+
+func (c *jobBuilder) buildCustomJobs(data *WorkflowData, hasActivation bool) error {
+	return c.assembleCustomJobs(c.outputInputs(c.markdownPath), data, hasActivation)
+}
+
+func (c *jobBuilder) buildPushRepoMemoryJob(data *WorkflowData, detection bool) (*Job, error) {
+	return c.assemblePushRepoMemoryJob(c.jobManager, data, detection)
+}
+
+func (c *Compiler) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
+	return c.generateSetupStepForJob("", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
+}
+
+func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
+	return c.assembleConsolidatedSafeOutputsJob(c.outputInputs(path), data, name)
+}
+
+func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
+	return c.buildBoundHandlerManagerStep(c.engineBinding, data)
+}
+
+func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
+	c.addBoundHandlerManagerConfigEnvVar(c.engineBinding, steps, data)
+}
+
+func (c *Compiler) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name string, config []byte, detection bool) (*Job, error) {
+	return c.assembleWorkQueuePreparedAdapterJob(c.engineBinding, data, name, config, detection)
+}
+
+func (c *jobBuilder) buildConclusionJob(data *WorkflowData, name string, outputs []string) (*Job, error) {
+	return c.assembleConclusionJob(c.outputInputs(c.markdownPath), data, name, outputs)
+}
+
+func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult) (*Job, error) {
+	return c.assembleDetectionJob(c.engineBinding, data, prompt)
+}
+
+func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
+	return c.assembleDetectionSteps(c.engineBinding, data, prompt, false, preceding...)
+}
+
+func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
+	return c.installDetectorEngine(c.engineBinding, data, c.getThreatDetectionEngineID(data))
+}
+
+func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
+	return c.executeDetectorEngine(c.engineBinding, data, c.getThreatDetectionEngineID(data))
+}
+
+func (c *Compiler) builderInputs() jobInputs {
+	return jobInputs{c.engineBinding, c.markdownPath}
+}
+
+func (c *Compiler) buildActivationJob(data *WorkflowData, preActivation bool, safety, lock string) (*Job, []*ExpressionMapping, error) {
+	return c.builderInputs().buildActivationJob(c, data, preActivation, safety, lock)
+}
+
+func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
+	return c.builderInputs().buildMainJob(c, c.stepOrderTracker, data, activation)
+}
+
+func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
+	return c.collectBoundPromptSections(c.engineCatalog, data)
+}
+
+// Builder fixtures skip validation and need the generation binding immediately.
+func (c *Compiler) resetForCompile(data *WorkflowData, file fileInputs) error {
+	engines, err := c.startCompile(data, file)
+	if err == nil {
+		c.engineBinding = engines
+	}
+	return err
+}
+
+// Direct lint fixtures have no rendered safe outputs.
+func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath string) error {
+	if !c.lint {
+		return nil
+	}
+	return c.lintFinalWorkflow(data, content, sourcePath, lintOrigins{actions: c.compilerGeneratedActionRefs(data, nil)})
+}
+
+// Standalone header fixtures bypass document preparation.
+func (c *Compiler) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string, inventory headerInventory, repoConfig *RepoConfig) error {
+	return c.headerInputs(data).generateWorkflowHeader(yaml, data, frontmatterHash, bodyHash, inventory, repoConfig)
+}
+
+func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory headerInventory) error {
+	return generateManifestHeader(yaml, data, inventory, c.effectiveUseSamples(data))
+}
 
 // Generation-only fixtures can omit host validation, unlike production callers.
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) {
-	if !c.compileState.active {
-		defer c.finishRun(c.engineCatalog)
-		if err := c.resetForCompile(data, markdownPath); err != nil {
-			return "", nil, nil, err
-		}
+	defer c.finishRun(c.engineCatalog)
+	if err := c.resetForCompile(data, c.inputsFor(markdownPath)); err != nil {
+		return "", nil, nil, err
 	}
-	doc, err := c.prepareWorkflowYAML(data, markdownPath)
+	doc, err := c.prepareWorkflowYAML(data, jobInputs{c.engineBinding, markdownPath})
 	if err != nil {
 		return "", nil, nil, err
 	}
-	return doc.finalize(markdownPath, func(string) error { return nil })
+	return doc.finalize(markdownPath)
 }
 
 func containsInNonCommentLines(content, search string) bool {

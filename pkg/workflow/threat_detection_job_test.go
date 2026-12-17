@@ -9,6 +9,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	runnerfeature "github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestDetectionJobLevelCondition verifies that the detection job-level `if:` condition
@@ -29,7 +33,7 @@ func TestDetectionJobLevelCondition(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("Unexpected error building detection job: %v", err)
 	}
@@ -182,9 +186,9 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 
-			job, err := compiler.buildDetectionJob(tt.data)
+			job, err := compiler.buildDetectionJob(tt.data, activationResult{hasActivation: true})
 			if err != nil {
 				t.Fatalf("buildDetectionJob() error: %v", err)
 			}
@@ -228,7 +232,7 @@ func TestWorkspaceCheckoutForDetectionStep(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -280,7 +284,7 @@ func TestDetectionJobAlwaysHasContentsRead(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -313,7 +317,7 @@ func TestWorkspaceCheckoutPresentWithCustomSteps(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -340,7 +344,7 @@ func TestWorkspaceCheckoutStepOrdering(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -383,7 +387,7 @@ func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -429,17 +433,110 @@ func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 		t.Fatal("Activation metadata must be restored after the agent download and before preparation")
 	}
 	restoreStep := stepsString[restoreIdx:prepareIdx]
-	for _, want := range []string{
-		"if: always()\n",
-		`bash "${RUNNER_TEMP}/gh-aw/actions/restore_detection_activation_metadata.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"`,
-	} {
-		if !strings.Contains(restoreStep, want) {
-			t.Errorf("Restore activation metadata step missing %q:\n%s", want, restoreStep)
-		}
-		if strings.Contains(restoreStep, "for metadata_file") {
-			t.Error("Activation metadata restoration must not inline runtime logic")
-		}
+	if !strings.Contains(restoreStep, `bash "${RUNNER_TEMP}/gh-aw/actions/restore_detection_activation_metadata.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"`) {
+		t.Errorf("Activation metadata restoration must use the isolated activation directory:\n%s", restoreStep)
 	}
+	if strings.Contains(restoreStep, "for metadata_file") {
+		t.Error("Activation metadata restoration must not inline runtime logic")
+	}
+}
+
+func TestDetectionSetupDependentConditions(t *testing.T) {
+	type conditionStep struct {
+		Name string `yaml:"name"`
+		ID   string `yaml:"id"`
+		If   string `yaml:"if"`
+	}
+	parseSteps := func(content string) map[string]conditionStep {
+		t.Helper()
+		var parsed struct {
+			Steps []conditionStep `yaml:"steps"`
+		}
+		require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+content), &parsed))
+		steps := make(map[string]conditionStep, len(parsed.Steps))
+		for _, step := range parsed.Steps {
+			steps[step.Name] = step
+		}
+		return steps
+	}
+	evaluate := func(condition string, outcomes map[string]string) bool {
+		t.Helper()
+		parsed, err := ParseExpression(condition)
+		require.NoError(t, err)
+		return evaluateRedactionUploadGate(t, parsed, outcomes)
+	}
+	dataForTest := func(arc bool) *WorkflowData {
+		data := &WorkflowData{
+			Engine:      &EngineConfig{ID: "copilot"},
+			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		}
+		if arc {
+			data.Runner = runnerfeature.Config{Topology: runnerfeature.TopologyArcDind}
+		}
+		return data
+	}
+
+	for _, tt := range []struct {
+		name string
+		mode ActionMode
+		arc  bool
+	}{
+		{name: "local action mode hosted"},
+		{name: "script mode hosted", mode: ActionModeScript},
+		{name: "local action mode ARC DinD", arc: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			compiler := NewCompiler()
+			if tt.mode != "" {
+				compiler.actionMode = tt.mode
+			}
+			job, err := compiler.buildDetectionJob(dataForTest(tt.arc), activationResult{hasActivation: true})
+			require.NoError(t, err)
+			require.NotNil(t, job)
+
+			steps := parseSteps(strings.Join(job.Steps, ""))
+			require.Equal(t, "setup", steps["Setup Scripts"].ID)
+			require.Equal(t, "detection_guard", steps["Check if detection needed"].ID)
+
+			for _, name := range []string{"Restore activation metadata", "Check if detection needed"} {
+				condition := steps[name].If
+				assert.False(t, evaluate(condition, map[string]string{"steps.setup.outcome": "failure"}), "setup failure must skip %s", name)
+				assert.True(t, evaluate(condition, map[string]string{
+					"steps.setup.outcome":             "success",
+					"steps.detection_prepare.outcome": "failure",
+				}), "a later failure must not suppress %s", name)
+			}
+
+			reset := steps["Reset threat detection staging"].If
+			if tt.arc {
+				assert.False(t, evaluate(reset, map[string]string{"steps.setup.outcome": "failure"}))
+				assert.True(t, evaluate(reset, map[string]string{"steps.setup.outcome": "success"}))
+			} else {
+				assert.True(t, evaluate(reset, nil), "non-ARC reset remains unconditional")
+			}
+		})
+	}
+
+	steps := parseSteps(strings.Join(NewCompiler().buildDetectionJobSteps(
+		dataForTest(true), activationResult{hasActivation: true},
+	), ""))
+	require.NotContains(t, steps, "Setup Scripts")
+	assert.True(t, evaluate(steps["Check if detection needed"].If, nil), "no-setup fallback must remain unconditional")
+	assert.True(t, evaluate(steps["Reset threat detection staging"].If, nil), "no-setup fallback must remain unconditional")
+
+	outcomes := map[string]string{
+		"steps.detection_guard.outputs.run_detection":  "",
+		"steps.detection_checkout_credentials.outcome": "success",
+		"steps.detection_prepare.outcome":              "success",
+	}
+	assert.False(t, evaluate(detectionPreparedCondition, outcomes), "empty guard output must not enter the detection branch")
+	assert.False(t, evaluate(detectionSkippedCondition, outcomes), "empty guard output must not enter the skipped-detection branch")
+	outcomes["steps.detection_guard.outputs.run_detection"] = "true"
+	assert.True(t, evaluate(detectionPreparedCondition, outcomes))
+	assert.False(t, evaluate(detectionSkippedCondition, outcomes))
+	outcomes["steps.detection_guard.outputs.run_detection"] = "false"
+	assert.False(t, evaluate(detectionPreparedCondition, outcomes))
+	assert.True(t, evaluate(detectionSkippedCondition, outcomes))
 }
 
 func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T) {
@@ -452,7 +549,7 @@ func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -524,7 +621,7 @@ func TestBuildDetectionJobNeedsIncludesMainEngineEnvJobs(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() error: %v", err)
 	}
@@ -539,7 +636,7 @@ func TestBuildDetectionJobNeedsIncludesMainEngineEnvJobs(t *testing.T) {
 	data.SafeOutputs.ThreatDetection.EngineConfig.ID = "copilot"
 	data.SafeOutputs.ThreatDetection.EngineConfig.Env["CUSTOM_FLAG"] = "${{ needs.detection_router.outputs.flag }}"
 	data.Jobs["detection_router"] = map[string]any{}
-	job, err = compiler.buildDetectionJob(data)
+	job, err = compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildDetectionJob() with different engine error: %v", err)
 	}
@@ -611,7 +708,7 @@ func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 
 			data := &WorkflowData{
 				DisplayName: "test-workflow",
@@ -624,7 +721,7 @@ func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 				},
 			}
 
-			job, err := compiler.buildDetectionJob(data)
+			job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 			if err != nil {
 				t.Fatalf("buildDetectionJob() error: %v", err)
 			}
@@ -661,36 +758,30 @@ func TestDetectionJobWithoutActivationJob(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
-	compiler.compileState.activationJobOmitted = true
+	with, err := compiler.buildDetectionJob(data, activationResult{
+		hasActivation: true,
+		bindings:      []*ExpressionMapping{{EnvVar: "GH_AW_DEFERRED_AA", Content: "needs.release.outputs.release_id"}},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, with)
+	assert.Equal(t, []string{"agent", "activation", "release"}, with.Needs)
+	assert.Contains(t, strings.Join(with.Steps, ""), "GH_AW_DEFERRED_AA: ${{ needs.release.outputs.release_id }}")
 
-	job, err := compiler.buildDetectionJob(data)
-	if err != nil {
-		t.Fatalf("buildDetectionJob() error: %v", err)
-	}
-	if job == nil {
-		t.Fatal("buildDetectionJob() returned nil job")
-	}
-	for _, need := range job.Needs {
-		if need == string(constants.ActivationJobName) {
-			t.Errorf("detection job must not need %q when no activation job is emitted", need)
-		}
-	}
-
-	stepsString := strings.Join(job.Steps, "")
+	without, err := compiler.buildDetectionJob(data, activationResult{})
+	require.NoError(t, err)
+	require.NotNil(t, without)
+	assert.Equal(t, []string{"agent"}, without.Needs)
+	assert.Equal(t, with.If, without.If)
+	stepsString := strings.Join(without.Steps, "")
 	for _, unexpected := range []string{
 		"Download activation artifact",
 		"Restore activation metadata",
 		"ACTIVATION_DOWNLOAD_OUTCOME",
 		"needs.activation.",
+		"GH_AW_DEFERRED_AA",
 	} {
-		if strings.Contains(stepsString, unexpected) {
-			t.Errorf("detection job without activation should not contain %q", unexpected)
-		}
+		assert.NotContains(t, stepsString, unexpected)
 	}
-	if !strings.Contains(stepsString, "prepare_detection_inputs.sh\" --no-activation") {
-		t.Error("prepare step should stage inputs in --no-activation mode")
-	}
-	if !strings.Contains(stepsString, "Download agent output artifact") {
-		t.Error("detection job should still download the agent output artifact")
-	}
+	assert.Contains(t, stepsString, `prepare_detection_inputs.sh" --no-activation`)
+	assert.Contains(t, stepsString, "Download agent output artifact")
 }

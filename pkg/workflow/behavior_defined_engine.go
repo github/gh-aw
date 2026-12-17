@@ -150,7 +150,7 @@ func (e *BehaviorDefinedEngine) getRequiredSecretNamesForBackend(workflowData *E
 	for _, secret := range collectCommonMCPSecrets(workflowData) {
 		addSecret(secret)
 	}
-	tools := workflowData.effectiveTools()
+	tools := workflowData.EffectiveTools()
 	if hasGitHubTool(tools) {
 		addSecret("GITHUB_MCP_SERVER_TOKEN")
 	}
@@ -226,7 +226,7 @@ func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pi
 		return nil
 	}
 	requiresNode := behavior.HarnessScript != "" || isSkipIfDecisionEnabled(workflowData)
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
+	if workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
 		var steps []GitHubActionStep
 		if requiresNode {
 			steps = append(steps, generateNodeJsSetupStepWithPins(workflowData, pins))
@@ -267,8 +267,8 @@ func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pi
 		return buildNpmEngineInstallStepsWithAWF(steps, workflowData, false, pins)
 	}
 	version := install.Version
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Version != "" {
-		version = workflowData.EngineConfig.Version
+	if workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().Version != "" {
+		version = workflowData.EngineConfig().Version
 	}
 
 	cooldownDays := resolveEngineCooldownDays(workflowData)

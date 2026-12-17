@@ -78,7 +78,7 @@ func TestWorkCommandPersistentOutputAndRepositoryFlags(t *testing.T) {
 	for _, tc := range []struct {
 		name, shorthand, usage string
 	}{
-		{"repo", "r", "Target repository (owner/repo format only; GHES host prefixes are not supported). Defaults to current repository"},
+		{"repo", "r", repoNoHostUsage + ". Defaults to current repository"},
 		{"json", "j", "Output results in JSON format"},
 	} {
 		flag := command.PersistentFlags().Lookup(tc.name)
@@ -394,7 +394,7 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 		require.Equal(t, false, run(`{"task":"review"}`, "submit-work", "--file", "-", "--worker-profile", "worker")["created"])
 	})
 
-	// A v3 ledger is refused until a dispatcher or maintenance run converts it.
+	// Operator commands reject legacy ledgers without publishing.
 	queue.write(t, `{"previous":null,"version":3}`+"\n")
 	for _, args := range [][]string{{"replay"}, {"compact"}, {"cancel-work", "--work-id", id}} {
 		reject(`{"task":"review"}`, "unsupported_protocol", args...)

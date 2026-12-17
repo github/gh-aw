@@ -30,7 +30,7 @@ func TestBuildActivationJob_AddsFrontmatterSkillsInstallSteps(t *testing.T) {
 		),
 	}
 
-	job, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
+	job, _, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -78,11 +78,11 @@ func TestBuildActivationJob_IncludesInlineSkillInventory(t *testing.T) {
 		Engine:         &EngineConfig{ID: "copilot"},
 		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"inline-agents": true}},
 	}
-	job, err := compiler.buildActivationJob(data, false, "", "inline-skills.lock.yml")
+	job, _, err := compiler.buildActivationJob(data, false, "", "inline-skills.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	steps := strings.Join(job.Steps, "")
-	assert.Contains(t, steps, "Inventory installed skills")
+	assert.Contains(t, steps, "name: Inventory installed skills\n        if: (success() || failure()) && steps.setup.outcome == 'success'\n")
 	assert.Contains(t, steps, "/tmp/gh-aw/skill_inventory.json")
 }
 
@@ -110,7 +110,7 @@ func TestBuildActivationJob_AddsPerSkillAuthSteps(t *testing.T) {
 		}},
 	}
 
-	job, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
+	job, _, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -134,7 +134,7 @@ func TestBuildActivationJob_DefaultsSkillInstallEngineToCopilot(t *testing.T) {
 		Skills: testSkills("githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6"),
 	}
 
-	job, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
+	job, _, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -156,7 +156,7 @@ func TestBuildActivationJob_UsesLegacyAIEngineForSkillArtifactPath(t *testing.T)
 		Skills: testSkills("githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6"),
 	}
 
-	job, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
+	job, _, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -186,7 +186,7 @@ func TestBuildActivationJob_AppIgnoreIfMissingFallsBackToActivationToken(t *test
 		}},
 	}
 
-	job, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
+	job, _, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -210,7 +210,7 @@ func TestBuildActivationJob_NoSkillsStepsWhenSkillsAbsent(t *testing.T) {
 		Engine: &EngineConfig{ID: "copilot"},
 	}
 
-	job, err := compiler.buildActivationJob(data, false, "", "no-skills.lock.yml")
+	job, _, err := compiler.buildActivationJob(data, false, "", "no-skills.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 

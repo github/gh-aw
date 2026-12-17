@@ -209,7 +209,7 @@ func TestCodexHasNoImplicitFallbackModel(t *testing.T) {
 			Model:  "${{ vars.POISON_PRIMARY }}",
 		})
 		env := NewCodexEngine().buildCodexExecutionEnv(data, false, true, phase.modelVar)
-		require.Equal(t, data.Model, env[phase.modelVar])
+		require.Equal(t, data.Model(), env[phase.modelVar])
 		require.Equal(t, "${{ vars."+phase.modelVar+" || vars.GH_AW_DEFAULT_MODEL_CODEX || '' }}", env[constants.EnvVarModelFallback])
 	}
 	require.Equal(t, "${{ vars.GH_AW_DEFAULT_EVALS_MODEL || 'copilot/gpt-6-luna-decisions' }}", buildEvalsModelFallbackExpression())

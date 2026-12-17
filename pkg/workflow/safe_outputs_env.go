@@ -146,11 +146,11 @@ func buildSafeOutputJobEnvVars(trialMode bool, trialLogicalRepoSlug string, stag
 // buildStandardSafeOutputEnvVars builds the standard set of environment variables
 // that all safe-output job builders need: metadata + staged/target repo handling
 // This reduces duplication in safe-output job builders
-func (c *Compiler) buildStandardSafeOutputEnvVars(data *WorkflowData, targetRepoSlug string) []string {
+func (c *Compiler) buildStandardSafeOutputEnvVars(markdownPath string, data *WorkflowData, targetRepoSlug string) []string {
 	var customEnvVars []string
 
 	// Add workflow metadata (name, source, and tracker-id)
-	customEnvVars = append(customEnvVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))...)
+	customEnvVars = append(customEnvVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(markdownPath))...)
 
 	// Add engine metadata (id, version, model) for XML comment marker
 	customEnvVars = append(customEnvVars, buildEngineMetadataEnvVars(data.Engine, data.Model, string(constants.AgentJobName))...)

@@ -26,23 +26,10 @@ func connectorAzureMount(secret string) string {
 
 func connectorAzureReaderSecrets(input engineInput) []string {
 	data := engineSettings(input)
-	if data == nil || workflowRunPhase(data) == runPhaseDetection || workflowRunPhase(data) == runPhaseEvals {
+	if data == nil {
 		return nil
 	}
-	var secrets []string
-	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
-		config := data.Connectors.Resolved[alias]
-		if config.Agent == nil {
-			continue
-		}
-		for _, secret := range config.Agent.Secrets() {
-			if config.AzureRoute(secret) != nil {
-				secrets = append(secrets, secret)
-			}
-		}
-	}
-	slices.Sort(secrets)
-	return slices.Compact(secrets)
+	return data.AzureReaderSecrets()
 }
 
 func connectorAzurePrivateDirEnv(index int) string {
@@ -190,6 +177,7 @@ func (c *Compiler) connectorAzureBrokerAuditSteps(data *WorkflowData, phase stri
 
 func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 	readers, writers := map[string]struct{}{}, map[string]struct{}{}
+	var hasReader bool
 	if data.Engine != nil && data.Engine.Auth != nil {
 		auth := data.Engine.Auth
 		if auth.Type == "github-oidc" && auth.Provider == "azure" {
@@ -203,16 +191,8 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 		if config.Agent != nil {
 			for _, secret := range config.Agent.Secrets() {
 				if azure := config.AzureRoute(secret); azure != nil {
+					hasReader = true
 					addAzureIdentities(readers, azure)
-					if !isFirewallEnabled(data) {
-						return errors.New("connector Azure OIDC brokers require an enabled sandbox.agent")
-					}
-					if c.dryRun {
-						return errors.New("--dry-run cannot safely execute connector readers using Azure OIDC")
-					}
-					if err := validateConnectorAzureReaderHost(data); err != nil {
-						return err
-					}
 				}
 			}
 		}
@@ -222,12 +202,20 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 					if _, _, live := connectorCredentialMintCondition(c, data, config, secret, "safe-output"); !live {
 						continue
 					}
-					if !isFirewallEnabled(data) {
-						return errors.New("connector Azure OIDC brokers require an enabled sandbox.agent")
-					}
 					addAzureIdentities(writers, azure)
 				}
 			}
+		}
+	}
+	if (hasReader || len(writers) > 0) && !isFirewallEnabled(data) {
+		return errors.New("connector Azure OIDC brokers require an enabled sandbox.agent")
+	}
+	if hasReader {
+		if c.dryRun {
+			return errors.New("--dry-run cannot safely execute connector readers using Azure OIDC")
+		}
+		if err := validateConnectorAzureReaderHost(data); err != nil {
+			return err
 		}
 	}
 	for client := range writers {
@@ -303,7 +291,7 @@ func azureClientKey(id string) string {
 	return strings.ToLower(strings.Join(strings.Fields(id), ""))
 }
 
-func (c *Compiler) validateConnectorAzureBrokerRunners(data *WorkflowData) error {
+func (c *Compiler) validateConnectorAzureBrokerRunners(jobs *JobManager, data *WorkflowData) error {
 	for _, phase := range []struct{ name, job string }{
 		{"agent", string(constants.AgentJobName)},
 		{"safe-output", string(constants.SafeOutputsJobName)},
@@ -311,7 +299,7 @@ func (c *Compiler) validateConnectorAzureBrokerRunners(data *WorkflowData) error
 		if len(c.connectorAzureBrokerSteps(data, phase.name, false)) == 0 {
 			continue
 		}
-		job, ok := c.jobManager.GetJob(phase.job)
+		job, ok := jobs.GetJob(phase.job)
 		if ok && strings.TrimSpace(strings.TrimPrefix(job.RunsOn, "runs-on:")) == "windows-latest" {
 			return fmt.Errorf("connector Azure OIDC %s requires a non-Windows runner; Windows WSL broker lifecycle is not supported", phase.name)
 		}
@@ -326,7 +314,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 		return errors.New("connector Azure OIDC readers require privileged local Docker; remove runner.topology: arc-dind")
 	}
 	if !slices.Contains([]string{"copilot", "claude", "codex", "gemini", "pi"}, ResolveEngineID(data)) ||
-		(engine != nil && (engine.IsInlineDefinition || engine.Command != "")) || !isFirewallEnabled(data) ||
+		(engine != nil && (engine.IsInlineDefinition || engine.Command != "")) ||
 		data.Container != "" || data.Services != "" || enclavesEnabled(data) {
 		return errHost
 	}

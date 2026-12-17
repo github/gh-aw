@@ -162,8 +162,7 @@ func TestBuildCustomJobsRunsOnForms(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			data := &WorkflowData{
 				DisplayName: "Test Workflow",
@@ -322,8 +321,7 @@ Test content`
 
 // TestBuildCustomJobsWithContainerAndServices tests extraction of container and services fields
 func TestBuildCustomJobsWithContainerAndServices(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -377,8 +375,7 @@ func TestBuildCustomJobsWithContainerAndServices(t *testing.T) {
 
 // TestBuildCustomJobsMapConcurrencyAndContainer tests map-form concurrency and string container
 func TestBuildCustomJobsMapConcurrencyAndContainer(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -462,8 +459,7 @@ func TestBuildCustomJobsMapConcurrencyDefaultsCancelInProgress(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			data := &WorkflowData{
 				DisplayName: "Test Workflow",
@@ -512,8 +508,7 @@ func TestBuildCustomJobsMapConcurrencyDefaultsCancelInProgress(t *testing.T) {
 
 // TestBuildCustomJobsAllNewFieldsViaWorkflowData tests all 7 new fields via direct WorkflowData
 func TestBuildCustomJobsAllNewFieldsViaWorkflowData(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -618,8 +613,7 @@ func TestBuildCustomJobsAllNewFieldsViaWorkflowData(t *testing.T) {
 func TestBuildCustomJobsTimeoutMinutesExpressionViaWorkflowData(t *testing.T) {
 	t.Parallel()
 
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -664,8 +658,7 @@ func TestBuildCustomJobsTimeoutMinutesExpressionViaWorkflowData(t *testing.T) {
 func TestBuildCustomJobsTimeoutMinutesInvalidStringViaWorkflowData(t *testing.T) {
 	t.Parallel()
 
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",

@@ -96,6 +96,7 @@ func TestBuildEvalsJobNeedsWithDetection(t *testing.T) {
 
 func TestBuildEvalsJobWrapperAddsJob(t *testing.T) {
 	compiler := NewCompiler()
+	jobs := NewJobManager()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
 		Evals: evals.Config{
@@ -106,10 +107,10 @@ func TestBuildEvalsJobWrapperAddsJob(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	err := compiler.buildEvalsJobWrapper(data)
+	err := compiler.buildEvalsJobWrapper(jobs, data)
 	require.NoError(t, err)
 
-	job, exists := compiler.jobManager.GetJob(string(constants.EvalsJobName))
+	job, exists := jobs.GetJob(string(constants.EvalsJobName))
 	require.True(t, exists)
 	assert.Equal(t, string(constants.EvalsJobName), job.Name)
 	assert.Contains(t, job.Needs, string(constants.AgentJobName))

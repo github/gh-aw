@@ -42,7 +42,7 @@ const { normalizeBlankOptionalFields } = require("./optional_field_normalizer.cj
 const { clearValidationMarker, formatJSONFiles, runCustomMemoryValidation, writeValidationMarker } = require("./memory_custom_validation.cjs");
 const { compileFileGlobPatterns, isMemoryFileEligible } = require("./memory_file_eligibility.cjs");
 const { copyFileExclusive, copyDirectoryExclusive } = require("./staging_conflicts.cjs");
-const { normalizeRuntimeMessage, readClaimScopeContext, withClaimExecution, currentClaimHandle, claimArtifactPath } = require("./work_queue_claim_scope.cjs");
+const { normalizeRuntimeMessage, readClaimScopeContext, withClaimExecution, currentClaimHandle, claimArtifactPath } = require("./work_queue_client.cjs");
 const { createSubmissionTracker, isDependencyUnsupportedType } = require("./safe_output_submission.cjs");
 
 function createEligibleMemoryValidationView(memoryDir, isEligibleFile) {

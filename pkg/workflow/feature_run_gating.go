@@ -49,26 +49,14 @@ func (c *Compiler) resolveRunGating(
 func (c *Compiler) bindRunGating(cfg rungating.Resolved, markdownPath string) (rungating.Bound, string, error) {
 	inputs := rungating.BindInputs{Now: time.Now().UTC(), RefreshStopTime: c.refreshStopTime}
 	if cfg.NeedsLockStopTime() && !c.refreshStopTime {
-		inputs.ExistingLockStopTime = ExtractStopTimeFromLockFile(stringutil.MarkdownToLockFile(markdownPath))
+		lockFile := stringutil.MarkdownToLockFile(markdownPath)
+		c.workflowReads.recordPath(lockFile)
+		inputs.ExistingLockStopTime = ExtractStopTimeFromLockFile(lockFile)
 	}
 	if repo, err := c.loadRepoConfig(); err == nil && repo != nil {
 		inputs.RepoAdmissionOverride = repo.Admission
 	}
 	return rungating.Bind(cfg, inputs)
-}
-
-func (c *Compiler) stopTime(data *WorkflowData) string {
-	if c.compileState.active {
-		return c.compileState.features.gates.StopTime
-	}
-	return data.Triggers.RunGating.StopAfter
-}
-
-func (c *Compiler) admissionEnabled(data *WorkflowData) bool {
-	if c.compileState.active {
-		return c.compileState.features.gates.Admission
-	}
-	return data.Triggers.RunGating.Admission
 }
 
 // ExtractStopTimeFromLockFile extracts the STOP_TIME value from a compiled workflow lock file.
@@ -131,7 +119,7 @@ func (c *Compiler) buildConclusionAdmissionStep(data *WorkflowData) []string {
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionAudience, compilerenv.DefaultAdmissionAudience),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionOnOutage, compilerenv.DefaultAdmissionOnOutage),
 		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.Document.FrontmatterHash+":"+data.Document.BodyHash),
-		"          GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}\n",
+		fmt.Sprintf("          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", c.executingWorkflowContext(data)),
 		"          GITHUB_ACTOR: ${{ github.actor }}\n",
 		"          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
 		"          GH_AW_USAGE_ARTIFACT_ID: ${{ steps.upload-usage-artifact.outputs.artifact-id }}\n",
@@ -164,7 +152,7 @@ func isSHA256Hex(value string) bool {
 }
 
 func (c *Compiler) addActivationAdmissionStep(ctx *activationJobBuildContext) error {
-	if !c.admissionEnabled(ctx.data) {
+	if !c.compileState.features.admission {
 		return nil
 	}
 	data := ctx.data
@@ -184,7 +172,7 @@ func (c *Compiler) addActivationAdmissionStep(ctx *activationJobBuildContext) er
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionAudience, compilerenv.DefaultAdmissionAudience),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionOnOutage, compilerenv.DefaultAdmissionOnOutage),
 		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.Document.FrontmatterHash+":"+data.Document.BodyHash),
-		"          GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}\n",
+		fmt.Sprintf("          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", c.executingWorkflowContext(data)),
 		"          GITHUB_ACTOR: ${{ github.actor }}\n",
 		"          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
 		"        with:\n",

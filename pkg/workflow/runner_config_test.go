@@ -44,7 +44,7 @@ func TestParseWorkflowFileDecodesRunnerSlice(t *testing.T) {
 		assert.True(t, data.Runner.UseRootlessCLIInstallation())
 
 		detectionData := newDetectionBase(data, "", actionPinServices{})
-		assert.Equal(t, want, detectionData.Slices.Runner)
+		assert.Equal(t, want, detectionData.Runner())
 	})
 
 	t.Run("defers topology/installation compatibility error to compile validation", func(t *testing.T) {

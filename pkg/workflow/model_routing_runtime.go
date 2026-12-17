@@ -76,7 +76,7 @@ func modelRoutingRuntimeCompatibility(input engineInput) *modelRoutingRuntimeCon
 			Detail: "This mount exposes the host Docker socket, or a directory containing it, to the agent. Remove the mount, or bind the socket only at /var/run/docker.sock or /run/docker.sock, where AWF masks it.",
 		}
 	}
-	if labels, ok := nativeNonLinuxRunsOnLabels(data.RunsOn); ok {
+	if labels, ok := nativeNonLinuxRunsOnLabels(data.RunsOn()); ok {
 		return &modelRoutingRuntimeConflict{
 			Field:  "runs-on",
 			Value:  strings.Join(labels, ", "),

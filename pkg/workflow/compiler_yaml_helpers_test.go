@@ -126,7 +126,8 @@ func TestBuildJobsAndValidate(t *testing.T) {
 			compiler := NewCompiler()
 			data := tt.setupData()
 
-			err := compiler.buildJobsAndValidate(data, "test.md")
+			jobs := NewJobManager()
+			_, err := compiler.buildJobsAndValidate(jobs, data, jobInputs{compiler.engineBinding, "test.md"})
 
 			if tt.shouldError && err == nil {
 				t.Errorf("buildJobsAndValidate() expected error but got none")
@@ -140,9 +141,8 @@ func TestBuildJobsAndValidate(t *testing.T) {
 				}
 			}
 
-			// Verify job manager was initialized
-			if !tt.shouldError && compiler.jobManager == nil {
-				t.Error("buildJobsAndValidate() should initialize jobManager")
+			if _, ok := jobs.GetJob("agent"); !tt.shouldError && !ok {
+				t.Error("buildJobsAndValidate() did not populate the supplied graph")
 			}
 		})
 	}
@@ -253,7 +253,7 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			if err := compiler.generateWorkflowHeader(&yaml, tt.data, "", "", nil, nil, nil); err != nil {
+			if err := compiler.generateWorkflowHeader(&yaml, tt.data, "", "", headerInventory{}, nil); err != nil {
 				t.Fatalf("generateWorkflowHeader() error = %v", err)
 			}
 			result := yaml.String()
@@ -290,7 +290,7 @@ func TestGenerateWorkflowHeaderIncludesMCPManifest(t *testing.T) {
 		}),
 	}
 
-	if err := compiler.generateWorkflowHeader(&yaml, data, "frontmatter-hash", "", nil, nil, nil); err != nil {
+	if err := compiler.generateWorkflowHeader(&yaml, data, "frontmatter-hash", "", headerInventory{}, nil); err != nil {
 		t.Fatalf("generateWorkflowHeader() error = %v", err)
 	}
 
@@ -372,14 +372,14 @@ func TestGenerateWorkflowBody(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
 
 			if tt.setupJobs != nil {
 				tt.setupJobs(compiler)
 			}
 
 			var yaml strings.Builder
-			compiler.generateWorkflowBody(&yaml, tt.data)
+			generateWorkflowPreamble(&yaml, tt.data, tt.data.Triggers.YAML, false)
+			compiler.generateWorkflowJobsBody(&yaml, tt.data, NewJobManager())
 			result := yaml.String()
 
 			for _, expected := range tt.expectInStr {

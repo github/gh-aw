@@ -97,7 +97,12 @@ func buildToolDescriptionConstraints(toolName string, safeOutputs *SafeOutputsCo
 	if !ok || handler.typed.constraints == nil {
 		return nil
 	}
-	return handler.typed.constraints(safeOutputs)
+	constraints := handler.typed.constraints(safeOutputs)
+	if safeOutputs != nil && safeOutputs.AllowDraftIssueStatus && (toolName == "set_issue_status" ||
+		toolName == "create_issue" && safeOutputs.CreateIssues != nil && safeOutputs.CreateIssues.Draft == nil) {
+		constraints = append(constraints, `Use the name "Draft" for Draft issues, if available in the repository and allowed by this workflow.`)
+	}
+	return constraints
 }
 
 func createIssueConstraints(config *CreateIssuesConfig) []string {
@@ -113,8 +118,13 @@ func createIssueConstraints(config *CreateIssuesConfig) []string {
 			*constraints = append(*constraints, fmt.Sprintf("Only these labels are allowed: %s.", formatStringList(config.AllowedLabels)))
 		}
 		appendAllowedIssueFieldsConstraint(constraints, config.AllowedFields)
-		if config.PlanningStatus != nil {
+		if config.Draft != nil && *config.Draft {
+			*constraints = append(*constraints, "Issues are created in the native Draft status; omit planning_status.")
+		} else if config.PlanningStatus != nil {
 			*constraints = append(*constraints, fmt.Sprintf("Default native planning status: %v.", config.PlanningStatus))
+		}
+		if config.Draft != nil && !*config.Draft {
+			*constraints = append(*constraints, "Draft status is not allowed when creating issues.")
 		}
 		if len(config.AllowedStatuses) > 0 {
 			*constraints = append(*constraints, fmt.Sprintf("Only these planning statuses are allowed: %v.", config.AllowedStatuses))

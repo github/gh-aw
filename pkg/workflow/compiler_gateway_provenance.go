@@ -11,7 +11,7 @@ import (
 
 const gatewayProvenanceJobName = "gateway_provenance"
 
-func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
+func (c *Compiler) addGatewayProvenanceJob(engines engineBinding, jobs *JobManager, data *WorkflowData) error {
 	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
@@ -25,7 +25,7 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 	// Identity verification must not mint user-configured App or OTLP credentials.
 	setupData := &WorkflowData{DisplayName: data.DisplayName, WorkflowID: data.WorkflowID}
 	steps := c.generateCheckoutActionsFolder(data)
-	steps = append(steps, c.generateSetupStepForJob(gatewayProvenanceJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	steps = append(steps, c.generateBoundSetupStep(engines, gatewayProvenanceJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")...)
 	steps = append(steps,
 		"      - name: Verify CAO App provenance\n",
 		"        id: verify-gateway-provenance\n",
@@ -46,7 +46,7 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
 	}
-	return c.jobManager.AddJob(&Job{
+	return jobs.AddJob(&Job{
 		Name:           gatewayProvenanceJobName,
 		DisplayName:    "Verify CAO App provenance",
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
@@ -64,11 +64,11 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 
 // Apply after job augmentation and typed condition lowering so no author-defined
 // job, status function, or activation output can bypass either gateway gate.
-func (c *Compiler) guardGatewayProvenanceJobs(data *WorkflowData) error {
+func (jm *JobManager) guardGatewayProvenanceJobs(data *WorkflowData) error {
 	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
-	for name, job := range c.jobManager.GetAllJobs() {
+	for name, job := range jm.ordered {
 		// Central trust settings must not resolve from an author-selected environment.
 		if name == gatewayProvenanceJobName {
 			job.Environment = ""

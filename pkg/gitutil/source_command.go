@@ -11,11 +11,20 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/cli/go-gh/v2/pkg/auth"
 	"github.com/github/gh-aw/pkg/errorutil"
 	"github.com/github/gh-aw/pkg/fileutil"
 )
+
+// ConfigureRemoteCancellation bounds waits for pipes inherited by Git transport helpers.
+func ConfigureRemoteCancellation(ctx context.Context, cmd *exec.Cmd) {
+	if ctx.Done() != nil {
+		cmd.WaitDelay = time.Second
+		configureGitProcessGroup(cmd)
+	}
+}
 
 // SourceCommandContext constructs Git commands for disposable source downloads.
 // Use it for every operation on those clones, not for development checkouts.
@@ -45,15 +54,17 @@ func SourceCommandOutputContext(ctx context.Context, remoteURL string, args ...s
 
 // SourceCommandCombinedOutputContext runs an isolated source-download Git
 // command and retries without credentials if the remote rejects the token.
+// Output is bounded to the first and last maxSourceCommandStderrBytes bytes,
+// with the middle omitted, because remote servers control sideband text.
 func SourceCommandCombinedOutputContext(ctx context.Context, remoteURL string, args ...string) ([]byte, error) {
 	cmd, hasCredentials := sourceCommandContext(ctx, remoteURL, true, args...)
-	output, err := cmd.CombinedOutput() //nolint:execcommandoutputerrdiscard // Preserve failed authenticated output if the anonymous retry also fails.
+	output, err := runSourceCommandCombinedOutput(cmd)
 	if err == nil || !hasCredentials || !isSourceAuthenticationError(string(output)) {
 		return output, err
 	}
 
 	anonymousCmd, _ := sourceCommandContext(ctx, remoteURL, false, args...)
-	anonymousOutput, anonymousErr := anonymousCmd.CombinedOutput()
+	anonymousOutput, anonymousErr := runSourceCommandCombinedOutput(anonymousCmd)
 	if anonymousErr != nil {
 		return append(output, anonymousOutput...), anonymousErr
 	}
@@ -92,9 +103,10 @@ func sourceCommandContext(ctx context.Context, remoteURL string, includeCredenti
 		return cmd, false
 	}
 	cmd := exec.CommandContext(ctx, gitPath, append(base, args...)...)
+	ConfigureRemoteCancellation(ctx, cmd)
 	cmd.Dir = cmdDir
 	cmd.Env = sourceCommandEnvironment(cmdDir)
-	if gitExecPath := trustedGitExecPath(gitPath, cmdDir, cmd.Env); gitExecPath != "" {
+	if gitExecPath := trustedGitExecPath(ctx, gitPath, cmdDir, cmd.Env); gitExecPath != "" {
 		cmd.Env = append(cmd.Env, "GIT_EXEC_PATH="+gitExecPath)
 	}
 	hasCredentials := false
@@ -150,9 +162,10 @@ func sourceCommandWorkingDirectory() string {
 	return safeDir
 }
 
-func trustedGitExecPath(gitPath, cmdDir string, env []string) string {
+func trustedGitExecPath(ctx context.Context, gitPath, cmdDir string, env []string) string {
 	// gitPath is the validated absolute PATH entry for the fixed name "git".
-	cmd := exec.Command(gitPath, "--exec-path")
+	cmd := exec.CommandContext(ctx, gitPath, "--exec-path")
+	ConfigureRemoteCancellation(ctx, cmd)
 	cmd.Dir = cmdDir
 	cmd.Env = env
 	output, err := cmd.Output() //nolint:execcommandoutputerrdiscard // A failed optional probe simply omits the override.
@@ -216,6 +229,17 @@ func runSourceCommandOutput(cmd *exec.Cmd, limit int) ([]byte, error) {
 		exitErr.Stderr = stderr.Bytes()
 	}
 	return stdout.buf.Bytes(), err
+}
+
+// runSourceCommandCombinedOutput behaves like cmd.CombinedOutput but retains only a
+// bounded prefix and suffix of the merged stdout and stderr stream.
+func runSourceCommandCombinedOutput(cmd *exec.Cmd) ([]byte, error) {
+	combined := &sourceCommandStderrBuffer{limit: maxSourceCommandStderrBytes}
+	// Sharing one writer makes exec use a single pipe and serialize writes.
+	cmd.Stdout = combined
+	cmd.Stderr = combined
+	err := cmd.Run()
+	return combined.Bytes(), err
 }
 
 // sourceCommandStderrBuffer retains a prefix and a circular suffix, discarding the middle.

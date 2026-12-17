@@ -237,6 +237,23 @@ describe("generate_aw_info.cjs", () => {
     expect(JSON.parse(fs.readFileSync(awInfoPath, "utf8")).agent_metadata).toEqual({});
   });
 
+  it("records the direct workflow identity supplied by the GHES compiler", async () => {
+    const workflowRef = "github/my-repo/.github/workflows/caller.lock.yml@refs/heads/main";
+    const workflowSha = "c".repeat(40);
+    vi.stubEnv("GITHUB_WORKFLOW_REF", workflowRef);
+    vi.stubEnv("GITHUB_WORKFLOW_SHA", workflowSha);
+    vi.stubEnv("GH_AW_INFO_WORKFLOW_ID", workflowRef);
+    vi.stubEnv("GH_AW_INFO_WORKFLOW_SHA", workflowSha);
+
+    await main(mockCore, { ...mockContext, eventName: "push" }, mockGithub);
+
+    expect(JSON.parse(fs.readFileSync(awInfoPath, "utf8"))).toMatchObject({
+      workflow_id: workflowRef,
+      workflow_ref: workflowRef,
+      workflow_sha: workflowSha,
+    });
+  });
+
   it("records the executing reusable workflow separately from its caller in the same run", async () => {
     const callerRef = "github/my-repo/.github/workflows/caller.yml@refs/heads/main";
     const executingRef = "org/platform/.github/workflows/worker.lock.yml@refs/tags/v1";
@@ -378,9 +395,11 @@ describe("generate_aw_info.cjs", () => {
   });
 
   it("does not misidentify the caller as the executing workflow when its reference is unavailable", async () => {
-    delete process.env.GH_AW_INFO_WORKFLOW_ID;
+    vi.stubEnv("GH_AW_INFO_WORKFLOW_ID", "");
+    vi.stubEnv("GH_AW_INFO_WORKFLOW_SHA", "");
     vi.stubEnv("GITHUB_RUN_ATTEMPT", "2");
-    vi.stubEnv("GITHUB_WORKFLOW_REF", "github/my-repo/.github/workflows/caller.yml@refs/heads/main");
+    vi.stubEnv("GITHUB_WORKFLOW_REF", "github/my-repo/.github/workflows/caller.lock.yml@refs/heads/main");
+    vi.stubEnv("GITHUB_WORKFLOW_SHA", "b".repeat(40));
     await expect(main(mockCore, mockContext)).rejects.toThrow("executing workflow identity");
     expect(fs.existsSync(awInfoPath)).toBe(false);
   });

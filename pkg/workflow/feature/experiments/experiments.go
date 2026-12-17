@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"net/url"
 	"regexp"
 	"slices"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/typeutil"
 )
 
 var log = logger.New("workflow:experiments")
@@ -581,7 +581,7 @@ func applyExperimentMetadata(exp *Experiment, raw map[string]any) {
 	if ed, ok := raw["end_date"].(string); ok {
 		exp.EndDate = ed
 	}
-	if n, ok := extractNonNegativeInt(raw["issue"]); ok {
+	if n, ok := typeutil.ParseNonNegativeInt(raw["issue"]); ok {
 		exp.Issue = n
 	}
 	if weightRaw, ok := raw["weight"]; ok {
@@ -596,7 +596,7 @@ func applyExperimentMetadata(exp *Experiment, raw map[string]any) {
 	if gmRaw, ok := raw["guardrail_metrics"]; ok {
 		exp.GuardrailMetrics = extractGuardrailMetrics(gmRaw)
 	}
-	if n, ok := extractNonNegativeInt(raw["min_samples"]); ok {
+	if n, ok := typeutil.ParseNonNegativeInt(raw["min_samples"]); ok {
 		exp.MinSamples = n
 	}
 	if at, ok := raw["analysis_type"].(string); ok {
@@ -619,11 +619,11 @@ func applyExperimentMetadata(exp *Experiment, raw map[string]any) {
 func extractNotify(raw map[string]any) *Notify {
 	notify := &Notify{}
 	hasNotify := false
-	if n, ok := extractNonNegativeInt(raw["discussion"]); ok {
+	if n, ok := typeutil.ParseNonNegativeInt(raw["discussion"]); ok {
 		notify.Discussion = n
 		hasNotify = true
 	}
-	if n, ok := extractNonNegativeInt(raw["issue"]); ok {
+	if n, ok := typeutil.ParseNonNegativeInt(raw["issue"]); ok {
 		notify.Issue = n
 		hasNotify = true
 	}
@@ -644,7 +644,7 @@ func extractDecisionConfig(raw map[string]any) *DecisionConfig {
 		cfg.RegressionTolerance = &value
 		configured = true
 	}
-	if value, ok := extractFloat(raw["confidence"]); ok && value > 0 && value < 1 {
+	if value, ok := typeutil.ParseFiniteFloat(raw["confidence"]); ok && value > 0 && value < 1 {
 		cfg.Confidence = value
 		configured = true
 	}
@@ -726,32 +726,6 @@ func extractStringSlice(raw any) []string {
 	}
 }
 
-func extractNonNegativeInt(raw any) (int, bool) {
-	switch n := raw.(type) {
-	case int:
-		if n < 0 {
-			return 0, false
-		}
-		return n, true
-	case int64:
-		if n < 0 || n > math.MaxInt {
-			return 0, false
-		}
-		return int(n), true
-	case uint64:
-		if n > uint64(math.MaxInt) {
-			return 0, false
-		}
-		return int(n), true
-	case float64:
-		if n < 0 || n > float64(math.MaxInt) || n != math.Trunc(n) {
-			return 0, false
-		}
-		return int(n), true
-	}
-	return 0, false
-}
-
 func extractIntSlice(raw any) []int {
 	switch v := raw.(type) {
 	case []int:
@@ -777,28 +751,6 @@ func extractIntSlice(raw any) []int {
 }
 
 func extractNonNegativeFloat(raw any) (float64, bool) {
-	value, ok := extractFloat(raw)
+	value, ok := typeutil.ParseFiniteFloat(raw)
 	return value, ok && value >= 0
-}
-
-func extractFloat(raw any) (float64, bool) {
-	var value float64
-	switch number := raw.(type) {
-	case float64:
-		value = number
-	case float32:
-		value = float64(number)
-	case int:
-		value = float64(number)
-	case int64:
-		value = float64(number)
-	case uint64:
-		value = float64(number)
-	default:
-		return 0, false
-	}
-	if math.IsNaN(value) || math.IsInf(value, 0) {
-		return 0, false
-	}
-	return value, true
 }

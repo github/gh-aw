@@ -76,7 +76,7 @@ func (c *Compiler) warnLegacyWorkQueueIssues(data *WorkflowData) {
 	c.IncrementWarningCount()
 }
 
-func renderWorkQueuePolicy(data *WorkflowData, settings workqueue.Settings, workers []string, issues *workqueueslice.IssuesConfig) (string, error) {
+func renderWorkQueuePolicy(data *WorkflowData, settings workqueue.Settings, workers []string, issues *workqueue.IssuesSettings) (string, error) {
 	env, err := workqueue.BuildPolicyEnv(settings, workQueueRepositoryTemplate, workers)
 	if err != nil {
 		return "", fmt.Errorf("%s %w", RepoConfigFileName, err)
@@ -135,9 +135,7 @@ func discoverWorkQueueWorkers(reads *workflowReadRecorder, markdownPath string, 
 	}
 	var workers []string
 	for _, path := range paths {
-		if path != filepath.Clean(markdownPath) {
-			reads.read = true
-		}
+		reads.recordPath(path)
 		declared, err := mdHasWorkQueueWorker(path, caches...)
 		if err != nil {
 			return nil, fmt.Errorf("work-queue: inspect worker %s: %w", path, err)

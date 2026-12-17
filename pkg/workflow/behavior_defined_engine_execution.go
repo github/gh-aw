@@ -53,8 +53,8 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedSetupSteps() []GitHubActionS
 
 func (e *BehaviorDefinedEngine) buildBehaviorDefinedEngineCommand(exec *EngineExecutionDefinition, workflowData *EngineRun) string {
 	commandName := exec.CommandName
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		commandName = workflowData.EngineConfig.Command
+	if workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
+		commandName = workflowData.EngineConfig().Command
 	}
 	if behavior := e.behavior(); behavior != nil && behavior.HarnessScript != "" {
 		harnessArgs := []string{shellEscapeArg(commandName)}
@@ -83,7 +83,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedEngineCommand(exec *EngineEx
 		commandParts = append(commandParts, mcpFragment)
 	}
 	commandParts = append(commandParts, fmt.Sprintf(`"$(cat %s)"`, constants.AwPromptsFile))
-	return getWorkspaceCommandPrefixFor(workflowData.EngineConfig) + strings.Join(commandParts, " ")
+	return getWorkspaceCommandPrefixFor(workflowData.EngineConfig()) + strings.Join(commandParts, " ")
 }
 
 func (e *BehaviorDefinedEngine) behaviorDefinedFirewallEnabled(workflowData *EngineRun) bool {
@@ -136,7 +136,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExe
 	if engineUsesDeclarativeTierSelector(e.GetID()) {
 		applyModelAliasesEnv(env, workflowData)
 	}
-	maps.Copy(env, workflowData.safeOutputEnv)
+	maps.Copy(env, workflowData.SafeOutputEnv())
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
 	applyTraceContextEnvToMap(env)
@@ -177,10 +177,10 @@ func (e *BehaviorDefinedEngine) applyBehaviorDefinedMCPEnv(exec *EngineExecution
 }
 
 func (e *BehaviorDefinedEngine) applyBehaviorDefinedModelEnv(exec *EngineExecutionDefinition, workflowData *EngineRun, env map[string]string) {
-	if exec.ModelEnvVarName == "" || workflowData == nil || workflowData.Model == "" {
+	if exec.ModelEnvVarName == "" || workflowData == nil || workflowData.Model() == "" {
 		return
 	}
-	modelVal := workflowData.Model
+	modelVal := workflowData.Model()
 	if exec.ModelEnvProviderPrefix != "" {
 		if _, model, ok := strings.Cut(modelVal, "/"); ok {
 			modelVal = path.Join(exec.ModelEnvProviderPrefix, model)
@@ -205,7 +205,7 @@ func (e *BehaviorDefinedEngine) modelFlagFragment(exec *EngineExecutionDefinitio
 	if exec.ModelEnvVarName == "" || exec.ModelFlag == "" {
 		return ""
 	}
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.Model == "" {
+	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.Model() == "" {
 		return ""
 	}
 	return fmt.Sprintf(`%s "$%s"`, exec.ModelFlag, exec.ModelEnvVarName)
@@ -280,8 +280,8 @@ func (e *BehaviorDefinedEngine) allowedDomains(workflowData *EngineRun) string {
 			defaults = expandAllowedDomains(behavior.Network.Defaults)
 		} else {
 			model := ""
-			if workflowData != nil && workflowData.EngineConfig != nil {
-				model = workflowData.Model
+			if workflowData != nil && workflowData.EngineConfig() != nil {
+				model = workflowData.Model()
 			}
 			var err error
 			defaults, err = resolveEngineNetworkDomains(behavior.Network, model)
@@ -289,12 +289,12 @@ func (e *BehaviorDefinedEngine) allowedDomains(workflowData *EngineRun) string {
 				panic(fmt.Sprintf("BUG: invalid model %q reached domain computation (should have been caught by validation): %v", model, err))
 			}
 		}
-		return mergeDomainsWithNetworkToolsAndRuntimes(defaults, &workflowData.Slices.Network, workflowData.EngineVisibleTools(), workflowData.Slices.Runtimes.Merged)
+		return mergeDomainsWithNetworkToolsAndRuntimes(defaults, new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
 	}
-	if e.usesUniversalLLMConsumer() && workflowData != nil && workflowData.EngineConfig != nil {
-		return mustGetAllowedDomainsForEngineWithModel(engineName, workflowData.Model, &workflowData.Slices.Network, workflowData.EngineVisibleTools(), workflowData.Slices.Runtimes.Merged)
+	if e.usesUniversalLLMConsumer() && workflowData != nil && workflowData.EngineConfig() != nil {
+		return mustGetAllowedDomainsForEngineWithModel(engineName, workflowData.Model(), new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
 	}
-	return mergeDomainsWithNetworkToolsAndRuntimes(nil, &workflowData.Slices.Network, workflowData.EngineVisibleTools(), workflowData.Slices.Runtimes.Merged)
+	return mergeDomainsWithNetworkToolsAndRuntimes(nil, new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
 }
 
 func (e *BehaviorDefinedEngine) buildConfigFileStep() GitHubActionStep {

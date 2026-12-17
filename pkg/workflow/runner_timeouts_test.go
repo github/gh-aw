@@ -120,7 +120,7 @@ func TestResolveJobRunnerTimeouts(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := NewCompiler()
+			c := newJobBuilderCompiler()
 			data := &tt.data
 			if tt.data.SafeOutputs == nil && tt.job.Name == string(constants.SafeOutputsJobName) && tt.job.TimeoutMinutes > 0 {
 				tt.data.SafeOutputs = &SafeOutputsConfig{TimeoutMinutes: tt.job.TimeoutMinutes}
@@ -135,7 +135,7 @@ func TestResolveJobRunnerTimeouts(t *testing.T) {
 				tt.wantTimeout = tt.job.TimeoutMinutes
 			}
 			require.NoError(t, c.jobManager.AddJob(&tt.job))
-			err := c.resolveJobRunnerTimeouts(data)
+			err := c.jobManager.resolveJobRunnerTimeouts(data)
 			if tt.wantError {
 				require.ErrorContains(t, err, "ubuntu-slim supports at most 15 minutes")
 				assert.Contains(t, err.Error(), tt.job.Name)

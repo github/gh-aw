@@ -9,8 +9,6 @@ import (
 )
 
 func TestTrialModeIssueDetection(t *testing.T) {
-	compiler := NewCompiler()
-
 	testCases := []struct {
 		name      string
 		onSection string
@@ -64,7 +62,7 @@ func TestTrialModeIssueDetection(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			result := compiler.hasIssueTrigger(tc.onSection)
+			result := hasIssueTrigger(tc.onSection)
 			if result != tc.expected {
 				t.Errorf("hasIssueTrigger() = %v, expected %v for %s", result, tc.expected, tc.onSection)
 			}
@@ -114,8 +112,6 @@ func TestWorkflowDispatchInjection(t *testing.T) {
 }
 
 func TestIssueNumberReplacement(t *testing.T) {
-	compiler := NewCompiler()
-
 	testCases := []struct {
 		name     string
 		input    string
@@ -178,7 +174,7 @@ func TestIssueNumberReplacement(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			result := compiler.replaceIssueNumberReferences(tc.input)
+			result := replaceIssueNumberReferences(tc.input)
 			if result != tc.expected {
 				t.Errorf("replaceIssueNumberReferences() mismatch\nGot:\n%s\nExpected:\n%s", result, tc.expected)
 			}

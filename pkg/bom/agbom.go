@@ -10,8 +10,11 @@ import (
 	"maps"
 	"sync"
 
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
+
+var agbomLog = logger.New("bom:agbom")
 
 const ACSAgBOMVersion = "0.1.0"
 
@@ -57,7 +60,9 @@ func AgBOMDigest(object any) (string, error) {
 // ExportAgBOM seals a native ACS document, including its extensions. The
 // caller supplies a graph in stable order; ACS canonicalization preserves arrays.
 func ExportAgBOM(document map[string]any) ([]byte, error) {
+	agbomLog.Printf("Exporting AgBOM: top_level_fields=%d", len(document))
 	if _, exists := document["agbom_hash"]; exists {
+		agbomLog.Print("Rejecting AgBOM export: agbom_hash already supplied")
 		return nil, errors.New("AgBOM hash must not be supplied to the exporter")
 	}
 	digest, err := AgBOMDigest(document)
@@ -83,8 +88,10 @@ func ExportAgBOM(document map[string]any) ([]byte, error) {
 
 // ValidateAgBOM checks the pinned ACS schemas and, if present, the ACS hash.
 func ValidateAgBOM(data []byte) error {
+	agbomLog.Printf("Validating AgBOM: %d bytes", len(data))
 	var document map[string]any
 	if err := json.Unmarshal(data, &document); err != nil || document["agbom_version"] != ACSAgBOMVersion {
+		agbomLog.Printf("AgBOM version check failed: expected=%s", ACSAgBOMVersion)
 		return errors.New("expected ACS AgBOM version " + ACSAgBOMVersion)
 	}
 	schema, err := compiledACSAgBOM()
@@ -102,6 +109,7 @@ func ValidateAgBOM(data []byte) error {
 		delete(document, "agbom_hash")
 		actual, err := AgBOMDigest(document)
 		if err != nil || actual != expected {
+			agbomLog.Print("AgBOM hash mismatch")
 			return errors.New("ACS AgBOM hash mismatch")
 		}
 	}

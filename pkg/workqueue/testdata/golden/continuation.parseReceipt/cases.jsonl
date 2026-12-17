@@ -1,0 +1,15 @@
+{"ok":true,"value":null}
+{"ok":true,"value":null}
+{"ok":true,"value":{"claim_handle":"h1","claim_id":"c1","message_sha256":"abababababababababababababababababababababababababababababababab","status":"ready"}}
+{"code":"continuation_receipt_invalid","ok":false}
+{"code":"continuation_receipt_invalid","ok":false}
+{"ok":true,"value":{"claim_handle":"h1","claim_id":"c1","message_sha256":"abababababababababababababababababababababababababababababababab","status":"depth_limit"}}
+{"code":"continuation_receipt_invalid","ok":false}
+{"code":"continuation_receipt_invalid","ok":false}
+{"code":"continuation_receipt_invalid","ok":false}
+{"code":"continuation_receipt_invalid","ok":false}
+{"code":"continuation_receipt_invalid","ok":false}
+{"ok":true,"value":{"claim_handle":"h1","claim_id":"c1","issue":{"host":"github.com","kind":"issue","number":"4","repository":"owner/repo","repository_id":"1","resource_id":"9"},"message_sha256":"abababababababababababababababababababababababababababababababab","status":"ready"}}
+{"code":"continuation_receipt_invalid","ok":false}
+{"code":"continuation_receipt_invalid","ok":false}
+{"code":"continuation_receipt_invalid","ok":false}

@@ -403,7 +403,7 @@ func validateRequestContinuationReceiverInputs(inputs map[string]any) error {
 // workQueueWorkerContinuationRoute returns the effective request-continuation route of
 // a worker source, resolving imported and included safe outputs as worker compilation does.
 func (c *Compiler) workQueueWorkerContinuationRoute(mdPath string) (string, error) {
-	c.workflowReads.read = true
+	c.workflowReads.recordPath(mdPath)
 	content, err := os.ReadFile(mdPath) // #nosec G304 -- discovered in the compiled workflow's own directory
 	if err != nil {
 		return "", err
@@ -503,7 +503,7 @@ func (c *Compiler) generateContinuationEvidenceStep(yaml *strings.Builder, data 
 
 // workQueueContinuationFinishEnv passes the manager's accepted-request receipts, the
 // bound evidence and the compiled route policy to the worker finalizer.
-func (c *Compiler) workQueueContinuationFinishEnv(data *WorkflowData) []string {
+func (c *Compiler) workQueueContinuationFinishEnv(engines engineBinding, data *WorkflowData) []string {
 	config := data.SafeOutputs.RequestContinuation
 	env := []string{
 		"          GH_AW_WORK_QUEUE_CONTINUATIONS: ${{ steps.process_safe_outputs.outputs.work_queue_continuations }}\n",
@@ -512,6 +512,6 @@ func (c *Compiler) workQueueContinuationFinishEnv(data *WorkflowData) []string {
 		"          GH_AW_CONTINUATION_ROUTE: " + fmt.Sprintf("%q", config.Route) + "\n",
 		"          GH_AW_CONTINUATION_MAX_DEPTH: " + fmt.Sprintf("%q", strconv.Itoa(requestContinuationMaxDepth(config))) + "\n",
 	}
-	c.addHandlerManagerConfigEnvVar(&env, data)
+	c.addBoundHandlerManagerConfigEnvVar(engines, &env, data)
 	return env
 }

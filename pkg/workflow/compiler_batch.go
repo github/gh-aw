@@ -5,16 +5,34 @@ import (
 	"slices"
 )
 
+// fileContribution holds what a worker counted while processing one file,
+// even if compilation failed. The parent adds it before replay decides
+// once-per-release attribution and notice suppression.
+type fileContribution struct {
+	warningCount         int
+	experimentalWarnings int // Also included in warningCount
+	lowSeverityWarnings  int // Also included in warningCount
+	scheduleWarnings     []string
+	copilotTipNeeded     bool
+	featureUsage         map[string]int
+}
+
+func (total *fileContribution) addFileContribution(file fileContribution) {
+	total.warningCount += file.warningCount
+	total.experimentalWarnings += file.experimentalWarnings
+	total.lowSeverityWarnings += file.lowSeverityWarnings
+	total.scheduleWarnings = append(total.scheduleWarnings, file.scheduleWarnings...)
+	total.copilotTipNeeded = total.copilotTipNeeded || file.copilotTipNeeded
+	for feature, count := range file.featureUsage {
+		total.featureUsage[feature] += count
+	}
+}
+
 type batchState struct {
-	warningCount                  int             // Number of warnings encountered during compilation
-	experimentalWarnings          int             // Experimental-feature notices, also included in warningCount
-	lowSeverityWarnings           int             // Advisory compiler diagnostics, also included in warningCount
-	scheduleWarnings              []string        // Accumulated schedule warnings for this compiler instance
+	fileContribution
 	safeUpdateWarnings            []string        // Accumulated safe update warnings (new secrets/actions requiring review)
 	tipsShown                     map[string]bool // Tracks tip messages already emitted across workflows in this compiler instance
-	copilotTipNeeded              bool            // Tracks whether batch output should include the copilot-requests enable tip
 	defaultRoutingCount           int             // Counts workflows given the implicit model-routing default in batch mode
-	featureUsage                  map[string]int  // Counts experimental feature usage across workflows in batch mode
 	engineReleaseWarnings         map[string]bool // One metadata warning per engine release per compiler instance.
 	engineReleaseDetails          []EngineReleaseMetadataWarning
 	diagnostics                   []CompilerDiagnostic
@@ -22,7 +40,10 @@ type batchState struct {
 }
 
 func newBatchState() batchState {
-	return batchState{tipsShown: make(map[string]bool), featureUsage: make(map[string]int)}
+	return batchState{
+		fileContribution: fileContribution{featureUsage: make(map[string]int)},
+		tipsShown:        make(map[string]bool),
+	}
 }
 
 // BatchReport is a detached snapshot of the accepted workflows, in publication order.

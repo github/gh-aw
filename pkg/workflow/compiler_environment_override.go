@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -27,8 +26,7 @@ func ValidateEnvironmentOverride(name string) error {
 	return nil
 }
 
-func (c *Compiler) applyEnvironmentOverride() error {
-	override := c.activePolicy(nil).Environment
+func (jm *JobManager) applyEnvironmentOverride(override string) error {
 	if err := ValidateEnvironmentOverride(override); err != nil {
 		return err
 	}
@@ -36,20 +34,14 @@ func (c *Compiler) applyEnvironmentOverride() error {
 		return nil
 	}
 
-	jobs := c.jobManager.GetAllJobs()
-	names := make([]string, 0, len(jobs))
-	for name := range jobs {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
-		if jobs[name].Uses != "" {
+	for name, job := range jm.ordered {
+		if job.Uses != "" {
 			return fmt.Errorf("--environment cannot override job '%s': GitHub Actions reusable-workflow callers cannot declare an environment; replace the caller with a steps-based job or configure environments in the called workflow and compile the caller without --environment", name)
 		}
 	}
 
 	environment := "environment: " + strconv.Quote(override)
-	for _, job := range jobs {
+	for _, job := range jm.ordered {
 		if job.Name == string(constants.GradersJobName) || job.Name == string(constants.AdmissionJobName) || job.Name == structuralDiffsJobName {
 			continue
 		}

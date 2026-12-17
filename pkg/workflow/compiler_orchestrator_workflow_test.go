@@ -350,7 +350,7 @@ func TestValidateWorkflowEngineSettings_PreservesLegacyErrorOrder(t *testing.T) 
 		},
 	}
 
-	err := compiler.validateWorkflowEngineSettings("workflow.md", workflowData)
+	err := compiler.newEngineResolution().validateWorkflowEngineSettings("workflow.md", workflowData)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "workflow.md: strict mode: run-install-scripts: true is set")
 	assert.NotContains(t, err.Error(), "engine.harness")
@@ -371,7 +371,7 @@ func TestValidateWorkflowEngineSettings_LSPRequiresCopilot(t *testing.T) {
 		}}},
 	}
 
-	err := compiler.validateWorkflowEngineSettings("workflow.md", workflowData)
+	err := compiler.newEngineResolution().validateWorkflowEngineSettings("workflow.md", workflowData)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "workflow.md: lsp is currently only supported for engine: copilot")
 }

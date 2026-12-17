@@ -20,18 +20,6 @@ func (c *Compiler) buildPluginAgentSteps(data *WorkflowData, engine CodingAgentE
 	}
 	auth := c.generatePluginAuthTokenSteps(data)
 	install := getEnginePluginInstallationStepsWithPins(engine, data, pins)
-	for i, ref := range data.Plugins.References {
-		if ref.GitHubApp == nil {
-			continue
-		}
-		stepID := pluginAppTokenStepID(i)
-		for _, step := range install {
-			if strings.Contains(strings.Join(step, "\n"), "id: "+stepID+"\n") {
-				c.recordGeneratedWildcardAppTokenStep("agent", ref.GitHubApp, stepID)
-				break
-			}
-		}
-	}
 	return agentStepSlots{afterEngineInstall: append(auth, install...)}
 }
 
@@ -97,7 +85,7 @@ func pluginLocalPaths(workflowData *EngineRun) []string {
 	if workflowData == nil {
 		return nil
 	}
-	refs := workflowData.Slices.Plugins.References
+	refs := workflowData.Plugins().References
 	paths := make([]string, 0, len(refs))
 	for i, ref := range refs {
 		parsed := parseSkillRefSpec(ref.Plugin)
@@ -198,7 +186,8 @@ func (c *Compiler) generatePluginAuthTokenSteps(workflowData *WorkflowData) []Gi
 			continue
 		}
 		repository := path.Join(owner, repoName)
-		lines := c.buildGitHubAppTokenMintStepWithMeta(
+		lines := c.buildGitHubAppTokenMintStepForJob(
+			"agent",
 			ref.GitHubApp,
 			nil,
 			repoName,

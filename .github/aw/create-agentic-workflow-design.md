@@ -54,9 +54,9 @@ Choose by outcome, not a universal recurring-workflow default:
 
 Follow [constraints](workflow-constraints.md). Never grant the agent
 `issues: write`, `pull-requests: write` or `contents: write`.
-For Copilot inference recommend `permissions: { copilot-requests: write }`;
-follow [scope/caveats](syntax-core.md). Explain safe-output routing if direct
-writes are requested.
+Follow the [inference decision](agentic-engine.md#3-select-inference); set
+`permissions: { copilot-requests: write }` for organization-billed Copilot
+inference. Explain safe-output routing if direct writes are requested.
 
 ### 4. Select tools
 
@@ -126,7 +126,8 @@ follow [token guidance](token-optimization.md).
 
 ## 9. Omit redundant defaults and verify
 
-Keep the selected engine explicit; omit redundant inference settings,
-unrestricted bash, edit and default timeouts.
+Include `engine` only when explicitly selected; otherwise omit it and use the
+compiler default. Omit redundant inference settings, unrestricted bash, edit
+and default timeouts.
 Apply [output/validation checks](create-agentic-workflow-validation.md); compile
 source, fix all errors and include its generated lock in the PR.

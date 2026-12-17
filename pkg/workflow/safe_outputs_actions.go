@@ -182,7 +182,7 @@ func (c *Compiler) fetchAndParseActionYAML(actionName string, config *SafeOutput
 
 	if ref.IsLocal {
 		if !inputsFromFrontmatter {
-			actionYAML = readConfiguredLocalActionYAML(actionName, ref, markdownPath)
+			actionYAML = c.readConfiguredLocalActionYAML(actionName, ref, markdownPath)
 		}
 		resolvedRef = config.Uses // local paths stay as-is
 	} else {
@@ -221,8 +221,8 @@ func (c *Compiler) fetchAndParseActionYAML(actionName string, config *SafeOutput
 	return nil
 }
 
-func readConfiguredLocalActionYAML(actionName string, ref *actionRef, markdownPath string) *actionYAMLFile {
-	actionYAML, err := readLocalActionYAML(ref.LocalPath, markdownPath)
+func (c *Compiler) readConfiguredLocalActionYAML(actionName string, ref *actionRef, markdownPath string) *actionYAMLFile {
+	actionYAML, err := c.readLocalActionYAML(ref.LocalPath, markdownPath)
 	if err != nil {
 		safeOutputActionsLog.Printf("Warning: failed to read local action.yml for %q at %s: %v", actionName, ref.LocalPath, err)
 	}
@@ -281,7 +281,7 @@ func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *S
 	}
 	if config.Inputs != nil {
 		if c != nil && c.actionResolver != nil {
-			c.actionResolver.markCacheKeyForContext(c.ctx, key)
+			c.actionResolver.markCacheKeyForContext(c.currentInputs().ctx, key)
 		}
 		return nil
 	}
@@ -292,7 +292,7 @@ func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *S
 	}
 	if actionYAML != nil && c != nil && c.actionCache != nil && gitutil.IsValidFullSHA(fetchRef) {
 		if c.actionCache.setActionMetadata(actionPath, metadataVersion, fetchRef, actionYAML) && c.actionResolver != nil {
-			c.actionResolver.markCacheKeyForContext(c.ctx, key)
+			c.actionResolver.markCacheKeyForContext(c.currentInputs().ctx, key)
 		}
 	}
 	return actionYAML
@@ -374,7 +374,7 @@ func fetchRemoteActionYAML(parent context.Context, repo, subdir, ref string) (*a
 }
 
 // readLocalActionYAML reads and parses a local action.yml file.
-func readLocalActionYAML(localPath, markdownPath string) (*actionYAMLFile, error) {
+func (c *Compiler) readLocalActionYAML(localPath, markdownPath string) (*actionYAMLFile, error) {
 	baseDir := filepath.Dir(markdownPath)
 
 	// Strip leading "./" from the local path
@@ -383,6 +383,7 @@ func readLocalActionYAML(localPath, markdownPath string) (*actionYAMLFile, error
 
 	for _, filename := range []string{"action.yml", "action.yaml"} {
 		fullPath := filepath.Join(actionDir, filename)
+		c.workflowReads.recordPath(fullPath)
 		content, err := os.ReadFile(fullPath)
 		if err != nil {
 			continue

@@ -582,12 +582,13 @@ func TestResolveLedgerSchemas(t *testing.T) {
 
 	config, err := memory.DecodeLedger(map[string]any{"findings": map[string]any{"schema": ".github/schemas/ledger.json"}})
 	require.NoError(t, err)
-	require.NoError(t, resolveLedgerSchemas(config, filepath.Join(root, ".github", "workflows")))
+	c := NewCompiler()
+	require.NoError(t, c.resolveLedgerSchemas(config, filepath.Join(root, ".github", "workflows")))
 	require.Equal(t, "string", config.Ledgers[0].Schema["properties"].(map[string]any)["subject"].(map[string]any)["type"])
 
 	config, err = memory.DecodeLedger(map[string]any{"findings": map[string]any{"schema": ".github/schemas/missing.json"}})
 	require.NoError(t, err)
-	require.ErrorContains(t, resolveLedgerSchemas(config, filepath.Join(root, ".github", "workflows")), "cannot resolve")
+	require.ErrorContains(t, c.resolveLedgerSchemas(config, filepath.Join(root, ".github", "workflows")), "cannot resolve")
 }
 
 func TestImportLedgerFromSharedWorkflow(t *testing.T) {

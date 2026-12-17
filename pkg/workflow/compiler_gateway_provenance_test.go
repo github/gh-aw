@@ -139,8 +139,8 @@ func TestGatewayProvenanceJobCannotBeCustomized(t *testing.T) {
 }
 
 func TestGatewayProvenanceGuardsLoweredTypedAndStatusConditions(t *testing.T) {
-	compiler := newWebhookCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := withTestJobs(newWebhookCompiler())
+
 	require.NoError(t, compiler.jobManager.AddJob(&Job{
 		Name:    gatewayProvenanceJobName,
 		Outputs: map[string]string{"verified": "${{ steps.verify.outputs.verified }}"},
@@ -160,7 +160,7 @@ func TestGatewayProvenanceGuardsLoweredTypedAndStatusConditions(t *testing.T) {
 	}))
 	require.NoError(t, compiler.jobManager.resolveActions())
 	data := &WorkflowData{Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}}}
-	require.NoError(t, compiler.guardGatewayProvenanceJobs(data))
+	require.NoError(t, compiler.jobManager.guardGatewayProvenanceJobs(data))
 	require.NoError(t, compiler.jobManager.ValidateDependencies())
 	content := renderActionsASTJobs(compiler.jobManager)
 	var parsed struct {
@@ -203,10 +203,10 @@ func TestGatewayProvenanceRejectsInterpolatedConditions(t *testing.T) {
 		"${{ }}",
 	} {
 		t.Run(condition, func(t *testing.T) {
-			compiler := newWebhookCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := withTestJobs(newWebhookCompiler())
+
 			require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "custom", If: condition}))
-			err := compiler.guardGatewayProvenanceJobs(&WorkflowData{Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}}})
+			err := compiler.jobManager.guardGatewayProvenanceJobs(&WorkflowData{Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}}})
 			require.ErrorContains(t, err, "jobs.custom.if must be one GitHub Actions expression")
 		})
 	}
@@ -234,9 +234,9 @@ func TestGatewayProvenanceDoesNotChangeNativeAuthorization(t *testing.T) {
 func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 	for _, mode := range []ActionMode{ActionModeRelease, ActionModeScript} {
 		t.Run(string(mode), func(t *testing.T) {
-			compiler := newWebhookCompiler()
+			compiler := withTestJobs(newWebhookCompiler())
 			compiler.actionMode = mode
-			compiler.jobManager = NewJobManager()
+
 			data := &WorkflowData{
 				DisplayName: "configured",
 				WorkflowID:  "configured",
@@ -247,8 +247,8 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 					GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
 				},
 			}
-			require.NoError(t, compiler.addGatewayProvenanceJob(data))
-			compiler.ensureOTLPOIDCJobPermissions(data)
+			require.NoError(t, compiler.addGatewayProvenanceJob(compiler.engineBinding, compiler.jobManager, data))
+			compiler.jobManager.ensureOTLPOIDCJobPermissions(data)
 			gate, exists := compiler.jobManager.GetJob(gatewayProvenanceJobName)
 			require.True(t, exists)
 			assert.NotContains(t, strings.Join(gate.Steps, ""), "mint-otlp-oidc-token")

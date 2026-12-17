@@ -14,8 +14,6 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/nodejs"
-	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/goccy/go-yaml"
@@ -54,6 +52,7 @@ func TestWorkQueueDispatchTokenActualCompilation(t *testing.T) {
 						ID   string            `yaml:"id"`
 						With map[string]string `yaml:"with"`
 						Env  map[string]string `yaml:"env"`
+						Run  string            `yaml:"run"`
 					} `yaml:"steps"`
 				} `yaml:"jobs"`
 			}
@@ -65,21 +64,16 @@ func TestWorkQueueDispatchTokenActualCompilation(t *testing.T) {
 					controls = index
 					var config map[string]any
 					require.NoError(t, json.Unmarshal([]byte(step.Env["GH_AW_WORK_QUEUE_CONTROL_CONFIG"]), &config))
-					if entry.token == "" {
-						require.NotContains(t, config, "github-token")
-					} else {
-						require.Equal(t, entry.token, config["github-token"])
-					}
+					// The worker-launch credential reaches the CLI as its own variable.
+					require.NotContains(t, config, "github-token")
+					require.Equal(t, entry.token, step.Env["GH_AW_WORK_QUEUE_DISPATCH_TOKEN"])
 					require.Equal(t, entry.queueToken, step.Env["GH_AW_WORK_QUEUE_TOKEN"])
 					require.NotContains(t, config, "work_queue_dispatch_credential")
-					require.NotEmpty(t, step.With["github-token"])
-					if entry.name == "pat" {
-						require.Equal(t, "${{ secrets.PUBLISHER_PAT }}", step.With["github-token"])
-					}
+					require.Empty(t, step.With)
 					var policy map[string]any
 					require.NoError(t, json.Unmarshal([]byte(step.Env["GH_AW_WORK_QUEUE_POLICY"]), &policy))
 					require.EqualValues(t, workqueue.PolicyEnvVersion, policy["version"])
-					assertWorkQueueScriptSyntax(t, step.With["script"])
+					require.Equal(t, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step controls`+"\n", step.Run)
 				case "process_safe_outputs":
 					handlers = index
 					var config map[string]any
@@ -152,7 +146,7 @@ Compile each work-queue workflow phase.
 	require.Contains(t, agent, `"work-queue"`)
 	require.Contains(t, agent, constants.WorkQueueFinishIntentMount)
 	require.Contains(t, agent, constants.WorkQueueFinishIntentPath)
-	require.Contains(t, agent, "collect_work_queue_intents.cjs")
+	require.Contains(t, agent, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step collect-intents`)
 	require.Contains(t, agent, "Collect work queue intents")
 	require.Equal(t, 1, strings.Count(agent, "id: redact_secrets\n"))
 	require.Less(t, strings.Index(agent, "Collect work queue intents"), strings.Index(agent, "Redact secrets in logs"))
@@ -166,7 +160,7 @@ Compile each work-queue workflow phase.
 	require.Contains(t, safeOutputs, constants.WorkQueueIntentPath)
 	require.Contains(t, safeOutputs, "Download activation artifact for work queue")
 	require.Contains(t, safeOutputs, "Finish work queue claim")
-	require.Contains(t, safeOutputs, "requireAssignment: true")
+	require.Contains(t, safeOutputs, "work-queue step finish --require-assignment")
 	require.Contains(t, safeOutputs, "GH_AW_WORK_QUEUE_ENABLED")
 	require.Contains(t, safeOutputs, "GH_AW_WORK_QUEUE_EFFECTS: "+constants.WorkQueueEffectsPath)
 	require.NotContains(t, safeOutputs, "GH_AW_CLAIM_FOOTER_LINKS")
@@ -187,11 +181,35 @@ Compile each work-queue workflow phase.
 	conclusion := extractJobSection(compiled, "conclusion")
 	require.Contains(t, conclusion, "contents: write")
 	require.Contains(t, conclusion, "id: worker_termination\n        if: always()")
-	require.Contains(t, conclusion, "reconcile_work_queue_run.cjs")
+	require.Contains(t, conclusion, "work-queue step terminate")
 	require.Contains(t, conclusion, "Download activation artifact for work queue summary")
 	require.Contains(t, conclusion, "Summarize work queue activity\n        if: always()")
-	require.Contains(t, conclusion, "work_queue_summary.cjs")
-	require.Contains(t, conclusion, "snapshotPath: '${{ runner.temp }}/gh-aw-activation/work-queue.snapshot.json'")
+	require.Contains(t, conclusion, "work-queue step summary")
+	require.Contains(t, conclusion, `--snapshot "${RUNNER_TEMP}/gh-aw-activation/work-queue.snapshot.json"`)
+
+	// Queue steps run the Go CLI; the only queue JavaScript left is the client module.
+	require.NotRegexp(t, `(work_?queue[a-z_]*|finish_work_queue_claim|write_work_queue_snapshot|reconcile_work_queue_run|collect_work_queue_intents|check_work_queue_backoff)\.cjs`,
+		strings.ReplaceAll(compiled, "work_queue_client.cjs", ""))
+	// Each queue job installs the binary once, before its first queue step; the agent job
+	// also installs it before user-authored steps and the MCP gateway.
+	for name, job := range map[string]string{"activation": activation, "agent": agent, "safe_outputs": safeOutputs, "conclusion": conclusion} {
+		installs := strings.Count(job, "- name: Build gh-aw CLI\n") + strings.Count(job, "- name: Copy gh-aw binary for MCP Server\n")
+		require.Equal(t, 1, installs, "job %s installs the gh-aw binary once", name)
+		install := max(strings.Index(job, "- name: Build gh-aw CLI\n"), strings.Index(job, "- name: Copy gh-aw binary for MCP Server\n"))
+		require.Less(t, install, strings.Index(job, "work-queue step "), "job %s installs the binary before its queue steps", name)
+	}
+	agentInstall := max(strings.Index(agent, "- name: Build gh-aw CLI\n"), strings.Index(agent, "- name: Copy gh-aw binary for MCP Server\n"))
+	require.Less(t, agentInstall, strings.Index(agent, "User origin ordering marker"))
+	require.Less(t, agentInstall, strings.Index(agent, "Start MCP Gateway"))
+	if compiler.GetActionMode().IsDev() {
+		// Dev mode builds from the gh-aw sources of the actions-folder checkout, never
+		// from the workflow repository's workspace checkout.
+		actionsCheckout := agent[strings.Index(agent, "- name: Checkout actions folder\n"):]
+		require.Contains(t, actionsCheckout[:strings.Index(actionsCheckout, "persist-credentials")], "repository: github/gh-aw\n          sparse-checkout: |\n            actions\n            cmd\n            pkg\n")
+		if checkout := strings.Index(agent, "- name: Checkout repository\n"); checkout >= 0 {
+			require.Less(t, agentInstall, checkout)
+		}
+	}
 }
 
 func TestWorkQueueGlobalPreviewCompilation(t *testing.T) {
@@ -291,7 +309,7 @@ func TestWorkQueueRepositoryObserverCompilation(t *testing.T) {
 			require.False(t, workQueueRequiresAssignment(data))
 			require.NotNil(t, data.SafeOutputs.CreateIssues)
 			require.NotContains(t, strings.Join(compiler.workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_POLICY:")
-			require.Empty(t, compiler.buildWorkQueueFinishStep(data))
+			require.Empty(t, compiler.buildWorkQueueFinishStep(compiler.engineBinding, data))
 			controls, err := compiler.buildWorkQueueControlProcessingStep(data)
 			require.NoError(t, err)
 			require.Empty(t, controls)
@@ -473,9 +491,12 @@ Process original immutable Claims.
 		require.NotContains(t, job, "issues: write")
 		require.Contains(t, job, "path: /tmp/gh-aw/claims/")
 		require.Contains(t, job, "steps.redact_secrets.outcome == 'success'")
+		install := max(strings.Index(job, "- name: Build gh-aw CLI\n"), strings.Index(job, "- name: Copy gh-aw binary for MCP Server\n"))
+		require.Positive(t, install, "job %s installs the gh-aw binary", name)
+		require.Less(t, install, strings.Index(job, "work-queue step prepare-claim-adapter"))
 	}
 	require.Contains(t, extractJobSection(compiled, "work_queue_prepare_prepared_0"), "PREPARER_MODE")
-	require.Contains(t, extractJobSection(compiled, "work_queue_prepare_scripted_0"), "work_queue_prepare_claim_script.cjs")
+	require.Contains(t, extractJobSection(compiled, "work_queue_prepare_scripted_0"), "claim_script_runner.cjs")
 	trusted := extractJobSection(compiled, "safe_outputs")
 	require.Contains(t, trusted, "checks: write")
 	require.Contains(t, trusted, "contents: write")
@@ -489,8 +510,8 @@ Process original immutable Claims.
 	require.Contains(t, trusted, "discussions: write")
 	require.Contains(t, trusted, "artifact-ids: ${{ needs.work_queue_prepare_discussion_0.outputs.artifact_id }}")
 	require.NotContains(t, trusted, "node prepare-discussion.cjs")
-	require.Contains(t, trusted, "work_queue_control_adapter.cjs")
-	require.Less(t, strings.Index(trusted, "work_queue_control_adapter.cjs"), strings.Index(trusted, "finish_work_queue_claim.cjs"))
+	require.Contains(t, trusted, "work-queue step controls")
+	require.Less(t, strings.Index(trusted, "work-queue step controls"), strings.Index(trusted, "work-queue step finish"))
 	require.Contains(t, trusted, "receipt_id")
 	require.Contains(t, trusted, "artifact-ids: ${{ needs.work_queue_prepare_checks_0.outputs.artifact_id }}")
 	require.NotContains(t, trusted, "node raw.cjs")
@@ -548,47 +569,6 @@ Read the queue and dispatch an available Work identity.
 	require.NotContains(t, inputs, WorkQueueClaimInputName)
 }
 
-func assertWorkQueueScriptSyntax(t *testing.T, script string) {
-	t.Helper()
-	_, err := nodejs.Executable()
-	require.NoError(t, err)
-	file := nodejstest.Script(t, "check.cjs", "(async () => {\n"+script+"\n});")
-	command := nodejstest.Program(t, nodejs.Program{File: file, CheckOnly: true})
-	output, err := command.CombinedOutput()
-	require.NoError(t, err, "%s", output)
-}
-
-func TestWorkQueueControlScriptSyntax(t *testing.T) {
-	for _, worker := range []bool{false, true} {
-		name := "dispatcher"
-		if worker {
-			name = "worker"
-		}
-		t.Run(name, func(t *testing.T) {
-			wq := workQueueObserverSlice()
-			if worker {
-				wq = workQueueWorkerSlice()
-			}
-			data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: wq}, SafeOutputs: &SafeOutputsConfig{}}
-			if !worker {
-				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
-			}
-			require.NoError(t, validateWorkQueueConfiguration(data))
-			var steps []struct {
-				With struct {
-					Script string
-				}
-			}
-			controlSteps, err := NewCompiler().buildWorkQueueControlProcessingStep(data)
-			require.NoError(t, err)
-			require.NoError(t, yaml.Unmarshal([]byte(strings.Join(controlSteps, "")), &steps))
-			require.Len(t, steps, 1)
-			require.NotEmpty(t, steps[0].With.Script)
-			assertWorkQueueScriptSyntax(t, steps[0].With.Script)
-		})
-	}
-}
-
 func TestWorkQueueRepositoryObserversUseOrdinaryOutputs(t *testing.T) {
 	for _, name := range []string{"daily-work-queues-report", "smoke-work-queue"} {
 		t.Run(name, func(t *testing.T) {
@@ -599,7 +579,7 @@ func TestWorkQueueRepositoryObserversUseOrdinaryOutputs(t *testing.T) {
 			require.False(t, workQueueRequiresAssignment(data))
 			require.NotNil(t, data.SafeOutputs)
 			require.NotNil(t, data.SafeOutputs.CreateIssues)
-			require.Empty(t, compiler.buildWorkQueueFinishStep(data))
+			require.Empty(t, compiler.buildWorkQueueFinishStep(compiler.engineBinding, data))
 			controlSteps, err := compiler.buildWorkQueueControlProcessingStep(data)
 			require.NoError(t, err)
 			require.Empty(t, controlSteps)
@@ -863,7 +843,10 @@ Run the scheduled mission.
 	require.Equal(t, map[string]any{"actions": "read", "contents": "write"}, scheduleJob["permissions"])
 	require.NotContains(t, scheduleJob, "environment")
 	scheduleSection := extractJobSection(compiled, workQueueScheduleJobName)
-	require.Contains(t, scheduleSection, "work_queue_schedule.cjs")
+	require.Contains(t, scheduleSection, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step schedule`)
+	scheduleInstall := max(strings.Index(scheduleSection, "- name: Build gh-aw CLI\n"), strings.Index(scheduleSection, "- name: Copy gh-aw binary for MCP Server\n"))
+	require.Positive(t, scheduleInstall)
+	require.Less(t, scheduleInstall, strings.Index(scheduleSection, "work-queue step schedule"))
 	require.Contains(t, scheduleSection, `GH_AW_WORKFLOW_ID: "work-queue-scheduled-worker"`)
 	require.Contains(t, scheduleSection, `GH_AW_WORK_QUEUE_SCHEDULE_POOL: "daily"`)
 	require.Contains(t, scheduleSection, "GH_AW_WORK_QUEUE_POLICY")
@@ -966,7 +949,7 @@ Run the scheduled mission.
 
 	t.Run("scheduled dispatcher gates pre_activation", func(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(workflowsDir, "worker.md"), []byte("---\non: workflow_dispatch\ntools:\n  work-queue:\n    worker: true\n---\nProcess queue work.\n"), 0o600))
-		_, parsed := compile("dispatcher", `---
+		compiled, parsed := compile("dispatcher", `---
 on:
   schedule: daily around 12:00
 engine: claude
@@ -991,5 +974,10 @@ Dispatch queued work.
 		require.Equal(t, "read", permissions["actions"])
 		require.Equal(t, "read", permissions["contents"])
 		require.Contains(t, preActivation["outputs"].(map[string]any)["activated"], "steps.check_work_queue_backoff.outputs.work_queue_backoff_ok == 'true'")
+		preActivationSection := extractJobSection(compiled, string(constants.PreActivationJobName))
+		install := max(strings.Index(preActivationSection, "- name: Build gh-aw CLI\n"), strings.Index(preActivationSection, "- name: Copy gh-aw binary for MCP Server\n"))
+		require.Positive(t, install, "pre_activation installs the gh-aw binary the backoff check runs")
+		require.Less(t, install, strings.Index(preActivationSection, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step backoff`))
+		require.Contains(t, preActivationSection, "GH_AW_WORK_QUEUE_TOKEN: ${{ secrets.GITHUB_TOKEN }}")
 	})
 }

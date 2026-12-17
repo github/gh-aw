@@ -114,7 +114,7 @@ func TestAgyCompilerSelectionAndRestrictions(t *testing.T) {
 
 func TestAgyExperimentalDiagnosticIsInformational(t *testing.T) {
 	compiler := NewCompiler()
-	engine, err := compiler.resolveEngineRuntimeConfig("agy", &EngineConfig{ID: "agy"}, budgets.Config{})
+	engine, err := compiler.newEngineResolution().resolveEngineRuntimeConfig("agy", &EngineConfig{ID: "agy"}, budgets.Config{})
 	require.NoError(t, err)
 	assert.True(t, engine.IsExperimental())
 	assert.Zero(t, compiler.BatchReport().WarningCount)

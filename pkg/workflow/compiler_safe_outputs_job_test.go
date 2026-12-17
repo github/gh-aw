@@ -24,6 +24,112 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
+	c := NewCompiler()
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: "copilot"},
+		Jobs:   map[string]any{"prepare": map[string]any{}, "publish": map[string]any{}},
+		SafeOutputs: &SafeOutputsConfig{
+			ThreatDetection:    &ThreatDetectionConfig{},
+			CreatePullRequests: &CreatePullRequestsConfig{},
+			Messages:           &SafeOutputMessagesConfig{Footer: "${{ needs.pre_activation.outputs.footer }}"},
+			ReportFailedJobs:   templatableBoolPtr("true"),
+			Jobs: map[string]*SafeJobConfig{
+				"notify": {Needs: []string{"publish"}, Steps: []any{map[string]any{"run": "echo done"}}},
+			},
+		},
+	}
+	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding(), markdownPath: "example.md"}
+	require.NoError(t, in.jobs.AddJob(&Job{Name: "pre_activation"}))
+	require.NoError(t, in.jobs.AddJob(&Job{Name: "activation"}))
+	require.NoError(t, in.jobs.AddJob(&Job{Name: "agent", Needs: []string{"activation", "prepare"}}))
+	require.NoError(t, c.assembleOutputJobs(in, data, "agent", activationResult{hasActivation: true}))
+	first := in.jobs.GetAllJobs()
+	require.Contains(t, strings.Join(first["detection"].Steps, ""), "Download activation artifact")
+	require.Contains(t, first["safe_outputs"].Needs, "pre_activation")
+	require.Contains(t, first["conclusion"].Needs, "pre_activation")
+	require.Contains(t, first["conclusion"].If, "needs.prepare.result")
+	require.NotContains(t, first["conclusion"].If, "needs.publish.result")
+	require.Equal(t, []string{"agent", "detection", "publish"}, first["notify"].Needs)
+	require.NoError(t, first["safe_outputs"].indexCheckoutOrigins())
+	require.NotEmpty(t, first["safe_outputs"].checkoutOrigins)
+
+	require.ErrorContains(t, c.assembleOutputJobs(in, data, "agent", activationResult{}), "job 'detection' already exists")
+	in.jobs = NewJobManager()
+	require.NoError(t, in.jobs.AddJob(&Job{Name: "agent"}))
+	data.SafeOutputs.CreatePullRequests = nil
+	data.SafeOutputs.CreateIssues = &CreateIssuesConfig{}
+	require.NoError(t, c.assembleOutputJobs(in, data, "agent", activationResult{}))
+	second := in.jobs.GetAllJobs()
+	require.NotContains(t, second["detection"].Needs, "activation")
+	require.NotContains(t, strings.Join(second["detection"].Steps, ""), "Download activation artifact")
+	require.NotContains(t, second["safe_outputs"].Needs, "pre_activation")
+	require.NotContains(t, second["conclusion"].If, "needs.prepare.result")
+	require.Empty(t, second["safe_outputs"].checkoutStepStarts)
+	require.Contains(t, first["detection"].Needs, "activation")
+
+}
+
+func TestOutputAssemblyUsesBuildEngineAndSource(t *testing.T) {
+	c := NewCompiler()
+	c.markdownPath = ".github/workflows/other.md"
+	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding(), markdownPath: ".github/workflows/example.md"}
+	def := &EngineDefinition{ID: "project-engine", Behaviors: &EngineBehaviorDefinition{
+		Manifest:     &EngineManifestDefinition{Files: []string{"PROJECT_RULES.md"}, PathPrefixes: []string{"instructions/"}},
+		Installation: &EngineInstallationDefinition{Version: "3.2.1"},
+	}}
+	engine, err := NewBehaviorDefinedEngine(def)
+	require.NoError(t, err)
+	require.NoError(t, in.engines.engineRegistry.Register(engine))
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: def.ID},
+		SafeOutputs: &SafeOutputsConfig{
+			CreatePullRequests: &CreatePullRequestsConfig{},
+			ReportFailedJobs:   templatableBoolPtr("true"),
+			Jobs:               map[string]*SafeJobConfig{"notify": {Steps: []any{map[string]any{"run": "echo done"}}}},
+		},
+	}
+	require.NoError(t, c.assembleOutputJobs(in, data, "agent", activationResult{hasActivation: true}))
+	jobs := in.jobs.GetAllJobs()
+	for _, name := range []string{"safe_outputs", "notify"} {
+		require.Equal(t, `"example"`, jobs[name].Env["GH_AW_WORKFLOW_ID"])
+		require.Contains(t, jobs[name].Env["GH_AW_WORKFLOW_SOURCE_URL"], in.markdownPath)
+	}
+	steps := strings.Join(jobs["safe_outputs"].Steps, "")
+	require.Contains(t, steps, "PROJECT_RULES.md")
+	require.Contains(t, steps, "instructions/")
+	require.Contains(t, steps, `GH_AW_INFO_VERSION: "3.2.1"`)
+	conclusion := strings.Join(jobs["conclusion"].Steps, "")
+	require.Contains(t, conclusion, in.markdownPath)
+	require.NotContains(t, conclusion, c.markdownPath)
+}
+
+func TestOutputAssemblyCountsOnlyBoundSetupSteps(t *testing.T) {
+	c := NewCompiler()
+	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding()}
+	def := &EngineDefinition{ID: "project-engine", Behaviors: &EngineBehaviorDefinition{
+		Installation: &EngineInstallationDefinition{Version: "3.2.1"},
+	}}
+	engine, err := NewBehaviorDefinedEngine(def)
+	require.NoError(t, err)
+	require.NoError(t, c.engineRegistry.Register(engine))
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: def.ID},
+		SafeOutputs: &SafeOutputsConfig{
+			GitHubApp:          &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}"},
+			CreatePullRequests: &CreatePullRequestsConfig{},
+		},
+	}
+	job, _, err := c.assembleConsolidatedSafeOutputsJob(in, data, "agent")
+	require.NoError(t, err)
+	steps := strings.Join(job.Steps, "")
+	mint := strings.Index(steps, "id: safe-outputs-app-token")
+	checkout := strings.Index(steps, "name: Checkout repository")
+	require.NotEqual(t, -1, mint)
+	require.NotEqual(t, -1, checkout)
+	require.Less(t, mint, checkout)
+}
+
 func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 	stagedFileScript := &SafeScriptConfig{ConnectorInputSchema: map[string]any{
 		"properties": map[string]any{
@@ -107,7 +213,7 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 		state := &safeOutputsHandlerOutputsAndActionState{}
 		compiler.appendUploadArtifactStagingDownloadStep(after, "", state)
 		assert.Equal(t, len(state.steps),
-			compiler.calculatePreambleInsertIndex(nil, after, "")-compiler.calculatePreambleInsertIndex(nil, before, ""))
+			compiler.calculatePreambleInsertIndex(compiler.engineBinding, nil, after, "")-compiler.calculatePreambleInsertIndex(compiler.engineBinding, nil, before, ""))
 	})
 	t.Run("no staged-file consumer emits no download", func(t *testing.T) {
 		compiler := NewCompiler()
@@ -126,9 +232,9 @@ func TestSafeOutputsHandlerActionResolutionError(t *testing.T) {
 			"source": {Uses: "actions/source@v1"},
 		}},
 	}
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "./invalid-mapped-action"}
-	steps, outputs, names, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(data, "", "workflow.md")
+	steps, outputs, names, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(compiler.outputInputs("workflow.md"), data, "")
 	require.ErrorContains(t, err, "invalid action pin mapping")
 	require.Nil(t, steps)
 	require.Nil(t, outputs)
@@ -543,8 +649,7 @@ func TestBuildConsolidatedSafeOutputsJob(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
@@ -655,8 +760,7 @@ func TestBuildConsolidatedSafeOutputsJobConcurrencyGroup(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: tt.name,
@@ -763,8 +867,7 @@ func TestActivationCommentCallersExportLinks(t *testing.T) {
 }
 
 func TestBuildConsolidatedSafeOutputsJobNeedsIncludesConfiguredDependencies(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -850,8 +953,7 @@ func TestBuildConsolidatedSafeOutputsJobNeedsPreActivationFromMessages(t *testin
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			if tt.registerPreAct {
 				preActJob := &Job{Name: string(constants.PreActivationJobName)}
@@ -915,8 +1017,7 @@ func TestBuildConsolidatedSafeOutputsJobTimeoutMinutes(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
@@ -1254,7 +1355,7 @@ func TestBuildJobLevelSafeOutputEnvVarsIncludesCompiledProjectUTC(t *testing.T) 
 func TestCompiledIssueLabelEnvironments(t *testing.T) {
 	for _, label := range []string{"", "area:agentic-workflows", `area: team's "workflows"`} {
 		t.Run(label, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			compiler.repoConfigLoaded = true
 			compiler.repoConfig = &RepoConfig{IssueLabel: label}
 			data := &WorkflowData{DisplayName: "Test", SafeOutputs: &SafeOutputsConfig{}}
@@ -1293,8 +1394,7 @@ func TestBuildDetectionSuccessCondition(t *testing.T) {
 
 // TestJobConditionWithThreatDetection tests job condition building with threat detection
 func TestJobConditionWithThreatDetection(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1322,8 +1422,7 @@ func TestJobConditionWithThreatDetection(t *testing.T) {
 
 // TestJobWithGitHubApp tests job building with GitHub App configuration
 func TestJobWithGitHubApp(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1357,8 +1456,7 @@ func TestJobWithGitHubApp(t *testing.T) {
 // assign-to-agent uses the agent token (GH_AW_ASSIGN_TO_AGENT_TOKEN in the handler manager step)
 // rather than the App installation token. The Copilot assignment API only accepts PATs.
 func TestAssignToAgentWithGitHubAppUsesAgentToken(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1420,8 +1518,7 @@ func TestAssignToAgentWithGitHubAppUsesAgentToken(t *testing.T) {
 // TestAssignToAgentWithGitHubAppAndExplicitToken tests that an explicit github-token
 // on assign-to-agent takes precedence over both the App token and GH_AW_AGENT_TOKEN.
 func TestAssignToAgentWithGitHubAppAndExplicitToken(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1473,8 +1570,7 @@ func TestAssignToAgentWithGitHubAppAndExplicitToken(t *testing.T) {
 
 // TestJobOutputs tests that job outputs are correctly configured
 func TestJobOutputs(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1604,8 +1700,7 @@ func TestJobDependencies(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
@@ -1632,8 +1727,7 @@ func TestJobDependencies(t *testing.T) {
 // when both app and push-to-pull-request-branch are configured
 // Regression test for duplicate step bug reported in issue
 func TestGitHubAppWithPushToPRBranch(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1702,8 +1796,8 @@ func TestSafeOutputsPRCheckoutPersistsGlobalGitHubAppToken(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
+
 			data := &WorkflowData{DisplayName: "Test Workflow", SafeOutputs: tt.safeOutputs}
 
 			job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "test.md")
@@ -1740,7 +1834,7 @@ func TestBuildSafeOutputJobPreStepsRunBeforeGitHubAppToken(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildSafeOutputJob(workflowData, SafeOutputJobConfig{
+	job, err := compiler.buildSafeOutputJob(compiler.markdownPath, workflowData, SafeOutputJobConfig{
 		JobName:     "add_comment",
 		StepName:    "Add Comment",
 		StepID:      "add_comment",
@@ -1774,8 +1868,7 @@ func TestBuildSafeOutputJobPreStepsRunBeforeGitHubAppToken(t *testing.T) {
 // TestGitHubAppTokenStepWithOTLPHeaders ensures the app token step insertion point
 // stays aligned when OTLP header masking steps are present.
 func TestGitHubAppTokenStepWithOTLPHeaders(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1823,8 +1916,7 @@ func TestGitHubAppTokenStepWithOTLPHeaders(t *testing.T) {
 // TestGitHubAppTokenStepWithOTLPAttributes ensures the app token step insertion point
 // stays aligned when the OTLP attributes masking step is present (GH_AW_OTLP_ATTRIBUTES path).
 func TestGitHubAppTokenStepWithOTLPAttributes(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1871,8 +1963,7 @@ func TestGitHubAppTokenStepWithOTLPAttributes(t *testing.T) {
 // point stays aligned when both OTLP header masking and attribute masking steps are present
 // (insertIndex is incremented twice — highest-risk composition).
 func TestGitHubAppTokenStepWithOTLPHeadersAndAttributes(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1974,8 +2065,7 @@ func TestHeadGitHubAppTokenStepGenerated(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
@@ -2014,8 +2104,7 @@ func TestHeadGitHubAppTokenStepGenerated(t *testing.T) {
 // This prevents actions/create-github-app-token from receiving an invalid owner/repo slug
 // in the repositories field when owner is also set.
 func TestJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -2051,8 +2140,8 @@ func TestJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
 // needs.activation.outputs.target_repo_name (repo name only) as the repositories fallback
 // for the GitHub App token mint step.
 func TestConclusionJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
+
 	compiler.actionMode = ActionModeDev
 
 	workflowData := &WorkflowData{
@@ -2085,8 +2174,7 @@ func TestConclusionJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *tes
 // TestCallWorkflowOnly_UsesHandlerManagerStep asserts that a workflow configured with only
 // call-workflow (no other handler-manager types) still compiles a "Process Safe Outputs" step.
 func TestCallWorkflowOnly_UsesHandlerManagerStep(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -2211,8 +2299,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
@@ -2364,8 +2451,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 }
 
 func TestCreateCodeScanningAlertUploadJobWorkflowCallDependsOnActivation(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -2419,9 +2505,8 @@ func TestMergePullRequestDecisionUploadsRequireRedactionInAllModes(t *testing.T)
 	for _, worker := range []bool{false, true} {
 		for _, mode := range []string{"applied", "handler-staged", "global-staged", "trial"} {
 			t.Run(mode+map[bool]string{false: "-ordinary", true: "-worker"}[worker], func(t *testing.T) {
-				compiler := NewCompiler()
+				compiler := newJobBuilderCompiler()
 				compiler.trialMode = mode == "trial"
-				compiler.jobManager = NewJobManager()
 				data := &WorkflowData{
 					DisplayName: "Merge audit",
 					SafeOutputs: &SafeOutputsConfig{
@@ -2501,7 +2586,7 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 		{name: "staged-worker", queue: map[string]any{"worker": true}, staged: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			compiler.trialMode = test.staged
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: NewTools(map[string]any{})}
 			if test.queue != nil {
@@ -2607,8 +2692,7 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 }
 
 func TestWorkQueueSafeOutputsPRCheckoutFollowsAppToken(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{

@@ -172,8 +172,8 @@ print(f"Verified {name}=={expected}")`
 // before the agent sandbox starts.
 func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstallationDefinition, workflowData *EngineRun) []GitHubActionStep {
 	version := pipInstallationVersion(e.definition, install)
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Version != "" {
-		version = workflowData.EngineConfig.Version
+	if workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().Version != "" {
+		version = workflowData.EngineConfig().Version
 	}
 	stepName := install.StepName
 	if stepName == "" {

@@ -49,7 +49,7 @@ func validateModelRoutingProviderTarget(data *EngineRun, engineName string) erro
 	}
 	if engineProvider := modelRoutingEngineCredentialProvider(engineName, data); engineProvider != provider {
 		return NewValidationError("engine.model-provider", string(provider),
-			fmt.Sprintf("task-level model routing for the %s engine resolves to the %q provider, but the engine's credentials resolve to the %q provider from model %q, which routing ignores", engineName, provider, engineProvider, data.Model),
+			fmt.Sprintf("task-level model routing for the %s engine resolves to the %q provider, but the engine's credentials resolve to the %q provider from model %q, which routing ignores", engineName, provider, engineProvider, data.Model()),
 			fmt.Sprintf("Set engine.model-provider: %s or engine.model-provider: %s explicitly, or remove engine.model-routing.", engineProvider, provider))
 	}
 	if provider != native {
@@ -119,25 +119,25 @@ func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[s
 // modelRoutingCustomNativeTarget returns the frontmatter field (and its value) that
 // moves native inference away from the provider's native HTTPS endpoint, or "".
 func modelRoutingCustomNativeTarget(data *EngineRun, provider LLMProvider) (string, string) {
-	if data == nil || data.EngineConfig == nil {
+	if data == nil || data.EngineConfig() == nil {
 		return "", ""
 	}
 	target := modelRoutingNativeTargets[provider]
-	if apiTarget := strings.TrimSpace(data.EngineConfig.APITarget); apiTarget != "" && !strings.EqualFold(apiTarget, target.host) {
+	if apiTarget := strings.TrimSpace(data.EngineConfig().APITarget); apiTarget != "" && !strings.EqualFold(apiTarget, target.host) {
 		return "engine.api-target", apiTarget
 	}
 	if engineEnvHasNonEmptyValue(data, target.baseURLEnv) {
-		baseURL := strings.TrimSpace(data.EngineConfig.Env[target.baseURLEnv])
+		baseURL := strings.TrimSpace(data.EngineConfig().Env[target.baseURLEnv])
 		if !isModelRoutingNativeBaseURL(baseURL, target.host) {
 			return "engine.env." + target.baseURLEnv, baseURL
 		}
 	}
-	if data.Slices.Sandbox.Agent != nil && data.Slices.Sandbox.Agent.Targets[string(provider)] != nil {
+	if data.Sandbox().Agent != nil && data.Sandbox().Agent.Targets[string(provider)] != nil {
 		return "sandbox.agent.targets." + string(provider), ""
 	}
 	// engine.auth for another cloud (Azure OpenAI or GCP) routes inference to that
 	// cloud's endpoint rather than the native provider's.
-	if auth := data.EngineConfig.Auth; auth != nil && auth.Provider != "" && !strings.EqualFold(auth.Provider, string(provider)) {
+	if auth := data.EngineConfig().Auth; auth != nil && auth.Provider != "" && !strings.EqualFold(auth.Provider, string(provider)) {
 		return "engine.auth", auth.Provider
 	}
 	return "", ""

@@ -79,8 +79,8 @@ func TestBundledDetectionGoogleSettingsShareMainToolPolicy(t *testing.T) {
 		} `json:"tools"`
 	}
 
-	require.NoError(t, json.Unmarshal([]byte(data.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"]), &settings))
-	require.ElementsMatch(t, computeGeminiToolsCore(data.Tools.ToMap()), settings.Tools.Core)
+	require.NoError(t, json.Unmarshal([]byte(data.EngineConfig().Env["GH_AW_GEMINI_BASE_CONFIG"]), &settings))
+	require.ElementsMatch(t, computeGeminiToolsCore(data.Tools().ToMap()), settings.Tools.Core)
 }
 
 func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
@@ -107,11 +107,11 @@ func TestBundledDetectionGeminiSetupIsRepeatable(t *testing.T) {
 	c := NewCompiler()
 	env := map[string]string{"LANG": "C"}
 	data := &WorkflowData{Engine: &EngineConfig{ID: "gemini", Env: env}}
-	first := c.newDetectionEngineRun(data, NewGeminiEngine())
-	second := c.newDetectionEngineRun(data, NewGeminiEngine())
+	first := c.newDetectionEngineRun(data, NewGeminiEngine(), c.pinServices())
+	second := c.newDetectionEngineRun(data, NewGeminiEngine(), c.pinServices())
 	require.Equal(t, map[string]string{"LANG": "C"}, env, "generated bindings must stay out of the run's environment")
-	require.Contains(t, first.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"], `"allowed":["LANG"]`)
-	require.Equal(t, first.EngineConfig.Env, second.EngineConfig.Env)
+	require.Contains(t, first.EngineConfig().Env["GH_AW_GEMINI_BASE_CONFIG"], `"allowed":["LANG"]`)
+	require.Equal(t, first.EngineConfig().Env, second.EngineConfig().Env)
 }
 
 func TestBundledDetectionOverrideMatrix(t *testing.T) {

@@ -259,7 +259,7 @@ Test workflow with allow-workflows on push-to-pull-request-branch.
 // TestAllowWorkflowsAppTokenPermission tests that when allow-workflows is true
 // and a GitHub App is configured, the compiled output includes permission-workflows: write.
 func TestAllowWorkflowsAppTokenPermission(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	markdown := `---
 on: issues

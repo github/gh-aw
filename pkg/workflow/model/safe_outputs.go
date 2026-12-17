@@ -218,6 +218,7 @@ type CreateIssuesConfig struct {
 	TitlePrefix                   string                `yaml:"title-prefix,omitempty"`
 	RequireTemporaryID            bool                  `yaml:"require-temporary-id,omitempty"` // When true, create_issue tool calls must include temporary_id.
 	Labels                        []string              `yaml:"labels,omitempty"`
+	Draft                         *bool                 `yaml:"draft,omitempty"`
 	PlanningStatus                any                   `yaml:"planning-status,omitempty"`
 	AllowedStatuses               []any                 `yaml:"allowed-statuses,omitempty"`
 	AllowedFields                 []string              `yaml:"allowed-fields,omitempty"`          // Optional list of allowed issue field names. If omitted or empty, any issue fields are allowed. Use ["*"] to explicitly allow all.
@@ -694,6 +695,7 @@ type BaseSafeOutputConfig struct {
 // SafeOutputsConfig holds configuration for automatic output routes
 type SafeOutputsConfig struct {
 	Authored                               SafeOutputMergePresence                `json:"-" yaml:"-"`
+	AllowDraftIssueStatus                  bool                                   `json:"-" yaml:"-"`
 	Authorization                          *SafeOutputAuthorization               `yaml:"authorization,omitempty"`
 	AuthorizationParseError                error                                  `json:"-" yaml:"-"`
 	ImportedCustomAuthorizations           map[string]*SafeOutputAuthorization    `json:"-" yaml:"-"`

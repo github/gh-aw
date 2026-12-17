@@ -279,13 +279,39 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	assert.Contains(t, fresh.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT:")
 }
 
+func TestFilterDryRunWorkflowEnv(t *testing.T) {
+	const notes = "  NOTES: |\n    first\n    OTEL_LITERAL: keep this value\n"
+	env := WorkflowEnv{
+		YAML:    "env:\n  OTEL_SERVICE_NAME: removed\n" + notes,
+		Sources: map[string]string{"OTEL_SERVICE_NAME": "shared.md", "NOTES": "notes.md"},
+	}
+	filtered, err := filterDryRunWorkflowEnv(env)
+	require.NoError(t, err)
+	assert.Equal(t, "env:\n"+notes, filtered.YAML)
+	assert.Equal(t, map[string]any{"NOTES": "first\nOTEL_LITERAL: keep this value\n"}, parseEnvYAMLSection(filtered.YAML))
+	assert.Equal(t, map[string]string{"NOTES": "notes.md"}, filtered.Sources)
+	assert.Len(t, env.Sources, 2)
+
+	env.YAML = "env:\n  OTEL_SERVICE_NAME: removed\n"
+	delete(env.Sources, "NOTES")
+	filtered, err = filterDryRunWorkflowEnv(env)
+	require.NoError(t, err)
+	assert.Empty(t, filtered.YAML)
+	assert.Empty(t, parseEnvYAMLSection(filtered.YAML))
+	assert.Empty(t, filtered.Sources)
+}
+
 func TestPrepareDryRunWorkflowDataInvalidEnv(t *testing.T) {
 	compiler := NewFileCompiler(CompilerOptions{DryRun: true})
-	data := &WorkflowData{Env: WorkflowEnv{YAML: "env: [invalid\n"}}
+	data := &WorkflowData{Env: WorkflowEnv{
+		YAML:    "env: [invalid\n",
+		Sources: map[string]string{"OTEL_SERVICE_NAME": "shared.md"},
+	}}
+	before := snapshotWorkflowData(data)
 	result, err := compiler.prepareDryRunWorkflowData(data)
-	require.ErrorContains(t, err, "cannot remove dry-run telemetry")
+	require.EqualError(t, err, "cannot remove dry-run telemetry environment variables: yaml: line 1: did not find expected ',' or ']'")
 	assert.Nil(t, result)
-	assert.Equal(t, "env: [invalid\n", data.Env.YAML)
+	assert.Equal(t, before, snapshotWorkflowData(data))
 }
 
 func TestDryRunCompiledTelemetryEnv(t *testing.T) {

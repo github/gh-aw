@@ -46,7 +46,7 @@ func TestReserveConnectorWriterEnvironment(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			c := NewCompiler()
+			c := newJobBuilderCompiler()
 			c.environmentOverride = tt.override
 			data := &WorkflowData{Environment: tt.workflowEnv, SafeOutputs: &SafeOutputsConfig{Environment: tt.writerEnv}}
 			jobs := []Job{
@@ -61,7 +61,7 @@ func TestReserveConnectorWriterEnvironment(t *testing.T) {
 				}
 			}
 
-			err := c.reserveConnectorWriterEnvironment(data)
+			err := c.reserveConnectorWriterEnvironment(c.jobManager, data)
 			if len(tt.wantErr) != 0 {
 				if err == nil {
 					t.Fatal("expected an error")

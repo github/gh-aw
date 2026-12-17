@@ -3,18 +3,18 @@
 package workflow
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/nodejs"
-	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/pelletier/go-toml/v2"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRenderJSONMCPConfig_GatewayAgentIDValidatesAgainstSchema(t *testing.T) {
@@ -236,6 +236,14 @@ func TestRenderWorkQueueMCPUsesSnapshotAndFinishIntentMounts(t *testing.T) {
 		if !strings.Contains(rendered, `"work_queue_read"`) {
 			t.Fatalf("expected the read tool to be exposed: %s", rendered)
 		}
+		for _, field := range []string{`"container": "alpine:latest"`, `"entrypoint": "${RUNNER_TEMP}/gh-aw/gh-aw"`, `"entrypointArgs": ["work-queue", "mcp-server"]`} {
+			if !strings.Contains(rendered, field) {
+				t.Fatalf("expected the queue MCP server to run the mounted gh-aw binary (%s): %s", field, rendered)
+			}
+		}
+		if strings.Contains(rendered, ".cjs") || strings.Contains(rendered, "gh-aw-node") {
+			t.Fatalf("queue MCP server must not run the Node server: %s", rendered)
+		}
 		if !strings.Contains(rendered, constants.WorkQueueSnapshotMount) {
 			t.Fatalf("expected a read-only snapshot mount: %s", rendered)
 		}
@@ -257,6 +265,11 @@ func TestRenderWorkQueueMCPUsesSnapshotAndFinishIntentMounts(t *testing.T) {
 		rendered := output.String()
 		if !strings.Contains(rendered, "[mcp_servers.work-queue]") {
 			t.Fatalf("expected work-queue MCP server: %s", rendered)
+		}
+		for _, field := range []string{`container = "alpine:latest"`, `entrypoint = "${RUNNER_TEMP}/gh-aw/gh-aw"`, `entrypointArgs = ["work-queue", "mcp-server"]`} {
+			if !strings.Contains(rendered, field) {
+				t.Fatalf("expected the queue MCP server to run the mounted gh-aw binary (%s): %s", field, rendered)
+			}
 		}
 		if !strings.Contains(rendered, constants.WorkQueueSnapshotMount) {
 			t.Fatalf("expected a read-only snapshot mount: %s", rendered)
@@ -375,9 +388,6 @@ func TestRenderWorkQueueObserverMCPIsReadOnly(t *testing.T) {
 }
 
 func TestRenderWorkQueueMCPEnvironmentLoadsEnterpriseSnapshot(t *testing.T) {
-	if _, err := nodejs.Executable(); err != nil {
-		t.Skip("Node required for work-queue MCP snapshot validation")
-	}
 	for _, format := range []string{"json", "toml"} {
 		t.Run(format, func(t *testing.T) {
 			var output strings.Builder
@@ -417,22 +427,64 @@ func TestRenderWorkQueueMCPEnvironmentLoadsEnterpriseSnapshot(t *testing.T) {
 					environment[name] = source[name]
 				}
 			}
-			directory, err := os.MkdirTemp(".", ".work-queue-enterprise-snapshot-")
-			if err != nil {
-				t.Fatal(err)
+			// The MCP server process sees exactly the rendered environment.
+			for _, name := range []string{"GITHUB_SERVER_URL", "RUNNER_TEMP", "GH_AW_WORK_QUEUE_ROLE"} {
+				t.Setenv(name, environment[name])
 			}
-			defer os.RemoveAll(directory)
-			command := nodejstest.Command(t, nodejstest.Fixture(t, "mcp_renderer_render_work_queue_mcp_environment_loads_enterprise_snapshot.cjs"), filepath.Join(directory, "snapshot.json"))
+			require.Equal(t, "https://contoso.example", environment["GITHUB_SERVER_URL"])
+			resource := workqueue.Resource{Kind: "issue", Host: "contoso.example", Repository: "owner/repo", RepositoryID: "1", ResourceID: "2", Number: "3"}
+			snapshot, workID := workQueueEnterpriseSnapshot(t, resource)
+			replay, err := workqueue.ReplaySnapshot(context.Background(), snapshot, "", nil)
+			require.NoError(t, err)
+			work := replay.State.Works[workID]
+			require.NotNil(t, work)
+			require.Equal(t, resource, *work.Subject)
+			require.Equal(t, resource, *work.DependsOn[0].Resource)
+			require.Equal(t, resource, *work.Tracker)
 
-			command.Env = []string{}
-			for name, value := range environment {
-				command.Env = append(command.Env, name+"="+value)
-			}
-			if result, err := command.CombinedOutput(); err != nil {
-				t.Fatalf("enterprise snapshot failed with generated %s environment: %v\n%s", format, err, result)
-			}
+			t.Setenv("GITHUB_SERVER_URL", "https://another.example")
+			_, err = workqueue.ReplaySnapshot(context.Background(), snapshot, "", nil)
+			require.Equal(t, "resource_unauthorized", workqueue.ErrorCode(err), "%v", err)
 		})
 	}
+}
+
+// workQueueEnterpriseSnapshot returns a dispatcher activation snapshot whose ledger submits
+// one Work about resource, gated on it, and links resource as the Work's tracker.
+func workQueueEnterpriseSnapshot(t *testing.T, resource workqueue.Resource) ([]byte, string) {
+	t.Helper()
+	producer := workqueue.Actor{Role: "producer", Repository: "owner/repo", Workflow: ".github/workflows/producer.lock.yml", RunID: "10", RunAttempt: 1}
+	projector := workqueue.Actor{Role: "projector", Repository: "owner/repo", Workflow: ".github/workflows/dispatcher.lock.yml", RunID: "100", RunAttempt: 1}
+	dispatcher := workqueue.Actor{Role: "dispatcher", Repository: "owner/repo", Workflow: ".github/workflows/dispatcher.lock.yml", RunID: "100", RunAttempt: 1}
+	work := workqueue.WorkDefinition{
+		Kind: "Work", WorkID: workqueue.NodeID("graph", "enterprise"), GraphID: "graph", NodeKey: "enterprise", Pool: "default", Priority: 3,
+		WorkerProfile: "worker", Payload: json.RawMessage(`{"task":"enterprise"}`), Subject: &resource,
+		DependsOn: []workqueue.Dependency{{Kind: "issue", Resource: &resource, Condition: "closed"}},
+	}
+	state := workqueue.NewProjection()
+	var log []workqueue.QueueCommit
+	appendCommit := func(actor workqueue.Actor, kind string, parameters any, value any) {
+		operation, err := workqueue.Op(value)
+		require.NoError(t, err)
+		request, err := workqueue.NewRequest(kind, actor, parameters)
+		require.NoError(t, err)
+		commit := workqueue.BuildCommit(state, actor, request, []workqueue.Operation{operation}, 1)
+		state, err = workqueue.AppendCommit(state, commit)
+		require.NoError(t, err)
+		log = append(log, commit)
+	}
+	appendCommit(producer, "submit", workqueue.WorkIDsParameters{WorkIDs: []string{work.WorkID}}, work)
+	link := workqueue.TrackerLinkOperation{Kind: "TrackerLink", WorkID: work.WorkID, Tracker: resource}
+	linkOperation, err := workqueue.Op(link)
+	require.NoError(t, err)
+	appendCommit(projector, "tracker_link", workqueue.TrackerLinkParameters{Operations: []workqueue.Operation{linkOperation}}, link)
+	ledger, err := workqueue.Serialize(log)
+	require.NoError(t, err)
+	snapshot, err := json.Marshal(map[string]any{
+		"version": 6, "sha": "activation-head", "origin": dispatcher, "role": "dispatcher", "worker": nil, "transactionLog": string(ledger),
+	})
+	require.NoError(t, err)
+	return snapshot, work.WorkID
 }
 
 func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {

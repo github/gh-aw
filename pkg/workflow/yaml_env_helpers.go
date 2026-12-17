@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -9,6 +10,39 @@ import (
 )
 
 var yamlEnvHelpersLog = logger.New("workflow:yaml_env_helpers")
+
+type workflowEnvDefault struct {
+	name, yamlValue string
+}
+
+// Match the original block as text, including key-like lines in multiline values.
+func workflowEnvHasKey(env, key string) bool {
+	if env == "" {
+		return false
+	}
+	pattern := `(?m)^\s*` + regexp.QuoteMeta(key) + `:`
+	matched, err := regexp.MatchString(pattern, env)
+	return err == nil && matched
+}
+
+// Generated defaults have no author. Preserve the original YAML and its sources.
+func withWorkflowEnvDefaults(env WorkflowEnv, defaults []workflowEnvDefault) WorkflowEnv {
+	var additions strings.Builder
+	for _, d := range defaults {
+		if workflowEnvHasKey(env.YAML, d.name) {
+			continue
+		}
+		fmt.Fprintf(&additions, "\n  %s: %s", d.name, d.yamlValue)
+	}
+	if additions.Len() == 0 {
+		return env
+	}
+	if env.YAML == "" {
+		env.YAML = "env:"
+	}
+	env.YAML += additions.String()
+	return env
+}
 
 // writeYAMLEnv emits a single YAML env variable with proper escaping.
 // Uses %q to produce a valid YAML double-quoted scalar that escapes ", \, newlines, and control characters,

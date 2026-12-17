@@ -364,6 +364,18 @@ async function finish(options = {}) {
   for (const entry of entries) {
     const dir = workspacePath(config.workspace, entry.path);
     if (options.cleanCredentials) cleanCheckoutCredentials(dir, config.runnerTemp);
+    if (process.env.GH_AW_DYNAMIC_VERIFY_REMOTE === "true") {
+      try {
+        execFileSync("bash", [path.join(config.runnerTemp, "gh-aw", "actions", "configure_git_credentials.sh")], {
+          cwd: dir,
+          env: { ...process.env, GH_AW_GIT_REPOSITORY: entry.repository, GH_AW_GIT_REQUIRE_CHECKOUT: "true", GITHUB_TOKEN: "", GIT_TOKEN: "" },
+          stdio: "ignore",
+          timeout: getSetupTimeoutMs("gitBranch"),
+        });
+      } catch {
+        throw new Error(`Unable to verify runtime checkout identity for ${entry.repository}`);
+      }
+    }
     const run = async (/** @type {string[]} */ args, authenticated = false, allowedExitCode = 0) => {
       const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
       if (authenticated) {

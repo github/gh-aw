@@ -149,15 +149,30 @@ func (s diagnosticSink) emitDiagnostic(line string) {
 	}
 }
 
-// Checked warnings must still fail compilation before publishing a lock when
-// the host write is deferred to ordered replay.
-func (c *Compiler) writeCheckedDiagnostic(operation, line string) error {
+// emitCountedWarning is for ordinary warnings that count once per occurrence,
+// even if delivery fails. Use emitDiagnostic for notices and emitCheckedWarning
+// when the warning only counts after successful delivery.
+func (c *Compiler) emitCountedWarning(line string) {
+	c.emitDiagnostic(line)
+	c.IncrementWarningCount()
+}
+
+// Keep the count with the checked write, not in the worker's unconditional totals.
+func (c *Compiler) emitCheckedWarning(operation, line string) error {
 	if c.worker != nil {
-		c.worker.replay = append(c.worker.replay, func(parent *Compiler) error {
-			return parent.writeCheckedDiagnostic(operation, line)
+		c.worker.beforeLint = append(c.worker.beforeLint, func(parent *Compiler) error {
+			return parent.emitCheckedWarning(operation, line)
 		})
 		return nil
 	}
+	if err := c.writeCheckedDiagnostic(operation, line); err != nil {
+		return err
+	}
+	c.IncrementWarningCount()
+	return nil
+}
+
+func (c *Compiler) writeCheckedDiagnostic(operation, line string) error {
 	if _, err := fmt.Fprintln(c.destination(), line); err != nil {
 		return fmt.Errorf("%s: %w", operation, err)
 	}

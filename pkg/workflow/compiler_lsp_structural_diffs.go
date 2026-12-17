@@ -86,11 +86,11 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 	return nil
 }
 
-func (c *Compiler) generateStructuralSnapshotUpload(yaml *strings.Builder, data *WorkflowData) {
+func (c *Compiler) generateStructuralSnapshotUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData) {
 	if !data.EffectiveTools().LSP.StructuralDiffs || c.effectiveUseSamples(data) {
 		return
 	}
-	c.stepOrderTracker.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
+	order.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
 	yaml.WriteString(c.structuralSnapshotUploadStep(data))
 }
 
@@ -112,11 +112,11 @@ func (c *Compiler) structuralSnapshotUploadStep(data *WorkflowData) string {
 	return yaml.String()
 }
 
-func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
+func (c *Compiler) addStructuralDiffJob(jobs *JobManager, data *WorkflowData, hasActivation bool) error {
 	if !data.EffectiveTools().LSP.StructuralDiffs {
 		return nil
 	}
-	if c.compileState.activationJobOmitted || data.SafeOutputs == nil || isWorkQueueParticipant(data) {
+	if !hasActivation || data.SafeOutputs == nil || isWorkQueueParticipant(data) {
 		return errors.New("structural diff capture requires a workflow with activation and unified-session publication")
 	}
 	languages, err := structuralDiffLanguages(data)
@@ -174,11 +174,11 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 	)
 	env := make(map[string]string)
 	// Workflow-wide variables may contain secrets or alter shell/tool startup.
-	for name := range parseEnvYAMLSection(data.Env.YAML) {
+	for _, name := range c.workflowEnvForJobs(data).names {
 		env[name] = "''"
 	}
 	env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-	return c.jobManager.AddJob(&Job{
+	return jobs.AddJob(&Job{
 		Name:            structuralDiffsJobName,
 		RunsOn:          "runs-on: ubuntu-24.04",
 		Needs:           []string{string(constants.ActivationJobName), string(constants.AgentJobName)},

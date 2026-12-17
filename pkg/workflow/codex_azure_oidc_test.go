@@ -644,7 +644,7 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 					require.Equal(t, proxy, getAgentConfig(resolved).Images[awfImageRoleAPIProxy])
 					require.False(t, data.Sandbox.Configured(), "test must exercise aw.json redirects without an explicit image manifest")
 				}
-				err := compiler.validateThreatDetectionOpenAIWIFEngineAuth(data)
+				err := compiler.validateThreatDetectionOpenAIWIFEngineAuth(compiler.engineBinding, data)
 				if tt.wantErr != "" {
 					require.ErrorContains(t, err, tt.wantErr)
 				} else {

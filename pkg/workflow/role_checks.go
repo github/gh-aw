@@ -43,7 +43,7 @@ func parseOptionalStringSliceField(value any, fieldName string) []string {
 
 // needsRoleCheck determines if the workflow needs permission checks with full context
 func (c *Compiler) needsRoleCheck(data *WorkflowData) bool {
-	if c.activePolicy(data).DryRun {
+	if c.dryRun {
 		return true
 	}
 	if len(data.Connectors.WebhookSubscriptions) > 0 {

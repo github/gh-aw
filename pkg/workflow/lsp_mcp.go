@@ -172,14 +172,14 @@ func lspMCPWorkspaceMount(data *WorkflowData) (string, error) {
 // that every path in the separate MCP checkout mount is writable in the guest.
 func lspMCPMutationsAllowed(input engineInput) bool {
 	data := engineSettings(input)
-	if !data.effectiveTools().LSP.MCPRefactor || isCloudHypervisorRuntime(data) {
+	if !data.EffectiveTools().LSP.MCPRefactor || isCloudHypervisorRuntime(data) {
 		return false
 	}
-	if data.Slices.Sandbox.Config != nil && data.Slices.Sandbox.Config.Filesystem != nil {
+	if data.Sandbox().Config != nil && data.Sandbox().Config.Filesystem != nil {
 		return false
 	}
-	return data.Slices.Sandbox.Agent == nil ||
-		data.Slices.Sandbox.Agent.Config == nil || data.Slices.Sandbox.Agent.Config.Filesystem == nil
+	return data.Sandbox().Agent == nil ||
+		data.Sandbox().Agent.Config == nil || data.Sandbox().Agent.Config.Filesystem == nil
 }
 
 func validateLSPMCPRunner(runsOn any, backends []string) error {

@@ -50,7 +50,7 @@ func (c *Compiler) prepareImportedSteps(steps []any, sectionName string, workflo
 	if err != nil {
 		return nil, fmt.Errorf("imported %s could not be converted to typed steps, expected each entry to be a valid step object: %w", sectionName, err)
 	}
-	typed, err = c.applyActionPinsToTypedSteps(typed, workflowData)
+	typed, err = c.applySourceActionPins(typed, workflowData)
 	if err != nil {
 		return nil, fmt.Errorf("imported %s: %w", sectionName, err)
 	}
@@ -77,7 +77,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 			workflowBuilderLog.Printf("Failed to convert copilot-setup steps to typed steps: %v", err)
 		} else {
 			// Apply action pinning to copilot-setup steps
-			typedCopilotSteps, err = c.applyActionPinsToTypedSteps(typedCopilotSteps, workflowData)
+			typedCopilotSteps, err = c.applySourceActionPins(typedCopilotSteps, workflowData)
 			if err != nil {
 				return fmt.Errorf("copilot-setup steps: %w", err)
 			}
@@ -118,7 +118,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 					return fmt.Errorf("main steps could not be converted to typed steps, expected each entry to be a valid step object: %w", err)
 				}
 				// Apply action pinning to main steps
-				typedMainSteps, err = c.applyActionPinsToTypedSteps(typedMainSteps, workflowData)
+				typedMainSteps, err = c.applySourceActionPins(typedMainSteps, workflowData)
 				if err != nil {
 					return fmt.Errorf("steps: %w", err)
 				}
@@ -226,7 +226,7 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 				if err != nil {
 					return fmt.Errorf("%s could not be converted to typed steps, expected each entry to be a valid step object: %w", sectionName, err)
 				}
-				typedMain, err = c.applyActionPinsToTypedSteps(typedMain, workflowData)
+				typedMain, err = c.applySourceActionPins(typedMain, workflowData)
 				if err != nil {
 					return fmt.Errorf("%s: %w", sectionName, err)
 				}
@@ -287,7 +287,7 @@ func (c *Compiler) processAndMergePostSteps(frontmatter map[string]any, workflow
 				if err != nil {
 					return fmt.Errorf("post-steps could not be converted to typed steps, expected each entry to be a valid step object: %w", err)
 				}
-				typedMain, err = c.applyActionPinsToTypedSteps(typedMain, workflowData)
+				typedMain, err = c.applySourceActionPins(typedMain, workflowData)
 				if err != nil {
 					return fmt.Errorf("post-steps: %w", err)
 				}

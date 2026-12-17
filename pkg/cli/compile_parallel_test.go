@@ -5,7 +5,9 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -38,7 +40,7 @@ func TestCompileDirectoryWorkers(t *testing.T) {
 }
 
 func TestCompileParallelReplaysLocalIncludes(t *testing.T) {
-	for _, name := range []string{"missing lock", "symlink destination"} {
+	for _, name := range []string{"missing lock", "symlink destination", "alias.LOCK.YML", "alias.txt"} {
 		t.Run(name, func(t *testing.T) {
 			files := directoryCompileFixture(t, "a-target", "b-include")
 			lock := stringutil.MarkdownToLockFile(files[0])
@@ -47,10 +49,16 @@ func TestCompileParallelReplaysLocalIncludes(t *testing.T) {
 			if name == "symlink destination" {
 				include = "contents.txt"
 				require.NoError(t, os.Symlink(include, lock))
+			}
+			if name != "missing lock" {
 				baseline = func() {
 					require.NoError(t, os.WriteFile(lock, []byte("old prompt text\n"), 0o644))
 				}
 				baseline()
+			}
+			if strings.HasPrefix(name, "alias.") {
+				include = name
+				require.NoError(t, os.Link(lock, filepath.Join(filepath.Dir(lock), include)))
 			}
 			require.NoError(t, os.WriteFile(files[1], []byte("---\non: workflow_dispatch\n---\n@include "+include+"\n"), 0o644))
 			run := func(workers int) ([]byte, []byte) {
@@ -75,7 +83,7 @@ func TestCompileParallelReplaysLocalIncludes(t *testing.T) {
 			}
 			wantResult, wantLock := run(1)
 			baseline()
-			gotResult, gotLock := run(2)
+			gotResult, gotLock := run(4)
 			assert.Equal(t, string(wantResult), string(gotResult))
 			assert.Equal(t, wantLock, gotLock)
 		})
@@ -101,15 +109,20 @@ func TestCompileParallelReplay(t *testing.T) {
 	files := directoryCompileFixture(t, "a-target", "b-call", "c-dispatch", "d-import", "e-blocked")
 	for i, contents := range []string{
 		"---\non:\n  workflow_dispatch:\n  workflow_call:\n---\nRun.\n",
-		"---\non: workflow_dispatch\nsafe-outputs:\n  call-workflow:\n    workflows: [a-target]\n---\nRun.\n",
-		"---\non: workflow_dispatch\nsafe-outputs:\n  dispatch-workflow:\n    workflows: [a-target]\n---\nRun.\n",
-		"---\non: workflow_dispatch\n---\n{{#runtime-import .github/workflows/a-target.lock.yml}}\n",
+		"---\non:\n  workflow_dispatch:\n  schedule: daily\nsafe-outputs:\n  call-workflow:\n    workflows: [a-target]\n---\nRun.\n",
+		"---\non: workflow_dispatch\nsafe-outputs:\n  dispatch-workflow:\n    workflows: [alias]\n---\nRun.\n",
+		"---\non: workflow_dispatch\n---\n{{#runtime-import .github/prompt.txt}}\n",
 	} {
 		require.NoError(t, os.WriteFile(files[i], []byte(contents), 0o644))
 	}
 	blocked := stringutil.MarkdownToLockFile(files[4])
 	require.NoError(t, os.WriteFile(blocked, []byte("unchanged"), 0o644))
 	require.NoError(t, os.WriteFile(compileSBOMPath(blocked), []byte("{}"), 0o644))
+	// Resolve .. after traversing the directory symlink, not before.
+	dir := filepath.Dir(files[0])
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "sub"), 0o755))
+	require.NoError(t, os.Symlink("workflows/sub", filepath.Join(filepath.Dir(dir), "bridge")))
+	require.NoError(t, os.Symlink("bridge/../a-target.lock.yml", filepath.Join(filepath.Dir(dir), "prompt.txt")))
 
 	run := func(workers int) ([]byte, [][]byte, int) {
 		t.Helper()
@@ -117,20 +130,27 @@ func TestCompileParallelReplay(t *testing.T) {
 		// The old lock is safe to import but cannot be called or dispatched.
 		// The new lock enables both triggers but contains non-prompt expressions.
 		require.NoError(t, os.WriteFile(target, []byte("on: push\n"), 0o644))
+		// Only replaying b-call after a-target makes its YAML alias dispatchable.
+		callee := stringutil.MarkdownToLockFile(files[1])
+		require.NoError(t, os.WriteFile(callee, []byte("on: push\n"), 0o644))
+		require.NoError(t, os.Link(callee, filepath.Join(dir, "alias.yml")))
 		var results []ValidationResult
-		config := CompileConfig{Workers: workers, Validate: true, JSONOutput: true, ExplicitBoolFlags: map[string]bool{"validate": true}}
+		config := CompileConfig{Workers: workers, ScheduleSeed: "locked/repo", Validate: true, JSONOutput: true, ExplicitBoolFlags: map[string]bool{"validate": true}}
 		options := workflow.CompilerOptions{
 			Validate: true, Lint: true, BatchMode: true, Quiet: true,
 			ActionMode: compileActionMode(config.ActionMode, config.ActionTag),
 			ActionAdvisoryChecker: workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
-				return nil, nil
+				return nil, errors.New("offline")
 			}),
 		}
 		setupRepositoryContext(&options, config)
 		stage := compilePipelineStage{compiler: workflow.NewFileCompiler(options), config: config, stats: &CompilationStats{}, results: &results}
-		require.NoError(t, stage.compile(t.Context(), files, false))
+		_, stderr := captureOutput(t, func() error { return stage.compile(t.Context(), files, false) })
+		require.Equal(t, 1, strings.Count(stderr, "Skipped GitHub Security Advisory checks"), stderr)
 		require.Len(t, results, len(files))
 		require.Equal(t, 3, stage.successes)
+		require.Equal(t, "locked/repo", stage.compiler.GetRepositorySlug())
+		require.Len(t, results[1].workflowData.Triggers.ScheduleSources, 1)
 		require.NotEmpty(t, results[3].Errors)
 		require.Contains(t, results[3].Errors[0].Message, "runtime-import")
 		require.NoFileExists(t, stringutil.MarkdownToLockFile(files[3]))
@@ -150,6 +170,7 @@ func TestCompileParallelReplay(t *testing.T) {
 		return output, locks, stage.compiler.BatchReport().WarningCount
 	}
 	want, wantLocks, wantWarnings := run(1)
+	require.NoError(t, os.Remove(filepath.Join(dir, "alias.yml")))
 	for _, file := range files[1:3] {
 		require.NoError(t, os.Remove(stringutil.MarkdownToLockFile(file)))
 	}
@@ -157,6 +178,28 @@ func TestCompileParallelReplay(t *testing.T) {
 	assert.Equal(t, string(want), string(got))
 	assert.Equal(t, wantLocks, locks)
 	assert.Equal(t, wantWarnings, warnings)
+}
+
+func TestCompileParallelSkipsUnrelatedLockChanges(t *testing.T) {
+	files := directoryCompileFixture(t, "a-changed", "b-stable", "c-worker", "d-reader", "e-later")
+	dir := filepath.Dir(files[0])
+	writePackageTestFile(t, dir, "c-worker.md", "---\non: workflow_dispatch\ntools:\n  work-queue:\n    worker: true\n---\nRun.\n")
+	writePackageTestFile(t, dir, "d-reader.md", "---\non: workflow_dispatch\nsafe-outputs:\n  dispatch-workflow:\n    workflows: [b-stable]\n---\n{{#runtime-import .github/workflows/e-later.lock.yml}}\n")
+	var calls atomic.Int32
+	compiler := workflow.NewFileCompiler(workflow.CompilerOptions{
+		BatchMode: true, Quiet: true,
+		ConfiguredModelValidator: func(*workflow.WorkflowData) []string {
+			calls.Add(1)
+			return nil
+		},
+	})
+	require.NoError(t, compiler.CompileWorkflow(files[1]))
+	calls.Store(0)
+	var results []ValidationResult
+	stage := compilePipelineStage{compiler: compiler, config: CompileConfig{Workers: 4}, stats: &CompilationStats{}, results: &results}
+	require.NoError(t, stage.compile(t.Context(), files, false))
+	require.Equal(t, len(files), stage.successes, "%+v", results)
+	require.EqualValues(t, len(files), calls.Load(), "Markdown siblings and stable or later locks should not trigger replay")
 }
 
 func TestCompileParallelPluginResolutionFailure(t *testing.T) {
@@ -456,6 +499,7 @@ esac
 `)
 	require.NoError(t, os.WriteFile(files[0], []byte(`---
 on: workflow_dispatch
+engine: {id: copilot, context-window: 1000000}
 strict: true
 jobs:
   helper:
@@ -484,6 +528,7 @@ Run.
 	}
 	for _, fail := range []bool{false, true} {
 		want, report, issues := run(1, fail)
+		require.Contains(t, want, "does not support context-window")
 		if fail {
 			require.NotEmpty(t, issues)
 			require.Contains(t, issues[0].Message, "write workflow lint warning")
@@ -528,6 +573,60 @@ Run.
 	}
 }
 
+func TestCompileRemoteImportCancellation(t *testing.T) {
+	for _, tc := range []struct {
+		name, source, endpoint string
+		workers                int
+		replay                 bool
+	}{
+		{"serial optional lookup", "---\n@include? owner/repo/shared.md@main\n", "/commits/main", 1, false},
+		{"parallel download", "imports:\n  - owner/repo/shared.md@0123456789abcdef0123456789abcdef01234567\n---\nRun.\n", "/contents/shared.md", 4, false},
+		{"final replay", "---\n@include first.lock.yml\n@include owner/repo/shared.md@main\n", "/commits/main", 4, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := directoryCompileFixture(t, "first", "remote")
+			firstLock := stringutil.MarkdownToLockFile(files[0])
+			remoteLock := stringutil.MarkdownToLockFile(files[1])
+			if tc.workers == 1 {
+				files = files[1:]
+			}
+			require.NoError(t, os.WriteFile(remoteLock, []byte("previous lock\n"), 0o644))
+			require.NoError(t, os.WriteFile(files[len(files)-1], []byte("---\non: workflow_dispatch\n"+tc.source), 0o644))
+			t.Setenv("GH_TOKEN", "test-token")
+			t.Setenv("GH_HOST", "github.com")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			original := http.DefaultTransport
+			t.Cleanup(func() { http.DefaultTransport = original })
+			var requests atomic.Int32
+			http.DefaultTransport = roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+				requests.Add(1)
+				assert.True(t, strings.HasSuffix(req.URL.Path, tc.endpoint), req.URL.Path)
+				cancel()
+				select {
+				case <-req.Context().Done():
+					return nil, req.Context().Err()
+				case <-time.After(2 * time.Second):
+					t.Error("remote import did not observe compilation cancellation")
+					return nil, errors.New("stalled request")
+				}
+			})
+			var results []ValidationResult
+			stage := compilePipelineStage{compiler: workflow.NewCompiler(), config: CompileConfig{Workers: tc.workers}, stats: &CompilationStats{}, results: &results}
+			require.ErrorIs(t, stage.compile(ctx, files, false), context.Canceled)
+			assert.Equal(t, int32(1), requests.Load())
+			content, err := os.ReadFile(remoteLock)
+			require.NoError(t, err)
+			assert.Equal(t, "previous lock\n", string(content))
+			if tc.replay {
+				assert.FileExists(t, firstLock, "the remote lookup should only run during replay")
+			} else {
+				assert.NoFileExists(t, firstLock)
+			}
+		})
+	}
+}
+
 func TestCompileParallelCancellation(t *testing.T) {
 	files := directoryCompileFixture(t, "first", "second", "third", "fourth")
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
@@ -544,9 +643,15 @@ func TestCompileParallelCancellation(t *testing.T) {
 	})
 	var results []ValidationResult
 	stage := compilePipelineStage{compiler: compiler, config: CompileConfig{Workers: 2}, stats: &CompilationStats{}, results: &results}
+	cache := compiler.GetSharedActionCache()
+	cache.Set("example/action", "v1", "first")
 	require.ErrorIs(t, stage.compile(ctx, files, false), context.Canceled)
 	assert.Equal(t, int32(2), calls.Load())
 	assert.Empty(t, results)
+	cache.Set("example/action", "v2", "second")
+	_, pin, ok := cache.FindNewestEntryForRepo("example/action")
+	require.True(t, ok)
+	assert.Equal(t, "v2", pin.Version, "cancellation must release the batch pin snapshot")
 	for _, file := range files {
 		assert.NoFileExists(t, stringutil.MarkdownToLockFile(file))
 	}

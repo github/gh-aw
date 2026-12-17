@@ -113,9 +113,9 @@ func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder
 	)
 	writeOwnedCheckoutSteps(yaml, defaultLines, origins)
 
-	// Add CLI build steps in dev mode (after automatic checkout, before other steps)
-	// This builds the gh-aw CLI and Docker image for use by the agentic-workflows MCP server
-	// Only generate build steps if agentic-workflows tool is enabled
+	// Build the CLI and Docker image for the agentic-workflows MCP server in dev mode
+	// (after automatic checkout, before other steps). A queue agent job's CLI was
+	// already built from the gh-aw sources of its actions-folder checkout.
 	if c.GetActionMode().IsDev() {
 		if data.Tools.HasTool("agentic-workflows") {
 			compilerYamlLog.Printf("Generating CLI build steps for dev mode (agentic-workflows tool enabled)")

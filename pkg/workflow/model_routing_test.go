@@ -97,7 +97,7 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 			}
 
 			detectionData := bundledDetectorSetup(data, "copilot")
-			require.Nil(t, detectionData.EngineConfig.ModelRouting)
+			require.Nil(t, detectionData.EngineConfig().ModelRouting)
 			require.Same(t, routing, data.Engine.ModelRouting)
 			if override {
 				require.Same(t, routing, data.SafeOutputs.ThreatDetection.EngineConfig.ModelRouting)
@@ -831,8 +831,8 @@ func TestInheritedDetectionModelStaysUnsetForRoutedEnginesWithoutAModel(t *testi
 			require.Empty(t, data.Model)
 			require.Empty(t, inheritedDetectionModel(data, tc.detectionEngineID))
 			detectionData := bundledDetectorSetup(data, tc.detectionEngineID)
-			require.Empty(t, detectionData.Model)
-			require.Nil(t, detectionData.EngineConfig.ModelRouting)
+			require.Empty(t, detectionData.Model())
+			require.Nil(t, detectionData.EngineConfig().ModelRouting)
 		})
 	}
 }

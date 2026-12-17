@@ -212,7 +212,7 @@ jobs:
 // after the safe_outputs checkout and git credential steps, are reported as too late for a
 // token consumed by those steps.
 func TestSameJobStepTokenMintedAfterConsumerFails(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	require.NoError(t, compiler.jobManager.AddJob(&Job{
 		Name: "safe_outputs",
 		Steps: []string{
@@ -220,7 +220,7 @@ func TestSameJobStepTokenMintedAfterConsumerFails(t *testing.T) {
 			"      - name: Mint token\n        id: octosts\n        uses: " + stsMintStep + "\n",
 		},
 	}))
-	err := compiler.validateSafeOutputStepTokenReferences(&WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubToken: "${{ steps.octosts.outputs.token }}"}})
+	err := compiler.jobManager.validateSafeOutputStepTokenReferences(&WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubToken: "${{ steps.octosts.outputs.token }}"}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "after the first step that consumes the token")
 	assert.Contains(t, err.Error(), "safe_outputs")
@@ -239,7 +239,7 @@ func TestReviewStepTokenReferences(t *testing.T) {
 		{"ordered", "early", false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{
 				Review: &CreatePullRequestReviewConfig{GitHubToken: "${{ steps.review_mint.outputs.token }}"},
 			}}}
@@ -257,7 +257,7 @@ func TestReviewStepTokenReferences(t *testing.T) {
 			if tc.agent {
 				require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "agent", Steps: []string{mint}}))
 			}
-			err := compiler.validateSafeOutputStepTokenReferences(data)
+			err := compiler.jobManager.validateSafeOutputStepTokenReferences(data)
 			if tc.wantErr == "" {
 				require.NoError(t, err)
 			} else {

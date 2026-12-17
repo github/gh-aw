@@ -16,7 +16,7 @@ import (
 
 // Authored host code cannot be made read-only by staging safe outputs.
 func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
-	if !c.activePolicy(data).DryRun {
+	if !c.dryRun {
 		return nil
 	}
 	var unsupported []string
@@ -116,34 +116,34 @@ func dryRunBuiltinJobEffects(jobs map[string]any) []string {
 	return unsupported
 }
 
-func (c *Compiler) disableDryRunCustomJobs(data *WorkflowData) {
+func (c *Compiler) disableDryRunCustomJobs(jobs *JobManager, data *WorkflowData) {
 	if !c.dryRunEffects().DisableCustomJobs {
 		return
 	}
 	// Reusable calls have no caller-side Outputs map. Capture their consumers'
 	// contract before removing uses, including remote callees we cannot inspect.
-	outputs := dryRunReferencedOutputs(data.Triggers.YAML, data.Env.YAML, c.jobManager.GetAllJobs())
+	outputs := dryRunReferencedOutputs(data.Triggers.YAML, data.Env.YAML, jobs.GetAllJobs())
 	for name := range data.Jobs {
 		if !isBuiltinJobName(normalizeBuiltinJobAlias(name)) {
-			c.disableDryRunCustomJob(name, data, outputs[strings.ToLower(name)])
+			c.disableDryRunCustomJob(jobs, name, data, outputs[strings.ToLower(name)])
 		}
 	}
 	if data.SafeOutputs != nil {
 		for name := range data.SafeOutputs.Jobs {
 			id := stringutil.NormalizeSafeOutputIdentifier(name)
-			c.disableDryRunCustomJob(id, data, outputs[strings.ToLower(id)])
+			c.disableDryRunCustomJob(jobs, id, data, outputs[strings.ToLower(id)])
 		}
 		if data.SafeOutputs.CallWorkflow != nil {
 			for _, name := range data.SafeOutputs.CallWorkflow.Workflows {
 				id := "call-" + sanitizeJobName(name)
-				c.disableDryRunCustomJob(id, data, outputs[strings.ToLower(id)])
+				c.disableDryRunCustomJob(jobs, id, data, outputs[strings.ToLower(id)])
 			}
 		}
 	}
 }
 
-func (c *Compiler) disableDryRunCustomJob(name string, data *WorkflowData, outputs map[string]string) {
-	job, exists := c.jobManager.GetJob(name)
+func (c *Compiler) disableDryRunCustomJob(jobs *JobManager, name string, data *WorkflowData, outputs map[string]string) {
+	job, exists := jobs.GetJob(name)
 	if !exists {
 		return
 	}

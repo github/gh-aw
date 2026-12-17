@@ -28,7 +28,7 @@ func TestConclusionStructuralDiffEvidenceIntake(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Triggers: TriggerSummary{YAML: tc.on}, SafeOutputs: &SafeOutputsConfig{}, Tools: &ToolsConfig{LSP: lsp.Resolved{StructuralDiffs: tc.enabled}}}
-			job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+			job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			steps := strings.Join(job.Steps, "")
@@ -61,7 +61,8 @@ func TestConclusionPublishesUnarchivedUnifiedSession(t *testing.T) {
 		{name: "GHES", trigger: "issues", ghes: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewFileCompiler(CompilerOptions{GHESCompat: tt.ghes})
+			compiler := withTestJobs(NewFileCompiler(CompilerOptions{GHESCompat: tt.ghes}))
+
 			compiler.configureGHESCompatibility()
 			job, err := compiler.buildConclusionJob(&WorkflowData{
 				DisplayName: "Test workflow", Triggers: TriggerSummary{YAML: tt.trigger}, SafeOutputs: &SafeOutputsConfig{},
@@ -262,7 +263,7 @@ func TestRuntimeModelMetadataConclusionTransport(t *testing.T) {
 					data.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
 				}
 				paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
-				steps := strings.Join(compiler.buildConclusionSetupSteps(data), "")
+				steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data), "")
 				if routed || id == "copilot" {
 					assert.Contains(t, paths, "/tmp/gh-aw/runtime/aw_info.json")
 					assert.Contains(t, steps, "if [ -f /tmp/gh-aw/runtime/aw_info.json ]; then cp /tmp/gh-aw/runtime/aw_info.json /tmp/gh-aw/aw_info.json; fi")
@@ -300,7 +301,7 @@ func TestWorkflowMetadataConclusionTransport(t *testing.T) {
 						if reusable {
 							artifactName = "${{ needs.activation.outputs.artifact_prefix }}info"
 						}
-						steps := strings.Join(compiler.buildConclusionSetupSteps(data), "")
+						steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data), "")
 						download := extractWorkflowStepByName(t, steps, "Download workflow metadata")
 						assert.Contains(t, download, "if: always()")
 						assert.Contains(t, download, "continue-on-error: true")

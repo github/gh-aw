@@ -64,7 +64,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	t.Run("release mode without optional checks keeps permissions empty", func(t *testing.T) {
 		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 
-		steps, permissions := c.buildPreActivationPermissions(&WorkflowData{DisplayName: "wf"}, "./actions/setup")
+		steps, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{DisplayName: "wf"}, "./actions/setup")
 		stepsStr := strings.Join(steps, "\n")
 
 		require.NotEmpty(t, steps)
@@ -76,7 +76,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	t.Run("centralized command grants pull request read", func(t *testing.T) {
 		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 
-		_, permissions := c.buildPreActivationPermissions(&WorkflowData{
+		_, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{
 			DisplayName: "wf",
 			Triggers: TriggerSummary{
 				Commands: commands.Config{
@@ -94,7 +94,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	t.Run("non-centralized command keeps permissions empty", func(t *testing.T) {
 		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 
-		_, permissions := c.buildPreActivationPermissions(&WorkflowData{
+		_, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{
 			DisplayName: "wf",
 			Triggers: TriggerSummary{
 				Commands: commands.Config{
@@ -132,7 +132,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 			},
 		}
 
-		steps, permissions := c.buildPreActivationPermissions(data, "./actions/setup")
+		steps, permissions := c.buildPreActivationPermissions(c.engineBinding, data, "./actions/setup")
 		stepsStr := strings.Join(steps, "\n")
 
 		require.NotEmpty(t, steps)
@@ -259,7 +259,7 @@ func TestBuildPreActivationJob(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildPreActivationJob(data, true)
+	job, err := c.buildPreActivationJob(c.engineBinding, data, true)
 	require.NoError(t, err)
 	require.NotNil(t, job)
 

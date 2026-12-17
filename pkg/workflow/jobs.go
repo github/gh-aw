@@ -77,7 +77,6 @@ type Job struct {
 	stepSlots                  []jobStepSlot
 	checkoutStepStarts         []stepFragmentPosition
 	checkoutOrigins            []int // Source line of each owned step; zero for other steps.
-	emittedCheckoutOrigins     []int
 	// Actions contributes trailing typed steps, and typed conditions,
 	// environment values, and output bindings. It is lowered after all job
 	// augmentation so output references can derive dependencies centrally.
@@ -138,7 +137,9 @@ func (job *Job) ensurePermissions() *Permissions {
 	return job.Permissions
 }
 
-// JobManager manages a collection of jobs and handles dependency validation
+// JobManager owns the mutable graph for one build. Typed contributions are
+// lowered back into this graph atomically. Wiring, guards and activation metadata
+// can still change jobs afterwards, up to checkout indexing and rendering.
 type JobManager struct {
 	jobs     map[string]*Job
 	jobOrder []string // Job names in sorted alphabetical order
@@ -177,6 +178,15 @@ func (jm *JobManager) AddJob(job *Job) error {
 func (jm *JobManager) GetJob(name string) (*Job, bool) {
 	job, exists := jm.jobs[name]
 	return job, exists
+}
+
+// ordered visits the current jobs in emission order, without copying the map.
+func (jm *JobManager) ordered(yield func(string, *Job) bool) {
+	for _, name := range jm.jobOrder {
+		if !yield(name, jm.jobs[name]) {
+			return
+		}
+	}
 }
 
 // GetAllJobs returns all jobs in the manager
@@ -261,29 +271,38 @@ func (jm *JobManager) dfsVisit(jobName string, visitState map[string]int) error 
 // *strings.Builder (e.g. generateWorkflowBody) should prefer this method over
 // RenderToYAML to reduce allocations.
 func (jm *JobManager) WriteJobsYAML(b *strings.Builder) {
-	jobLog.Printf("Rendering %d jobs to YAML", len(jm.jobs))
-	if len(jm.jobs) == 0 {
-		b.WriteString("jobs:\n")
-		return
-	}
+	jm.writeJobsYAML(b)
+}
 
+type checkoutPositions map[string][]int
+
+// The emitted document is authoritative for validation. Keep only the
+// positions of generated steps, adjusted for runner-specific insertions.
+func (jm *JobManager) writeJobsYAML(b *strings.Builder) checkoutPositions {
+	jobLog.Printf("Rendering %d jobs to YAML", len(jm.jobs))
 	b.WriteString("jobs:\n")
 
-	// jobOrder is kept sorted alphabetically by AddJob
-	for _, jobName := range jm.jobOrder {
-		job := jm.jobs[jobName]
-		job.emittedCheckoutOrigins = job.checkoutOrigins
+	var positions checkoutPositions
+	for name, job := range jm.ordered {
+		origins := job.checkoutOrigins
 		if strings.TrimSpace(strings.TrimPrefix(job.RunsOn, "runs-on:")) == "windows-latest" &&
 			(job.Name != string(constants.ReportExperimentsJobName) || job.experimentsBrokerReporter) {
 			var jobYAML strings.Builder
 			jm.renderJobTo(&jobYAML, job)
-			rendered, origins := renderStepForRunnerWithOrigins(jobYAML.String(), job.RunsOn, job.Name, job.checkoutOrigins)
-			job.emittedCheckoutOrigins = origins
+			var rendered string
+			rendered, origins = renderStepForRunnerWithOrigins(jobYAML.String(), job.RunsOn, job.Name, origins)
 			b.WriteString(rendered)
-			continue
+		} else {
+			jm.renderJobTo(b, job)
 		}
-		jm.renderJobTo(b, job)
+		if len(job.checkoutStepStarts) > 0 {
+			if positions == nil {
+				positions = make(checkoutPositions)
+			}
+			positions[name] = origins
+		}
 	}
+	return positions
 }
 
 // renderJobTo writes a single job to b directly, with no intermediate string allocation.

@@ -65,14 +65,14 @@ func initializeBrokerExperimentStateStep() string {
 
 // Reporting runs after usage collection, including when the agent fails, but never
 // grants the agent or custom grader code access to the broker's OIDC credentials.
-func (c *Compiler) addReportExperimentsJob(data *WorkflowData) error {
+func (c *Compiler) addReportExperimentsJob(jobs *JobManager, data *WorkflowData) error {
 	if !usesExperimentsBroker(data) {
 		return nil
 	}
-	if _, exists := c.jobManager.GetJob(string(constants.ConclusionJobName)); !exists {
+	if _, exists := jobs.GetJob(string(constants.ConclusionJobName)); !exists {
 		return errors.New("experiments.storage: broker requires a conclusion job publishing usage artifacts")
 	}
-	if _, exists := c.jobManager.GetJob(string(constants.AgentJobName)); !exists {
+	if _, exists := jobs.GetJob(string(constants.AgentJobName)); !exists {
 		return errors.New("experiments.storage: broker requires an agent job whose result can be reported; status-only workflows are not supported")
 	}
 	env, err := brokerReportJobEnv(data)
@@ -80,7 +80,7 @@ func (c *Compiler) addReportExperimentsJob(data *WorkflowData) error {
 		return err
 	}
 	needs := []string{string(constants.ActivationJobName), string(constants.AgentJobName), string(constants.ConclusionJobName)}
-	if _, exists := c.jobManager.GetJob(string(constants.GradersJobName)); exists {
+	if _, exists := jobs.GetJob(string(constants.GradersJobName)); exists {
 		needs = append(needs, string(constants.GradersJobName))
 	}
 	perms := NewPermissionsContentsRead()
@@ -96,7 +96,7 @@ func (c *Compiler) addReportExperimentsJob(data *WorkflowData) error {
 		Steps:                     c.buildReportExperimentsSteps(data),
 		experimentsBrokerReporter: true,
 	}
-	return c.jobManager.AddJob(job)
+	return jobs.AddJob(job)
 }
 
 func (c *Compiler) buildReportExperimentsSteps(data *WorkflowData) []string {

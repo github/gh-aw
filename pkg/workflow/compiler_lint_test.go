@@ -690,14 +690,9 @@ Maintain the repository.
 	require.NoError(t, err)
 	require.Contains(t, string(lock), "persist-credentials: true")
 	require.Contains(t, string(lock), "Configure Git credentials")
-	job, ok := compiler.jobManager.GetJob("safe_outputs")
-	require.True(t, ok)
-	require.NotEmpty(t, job.emittedCheckoutOrigins)
 	require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\ntools:\n  github: false\n---\nNo PR checkout.\n"), 0o600))
 	require.NoError(t, compiler.compileWorkflow(path))
-	if job, ok = compiler.jobManager.GetJob("safe_outputs"); ok {
-		require.Empty(t, job.emittedCheckoutOrigins, "compiler reuse must not preserve a previous workflow's exemption")
-	}
+	require.Zero(t, compiler.BatchReport().WarningCount)
 }
 
 func TestCompilerLintGeneratedPRCheckoutTransformations(t *testing.T) {
@@ -779,7 +774,7 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 				WorkflowPolicy: resolvedPolicy,
 			}
 			defer compiler.finishRun(compiler.engineCatalog)
-			require.NoError(t, compiler.resetForCompile(data, "test.md"))
+			require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor("test.md")))
 			err = compiler.lintCompiledWorkflow(data, "on:\n  workflow_run:\n    workflows: [Build]\n    branches: ['*']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md")
 			if policy == "authored" {
 				require.NoError(t, err)
@@ -956,7 +951,12 @@ Triage new issues.
 			authoredSource = strings.Replace(source, "  add-labels:\n    allowed: [bug]\n",
 				"  actions:\n    setup:\n      uses: "+repo+"@v0.93.5\n      inputs: {}\n", 1)
 			require.NoError(t, os.WriteFile(path, []byte(authoredSource), 0o600))
-			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin]")
+			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin] Remote action or reusable-workflow reference is mutable or abbreviated; pin it to a full 40-character commit SHA")
+			compiler.lint = false
+			require.NoError(t, compiler.CompileWorkflow(path))
+			compiler.lint = true
+			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+			require.NoError(t, compiler.CompileWorkflow(path), "a previous authored collision must not affect generated fallbacks")
 
 			authoredSource = strings.Replace(authoredSource, "safe-outputs:\n", "safe-outputs:\n  upload-artifact:\n", 1)
 			require.NoError(t, os.WriteFile(path, []byte(authoredSource), 0o600))
@@ -965,6 +965,11 @@ Triage new issues.
 			authored = "jobs:\n  pre_activation:\n    steps:\n      - uses: " + repo + "@v0.93.5\n"
 			authoredSource = strings.Replace(source, "on: issues\n", "on: issues\n"+authored, 1)
 			require.NoError(t, os.WriteFile(path, []byte(authoredSource), 0o600))
+			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin]")
+
+			setupJob := "jobs:\n  custom:\n    runs-on: ubuntu-latest\n    setup-steps:\n      - uses: " + repo + "@v0.93.5\n    steps:\n      - run: echo ready\n"
+			setupSource := strings.Replace(source, "on: issues\n", "on: issues\n"+setupJob, 1)
+			require.NoError(t, os.WriteFile(path, []byte(setupSource), 0o600))
 			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin]")
 
 			for _, hook := range []string{
@@ -986,6 +991,29 @@ Triage new issues.
 			}
 		})
 	}
+}
+
+func TestCompilerLintResolvedSafeOutputFallback(t *testing.T) {
+	t.Parallel()
+	const setup = GitHubActionsOrgRepo + "/setup@v0.93.5"
+	const sha = "0123456789012345678901234567890123456789"
+	dir := t.TempDir()
+	path := filepath.Join(dir, "resolved.md")
+	source := "---\non: workflow_dispatch\nsafe-outputs:\n  actions:\n    custom:\n      uses: " + setup + "\n      inputs: {}\n---\nRun the action.\n"
+	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+	compiler := NewCompiler(WithVersion("v0.93.5"), WithLint(true), WithSkipValidation(true))
+	compiler.gitRoot = dir
+	compiler.actionMode = ActionModeAction
+	compiler.readOnly = true
+	cache, resolver := compiler.ensureSharedActionCacheAndResolver()
+	// The authored action resolves by repository, but generated setup uses its own cache key.
+	require.True(t, cache.Set(GitHubActionsOrgRepo, "v0.93.5", sha))
+	resolver.markFailed(setup, errors.New("missing version"))
+	require.NoError(t, compiler.CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "resolved.lock.yml"))
+	require.NoError(t, err)
+	require.Contains(t, string(lock), "uses: "+setup)
+	require.Contains(t, string(lock), "uses: "+GitHubActionsOrgRepo+"@"+sha)
 }
 
 func TestCompilerLintGhAwRuntimeFallback(t *testing.T) {
@@ -1046,16 +1074,39 @@ func TestCompilerGeneratedActionRefsOwnership(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			compiler := NewCompiler()
-			compiler.compileState.generatedActionRefs = map[string]struct{}{reference: {}}
+			pins := &pinEvidence{generatedActionRefs: map[string]struct{}{reference: {}}}
+			compiler.compileState.pins = pins
 			data := &WorkflowData{Jobs: tc.jobs}
 			if tc.failure.Repo != "" {
-				compiler.compileState.actionResolutionFailures = []GHAWManifestResolutionFailure{tc.failure}
+				pins.actionResolutionFailures = []GHAWManifestResolutionFailure{tc.failure}
 			}
-			_, got := compiler.compilerGeneratedActionRefs(data)[reference]
+			_, got := compiler.compilerGeneratedActionRefs(data, nil)[reference]
 			require.Equal(t, tc.want, got)
-			require.Contains(t, compiler.compileState.generatedActionRefs, reference, "filtering must not mutate rendering state")
+			require.Contains(t, pins.generatedActionRefs, reference, "filtering must not mutate rendering state")
 		})
 	}
+}
+
+func TestCompilerLintSafeOutputActionOrigins(t *testing.T) {
+	t.Parallel()
+	const authored = "example/action@v1"
+	const resolved = "internal/action@0123456789012345678901234567890123456789"
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{
+		"custom": {Uses: authored},
+	}}}
+	rendered := cloneRenderSafeOutputs(data, false)
+	rendered.SafeOutputs.Actions["custom"].ResolvedRef = resolved + " # v1"
+	compiler := NewCompiler(WithLint(true))
+	compiler.compileState.pins = &pinEvidence{}
+	compiler.compileState.pins.recordGeneratedActionRef(authored)
+	compiler.compileState.pins.recordGeneratedActionRef(resolved)
+
+	require.Equal(t, map[string]struct{}{authored: {}}, compiler.compilerGeneratedActionRefs(data, rendered.SafeOutputs))
+	require.Empty(t, data.SafeOutputs.Actions["custom"].ResolvedRef)
+	require.Equal(t, map[string]struct{}{resolved: {}}, compiler.compilerGeneratedActionRefs(data, nil))
+	require.Len(t, compiler.compilerGeneratedActionRefs(&WorkflowData{}, nil), 2)
+	compiler.actionTag = "v1"
+	require.Empty(t, compiler.compilerGeneratedActionRefs(data, rendered.SafeOutputs))
 }
 
 func TestCompilerLintUnavailableJavaScriptDoesNotCountAsWarning(t *testing.T) {

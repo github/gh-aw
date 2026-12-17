@@ -3,6 +3,7 @@
 package linters_test
 
 import (
+	"flag"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -379,4 +380,81 @@ func TestSpec_PublicAPI_All(t *testing.T) {
 		"linters.All() has %d analyzers but documentedAnalyzers() has %d; "+
 			"keep both in sync when adding or removing a linter",
 		len(allAnalyzers), len(documented))
+}
+
+// TestSpec_Constants_TierNames derives from README "Analyzer tiers" and
+// "Performance tiers and profiling", which document fast, slow, and all.
+func TestSpec_Constants_TierNames(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		value string
+	}{
+		{"all", linters.TierAll},
+		{"fast", linters.TierFast},
+		{"slow", linters.TierSlow},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.name, tt.value, "tier constant must match the documented selector")
+		})
+	}
+}
+
+// TestSpec_PublicAPI_SelectTierPreservesFlags derives from README
+// "Performance tiers and profiling": excluded analyzers retain their flags.
+func TestSpec_PublicAPI_SelectTierPreservesFlags(t *testing.T) {
+	t.Parallel()
+	for _, tier := range []string{linters.TierAll, linters.TierFast, linters.TierSlow} {
+		t.Run(tier, func(t *testing.T) {
+			selected, err := linters.SelectTier(tier, nil)
+			require.NoError(t, err, "documented tier %q must be accepted", tier)
+			byName := make(map[string]*analysis.Analyzer, len(selected))
+			for _, analyzer := range selected {
+				require.NotNil(t, analyzer, "selected tier %q must contain usable analyzers", tier)
+				byName[analyzer.Name] = analyzer
+			}
+			for _, documented := range documentedAnalyzers() {
+				analyzer := byName[documented.analyzer.Name]
+				require.NotNil(t, analyzer, "tier %q must retain analyzer %q for shared flags", tier, documented.label)
+				documented.analyzer.Flags.VisitAll(func(original *flag.Flag) {
+					retained := analyzer.Flags.Lookup(original.Name)
+					require.NotNil(t, retained, "tier %q must retain %s.%s", tier, documented.label, original.Name)
+					assert.Equal(t, original.DefValue, retained.DefValue,
+						"tier %q must preserve the documented analyzer flag default", tier)
+				})
+			}
+		})
+	}
+}
+
+// TestSpec_PublicAPI_SelectTierRejectsExcludedAnalyzer derives from README
+// "Analyzer tiers": explicitly enabling an out-of-tier analyzer is an error.
+func TestSpec_PublicAPI_SelectTierRejectsExcludedAnalyzer(t *testing.T) {
+	t.Parallel()
+	for _, documented := range documentedAnalyzers() {
+		t.Run(documented.label, func(t *testing.T) {
+			included, excluded := linters.TierFast, linters.TierSlow
+			if linters.IsSlow(documented.analyzer.Name) {
+				included, excluded = excluded, included
+			}
+			for _, tt := range []struct {
+				name    string
+				tier    string
+				wantErr bool
+			}{
+				{"own tier", included, false},
+				{"all tiers", linters.TierAll, false},
+				{"other tier", excluded, true},
+			} {
+				t.Run(tt.name, func(t *testing.T) {
+					_, err := linters.SelectTier(tt.tier, []string{"-" + documented.analyzer.Name})
+					if tt.wantErr {
+						assert.Error(t, err, "explicitly enabling %q outside its tier must fail", documented.label)
+					} else {
+						require.NoError(t, err, "explicitly enabling %q in an included tier must succeed", documented.label)
+					}
+				})
+			}
+		})
+	}
 }

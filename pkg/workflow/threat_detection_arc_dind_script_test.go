@@ -103,7 +103,7 @@ execFileSync("threat_detection_result", ["--prompt-injection=false", "--secret-l
 					if topology == "arc" {
 						data.Runner = runnerfeature.Config{Topology: runnerfeature.TopologyArcDind}
 					}
-					reset := strings.Join(buildResetDetectionResultsStep(data), "")
+					reset := strings.Join(buildResetDetectionResultsStep(data, false), "")
 					_, reset, ok := strings.Cut(reset, "        run: |\n")
 					require.True(t, ok)
 					reset = strings.ReplaceAll(reset, "/tmp/gh-aw/", shellEscapeArg(host)+"/")

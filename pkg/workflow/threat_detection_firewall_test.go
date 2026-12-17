@@ -26,7 +26,7 @@ func TestCleanFirewallDirsStepPresent(t *testing.T) {
 		},
 	}
 
-	steps := compiler.buildDetectionJobSteps(data)
+	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 	stepsString := strings.Join(steps, "")
 
 	// The cleanup step should be present
@@ -55,7 +55,7 @@ func TestCleanFirewallDirsStepOrdering(t *testing.T) {
 		},
 	}
 
-	steps := compiler.buildDetectionJobSteps(data)
+	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 	stepsString := strings.Join(steps, "")
 
 	cleanIdx := strings.Index(stepsString, "Clean stale firewall files from agent artifact")
