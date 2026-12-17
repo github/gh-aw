@@ -110,7 +110,7 @@ func TestCredentialFreePromptPreservesIndentedChunks(t *testing.T) {
 	compiler := &Compiler{}
 	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	var generated strings.Builder
-	_, sourceContent := compiler.generateUnifiedPromptCreationStepWithContent(&generated, nil, chunks, nil, data)
+	_, sourceContent := compiler.generateUnifiedPromptCreationStepWithContent(&generated, nil, assembledPrompt{chunks: chunks}, nil, data)
 	require.Len(t, sourceContent, len(chunks))
 	require.Equal(t, "   Continuation text\n145. Step 145: do the thing\n\n", sourceContent["GH_AW_PROMPT_CONTENT_0001"])
 	require.Equal(t, "\tTabbed # not a comment\r\n\"quoted\" 'text' \\ backslash\n\n\n", sourceContent["GH_AW_PROMPT_CONTENT_0004"])

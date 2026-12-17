@@ -198,7 +198,7 @@ func TestDevelopmentConclusion(t *testing.T) {
 			require.Contains(t, strings.Join(normal.Steps, ""), "Log detection run")
 			require.Contains(t, strings.Join(normal.Steps, ""), "Report failed jobs")
 			compiler.dryRun = true
-			job, err := compiler.buildConclusionJob(data, "agent", nil)
+			job, err := compiler.buildConclusionJob(compiler.dryRunWorkflowData(data), "agent", nil)
 			require.NoError(t, err)
 			steps := strings.Join(job.Steps, "")
 			for _, flag := range []string{"GH_AW_FAILURE_REPORT_AS_ISSUE", "GH_AW_NOOP_REPORT_AS_ISSUE", "GH_AW_MISSING_TOOL_CREATE_ISSUE", "GH_AW_REPORT_INCOMPLETE_CREATE_ISSUE"} {

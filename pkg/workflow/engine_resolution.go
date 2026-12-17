@@ -42,21 +42,25 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 		return nil, fmt.Errorf("failed to parse workflow frontmatter: %w", err)
 	}
 
-	// Isolate registrations and strictness without starting a parse, which
-	// would rebind the shared import cache's active request.
-	resolver := Compiler{
-		workflowRun: c.newWorkflowRun(nil),
-		importCache: cache, readOnly: c.readOnly, ctx: cache.Context(), markdownPath: cleanPath,
-		gitRoot: c.gitRoot, repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
-		engineOverride: c.engineOverride, strictMode: c.strictMode, failFast: c.failFast,
-		diagnosticSink: c.diagnosticSink, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
-	}
+	resolver := c.sourceResolver(cleanPath, cache)
 	resolver.featureUsage = c.featureUsage
 	setup, err := resolver.resolveWorkflowEngine(result, cleanPath, []byte(content), dir, nil)
 	if err != nil {
 		return nil, err
 	}
 	return setup.engineConfig, nil
+}
+
+// Engine inspection and full parsing share the early validation inputs, not
+// the host's working registrations, strictness overrides or build state.
+func (c *Compiler) sourceResolver(path string, cache *parser.ImportCache) *Compiler {
+	return &Compiler{
+		baseCatalog: c.baseCatalog, verifyAuthorization: c.verifyAuthorization, compilerBuild: c.compilerBuild,
+		importCache: cache, readOnly: c.readOnly, ctx: cache.Context(), markdownPath: path,
+		gitRoot: c.gitRoot, repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
+		engineOverride: c.engineOverride, strictMode: c.strictMode, failFast: c.failFast,
+		diagnosticSink: c.diagnosticSink, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
+	}
 }
 
 // Apply a workflow-wide routing opt-out after the engine and imported defaults
@@ -66,7 +70,7 @@ func (c *Compiler) resolveWorkflowEngine(source *parser.FrontmatterResult, path 
 	if local && parser.LegacyModelRoutingWarning(source.Frontmatter) != "" {
 		return nil, NewValidationError("model-routing", "false", "both top-level and nested routing are configured", "Keep top-level model-routing: false and remove engine.model-routing to opt out.")
 	}
-	setup, err := c.setupEngineAndImportsWithConnectors(source, path, content, dir, connectorConfigs)
+	setup, err := c.newEngineResolution().setupEngineAndImportsWithConnectors(source, path, content, dir, connectorConfigs)
 	if err != nil {
 		return nil, err
 	}

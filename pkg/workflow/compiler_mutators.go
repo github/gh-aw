@@ -16,7 +16,7 @@ func (c *Compiler) SetContext(ctx context.Context) {
 		ctx = context.WithValue(ctxutil.OrBackground(ctx), actionUsageKey{}, &c.worker.actionUsage)
 	}
 	c.ctx = ctx
-	if c.importCache != nil && c.file == nil {
+	if c.importCache != nil && c.file == nil && !c.importRequestBound {
 		c.importCache.SetContext(ctx)
 	}
 }
@@ -57,8 +57,8 @@ func (c *Compiler) IsNoEmit() bool {
 
 // GetActionMode returns the current action mode
 func (c *Compiler) GetActionMode() ActionMode {
-	if c.actionModeOverride != "" {
-		return c.actionModeOverride
+	if mode := c.compileState.policy.actionModeOverride; mode != "" {
+		return mode
 	}
 	return c.actionMode
 }
@@ -271,17 +271,22 @@ func (c *Compiler) pinServices() actionPinServices {
 	services.allowRefs = c.allowActionRefs
 	services.ghes = c.ghesArtifactCompat
 	services.validateAWF = !c.skipValidation
-	services.useSamples = c.effectiveUseSamples(nil)
+	// Import lookups have only the host flag. Build lookups also see samples
+	// from the resolved workflow, even when pinning without workflow data.
+	services.useSamples = c.useSamples || c.compileState.policy.UseSamples
 	services.trial = c.effectiveTrial()
 	services.ctx = c.requestContext()
 	services.cache = c.actionCache
 	services.resolver = c.actionResolver
 	services.warnings = c.actionPinWarnings
-	services.recordGeneratedRef = c.recordGeneratedActionRef
-	services.recordResolutionFailure = c.recordActionResolutionFailure
-	services.recordDockerImages = c.recordDockerImages
+	if pins := c.compileState.pins; pins != nil {
+		services.recordGeneratedRef = pins.recordGeneratedActionRef
+		services.recordResolutionFailure = pins.recordActionResolutionFailure
+		services.recordDockerImages = pins.recordDockerImages
+	}
 	services.compiledVersion = c.compiledVersionForEmission()
-	services.build = &c.compilerBuild
+	build := c.compilerBuild
+	services.build = &build
 	if cache := c.compileState.cache; cache != nil {
 		services.allowedDomains = cache.agentDomains
 	}
@@ -294,8 +299,8 @@ func (c *Compiler) pinWarningServices() actionPinServices {
 	if c.worker != nil {
 		services.warnings = c.actionPinWarnings
 		services.emitWarning = c.worker.emitPinWarning
-	} else if c.writer != nil {
-		services.emitWarning = func(_ string, line string) { c.emitDiagnostic(line) }
+	} else if sink := c.diagnosticSink; sink.writer != nil {
+		services.emitWarning = func(_ string, line string) { sink.emitDiagnostic(line) }
 	}
 	return services
 }

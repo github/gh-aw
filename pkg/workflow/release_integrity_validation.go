@@ -10,7 +10,7 @@ import (
 var releaseChecksumsSHA256Pattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 var pinnedReleaseVersionPattern = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+$`)
 
-func (c *Compiler) validateReleaseIntegrityPins(data *WorkflowData) error {
+func (c engineBinding) validateReleaseIntegrityPins(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}

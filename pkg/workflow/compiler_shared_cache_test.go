@@ -66,6 +66,24 @@ func TestCompilerReadOnlyBodyIncludes(t *testing.T) {
 	}
 }
 
+func TestFirstParseSharesValidatorActionCache(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	writeWorkflowFile(t, ".", "main.md", "---\non: workflow_dispatch\nsteps:\n  - uses: example/check@v1\n---\nRun.\n")
+	c := NewCompiler()
+	var cache *ActionCache
+	c.configuredModelValidator = func(*WorkflowData) []string {
+		cache = c.GetSharedActionCache()
+		c.GetSharedActionResolver().offline = true
+		require.True(t, cache.Set("example/check", "v1", sha))
+		return nil
+	}
+	data, err := c.ParseWorkflowFile("main.md")
+	require.NoError(t, err)
+	require.Same(t, cache, c.GetSharedActionCache())
+	require.Contains(t, data.Steps, "example/check@"+sha)
+}
+
 func TestCompilerSharedActionCache(t *testing.T) {
 	// Create a temporary directory for test workflows
 	tmpDir := testutil.TempDir(t, "test-*")

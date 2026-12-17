@@ -122,7 +122,7 @@ func TestOutputCollectionGitHubAppOwnerAndWildcard(t *testing.T) {
 			assert.NotContains(t, output, "permission-members:")
 			if wildcard {
 				assert.NotContains(t, output, "repositories:")
-				assert.True(t, compiler.wildcardAppTokenSteps[appTokenStepKey{
+				assert.True(t, compiler.compileState.wildcardAppTokenSteps[appTokenStepKey{
 					jobName: "safe_outputs", id: "safe-outputs-mentions-app-token", clientID: app.AppID, privateKey: app.PrivateKey,
 				}])
 			} else {

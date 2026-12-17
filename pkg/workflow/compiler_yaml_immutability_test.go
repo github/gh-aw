@@ -435,7 +435,7 @@ Inspect the repository and report findings.
 	require.NoError(t, err)
 	require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor(path)))
 	defer compiler.finishRun(compiler.engineCatalog)
-	require.NoError(t, compiler.validateWorkflowData(data, path))
+	require.NoError(t, compiler.validateWorkflowData(compiler.engineBinding, data, path))
 	require.NoError(t, compiler.populateWorkflowHashes(data, path))
 
 	before := snapshotWorkflowData(data)
@@ -611,7 +611,7 @@ Run checks and open a pull request.
 				require.NoError(t, err)
 				require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor(path)))
 				defer compiler.finishRun(compiler.engineCatalog)
-				require.NoError(t, compiler.validateWorkflowData(data, path))
+				require.NoError(t, compiler.validateWorkflowData(compiler.engineBinding, data, path))
 				require.NoError(t, compiler.populateWorkflowHashes(data, path))
 
 				before := snapshotWorkflowData(data)
@@ -668,7 +668,7 @@ Diagnose issue.
 		data.Env.YAML = ""
 		require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor(path)))
 		defer compiler.finishRun(compiler.engineCatalog)
-		require.NoError(t, compiler.validateWorkflowData(data, path))
+		require.NoError(t, compiler.validateWorkflowData(compiler.engineBinding, data, path))
 		require.NoError(t, compiler.populateWorkflowHashes(data, path))
 
 		before := snapshotWorkflowData(data)
@@ -713,7 +713,7 @@ Update repository and create a pull request.
 		require.NoError(t, err)
 		require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor(path)))
 		defer compiler.finishRun(compiler.engineCatalog)
-		require.NoError(t, compiler.validateWorkflowData(data, path))
+		require.NoError(t, compiler.validateWorkflowData(compiler.engineBinding, data, path))
 		require.NoError(t, compiler.populateWorkflowHashes(data, path))
 
 		before := snapshotWorkflowData(data)

@@ -260,7 +260,7 @@ type workflowHashes struct {
 // computeWorkflowHashes computes the workflow's source fingerprints without mutating data.
 func (c *Compiler) computeWorkflowHashes(data *WorkflowData, markdownPath string) (workflowHashes, error) {
 	var hashes workflowHashes
-	adaptiveActive := !c.activePolicy(data).DryRun && c.adaptiveRoutingActive(data)
+	adaptiveActive := c.needsRoutingHash()
 	if markdownPath != "" {
 		baseDir := filepath.Dir(markdownPath)
 		cache := c.getSharedImportCache()
@@ -444,8 +444,7 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, markdownPath string) 
 		copied.Document.BodyHash = hashes.body
 		renderData = &copied
 	}
-	adaptiveActive := !c.activePolicy(renderData).DryRun && c.adaptiveRoutingActive(renderData)
-	if adaptiveActive && routingGenerationHash(renderData) == "" {
+	if c.needsRoutingHash() && routingGenerationHash(renderData) == "" {
 		return nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
 	}
 	renderData = workflowDataWithArtifactRetention(renderData, repoConfig)
@@ -457,16 +456,12 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, markdownPath string) 
 	if err != nil {
 		return nil, err
 	}
-	c.compileState.dryRunNarrowed = c.activePolicy(renderData).DryRun
 	renderData = cloneRenderSafeOutputs(renderData, c.compileState.features.queue.ApprovalReads)
 
 	// Build all jobs and validate dependencies
 	renderData, err = c.buildJobsAndValidate(renderData, markdownPath)
 	if err != nil {
 		return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
-	}
-	if renderData.SafeOutputs != nil && len(renderData.SafeOutputs.Actions) > 0 {
-		c.compileState.resolvedSafeOutputActions = renderData.SafeOutputs.Actions
 	}
 	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(renderData)
 	c.compileState.compiledMarkdownMetadata = fullMetadata

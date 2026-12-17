@@ -1,13 +1,27 @@
 // @ts-check
 "use strict";
 
-/** @param {string} html @param {(text: string) => {content: string, redactionCount: number}} redact */
-function redactPiSessionHTML(html, redact) {
+const SESSION_PLACEHOLDER = "{{SESSION_DATA}}";
+
+/** @param {string} html @param {(text: string) => {content: string, redactionCount: number}} redact @param {boolean} [installedTemplate] */
+function redactPiSessionHTML(html, redact, installedTemplate = false) {
   let redactionCount = 0;
   let matched = false;
-  const content = html.replace(/(<script\b(?=[^>]*\bid\s*=\s*["']session-data["'])[^>]*>)([\s\S]*?)(<\/script\s*>)/gi, (_whole, open, payload, close) => {
+  const content = html.replace(/(<[^>]*\bid\s*=\s*["']session-data["'][^>]*>)([\s\S]*?)(<\/[^>]+>)/gi, (whole, open, payload, close) => {
     matched = true;
+    const isScript = /^<script\b/i.test(open) && /^<\/script\s*>$/i.test(close);
+    const sourceOpen = open.replace(/^<[^/\s>]+/, "<script");
+    const sourceClose = close.replace(/^<\/[^/\s>]+/, "</script");
+    let redactedTag = false;
+    if (installedTemplate && (sourceOpen !== open || sourceClose !== close)) {
+      const redactedOpen = redact(sourceOpen);
+      const redactedClose = redact(sourceClose);
+      redactedTag = redactedOpen.content === open && redactedClose.content === close && (redactedOpen.redactionCount > 0 || redactedClose.redactionCount > 0);
+    }
+    if (!isScript && !redactedTag) throw new Error("Pi session export has a malformed session-data element");
     const encoded = payload.trim();
+    const redactedPlaceholder = redact(SESSION_PLACEHOLDER);
+    if (encoded === SESSION_PLACEHOLDER || (redactedPlaceholder.redactionCount > 0 && encoded === redactedPlaceholder.content)) return whole;
     if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded) || !encoded) throw new Error("Pi session export contains invalid base64 data");
     const bytes = Buffer.from(encoded, "base64");
     const decoded = bytes.toString("utf8");

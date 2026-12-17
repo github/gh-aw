@@ -23,7 +23,7 @@ func TestWorkQueueCapturedDiagnostics(t *testing.T) {
 	replay, err := replayCurrentWorkQueueSnapshot(t.Context(), data, "", nil)
 	require.NoError(t, err)
 	envelope, state := replay.Envelope, replay.State
-	before := string(state.Canonical)
+	before := workQueueSerialized(t, state)
 	snapshot, err := parseWorkQueueSnapshot(data)
 	require.NoError(t, err)
 	diagnostics := snapshot.Current.Diagnostics
@@ -57,7 +57,7 @@ func TestWorkQueueCapturedDiagnostics(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(serialized), "private-task-content")
 	capturedWorkQueueDiagnostics(state, envelope)
-	after := string(state.Canonical)
+	after := workQueueSerialized(t, state)
 	assert.Equal(t, before, after, "diagnostics must not modify the captured projection")
 }
 
@@ -100,7 +100,7 @@ func TestWorkQueueCapturedDiagnosticsFromCheckpoint(t *testing.T) {
 		require.NoError(t, err)
 		return snapshot.Current
 	}
-	original, folded := parse(fixture.log.jsonl()), parse(string(compacted))
+	original, folded := parse(fixture.log.jsonl()), parse(compacted)
 	assert.Equal(t, original.Assignment, folded.Assignment, "a checkpoint preserves the bound assignment")
 	assert.Equal(t, checkpoint.ID, folded.Tip)
 	assert.Equal(t, original.Diagnostics.ClaimsByState, folded.Diagnostics.ClaimsByState)

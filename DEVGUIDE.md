@@ -1077,8 +1077,8 @@ graph LR
   Markdown `pre-steps` keep breadth-first order; `steps`, `pre-agent-steps`
   and `post-steps` use `FrontmattersInDependencyOrder()`.
 - **Lifetime:** The compiler retains options, services and shared caches.
-  `resetForParse` clears workflow-specific registrations; `resetForCompile`
-  preserves parse results and starts fresh `compileState`. Return results
+  Parsing resolves one source without installing a run on the host. Only
+  compilation starts a fresh `compileState`. Return results
   such as runtime requirements through `CompileResult`, not `WorkflowData`.
 
 ##### Architecture review

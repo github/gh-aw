@@ -76,7 +76,7 @@ func (c *Compiler) warnLegacyWorkQueueIssues(data *WorkflowData) {
 	c.IncrementWarningCount()
 }
 
-func renderWorkQueuePolicy(data *WorkflowData, settings workqueue.Settings, workers []string, issues *workqueueslice.IssuesConfig) (string, error) {
+func renderWorkQueuePolicy(data *WorkflowData, settings workqueue.Settings, workers []string, issues *workqueue.IssuesSettings) (string, error) {
 	env, err := workqueue.BuildPolicyEnv(settings, workQueueRepositoryTemplate, workers)
 	if err != nil {
 		return "", fmt.Errorf("%s %w", RepoConfigFileName, err)

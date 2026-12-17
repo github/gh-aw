@@ -1,0 +1,31 @@
+{"ok":true,"value":true}
+{"code":"Unknown trusted Claim adapter effect field","ok":false}
+{"code":"Trusted Claim adapter field mappings must be explicit message fields","ok":false}
+{"code":"Trusted Claim adapter cannot map and fix the same effect field","ok":false}
+{"code":"Unsupported trusted Claim adapter effect","ok":false}
+{"code":"Trusted Claim adapter requires a fixed repository scope","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"REST request configuration requires github_rest effect-type","ok":false}
+{"code":"Unknown trusted Claim adapter effect field","ok":false}
+{"ok":true,"value":true}
+{"code":"Trusted REST route contains an unbound selector","ok":false}
+{"code":"Trusted REST adapter requires an explicit supported mutation method","ok":false}
+{"code":"Trusted REST adapter requires an explicit native write permission","ok":false}
+{"code":"E001: Trusted REST adapter requires a fixed repository-relative route","ok":false}
+{"code":"E001: Trusted REST adapter requires a fixed repository-relative route","ok":false}
+{"code":"Trusted REST adapter has invalid or reserved effect fields","ok":false}
+{"code":"Trusted REST adapter has invalid or reserved effect fields","ok":false}
+{"code":"Malformed trusted REST adapter route","ok":false}
+{"ok":true,"value":true}
+{"code":"E001: Trusted GraphQL adapter requires fixed native operation names","ok":false}
+{"code":"Trusted GraphQL adapter requires explicit repository input binding","ok":false}
+{"code":"Trusted GraphQL adapter requires a bounded native repository field path","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"ok":true,"value":true}
+{"code":"Parentless memory requires a fixed JSON path and memory script","ok":false}
+{"code":"E001: Trusted code adapter requires an immutable base revision and fixed branch namespace","ok":false}
+{"ok":true,"value":true}
+{"code":"Trusted code adapter requires complete declared file and pull request fields","ok":false}
+{"code":"E001: Trusted code adapter requires an immutable base revision","ok":false}
+{"code":"Trusted code adapter pull-request must be boolean","ok":false}
+{"code":"Trusted code adapter requires complete declared file and pull request fields","ok":false}

@@ -269,7 +269,7 @@ func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
 
 // getThreatDetectionEngineID returns the effective engine ID for the detection job.
 // It mirrors threat-detection engine resolution: threat-detection.engine overrides main engine.
-func (c *Compiler) getThreatDetectionEngineID(data *WorkflowData) string {
+func (c engineBinding) getThreatDetectionEngineID(data *WorkflowData) string {
 	var engineID string
 	hasExplicitEngine := data.SafeOutputs != nil &&
 		data.SafeOutputs.ThreatDetection != nil &&

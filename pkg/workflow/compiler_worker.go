@@ -28,39 +28,55 @@ func (c *Compiler) FinishWorkerBatch() {
 // synchronized services and immutable settings are shared. Injected callbacks
 // must be safe to call concurrently.
 func (c *Compiler) CloneForWorker() *Compiler {
-	w := *c
-	w.worker = &deferredWorkflowOutput{}
-	w.writer = w.worker
-	w.importCache = nil // SetContext must not update the parent's handle.
+	out := &deferredWorkflowOutput{}
+	w := &Compiler{
+		worker: out, diagnosticSink: diagnosticSink{writer: out},
+		compilerBuild: c.compilerBuild, defaultGHHost: c.defaultGHHost, baseCatalog: c.baseCatalog,
+		stringInput: c.stringInput, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
+		engineOverride: c.engineOverride, customOutput: c.customOutput, environmentOverride: c.environmentOverride,
+		skipValidation: c.skipValidation, lint: c.lint, noEmit: c.noEmit, readOnly: c.readOnly,
+		verifyAuthorization: c.verifyAuthorization, strictMode: c.strictMode, failFast: c.failFast,
+		allowActionRefs: c.allowActionRefs, approve: c.approve, forceStaged: c.forceStaged, dryRun: c.dryRun,
+		trialMode: c.trialMode, trialLogicalRepoSlug: c.trialLogicalRepoSlug, useSamples: c.useSamples,
+		refreshStopTime: c.refreshStopTime, forceRefreshActionPins: c.forceRefreshActionPins,
+		actionMode: c.actionMode, actionTag: c.actionTag, actionsRepo: c.actionsRepo,
+		skipHeader: c.skipHeader, noLogo: c.noLogo, inlinePrompt: c.inlinePrompt,
+		requireDocker: c.requireDocker, requireSelfHosted: c.requireSelfHosted,
+
+		gitRoot: c.gitRoot, repositorySlug: c.repositorySlug, repositorySlugLocked: c.repositorySlugLocked,
+		repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
+		repositoryPins: c.repositoryPins, ghesCompatFromCLI: c.ghesCompatFromCLI,
+		ghesArtifactCompat: c.ghesArtifactCompat, ghesCompatConfigured: c.ghesCompatConfigured,
+
+		actionCache: c.actionCache, actionResolver: c.actionResolver, actionCacheCleared: c.actionCacheCleared,
+		actionAdvisories: c.actionAdvisories, ownerTypeCache: c.ownerTypeCache,
+		engineReleaseCache: c.engineReleaseCache, engineReleaseClient: c.engineReleaseClient,
+		engineReleaseNow: c.engineReleaseNow, configuredModelValidator: c.configuredModelValidator,
+	}
+	w.initLocalState(c.priorManifests)
 	w.SetContext(c.ctx)
-	w.workflowRun = w.newWorkflowRun(nil)
-	w.workflowReads = workflowReadRecorder{}
-	w.markdownPath = ""
-	w.workflowIdentifier = ""
-	w.fileTracker = nil // Only the parent runs post-processing generators.
-	w.allowedDomainsCache = make(map[string]allowedDomain)
-	w.permissionWarningShown = make(map[string]string)
-	w.priorManifests = maps.Clone(c.priorManifests)
 	cache := w.getSharedImportCache()
 	cache.SetLocalIncludeObserver(w.workflowReads.recordRuntimeImport)
 	if w.verifyAuthorization {
 		cache.SetLocalOnlyRoot(w.gitRoot)
 	}
 
-	w.batchState = newBatchState()
-	w.actionPinWarnings = make(map[string]bool)
-	return &w
+	return w
 }
 
+// Each worker compiles one file once, so it can prepare at most one lint
+// completion, post-lint report and candidate lock.
 type deferredWorkflowOutput struct {
 	lockFile, yaml, markdownPath string
-	replay                       []func(*Compiler) error
+	beforeLint                   []func(*Compiler) error
+	finishLint                   func(*Compiler) error
+	postLint                     *postLintReport
 	actionUsage                  actionUsage
 	reads                        workflowReadRecorder
 }
 
 func (out *deferredWorkflowOutput) enqueue(effect func(*Compiler)) {
-	out.replay = append(out.replay, func(parent *Compiler) error {
+	out.beforeLint = append(out.beforeLint, func(parent *Compiler) error {
 		effect(parent)
 		return nil
 	})
@@ -128,16 +144,19 @@ func (c *Compiler) collectWorkflowReads() workflowReadRecorder {
 	if c.worker == nil {
 		return c.workflowReads
 	}
-	reads := &c.worker.reads
-	if reads.paths == nil {
-		reads.paths = c.workflowReads.paths
-	} else {
-		maps.Copy(reads.paths, c.workflowReads.paths)
-	}
+	c.worker.reads.absorb(c.workflowReads)
 	c.workflowReads.paths = nil
-	reads.namedLock = reads.namedLock || c.workflowReads.namedLock
-	reads.unresolved = reads.unresolved || c.workflowReads.unresolved
-	return *reads
+	return c.worker.reads
+}
+
+func (reads *workflowReadRecorder) absorb(other workflowReadRecorder) {
+	if reads.paths == nil {
+		reads.paths = other.paths
+	} else {
+		maps.Copy(reads.paths, other.paths)
+	}
+	reads.namedLock = reads.namedLock || other.namedLock
+	reads.unresolved = reads.unresolved || other.unresolved
 }
 
 // WorkerOutcome transfers the worker's accumulated state after success or
@@ -154,6 +173,9 @@ func (c *Compiler) WorkerOutcome() WorkerOutcome {
 }
 
 // MergeBatchState accepts one outcome in input order after the workers join.
+// Unlike a discarded attempt, an accepted failure keeps the contributions and
+// diagnostics already delivered. A checked failure stops the remaining stages:
+// lint, routing and safe-update reports, generated action usage, then the lock.
 // Only an actual lock write (not invalid output) reports a change for replay.
 func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	out := result.output
@@ -162,10 +184,18 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	}
 	c.addFileContribution(result.fileContribution)
 	c.actionResolver.mergeActionUsage(&out.actionUsage)
-	for _, replay := range out.replay {
+	for _, replay := range out.beforeLint {
 		if err := replay(c); err != nil {
 			return false, err
 		}
+	}
+	if out.finishLint != nil {
+		if err := out.finishLint(c); err != nil {
+			return false, err
+		}
+	}
+	if out.postLint != nil {
+		out.postLint.publish(c)
 	}
 	if out.lockFile == "" {
 		return false, nil

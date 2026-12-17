@@ -32,7 +32,11 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 
 `WorkflowData.Connectors` now groups resolved connector plans and webhook subscriptions. In Go callers, replace `data.Connectors[alias]` with `data.Connectors.Resolved[alias]` and `data.WebhookSubscriptions` with `data.Connectors.WebhookSubscriptions`.
 
-You can parse several workflows on one compiler before compiling any of them. Each compile uses the parsed workflow's own engines and a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML. The compiler no longer stores resolved job dependencies on `WorkflowData`.
+Use `ParseWorkflowFile`, `ParseWorkflowString` or `ParseWorkflowDocument` to inspect a workflow without building jobs. The returned `WorkflowData` holds resolved settings, engine declarations, `Triggers.ScheduleSources` and `Document.UnresolvedActions`. Use `Document.Source.Snapshot()` for an editable copy of the authored source. String and document inputs retain their virtual source kind.
+
+You can parse several workflows on one compiler before compiling any of them. Each compile binds the declarations to the receiving compiler's adapters and starts a fresh job graph. Custom jobs continue numbering sandboxed steps from `SandboxedAgentStepCount`, not from a live parser. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML.
+
+Workflows can share the action cache, resolver and warning history. Each build collects its own generated action references, image pins and lookup failures. Source lookup failures stay with the parsed workflow until reporting. Generated GitHub App steps are tracked separately: only one matching step in the same job and build can use an explicit wildcard repository choice. In a batch, only accepted attempts contribute action usage for cache pruning.
 
 For engine inspection, use `ResolveEffectiveEngineID` for upgrade setup or `ResolveEffectiveEngineConfig` for settings with routing-goal validation. Both apply engine-stage checks, host overrides and import policy without validating the whole workflow or building jobs. Imported engine registrations stay local to the query, so inspection can run between parsing and compiling another workflow.
 
@@ -849,11 +853,15 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 
 For an ordered file batch, configure the parent, call `PrepareWorkerBatch()` once, and defer `FinishWorkerBatch()` until after all workers and replays finish. This restores live pin selection even if no outcome is accepted. Use `CloneForWorker()` for each file. Set its file context, parse and compile normally, and collect `WorkerOutcome()` even on failure. Leave the parent idle except for cloning until all workers finish. Injected callbacks must support concurrent calls.
 
+When adding a `Compiler` field, classify it in `TestCompilerWorkerFieldOwnership`. If workers should inherit it, copy it explicitly in `CloneForWorker()` and give it a non-zero value in the test fixture. Workers inherit configured settings, the repository snapshot (including load errors), immutable registrations and synchronized lookup services. They share the import directory, not the handle. Keep read observations, prior-manifest maps, warnings, action usage and pending output private to each attempt. Only the parent tracks created files and runs post-processing.
+
 Parsing and compilation each start with fresh reads. `ReadOtherWorkflow()` reports only the last operation's lock observation. On every exit, including failure, a worker keeps the observed paths and flags without retaining the parser or job graph. `WorkerOutcome()` combines both operations so `LockChanges.RequiresReplay` can match an earlier write even when parsing found a missing include and compilation never ran. Protected verification tracks its resolved local files separately.
 
 Each pending lock keeps the original Markdown path alongside its destination and YAML. The parent uses that source path for the success message, even if the lock is unchanged or `--no-emit` is set. Collecting the outcome does not need the worker's current file.
 
-Merge accepted outcomes once in input order with `parent.MergeBatchState(outcome)`. This retains the first safe-update baseline before publishing pending output and returns whether a lock actually changed. Discarding an outcome drops its pending files, success message, batch notices and safe-update warnings. Advisory lookups share a failure cache, but only an accepted result can consume the warning. Other per-file stderr output is not buffered.
+Merge accepted outcomes once in input order with `parent.MergeBatchState(outcome)`. The parent adds the file's contributions, replays earlier diagnostics and retains the first safe-update baseline. It then finishes lint, publishes routing and safe-update reports, records generated actions and finally writes the lock. The return value reports whether a lock actually changed.
+
+A checked failure stops later stages without undoing counts or messages already delivered. For example, a failed lint write keeps earlier warnings but prevents the safe-update report and lock write. Discarding an outcome instead skips all these stages, including commit-reachability lookups. Advisory lookups share a failure cache, but only an accepted result can consume the warning. Other per-file stderr output is not buffered.
 
 Constants (`MaxLockFileSize`) and action pin data are read-only after initialization and are safe for concurrent access.
 
