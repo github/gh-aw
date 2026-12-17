@@ -1045,6 +1045,8 @@ func addCommandsToRoot(cmds commandSet) {
 			break
 		}
 	}
+	// Operator results go to stdout in gh-aw. Embedders of NewWorkCommand keep their own writer.
+	cmds.workCmd.SetOut(os.Stdout)
 	rootCmd.AddCommand(
 		compileCmd, cmds.addCmd, cmds.addWizardCmd, cmds.editCmd, cmds.updateCmd, cmds.deployCmd, cmds.upgradeCmd, cmds.trialCmd, newCmd, cmds.initCmd,
 		runCmd, removeCmd, cmds.statusCmd, cmds.listCmd, enableCmd, disableCmd, cmds.logsCmd, cmds.auditCmd, cmds.sessionsCmd, cmds.viewCmd,
