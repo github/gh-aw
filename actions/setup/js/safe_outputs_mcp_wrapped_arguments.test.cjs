@@ -240,6 +240,13 @@ describe("safe_outputs_mcp wrapped tool arguments", () => {
     });
   });
 
+  it("maps body to message for the shipped noop schema", () => {
+    const tools = JSON.parse(fs.readFileSync(path.join(__dirname, "safe_outputs_tools.json"), "utf8"));
+    const noop = tools.find(tool => tool.name === "noop");
+
+    expect(normalizeSafeOutputToolArguments("noop", { body: "No actionable change." }, undefined, noop.inputSchema)).toEqual({ message: "No actionable change." });
+  });
+
   it("unwraps child arguments that match the tool name", async () => {
     const configPath = path.join(tempDir, "config.json");
     const toolsPath = path.join(tempDir, "tools.json");
