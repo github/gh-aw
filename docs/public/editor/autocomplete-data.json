@@ -27,121 +27,6 @@
         }
       }
     },
-    "work-queue-policy": {
-      "type": "object",
-      "desc": "Deprecated legacy version-3 Policy proposal.",
-      "deprecated": true,
-      "x-deprecation-message": "Move scheduling configuration to the repository-level work_queue in .github/workflows/aw.json and retain only AW-approved dispatch targets in the workflow. Installed Policies remain authoritative and historical ledgers remain readable.",
-      "children": {
-        "mode": {
-          "type": "string",
-          "enum": ["weighted-priority", "strict-priority"]
-        },
-        "class-weights": {
-          "type": "array",
-          "array": true
-        },
-        "accounting-weights": {
-          "type": "object"
-        },
-        "outstanding": {
-          "type": "object",
-          "children": {
-            "claims": {
-              "type": "integer",
-              "leaf": true
-            },
-            "dispatches": {
-              "type": "integer",
-              "leaf": true
-            },
-            "per-account-claims": {
-              "type": "integer",
-              "leaf": true
-            }
-          }
-        },
-        "worker-profiles": {
-          "type": "object"
-        },
-        "pools": {
-          "type": "object"
-        },
-        "producers": {
-          "type": "object"
-        },
-        "projectors": {
-          "type": "array",
-          "array": true
-        },
-        "dependencies": {
-          "type": "object",
-          "children": {
-            "repositories": {
-              "type": "array",
-              "array": true
-            },
-            "max-observation-age": {
-              "type": "string",
-              "leaf": true
-            },
-            "read-credentials": {
-              "type": "object",
-              "desc": "Separate read-only repository credentials, never part of a Policy proposal or snapshot."
-            }
-          }
-        },
-        "limits": {
-          "type": "object",
-          "children": {
-            "ledger-bytes": {
-              "type": "integer",
-              "leaf": true
-            },
-            "recovery-bytes": {
-              "type": "integer",
-              "leaf": true
-            },
-            "payload-bytes": {
-              "type": "integer",
-              "leaf": true
-            },
-            "graph-nodes": {
-              "type": "integer",
-              "leaf": true
-            },
-            "predecessors": {
-              "type": "integer",
-              "leaf": true
-            },
-            "pending-nodes": {
-              "type": "integer",
-              "leaf": true
-            },
-            "operations": {
-              "type": "integer",
-              "leaf": true
-            },
-            "assignment-bytes": {
-              "type": "integer",
-              "leaf": true
-            },
-            "result-bytes": {
-              "type": "integer",
-              "leaf": true
-            },
-            "evidence-bytes": {
-              "type": "integer",
-              "leaf": true
-            },
-            "observation-writes": {
-              "type": "integer",
-              "leaf": true
-            }
-          }
-        }
-      }
-    },
     "name": {
       "type": "string",
       "desc": "Workflow name that appears in the GitHub Actions interface.",
@@ -2372,7 +2257,7 @@
         },
         "work-queue": {
           "type": "boolean|null|object",
-          "desc": "Read the immutable version-3 activation snapshot.",
+          "desc": "Read the version-6 activation snapshot of the Git-backed work queue.",
           "children": {
             "require-assignment": {
               "type": "boolean",
@@ -2382,17 +2267,38 @@
             },
             "worker": {
               "type": "boolean",
-              "desc": "Declare this workflow as a work-queue worker eligible to receive trusted queue claims.",
+              "desc": "Declare this workflow as a work-queue worker.",
               "enum": [true, false],
+              "leaf": true
+            },
+            "allow-submit": {
+              "type": "boolean",
+              "desc": "Allow a worker to submit child Work.",
+              "enum": [true, false],
+              "leaf": true
+            },
+            "schedule-pool": {
+              "type": "string",
+              "desc": "Pool that receives the Work a scheduled run of this worker submits.",
+              "leaf": true
+            },
+            "backoff-size": {
+              "type": "integer",
+              "desc": "Producer backoff threshold.",
+              "leaf": true
+            },
+            "backoff-step": {
+              "type": "integer",
+              "desc": "Pending Work beyond backoff-size per further doubling of the schedule interval.",
               "leaf": true
             },
             "issues": {
               "type": "boolean|object",
-              "desc": "Mirror only this run's admitted Work and original authenticated Claims to GitHub Issues.",
+              "desc": "Workflow-level Issue projection setting; conflicts with aw.json work_queue.issues, which is preferred.",
               "children": {
                 "label": {
                   "type": "string",
-                  "desc": "Repository label prefix; GitHub labels are limited to 50 characters, leaving at most 33 bytes for the prefix before t...",
+                  "desc": "Label applied to projected Issues; at most 33 bytes.",
                   "leaf": true
                 }
               }
@@ -2412,7 +2318,7 @@
                 },
                 "target-repo": {
                   "type": "string",
-                  "desc": "Fixed repository also authorized by the installed immutable Work scope.",
+                  "desc": "Fixed repository that receives the memory snapshot; it must equal the worker profile's effect scope.",
                   "leaf": true
                 },
                 "base-revision": {

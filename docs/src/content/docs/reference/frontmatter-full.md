@@ -5488,10 +5488,10 @@ tools:
     # (optional)
     allow-write-tools: true
 
-  # Read the version-5 activation snapshot of the Git-backed work queue. Workflows
-  # without approved dispatch targets are read-only observers; workers and approved
-  # dispatchers may stage queue intents that trusted steps publish. Pool limits come
-  # from aw.json work_queue at compile time. Only Git storage is supported.
+  # Read the version-6 activation snapshot of the Git-backed work queue. Observers
+  # have read-only access. Workers and dispatchers can stage queue intents for
+  # trusted steps to publish. Pool limits come from work_queue in aw.json at compile
+  # time.
   # (optional)
   # Accepted formats:
 
@@ -5509,16 +5509,35 @@ tools:
     # (optional)
     require-assignment: true
 
-    # Declare this workflow as a work-queue worker. Every pool may route Claims to it;
-    # it receives work_queue_assignment {version: 5, dispatch_id} when dispatched.
+    # Declare this workflow as a work-queue worker. Any pool can dispatch it with a
+    # work_queue_assignment containing the protocol version and dispatch_id. The
+    # activation snapshot contains its Claim.
     # (optional)
     worker: true
+
+    # Allow a worker to submit child Work. Set to false for a leaf worker that can
+    # read the queue and finish its Claim but cannot submit Work. Requires worker:
+    # true.
+    # (optional)
+    allow-submit: true
 
     # Pool that receives the Work a scheduled run of this worker submits. Requires
     # worker: true and on.schedule; the pool must be configured in aw.json
     # work_queue.pools.
     # (optional)
     schedule-pool: "example-value"
+
+    # Producer backoff threshold. While this workflow has at least this many pending
+    # (available or claimed) Work items it submitted in the queue, its scheduled runs
+    # produce on the schedule with twice the interval. Requires exactly one fuzzy
+    # on.schedule entry and a scheduled worker or dispatcher.
+    # (optional)
+    backoff-size: 1
+
+    # Pending Work beyond backoff-size per further doubling of the schedule interval.
+    # Requires backoff-size; without it the interval doubles once.
+    # (optional)
+    backoff-step: 1
 
     # Workflow-level Issue projection setting; conflicts with aw.json
     # work_queue.issues, which is preferred. Git remains authoritative; projection is
@@ -5532,18 +5551,6 @@ tools:
     # Format 2: object
     issues:
       # Label applied to projected Issues; at most 33 bytes.
-    # Producer backoff threshold. While this workflow has at least this many pending
-    # (available or claimed) Work items it submitted in the queue, its scheduled runs
-    # produce on the schedule with twice the interval. Requires exactly one fuzzy
-    # on.schedule entry and a scheduled worker or dispatcher.
-    # (optional)
-    backoff-size: 1
-
-    # Pending Work beyond backoff-size per further doubling of the schedule interval.
-    # Requires backoff-size; without it the interval doubles once.
-    # (optional)
-    backoff-step: 1
-
       # (optional)
       label: "example-value"
 
@@ -5561,6 +5568,7 @@ tools:
       # profile's effect scope.
       target-repo: "example-value"
 
+      # (optional)
       base-revision: "example-value"
 
       branch-prefix: "example-value"

@@ -178,7 +178,7 @@ func resolveWorkQueueWorkerSource(reads *workflowReadRecorder, name, markdownPat
 }
 
 // workQueuePolicyEnvironment renders the env block shared by every queue step:
-// the runtime role and, for participants, the compiled v5 policy.
+// the runtime role and, when available, the compiled queue policy.
 func (c *Compiler) workQueuePolicyEnvironment(data *WorkflowData) []string {
 	if data == nil || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return nil

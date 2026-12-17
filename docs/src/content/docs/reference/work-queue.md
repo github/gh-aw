@@ -187,7 +187,9 @@ A checkpoint keeps the live queue and drops finished history. That bounds the le
 
 ### Older ledgers
 
-Protocol version 6 converts no older ledger. A version 3, 4 or 5 head, or a version 5 ledger written before `fairness_key` and `per_account_limit` were removed, fails every job with `unsupported_protocol`, `request_invalid` or `checkpoint_invalid` until the branch is reset. Resetting discards every pending Work item, and producers do not necessarily resubmit it: a date-keyed producer such as the daily-report dispatcher stages a new cohort instead of the old one. Reset in this order:
+Every queue role rejects a v3, v4 or v5 ledger with `unsupported_protocol`; none converts it to v6. For `request_invalid` or `checkpoint_invalid`, check whether the ledger still uses the old v5 `fairness_key` or `per_account_limit` fields before considering a reset. A v6 ledger that starts with historical `migrate` records replays normally and does not need a reset.
+
+Resetting discards every pending Work item. Producers do not necessarily resubmit it: a date-keyed producer such as the daily-report dispatcher stages a new cohort instead of the old one. Reset in this order:
 
 1. Pause every queue writer (producers, dispatchers including the `wq-<pool>` workflows, workers and `agentics-maintenance`) and wait for their in-flight runs to finish. A run still on the old revision can write old-format records into the new branch.
 2. While the old release of `gh aw` is still installed, list the pending Work with `gh aw work-queue replay` and note anything that must survive.
