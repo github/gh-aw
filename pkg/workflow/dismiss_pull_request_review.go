@@ -1,15 +1,13 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
+)
 
 var dismissPullRequestReviewLog = logger.New("workflow:dismiss_pull_request_review")
 
-// DismissPullRequestReviewConfig holds configuration for dismissing pull request reviews.
-type DismissPullRequestReviewConfig struct {
-	BaseSafeOutputConfig   `yaml:",inline"`
-	SafeOutputTargetConfig `yaml:",inline"`
-	SafeOutputFilterConfig `yaml:",inline"`
-}
+type DismissPullRequestReviewConfig = model.DismissPullRequestReviewConfig
 
 // parseDismissPullRequestReviewConfig handles dismiss-pull-request-review configuration.
 func (c *Compiler) parseDismissPullRequestReviewConfig(outputMap map[string]any) *DismissPullRequestReviewConfig {

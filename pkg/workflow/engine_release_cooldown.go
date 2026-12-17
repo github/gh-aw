@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -23,6 +22,15 @@ var engineReleasePackagePattern = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._-]*/)?
 var engineReleaseCooldownLog = logger.New("workflow:engine_release_cooldown")
 
 const engineReleaseCacheTTL = 5 * time.Minute
+
+// Full npm packuments embed every version and readme, so the streaming parser
+// intentionally accepts bodies larger than the buffered 8 MiB metadata limit.
+// These bounds only stop a hostile or misbehaving registry from exhausting
+// memory (byte cap) or the goroutine stack (nesting depth while skipping values).
+const (
+	maxNPMMetadataBytes = 256 * 1024 * 1024
+	maxNPMMetadataDepth = 128
+)
 
 type engineReleaseMetadata struct {
 	published time.Time
@@ -46,20 +54,20 @@ func literalEngineReleaseVersion(version string) bool {
 	return engineReleaseVersionPattern.MatchString(version)
 }
 
-func (c *Compiler) validateEngineReleaseCooldowns(data *WorkflowData, markdownPath string) error {
+func (c *Compiler) validateEngineReleaseCooldowns(engines engineBinding, data *WorkflowData, markdownPath string) error {
 	if data == nil {
 		return nil
 	}
-	if err := c.validateEngineReleaseCooldown(data, markdownPath); err != nil {
+	if err := c.validateReleaseCooldown(engines, data.Engine, data.SelectedEngine(), markdownPath); err != nil {
 		return err
 	}
 	if IsDetectionJobEnabled(data.SafeOutputs) && !data.SafeOutputs.ThreatDetection.EngineDisabled {
-		id := c.getThreatDetectionEngineID(data)
+		id := engines.getThreatDetectionEngineID(data)
 		var def *EngineDefinition
 		if ResolveEngineID(data) == id {
-			def = data.engineDefinition
+			def = data.SelectedEngine()
 		}
-		if err := c.validateReleaseCooldown(bundledDetectorConfig(data, id), def, markdownPath, data.stringSource); err != nil {
+		if err := c.validateReleaseCooldown(engines, bundledDetectorConfig(data, id), def, markdownPath); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}
@@ -73,7 +81,7 @@ type engineReleaseTarget struct {
 	endpoint    string
 }
 
-func (c *Compiler) engineReleaseTarget(config *EngineConfig, def *EngineDefinition) (engineReleaseTarget, bool) {
+func (c engineBinding) engineReleaseTarget(config *EngineConfig, def *EngineDefinition) (engineReleaseTarget, bool) {
 	id := config.ID
 	if def == nil && c.engineCatalog != nil {
 		def = c.engineCatalog.Get(id)
@@ -130,14 +138,7 @@ func (c *Compiler) engineReleaseTarget(config *EngineConfig, def *EngineDefiniti
 	return engineReleaseTarget{id: id, version: version, packageName: packageName, endpoint: endpoint}, true
 }
 
-func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPath string) error {
-	if data == nil {
-		return nil
-	}
-	return c.validateReleaseCooldown(data.EngineConfig, data.engineDefinition, markdownPath, data.stringSource)
-}
-
-func (c *Compiler) validateReleaseCooldown(config *EngineConfig, def *EngineDefinition, markdownPath string, offline bool) error {
+func (c *Compiler) validateReleaseCooldown(engines engineBinding, config *EngineConfig, def *EngineDefinition, markdownPath string) error {
 	if config == nil || config.Command != "" {
 		return nil
 	}
@@ -145,14 +146,14 @@ func (c *Compiler) validateReleaseCooldown(config *EngineConfig, def *EngineDefi
 	if days == 0 {
 		return nil
 	}
-	target, supported := c.engineReleaseTarget(config, def)
+	target, supported := engines.engineReleaseTarget(config, def)
 	if !supported {
 		return nil
 	}
 	now := c.releaseCheckTime()
-	metadata := c.engineReleaseMetadata(target, offline)
-	if c.ctx != nil && c.ctx.Err() != nil {
-		return c.ctx.Err()
+	metadata := c.engineReleaseMetadata(target, c.stringInput || c.stringRun)
+	if err := c.requestContext().Err(); err != nil {
+		return err
 	}
 	if metadata.err != nil {
 		c.warnEngineReleaseCooldown(target, markdownPath, metadata.err)
@@ -251,7 +252,7 @@ func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdow
 	if !c.engineReleaseWarnings[key] {
 		c.engineReleaseWarnings[key] = true
 		if c.worker != nil {
-			c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+			c.worker.enqueue(func(parent *Compiler) {
 				parent.warnEngineReleaseCooldown(target, markdownPath, cause)
 			})
 			return
@@ -262,15 +263,10 @@ func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdow
 		})
 		message := fmt.Sprintf("Could not validate engine.cooldown for %s@%s from public release metadata at %s: %v; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile.", target.id, target.version, target.endpoint, cause)
 		c.diagnostics = append(c.diagnostics, CompilerDiagnostic{Path: markdownPath, Level: "warning", Message: message})
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 		c.IncrementWarningCount()
 		c.engineReleaseMetadataWarnings++
 	}
-}
-
-// EngineReleaseMetadataWarningCount counts unverified release ages, not known cooldown violations.
-func (c *Compiler) EngineReleaseMetadataWarningCount() int {
-	return c.engineReleaseMetadataWarnings
 }
 
 func (c *Compiler) fetchEngineReleaseTime(endpoint, packageName, version string) (time.Time, error) {
@@ -307,7 +303,7 @@ func (c *Compiler) fetchEngineReleaseTime(endpoint, packageName, version string)
 		return time.Time{}, fmt.Errorf("release metadata returned HTTP %d", response.StatusCode)
 	}
 	if packageName != "" {
-		return parseNPMReleaseTime(response.Body, packageName, version)
+		return parseNPMReleaseTime(io.LimitReader(response.Body, maxNPMMetadataBytes), packageName, version)
 	}
 	const maxMetadataBytes = 8 * 1024 * 1024
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxMetadataBytes+1))
@@ -381,7 +377,7 @@ func parseNPMReleaseTime(body io.Reader, packageName, version string) (time.Time
 					if err := decoder.Decode(&timestamp); err != nil {
 						return time.Time{}, err
 					}
-				} else if err := skipJSONValue(decoder); err != nil {
+				} else if err := skipJSONValue(decoder, 0); err != nil {
 					return time.Time{}, err
 				}
 			}
@@ -393,7 +389,7 @@ func parseNPMReleaseTime(body io.Reader, packageName, version string) (time.Time
 				return time.Time{}, errors.New("npm release timestamps are not properly closed")
 			}
 		default:
-			if err := skipJSONValue(decoder); err != nil {
+			if err := skipJSONValue(decoder, 0); err != nil {
 				return time.Time{}, err
 			}
 		}
@@ -420,7 +416,10 @@ func parseNPMReleaseTime(body io.Reader, packageName, version string) (time.Time
 	return time.Parse(time.RFC3339Nano, timestamp)
 }
 
-func skipJSONValue(decoder *json.Decoder) error {
+func skipJSONValue(decoder *json.Decoder, depth int) error {
+	if depth > maxNPMMetadataDepth {
+		return errors.New("npm release metadata is nested too deeply")
+	}
 	token, err := decoder.Token()
 	if err != nil {
 		return err
@@ -435,7 +434,7 @@ func skipJSONValue(decoder *json.Decoder) error {
 			if _, err := decoder.Token(); err != nil {
 				return err
 			}
-			if err := skipJSONValue(decoder); err != nil {
+			if err := skipJSONValue(decoder, depth+1); err != nil {
 				return err
 			}
 		}
@@ -449,7 +448,7 @@ func skipJSONValue(decoder *json.Decoder) error {
 		return nil
 	case '[':
 		for decoder.More() {
-			if err := skipJSONValue(decoder); err != nil {
+			if err := skipJSONValue(decoder, depth+1); err != nil {
 				return err
 			}
 		}

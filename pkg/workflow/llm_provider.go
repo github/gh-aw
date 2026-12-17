@@ -7,17 +7,12 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var llmProviderLog = logger.New("workflow:llm_provider")
 
-// LLMProvider identifies the inference provider used by an engine (e.g. "github", "anthropic", "openai").
-type LLMProvider string
-
-// String returns the string representation of the provider, satisfying the fmt.Stringer interface.
-func (p LLMProvider) String() string {
-	return string(p)
-}
+type LLMProvider = model.LLMProvider
 
 const (
 	LLMProviderGitHub    LLMProvider = "github"
@@ -53,24 +48,24 @@ func normalizeLLMProvider(provider string) LLMProvider {
 
 func resolveEngineLLMProvider(input engineInput, defaultProvider LLMProvider) LLMProvider {
 	workflowData := engineSettings(input)
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.LLMProvider == "" {
+	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().LLMProvider == "" {
 		provider := normalizeLLMProvider(string(defaultProvider))
 		llmProviderLog.Printf("Resolved LLM provider from default: %s", provider)
 		return provider
 	}
-	provider := normalizeLLMProvider(string(workflowData.EngineConfig.LLMProvider))
+	provider := normalizeLLMProvider(string(workflowData.EngineConfig().LLMProvider))
 	llmProviderLog.Printf("Resolved LLM provider from engine config: %s", provider)
 	return provider
 }
 
 func resolveEngineLLMProviderFromModel(input engineInput, defaultProvider LLMProvider) LLMProvider {
 	workflowData := engineSettings(input)
-	if workflowData != nil && workflowData.EngineConfig != nil && len(workflowData.EngineConfig.FallbackModels) > 0 &&
-		workflowData.EngineConfig.LLMProvider == "" {
-		return fallbackModelProvider(workflowData.Model, defaultProvider)
+	if workflowData != nil && workflowData.EngineConfig() != nil && len(workflowData.EngineConfig().FallbackModels) > 0 &&
+		workflowData.EngineConfig().LLMProvider == "" {
+		return fallbackModelProvider(workflowData.Model(), defaultProvider)
 	}
-	if workflowData != nil && (workflowData.EngineConfig == nil || workflowData.EngineConfig.LLMProvider == "") &&
-		strings.HasPrefix(strings.ToLower(strings.TrimSpace(workflowData.Model)), "copilot/") {
+	if workflowData != nil && (workflowData.EngineConfig() == nil || workflowData.EngineConfig().LLMProvider == "") &&
+		strings.HasPrefix(strings.ToLower(strings.TrimSpace(workflowData.Model())), "copilot/") {
 		return LLMProviderGitHub
 	}
 	return resolveEngineLLMProvider(workflowData, defaultProvider)

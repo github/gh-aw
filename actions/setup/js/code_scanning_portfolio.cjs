@@ -1,8 +1,9 @@
 // @ts-check
 "use strict";
 
-const { canonicalBytes, digest } = require("./work_queue_codec.cjs");
-const { PAYLOAD_BYTES } = require("./work_queue_limits.cjs");
+const { canonicalBytes, digest } = require("./strict_json.cjs");
+// The queue's bound on one Work payload (pkg/workqueue limits.go PayloadBytes).
+const PAYLOAD_BYTES = 16 * 1024;
 
 const POOL = "code-scanning";
 const WORKER = "code-scanning-fixer-worker";

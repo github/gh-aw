@@ -370,9 +370,9 @@ func parseGeneratedSteps(t *testing.T, generated string) []map[string]any {
 
 func TestSecretRedactionRunsWithoutWorkflowSecrets(t *testing.T) {
 	var builder strings.Builder
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
-	compiler.generateSecretRedactionStep(&builder, "", &WorkflowData{}, false)
+	compiler.generateSecretRedactionStep(compiler.stepOrderTracker, &builder, "", &WorkflowData{}, nil)
 
 	output := builder.String()
 	if !strings.Contains(output, "const { main } = require('${{ runner.temp }}/gh-aw/actions/redact_secrets.cjs');") {
@@ -395,9 +395,9 @@ func TestSecretRedactionRunsWithoutWorkflowSecrets(t *testing.T) {
 
 func TestSecretRedactionEmitsEnvMappingWithWorkflowSecrets(t *testing.T) {
 	var builder strings.Builder
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
-	compiler.generateSecretRedactionStep(&builder, "${{ secrets.MY_TOKEN }} and ${{ secrets[vars.SECRET_NAME] }}", &WorkflowData{}, false)
+	compiler.generateSecretRedactionStep(compiler.stepOrderTracker, &builder, "${{ secrets.MY_TOKEN }} and ${{ secrets[vars.SECRET_NAME] }}", &WorkflowData{}, nil)
 
 	steps := parseGeneratedSteps(t, builder.String())
 	if len(steps) != 1 {
@@ -435,8 +435,8 @@ func TestSecretRedactionPreparesFilesOnlyForCustomMasking(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var builder strings.Builder
-			compiler := NewCompiler()
-			compiler.generateSecretRedactionStep(&builder, "", &WorkflowData{Slices: FeatureSlices{SecretMasking: tt.masking}}, false)
+			compiler := newJobBuilderCompiler()
+			compiler.generateSecretRedactionStep(compiler.stepOrderTracker, &builder, "", &WorkflowData{SecretMasking: tt.masking}, nil)
 			steps := parseGeneratedSteps(t, builder.String())
 			with := steps[0]["with"].(map[string]any)
 			script := with["script"].(string)

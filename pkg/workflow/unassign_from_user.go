@@ -2,17 +2,12 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var unassignFromUserLog = logger.New("workflow:unassign_from_user")
 
-// UnassignFromUserConfig holds configuration for removing assignees from issues
-type UnassignFromUserConfig struct {
-	BaseSafeOutputConfig       `yaml:",inline"`
-	SafeOutputTargetConfig     `yaml:",inline"`
-	SafeOutputFilterConfig     `yaml:",inline"`
-	SafeOutputAllowBlockConfig `yaml:",inline"`
-}
+type UnassignFromUserConfig = model.UnassignFromUserConfig
 
 // parseUnassignFromUserConfig handles unassign-from-user configuration
 func (c *Compiler) parseUnassignFromUserConfig(outputMap map[string]any) *UnassignFromUserConfig {

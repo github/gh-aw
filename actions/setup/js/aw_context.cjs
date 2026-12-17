@@ -193,26 +193,26 @@ function readInboundAwContext(payload) {
 }
 
 /**
- * The dispatched worker input `work_queue_assignment` is exactly `{"version":5,"dispatch_id":"d_…"}`;
+ * The dispatched worker input `work_queue_assignment` is exactly `{"version":6,"dispatch_id":"d_…"}`;
  * the worker loads its Claims from the ledger by `dispatch_id`.
- * @returns {{version: 5, dispatch_id: string}}
+ * @returns {{version: 6, dispatch_id: string}}
  */
 function parseWorkQueueAssignment(raw) {
-  const { identity, parseStrictJSON } = require("./work_queue_codec.cjs");
+  const { identity, parseStrictJSON } = require("./strict_json.cjs");
   let value;
   try {
     value = typeof raw === "string" ? parseStrictJSON(raw) : raw;
-    if (!isRecord(value) || Object.keys(value).length !== 2 || value.version !== 5 || !Object.hasOwn(value, "dispatch_id")) throw new Error("shape");
+    if (!isRecord(value) || Object.keys(value).length !== 2 || value.version !== 6 || !Object.hasOwn(value, "dispatch_id")) throw new Error("shape");
     identity(value.dispatch_id, "dispatch_id");
   } catch {
     throw new TypeError("work_queue_assignment_invalid");
   }
   // prettier-ignore
-  return Object.freeze({ version: /** @type {const} */ (5), dispatch_id: /** @type {string} */ (value.dispatch_id) });
+  return Object.freeze({ version: /** @type {const} */ (6), dispatch_id: /** @type {string} */ (value.dispatch_id) });
 }
 
 function readInboundWorkQueueAssignment(payload) {
-  const { parseStrictJSON } = require("./work_queue_codec.cjs");
+  const { parseStrictJSON } = require("./strict_json.cjs");
   const assignments = [];
   for (const source of [payload?.inputs, payload?.client_payload]) {
     if (!source) continue;

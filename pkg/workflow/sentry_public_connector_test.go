@@ -36,7 +36,7 @@ func sentryPublicConsumer(t *testing.T, content string) (*Compiler, *WorkflowDat
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.version = "v0.0.0-1-g683ddf9617"
 	data, err := compiler.ParseWorkflowFile(path)
 	_, statErr := os.Stat(filepath.Join(root, ".github", "workflows", "connectors"))

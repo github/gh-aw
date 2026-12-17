@@ -5,9 +5,41 @@ package workflow
 import (
 	"testing"
 
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestWorkflowRunConclusionWithPreActivationOutput(t *testing.T) {
+	lock := compileWorkflowAndReadLock(t, `---
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+    conclusion: success
+  steps:
+    - id: probe
+      run: echo "Check for input"
+if: needs.pre_activation.outputs.probe_result == 'success'
+---
+# Check upstream input
+`)
+	var compiled struct {
+		Jobs map[string]struct {
+			If string `yaml:"if"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(lock), &compiled))
+
+	const filter = "github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success')"
+	assert.Equal(t, filter, compiled.Jobs["pre_activation"].If)
+	activation := compiled.Jobs["activation"].If
+	assert.Contains(t, activation, filter)
+	assert.Contains(t, activation, "needs.pre_activation.outputs.probe_result == 'success'")
+	assert.Contains(t, activation, "github.event.workflow_run.repository.id == github.repository_id")
+}
 
 // TestExtractWorkflowRunConclusionCondition tests the standalone helper that converts
 // on.workflow_run.conclusion into a GitHub Actions expression.
@@ -254,7 +286,7 @@ func TestExtractIfConditionMergesWorkflowRunConclusion(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
-			got, err := compiler.extractIfCondition(tt.frontmatter)
+			got, _, err := compiler.extractIfCondition(tt.frontmatter)
 			if tt.wantErr {
 				assert.Error(t, err, "should propagate error for invalid conclusion value")
 				return

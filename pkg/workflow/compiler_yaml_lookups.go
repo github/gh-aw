@@ -20,10 +20,10 @@ var gitDescribeSHAPattern = regexp.MustCompile(`-\d+-g([0-9a-f]+)$`)
 // CodingAgentEngine object), allowing it to be called in contexts where the engine object
 // is not available (e.g. compiler_yaml_step_generation.go).
 func getVersionForSetup(data *WorkflowData, registry *EngineRegistry) string {
-	if data == nil || data.EngineConfig == nil {
+	if data == nil || data.Engine == nil {
 		return ""
 	}
-	return engineInstallVersion(data.EngineConfig.ID, data.EngineConfig, registry)
+	return engineInstallVersion(data.Engine.ID, data.Engine, registry)
 }
 
 func engineInstallVersion(engineID string, config *EngineConfig, registry *EngineRegistry) string {
@@ -91,7 +91,7 @@ func getAWFVersionForSetup(input engineInput) string {
 // getInstallationVersion returns the version that will be installed for the given engine.
 // This matches the logic in BuildStandardNpmEngineInstallSteps.
 func getInstallationVersion(data *WorkflowData, engine CodingAgentEngine, registry *EngineRegistry) string {
-	return engineInstallVersion(engine.GetID(), data.EngineConfig, registry)
+	return engineInstallVersion(engine.GetID(), data.Engine, registry)
 }
 
 func getDefaultCopilotCLIVersion(config *EngineConfig) string {
@@ -167,11 +167,11 @@ func (c *Compiler) collectEngineVersionsForMetadata(data *WorkflowData) map[stri
 		mainEngineID = string(constants.DefaultEngine)
 	}
 	if mainEngineID == string(constants.CopilotEngine) {
-		versions[mainEngineID] = getDefaultCopilotCLIVersion(data.EngineConfig)
+		versions[mainEngineID] = getDefaultCopilotCLIVersion(data.Engine)
 	}
 	activeEngineIDs := map[string]struct{}{mainEngineID: {}}
 
-	applyMetadataEngineVersionOverrides(versions, data.EngineConfig, mainEngineID)
+	applyMetadataEngineVersionOverrides(versions, data.Engine, mainEngineID)
 	if IsDetectionJobEnabled(data.SafeOutputs) && data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil {
 		detectionConfig := data.SafeOutputs.ThreatDetection.EngineConfig
 		detectionEngineID := mainEngineID
@@ -180,8 +180,7 @@ func (c *Compiler) collectEngineVersionsForMetadata(data *WorkflowData) map[stri
 		}
 		activeEngineIDs[detectionEngineID] = struct{}{}
 		// When both jobs use Copilot, keep the main default unless the detector pins a version.
-		if detectionEngineID == string(constants.CopilotEngine) && detectionEngineID != mainEngineID &&
-			isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
+		if detectionEngineID == string(constants.CopilotEngine) && detectionEngineID != mainEngineID {
 			detectionData := bundledDetectorConfig(data, detectionEngineID)
 			versions[detectionEngineID] = getDefaultCopilotCLIVersion(detectionData)
 		}
@@ -222,16 +221,15 @@ func applyMetadataEngineVersionOverrides(versions map[string]string, engineConfi
 }
 
 func (c *Compiler) copilotSDKVersionForMetadata(data *WorkflowData, mainEngineID string) string {
-	if mainEngineID == string(constants.CopilotEngine) && data.EngineConfig != nil && data.EngineConfig.CopilotSDK {
-		return copilotSDKInstallVersion(data.EngineConfig)
+	if mainEngineID == string(constants.CopilotEngine) && data.Engine != nil && data.Engine.CopilotSDK {
+		return copilotSDKInstallVersion(data.Engine)
 	}
 
-	// Inline detection resets CopilotSDK and does not install it.
-	if !IsDetectionJobEnabled(data.SafeOutputs) || !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
+	if !IsDetectionJobEnabled(data.SafeOutputs) {
 		return ""
 	}
 
-	detectionEngineID := c.getExternalThreatDetectionEngineID(data)
+	detectionEngineID := c.getThreatDetectionEngineID(data)
 	if detectionEngineID != string(constants.CopilotEngine) {
 		return ""
 	}
@@ -246,7 +244,7 @@ func copilotSDKInstallVersion(config *EngineConfig) string {
 	if selectDefaultCopilotSDKInstallSpec(config).npm == nil {
 		return string(constants.DefaultCopilotSDKVersion)
 	}
-	if pin := config.CopilotSDKPin; pin != nil && pin.valid() {
+	if pin := config.CopilotSDKPin; pin != nil && pin.Valid() {
 		return pin.Version
 	}
 	return string(constants.DefaultCopilotSDKNPMVersion)

@@ -93,7 +93,6 @@ Test workflow to verify sandbox.agent: awf enables firewall.
 
 		// Compile the workflow
 		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
 
 		if err := compiler.CompileWorkflow(workflowPath); err != nil {
 			t.Fatalf("Compilation failed: %v", err)
@@ -139,7 +138,6 @@ Test workflow to verify default sandbox.agent behavior (awf).
 
 		// Compile the workflow
 		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
 
 		if err := compiler.CompileWorkflow(workflowPath); err != nil {
 			t.Fatalf("Compilation failed: %v", err)

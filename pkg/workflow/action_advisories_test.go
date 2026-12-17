@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
@@ -271,7 +273,7 @@ jobs:
 	t.Run("advisory match fails compilation", func(t *testing.T) {
 		calls := 0
 		compiler := NewCompiler(WithLint(true))
-		compiler.SetActionAdvisoryChecker(NewActionAdvisoryChecker(mockAdvisoryFetcher(t, &calls)))
+		compiler.actionAdvisories = NewActionAdvisoryChecker(mockAdvisoryFetcher(t, &calls))
 		err := compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md")
 		require.ErrorContains(t, err, "[known-vulnerable-actions]")
 		require.ErrorContains(t, err, "GHSA-mrrh-fwg8-r2c3 (high severity")
@@ -279,9 +281,9 @@ jobs:
 	})
 	t.Run("lookup failure only warns", func(t *testing.T) {
 		compiler := NewCompiler(WithLint(true))
-		compiler.SetActionAdvisoryChecker(NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
+		compiler.actionAdvisories = NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
 			return nil, errors.New("offline")
-		}))
+		})
 		output := testutil.CaptureStderr(t, func() {
 			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md"))
 		})
@@ -429,6 +431,71 @@ func TestActionAdvisoryCheckerBatchesAcrossWorkflows(t *testing.T) {
 	assert.Zero(t, restCalls)
 }
 
+func TestActionAdvisoryCheckerConcurrentLookups(t *testing.T) {
+	const warm = "steps:\n  - uses: tj-actions/changed-files@v45.0.7\n"
+	const shared = "  - uses: example/shared@v1.0.0\n"
+	var cached []GitHubActionAdvisory
+	require.NoError(t, json.Unmarshal([]byte(tjActionsAdvisoriesJSON), &cached))
+
+	for _, mode := range []string{"GraphQL", "REST fallback"} {
+		test := func(t *testing.T) {
+			release := make(chan struct{})
+			var sharedCalls atomic.Int32
+			fetch := func(repo string) []GitHubActionAdvisory {
+				if repo == "tj-actions/changed-files" {
+					return cached
+				}
+				if repo == "example/shared" {
+					sharedCalls.Add(1)
+					<-release
+				}
+				return nil
+			}
+			checker := NewActionAdvisoryChecker(func(_ context.Context, repo string) ([]GitHubActionAdvisory, error) {
+				return fetch(repo), nil
+			})
+			checker.batch = func(_ context.Context, packages []string) (map[string][]GitHubActionAdvisory, error) {
+				if mode == "REST fallback" {
+					return nil, errors.New("GraphQL unavailable")
+				}
+				results := make(map[string][]GitHubActionAdvisory)
+				for _, pkg := range packages {
+					results[pkg] = fetch(pkg)
+				}
+				return results, nil
+			}
+			run := func(content string) {
+				index, err := checker.Index(t.Context(), nil, content)
+				if err != nil {
+					t.Errorf("indexing %q: %v", content, err)
+					return
+				}
+				if content == warm {
+					assert.Len(t, index["tj-actions/changed-files@v45.0.7"], 1)
+				}
+			}
+			run(warm)
+			go run("steps:\n  - uses: example/first@v1.0.0\n" + shared)
+			synctest.Wait()
+			assert.Equal(t, int32(1), sharedCalls.Load(), "first workflow is fetching the shared package")
+
+			go run("steps:\n" + shared + "  - uses: example/last@v1.0.0\n")
+			hit := false
+			go func() {
+				run(warm)
+				hit = true
+			}()
+			// The second miss must reach the gate before the first fetch publishes.
+			synctest.Wait()
+			assert.True(t, hit, "cached lookup waited for an unrelated fetch")
+			close(release)
+			synctest.Wait()
+			assert.Equal(t, int32(1), sharedCalls.Load(), "overlapping workflows must share the cold fetch")
+		}
+		t.Run(mode, func(t *testing.T) { synctest.Test(t, test) })
+	}
+}
+
 func TestActionAdvisoryCheckerFallsBackToRESTWhenBatchFails(t *testing.T) {
 	batchCalls, restCalls := 0, 0
 	checker := NewActionAdvisoryChecker(mockAdvisoryFetcher(t, &restCalls))
@@ -489,9 +556,9 @@ jobs:
 `
 	lint := func(advisories ...GitHubActionAdvisory) error {
 		compiler := NewCompiler(WithLint(true))
-		compiler.SetActionAdvisoryChecker(NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
+		compiler.actionAdvisories = NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
 			return advisories, nil
-		}))
+		})
 		return compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md")
 	}
 

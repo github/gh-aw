@@ -172,7 +172,7 @@ tools:
 			require.NoError(t, err)
 
 			// Check HasExplicitGitHubTool field
-			assert.Equal(t, tt.expectHasExplicitGitHub, workflowData.Tools.hasExplicitGitHubTool,
+			assert.Equal(t, tt.expectHasExplicitGitHub, workflowData.Tools.HasExplicitGitHubTool,
 				"HasExplicitGitHubTool should be %v", tt.expectHasExplicitGitHub)
 		})
 	}

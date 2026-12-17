@@ -17,7 +17,7 @@ func TestCompiler_SetFileTracker_Simple(t *testing.T) {
 	mockTracker := &SimpleMockFileTracker{}
 
 	// Set tracker
-	compiler.SetFileTracker(mockTracker)
+	compiler.fileTracker = mockTracker
 
 	// Verify tracker was set
 	if compiler.fileTracker != mockTracker {
@@ -25,7 +25,7 @@ func TestCompiler_SetFileTracker_Simple(t *testing.T) {
 	}
 
 	// Set to nil
-	compiler.SetFileTracker(nil)
+	compiler.fileTracker = nil
 
 	// Verify tracker is nil
 	if compiler.fileTracker != nil {

@@ -22,14 +22,12 @@ func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
 	minted := document["steps"].([]any)[0].(map[string]any)
 	require.Equal(t, "write", minted["with"].(map[string]any)["permission-issues"])
 	require.Equal(t, "always()", minted["if"])
-	steps = append(steps, "        with:\n")
-	compiler.addWorkQueueProjectorToken(&steps, data, "conclusion")
 	result := strings.Join(steps, "")
 	require.Contains(t, result, "id: work-queue-projector-token")
 	require.Contains(t, result, "permission-contents: write")
 	require.Contains(t, result, "permission-issues: write")
 	require.Contains(t, result, "permission-actions: read")
-	require.Contains(t, result, "github-token: ${{ steps.work-queue-projector-token.outputs.token }}")
+	require.Equal(t, "${{ steps.work-queue-projector-token.outputs.token }}", compiler.workQueueProjectorToken(data, "conclusion"))
 	require.NotContains(t, result, "steps.safe-outputs-app-token.outputs.token")
 	require.Contains(t, result, "if: always()")
 }
@@ -39,7 +37,7 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 	wq, err := decodeWorkQueue(nil, map[string]any{"work-queue": map[string]any{"worker": true, "issues": true}})
 	require.NoError(t, err)
 	data := &WorkflowData{
-		Slices:      FeatureSlices{WorkQueue: wq},
+		Tools:       &ToolsConfig{WorkQueue: wq},
 		SafeOutputs: &SafeOutputsConfig{TokenBroker: true},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
@@ -48,6 +46,7 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 	var activation []struct {
 		ID   string            `yaml:"id"`
 		If   string            `yaml:"if"`
+		Env  map[string]string `yaml:"env"`
 		With map[string]string `yaml:"with"`
 	}
 	require.NoError(t, yaml.Unmarshal([]byte(strings.Join(ctx.steps, "")), &activation))
@@ -55,12 +54,12 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 	require.Equal(t, "work-queue-activation-broker-token", activation[0].ID)
 	require.Contains(t, activation[0].With["script"], "getBrokerToken('github-app'")
 	require.Equal(t, "work_queue_snapshot", activation[1].ID)
-	require.Equal(t, "${{ steps.work-queue-activation-broker-token.outputs.token }}", activation[1].With["github-token"])
+	require.Equal(t, "${{ steps.work-queue-activation-broker-token.outputs.token }}", activation[1].Env["GH_AW_WORK_QUEUE_TOKEN"])
 	require.Equal(t, "always()", activation[2].If)
 	require.Contains(t, activation[2].With["script"], "invalidateBrokerTokens")
 
 	conclusion := strings.Join(compiler.buildWorkQueueTerminationStep(data), "")
-	require.Contains(t, conclusion, "github-token: ${{ steps.safe-outputs-app-token.outputs.token }}")
+	require.Contains(t, conclusion, "GH_AW_WORK_QUEUE_TOKEN: ${{ steps.safe-outputs-app-token.outputs.token }}")
 	require.NotContains(t, conclusion, "secrets.GITHUB_TOKEN")
 	require.NotContains(t, conclusion, "work-queue-projector-token")
 }
@@ -99,7 +98,7 @@ func TestWorkQueueIssuesConfiguration(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			config := workQueueIssuesConfig(&WorkflowData{Slices: FeatureSlices{WorkQueue: wq}})
+			config := workQueueIssuesConfig(&WorkflowData{Tools: &ToolsConfig{WorkQueue: wq}})
 			if test.label == "" {
 				require.Nil(t, config)
 				return
@@ -127,7 +126,7 @@ func TestWorkQueueIssuesImportedOrphanedAge(t *testing.T) {
 
 	data, err := NewCompiler().ParseWorkflowFile(main)
 	require.NoError(t, err)
-	require.NoError(t, data.Slices.WorkQueue.DecodeError())
+	require.NoError(t, data.EffectiveTools().WorkQueue.DecodeError())
 	config := workQueueIssuesConfig(data)
 	require.NotNil(t, config)
 	require.Equal(t, 7, config.OrphanedAfterDays)
@@ -147,8 +146,8 @@ func TestWorkQueueIssuesCompilationUsesExistingJobs(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, RepoConfigFileName), []byte(config), 0o600))
 		compiler := NewCompiler(WithVersion("integration"))
 		compiler.gitRoot = dir
-		compiler.SetApprove(true)
-		compiler.SetTrialMode(trial)
+		compiler.approve = true
+		compiler.trialMode = trial
 		require.NoError(t, compiler.CompileWorkflow(file))
 		data, err := os.ReadFile(filepath.Join(dir, "worker.lock.yml"))
 		require.NoError(t, err)

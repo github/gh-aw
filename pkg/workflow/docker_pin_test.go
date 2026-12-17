@@ -145,28 +145,25 @@ func TestApplyContainerPins_DefaultFirewallVersion(t *testing.T) {
 	}
 }
 
-// TestCollectDockerImages_StoresInWorkflowData verifies that collectDockerImages
-// populates workflowData.DockerImages and DockerImagePins with the collected image refs.
-func TestCollectDockerImages_StoresInWorkflowData(t *testing.T) {
+// TestCollectDockerImages_RecordsInventoryWithoutMutatingWorkflowData verifies
+// that collectDockerImagesWithInventory returns collected image refs and pins
+// without writing them back onto WorkflowData.
+func TestCollectDockerImages_RecordsInventoryWithoutMutatingWorkflowData(t *testing.T) {
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		Sandbox: SandboxConfig{
 			MCP: &sandbox.MCPConfig{
 				Container: constants.DefaultMCPGatewayContainer,
 			},
-		}},
+		},
 	}
 
 	tools := map[string]any{}
 
-	images := collectDockerImages(tools, workflowData, ActionModeRelease)
+	images, imagePins := collectDockerImagesWithInventory(tools, workflowData, ActionModeRelease, actionPinServices{})
 
-	// DockerImages on workflowData should now be populated (MCP gateway from sandbox config).
-	require.NotEmpty(t, workflowData.DockerImages, "DockerImages should be populated after collectDockerImages")
-	assert.Equal(t, images, workflowData.DockerImages, "DockerImages should match the returned slice")
-
-	// DockerImagePins should also be populated with matching Image fields.
-	require.NotEmpty(t, workflowData.DockerImagePins, "DockerImagePins should be populated")
-	assert.Len(t, workflowData.DockerImagePins, len(workflowData.DockerImages), "pin count should match image count")
+	require.NotEmpty(t, images, "DockerImages should be collected")
+	require.NotEmpty(t, imagePins, "DockerImagePins should be collected")
+	assert.Len(t, imagePins, len(images), "pin count should match image count")
 }
 
 func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
@@ -175,9 +172,9 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
 		t.Run(string(runtime), func(t *testing.T) {
 			data := &WorkflowData{
-				Slices: FeatureSlices{Sandbox: SandboxConfig{
+				Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{Runtime: runtime},
-				}},
+				},
 			}
 
 			images := collectDockerImages(nil, data, ActionModeRelease)
@@ -191,9 +188,9 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDocker},
-		}},
+		},
 	}
 	assert.NotContains(t, collectDockerImages(nil, data, ActionModeRelease), defaultMicroVMProbeImage)
 }
@@ -201,10 +198,10 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {
 	workflowData := &WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{StructuralDiffs: true}}}
 
-	images := collectDockerImages(map[string]any{}, workflowData, ActionModeRelease)
+	images, imagePins := collectDockerImagesWithInventory(map[string]any{}, workflowData, ActionModeRelease, actionPinServices{})
 
 	assert.Contains(t, images, isolatedLSPImage)
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{
+	assert.Contains(t, imagePins, GHAWManifestContainer{
 		Image:       "node:24-bookworm-slim",
 		PinnedImage: isolatedLSPImage,
 	})
@@ -221,30 +218,30 @@ func TestCollectDockerImages_SandboxAgentImagesAndProjectMappings(t *testing.T) 
 	mappedSquid := "mirror.example.com/squid:0.28.4@sha256:" + strings.Repeat("e", 64)
 
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "claude"},
-		Slices: FeatureSlices{
-			Network: NetworkPermissions{
-				Firewall: &FirewallConfig{
-					Enabled: true,
-					Version: "0.28.4",
+		Engine: &EngineConfig{ID: "claude"},
+		Network: NetworkPermissions{
+			Firewall: &FirewallConfig{
+				Enabled: true,
+				Version: "0.28.4",
+			},
+		},
+		Sandbox: SandboxConfig{
+			Agent: &AgentSandboxConfig{
+				Images: map[string]string{
+					awfImageRoleSquid:    pinnedSquid,
+					awfImageRoleAgent:    pinnedAgent,
+					awfImageRoleAPIProxy: pinnedAPIProxy,
 				},
-			}, Sandbox: SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Images: map[string]string{
-						awfImageRoleSquid:    pinnedSquid,
-						awfImageRoleAgent:    pinnedAgent,
-						awfImageRoleAPIProxy: pinnedAPIProxy,
-					},
-				},
-			}},
-		ContainerPinMappings: map[string]string{
-			constants.DefaultFirewallRegistry + "/squid:0.28.4": mappedSquid,
-			constants.DefaultAlpineImage:                        mappedAlpine,
+			},
 		},
 	}
+	pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+		constants.DefaultFirewallRegistry + "/squid:0.28.4": mappedSquid,
+		constants.DefaultAlpineImage:                        mappedAlpine,
+	}}}
 
 	require.NoError(t, validateSandboxAgentImages(workflowData))
-	images := collectDockerImages(map[string]any{"agentic-workflows": map[string]any{}}, workflowData, ActionModeRelease)
+	images, imagePins := collectDockerImagesWithInventory(map[string]any{"agentic-workflows": map[string]any{}}, workflowData, ActionModeRelease, pins)
 
 	assert.Contains(t, images, pinnedSquid, "sandbox.agent.images squid override should be used for pre-pull")
 	assert.Contains(t, images, pinnedAgent, "sandbox.agent.images agent override should be used for pre-pull")
@@ -253,31 +250,31 @@ func TestCollectDockerImages_SandboxAgentImagesAndProjectMappings(t *testing.T) 
 	assert.NotContains(t, images, mappedSquid, "project mapping must not replace an authoritative AWF manifest role")
 	assert.NotContains(t, images, constants.DefaultFirewallRegistry+"/squid:0.28.4", "default squid image should not be collected when overridden")
 	assert.NotContains(t, images, constants.DefaultFirewallRegistry+"/agent:0.28.4", "default agent image should not be collected when overridden")
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{Image: pinnedSquid})
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{Image: pinnedAgent})
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{Image: pinnedAPIProxy})
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{Image: mappedAlpine})
+	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedSquid})
+	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedAgent})
+	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedAPIProxy})
+	assert.Contains(t, imagePins, GHAWManifestContainer{Image: mappedAlpine})
 }
 
 func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *testing.T) {
 	pinnedSquid := "registry.example.com/shared/image:v0.28.4@sha256:" + strings.Repeat("a", 64)
 	mappedMCP := "mirror.example.com/mcp/image:v0.28.4@sha256:" + strings.Repeat("b", 64)
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "claude"},
-		Slices: FeatureSlices{
-			Network: NetworkPermissions{
-				Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
-			}, Sandbox: SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Images: map[string]string{
-						awfImageRoleSquid:    pinnedSquid,
-						awfImageRoleAgent:    testPinnedAgent,
-						awfImageRoleAPIProxy: testPinnedAPIProxy,
-					},
+		Engine: &EngineConfig{ID: "claude"},
+		Network: NetworkPermissions{
+			Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
+		},
+		Sandbox: SandboxConfig{
+			Agent: &AgentSandboxConfig{
+				Images: map[string]string{
+					awfImageRoleSquid:    pinnedSquid,
+					awfImageRoleAgent:    testPinnedAgent,
+					awfImageRoleAPIProxy: testPinnedAPIProxy,
 				},
-			}},
-		ContainerPinMappings: map[string]string{pinnedSquid: mappedMCP},
+			},
+		},
 	}
+	pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{pinnedSquid: mappedMCP}}}
 	tools := map[string]any{
 		"custom": map[string]any{
 			"type":      "stdio",
@@ -285,27 +282,27 @@ func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *tes
 		},
 	}
 
-	images := collectDockerImages(tools, workflowData, ActionModeRelease)
+	images, imagePins := collectDockerImagesWithInventory(tools, workflowData, ActionModeRelease, pins)
 
 	assert.Contains(t, images, pinnedSquid, "AWF must predownload its authoritative manifest reference")
 	assert.Contains(t, images, mappedMCP, "the colliding non-AWF container must still use its project mapping")
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{Image: pinnedSquid})
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{Image: mappedMCP})
+	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedSquid})
+	assert.Contains(t, imagePins, GHAWManifestContainer{Image: mappedMCP})
 }
 
 func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 	newData := func() *WorkflowData {
 		return &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "claude"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "claude"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
-			}},
+			},
 		}
 	}
 
 	t.Run("enclaves include the selected executor and shared MCP server", func(t *testing.T) {
 		data := newData()
-		data.Slices.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{Script: &ScriptEnclaveConfig{}}}}
+		data.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{Script: &ScriptEnclaveConfig{}}}}
 
 		images := collectDockerImages(nil, data, ActionModeRelease)
 
@@ -315,7 +312,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 	t.Run("raw DIFC proxy configuration includes the CLI proxy sidecar", func(t *testing.T) {
 		data := newData()
-		data.Slices.Sandbox = SandboxConfig{
+		data.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{Args: []string{"--difc-proxy-host=awmg-mcpg:18443"}},
 		}
 
@@ -326,7 +323,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 	t.Run("legacy DNS-over-HTTPS includes the DoH sidecar", func(t *testing.T) {
 		data := newData()
-		data.Slices.Sandbox = SandboxConfig{
+		data.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Runtime: AgentRuntimeDockerSudoIptables,
 				Args:    []string{"--dns-over-https=https://dns.google/dns-query"},
@@ -340,7 +337,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 	t.Run("DinD pre-staging includes its helper image", func(t *testing.T) {
 		data := newData()
-		data.Slices.Network.Firewall.Args = []string{"--dind-pre-stage-dirs"}
+		data.Network.Firewall.Args = []string{"--dind-pre-stage-dirs"}
 
 		images := collectDockerImages(nil, data, ActionModeRelease)
 
@@ -360,15 +357,15 @@ func TestCollectDockerImages_SafeOutputsAddsGhAwNodeImage(t *testing.T) {
 		},
 	}
 
-	images := collectDockerImages(map[string]any{}, workflowData, ActionModeRelease)
+	images, imagePins := collectDockerImagesWithInventory(map[string]any{}, workflowData, ActionModeRelease, actionPinServices{})
 
 	pinnedGhAwNodeImage := resolveContainerImage(constants.DefaultGhAwNodeImage, nil)
 	ghAwNodePin, ok := getEmbeddedContainerPin(constants.DefaultGhAwNodeImage)
 	require.True(t, ok, "embedded pin must exist for %s", constants.DefaultGhAwNodeImage)
 	assert.Contains(t, images, pinnedGhAwNodeImage,
 		"safe-outputs should add the gh-aw-node container image to the Docker pull list")
-	require.NotEmpty(t, workflowData.DockerImagePins, "DockerImagePins should be populated")
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{
+	require.NotEmpty(t, imagePins, "DockerImagePins should be collected")
+	assert.Contains(t, imagePins, GHAWManifestContainer{
 		Image:       constants.DefaultGhAwNodeImage,
 		Digest:      ghAwNodePin.Digest,
 		PinnedImage: ghAwNodePin.PinnedImage,
@@ -416,12 +413,11 @@ func TestMergeDockerImagePins(t *testing.T) {
 func TestApplyContainerPins_ContainerPinMappings(t *testing.T) {
 	const digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	t.Run("digest-pinned mapped image returned as mapped", func(t *testing.T) {
-		workflowData := &WorkflowData{
-			ContainerPinMappings: map[string]string{
-				"ghcr.io/owner/image:v1": "registry.acme.com/image:v1@sha256:" + digest,
-			},
-		}
-		refs, pinEntries := applyContainerPins([]string{"ghcr.io/owner/image:v1"}, workflowData)
+		workflowData := &WorkflowData{}
+		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+			"ghcr.io/owner/image:v1": "registry.acme.com/image:v1@sha256:" + digest,
+		}}}
+		refs, pinEntries := applyContainerPinsWithPins([]string{"ghcr.io/owner/image:v1"}, workflowData, pins)
 		require.Len(t, refs, 1)
 		assert.Equal(t, "registry.acme.com/image:v1@sha256:"+digest, refs[0],
 			"source image should be redirected to the mapped registry")
@@ -431,12 +427,11 @@ func TestApplyContainerPins_ContainerPinMappings(t *testing.T) {
 	})
 
 	t.Run("unmapped image passes through unchanged", func(t *testing.T) {
-		workflowData := &WorkflowData{
-			ContainerPinMappings: map[string]string{
-				"other.registry.io/image:v1": "registry.acme.com/image:v1@sha256:" + digest,
-			},
-		}
-		refs, _ := applyContainerPins([]string{"ghcr.io/owner/image:v1"}, workflowData)
+		workflowData := &WorkflowData{}
+		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+			"other.registry.io/image:v1": "registry.acme.com/image:v1@sha256:" + digest,
+		}}}
+		refs, _ := applyContainerPinsWithPins([]string{"ghcr.io/owner/image:v1"}, workflowData, pins)
 		require.Len(t, refs, 1)
 		assert.Equal(t, "ghcr.io/owner/image:v1", refs[0],
 			"image not in mappings should be returned unchanged")
@@ -445,17 +440,17 @@ func TestApplyContainerPins_ContainerPinMappings(t *testing.T) {
 	t.Run("digest-pinned non-AWF image is still eligible for mapping", func(t *testing.T) {
 		source := "ghcr.io/owner/image:v1@sha256:" + digest
 		mapped := "registry.acme.com/image:v1@sha256:" + strings.Repeat("a", 64)
-		workflowData := &WorkflowData{
-			ContainerPinMappings: map[string]string{source: mapped},
-		}
-		refs, _ := applyContainerPins([]string{source}, workflowData)
+		workflowData := &WorkflowData{}
+		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{source: mapped}}}
+		refs, _ := applyContainerPinsWithPins([]string{source}, workflowData, pins)
 		require.Len(t, refs, 1)
 		assert.Equal(t, mapped, refs[0])
 	})
 
 	t.Run("nil ContainerPinMappings leaves images unchanged", func(t *testing.T) {
 		workflowData := &WorkflowData{}
-		refs, _ := applyContainerPins([]string{"ghcr.io/owner/image:v1"}, workflowData)
+		pins := actionPinServices{}
+		refs, _ := applyContainerPinsWithPins([]string{"ghcr.io/owner/image:v1"}, workflowData, pins)
 		require.Len(t, refs, 1)
 		assert.Equal(t, "ghcr.io/owner/image:v1", refs[0])
 	})
@@ -467,17 +462,16 @@ func TestApplyContainerPins_ContainerPinMappings(t *testing.T) {
 func TestCollectDockerImages_DefaultAlpineContainerPinMapping(t *testing.T) {
 	const digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	mapped := "registry.acme.com/alpine@sha256:" + digest
-	workflowData := &WorkflowData{
-		ContainerPinMappings: map[string]string{
-			constants.DefaultAlpineImage: mapped,
-		},
-	}
+	workflowData := &WorkflowData{}
+	pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+		constants.DefaultAlpineImage: mapped,
+	}}}
 
 	tools := map[string]any{
 		"agentic-workflows": map[string]any{},
 	}
 
-	images := collectDockerImages(tools, workflowData, ActionModeRelease)
+	images := collectDockerImagesWithPins(tools, workflowData, ActionModeRelease, pins)
 
 	assert.Contains(t, images, mapped,
 		"DefaultAlpineImage should be replaced by the container_pins mapped image in the pre-download list")
@@ -546,12 +540,13 @@ func TestResolveMCPGatewayContainerImagePreservesDigest(t *testing.T) {
 	})
 	t.Run("default gateway reviewed digest", func(t *testing.T) {
 		image := string(constants.DefaultMCPGatewayContainer) + ":" + string(constants.DefaultMCPGatewayVersion)
-		assert.Equal(t, image+"@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43",
+		assert.Equal(t, image+"@sha256:356c8bc3afc73379fe8aa4bc56d60c79ea97f8562130c3f7d457380aaa22e562",
 			resolveMCPGatewayContainerImage(image, nil))
 	})
 	t.Run("mapped digest", func(t *testing.T) {
-		data := &WorkflowData{ContainerPinMappings: map[string]string{image: pinned}}
-		assert.Equal(t, pinned, resolveMCPGatewayContainerImage(image, data))
+		data := &WorkflowData{}
+		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{image: pinned}}}
+		assert.Equal(t, pinned, resolveMCPGatewayContainerImageWithPins(image, data, pins))
 	})
 }
 
@@ -560,35 +555,32 @@ func TestResolveMCPGatewayContainerImagePreservesDigest(t *testing.T) {
 func TestResolveContainerImage_AppliesContainerPinMapping(t *testing.T) {
 	const digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	t.Run("mapped image returns digest-pinned redirected image", func(t *testing.T) {
-		data := &WorkflowData{
-			ContainerPinMappings: map[string]string{
-				"ghcr.io/owner/img:v1": "registry.acme.com/img:v1@sha256:" + digest,
-			},
-		}
-		got := resolveContainerImage("ghcr.io/owner/img:v1", data)
+		data := &WorkflowData{}
+		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+			"ghcr.io/owner/img:v1": "registry.acme.com/img:v1@sha256:" + digest,
+		}}}
+		got := resolveContainerImageWithPins("ghcr.io/owner/img:v1", data, pins)
 		assert.Equal(t, "registry.acme.com/img:v1@sha256:"+digest, got,
 			"resolveContainerImage should return the mapped replacement image")
 	})
 
 	t.Run("mapped image does not inherit embedded pin from source", func(t *testing.T) {
-		data := &WorkflowData{
-			ContainerPinMappings: map[string]string{
-				"node:lts-alpine": "registry.acme.com/node:lts-alpine@sha256:" + digest,
-			},
-		}
-		got := resolveContainerImage("node:lts-alpine", data)
+		data := &WorkflowData{}
+		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+			"node:lts-alpine": "registry.acme.com/node:lts-alpine@sha256:" + digest,
+		}}}
+		got := resolveContainerImageWithPins("node:lts-alpine", data, pins)
 		assert.Equal(t, "registry.acme.com/node:lts-alpine@sha256:"+digest, got,
 			"mapped image keeps its configured digest instead of the source image digest")
 	})
 
 	t.Run("unmapped image passes through to normal resolution", func(t *testing.T) {
-		data := &WorkflowData{
-			ContainerPinMappings: map[string]string{
-				"other.registry.io/image:v1": "registry.acme.com/image:v1@sha256:" + digest,
-			},
-		}
+		data := &WorkflowData{}
+		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+			"other.registry.io/image:v1": "registry.acme.com/image:v1@sha256:" + digest,
+		}}}
 		// node:lts-alpine is not in the mappings but has an embedded digest pin.
-		got := resolveContainerImage("node:lts-alpine", data)
+		got := resolveContainerImageWithPins("node:lts-alpine", data, pins)
 		assert.Contains(t, got, "sha256:",
 			"unmapped image should still be resolved through normal digest-pin path")
 	})

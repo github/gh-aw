@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var safeOutputsAppLog = logger.New("workflow:safe_outputs_app")
@@ -18,8 +19,7 @@ var githubExpressionWhitespaceReplacer = strings.NewReplacer("\r\n", " ", "\n", 
 // GitHub App Configuration
 // ========================================
 
-// GitHubAppConfig holds configuration for GitHub App-based token minting.
-type GitHubAppConfig = githubapp.Config
+type GitHubAppConfig = model.GitHubAppConfig
 
 // ========================================
 // App Configuration Parsing

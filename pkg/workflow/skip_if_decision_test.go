@@ -18,7 +18,7 @@ import (
 func TestResolveSkipIfDecision(t *testing.T) {
 	firewallEnabledData := func() *WorkflowData {
 		return &WorkflowData{
-			Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+			Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 		}
 	}
 
@@ -92,7 +92,7 @@ func TestSkipIfDecisionEngineEnv(t *testing.T) {
 	for _, phase := range []string{"agent", "detection", "evals"} {
 		t.Run(phase, func(t *testing.T) {
 			data := testRun(phase, &WorkflowData{
-				Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Is @reports/progress.md complete?"}}},
+				SkipIfDecision: skipifdecision.Config{Questions: []string{"Is @reports/progress.md complete?"}},
 			})
 			env := map[string]string{}
 			applyEngineCwdEnv(env, data)
@@ -276,23 +276,23 @@ func TestSkipIfDecisionDeclarativeExecution(t *testing.T) {
 					engine, err := NewBehaviorDefinedEngine(definition)
 					require.NoError(t, err)
 					data := &WorkflowData{
-						Name:         "declarative",
-						WorkflowID:   "declarative",
-						EngineConfig: &EngineConfig{ID: definition.ID},
-						Slices: FeatureSlices{Network: NetworkPermissions{
+						DisplayName: "declarative",
+						WorkflowID:  "declarative",
+						Engine:      &EngineConfig{ID: definition.ID},
+						Network: NetworkPermissions{
 							Allowed:  []string{"defaults"},
 							Firewall: &FirewallConfig{Enabled: true},
-						}},
+						},
 					}
 					if phase == "empty" {
-						data.Slices.SkipIfDecision = skipifdecision.Config{Questions: []string{}}
+						data.SkipIfDecision = skipifdecision.Config{Questions: []string{}}
 					} else if phase != "absent" {
-						data.Slices.SkipIfDecision = skipifdecision.Config{Questions: []string{"Is @context/task.md complete?"}}
+						data.SkipIfDecision = skipifdecision.Config{Questions: []string{"Is @context/task.md complete?"}}
 					}
 					run := testRun(phase, data)
 					steps := engine.GetExecutionSteps(run, "/tmp/test.log")
 					if durable {
-						data.EngineConfig.Durable = &DurableConfig{RetentionDays: 7}
+						data.Engine.Durable = &DurableConfig{RetentionDays: 7}
 						plan, err := engine.GetDurableExecutionPlan(data, "/tmp/test.log")
 						require.NoError(t, err)
 						steps = plan.ExecutionSteps

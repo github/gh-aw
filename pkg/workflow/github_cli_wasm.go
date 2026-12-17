@@ -72,6 +72,8 @@ func ForceGHHostEnv(cmd *exec.Cmd, host string) {
 // ForceGitHubComGHEnv is a no-op in Wasm: gh CLI subprocesses are not run.
 func ForceGitHubComGHEnv(cmd *exec.Cmd) {}
 
+func forceGitHubComGHEnv(context.Context, *exec.Cmd) {}
+
 // SetOriginRemoteHostDetector is a no-op in Wasm builds; GH CLI is unavailable.
 func SetOriginRemoteHostDetector(_ func() string) {}
 

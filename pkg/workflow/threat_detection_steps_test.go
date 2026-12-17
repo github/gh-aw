@@ -36,8 +36,13 @@ func TestNpmLockfileEvidence(t *testing.T) {
 			if tt.network != nil {
 				networkCfg = *tt.network
 			}
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Slices: FeatureSlices{Network: networkCfg, WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": tt.bundled}}}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: config}}
-			job := strings.Join(c.buildDetectionJobSteps(data), "")
+			data := &WorkflowData{
+				Engine:         &EngineConfig{ID: "copilot"},
+				Network:        networkCfg,
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": tt.bundled}},
+				SafeOutputs:    &SafeOutputsConfig{ThreatDetection: config},
+			}
+			job := strings.Join(c.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 			assert.Equal(t, tt.step, strings.Contains(job, "stage_npm_metadata.cjs"))
 			assert.Equal(t, tt.step, strings.Contains(job, "--npm-lockfile-evidence"))
 			assert.Equal(t, tt.requests, strings.Contains(job, "NPM_METADATA_ALLOWED: 'true'"))
@@ -56,11 +61,12 @@ func TestNpmLockfileEvidence(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		Slices:       FeatureSlices{Network: NetworkPermissions{Allowed: []string{"registry.npmjs.org"}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--allow-domains=registry.npmjs.org"}}}},
-		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{NpmLockfilePackages: []string{"semver"}}},
+		Engine:      &EngineConfig{ID: "copilot"},
+		Network:     NetworkPermissions{Allowed: []string{"registry.npmjs.org"}},
+		Sandbox:     SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--allow-domains=registry.npmjs.org"}}},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{NpmLockfilePackages: []string{"semver"}}},
 	}
-	job := strings.Join(c.buildDetectionJobSteps(data), "")
+	job := strings.Join(c.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 	assert.Contains(t, job, "NPM_METADATA_ALLOWED: 'false'")
 }
 
@@ -69,13 +75,13 @@ func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 		for _, engine := range []string{"copilot", "claude", "codex"} {
 			t.Run(engine+map[bool]string{false: "/flag=false", true: "/flag=true"}[external], func(t *testing.T) {
 				data := &WorkflowData{
-					EngineConfig: &EngineConfig{ID: engine},
-					Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+					Engine: &EngineConfig{ID: engine},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 						string(constants.GHAWDetectionFeatureFlag): external,
-					}}},
+					}},
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}
-				steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+				steps := strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 				assert.NotContains(t, steps, "setup_threat_detection.cjs")
 				// Inspect the execution step itself, not a condition elsewhere in the job.
 				stepID := "id: detection_agentic_execution"
@@ -102,16 +108,16 @@ func TestThreatDetectionDeprecatedFlagStepsDependencies(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			string(constants.GHAWDetectionFeatureFlag): false,
-		}}},
+		}},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
 
 	// Build bundled detection steps
-	steps := compiler.buildDetectionJobSteps(data)
+	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 	if steps == nil {
 		t.Fatal("Expected bundled detection steps to be created")
 	}
@@ -142,9 +148,9 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 
 	t.Run("pre-steps come before engine execution", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				string(constants.GHAWDetectionFeatureFlag): false,
-			}}},
+			}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					Steps: []any{
@@ -157,7 +163,7 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildDetectionJobSteps(data)
+		steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 
 		if len(steps) == 0 {
 			t.Fatal("Expected non-empty steps")
@@ -210,9 +216,9 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 
 	t.Run("post-steps come after engine execution and before upload", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				string(constants.GHAWDetectionFeatureFlag): false,
-			}}},
+			}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					PostSteps: []any{
@@ -225,7 +231,7 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildDetectionJobSteps(data)
+		steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 
 		if len(steps) == 0 {
 			t.Fatal("Expected non-empty steps")
@@ -266,9 +272,9 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 
 	t.Run("pre-steps and post-steps both present in correct order", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				string(constants.GHAWDetectionFeatureFlag): false,
-			}}},
+			}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					Steps: []any{
@@ -287,7 +293,7 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildDetectionJobSteps(data)
+		steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 		stepsString := strings.Join(steps, "")
 
 		preStepPos := strings.Index(stepsString, "Custom Pre Step")
@@ -360,52 +366,19 @@ func TestCustomThreatDetectionStepsGuardCondition(t *testing.T) {
 	})
 }
 
-func TestBuildUploadDetectionLogStep(t *testing.T) {
-	compiler := NewCompiler()
-
-	// Test that upload detection log step is created with correct properties
-	steps := compiler.buildUploadDetectionLogStep(&WorkflowData{})
-
-	if len(steps) == 0 {
-		t.Fatal("Expected non-empty steps for upload detection log")
-	}
-
-	// Join all steps into a single string for easier verification
-	stepsString := strings.Join(steps, "")
-
-	// Verify key components of the upload step
-	expectedComponents := []string{
-		"name: Upload threat detection log",
-		"if: always()",
-		"uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-		"name: " + constants.DetectionArtifactName.String(),
-		"            /tmp/gh-aw/threat-detection/detection.log",
-		"            /tmp/gh-aw/threat-detection/detection_usage.json",
-		"            /tmp/gh-aw/threat-detection/detection_usage.jsonl",
-		"            /tmp/gh-aw/threat-detection/detection_harness_retry.json",
-		"if-no-files-found: ignore",
-	}
-
-	for _, expected := range expectedComponents {
-		if !strings.Contains(stepsString, expected) {
-			t.Errorf("Expected upload detection log step to contain %q, but it was not found.\nGenerated steps:\n%s", expected, stepsString)
-		}
-	}
-}
-
 func TestThreatDetectionStepsIncludeUpload(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			string(constants.GHAWDetectionFeatureFlag): false,
-		}}},
+		}},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
 
-	steps := compiler.buildDetectionJobSteps(data)
+	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 
 	if len(steps) == 0 {
 		t.Fatal("Expected non-empty steps")
@@ -429,40 +402,13 @@ func TestThreatDetectionStepsIncludeUpload(t *testing.T) {
 	}
 }
 
-func TestSetupScriptReferencesPromptFile(t *testing.T) {
-	compiler := NewCompiler()
-
-	// Test that the setup script requires the external .cjs file
-	script := compiler.buildSetupScriptRequire()
-
-	// Verify the script uses require to load setup_threat_detection.cjs
-	if !strings.Contains(script, "require('"+SetupActionDestination+"/setup_threat_detection.cjs')") {
-		t.Error("Expected setup script to require setup_threat_detection.cjs")
-	}
-
-	// Verify setupGlobals is called
-	if !strings.Contains(script, "setupGlobals(core, github, context, exec, io, getOctokit)") {
-		t.Error("Expected setup script to call setupGlobals")
-	}
-
-	// Verify main() is awaited without parameters (template is read from file)
-	if !strings.Contains(script, "await main()") {
-		t.Error("Expected setup script to await main() without parameters")
-	}
-
-	// Verify template content is NOT passed as parameter (now read from file)
-	if strings.Contains(script, "templateContent") {
-		t.Error("Expected setup script to NOT pass templateContent parameter (should read from file)")
-	}
-}
-
 func TestBuildWorkflowContextEnvVarsExcludesMarkdown(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		Description:     "Test Description",
-		MarkdownContent: "This should not be included",
+		DisplayName: "Test Workflow",
+		Description: "Test Description",
+		Prompt:      PromptConfig{MarkdownContent: "This should not be included"},
 	}
 
 	envVars := compiler.buildWorkflowContextEnvVars(data)
@@ -484,7 +430,7 @@ func TestBuildWorkflowContextEnvVarsExcludesMarkdown(t *testing.T) {
 	}
 }
 
-// TestDetectionGuardStepCondition verifies that the inline detection guard step
+// TestDetectionGuardStepCondition verifies that the detection guard step
 // has the correct conditional logic to skip when there are no safe outputs and no patches
 func TestDetectionGuardStepCondition(t *testing.T) {
 	compiler := NewCompiler()
@@ -537,11 +483,10 @@ func TestPrepareDetectionFilesShellRegression(t *testing.T) {
 }
 
 func TestPrepareDetectionFilesStepEnforcesStagingContract(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.compileState.deferredPromptExpressions = []*ExpressionMapping{
-		{EnvVar: "GH_AW_DEFERRED_0A", Content: "needs.release.outputs.release_id"},
-	}
-	joined := strings.Join(compiler.buildPrepareDetectionFilesStep(&WorkflowData{}), "")
+	joined := strings.Join(buildPrepareDetectionFilesStep(activationResult{
+		hasActivation: true,
+		bindings:      []*ExpressionMapping{{EnvVar: "GH_AW_DEFERRED_0A", Content: "needs.release.outputs.release_id"}},
+	}), "")
 	require.Contains(t, joined, "          GH_AW_DEFERRED_0A: ${{ needs.release.outputs.release_id }}\n")
 	require.Contains(t, joined, `prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw" GH_AW_DEFERRED_0A`)
 	require.NotContains(t, joined, "continue-on-error")

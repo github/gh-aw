@@ -3390,11 +3390,17 @@
       ]
     },
     "features": {
-      "description": "Feature flags and configuration options for experimental or optional features in the workflow. Each feature can be a boolean flag or a string value. The 'action-tag' feature (string) specifies the tag or SHA to use when referencing actions/setup in compiled workflows (for testing purposes only). The 'intentional-failure' feature (boolean) marks the workflow as one that is intentionally expected to fail (e.g., guardrail stress-tests); such workflows are excluded from fleet-health and prod-main success-rate rollups.",
+      "description": "Feature flags and configuration options for experimental or optional features in the workflow. Each feature can be a boolean flag or a string value. The 'action-tag' feature (string) specifies the tag or SHA to use when referencing actions/setup in compiled workflows (for testing purposes only). The 'intentional-failure' feature (boolean) marks the workflow as one that is intentionally expected to fail (e.g., guardrail stress-tests); such workflows are excluded from fleet-health and prod-main success-rate rollups. The 'gh-aw-detection' flag is deprecated and ignored; remove it. Omitted, true, and false all select bundled threat detection after recompilation.",
       "type": "object",
       "additionalProperties": true,
       "propertyNames": { "not": { "pattern": "^[Cc][Oo][Dd][Ee][Xx]-" } },
       "properties": {
+        "gh-aw-detection": {
+          "deprecated": true,
+          "x-deprecation-message": "features.gh-aw-detection is deprecated and ignored. Remove this flag; to disable detection, use safe-outputs.threat-detection: false.",
+          "description": "Deprecated and ignored. Omitted, true, and false all use bundled threat detection after recompilation. Remove this flag; a future compiler version will reject it. To disable detection, use safe-outputs.threat-detection: false.",
+          "examples": [true, false]
+        },
         "system-prompt": {
           "type": "string",
           "anyOf": [{ "enum": ["eager", "lazy"] }, { "pattern": "^\\$\\{\\{[\\s\\S]+\\}\\}$" }],
@@ -4993,7 +4999,7 @@
     },
     "max-tool-calls": {
       "$ref": "#/$defs/templatable_positive_integer",
-      "description": "Maximum aggregate number of tool dispatches for the workflow run, including nested calls. Enforced before execution by the built-in Copilot SDK driver and Pi CLI, SDK, and RPC drivers. Supports GitHub Actions expressions. Custom drivers cannot enforce this contract.",
+      "description": "Maximum aggregate number of tool dispatches for the workflow run, including nested calls. Enforced before execution by the built-in Copilot SDK driver and Pi CLI, SDK, and RPC drivers. The built-in Copilot SDK driver requires a literal positive integer; Pi supports GitHub Actions expressions. Copilot CLI and custom Copilot drivers or harnesses cannot enforce this contract.",
       "examples": [100, "${{ inputs.max-tool-calls }}"]
     },
     "max-ai-credits": {
@@ -9005,7 +9011,7 @@
                 },
                 "recreate-ref": {
                   "type": "boolean",
-                  "description": "When true (and preserve-branch-name is true), allows the handler to force-delete an existing remote branch ref and recreate it from the agent's local HEAD. When false (default), if the agent-specified branch already exists on the remote with preserve-branch-name enabled, the handler falls back (e.g. opens an issue) rather than overwriting the remote ref. Useful for long-lived reusable branches whose previous PR was merged.",
+                  "description": "When true (and preserve-branch-name is true), allows the handler to replace an existing remote branch in place without deleting it. The replacement is refused if the remote head has changed. When false (default), a branch collision with preserve-branch-name enabled invokes the configured fallback instead.",
                   "default": false
                 },
                 "exclude-lock-yml": {
@@ -16908,7 +16914,7 @@
             "detection-engine": {
               "type": "string",
               "pattern": "^[a-zA-Z0-9_-]+$",
-              "description": "Built-in replacement (copilot, claude or codex), or this engine's own id to run its declared harness with bundled threat detection."
+              "description": "Deprecated compatibility field; ignored. Bundled detection uses the main engine unless safe-outputs.threat-detection.engine explicitly selects a replacement."
             },
             "auth": {
               "type": "array",

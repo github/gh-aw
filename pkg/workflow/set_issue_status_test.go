@@ -71,7 +71,7 @@ func TestSetIssueStatusRegistration(t *testing.T) {
 	config.Staged = nil
 
 	var prompt strings.Builder
-	for _, section := range buildSafeOutputsSections(outputs, nil, nil) {
+	for _, section := range buildSafeOutputsSections(diagnosticSink{}, outputs, nil, nil) {
 		prompt.WriteString(section.Content)
 	}
 	assert.Contains(t, prompt.String(), "set_issue_status(max:3)")

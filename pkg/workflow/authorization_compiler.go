@@ -18,14 +18,10 @@ var authorizationCompilerLog = logger.New("workflow:authorization_compiler")
 // outside the trusted compiler. Only local imports and embedded action pins resolve.
 func NewAuthorizationVerificationCompiler(root string) *Compiler {
 	authorizationCompilerLog.Printf("Creating authorization verification compiler: root=%s", root)
-	c := NewCompiler(WithNoEmit(true))
+	c := NewFileCompiler(CompilerOptions{NoEmit: true, ReadOnly: true, Quiet: true, Approve: true, RefreshStopTime: true})
 	c.gitRoot = root
 	c.verifyAuthorization = true
 	c.engineCatalog.offline = true
-	c.SetReadOnly(true)
-	c.SetQuiet(true)
-	c.SetApprove(true)
-	c.SetRefreshStopTime(true)
 	c.importCache = parser.NewImportCache(root)
 	c.importCache.SetLocalOnlyRoot(root)
 	c.actionCache = NewActionCache(root)
@@ -35,48 +31,51 @@ func NewAuthorizationVerificationCompiler(root string) *Compiler {
 }
 
 // CompileAuthorizationSnapshot uses the ordinary parse/compile pipeline and
-// captures the complete generated lock without writing it.
-func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, string, error) {
+// captures the complete generated lock and resolved local dependency paths
+// without writing them to disk or mutating workflowData.
+func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, string, []string, error) {
 	authorizationCompilerLog.Printf("Compiling authorization snapshot: path=%s", path)
 	if !c.verifyAuthorization || !c.noEmit || !c.readOnly {
 		authorizationCompilerLog.Printf("Rejecting snapshot compilation: verify_authorization=%t, no_emit=%t, read_only=%t", c.verifyAuthorization, c.noEmit, c.readOnly)
-		return nil, "", errors.New("authorization snapshot compilation requires the read-only verification compiler")
+		return nil, "", nil, errors.New("authorization snapshot compilation requires the read-only verification compiler")
 	}
 	relative, err := filepath.Rel(c.gitRoot, path)
 	if err != nil || !filepath.IsLocal(relative) {
 		authorizationCompilerLog.Printf("Rejecting snapshot source outside candidate root: path=%s, root=%s", path, c.gitRoot)
-		return nil, "", errors.New("authorization source must be contained in the candidate snapshot")
+		return nil, "", nil, errors.New("authorization source must be contained in the candidate snapshot")
 	}
-	c.SetWorkflowIdentifier(filepath.ToSlash(relative))
+	file := c.inputsFor(path)
+	file.identifier = filepath.ToSlash(relative)
 	c.importCache.SetLocalOnlyRoot(c.gitRoot)
-	data, err := c.ParseWorkflowFile(path)
+	data, err := c.parseFile(file)
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	if err := validateAuthorizationActionMetadata(data); err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
-	if data.Slices.RunGating.AuthoredRelativeStopAfter {
-		return nil, "", errors.New("protected verification requires an absolute or expression stop-after value")
+	if data.Triggers.RunGating.AuthoredRelativeStopAfter {
+		return nil, "", nil, errors.New("protected verification requires an absolute or expression stop-after value")
 	}
 	var output memoryWorkflowOutput
-	result, err := c.compileWorkflowData(data, path, &output)
+	defer c.finishRun(c.engineCatalog)
+	result, err := c.compileWorkflowData(data, file, &output)
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	if result != nil && len(result.ActionResolutionFailures) > 0 {
 		authorizationCompilerLog.Printf("Rejecting snapshot: unpinned action references=%d", len(result.ActionResolutionFailures))
-		return nil, "", errors.New("protected verification requires all action references to be pinned")
+		return nil, "", nil, errors.New("protected verification requires all action references to be pinned")
 	}
-	for _, ref := range data.Slices.Skills.References {
+	for _, ref := range data.Skills.References {
 		parsed := skills.ParseSpec(ref.Skill)
 		if parsed.IsRemote && !parsed.IsFullSHA {
-			return nil, "", fmt.Errorf("protected verification requires a full commit SHA for remote skill %q", ref.Skill)
+			return nil, "", nil, fmt.Errorf("protected verification requires a full commit SHA for remote skill %q", ref.Skill)
 		}
 	}
-	data.ResolvedDependencyFiles = c.importCache.ResolvedLocalFiles()
-	authorizationCompilerLog.Printf("Authorization snapshot compiled: path=%s, lock_bytes=%d, dependency_files=%d", path, len(output.yaml), len(data.ResolvedDependencyFiles))
-	return data, output.yaml, nil
+	dependencies := c.importCache.ResolvedLocalFiles()
+	authorizationCompilerLog.Printf("Authorization snapshot compiled: path=%s, lock_bytes=%d, dependency_files=%d", path, len(output.yaml), len(dependencies))
+	return data, output.yaml, dependencies, nil
 }
 
 // Reject missing metadata before job building can consult caches or fetch action.yml.

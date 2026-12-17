@@ -17,13 +17,13 @@ import (
 func TestCommentMemoryWorkflowConcurrencyNoCancellation(t *testing.T) {
 	for _, command := range []bool{false, true} {
 		data := &WorkflowData{
-			Triggers: TriggerSummary{YAML: "on:\n  pull_request:"},
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
+				YAML: "on:\n  pull_request:",
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
 				},
-				Memory: memory.Config{Comment: &CommentMemoryConfig{}},
 			},
+			Tools: &ToolsConfig{Memory: memory.Config{Comment: &CommentMemoryConfig{}}},
 		}
 		config := GenerateConcurrencyConfig(data, command)
 		if strings.Contains(config, "cancel-in-progress:") || !strings.Contains(config, "queue: max") {
@@ -239,12 +239,12 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Mixed slash_command and PR workflow should cancel stale runs",
 			workflowData: &WorkflowData{
-				Triggers: TriggerSummary{YAML: `on:
+				Triggers: TriggerSummary{
+					YAML: `on:
   slash_command: test-bot
   pull_request:
     types: [opened, synchronize]
-  workflow_dispatch:`},
-				Slices: FeatureSlices{
+  workflow_dispatch:`,
 					Commands: commands.Config{
 						Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
 					},
@@ -259,13 +259,13 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Mixed command and PR workflow can disable queue max",
 			workflowData: &WorkflowData{
-				Triggers: TriggerSummary{YAML: "on:\n  pull_request:\n  workflow_dispatch:"},
-				Slices: FeatureSlices{
+				Triggers: TriggerSummary{
+					YAML: "on:\n  pull_request:\n  workflow_dispatch:",
 					Commands: commands.Config{
 						Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
 					},
-					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"group-concurrency-queue": false}},
 				},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"group-concurrency-queue": false}},
 			},
 			isAliasTrigger: true,
 			expected: `concurrency:
@@ -469,9 +469,9 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 			name: "top-level concurrency can disable queue max feature",
 			workflowData: &WorkflowData{
 				Triggers: TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"group-concurrency-queue": false,
-				}}},
+				}},
 			},
 			isAliasTrigger: false,
 			expected: `concurrency:
@@ -494,8 +494,8 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 func TestWorkQueueWorkerConcurrencyUsesRunIDUnlessExplicitlyConfigured(t *testing.T) {
 	worker := &WorkflowData{
 		WorkflowID: "worker",
-		Slices:     FeatureSlices{WorkQueue: workQueueWorkerSlice()},
-		EngineConfig: &EngineConfig{
+		Tools:      &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 	}
@@ -517,9 +517,9 @@ func TestWorkQueueWorkerConcurrencyUsesRunIDUnlessExplicitlyConfigured(t *testin
 	if got := GenerateConcurrencyConfig(worker, false); got != worker.Concurrency {
 		t.Fatalf("GenerateConcurrencyConfig() = %q, want explicit config %q", got, worker.Concurrency)
 	}
-	worker.EngineConfig.Concurrency = "concurrency:\n  group: custom-agent"
-	if got := GenerateJobConcurrencyConfig(worker); got != worker.EngineConfig.Concurrency {
-		t.Fatalf("GenerateJobConcurrencyConfig() = %q, want explicit config %q", got, worker.EngineConfig.Concurrency)
+	worker.Engine.Concurrency = "concurrency:\n  group: custom-agent"
+	if got := GenerateJobConcurrencyConfig(worker); got != worker.Engine.Concurrency {
+		t.Fatalf("GenerateJobConcurrencyConfig() = %q, want explicit config %q", got, worker.Engine.Concurrency)
 	}
 }
 
@@ -534,8 +534,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "No default concurrency for workflow_dispatch-only with copilot engine",
 			workflowData: &WorkflowData{
-				Triggers:     TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
+				Engine:   &EngineConfig{ID: "copilot"},
 			},
 			expected:    "",
 			description: "Copilot with workflow_dispatch-only should NOT get default concurrency (user intent, top-level group is sufficient)",
@@ -543,8 +543,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "No default concurrency for workflow_dispatch-only with claude engine",
 			workflowData: &WorkflowData{
-				Triggers:     TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
-				EngineConfig: &EngineConfig{ID: "claude"},
+				Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
+				Engine:   &EngineConfig{ID: "claude"},
 			},
 			expected:    "",
 			description: "Claude with workflow_dispatch-only should NOT get default concurrency (user intent, top-level group is sufficient)",
@@ -552,8 +552,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "No default concurrency for push workflows",
 			workflowData: &WorkflowData{
-				Triggers:     TriggerSummary{YAML: "on:\n  push:\n    branches: [main]"},
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Triggers: TriggerSummary{YAML: "on:\n  push:\n    branches: [main]"},
+				Engine:   &EngineConfig{ID: "copilot"},
 			},
 			expected:    "",
 			description: "Push workflows should NOT get default concurrency (special case)",
@@ -561,8 +561,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "No default concurrency for issue workflows",
 			workflowData: &WorkflowData{
-				Triggers:     TriggerSummary{YAML: "on:\n  issues:\n    types: [opened]"},
-				EngineConfig: &EngineConfig{ID: "claude"},
+				Triggers: TriggerSummary{YAML: "on:\n  issues:\n    types: [opened]"},
+				Engine:   &EngineConfig{ID: "claude"},
 			},
 			expected:    "",
 			description: "Issue workflows should NOT get default concurrency (special case)",
@@ -570,7 +570,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Custom concurrency string (simple group)",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "claude",
 					Concurrency: `concurrency:
   group: "custom-group-${{ github.ref }}"`,
@@ -583,7 +583,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Custom concurrency with cancel-in-progress",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Concurrency: `concurrency:
   group: "custom-group"
@@ -598,8 +598,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Default concurrency for schedule with codex engine",
 			workflowData: &WorkflowData{
-				Triggers:     TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Triggers: TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
+				Engine:   &EngineConfig{ID: "codex"},
 			},
 			expected: `concurrency:
   group: "gh-aw-codex-${{ github.workflow }}"
@@ -609,8 +609,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Default concurrency for workflow_dispatch combined with schedule",
 			workflowData: &WorkflowData{
-				Triggers:     TriggerSummary{YAML: "on:\n  workflow_dispatch:\n  schedule:\n    - cron: '0 0 * * *'"},
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:\n  schedule:\n    - cron: '0 0 * * *'"},
+				Engine:   &EngineConfig{ID: "copilot"},
 			},
 			expected: `concurrency:
   group: "gh-aw-copilot-${{ github.workflow }}"
@@ -620,8 +620,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "No default concurrency for slash_command input YAML (pre-rendered)",
 			workflowData: &WorkflowData{
-				Triggers:     TriggerSummary{YAML: "on:\n  slash_command: test-bot\n  workflow_dispatch:"},
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Triggers: TriggerSummary{YAML: "on:\n  slash_command: test-bot\n  workflow_dispatch:"},
+				Engine:   &EngineConfig{ID: "copilot"},
 			},
 			expected:    "",
 			description: "slash_command in input YAML should NOT get default concurrency (isSlashCommandWorkflow detects the synthetic event)",
@@ -629,8 +629,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "No default concurrency for slash_command rendered YAML (issue_comment + workflow_dispatch)",
 			workflowData: &WorkflowData{
-				Triggers:     TriggerSummary{YAML: "on:\n  issue_comment:\n    types: [created]\n  workflow_dispatch:"},
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Triggers: TriggerSummary{YAML: "on:\n  issue_comment:\n    types: [created]\n  workflow_dispatch:"},
+				Engine:   &EngineConfig{ID: "copilot"},
 			},
 			expected:    "",
 			description: "Rendered slash_command YAML (issue_comment + workflow_dispatch) should NOT get default concurrency (isIssueWorkflow detects it)",
@@ -639,7 +639,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			name: "Job discriminator appended to default group for schedule workflow",
 			workflowData: &WorkflowData{
 				Triggers:                    TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
-				EngineConfig:                &EngineConfig{ID: "copilot"},
+				Engine:                      &EngineConfig{ID: "copilot"},
 				ConcurrencyJobDiscriminator: "${{ inputs.finding_id }}",
 			},
 			expected: `concurrency:
@@ -651,7 +651,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			name: "Job discriminator appended when workflow_dispatch combined with schedule",
 			workflowData: &WorkflowData{
 				Triggers:                    TriggerSummary{YAML: "on:\n  workflow_dispatch:\n  schedule:\n    - cron: '0 0 * * *'"},
-				EngineConfig:                &EngineConfig{ID: "copilot"},
+				Engine:                      &EngineConfig{ID: "copilot"},
 				ConcurrencyJobDiscriminator: "${{ inputs.item_id }}",
 			},
 			expected: `concurrency:
@@ -663,7 +663,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			name: "Job discriminator ignored when workflow has special triggers (no default group generated)",
 			workflowData: &WorkflowData{
 				Triggers:                    TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
-				EngineConfig:                &EngineConfig{ID: "copilot"},
+				Engine:                      &EngineConfig{ID: "copilot"},
 				ConcurrencyJobDiscriminator: "${{ inputs.finding_id }}",
 			},
 			expected:    "",
@@ -673,7 +673,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			name: "Job discriminator ignored when engine provides explicit concurrency",
 			workflowData: &WorkflowData{
 				Triggers: TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:          "copilot",
 					Concurrency: "concurrency:\n  group: \"engine-custom-group\"",
 				},
@@ -687,7 +687,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			name: "Job discriminator using github.run_id for universal uniqueness (schedule)",
 			workflowData: &WorkflowData{
 				Triggers:                    TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
-				EngineConfig:                &EngineConfig{ID: "copilot"},
+				Engine:                      &EngineConfig{ID: "copilot"},
 				ConcurrencyJobDiscriminator: "${{ github.run_id }}",
 			},
 			expected: `concurrency:
@@ -699,7 +699,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			name: "Job discriminator with claude engine and schedule trigger",
 			workflowData: &WorkflowData{
 				Triggers:                    TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 9 1 * *'"},
-				EngineConfig:                &EngineConfig{ID: "claude"},
+				Engine:                      &EngineConfig{ID: "claude"},
 				ConcurrencyJobDiscriminator: "${{ inputs.organization || github.run_id }}",
 			},
 			expected: `concurrency:
@@ -712,7 +712,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			workflowData: &WorkflowData{
 				Triggers:   TriggerSummary{YAML: "on:\n  workflow_call:\n    inputs:\n      item:\n        required: false\n        type: string\n  schedule:\n    - cron: '0 0 * * *'"},
 				WorkflowID: "reviewer-worker",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
 			},
@@ -724,11 +724,11 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "generated job concurrency can disable queue max feature",
 			workflowData: &WorkflowData{
-				Triggers:     TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+				Triggers: TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
+				Engine:   &EngineConfig{ID: "copilot"},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"group-concurrency-queue": false,
-				}}},
+				}},
 			},
 			expected: `concurrency:
   group: "gh-aw-copilot-${{ github.workflow }}"`,
@@ -738,7 +738,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			name: "Job discriminator ignored when push trigger (special trigger, no default group)",
 			workflowData: &WorkflowData{
 				Triggers:                    TriggerSummary{YAML: "on:\n  push:\n    branches: [main]"},
-				EngineConfig:                &EngineConfig{ID: "copilot"},
+				Engine:                      &EngineConfig{ID: "copilot"},
 				ConcurrencyJobDiscriminator: "${{ github.run_id }}",
 			},
 			expected:    "",
@@ -748,7 +748,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			name: "Job discriminator with pull_request trigger (special trigger, no default group)",
 			workflowData: &WorkflowData{
 				Triggers:                    TriggerSummary{YAML: "on:\n  pull_request:\n    types: [opened, synchronize]"},
-				EngineConfig:                &EngineConfig{ID: "codex"},
+				Engine:                      &EngineConfig{ID: "codex"},
 				ConcurrencyJobDiscriminator: "${{ github.run_id }}",
 			},
 			expected:    "",
@@ -1233,10 +1233,10 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
 		{
 			name: "Alias workflow with pull request trigger should enable cancellation",
 			workflowData: &WorkflowData{
-				Triggers: TriggerSummary{YAML: `on:
+				Triggers: TriggerSummary{
+					YAML: `on:
   pull_request:
-    types: [opened, synchronize]`},
-				Slices: FeatureSlices{
+    types: [opened, synchronize]`,
 					Commands: commands.Config{
 						Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
 					},
@@ -1260,11 +1260,11 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
 		{
 			name: "Command-only workflow with PR-like expanded On should not enable cancellation",
 			workflowData: &WorkflowData{
-				Triggers: TriggerSummary{YAML: `on:
+				Triggers: TriggerSummary{
+					YAML: `on:
   pull_request_review_comment:
   pull_request_target:
-  workflow_dispatch:`},
-				Slices: FeatureSlices{
+  workflow_dispatch:`,
 					Commands: commands.Config{
 						Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request_review_comment": nil, "pull_request_target": nil}},
 					},
@@ -1277,8 +1277,8 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
 		{
 			name: "Label command with explicit PR trigger should enable cancellation",
 			workflowData: &WorkflowData{
-				Triggers: TriggerSummary{YAML: "on:\n  pull_request:"},
-				Slices: FeatureSlices{
+				Triggers: TriggerSummary{
+					YAML: "on:\n  pull_request:",
 					Commands: commands.Config{
 						Label: commands.LabelConfig{OtherEvents: map[string]any{"pull_request": nil}},
 					},
@@ -1586,10 +1586,7 @@ func TestHasBotSelfCancelRisk(t *testing.T) {
 		{
 			name: "command trigger with github-app is at risk",
 			workflowData: &WorkflowData{
-				Triggers: TriggerSummary{YAML: `on:`},
-				Slices: FeatureSlices{
-					Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test-bot"}}},
-				},
+				Triggers:    TriggerSummary{YAML: `on:`, Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test-bot"}}}},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			expected:    true,
@@ -1695,10 +1692,7 @@ func TestBotActorIsolationInConcurrencyKeys(t *testing.T) {
 		{
 			name: "command trigger with github-app gets bot-actor isolation",
 			workflowData: &WorkflowData{
-				Triggers: TriggerSummary{YAML: `on:`},
-				Slices: FeatureSlices{
-					Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test-bot"}}},
-				},
+				Triggers:    TriggerSummary{YAML: `on:`, Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test-bot"}}}},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			isAliasTrigger: true,

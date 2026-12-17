@@ -120,67 +120,67 @@ func TestValidateFirewallConfig(t *testing.T) {
 		{
 			name: "valid log-level: debug",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled:  true,
 						LogLevel: "debug",
 					},
-				}},
+				},
 			},
 			expectErr: false,
 		},
 		{
 			name: "valid log-level: info",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled:  true,
 						LogLevel: "info",
 					},
-				}},
+				},
 			},
 			expectErr: false,
 		},
 		{
 			name: "valid log-level: warn",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled:  true,
 						LogLevel: "warn",
 					},
-				}},
+				},
 			},
 			expectErr: false,
 		},
 		{
 			name: "valid log-level: error",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled:  true,
 						LogLevel: "error",
 					},
-				}},
+				},
 			},
 			expectErr: false,
 		},
 		{
 			name: "empty log-level (allowed)",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled:  true,
 						LogLevel: "",
 					},
-				}},
+				},
 			},
 			expectErr: false,
 		},
 		{
 			name: "no firewall config (allowed)",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Network: NetworkPermissions{}},
+				Network: NetworkPermissions{},
 			},
 			expectErr: false,
 		},
@@ -192,12 +192,12 @@ func TestValidateFirewallConfig(t *testing.T) {
 		{
 			name: "invalid log-level: verbose",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled:  true,
 						LogLevel: "verbose",
 					},
-				}},
+				},
 			},
 			expectErr: true,
 			errMsg:    "invalid log-level 'verbose'",
@@ -205,12 +205,12 @@ func TestValidateFirewallConfig(t *testing.T) {
 		{
 			name: "invalid log-level: trace",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled:  true,
 						LogLevel: "trace",
 					},
-				}},
+				},
 			},
 			expectErr: true,
 			errMsg:    "invalid log-level 'trace'",
@@ -218,12 +218,12 @@ func TestValidateFirewallConfig(t *testing.T) {
 		{
 			name: "invalid log-level: DEBUG (uppercase)",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled:  true,
 						LogLevel: "DEBUG",
 					},
-				}},
+				},
 			},
 			expectErr: true,
 			errMsg:    "invalid log-level 'DEBUG'",
@@ -288,13 +288,13 @@ func TestValidateFirewallConfigIntegration(t *testing.T) {
 
 	// Test that valid log-level passes through compilation validation
 	validWorkflow := &WorkflowData{
-		Name: "test-workflow",
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		DisplayName: "test-workflow",
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled:  true,
 				LogLevel: "debug",
 			},
-		}},
+		},
 	}
 
 	err := compiler.validateFirewallConfig(validWorkflow)
@@ -304,13 +304,13 @@ func TestValidateFirewallConfigIntegration(t *testing.T) {
 
 	// Test that invalid log-level is caught during compilation validation
 	invalidWorkflow := &WorkflowData{
-		Name: "test-workflow",
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		DisplayName: "test-workflow",
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled:  true,
 				LogLevel: "verbose",
 			},
-		}},
+		},
 	}
 
 	err = compiler.validateFirewallConfig(invalidWorkflow)

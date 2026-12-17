@@ -19,14 +19,14 @@ const (
 
 // RenderMCPConfig generates MCP server configuration for Codex
 func (e *CodexEngine) RenderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
-	return e.renderMCPConfig(yaml, tools, mcpTools, workflowData, actionPinServices{})
+	return e.renderMCPConfig(yaml, tools, mcpTools, workflowData, mcpRenderInputs{})
 }
 
-func (e *CodexEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, pins actionPinServices) error {
-	return renderCodexGatewayConfig(yaml, tools, mcpTools, workflowData, buildMCPGatewayConfig(workflowData), pins)
+func (e *CodexEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
+	return renderCodexGatewayConfig(yaml, tools, mcpTools, workflowData, buildMCPGatewayConfig(workflowData), inputs)
 }
 
-func renderCodexGatewayConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, gateway *MCPGatewayRuntimeConfig, pins actionPinServices) error {
+func renderCodexGatewayConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, gateway *MCPGatewayRuntimeConfig, inputs mcpRenderInputs) error {
 	if codexMCPLog.Enabled() {
 		codexMCPLog.Printf("Rendering MCP config for Codex: mcp_tools=%v, tool_count=%d", mcpTools, len(tools))
 	}
@@ -34,11 +34,12 @@ func renderCodexGatewayConfig(yaml *strings.Builder, tools map[string]any, mcpTo
 	yaml.WriteString(codexRunBlockIndent + "export GH_AW_CODEX_CONFIG=\"${RUNNER_TEMP}/gh-aw/mcp-config/codex-config.json\"\n")
 	yaml.WriteString(codexRunBlockIndent + "\n")
 	yaml.WriteString(codexRunBlockIndent + "# Generate JSON config for MCP gateway\n")
-	createRenderer := buildMCPRendererFactory(workflowData, "json", false, false, pins)
+	createRenderer := buildMCPRendererFactory(workflowData, "json", false, false, inputs)
 	if err := RenderJSONMCPConfig(yaml, tools, mcpTools, workflowData, JSONMCPConfigOptions{
-		ConfigPath: constants.ShellMcpServersJsonPath, GatewayConfig: gateway,
+		diagnosticSink: inputs.pins.diagnosticSink,
+		ConfigPath:     constants.ShellMcpServersJsonPath, GatewayConfig: gateway,
 		Renderers: buildStandardJSONMCPRenderers(workflowData, createRenderer, func(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error {
-			return NewCodexEngine().renderCodexJSONMCPConfigWithContext(yaml, toolName, toolConfig, isLast, workflowData, pins)
+			return NewCodexEngine().renderCodexJSONMCPConfigWithContext(yaml, toolName, toolConfig, isLast, workflowData, inputs.pins)
 		}),
 	}); err != nil {
 		return err
@@ -77,7 +78,7 @@ func (e *CodexEngine) renderCodexJSONMCPConfigWithContext(yaml *strings.Builder,
 		IndentLevel:              "              ",
 		RewriteLocalhostToDocker: rewriteLocalhost,
 		GuardPolicies:            deriveWriteSinkGuardPolicyFromWorkflow(workflowData),
-		ContainerPinMappings:     workflowData.getContainerPinMappings(),
+		ContainerPinMappings:     pins.containers,
 		actionPins:               pins,
 	}
 

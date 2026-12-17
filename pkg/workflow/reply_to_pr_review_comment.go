@@ -2,17 +2,12 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var replyToPRReviewCommentLog = logger.New("workflow:reply_to_pr_review_comment")
 
-// ReplyToPullRequestReviewCommentConfig holds configuration for replying to PR review comments.
-// Uses the GitHub REST API to create reply comments on existing review comment threads.
-type ReplyToPullRequestReviewCommentConfig struct {
-	BaseSafeOutputConfig   `yaml:",inline"`
-	SafeOutputTargetConfig `yaml:",inline"`
-	SafeOutputFilterConfig `yaml:",inline"`
-}
+type ReplyToPullRequestReviewCommentConfig = model.ReplyToPullRequestReviewCommentConfig
 
 // parseReplyToPullRequestReviewCommentConfig handles reply-to-pull-request-review-comment configuration
 func (c *Compiler) parseReplyToPullRequestReviewCommentConfig(outputMap map[string]any) *ReplyToPullRequestReviewCommentConfig {

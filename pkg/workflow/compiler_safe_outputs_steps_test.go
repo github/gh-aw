@@ -288,19 +288,19 @@ func TestBuildSharedPRCheckoutSteps(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			if tt.trialMode {
-				compiler.SetTrialMode(true)
+				compiler.trialMode = true
 			}
 			if tt.trialRepo != "" {
-				compiler.SetTrialLogicalRepoSlug(tt.trialRepo)
+				compiler.trialLogicalRepoSlug = tt.trialRepo
 			}
 
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
-				Slices: FeatureSlices{Checkout: checkout.Resolved{
+				Checkout: checkout.Resolved{
 					Entries:     tt.checkoutConfigs,
 					SkipDefault: tt.checkoutSkipDefault,
-				}},
+				},
 			}
 
 			steps := compiler.buildSharedPRCheckoutSteps(workflowData)
@@ -361,7 +361,7 @@ func TestBuildSharedPRCheckoutStepsConditions(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: safeOutputs,
 			}
 
@@ -583,7 +583,7 @@ func TestBuildHandlerManagerStep(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 
@@ -611,7 +611,7 @@ func TestStepOrderInConsolidatedJob(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				TitlePrefix: "[Test] ",
@@ -830,12 +830,12 @@ func TestAddSafeOutputCoreEnvVars(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 
 			var steps []string
-			err := compiler.addSafeOutputCoreEnvVars(&steps, workflowData)
+			err := compiler.addSafeOutputCoreEnvVars(compiler.engineBinding, &steps, workflowData)
 			require.NoError(t, err)
 			require.NotEmpty(t, steps)
 
@@ -1021,7 +1021,7 @@ func TestAddSafeOutputTokenEnvVars(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 

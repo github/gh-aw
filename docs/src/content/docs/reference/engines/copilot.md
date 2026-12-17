@@ -23,6 +23,8 @@ Copilot supports `engine.agent`, custom harnesses, `max-continuations`, bare mod
 
 Sandboxed CLI sessions derive URL approvals from finalized AWF network rules, including `network_allowed` additions. Domain rules cover apex/subdomains and HTTP/HTTPS unless restricted by protocol/port. These approvals do not grant shell access or bypass the firewall.
 
+For the built-in SDK driver, the literal `engine.args: ["--allow-all-urls"]` approves URL permission requests without granting shell access or exposing native `web_fetch`. The equals form and combining this flag with `--deny-url` are rejected. AWF still blocks destinations outside its network policy; SDK approval is not network enforcement. With `sandbox.agent: false`, AWF does not enforce that policy, so another network control is needed to restrict destinations.
+
 Copilot resolves [model aliases](/gh-aw/reference/engines/#model-aliases) before launch. Exact IDs pass through unchanged; unavailable IDs fail the first inference request.
 
 ### Dynamic workflows
@@ -167,7 +169,7 @@ When a run produces no safe output, the diagnostic report reads built-in SDK dri
 
 Use top-level `max-tool-calls` to set a positive run-wide limit on tool dispatches. The built-in SDK driver's pre-tool hook reserves budget before execution, so failed and denied calls count, concurrent calls cannot overspend, and SDK subagent calls share the same count. When the budget is exhausted, further calls are rejected with an explanatory reason and a `guard.tool_call_budget_exceeded` run event.
 
-Aggregate `max-tool-calls` requires SDK mode and the built-in driver and harness. CLI mode and custom drivers or harnesses reject it. [Pi](/gh-aw/reference/engines/pi/) has separate support for this budget. It differs from `tools.github.allowed[].max-calls`, which is a per-tool MCP Gateway limit that does not cover local tools such as bash.
+Aggregate `max-tool-calls` requires SDK mode and the built-in driver and harness, and must be a literal positive integer, not an Actions expression. CLI mode and custom Copilot drivers or harnesses reject it. [Pi](/gh-aw/reference/engines/pi/) separately supports this budget, including Actions expressions. It differs from `tools.github.allowed[].max-calls`, which is a per-tool MCP Gateway limit that does not cover local tools such as bash.
 
 Use `engine.driver` to replace the built-in
 `copilot_sdk_driver.cjs` implementation. On the Copilot engine,

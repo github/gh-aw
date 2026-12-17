@@ -68,9 +68,9 @@ imports:
 	withWorkingDirectory(t, workflowsDir, func() {
 		workflowData, err := compiler.ParseWorkflowFile("main.md")
 		require.NoError(t, err)
-		require.NotNil(t, workflowData.Slices.ModelPolicy.Costs)
+		require.NotNil(t, workflowData.ModelPolicy.Costs)
 
-		providers, ok := workflowData.Slices.ModelPolicy.Costs["providers"].(map[string]any)
+		providers, ok := workflowData.ModelPolicy.Costs["providers"].(map[string]any)
 		require.True(t, ok)
 		anthropic := providers["anthropic"].(map[string]any)
 		anthropicModels := anthropic["models"].(map[string]any)
@@ -133,9 +133,9 @@ models:
 	withWorkingDirectory(t, workflowsDir, func() {
 		workflowData, err := compiler.ParseWorkflowFile("main.md")
 		require.NoError(t, err)
-		require.NotNil(t, workflowData.Slices.ModelPolicy.Costs)
+		require.NotNil(t, workflowData.ModelPolicy.Costs)
 
-		providers, ok := workflowData.Slices.ModelPolicy.Costs["providers"].(map[string]any)
+		providers, ok := workflowData.ModelPolicy.Costs["providers"].(map[string]any)
 		require.True(t, ok)
 		anthropic := providers["anthropic"].(map[string]any)
 		anthropicModels := anthropic["models"].(map[string]any)

@@ -217,8 +217,8 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 			name: "default timeout",
 			build: func(engineID string) *WorkflowData {
 				return &WorkflowData{
-					Name:         "default-timeout-" + engineID,
-					EngineConfig: &EngineConfig{ID: engineID},
+					DisplayName: "default-timeout-" + engineID,
+					Engine:      &EngineConfig{ID: engineID},
 				}
 			},
 			expected: defaultTimeout,
@@ -227,8 +227,8 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 			name: "explicit literal timeout",
 			build: func(engineID string) *WorkflowData {
 				return &WorkflowData{
-					Name:           "literal-timeout-" + engineID,
-					EngineConfig:   &EngineConfig{ID: engineID},
+					DisplayName:    "literal-timeout-" + engineID,
+					Engine:         &EngineConfig{ID: engineID},
 					TimeoutMinutes: "timeout-minutes: " + literalTimeout.String(),
 				}
 			},
@@ -238,8 +238,8 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 			name: "expression timeout",
 			build: func(engineID string) *WorkflowData {
 				return &WorkflowData{
-					Name:           "expr-timeout-" + engineID,
-					EngineConfig:   &EngineConfig{ID: engineID},
+					DisplayName:    "expr-timeout-" + engineID,
+					Engine:         &EngineConfig{ID: engineID},
 					TimeoutMinutes: "timeout-minutes: " + exprTimeout.String(),
 				}
 			},
@@ -249,7 +249,7 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 			name: "dynamic enclave workflow",
 			build: func(engineID string) *WorkflowData {
 				data := dynamicEnclaveWorkflowData()
-				data.EngineConfig = &EngineConfig{ID: engineID}
+				data.Engine = &EngineConfig{ID: engineID}
 				data.TimeoutMinutes = "timeout-minutes: 25"
 				return data
 			},
@@ -425,8 +425,8 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			name:    "non-AWF workflow leaves step and job timeouts unpadded",
 			timeout: "timeout-minutes: 60",
 			mutate: func(d *WorkflowData) {
-				d.Slices.Network = NetworkPermissions{}
-				d.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}
+				d.Network = NetworkPermissions{}
+				d.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}
 			},
 			wantBudget:      "60",
 			wantAgentTO:     0,
@@ -436,7 +436,7 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 		{
 			name:            "samples replay leaves job timeout unpadded without running AWF",
 			timeout:         "timeout-minutes: 60",
-			mutate:          func(d *WorkflowData) { d.Slices.WorkflowPolicy.UseSamples = true },
+			mutate:          func(d *WorkflowData) { d.WorkflowPolicy.Features = map[string]any{"samples": true} },
 			wantBudget:      "60",
 			wantAgentTO:     0,
 			wantStepTimeout: "60",
@@ -445,7 +445,7 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 		{
 			name:            "legacy Docker AWF without agentTimeout leaves step and job timeouts unpadded",
 			timeout:         "timeout-minutes: 60",
-			mutate:          func(d *WorkflowData) { d.Slices.Network = NetworkPermissions{Firewall: awfLegacy} },
+			mutate:          func(d *WorkflowData) { d.Network = NetworkPermissions{Firewall: awfLegacy} },
 			wantBudget:      "60",
 			wantAgentTO:     0,
 			wantStepTimeout: "60",
@@ -455,8 +455,8 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			name:    "cloud-hypervisor on legacy AWF still enforces literal agentTimeout and adds headroom",
 			timeout: "timeout-minutes: 60",
 			mutate: func(d *WorkflowData) {
-				d.Slices.Network = NetworkPermissions{Firewall: awfLegacy}
-				d.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}}
+				d.Network = NetworkPermissions{Firewall: awfLegacy}
+				d.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}}
 			},
 			wantBudget:      "60",
 			wantAgentTO:     60,
@@ -479,7 +479,7 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			data := &WorkflowData{
 				TimeoutMinutes: tt.timeout,
 				RunsOn:         "runs-on: ubuntu-latest",
-				Slices:         FeatureSlices{Network: NetworkPermissions{Firewall: awfSupported}},
+				Network:        NetworkPermissions{Firewall: awfSupported},
 			}
 			if tt.mutate != nil {
 				tt.mutate(data)

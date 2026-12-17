@@ -24,9 +24,9 @@ func TestAzureAIGatewayImportOnlyPreservesEngine(t *testing.T) {
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
 	require.Empty(t, data.Connectors.Resolved)
-	require.Nil(t, data.EngineConfig.Auth)
+	require.Nil(t, data.Engine.Auth)
 	require.Equal(t, "gpt-5.2", data.Model)
-	require.NotContains(t, data.EngineConfig.Env, "COPILOT_PROVIDER_BASE_URL")
+	require.NotContains(t, data.Engine.Env, "COPILOT_PROVIDER_BASE_URL")
 	output, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
 	for _, excluded := range []string{"AWF_AUTH_AZURE_", "secrets.AZURE_AI_GATEWAY_KEY", "vars.AZURE_CLIENT_ID", "vars.AZURE_TENANT_ID"} {
@@ -47,13 +47,13 @@ func TestAzureAIGatewayInferenceCompilation(t *testing.T) {
 			assertConnectorScenarioAuthority(t, data, azureAIGatewayScenario)
 			require.Nil(t, data.Connectors.Resolved[azureAIGatewayScenario.provider].Agent)
 			require.Nil(t, data.Connectors.Resolved[azureAIGatewayScenario.provider].SafeOutputs)
-			env := data.EngineConfig.Env
+			env := data.Engine.Env
 			require.Equal(t, "https://example.ai.gateway.azure.com/default/models/openai/v1", env["COPILOT_PROVIDER_BASE_URL"])
 			require.Equal(t, "openai", env["COPILOT_PROVIDER_TYPE"])
 			require.Equal(t, "deployment-checklist", env["COPILOT_PROVIDER_WIRE_MODEL"])
 			require.NotContains(t, env, "COPILOT_PROVIDER_MODEL_ID", "provider metadata must default to COPILOT_MODEL")
 			require.Equal(t, "gpt-5.2", data.Model, "catalog metadata must not replace the granted wire alias")
-			require.True(t, data.EngineConfig.ModelCatalogDisabled, "the gateway has no /models route")
+			require.True(t, data.Engine.ModelCatalogDisabled, "the gateway has no /models route")
 			wire := "responses"
 			if strings.HasPrefix(profile, "completions") {
 				wire = "completions"
@@ -76,14 +76,14 @@ func TestAzureAIGatewayInferenceCompilation(t *testing.T) {
 			require.NoError(t, err)
 			require.Contains(t, config, `"modelFallback":{"enabled":false}`)
 			if key {
-				require.Nil(t, data.EngineConfig.Auth)
+				require.Nil(t, data.Engine.Auth)
 				require.Equal(t, "${{ secrets.AZURE_AI_GATEWAY_KEY }}", env["COPILOT_PROVIDER_API_KEY"])
 				require.Contains(t, agent, "AZURE_AI_GATEWAY_KEY")
 				require.NotContains(t, output, "AWF_AUTH_AZURE_TENANT_ID")
 				require.NotContains(t, output, "Mint connector")
 			} else {
-				require.Equal(t, "azure", data.EngineConfig.Auth.Provider)
-				require.Equal(t, "https://ai.gateway.azure.com/.default", data.EngineConfig.Auth.AzureScope)
+				require.Equal(t, "azure", data.Engine.Auth.Provider)
+				require.Equal(t, "https://ai.gateway.azure.com/.default", data.Engine.Auth.AzureScope)
 				require.Contains(t, agent, "AWF_AUTH_AZURE_SCOPE")
 				require.Contains(t, output, "login.microsoftonline.com")
 				require.Contains(t, output, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN")
@@ -175,7 +175,7 @@ func TestConnectorInferenceAllowsLearningOptOut(t *testing.T) {
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
 	require.Equal(t, "gpt-5.2", data.Model)
-	require.False(t, data.Slices.ModelPolicy.AdaptiveRouting)
+	require.False(t, data.ModelPolicy.AdaptiveSetting.Enabled)
 }
 
 func TestConnectorInferenceAutoAllowsSelectedProfileHosts(t *testing.T) {
@@ -234,7 +234,7 @@ func TestConnectorAzureOIDCLoginHost(t *testing.T) {
 		"": "login.microsoftonline.com", "public": "login.microsoftonline.com",
 		"usgovernment": "login.microsoftonline.us", "china": "login.chinacloudapi.cn",
 	} {
-		require.Equal(t, want, (&ConnectorAzureOIDC{Cloud: cloud}).loginHost())
+		require.Equal(t, want, (&ConnectorAzureOIDC{Cloud: cloud}).LoginHost())
 	}
 }
 
@@ -417,18 +417,18 @@ func TestConnectorInferenceOIDCAuthProvenance(t *testing.T) {
 
 	agentPermission := func(t *testing.T, data *WorkflowData) string {
 		t.Helper()
-		c := NewCompiler()
+		c := newJobBuilderCompiler()
 		job := &Job{Name: "agent"}
 		require.NoError(t, c.jobManager.AddJob(job))
 		c.ensureConnectorOIDCJobPermissions(data)
 		return job.Permissions.RenderToYAML()
 	}
 	require.Contains(t, agentPermission(t, data), "id-token: write")
-	auth := *data.EngineConfig.Auth
+	auth := *data.Engine.Auth
 	t.Run("equivalent authored auth is not connector auth", func(t *testing.T) {
 		copyData := *data
-		engine := *data.EngineConfig
-		copyData.EngineConfig = &engine
+		engine := *data.Engine
+		copyData.Engine = &engine
 		engine.Auth = &auth
 		require.False(t, usesConnectorInferenceOIDC(&copyData))
 		require.ErrorContains(t, validateOIDCPermissions(&copyData, nil), "requires permissions.id-token: write")
@@ -444,11 +444,11 @@ func TestConnectorInferenceOIDCAuthProvenance(t *testing.T) {
 	})
 	t.Run("matching auth without expansion cannot establish provenance", func(t *testing.T) {
 		inference := *data.Connectors.Resolved[azureAIGatewayScenario.provider].Inference
-		inference.authExpanded = false
-		engine := *data.EngineConfig
+		inference.AuthExpanded = false
+		engine := *data.Engine
 		engine.Auth = &auth
 		copyData := *data
-		copyData.EngineConfig = &engine
+		copyData.Engine = &engine
 		copyData.Connectors.Resolved = map[string]*WorkflowConnector{inference.Selection.Connector: {Inference: &inference}}
 		require.NoError(t, validateResolvedConnectorInference(&copyData, nil))
 		require.False(t, usesConnectorInferenceOIDC(&copyData))
@@ -498,7 +498,7 @@ func TestConnectorInferenceOIDCSafetyGates(t *testing.T) {
 					f["sandbox"] = map[string]any{"agent": map[string]any{"version": "v0.25.2"}}
 				}
 			})
-			compiler.SetDryRun(tc.mode == "dry-run")
+			compiler.dryRun = tc.mode == "dry-run"
 			require.ErrorContains(t, compiler.CompileWorkflow(path), tc.want)
 		})
 	}

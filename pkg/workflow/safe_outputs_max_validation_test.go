@@ -29,7 +29,7 @@ func TestTypedSafeOutputOrder(t *testing.T) {
 	cfg.ApproveWorkflowRun.Max = strPtr("3")
 	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.merge-pull-request:")
 	cfg.MergePullRequest = nil
-	sections := buildSafeOutputsSections(cfg, nil, nil)
+	sections := buildSafeOutputsSections(diagnosticSink{}, cfg, nil, nil)
 	require.NotEmpty(t, sections)
 	require.Contains(t, sections[0].Content, "mark_pull_request_as_ready_for_review(max:2), approve_workflow_run(max:3)")
 }

@@ -40,7 +40,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("harness_write_step_included", func(t *testing.T) {
-		workflowData := &WorkflowData{Name: "test"}
+		workflowData := &WorkflowData{DisplayName: "test"}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 		// Steps: [harness write, execution]
@@ -58,7 +58,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 	})
 
 	t.Run("execution_step_uses_node_harness", func(t *testing.T) {
-		workflowData := &WorkflowData{Name: "test"}
+		workflowData := &WorkflowData{DisplayName: "test"}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.Len(t, steps, 2, "should generate harness-write step and execution step")
 
@@ -73,11 +73,11 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 
 	t.Run("awf_reflect_enabled_when_firewall_on", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test",
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			DisplayName: "test",
+			Network: NetworkPermissions{
 				Allowed:  []string{"defaults"},
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}
 
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
@@ -91,7 +91,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 	t.Run("awf_forced_and_reflect_enabled_without_explicit_firewall", func(t *testing.T) {
 		// harness-script always forces AWF so the harness can read /reflect from the API proxy.
 		// AWF_REFLECT_ENABLED must therefore be present even when no explicit firewall is configured.
-		workflowData := &WorkflowData{Name: "test"}
+		workflowData := &WorkflowData{DisplayName: "test"}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.GreaterOrEqual(t, len(steps), 2, "should have at least harness-write and execution steps")
 
@@ -101,7 +101,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 	})
 
 	t.Run("env_vars_still_set", func(t *testing.T) {
-		workflowData := &WorkflowData{Name: "test"}
+		workflowData := &WorkflowData{DisplayName: "test"}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.GreaterOrEqual(t, len(steps), 2)
 
@@ -119,14 +119,14 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 		require.NoError(t, err)
 
 		steps := protectedEngine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{
-			Name: "test",
-			EngineConfig: &EngineConfig{Env: map[string]string{
+			DisplayName: "test",
+			Engine: &EngineConfig{Env: map[string]string{
 				"RUNNER_TEMP": "/tmp/engine-overridden",
 			}},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Env: map[string]string{
+			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Env: map[string]string{
 				"RUNNER_TEMP":                     "/tmp/agent-overridden",
 				"GH_AW_PROTECTED_SESSION_CAPTURE": "0",
-			}}}},
+			}}},
 		}), "/tmp/gh-aw/agent-stdio.log")
 		require.Len(t, steps, 3)
 		execStepContent := strings.Join(steps[len(steps)-1], "\n")
@@ -150,7 +150,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 		assert.Contains(t, parserStep.String(), "GH_AW_AGENT_OUTPUT: "+protectedSessionCaptureLogPath)
 		assert.Contains(t, parserStep.String(), "GH_AW_PROTECTED_SESSION_CAPTURE: 1")
 		assert.Contains(t, parserStep.String(), "id: parse_agent_logs")
-		NewCompiler().generateTrackedSecretRedactionStep(&parserStep, parserStep.String(), &WorkflowData{}, false)
+		newJobBuilderCompiler().generateTrackedSecretRedactionStep(NewStepOrderTracker(), &parserStep, parserStep.String(), &WorkflowData{}, nil)
 		parserStepYAML := parserStep.String()
 		redactionStepStart := strings.Index(parserStepYAML, "      - name: Redact secrets in logs\n")
 		require.NotEqual(t, -1, redactionStepStart)
@@ -162,7 +162,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 	})
 
 	t.Run("default_session_capture_remains_shared", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test"}), "/tmp/gh-aw/agent-stdio.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "test"}), "/tmp/gh-aw/agent-stdio.log")
 		require.Len(t, steps, 2)
 		execStepContent := strings.Join(steps[1], "\n")
 
@@ -201,11 +201,11 @@ func TestBehaviorDefinedEngineCustomCommandWithHarnessInstallsNode(t *testing.T)
 	require.NoError(t, err)
 
 	steps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
-		Name:         "test",
-		EngineConfig: &EngineConfig{Command: "/custom/testharness"},
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		DisplayName: "test",
+		Engine:      &EngineConfig{Command: "/custom/testharness"},
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		}},
+		},
 	}))
 	stepContent := strings.Join(flattenSteps(steps), "\n")
 
@@ -250,7 +250,7 @@ func TestBehaviorDefinedEngineHarnessPassesAuthSecretToAWF(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
 
-	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test"}), "/tmp/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "test"}), "/tmp/test.log")
 	require.Len(t, steps, 2)
 
 	executionStep := strings.Join(steps[1], "\n")
@@ -275,7 +275,7 @@ func TestBehaviorDefinedEngineNoHarnessScript(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
 
-	workflowData := &WorkflowData{Name: "test"}
+	workflowData := &WorkflowData{DisplayName: "test"}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 	// No config-file, no harness: only the execution step
@@ -313,7 +313,7 @@ func TestBehaviorDefinedEngineProtectedSessionCaptureValidation(t *testing.T) {
 	require.NoError(t, validateProtectedSessionCaptureSandbox(engine, nil))
 	require.ErrorContains(
 		t,
-		validateProtectedSessionCaptureSandbox(engine, &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}}}),
+		validateProtectedSessionCaptureSandbox(engine, &WorkflowData{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}}),
 		"protected-session-capture requires sandbox.agent to be enabled",
 	)
 
@@ -343,7 +343,9 @@ func TestProtectedSessionCaptureRequiresNativeAWF(t *testing.T) {
 		{name: "runtime_equals_argument", args: []string{"--container-runtime=nvx"}, wantErr: "does not support sandbox.agent.args flag --container-runtime"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Version: test.version, Runtime: test.runtime, Args: test.args}}}}
+			data := &WorkflowData{
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Version: test.version, Runtime: test.runtime, Args: test.args}},
+			}
 			err := validateNativeSessionCapture(data)
 			if test.wantErr == "" {
 				require.NoError(t, err)
@@ -387,8 +389,8 @@ func TestBehaviorDefinedEngineConfigFileDisablesSC2016(t *testing.T) {
 // while AWF still attempts to attach it to the internal network.
 func TestBehaviorDefinedEngineRenderMCPConfig(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name:  "test",
-		Tools: NewTools(map[string]any{"safe-outputs": map[string]any{}}),
+		DisplayName: "test",
+		Tools:       NewTools(map[string]any{"safe-outputs": map[string]any{}}),
 	}
 
 	t.Run("uses default config path when mcp behavior is absent", func(t *testing.T) {
@@ -431,8 +433,8 @@ func TestBehaviorDefinedEngineVersionEnvInjection(t *testing.T) {
 
 	t.Run("version injected when set", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:         "test",
-			EngineConfig: &EngineConfig{ID: "goose", Version: "1.2.3"},
+			DisplayName: "test",
+			Engine:      &EngineConfig{ID: "goose", Version: "1.2.3"},
 		}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.NotEmpty(t, steps, "execution steps must not be empty")
@@ -442,8 +444,8 @@ func TestBehaviorDefinedEngineVersionEnvInjection(t *testing.T) {
 
 	t.Run("version expression injected when set", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:         "test",
-			EngineConfig: &EngineConfig{ID: "goose", Version: "${{ inputs.engine-version }}"},
+			DisplayName: "test",
+			Engine:      &EngineConfig{ID: "goose", Version: "${{ inputs.engine-version }}"},
 		}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.NotEmpty(t, steps, "execution steps must not be empty")
@@ -453,8 +455,8 @@ func TestBehaviorDefinedEngineVersionEnvInjection(t *testing.T) {
 
 	t.Run("version not set when absent", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:         "test",
-			EngineConfig: &EngineConfig{ID: "goose"},
+			DisplayName: "test",
+			Engine:      &EngineConfig{ID: "goose"},
 		}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.NotEmpty(t, steps, "execution steps must not be empty")

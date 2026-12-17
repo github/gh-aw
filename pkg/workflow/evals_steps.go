@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 )
@@ -20,17 +21,17 @@ const (
 // Evals use a standalone Decisions client, not an agent engine or MCP tools.
 func (c *Compiler) buildEvalsJobSteps(data *WorkflowData, input DecisionsInput) []string {
 	steps := generateComponentExecutionEvidenceStep("evals", "not_started", evalsExecutionEvidencePath, "always()")
-	judge := adaptiveRoutingActive(data)
+	judge := c.adaptiveRoutingActive(data)
 	var workflowEvalsCondition ConditionNode
 	if judge {
 		workflowEvalsCondition = evalsAgentSucceeded()
 	}
-	hasWorkflowEvals := len(input.questions) > 0
+	hasWorkflowEvals := len(input.Questions()) > 0
 	scriptPin := c.getCachedActionPin("actions/github-script", data)
 	if hasWorkflowEvals {
 		steps = append(steps, injectStepCondition([]string{strings.Join(buildPrepareEvalsFilesStep(), "")}, workflowEvalsCondition)...)
 	}
-	if input.apiKey == tokenBrokerCopilotRequestOutput {
+	if input.APIKey() == tokenBrokerCopilotRequestOutput {
 		steps = append(steps, renderTokenBrokerRequestStep(scriptPin, "")...)
 	}
 	if hasWorkflowEvals {
@@ -48,7 +49,7 @@ func (c *Compiler) buildEvalsJobSteps(data *WorkflowData, input DecisionsInput) 
 		}
 		steps = append(steps, judgeSteps...)
 	}
-	steps = append(steps, c.buildRedactEvalsSecretsStep(data, input.model)...)
+	steps = append(steps, c.buildRedactEvalsSecretsStep(data, input.Model())...)
 	steps = append(steps, c.buildRenderEvalsSummaryStep(data)...)
 	return append(steps, c.buildUploadEvalsArtifactStep(data)...)
 }
@@ -62,36 +63,18 @@ func buildPrepareEvalsFilesStep() []string {
 	}
 }
 
-// DecisionsInput is shared by standalone evals and the routing judge, not skip-if-decision.
-type DecisionsInput struct {
-	model     string
-	questions []evals.Question
-	provider  string
-	baseURL   string
-	apiKey    string
-}
+type DecisionsInput = agentrun.DecisionsInput
 
 const decisionsGitHubToken = "${{ github.token }}"
 
 func (c *Compiler) buildEvalsDecisionData(data *WorkflowData) DecisionsInput {
-	input := DecisionsInput{
-		model:     c.resolveEvalsExecutionModel(data),
-		questions: data.Slices.Evals.Questions,
-		provider:  "github-copilot",
-		baseURL:   "https://api.githubcopilot.com/v1",
-		apiKey:    "${{ secrets.COPILOT_GITHUB_TOKEN }}",
+	key := "${{ secrets.COPILOT_GITHUB_TOKEN }}"
+	if tokenBrokerRequestEnabled(data) {
+		key = tokenBrokerCopilotRequestOutput
+	} else if data.Permissions.HasCopilotRequestsWrite() {
+		key = decisionsGitHubToken
 	}
-	switch {
-	case strings.HasPrefix(input.model, "openai/"), strings.HasPrefix(input.model, "codex/"):
-		input.provider = "openai"
-		input.baseURL = "https://api.openai.com/v1"
-		input.apiKey = "${{ secrets.CODEX_API_KEY || secrets.OPENAI_API_KEY }}"
-	case tokenBrokerRequestEnabled(data):
-		input.apiKey = tokenBrokerCopilotRequestOutput
-	case data.Permissions.HasCopilotRequestsWrite():
-		input.apiKey = decisionsGitHubToken
-	}
-	return input
+	return agentrun.NewDecisions(c.resolveEvalsExecutionModel(data), data.Evals.Questions, key)
 }
 
 func buildEvalsDecisionSteps(scriptPin string, input DecisionsInput) []string {
@@ -102,7 +85,7 @@ func buildEvalsDecisionSteps(scriptPin string, input DecisionsInput) []string {
 		fmt.Sprintf("        uses: %s\n", scriptPin),
 		"        env:\n",
 	}
-	steps = appendEvalsDecisionEnvLines(steps, input, input.questionsEnv())
+	steps = appendEvalsDecisionEnvLines(steps, input, questionsEnv(input))
 	return append(steps,
 		"        with:\n",
 		"          script: |\n",
@@ -113,17 +96,17 @@ func buildEvalsDecisionSteps(scriptPin string, input DecisionsInput) []string {
 	)
 }
 
-func (input DecisionsInput) questionsEnv() string {
-	return fmt.Sprintf("          GH_AW_EVALS_QUESTIONS: '%s'\n", escapeYAMLSingleQuoted(marshalEvalsQuestions(input.questions)))
+func questionsEnv(input DecisionsInput) string {
+	return fmt.Sprintf("          GH_AW_EVALS_QUESTIONS: '%s'\n", escapeYAMLSingleQuoted(marshalEvalsQuestions(input.Questions())))
 }
 
 func appendEvalsDecisionEnvLines(steps []string, input DecisionsInput, extra ...string) []string {
 	steps = append(steps,
-		"          GH_AW_DECISIONS_BASE_URL: "+input.baseURL+"\n",
-		"          GH_AW_DECISIONS_API_KEY: "+input.apiKey+"\n",
-		"          GH_AW_DECISIONS_PROVIDER: "+input.provider+"\n",
+		"          GH_AW_DECISIONS_BASE_URL: "+input.BaseURL()+"\n",
+		"          GH_AW_DECISIONS_API_KEY: "+input.APIKey()+"\n",
+		"          GH_AW_DECISIONS_PROVIDER: "+input.Provider()+"\n",
 	)
-	return appendEvalsModelEnvLines(append(steps, extra...), input.model)
+	return appendEvalsModelEnvLines(append(steps, extra...), input.Model())
 }
 
 func buildRoutingJudgeStep(scriptPin string, input DecisionsInput, workflowID, generation string) []string {
@@ -153,9 +136,9 @@ func buildParseEvalsResultsStep(scriptPin string, input DecisionsInput) []string
 		"        continue-on-error: true\n",
 		fmt.Sprintf("        uses: %s\n", scriptPin),
 		"        env:\n",
-		input.questionsEnv(),
+		questionsEnv(input),
 	}
-	steps = appendEvalsModelEnvLines(steps, input.model)
+	steps = appendEvalsModelEnvLines(steps, input.Model())
 	steps = append(steps,
 		"          GH_AW_EVALS_PHASE: parse\n",
 		"          GH_AW_EVALS_EXECUTION_OUTCOME: ${{ steps.evals_decisions_execution.outcome }}\n",
@@ -255,8 +238,8 @@ func (c *Compiler) buildUploadEvalsArtifactStep(data *WorkflowData) []string {
 }
 
 func (c *Compiler) resolveEvalsExecutionModel(data *WorkflowData) string {
-	if data.Slices.Evals.Model != "" {
-		return data.Slices.Evals.Model
+	if data.Evals.Model != "" {
+		return data.Evals.Model
 	}
 	return compilerenv.ResolveDefaultEvalsModel(defaultDecisionsModel)
 }
@@ -278,10 +261,10 @@ func buildEvalsModelFallbackExpression() string {
 }
 
 func collectEvalsSecretReferences(data *WorkflowData, model string) []string {
-	if !data.Slices.Evals.HasEvals() && data.Slices.Evals.Model == "" {
+	if !data.Evals.HasEvals() && data.Evals.Model == "" {
 		return nil
 	}
-	return CollectSecretReferences(marshalEvalsQuestions(data.Slices.Evals.Questions) + "\n" + model)
+	return CollectSecretReferences(marshalEvalsQuestions(data.Evals.Questions) + "\n" + model)
 }
 
 func marshalEvalsQuestions(questions []evals.Question) string {

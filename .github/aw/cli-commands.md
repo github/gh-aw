@@ -28,6 +28,10 @@ description: Complete reference for gh aw CLI commands and their MCP tool equiva
 > - run: gh aw compile
 > ```
 
+## Install the gh-aw Extension
+
+If `gh aw` is missing, follow the [installation guide](install.md).
+
 ## MCP Tool ↔ CLI Quick Reference
 
 | CLI command | MCP tool |

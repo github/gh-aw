@@ -33,7 +33,6 @@ Test workflow to verify sandbox.agent: awf enables edit and bash tools.
 
 		// Compile the workflow
 		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
 
 		err = compiler.CompileWorkflow(workflowPath)
 		require.NoError(t, err, "Compilation failed")
@@ -73,7 +72,6 @@ Test workflow to verify sandbox.agent: awf enables edit and bash tools.
 
 		// Compile the workflow
 		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
 
 		err = compiler.CompileWorkflow(workflowPath)
 		require.NoError(t, err, "Compilation failed")
@@ -110,7 +108,6 @@ Test workflow to verify default sandbox.agent (awf) does not enable extra tools.
 
 		// Compile the workflow
 		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
 
 		err = compiler.CompileWorkflow(workflowPath)
 		require.NoError(t, err, "Compilation failed")
@@ -157,7 +154,6 @@ Test workflow without sandbox config.
 
 		// Compile the workflow
 		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
 
 		err = compiler.CompileWorkflow(workflowPath)
 		require.NoError(t, err, "Compilation failed")
@@ -200,7 +196,6 @@ Test workflow where explicit tools.bash should take precedence over default.
 
 		// Compile the workflow
 		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
 
 		err = compiler.CompileWorkflow(workflowPath)
 		require.NoError(t, err, "Compilation failed")
@@ -243,7 +238,6 @@ Test workflow where firewall is auto-enabled via network restrictions.
 
 		// Compile the workflow
 		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
 
 		err = compiler.CompileWorkflow(workflowPath)
 		require.NoError(t, err, "Compilation failed")

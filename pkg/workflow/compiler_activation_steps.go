@@ -129,7 +129,7 @@ func buildPolicyStrictEnforcementStep() []string {
 func (c *Compiler) addActivationRepositoryAndOutputSteps(ctx *activationJobBuildContext) error {
 	data := ctx.data
 	compilerActivationJobLog.Printf("Adding activation repository/output steps: stale_check_disabled=%t, needs_text_output=%t, lock_for_agent=%t",
-		!data.Slices.ActivationChecks.StaleCheckEnabled(), data.NeedsTextOutput, data.Slices.ActivationFeedback.LockForAgent)
+		!data.Triggers.ActivationChecks.StaleCheckEnabled(), data.NeedsTextOutput, data.Triggers.ActivationFeedback.LockForAgent)
 	c.addActivationCheckoutAndBaseRestoreStep(ctx)
 	c.addActivationSteeringIssueStep(ctx)
 	c.addActivationLockFileStep(ctx)
@@ -147,15 +147,15 @@ func (c *Compiler) addActivationRepositoryAndOutputSteps(ctx *activationJobBuild
 
 func (c *Compiler) addActivationCheckoutAndBaseRestoreStep(ctx *activationJobBuildContext) {
 	data := ctx.data
-	stageCopilotSDKAgents := data.EngineConfig != nil && data.EngineConfig.CopilotSDK
+	stageCopilotSDKAgents := data.Engine != nil && data.Engine.CopilotSDK
 	saveBase := c.shouldRestoreAgentConfigFolders(data, ctx.engine) || stageCopilotSDKAgents
 	// Symlink targets may be anywhere in the trusted repository, including outside
 	// sparse checkout paths. Fetch them during checkout, before credentials are removed.
-	checkoutSteps := c.generateCheckoutGitHubFolderForActivation(data, saveBase)
+	checkoutSteps := c.generateCheckoutGitHubFolderForActivation(ctx.inputs.engineRegistry, data, saveBase)
 	ctx.steps = append(ctx.steps, checkoutSteps...)
 	if len(checkoutSteps) > 0 && saveBase {
 		compilerActivationJobLog.Print("Adding step to save agent config folders for base branch restoration")
-		folders, files := resolveAgentManifestPaths(c.engineRegistry, data)
+		folders, files := resolveAgentManifestPaths(ctx.inputs.engineRegistry, data)
 		ctx.steps = append(ctx.steps, generateSaveBaseGitHubFoldersStep(
 			folders,
 			files,
@@ -165,7 +165,7 @@ func (c *Compiler) addActivationCheckoutAndBaseRestoreStep(ctx *activationJobBui
 }
 
 func (c *Compiler) addActivationLockFileStep(ctx *activationJobBuildContext) {
-	if !ctx.data.Slices.ActivationChecks.StaleCheckEnabled() {
+	if !ctx.data.Triggers.ActivationChecks.StaleCheckEnabled() {
 		return
 	}
 	ctx.steps = append(ctx.steps, "      - name: Check workflow lock file\n")
@@ -175,7 +175,7 @@ func (c *Compiler) addActivationLockFileStep(ctx *activationJobBuildContext) {
 	ctx.steps = append(ctx.steps, "        env:\n")
 	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_WORKFLOW_FILE: \"%s\"\n", ctx.lockFilename))
 	ctx.steps = append(ctx.steps, "          GH_AW_CONTEXT_WORKFLOW_REF: \"${{ github.workflow_ref }}\"\n")
-	if ctx.data.Slices.ActivationChecks.StaleCheckFull() {
+	if ctx.data.Triggers.ActivationChecks.StaleCheckFull() {
 		ctx.steps = append(ctx.steps, "          GH_AW_STALE_CHECK_FULL: \"true\"\n")
 	}
 	ctx.steps = append(ctx.steps, "        with:\n")
@@ -188,7 +188,7 @@ func (c *Compiler) addActivationLockFileStep(ctx *activationJobBuildContext) {
 }
 
 func (c *Compiler) addActivationVersionCheckStep(ctx *activationJobBuildContext) {
-	if !ctx.data.Slices.ActivationChecks.UpdateCheckEnabled() || !IsReleasedVersion(c.version) {
+	if !ctx.data.Triggers.ActivationChecks.UpdateCheckEnabled() || !c.release {
 		return
 	}
 	ctx.steps = append(ctx.steps, "      - name: Check compile-agentic version\n")
@@ -198,7 +198,7 @@ func (c *Compiler) addActivationVersionCheckStep(ctx *activationJobBuildContext)
 	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_COMPILED_VERSION: \"%s\"\n", c.version))
 	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_HAS_SAFE_OUTPUTS: \"%t\"\n", ctx.data.SafeOutputs != nil))
 	ctx.steps = append(ctx.steps, buildTemplatableBoolEnvVar("GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE", activationBlockedVersionReportAsIssueValue(ctx))...)
-	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", ctx.data.Name))
+	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", ctx.data.DisplayName))
 	ctx.steps = append(ctx.steps, "        with:\n")
 	ctx.steps = append(ctx.steps, "          script: |\n")
 	ctx.steps = append(ctx.steps, generateGitHubScriptWithRequire("check_version_updates.cjs"))
@@ -221,15 +221,15 @@ func frontmatterSkillStepName(skill string, stepNumber int) string {
 }
 
 func (c *Compiler) addActivationSkillInstallSteps(ctx *activationJobBuildContext) {
-	skillRefs := ctx.data.Slices.Skills.References
+	skillRefs := ctx.data.Skills.References
 	if len(skillRefs) == 0 {
 		return
 	}
 
 	engineID := resolveActivationEngineID(ctx.data)
-	skillDir := path.Join(engineConfigBaseDirForRegistry(c.engineRegistry, engineID), "skills")
+	skillDir := path.Join(ctx.inputs.engineConfigBaseDir(engineID), "skills")
 	skillInstallAgentName := ""
-	if engine, err := c.engineRegistry.GetEngine(strings.ToLower(engineID)); err == nil {
+	if engine, err := ctx.inputs.engineRegistry.GetEngine(strings.ToLower(ctx.inputs.engineRuntimeID(engineID))); err == nil {
 		skillInstallAgentName = engine.GetGHSkillAgentName()
 	}
 
@@ -338,8 +338,8 @@ func (c *Compiler) computeActivationSanitizationDomains(data *WorkflowData) (str
 
 func buildActivationTextOutputEnvLines(data *WorkflowData, domainsStr string) []string {
 	var envLines []string
-	if len(data.Slices.TriggerAccess.Bots) > 0 {
-		envLines = append(envLines, formatYAMLEnv("          ", "GH_AW_ALLOWED_BOTS", strings.Join(data.Slices.TriggerAccess.Bots, ",")))
+	if len(data.Triggers.TriggerAccess.Bots) > 0 {
+		envLines = append(envLines, formatYAMLEnv("          ", "GH_AW_ALLOWED_BOTS", strings.Join(data.Triggers.TriggerAccess.Bots, ",")))
 	}
 	if domainsStr != "" {
 		envLines = append(envLines, formatYAMLEnv("          ", "GH_AW_ALLOWED_DOMAINS", domainsStr))

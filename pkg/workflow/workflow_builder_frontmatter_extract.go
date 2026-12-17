@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -14,20 +13,20 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 	workflowBuilderLog.Print("Extracting YAML sections from frontmatter")
 
 	workflowData.Triggers.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
-	workflowData.Triggers.scheduleSources = slices.Clone(c.scheduleSources)
 	workflowData.Permissions = extractPermissions(frontmatter)
 	workflowData.ConcurrencyJobDiscriminator = extractConcurrencyJobDiscriminator(frontmatter)
 	if workflowData.Concurrency == "" {
 		workflowData.Concurrency = c.extractConcurrencySection(frontmatter)
 	}
 	workflowData.RunName = c.extractTopLevelYAMLSection(frontmatter, "run-name")
-	workflowData.Env = c.extractTopLevelYAMLSection(frontmatter, "env")
+	workflowData.Env.YAML = c.extractTopLevelYAMLSection(frontmatter, "env")
 
-	ifCondition, err := c.extractIfCondition(frontmatter)
+	ifCondition, conclusionCondition, err := c.extractIfCondition(frontmatter)
 	if err != nil {
 		return err
 	}
 	workflowData.If = ifCondition
+	workflowData.Triggers.WorkflowRunFilter = conclusionCondition
 
 	workflowData.RunsOn = c.extractTopLevelYAMLSection(frontmatter, "runs-on")
 	if runsOn, ok := frontmatter["runs-on"]; ok {

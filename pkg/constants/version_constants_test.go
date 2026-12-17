@@ -32,15 +32,15 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		got  Version
 		want Version
 	}{
-		{"Claude Code", DefaultClaudeCodeVersion, "2.1.333"},
+		{"Claude Code", DefaultClaudeCodeVersion, "2.1.340"},
 		{"Copilot CLI", DefaultCopilotVersion, "1.0.115"},
 		{"Copilot SDK", DefaultCopilotSDKVersion, "1.0.16"},
-		{"Codex", DefaultCodexVersion, "0.172.0"},
+		{"Codex", DefaultCodexVersion, "0.175.0"},
 		{"Gemini CLI", DefaultGeminiVersion, "0.64.0"},
 		{"Agy CLI", DefaultAgyVersion, "1.3.6"},
 		{"Pi CLI", DefaultPiVersion, "1.8.0"},
 		{"GitHub MCP Server", DefaultGitHubMCPServerVersion, "v2.3.0"},
-		{"Firewall", DefaultFirewallVersion, "v0.29.30"},
+		{"Firewall", DefaultFirewallVersion, "v0.29.32"},
 		{"Model routing fallback and endpoints", AWFModelRoutingFallbackMinVersion, "v0.29.21"},
 		{"Model routing supported efforts", AWFRoutingSupportedEffortsMinVersion, "v0.29.22"},
 		{"Adaptive routing", AWFAdaptiveRoutingMinVersion, "v0.29.24"},
@@ -48,7 +48,7 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		{"OpenAI WIF", AWFOpenAIWIFMinVersion, "v0.29.21"},
 		{"Router", DefaultRouterVersion, "0.1.3"},
 		{"Router image release", AWFRouterReleaseImageMinVersion, "v0.28.62"},
-		{"MCP Gateway", DefaultMCPGatewayVersion, "v0.5.20"},
+		{"MCP Gateway", DefaultMCPGatewayVersion, "v0.5.21"},
 	}
 
 	for _, tt := range tests {

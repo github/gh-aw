@@ -6,19 +6,13 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestCompilerSetSkipValidation(t *testing.T) {
-	c := NewCompiler()
-
-	c.SetSkipValidation(false)
-	assert.False(t, c.skipValidation)
-}
 
 func TestCompilerSetContext(t *testing.T) {
 	c := NewCompiler()
@@ -28,53 +22,88 @@ func TestCompilerSetContext(t *testing.T) {
 	assert.Equal(t, ctx, c.ctx)
 }
 
-func TestCompilerSetNoEmit(t *testing.T) {
-	c := NewCompiler()
-	assert.False(t, c.IsNoEmit())
+func TestFileInputsKeepScheduleAndRepositoryChecksTogether(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakeGHBin requires a POSIX shell")
+	}
+	fakeGHBin(t, `case "$2" in
+  /users/person) echo User ;;
+  /users/team) echo Organization ;;
+  /repos/person/one) echo '{"visibility":"public"}' ;;
+  /repos/team/two) echo '{"visibility":"private"}' ;;
+  *) exit 1 ;;
+esac`)
+	c := NewCompiler(WithWorkflowIdentifier("first.md"))
+	c.release = true
+	c.SetRepositorySlug("person/one")
+	path := filepath.Join(t.TempDir(), "daily.md")
+	require.NoError(t, os.WriteFile(path, []byte("---\non:\n  schedule: daily\n---\nRun.\n"), 0o600))
+	first := c.inputsFor(path)
+	c.SetWorkflowIdentifier("second.md")
+	c.SetRepositorySlug("team/two")
 
-	c.SetNoEmit(true)
-	assert.True(t, c.noEmit)
-	assert.True(t, c.IsNoEmit())
-
-	c.SetNoEmit(false)
-	assert.False(t, c.IsNoEmit())
+	for _, tc := range []struct {
+		file       fileInputs
+		seed       string
+		individual bool
+		visibility string
+	}{
+		{first, "person/one/first.md", true, "public"},
+		{c.inputsFor(path), "team/two/second.md", false, "private"},
+	} {
+		data, err := c.parseFile(tc.file)
+		require.NoError(t, err)
+		require.Len(t, data.Triggers.ScheduleSources, 1)
+		assert.Equal(t, tc.seed, data.Triggers.ScheduleSources[0].Seed)
+		host := c.engineCatalog
+		require.NoError(t, c.resetForCompile(data, tc.file))
+		assert.Equal(t, tc.individual, c.repositoryOwnerIsIndividualUser())
+		assert.Equal(t, tc.visibility, c.computeRepositoryVisibility())
+		assert.False(t, c.shouldSkipLocalDispatchWorkflowValidation(tc.file.repositorySlug))
+		c.finishRun(host)
+	}
+	assert.Equal(t, "team/two", c.GetRepositorySlug())
 }
 
-func TestCompilerSetStrictMode(t *testing.T) {
+func TestCompileWorkflowKeepsRequestThroughBothOperations(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.WriteFile("run.md", []byte("---\non: workflow_dispatch\n---\nRun.\n"), 0o600))
 	c := NewCompiler()
-
-	c.SetStrictMode(true)
-	assert.True(t, c.strictMode)
-}
-
-func TestCompilerSetActionTag(t *testing.T) {
-	c := NewCompiler()
-
-	c.SetActionTag("v1")
-	assert.Equal(t, "v1", c.GetActionTag())
-}
-
-func TestCompilerMutatorsSetActionMode(t *testing.T) {
-	c := NewCompiler()
-
-	c.SetActionMode(ActionModeRelease)
-	assert.Equal(t, ActionModeRelease, c.GetActionMode())
+	c.SetContext(t.Context())
+	next, cancel := context.WithCancel(t.Context())
+	cancel()
+	c.configuredModelValidator = func(*WorkflowData) []string {
+		c.SetContext(next)
+		_, err := c.ResolveEffectiveEngineID("---\nengine: copilot\n---\n", "inspected.md")
+		require.NoError(t, err)
+		assert.NoError(t, c.getSharedImportCache().Context().Err())
+		return nil
+	}
+	require.NoError(t, c.CompileWorkflow("run.md"))
+	require.FileExists(t, "run.lock.yml")
+	require.ErrorIs(t, c.getSharedImportCache().Context().Err(), context.Canceled)
+	c.configuredModelValidator = nil
+	_, err := c.ParseWorkflowFile("run.md")
+	require.ErrorIs(t, err, context.Canceled)
+	c.SetContext(t.Context())
+	_, err = c.ParseWorkflowFile("run.md")
+	require.NoError(t, err)
 }
 
 func TestCompilerWarningCount(t *testing.T) {
 	c := NewCompiler()
 
 	c.IncrementWarningCount()
-	assert.Equal(t, 1, c.GetWarningCount())
+	assert.Equal(t, 1, c.BatchReport().WarningCount)
 	c.ResetWarningCount()
-	assert.Equal(t, 0, c.GetWarningCount())
+	assert.Equal(t, 0, c.BatchReport().WarningCount)
 }
 
 func TestCompilerSafeUpdateWarnings(t *testing.T) {
 	c := NewCompiler()
 
 	c.AddSafeUpdateWarning("warning")
-	assert.Equal(t, []string{"warning"}, c.GetSafeUpdateWarnings())
+	assert.Equal(t, []string{"warning"}, c.BatchReport().SafeUpdateWarnings)
 }
 
 func TestCompilerRepositorySlugLocking(t *testing.T) {
@@ -87,7 +116,7 @@ func TestCompilerRepositorySlugLocking(t *testing.T) {
 	c.SetRepositorySlugIfUnlocked("other/repo")
 	assert.Equal(t, "other/repo", c.GetRepositorySlug())
 
-	c.LockRepositorySlug()
+	c.repositorySlugLocked = true
 	assert.True(t, c.IsRepositorySlugLocked())
 
 	c.SetRepositorySlugIfUnlocked("ignored/repo")
@@ -105,6 +134,54 @@ func TestCompilerSharedActionCacheAndResolver(t *testing.T) {
 	// Subsequent calls reuse the same shared instances
 	assert.Same(t, cache, c.GetSharedActionCache())
 	assert.Same(t, resolver, c.GetSharedActionResolver())
+}
+
+func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
+	const repo = "example/setup"
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	resolver := c.GetSharedActionResolver()
+	lookups := 0
+	resolver.lookup = func(context.Context, string, string) (string, error) {
+		lookups++
+		return sha, nil
+	}
+	data := &WorkflowData{}
+	require.NoError(t, c.resetForCompile(data, c.inputsFor("first.md")))
+	first := c.pinServices()
+	setup := ghAwSetupStepConfig{actionRepo: repo, cliVersion: "v1", workflowData: data, actionPins: first}
+	uncached, err := resolveGhAwSetupActionRef(setup)
+	require.NoError(t, err)
+	require.Equal(t, repo+"@"+sha+" # v1", uncached)
+	require.NoError(t, c.resetForCompile(data, c.inputsFor("retry.md")))
+	setup.actionPins = c.pinServices()
+	cached, err := resolveGhAwSetupActionRef(setup)
+	require.NoError(t, err)
+	require.Equal(t, uncached, cached)
+	require.Equal(t, 1, lookups)
+
+	// Finish work through the first build's services after the retry has started.
+	resolver.offline = true
+	_, err = resolveGhAwSetupActionRef(ghAwSetupStepConfig{
+		actionRepo: "example/missing", cliVersion: "v2", workflowData: data, actionPins: first,
+	})
+	require.Error(t, err)
+	collectDockerImagesWithPins(map[string]any{
+		"custom": map[string]any{"type": "stdio", "container": "example/first:v1"},
+	}, data, ActionModeRelease, first)
+	collectDockerImagesWithPins(map[string]any{
+		"custom": map[string]any{"type": "stdio", "container": "example/retry:v1"},
+	}, data, ActionModeRelease, setup.actionPins)
+	require.Equal(t, map[string]struct{}{repo + "@" + sha: {}}, c.compilerGeneratedActionRefs(data, nil))
+	var header strings.Builder
+	require.NoError(t, c.generateManifestHeader(&header, data, headerInventory{actions: []string{cached}}))
+	manifest, err := ExtractGHAWManifestFromLockFile(header.String())
+	require.NoError(t, err)
+	require.NotNil(t, manifest)
+	require.Equal(t, []GHAWManifestAction{{Repo: repo, SHA: sha, Version: "v1"}}, manifest.Actions)
+	require.Equal(t, []GHAWManifestContainer{{Image: "example/retry:v1"}}, manifest.Containers)
+	require.Empty(t, manifest.ResolutionFailures)
 }
 
 func TestCompilerSharedImportCacheRoot(t *testing.T) {
@@ -128,7 +205,7 @@ func TestCompilerSharedImportCacheRoot(t *testing.T) {
 			require.NoError(t, os.MkdirAll(filepath.Dir(cachePath), 0o755))
 			require.NoError(t, os.WriteFile(cachePath, []byte("# Shared\n"), 0o600))
 
-			c.SetNoEmit(true)
+			c.noEmit = true
 			cache := c.getSharedImportCache()
 			path, found := cache.Get("owner", "repo", "shared.md", sha)
 			require.True(t, found)
@@ -138,14 +215,6 @@ func TestCompilerSharedImportCacheRoot(t *testing.T) {
 	}
 }
 
-func TestCompilerSetPriorManifestsNilResetsMap(t *testing.T) {
-	c := NewCompiler()
-
-	c.SetPriorManifests(nil)
-	assert.NotNil(t, c.priorManifests)
-	assert.Empty(t, c.priorManifests)
-}
-
 func TestCompilerSetContext_PropagatesCancellationDuringBatchCompile(t *testing.T) {
 	const resolvedSHA = "abcdef0123456789abcdef0123456789abcdef01"
 	logFile := filepath.Join(t.TempDir(), "gh-calls.log")
@@ -153,8 +222,8 @@ func TestCompilerSetContext_PropagatesCancellationDuringBatchCompile(t *testing.
 
 	c := NewCompiler(WithVersion("dev"))
 	c.gitRoot = t.TempDir()
-	c.SetNoEmit(true)
-	c.SetSkipValidation(true)
+	c.noEmit = true
+	c.skipValidation = true
 
 	activeWorkflow := `---
 on: workflow_dispatch
@@ -167,7 +236,7 @@ Body
 	c.SetContext(t.Context())
 	activeData, err := c.ParseWorkflowString(activeWorkflow, "active.md")
 	require.NoError(t, err)
-	assert.Contains(t, activeData.CustomSteps, "octo-org/active-action@"+resolvedSHA)
+	assert.Contains(t, activeData.Steps, "octo-org/active-action@"+resolvedSHA)
 
 	logAfterActive, err := os.ReadFile(logFile)
 	require.NoError(t, err)
@@ -188,30 +257,29 @@ Body
 `
 	canceledData, err := c.ParseWorkflowString(canceledWorkflow, "canceled.md")
 	require.NoError(t, err)
-	assert.NotContains(t, canceledData.CustomSteps, resolvedSHA, "canceled context must not resolve uncached action pin")
-	assert.Contains(t, canceledData.CustomSteps, "octo-org/canceled-action@v1")
-	require.NotEmpty(t, canceledData.parseActionResolutionFailures, "failed pin resolution under canceled context should be recorded")
+	assert.NotContains(t, canceledData.Steps, resolvedSHA, "canceled context must not resolve uncached action pin")
+	assert.Contains(t, canceledData.Steps, "octo-org/canceled-action@v1")
+	require.NotEmpty(t, canceledData.Document.UnresolvedActions, "failed pin resolution under canceled context should be recorded")
 
 	// Plugin resolution reads the compiler context directly and returns the cancellation error.
 	pluginData := &WorkflowData{
-		Slices: testPluginSlices("octo-org/canceled-plugin@v1"),
+		Plugins: testPlugins("octo-org/canceled-plugin@v1"),
 	}
 	err = c.resolveFrontmatterPluginRefs(pluginData)
 	require.ErrorIs(t, err, context.Canceled)
 
 	// Skill resolution reads the compiler context directly and warns without invoking gh.
-	skillData := &WorkflowData{Slices: testSkillSlices("octo-org/canceled-skill@v1")}
+	skillData := &WorkflowData{Skills: testSkills("octo-org/canceled-skill@v1")}
 	stderr := withCapturedStderr(t, func() {
 		c.resolveFrontmatterSkillRefs(skillData, "canceled.md")
 	})
-	assert.Equal(t, "octo-org/canceled-skill@v1", skillData.Slices.Skills.References[0].Skill)
+	assert.Equal(t, "octo-org/canceled-skill@v1", skillData.Skills.References[0].Skill)
 	assert.Contains(t, stderr, context.Canceled.Error())
 
 	// Artifact retention mapping resolution propagates the caller context.
 	retentionCfg := &RepoConfig{ActionPins: map[string]string{"actions/upload-artifact@v4": "internal/canceled-upload@v1"}}
-	retentionData := &WorkflowData{
-		ActionPinMappings: retentionCfg.ActionPins,
-	}
+	retentionData := &WorkflowData{}
+	c.repositoryPins.actions = retentionCfg.ActionPins
 	_, err = resolvedArtifactRetentionConfigWithPins(retentionCfg, retentionData, c.pinServices())
 	require.Error(t, err)
 
@@ -231,8 +299,8 @@ func TestCompilerSetContext_PropagatesCancellationToNpmEngineNodeOverride(t *tes
 
 	c := NewCompiler(WithVersion("dev"))
 	c.gitRoot = t.TempDir()
-	c.SetNoEmit(true)
-	c.SetSkipValidation(true)
+	c.noEmit = true
+	c.skipValidation = true
 	c.SetContext(canceledCtx)
 
 	// Custom Setup Node.js step causes runtime deduplication to skip the top-level
@@ -265,8 +333,8 @@ Body
 	// Control check: the same workflow with an active context resolves via fake gh.
 	activeCompiler := NewCompiler(WithVersion("dev"))
 	activeCompiler.gitRoot = t.TempDir()
-	activeCompiler.SetNoEmit(true)
-	activeCompiler.SetSkipValidation(true)
+	activeCompiler.noEmit = true
+	activeCompiler.skipValidation = true
 	activeCompiler.SetContext(t.Context())
 
 	activeData, err := activeCompiler.ParseWorkflowString(workflow, "npm-node-override.md")
@@ -294,14 +362,14 @@ Body
 
 	c := NewCompiler(WithVersion("dev"))
 	c.gitRoot = t.TempDir()
-	c.SetNoEmit(true)
-	c.SetSkipValidation(true)
+	c.noEmit = true
+	c.skipValidation = true
 	c.SetContext(canceledCtx)
 
 	canceledData, err := c.ParseWorkflowString(workflow, "unversioned-branch-pin.md")
 	require.NoError(t, err)
-	assert.NotContains(t, canceledData.CustomSteps, "actions/gh-drives-preview/checkout@"+resolvedSHA, "canceled context must not resolve branch-based embedded pin via gh")
-	assert.Contains(t, canceledData.CustomSteps, getActionPin("actions/gh-drives-preview/checkout"))
+	assert.NotContains(t, canceledData.Steps, "actions/gh-drives-preview/checkout@"+resolvedSHA, "canceled context must not resolve branch-based embedded pin via gh")
+	assert.Contains(t, canceledData.Steps, getActionPin("actions/gh-drives-preview/checkout"))
 
 	_, statErr := os.Stat(logFile)
 	require.ErrorIs(t, statErr, os.ErrNotExist, "canceled context must prevent gh invocations for branch-based embedded pins")
@@ -309,11 +377,11 @@ Body
 	// Control check: an active context resolves the branch-based embedded pin via fake gh.
 	activeCompiler := NewCompiler(WithVersion("dev"))
 	activeCompiler.gitRoot = t.TempDir()
-	activeCompiler.SetNoEmit(true)
-	activeCompiler.SetSkipValidation(true)
+	activeCompiler.noEmit = true
+	activeCompiler.skipValidation = true
 	activeCompiler.SetContext(t.Context())
 
 	activeData, err := activeCompiler.ParseWorkflowString(workflow, "unversioned-branch-pin.md")
 	require.NoError(t, err)
-	assert.Contains(t, activeData.CustomSteps, "actions/gh-drives-preview/checkout@"+resolvedSHA)
+	assert.Contains(t, activeData.Steps, "actions/gh-drives-preview/checkout@"+resolvedSHA)
 }

@@ -65,7 +65,7 @@ describe("safe-output application outcomes", () => {
     expect(buildSafeOutputExecutions([{ success: true }], true)[0]).toMatchObject({ status: "staged", staged: true });
   });
 
-  it.each(["merge_pull_request", "add_comment", "create_issue"])("retains indeterminate %s outcomes while failing processing and withholding success URLs", type => {
+  it.each(["merge_pull_request", "add_comment", "create_issue", "create_pull_request"])("retains indeterminate %s outcomes while failing processing and withholding success URLs", type => {
     const [outcome] = buildSafeOutputExecutions([{ type, messageIndex: 0, success: false, result: { operation_outcome: "indeterminate", url: "https://github.com/org/repo/issues/1" } }]);
     expect(outcome).toMatchObject({ status: "failed", operation_outcome: "indeterminate" });
     expect(outcome).not.toHaveProperty("url");

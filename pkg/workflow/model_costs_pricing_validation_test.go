@@ -14,9 +14,7 @@ import (
 func TestValidateDefaultAiCreditsPricing(t *testing.T) {
 	pricingData := func(p *AiCreditsPricingConfig) *WorkflowData {
 		return &WorkflowData{
-			Slices: FeatureSlices{
-				ModelPolicy: modelpolicy.Resolved{DefaultPricing: p},
-			},
+			ModelPolicy: modelpolicy.Resolved{DefaultPricing: p},
 		}
 	}
 
@@ -38,7 +36,7 @@ func TestValidateDefaultAiCreditsPricing(t *testing.T) {
 			Input:  3.0,
 			Output: 15.0,
 		})
-		data.Slices.Network = NetworkPermissions{
+		data.Network = NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 				Version: "v0.27.42",
@@ -55,7 +53,7 @@ func TestValidateDefaultAiCreditsPricing(t *testing.T) {
 			Input:  3.0,
 			Output: 15.0,
 		})
-		data.Slices.Sandbox = SandboxConfig{
+		data.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Version: "v0.27.42",
 			},
@@ -71,7 +69,7 @@ func TestValidateDefaultAiCreditsPricing(t *testing.T) {
 			Input:  3.0,
 			Output: 15.0,
 		})
-		data.Slices.Network = NetworkPermissions{
+		data.Network = NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 				Version: string(constants.AWFDefaultAiCreditsPricingMinVersion),

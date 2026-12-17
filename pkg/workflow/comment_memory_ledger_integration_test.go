@@ -90,7 +90,7 @@ func TestCommentMemoryLedgerWorkflowCompilationIntegration(t *testing.T) {
 			filename := filepath.Join(dir, "ledger.md")
 			require.NoError(t, os.WriteFile(filename, []byte(source), 0o600))
 			compiler := NewCompiler(WithVersion("integration"))
-			compiler.SetApprove(true)
+			compiler.approve = true
 			require.NoError(t, compiler.CompileWorkflow(filename))
 			content, err := os.ReadFile(stringutil.MarkdownToLockFile(filename))
 			require.NoError(t, err)

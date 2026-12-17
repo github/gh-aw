@@ -35,27 +35,28 @@ func TestRepoMemoryLedgerDoesNotEmitExperimentalWarning(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			var output bytes.Buffer
-			compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{Slices: FeatureSlices{Memory: memory.Config{Repo: tt.config}}}, &output)
+			compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{Repo: tt.config}}}, &output)
 
 			assert.Empty(t, output.String())
-			assert.Zero(t, compiler.GetWarningCount())
+			assert.Zero(t, compiler.BatchReport().WarningCount)
 		})
 	}
 }
 
 func TestRepoMemoryLedgerDoesNotTrackExperimentalUsageInBatchMode(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetBatchMode(true)
+	compiler := NewFileCompiler(CompilerOptions{BatchMode: true})
 	var output bytes.Buffer
 	compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
-			{ID: "events", Ledger: &RepoMemoryLedgerConfig{}},
-		}}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
+				{ID: "events", Ledger: &RepoMemoryLedgerConfig{}},
+			}}},
+		},
 	}, &output)
 
 	assert.Empty(t, output.String())
-	assert.Zero(t, compiler.GetWarningCount())
-	assert.Empty(t, compiler.GetExperimentalFeatureUsage())
+	assert.Zero(t, compiler.BatchReport().WarningCount)
+	assert.Empty(t, compiler.BatchReport().FeatureUsage)
 }
 
 func TestRepoMemoryLedgerPreservesOtherExperimentalWarnings(t *testing.T) {
@@ -67,26 +68,27 @@ func TestRepoMemoryLedgerPreservesOtherExperimentalWarnings(t *testing.T) {
 		{name: "batch", batch: true},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.SetBatchMode(mode.batch)
+			compiler := NewFileCompiler(CompilerOptions{BatchMode: mode.batch})
 			var output bytes.Buffer
 			compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{
-				Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}}},
-				Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
-					{ID: "events", Ledger: &RepoMemoryLedgerConfig{}},
-				}}}},
+				Tools: &ToolsConfig{
+					LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}},
+					Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
+						{ID: "events", Ledger: &RepoMemoryLedgerConfig{}},
+					}}},
+				},
 			}, &output)
 
-			assert.Equal(t, 1, compiler.GetWarningCount())
-			assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
+			assert.Equal(t, 1, compiler.BatchReport().WarningCount)
+			assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 			const warning = "Using experimental feature: lsp"
 			if mode.batch {
 				assert.Empty(t, output.String())
-				assert.Equal(t, map[string]int{warning: 1}, compiler.GetExperimentalFeatureUsage())
+				assert.Equal(t, map[string]int{warning: 1}, compiler.BatchReport().FeatureUsage)
 			} else {
 				assert.Contains(t, output.String(), warning)
 				assert.NotContains(t, output.String(), "ledger")
-				assert.Empty(t, compiler.GetExperimentalFeatureUsage())
+				assert.Empty(t, compiler.BatchReport().FeatureUsage)
 			}
 		})
 	}

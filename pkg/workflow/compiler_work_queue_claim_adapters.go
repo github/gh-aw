@@ -17,29 +17,29 @@ func workQueuePreparedJobName(name string) string {
 	return "work_queue_prepare_" + name + "_0"
 }
 
-func (c *Compiler) buildWorkQueuePreparedAdapterJobs(data *WorkflowData, threatDetectionEnabled bool) ([]string, error) {
-	var jobs []string
+func (c *Compiler) buildWorkQueuePreparedAdapterJobs(in outputJobInputs, data *WorkflowData, threatDetectionEnabled bool) ([]string, error) {
+	var names []string
 	for _, name := range workQueuePreparedAdapterNames(data) {
 		adapter := data.SafeOutputs.ClaimAdapters[name]
 		configuration, err := json.Marshal(adapter)
 		if err != nil {
 			return nil, err
 		}
-		job, err := c.buildWorkQueuePreparedAdapterJob(data, name, configuration, threatDetectionEnabled)
+		job, err := c.assembleWorkQueuePreparedAdapterJob(in.engines, data, name, configuration, threatDetectionEnabled)
 		if err != nil {
 			return nil, err
 		}
-		if err := c.jobManager.AddJob(job); err != nil {
+		if err := in.jobs.AddJob(job); err != nil {
 			return nil, err
 		}
-		jobs = append(jobs, job.Name)
+		names = append(names, job.Name)
 	}
-	return jobs, nil
+	return names, nil
 }
 
-func (c *Compiler) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name string, configuration []byte, threatDetectionEnabled bool) (*Job, error) {
+func (c *Compiler) assembleWorkQueuePreparedAdapterJob(engines engineBinding, data *WorkflowData, name string, configuration []byte, threatDetectionEnabled bool) (*Job, error) {
 	job := c.newWorkQueuePreparedAdapterJob(data, name, threatDetectionEnabled)
-	steps := c.buildWorkQueuePreparedAdapterSetup(data, name, configuration)
+	steps := c.buildWorkQueuePreparedAdapterSetup(engines, data, name, configuration)
 	customSteps := workQueuePreparedCustomJobSteps(data, name, job)
 	if actionSteps := workQueuePreparedCustomActionSteps(data, name); actionSteps != nil {
 		customSteps = actionSteps
@@ -89,7 +89,7 @@ func workQueuePreparedAuthorizationConfig(data *WorkflowData, name string) (any,
 	}
 	for rawName, config := range data.SafeOutputs.Jobs {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) == name {
-			if (config.Permissions["id-token"] == "none" || config.RawPermissions == "read-all") && !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), config.Staged) {
+			if data.SafeOutputs.AuthorizationRequirements[name] != nil && (config.Permissions["id-token"] == "none" || config.RawPermissions == "read-all") && !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), config.Staged) {
 				return nil, nil, fmt.Errorf("safe-output job %q authorization requires id-token: write", name)
 			}
 			return config, config.Staged, nil
@@ -99,21 +99,26 @@ func workQueuePreparedAuthorizationConfig(data *WorkflowData, name string) (any,
 }
 
 func (c *Compiler) buildWorkQueuePreparedAuthorization(data *WorkflowData, name string, job *Job, implementation map[string]any) ([]string, error) {
-	if data.SafeOutputs.AuthorizationRequirements[name] == nil {
-		return nil, nil
+	if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
+		job.Env["GH_AW_SAFE_OUTPUTS_STAGED"] = fmt.Sprintf("%q", *value)
 	}
 	configuration, staged, err := workQueuePreparedAuthorizationConfig(data, name)
 	if err != nil {
+		if name == "raw_steps" && len(data.SafeOutputs.Steps) > 0 && data.SafeOutputs.AuthorizationRequirements[name] == nil {
+			return nil, nil
+		}
 		return nil, err
+	}
+	if staged != nil || data.SafeOutputs.AuthorizationRequirements[name] != nil {
+		job.Env["GH_AW_CLAIM_ADAPTER_STAGED"] = fmt.Sprintf("%q", fmt.Sprint(authorizationStagedValue(staged)))
+	}
+	if data.SafeOutputs.AuthorizationRequirements[name] == nil {
+		return nil, nil
 	}
 	implementation["configuration"] = configuration
 	if !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), staged) {
 		job.Permissions.Set(PermissionIdToken, PermissionWrite)
 	}
-	if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
-		job.Env["GH_AW_SAFE_OUTPUTS_STAGED"] = fmt.Sprintf("%q", *value)
-	}
-	job.Env["GH_AW_CLAIM_ADAPTER_STAGED"] = fmt.Sprintf("%q", fmt.Sprint(authorizationStagedValue(staged)))
 	return c.buildAuthorizationGateStep(data, name, "job", implementation, staged, authorizationGateOptions{
 		OutputPath: "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}",
 		Condition:  "steps.claim_adapter_context.outputs.active == 'true'",
@@ -139,7 +144,7 @@ func (c *Compiler) newWorkQueuePreparedAdapterJob(data *WorkflowData, name strin
 		job.Needs = append(job.Needs, string(constants.DetectionJobName))
 		job.If += " && (needs.detection.result == 'success' || needs.detection.result == 'skipped')"
 	}
-	for key := range parseEnvYAMLSection(data.Env) {
+	for _, key := range c.workflowEnvForJobs(data).names {
 		if (!strings.HasPrefix(key, "GITHUB_") || key == "GITHUB_TOKEN") && key != "GH_AW_WORK_QUEUE_ENABLED" && key != "GH_AW_WORK_QUEUE_SNAPSHOT" {
 			job.Env[key] = `""`
 		}
@@ -148,10 +153,10 @@ func (c *Compiler) newWorkQueuePreparedAdapterJob(data *WorkflowData, name strin
 	return job
 }
 
-func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name string, configuration []byte) []string {
+func (c *Compiler) buildWorkQueuePreparedAdapterSetup(engines engineBinding, data *WorkflowData, name string, configuration []byte) []string {
 	preparationData := *data
-	preparationData.Slices.Observability = preparationData.Slices.Observability.DryRun()
-	steps := c.buildSafeOutputsSetupSteps(&preparationData)
+	preparationData.Observability = preparationData.Observability.DryRun()
+	steps := c.buildSafeOutputsSetupSteps(engines, &preparationData)
 	steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...)
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForActivationJob(data) + constants.ActivationArtifactName.String(),
@@ -160,19 +165,17 @@ func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name s
 	steps = append(steps,
 		"      - name: Prepare isolated Claim adapter context\n",
 		"        id: claim_adapter_context\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
 		"        env:\n",
+		"          GH_AW_WORK_QUEUE_TOKEN: "+workQueueCLIDefaultToken+"\n",
 		"          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n",
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_TYPE: %q\n", name),
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_CONFIG: %q\n", string(configuration)),
 		"          GH_AW_CLAIM_ADAPTER_INDEX: \"0\"\n",
-		"        with:\n",
-		"          script: |\n",
-		"            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n",
-		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
-		"            const { main } = require('${{ runner.temp }}/gh-aw/actions/work_queue_prepare_claim_adapter.cjs');\n",
-		"            await main({ core, github, context });\n",
 	)
+	if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
+		steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
+	}
+	steps = append(steps, workQueueStepRun("prepare-claim-adapter")...)
 	return steps
 }
 
@@ -237,7 +240,7 @@ func (c *Compiler) buildWorkQueuePreparedCustomScriptSteps(data *WorkflowData, n
 			"name": "Prepare Claim script payload without write credentials",
 			"uses": c.getActionPin("actions/github-script"),
 			"env":  map[string]any{"GH_AW_CLAIM_SCRIPT_FILENAME": safeOutputScriptFilename(name)},
-			"with": map[string]any{"script": "const { main } = require(`${process.env.RUNNER_TEMP}/gh-aw/actions/work_queue_prepare_claim_script.cjs`);\nawait main();"},
+			"with": map[string]any{"script": "const { main } = require(`${process.env.RUNNER_TEMP}/gh-aw/actions/claim_script_runner.cjs`);\nawait main();"},
 		}}
 	}
 	return customSteps, steps, nil
@@ -278,7 +281,7 @@ func (c *Compiler) renderWorkQueuePreparedCustomSteps(data *WorkflowData, name s
 
 func (c *Compiler) finishWorkQueuePreparedAdapterSteps(data *WorkflowData, name string, steps []string) []string {
 	var redaction strings.Builder
-	c.generateTrackedSecretRedactionStep(&redaction, strings.Join(steps, ""), data, false)
+	c.generateTrackedSecretRedactionStep(c.stepOrderTracker, &redaction, strings.Join(steps, ""), data, nil)
 	steps = append(steps, redaction.String())
 	steps = append(steps,
 		"      - name: Upload isolated Claim adapter preparation\n",

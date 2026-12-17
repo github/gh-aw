@@ -49,9 +49,9 @@ func TestAgenticWorkflowsWriteToolsRendering(t *testing.T) {
 			for _, allow := range []bool{false, true} {
 				t.Run(string(mode)+"/"+format+"/"+map[bool]string{false: "default", true: "opt-in"}[allow], func(t *testing.T) {
 					data := workflowDataWithAgenticWorkflows()
-					data.ActionMode = mode
+					pins := actionPinServices{actionMode: mode}
 					data.Tools.AgenticWorkflows.AllowWriteTools = allow
-					renderer := buildMCPRendererFactory(data, format, false, false, actionPinServices{})(true)
+					renderer := buildMCPRendererFactory(data, format, false, false, mcpRenderInputs{pins: pins})(true)
 					var output strings.Builder
 					renderer.RenderAgenticWorkflowsMCP(&output)
 					if allow {
@@ -73,8 +73,7 @@ func TestAgenticWorkflowsWriteToolsCompile(t *testing.T) {
 		t.Run(config, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.md")
 			require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\npermissions:\n  actions: read\ntools:\n  agentic-workflows: "+config+"\n---\nTest local compile.\n"), 0o600))
-			compiler := NewCompiler()
-			compiler.SetActionMode(ActionModeRelease)
+			compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 			require.NoError(t, compiler.CompileWorkflow(path))
 			lock, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")
 			require.NoError(t, err)
@@ -114,7 +113,6 @@ func TestDailyCLIToolsTesterPolicy(t *testing.T) {
 // testCompiler creates a test compiler with validation skipped
 func testCompiler() *Compiler {
 	c := NewCompiler()
-	c.SetSkipValidation(true)
 	return c
 }
 
@@ -134,7 +132,7 @@ func workflowDataWithAgenticWorkflows(options ...func(*WorkflowData)) *WorkflowD
 // withImportedFiles is an option for workflowDataWithAgenticWorkflows
 func withImportedFiles(files ...string) func(*WorkflowData) {
 	return func(wd *WorkflowData) {
-		wd.ImportedFiles = files
+		wd.Document.ImportedFiles = files
 	}
 }
 
@@ -268,7 +266,8 @@ func TestAgenticWorkflowsInstallStepIncludesGHToken(t *testing.T) {
 	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
-	require.NoError(t, c.generateMCPSetup(&yaml, engine, workflowData))
+	_, setupErr := c.generateMCPSetup(c.builderInputs(), &yaml, engine, workflowData, nil)
+	require.NoError(t, setupErr)
 	result := yaml.String()
 
 	// Verify the install step is present
@@ -306,7 +305,8 @@ func TestAgenticWorkflowsInstallStepPresentWithoutImport(t *testing.T) {
 	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
-	require.NoError(t, c.generateMCPSetup(&yaml, engine, workflowData))
+	_, setupErr := c.generateMCPSetup(c.builderInputs(), &yaml, engine, workflowData, nil)
+	require.NoError(t, setupErr)
 	result := yaml.String()
 
 	// Verify dev install step is present for agentic-workflows tool

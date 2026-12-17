@@ -23,134 +23,138 @@ func TestHubStructFieldCountRatchet(t *testing.T) {
 }
 
 // One resolved field can own several authored keys. Decode-only keys need no
-// model field. Keep paths independent of the temporary Slices wrapper.
+// model field. Paths refer to the resolved model, not the decoder.
 var authoredWorkflowFields = map[string]struct{ domain, keys string }{
-	"FrontmatterName":             {"identity", "name"},
-	"FrontmatterEmoji":            {"identity", "emoji"},
-	"Description":                 {"identity", "description"},
-	"Intent":                      {"identity", "intent"},
-	"TrackerID":                   {"identity", "tracker-id"},
-	"Labels":                      {"identity", "labels"},
-	"Resources":                   {"source", "resources"},
-	"ThreatDetectionSuppressions": {"policy", "threat-detection-suppress"},
-	"Source":                      {"source", "source"},
-	"Redirect":                    {"source", "redirect"},
-	"Triggers":                    {"actions", "on"},
-	"Permissions":                 {"actions", "permissions"},
-	"Concurrency":                 {"actions", "concurrency"},
-	"ConcurrencyJobDiscriminator": {"actions", "concurrency.job-discriminator"},
-	"RunName":                     {"actions", "run-name"},
-	"Env":                         {"execution", "env"},
-	"If":                          {"actions", "if"},
-	"TimeoutMinutes":              {"execution", "timeout-minutes"},
-	"CustomSteps":                 {"actions", "steps"},
-	"PreSteps":                    {"actions", "pre-steps"},
-	"PreAgentSteps":               {"actions", "pre-agent-steps"},
-	"PostSteps":                   {"actions", "post-steps"},
-	"RunsOn":                      {"execution", "runs-on"},
-	"RunsOnSlim":                  {"actions", "runs-on-slim"},
-	"Environment":                 {"execution", "environment"},
-	"Container":                   {"execution", "container"},
-	"Services":                    {"execution", "services"},
-	"Jobs":                        {"actions", "jobs"},
-	"Cache":                       {"actions", "cache"},
-	"SafeOutputs":                 {"policy", "safe-outputs"},
-	"Connectors":                  {"execution", "connectors"},
-	"Tools":                       {"execution", "tools mcp-servers tools.lsp lsp"},
-	"ToolsTimeout":                {"execution", "tools.timeout"},
-	"ToolsStartupTimeout":         {"execution", "tools.startup-timeout"},
-	"Model":                       {"execution", "model"},
-	"EngineConfig":                {"execution", "engine"},
+	"Name":                         {"identity", "name"},
+	"Emoji":                        {"identity", "emoji"},
+	"Description":                  {"identity", "description"},
+	"Intent":                       {"identity", "intent"},
+	"TrackerID":                    {"identity", "tracker-id"},
+	"Labels":                       {"identity", "labels"},
+	"Metadata":                     {"identity", "metadata.docs"},
+	"Prompt.InlinedImports":        {"source", "inlined-imports"},
+	"GitHubApp":                    {"policy", "github-app"},
+	"Resources":                    {"source", "resources"},
+	"ThreatDetectionSuppressions":  {"policy", "threat-detection-suppress"},
+	"Source":                       {"source", "source"},
+	"Redirect":                     {"source", "redirect"},
+	"Triggers":                     {"actions", "on"},
+	"Permissions":                  {"actions", "permissions"},
+	"Concurrency":                  {"actions", "concurrency"},
+	"ConcurrencyJobDiscriminator":  {"actions", "concurrency.job-discriminator"},
+	"RunName":                      {"actions", "run-name"},
+	"Env.YAML":                     {"execution", "env"},
+	"If":                           {"actions", "if"},
+	"TimeoutMinutes":               {"execution", "timeout-minutes"},
+	"Steps":                        {"actions", "steps"},
+	"PreSteps":                     {"actions", "pre-steps"},
+	"PreAgentSteps":                {"actions", "pre-agent-steps"},
+	"PostSteps":                    {"actions", "post-steps"},
+	"RunsOn":                       {"execution", "runs-on"},
+	"RunsOnSlim":                   {"actions", "runs-on-slim"},
+	"Environment":                  {"execution", "environment"},
+	"Container":                    {"execution", "container"},
+	"Services":                     {"execution", "services"},
+	"Jobs":                         {"actions", "jobs"},
+	"Cache":                        {"actions", "cache"},
+	"SafeOutputs":                  {"policy", "safe-outputs"},
+	"Connectors":                   {"execution", "connectors"},
+	"Tools":                        {"execution", "tools mcp-servers"},
+	"Tools.LSP":                    {"execution", "tools.lsp lsp"},
+	"Tools.ResolvedTimeout":        {"execution", "tools.timeout"},
+	"Tools.ResolvedStartupTimeout": {"execution", "tools.startup-timeout"},
+	"Model":                        {"execution", "model"},
+	"Engine":                       {"execution", "engine"},
 
-	"Slices.SkipConditions":        {"actions", "on.skip-if-match on.skip-if-no-match on.skip-if-check-failing on.skip-roles on.skip-bots on.skip-author-associations"},
-	"Slices.ActivationFeedback":    {"actions", "on.reaction on.status-comment"},
-	"Slices.ActivationChecks":      {"actions", "on.stale-check on.report-blocked-version on.activation-context check-for-updates"},
-	"Slices.ActivationCredentials": {"actions", "on.github-token on.github-app"},
-	"Slices.ActivationHooks":       {"actions", "on.steps on.permissions on.needs on.restore-memory"},
-	"Slices.RunGating":             {"actions", "on.admission on.cooldown on.manual-approval on.stop-after"},
-	"Slices.TriggerAccess":         {"actions", "on.roles on.bots on.allow-bot-authored-trigger-comment user-rate-limit"},
-	"Slices.Commands":              {"actions", "on.command on.slash_command on.label_command"},
-	"Slices.Observability":         {"policy", "observability"},
-	"Slices.SecretMasking":         {"policy", "secret-masking"},
-	"Slices.DailyAICredits":        {"policy", "max-daily-ai-credits"},
-	"Slices.WorkflowPolicy":        {"policy", "strict features inlined-imports metadata.docs docker-image-pull-policy github-app"},
-	"Slices.Experiments":           {"execution", "experiments"},
-	"Slices.Graders":               {"policy", "graders"},
-	"Slices.Evals":                 {"policy", "evals"},
-	"Slices.ExcludedEnv":           {"execution", "excluded-env"},
-	"Slices.AmbientFolders":        {"execution", "ambient-folders"},
-	"Slices.SkipIfDecision":        {"execution", "skip-if-decision"},
-	"Slices.TokenBroker":           {"execution", "token-broker"},
-	"Slices.Checkout":              {"execution", "checkout"},
-	"Slices.Sandbox":               {"execution", "sandbox"},
-	"Slices.MCPScripts":            {"execution", "mcp-scripts"},
-	"Slices.Network":               {"execution", "network"},
-	"Slices.Runner":                {"execution", "runner"},
-	"Slices.Enclaves":              {"execution", "enclaves"},
-	"Slices.ModelPolicy":           {"execution", "models model-routing"},
-	"Slices.Budgets":               {"execution", "max-turns max-runs max-ai-credits max-turn-cache-misses max-tool-denials max-tool-calls"},
-	"Slices.Memory":                {"execution", "tools.cache-memory tools.drive-memory tools.comment-memory tools.repo-memory tools.ledger"},
-	"Slices.WorkQueue":             {"execution", "tools.work-queue"},
-	"Slices.Runtimes":              {"execution", "runtimes"},
-	"Slices.Skills":                {"execution", "skills"},
-	"Slices.Plugins":               {"execution", "plugins"},
+	"Triggers.SkipConditions":        {"actions", "on.skip-if-match on.skip-if-no-match on.skip-if-check-failing on.skip-roles on.skip-bots on.skip-author-associations"},
+	"Triggers.ActivationFeedback":    {"actions", "on.reaction on.status-comment"},
+	"Triggers.ActivationChecks":      {"actions", "on.stale-check on.report-blocked-version on.activation-context check-for-updates"},
+	"Triggers.ActivationCredentials": {"actions", "on.github-token on.github-app"},
+	"Triggers.ActivationHooks":       {"actions", "on.steps on.permissions on.needs on.restore-memory"},
+	"Triggers.RunGating":             {"actions", "on.admission on.cooldown on.manual-approval on.stop-after"},
+	"Triggers.TriggerAccess":         {"actions", "on.roles on.bots on.allow-bot-authored-trigger-comment user-rate-limit"},
+	"Triggers.Commands":              {"actions", "on.command on.slash_command on.label_command"},
+	"Observability":                  {"policy", "observability"},
+	"SecretMasking":                  {"policy", "secret-masking"},
+	"DailyAICredits":                 {"policy", "max-daily-ai-credits"},
+	"WorkflowPolicy":                 {"policy", "strict features"},
+	"Experiments":                    {"execution", "experiments"},
+	"Graders":                        {"policy", "graders"},
+	"Evals":                          {"policy", "evals"},
+	"ExcludedEnv":                    {"execution", "excluded-env"},
+	"AmbientFolders":                 {"execution", "ambient-folders"},
+	"SkipIfDecision":                 {"execution", "skip-if-decision"},
+	"TokenBroker":                    {"execution", "token-broker"},
+	"Checkout":                       {"execution", "checkout"},
+	"Sandbox":                        {"execution", "sandbox docker-image-pull-policy"},
+	"MCPScripts":                     {"execution", "mcp-scripts"},
+	"Network":                        {"execution", "network"},
+	"Runner":                         {"execution", "runner"},
+	"Enclaves":                       {"execution", "enclaves"},
+	"ModelPolicy":                    {"execution", "models model-routing"},
+	"Budgets":                        {"execution", "max-turns max-runs max-ai-credits max-turn-cache-misses max-tool-denials max-tool-calls"},
+	"Tools.Memory":                   {"execution", "tools.cache-memory tools.drive-memory tools.comment-memory tools.repo-memory tools.ledger"},
+	"Tools.WorkQueue":                {"execution", "tools.work-queue"},
+	"Runtimes":                       {"execution", "runtimes"},
+	"Skills":                         {"execution", "skills"},
+	"Plugins":                        {"execution", "plugins"},
 }
 
 func TestWorkflowDataFieldOwnership(t *testing.T) {
+	require.Equal(t, "github.com/github/gh-aw/pkg/workflow/model", reflect.TypeFor[WorkflowData]().PkgPath())
 	provenance := []string{
-		"SourceDocument", "FrontmatterYAML", "ResolvedFrontmatterYAML", "FrontmatterFieldLines",
-		"FrontmatterHash", "RoutingFrontmatterHash", "BodyHash", "RawMarkdown", "ImportedFiles",
-		"ImportedMetadataDocuments", "routingHashImports", "IncludedFiles", "ImportInputs",
-		"AgentImportSpec", "RepositoryImports", "EnvSources", "ActionPinSourceVersions",
+		"Document.Source", "Document.FrontmatterYAML", "Document.ResolvedFrontmatterYAML", "Document.FrontmatterFieldLines",
+		"Document.FrontmatterHash", "Document.RoutingFrontmatterHash", "Document.BodyHash", "Document.RawMarkdown", "Document.ImportedFiles",
+		"Document.ImportedMetadataDocuments", "Document.RoutingHashImports", "Document.IncludedFiles", "Document.ImportInputs",
+		"Document.AgentImportSpec", "Document.RepositoryImports", "Env.Sources", "Document.ActionPinSourceVersions", "Document.UnresolvedActions",
 	}
 	derived := []string{
-		"Name", "WorkflowID", "ImportedMarkdown", "ImportPaths", "PromptImports", "MainWorkflowMarkdown",
-		"PromptMarkdown", "MarkdownContent", "SubAgentModels", "SubAgents", "AgentFile", "enginePrerequisites",
-		"AgentImageRunner", "webFetchFallback", "NeedsTextOutput", "ServicePortExpressions", "KnownActionCredentialEnvVars",
-	}
-	awaitingEviction := map[string][]string{
-		"host": {
-			"RepoProtectedFilesExclude", "DryRun", "TrialMode", "TrialLogicalRepo", "StrictMode", "AllowActionRefs",
-			"ValidateAWFConfig", "ActionMode", "stringSource", "ActionPinMappings", "ActionPinPrefixes", "ContainerPinMappings", "GHES",
-		},
-		"run": {
-			"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
-			"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars",
-		},
-		"result": {"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures"},
+		"EngineDefinitions", "SandboxedAgentStepCount",
+		"DisplayName", "WorkflowID", "Prompt.ImportedMarkdown", "Prompt.ImportPaths", "Prompt.PromptImports", "Prompt.MainWorkflowMarkdown",
+		"Prompt.PromptMarkdown", "Prompt.MarkdownContent", "SubAgentModels", "SubAgents", "AgentFile", "EnginePrerequisites",
+		"AgentImageRunner", "WebFetchFallback", "NeedsTextOutput", "ServicePortExpressions", "KnownActionCredentialEnvVars",
 	}
 
 	var fields []string
 	for field := range reflect.TypeFor[WorkflowData]().Fields() {
-		if field.Name == "Slices" {
-			for feature := range field.Type.Fields() {
-				fields = append(fields, "Slices."+feature.Name)
+		switch field.Name {
+		case "Document", "Prompt", "Env":
+			for child := range field.Type.Fields() {
+				fields = append(fields, field.Name+"."+child.Name)
 			}
-			continue
+		case "Triggers", "Tools":
+			// The trigger summary and tool declarations own the section itself.
+			// Classify resolved features separately for detection decisions.
+			fields = append(fields, field.Name)
+			section := field.Type
+			if section.Kind() == reflect.Pointer {
+				section = section.Elem()
+			}
+			for child := range section.Fields() {
+				if strings.HasPrefix(child.Type.PkgPath(), "github.com/github/gh-aw/pkg/workflow/feature/") || child.Name == "ResolvedTimeout" || child.Name == "ResolvedStartupTimeout" {
+					fields = append(fields, field.Name+"."+child.Name)
+				}
+			}
+		default:
+			fields = append(fields, field.Name)
 		}
-		fields = append(fields, field.Name)
 	}
 	classified := slices.Collect(maps.Keys(authoredWorkflowFields))
 	classified = append(classified, provenance...)
 	classified = append(classified, derived...)
-	var evictions []string
-	for owner, names := range awaitingEviction {
-		assert.Contains(t, []string{"host", "agentrun", "run", "result"}, owner)
-		evictions = append(evictions, names...)
-	}
-	assert.ElementsMatch(t, fields, append(classified, evictions...), "classify each WorkflowData field exactly once")
+	assert.ElementsMatch(t, fields, classified, "classify each WorkflowData field exactly once")
 
 	// Freeze the original names. Only removing a declaration retires its debt;
 	// neither reclassifying it as derived nor swapping in a new flag counts.
 	baseline := []string{
-		"RepoProtectedFilesExclude", "DryRun", "TrialMode", "TrialLogicalRepo", "StrictMode", "AllowActionRefs",
-		"ValidateAWFConfig", "ActionMode", "stringSource", "ActionPinMappings", "ActionPinPrefixes", "ContainerPinMappings", "GHES",
+		"DryRun", "TrialMode", "TrialLogicalRepo",
+
 		"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
 		"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars",
 		"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures",
 	}
 	remaining := slices.DeleteFunc(baseline, func(name string) bool { return !slices.Contains(fields, name) })
-	assert.ElementsMatch(t, remaining, evictions, "the awaiting-eviction list may only shrink as fields leave WorkflowData")
+	assert.Empty(t, remaining, "evicted compiler fields must not return to the workflow model")
 }
 
 func TestWorkflowDataAuthoredKeys(t *testing.T) {
@@ -164,6 +168,12 @@ func TestWorkflowDataAuthoredKeys(t *testing.T) {
 		keys := strings.Fields(entry.keys)
 		assert.NotEmpty(t, keys, field)
 		for _, key := range keys {
+			switch {
+			case strings.HasPrefix(key, "on."), key == "check-for-updates", key == "user-rate-limit":
+				assert.True(t, strings.HasPrefix(field, "Triggers."), "%s belongs under Triggers", key)
+			case strings.HasPrefix(key, "tools."):
+				assert.True(t, strings.HasPrefix(field, "Tools."), "%s belongs under Tools", key)
+			}
 			assert.True(t, schemaDeclaresWorkflowKey(schema, strings.Split(key, ".")), "%s claims unknown workflow key %s", field, key)
 			assert.NotContains(t, owners, key, "%s already owned by %s, also claimed by %s", key, owners[key], field)
 			owners[key] = field

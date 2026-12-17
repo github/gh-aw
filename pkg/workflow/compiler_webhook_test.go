@@ -128,7 +128,7 @@ func TestWebhookTriggerLoweringPreservesSource(t *testing.T) {
 	require.NoError(t, err)
 	data := &WorkflowData{
 		WorkflowID: "webhook-test",
-		Slices:     FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: triggeraccess.DefaultRoles()}},
+		Triggers:   TriggerSummary{TriggerAccess: triggeraccess.Config{Roles: triggeraccess.DefaultRoles()}},
 	}
 	compiler := newWebhookCompiler()
 	lowered, err := compiler.processWebhookTriggers(frontmatter, data)
@@ -409,7 +409,7 @@ func TestGatewayDispatchRejectsOtherTriggers(t *testing.T) {
 				require.NoError(t, yaml.Unmarshal([]byte("on:\n  "+trigger+"\n  gateway-dispatch:\n    projects-items: {project_id: PVT_example}\n"), &frontmatter))
 				_, err = newWebhookCompiler().processWebhookTriggers(frontmatter, &WorkflowData{
 					WorkflowID: "webhook-test",
-					Slices:     FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: triggeraccess.DefaultRoles()}},
+					Triggers:   TriggerSummary{TriggerAccess: triggeraccess.Config{Roles: triggeraccess.DefaultRoles()}},
 				})
 				require.ErrorContains(t, err, "on.gateway-dispatch is exclusive")
 			})

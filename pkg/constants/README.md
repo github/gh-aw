@@ -254,7 +254,7 @@ contract values and should remain stable:
 `StopTimeOkOutput`, `TemporaryIdMapFilename`, `ThreatDetectionDir`,
 `ThreatDetectionExecutionStepName`, `ThreatDetectionInputDir`,
 `ThreatDetectionLogPath`, `ThreatDetectionResultPath`,
-`ThreatDetectionStepSummaryPath`, `TmpAwBundleGlob`, `TmpAwMcpLogsDir`,
+`TmpAwBundleGlob`, `TmpAwMcpLogsDir`,
 `TmpAwPatchGlob`, `TmpCommentMemoryDir`, `TmpDIFCProxyTLSCACert`,
 `TmpGeminiClientErrorGlob`, `TmpGhAwAgentDir`, `TmpGhAwAssetsDir`,
 `TmpGhAwAssetsDirSlash`, `TmpGhAwDir`, `TmpGhAwDirSlash`, `TmpMcpConfigDir`,

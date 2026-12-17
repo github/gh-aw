@@ -11,7 +11,7 @@ import (
 const updateDriveMemoryJobName = string(constants.UpdateDriveMemoryJobName)
 
 func generateDriveMemorySteps(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
-	if data.Slices.Memory.Drive == nil || len(data.Slices.Memory.Drive.Drives) == 0 {
+	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return
 	}
 
@@ -22,7 +22,7 @@ func generateDriveMemorySteps(builder *strings.Builder, data *WorkflowData, pinA
 	}
 	integrityLevel := cacheIntegrityLevel(githubConfig)
 	builder.WriteString("      # Experimental drive memory file share configuration\n")
-	for i, drive := range data.Slices.Memory.Drive.Drives {
+	for i, drive := range data.EffectiveTools().Memory.Drive.Drives {
 		mountPath := driveMemoryMountPathFor(drive.ID)
 		memoryDir := driveMemoryDirFor(drive.ID)
 
@@ -38,7 +38,7 @@ func generateDriveMemorySteps(builder *strings.Builder, data *WorkflowData, pinA
 		if drive.Prefetch {
 			builder.WriteString("          prefetch: true\n")
 		}
-		if data.DryRun || drive.RestoreOnly || threatDetectionEnabled {
+		if drive.RestoreOnly || threatDetectionEnabled {
 			builder.WriteString("          write: false\n")
 		} else {
 			builder.WriteString("          write: true\n")
@@ -94,13 +94,10 @@ func generateDriveMemoryGitSetupStep(builder *strings.Builder, drive DriveMemory
 }
 
 func generateDriveMemoryGitCommitSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.DryRun {
+	if data.EffectiveTools().Memory.Drive == nil {
 		return
 	}
-	if data.Slices.Memory.Drive == nil {
-		return
-	}
-	for _, drive := range data.Slices.Memory.Drive.Drives {
+	for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
 		if drive.RestoreOnly {
 			continue
 		}
@@ -113,14 +110,14 @@ func generateDriveMemoryGitCommitSteps(builder *strings.Builder, data *WorkflowD
 }
 
 func generateDriveMemoryValidation(builder *strings.Builder, data *WorkflowData, pins ...actionPinServices) {
-	if data.Slices.Memory.Drive == nil {
+	if data.EffectiveTools().Memory.Drive == nil {
 		return
 	}
 	var activePins actionPinServices
 	if len(pins) > 0 {
 		activePins = pins[0]
 	}
-	for _, drive := range data.Slices.Memory.Drive.Drives {
+	for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
 		if drive.RestoreOnly || !driveHasValidationStep(drive) {
 			continue
 		}
@@ -144,15 +141,12 @@ func generateDriveMemoryValidation(builder *strings.Builder, data *WorkflowData,
 }
 
 func generateDriveMemoryPersistence(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
-	if data.DryRun {
-		return
-	}
-	if data.Slices.Memory.Drive == nil {
+	if data.EffectiveTools().Memory.Drive == nil {
 		return
 	}
 	threatDetectionEnabled := IsDetectionJobEnabled(data.SafeOutputs)
 	prefix := artifactPrefixExprForDownstreamJob(data)
-	for _, drive := range data.Slices.Memory.Drive.Drives {
+	for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
 		if drive.RestoreOnly {
 			continue
 		}
@@ -215,20 +209,20 @@ func generateDriveMemoryBaselineArtifactName(data *WorkflowData, id string) stri
 }
 
 func (c *Compiler) buildUpdateDriveMemoryJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
-	if !threatDetectionEnabled || data.Slices.Memory.Drive == nil {
+	if !threatDetectionEnabled || data.EffectiveTools().Memory.Drive == nil {
 		return nil, nil
 	}
 
 	var steps []string
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		steps = append(steps, c.generateSetupStepForJob("update_drive_memory", data, setupActionRef, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")...)
 	}
 
 	hasWritableDrive := false
-	for _, drive := range data.Slices.Memory.Drive.Drives {
+	for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
 		if drive.RestoreOnly {
 			continue
 		}

@@ -38,8 +38,8 @@ func TestCreatePullRequestReviewCredentials(t *testing.T) {
 			assert.Equal(t, "${{ secrets.AUTHOR_TOKEN }}", handler["github-token"])
 			checkoutToken, _ := resolvePRCheckoutToken(cfg, nil)
 			assert.Equal(t, "${{ secrets.AUTHOR_TOKEN }}", checkoutToken)
-			data := &WorkflowData{Name: "Review test", SafeOutputs: cfg}
-			agentConfig, err := generateSafeOutputsConfig(data)
+			data := &WorkflowData{DisplayName: "Review test", SafeOutputs: cfg}
+			agentConfig, err := generateSafeOutputsConfig(data, nil)
 			require.NoError(t, err)
 			assert.NotContains(t, agentConfig, expected)
 			assert.NotContains(t, agentConfig, `"review"`)

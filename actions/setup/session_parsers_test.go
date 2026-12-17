@@ -39,21 +39,6 @@ func TestSessionParserSourcesIncludeLocalDependencies(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestSessionParserSourcesLoadQueueGitTransport(t *testing.T) {
-	t.Parallel()
-	if _, err := nodejs.Executable(); err != nil {
-		t.Skip("node is required to load embedded JavaScript sources")
-	}
-
-	bundleDir := t.TempDir()
-	require.NoError(t, os.CopyFS(bundleDir, SessionParserSources))
-
-	cmd := nodejstest.Command(t, nodejstest.Fixture(t, "session_parsers_session_parser_sources_load_queue_git_transport.cjs"))
-	cmd.Dir = bundleDir
-	output, err := cmd.CombinedOutput()
-	require.NoError(t, err, "%s", output)
-}
-
 func TestSessionParserSourcesLoadLogParserBootstrap(t *testing.T) {
 	t.Parallel()
 	if _, err := nodejs.Executable(); err != nil {

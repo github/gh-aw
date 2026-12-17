@@ -2,8 +2,6 @@ package workflow
 
 import (
 	"encoding/json"
-	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -25,7 +23,7 @@ type repositoryVisibilityResponse struct {
 // call fails (e.g. no authentication, network error). This fail-safe default
 // ensures safety warnings are always shown when visibility cannot be determined.
 func (c *Compiler) computeRepositoryVisibility() string {
-	slug := c.repositorySlug
+	slug := c.currentInputs().repositorySlug
 	if slug == "" || strings.Count(slug, "/") != 1 {
 		pushToPullRequestBranchValidationLog.Printf("Skipping repository visibility check: slug %q is not in owner/repo format", slug)
 		return ""
@@ -117,7 +115,7 @@ func (c *Compiler) validatePushToPullRequestBranchWarnings(safeOutputs *SafeOutp
 				"    fetch: [\"*\"]      # fetch all remote branches",
 				"    fetch-depth: 0   # fetch full history",
 			}, "\n")
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(msg))
+			c.emitDiagnostic(console.FormatWarningMessageStderr(msg))
 			c.IncrementWarningCount()
 		}
 	}
@@ -136,7 +134,7 @@ func (c *Compiler) validatePushToPullRequestBranchWarnings(safeOutputs *SafeOutp
 			"    required-title-prefix: \"[bot] \"  # only PRs whose title starts with this prefix",
 			"    required-labels: [automated]      # only PRs that carry all of these labels",
 		}, "\n")
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(msg))
+		c.emitDiagnostic(console.FormatWarningMessageStderr(msg))
 		c.IncrementWarningCount()
 	}
 }

@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,30 +32,28 @@ func TestArcDindDockerHostDetection(t *testing.T) {
 		{"empty (unset)", "", false, ""},
 	}
 
-	// Build the shell snippet from the constant (same code the compiler emits).
-	scriptTemplate := fmt.Sprintf(`#!/bin/bash
-export DOCKER_HOST="%%s"
-GH_AW_DOCKER_HOST=""
-if [[ "${DOCKER_HOST:-}" =~ %s ]]; then
-  GH_AW_DOCKER_HOST="${DOCKER_HOST}"
-fi
-printf 'docker-host=%%%%s\n' "$GH_AW_DOCKER_HOST"
-`, awfArcDindDockerHostRegex)
+	config := AWFCommandConfig{Run: NewMainEngineRun(&WorkflowData{
+		Runner: runner.Config{Topology: runner.TopologyArcDind},
+	})}
+	patch, probe, hostRef := buildArcDindDockerHostSettings(config, nil)
+	assert.Equal(t, buildArcDindChrootConfigPatchBody(), patch,
+		"explicit ARC DinD must patch the chroot config independently of DOCKER_HOST")
+	config.Run = newDetectionBase(&WorkflowData{Runner: config.Run.Runner()}, "copilot", actionPinServices{})
+	detectionPatch, _, _ := buildArcDindDockerHostSettings(config, nil)
+	assert.Equal(t, buildArcDindChrootConfigPatchBodyBash(), detectionPatch,
+		"explicit ARC DinD detection must also patch the chroot config independently of DOCKER_HOST")
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			script := fmt.Sprintf(scriptTemplate, tt.dockerHost)
-			cmd := exec.Command("bash", "-c", script)
+			cmd := exec.Command("bash", "-c", probe+"\nprintf '%s\\n' "+hostRef)
+			cmd.Env = append(cmd.Environ(), "DOCKER_HOST="+tt.dockerHost)
 			out, err := cmd.CombinedOutput()
 			require.NoError(t, err, "bash script should succeed, output: %s", string(out))
 
-			gotDockerHost := strings.TrimPrefix(strings.TrimSpace(string(out)), "docker-host=")
 			if tt.wantDockerHost {
-				assert.Equal(t, tt.wantDockerHostV, gotDockerHost,
-					"expected docker host passthrough value to be set for DOCKER_HOST=%s", tt.dockerHost)
+				assert.Equal(t, "--docker-host\n"+tt.wantDockerHostV+"\n", string(out))
 			} else {
-				assert.Empty(t, gotDockerHost,
-					"expected docker host passthrough value to NOT be set for DOCKER_HOST=%s", tt.dockerHost)
+				assert.Equal(t, "\n", string(out))
 			}
 		})
 	}
@@ -69,13 +66,13 @@ func TestBuildAWFCommand_IncludesChrootInjectScript(t *testing.T) {
 			EngineCommand: "copilot --prompt-file /tmp/prompt.txt",
 			LogFile:       "/tmp/gh-aw/agent-stdio.log",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: string(constants.AWFChrootConfigMinVersion),
 					},
-				}},
+				},
 			}),
 		}
 
@@ -88,14 +85,9 @@ func TestBuildAWFCommand_IncludesChrootInjectScript(t *testing.T) {
 			"command should invoke the repository JavaScript helper for chroot config patching")
 		assert.NotContains(t, command, "python3 - <<'PY'",
 			"command should not inject an inline Python heredoc")
-		assert.Contains(t, command, awfArcDindDockerHostRegex,
-			"chroot inject script should reuse the DinD Docker host regex")
-		// Structural: the chroot injection must appear *after* the DOCKER_HOST guard,
-		// confirming it is nested inside the if-block and not emitted at top level.
-		dockerhostIdx := strings.Index(command, awfArcDindDockerHostRegex)
-		helperIdx := strings.Index(command, "patch_awf_chroot_config.cjs")
-		assert.Greater(t, helperIdx, dockerhostIdx,
-			"chroot injection must appear after the DOCKER_HOST guard in the generated script")
+		assert.Contains(t, command, `if [[ "${DOCKER_HOST:-}" =~ ^tcp:// ]]; then`+"\n"+
+			buildArcDindChrootConfigPatchBody()+"\nfi",
+			"without explicit ARC DinD, the chroot patch must remain TCP-only")
 	})
 
 	t.Run("chroot inject script absent when AWF version too old", func(t *testing.T) {
@@ -104,13 +96,13 @@ func TestBuildAWFCommand_IncludesChrootInjectScript(t *testing.T) {
 			EngineCommand: "copilot --prompt-file /tmp/prompt.txt",
 			LogFile:       "/tmp/gh-aw/agent-stdio.log",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v0.27.0",
 					},
-				}},
+				},
 			}),
 		}
 		command := BuildAWFCommand(config)
@@ -149,6 +141,44 @@ func TestRewriteArcDindEngineCommand(t *testing.T) {
 	assert.Contains(t, rewritten, "copilot --prompt-file ${RUNNER_TEMP}/gh-aw/aw-prompts/prompt.txt")
 }
 
+func TestArcDindEngineCommandExportsPrompt(t *testing.T) {
+	command := WrapCommandInShell(rewriteArcDindEngineCommand("printenv GH_AW_PROMPT"))
+	cmd := exec.Command("bash", "-c", command)
+	cmd.Env = append(cmd.Environ(), "RUNNER_TEMP=/runner/shared temp", "GH_AW_PROMPT="+constants.AwPromptsFile)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	assert.Equal(t, "/runner/shared temp/gh-aw/aw-prompts/prompt.txt\n", string(out))
+}
+
+func TestArcDindEngineExecutionPrompt(t *testing.T) {
+	harness, err := NewBehaviorDefinedEngine(newHarnessEngineDefinition())
+	require.NoError(t, err)
+
+	for _, engine := range []CodingAgentEngine{harness, NewCodexEngine(), NewClaudeEngine(), NewCopilotEngine()} {
+		t.Run(engine.GetID(), func(t *testing.T) {
+			data := &WorkflowData{
+				DisplayName: "test",
+				Engine:      &EngineConfig{ID: engine.GetID()},
+				Network: NetworkPermissions{
+					Allowed:  []string{"defaults"},
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+			}
+			const promptExport = `export GH_AW_PROMPT="${RUNNER_TEMP}/gh-aw/aw-prompts/prompt.txt"`
+			const promptEnv = "GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt"
+			logFile := "/tmp/gh-aw/test.log"
+
+			standard := strings.Join(flattenSteps(engine.GetExecutionSteps(NewMainEngineRun(data), logFile)), "\n")
+			assert.Contains(t, standard, promptEnv)
+			assert.NotContains(t, standard, promptExport)
+
+			data.Runner.Topology = runner.TopologyArcDind
+			arc := strings.Join(flattenSteps(engine.GetExecutionSteps(NewMainEngineRun(data), logFile)), "\n")
+			assert.Contains(t, arc, promptExport)
+		})
+	}
+}
+
 func TestBuildAWFImageTagWithDigests(t *testing.T) {
 	t.Run("includes digest metadata for known firewall images", func(t *testing.T) {
 		imageTag := strings.TrimPrefix(string(constants.DefaultFirewallVersion), "v")
@@ -176,7 +206,7 @@ func TestBuildAWFImageTagWithDigests(t *testing.T) {
 			buildToolsImage+"@sha256:1111111111111111111111111111111111111111111111111111111111111111",
 		)
 		workflowData := &WorkflowData{
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+			Runner: runner.Config{Topology: runner.TopologyArcDind},
 		}
 		tag := buildAWFImageTagWithDigestsWithCache(imageTag, workflowData, cache)
 
@@ -197,10 +227,10 @@ func TestBuildAWFArgs_ImageTagIncludesDigests(t *testing.T) {
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.DefaultFirewallVersion)},
-			}},
+			},
 		}),
 	}
 
@@ -220,19 +250,21 @@ func TestBuildAWFArgs_ImageTagIncludesDigests(t *testing.T) {
 }
 
 func TestBuildAWFCommand_ArcDindPreCreatesMountDirs(t *testing.T) {
+	data := &WorkflowData{
+		DisplayName: "Test",
+		Engine:      &EngineConfig{ID: "copilot"},
+		Prompt:      PromptConfig{MarkdownContent: "test"},
+		Runner:      runner.Config{Topology: runner.TopologyArcDind},
+		Sandbox: SandboxConfig{
+			Agent: &AgentSandboxConfig{ID: "awf"},
+		},
+	}
 	config := AWFCommandConfig{
 		EngineName:    "copilot",
 		EngineCommand: "copilot run",
 		LogFile:       "/tmp/log.txt",
 		PathSetup:     "export PATH=/usr/bin:$PATH",
-		Run: NewMainEngineRun(&WorkflowData{
-			Name:            "Test",
-			EngineConfig:    &EngineConfig{ID: "copilot"},
-			MarkdownContent: "test",
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Sandbox: SandboxConfig{
-				Agent: &AgentSandboxConfig{ID: "awf"},
-			}},
-		}),
+		Run:           NewMainEngineRun(data),
 	}
 
 	command := BuildAWFCommand(config)
@@ -259,13 +291,15 @@ func TestBuildAWFCommand_ArcDindPreCreatesMountDirs(t *testing.T) {
 	assert.Contains(t, command, `export GH_AW_HARNESS_TELEMETRY_DIR="${RUNNER_TEMP}/gh-aw/sandbox/agent"`)
 	assert.NotContains(t, command, "base/copilot-agents")
 
-	config.Run.EngineConfig = &EngineConfig{ID: "copilot", CopilotSDK: true}
+	data.Engine = &EngineConfig{ID: "copilot", CopilotSDK: true}
+	config.Run = NewMainEngineRun(data)
 	command = BuildAWFCommand(config)
 	assert.Contains(t, command, `cp -a "/tmp/gh-aw/base/copilot-agents/." "${RUNNER_TEMP}/gh-aw/base/copilot-agents/"`)
 	assert.Contains(t, command, `--mount "${RUNNER_TEMP}/gh-aw/base/copilot-agents:/tmp/gh-aw/base/copilot-agents:ro"`)
 	assert.Contains(t, command, `--mount "${RUNNER_TEMP}/gh-aw/.github/agents:/tmp/gh-aw/.github/agents:ro"`)
 
-	config.Run.Slices.Runner.Topology = ""
+	data.Runner.Topology = ""
+	config.Run = NewMainEngineRun(data)
 	command = BuildAWFCommand(config)
 	assert.NotContains(t, command, "${RUNNER_TEMP}/gh-aw/home/")
 }

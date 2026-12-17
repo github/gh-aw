@@ -43,7 +43,7 @@ const sameRepoCondition = "steps.resolve-host-repo.outputs.target_repo == github
 
 func TestActivationArtifactUploadRunsAfterSuccessOrFailure(t *testing.T) {
 	compiler := NewCompiler()
-	job, err := compiler.buildActivationJob(&WorkflowData{Name: "Test Workflow"}, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(&WorkflowData{DisplayName: "Test Workflow"}, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -63,14 +63,14 @@ func TestDynamicWorkflowsSavedWhenPRCheckoutDisabled(t *testing.T) {
 	compiler := NewCompiler()
 	require.NoError(t, compiler.engineRegistry.Register(engine))
 	data := &WorkflowData{
-		Name: "Dynamic workflows",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Dynamic workflows",
+		Engine: &EngineConfig{
 			ID:               "dynamic-test",
 			DynamicWorkflows: &enabled,
 		},
-		Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}},
+		Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}},
 	}
-	job, err := compiler.buildActivationJob(data, false, "", "dynamic.lock.yml")
+	job, _, err := compiler.buildActivationJob(data, false, "", "dynamic.lock.yml")
 	require.NoError(t, err)
 	steps := strings.Join(job.Steps, "")
 	save := extractWorkflowStepByName(t, steps, "Save agent config folders for base branch restoration")
@@ -82,14 +82,14 @@ func TestDynamicWorkflowsSavedWhenPRCheckoutDisabled(t *testing.T) {
 func TestClaudeWorkflowsNotSavedWhenDynamicWorkflowsDisabled(t *testing.T) {
 	disabled := false
 	data := &WorkflowData{
-		Name: "Claude workflows",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Claude workflows",
+		Engine: &EngineConfig{
 			ID:               "claude",
 			DynamicWorkflows: &disabled,
 		},
-		Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}},
+		Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}},
 	}
-	job, err := NewCompiler().buildActivationJob(data, false, "", "claude.lock.yml")
+	job, _, err := NewCompiler().buildActivationJob(data, false, "", "claude.lock.yml")
 	require.NoError(t, err)
 
 	assert.NotContains(t, strings.Join(job.Steps, ""), "Save agent config folders for base branch restoration")
@@ -103,17 +103,31 @@ func TestActivationSnapshotCheckoutIncludesSymlinkTargets(t *testing.T) {
 		wantFull    bool
 		wantRepoRef bool
 	}{
-		{name: "default snapshot", data: &WorkflowData{Name: "test", EngineConfig: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead()}, wantFull: true},
-		{name: "no snapshot", data: &WorkflowData{Name: "test", Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}}, EngineConfig: &EngineConfig{ID: "claude", DynamicWorkflows: &disabled}}},
-		{name: "checkout disabled", data: &WorkflowData{Name: "test", EngineConfig: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead(), Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Disabled: true}}}},
-		{name: "pull request target", data: &WorkflowData{Name: "test", EngineConfig: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead(), Triggers: TriggerSummary{hasPullRequestTarget: true}}},
-		{name: "no contents permission", data: &WorkflowData{Name: "test", EngineConfig: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead})}},
-		{name: "different root repository", data: &WorkflowData{Name: "test", EngineConfig: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead(), Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{Repository: "other/repo"}}}}}},
-		{name: "reusable workflow", data: &WorkflowData{Name: "test", EngineConfig: &EngineConfig{ID: "claude"}, Triggers: TriggerSummary{YAML: `"on":
+		{name: "default snapshot", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead()}, wantFull: true},
+		{name: "no snapshot", data: &WorkflowData{
+			DisplayName: "test",
+			Checkout:    checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}},
+			Engine:      &EngineConfig{ID: "claude", DynamicWorkflows: &disabled},
+		}},
+		{name: "checkout disabled", data: &WorkflowData{
+			DisplayName: "test",
+			Engine:      &EngineConfig{ID: "claude"},
+			Permissions: NewPermissionsContentsRead(),
+			Checkout:    checkoutslice.Resolved{Disabled: true},
+		}},
+		{name: "pull request target", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead(), Triggers: TriggerSummary{HasPullRequestTarget: true}}},
+		{name: "no contents permission", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead})}},
+		{name: "different root repository", data: &WorkflowData{
+			DisplayName: "test",
+			Engine:      &EngineConfig{ID: "claude"},
+			Permissions: NewPermissionsContentsRead(),
+			Checkout:    checkoutslice.Resolved{Entries: []*CheckoutConfig{{Repository: "other/repo"}}},
+		}},
+		{name: "reusable workflow", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Triggers: TriggerSummary{YAML: `"on":
   workflow_call:`}, Permissions: NewPermissionsContentsRead()}, wantFull: true, wantRepoRef: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			job, err := NewCompiler().buildActivationJob(tt.data, false, "", "test.lock.yml")
+			job, _, err := NewCompiler().buildActivationJob(tt.data, false, "", "test.lock.yml")
 			require.NoError(t, err)
 			steps := strings.Join(job.Steps, "")
 			if tt.wantFull {
@@ -149,14 +163,14 @@ func TestCopilotDynamicWorkflowsSnapshotWithPRCheckoutDisabled(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Name: "Copilot workflows",
-				EngineConfig: &EngineConfig{
+				DisplayName: "Copilot workflows",
+				Engine: &EngineConfig{
 					ID:               "copilot",
 					DynamicWorkflows: tt.setting,
 				},
-				Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}},
+				Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}},
 			}
-			job, err := NewCompiler().buildActivationJob(data, false, "", "copilot.lock.yml")
+			job, _, err := NewCompiler().buildActivationJob(data, false, "", "copilot.lock.yml")
 			require.NoError(t, err)
 			steps := strings.Join(job.Steps, "")
 			if tt.want {
@@ -173,16 +187,16 @@ func TestCopilotDynamicWorkflowsSnapshotWithPRCheckoutDisabled(t *testing.T) {
 func TestWorkQueueSnapshotIsPreparedAndUploaded(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		Name:   "Work Queue",
-		Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()},
+		DisplayName: "Work Queue",
+		Tools:       &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 	}
-	job, err := compiler.buildActivationJob(data, false, "", "queue.lock.yml")
+	job, _, err := compiler.buildActivationJob(data, false, "", "queue.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
 	steps := strings.Join(job.Steps, "")
 	snapshotStep := extractWorkflowStepByName(t, steps, "Snapshot work queue state")
-	assert.Contains(t, snapshotStep, "write_work_queue_snapshot.cjs")
+	assert.Contains(t, snapshotStep, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step snapshot`)
 	uploadStep := extractWorkflowStepByName(t, steps, "Upload activation artifact")
 	assert.Contains(t, uploadStep, "/tmp/gh-aw/work-queue.snapshot.json")
 	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
@@ -193,13 +207,11 @@ func TestWorkQueueSnapshotIsPreparedAndUploaded(t *testing.T) {
 
 func TestWorkQueueWorkerActivationCanPublishOnlyTrustedBindingBeforeEffects(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{
-			ActivationChecks: activationchecks.Config{StaleCheck: activationchecks.StaleCheckDisabled},
-			WorkQueue:        workQueueWorkerSlice(),
-		},
+		Triggers: TriggerSummary{ActivationChecks: activationchecks.Config{StaleCheck: activationchecks.StaleCheckDisabled}},
+		Tools:    &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
-	job, err := NewCompiler().buildActivationJob(data, false, "", "worker.lock.yml")
+	job, _, err := NewCompiler().buildActivationJob(data, false, "", "worker.lock.yml")
 	require.NoError(t, err)
 	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: write")
 	assert.Contains(t, job.Permissions.RenderToYAML(), "actions: read")
@@ -210,7 +222,7 @@ func TestWorkQueueWorkerActivationCanPublishOnlyTrustedBindingBeforeEffects(t *t
 func TestActivationInfoArtifactUpload(t *testing.T) {
 	t.Run("uploads archived info artifact", func(t *testing.T) {
 		compiler := NewCompiler()
-		job, err := compiler.buildActivationJob(&WorkflowData{Name: "Test Workflow"}, false, "", "test.lock.yml")
+		job, _, err := compiler.buildActivationJob(&WorkflowData{DisplayName: "Test Workflow"}, false, "", "test.lock.yml")
 		require.NoError(t, err)
 		require.NotNil(t, job)
 
@@ -225,10 +237,9 @@ func TestActivationInfoArtifactUpload(t *testing.T) {
 	})
 
 	t.Run("uses GHES-compatible upload action", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetGHESCompat(true)
+		compiler := NewFileCompiler(CompilerOptions{GHESCompat: true})
 		compiler.configureGHESCompatibility()
-		job, err := compiler.buildActivationJob(&WorkflowData{Name: "Test Workflow"}, false, "", "test.lock.yml")
+		job, _, err := compiler.buildActivationJob(&WorkflowData{DisplayName: "Test Workflow"}, false, "", "test.lock.yml")
 		require.NoError(t, err)
 		require.NotNil(t, job)
 
@@ -431,22 +442,24 @@ func TestGenerateCheckoutGitHubFolderForActivation_WorkflowCall(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler(WithVersion("dev"))
-			c.SetActionMode(ActionModeDev)
+			c.actionMode = ActionModeDev
 
 			var activationContext activationchecks.ActivationContext
 			if tt.activationCurrent {
 				activationContext = activationchecks.ActivationContextCurrent
 			}
 			data := &WorkflowData{
-				Triggers: TriggerSummary{YAML: tt.onSection},
-				Slices: FeatureSlices{
+				Triggers: TriggerSummary{
+					YAML: tt.onSection,
 					ActivationChecks: activationchecks.Config{
 						ActivationContext: activationContext,
 					},
-					WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features, InlinedImports: tt.inlinedImports}},
+				},
+				Prompt:         PromptConfig{InlinedImports: tt.inlinedImports},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 			}
 
-			result := c.generateCheckoutGitHubFolderForActivation(data, false)
+			result := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 
 			if tt.wantNil {
 				assert.Nil(t, result, "expected nil checkout steps for action-tag case")
@@ -571,7 +584,7 @@ func TestGenerateGitHubFolderCheckoutStep(t *testing.T) {
 // job.workflow_* context fields to resolve the platform repository.
 func TestGenerateResolveHostRepoStep(t *testing.T) {
 	c := NewCompiler(WithVersion("dev"))
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 
 	result := c.generateResolveHostRepoStep(nil)
 
@@ -596,14 +609,14 @@ func TestGenerateResolveHostRepoStep(t *testing.T) {
 // broken event_name == 'workflow_call' expression.
 func TestCheckoutDoesNotUseEventNameExpression(t *testing.T) {
 	c := NewCompiler(WithVersion("dev"))
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		Triggers: TriggerSummary{YAML: `"on":
   workflow_call:`},
 	}
 
-	result := c.generateCheckoutGitHubFolderForActivation(data, false)
+	result := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 	combined := strings.Join(result, "")
 
 	// Must use the step output, not the broken expression
@@ -643,20 +656,19 @@ func TestActivationCrossRepoGuidanceStepRequiresResolveHostRepo(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			workflowData := &WorkflowData{
-				Name:            "Test Workflow",
-				MarkdownContent: "# Test\n\nContent",
-				Triggers: TriggerSummary{YAML: `"on":
-  workflow_call:`},
-				Slices: FeatureSlices{
-					Commands:       commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}},
-					WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports},
+				DisplayName: "Test Workflow",
+				Prompt:      PromptConfig{InlinedImports: tt.inlinedImports, MarkdownContent: "# Test\n\nContent"},
+				Triggers: TriggerSummary{
+					YAML: `"on":
+  workflow_call:`,
+					Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}},
 				},
 			}
 
-			job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+			job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 			require.NoError(t, err, "buildActivationJob should succeed")
 			require.NotNil(t, job, "activation job should be created")
 
@@ -728,16 +740,16 @@ func TestActivationJobTargetRepoOutput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
-				Name:         "test-workflow",
-				Triggers:     TriggerSummary{YAML: tt.onSection},
-				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				DisplayName: "test-workflow",
+				Triggers:    TriggerSummary{YAML: tt.onSection},
+				Prompt:      PromptConfig{InlinedImports: tt.inlinedImports},
+				Engine:      &EngineConfig{ID: "copilot"},
 			}
 
-			job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+			job, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err, "buildActivationJob should succeed")
 			require.NotNil(t, job, "activation job should not be nil")
 
@@ -799,16 +811,16 @@ func TestActivationJobTargetRefOutput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
-				Name:         "test-workflow",
-				Triggers:     TriggerSummary{YAML: tt.onSection},
-				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				DisplayName: "test-workflow",
+				Triggers:    TriggerSummary{YAML: tt.onSection},
+				Prompt:      PromptConfig{InlinedImports: tt.inlinedImports},
+				Engine:      &EngineConfig{ID: "copilot"},
 			}
 
-			job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+			job, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err, "buildActivationJob should succeed")
 			require.NotNil(t, job, "activation job should not be nil")
 
@@ -872,16 +884,16 @@ func TestActivationJobTargetCheckoutRefOutput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
-				Name:         "test-workflow",
-				Triggers:     TriggerSummary{YAML: tt.onSection},
-				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				DisplayName: "test-workflow",
+				Triggers:    TriggerSummary{YAML: tt.onSection},
+				Prompt:      PromptConfig{InlinedImports: tt.inlinedImports},
+				Engine:      &EngineConfig{ID: "copilot"},
 			}
 
-			job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+			job, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err, "buildActivationJob should succeed")
 			require.NotNil(t, job, "activation job should not be nil")
 
@@ -905,16 +917,16 @@ func TestActivationJobTargetCheckoutRefOutput(t *testing.T) {
 // checkout uses target_checkout_ref for exact-revision pinning.
 func TestActivationJobTargetRefIsDispatchCompatible(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	data := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Triggers: TriggerSummary{YAML: `"on":
   workflow_call:`},
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		Engine: &EngineConfig{ID: "copilot"},
 	}
 
-	job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err, "buildActivationJob should succeed")
 	require.NotNil(t, job, "activation job should not be nil")
 
@@ -931,7 +943,7 @@ func TestActivationJobTargetRefIsDispatchCompatible(t *testing.T) {
 		"target_checkout_ref should be the immutable SHA for checkout pinning")
 
 	// The checkout step itself must use target_checkout_ref (SHA), not target_ref
-	checkoutSteps := compiler.generateCheckoutGitHubFolderForActivation(data, false)
+	checkoutSteps := compiler.generateCheckoutGitHubFolderForActivation(compiler.engineRegistry, data, false)
 	combined := strings.Join(checkoutSteps, "")
 	assert.Contains(t, combined, "ref: ${{ steps.resolve-host-repo.outputs.target_checkout_ref }}",
 		"activation checkout must use target_checkout_ref (SHA) for exact-revision pinning")
@@ -983,16 +995,16 @@ func TestActivationJobTargetRepoNameOutput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
-				Name:         "test-workflow",
-				Triggers:     TriggerSummary{YAML: tt.onSection},
-				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				DisplayName: "test-workflow",
+				Triggers:    TriggerSummary{YAML: tt.onSection},
+				Prompt:      PromptConfig{InlinedImports: tt.inlinedImports},
+				Engine:      &EngineConfig{ID: "copilot"},
 			}
 
-			job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+			job, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err, "buildActivationJob should succeed")
 			require.NotNil(t, job, "activation job should not be nil")
 
@@ -1054,14 +1066,14 @@ func TestCheckoutGitHubFolderIncludesRef(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler(WithVersion("dev"))
-			c.SetActionMode(ActionModeDev)
+			c.actionMode = ActionModeDev
 
 			data := &WorkflowData{
 				Triggers: TriggerSummary{YAML: tt.onSection},
-				Slices:   FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				Prompt:   PromptConfig{InlinedImports: tt.inlinedImports},
 			}
 
-			result := c.generateCheckoutGitHubFolderForActivation(data, false)
+			result := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 			combined := strings.Join(result, "")
 
 			if tt.wantRef {
@@ -1110,7 +1122,7 @@ func TestGenerateCheckoutGitHubFolderForActivation_ActionsModeSetupPath(t *testi
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler(WithVersion("dev"))
-			c.SetActionMode(tt.mode)
+			c.actionMode = tt.mode
 
 			data := &WorkflowData{
 				Triggers: TriggerSummary{YAML: `"on":
@@ -1118,7 +1130,7 @@ func TestGenerateCheckoutGitHubFolderForActivation_ActionsModeSetupPath(t *testi
     types: [opened]`},
 			}
 
-			result := c.generateCheckoutGitHubFolderForActivation(data, false)
+			result := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 			require.NotNil(t, result, "should return checkout steps")
 			combined := strings.Join(result, "")
 
@@ -1135,18 +1147,18 @@ func TestGenerateCheckoutGitHubFolderForActivation_ActionsModeSetupPath(t *testi
 
 func TestGenerateCheckoutGitHubFolderForActivation_LocalSkillSparseCheckout(t *testing.T) {
 	c := NewCompiler(WithVersion("dev"))
-	c.SetActionMode(ActionModeRelease)
+	c.actionMode = ActionModeRelease
 	data := &WorkflowData{
 		Triggers: TriggerSummary{YAML: `"on":
   issues:
     types: [opened]`},
-		Slices: testSkillSlices(
+		Skills: testSkills(
 			"skills/rig", "./skills/another", ".github/skills/infra",
 			"githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6",
 		),
 	}
 
-	steps := c.generateCheckoutGitHubFolderForActivation(data, false)
+	steps := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 	combined := strings.Join(steps, "")
 
 	assert.Contains(t, combined, "\n            skills\n", "local skill dirs outside .github/.agents should be included in sparse checkout")
@@ -1156,7 +1168,7 @@ func TestGenerateCheckoutGitHubFolderForActivation_LocalSkillSparseCheckout(t *t
 
 func TestLocalSkillSparseCheckoutTopLevelDirs(t *testing.T) {
 	data := &WorkflowData{
-		Slices: testSkillSlices(
+		Skills: testSkills(
 			"skills/rig", "./skills/another", ".github/skills/infra",
 			"team-skills", "skills/../bad", "../outside",
 			"githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6",
@@ -1267,16 +1279,16 @@ func TestCheckoutTokenPropagatedToActivation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler(WithVersion("dev"))
-			c.SetActionMode(ActionModeDev)
+			c.actionMode = ActionModeDev
 
 			data := &WorkflowData{
-				Triggers: TriggerSummary{YAML: tt.onSection},
-				Slices: FeatureSlices{
+				Triggers: TriggerSummary{
+					YAML:                  tt.onSection,
 					ActivationCredentials: activationcredentials.Config{GitHubToken: tt.activationToken},
 				},
 			}
 
-			result := c.generateCheckoutGitHubFolderForActivation(data, false)
+			result := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 			combined := strings.Join(result, "")
 
 			if tt.wantTokenInStep {
@@ -1357,11 +1369,11 @@ func TestCheckoutSameRepoGuardWithCustomToken(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler(WithVersion("dev"))
-			c.SetActionMode(ActionModeDev)
+			c.actionMode = ActionModeDev
 
 			data := &WorkflowData{
-				Triggers: TriggerSummary{YAML: tt.onSection},
-				Slices: FeatureSlices{
+				Triggers: TriggerSummary{
+					YAML: tt.onSection,
 					ActivationCredentials: activationcredentials.Config{
 						GitHubToken: tt.activationToken,
 						GitHubApp:   tt.activationApp,
@@ -1369,7 +1381,7 @@ func TestCheckoutSameRepoGuardWithCustomToken(t *testing.T) {
 				},
 			}
 
-			result := c.generateCheckoutGitHubFolderForActivation(data, false)
+			result := c.generateCheckoutGitHubFolderForActivation(c.engineRegistry, data, false)
 			combined := strings.Join(result, "")
 
 			if tt.wantSameRepoCondition {
@@ -1408,19 +1420,19 @@ func TestHashCheckTokenPropagation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
-				Name: "test-workflow",
-				Triggers: TriggerSummary{YAML: `"on":
-  workflow_call:`},
-				Slices: FeatureSlices{
+				DisplayName: "test-workflow",
+				Triggers: TriggerSummary{
+					YAML: `"on":
+  workflow_call:`,
 					ActivationCredentials: activationcredentials.Config{GitHubToken: tt.activationToken},
 				},
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Engine: &EngineConfig{ID: "copilot"},
 			}
 
-			job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+			job, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err, "buildActivationJob should succeed")
 			require.NotNil(t, job, "activation job should not be nil")
 
@@ -1456,21 +1468,21 @@ func TestHashCheckTokenPropagation(t *testing.T) {
 // making it easier to attribute compilation failures to that specific sub-step.
 func TestBuildActivationJobWrapsRepositoryStepErrors(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	// Using the Pi engine with a malformed model (leading slash → empty provider prefix)
 	// causes computeActivationSanitizationDomains to return an error. NeedsTextOutput must
 	// be true so that addActivationTextOutputStep is reached and the error is triggered.
 	data := &WorkflowData{
-		Name:            "test-workflow",
+		DisplayName:     "test-workflow",
 		NeedsTextOutput: true,
 		Model:           "/bad-provider",
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "pi",
 		},
 	}
 
-	_, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	_, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 
 	require.Error(t, err, "buildActivationJob should return an error for a malformed model")
 	require.ErrorContains(t, err, "failed to add activation repository and output steps:",
@@ -1482,12 +1494,12 @@ func TestBuildActivationJobWrapsRepositoryStepErrors(t *testing.T) {
 // making it easier to attribute compilation failures to the permissions sub-step.
 func TestBuildActivationJobWrapsPermissionsErrors(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	// Activation pre-steps that call a write gh command cause addActivationScriptPermissions
 	// to reject the workflow, producing an error from buildActivationPermissions.
 	data := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Jobs: map[string]any{
 			"activation": map[string]any{
 				"pre-steps": []any{
@@ -1500,7 +1512,7 @@ func TestBuildActivationJobWrapsPermissionsErrors(t *testing.T) {
 		},
 	}
 
-	_, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	_, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 
 	require.Error(t, err, "buildActivationJob should return an error for write gh commands in activation pre-steps")
 	require.ErrorContains(t, err, "failed to build activation permissions:",
@@ -1672,6 +1684,19 @@ func TestResolveSymlinkExtraPaths(t *testing.T) {
 			}
 		}
 		assert.Equal(t, 1, count, "already-present path should not be duplicated")
+	})
+
+	t.Run("records missing generated lock symlink targets as workflow reads", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, ".github", "prompts"), 0o755))
+		if err := os.Symlink(filepath.Join("..", "..", "ci", "a.lock.yml"), filepath.Join(dir, ".github", "prompts", "ref")); err != nil {
+			t.Skipf("symlinks not supported: %v", err)
+		}
+
+		var reads workflowReadRecorder
+		result := resolveSymlinkExtraPathsWithReads(&reads, dir, nil)
+		assert.Contains(t, result, "ci/a.lock.yml")
+		assert.Contains(t, reads.paths, filepath.Join(dir, "ci", "a.lock.yml"), "record the lock even before it exists")
 	})
 }
 

@@ -15,7 +15,7 @@ func TestDetectionEngineDoesNotInheritCustomEngineVersion(t *testing.T) {
 		for _, configID := range []string{"", engineID} {
 			t.Run(engineID+"/"+configID, func(t *testing.T) {
 				data := &WorkflowData{
-					EngineConfig: &EngineConfig{
+					Engine: &EngineConfig{
 						ID: configID, Version: "0.86.2",
 						Args: []string{"--custom-engine-only"}, Driver: "custom-driver.cjs",
 					},
@@ -23,7 +23,6 @@ func TestDetectionEngineDoesNotInheritCustomEngineVersion(t *testing.T) {
 				}
 				compiler := NewCompiler()
 				for _, steps := range [][]string{
-					compiler.buildDetectionEngineExecutionStep(data),
 					compiler.buildInstallDetectionEngineForExternalDetectorStep(data),
 				} {
 					content := strings.Join(steps, "")
@@ -32,7 +31,7 @@ func TestDetectionEngineDoesNotInheritCustomEngineVersion(t *testing.T) {
 					assert.NotContains(t, content, "--custom-engine-only")
 					assert.NotContains(t, content, "custom-driver.cjs")
 				}
-				assert.Equal(t, "0.86.2", data.EngineConfig.Version)
+				assert.Equal(t, "0.86.2", data.Engine.Version)
 			})
 		}
 	}
@@ -49,13 +48,12 @@ func TestDetectionEngineVersionOverrides(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
-				EngineConfig: &EngineConfig{ID: "copilot", Version: "1.0.87"},
-				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: test.override}},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}},
+				Engine:         &EngineConfig{ID: "copilot", Version: "1.0.87"},
+				SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: test.override}},
 			}
 			compiler := NewCompiler()
 			for _, steps := range [][]string{
-				compiler.buildDetectionEngineExecutionStep(data),
 				compiler.buildInstallDetectionEngineForExternalDetectorStep(data),
 			} {
 				content := strings.Join(steps, "")

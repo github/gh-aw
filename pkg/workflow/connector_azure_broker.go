@@ -15,15 +15,6 @@ import (
 
 const connectorAzureSocketPrefix = "GH_AW_CONNECTOR_CREDENTIAL_SOCKET_"
 
-func (config *WorkflowConnector) azureRoute(secret string) *ConnectorAzureOIDC {
-	for name, azure := range config.AzureOIDC {
-		if connectorAppSecret(config.Alias, name) == secret {
-			return azure
-		}
-	}
-	return nil
-}
-
 func connectorAzureDirectory(secret string) string {
 	return "steps." + connectorAppStepID(secret) + ".outputs.directory"
 }
@@ -35,23 +26,10 @@ func connectorAzureMount(secret string) string {
 
 func connectorAzureReaderSecrets(input engineInput) []string {
 	data := engineSettings(input)
-	if data == nil || workflowRunPhase(data) == runPhaseDetection || workflowRunPhase(data) == runPhaseEvals {
+	if data == nil {
 		return nil
 	}
-	var secrets []string
-	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
-		config := data.Connectors.Resolved[alias]
-		if config.Agent == nil {
-			continue
-		}
-		for _, secret := range config.Agent.Secrets() {
-			if config.azureRoute(secret) != nil {
-				secrets = append(secrets, secret)
-			}
-		}
-	}
-	slices.Sort(secrets)
-	return slices.Compact(secrets)
+	return data.AzureReaderSecrets()
 }
 
 func connectorAzurePrivateDirEnv(index int) string {
@@ -99,7 +77,7 @@ func (c *Compiler) connectorAzureBrokerSteps(data *WorkflowData, phase string, t
 					"        run: node \"$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs\" stop\n")
 				continue
 			}
-			timeout := resolveAgentJobTimeoutValue(data)
+			timeout := resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data))
 			if phase == "safe-output" {
 				timeout = strconv.Itoa(safeOutputsJobTimeoutMinutes(data))
 				if override, ok := builtinJobTimeoutOverride(data, string(constants.SafeOutputsJobName)); ok {
@@ -199,8 +177,9 @@ func (c *Compiler) connectorAzureBrokerAuditSteps(data *WorkflowData, phase stri
 
 func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 	readers, writers := map[string]struct{}{}, map[string]struct{}{}
-	if data.EngineConfig != nil && data.EngineConfig.Auth != nil {
-		auth := data.EngineConfig.Auth
+	var hasReader bool
+	if data.Engine != nil && data.Engine.Auth != nil {
+		auth := data.Engine.Auth
 		if auth.Type == "github-oidc" && auth.Provider == "azure" {
 			readers[azureClientKey(auth.AzureClientID)] = struct{}{}
 		}
@@ -211,32 +190,32 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 		}
 		if config.Agent != nil {
 			for _, secret := range config.Agent.Secrets() {
-				if azure := config.azureRoute(secret); azure != nil {
+				if azure := config.AzureRoute(secret); azure != nil {
+					hasReader = true
 					addAzureIdentities(readers, azure)
-					if !isFirewallEnabled(data) {
-						return errors.New("connector Azure OIDC brokers require an enabled sandbox.agent")
-					}
-					if c.dryRun {
-						return errors.New("--dry-run cannot safely execute connector readers using Azure OIDC")
-					}
-					if err := validateConnectorAzureReaderHost(data); err != nil {
-						return err
-					}
 				}
 			}
 		}
 		if config.SafeOutputs != nil {
 			for _, secret := range config.SafeOutputs.Secrets() {
-				if azure := config.azureRoute(secret); azure != nil {
+				if azure := config.AzureRoute(secret); azure != nil {
 					if _, _, live := connectorCredentialMintCondition(c, data, config, secret, "safe-output"); !live {
 						continue
-					}
-					if !isFirewallEnabled(data) {
-						return errors.New("connector Azure OIDC brokers require an enabled sandbox.agent")
 					}
 					addAzureIdentities(writers, azure)
 				}
 			}
+		}
+	}
+	if (hasReader || len(writers) > 0) && !isFirewallEnabled(data) {
+		return errors.New("connector Azure OIDC brokers require an enabled sandbox.agent")
+	}
+	if hasReader {
+		if c.dryRun {
+			return errors.New("--dry-run cannot safely execute connector readers using Azure OIDC")
+		}
+		if err := validateConnectorAzureReaderHost(data); err != nil {
+			return err
 		}
 	}
 	for client := range writers {
@@ -264,8 +243,8 @@ func (c *Compiler) connectorAzureTierIdentities(data *WorkflowData) (readers, wr
 			agentIdentity = true
 		}
 	}
-	if data.EngineConfig != nil && data.EngineConfig.Auth != nil {
-		if auth := data.EngineConfig.Auth; auth.Type == "github-oidc" && auth.Provider == "azure" {
+	if data.Engine != nil && data.Engine.Auth != nil {
+		if auth := data.Engine.Auth; auth.Type == "github-oidc" && auth.Provider == "azure" {
 			add(readerSet, auth.AzureClientID)
 		}
 	}
@@ -275,14 +254,14 @@ func (c *Compiler) connectorAzureTierIdentities(data *WorkflowData) (readers, wr
 		}
 		if config.Agent != nil {
 			for _, secret := range config.Agent.Secrets() {
-				if azure := config.azureRoute(secret); azure != nil {
+				if azure := config.AzureRoute(secret); azure != nil {
 					addRoute(readerSet, azure)
 				}
 			}
 		}
 		if config.SafeOutputs != nil {
 			for _, secret := range config.SafeOutputs.Secrets() {
-				if azure := config.azureRoute(secret); azure != nil {
+				if azure := config.AzureRoute(secret); azure != nil {
 					if _, _, live := connectorCredentialMintCondition(c, data, config, secret, "safe-output"); live {
 						addRoute(writerSet, azure)
 					}
@@ -330,12 +309,12 @@ func (c *Compiler) validateConnectorAzureBrokerRunners(data *WorkflowData) error
 
 func validateConnectorAzureReaderHost(data *WorkflowData) error {
 	errHost := errors.New("connector Azure OIDC readers require a built-in sandboxed engine, standard AWF docker runtime and trusted MCP gateway (no custom host access)")
-	engine := data.EngineConfig
+	engine := data.Engine
 	if isArcDindTopology(data) {
 		return errors.New("connector Azure OIDC readers require privileged local Docker; remove runner.topology: arc-dind")
 	}
 	if !slices.Contains([]string{"copilot", "claude", "codex", "gemini", "pi"}, ResolveEngineID(data)) ||
-		(engine != nil && (engine.IsInlineDefinition || engine.Command != "")) || !isFirewallEnabled(data) ||
+		(engine != nil && (engine.IsInlineDefinition || engine.Command != "")) ||
 		data.Container != "" || data.Services != "" || enclavesEnabled(data) {
 		return errHost
 	}
@@ -345,12 +324,12 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 	if engine != nil && len(engine.Env) != 0 {
 		return errors.New("connector Azure OIDC readers cannot share a job with engine.env")
 	}
-	for name := range data.EnvSources {
+	for name := range data.Env.Sources {
 		if name != "DEBUG" {
 			return errors.New("connector Azure OIDC readers permit only DEBUG in workflow env")
 		}
 	}
-	if data.Slices.MCPScripts.Enabled() {
+	if data.MCPScripts.Enabled() {
 		return errors.New("connector Azure OIDC readers cannot share a job with mcp-scripts")
 	}
 	firewall := getFirewallConfig(data)
@@ -372,7 +351,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 			agent.Command != "" || len(agent.Args)+len(agent.Env)+len(agent.Mounts)+len(agent.Images)+len(agent.AllowHostPorts) != 0) {
 		return errHost
 	}
-	if gateway := data.Slices.Sandbox.MCP; gateway != nil {
+	if gateway := data.Sandbox.MCP; gateway != nil {
 		if (gateway.Container != "" && gateway.Container != constants.DefaultMCPGatewayContainer) ||
 			gateway.Entrypoint != "" || len(gateway.Args)+len(gateway.EntrypointArgs)+len(gateway.Env)+len(gateway.Mounts) != 0 {
 			return errHost
@@ -382,7 +361,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 }
 
 func validateConnectorAzureReaderTools(data *WorkflowData) error {
-	for name, raw := range data.Tools.mcpConnectionTools() {
+	for name, raw := range data.Tools.MCPConnectionTools() {
 		if config := data.Connectors.Resolved[name]; config != nil && config.Agent != nil {
 			adapter, err := connectorAgentAdapter(config)
 			if err != nil {
@@ -415,7 +394,7 @@ func validateConnectorAzureReaderTools(data *WorkflowData) error {
 }
 
 func connectorAzureReaderHasRunnerHooks(data *WorkflowData) bool {
-	if data.PreSteps != "" || data.PreAgentSteps != "" || data.PostSteps != "" || data.CustomSteps != "" ||
+	if data.PreSteps != "" || data.PreAgentSteps != "" || data.PostSteps != "" || data.Steps != "" ||
 		hasSecretMaskingSteps(data) {
 		return true
 	}

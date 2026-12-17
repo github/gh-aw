@@ -51,13 +51,12 @@ func TestDryRunRefusesAuthoredDangerousFeatures(t *testing.T) {
 			}
 			require.NoError(t, os.WriteFile(source, []byte("---\nstrict: false\non: workflow_dispatch\nengine: agy\n"+config+"---\nSay hello.\n"), 0o600))
 			require.NoError(t, os.WriteFile(lock, []byte("existing lock\n"), 0o600))
-			compiler := NewCompiler()
-			compiler.SetDryRun(true)
+			compiler := NewFileCompiler(CompilerOptions{DryRun: true})
 			require.ErrorContains(t, compiler.CompileWorkflow(source), "features.dangerously-example")
 			content, err := os.ReadFile(lock)
 			require.NoError(t, err)
 			assert.Equal(t, "existing lock\n", string(content))
-			compiler.SetDryRun(false)
+			compiler.dryRun = false
 			require.NoError(t, compiler.CompileWorkflow(source))
 		})
 	}

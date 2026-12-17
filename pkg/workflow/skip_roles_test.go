@@ -269,7 +269,7 @@ func TestExtractSkipRoles(t *testing.T) {
 			data := &WorkflowData{}
 			err := compiler.resolveSkipConditions(tt.frontmatter, data, nil)
 			require.NoError(t, err)
-			assert.Equal(t, tt.expected, data.Slices.SkipConditions.Roles, "resolved skip-roles mismatch")
+			assert.Equal(t, tt.expected, data.Triggers.SkipConditions.Roles, "resolved skip-roles mismatch")
 		})
 	}
 }

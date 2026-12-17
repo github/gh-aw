@@ -15,7 +15,7 @@ import { useExecutionProvenanceFixture } from "./test_execution_provenance.js";
 
 useExecutionProvenanceFixture();
 const require = createRequire(import.meta.url);
-const { withClaimExecution } = require("./work_queue_claim_scope.cjs");
+const { withClaimExecution } = require("./work_queue_client.cjs");
 const { OBJECT_PACK_LIMIT_ENV } = require("./object_pack_limits.cjs");
 
 describe("object-pack preview header", () => {
@@ -625,5 +625,6 @@ describe("offline object-pack recovery", () => {
   it("never treats no-changes or workflow-only exclusions as recovery requests", () => {
     for (const errorCode of ["no_changes", "no_new_commits", "workflow_exclusions"]) expect(canRecoverPatch({ success: false, errorCode })).toBe(false);
     expect(canRecoverPatch({ success: false, errorCode: "missing_base" })).toBe(true);
+    expect(canRecoverPatch({ success: false, errorCode: "patch_too_large" })).toBe(true);
   });
 });

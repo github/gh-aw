@@ -15,17 +15,17 @@ import (
 const brokerReportSystemPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 func usesExperimentsBroker(data *WorkflowData) bool {
-	return data != nil && len(data.Slices.Experiments.Experiments) > 0 && data.Slices.Experiments.EffectiveStorage() == experiments.StorageBroker && !data.DryRun
+	return data != nil && len(data.Experiments.Experiments) > 0 && data.Experiments.EffectiveStorage() == experiments.StorageBroker && !data.Experiments.DryRunSuppressed
 }
 
 func experimentBrokerEnv(data *WorkflowData, invocationID string) []string {
-	spec := buildExperimentSpecJSON(data.Slices.Experiments.Experiments)
+	spec := buildExperimentSpecJSON(data.Experiments.Experiments)
 	if invocationID == "" {
 		invocationID = "default"
 	}
 	brokerURL := "${{ secrets.GH_AW_EXPERIMENTS_BROKER_URL }}"
-	if data.Slices.Experiments.BrokerURL != "" {
-		brokerURL = "'" + strings.ReplaceAll(data.Slices.Experiments.BrokerURL, "'", "''") + "'"
+	if data.Experiments.BrokerURL != "" {
+		brokerURL = "'" + strings.ReplaceAll(data.Experiments.BrokerURL, "'", "''") + "'"
 	}
 	return []string{
 		"        env:\n",
@@ -65,14 +65,14 @@ func initializeBrokerExperimentStateStep() string {
 
 // Reporting runs after usage collection, including when the agent fails, but never
 // grants the agent or custom grader code access to the broker's OIDC credentials.
-func (c *Compiler) addReportExperimentsJob(data *WorkflowData) error {
+func (c *Compiler) addReportExperimentsJob(jobs *JobManager, data *WorkflowData) error {
 	if !usesExperimentsBroker(data) {
 		return nil
 	}
-	if _, exists := c.jobManager.GetJob(string(constants.ConclusionJobName)); !exists {
+	if _, exists := jobs.GetJob(string(constants.ConclusionJobName)); !exists {
 		return errors.New("experiments.storage: broker requires a conclusion job publishing usage artifacts")
 	}
-	if _, exists := c.jobManager.GetJob(string(constants.AgentJobName)); !exists {
+	if _, exists := jobs.GetJob(string(constants.AgentJobName)); !exists {
 		return errors.New("experiments.storage: broker requires an agent job whose result can be reported; status-only workflows are not supported")
 	}
 	env, err := brokerReportJobEnv(data)
@@ -80,7 +80,7 @@ func (c *Compiler) addReportExperimentsJob(data *WorkflowData) error {
 		return err
 	}
 	needs := []string{string(constants.ActivationJobName), string(constants.AgentJobName), string(constants.ConclusionJobName)}
-	if _, exists := c.jobManager.GetJob(string(constants.GradersJobName)); exists {
+	if _, exists := jobs.GetJob(string(constants.GradersJobName)); exists {
 		needs = append(needs, string(constants.GradersJobName))
 	}
 	perms := NewPermissionsContentsRead()
@@ -96,14 +96,14 @@ func (c *Compiler) addReportExperimentsJob(data *WorkflowData) error {
 		Steps:                     c.buildReportExperimentsSteps(data),
 		experimentsBrokerReporter: true,
 	}
-	return c.jobManager.AddJob(job)
+	return jobs.AddJob(job)
 }
 
 func (c *Compiler) buildReportExperimentsSteps(data *WorkflowData) []string {
 	steps := c.generateCheckoutActionsFolder(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	// Keep authored authentication, setup steps, and OTLP configuration out of this job.
-	steps = append(steps, c.generateSetupStepForJob(string(constants.ReportExperimentsJobName), &WorkflowData{Name: data.Name}, setupRef, SetupActionDestination, false, "", "", "")...)
+	steps = append(steps, c.generateSetupStepForJob(string(constants.ReportExperimentsJobName), &WorkflowData{DisplayName: data.DisplayName}, setupRef, SetupActionDestination, false, "", "", "")...)
 	steps = append(steps, initializeBrokerExperimentStateStep(),
 		"      - name: Initialize experiment usage files\n",
 		"        run: rm -f /tmp/gh-aw/usage/activity/experiment-results.json /tmp/gh-aw/usage/aw_info.json\n",
@@ -181,7 +181,7 @@ func brokerReportJobEnv(data *WorkflowData) (map[string]string, error) {
 	var workflow struct {
 		Env map[string]any `yaml:"env"`
 	}
-	if err := yaml.Unmarshal([]byte(data.Env), &workflow); err != nil {
+	if err := yaml.Unmarshal([]byte(data.Env.YAML), &workflow); err != nil {
 		return nil, fmt.Errorf("cannot isolate experiment reporting environment: %w", err)
 	}
 	if len(workflow.Env) == 0 {

@@ -58,19 +58,15 @@ func (c *Compiler) buildWorkQueuePreparedAdapterDownloadSteps(data *WorkflowData
 
 // buildWorkQueueFinishStep publishes the worker's finish commit after Process Safe Outputs
 // has applied (and recorded) the Claim-scoped effects.
-func (c *Compiler) buildWorkQueueFinishStep(data *WorkflowData) []string {
+func (c *Compiler) buildWorkQueueFinishStep(engines engineBinding, data *WorkflowData) []string {
 	if !isWorkQueueParticipant(data) || !workQueueRequiresAssignment(data) {
 		return nil
 	}
 	steps := []string{
 		"      - name: Finish work queue claim\n",
 		"        id: work_queue_finish\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
 	}
-	env := workQueuePolicyEnvironment(data)
-	if len(env) == 0 {
-		env = append(env, "        env:\n")
-	}
+	env := workQueueStepEnv(workQueueCLIDefaultToken, c.workQueuePolicyEnvironment(data))
 	env = append(env,
 		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
 		"          GH_AW_WORK_QUEUE_FINISH_INTENT: "+constants.WorkQueueFinishIntentPath+"\n",
@@ -88,21 +84,14 @@ func (c *Compiler) buildWorkQueueFinishStep(data *WorkflowData) []string {
 		}
 	}
 	if isQueueRoutedRequestContinuation(data.SafeOutputs) {
-		env = append(env, c.workQueueContinuationFinishEnv(data)...)
+		env = append(env, c.workQueueContinuationFinishEnv(engines, data)...)
 	}
 	steps = append(steps, env...)
-	return append(steps,
-		"        with:\n",
-		"          script: |\n",
-		"            const { setupGlobals } = require('"+SetupActionDestination+"/setup_globals.cjs');\n",
-		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
-		"            const { main } = require('${{ runner.temp }}/gh-aw/actions/finish_work_queue_claim.cjs');\n",
-		"            await main({ core, github, context, requireAssignment: true });\n",
-	)
+	return append(steps, workQueueStepRun("finish", "--require-assignment")...)
 }
 
 func (c *Compiler) buildWorkQueueControlProcessingStep(data *WorkflowData) ([]string, error) {
-	if !isWorkQueueParticipant(data) || !data.Slices.WorkQueue.HasPolicy() {
+	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return nil, nil
 	}
 	names := workQueueControlWorkflows(data)
@@ -113,6 +102,9 @@ func (c *Compiler) buildWorkQueueControlProcessingStep(data *WorkflowData) ([]st
 		config["aw_context_workflows"] = names
 	}
 	config["work_queue_enabled"] = true
+	// The launch credential reaches the CLI as its own variable, not inside the config.
+	dispatchToken, _ := config["github-token"].(string)
+	delete(config, "github-token")
 	encoded, err := marshalSafeOutputsConfig(config)
 	if err != nil {
 		return nil, fmt.Errorf("work-queue: serialize protected control configuration: %w", err)
@@ -120,9 +112,8 @@ func (c *Compiler) buildWorkQueueControlProcessingStep(data *WorkflowData) ([]st
 	steps := []string{
 		"      - name: Process trusted work queue controls\n",
 		"        id: work_queue_controls\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
 	}
-	env := workQueuePolicyEnvironment(data)
+	env := workQueueStepEnv(resolveSafeOutputGitHubTokenForConfig(data, "", resolveSafeOutputGitHubToken, true), c.workQueuePolicyEnvironment(data))
 	env = append(env, "          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n")
 	var staged *TemplatableBool
 	if data.SafeOutputs != nil {
@@ -132,24 +123,17 @@ func (c *Compiler) buildWorkQueueControlProcessingStep(data *WorkflowData) ([]st
 		env = append(env, "          GH_AW_SAFE_OUTPUTS_STAGED: "+fmt.Sprintf("%q", *value)+"\n")
 	}
 	env = append(env, fmt.Sprintf("          GH_AW_GITHUB_TOKEN_SOURCE: %s\n", c.safeOutputGitHubTokenSource(data)))
-	env = append(env, fmt.Sprintf("          GH_AW_WORK_QUEUE_TOKEN: %s\n", resolveSafeOutputGitHubTokenForConfig(data, "", resolveSafeOutputGitHubToken, true)))
+	if dispatchToken != "" {
+		env = append(env, "          GH_AW_WORK_QUEUE_DISPATCH_TOKEN: "+dispatchToken+"\n")
+	}
 	env = append(env, "          GH_AW_WORK_QUEUE_INTENTS: "+constants.WorkQueueIntentPath+"\n")
 	env = append(env, "          GH_AW_WORK_QUEUE_CONTROL_CONFIG: "+fmt.Sprintf("%q", string(encoded))+"\n")
 	steps = append(steps, env...)
-	assignmentRequirement := ""
+	var flags []string
 	if isWorkQueueWorker(data) {
-		assignmentRequirement = ", requireAssignment: true"
+		flags = append(flags, "--require-assignment")
 	}
-	steps = append(steps, "        with:\n")
-	c.addSafeOutputGitHubTokenForConfig(&steps, data, "")
-	return append(steps,
-		"          script: |\n",
-		"            const { setupGlobals } = require('"+SetupActionDestination+"/setup_globals.cjs');\n",
-		"            setupGlobals(core, github, context, exec, io, getOctokit, process.env.GH_AW_GITHUB_TOKEN_SOURCE);\n",
-		"            const { main } = require('${{ runner.temp }}/gh-aw/actions/work_queue_control_adapter.cjs');\n",
-		"            const config = JSON.parse(process.env.GH_AW_WORK_QUEUE_CONTROL_CONFIG);\n",
-		"            await main({ core, github, context, config, maxDispatches: Number(process.env.GH_AW_WORK_QUEUE_DISPATCH_BUDGET || 1)"+assignmentRequirement+" });\n",
-	), nil
+	return append(steps, workQueueStepRun("controls", flags...)...), nil
 }
 
 func workQueueControlWorkflows(data *WorkflowData) []string {

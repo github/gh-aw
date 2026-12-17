@@ -61,7 +61,7 @@ func parseLinearConnectorWorkflow(t *testing.T, imports, selection string) (*Com
 	compiler := NewCompiler(WithNoEmit(true), WithVersion("v0.0.0-1-gabcdef0"))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	data, err := compiler.ParseWorkflowFile(path)
 	return compiler, data, path, err
 }
@@ -80,7 +80,7 @@ func TestLinearConnectorWorkflowCompilation(t *testing.T) {
 	require.Equal(t, []string{"add-comment", "create-issue", "update-issue"}, config.SafeOutputs.SafeOutputNames())
 	require.Nil(t, data.SafeOutputs.CreateIssues)
 	require.Equal(t, "false", *data.SafeOutputs.ReportIncomplete.CreateIssue)
-	require.Empty(t, computePermissionsForSafeOutputs(data.SafeOutputs, false).permissions)
+	require.Empty(t, computePermissionsForSafeOutputs(data.SafeOutputs, false).Permissions)
 	data.SafeOutputs.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}"}
 	require.Empty(t, compiler.buildPreambleTokenSteps(data, map[string]string{}))
 	output, err := compiler.CompileToYAML(data, path)

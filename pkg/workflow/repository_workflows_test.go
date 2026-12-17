@@ -14,7 +14,7 @@ import (
 func TestIssueTriageScheduledSafeOutputTargets(t *testing.T) {
 	t.Chdir(filepath.Join("..", ".."))
 	compiler := NewCompiler(WithVersion("integration"), WithWorkflowIdentifier("issue-triage-agent"), WithNoEmit(true))
-	compiler.SetQuiet(true)
+	compiler.quiet = true
 	data, err := compiler.ParseWorkflowFile(filepath.Join(".github", "workflows", "issue-triage-agent.md"))
 	require.NoError(t, err)
 	require.NotNil(t, data.SafeOutputs)
@@ -25,7 +25,7 @@ func TestIssueTriageScheduledSafeOutputTargets(t *testing.T) {
 	require.NotNil(t, data.SafeOutputs.AddComments.PullRequests)
 	require.False(t, *data.SafeOutputs.AddComments.PullRequests)
 
-	configJSON, err := generateSafeOutputsConfig(data)
+	configJSON, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	var config map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
@@ -58,7 +58,7 @@ func TestRepositoryWorkflowsCompileWithoutEmitting(t *testing.T) {
 				WithWorkflowIdentifier(name),
 				WithNoEmit(true),
 			)
-			compiler.SetQuiet(true)
+			compiler.quiet = true
 
 			require.NoError(t, compiler.CompileWorkflow(source), "repository workflow should compile without emitting lock files")
 		})
@@ -74,8 +74,8 @@ func TestWindowsGrowerProbePermissions(t *testing.T) {
 			WithWorkflowIdentifier(name),
 			WithNoEmit(true),
 		)
-		compiler.SetQuiet(true)
-		require.NoError(t, compiler.CompileWorkflow(filepath.Join(".github", "workflows", name+".md")))
+		compiler.quiet = true
+		require.NoError(t, compiler.compileWorkflow(filepath.Join(".github", "workflows", name+".md")))
 		compilers[name] = compiler
 	}
 
@@ -107,6 +107,6 @@ func TestWindowsGrowerProbePermissions(t *testing.T) {
 		PermissionContents:        PermissionRead,
 		PermissionCopilotRequests: PermissionWrite,
 		PermissionIssues:          PermissionRead,
-	}, agentPermissions.permissions,
+	}, agentPermissions.Permissions,
 		"probe permissions must not broaden the OpenAI-backed grower agent's token")
 }

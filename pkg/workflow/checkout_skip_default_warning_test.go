@@ -75,9 +75,9 @@ strict: false
 			require.NoError(t, compiler.CompileWorkflow(testFile))
 
 			if tt.expectedWarning {
-				assert.Positive(t, compiler.GetWarningCount(), "expected a warning about the missing checkout")
+				assert.Positive(t, compiler.BatchReport().WarningCount, "expected a warning about the missing checkout")
 			} else {
-				assert.Equal(t, 0, compiler.GetWarningCount(), "unexpected warning emitted")
+				assert.Equal(t, 0, compiler.BatchReport().WarningCount, "unexpected warning emitted")
 			}
 		})
 	}

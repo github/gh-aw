@@ -96,7 +96,7 @@ func TestTypedSafeOutputCoverage(t *testing.T) {
 		if dynamic {
 			continue
 		}
-		sections := buildSafeOutputsSections(cfg, nil, nil)
+		sections := buildSafeOutputsSections(diagnosticSink{}, cfg, nil, nil)
 		require.NotEmpty(t, sections, key)
 		require.Equal(t, enabled && key != "upload-artifact", strings.Contains(sections[0].Content, toolWithMaxBudget(h.ToolName, h.typed.base(cfg).Max)), key)
 	}
@@ -126,7 +126,7 @@ func TestTypedSafeOutputDispatchAndReportAliases(t *testing.T) {
 	require.Equal(t, map[string]any{"tools": map[string]any{"notify": map[string]any{
 		"event_type": "notify", "max": 2,
 	}}}, dispatchRepositoryHandler.typed.build(cfg))
-	require.Contains(t, buildSafeOutputsSections(cfg, nil, nil)[0].Content, "notify(max:2), report_missing_data(max:3)")
+	require.Contains(t, buildSafeOutputsSections(diagnosticSink{}, cfg, nil, nil)[0].Content, "notify(max:2), report_missing_data(max:3)")
 }
 
 func TestTypedSafeOutputAgentTaskAlias(t *testing.T) {
@@ -147,7 +147,7 @@ func TestTypedSafeOutputReviewAlias(t *testing.T) {
 	require.Equal(t, "dismiss-pull-request-review", h.Key)
 	perms := h.PermissionBuilder(cfg)
 	require.NotNil(t, perms)
-	require.Equal(t, map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}, perms.permissions)
+	require.Equal(t, map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}, perms.Permissions)
 	runtime := dismissPullRequestReviewHandler.typed.build(cfg)
 	require.Equal(t, "${{ steps.dismiss-pull-request-review-app-token.outputs.token }}", runtime["github-token"])
 }
@@ -188,7 +188,7 @@ func TestPullRequestInitialCommitConfig(t *testing.T) {
 				t.Fatalf("parsed initial-commit = %q, want %q", config.CreatePullRequests.InitialCommit, mode)
 			}
 			runtimeConfig := map[string]any{}
-			addStandardHandlerConfigs(runtimeConfig, &WorkflowData{SafeOutputs: config})
+			addStandardHandlerConfigs(runtimeConfig, &WorkflowData{SafeOutputs: config}, nil)
 			handlerConfig, ok := runtimeConfig["create_pull_request"].(map[string]any)
 			if !ok {
 				t.Fatalf("runtime handler config has type %T, want map[string]any", runtimeConfig["create_pull_request"])

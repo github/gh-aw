@@ -2,8 +2,6 @@ package workflow
 
 import (
 	"errors"
-	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -48,7 +46,7 @@ func hasNetworkRestrictions(networkPermissions *NetworkPermissions) bool {
 // checkNetworkSupport validates that the selected engine supports network restrictions
 // when network restrictions are defined in the workflow
 func (c *Compiler) checkNetworkSupport(engine CodingAgentEngine, networkPermissions *NetworkPermissions) error {
-	engineFirewallSupportLog.Printf("Checking network support: engine=%s, strict_mode=%t", engine.GetID(), c.strictMode)
+	engineFirewallSupportLog.Printf("Checking network support: engine=%s, strict_mode=%t", engine.GetID(), c.effectiveStrictMode())
 
 	// First, check for explicit firewall disable
 	if err := c.checkFirewallDisable(networkPermissions); err != nil {
@@ -82,13 +80,13 @@ func (c *Compiler) checkFirewallDisable(networkPermissions *NetworkPermissions) 
 		if hasRestrictions {
 			message := "Firewall is disabled but network restrictions are specified (network.allowed). Network may not be properly sandboxed."
 
-			if c.strictMode {
+			if c.effectiveStrictMode() {
 				// In strict mode, this is an error
 				return errors.New("strict mode: cannot disable firewall when network restrictions (network.allowed) are set")
 			}
 
 			// In non-strict mode, emit a warning
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(message))
+			c.emitDiagnostic(console.FormatWarningMessage(message))
 			c.IncrementWarningCount()
 		}
 	}
@@ -163,13 +161,13 @@ func defaultGetSquidLogsSteps(workflowData *WorkflowData, debugLog *logger.Logge
 
 	// Only add upload and parsing steps if firewall is enabled
 	if isFirewallEnabled(workflowData) {
-		debugLog.Printf("Adding Squid logs upload and parsing steps for workflow: %s", workflowData.Name)
+		debugLog.Printf("Adding Squid logs upload and parsing steps for workflow: %s", workflowData.DisplayName)
 
-		squidLogsUpload := generateSquidLogsUploadStep(workflowData.Name, workflowData, pins...)
+		squidLogsUpload := generateSquidLogsUploadStep(workflowData.DisplayName, workflowData, pins...)
 		steps = append(steps, squidLogsUpload)
 
 		// Add firewall log parsing step to create step summary
-		firewallLogParsing := generateFirewallLogParsingStep(workflowData.Name, workflowData)
+		firewallLogParsing := generateFirewallLogParsingStep(workflowData.DisplayName, workflowData)
 		steps = append(steps, firewallLogParsing)
 	} else {
 		debugLog.Print("Firewall disabled, skipping Squid logs upload")

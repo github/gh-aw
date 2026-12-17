@@ -558,16 +558,20 @@ jobs:
 // TestExtractRestoreMemoryConfig unit-tests the config extraction logic.
 func TestExtractRestoreMemoryConfig(t *testing.T) {
 	cacheData := &WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{{ID: "default"}},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{{ID: "default"}},
+			}},
+		},
 	}
 	allData := &WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{{ID: "default"}},
-		}, Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{{ID: "default"}},
-		}, Comment: &CommentMemoryConfig{}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{{ID: "default"}},
+			}, Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{{ID: "default"}},
+			}, Comment: &CommentMemoryConfig{}},
+		},
 	}
 	emptyData := &WorkflowData{}
 
@@ -638,15 +642,17 @@ func TestExtractRestoreMemoryConfig(t *testing.T) {
 // TestGenerateCacheMemoryRestoreLines unit-tests the cache restore line generation.
 func TestGenerateCacheMemoryRestoreLines(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{
-					ID:    "default",
-					Key:   "memory-${{ env.GH_AW_WORKFLOW_ID_SANITIZED }}-${{ github.run_id }}",
-					Scope: "workflow",
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{
+						ID:    "default",
+						Key:   "memory-${{ env.GH_AW_WORKFLOW_ID_SANITIZED }}-${{ github.run_id }}",
+						Scope: "workflow",
+					},
 				},
-			},
-		}}},
+			}},
+		},
 	}
 
 	lines := generateCacheMemoryRestoreLines(data)
@@ -678,7 +684,7 @@ func TestBuildCacheRestoreKeysEmptyForSinglePartKey(t *testing.T) {
 func TestGenerateRepoMemoryRestoreLinesNilData(t *testing.T) {
 	assert.Nil(t, NewCompiler().generateRepoMemoryRestoreLines(&WorkflowData{}, "custom"))
 	assert.Nil(t, NewCompiler().generateRepoMemoryRestoreLines(&WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{}}},
+		Tools: &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{}}},
 	}, "custom"))
 }
 

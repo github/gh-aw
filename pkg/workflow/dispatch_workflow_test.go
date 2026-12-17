@@ -230,7 +230,7 @@ Run the worker.
 	dispatcherPath := filepath.Join(awDir, "dispatcher.md")
 	require.NoError(t, os.WriteFile(dispatcherPath, []byte("---\non: workflow_dispatch\n---\n"), 0600))
 	data := &WorkflowData{
-		Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()},
+		Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 		SafeOutputs: &SafeOutputsConfig{
 			DispatchWorkflow: &DispatchWorkflowConfig{
 				Workflows: []string{"worker", "ordinary-worker", "stale-worker"},
@@ -450,7 +450,7 @@ This workflow dispatches to different workflow types.
 		"yml-test should use .yml extension")
 
 	// Generate safe outputs config to verify workflow_files is included
-	configJSON, err := generateSafeOutputsConfig(workflowData)
+	configJSON, err := generateSafeOutputsConfig(workflowData, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, configJSON, "Config JSON should not be empty")
 

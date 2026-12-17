@@ -174,6 +174,45 @@ describe("extra_empty_commit.cjs", () => {
       expect(mockExec.exec.mock.calls.some(([, args]) => args[0] === "push")).toBe(false);
     });
 
+    it("stops when the fetched branch is not the verified recovered head", async () => {
+      const expectedHead = "a".repeat(40);
+      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => {
+        if (args[0] === "rev-parse" && args[1] === "FETCH_HEAD") return { exitCode: 0, stdout: `${"b".repeat(40)}\n`, stderr: "" };
+        if (args[0] === "config" && (args[1] === "--global" || args[1] === "--local") && args[2] === "--unset-all") return { exitCode: 5, stdout: "", stderr: "" };
+        return { exitCode: 1, stdout: "", stderr: "" };
+      });
+      const result = await pushExtraEmptyCommit({
+        branchName: "feature-branch",
+        repoOwner: "test-owner",
+        repoName: "test-repo",
+        requireExistingBranch: true,
+        expectedRemoteHead: expectedHead,
+      });
+      expect(result.success).toBe(false);
+      expect(mockExec.exec.mock.calls.some(([, args]) => args[0] === "reset" || args[0] === "push")).toBe(false);
+      expect(global.getOctokit).not.toHaveBeenCalled();
+    });
+
+    it("does not fall back to a push if the recovered head moves after fetch", async () => {
+      const expectedHead = "a".repeat(40);
+      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => {
+        if (args[0] === "rev-parse" && ["FETCH_HEAD", "HEAD"].includes(args[1])) return { exitCode: 0, stdout: `${expectedHead}\n`, stderr: "" };
+        if (args[0] === "ls-remote") return { exitCode: 0, stdout: `${"b".repeat(40)}\trefs/heads/feature-branch\n`, stderr: "" };
+        if (args[0] === "config" && (args[1] === "--global" || args[1] === "--local") && args[2] === "--unset-all") return { exitCode: 5, stdout: "", stderr: "" };
+        return { exitCode: 1, stdout: "", stderr: "" };
+      });
+      const result = await pushExtraEmptyCommit({
+        branchName: "feature-branch",
+        repoOwner: "test-owner",
+        repoName: "test-repo",
+        requireExistingBranch: true,
+        expectedRemoteHead: expectedHead,
+      });
+      expect(result.success).toBe(false);
+      expect(mockExec.exec.mock.calls.some(([, args]) => args[0] === "push")).toBe(false);
+      expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", ["ls-remote", expect.any(String), "refs/heads/feature-branch"], expect.any(Object));
+    });
+
     it("should add and remove a ci-trigger remote only on the git push path", async () => {
       await pushExtraEmptyCommit({
         branchName: "feature-branch",

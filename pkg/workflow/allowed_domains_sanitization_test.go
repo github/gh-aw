@@ -452,11 +452,11 @@ func TestComputeAllowedDomainsForSanitization(t *testing.T) {
 				networkCfg = *tt.networkPerms
 			}
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:        tt.engineID,
 					APITarget: tt.apiTarget,
 				},
-				Slices: FeatureSlices{Network: networkCfg},
+				Network: networkCfg,
 			}
 
 			// Call the function

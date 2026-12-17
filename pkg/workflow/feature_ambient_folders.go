@@ -27,7 +27,7 @@ func (c *Compiler) resolveAmbientFolders(
 	if err != nil {
 		return err
 	}
-	workflowData.Slices.AmbientFolders = resolved
+	workflowData.AmbientFolders = resolved
 	ambientFoldersLog.Printf("Resolved %d ambient folders", len(resolved.Folders))
 	return nil
 }
@@ -36,7 +36,7 @@ func ambientFolders(data *WorkflowData) []string {
 	if data == nil {
 		return nil
 	}
-	return data.Slices.AmbientFolders.Folders
+	return data.AmbientFolders.Folders
 }
 
 func hasAmbientFolders(data *WorkflowData) bool {

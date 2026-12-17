@@ -41,8 +41,12 @@ var compileExternalToolsLog = logger.New("cli:compile_external_tools")
 // RunActionlintOnFiles runs actionlint on multiple lock files in a single batch.
 // This is more efficient than running actionlint once per file.
 func RunActionlintOnFiles(ctx context.Context, lockFiles []string, verbose bool, strict bool) error {
+	return runActionlintBatch(ctx, lockFiles, verbose, strict, nil)
+}
+
+func runActionlintBatch(ctx context.Context, lockFiles []string, verbose bool, strict bool, stats *ActionlintStats) error {
 	return runBatchLockFileTool("actionlint", lockFiles, verbose, strict, func(files []string, runVerbose bool, runStrict bool) error {
-		err := runActionlintOnFiles(ctx, files, runVerbose, runStrict)
+		err := runActionlintOnFiles(ctx, files, runVerbose, runStrict, stats)
 		if err != nil {
 			reportCompileScannerResult(ctx, "actionlint", err)
 		}

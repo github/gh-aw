@@ -93,7 +93,7 @@ func TestRequestContinuationConfig(t *testing.T) {
 }
 
 func TestRequestContinuationMetadataOnly(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	config := &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": nil})}
 	require.True(t, hasAnySafeOutputEnabled(config))
 	require.False(t, hasNonBuiltinSafeOutputsEnabled(config))
@@ -104,7 +104,12 @@ func TestRequestContinuationMetadataOnly(t *testing.T) {
 	require.True(t, descriptor.Builtin)
 	require.Nil(t, descriptor.PermissionBuilder)
 	require.False(t, handlerSupportsPerHandlerGitHubAppToken("request-continuation"))
-	steps := strings.Join(c.buildConclusionRequestContinuationStep(&WorkflowData{SafeOutputs: config}, "agent", false), "")
+	report := continuationConclusion(config.RequestContinuation)
+	require.NotNil(t, report.step)
+	require.Contains(t, strings.Join(report.step.CustomEnvVars, ""), `GH_AW_REQUEST_CONTINUATION_MAX: "1"`)
+	job, err := c.buildConclusionJob(&WorkflowData{SafeOutputs: config}, "agent", nil)
+	require.NoError(t, err)
+	steps := strings.Join(job.Steps, "")
 	require.Contains(t, steps, "record_request_continuation.cjs")
 	require.Contains(t, steps, "GH_AW_REQUEST_CONTINUATION_MAX")
 	for _, tool := range GetSafeOutputToolOptions() {

@@ -13,7 +13,7 @@ func resolveEngineCooldownDays(input engineInput) int {
 	if data == nil {
 		return npmDefaultCooldownDays
 	}
-	return engineCooldownDays(data.EngineConfig)
+	return engineCooldownDays(data.EngineConfig())
 }
 
 func engineCooldownDays(config *EngineConfig) int {
@@ -51,7 +51,7 @@ func applyEngineCooldownField(config *EngineConfig, obj map[string]any) {
 		}
 	}
 	if !valid || days < 0 {
-		config.cooldownError = NewValidationError("engine.cooldown", fmt.Sprint(raw),
+		config.CooldownError = NewValidationError("engine.cooldown", fmt.Sprint(raw),
 			"expected a nonnegative integer number of days",
 			"Set engine.cooldown to an integer such as 3; booleans, strings, and negative values are not supported.")
 		return
@@ -63,8 +63,8 @@ func validateEngineCooldown(config *EngineConfig) error {
 	if config == nil {
 		return nil
 	}
-	if config.cooldownError != nil {
-		return config.cooldownError
+	if config.CooldownError != nil {
+		return config.CooldownError
 	}
 	if config.Cooldown != nil && *config.Cooldown < 0 {
 		return NewValidationError("engine.cooldown", strconv.Itoa(*config.Cooldown),

@@ -226,8 +226,8 @@ Process the issue ${{ github.event.issue.number }} and create a response.
 	// Test trial mode compilation with issue triggers
 	t.Run("Trial Mode with Issue Triggers", func(t *testing.T) {
 		compiler := NewCompiler()
-		compiler.SetTrialMode(true)      // Trial mode
-		compiler.SetSkipValidation(true) // Skip validation for test
+		compiler.trialMode = true      // Trial mode
+		compiler.skipValidation = true // Skip validation for test
 
 		// Parse the workflow file to get WorkflowData
 		workflowData, err := compiler.ParseWorkflowFile(tmpFile.Name())
@@ -269,8 +269,8 @@ Process the issue ${{ github.event.issue.number }} and create a response.
 	// Test normal mode (no injection)
 	t.Run("Normal Mode with Issue Triggers", func(t *testing.T) {
 		compiler := NewCompiler()
-		compiler.SetTrialMode(false)     // Normal mode
-		compiler.SetSkipValidation(true) // Skip validation for test
+		compiler.trialMode = false     // Normal mode
+		compiler.skipValidation = true // Skip validation for test
 
 		// Parse the workflow file to get WorkflowData
 		workflowData, err := compiler.ParseWorkflowFile(tmpFile.Name())

@@ -1,0 +1,11 @@
+{"ok":true,"value":{"max_claims":2,"max_dispatches":1,"pool":"default"}}
+{"ok":true,"value":{"max_claims":256,"max_dispatches":256,"pool":"default"}}
+{"code":"ledger_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"invalid_unicode","ok":false}
+{"code":"work_queue_intent_invalid","ok":false}
+{"code":"work_queue_intent_invalid","ok":false}
+{"code":"work_queue_intent_invalid","ok":false}
+{"code":"work_queue_intent_invalid","ok":false}

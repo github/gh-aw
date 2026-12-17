@@ -52,16 +52,16 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 			authorizationAliasError := validateSafeOutputAuthorizationAliases(outputMap)
 			outputMap = normalizeMissingReportKeys(outputMap)
 			safeOutputsConfigLog.Printf("Processing safe-outputs configuration with %d top-level keys", len(outputMap))
-			config = &SafeOutputsConfig{authored: captureSafeOutputMergePresence(outputMap)}
-			config.Authorization, config.authorizationParseError = parseSafeOutputAuthorization(outputMap["authorization"])
+			config = &SafeOutputsConfig{Authored: captureSafeOutputMergePresence(outputMap)}
+			config.Authorization, config.AuthorizationParseError = parseSafeOutputAuthorization(outputMap["authorization"])
 			if err := validateRawSafeOutputAuthorizations(outputMap); err != nil {
-				config.authorizationParseError = err
+				config.AuthorizationParseError = err
 			}
 			if authorizationAliasError != nil {
-				config.authorizationParseError = authorizationAliasError
+				config.AuthorizationParseError = authorizationAliasError
 			}
 			if adapters, supplied := outputMap["claim-adapters"]; supplied {
-				config.ClaimAdapters, config.claimAdaptersParseError = parseWorkQueueClaimAdapters(adapters)
+				config.ClaimAdapters, config.ClaimAdaptersParseError = parseWorkQueueClaimAdapters(adapters)
 			}
 
 			// Handle create-issue
@@ -91,14 +91,6 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 				}
 			}
 		}
-	}
-
-	// Force-disable threat detection when samples replay is active: the replay driver
-	// emits synthetic outputs solely for deterministic end-to-end tests, and running
-	// an LLM-backed detection pass would defeat that determinism.
-	if config != nil && c.useSamples && config.ThreatDetection != nil {
-		safeOutputsConfigLog.Print("Disabling threat-detection because samples replay is enabled")
-		config.ThreatDetection = nil
 	}
 
 	if config != nil {

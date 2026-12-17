@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.40.0<br>
+**Version**: 1.42.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-09<br>
+**Publication Date**: 2026-12-16<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -641,7 +641,7 @@ Temporary-ID resolution MUST preserve the referenced repository and MUST NOT byp
 
 Conformance tests MUST assert zero API calls to disallowed repositories for numeric, qualified, URL, and temporary blocker references, including deferred retries, and for temporary parent/sub-issue pairs resolving to the same disallowed repository. Tests MUST preserve permitted explicit and wildcard policies and fixed/triggering parent selection. The bounded [`IssueRelationshipAuthorization.tla`](https://github.com/github/gh-aw/blob/main/specs/workflow-security/IssueRelationshipAuthorization.tla) model checks this boundary with synthetic negative controls; it does not prove refinement of the runtime handlers.
 
-Internal work-queue Claim adapters use the authenticated worker profile's `effect_scope` as a singleton repository allowlist. Declared adapters MUST specify a fixed literal `target-repo`, validated by `work_queue_claim_adapters.cjs`. Every selected repository, including native adapter runtime fallbacks and independently resolved mutation targets, MUST match the profile allowlist through `assertClaimAuthorized` before effects execute. Repository allowlist rejection carries error code E004 while preserving the queue protocol message `work_queue_effect_scope_denied`. This queue-specific authorization does not replace type-specific or global allowlists for user-facing safe-output handlers.
+Internal work-queue Claim adapters use the authenticated worker profile's `effect_scope` as a singleton repository allowlist. Declared adapters MUST specify a fixed literal `target-repo`, validated by `pkg/workqueue/adapters.go`. Every selected repository, including native adapter runtime fallbacks and independently resolved mutation targets, MUST match the profile allowlist through `assertClaimAuthorized` before effects execute. Repository allowlist rejection carries error code E004 while preserving the queue protocol message `work_queue_effect_scope_denied`. This queue-specific authorization does not replace type-specific or global allowlists for user-facing safe-output handlers.
 
 **Security Properties**
 
@@ -2052,7 +2052,7 @@ create-pull-request:
   reviewers: [user1, copilot]    # Auto-request reviewers
   labels: [automated]            # Auto-apply labels
   preserve-branch-name: false    # Keep agent branch name verbatim (no random salt suffix)
-  recreate-ref: false            # When preserve-branch-name and remote branch exists, force-delete and recreate the remote ref
+  recreate-ref: false            # When preserve-branch-name and remote branch exists, replace the remote ref in place
 ```
 
 **Asset Upload Extensions**:
@@ -2351,8 +2351,8 @@ and unrelated network or log channels remain outside this boundary. Existing
 artifact upload gates, content sanitization, and authorization remain independent.
 Regression evidence is in `redact_secrets.test.cjs`,
 `diagnostic_sanitization.test.cjs`, `pi_provider_error.test.cjs`,
-`durable_files.test.cjs`, and `unified_session_payload.test.cjs` under
-`actions/setup/js/`.
+`durable_files.test.cjs`, `unified_session_payload.test.cjs`, and
+`pi_session_redaction.test.cjs` under `actions/setup/js/`.
 
 #### Email autolink neutralization
 
@@ -3257,16 +3257,18 @@ safe-outputs:
    |---|---|---|
    | `false` (default) | n/a | Append random hex suffix to local branch name and continue |
    | `true` | `false` (default) | Surface `push_failed`; caller falls back (e.g. opens an issue when `fallback-as-issue: true`) |
-   | `true` | `true` | Force-delete the existing remote ref via `DELETE /repos/{owner}/{repo}/git/refs/heads/{branch}` and let the subsequent push recreate it from the agent's local HEAD (force-push semantics). Concurrent-deletion 422 responses with "Reference does not exist" are treated as success. |
+   | `true` | `true` | Replace the remote ref without deleting it, only if it still points to the observed commit. Signed commits are replayed on a temporary branch before an atomic ref update; unsigned pushes use an explicit Git lease. Validation or push refusal leaves the existing ref unchanged. |
+   Before replacement, the handler checks for open pull requests using the head repository and branch. It refuses replacement if another base uses the branch, the matching pull request does not satisfy the configured draft policy, or review safeguards cannot be verified. When independent review is required, existing auto-merge or retained approvals prevent replacement. Protected-file issue fallback uses the artifact instead of replacing an existing branch. After a successful replacement, reuse updates the pull request title and body. Policy checks and ref publication are not atomic; concurrent pull request changes can occur between them.
 8. **Distinct Upstream and Head Repositories**: `target-repo` identifies the upstream repository that receives the pull request and owns the base branch. `head-repo`, when configured, identifies the repository that receives the pushed branch. When `head-repo` is omitted, the head repository defaults to `target-repo`.
 9. **Owner-Qualified Head Reference**: When `head-repo` differs from `target-repo`, the created pull request MUST use an owner-qualified head reference identifying the head repository owner and pushed branch. Unqualified same-name branch references MUST NOT be used in fork-backed mode.
 10. **Ephemeral Fork Branch Model**: When `head-repo` differs from `target-repo`, implementations SHOULD create or refresh an ephemeral branch in `head-repo` from the resolved upstream base SHA, apply the agent changes, and open the pull request back to the upstream base. Implementations MAY support explicit synchronization of that ephemeral branch with a newer upstream base, but implicit reuse of arbitrary pre-existing fork branches MUST NOT occur.
 11. **Summary and Manifest Provenance**: Successful executions MUST record `head_repo` in the safe-output summary and machine-readable manifest.
 12. **`head_repo` Required for Same-Organization Forks**: The owner-qualified head reference (requirement 9) alone is insufficient when `head-repo` and `target-repo` share the same owner/organization, because multiple repositories under that owner can define the same branch name. Whenever `head-repo` differs from `target-repo` — including when both share the same owner/organization — every pull request creation or update API call MUST include the `head_repo` parameter naming the head repository, in addition to the owner-qualified `head` reference.
-13. **Signed Commit Delivery**: Branch delivery MUST satisfy the [signed commit delivery requirements](#signed-commit-delivery-requirements), shared with `push_to_pull_request_branch`.
-14. **Transport Integrity**: Patch/bundle application and publication MUST satisfy the shared [transport integrity requirements](#patch-and-bundle-transport-integrity-requirements).
-15. **Bundle Git Operations**: Bundle inspection and prerequisite recovery MUST satisfy [BGO-001–003 and BGO-008](#bundle-git-operations-and-validation-baselines). Optional unsigned push baselines (BGO-004–007) apply only to `push_to_pull_request_branch`.
-16. **Review-First Merge Gate**: Auto-merge MUST satisfy [WTD4](#105-warn-mode-threat-detection-failure-policy) for both detection caution and protected-files `request-review` requirements, regardless of whether `REQUEST_CHANGES` succeeds. A failed required `REQUEST_CHANGES` review, including rejection because the authenticated bot authored the pull request, MUST leave auto-merge disabled and emit guidance requiring an independent reviewer. Implementations MUST NOT downgrade the only blocking review to `COMMENT` and continue into auto-merge.
+13. **Maintainer Editability for Credentialed Forks**: When `head-repo` differs from `target-repo` and an effective head-repository credential is configured, including a credential minted from `head-github-app` after precedence resolution, pull request creation MUST set `maintainer_can_modify` to `false`. This restriction MUST apply only to new pull request creation. Same-repository creation, cross-repository creation without a dedicated effective head credential, and updates to an existing pull request MUST NOT add or change this field. Existing pull request updates MUST remain limited to the specified title and body updates.
+14. **Signed Commit Delivery**: Branch delivery MUST satisfy the [signed commit delivery requirements](#signed-commit-delivery-requirements), shared with `push_to_pull_request_branch`.
+15. **Transport Integrity**: Patch/bundle application and publication MUST satisfy the shared [transport integrity requirements](#patch-and-bundle-transport-integrity-requirements).
+16. **Bundle Git Operations**: Bundle inspection and prerequisite recovery MUST satisfy [BGO-001–003 and BGO-008](#bundle-git-operations-and-validation-baselines). Optional unsigned push baselines (BGO-004–007) apply only to `push_to_pull_request_branch`.
+17. **Review-First Merge Gate**: Auto-merge MUST satisfy [WTD4](#105-warn-mode-threat-detection-failure-policy) for both detection caution and protected-files `request-review` requirements, regardless of whether `REQUEST_CHANGES` succeeds. A failed required `REQUEST_CHANGES` review, including rejection because the authenticated bot authored the pull request, MUST leave auto-merge disabled and emit guidance requiring an independent reviewer. Implementations MUST NOT downgrade the only blocking review to `COMMENT` and continue into auto-merge.
 
 **Configuration Parameters**:
 
@@ -3290,11 +3292,11 @@ safe-outputs:
 - `head-github-app`: Optional GitHub App configuration to mint an ephemeral credential for `head-repo` branch writes at runtime. When `head-github-app` is configured, the minted token takes precedence over `head-github-token`. The app installation MUST have `contents: write` on `head-repo`
 - `allow-full-history-fetch`: Literal boolean, default `false`, independently scoped to this handler. Permits potentially unbounded bundle prerequisite recovery; does not enable downloads for optional validation baselines.
 - `preserve-branch-name`: When `true`, use the agent-supplied branch name verbatim without appending a random salt suffix (default: `false`)
-- `recreate-ref`: When `true` (and `preserve-branch-name: true`), allows the handler to force-delete an existing remote branch ref and recreate it from the agent's local HEAD on collision. When `false` (default), an existing remote branch under `preserve-branch-name: true` causes a fallback rather than overwriting the remote ref. Has no effect when `preserve-branch-name: false`. (default: `false`)
+- `recreate-ref`: When `true` (and `preserve-branch-name: true`), allows the handler to replace a colliding remote branch in place, except the repository's default branch. When `false` (default), an existing remote branch under `preserve-branch-name: true` causes a fallback rather than overwriting the remote ref. Has no effect when `preserve-branch-name: false`. (default: `false`)
 
 ##### Signed Commit Delivery Requirements
 
-These requirements apply to `create_pull_request` and `push_to_pull_request_branch` when rebasing stale commits before GraphQL signed delivery.
+These requirements apply to `create_pull_request` and `push_to_pull_request_branch` signed delivery, including new-branch GraphQL publication and rebasing stale commits before GraphQL signed delivery.
 
 **SCD-001**: After a successful rebase onto the current GraphQL parent, `HEAD` MUST remain attached to the checked-out delivery branch, and that named branch MUST point to the rebased tip. A rebase MUST NOT leave the named branch at its pre-rebase tip while advancing a detached `HEAD`.
 
@@ -3302,7 +3304,21 @@ These requirements apply to `create_pull_request` and `push_to_pull_request_bran
 
 **SCD-003**: Rebase attachment MUST NOT broaden fallback policy or change signing defaults, credential selection, or head-repository routing. When the shared delivery helper is invoked with `allowGitPushFallback: false`, a signed-delivery failure MUST fail without attempting an unsigned push. Unsupported commit shapes and policy violations MUST continue to refuse unsigned fallback.
 
-**Conformance Evidence**: The real-git regression in `actions/setup/js/push_signed_commits.test.cjs` advances the base, seeds the remote delivery branch at that base, and simulates GraphQL signing failure with fallback enabled. It verifies attached `HEAD`, the updated named branch, advanced-base ancestry, and delivery of both agent and upstream file contents.
+**SCD-004 — Confirmed recovery of an unacknowledged new-branch publication**: For a new signed GraphQL `create_pull_request` branch publication where the target branch is required to be absent and execution is not a staged replay, the implementation MUST include a unique per-publication `GH-AW-Publication-ID <UUID>` marker in the commit message before the submitted body. The marker MUST remain outside the final Git trailer block so existing `Signed-off-by` and `Co-authored-by` trailers retain their meaning. Only an HTTP timeout or server error, or a network/fetch failure after dispatching the GraphQL mutation, is an ambiguous write eligible for reconciliation. Claim pre-dispatch failures, definite HTTP rejections, and workflows-scope timeout rejections MUST NOT be classified as indeterminate. Reconciliation MUST NOT replay the mutation and MUST verify all of the following:
+
+1. The branch head is a valid commit different from the expected parent.
+2. The commit has exactly one parent, equal to the expected head OID.
+3. GitHub reports the commit signature as verified.
+4. The complete commit message, including the publication-ID marker and original trailer block, exactly matches the submitted message.
+5. The resulting tree differs from the expected parent by exactly the submitted additions and deletions, using the transformed addition contents actually submitted to GraphQL.
+6. If the branch still points to the expected parent, the implementation MAY perform a short, bounded series of read-only head checks for delayed visibility. It MUST stop polling immediately when the head changes.
+7. A final branch read returns the same verified head OID.
+
+If any verification step is absent, fails, is mismatched, or the branch remains unchanged or is advanced by a competing commit, the publication MUST be indeterminate. The handler result, execution evidence, retry decision, and user-facing message MUST preserve `operation_outcome: "indeterminate"` only for this uncertain remote-write outcome. The message MUST identify the branch and a sanitized error category and instruct the user to inspect the branch before retrying. An indeterminate publication MUST fail the `create_pull_request` operation and MUST NOT create the pull request, create a fallback issue, replay the commit, or publish a CI-trigger empty commit. A pre-write validation failure MUST remain a definite failure and MUST NOT carry the indeterminate marker.
+
+On verified recovery in a queue Claim, the original GraphQL effect receipt MUST be reconciled exactly once to `outcome: "succeeded"` with the recovered commit OID; it MUST NOT remain `unknown` or be duplicated. When a CI-trigger token is configured, the handler MUST retain the normal CI-trigger operation using the verified recovered head as its expected remote head. If that head changes or cannot be synchronized, the CI-trigger write MUST stop without replacing the competing tip. Existing replacement, staged-replay, and REST delivery behavior MUST remain unchanged.
+
+**Conformance Evidence**: `actions/setup/js/push_signed_commits.test.cjs` verifies marker placement before sign-off/co-author trailers on successful and recovered commits, reconciles delayed head visibility after HTTP 408 and structured connection-reset errors without replaying the mutation, stops after a competing head appears, and records the recovered Claim effect once with its commit OID. `actions/setup/js/create_pull_request.test.cjs` distinguishes recovered PR creation from indeterminate publication and confirms CI triggering uses the recovered head. `actions/setup/js/extra_empty_commit.test.cjs` verifies the CI helper stops when that expected head changes and does not fall back to a branch-overwriting push.
 
 ##### Patch and Bundle Transport Integrity Requirements
 
@@ -3310,7 +3326,7 @@ These requirements apply to `create_pull_request` and `push_to_pull_request_bran
 
 **PTI-001 — Trusted capture**: Producer and consumer MUST derive canonical transport paths from the same validated branch and fully qualified, authorized target repository slug, not raw agent-supplied repository/path values or the head repository of a fork-backed delivery. Bare names and surrounding whitespace MUST be normalized by repository authorization before path resolution. Producers MUST qualify filenames even for the implicit workflow repository. Consumers MAY accept a unique legacy unqualified namespace, but MUST reject multiple matching namespaces before capture or side effects, including duplicate patches/bundles and a patch in one namespace paired with a bundle in another. They MUST NOT search another default repository after resolving an explicit target. For each resolved patch or bundle, the handler MUST capture raw bytes, a cryptographic digest, and descriptor-verified device/inode identity. Opens MUST reject symlinks and nonregular files without blocking on FIFOs. Missing or unreadable resolved artifacts MUST fail closed, including in allow-empty mode.
 
-**PTI-002 — Stable consumption**: Git operations that consume a captured path MUST receive a private, read-only snapshot outside the checkout, not the agent-writable original. A bundle's verification, head discovery, imports, and recovery retries MUST use the same snapshot unless a trusted transformation explicitly replaces it. Capture and snapshots MUST preserve raw bytes, including non-UTF-8 data.
+**PTI-002 — Stable consumption**: Git operations that consume a captured path MUST receive a private, read-only snapshot outside the checkout, not the agent-writable original. A bundle's verification, head discovery, imports, and recovery retries MUST use the same snapshot unless a trusted transformation explicitly replaces it. Capture and snapshots MUST preserve raw bytes, including non-UTF-8 data. A compact incremental bundle preview MUST NOT be consumed as a substitute for the captured bundle or as input to `git am`.
 
 **PTI-003 — Integrity boundaries and cost**: Full content-digest and identity checks of originals and existing snapshots MUST run at transport reads/application, immediately before publication attempts, and at handler completion. Publication includes remote ref creation/deletion, signed mutations, direct pushes, PR creation, and issue fallbacks; each retried attempt MUST recheck. Successful PR and fallback-issue creation MUST also recheck after the awaited API request and before returning its response to callers that can enable auto-merge, close older PRs, or assign a coding agent. Unrelated local commands MAY use lightweight identity/type/size checks, but these MUST NOT replace byte checks at trust boundaries. Implementations MUST cache snapshot digests and MUST NOT reread or hash full artifacts around every unrelated command.
 
@@ -4778,9 +4794,12 @@ or review bodies to returned or persisted decision evidence.
 3. **Target Resolution**: The target pull request is resolved from `target`, with `pull_request_number` and `repo` honored only where the target configuration permits.
 4. **Filter Evaluation**: When `required-author`, `title-prefix`, or `required-labels` is configured, the handler MUST fetch the live target pull request and require every configured filter before any push. `required-author` comparisons MUST be case-insensitive against the live GitHub author login. An `app/<slug>` value MUST match a GitHub API user whose type is `Bot` and whose login is `<slug>[bot]`. If the author is absent or any filter does not match, the handler MUST return failure and MUST NOT push.
 5. **Append-Only Push**: Local commits are applied on top of the existing pull request head. Force-push and history rewriting MUST be rejected.
-6. **Size Limit**: A patch or bundle larger than `max-patch-size` (default 4096 KB) MUST fail the item.
-7. **No Changes**: When there is nothing to push, the outcome follows `if-no-changes` (`warn` by default, `error`, or `ignore`).
-8. **Staged Mode**: In staged mode the handler previews the push and performs no mutation.
+6. **Incremental Transport**: When incremental bundle transport is selected, no file exclusions are configured, and the incremental range contains a merge, the producer MUST emit the versioned preview marker `GH-AW incremental bundle preview v1` followed by a compact preview. Linear ranges MUST retain ordinary `format-patch` previews without the compact marker. For merge-containing ranges, the preview and bundle MAY omit commits reachable from the same independently verified pre-run base commit pinned outside the agent workspace, provided it is locally available. Otherwise, both MUST retain the full history for inspection. The preview is advisory and MUST NOT be treated as the bundle payload or as an independently sufficient authorization or integrity decision. For both preview formats, the privileged processor MUST validate the actual bundle independently against its trusted references and policy checks.
+7. **Merge Patch Format**: When `patch-format: am` is selected and the incremental range contains a merge, the producer MUST create one patch whose parent is the previous pull request head and whose tree is the resolved tip tree. The resulting patch MUST preserve the net upstream and agent file changes represented by that tree and MUST remain applicable through `git am`. A merge preview MUST NOT be used as `git am` input; application MUST require the corresponding bundle or a valid mail-format patch.
+8. **Diagnostics and Size Failure**: An `ENOBUFS` failure during incremental patch generation MUST produce the distinct `patch_too_large` diagnostic. It MUST NOT be reported as `no_changes` or `no_new_commits`. Empty-change diagnostics remain reserved for the corresponding no-change conditions.
+9. **Size Limit**: A patch or bundle larger than `max-patch-size` (default 4096 KB) MUST fail the item.
+10. **No Changes**: When there is nothing to push, the outcome follows `if-no-changes` (`warn` by default, `error`, or `ignore`).
+11. **Staged Mode**: In staged mode the handler previews the push and performs no mutation.
 
 **Security Requirements**:
 
@@ -4790,6 +4809,9 @@ or review bodies to returned or persisted decision evidence.
 - A pull request title that does not start with the configured `title-prefix` MUST be rejected.
 - Cross-repository pushes MUST be restricted to repositories permitted by the configured target-repo settings.
 - Protected-file and signed-commit policies defined elsewhere in this specification apply to pushed changes.
+- A compact incremental bundle preview MUST be rejected when the corresponding bundle is absent; the processor MUST NOT attempt to apply the preview with `git am`.
+- Bundle transport validation MUST remain independent of preview generation and MUST continue to enforce protected-file, signed-commit, size, and transport-integrity policies.
+- Signed bundle pushes linearize merge-containing history against the original pull request head. Post-apply content-size validation therefore includes upstream files absent from that head. The compiler emits `max-patch-size` as 4096 KB by default or the configured override. Independent signed-payload validation counts the full decoded contents of every synthesized addition, including upstream files, against that limit. A compact preview can omit upstream history, but neither it nor a verified base exempts bytes required for signed publication; an oversized upstream-only addition can prevent publication even when the resolution is small.
 
 **Required Permissions**:
 
@@ -4835,6 +4857,9 @@ or review bodies to returned or persisted decision evidence.
 - Validates changes don't exceed size limits before pushing
 - The handler MUST ignore agent-supplied `diff_size` values and validate patch size from the generated patch artifact.
 - For patch transport, the generated patch SHOULD embed `X-GH-AW-Base-Commit` metadata derived by the trusted patch-generation step. The privileged processor MUST derive patch re-anchoring metadata from the generated patch and MUST NOT trust agent-supplied base-commit metadata.
+- The incremental bundle preview marker is versioned as `GH-AW incremental bundle preview v1`. Its contents are a compact, non-authoritative preview only; the privileged processor MUST require and validate the actual bundle before applying the operation.
+- For `patch-format: am`, merge ranges are represented by one patch from the old pull request head to the resolved tip tree. The merge preview format is not an `am` input.
+- Incremental `ENOBUFS` failures are reported with `patch_too_large`; they MUST remain distinguishable from empty-change outcomes.
 - Base-branch resolution MUST NOT depend on interactive credential prompts; git operations issued by the handler MUST run with `GIT_TERMINAL_PROMPT=0` and an enforced timeout so credential-less environments fail fast rather than hanging
 - When `safe-outputs.push-to-pull-request-branch.target` is `"*"`, requests MUST include `pull_request_number`.
 - The handler MUST refuse pushes unless the resolved pull request head repository exactly matches the configured `head-repo` (or `target-repo` when `head-repo` is omitted)
@@ -6705,7 +6730,9 @@ These are MCP arguments to `upload_asset`, not an `artifacts` entry on `create_i
 
 The `upload_asset` MCP handler stages files inside a backend container; the agent job's host-side `Upload Safe Outputs Assets` action reads them to create the `safe-outputs-assets` artifact. The downstream `upload_assets` job downloads that artifact before publishing to the asset branch. A shared mount or a successful MCP tool result MUST NOT be treated as evidence that the host can read the staged bytes or that publication completed.
 
-Unless an explicit container user is configured, gateway startup MUST run the built-in `safeoutputs` backend with the host runner's effective numeric UID and primary GID before serializing or publishing its configuration. The backend MUST NOT rely on inheriting the outer gateway container's Docker user. Missing or invalid runner identity MUST fail startup rather than silently fall back to root. This default identity MUST include a writable, container-local `HOME` at `/tmp` unless `HOME` is already configured, so local Git configuration does not require `/root` access or exposure of the host's home directory. Explicit container-user settings and configured `HOME` values MUST remain effective; deployments using these overrides are responsible for compatible host access. Configured supplementary container groups MUST be preserved, but runner supplementary groups MUST NOT be added automatically. Other MCP backends, mounts, credentials, and network policies MUST remain unchanged by this ownership policy.
+Unless an explicit container user is configured, gateway startup MUST select the default identity for each built-in `agenticworkflows` and `safeoutputs` backend before serializing or publishing its configuration. Rootless detection MUST query the resolved backend Docker socket explicitly rather than an ambient Docker context. On rootless Docker, the identity MUST be `0:0`, since container root maps to the daemon's host user, and MUST pass `--cap-drop ALL` and `--security-opt no-new-privileges`. On rootful Docker, or when detection fails, it MUST use the host runner's effective numeric UID and primary GID with unchanged container security options for compatibility; detection failures MUST emit a warning, and a missing or invalid runner identity MUST fail startup rather than fall back to root. The backend MUST NOT rely on inheriting the outer gateway container's Docker user.
+
+The default identity MUST include a writable, container-local `HOME` at `/tmp` unless `HOME` is already configured, so local Git configuration does not require `/root` access or exposure of the host's home directory. Explicit container-user settings and configured `HOME` values MUST remain effective; deployments using these overrides are responsible for compatible host access. Configured supplementary container groups MUST be preserved, but runner supplementary groups MUST NOT be added automatically. This policy MUST NOT alter mounts, credentials, or network policies.
 
 The generated safeoutputs `config.json`, `tools.json`, `tools_meta.json`, `validation.json`, and output files MUST use mode `0600` both when created and when replacing or appending to existing files. Writes MUST reject symbolic links and MUST NOT broaden permissions to compensate for mismatched ownership.
 
@@ -8875,6 +8902,10 @@ safe-outputs:
 
 ### Changelog Alignment (Reviewer, Status-Comment, and Hardening Updates)
 
+**Version 1.42.0** (2026-12-16):
+
+- **Added**: SCD-004 requirements for recovering a new signed GraphQL `create_pull_request` publication after a lost server, transient, or fetch acknowledgement only when the unique publication trailer, exact parent, GitHub-verified signature, exact message, exact transformed tree delta, and stable branch head are confirmed.
+
 This specification revision aligns with directly relevant `CHANGELOG.md` entries and with the current reviewer/status-comment PR updates:
 
 - **Commit 9d80a262**: safe-output field validation was hardened so normalized downstream payloads contain only schema/config-declared fields, unconditional agent-controlled `add_comment.comment_id` was removed, upload asset metadata is re-derived by the privileged job, and patch base metadata is embedded in the generated patch.
@@ -8883,6 +8914,18 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **v0.40.1**: append-only status comment behavior was documented for smoke workflow execution.
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
+
+**Version 1.42.0** (2026-12-16):
+
+- **Added**: Credentialed fork-backed `create_pull_request` creation disables maintainer edits on newly created upstream pull requests; same-repository creation, fork creation without a dedicated head credential, and existing pull request updates remain unchanged.
+
+**Version 1.41.0** (2026-12-15):
+
+- **Changed**: `create-pull-request` replaces reusable refs in place with a guarded update instead of deleting them; signed replacements stage commits before promotion and unsigned replacements use a lease.
+- **Added**: Versioned compact previews for incremental bundle ranges containing a merge when no file exclusions are configured, including omission of commits reachable from an independently verified pre-run base commit. Linear ranges retain ordinary `format-patch` previews; both formats require independent privileged-job bundle validation.
+- **Specified**: Merge handling for `patch-format: am` as one patch from the previous pull request head to the resolved tip tree; merge previews are not valid `git am` input.
+- **Clarified**: Incremental `ENOBUFS` failures use the distinct `patch_too_large` diagnostic rather than an empty-change diagnostic.
+- **Specified**: Both built-in container backends use the resolved Docker socket for rootless detection, retain a warning and runner-UID/GID fallback on detection failure, and drop all capabilities with `no-new-privileges` under rootless Docker. Rootful security options remain unchanged for compatibility.
 
 **Version 1.40.0** (2026-12-09):
 
@@ -9351,7 +9394,7 @@ This section maps normative specification requirements (§3–§11) to implement
 | §7 Safe Output Type Definitions | Handler implementations for each type | `actions/setup/js/safe_outputs_handlers.cjs`, `actions/setup/js/safe_outputs_tools.json` |
 | §7.0.3 Declared Field Payload Construction | Normalized payload construction, undeclared field stripping, `x-strip-on-error` advisory field handling | `actions/setup/js/collect_ndjson_output.cjs`, `actions/setup/js/safe_output_type_validator.cjs`, `pkg/workflow/safe_outputs_validation_config.go` |
 | §7.1 Core Issue Operations | `create_issue`, `add_comment`, `hide_comment`, `close_issue` | `actions/setup/js/add_comment.cjs`, `actions/setup/js/safe_outputs_handlers.cjs` |
-| §7.3 `push_to_pull_request_branch` and `upload_asset` | Trusted patch metadata derivation and upload asset staged-file metadata derivation | `actions/setup/js/generate_git_patch.cjs`, `actions/setup/js/push_to_pull_request_branch.cjs`, `actions/setup/js/upload_assets.cjs` |
+| §7.3 `push_to_pull_request_branch` and `upload_asset` | Append-only patch/bundle transport, versioned incremental bundle previews, merge-to-tree `git am` patches, size diagnostics, trusted patch metadata derivation, and upload asset staged-file metadata derivation | `actions/setup/js/generate_git_patch.cjs`, `actions/setup/js/git_patch_utils.cjs`, `actions/setup/js/push_to_pull_request_branch.cjs`, `actions/setup/js/safe_outputs_handlers.cjs`, `actions/setup/js/upload_assets.cjs` |
 | §8 Protocol Exchange Patterns | stdio container transport, tool invocation, MCP server constraint enforcement | `actions/setup/js/safe_outputs_mcp_server.cjs`, `actions/setup/js/safe_outputs_mcp_server_http.cjs` |
 | §8.3 MCE1 Early Validation | Invocation-time validation wiring through MCP server startup | `actions/setup/js/safe_outputs_mcp_server.cjs` (`startSafeOutputsServer` → `createHandlers()`), `actions/setup/js/safe_outputs_handlers.cjs` (`addCommentHandler`, `createIssueHandler`, `updatePullRequestHandler`) |
 | §8.3 MCE2 Tool Description Disclosure | Tool descriptions/schemas exposed during MCP tool registration | `actions/setup/js/safe_outputs_mcp_server.cjs` (`registerPredefinedTools` call), `actions/setup/js/safe_outputs_tools_loader.cjs` (`registerPredefinedTools`) |

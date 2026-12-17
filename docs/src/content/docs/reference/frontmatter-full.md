@@ -2476,7 +2476,9 @@ env: "example-value"
 # actions/setup in compiled workflows (for testing purposes only). The
 # 'intentional-failure' feature (boolean) marks the workflow as one that is
 # intentionally expected to fail (e.g., guardrail stress-tests); such workflows
-# are excluded from fleet-health and prod-main success-rate rollups.
+# are excluded from fleet-health and prod-main success-rate rollups. The
+# 'gh-aw-detection' flag is deprecated and ignored; remove it. Omitted, true, and
+# false all select bundled threat detection after recompilation.
 # (optional)
 features:
   # Mark the workflow as one that is intentionally expected to fail (e.g., guardrail
@@ -3895,8 +3897,8 @@ engine:
   # (optional)
   runtime-id: "example-value"
 
-  # Built-in replacement (copilot, claude or codex), or this engine's own id to run
-  # its declared harness with bundled threat detection.
+  # Deprecated compatibility field; ignored. Bundled detection uses the main engine
+  # unless safe-outputs.threat-detection.engine explicitly selects a replacement.
   # (optional)
   detection-engine: "example-value"
 
@@ -11323,12 +11325,10 @@ safe-outputs:
     # (optional)
     preserve-branch-name: true
 
-    # When true (and preserve-branch-name is true), allows the handler to force-delete
-    # an existing remote branch ref and recreate it from the agent's local HEAD. When
-    # false (default), if the agent-specified branch already exists on the remote with
-    # preserve-branch-name enabled, the handler falls back (e.g. opens an issue)
-    # rather than overwriting the remote ref. Useful for long-lived reusable branches
-    # whose previous PR was merged.
+    # When true (and preserve-branch-name is true), allows the handler to replace an
+    # existing remote branch in place without deleting it. The replacement is refused
+    # if the remote head has changed. When false (default), a branch collision with
+    # preserve-branch-name enabled invokes the configured fallback instead.
     # (optional)
     recreate-ref: true
 
@@ -23441,8 +23441,8 @@ safe-outputs:
       # (optional)
       runtime-id: "example-value"
 
-      # Built-in replacement (copilot, claude or codex), or this engine's own id to run
-      # its declared harness with bundled threat detection.
+      # Deprecated compatibility field; ignored. Bundled detection uses the main engine
+      # unless safe-outputs.threat-detection.engine explicitly selects a replacement.
       # (optional)
       detection-engine: "example-value"
 

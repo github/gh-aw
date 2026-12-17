@@ -104,8 +104,8 @@ func TestBuildAWFConfigJSON_HostedWebPolicy(t *testing.T) {
 				EngineName:      tt.engine,
 				EngineRuntimeID: tt.runtime,
 				Run: NewMainEngineRun(&WorkflowData{
-					EngineConfig: &EngineConfig{ID: tt.engine},
-					Slices:       FeatureSlices{Network: networkCfg},
+					Engine:  &EngineConfig{ID: tt.engine},
+					Network: networkCfg,
 				}),
 			})
 			require.NoError(t, err)
@@ -122,11 +122,11 @@ func TestBuildAWFConfigJSON_HostedWebSkippedForOlderAWF(t *testing.T) {
 	jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName: "claude",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "claude"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "claude"},
+			Network: NetworkPermissions{
 				HostedWeb: &HostedWebPolicy{Enabled: true, Allowed: []string{"docs.github.com"}},
 				Firewall:  &FirewallConfig{Version: "v0.28.24"},
-			}},
+			},
 		}),
 	})
 	require.NoError(t, err)
@@ -140,10 +140,10 @@ func TestBuildAWFConfigJSON_HostedWebDoesNotInferUnrelatedPrefix(t *testing.T) {
 	jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName: "codexbridge",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "codexbridge"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "codexbridge"},
+			Network: NetworkPermissions{
 				HostedWeb: &HostedWebPolicy{Enabled: true, Allowed: []string{"docs.github.com"}},
-			}},
+			},
 		}),
 	})
 	require.NoError(t, err)
@@ -163,10 +163,10 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com,api.github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -205,17 +205,17 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Type:     SandboxTypeAWF,
-							Platform: "ghes",
-							Disabled: true,
-						},
-					}},
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Type:     SandboxTypeAWF,
+						Platform: "ghes",
+						Disabled: true,
+					},
+				},
 			}),
 		}
 
@@ -229,11 +229,11 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Blocked:  []string{"ads.example.com"},
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -248,19 +248,19 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName: "copilot",
 			Run: NewMainEngineRun(&WorkflowData{
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Version: string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Runtime: AgentRuntimeCloudHypervisor,
-							Config: &SandboxRuntimeConfig{
-								Filesystem: &SRTFilesystemConfig{
-									AllowWrite: []string{"/tmp/gh-aw/agent"},
-								},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Version: string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Runtime: AgentRuntimeCloudHypervisor,
+						Config: &SandboxRuntimeConfig{
+							Filesystem: &SRTFilesystemConfig{
+								AllowWrite: []string{"/tmp/gh-aw/agent"},
 							},
 						},
-					}},
+					},
+				},
 			}),
 		}
 
@@ -274,19 +274,19 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName: "copilot",
 			Run: NewMainEngineRun(&WorkflowData{
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Version: "v0.28.4"},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Runtime: AgentRuntimeCloudHypervisor,
-							Config: &SandboxRuntimeConfig{
-								Filesystem: &SRTFilesystemConfig{
-									AllowWrite: []string{"/tmp/gh-aw/agent"},
-								},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Version: "v0.28.4"},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Runtime: AgentRuntimeCloudHypervisor,
+						Config: &SandboxRuntimeConfig{
+							Filesystem: &SRTFilesystemConfig{
+								AllowWrite: []string{"/tmp/gh-aw/agent"},
 							},
 						},
-					}},
+					},
+				},
 			}),
 		}
 
@@ -300,19 +300,19 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			config := AWFCommandConfig{
 				EngineName: "copilot",
 				Run: NewMainEngineRun(&WorkflowData{
-					Slices: FeatureSlices{
-						Network: NetworkPermissions{
-							Firewall: &FirewallConfig{Version: string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)},
-						}, Sandbox: SandboxConfig{
-							Agent: &AgentSandboxConfig{
-								Runtime: runtime,
-								Config: &SandboxRuntimeConfig{
-									Filesystem: &SRTFilesystemConfig{
-										AllowWrite: []string{"/tmp/gh-aw/agent"},
-									},
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Version: string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)},
+					},
+					Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							Runtime: runtime,
+							Config: &SandboxRuntimeConfig{
+								Filesystem: &SRTFilesystemConfig{
+									AllowWrite: []string{"/tmp/gh-aw/agent"},
 								},
 							},
-						}},
+						},
+					},
 				}),
 			}
 
@@ -327,17 +327,17 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName: "copilot",
 			Run: NewMainEngineRun(&WorkflowData{
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Version: string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Runtime: AgentRuntimeCloudHypervisor,
-							Config: &SandboxRuntimeConfig{
-								Filesystem: &SRTFilesystemConfig{AllowWrite: []string{}},
-							},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Version: string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Runtime: AgentRuntimeCloudHypervisor,
+						Config: &SandboxRuntimeConfig{
+							Filesystem: &SRTFilesystemConfig{AllowWrite: []string{}},
 						},
-					}},
+					},
+				},
 			}),
 		}
 
@@ -347,30 +347,32 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 	})
 
 	t.Run("Cloud Hypervisor filesystem allowWrite requires the higher CH minimum version", func(t *testing.T) {
+		data := &WorkflowData{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Version: string(constants.AWFFilesystemAllowWriteMinVersion)},
+			},
+			Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					Runtime: AgentRuntimeCloudHypervisor,
+					Config: &SandboxRuntimeConfig{
+						Filesystem: &SRTFilesystemConfig{
+							AllowWrite: []string{"/workspace", "/workspace/.awf-home", "/tmp/gh-aw/agent"},
+						},
+					},
+				},
+			},
+		}
 		config := AWFCommandConfig{
 			EngineName: "copilot",
-			Run: NewMainEngineRun(&WorkflowData{
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Version: string(constants.AWFFilesystemAllowWriteMinVersion)},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Runtime: AgentRuntimeCloudHypervisor,
-							Config: &SandboxRuntimeConfig{
-								Filesystem: &SRTFilesystemConfig{
-									AllowWrite: []string{"/workspace", "/workspace/.awf-home", "/tmp/gh-aw/agent"},
-								},
-							},
-						},
-					}},
-			}),
+			Run:        NewMainEngineRun(data),
 		}
 
 		jsonStr, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err)
 		assert.NotContains(t, jsonStr, `"filesystem"`, "v0.28.5 must not enable Cloud Hypervisor filesystem.allowWrite")
 
-		config.Run.Slices.Network.Firewall.Version = string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)
+		data.Network.Firewall.Version = string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)
+		config.Run = NewMainEngineRun(data)
 		jsonStr, err = BuildAWFConfigJSON(config)
 		require.NoError(t, err)
 		assert.Contains(t, jsonStr, `"filesystem":{"allowWrite":["/workspace","/workspace/.awf-home","/tmp/gh-aw/agent"]}`)
@@ -382,15 +384,15 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Type: SandboxTypeAWF,
-						},
-					}},
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Type: SandboxTypeAWF,
+					},
+				},
 			}),
 		}
 
@@ -406,11 +408,11 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Runner: runner.Config{Topology: runner.TopologyArcDind}},
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Runner: runner.Config{Topology: runner.TopologyArcDind},
 			}),
 		}
 
@@ -428,10 +430,10 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -446,15 +448,15 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "codex",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "codex",
 					Env: map[string]string{
 						"OPENAI_BASE_URL": "https://my-proxy.internal.example.com/v1",
 					},
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -543,13 +545,13 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 					EngineName:     tt.engine,
 					AllowedDomains: "github.com",
 					Run: NewMainEngineRun(&WorkflowData{
-						EngineConfig: &EngineConfig{
+						Engine: &EngineConfig{
 							ID:  tt.engine,
 							Env: map[string]string{tt.envVar: tt.baseURL},
 						},
-						Slices: FeatureSlices{Network: NetworkPermissions{
+						Network: NetworkPermissions{
 							Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
-						}},
+						},
 					}),
 				}
 
@@ -570,12 +572,12 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -590,12 +592,12 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -611,12 +613,10 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 333}},
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					},
+				Engine:  &EngineConfig{ID: "copilot"},
+				Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 333}},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
 				},
 			}),
 		}
@@ -633,12 +633,12 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -653,12 +653,12 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -673,12 +673,10 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Budgets: budgets.Config{MaxTurnCacheMisses: 3},
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					},
+				Engine:  &EngineConfig{ID: "copilot"},
+				Budgets: budgets.Config{MaxTurnCacheMisses: 3},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
 				},
 			}),
 		}
@@ -698,12 +696,12 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 750}}, // from imported workflow config (first-wins)
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					},
+				// from imported workflow config (first-wins)
+
+				Engine:  &EngineConfig{ID: "copilot"},
+				Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 750}},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
 				},
 			}),
 		}
@@ -720,12 +718,12 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 500}}, // frontmatter wins; imports would have set a different value
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					},
+				// frontmatter wins; imports would have set a different value
+
+				Engine:  &EngineConfig{ID: "copilot"},
+				Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 500}},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
 				},
 			}),
 		}
@@ -740,12 +738,12 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -760,13 +758,13 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{TokenSteering: &disabled},
-					}},
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{TokenSteering: &disabled},
+				},
 			}),
 		}
 
@@ -797,12 +795,12 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 					EngineName:     "copilot",
 					AllowedDomains: "github.com",
 					Run: NewMainEngineRun(&WorkflowData{
-						EngineConfig: &EngineConfig{ID: "copilot"},
-						Slices: FeatureSlices{
-							Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: -1}},
-							Network: NetworkPermissions{
-								Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
-							}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{TokenSteering: tt.override}}},
+						Engine:  &EngineConfig{ID: "copilot"},
+						Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: -1}},
+						Network: NetworkPermissions{
+							Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
+						},
+						Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{TokenSteering: tt.override}},
 					}),
 				}
 
@@ -823,15 +821,15 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v0.25.43",
 					},
-				}},
+				},
 			}),
 		}
 
@@ -845,12 +843,10 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Budgets: budgets.Config{MaxRuns: 37},
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					},
+				Engine:  &EngineConfig{ID: "copilot"},
+				Budgets: budgets.Config{MaxRuns: 37},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
 				},
 			}),
 		}
@@ -865,12 +861,12 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -884,15 +880,15 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "claude",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "claude",
 					Env: map[string]string{
 						"ANTHROPIC_BASE_URL": "https://corp-gateway.example.com/anthropic",
 					},
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -908,10 +904,10 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -927,10 +923,10 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -946,11 +942,11 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					ExplicitlyDefined: true,
 					Firewall:          &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -975,8 +971,8 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{
 					EngineName: "copilot",
 					Run: NewMainEngineRun(&WorkflowData{
-						EngineConfig: &EngineConfig{ID: "copilot"},
-						Slices:       FeatureSlices{Network: networkCfg},
+						Engine:  &EngineConfig{ID: "copilot"},
+						Network: networkCfg,
 					}),
 				})
 				require.NoError(t, err)
@@ -995,10 +991,10 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -1016,10 +1012,10 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "${{ env.MCP_ENV == 'staging' && env.MCP_URL_STAGING || env.MCP_URL_PROD }}",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -1035,17 +1031,17 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "codex",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "codex"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Targets: map[string]*AgentAPIProxyTargetConfig{
-								"openai": {AuthHeader: "api-key"},
-							},
+				Engine: &EngineConfig{ID: "codex"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Targets: map[string]*AgentAPIProxyTargetConfig{
+							"openai": {AuthHeader: "api-key"},
 						},
-					}},
+					},
+				},
 			}),
 		}
 
@@ -1061,17 +1057,17 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "claude",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "claude"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Targets: map[string]*AgentAPIProxyTargetConfig{
-								"anthropic": {AuthHeader: "api-key"},
-							},
+				Engine: &EngineConfig{ID: "claude"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Targets: map[string]*AgentAPIProxyTargetConfig{
+							"anthropic": {AuthHeader: "api-key"},
 						},
-					}},
+					},
+				},
 			}),
 		}
 
@@ -1087,22 +1083,22 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "codex",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "codex",
 					Env: map[string]string{
 						"OPENAI_BASE_URL": "https://azure-openai.internal/v1",
 					},
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Targets: map[string]*AgentAPIProxyTargetConfig{
-								"openai": {AuthHeader: "api-key"},
-							},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Targets: map[string]*AgentAPIProxyTargetConfig{
+							"openai": {AuthHeader: "api-key"},
 						},
-					}},
+					},
+				},
 			}),
 		}
 
@@ -1117,15 +1113,15 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "codex",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "codex",
 					Env: map[string]string{
 						"OPENAI_BASE_URL": "https://my-proxy.internal.example.com/v1",
 					},
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -1139,22 +1135,22 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Targets: map[string]*AgentAPIProxyTargetConfig{
-								"copilot": {
-									ExtraHeaders: map[string]string{
-										"x-openrouter-title": "my-workflow",
-										"http-referer":       "https://github.com/org/repo",
-									},
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Targets: map[string]*AgentAPIProxyTargetConfig{
+							"copilot": {
+								ExtraHeaders: map[string]string{
+									"x-openrouter-title": "my-workflow",
+									"http-referer":       "https://github.com/org/repo",
 								},
 							},
 						},
-					}},
+					},
+				},
 			}),
 		}
 
@@ -1171,21 +1167,21 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Targets: map[string]*AgentAPIProxyTargetConfig{
-								"copilot": {
-									ExtraBodyFields: map[string]string{
-										"custom-field": "custom-value",
-									},
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Targets: map[string]*AgentAPIProxyTargetConfig{
+							"copilot": {
+								ExtraBodyFields: map[string]string{
+									"custom-field": "custom-value",
 								},
 							},
 						},
-					}},
+					},
+				},
 			}),
 		}
 
@@ -1201,19 +1197,19 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Targets: map[string]*AgentAPIProxyTargetConfig{
-								"copilot": {
-									SessionId: "${{ github.run_id }}",
-								},
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Targets: map[string]*AgentAPIProxyTargetConfig{
+							"copilot": {
+								SessionId: "${{ github.run_id }}",
 							},
 						},
-					}},
+					},
+				},
 			}),
 		}
 
@@ -1228,19 +1224,19 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Targets: map[string]*AgentAPIProxyTargetConfig{
-								"copilot": {
-									AuthHeader: "api-key",
-								},
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Targets: map[string]*AgentAPIProxyTargetConfig{
+							"copilot": {
+								AuthHeader: "api-key",
 							},
 						},
-					}},
+					},
+				},
 			}),
 		}
 
@@ -1256,25 +1252,25 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "copilot-gateway.internal",
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Targets: map[string]*AgentAPIProxyTargetConfig{
-								"copilot": {
-									ExtraHeaders: map[string]string{
-										"x-title": "my-workflow",
-									},
-									SessionId: "run-123",
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Targets: map[string]*AgentAPIProxyTargetConfig{
+							"copilot": {
+								ExtraHeaders: map[string]string{
+									"x-title": "my-workflow",
 								},
+								SessionId: "run-123",
 							},
 						},
-					}},
+					},
+				},
 			}),
 		}
 
@@ -1290,21 +1286,21 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Targets: map[string]*AgentAPIProxyTargetConfig{
-								"copilot": {
-									ExtraHeaders: map[string]string{
-										"x-title": "my-workflow",
-									},
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Targets: map[string]*AgentAPIProxyTargetConfig{
+							"copilot": {
+								ExtraHeaders: map[string]string{
+									"x-title": "my-workflow",
 								},
 							},
 						},
-					}},
+					},
+				},
 			}),
 		}
 
@@ -1320,10 +1316,10 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -1339,16 +1335,16 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Type:     SandboxTypeAWF,
-							Platform: "ghes",
-						},
-					}},
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Type:     SandboxTypeAWF,
+						Platform: "ghes",
+					},
+				},
 			}),
 		}
 
@@ -1362,15 +1358,15 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							Type: SandboxTypeAWF,
-						},
-					}},
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Type: SandboxTypeAWF,
+					},
+				},
 			}),
 		}
 
@@ -1385,17 +1381,17 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							ModelFallback: &disabled,
-						},
-					}},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						ModelFallback: &disabled,
+					},
+				},
 			}),
 		}
 
@@ -1411,17 +1407,17 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							ModelFallback: &enabled,
-						},
-					}},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						ModelFallback: &enabled,
+					},
+				},
 			}),
 		}
 
@@ -1437,17 +1433,17 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							ModelFallback: &expr,
-						},
-					}},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						ModelFallback: &expr,
+					},
+				},
 			}),
 		}
 
@@ -1462,12 +1458,12 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -1481,15 +1477,15 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "claude",
 			AllowedDomains: "github.com,openrouter.ai",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "claude",
 					Env: map[string]string{
 						"ANTHROPIC_BASE_URL": "https://openrouter.ai/api/v1",
 					},
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -1503,15 +1499,15 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "codex",
 			AllowedDomains: "github.com,llm-router.internal.example.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "codex",
 					Env: map[string]string{
 						"OPENAI_BASE_URL": "https://llm-router.internal.example.com/v1",
 					},
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -1525,15 +1521,15 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "claude",
 			AllowedDomains: "github.com,openrouter.ai",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "claude",
 					Env: map[string]string{
 						"ANTHROPIC_BASE_URL": "${{ vars.LLM_URL }}",
 					},
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -1548,20 +1544,20 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "claude",
 			AllowedDomains: "github.com,openrouter.ai",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "claude",
 					Env: map[string]string{
 						"ANTHROPIC_BASE_URL": "https://openrouter.ai/api/v1",
 					},
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							ModelFallback: &enabled,
-						},
-					}},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						ModelFallback: &enabled,
+					},
+				},
 			}),
 		}
 
@@ -1575,18 +1571,16 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					},
-					ModelPolicy: modelpolicy.Resolved{
-						DefaultPricing: &AiCreditsPricingConfig{
-							Input:  0,
-							Output: 0,
-						},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				ModelPolicy: modelpolicy.Resolved{
+					DefaultPricing: &AiCreditsPricingConfig{
+						Input:  0,
+						Output: 0,
 					},
 				},
 			}),
@@ -1606,20 +1600,18 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					},
-					ModelPolicy: modelpolicy.Resolved{
-						DefaultPricing: &AiCreditsPricingConfig{
-							Input:       3.0,
-							Output:      15.0,
-							CachedInput: &cachedInput,
-							CacheWrite:  &cacheWrite,
-						},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				},
+				ModelPolicy: modelpolicy.Resolved{
+					DefaultPricing: &AiCreditsPricingConfig{
+						Input:       3.0,
+						Output:      15.0,
+						CachedInput: &cachedInput,
+						CacheWrite:  &cacheWrite,
 					},
 				},
 			}),
@@ -1639,12 +1631,12 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -1658,29 +1650,27 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "claude",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "claude",
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFAPIProxyProvidersMinVersion)},
-					},
-					ModelPolicy: modelpolicy.Resolved{
-						Costs: map[string]any{
-							"providers": map[string]any{
-								"anthropic": map[string]any{
-									"models": map[string]any{
-										"accounts/fireworks/models/minimax-m3": map[string]any{
-											"cost": map[string]any{
-												"input":       "3e-07",
-												"output":      "1.5e-06",
-												"cache_read":  "3e-08",
-												"cache_write": "3.75e-07",
-											},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFAPIProxyProvidersMinVersion)},
+				},
+				ModelPolicy: modelpolicy.Resolved{
+					Costs: map[string]any{
+						"providers": map[string]any{
+							"anthropic": map[string]any{
+								"models": map[string]any{
+									"accounts/fireworks/models/minimax-m3": map[string]any{
+										"cost": map[string]any{
+											"input":       "3e-07",
+											"output":      "1.5e-06",
+											"cache_read":  "3e-08",
+											"cache_write": "3.75e-07",
 										},
-										"authored-free-model": map[string]any{
-											"cost": map[string]any{"input": "0"},
-										},
+									},
+									"authored-free-model": map[string]any{
+										"cost": map[string]any{"input": "0"},
 									},
 								},
 							},
@@ -1717,23 +1707,21 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "claude",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "claude",
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true, Version: "v0.27.41"},
-					},
-					ModelPolicy: modelpolicy.Resolved{
-						Costs: map[string]any{
-							"providers": map[string]any{
-								"anthropic": map[string]any{
-									"models": map[string]any{
-										"accounts/fireworks/models/minimax-m3": map[string]any{
-											"cost": map[string]any{
-												"input":  "3e-07",
-												"output": "1.5e-06",
-											},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true, Version: "v0.27.41"},
+				},
+				ModelPolicy: modelpolicy.Resolved{
+					Costs: map[string]any{
+						"providers": map[string]any{
+							"anthropic": map[string]any{
+								"models": map[string]any{
+									"accounts/fireworks/models/minimax-m3": map[string]any{
+										"cost": map[string]any{
+											"input":  "3e-07",
+											"output": "1.5e-06",
 										},
 									},
 								},
@@ -1776,14 +1764,14 @@ func TestBuildAWFConfigJSON_ProxiedEngineTransportDoesNotGrantDirectModelAPI(t *
 			}
 			allowedDomains := GetAllowedDomainsForEngine(tt.engine, &network, nil, nil)
 			if tt.engine == constants.ClaudeEngine {
-				allowedDomains = NewClaudeEngine().claudeAllowedDomains(NewMainEngineRun(&WorkflowData{Slices: FeatureSlices{Network: network}}), actionPinServices{})
+				allowedDomains = NewClaudeEngine().claudeAllowedDomains(NewMainEngineRun(&WorkflowData{Network: network}), actionPinServices{})
 			}
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 				EngineName:     string(tt.engine),
 				AllowedDomains: allowedDomains,
 				Run: NewMainEngineRun(&WorkflowData{
-					EngineConfig: &EngineConfig{ID: string(tt.engine)},
-					Slices:       FeatureSlices{Network: network},
+					Engine:  &EngineConfig{ID: string(tt.engine)},
+					Network: network,
 				}),
 			})
 			require.NoError(t, err)
@@ -1814,15 +1802,15 @@ func TestBuildAWFConfigJSON_APIProxyCACert(t *testing.T) {
 			EngineName:     "claude",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "claude"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFAPIProxyCACertMinVersion)},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							CACert: "/etc/ssl/certs/internal-ca.pem",
-						},
-					}},
+				Engine: &EngineConfig{ID: "claude"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFAPIProxyCACertMinVersion)},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						CACert: "/etc/ssl/certs/internal-ca.pem",
+					},
+				},
 			}),
 		}
 
@@ -1840,15 +1828,15 @@ func TestBuildAWFConfigJSON_APIProxyCACert(t *testing.T) {
 			EngineName:     "claude",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "claude"},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.9"},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							CACert: "/etc/ssl/certs/internal-ca.pem",
-						},
-					}},
+				Engine: &EngineConfig{ID: "claude"},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.9"},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						CACert: "/etc/ssl/certs/internal-ca.pem",
+					},
+				},
 			}),
 		}
 
@@ -1867,10 +1855,10 @@ func TestBuildAWFConfigJSON_APIProxyCACert(t *testing.T) {
 			EngineName:     "claude",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "claude"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "claude"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -1883,12 +1871,10 @@ func TestBuildAWFConfigJSON_APIProxyCACert(t *testing.T) {
 func TestExtractModelCostProviders(t *testing.T) {
 	t.Run("returns a cloned providers map", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Slices: FeatureSlices{
-				ModelPolicy: modelpolicy.Resolved{
-					Costs: map[string]any{
-						"providers": map[string]any{
-							"anthropic": map[string]any{"models": map[string]any{}},
-						},
+			ModelPolicy: modelpolicy.Resolved{
+				Costs: map[string]any{
+					"providers": map[string]any{
+						"anthropic": map[string]any{"models": map[string]any{}},
 					},
 				},
 			},
@@ -1897,18 +1883,16 @@ func TestExtractModelCostProviders(t *testing.T) {
 		require.NotNil(t, got)
 		got["openai"] = map[string]any{}
 
-		origProviders := workflowData.Slices.ModelPolicy.Costs["providers"].(map[string]any)
+		origProviders := workflowData.ModelPolicy.Costs["providers"].(map[string]any)
 		_, mutatedOriginal := origProviders["openai"]
 		assert.False(t, mutatedOriginal, "returned providers map should not alias Slices.ModelPolicy.Costs.providers")
 	})
 
 	t.Run("returns nil when providers has unexpected type", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Slices: FeatureSlices{
-				ModelPolicy: modelpolicy.Resolved{
-					Costs: map[string]any{
-						"providers": map[string]string{"anthropic": "invalid"},
-					},
+			ModelPolicy: modelpolicy.Resolved{
+				Costs: map[string]any{
+					"providers": map[string]string{"anthropic": "invalid"},
 				},
 			},
 		}
@@ -1976,10 +1960,10 @@ func TestBuildAWFConfigJSON_SchemaURLIsVersionPinned(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}),
 		}
 
@@ -2004,10 +1988,10 @@ func TestBuildAWFConfigJSON_SchemaURLIsVersionPinned(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: "v0.24.0"},
-				}},
+				},
 			}),
 		}
 
@@ -2026,10 +2010,10 @@ func TestBuildAWFConfigJSON_DomainDeduplication(t *testing.T) {
 		EngineName:     "copilot",
 		AllowedDomains: "github.com,api.github.com,github.com", // github.com duplicated
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}),
 	}
 
@@ -2058,10 +2042,10 @@ func TestBuildAWFConfigJSON_LocalhostOmitsIPv6Loopback(t *testing.T) {
 		EngineName:     "copilot",
 		AllowedDomains: "github.com,localhost,127.0.0.1,::1",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}),
 	}
 
@@ -2089,7 +2073,7 @@ func TestBuildAWFConfigJSON_LocalhostOmitsIPv6Loopback(t *testing.T) {
 // TestBuildAWFConfigJSON_SchemaCompliance validates that BuildAWFConfigJSON always produces
 // JSON that conforms to the embedded AWF config schema. This test provides coverage for the
 // validateAWFConfigJSON path, which is triggered at compile time when --validate is used
-// (WorkflowData.ValidateAWFConfig == true). Running it unconditionally here ensures schema
+// (EngineRun.ValidateAWFConfig == true). Running it unconditionally here ensures schema
 // compliance is verified in CI without the per-compile performance cost.
 func TestAWFConfigSchemaMaxAiCredits(t *testing.T) {
 	t.Parallel()
@@ -2143,10 +2127,10 @@ func TestBuildAWFConfigJSON_SchemaCompliance(t *testing.T) {
 				EngineName:     "copilot",
 				AllowedDomains: "github.com,api.github.com",
 				Run: NewMainEngineRun(&WorkflowData{
-					EngineConfig: &EngineConfig{ID: "copilot"},
-					Slices: FeatureSlices{Network: NetworkPermissions{
+					Engine: &EngineConfig{ID: "copilot"},
+					Network: NetworkPermissions{
 						Firewall: &FirewallConfig{Enabled: true},
-					}},
+					},
 				}),
 			},
 		},
@@ -2155,7 +2139,7 @@ func TestBuildAWFConfigJSON_SchemaCompliance(t *testing.T) {
 			config: AWFCommandConfig{
 				EngineName: "copilot",
 				Run: NewMainEngineRun(&WorkflowData{
-					EngineConfig: &EngineConfig{ID: "copilot"},
+					Engine: &EngineConfig{ID: "copilot"},
 				}),
 			},
 		},
@@ -2165,10 +2149,10 @@ func TestBuildAWFConfigJSON_SchemaCompliance(t *testing.T) {
 				EngineName:     "copilot",
 				AllowedDomains: "github.com",
 				Run: NewMainEngineRun(&WorkflowData{
-					EngineConfig: &EngineConfig{ID: "copilot"},
-					Slices: FeatureSlices{Network: NetworkPermissions{
+					Engine: &EngineConfig{ID: "copilot"},
+					Network: NetworkPermissions{
 						Firewall: &FirewallConfig{Enabled: true, Version: "v0.24.0"},
-					}},
+					},
 				}),
 			},
 		},
@@ -2180,15 +2164,15 @@ func TestBuildAWFConfigJSON_SchemaCompliance(t *testing.T) {
 				Run: NewMainEngineRun(func() *WorkflowData {
 					disabled := "false"
 					return &WorkflowData{
-						EngineConfig: &EngineConfig{ID: "copilot"},
-						Slices: FeatureSlices{
-							Network: NetworkPermissions{
-								Firewall: &FirewallConfig{Enabled: true},
-							}, Sandbox: SandboxConfig{
-								Agent: &AgentSandboxConfig{
-									ModelFallback: &disabled,
-								},
-							}},
+						Engine: &EngineConfig{ID: "copilot"},
+						Network: NetworkPermissions{
+							Firewall: &FirewallConfig{Enabled: true},
+						},
+						Sandbox: SandboxConfig{
+							Agent: &AgentSandboxConfig{
+								ModelFallback: &disabled,
+							},
+						},
 					}
 				}()),
 			},
@@ -2201,15 +2185,15 @@ func TestBuildAWFConfigJSON_SchemaCompliance(t *testing.T) {
 				Run: NewMainEngineRun(func() *WorkflowData {
 					expr := "${{ inputs.model-fallback }}"
 					return &WorkflowData{
-						EngineConfig: &EngineConfig{ID: "copilot"},
-						Slices: FeatureSlices{
-							Network: NetworkPermissions{
-								Firewall: &FirewallConfig{Enabled: true},
-							}, Sandbox: SandboxConfig{
-								Agent: &AgentSandboxConfig{
-									ModelFallback: &expr,
-								},
-							}},
+						Engine: &EngineConfig{ID: "copilot"},
+						Network: NetworkPermissions{
+							Firewall: &FirewallConfig{Enabled: true},
+						},
+						Sandbox: SandboxConfig{
+							Agent: &AgentSandboxConfig{
+								ModelFallback: &expr,
+							},
+						},
 					}
 				}()),
 			},
@@ -2220,26 +2204,26 @@ func TestBuildAWFConfigJSON_SchemaCompliance(t *testing.T) {
 				EngineName:     "copilot",
 				AllowedDomains: "github.com",
 				Run: NewMainEngineRun(&WorkflowData{
-					EngineConfig: &EngineConfig{ID: "copilot"},
-					Slices: FeatureSlices{
-						Network: NetworkPermissions{
-							Firewall: &FirewallConfig{Enabled: true},
-						}, Sandbox: SandboxConfig{
-							Agent: &AgentSandboxConfig{
-								Targets: map[string]*AgentAPIProxyTargetConfig{
-									"copilot": {
-										ExtraHeaders: map[string]string{
-											"x-openrouter-title": "my-workflow",
-											"http-referer":       "https://github.com/org/repo",
-										},
-										ExtraBodyFields: map[string]string{
-											"custom-field": "custom-value",
-										},
-										SessionId: "run-12345",
+					Engine: &EngineConfig{ID: "copilot"},
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					},
+					Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							Targets: map[string]*AgentAPIProxyTargetConfig{
+								"copilot": {
+									ExtraHeaders: map[string]string{
+										"x-openrouter-title": "my-workflow",
+										"http-referer":       "https://github.com/org/repo",
 									},
+									ExtraBodyFields: map[string]string{
+										"custom-field": "custom-value",
+									},
+									SessionId: "run-12345",
 								},
 							},
-						}},
+						},
+					},
 				}),
 			},
 		},
@@ -2442,16 +2426,13 @@ func TestValidateAWFConfigJSON_RoutingEndpointsAndAdaptiveSummary(t *testing.T) 
 }
 
 // TestBuildAWFConfigJSON_ValidateFlag verifies that schema validation runs when
-// WorkflowData.ValidateAWFConfig is true (--validate mode) and is skipped otherwise.
+// EngineRun.ValidateAWFConfig is true (--validate mode) and is skipped otherwise.
 func TestBuildAWFConfigJSON_ValidateFlag(t *testing.T) {
 	t.Run("validation runs when ValidateAWFConfig is true", func(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig:      &EngineConfig{ID: "copilot"},
-				ValidateAWFConfig: true,
-			}),
+			Run:            newMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}}, actionPinServices{validateAWF: true}, nil),
 		}
 		_, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err, "valid config with ValidateAWFConfig=true should not error")
@@ -2462,8 +2443,7 @@ func TestBuildAWFConfigJSON_ValidateFlag(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig:      &EngineConfig{ID: "copilot"},
-				ValidateAWFConfig: false,
+				Engine: &EngineConfig{ID: "copilot"},
 			}),
 		}
 		_, err := BuildAWFConfigJSON(config)
@@ -2536,10 +2516,10 @@ func TestBuildAWFCommand_UsesConfigFile(t *testing.T) {
 		LogFile:        "/tmp/gh-aw/agent-stdio.log",
 		AllowedDomains: "github.com,api.github.com",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}),
 	}
 
@@ -2581,16 +2561,16 @@ func TestBuildAWFCommand_EmbedsPlatformConfig(t *testing.T) {
 		LogFile:        "/tmp/gh-aw/agent-stdio.log",
 		AllowedDomains: "github.com",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{
-				Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				}, Sandbox: SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						Type:     SandboxTypeAWF,
-						Platform: "ghes",
-					},
-				}},
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true},
+			},
+			Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					Type:     SandboxTypeAWF,
+					Platform: "ghes",
+				},
+			},
 		}),
 	}
 
@@ -2635,10 +2615,10 @@ func TestBuildAWFCommand_ResolvesMaxAICreditsFromEnv(t *testing.T) {
 				AllowedDomains:             "github.com,api.github.com",
 				ResolveMaxAICreditsFromEnv: true,
 				Run: testRun(testRunPhase(tt.isDetection, tt.isEvals), &WorkflowData{
-					EngineConfig: &EngineConfig{ID: "copilot"},
-					Slices: FeatureSlices{Network: NetworkPermissions{
+					Engine: &EngineConfig{ID: "copilot"},
+					Network: NetworkPermissions{
 						Firewall: &FirewallConfig{Enabled: true},
-					}},
+					},
 				}),
 			}
 
@@ -2715,12 +2695,10 @@ func TestBuildAWFCommand_DisabledBudgetKeepsTimeoutSteering(t *testing.T) {
 				AllowedDomains: "github.com",
 				Run: NewMainEngineRun(&WorkflowData{
 					TimeoutMinutes: "timeout-minutes: 30",
-					EngineConfig:   &EngineConfig{ID: "copilot"},
-					Slices: FeatureSlices{
-						Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: tt.configured}},
-						Network: NetworkPermissions{
-							Firewall: &FirewallConfig{Enabled: true},
-						},
+					Engine:         &EngineConfig{ID: "copilot"},
+					Budgets:        budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: tt.configured}},
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
 					},
 				}),
 			}
@@ -2760,10 +2738,10 @@ func TestBuildAWFCommand_PreservesGitHubExpressionOperatorsInConfigJSON(t *testi
 		LogFile:        "/tmp/gh-aw/agent-stdio.log",
 		AllowedDomains: "${{ env.MCP_ENV == 'staging' && env.MCP_URL_STAGING || env.MCP_URL_PROD }}",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}),
 	}
 
@@ -2788,10 +2766,10 @@ func TestBuildAWFCommand_SchemaKeyEscapedWhenExpressionPresent(t *testing.T) {
 		// shell wrapping for the config JSON. The $schema key must still be safe.
 		AllowedDomains: "${{ env.DOMAINS }}",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}),
 	}
 
@@ -2815,10 +2793,10 @@ func TestBuildAWFCommand_ConfigFileWithPathSetup(t *testing.T) {
 		AllowedDomains: "github.com",
 		PathSetup:      "export GH_AW_NODE_BIN=$(command -v node || true)",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}),
 	}
 
@@ -2849,10 +2827,10 @@ func TestBuildAWFCommand_AddsToolCacheMountProbe(t *testing.T) {
 		LogFile:        "/tmp/gh-aw/agent-stdio.log",
 		AllowedDomains: "github.com",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}),
 	}
 
@@ -2873,13 +2851,13 @@ func TestBuildAWFCommand_WorkflowCallNetworkAllowedUpdaterUsesRunnerTempEnv(t *t
 		LogFile:        "/tmp/gh-aw/agent-stdio.log",
 		AllowedDomains: "github.com",
 		Run: NewMainEngineRun(&WorkflowData{
-			Triggers:     TriggerSummary{YAML: "workflow_call"},
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Triggers: TriggerSummary{YAML: "workflow_call"},
+			Engine:   &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Allowed:      []string{"defaults"},
 				AllowedInput: true,
 				Firewall:     &FirewallConfig{Enabled: true},
-			}},
+			},
 		}),
 	}
 
@@ -2915,10 +2893,10 @@ func TestBuildAWFCommand_WritesAgentCLIStartTimestamp(t *testing.T) {
 				AllowedDomains: "api.anthropic.com",
 				PathSetup:      tc.pathSetup,
 				Run: NewMainEngineRun(&WorkflowData{
-					EngineConfig: &EngineConfig{ID: "claude"},
-					Slices: FeatureSlices{Network: NetworkPermissions{
+					Engine: &EngineConfig{ID: "claude"},
+					Network: NetworkPermissions{
 						Firewall: &FirewallConfig{Enabled: true},
-					}},
+					},
 				}),
 			}
 
@@ -2961,9 +2939,9 @@ func TestBuildAWFTopologyAttachList(t *testing.T) {
 					"toolsets": []string{"repos"},
 				},
 			}),
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}
 
 		targets := buildAWFTopologyAttachList(NewMainEngineRun(workflowData))
@@ -2978,9 +2956,9 @@ func TestBuildAWFTopologyAttachList(t *testing.T) {
 					"toolsets": []string{"repos"},
 				},
 			}),
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
-			}},
+			},
 		}
 
 		targets := buildAWFTopologyAttachList(NewMainEngineRun(workflowData))
@@ -2993,15 +2971,13 @@ func TestBuildAWFConfigJSON_EmitsModelPolicyFromWorkflowData(t *testing.T) {
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{
-				Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
-				ModelPolicy: modelpolicy.Resolved{
-					Allowed: []string{"gpt-5", "claude-sonnet"},
-					Blocked: []string{"gpt-5-pro", "claude-opus"},
-				},
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true},
+			},
+			ModelPolicy: modelpolicy.Resolved{
+				Allowed: []string{"gpt-5", "claude-sonnet"},
+				Blocked: []string{"gpt-5-pro", "claude-opus"},
 			},
 		}),
 	}
@@ -3020,15 +2996,13 @@ func TestBuildAWFConfigJSON_ModelPolicyEnvOverridePrecedence(t *testing.T) {
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{
-				Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
-				ModelPolicy: modelpolicy.Resolved{
-					Allowed: []string{"frontmatter-allowed", "gpt-5-mini"},
-					Blocked: []string{"frontmatter-blocked"},
-				},
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true},
+			},
+			ModelPolicy: modelpolicy.Resolved{
+				Allowed: []string{"frontmatter-allowed", "gpt-5-mini"},
+				Blocked: []string{"frontmatter-blocked"},
 			},
 		}),
 	}
@@ -3049,15 +3023,13 @@ func TestBuildAWFConfigJSON_ModelPolicyEnvOverride_IsPerList(t *testing.T) {
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{
-				Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
-				ModelPolicy: modelpolicy.Resolved{
-					Allowed: []string{"frontmatter-allowed", "gemini-pro"},
-					Blocked: []string{"frontmatter-disallowed"},
-				},
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true},
+			},
+			ModelPolicy: modelpolicy.Resolved{
+				Allowed: []string{"frontmatter-allowed", "gemini-pro"},
+				Blocked: []string{"frontmatter-disallowed"},
 			},
 		}),
 	}
@@ -3076,15 +3048,13 @@ func TestBuildAWFConfigJSON_ModelPolicyEnvBlockedUnionOnly(t *testing.T) {
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{
-				Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
-				ModelPolicy: modelpolicy.Resolved{
-					Allowed: []string{"frontmatter-allowed"},
-					Blocked: []string{"frontmatter-blocked"},
-				},
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true},
+			},
+			ModelPolicy: modelpolicy.Resolved{
+				Allowed: []string{"frontmatter-allowed"},
+				Blocked: []string{"frontmatter-blocked"},
 			},
 		}),
 	}
@@ -3103,15 +3073,13 @@ func TestBuildAWFConfigJSON_ModelPolicyEnvAllowedIntersectionCanBeEmpty(t *testi
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{
-				Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
-				ModelPolicy: modelpolicy.Resolved{
-					Allowed: []string{"frontmatter-allowed"},
-					Blocked: []string{"frontmatter-blocked"},
-				},
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true},
+			},
+			ModelPolicy: modelpolicy.Resolved{
+				Allowed: []string{"frontmatter-allowed"},
+				Blocked: []string{"frontmatter-blocked"},
 			},
 		}),
 	}
@@ -3195,15 +3163,13 @@ func TestBuildAWFConfigJSON_ModelPolicyConflictDisallowedWins(t *testing.T) {
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{
-				Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
-				ModelPolicy: modelpolicy.Resolved{
-					Allowed: []string{"gpt-5", "claude-sonnet"},
-					Blocked: []string{"gpt-5"},
-				},
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true},
+			},
+			ModelPolicy: modelpolicy.Resolved{
+				Allowed: []string{"gpt-5", "claude-sonnet"},
+				Blocked: []string{"gpt-5"},
 			},
 		}),
 	}

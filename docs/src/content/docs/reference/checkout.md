@@ -453,9 +453,44 @@ safe-outputs:
 
 In this configuration:
 - The agent job checks out `OrgB/target-repo` with the app token scoped to `OrgB`.
-- The safe-outputs job checks out `OrgB/target-repo` with the `safe-outputs-github-app` token.
+- The safe-outputs job can use the `safe-outputs-github-app` token for Git operations on `OrgB/target-repo`.
 - The safe-outputs job checks out the **workflow repository** with `GITHUB_TOKEN`, avoiding the cross-org authentication failure.
-- `safe-outputs.github-app` is used only for PR creation and push operations, not for checkout.
+- `safe-outputs.github-app` supplies the API credential for PR operations and signed pushes, not for this checkout.
+
+For an unsigned push (`signed-commits: false`) by `create-pull-request` or
+`push-to-pull-request-branch`, name the destination in `target-repo` or
+`allowed-repos`, including an authorized pattern matching that destination.
+The safe-outputs job requests `contents: write`
+for the destination checkout's App token and retains that token for Git. The
+write token is limited to the destination repository, even if the App is
+installed on more repositories. The App installation must grant Contents
+write access. The PR API client, signed pushes, explicit handler token overrides,
+and agent and threat-detection checkout permissions are unchanged.
+`allow-workflows: true` on the matching unsigned handler additionally requests
+`workflows: write`; it is not requested by default.
+
+The compiler selects one eligible checkout path per destination and uses that
+same path for handler routing and credential retention, even when another
+checkout contains the same repository. The destination token is never exported
+as the shared `GITHUB_TOKEN`. An independently configured global App or PAT
+remains available to prepare other allowed repositories at runtime. Both fetch
+and push remote identities are checked before retaining credentials.
+
+Checkout token minting is skipped when there is no PR output to process;
+`ignore-if-missing` guards and fallback behavior remain in effect. Retained
+destination credentials are removed immediately after handler processing,
+including on failure. App tokens retain the action's end-of-job revocation.
+
+For `multi: true`, automatic write access requires `checkout.allowed-repos`
+to contain only the literal destination repository and the App to cover that
+repository. If the runtime checkout can include other repositories, the
+compiler leaves its token permissions unchanged and warns rather than granting
+write access to the whole list. Use a separate checkout for the push destination.
+Disjoint runtime allowlists do not produce this warning. Runtime-dependent
+checkout paths and paths that later checkouts could overwrite cannot receive
+the automatic grant.
+Automatic write access also requires submodules and LFS to be disabled on the
+push checkout so those operations never receive the write token.
 
 ## Checkout Merging
 
