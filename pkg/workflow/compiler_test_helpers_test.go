@@ -79,7 +79,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult
 }
 
 func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
-	return c.assembleDetectionSteps(c.engineBinding, data, prompt, preceding...)
+	return c.assembleDetectionSteps(c.engineBinding, data, prompt, false, preceding...)
 }
 
 func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
