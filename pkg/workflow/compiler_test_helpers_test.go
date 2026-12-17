@@ -104,6 +104,20 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 	return c.lintFinalWorkflow(data, content, sourcePath, c.compilerGeneratedActionRefs(data, nil))
 }
 
+// Standalone header fixtures bypass document preparation.
+func (c *Compiler) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string, inventory headerInventory, repoConfig *RepoConfig) error {
+	return c.headerInputs(data).generateWorkflowHeader(yaml, data, frontmatterHash, bodyHash, inventory, repoConfig)
+}
+
+func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory headerInventory) error {
+	return generateManifestHeader(yaml, data, inventory, c.effectiveUseSamples(data))
+}
+
+func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowData) {
+	generateWorkflowPreamble(yaml, data, data.Triggers.YAML, c.dryRunEffects().ReadOnlyCacheMode && !c.ghesArtifactCompat)
+	c.generateWorkflowJobsBody(yaml, data)
+}
+
 // Generation-only fixtures can omit host validation, unlike production callers.
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) {
 	defer c.finishRun(c.engineCatalog)
@@ -114,7 +128,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if err != nil {
 		return "", nil, nil, err
 	}
-	return doc.finalize(markdownPath, func(string) error { return nil })
+	return doc.finalize(markdownPath)
 }
 
 func containsInNonCommentLines(content, search string) bool {
