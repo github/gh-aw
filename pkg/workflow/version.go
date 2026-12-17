@@ -36,7 +36,7 @@ func checkCompilerVersion(constraint string, version *string) error {
 	matches := true
 	for rest := strings.TrimSpace(constraint); rest != ""; {
 		parts := compilerComparison.FindStringSubmatch(rest)
-		if parts == nil || !semverutil.IsValid(parts[2]) || strings.HasSuffix(parts[0], ",") {
+		if parts == nil || !semverutil.IsValid(parts[2]) || (len(parts[0]) == len(rest) && strings.HasSuffix(strings.TrimSpace(parts[0]), ",")) {
 			return fmt.Errorf("invalid compiler version range %q. Expected comparisons such as %q: %w", constraint, ">=1.2.0 <2.0.0", ErrCompilerVersion)
 		}
 		rest = rest[len(parts[0]):]

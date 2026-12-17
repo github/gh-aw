@@ -73,18 +73,21 @@ func TestCompilerVersionFlags(t *testing.T) {
 		return string(data)
 	}
 	workflow.SetVersion("v2.0.0")
-	const original = `{"gh_aw_version":"<2.0.0","strict":true}`
+	const original = `{"gh_aw_version":">=1.2.0,<2.0.0","strict":true}`
 	require.NoError(t, os.WriteFile(path, []byte(original), 0o644))
 	require.NoError(t, os.WriteFile("sample.md", []byte("# Workflow"), 0o644))
 	require.NoError(t, execute("parse", "sample.md", "--ignore-gh-aw-version"))
 	require.JSONEq(t, original, read())
 	require.ErrorIs(t, execute("parse", "sample.md"), workflow.ErrCompilerVersion)
+	workflow.SetVersion("v1.5.0")
+	require.NoError(t, execute("parse", "sample.md"))
+	workflow.SetVersion("v2.0.0")
 	for _, value := range []string{"", "invalid", ">=3.0.0"} {
 		require.ErrorIs(t, execute("--update-gh-aw-version="+value), workflow.ErrCompilerVersion)
 		require.JSONEq(t, original, read())
 	}
-	require.NoError(t, execute("parse", "sample.md", "--update-gh-aw-version=>=2.0.0 <3.0.0"))
-	require.JSONEq(t, `{"strict":true,"gh_aw_version":">=2.0.0 <3.0.0"}`, read())
+	require.NoError(t, execute("parse", "sample.md", "--update-gh-aw-version=>=2.0.0,<3.0.0"))
+	require.JSONEq(t, `{"strict":true,"gh_aw_version":">=2.0.0,<3.0.0"}`, read())
 	require.NoError(t, execute("--update-gh-aw-version"))
 	require.JSONEq(t, `{"strict":true,"gh_aw_version":"v2.0.0"}`, read())
 	workflow.SetVersion("dev")

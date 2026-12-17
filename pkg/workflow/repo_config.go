@@ -158,8 +158,6 @@ func (m *MaintenanceConfig) IsJobDisabled(jobName string) bool {
 
 // RepoConfig is the parsed representation of aw.json.
 type RepoConfig struct {
-	GHAWVersion string
-
 	// IssueLabel overrides the agentic-workflows label on gh-aw's own issues.
 	IssueLabel string
 
@@ -307,7 +305,6 @@ func (r *RepoConfig) UnmarshalJSON(data []byte) error { //nolint:largefunc // Po
 	// Use an intermediate struct with json.RawMessage to defer maintenance and
 	// auto_upgrade parsing.
 	var raw struct {
-		GHAWVersion    string                   `json:"gh_aw_version,omitempty"`
 		ProtectedFiles RepoProtectedFilesConfig `json:"protected_files,omitzero"`
 		Admission      *bool                    `json:"admission,omitempty"`
 		ModelRouting   struct {
@@ -337,7 +334,6 @@ func (r *RepoConfig) UnmarshalJSON(data []byte) error { //nolint:largefunc // Po
 		return fmt.Errorf("%w: %w", errWorkQueueConfig, err)
 	}
 
-	r.GHAWVersion = raw.GHAWVersion
 	r.GatewayDispatch = raw.GatewayDispatch
 	r.ProtectedFiles = raw.ProtectedFiles
 	r.Admission = raw.Admission
