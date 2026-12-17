@@ -27,7 +27,7 @@ func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
 	frontmatter := map[string]any{
 		"pre-steps": []any{map[string]any{"uses": "unknown-org/source-action@v1"}},
 	}
-	require.NoError(t, c.processAndMergePreSteps(frontmatter, source, nil))
+	require.NoError(t, c.processAndMergePreSteps(stepBuildContext(frontmatter, source, nil)))
 	require.Len(t, source.Document.UnresolvedActions, 1)
 	assert.Equal(t, "unknown-org/source-action", source.Document.UnresolvedActions[0].Repo)
 	assert.Empty(t, run.buildCompileResult(build).ActionResolutionFailures)
@@ -52,10 +52,11 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 						{Path: "shared.md", Frontmatter: importedFM},
 					},
 				}
+				ctx := stepBuildContext(frontmatter, data, imports)
 				if section == "pre-steps" {
-					return compiler.processAndMergePreSteps(frontmatter, data, imports)
+					return compiler.processAndMergePreSteps(ctx)
 				}
-				return compiler.processAndMergePreAgentSteps(frontmatter, data, imports)
+				return compiler.processAndMergePreAgentSteps(ctx)
 			}
 			output := func(data *WorkflowData) string {
 				if section == "pre-steps" {
@@ -186,14 +187,18 @@ func TestSandboxedCopilotSetupStepsAreExpanded(t *testing.T) {
 		},
 	}
 	c := NewCompiler()
-	require.NoError(t, c.processAndMergeSteps(nil, data, imports))
-	require.True(t, c.sandboxedSteps.sections["steps"])
+	ctx := stepBuildContext(nil, data, imports)
+	require.NoError(t, c.processAndMergeSteps(ctx))
+	require.True(t, ctx.sandboxedSteps.sections["steps"])
+	other := stepBuildContext(nil, &WorkflowData{}, imports)
+	require.NoError(t, c.processAndMergeSteps(other))
+	require.Equal(t, data.Steps, other.workflowData.Steps)
 	var wrapper map[string][]map[string]any
 	require.NoError(t, yaml.Unmarshal([]byte(data.Steps), &wrapper))
 	require.Len(t, wrapper["steps"], 1)
 	assert.Equal(t, sandboxedRunStepShell(), wrapper["steps"][0]["shell"])
 	assert.NotContains(t, wrapper["steps"][0], "network")
-	require.NoError(t, c.sandboxedSteps.injectSandboxedRunAWFInstall(data))
+	require.NoError(t, ctx.sandboxedSteps.injectSandboxedRunAWFInstall(data))
 	assert.Contains(t, data.Steps, "Install AWF binary for sandboxed run steps")
 }
 
@@ -213,7 +218,7 @@ func TestSandboxedEnginePrerequisitesFailClosed(t *testing.T) {
 			},
 		},
 	}
-	err := NewCompiler().processAndMergePreAgentSteps(nil, data, imports)
+	err := NewCompiler().processAndMergePreAgentSteps(stepBuildContext(nil, data, imports))
 	require.ErrorContains(t, err, "engine detector prerequisites pre-agent-steps")
 	require.ErrorContains(t, err, "would run without AWF")
 }
@@ -288,10 +293,11 @@ post-steps:
 
 	compiler := NewCompiler()
 	data := &WorkflowData{}
-	require.NoError(t, compiler.processAndMergePreSteps(frontmatter, data, importsResult))
-	require.NoError(t, compiler.processAndMergeSteps(frontmatter, data, importsResult))
-	require.NoError(t, compiler.processAndMergePreAgentSteps(frontmatter, data, importsResult))
-	require.NoError(t, compiler.processAndMergePostSteps(frontmatter, data, importsResult))
+	ctx := stepBuildContext(frontmatter, data, importsResult)
+	require.NoError(t, compiler.processAndMergePreSteps(ctx))
+	require.NoError(t, compiler.processAndMergeSteps(ctx))
+	require.NoError(t, compiler.processAndMergePreAgentSteps(ctx))
+	require.NoError(t, compiler.processAndMergePostSteps(ctx))
 
 	stepNames := func(rawYAML, key string) []string {
 		var wrapper map[string][]map[string]any
@@ -343,7 +349,7 @@ steps:
 	require.NoError(t, err)
 
 	data := &WorkflowData{}
-	require.NoError(t, NewCompiler().processAndMergeSteps(frontmatter, data, importsResult))
+	require.NoError(t, NewCompiler().processAndMergeSteps(stepBuildContext(frontmatter, data, importsResult)))
 
 	var wrapper map[string][]map[string]any
 	require.NoError(t, yaml.Unmarshal([]byte(data.Steps), &wrapper))

@@ -4,10 +4,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func stepBuildContext(frontmatter map[string]any, data *WorkflowData, imports *parser.ImportsResult) *workflowBuildContext {
+	return &workflowBuildContext{
+		frontmatter:  &parser.FrontmatterResult{Frontmatter: frontmatter},
+		engineSetup:  &engineSetupResult{importsResult: imports},
+		workflowData: data,
+	}
+}
 
 func lockJobs(t *testing.T, lock string) map[string]map[string]any {
 	t.Helper()

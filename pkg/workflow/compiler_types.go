@@ -39,7 +39,6 @@ type EngineReleaseMetadataWarning struct {
 // Compiler owns the reusable settings, base registrations and reporting services.
 type Compiler struct {
 	compilerInputs
-	sandboxedSteps           sandboxedStepExpansion // Used only by the source resolver.
 	importRequestBound       bool
 	fileTracker              FileCreationTracker
 	configuredModelValidator func(data *WorkflowData) []string

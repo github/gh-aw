@@ -24,13 +24,14 @@ var orchestratorWorkflowLog = logger.New("workflow:compiler_orchestrator_workflo
 // populateWorkflowBuildContext. engineSetup, toolsResult, and workflowData stay
 // nil until setup completes successfully.
 type workflowBuildContext struct {
-	cleanPath   string
-	content     []byte
-	frontmatter *parser.FrontmatterResult
-	markdownDir string
-	document    *aw.Document
-	skills      skills.Config
-	schedules   scheduleAnnotations
+	cleanPath      string
+	content        []byte
+	frontmatter    *parser.FrontmatterResult
+	markdownDir    string
+	document       *aw.Document
+	skills         skills.Config
+	schedules      scheduleAnnotations
+	sandboxedSteps sandboxedStepExpansion
 
 	engineSetup  *engineSetupResult
 	toolsResult  *toolsProcessingResult
@@ -407,22 +408,22 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.mergeImportedWorkflowConfiguration(ctx); err != nil {
 		return err
 	}
-	if err := c.processAndMergeSteps(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+	if err := c.processAndMergeSteps(ctx); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := c.processAndMergePreSteps(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+	if err := c.processAndMergePreSteps(ctx); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := c.processAndMergePreAgentSteps(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+	if err := c.processAndMergePreAgentSteps(ctx); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := c.processAndMergePostSteps(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+	if err := c.processAndMergePostSteps(ctx); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := c.sandboxedSteps.injectSandboxedRunAWFInstall(ctx.workflowData); err != nil {
+	if err := ctx.sandboxedSteps.injectSandboxedRunAWFInstall(ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	ctx.workflowData.SandboxedAgentStepCount = c.sandboxedSteps.count
+	ctx.workflowData.SandboxedAgentStepCount = ctx.sandboxedSteps.count
 	c.processAndMergeServices(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
 	ctx.workflowData.KnownActionCredentialEnvVars = DetectKnownCredentialLeakingActionsFromWorkflowData(ctx.workflowData)
 	if err := c.extractAdditionalConfigurations(ctx.frontmatter.Frontmatter, ctx.toolsResult.tools, ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
