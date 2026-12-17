@@ -79,9 +79,12 @@ func TestCloudbrowserPublicRejectsIDsBeforeCredentials(t *testing.T) {
 	plan := cloudbrowserPublicPlan(t)
 	calls, resolutions := 0, 0
 	runtime := cloudbrowserPublicRuntime(t, http.StatusOK, `{}`, &calls, &resolutions)
-	for _, browserID := range []string{"br_not-a-browser-id", "br_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} {
-		_, err := plan.Execute(t.Context(), runtime, "mcp", "get-browser-status", map[string]any{"browser-id": browserID})
-		require.Error(t, err)
+	for _, fixture := range []struct{ id, message string }{
+		{"br_not-a-browser-id", "value does not match the declared pattern"},
+		{"br_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "outside approved resources"},
+	} {
+		_, err := plan.Execute(t.Context(), runtime, "mcp", "get-browser-status", map[string]any{"browser-id": fixture.id})
+		require.ErrorContains(t, err, fixture.message)
 		require.Zero(t, calls)
 		require.Zero(t, resolutions)
 	}
@@ -107,19 +110,19 @@ func TestCloudbrowserPublicProjectsOnlyRequestedStatus(t *testing.T) {
 func TestCloudbrowserPublicRejectsResponseEvidenceFailures(t *testing.T) {
 	plan := cloudbrowserPublicPlan(t)
 	for _, fixture := range []struct {
-		name, body string
-		status     int
+		name, body, message string
+		status              int
 	}{
-		{"another-granted-browser", `{"id":"` + cloudbrowserOtherID + `","status":"running"}`, http.StatusOK},
-		{"missing-status", `{"id":"` + cloudbrowserRequestedID + `"}`, http.StatusOK},
-		{"non-string-status", `{"id":"` + cloudbrowserRequestedID + `","status":42}`, http.StatusOK},
-		{"unauthorized", `{"error":"private provider response"}`, http.StatusUnauthorized},
+		{"another-granted-browser", `{"id":"` + cloudbrowserOtherID + `","status":"running"}`, `does not match request input at "/id"`, http.StatusOK},
+		{"missing-status", `{"id":"` + cloudbrowserRequestedID + `"}`, `missing required evidence at "/status"`, http.StatusOK},
+		{"non-string-status", `{"id":"` + cloudbrowserRequestedID + `","status":42}`, `unexpected type at "/status"`, http.StatusOK},
+		{"unauthorized", `{"error":"private provider response"}`, "HTTP status 401", http.StatusUnauthorized},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			calls, resolutions := 0, 0
 			_, err := plan.Execute(t.Context(), cloudbrowserPublicRuntime(t, fixture.status, fixture.body, &calls, &resolutions),
 				"mcp", "get-browser-status", map[string]any{"browser-id": cloudbrowserRequestedID})
-			require.Error(t, err)
+			require.ErrorContains(t, err, fixture.message)
 			require.Equal(t, 1, calls)
 			require.Equal(t, 1, resolutions)
 			require.NotContains(t, err.Error(), "private provider response")
