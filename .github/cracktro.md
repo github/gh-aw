@@ -1,5 +1,5 @@
 ---
-release: v0.5.5
+release: v0.5.12
 deck: docs/public/cracktro
 slides: docs/src/cracktro/slides.md
 stories: docs/src/cracktro/refresh
@@ -47,11 +47,11 @@ The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run b
 
 ## Integrations
 
-- Runtime and build tools: the docs build, dev server and tests fetch the source archive for [Cracktro v0.5.5](https://github.com/githubnext/cracktro/releases/tag/v0.5.5) into the ignored `.cracktro/` cache and verify its SHA-256 on first use. The published deck serves its own runtime and reuses the site's Mona Sans. Slide definitions live in `docs/public/cracktro/deck/<id>.js`; their script tags follow `slides.md` order.
-- Simulations: the runtime stages `sim.js` from the same pin. The **Staggering cuts the queue** secondary slide under **Fuzzy schedules** loads `sim/fuzzy-schedules.js` while that slide is active. The two secondary slides under **Cost management** (**Every turn re-reads the context**, **Switching models re-reads the context**) load `sim/context-window.js` and `sim/model-switch.js` the same way; their numbers are illustrative, not usage data.
+- Runtime and build tools: the docs build, dev server and tests fetch the source archive for [Cracktro v0.5.12](https://github.com/githubnext/cracktro/releases/tag/v0.5.12) into the ignored `.cracktro/` cache and verify its SHA-256 on first use. The published deck serves its own runtime and reuses the site's Mona Sans. Slide definitions live in `docs/public/cracktro/deck/<id>.js`; their script tags follow `slides.md` order.
+- Simulations: the runtime stages `sim.js` from the same pin. The **Staggering cuts the queue** secondary slide under **Fuzzy schedules** runs two instances of Cracktro's built-in discrete-event pipeline worker (`pipeline.js`, staged with `sim.js`) while that slide is active and seeks them minute by minute; its numbers are illustrative. The two secondary slides under **Cost management** (**Every turn re-reads the context**, **Switching models re-reads the context**) load the custom models `sim/context-window.js` and `sim/model-switch.js` while active; their numbers are illustrative, not usage data.
 - Skill for interactive agents: `.github/skills/cracktro-setup/` installs `release` on demand into the ignored `.agents/skills/cracktro/`. Agentic workflows pin the same release's commit in `skills:`.
 - Captions, reading metadata, JSON-LD and the agent-guide slide index: provided by the upstream Astro integration in `docs/astro.config.mjs`.
-- Voice track: `make test-cracktro-voice` checks the existing Qwen recordings against the published captions. On a machine with a supported hardware WebGPU browser, run `node .github/scripts/prepare_cracktro.mjs --tool voice build` to migrate the whole track to Kokoro. Commit the new recordings and the generated index together after `node .github/scripts/prepare_cracktro.mjs --tool voice check` passes. See the [v0.5.5 voice guide](https://github.com/githubnext/cracktro/blob/v0.5.5/skills/cracktro/voice.md) for setup.
+- Voice track: `make test-cracktro-voice` checks the existing Qwen recordings against the published captions. On a machine with a supported hardware WebGPU browser, run `node .github/scripts/prepare_cracktro.mjs --tool voice build` to migrate the whole track to Kokoro. Commit the new recordings and the generated index together after `node .github/scripts/prepare_cracktro.mjs --tool voice check` passes. See the [v0.5.12 voice guide](https://github.com/githubnext/cracktro/blob/v0.5.12/skills/cracktro/voice.md) for setup.
 - Tests: available (`docs/tests/talk.spec.ts`, Playwright, run from `docs/`).
 - Evidence and data refresh: use `node .github/scripts/prepare_cracktro.mjs --tool evidence`; per-slide plans, helpers and `deck.json` live in `docs/src/cracktro/refresh/`.
 - Repository-specific editorial guidance: `docs/src/cracktro/content-rules.md`, `workflow-prompts.md` and `data-refresh.md`.
