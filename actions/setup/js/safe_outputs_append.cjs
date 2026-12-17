@@ -6,6 +6,59 @@ const fs = require("fs");
 const { ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
 const { normalizeRuntimeMessage } = require("./work_queue_client.cjs");
 const { MAX_MESSAGE_BYTES } = require("./pull_request_artifact_limits.cjs");
+const { normalizeSafeOutputConfig, normalizeSafeOutputName } = require("./safe_output_names.cjs");
+
+const ARTIFACT_TYPE = "create_pull_request_artifact";
+
+/** @param {any} entry */
+function isArtifact(entry) {
+  return typeof entry?.type === "string" && entry.type.replace(/-/g, "_") === ARTIFACT_TYPE;
+}
+
+/**
+ * Account for the collector's envelope and fields it adds to output items.
+ * The collector validates the final serialized envelope again after normalization.
+ * @param {any[]} items
+ * @param {Record<string, any>} config
+ */
+function projectedOutputBytes(items, config) {
+  return Buffer.byteLength(
+    JSON.stringify({
+      items: items.map(item => {
+        if (typeof item?.type !== "string") return item;
+        const type = normalizeSafeOutputName(item.type.replace(/-/g, "_"));
+        const projected = { ...item, type };
+        const typeConfig = config[type];
+        if (type === "request_continuation") projected.timestamp = new Date().toISOString();
+        if (type === "dispatch_workflow" && !(typeof item.workflow_name === "string" && item.workflow_name.trim()) && Array.isArray(typeConfig?.workflows) && typeConfig.workflows.length === 1) {
+          const workflow = typeConfig.workflows[0];
+          if (typeof workflow === "string" && workflow.trim()) projected.workflow_name = workflow.trim();
+        }
+        for (const [field, schema] of Object.entries(typeConfig?.inputs || {})) {
+          if (projected[field] == null && schema && typeof schema === "object" && schema.default != null) projected[field] = schema.default;
+        }
+        return projected;
+      }),
+      errors: [],
+    })
+  );
+}
+
+function collectorConfig() {
+  const configPath = process.env.GH_AW_SAFE_OUTPUTS_CONFIG_PATH || `${process.env.RUNNER_TEMP}/gh-aw/safeoutputs/config.json`;
+  try {
+    return normalizeSafeOutputConfig(JSON.parse(fs.readFileSync(configPath, "utf8")));
+  } catch {
+    return {};
+  }
+}
+
+/** @param {{items: any[]}} output */
+function validateCollectedArtifactOutput(output) {
+  if (output.items.some(isArtifact) && Buffer.byteLength(JSON.stringify(output)) > MAX_MESSAGE_BYTES) {
+    throw new Error(`${ERR_VALIDATION}: reduce the artifact size so all safe outputs fit within 64 KiB`);
+  }
+}
 
 /**
  * Create an append function for the safe outputs file
@@ -34,12 +87,24 @@ function createAppendFunction(outputFile) {
       if (fs.constants.O_NOFOLLOW === undefined) {
         throw new Error(`${ERR_SYSTEM}: O_NOFOLLOW is not available on this platform; cannot append safe outputs safely`);
       }
-      const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW;
+      const flags = fs.constants.O_RDWR | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW;
       const fd = fs.openSync(outputFile, flags, 0o600);
       try {
-        // Threat detection needs the complete queue, including submission metadata.
-        if (entry.type === "create_pull_request_artifact" && fs.fstatSync(fd).size + Buffer.byteLength(jsonLine) > MAX_MESSAGE_BYTES) {
-          throw new Error(`${ERR_VALIDATION}: reduce the artifact size so all safe outputs fit within 64 KiB`);
+        const content = fs.readFileSync(fd, "utf8");
+        const items = [];
+        let invalid = false;
+        for (const line of content.split("\n")) {
+          if (!line.trim()) continue;
+          try {
+            items.push(JSON.parse(line));
+          } catch {
+            invalid = true;
+          }
+        }
+        if (isArtifact(entry) || items.some(isArtifact)) {
+          if (invalid || projectedOutputBytes([...items, entry], collectorConfig()) > MAX_MESSAGE_BYTES) {
+            throw new Error(`${ERR_VALIDATION}: reduce the artifact size so all safe outputs fit within 64 KiB`);
+          }
         }
         fs.fchmodSync(fd, 0o600);
         fs.writeFileSync(fd, jsonLine, "utf8");
@@ -52,4 +117,4 @@ function createAppendFunction(outputFile) {
   };
 }
 
-module.exports = { createAppendFunction };
+module.exports = { createAppendFunction, validateCollectedArtifactOutput };

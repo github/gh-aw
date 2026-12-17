@@ -7,7 +7,7 @@ const MAX_CONTENT_BYTES = 32 * 1024;
 const MAX_ATTACHMENT_BYTES = 32 * 1024;
 const MAX_ATTACHMENTS = 3;
 const MAX_MESSAGE_BYTES = 64 * 1024;
-const PNG_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}\.png$/;
+const PNG_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}\.png$/i;
 const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
 
 /** @param {Record<string, any>} config */

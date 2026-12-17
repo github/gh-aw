@@ -170,6 +170,39 @@ describe("assessment preparation", () => {
     expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
   });
 
+  it.each([
+    ["missing rendered prompt", () => fs.unlinkSync(path.join(dir, "aw-prompts/prompt.txt")), "prompt"],
+    ["unreadable patch", () => fs.symlinkSync("missing", path.join(dir, "aw-unreadable.patch")), "patch"],
+    ["missing prompt template", () => fs.unlinkSync(path.join(dir, "aw-prompts/prompt-template.txt")), "prompt_template"],
+    ["missing prompt import tree", () => fs.unlinkSync(path.join(dir, "aw-prompts/prompt-import-tree.json")), "prompt_import_tree"],
+    ["unreadable optional comment memory", () => fs.symlinkSync("aw-prompts", path.join(dir, "comment-memory")), "comment_memory"],
+    ["unreadable optional deferred value", () => write("deferred-prompt-values/unexpected", "value"), "deferred_prompt_values"],
+  ])("rejects PR artifact assessment when required evidence is %s", (_name, stage, field) => {
+    write("agent_output.json", '{"items":[]}');
+    stage();
+    vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
+    vi.stubEnv("GH_AW_DETECTION_CONTINUE_ON_ERROR", "true");
+    vi.stubEnv("GH_AW_DETECTION_CONTINUE_ON_WARNING", "true");
+
+    let failure;
+    try {
+      prepare();
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure).toHaveProperty("message", expect.stringMatching(/Artifact publication requires complete, readable detection evidence/));
+    expect(failure.warnings).toContainEqual(expect.objectContaining({ field }));
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^::error::ERR_VALIDATION:/));
+  });
+
+  it("keeps artifact evidence warnings non-fatal for ordinary threat detection", () => {
+    write("agent_output.json", '{"items":[]}');
+    fs.unlinkSync(path.join(dir, "aw-prompts/prompt.txt"));
+
+    expect(prepare().warnings).toContainEqual(expect.objectContaining({ field: "prompt" }));
+  });
+
   it("allows reporting injection from PR artifacts even with a static workflow and no patch", () => {
     vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
     const items = [

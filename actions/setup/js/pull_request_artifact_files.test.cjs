@@ -41,6 +41,11 @@ describe("PR artifact MCP inputs", () => {
     });
   });
 
+  it("accepts uppercase PNG extensions while applying the PNG policy", () => {
+    fs.writeFileSync(local("figure.PNG"), png);
+    expect(resolvePullRequestArtifactFiles({ content: "![image](figure.PNG)", attachments: ["figure.PNG"] }, root, { allowed_extensions: [".png"] }).attachments).toEqual([{ name: "figure.PNG", data: png.toString("base64") }]);
+  });
+
   it("limits UTF-8 bytes and local extensions before queuing reports", () => {
     const policy = { max_size: 4, allowed_extensions: [".md"] };
     const submit = entry => resolvePullRequestArtifactFiles(entry, root, policy);

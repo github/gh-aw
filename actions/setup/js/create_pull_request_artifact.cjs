@@ -1,7 +1,7 @@
 // @ts-check
 /// <reference types="@actions/github-script" />
 
-const { createHash } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const { crc32 } = require("node:zlib");
 const { GITHUB_API_VERSION } = require("./constants.cjs");
 const { getErrorStatus } = require("./error_helpers.cjs");
@@ -123,7 +123,11 @@ async function main(config = {}) {
     const number = message.pull_request_number;
     if (number !== undefined && (!Number.isSafeInteger(number) || number < 1)) return fail("invalid_target", "Expected a positive pull_request_number");
     const target = resolveTarget({ targetConfig: config.target || "triggering", item: { pull_request_number: number }, context, itemType: "create_pull_request_artifact" });
-    if (!target.success || !Number.isSafeInteger(target.number) || !target.number || target.number < 1 || (number !== undefined && number !== target.number)) return fail("invalid_target", "Expected the configured pull request");
+    if (!target.success) {
+      if (target.shouldFail === false) return { success: false, skipped: true, reason: target.error, artifact: { ...artifact, outcome: "skipped" } };
+      return fail("invalid_target", "Expected the configured pull request");
+    }
+    if (!Number.isSafeInteger(target.number) || !target.number || target.number < 1 || (number !== undefined && number !== target.number)) return fail("invalid_target", "Expected the configured pull request");
     const pullNumber = target.number;
     artifact.pull_request_number = pullNumber;
     const { eventPayload, eventRepo, workflowRepo } = resolveInvocationContext(context);
@@ -159,7 +163,19 @@ async function main(config = {}) {
     if (type === "embedded_html" && (!Array.isArray(attachments) || attachments.length || unsafeHTML(content))) return fail("unsafe_html", "Use attribute-free report markup and details/summary; no scripts, resources or attachments");
     let body;
     try {
-      [{ body }] = sanitizeIssueArtifacts([{ name, type, body: content }], { maxMentions: 0, maxBotMentions: 0 });
+      // Protect escaped angle brackets from the sanitizer's entity decoding;
+      // restore them only as inert HTML entities after all sanitization.
+      const marker = `AWANGLE${randomUUID().replace(/-/g, "")}`;
+      const escapedAngles = [];
+      const protectedContent =
+        type === "embedded_html"
+          ? content.replace(/&(?:amp;)?(?:lt|gt);|&#(?:0*(?:60|62)|x0*(?:3c|3e));/gi, match => {
+              escapedAngles.push(match);
+              return `${marker}X${escapedAngles.length - 1}END`;
+            })
+          : content;
+      [{ body }] = sanitizeIssueArtifacts([{ name, type, body: protectedContent }], { maxMentions: 0, maxBotMentions: 0 });
+      body = body.replace(new RegExp(`${marker}X(\\d+)END`, "g"), (_, index) => escapedAngles[Number(index)]);
     } catch {
       return fail("invalid_content", "Report failed sanitization");
     }
@@ -182,8 +198,14 @@ async function main(config = {}) {
     try {
       const client = await createAuthenticatedGitHubClient(config);
       const readHead = async () => (await client.rest.pulls.get({ owner, repo, pull_number: pullNumber })).data;
+      const sameRepo = current => {
+        const base = current?.base?.repo?.full_name;
+        const head = current?.head?.repo?.full_name;
+        return typeof base === "string" && typeof head === "string" && base.toLowerCase() === repository.toLowerCase() && head.toLowerCase() === base.toLowerCase();
+      };
       const current = await readHead();
       if (current.number !== pullNumber || current.head?.sha !== oid) return fail("stale_head", "Re-evaluate the current PR head");
+      if (!sameRepo(current)) return fail("invalid_target", "PR head and base must be in the workflow repository");
       if (images.size) {
         const base = current.base?.repo;
         if (base?.full_name?.toLowerCase() !== repository.toLowerCase() || !Number.isSafeInteger(base.id) || base.id < 1) return fail("invalid_target", "Could not verify attachment repository");
@@ -196,7 +218,9 @@ async function main(config = {}) {
         body = transformMarkdownLinkDestinations(body, (destination, image) => (image ? (urls.get(destination) ?? destination) : destination));
         Object.assign(artifact, fingerprint(body));
         if (Buffer.byteLength(body) > limits.size) return fail("invalid_content", `Report with attachment links exceeds ${limits.size} bytes`);
-        if ((await readHead()).head?.sha !== oid) return fail("stale_head", "PR changed during upload; re-evaluate the current head");
+        const refreshed = await readHead();
+        if (refreshed.number !== pullNumber || refreshed.head?.sha !== oid) return fail("stale_head", "PR changed during upload; re-evaluate the current head");
+        if (!sameRepo(refreshed)) return fail("invalid_target", "PR head and base must be in the workflow repository");
       }
       // PUT by name is scoped to the caller. Never replay an ambiguous write:
       // another PUT could create an extra version.

@@ -13,7 +13,7 @@ import { normalizeClaudeSession } from "./claude_session.cjs";
 import { normalizeCopilotSession } from "./copilot_session.cjs";
 import { normalizeGeminiSession } from "./gemini_session.cjs";
 import { collapseStreamedMessages, redactSessionForPublication } from "./agent_session_render.cjs";
-import { reconcileSessionUsage, selectSessionResult, sessionTokenTotal } from "./agent_session.cjs";
+import { reconcileSessionUsage, redactArtifactToolCalls, selectSessionResult, sessionTokenTotal } from "./agent_session.cjs";
 import { createSessionValidator, validateSession } from "./scripts/validate_session.cjs";
 import { dynamicWorkflow } from "./fixtures/claude_dynamic_workflow.cjs";
 import { DYNAMIC_WORKFLOW_EVENT_TYPES } from "./dynamic_workflow_session.cjs";
@@ -44,6 +44,68 @@ it("omits PR artifact bodies and echoed inputs from telemetry without changing e
   }
   expect(normalizeUnifiedSessionEvent(events[1]).data).not.toHaveProperty("input");
   expect(events).toEqual(original);
+});
+
+it("redacts inline safeoutputs CLI calls and their scoped nested results", () => {
+  const command = `safeoutputs create_pull_request_artifact '{"content":"CLI_PRIVATE"}'`;
+  const events = [
+    { type: "assistant.message", sessionId: "s1", agentId: "a1", data: { toolRequests: [{ toolCallId: "same", toolName: "bash", arguments: JSON.stringify({ command }) }] } },
+    { type: "tool.execution_start", sessionId: "s1", agentId: "a1", data: { toolCallId: "same", toolName: "bash", input: { command } }, message: { content: "CLI_PRIVATE" } },
+    { type: "tool.execution_update", sessionId: "s1", agentId: "a1", data: { toolCallId: "same", output: "UPDATE_PRIVATE" } },
+    { type: "tool.execution_complete", sessionId: "s1", agentId: "a1", data: { toolCallId: "same", toolName: "bash", result: "RESULT_PRIVATE" }, tool_use_result: "ENVELOPE_PRIVATE" },
+    { type: "tool.execution_complete", sessionId: "s2", agentId: "a1", data: { toolCallId: "same", result: "OTHER_SESSION" } },
+    { type: "tool.execution_complete", sessionId: "s1", agentId: "a2", data: { toolCallId: "same", result: "OTHER_CALLER" } },
+    {
+      type: "assistant.message",
+      data: { nested: { sessionId: "s3", agentId: "a3", message: { content: [{ type: "tool_use", id: "nested", name: "mcp__safe_outputs__create_pull_request_artifact", input: { content: "NESTED_PRIVATE" } }] } } },
+    },
+    { type: "tool.execution_complete", data: { sessionId: "s3", agentId: "a3", toolCallId: "nested", result: "NESTED_RESULT_PRIVATE" } },
+    { type: "tool.execution_complete", data: { sessionId: "s3", agentId: "a4", toolCallId: "nested", result: "OTHER_NESTED_CALLER" } },
+  ];
+  const original = structuredClone(events);
+  const projected = redactArtifactToolCalls(events);
+  const text = JSON.stringify(projected);
+  expect(text).not.toContain("PRIVATE");
+  for (const retained of ["OTHER_SESSION", "OTHER_CALLER", "OTHER_NESTED_CALLER"]) expect(text).toContain(retained);
+  expect(projected[3].data).toMatchObject({ toolCallId: "same", toolName: "bash" });
+  expect(events).toEqual(original);
+  expect(normalizeUnifiedSessionEvent(events[1]).data).not.toHaveProperty("input");
+  for (const telemetry of [
+    serializeSessionArtifact(events),
+    JSON.stringify(redactSessionForPublication(events, text => text)),
+    JSON.stringify(mergeSessionSources([{ component: "agent", phase: "agent", path: "agent-session.jsonl", events }])),
+  ]) {
+    expect(telemetry).not.toContain("PRIVATE");
+    expect(telemetry).toContain("OTHER_CALLER");
+  }
+});
+
+it("keeps repeated tool IDs distinct across parent and conversation scopes", () => {
+  const toolName = "mcp__safe_outputs__create_pull_request_artifact";
+  const events = [
+    { type: "tool.execution_start", data: { session_id: "s", parent_tool_use_id: "p1", conversationId: "c1", toolCallId: "id", toolName, input: { content: "PRIVATE" } } },
+    { type: "tool.execution_complete", data: { session_id: "s", parent_tool_use_id: "p1", conversationId: "c1", toolCallId: "id", result: "PRIVATE" } },
+    { type: "tool.execution_complete", data: { session_id: "s", parent_tool_use_id: "p2", conversationId: "c1", toolCallId: "id", result: "OTHER_PARENT" } },
+    { type: "tool.execution_complete", data: { session_id: "s", parent_tool_use_id: "p1", conversationId: "c2", toolCallId: "id", result: "OTHER_CONVERSATION" } },
+  ];
+  const projected = redactArtifactToolCalls(events);
+  expect(JSON.stringify(projected)).not.toContain("PRIVATE");
+  expect(projected[0].data).toMatchObject({ session_id: "s", parent_tool_use_id: "p1", conversationId: "c1" });
+  expect(projected.slice(2)).toEqual(events.slice(2));
+  expect(redactArtifactToolCalls(projected)).toEqual(projected);
+});
+
+it.each([
+  { toolName: "bash", input: { command: `printf ok; safeoutputs create_pull_request_artifact '{"body":"PRIVATE"}'` } },
+  { name: "functions.shell", arguments: JSON.stringify({ command: `safeoutputs create-pull-request-artifact '{"file":"PRIVATE"}'` }) },
+  { toolName: "bash", input: false, command: `safeoutputs create_pull_request_artifact '{"body":"PRIVATE"}'` },
+  { toolName: "bash", args: { command: `safeoutputs create_pull_request_artifact '{"body":"PRIVATE"}'` } },
+])("redacts CLI calls in native tool request variants", request => {
+  const events = [
+    { type: "assistant.message", data: { toolRequests: [{ id: "call", ...request }] } },
+    { type: "tool.execution_complete", data: { toolCallId: "call", output: "PRIVATE" } },
+  ];
+  expect(JSON.stringify(redactArtifactToolCalls(events))).not.toContain("PRIVATE");
 });
 
 it("preserves context attribution, explicit tool classification, and bounded research metadata", () => {

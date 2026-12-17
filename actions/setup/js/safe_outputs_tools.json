@@ -2364,7 +2364,6 @@
     "inputSchema": {
       "type": "object",
       "required": ["name"],
-      "oneOf": [{ "required": ["content"] }, { "required": ["file"] }],
       "properties": {
         "name": {
           "type": "string",

@@ -16,6 +16,14 @@ const labels = {
   prompt_import_tree: "aw-prompts/prompt-import-tree.json",
 };
 
+function artifactEvidenceFailure(warnings) {
+  if (!warnings.length) return "";
+  if (warnings.some(({ field }) => field === "agent_output")) {
+    return "Artifact publication requires readable, complete agent output; refusing to proceed.";
+  }
+  return "Artifact publication requires complete, readable detection evidence; refusing to proceed.";
+}
+
 function uninspectable(what, reason) {
   return `${what} was NOT analyzed: ${reason}. Treat this channel as unexamined rather than empty, and do not draw any conclusion about its contents. This is a staging or configuration failure, not evidence of a threat: do NOT report a threat on the basis of this notice alone.`;
 }
@@ -345,4 +353,14 @@ function readHostPrompt(file) {
   return input.content;
 }
 
-module.exports = { loadArtifacts, labels, uninspectable, warning, readHostPrompt, inspect, inspectAgentOutput, listPatchFiles };
+module.exports = {
+  loadArtifacts,
+  labels,
+  uninspectable,
+  warning,
+  readHostPrompt,
+  inspect,
+  inspectAgentOutput,
+  listPatchFiles,
+  artifactEvidenceFailure,
+};

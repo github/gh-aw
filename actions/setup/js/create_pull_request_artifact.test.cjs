@@ -5,7 +5,7 @@ const { main } = require("./create_pull_request_artifact.cjs");
 const { loadHandlers, processMessages } = require("./safe_output_handler_manager.cjs");
 
 const sha = "a".repeat(40);
-const pr = { number: 7, head: { sha }, base: { repo: { id: 17, full_name: "org/project" } } };
+const pr = { number: 7, head: { sha, repo: { full_name: "org/project" } }, base: { repo: { id: 17, full_name: "org/project" } } };
 const message = { type: "create_pull_request_artifact", name: "Build report", content: "## Verified" };
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const visual = { ...message, content: "![After](after.png)", attachments: [{ name: "after.png", data: png }] };
@@ -78,6 +78,37 @@ describe("PR artifacts", () => {
     expect(request.mock.calls[0][1]).toMatchObject({ body: content, type: "embedded_html", commit_oid: sha });
   });
 
+  it("preserves escaped text without turning it into HTML or bypassing mention sanitization", async () => {
+    const content = "<p>1 &lt; 2 &amp;lt; 3 &#60;script&#x3e; @someone</p>";
+    expect(await (await main())({ ...message, artifact_type: "embedded_html", content })).toMatchObject({ success: true });
+    const body = request.mock.calls[0][1].body;
+    expect(body).toContain("1 &lt; 2 &amp;lt; 3 &#60;script&#x3e;");
+    expect(body).not.toContain("<script>");
+    expect(body).toContain("`@someone`");
+  });
+
+  it("skips a triggering target outside PR context in live and preview modes", async () => {
+    global.context.payload = {};
+    global.context.eventName = "workflow_dispatch";
+    const handler = await main({ max: 2 });
+    for (const result of [await handler(message), await handler.validatePreview(message)]) {
+      expect(result).toMatchObject({ success: false, skipped: true, artifact: { outcome: "skipped" } });
+    }
+    expect(get).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("reports the non-PR triggering target as skipped through the manager", async () => {
+    vi.stubEnv("GH_AW_DETECTION_CONCLUSION", "success");
+    global.context.payload = {};
+    global.context.eventName = "workflow_dispatch";
+    const handlers = await loadHandlers({ [message.type]: { target: "triggering" } });
+    const { results } = await processMessages(handlers, [message]);
+    expect(results[0]).toMatchObject({ skipped: true });
+    expect(get).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it.each([
     [{ name: "12" }],
     [{ name: "../file" }],
@@ -107,6 +138,17 @@ describe("PR artifacts", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it("fails closed when the live PR head or base repository is missing", async () => {
+    for (const data of [
+      { ...pr, head: null },
+      { ...pr, base: { repo: null } },
+    ]) {
+      get.mockResolvedValueOnce({ data });
+      expect(await (await main())(message)).toMatchObject({ success: false });
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("never infers a historical evaluation from a live API read", async () => {
     global.context.payload = {};
     expect(await (await main({ target: "*" }))({ ...message, pull_request_number: 7 })).toMatchObject({ artifact: { error_class: "invalid_commit" } });
@@ -120,6 +162,25 @@ describe("PR artifacts", () => {
     expect(await (await main())(message)).toMatchObject({ artifact: { error_class: "invalid_target" } });
     expect(get).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["fork", { full_name: "fork/project" }],
+    ["missing repository", null],
+    ["missing repository name", {}],
+  ])("rejects a %s head before any publication or upload", async (_label, headRepo) => {
+    get.mockResolvedValue({ data: { ...pr, head: { sha, repo: headRepo } } });
+    for (const report of [message, visual]) {
+      expect(await (await main())(report)).toMatchObject({ artifact: { error_class: "invalid_target" } });
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the head repository after uploading before publication", async () => {
+    request.mockResolvedValueOnce({ data: { upload_token: "grant" } }).mockResolvedValueOnce({ data: { url: "https://github.com/user-attachments/assets/abc" } });
+    get.mockResolvedValueOnce({ data: pr }).mockResolvedValueOnce({ data: { ...pr, head: { sha, repo: { full_name: "fork/project" } } } });
+    expect(await (await main())(visual)).toMatchObject({ artifact: { error_class: "invalid_target" } });
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it("validates staged and protected previews without uploads or reads", async () => {
@@ -166,6 +227,15 @@ describe("PR artifacts", () => {
     expect(request.mock.calls[1][1].data).toEqual(Buffer.from(png, "base64"));
     expect(request.mock.calls[2][1].body).toBe(`![After](${url})\n${example}`);
     expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it("accepts uppercase PNG screenshot extensions", async () => {
+    const url = "https://github.com/user-attachments/assets/abc";
+    request.mockResolvedValueOnce({ data: { upload_token: "grant" } }).mockResolvedValueOnce({ data: { url } });
+    const report = { ...visual, content: "![After](after.PNG)", attachments: [{ name: "after.PNG", data: png }] };
+    expect(await (await main({ allowed_extensions: [".png"] }))(report)).toMatchObject({ success: true });
+    expect(request.mock.calls[0][1].name).toBe("after.PNG");
+    expect(request.mock.calls[2][1].body).toBe(`![After](${url})`);
   });
 
   it("does not publish when the PR changes during upload", async () => {
