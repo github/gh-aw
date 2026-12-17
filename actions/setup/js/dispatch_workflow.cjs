@@ -15,7 +15,7 @@ const { resolveTargetRepoConfig, parseRepoSlug, validateTargetRepo } = require("
 const { logStagedPreviewInfo } = require("./staged_preview.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 const { buildAwContext, resolveWorkQueueRuntime } = require("./aw_context.cjs");
-const { currentClaimHandle } = require("./work_queue_claim_scope.cjs");
+const { currentClaimHandle } = require("./work_queue_client.cjs");
 const { loadTemporaryIdMapFromResolved, resolveIssueNumber, replaceTemporaryIdReferences } = require("./temporary_id.cjs");
 const { dispatchWorkflow } = require("./dispatch_workflow_transport.cjs");
 
@@ -172,14 +172,12 @@ async function main(config = {}) {
     if (message.type === "work_queue_dispatch_next") {
       if (!config.work_queue_enabled || isCrossRepoDispatch) return { success: false, error: "work_queue_dispatch_next requires a same-repository queue dispatcher" };
       try {
-        const { dispatchQueueIntent } = require("./work_queue_dispatch.cjs");
+        const { dispatchQueueIntent } = require("./work_queue_client.cjs");
         const receipt = await dispatchQueueIntent({
           message,
           config,
           queueClient: github,
           dispatchClient: githubClient,
-          context,
-          core,
           remainingDispatches: maxCount - processedCount - queueDispatches,
           staged: isStaged,
         });

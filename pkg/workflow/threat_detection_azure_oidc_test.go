@@ -68,7 +68,7 @@ func TestDetectionJobAzureOIDCAWFVersion(t *testing.T) {
 				}
 			}
 
-			job, err := NewCompiler().buildDetectionJob(data)
+			job, err := NewCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
 			if tt.wantErr {
 				require.ErrorContains(t, err, "github-oidc requires AWF v0.25.3 or newer")
 				assert.Contains(t, err.Error(), "safe-outputs.threat-detection.engine.auth.type")

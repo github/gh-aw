@@ -459,7 +459,7 @@ structs = {}
 # Threat detection is a policy config, not a row in the built-in handler table.
 handler_fields = {"ThreatDetection"}
 
-for path in Path("pkg/workflow").glob("*.go"):
+for path in Path("pkg/workflow").rglob("*.go"):
     if path.name.endswith("_test.go"):
         continue
     content = path.read_text()
@@ -1909,7 +1909,7 @@ echo "Running TYPE-008: create_check_run Handler and Dual-Permission Profile..."
 check_create_check_run_handler() {
     local handler="actions/setup/js/create_check_run.cjs"
     local go_config="pkg/workflow/create_check_run.go"
-    local handler_registry="pkg/workflow/safe_output_handlers.go"
+    local handler_registry="pkg/workflow/safe_outputs_handler_registry_workflow.go"
     local failed=0
 
     # Per spec Section 7.3 (v1.23.0): create_check_run handler must exist
@@ -1939,7 +1939,7 @@ check_create_check_run_handler() {
             failed=1
         fi
         # Verify the target-conditional branch exists in the registry
-        create_check_run_section=$(grep -A 15 '"create-check-run"' "$handler_registry" 2>/dev/null || true)
+        create_check_run_section=$(grep -A 15 'key: "create-check-run"' "$handler_registry" 2>/dev/null || true)
         if ! grep -q "Target" <<< "$create_check_run_section"; then
             log_high "TYPE-008: create_check_run permission builder does not branch on Target field (Section 7.3 v1.23.0)"
             failed=1
@@ -1974,9 +1974,9 @@ check_create_check_run_handler
 # TYPE-009: add_comment discussions Permission Opt-In Default (Section 7.1, v1.24.0)
 echo "Running TYPE-009: add_comment discussions Permission Opt-In Default..."
 check_add_comment_discussions_optin() {
-    local go_config="pkg/workflow/add_comment.go"
+    local go_config="pkg/workflow/model/safe_outputs.go"
     local tools_json="actions/setup/js/safe_outputs_tools.json"
-    local handler_registry="pkg/workflow/safe_output_handlers.go"
+    local handler_registry="pkg/workflow/safe_outputs_handler_registry_comments.go"
     local failed=0
 
     # Per spec Section 7.1 (v1.24.0): discussions:write permission is opt-in for add_comment.
@@ -2373,12 +2373,14 @@ check_mention_credential_confinement
 
 # SEC-009: Work-Queue Claim Adapter Repository Authorization (Section 3.x cross-repository rules)
 # Declared Claim adapters MUST specify a fixed literal target-repo validated by
-# work_queue_claim_adapters.cjs; every selected repository MUST pass assertClaimAuthorized
-# before effects execute; rejection carries E004 with work_queue_effect_scope_denied.
+# pkg/workqueue/adapters.go; every selected repository MUST pass Claim authorization
+# (assertClaimAuthorized in work_queue_client.cjs) before effects execute; rejection
+# carries E004 with work_queue_effect_scope_denied (pkg/workqueue/claim_authorize.go).
 echo "Running SEC-009: Work-Queue Claim Adapter Repository Authorization..."
 check_claim_adapter_authorization() {
-    local adapters="actions/setup/js/work_queue_claim_adapters.cjs"
-    local finish="actions/setup/js/finish_work_queue_claim.cjs"
+    local adapters="pkg/workqueue/adapters.go"
+    local authorize="pkg/workqueue/claim_authorize.go"
+    local client="actions/setup/js/work_queue_client.cjs"
     local failed=0
 
     if [ ! -f "$adapters" ]; then
@@ -2389,17 +2391,25 @@ check_claim_adapter_authorization() {
             log_high "SEC-009: Claim adapters do not require a fixed literal target-repo"
             failed=1
         fi
-        if ! grep -qE "assertClaimAuthorized\(" "$adapters"; then
-            log_high "SEC-009: Claim adapters do not authorize selected repositories via assertClaimAuthorized"
+        if ! grep -qE "\.authorize\(ctx, message" "$adapters"; then
+            log_high "SEC-009: Claim adapters do not authorize selected repositories before effects execute"
             failed=1
         fi
     fi
 
-    if [ ! -f "$finish" ]; then
-        log_high "SEC-009: Claim authorization module missing: $finish"
+    if [ ! -f "$authorize" ]; then
+        log_high "SEC-009: Claim authorization module missing: $authorize"
         failed=1
-    elif ! grep -qE "work_queue_effect_scope_denied.*E004" "$finish"; then
+    elif ! grep -qE "E004.*work_queue_effect_scope_denied" "$authorize"; then
         log_high "SEC-009: Repository allowlist rejection does not carry E004 with work_queue_effect_scope_denied"
+        failed=1
+    fi
+
+    if [ ! -f "$client" ]; then
+        log_high "SEC-009: Claim client module missing: $client"
+        failed=1
+    elif ! grep -qE "async function assertClaimAuthorized\(" "$client"; then
+        log_high "SEC-009: Claim client does not authorize selected repositories via assertClaimAuthorized"
         failed=1
     fi
 
@@ -2651,7 +2661,7 @@ check_signed_commit_delivery() {
         failed=1
     fi
 
-    if ! grep -qE "allowGitPushFallback = true" "$helper" || [ "$(grep -cE 'if \(allowGitPushFallback === false\)' "$helper" || true)" -lt 1 ]; then
+    if ! grep -qE "allowGitPushFallback = true" "$helper" || [ "$(grep -cE 'if \(allowGitPushFallback === false( \|\||\))' "$helper" || true)" -lt 1 ]; then
         log_high "SCD-003: allowGitPushFallback: false is not honored to refuse unsigned git-push fallback"
         failed=1
     fi
@@ -2739,7 +2749,7 @@ check_transport_integrity
 # allow-private-repos: true; runtime lists MUST NOT fetch LFS or submodules.
 echo "Running RCR-001: Runtime Repository-List Checkouts..."
 check_runtime_repository_checkouts() {
-    local parser="pkg/workflow/checkout_config_parser.go"
+    local parser="pkg/workflow/feature/checkout/checkout.go"
     local runtime="actions/setup/js/checkout_dynamic.cjs"
     local failed=0
 
@@ -3701,16 +3711,16 @@ check_imported_config_precedence() {
     fi
 
     # Explicit local steer (including false) removes the imported value before merging.
-    if ! grep -A2 -E 'topRawSafeOutputs\["steer"\]' "$imports" | grep -q 'delete(config, "steer")'; then
+    if ! grep -A2 -E 'authored\.Keys\["steer"\]' "$imports" | grep -q 'delete(config, "steer")'; then
         log_high "CFG-001: Explicit local safe-outputs.steer does not take precedence over imported steer"
         failed=1
     fi
     # Imported create-pull-request fields apply only when the local field is omitted.
-    if ! grep -qE 'localConfig\["expires"\]; !defined' "$imports"; then
+    if ! grep -qE 'if !authored\.PRExpires' "$imports"; then
         log_high "CFG-001: Imported create-pull-request.expires may override an explicit local value"
         failed=1
     fi
-    if ! grep -qE 'localConfig\["draft"\]; !defined' "$imports"; then
+    if ! grep -qE 'if !authored\.PRDraft' "$imports"; then
         log_high "CFG-001: Imported create-pull-request.draft may override an explicit local value"
         failed=1
     fi

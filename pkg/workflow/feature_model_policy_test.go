@@ -173,7 +173,6 @@ func TestModelPolicySlice_PolicyErrorPrecedesAdaptive(t *testing.T) {
 	const source = "---\non: workflow_dispatch\nengine: copilot\n---\nRun.\n"
 	compiler := NewCompiler()
 	path := filepath.Join(t.TempDir(), "workflow.md")
-	compiler.resetForParse(path)
 	parsed, err := compiler.parseStringFrontmatter(source, path)
 	require.NoError(t, err)
 	// Exercise semantic validation independently of the frontmatter schema.

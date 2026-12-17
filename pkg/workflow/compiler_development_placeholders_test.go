@@ -21,6 +21,7 @@ func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 	for _, dryRun := range []bool{false, true} {
 		t.Run(map[bool]string{false: "normal", true: "dry-run"}[dryRun], func(t *testing.T) {
 			c := NewFileCompiler(CompilerOptions{DryRun: dryRun})
+			c.startJobTracking()
 			c.repoConfigLoaded = true
 			producer := &Job{
 				Name: "prepare", Uses: "owner/repo/.github/workflows/prepare.yml@main",
@@ -195,6 +196,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 		t.Run(policy, func(t *testing.T) {
 			t.Setenv(compilerenv.RequireSelfHostedRunners, "")
 			c := NewFileCompiler(CompilerOptions{DryRun: true})
+			c.startJobTracking()
 			c.repoConfigLoaded = true
 			switch policy {
 			case "flag":
@@ -214,7 +216,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 			}
 			custom := &Job{Name: "prepare", RunsOn: "runs-on: ${{ matrix.runner }}", Strategy: "strategy:\n  matrix:\n    runner: [self-hosted]"}
 			require.NoError(t, c.jobManager.AddJob(custom))
-			managed, err := c.buildCallWorkflowJob(data, "worker", "")
+			managed, err := c.buildCallWorkflowJob(c.jobManager, data, "worker", "")
 			require.NoError(t, err)
 			assert.Equal(t, map[string]string{"result": "''"}, managed.Outputs)
 			require.NoError(t, c.jobManager.AddJob(managed))

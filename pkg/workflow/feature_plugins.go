@@ -50,7 +50,7 @@ func (c *Compiler) resolvePlugins(
 }
 
 // CompileToYAML callers can supply or change plugins after parsing.
-func (c *Compiler) validateResolvedPlugins(workflowData *WorkflowData) error {
+func (c engineBinding) validateResolvedPlugins(workflowData *WorkflowData) error {
 	if !isPluginsEnabled(workflowData) {
 		return nil
 	}
@@ -75,7 +75,7 @@ func (c *Compiler) validateResolvedPlugins(workflowData *WorkflowData) error {
 
 func isPluginsEnabled(input engineInput) bool {
 	workflowData := engineSettings(input)
-	return workflowData != nil && workflowData.Slices.Plugins.Enabled()
+	return workflowData != nil && workflowData.Plugins().Enabled()
 }
 
 func (c *Compiler) resolveFrontmatterPluginRefs(workflowData *WorkflowData) error {

@@ -131,12 +131,16 @@ function resolveRunGenAiServerAddress(awInfo) {
   return genAiServerAddress(awInfo?.genai_server_address) || genAiServerAddress(process.env.GH_AW_INFO_GENAI_ENDPOINT);
 }
 
-/** True when OTEL_SEMCONV_STABILITY_OPT_IN contains gen_ai_v1 (spec §6.7). */
+/**
+ * True unless OTEL_SEMCONV_STABILITY_OPT_IN contains gen_ai_compat (spec §6.7).
+ * gen_ai_v1 and gen_ai_latest_experimental are accepted but no longer required;
+ * gen_ai_compat takes precedence when both are listed.
+ */
 function isGenAiV1() {
-  return (process.env.OTEL_SEMCONV_STABILITY_OPT_IN || "")
+  return !(process.env.OTEL_SEMCONV_STABILITY_OPT_IN || "")
     .split(",")
     .map(s => s.trim())
-    .includes("gen_ai_v1");
+    .includes("gen_ai_compat");
 }
 
 const GEN_AI_SCHEMA_URL = "https://opentelemetry.io/schemas/1.45.0";

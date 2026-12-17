@@ -54,20 +54,20 @@ func literalEngineReleaseVersion(version string) bool {
 	return engineReleaseVersionPattern.MatchString(version)
 }
 
-func (c *Compiler) validateEngineReleaseCooldowns(data *WorkflowData, markdownPath string) error {
+func (c *Compiler) validateEngineReleaseCooldowns(engines engineBinding, data *WorkflowData, markdownPath string) error {
 	if data == nil {
 		return nil
 	}
-	if err := c.validateEngineReleaseCooldown(data, markdownPath); err != nil {
+	if err := c.validateReleaseCooldown(engines, data.Engine, data.SelectedEngine(), markdownPath); err != nil {
 		return err
 	}
 	if IsDetectionJobEnabled(data.SafeOutputs) && !data.SafeOutputs.ThreatDetection.EngineDisabled {
-		id := c.getThreatDetectionEngineID(data)
+		id := engines.getThreatDetectionEngineID(data)
 		var def *EngineDefinition
 		if ResolveEngineID(data) == id {
 			def = data.SelectedEngine()
 		}
-		if err := c.validateReleaseCooldown(bundledDetectorConfig(data, id), def, markdownPath, c.stringInput || c.stringRun); err != nil {
+		if err := c.validateReleaseCooldown(engines, bundledDetectorConfig(data, id), def, markdownPath); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}
@@ -81,7 +81,7 @@ type engineReleaseTarget struct {
 	endpoint    string
 }
 
-func (c *Compiler) engineReleaseTarget(config *EngineConfig, def *EngineDefinition) (engineReleaseTarget, bool) {
+func (c engineBinding) engineReleaseTarget(config *EngineConfig, def *EngineDefinition) (engineReleaseTarget, bool) {
 	id := config.ID
 	if def == nil && c.engineCatalog != nil {
 		def = c.engineCatalog.Get(id)
@@ -138,14 +138,7 @@ func (c *Compiler) engineReleaseTarget(config *EngineConfig, def *EngineDefiniti
 	return engineReleaseTarget{id: id, version: version, packageName: packageName, endpoint: endpoint}, true
 }
 
-func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPath string) error {
-	if data == nil {
-		return nil
-	}
-	return c.validateReleaseCooldown(data.Engine, data.SelectedEngine(), markdownPath, c.stringInput || c.stringRun)
-}
-
-func (c *Compiler) validateReleaseCooldown(config *EngineConfig, def *EngineDefinition, markdownPath string, offline bool) error {
+func (c *Compiler) validateReleaseCooldown(engines engineBinding, config *EngineConfig, def *EngineDefinition, markdownPath string) error {
 	if config == nil || config.Command != "" {
 		return nil
 	}
@@ -153,14 +146,14 @@ func (c *Compiler) validateReleaseCooldown(config *EngineConfig, def *EngineDefi
 	if days == 0 {
 		return nil
 	}
-	target, supported := c.engineReleaseTarget(config, def)
+	target, supported := engines.engineReleaseTarget(config, def)
 	if !supported {
 		return nil
 	}
 	now := c.releaseCheckTime()
-	metadata := c.engineReleaseMetadata(target, offline)
-	if c.ctx != nil && c.ctx.Err() != nil {
-		return c.ctx.Err()
+	metadata := c.engineReleaseMetadata(target, c.stringInput || c.stringRun)
+	if err := c.requestContext().Err(); err != nil {
+		return err
 	}
 	if metadata.err != nil {
 		c.warnEngineReleaseCooldown(target, markdownPath, metadata.err)

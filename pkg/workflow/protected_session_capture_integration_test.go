@@ -106,7 +106,7 @@ execve("/usr/bin/python3", ["/usr/bin/python3", "-c", ` + string(recorderJSON) +
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(scripts, engine.harnessScriptFilename()), []byte(harness), 0o600))
 	command := "export RUNNER_TEMP=" + shellEscapeArg(workspace) + "; " +
-		engine.buildBehaviorDefinedEngineCommand(def.Behaviors.Execution, &EngineRun{phase: runPhaseAgent, EngineConfig: &EngineConfig{}})
+		engine.buildBehaviorDefinedEngineCommand(def.Behaviors.Execution, NewMainEngineRun(&WorkflowData{Engine: &EngineConfig{}}))
 	require.Contains(t, command, `exec "$GH_AW_NODE_EXEC"`)
 	capture := filepath.Join(root, "capture")
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)

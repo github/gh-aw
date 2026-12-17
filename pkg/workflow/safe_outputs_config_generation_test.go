@@ -289,7 +289,7 @@ func TestGenerateSafeOutputsConfigNeutralizesAllUnresolvableNeedsForms(t *testin
 	assert.Empty(t, addCommentConfig["data_schema"])
 }
 
-func TestGenerateSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing.T) {
+func TestPrepareSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing.T) {
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
 			Needs: []string{"setup", "approval_allowlist"},
@@ -306,10 +306,13 @@ func TestGenerateSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data, nil, "setup")
+	result, err := NewCompiler().prepareSafeOutputsConfig("", data, []string{"setup"})
 	require.NoError(t, err)
 	assert.Contains(t, result, "needs.setup.outputs.pull_request_number")
 	assert.NotContains(t, result, "needs.approval_allowlist")
+	handler, err := marshalSafeOutputsConfig(runtimeSafeOutputBuilder("approve_workflow_run")(data.SafeOutputs))
+	require.NoError(t, err)
+	assert.Contains(t, string(handler), "needs.approval_allowlist.outputs.eligible_pull_request_numbers")
 }
 
 func TestSanitizeAgentSafeOutputsConfigNoOp(t *testing.T) {

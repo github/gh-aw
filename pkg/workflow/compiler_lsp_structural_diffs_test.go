@@ -20,6 +20,26 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestStructuralDiffJobEligibility(t *testing.T) {
+	data := &WorkflowData{
+		Tools:       &ToolsConfig{LSP: lsp.Resolved{StructuralDiffs: true}},
+		SafeOutputs: &SafeOutputsConfig{},
+	}
+	const message = "structural diff capture requires a workflow with activation and unified-session publication"
+	require.EqualError(t, NewCompiler().addStructuralDiffJob(NewJobManager(), data, false), message)
+
+	jobs := NewJobManager()
+	require.NoError(t, NewCompiler().addStructuralDiffJob(jobs, data, true))
+	job, ok := jobs.GetJob(structuralDiffsJobName)
+	require.True(t, ok)
+	assert.Equal(t, []string{"activation", "agent"}, job.Needs)
+	assert.Equal(t, "always() && !cancelled() && needs.agent.result != 'skipped' && needs.agent.result != 'cancelled'", job.If)
+
+	data.Tools.WorkQueue.Config.Enabled = true
+	data.Tools.WorkQueue.Config.Worker = true
+	require.EqualError(t, NewCompiler().addStructuralDiffJob(NewJobManager(), data, true), message)
+}
+
 func TestStructuralDiffJobConsumers(t *testing.T) {
 	for _, tc := range []struct {
 		name, engine, tools string

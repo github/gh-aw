@@ -30,21 +30,73 @@ type workflowBuildContext struct {
 	markdownDir string
 	document    *aw.Document
 	skills      skills.Config
+	schedules   scheduleAnnotations
 
 	engineSetup  *engineSetupResult
 	toolsResult  *toolsProcessingResult
 	workflowData *WorkflowData
 }
 
-// ParseWorkflowFile parses a workflow markdown file and returns a WorkflowData structure.
-// This is the main orchestration function that coordinates all compilation phases.
+// ParseWorkflowFile resolves a workflow and its imports without building jobs.
 func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error) {
-	defer c.finishRun(c.engineCatalog)
-	c.resetForParse(markdownPath)
+	return c.parseFile(c.inputsFor(markdownPath))
+}
 
+func (c *Compiler) parseFile(file fileInputs) (*WorkflowData, error) {
+	resolver := c.workflowResolver(file)
+	defer c.acceptResolution(resolver)
+
+	data, err := c.parseWorkflowFile(resolver)
+	// Formatted import diagnostics intentionally omit the underlying error chain.
+	if cancelErr := resolver.requestContext().Err(); cancelErr != nil {
+		return nil, cancelErr
+	}
+	return data, err
+}
+
+func (c *Compiler) workflowResolver(file fileInputs) *Compiler {
+	c.configureGHESCompatibility()
+	cache := c.getSharedImportCache()
+	cache.SetContext(file.ctx)
+	c.importRequestBound = true
+
+	r := c.sourceResolver(file.path, cache)
+	r.workflowIdentifier, r.repositorySlug = file.identifier, file.repositorySlug
+	r.stringInput, r.inlinePrompt = c.stringInput, c.inlinePrompt
+	r.engineBinding = c.engineBinding
+	r.configuredModelValidator = c.configuredModelValidator
+	r.dryRun, r.forceStaged, r.trialMode = c.dryRun, c.forceStaged, c.trialMode
+	r.useSamples, r.refreshStopTime = c.useSamples, c.refreshStopTime
+	r.defaultGHHost, r.repositoryPins = c.defaultGHHost, c.repositoryPins
+	r.ghesArtifactCompat, r.skipValidation = c.ghesArtifactCompat, c.skipValidation
+	r.allowActionRefs, r.actionMode = c.allowActionRefs, c.actionMode
+	r.actionCache, r.actionResolver, r.actionPinWarnings = c.actionCache, c.actionResolver, c.actionPinWarnings
+	r.featureUsage, r.tipsShown = make(map[string]int), c.tipsShown
+	r.worker = c.worker
+	c.workflowReads = workflowReadRecorder{}
+	if r.worker != nil && file.path != "" {
+		c.workflowReads.recordPath(file.path)
+	}
+	return r
+}
+
+// Failed parses contribute notices and reads too.
+func (c *Compiler) acceptResolution(r *Compiler) {
+	c.importRequestBound = false
+	c.importCache.SetContext(c.ctx)
+	c.addFileContribution(r.fileContribution)
+	c.diagnostics = append(c.diagnostics, r.diagnostics...)
+	// The worker's cache observes includes, including those from nested engine
+	// inspection. Direct reads such as the stop-time lock belong to the resolver.
+	c.workflowReads.absorb(r.workflowReads)
+	c.collectWorkflowReads()
+}
+
+func (c *Compiler) parseWorkflowFile(resolver *Compiler) (*WorkflowData, error) {
+	markdownPath := resolver.markdownPath
 	orchestratorWorkflowLog.Printf("Starting workflow file parsing: %s", markdownPath)
 
-	parseResult, err := c.parseFrontmatterSection(markdownPath)
+	parseResult, err := resolver.parseFrontmatterSection(markdownPath)
 	if err != nil {
 		return nil, err
 	}
@@ -53,14 +105,14 @@ func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error)
 		return nil, err
 	}
 	ctx := newWorkflowBuildContext(parseResult)
-	if err := c.setupWorkflowBuildContext(ctx); err != nil {
+	if err := resolver.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	c.ensureSharedActionCacheAndResolver()
-	if err := c.validateWorkflowBuildContext(ctx); err != nil {
+	resolver.actionCache, resolver.actionResolver = c.ensureSharedActionCacheAndResolver()
+	if err := resolver.validateWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	if err := c.populateWorkflowBuildContext(ctx); err != nil {
+	if err := resolver.populateWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
 	orchestratorWorkflowLog.Printf("Workflow file parsing completed successfully: %s", markdownPath)
@@ -86,6 +138,7 @@ func newWorkflowBuildContext(parseResult *frontmatterParseResult) *workflowBuild
 		markdownDir: parseResult.markdownDir,
 		document:    parseResult.document,
 		skills:      parseResult.skills,
+		schedules:   parseResult.schedules,
 	}
 }
 
@@ -176,7 +229,8 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 			"tools.web-fetch", "web-fetch", "The built-in web fetch MCP server requires the AWF agent sandbox",
 			"Enable the AWF sandbox:\n\nsandbox:\n  agent:\n    id: awf"))
 	}
-	if err := c.validateResolvedEngineEnvSecrets(ctx); err != nil {
+	resolution := engineResolution{c, engineSetup.engines}
+	if err := resolution.validateResolvedEngineEnvSecrets(ctx); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
 	ctx.workflowData.Connectors.Resolved = connectorConfigs
@@ -184,7 +238,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		return c.formatEngineSetupError(ctx, err)
 	}
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
-	ctx.workflowData.EngineDefinitions = c.workflowEngineDefinitions(engineSetup.engineSetting)
+	ctx.workflowData.EngineDefinitions = engineSetup.engines.workflowEngineDefinitions(c.baseCatalog, engineSetup.engineSetting)
 	ctx.workflowData.Document.Source = model.NewSourceDocument(ctx.document)
 	return nil
 }
@@ -256,7 +310,8 @@ func (c *Compiler) validateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := validateModelRoutingWithCache(ctx.workflowData, ctx.engineSetup.agenticEngine.GetID(), c.actionCache); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
-	if err := c.validateWorkflowEngineSettings(ctx.cleanPath, ctx.workflowData); err != nil {
+	resolution := engineResolution{c, ctx.engineSetup.engines}
+	if err := resolution.validateWorkflowEngineSettings(ctx.cleanPath, ctx.workflowData); err != nil {
 		return err
 	}
 	return c.validateWorkflowToolConfigurations(ctx)
@@ -283,7 +338,7 @@ func (c *Compiler) validateWorkflowModelAliasMap(ctx *workflowBuildContext) erro
 	return c.validateModelAliasMap(ctx.workflowData.ModelPolicy.Aliases, ctx.workflowData.ModelPolicy.MainAliases, engineModel, ctx.cleanPath)
 }
 
-func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData) error {
+func (c engineResolution) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData) error {
 	// Preserve legacy ParseWorkflowFile error precedence: return the first
 	// engine-setting validation failure in the same order the monolithic
 	// implementation executed these checks.
@@ -294,7 +349,7 @@ func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData
 		c.validatePlaywrightMode,
 		c.validateLSPSupport,
 		c.validateEngineHarnessScript,
-		c.validateEngineFallbackModels,
+		func(data *WorkflowData) error { return validateEngineFallbackModelsWithPins(data, c.enginePins()) },
 		c.validateEngineDriver,
 		c.validateEngineMCPSessionTimeout,
 		c.validateEngineMCPToolTimeout,
@@ -347,6 +402,9 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.extractYAMLSections(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
+	triggers := &ctx.workflowData.Triggers
+	triggers.YAML = ctx.schedules.addFriendlyScheduleComments(triggers.YAML)
+	triggers.ScheduleSources = ctx.schedules.sources
 	if err := c.resolveSettingsFeatures(ctx); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}

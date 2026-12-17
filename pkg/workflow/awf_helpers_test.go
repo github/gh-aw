@@ -1381,7 +1381,8 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
-			compiler.markdownPath = "/tmp/gemini-egress.md"
+			const path = "/tmp/gemini-egress.md"
+			compiler.markdownPath = path
 			for _, cache := range []string{"cold", "workflow", "compiler"} {
 				t.Run(cache, func(t *testing.T) {
 					data := &WorkflowData{
@@ -1402,16 +1403,21 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 						data.Engine.Env["GEMINI_API_BASE_URL"] = tt.customURL
 					}
 					if cache != "cold" {
+						inputs := compiler.inputsFor(path)
+						if cache == "workflow" {
+							inputs.path = ""
+						}
+						require.NoError(t, compiler.resetForCompile(data, inputs))
 						sanitizerDomains, err := compiler.computeAllowedDomainsForSanitization(data)
 						require.NoError(t, err)
 						assert.Contains(t, splitDomainList(sanitizerDomains), tt.wantTarget)
-						assert.Equal(t, tt.wantDirect, slices.Contains(splitDomainList(compiler.compileState.allowedDomains), tt.wantTarget))
 						repeated, err := compiler.computeAllowedDomainsForSanitization(data)
 						require.NoError(t, err)
 						assert.Equal(t, sanitizerDomains, repeated)
 					}
 
-					steps := getEngineExecutionStepsWithPins(NewGeminiEngine(), NewMainEngineRun(data), "test.log", compiler.pinServices())
+					pins := compiler.pinServices()
+					steps := getEngineExecutionStepsWithPins(NewGeminiEngine(), newMainEngineRun(data, pins, nil), "test.log", pins)
 					require.Len(t, steps, 2)
 					stepContent := strings.Join(steps[1], "\n")
 
@@ -1481,8 +1487,10 @@ func TestAgyCustomGeminiTargetIsAllowedWithoutDefaultUpstream(t *testing.T) {
 	sanitizationDomains, err := compiler.computeAllowedDomainsForSanitization(data)
 	require.NoError(t, err)
 	assert.Contains(t, splitDomainList(sanitizationDomains), customTarget)
-	assert.Contains(t, splitDomainList(compiler.compileState.allowedDomains), customTarget)
-	assert.NotContains(t, splitDomainList(compiler.compileState.allowedDomains), DefaultGeminiAPITarget)
+	agentDomains, err := compiler.computeAllowedDomainsForFirewall(data)
+	require.NoError(t, err)
+	assert.Contains(t, splitDomainList(agentDomains), customTarget)
+	assert.NotContains(t, splitDomainList(agentDomains), DefaultGeminiAPITarget)
 
 	steps := NewAgyEngine().GetExecutionSteps(NewMainEngineRun(data), "test.log")
 	require.Len(t, steps, 1)

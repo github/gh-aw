@@ -2,7 +2,6 @@
   "version": 1,
   "description": "Construct an actual typed number from each literal before applying the container and calling the typed canonical API; never JSON-round-trip the constructed value.",
   "go_api": "github.com/github/gh-aw/pkg/workqueue.CanonicalValue",
-  "js_api": "actions/setup/js/work_queue_codec.cjs#canonical",
   "containers": {
     "root": "value",
     "object": "{\"value\": value}",

@@ -138,7 +138,7 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildUploadCodeCoverageJob(data, "agent")
+	job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
@@ -230,7 +230,7 @@ func TestBuildUploadCodeCoverageJobRespectsZeroWaitTimeout(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildUploadCodeCoverageJob(data, "agent")
+	job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
@@ -257,7 +257,7 @@ func TestBuildUploadCodeCoverageJobUsesSafeOutputsGitHubTokenFallback(t *testing
 		},
 	}
 
-	job, err := c.buildUploadCodeCoverageJob(data, "agent")
+	job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
@@ -289,7 +289,7 @@ func TestBuildUploadCodeCoverageJobMintsGitHubAppToken(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildUploadCodeCoverageJob(data, "agent")
+	job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
@@ -317,7 +317,7 @@ func TestBuildUploadCodeCoverageJobMissingConfig(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	_, err := c.buildUploadCodeCoverageJob(data, "agent")
+	_, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err == nil {
 		t.Fatal("Expected error when upload-code-coverage configuration is missing")
 	}

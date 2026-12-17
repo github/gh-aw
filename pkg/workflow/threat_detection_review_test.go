@@ -21,10 +21,10 @@ func TestBundledDetectionPartialEngineOverrides(t *testing.T) {
 			data, err := NewCompiler().ParseWorkflowString(source, "partial.md")
 			require.NoError(t, err)
 			detector := bundledDetectorSetup(data, "claude")
-			require.Equal(t, LLMProviderGitHub, detector.EngineConfig.LLMProvider)
-			require.Equal(t, "2.1.333", detector.EngineConfig.Version)
-			require.Equal(t, catalog == "", detector.EngineConfig.ModelCatalogDisabled)
-			require.Equal(t, "detection", detector.EngineConfig.Env["SHARED"])
+			require.Equal(t, LLMProviderGitHub, detector.EngineConfig().LLMProvider)
+			require.Equal(t, "2.1.333", detector.EngineConfig().Version)
+			require.Equal(t, catalog == "", detector.EngineConfig().ModelCatalogDisabled)
+			require.Equal(t, "detection", detector.EngineConfig().Env["SHARED"])
 			require.Equal(t, "main", data.Engine.Env["SHARED"])
 			lock := compileWorkflowAndReadLock(t, source)
 			require.Contains(t, extractJobSection(lock, "detection"), "GH_AW_LLM_PROVIDER: github")
@@ -53,7 +53,7 @@ func TestBundledDetectionDisabledGoogleOIDCPermissions(t *testing.T) {
 		if telemetry {
 			data.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{}}
 		}
-		job, err := NewCompiler().buildDetectionJob(data)
+		job, err := NewCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
 		require.NoError(t, err)
 		require.Equal(t, telemetry, strings.Contains(job.Permissions.RenderToYAML(), "id-token: write"))
 		require.Contains(t, strings.Join(job.Steps, ""), "custom-scan")
@@ -71,7 +71,7 @@ func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
 	data := &WorkflowData{Engine: &EngineConfig{ID: def.ID}, Jobs: map[string]any{"prepare": nil},
 		SafeOutputs:         &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true, Steps: []any{map[string]any{"run": "echo custom-scan"}}}},
 		EnginePrerequisites: map[string]enginePrerequisites{def.ID: {PreAgentSteps: "pre-agent-steps:\n  - name: Engine prerequisite\n    run: echo ${{ needs.prepare.outputs.value }}\n    env:\n      KEY: ${{ secrets.SETUP_SECRET }}\n"}}}
-	job, err := compiler.buildDetectionJob(data)
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "prepare")
 	content := strings.Join(job.Steps, "")
@@ -215,7 +215,7 @@ func TestBundledDetectionPreservesExplicitlyClearedAPITarget(t *testing.T) {
 		}},
 	}
 	detector := bundledDetectorSetup(data, "copilot")
-	require.Empty(t, detector.EngineConfig.APITarget)
+	require.Empty(t, detector.EngineConfig().APITarget)
 	require.Equal(t, "api.example.com", data.Engine.APITarget)
 }
 

@@ -101,7 +101,7 @@ func (c *Compiler) configureActivationNeedsAndCondition(ctx *activationJobBuildC
 			customJobsBeforeActivation = append(customJobsBeforeActivation, jobName)
 		}
 	}
-	promptReferencedJobs := c.getCustomJobsReferencedInPromptWithNoActivationDep(data)
+	promptReferencedJobs := c.getCustomJobsReferencedInPromptWithNoActivationDep(ctx.inputs.markdownPath, data)
 	for _, jobName := range promptReferencedJobs {
 		if !slices.Contains(customJobsBeforeActivation, jobName) {
 			customJobsBeforeActivation = append(customJobsBeforeActivation, jobName)
@@ -114,7 +114,7 @@ func (c *Compiler) configureActivationNeedsAndCondition(ctx *activationJobBuildC
 	// are added as activation job dependencies so their outputs are available at activation time.
 	// Only jobs with NO explicit needs are added here; jobs with explicit needs that depend on
 	// pre_activation are already captured by getCustomJobsDependingOnPreActivation above.
-	engineEnvJobs := c.getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data)
+	engineEnvJobs := ctx.inputs.getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data)
 	for _, jobName := range engineEnvJobs {
 		if !slices.Contains(customJobsBeforeActivation, jobName) {
 			customJobsBeforeActivation = append(customJobsBeforeActivation, jobName)
@@ -203,11 +203,11 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 	}
 	// Include the engine-specific sub-agent staging directory only when inline agents are enabled.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), ctx.data) {
-		subAgentDir := path.Join(c.engineConfigBaseDir(engineID), "agents")
+		subAgentDir := path.Join(ctx.inputs.engineConfigBaseDir(engineID), "agents")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("            /tmp/gh-aw/%s\n", subAgentDir))
 	}
 	if skillInventoryEnabled {
-		skillDir := path.Join(c.engineConfigBaseDir(engineID), "skills")
+		skillDir := path.Join(ctx.inputs.engineConfigBaseDir(engineID), "skills")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("            /tmp/gh-aw/%s\n", skillDir))
 		ctx.steps = append(ctx.steps, "            /tmp/gh-aw/skill_inventory.json\n")
 	}
@@ -222,7 +222,7 @@ func hasSkillInventory(data *WorkflowData, useSamples ...bool) bool {
 }
 
 func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContext, engineID string) {
-	skillDir := path.Join(c.engineConfigBaseDir(engineID), "skills")
+	skillDir := path.Join(ctx.inputs.engineConfigBaseDir(engineID), "skills")
 	ctx.steps = append(ctx.steps,
 		"      - name: Inventory installed skills\n",
 		"        if: success() || failure()\n",
@@ -256,9 +256,12 @@ func (c *Compiler) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 	ctx.steps = append(ctx.steps,
 		"      - name: Snapshot work queue state\n",
 		"        id: work_queue_snapshot\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
 	)
-	ctx.steps = append(ctx.steps, c.workQueuePolicyEnvironment(ctx.data)...)
+	token := workQueueCLIDefaultToken
+	if broker {
+		token = c.workQueueProjectorToken(ctx.data, "activation")
+	}
+	ctx.steps = append(ctx.steps, workQueueStepEnv(token, c.workQueuePolicyEnvironment(ctx.data))...)
 	if workQueueRequiresAssignment(ctx.data) {
 		var staged *TemplatableBool
 		if ctx.data.SafeOutputs != nil {
@@ -268,16 +271,7 @@ func (c *Compiler) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 			ctx.steps = append(ctx.steps, "          GH_AW_SAFE_OUTPUTS_STAGED: "+fmt.Sprintf("%q", *value)+"\n")
 		}
 	}
-	ctx.steps = append(ctx.steps,
-		"        with:\n",
-	)
-	if broker {
-		c.addWorkQueueProjectorToken(&ctx.steps, ctx.data, "activation")
-	}
-	ctx.steps = append(ctx.steps,
-		"          script: |\n",
-		generateGitHubScriptWithRequire("write_work_queue_snapshot.cjs"),
-	)
+	ctx.steps = append(ctx.steps, workQueueStepRun("snapshot")...)
 	if broker {
 		ctx.steps = append(ctx.steps, c.buildBrokerInvalidationStep(ctx.data)...)
 	}
@@ -297,12 +291,12 @@ func workQueueAssignmentOpenCondition() ConditionNode {
 
 func isWorkQueueEnabled(input engineInput) bool {
 	data := engineSettings(input)
-	return data != nil && data.Slices.WorkQueue.Enabled()
+	return data != nil && data.WorkQueue().Enabled()
 }
 
 func isWorkQueueWorker(input engineInput) bool {
 	data := engineSettings(input)
-	return data != nil && data.Slices.WorkQueue.IsWorker()
+	return data != nil && data.WorkQueue().IsWorker()
 }
 
 func workQueueRuntimeRole(data *WorkflowData) string {

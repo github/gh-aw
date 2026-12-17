@@ -7,8 +7,8 @@ const (
 )
 
 func workflowRunPhase(run *EngineRun) string {
-	if run == nil || run.phase == "" {
+	if run == nil || run.Phase() == "" {
 		return runPhaseAgent
 	}
-	return run.phase
+	return run.Phase()
 }

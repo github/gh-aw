@@ -117,7 +117,7 @@ func (c *Compiler) resolveMemory(tools map[string]any, markdownDir string, workf
 	}
 
 	// File I/O for external ledger schema files stays in the compiler adapter.
-	if err := resolveLedgerSchemas(decoded.Ledger, markdownDir); err != nil {
+	if err := c.resolveLedgerSchemas(decoded.Ledger, markdownDir); err != nil {
 		return err
 	}
 

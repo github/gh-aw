@@ -151,6 +151,7 @@ func TestDryRunCustomJobsAreInert(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(map[bool]string{false: "normal", true: "dry-run"}[enabled], func(t *testing.T) {
 			c := NewFileCompiler(CompilerOptions{DryRun: enabled})
+			c.startJobTracking()
 			for _, name := range []string{"cleanup", "publish_summary", "reusable", "agent"} {
 				job := &Job{
 					Name: name, If: "${{ always() }}", Permissions: NewPermissionsIssuesWrite(),

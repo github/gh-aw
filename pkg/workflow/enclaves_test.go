@@ -905,7 +905,7 @@ func TestServerEnclaveAWFConfigValidation(t *testing.T) {
 		Image: "ghcr.io/example/api@sha256:" + strings.Repeat("a", 64),
 		Port:  3000, Healthcheck: "/health", Sensitivity: "public",
 	}}}
-	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, pins)})
+	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, pins, nil)})
 	require.NoError(t, err)
 	require.NoError(t, validateAWFConfigJSON(configJSON))
 	require.Error(t, validateAWFConfigJSON(`{"enclaves":[{"server":{"image":"x","port":0,"healthcheck":"/"}}]}`))
@@ -923,7 +923,10 @@ func TestServerEnclavePolicy(t *testing.T) {
 		require.NoError(t, validateCloudHypervisorEnclaves(data), label)
 	}
 	data.RunsOn = "runs-on: self-hosted"
+	data.Network.Firewall.Version = "v0.29.30"
 	require.ErrorContains(t, validateEnclavesConfig(data), "GitHub-hosted")
+	data.Network.Firewall.Version = ""
+	require.NoError(t, validateEnclavesConfig(data))
 	data.RunsOn = ""
 	data.Sandbox.Agent.Runtime = AgentRuntimeDockerSudoIptables
 	require.ErrorContains(t, validateEnclavesConfig(data), "docker-sudo-iptables")

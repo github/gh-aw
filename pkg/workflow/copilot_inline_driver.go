@@ -118,11 +118,11 @@ func copilotSDKInlineDriverRuntimeID(config *EngineConfig) string {
 }
 
 func buildInlineCopilotSDKDriverWriteStep(workflowData *EngineRun) GitHubActionStep {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.InlineDriver == nil {
+	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().InlineDriver == nil {
 		return GitHubActionStep{}
 	}
 
-	inlineDriver := workflowData.EngineConfig.InlineDriver
+	inlineDriver := workflowData.EngineConfig().InlineDriver
 	sourcePath := inlineDriverSourcePath(inlineDriver)
 	if sourcePath == "" {
 		inlineDriverLog.Printf("No source path for inline driver runtime=%s, skipping write step", inlineDriver.Runtime)
@@ -132,7 +132,7 @@ func buildInlineCopilotSDKDriverWriteStep(workflowData *EngineRun) GitHubActionS
 	// Resolve the effective Go version: honour an explicit runtimes.go.version pin,
 	// falling back to the repository default when no explicit version is configured.
 	goVersion := string(constants.DefaultGoVersion)
-	if version := workflowData.Slices.Runtimes.Main["go"].Version; version != "" {
+	if version := workflowData.Runtimes().Main["go"].Version; version != "" {
 		goVersion = version
 	}
 	inlineDriverLog.Printf("Building inline Copilot SDK driver write step: runtime=%s source=%s goVersion=%s", inlineDriver.Runtime, sourcePath, goVersion)

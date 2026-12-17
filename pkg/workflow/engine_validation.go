@@ -79,19 +79,24 @@ func (c *Compiler) validateEngineVersion(workflowData *WorkflowData) error {
 	return nil
 }
 
-func (c *Compiler) validateEngineRuntimeRequirements(workflowData *WorkflowData) error {
+func (engines engineBinding) selectedDefinition(data *WorkflowData) *EngineDefinition {
+	if def := data.SelectedEngine(); def != nil {
+		return def
+	}
+	if data.Engine != nil && engines.engineCatalog != nil {
+		return engines.engineCatalog.Get(data.Engine.ID)
+	}
+	return nil
+}
+
+func (engines engineBinding) validateEngineRuntimeRequirements(workflowData *WorkflowData) error {
 	if workflowData == nil {
 		return nil
 	}
 	if err := validateEngineFeatures(workflowData.Engine); err != nil {
 		return err
 	}
-	definition := workflowData.SelectedEngine()
-	if definition == nil && workflowData.Engine != nil && c.engineCatalog != nil {
-		definition = c.engineCatalog.Get(workflowData.Engine.ID)
-	}
-
-	return validatePipInstallationRuntime(definition, workflowData)
+	return validatePipInstallationRuntime(engines.selectedDefinition(workflowData), workflowData)
 }
 
 func validateEngineFeatures(config *EngineConfig) error {

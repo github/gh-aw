@@ -401,7 +401,7 @@ func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
 		if ordered {
 			data.Prompt.PromptImports = []parser.PromptImportEntry{{ImportPath: importPath}}
 		}
-		chunks, mappings, err := compiler.processPromptImportEntries(data)
+		chunks, mappings, err := compiler.processPromptImportEntries(compiler.markdownPath, data)
 		require.NoError(t, err)
 		prompt := strings.Join(chunks, "\n")
 		require.Contains(t, prompt, "model: __GH_AW_EXPERIMENTS_SUBAGENT_MODEL__")
@@ -409,9 +409,8 @@ func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
 		assert.Equal(t, "GH_AW_EXPERIMENTS_SUBAGENT_MODEL", mappings[0].EnvVar)
 		assert.Equal(t, "steps.pick-experiment.outputs.subagent_model", mappings[0].Content)
 		compiler.compileState.compiledPromptMarkdown = []string{prompt}
-		manifest := &GHAWManifest{
-			MarkdownMetadata: compiler.collectMarkdownMetadata(&WorkflowData{}),
-		}
+		full, _ := compiler.collectMarkdownMetadataCatalogs(&WorkflowData{})
+		manifest := &GHAWManifest{MarkdownMetadata: full}
 		require.NoError(t, populateManifestMetadata(manifest))
 		require.Len(t, manifest.AgentMetadata, 1)
 		metadataDir := filepath.Join(workspace, "runtime")

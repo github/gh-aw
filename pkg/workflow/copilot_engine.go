@@ -99,13 +99,13 @@ func (e *CopilotEngine) GetRequiredSecretNames(workflowData *EngineRun) []string
 	}
 
 	// Add GitHub token for GitHub MCP server if present
-	if hasGitHubTool(workflowData.Tools) {
+	if hasGitHubTool(workflowData.Tools()) {
 		copilotLog.Print("Adding GITHUB_MCP_SERVER_TOKEN secret")
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
 
 	// Add HTTP MCP header secret names
-	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools.MCPConnectionTools())
+	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools().MCPConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}

@@ -237,7 +237,7 @@ func applyModelAliasOverridesEnv(env map[string]string, envVar string, data *Eng
 	if data == nil {
 		return
 	}
-	overrides := workflowModelAliasOverrides(data.Slices.ModelPolicy.Aliases)
+	overrides := workflowModelAliasOverrides(data.ModelPolicy().Aliases)
 	if len(overrides) == 0 {
 		return
 	}
@@ -262,7 +262,7 @@ func applyModelAliasesEnv(env map[string]string, data *EngineRun) {
 
 // applyModelCatalogEnv sets modelCatalogEnvVar to "false" for `engine.model-catalog: false`.
 func applyModelCatalogEnv(env map[string]string, data *EngineRun) {
-	if data != nil && data.EngineConfig != nil && data.EngineConfig.ModelCatalogDisabled {
+	if data != nil && data.EngineConfig() != nil && data.EngineConfig().ModelCatalogDisabled {
 		env[modelCatalogEnvVar] = "false"
 	}
 }

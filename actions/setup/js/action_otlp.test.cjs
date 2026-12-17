@@ -259,6 +259,7 @@ describe("action_conclusion_otlp run()", () => {
     originalEnv = { ...process.env };
     delete process.env.GH_AW_OTLP_ENDPOINTS;
     delete process.env.INPUT_JOB_NAME;
+    process.env.OTEL_SEMCONV_STABILITY_OPT_IN = "gen_ai_compat";
   });
 
   afterEach(() => {

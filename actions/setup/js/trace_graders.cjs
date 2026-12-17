@@ -20,6 +20,7 @@ const DEFAULT_GRADER_IDS = require("./default_graders.json");
 
 const GRADER_VERSION = 2;
 const IMPLEMENTATION_ID = "gh-aw/graders";
+const IMPLEMENTATION_VERSION = 3;
 const CONTEXT_RESEARCH_IMPLEMENTATION = { id: "gh-aw/context-research-graders", version: 1 };
 const OBSERVED_IMPLEMENTATION = { id: "gh-aw/context-research-graders-observed", version: 1 };
 
@@ -75,7 +76,7 @@ function getContextMemory(lookups, window) {
 
 /** Every implementation consumes the same in-memory log; none perform I/O. @type {Record<string, Grader>} */
 const BUILTIN_GRADERS = {
-  "tool-success-rate": fromStats(({ stats }) => (stats.toolCallCount ? (stats.toolCallCount - stats.failedToolCalls) / stats.toolCallCount : 1)),
+  "tool-success-rate": fromStats(({ stats }) => (stats.toolCallCount ? (stats.toolCallCount - stats.failedToolCalls) / stats.toolCallCount : { value: null, message: "no tool calls recorded" })),
   "tool-failure-count": fromStats(({ stats }) => stats.failedToolCalls),
   retries: fromStats(({ stats }) => stats.retryCount),
   loops: fromStats(({ toolCalls }) => {
@@ -88,16 +89,16 @@ const BUILTIN_GRADERS = {
     }
     return loops;
   }),
-  "trajectory-efficiency": fromStats(({ toolCalls }) => (toolCalls.length ? new Set(toolCalls.map(call => call.name)).size / toolCalls.length : 1)),
+  "trajectory-efficiency": fromStats(({ toolCalls }) => (toolCalls.length ? new Set(toolCalls.map(call => call.name)).size / toolCalls.length : { value: null, message: "no tool calls recorded" })),
   "execution-step-count": fromStats(({ stats }) => stats.totalRequests || null),
   "execution-duration": fromStats(({ stats }) => stats.totalDurationMs),
   "working-set-rebuild-factor": fromStats(({ stats }) => (stats.workingSet.measurement_state === "measured" ? (stats.workingSet.rebuild_factor ?? null) : null)),
   "context-growth": fromStats(({ trace }) => {
     if (!trace.tokenUsageEntries.length) return null;
-    if (trace.totalInputTokens === null || trace.totalOutputTokens === null) return null;
+    if (trace.totalInclusiveInputTokens === null || trace.totalOutputTokens === null) return null;
     const first = trace.tokenUsageEntries[0];
-    const firstTokens = (first.input_tokens ?? 0) + (first.output_tokens ?? 0);
-    return firstTokens ? (trace.totalInputTokens + trace.totalOutputTokens) / firstTokens : null;
+    const firstTokens = (first.inclusive_input_tokens ?? 0) + (first.output_tokens ?? 0);
+    return firstTokens ? (trace.totalInclusiveInputTokens + trace.totalOutputTokens) / firstTokens : null;
   }),
   "artifact-production": fromStats(({ stats }) => stats.artifactCount),
   ...fromAnalysis(["peak-context-input-tokens", "token-accounting-coverage", "subagent-token-ratio", "model-routing-call-count", "model-routing-input-token-ratio"], analyzeRequestEvidence),
@@ -192,7 +193,7 @@ function normalizeResult(id, raw, meta, observed = false) {
     passed: finite ? passed : null,
     status: unavailable ? "unavailable" : !finite ? "error" : observed ? "observed" : passed === false ? "fail" : "pass",
     source: "builtin",
-    implementation: observed ? { ...OBSERVED_IMPLEMENTATION } : Object.hasOwn(BUILTIN_META[id] ?? {}, "research") ? { ...CONTEXT_RESEARCH_IMPLEMENTATION } : { id: IMPLEMENTATION_ID, version: GRADER_VERSION },
+    implementation: observed ? { ...OBSERVED_IMPLEMENTATION } : Object.hasOwn(BUILTIN_META[id] ?? {}, "research") ? { ...CONTEXT_RESEARCH_IMPLEMENTATION } : { id: IMPLEMENTATION_ID, version: IMPLEMENTATION_VERSION },
     ...(observed ? { evidence: object.evidence } : {}),
     ...(!finite && !unavailable ? { error: `grader ${id} returned a non-finite numeric value` } : {}),
     ...(typeof object.message === "string" ? { message: object.message } : {}),

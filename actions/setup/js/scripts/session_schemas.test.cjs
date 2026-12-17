@@ -7,6 +7,7 @@ import { generateSessionSchemas, SCHEMA_DIRECTORY } from "./generate_session_sch
 import { validateSession, createSessionValidator } from "./validate_session.cjs";
 import { collectUnifiedSession, parseEngineSession, SESSION_FILE_FORMAT_VERSION } from "../unified_session.cjs";
 import { serializeSessionArtifact, inspectSessionCheckpoint } from "../session_artifact.cjs";
+import { computeGraders } from "../trace_graders.cjs";
 import { normalizeUnifiedSessionEvent } from "../unified_session_payload.cjs";
 import { sessionCLI } from "../session_cli.cjs";
 import { success as claudeSuccess } from "../fixtures/claude_ci_sessions.cjs";
@@ -44,6 +45,26 @@ describe("Generated session schemas", () => {
     }
     expect(createSessionValidator("agent").array([])).toBe(true);
     expect(createSessionValidator("unified").array([header])).toBe(true);
+  });
+
+  it("validates and grades a minimal UAS file from an external producer", () => {
+    const source = fs.readFileSync(path.join(import.meta.dirname, "../fixtures/uas-external-producer.jsonl"), "utf8");
+    const events = source
+      .trimEnd()
+      .split("\n")
+      .map(line => JSON.parse(line));
+    expect(validateSession(source, "unified")).toBe(events.length);
+
+    const { output } = computeGraders(events);
+    const values = Object.fromEntries(output.results.map(result => [result.id, result.value]));
+    expect(values).toMatchObject({
+      "execution-step-count": 1,
+      "execution-duration": 480,
+      "context-growth": 1,
+      "tool-failure-count": 1,
+      "tool-result-coverage": 1,
+      "event-entropy-rate": 0,
+    });
   });
 
   it("validates canonical core events, extensions, native metadata and supplied falsy values without mutation", () => {

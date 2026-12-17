@@ -693,6 +693,7 @@ Verify imported OTLP auth is emitted in normal jobs and omitted in claim prepara
 
 				prepJob, ok := doc.Jobs["work_queue_prepare_custom_0"]
 				require.True(t, ok, "work_queue_prepare_custom_0 job should exist")
+				assert.Contains(t, extractJobSection(compiled, "work_queue_prepare_custom_0"), `OTEL_EXPORTER_OTLP_ENDPOINT: ""`)
 				for _, step := range prepJob.Steps {
 					assert.NotEqual(t, otlpOIDCMintStepID, step.ID, "claim prep must omit OTLP token mint step")
 					assert.NotEqual(t, otlpWIFExchangeStepID, step.ID, "claim prep must omit OTLP WIF step")

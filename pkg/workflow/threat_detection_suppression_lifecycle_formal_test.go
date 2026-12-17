@@ -124,7 +124,7 @@ func TestFormal_ActiveSuppressionRetainsAuditFields(t *testing.T) {
 	var header strings.Builder
 	require.NoError(t, (&Compiler{}).generateWorkflowHeader(&header, &WorkflowData{
 		ThreatDetectionSuppressions: parsed,
-	}, "", "", nil, nil, nil))
+	}, "", "", headerInventory{}, nil))
 	require.Contains(t, header.String(), `"threat_detection_suppressions":[{"rule":"CTR-011","reason":"documented exception for internal domain","expires":"2026-12-31"}]`)
 }
 

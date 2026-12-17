@@ -1,0 +1,18 @@
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"ok":true,"value":{"frequency":"every 10m","parallel":2,"pool":"default","retry":2}}
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"code":"dispatcher_invalid","ok":false}
+{"ok":true,"value":{"frequency":"*/5 * * * *, +1:30","parallel":4096,"pool":"default","retry":16}}

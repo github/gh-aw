@@ -41,7 +41,7 @@ func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 				Prompt:      PromptConfig{InlinedImports: inlined},
 				Engine:      &EngineConfig{ID: "copilot"},
 			}
-			activation, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+			activation, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
 
 			var steps strings.Builder
@@ -80,7 +80,7 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 			Mentions:         &MentionsConfig{GitHubApp: app},
 		},
 	}
-	activation, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activation, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NotContains(t, activation.Outputs, "target_repo")
 	require.NotContains(t, activation.Outputs, "target_repo_name")
@@ -89,7 +89,7 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 	require.NoError(t, err)
 	conclusion, err := compiler.buildConclusionJob(data, string(constants.AgentJobName), nil)
 	require.NoError(t, err)
-	output, err := compiler.buildSafeOutputJob(data, SafeOutputJobConfig{
+	output, err := compiler.buildSafeOutputJob(compiler.markdownPath, data, SafeOutputJobConfig{
 		JobName: "create_issue", StepName: "Create issue", StepID: "create_issue", MainJobName: string(constants.AgentJobName),
 		Script: "return {}",
 	})

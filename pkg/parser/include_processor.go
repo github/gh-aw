@@ -155,6 +155,9 @@ func resolveDirectiveWithMode(
 	fullPath, err := ResolveIncludePath(filePath, baseDir, cache)
 	if err != nil {
 		includeLog.Printf("Failed to resolve include path '%s': %v", filePath, err)
+		if cancelErr := cache.Context().Err(); cancelErr != nil {
+			return includeDirectiveResolution{}, false, cancelErr
+		}
 		if directive.IsOptional {
 			if mode == includeMarkdown {
 				cache.emitDiagnostic(console.FormatInfoMessage(fmt.Sprintf("Optional include file not found: %s. You can create this file to configure the workflow.", filePath)))

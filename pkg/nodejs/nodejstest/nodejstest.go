@@ -5,10 +5,53 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/nodejs"
 )
+
+var (
+	workQueueCLIOnce sync.Once
+	workQueueCLIPath string
+	workQueueCLIErr  string
+)
+
+// WorkQueueCLI returns the gh-aw binary work_queue_client.cjs runs: the
+// GH_AW_WORK_QUEUE_CLI binary when set, else one built once per test process
+// from this module.
+func WorkQueueCLI(t testing.TB) string {
+	t.Helper()
+	if path := os.Getenv("GH_AW_WORK_QUEUE_CLI"); path != "" { //nolint:osgetenvlibrary // test helper: CI hands its prebuilt binary to every test process
+		return path
+	}
+	workQueueCLIOnce.Do(func() {
+		module, err := exec.Command("go", "env", "GOMOD").Output()
+		if err != nil {
+			workQueueCLIErr = "go env GOMOD: " + err.Error()
+			return
+		}
+		dir, err := os.MkdirTemp("", "gh-aw-cli-")
+		if err != nil {
+			workQueueCLIErr = err.Error()
+			return
+		}
+		binary := filepath.Join(dir, "gh-aw")
+		build := exec.Command("go", "build", "-o", binary, "./cmd/gh-aw")
+		build.Dir = filepath.Dir(strings.TrimSpace(string(module)))
+		build.Env = append(os.Environ(), "CGO_ENABLED=0")
+		if output, err := build.CombinedOutput(); err != nil {
+			workQueueCLIErr = "go build ./cmd/gh-aw: " + err.Error() + "\n" + string(output)
+			return
+		}
+		workQueueCLIPath = binary
+	})
+	if workQueueCLIErr != "" {
+		t.Fatalf("nodejstest.WorkQueueCLI: %s", workQueueCLIErr)
+	}
+	return workQueueCLIPath
+}
 
 // EvalCompat gives a JavaScript file the argv layout and working-directory
 // require() resolution that inline `node -e` scripts expect.

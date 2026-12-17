@@ -164,7 +164,7 @@ func TestBuildCallWorkflowPermissionsComment_NilInputs(t *testing.T) {
 func TestBuildCallWorkflowJobs_SetsPermissionsFromLockYML(t *testing.T) {
 	t.Setenv("GH_AW_WORKFLOWS_DIR", "")
 
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
@@ -211,7 +211,7 @@ jobs:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(markdownPath), workflowData)
 	require.NoError(t, err, "Should build call-workflow jobs without error")
 	assert.Equal(t, []string{"call-worker-docs"}, jobNames, "Should generate the job")
 
@@ -237,7 +237,7 @@ jobs:
 func TestBuildCallWorkflowJobs_SetsPermissionsFromMD(t *testing.T) {
 	t.Setenv("GH_AW_WORKFLOWS_DIR", "")
 
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
@@ -273,7 +273,7 @@ permissions:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(markdownPath), workflowData)
 	require.NoError(t, err, "Should build call-workflow jobs without error")
 	assert.Equal(t, []string{"call-worker-e"}, jobNames, "Should generate the job")
 
@@ -293,7 +293,7 @@ permissions:
 // This prevents GitHub's startup_failure when a reusable workflow job requests a
 // permission level greater than the caller grants.
 func TestBuildCallWorkflowJobs_WorkerPermissionsElevateCallerPermissions(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
@@ -338,7 +338,7 @@ jobs:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(markdownPath), workflowData)
 	require.NoError(t, err, "Should build call-workflow jobs without error")
 	assert.Equal(t, []string{"call-worker-g"}, jobNames, "Should generate the job")
 
@@ -355,7 +355,7 @@ jobs:
 // TestBuildCallWorkflowJobs_NoPermissionsWhenWorkerHasNone tests that call-workflow
 // jobs omit the permissions block when the worker's jobs have no permissions
 func TestBuildCallWorkflowJobs_NoPermissionsWhenWorkerHasNone(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
@@ -387,7 +387,7 @@ jobs:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(markdownPath), workflowData)
 	require.NoError(t, err, "Should build call-workflow jobs without error")
 	assert.Equal(t, []string{"call-worker-f"}, jobNames, "Should generate the job")
 
@@ -397,7 +397,7 @@ jobs:
 }
 
 func TestCallWorkflowJobYAMLOutput_EmptyCallerWithoutWorkerPermissions(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	job := &Job{Name: "call-worker", Uses: "./.github/workflows/worker.yml"}
 	data := &WorkflowData{Permissions: NewPermissionsEmpty()}
 	require.NoError(t, compiler.addCallWorkflowPermissions(job, data, "worker", ""))
@@ -415,7 +415,7 @@ func TestCallWorkflowJobYAMLOutput_EmptyCallerWithoutWorkerPermissions(t *testin
 // worker's required permissions. When the caller already covers the worker's needs,
 // the effective permissions equal the caller's declared permissions.
 func TestCallWorkflowJobYAMLOutput_WithPermissions(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
@@ -454,7 +454,7 @@ jobs:
 		},
 	}
 
-	_, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	_, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(markdownPath), workflowData)
 	require.NoError(t, err, "Should build jobs without error")
 
 	var yamlBuf strings.Builder

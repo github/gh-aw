@@ -59,9 +59,9 @@ func applyEngineDurableField(config *EngineConfig, options map[string]any) {
 
 func durableWorkflowID(input engineInput) string {
 	data := engineSettings(input)
-	id := data.WorkflowID
+	id := data.WorkflowID()
 	if id == "" {
-		id = data.Name
+		id = data.Name()
 	}
 	return strings.ReplaceAll(stringutil.SanitizeForFilename(id), ".", "-")
 }
@@ -71,7 +71,7 @@ func durableCheckpointName(data *EngineRun) string {
 	return "pi-durable-" + durableWorkflowID(data) + ".json"
 }
 
-func (c *Compiler) validateEngineDurable(data *WorkflowData) error {
+func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
 	if data.Engine == nil {
 		return nil
 	}
@@ -90,18 +90,26 @@ func (c *Compiler) validateEngineDurable(data *WorkflowData) error {
 	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.EffectiveTools().WorkQueue.HasPolicy() {
 		return errors.New("engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 	}
-	engine, err := c.getAgenticEngine(ResolveEngineID(data))
+	engine, err := c.engines.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return err
 	}
-	plan, err := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, c.pinServices())
+	_, err = validatedDurablePlan(engine, data, c.enginePins())
+	return err
+}
+
+func validatedDurablePlan(engine CodingAgentEngine, data *WorkflowData, pins actionPinServices) (*DurableExecutionPlan, error) {
+	plan, err := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, pins)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if plan == nil || len(plan.ExecutionSteps) == 0 {
-		return fmt.Errorf("engine %q returned an incomplete durable execution plan", engine.GetID())
+		return nil, fmt.Errorf("engine %q returned an incomplete durable execution plan", engine.GetID())
 	}
-	return validateDurableFiles(plan.Files)
+	if err := validateDurableFiles(plan.Files); err != nil {
+		return nil, err
+	}
+	return plan, nil
 }
 
 func validateDurableFiles(files []string) error {
@@ -125,7 +133,7 @@ func validateDurableFiles(files []string) error {
 
 func durableExecutionEnv(input engineInput) (map[string]string, error) {
 	data := engineSettings(input)
-	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
+	if data.EngineConfig() == nil || data.EngineConfig().Durable == nil {
 		return nil, errors.New("engine.durable is required for durable execution")
 	}
 
@@ -139,7 +147,7 @@ func durableExecutionEnv(input engineInput) (map[string]string, error) {
 }
 
 func applyDurableExecutionEnv(env map[string]string, data *EngineRun) {
-	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
+	if data.EngineConfig() == nil || data.EngineConfig().Durable == nil {
 		return
 	}
 	durableEnv, err := durableExecutionEnv(data)

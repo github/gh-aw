@@ -998,7 +998,7 @@ Analyze outputs.
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				compiler := NewCompiler()
-				prepare := strings.Join(compiler.buildPrepareDetectionEngineConfigForExternalDetectorStep(tc.data), "")
+				prepare := strings.Join(compiler.buildPrepareDetectionEngineConfigForExternalDetectorStep(tc.data, compiler.getThreatDetectionEngineID(tc.data)), "")
 				execStep := strings.Join(compiler.buildExternalDetectorExecutionStep(tc.data), "")
 				for _, forbidden := range []string{"--direct-tools", "models.json", "model_catalog_json", "[features]", "code_mode"} {
 					require.NotContains(t, prepare, forbidden)
@@ -1404,8 +1404,10 @@ func TestStandaloneCLIProxyStep(t *testing.T) {
 
 func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 	cliTools := func() map[string]any { return map[string]any{"github": map[string]any{"mode": "cli"}} }
-	detectionData := newDetectionBase(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}}, "claude", actionPinServices{})
-	detectionData.Tools = NewTools(cliTools())
+	detectionData := testRun(runPhaseDetection, &WorkflowData{
+		Engine: &EngineConfig{ID: "claude"}, Tools: NewTools(cliTools()),
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+	})
 	evalsData := testRun(runPhaseEvals, &WorkflowData{
 		Engine:  &EngineConfig{ID: "claude"},
 		Tools:   NewTools(cliTools()),

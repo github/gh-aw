@@ -23,7 +23,7 @@ type repositoryVisibilityResponse struct {
 // call fails (e.g. no authentication, network error). This fail-safe default
 // ensures safety warnings are always shown when visibility cannot be determined.
 func (c *Compiler) computeRepositoryVisibility() string {
-	slug := c.repositorySlug
+	slug := c.currentInputs().repositorySlug
 	if slug == "" || strings.Count(slug, "/") != 1 {
 		pushToPullRequestBranchValidationLog.Printf("Skipping repository visibility check: slug %q is not in owner/repo format", slug)
 		return ""

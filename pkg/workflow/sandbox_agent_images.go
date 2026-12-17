@@ -93,7 +93,7 @@ func modelRoutingDefaultImagesWithCache(workflowData *EngineRun, configuredImage
 	var missing []string
 	imageTag := getAWFImageTag(getFirewallConfig(workflowData))
 	roles := []string{awfImageRoleSquid, awfImageRoleAgent, awfImageRoleAPIProxy, awfImageRoleCliProxy}
-	if workflowData != nil && workflowData.Slices.Enclaves.Server() != nil {
+	if workflowData != nil && workflowData.Enclaves().Server() != nil {
 		roles = append(roles, awfImageRoleEnclaveMcpServer)
 	}
 	for _, role := range roles {
@@ -166,7 +166,7 @@ func requiredAWFImageRolesForSidecar(workflowData *EngineRun, routerSidecar bool
 	}
 
 	enclaveEnabled := false
-	for _, enclave := range workflowData.Slices.Enclaves.Entries {
+	for _, enclave := range workflowData.Enclaves().Entries {
 		executor, ok := enclave.Executor()
 		if !ok {
 			continue
@@ -386,7 +386,7 @@ func validateNoConflictingAWFImageSelectors(workflowData *EngineRun, firewallCon
 			"AWF rejects a custom image manifest together with security.sslBump because SSL bump selects a different Squid image.\n\nExample: remove the ssl_bump firewall setting or the images manifest.",
 		)
 	}
-	for _, enclave := range workflowData.Slices.Enclaves.Entries {
+	for _, enclave := range workflowData.Enclaves().Entries {
 		if enclave != nil && enclave.Image != "" {
 			return NewValidationError(
 				"sandbox.agent.images",

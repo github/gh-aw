@@ -54,8 +54,8 @@ const nodePath = require("path");
 const fs = require("fs");
 const {
   readClaimScopeContext,
-  normalizeClaimScope,
   normalizeRuntimeMessage,
+  normalizeRuntimeMessages,
   assertClaimAuthorized,
   withClaimExecution,
   withClaimOutputType,
@@ -63,10 +63,15 @@ const {
   currentClaimAssignment,
   claimIdentity,
   assertClaimIdentity,
-} = require("./work_queue_claim_scope.cjs");
-const { appendClaimEffects, withClaimEffectClients } = require("./work_queue_effect_client.cjs");
+  appendClaimEffects,
+  withClaimEffectClients,
+  createClaimAdapterHandler,
+  createClaimEffectHandler,
+  preparedAdapterPath,
+  stageFailureNote,
+  CLAIM_EFFECT_KINDS,
+} = require("./work_queue_client.cjs");
 const { normalizeSafeOutputName } = require("./safe_output_names.cjs");
-const { createClaimAdapterHandler, preparedAdapterPath } = require("./work_queue_claim_adapters.cjs");
 
 /**
  * @typedef {Function & {
@@ -143,7 +148,7 @@ const HANDLER_MAP = {
   create_project_status_update: "./create_project_status_update.cjs",
   update_project: "./update_project.cjs",
   upload_artifact: "./upload_artifact.cjs",
-  upload_asset: "./work_queue_upload_assets.cjs",
+  upload_asset: "./work_queue_client.cjs",
   upload_code_coverage: "./upload_code_coverage.cjs",
 };
 
@@ -857,8 +862,8 @@ async function initializeHandlers(config, prReviewBufferRegistry, resolvedAllowe
       if (type === "upload_asset" && !currentClaimHandle()) continue;
       if (currentClaimHandle() && ["prepared", "script"].includes(config.claim_adapters?.[type]?.mode)) continue;
       try {
-        const effectivePath = currentClaimHandle() && type === "create_code_scanning_alert" ? "./work_queue_code_scanning.cjs" : currentClaimHandle() && type === "upload_code_coverage" ? "./work_queue_code_coverage.cjs" : handlerPath;
-        const handlerModule = require(effectivePath);
+        const claimEffectKind = currentClaimHandle() ? CLAIM_EFFECT_KINDS[type] : undefined;
+        const handlerModule = claimEffectKind ? { main: handlerConfig => createClaimEffectHandler(claimEffectKind, handlerConfig) } : require(handlerPath);
         if (handlerModule && typeof handlerModule.main === "function") {
           // Call the factory function with config to get the message handler
           const handlerConfig = { ...(config[type] || {}) };
@@ -1315,7 +1320,10 @@ function buildSkippedResult(type, messageIndex, result) {
 
 /** @param {string} type @param {Record<string, unknown>} result @param {boolean} trustedRepoSelector */
 function projectFailedHandlerEvidence(type, { execution_trace, errorCode }, trustedRepoSelector) {
-  const contractCode = (CODE_PUSH_TYPES.has(type) && isSafeOutputContractError(errorCode)) || (trustedRepoSelector && errorCode === SAFE_OUTPUT_CONTRACT_TARGET_REPO);
+  const contractCode =
+    (CODE_PUSH_TYPES.has(type) && isSafeOutputContractError(errorCode)) ||
+    (type === "create_pull_request" && errorCode === "signed_commit_publication_indeterminate") ||
+    (trustedRepoSelector && errorCode === SAFE_OUTPUT_CONTRACT_TARGET_REPO);
   return projectSafeOutputData({ execution_trace, errorCode: contractCode ? errorCode : undefined });
 }
 
@@ -1398,7 +1406,7 @@ function sortMessagesByTemporaryIdDependencies(messages) {
  * @param {Array<Object>} messages - Array of safe output messages
  * @param {((item: {type: string, url?: string, number?: number, repo?: string, temporaryId?: string}) => void)|null} [onItemCreated] - Optional callback invoked after each successful create operation (for manifest logging)
  * @param {((results: Array<any>, protectedTargets: Set<string>, requiredComments: Map<string, any[]>) => Promise<void>)|null} [finalizeBufferedOutputs] - Finalize buffered effects before resolving waiting dependencies
- * @returns {Promise<{success: boolean, results: Array<any>, temporaryIdMap: Object, artifactUrlMap: Map<string, string>, outputsWithUnresolvedIds: Array<any>, missings: Object, codePushFailures: Array<{type: string, error: string}>, authorizeSyntheticUpdate: Function}>}
+ * @returns {Promise<{success: boolean, results: Array<any>, temporaryIdMap: Object, artifactUrlMap: Map<string, string>, outputsWithUnresolvedIds: Array<any>, missings: Object, codePushFailures: Array<{type: string, error: string, operation_outcome?: string}>, authorizeSyntheticUpdate: Function}>}
  */
 async function processMessages(messageHandlers, messages, onItemCreated = null, finalizeBufferedOutputs = null) {
   const trustedConfig = handlerConfigurations.get(messageHandlers) || {};
@@ -1492,19 +1500,12 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
     authorizations.set(index, { state: "error", reason_code: "invalid_preparation" });
     const invocationBatchDigest = sourceBatch?.digests?.[index] || batchDigest || protocol.canonicalDigest(originalMessages);
     const implementationPath = preparedAdapter
-      ? nodePath.join(__dirname, "work_queue_claim_adapters.cjs")
+      ? nodePath.join(__dirname, "work_queue_client.cjs")
       : phase !== "primary"
         ? __filename
         : scriptTypes.has(type)
           ? nodePath.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw", "actions", nodePath.basename(scriptTypes.get(type) || ""))
-          : nodePath.join(
-              __dirname,
-              currentClaimHandle() && type === "create_code_scanning_alert"
-                ? "work_queue_code_scanning.cjs"
-                : currentClaimHandle() && type === "upload_code_coverage"
-                  ? "work_queue_code_coverage.cjs"
-                  : HANDLER_MAP[type] || "safe_output_action_handler.cjs"
-            );
+          : nodePath.join(__dirname, currentClaimHandle() && Object.hasOwn(CLAIM_EFFECT_KINDS, type) ? "work_queue_client.cjs" : HANDLER_MAP[type] || "safe_output_action_handler.cjs");
     const implementationPaths = [implementationPath];
     if (phase === "primary" && !preparedAdapter && !scriptTypes.has(type) && !actionTypes.has(type) && ["add_labels", "remove_labels", "replace_label"].includes(type)) {
       implementationPaths.push(nodePath.join(__dirname, "label_target_helpers.cjs"));
@@ -1736,7 +1737,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
   const deferredMessages = [];
 
   // Track code-push failures for later comment annotations and conclusion reporting.
-  /** @type {Array<{type: string, error: string}>} */
+  /** @type {Array<{type: string, error: string, operation_outcome?: string}>} */
   const codePushFailures = [];
 
   /** @type {{type: string, error: string, skipped: boolean}|null} */
@@ -2023,7 +2024,17 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
                       { type: "text", value: "The ", agentTainted: false },
                       { type: "code", value: failure.type, agentTainted: false },
                       { type: "text", value: "skipped" in failure ? " operation was skipped: " : " operation failed: ", agentTainted: false },
-                      { type: "text", value: `${failure.error}. The code changes were not applied.`, agentTainted: true },
+                      { type: "text", value: `${failure.error}.`, agentTainted: true },
+                      {
+                        type: "text",
+                        value:
+                          failure.operation_outcome === "indeterminate"
+                            ? " Publication of the code changes is unconfirmed; inspect the remote branch before retrying."
+                            : failure.type === "create_pull_request"
+                              ? " Check for an existing pull request before retrying."
+                              : " The code changes were not applied.",
+                        agentTainted: false,
+                      },
                     ],
                   },
                 ],
@@ -2085,7 +2096,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
         });
         // Track code-push failures for later comment annotations and conclusion reporting.
         if (CODE_PUSH_TYPES.has(messageType)) {
-          codePushFailures.push({ type: messageType, error: errorMsg });
+          codePushFailures.push({ type: messageType, error: errorMsg, ...(result.operation_outcome === "indeterminate" ? { operation_outcome: result.operation_outcome } : {}) });
           core.warning(`⚠️ Code push operation '${messageType}' failed — continuing with remaining safe outputs (add_comment messages will include a failure note)`);
         }
         return;
@@ -2958,12 +2969,19 @@ async function main(options = {}) {
   const indices = [];
   authorizationBatchContexts.set(scopedMessages, { digest: require("./safe_output_authorization.cjs").canonicalDigest(JSON.parse(JSON.stringify(messages))), indices });
   const rejected = [];
+  const normalized = normalizeRuntimeMessages(
+    messages.filter(message => !message._claimScopeError),
+    { assignment: scope.assignment }
+  );
+  let next = 0;
   for (const [sourceIndex, message] of messages.entries()) {
-    try {
-      if (message._claimScopeError) throw new Error(message._claimScopeError);
-      scopedMessages.push(normalizeClaimScope(message, scope.assignment));
+    /** @type {{ok: true, message: any} | {ok: false, error: Error & {code?: string}}} */
+    const item = message._claimScopeError ? { ok: false, error: new Error(message._claimScopeError) } : normalized[next++];
+    if (item.ok === true) {
+      scopedMessages.push(item.message);
       indices.push(sourceIndex);
-    } catch (error) {
+    } else {
+      const error = item.error;
       rejected.push({ success: false, type: message.type, claim_handle: message.claim_handle, error: getErrorMessage(error), errorCode: message._claimScopeErrorCode || error.code || "claim_scope_invalid" });
     }
   }
@@ -2975,15 +2993,14 @@ async function main(options = {}) {
   const effects = [];
   let settlement;
   try {
-    const unscopedGithub = github;
-    const authorize = options.authorize || (request => require("./finish_work_queue_claim.cjs").authorizeWorkerClaim({ ...request, github: unscopedGithub, queueClient }));
+    const authorize = options.authorize;
     const undeclared = undeclaredOutputTypes(member.work, scopedMessages, noWriteTypes);
     if (undeclared.length > 0 && !isStagedMode()) {
       core.warning(`Claim ${handle}: refusing ${scopedMessages.length} scoped output(s); undeclared type(s): ${undeclared.join(", ")}`);
       settlement = { success: false, error: `Undeclared output type(s) in Work effect_contract: ${undeclared.join(", ")}` };
     } else {
-      settlement = await withClaimExecution({ ...scope, claim_handle: handle, authorize, effects }, () =>
-        withClaimEffectClients({ claim_handle: handle, authorize, authorizeGithub: unscopedGithub, context }, async () => {
+      settlement = await withClaimExecution({ ...scope, claim_handle: handle, authorize, github: queueClient, effects }, () =>
+        withClaimEffectClients({ claim_handle: handle, authorizeGithub: queueClient }, async () => {
           try {
             await assertClaimAuthorized({ type: "work_queue_effect_pass", claim_handle: handle }, { requireCompletion: !isStagedMode() });
           } catch (error) {
@@ -2991,7 +3008,7 @@ async function main(options = {}) {
               // The note becomes ledger text and task-card content, so it leaves only a run that threat detection cleared.
               if (error.state === "failed" && detectionCleared()) {
                 try {
-                  require("./finish_work_queue_claim.cjs").stageFailureNote(handle, scopedMessages);
+                  stageFailureNote(handle, scopedMessages);
                 } catch (noteError) {
                   core.warning(`Claim ${handle}: failure note was not recorded: ${getErrorMessage(noteError)}`);
                 }

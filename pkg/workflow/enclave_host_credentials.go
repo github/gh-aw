@@ -19,7 +19,7 @@ func validateHostGitHubTokenConfig(input engineInput) error {
 	if !enclavesEnabled(data) || !isAWFNetworkIsolationEnabled(data) {
 		return errors.New("sandbox.agent.host-github-token requires enclaves and an enabled network-isolated AWF agent sandbox")
 	}
-	if data.Slices.Enclaves.Server() != nil {
+	if data.Enclaves().Server() != nil {
 		return errors.New("sandbox.agent.host-github-token is only for repository staging; remove it for a server enclave")
 	}
 	if !resolveSandboxRuntimeProfile(agent).Rootless {

@@ -101,7 +101,7 @@ func workQueueMCPCommand(args workQueueArgs, raw json.RawMessage) ([]string, err
 	if err := json.Unmarshal(raw, &supplied); err != nil {
 		return nil, err
 	}
-	cmdArgs := []string{"work-queue", args.Operation, "--json", "--storage=git"}
+	cmdArgs := []string{"work-queue", args.Operation, "--json"}
 	// Preserve explicit empty values and CLI flag-presence semantics. Each value
 	// stays attached to its allowlisted flag, so it cannot become another flag.
 	for _, name := range jsonFieldNames(workQueueArgs{}) {

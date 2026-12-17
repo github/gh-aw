@@ -17,7 +17,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
 )
 
 func TestDurableEngineConfiguration(t *testing.T) {
@@ -227,13 +226,14 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		c.SetContext(ctx)
-		require.NoError(t, c.validateEngineDurable(&data))
+		resolution := engineResolution{c, c.engineBinding}
+		require.NoError(t, resolution.validateEngineDurable(&data))
 		_, err := os.Stat(logFile)
 		require.ErrorIs(t, err, os.ErrNotExist, "canceled validation must not invoke gh")
 
 		c.SetContext(t.Context())
 		c.actionResolver = NewActionResolver(c.GetSharedActionCache())
-		require.NoError(t, c.validateEngineDurable(&data))
+		require.NoError(t, resolution.validateEngineDurable(&data))
 		calls, err := os.ReadFile(logFile)
 		require.NoError(t, err)
 		require.Contains(t, string(calls), "octo-org/custom-setup-node")
@@ -352,6 +352,24 @@ func durableStepsText(steps []GitHubActionStep) string {
 	return text.String()
 }
 
+func TestSecretRedactionUsesStagedPlan(t *testing.T) {
+	render := func(engine string, plan *DurableExecutionPlan) string {
+		var step strings.Builder
+		data := &WorkflowData{Engine: &EngineConfig{ID: engine}}
+		newJobBuilderCompiler().generateTrackedSecretRedactionStep(NewStepOrderTracker(), &step, "", data, plan)
+		return step.String()
+	}
+
+	plan := &DurableExecutionPlan{Files: []string{"/tmp/gh-aw/agent/example/sessions"}}
+	staged := render("copilot", plan)
+	require.Contains(t, staged, `GH_AW_DURABLE_FILES: "[\"/tmp/gh-aw/agent/example/sessions\"]"`)
+	require.Contains(t, staged, "redactDurableCopilot:")
+	ordinary := render("copilot", nil)
+	require.NotContains(t, ordinary, "GH_AW_DURABLE_")
+	require.NotContains(t, ordinary, "redactDurableCopilot")
+	require.Equal(t, ordinary, render("pi", plan))
+}
+
 func TestCompileCopilotDurableArtifactRedaction(t *testing.T) {
 	dir := t.TempDir()
 	source := filepath.Join(dir, "continuable.md")
@@ -360,37 +378,33 @@ func TestCompileCopilotDurableArtifactRedaction(t *testing.T) {
 	require.NoError(t, NewCompiler(WithVersion("dev")).CompileWorkflow(source))
 	lock, err := os.ReadFile(filepath.Join(dir, "continuable.lock.yml"))
 	require.NoError(t, err)
-	text := string(lock)
+	text := extractJobSection(string(lock), "agent")
 	redaction := extractWorkflowStepByName(t, text, "Redact secrets in logs")
 	require.Contains(t, redaction, "redactDurableCopilot: process.env.GH_AW_DURABLE_STAGED === 'true'")
 	require.Contains(t, redaction, "GH_AW_DURABLE_STAGED: ${{ steps.stage_durable_files.outputs.present }}")
 	require.Contains(t, redaction, "GH_AW_DURABLE_FILES:")
 	validation := extractWorkflowStepByName(t, text, "Validate durable checkpoint artifact")
-	require.Contains(t, validation, "steps.redact_secrets.outcome == 'success'")
 	require.Contains(t, validation, "steps.redact_secrets.outputs.durable_checkpoint_safe != 'false'")
+	condition := parseGeneratedSteps(t, validation)[0]["if"].(string)
+	guard := strings.TrimPrefix(condition, "always() && ")
+	outcomes := map[string]string{
+		"steps.stage_durable_files.outcome":         "success",
+		"steps.stage_durable_files.outputs.present": "true",
+		"steps.redact_secrets.outcome":              "success",
+		"steps.validate_recovery_envelopes.outcome": "success",
+	}
+	require.True(t, evaluateTestCondition(t, guard, outcomes))
+	outcomes["steps.redact_secrets.outcome"] = "failure"
+	require.False(t, evaluateTestCondition(t, guard, outcomes))
+	upload := extractWorkflowStepByName(t, text, "Upload durable checkpoint artifact")
+	require.Contains(t, upload, "if: always() && steps.validate_durable_checkpoint.outputs.present == 'true' && steps.validate_durable_checkpoint.outcome == 'success'")
 	require.Less(t, strings.Index(text, "Stage durable session files"), strings.Index(text, "Redact secrets in logs"))
 	require.Less(t, strings.Index(text, "Redact secrets in logs"), strings.Index(text, "Validate durable checkpoint artifact"))
 
-	var workflow struct {
-		Jobs map[string]struct {
-			Steps []struct {
-				Name string         `yaml:"name"`
-				Env  map[string]any `yaml:"env"`
-				With map[string]any `yaml:"with"`
-			} `yaml:"steps"`
-		} `yaml:"jobs"`
-	}
-	require.NoError(t, yaml.Unmarshal(lock, &workflow))
-	safeOutputs, ok := workflow.Jobs["safe_outputs"]
-	require.True(t, ok)
-	for _, step := range safeOutputs.Steps {
-		if step.Name != "Redact secrets in logs" {
-			continue
-		}
-		require.NotContains(t, step.Env, "GH_AW_DURABLE_STAGED")
-		require.NotContains(t, step.Env, "GH_AW_DURABLE_FILES")
-		require.NotContains(t, step.With["script"], "stage_durable_files")
-	}
+	safeRedaction := extractWorkflowStepByName(t, extractJobSection(string(lock), "safe_outputs"), "Redact secrets in logs")
+	require.NotContains(t, safeRedaction, "GH_AW_DURABLE_")
+	require.NotContains(t, safeRedaction, "redactDurableCopilot")
+	require.NotContains(t, safeRedaction, "stage_durable_files")
 }
 
 func TestCompilePiDurableArtifactLifecycle(t *testing.T) {

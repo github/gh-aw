@@ -347,30 +347,32 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 	})
 
 	t.Run("Cloud Hypervisor filesystem allowWrite requires the higher CH minimum version", func(t *testing.T) {
-		config := AWFCommandConfig{
-			EngineName: "copilot",
-			Run: NewMainEngineRun(&WorkflowData{
-				Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Version: string(constants.AWFFilesystemAllowWriteMinVersion)},
-				},
-				Sandbox: SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						Runtime: AgentRuntimeCloudHypervisor,
-						Config: &SandboxRuntimeConfig{
-							Filesystem: &SRTFilesystemConfig{
-								AllowWrite: []string{"/workspace", "/workspace/.awf-home", "/tmp/gh-aw/agent"},
-							},
+		data := &WorkflowData{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Version: string(constants.AWFFilesystemAllowWriteMinVersion)},
+			},
+			Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					Runtime: AgentRuntimeCloudHypervisor,
+					Config: &SandboxRuntimeConfig{
+						Filesystem: &SRTFilesystemConfig{
+							AllowWrite: []string{"/workspace", "/workspace/.awf-home", "/tmp/gh-aw/agent"},
 						},
 					},
 				},
-			}),
+			},
+		}
+		config := AWFCommandConfig{
+			EngineName: "copilot",
+			Run:        NewMainEngineRun(data),
 		}
 
 		jsonStr, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err)
 		assert.NotContains(t, jsonStr, `"filesystem"`, "v0.28.5 must not enable Cloud Hypervisor filesystem.allowWrite")
 
-		config.Run.Slices.Network.Firewall.Version = string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)
+		data.Network.Firewall.Version = string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)
+		config.Run = NewMainEngineRun(data)
 		jsonStr, err = BuildAWFConfigJSON(config)
 		require.NoError(t, err)
 		assert.Contains(t, jsonStr, `"filesystem":{"allowWrite":["/workspace","/workspace/.awf-home","/tmp/gh-aw/agent"]}`)
@@ -2430,7 +2432,7 @@ func TestBuildAWFConfigJSON_ValidateFlag(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			Run:            newMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}}, actionPinServices{validateAWF: true}),
+			Run:            newMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}}, actionPinServices{validateAWF: true}, nil),
 		}
 		_, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err, "valid config with ValidateAWFConfig=true should not error")

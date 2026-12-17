@@ -21,7 +21,7 @@ func systemPromptMode(input engineInput) string {
 	if data == nil {
 		return ""
 	}
-	mode, _ := data.features[systemPromptFeature].(string)
+	mode, _ := data.Features()[systemPromptFeature].(string)
 	return mode
 }
 
@@ -135,7 +135,7 @@ func systemPromptSandboxSupported(data *WorkflowData) bool {
 
 // Only project fields intended for the model. Execution configs may also contain
 // credentials, source code, or writable paths and must not be passed through.
-func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[string]any) map[string]any {
+func (c *Compiler) systemPromptFeatures(catalog *EngineCatalog, data *WorkflowData, checkouts []map[string]any) map[string]any {
 	cliServers := getMCPCLIServerNames(data)
 	cliOnly := getMCPCLIExcludeFromAgentConfig(data)
 	contentsRead := data.Permissions.HasContentsReadAccess()
@@ -148,7 +148,7 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 		"github":               hasGitHubTool(data.Tools),
 		"github-proxy":         isGitHubCLIModeEnabled(data),
 		"github-cli":           slices.Contains(cliOnly, constants.GitHubMCPServerID.String()),
-		"safe-outputs-cli":     !engineSupportsMCPToolCalls(c.engineCatalog, data) || slices.Contains(cliOnly, constants.SafeOutputsMCPServerID.String()),
+		"safe-outputs-cli":     !engineSupportsMCPToolCalls(catalog, data) || slices.Contains(cliOnly, constants.SafeOutputsMCPServerID.String()),
 		"connectors":           len(data.Connectors.Resolved) > 0,
 		"comment-memory":       data.EffectiveTools().Memory.Comment != nil,
 		"pr-checkout":          c.hasCommentRelatedTriggers(data) && c.shouldAddCheckoutStep(data) && contentsRead,
@@ -168,11 +168,10 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 	return features
 }
 
-func systemPromptCheckouts(data *WorkflowData, activationNeeds []string) ([]map[string]any, map[string]string) {
+func systemPromptCheckouts(entries []*CheckoutConfig, activationNeeds []string, environment map[string]any) ([]map[string]any, map[string]string) {
 	var checkouts []map[string]any
 	bindings := make(map[string]string)
-	environment := parseEnvYAMLSection(data.Env.YAML)
-	for _, checkout := range data.Checkout.Entries {
+	for _, checkout := range entries {
 		if checkout == nil {
 			continue
 		}
