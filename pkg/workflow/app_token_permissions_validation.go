@@ -3,6 +3,7 @@ package workflow
 import (
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -19,9 +20,10 @@ func (origins appTokenOrigins) consume(jobName string, step, with map[string]any
 	if !ok {
 		return false
 	}
-	clientID, ok := with["client-id"].(string)
-	if !ok {
-		return false
+	clientID, _ := with["client-id"].(string)
+	// The YAML reader decodes an unquoted decimal App ID as an unsigned integer.
+	if number, ok := with["client-id"].(uint64); ok {
+		clientID = strconv.FormatUint(number, 10)
 	}
 	privateKey, ok := with["private-key"].(string)
 	if !ok {
