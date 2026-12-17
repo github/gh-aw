@@ -1766,6 +1766,36 @@ describe("safe_outputs_handlers", () => {
       expect(responseData.result).toBe("success");
     });
 
+    it("should copy a nested staged report to the recorded basename", () => {
+      const stagingDir = path.join(testStagingDir, "gh-aw", "safeoutputs", "upload-code-coverage");
+      const nestedDir = path.join(stagingDir, "coverage");
+      fs.mkdirSync(nestedDir, { recursive: true });
+      const report = Buffer.from("<coverage></coverage>");
+      fs.writeFileSync(path.join(nestedDir, "cobertura.xml"), report);
+
+      const result = handlers.uploadCodeCoverageHandler({ file: "coverage/cobertura.xml", language: "Go", label: "l" });
+
+      expect(JSON.parse(result.content[0].text).result).toBe("success");
+      const [[entry]] = mockAppendSafeOutput.mock.calls;
+      expect(entry).toMatchObject({ type: "upload_code_coverage", file: "cobertura.xml" });
+      expect(fs.readFileSync(path.join(stagingDir, entry.file))).toEqual(report);
+    });
+
+    it("should reject a nested staged report if the root basename has different contents", () => {
+      const stagingDir = path.join(testStagingDir, "gh-aw", "safeoutputs", "upload-code-coverage");
+      const nestedDir = path.join(stagingDir, "coverage");
+      fs.mkdirSync(nestedDir, { recursive: true });
+      fs.writeFileSync(path.join(nestedDir, "cobertura.xml"), "<coverage id='1'/>");
+      const rootFile = path.join(stagingDir, "cobertura.xml");
+      fs.writeFileSync(rootFile, "<coverage id='2'/>");
+
+      expect(() => handlers.uploadCodeCoverageHandler({ file: "coverage/cobertura.xml", language: "Go", label: "l" })).toThrow(
+        expect.objectContaining({ code: -32602, message: expect.stringContaining("staging name conflict for cobertura.xml") })
+      );
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+      expect(fs.readFileSync(rootFile, "utf8")).toBe("<coverage id='2'/>");
+    });
+
     it("should resolve workspace-relative coverage path, stage file, and rewrite to basename", () => {
       const coverageDir = path.join(testWorkspaceDir, "coverage");
       fs.mkdirSync(coverageDir, { recursive: true });
