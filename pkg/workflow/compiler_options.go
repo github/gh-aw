@@ -140,7 +140,7 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 // Hosts and workers own their bookkeeping, even when they share lookup services.
 func (c *Compiler) initLocalState(prior map[string]*GHAWManifest) {
 	c.batchState = newBatchState()
-	c.workflowRun = c.newWorkflowRun(nil)
+	c.engineBinding = c.newEngineBinding()
 	c.actionPinWarnings = make(map[string]bool)
 	c.permissionWarningShown = make(map[string]string)
 	c.allowedDomainsCache = make(map[string]allowedDomain)

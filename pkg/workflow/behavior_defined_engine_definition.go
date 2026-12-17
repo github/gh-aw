@@ -124,7 +124,7 @@ func isEngineAuthConfigMapping(auth any) bool {
 	return ok && authType == "github-oidc"
 }
 
-func (c *Compiler) registerNamedEngineDefinitionFromJSON(engineJSON string) error {
+func (c engineBinding) registerNamedEngineDefinitionFromJSON(engineJSON string) error {
 	def, err := parseEngineDefinitionFromJSON(engineJSON)
 	if err != nil || !isEngineDefinitionForm(def) {
 		return err

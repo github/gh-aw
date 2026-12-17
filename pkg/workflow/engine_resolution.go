@@ -42,10 +42,10 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 		return nil, fmt.Errorf("failed to parse workflow frontmatter: %w", err)
 	}
 
-	// Isolate registrations and strictness without starting a parse, which
+	// Isolate strictness and reporting without starting a parse, which
 	// would rebind the shared import cache's active request.
 	resolver := Compiler{
-		workflowRun: c.newWorkflowRun(nil),
+		baseCatalog: c.baseCatalog, verifyAuthorization: c.verifyAuthorization, compilerBuild: c.compilerBuild,
 		importCache: cache, readOnly: c.readOnly, ctx: cache.Context(), markdownPath: cleanPath,
 		gitRoot: c.gitRoot, repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
 		engineOverride: c.engineOverride, strictMode: c.strictMode, failFast: c.failFast,
@@ -66,7 +66,7 @@ func (c *Compiler) resolveWorkflowEngine(source *parser.FrontmatterResult, path 
 	if local && parser.LegacyModelRoutingWarning(source.Frontmatter) != "" {
 		return nil, NewValidationError("model-routing", "false", "both top-level and nested routing are configured", "Keep top-level model-routing: false and remove engine.model-routing to opt out.")
 	}
-	setup, err := c.setupEngineAndImportsWithConnectors(source, path, content, dir, connectorConfigs)
+	setup, err := c.newEngineResolution().setupEngineAndImportsWithConnectors(source, path, content, dir, connectorConfigs)
 	if err != nil {
 		return nil, err
 	}

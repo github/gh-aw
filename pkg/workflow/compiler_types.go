@@ -43,6 +43,7 @@ type Compiler struct {
 	batchState
 	stringInput bool
 	workflowRun
+	engineBinding
 	compilerBuild
 	defaultGHHost            string
 	baseCatalog              *EngineCatalog  // Immutable registration snapshot shared by workers.
@@ -136,7 +137,6 @@ type engineBinding struct {
 }
 
 type workflowRun struct {
-	engineBinding
 	file                  *fileInputs
 	stringRun             bool
 	yamlOutput            bool
@@ -148,21 +148,12 @@ type workflowRun struct {
 	compileState          compileState
 }
 
-func (c *Compiler) newWorkflowRun(host *EngineCatalog) workflowRun {
-	return workflowRun{engineBinding: c.newEngineBinding(host)}
-}
-
-func (c *Compiler) newEngineBinding(host *EngineCatalog) engineBinding {
-	if host == nil {
-		host = c.baseCatalog.clone()
-	}
-	catalog := *host
+// Each source and each build gets independent indexes over the host's adapters.
+func (c *Compiler) newEngineBinding() engineBinding {
+	catalog := c.baseCatalog.clone()
 	catalog.offline = c.verifyAuthorization
 	catalog.version = c.version
-	return engineBinding{
-		engineRegistry: catalog.registry,
-		engineCatalog:  &catalog,
-	}
+	return engineBinding{engineRegistry: catalog.registry, engineCatalog: catalog}
 }
 
 // CompileResult holds post-compile results returned explicitly to callers

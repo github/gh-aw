@@ -93,13 +93,12 @@ func (c *Compiler) resetForParse(file fileInputs) {
 	if c.worker != nil && file.path != "" {
 		c.workflowReads.recordPath(file.path)
 	}
-	c.startRun(file, c.newEngineBinding(nil))
+	c.startRun(file)
 	c.configureGHESCompatibility()
 }
 
-func (c *Compiler) startRun(file fileInputs, engines engineBinding) {
-	c.workflowRun = workflowRun{engineBinding: engines}
-	c.file = &file
+func (c *Compiler) startRun(file fileInputs) {
+	c.workflowRun = workflowRun{file: &file}
 	c.markdownPath = file.path
 	if c.importCache != nil {
 		c.importCache.SetContext(file.ctx)
@@ -108,8 +107,8 @@ func (c *Compiler) startRun(file fileInputs, engines engineBinding) {
 
 func (c *Compiler) startCompile(workflowData *WorkflowData, file fileInputs) (engineBinding, error) {
 	c.workflowReads = workflowReadRecorder{}
-	c.startRun(file, c.engineBinding)
-	engines := c.newEngineBinding(nil)
+	c.startRun(file)
+	engines := c.newEngineBinding()
 	maps.Copy(engines.engineCatalog.definitions, workflowData.EngineDefinitions.ByID)
 	for _, def := range workflowData.EngineDefinitions.DeclaredRuntimes {
 		if err := engines.engineRegistry.registerDeclaredRuntime(def); err != nil {
@@ -134,12 +133,15 @@ func (c *Compiler) startCompile(workflowData *WorkflowData, file fileInputs) (en
 	return engines, nil
 }
 
-// Restore the host's built-ins without reloading the embedded definitions.
-// Complete reads even when parsing or build setup returned an error.
 func (c *Compiler) finishRun(host *EngineCatalog) {
+	c.engineBinding = engineBinding{engineRegistry: host.registry, engineCatalog: host}
+	c.finishFile()
+}
+
+// Complete reads even when parsing or build setup returned an error.
+func (c *Compiler) finishFile() {
 	c.collectWorkflowReads()
-	c.compileState.active = false
-	c.workflowRun = c.newWorkflowRun(host)
+	c.workflowRun = workflowRun{}
 	if c.importCache != nil {
 		c.importCache.SetContext(c.ctx)
 	}

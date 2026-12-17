@@ -44,7 +44,7 @@ func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error)
 }
 
 func (c *Compiler) parseFile(file fileInputs) (*WorkflowData, error) {
-	defer c.finishRun(c.engineCatalog)
+	defer c.finishFile()
 	c.resetForParse(file)
 
 	data, err := c.parseWorkflowFile(file.path)
@@ -191,7 +191,8 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 			"tools.web-fetch", "web-fetch", "The built-in web fetch MCP server requires the AWF agent sandbox",
 			"Enable the AWF sandbox:\n\nsandbox:\n  agent:\n    id: awf"))
 	}
-	if err := c.validateResolvedEngineEnvSecrets(ctx); err != nil {
+	resolution := engineResolution{c, engineSetup.engines}
+	if err := resolution.validateResolvedEngineEnvSecrets(ctx); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
 	ctx.workflowData.Connectors.Resolved = connectorConfigs
@@ -199,7 +200,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		return c.formatEngineSetupError(ctx, err)
 	}
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
-	ctx.workflowData.EngineDefinitions = c.workflowEngineDefinitions(engineSetup.engineSetting)
+	ctx.workflowData.EngineDefinitions = engineSetup.engines.workflowEngineDefinitions(c.baseCatalog, engineSetup.engineSetting)
 	ctx.workflowData.Document.Source = model.NewSourceDocument(ctx.document)
 	return nil
 }
@@ -271,7 +272,8 @@ func (c *Compiler) validateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := validateModelRoutingWithCache(ctx.workflowData, ctx.engineSetup.agenticEngine.GetID(), c.actionCache); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
-	if err := c.validateWorkflowEngineSettings(ctx.cleanPath, ctx.workflowData); err != nil {
+	resolution := engineResolution{c, ctx.engineSetup.engines}
+	if err := resolution.validateWorkflowEngineSettings(ctx.cleanPath, ctx.workflowData); err != nil {
 		return err
 	}
 	return c.validateWorkflowToolConfigurations(ctx)
@@ -298,7 +300,7 @@ func (c *Compiler) validateWorkflowModelAliasMap(ctx *workflowBuildContext) erro
 	return c.validateModelAliasMap(ctx.workflowData.ModelPolicy.Aliases, ctx.workflowData.ModelPolicy.MainAliases, engineModel, ctx.cleanPath)
 }
 
-func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData) error {
+func (c engineResolution) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData) error {
 	// Preserve legacy ParseWorkflowFile error precedence: return the first
 	// engine-setting validation failure in the same order the monolithic
 	// implementation executed these checks.
@@ -309,7 +311,7 @@ func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData
 		c.validatePlaywrightMode,
 		c.validateLSPSupport,
 		c.validateEngineHarnessScript,
-		c.validateEngineFallbackModels,
+		func(data *WorkflowData) error { return validateEngineFallbackModelsWithPins(data, c.enginePins()) },
 		c.validateEngineDriver,
 		c.validateEngineMCPSessionTimeout,
 		c.validateEngineMCPToolTimeout,
