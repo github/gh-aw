@@ -14,9 +14,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
-
-	"github.com/robfig/cron/v3"
 )
 
 // Producer backoff (`gh aw work-queue step backoff`): a
@@ -36,11 +35,16 @@ const (
 )
 
 // backoffCron matches doubled schedules `minute hour day month *`, each field a
-// number, `*`, `*/n` or `a/n`; backoffCronStep is one step.
+// number, `*`, `*/n` or `a/n`.
 var (
-	backoffCron     = regexp.MustCompile(`^(\*|\d+)(\/\d+)?( (\*|\d+)(\/\d+)?){3} \*$`)
-	backoffCronStep = regexp.MustCompile(`/\d+`)
+	backoffCron      = regexp.MustCompile(`^(\*|\d+)(\/\d+)?( (\*|\d+)(\/\d+)?){3} \*$`)
+	backoffCronField = regexp.MustCompile(`^(\*|\d+)(?:/(\d+))?$`)
 )
+
+var backoffCronFields = []struct {
+	name     string
+	min, max int64
+}{{"minute", 0, 59}, {"hour", 0, 23}, {"day of month", 1, 31}, {"month", 1, 12}}
 
 func backoffInvalid(message string) error { return queueError("backoff_invalid", "%s", message) }
 
@@ -103,32 +107,84 @@ func backoffLevel(pending int, config BackoffConfig) int {
 	return min(level, len(config.Schedules))
 }
 
+// parseBackoffCronField is the set of values one cron field matches.
+func parseBackoffCronField(field, name string, minimum, maximum int64) (map[int64]bool, error) {
+	match := backoffCronField.FindStringSubmatch(field)
+	if match == nil {
+		return nil, backoffInvalid("cron " + name + " field \"" + field + "\" is not supported")
+	}
+	from := minimum
+	if match[1] != "*" {
+		from = backoffCronNumber(match[1])
+	}
+	to := from
+	if match[1] == "*" || match[2] != "" {
+		to = maximum
+	}
+	stride := int64(1)
+	if match[2] != "" {
+		stride = backoffCronNumber(match[2])
+	}
+	if from < minimum || from > maximum || stride < 1 {
+		return nil, backoffInvalid("cron " + name + " field \"" + field + "\" is out of range")
+	}
+	values := map[int64]bool{}
+	for value := from; value <= to; value += stride {
+		values[value] = true
+		if stride > maximum {
+			break
+		}
+	}
+	return values, nil
+}
+
+// backoffCronNumber is Number(digits), saturating beyond every field bound.
+func backoffCronNumber(digits string) int64 {
+	value, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil {
+		return math.MaxInt32
+	}
+	return min(value, math.MaxInt32)
+}
+
 // cronFiresWithin reports whether the UTC cron `minute hour day month *` fires
 // at a minute boundary t with after < t ≤ until (Unix milliseconds); NaN never
-// fires and windows over 366 days always do. Steps beyond int saturate, so
-// they match only their start.
-func cronFiresWithin(expression string, after, until float64) (bool, error) {
-	if !backoffCron.MatchString(expression) {
-		return false, backoffInvalid("cron \"" + expression + "\" must have the form \"minute hour day month *\"")
+// fires and windows over 366 days always do.
+func cronFiresWithin(cron string, after, until float64) (bool, error) {
+	fields := strings.Split(cron, " ")
+	if len(fields) != 5 || fields[4] != "*" {
+		return false, backoffInvalid("cron \"" + cron + "\" must have the form \"minute hour day month *\"")
 	}
-	schedule, err := cron.ParseStandard(backoffCronStep.ReplaceAllStringFunc(expression, func(step string) string {
-		if _, err := strconv.Atoi(step[1:]); err != nil {
-			return "/" + strconv.Itoa(math.MaxInt32)
+	sets := make([]map[int64]bool, 4)
+	for index, bounds := range backoffCronFields {
+		set, err := parseBackoffCronField(fields[index], bounds.name, bounds.min, bounds.max)
+		if err != nil {
+			return false, err
 		}
-		return step
-	}))
-	if err != nil {
-		return false, backoffInvalid("cron \"" + expression + "\" is out of range: " + err.Error())
+		sets[index] = set
 	}
-	first, last := math.Floor(after/60000)+1, math.Floor(until/60000)
-	if last-first+1 > maxBackoffMinutes {
+	minutes, hours, days, months := sets[0], sets[1], sets[2], sets[3]
+	first := math.Floor(after/60000) + 1
+	minute := math.Floor(until / 60000)
+	if minute-first+1 > maxBackoffMinutes {
 		return true, nil
 	}
-	if !(last >= first) {
-		return false, nil
+	for minute >= first {
+		at := time.UnixMilli(int64(minute) * 60000).UTC()
+		if !months[int64(at.Month())] || !days[int64(at.Day())] {
+			minute = math.Floor(minute/1440)*1440 - 1
+			continue
+		}
+		if !hours[int64(at.Hour())] {
+			minute = math.Floor(minute/60)*60 - 1
+			continue
+		}
+		if minutes[int64(at.Minute())] {
+			return true, nil
+		}
+		minute--
 	}
-	next := schedule.Next(time.UnixMilli(int64(math.Floor(after))).UTC())
-	return !next.IsZero() && float64(next.UnixMilli()) <= until, nil
+	return false, nil
 }
 
 // backoffTime is Date.parse of a GitHub timestamp, NaN when unparseable.
