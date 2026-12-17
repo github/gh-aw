@@ -1,18 +1,18 @@
 {
   "last_run_window": {
-    "start": "2026-12-15T07:52:37Z",
-    "end": "2026-12-16T07:52:37Z",
-    "coverage": "Partial: 308 cached records created 2026-12-16T01:26:06Z to 07:52:37Z including current run. Count-limited continuation 2026-12-15T07:56:23Z to 2026-12-16T01:25:49Z before run 49692696780 not fetched; earlier window not represented. GitHub issue search denied (403)."
+    "start": "2026-12-16T07:52:58Z",
+    "end": "2026-12-17T07:52:58Z",
+    "coverage": "Partial: 291 cached run records including the in-progress Storify run, created 2026-12-17T00:27:22Z through 07:52:58Z. Collector hit 3000-count limit and continuation 2026-12-16T07:56:18Z to 2026-12-17T00:00:37Z before run 49941454117 was not fetched; earlier window and gap before earliest cached record are not covered."
   },
   "key_themes": [
-    "19 scheduled submission failures and 11 queue snapshot failures in distinct cached clusters; common cause unknown.",
-    "Smoke admission and drain checks failed; prior dispatcher tracker expired before a subsequent failed run.",
-    "Step Name Alignment again failed app-token generation after agent success."
+    "PR #89541 closed by a collaborator as redundant after review; requested re-review completed after closure.",
+    "28 cached claim-finalization failures across 12 paths; tracker #89617 opened during the subset, with nine later runs.",
+    "Step Name Alignment again failed GitHub App token generation after agent success."
   ],
   "carry_forward_questions": [
-    "What caused scheduled submissions and queue snapshots to fail, and do they recover?",
-    "Does a human intervention or replacement tracker address the dispatcher failures?",
+    "Why did work-queue claim finalization fail, and do later runs recover?",
+    "Did the smoke pool drain and dispatcher admission recover?",
     "Does Step Name Alignment publish successfully in a later run?",
-    "Can the full 24-hour window be collected without the count limit?"
+    "Can full-window collection avoid the count limit?"
   ]
 }
