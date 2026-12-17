@@ -1,6 +1,6 @@
 # Finish the generated document without retaining a compiler
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-17
 - **PR:** [#89777](https://github.com/github/gh-aw/pull/89777)
@@ -8,41 +8,28 @@
 
 ## Context
 
-[ADR-89607](./89607-assemble-optional-jobs-on-the-build-graph.md) and [ADR-89767](./89767-complete-and-check-one-explicit-job-graph.md) gave the job graph a single owner. The rendered document still depended on the host compiler. `yamlFinalization` held a `*Compiler` and looked things up on it during finalization: the structural snapshot upload step, dry-run effects, header inputs, pin services, and trial-mode issue detection. `generateAndValidateYAML` also passed a `validate` callback that closed over the compiler to run schema, taint, lint, and checkout provenance checks on the finished bytes.
+[ADR-89767](./89767-complete-and-check-one-explicit-job-graph.md) gave the job graph a single owner. The rendered document still kept the compiler to look up settings and services, and called back into it for validation.
 
-The body, header, and safe-update inventories must describe the final body, not the header itself. Dry run, trial mode, reusable workflows that gain secret declarations, and invalid documents must keep the same transformation and error order. Cancellation while resolving action references must still stop the work.
+The inventory and validation steps need different views of the document. A secret mentioned only in a header must not enter the inventory. A trial-mode rewrite, on the other hand, must reach both the header and the jobs before validation.
 
 ## Decision
 
-Finalization owns only the rendered body and the inputs it needs. Its inputs are captured as values when rendering starts. The caller validates the exact bytes that finalization returns.
+Render the jobs once. Give the document the bound workflow data, header settings and engine binding, retention inputs, dry-run and trial decisions, and action pin context. Keep validation with the calling build.
 
-1. `prepareWorkflowYAML` captures what finalization needs into `yamlFinalization` fields: `headerInputs`, the structural snapshot upload step, telemetry-stripping and read-only cache flags, trial mode, and the action pin context from `finalPinContext()`. `yamlFinalization` no longer holds a `*Compiler`.
-2. `finalize(markdownPath)` takes no callback. It applies retention, strips dry-run telemetry, maps pins and collects actions, collects secrets and assembles triggers, prepends the header, and applies trial-mode issue references. It returns the content, secrets, and actions.
-3. `generateAndValidateYAML` validates the returned bytes with the schema, taint, and checkout checks, then runs lint on the same bytes. Validation is not part of finalization.
-4. Helpers that need no host state become free functions: `generateWorkflowPreamble`, `injectWorkflowCallOutputs`, `hasIssueTrigger`, `replaceIssueNumberReferences`, `generateManifestHeader`, and `generateApprovalHeader`.
-5. The body is rendered once. The preamble is rebuilt only when secret declarations change the triggers.
+1. Apply retention and remove dry-run telemetry. Collect secrets from the preamble and body. If a reusable workflow needs new secret declarations, rebuild only its preamble.
+2. Map action references and collect the mapped actions. Share the pre-header inventories with the manifest and safe updates, even when the host omits the header.
+3. Add the header, apply trial and runner-temp rewrites, document permissions and normalize whitespace.
+4. Validate the completed bytes, then lint those same bytes when enabled. The caller supplies generated step and action origins and decides where invalid output goes.
 
 ## Alternatives Considered
 
-- **Keep the compiler and the validation callback.** This is the previous shape. The closure still gives finalization hidden access to the host, and the issue rules this out.
-- **Pass a host interface into `finalize`.** This narrows the surface, but finalization would still make live lookups, so results would depend on call timing. It would also leave the validation step inside the transformation.
-- **Move schema and lint checks into `finalize`.** Finalization would then need the validators, and the checks would no longer run on exactly the bytes returned to the caller.
+- **Pass a smaller host interface or callbacks.** The document would still depend on the compiler being in the right state when each pass runs.
+- **Scan only the completed document.** This would count references introduced by the header and would be too late to populate reusable workflow declarations.
 
 ## Consequences
 
-**Positive**
-
-- `yamlFinalization` no longer retains the compiler. Standalone tests build it from explicit inputs, and the body-render count is asserted directly.
-- The caller validates the exact bytes returned, so schema, taint, lint, and checkout checks cannot see a different document.
-- The header, manifest, and safe-update inventories are computed from the body, not from the header.
-- [`pkg/workflow/README.md`](../../pkg/workflow/README.md) documents the difference between examining the body for inventories and checking the final document.
-
-**Negative**
-
-- Inputs are snapshotted when rendering starts. The pin resolver context and the dry-run and trial flags are fixed at that point, so later changes to the compiler are not seen by finalization. Any new host-dependent input must be added to the capture rather than read on demand.
-- `yamlFinalization` has about ten fields that must stay in sync with compiler setup, and the change touches several test files.
-- The intent is that emitted YAML, diagnostics, and error order do not change. Confirming that depends on the comparison tests for dry run, trial, reusable, and invalid documents.
+New host settings needed by a transformation must be passed explicitly. The pin context still shares the resolver, cancellation signal and warning history, so preparing the document neither performs new lookups nor detaches existing ones from cancellation. This decision does not change the YAML format, validation policy or publication behavior.
 
 ---
 
-*Drafted by the Design Decision Gate for review by the PR author.*
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
