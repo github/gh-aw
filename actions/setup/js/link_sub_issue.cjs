@@ -58,8 +58,9 @@ async function main(config = {}) {
   }
   if (allowedRepos.size > 0) core.info(`Allowed repositories: ${Array.from(allowedRepos).join(", ")}`);
 
-  // Track how many items we've processed for max limit
-  let processedCount = 0;
+  let proposalCount = 0;
+  // The manager retries deferred links with the same message object.
+  const deferredProposals = new WeakSet();
 
   /**
    * Message handler function that processes a single link_sub_issue message
@@ -68,16 +69,16 @@ async function main(config = {}) {
    * @returns {Promise<Object>} Result with success/error status
    */
   return async function handleLinkSubIssue(message, resolvedTemporaryIds) {
-    // Check if we've hit the max limit
-    if (processedCount >= maxCount) {
-      core.warning(`Skipping link_sub_issue: max count of ${maxCount} reached`);
-      return {
-        success: false,
-        error: `Max count of ${maxCount} reached`,
-      };
+    if (!deferredProposals.delete(message)) {
+      if (proposalCount >= maxCount) {
+        core.warning(`Skipping link_sub_issue: max count of ${maxCount} reached`);
+        return {
+          success: false,
+          error: `Max count of ${maxCount} reached`,
+        };
+      }
+      proposalCount++;
     }
-
-    processedCount++;
 
     const item = message;
 
@@ -115,6 +116,7 @@ async function main(config = {}) {
     const hasUnresolvedSub = subResolved.wasTemporaryId && !subResolved.resolved;
 
     if (hasUnresolvedParent || hasUnresolvedSub) {
+      deferredProposals.add(message);
       const unresolvedIds = [];
       if (hasUnresolvedParent) {
         unresolvedIds.push(`parent: ${item.parent_issue_number}`);

@@ -2359,6 +2359,35 @@ describe("Safe Output Handler Manager", () => {
       expect(linkResult.deferred).toBe(false);
     });
 
+    it("reuses a deferred sub-issue link's quota slot without admitting a second link", async () => {
+      global.context = { eventName: "workflow_dispatch", repo: { owner: "owner", repo: "repo" }, payload: {} };
+      const getIssue = vi.fn(async ({ issue_number }) => ({ data: { number: issue_number, node_id: `I_${issue_number}`, labels: [] } }));
+      const graphql = vi
+        .fn()
+        .mockResolvedValueOnce({ repository: { issue: { parent: null } } })
+        .mockResolvedValueOnce({ addSubIssue: {} });
+      global.github = { rest: { issues: { get: getIssue } }, graphql };
+      const handlers = await loadHandlers({ link_sub_issue: { max: 1, target: "*" } });
+      const effectsBeforeProduction = [];
+      handlers.set("create_issue", async () => {
+        effectsBeforeProduction.push(getIssue.mock.calls.length, graphql.mock.calls.length);
+        return { success: true, temporaryId: "aw_parent", repo: "owner/repo", number: 100 };
+      });
+
+      const result = await processMessages(handlers, [
+        { type: "link_sub_issue", parent_issue_number: "aw_parent", sub_issue_number: 42 },
+        { type: "create_issue", temporary_id: "aw_parent" },
+        { type: "link_sub_issue", parent_issue_number: 100, sub_issue_number: 43 },
+      ]);
+
+      expect(effectsBeforeProduction).toEqual([0, 0]);
+      expect(result.results.find(r => r.messageIndex === 0)).toMatchObject({ success: true, deferred: false });
+      expect(result.results.find(r => r.messageIndex === 2)).toMatchObject({ success: false, error: "Max count of 1 reached" });
+      expect(getIssue.mock.calls).toEqual([[{ owner: "owner", repo: "repo", issue_number: 100 }], [{ owner: "owner", repo: "repo", issue_number: 42 }]]);
+      expect(graphql).toHaveBeenCalledTimes(2);
+      expect(graphql).toHaveBeenLastCalledWith(expect.stringContaining("addSubIssue"), { parentId: "I_100", subIssueId: "I_42" });
+    });
+
     it.each([
       ["returned failure", () => ({ success: false, error: "Retry failed" })],
       ["thrown error", () => Promise.reject(new Error("Retry failed"))],
