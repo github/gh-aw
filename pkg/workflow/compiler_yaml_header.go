@@ -52,9 +52,14 @@ func collectConnectorConfigsForManifest(data *WorkflowData) []GHAWManifestConnec
 }
 
 type headerInventory struct {
-	markdown GHAWMarkdownMetadata
-	secrets  []string
-	actions  []string
+	markdown                GHAWMarkdownMetadata // Full catalog from the activation metadata scan.
+	dockerImages            []string             // Display order from job construction.
+	dockerImagePins         []GHAWManifestContainer
+	resolutionFailures      []GHAWManifestResolutionFailure // Source and build lookups.
+	admission               bool                            // Bound before dry-run narrowing.
+	dynamicSecretReferences []string                        // Frontmatter plus the transformed body.
+	secrets                 []string                        // Body references and workflow_call declarations.
+	actions                 []string                        // Body references after pin mapping.
 }
 
 // generateWorkflowHeader generates the YAML header section including comments
@@ -74,7 +79,7 @@ func (c *Compiler) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowD
 	}
 	c.generateDescriptiveHeader(yaml, data, shouldIncludeLockFileLogo(repoConfig, c.noLogo))
 	generateSourceHeader(yaml, data)
-	generateConfigHeader(yaml, data, inventory.secrets, inventory.actions, c.compileState.pinInventory().dockerImages)
+	generateConfigHeader(yaml, data, inventory.secrets, inventory.actions, inventory.dockerImages)
 	c.generateApprovalHeader(yaml, data)
 	return nil
 }
@@ -124,9 +129,8 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	// Embed the gh-aw-manifest immediately after gh-aw-metadata for easy machine parsing.
 	// The manifest records safe-update inventory and normalized webhook declarations
 	// for CAO discovery without interpreting generated workflow steps.
-	pins := c.compileState.pinInventory()
-	manifest := NewGHAWManifest(inventory.secrets, inventory.actions, pins.allActionResolutionFailures(data), pins.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.HasPullRequest, data.Triggers.HasPullRequestTarget)
-	manifest.DynamicSecretReferences = normalizeDynamicSecretReferences(c.compileState.dynamicSecretReferences)
+	manifest := NewGHAWManifest(inventory.secrets, inventory.actions, inventory.resolutionFailures, inventory.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.HasPullRequest, data.Triggers.HasPullRequestTarget)
+	manifest.DynamicSecretReferences = normalizeDynamicSecretReferences(inventory.dynamicSecretReferences)
 	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data)
 	// Deduplication replaces records with header references, not self-contained values.
 	metadata := inventory.markdown
@@ -139,7 +143,7 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	manifest.MemoryValidationScripts = collectMemoryValidationScripts(data)
 	manifest.MCPServers = manifestInventory(data, c.effectiveUseSamples(data))
 	manifest.ThreatDetection = collectDetectionPolicyForManifest(data)
-	manifest.Admission = c.compileState.features.admission
+	manifest.Admission = inventory.admission
 	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {
 		manifest.SafeOutputAuthorization = data.SafeOutputs.AuthorizationCoverage
 	}
