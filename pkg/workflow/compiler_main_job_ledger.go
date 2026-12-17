@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-func (c *Compiler) generateLedgerProjectionStep(yaml *strings.Builder, data *WorkflowData) error {
+func (c *compilation) generateLedgerProjectionStep(yaml *strings.Builder, data *WorkflowData) error {
 	if data.EffectiveTools().Memory.Ledger == nil || !data.EffectiveTools().Memory.Ledger.Enabled() {
 		return nil
 	}

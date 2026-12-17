@@ -42,7 +42,7 @@ func workQueueBackoffSchedules(source scheduleSource) ([]string, error) {
 
 // generateWorkQueueBackoffCheck adds the pre_activation step that skips a scheduled
 // dispatcher run while its backed-off schedule has not fired.
-func (c *Compiler) generateWorkQueueBackoffCheck(data *WorkflowData, steps []string) []string {
+func (c *compilerInputs) generateWorkQueueBackoffCheck(data *WorkflowData, steps []string) []string {
 	workQueueBackoffLog.Print("Adding work queue backoff check step")
 	steps = append(steps, "      - name: Check work queue backoff\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckWorkQueueBackoffStepID))

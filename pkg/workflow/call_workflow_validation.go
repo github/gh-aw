@@ -17,7 +17,7 @@ var callWorkflowValidationLog = logger.New("workflow:call_workflow_validation")
 // validateCallWorkflow validates that the call-workflow configuration is correct.
 // It checks that each workflow exists, declares a workflow_call trigger, and is not
 // a self-reference.
-func (c *Compiler) validateCallWorkflow(data *WorkflowData, workflowPath string) error {
+func (c *compilerInputs) validateCallWorkflow(data *WorkflowData, workflowPath string) error {
 	callWorkflowValidationLog.Print("Starting call-workflow validation")
 
 	if data.SafeOutputs == nil || data.SafeOutputs.CallWorkflow == nil {

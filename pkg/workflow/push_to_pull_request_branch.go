@@ -22,7 +22,7 @@ type PushToPullRequestBranchConfig = model.PushToPullRequestBranchConfig
 //     If set, checks out the specified target repository
 //   - customToken: optional custom GitHub token for authentication
 //     If empty, uses default GH_AW_GITHUB_TOKEN || GITHUB_TOKEN fallback
-func buildCheckoutRepository(steps []string, c *Compiler, targetRepoSlug string, customToken string) []string {
+func buildCheckoutRepository(steps []string, c *compilation, targetRepoSlug string, customToken string) []string {
 	pushToPullRequestBranchLog.Printf("Building checkout repository step: targetRepo=%s, trialMode=%t", targetRepoSlug, c.trialMode)
 
 	steps = append(steps, "      - name: Checkout repository\n")

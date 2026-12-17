@@ -99,7 +99,7 @@ func wrapExpressionsInTemplateConditionals(markdown string) string {
 //   - Sets GH_AW_PROMPT environment variable to the prompt file path
 //   - Sets GH_AW_EXPR_* environment variables with the actual GitHub expressions (${{ ... }})
 //   - Runs interpolate_prompt.cjs script to replace placeholders and render template conditionals
-func (c *Compiler) generateInterpolationAndTemplateStep(engines engineBinding, yaml *strings.Builder, expressionMappings []*ExpressionMapping, data *WorkflowData, hasRuntimeImports bool) {
+func (c *compilation) generateInterpolationAndTemplateStep(engines engineBinding, yaml *strings.Builder, expressionMappings []*ExpressionMapping, data *WorkflowData, hasRuntimeImports bool) {
 	// Check if we need interpolation
 	hasExpressions := len(expressionMappings) > 0
 

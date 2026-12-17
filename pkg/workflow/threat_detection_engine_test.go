@@ -14,7 +14,7 @@ import (
 )
 
 func TestBuildDetectionEngineExecutionStepWithThreatDetectionEngine(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	tests := []struct {
 		name           string
@@ -91,7 +91,7 @@ func TestBuildDetectionEngineExecutionStepWithThreatDetectionEngine(t *testing.T
 }
 
 func TestBuildDetectionEngineExecutionStepMaxAICredits(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("uses detection runtime default expression when threat-detection max-ai-credits is unset", func(t *testing.T) {
 		data := &WorkflowData{
@@ -133,7 +133,7 @@ func TestBuildDetectionEngineExecutionStepMaxAICredits(t *testing.T) {
 }
 
 func TestBuildDetectionEngineExecutionStepMaxAICreditsNotInheritedFromMainAgent(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	// When the main agent has an explicit MaxAICredits budget but
 	// safe-outputs.threat-detection.max-ai-credits is not set, the detection run
@@ -164,7 +164,7 @@ func TestBuildDetectionEngineExecutionStepMaxAICreditsNotInheritedFromMainAgent(
 }
 
 func TestBuildDetectionEngineExecutionStepInheritsMaxTurnCacheMisses(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("inherits max-turn-cache-misses from the workflow", func(t *testing.T) {
 		data := &WorkflowData{
@@ -219,7 +219,7 @@ func TestBuildDetectionEngineExecutionStepDefaultsHarnessMaxRetriesToZero(t *tes
 	// /tmp/gh-aw mount) should not silently retry the whole run several times with
 	// backoff, burning significant time and model spend. Unless the harness policy is
 	// explicitly configured, detection should default to zero retries.
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "codex"},
@@ -240,7 +240,7 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitHarnessMaxRetries(t *t
 	// When the user explicitly configures a harness retry policy (via engine.harness
 	// or threat-detection.engine.harness), that explicit choice must be honored rather
 	// than overridden by the detection-specific zero-retry default.
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Engine: &EngineConfig{
@@ -261,7 +261,7 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitHarnessMaxRetries(t *t
 }
 
 func TestBuildDetectionEngineExecutionStepRespectsExplicitThreatDetectionHarnessMaxRetries(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "codex"},
@@ -286,7 +286,7 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitThreatDetectionHarness
 // main engine config is never propagated to the detection engine config,
 // regardless of whether a model is explicitly configured.
 func TestBuildDetectionEngineExecutionStepStripsAgentField(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	tests := []struct {
 		name string
@@ -345,7 +345,7 @@ func TestBuildDetectionEngineExecutionStepStripsAgentField(t *testing.T) {
 // TestCopilotDetectionDefaultModel verifies that the detection step defaults to
 // the detection alias when no model is specified.
 func TestCopilotDetectionDefaultModel(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	tests := []struct {
 		name               string

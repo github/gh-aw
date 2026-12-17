@@ -56,7 +56,7 @@ func buildDetectionQuotaBlockedSummaryStep() []string {
 }
 
 // buildConclusionSetupSteps extracts the common setup, token minting, and artifact steps.
-func (c *Compiler) buildConclusionSetupSteps(engines engineBinding, data *WorkflowData) []string {
+func (c *compilation) buildConclusionSetupSteps(engines engineBinding, data *WorkflowData) []string {
 	var steps []string
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
@@ -126,7 +126,7 @@ func (c *Compiler) buildConclusionSetupSteps(engines engineBinding, data *Workfl
 	return append(steps, c.buildAzureBrokerEvidenceDownloadSteps(data)...)
 }
 
-func (c *Compiler) buildConclusionStructuralDiffDownloadSteps(data *WorkflowData) []string {
+func (c *compilerInputs) buildConclusionStructuralDiffDownloadSteps(data *WorkflowData) []string {
 	condition := fmt.Sprintf("always() && needs.%[1]s.result == 'success' && needs.%[1]s.outputs.produced == 'true'", structuralDiffsJobName)
 	steps := []string{
 		"      - name: Prepare isolated structural diff download\n",
@@ -148,7 +148,7 @@ func (c *Compiler) buildConclusionStructuralDiffDownloadSteps(data *WorkflowData
 	}, c.getActionPin)...)
 }
 
-func (c *Compiler) buildAzureBrokerEvidenceDownloadSteps(data *WorkflowData) []string {
+func (c *compilation) buildAzureBrokerEvidenceDownloadSteps(data *WorkflowData) []string {
 	const evidenceRoot = "/tmp/gh-aw/azure-broker"
 	steps := []string{
 		"      - name: Clear Azure token broker evidence directory\n",
@@ -180,7 +180,7 @@ func conclusionSafeOutputAppPermissions(data *WorkflowData) *Permissions {
 	return computeConclusionJobPermissions(&appData)
 }
 
-func (c *Compiler) buildConclusionWorkQueueSummaryStep(data *WorkflowData) []string {
+func (c *compilerInputs) buildConclusionWorkQueueSummaryStep(data *WorkflowData) []string {
 	if !isWorkQueueEnabled(data) {
 		return nil
 	}
@@ -215,7 +215,7 @@ func serializeConclusionMessagesJSON(data *WorkflowData) string {
 }
 
 // buildAgentFailureCoreVars builds the core environment for the agent failure handler.
-func (c *Compiler) buildAgentFailureCoreVars(in outputJobInputs, data *WorkflowData, mainJobName string) ([]string, CodingAgentEngine, error) {
+func (c *compilerInputs) buildAgentFailureCoreVars(in outputJobInputs, data *WorkflowData, mainJobName string) ([]string, CodingAgentEngine, error) {
 	var envVars []string
 	envVars = append(envVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(in.markdownPath))...)
 	envVars = append(envVars, "          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
@@ -439,7 +439,7 @@ type conclusionFailureInputs struct {
 	memory                      conclusionMemory
 }
 
-func (c *Compiler) buildAgentFailureStep(in outputJobInputs, data *WorkflowData, mainJobName string, inputs conclusionFailureInputs) ([]string, error) {
+func (c *compilation) buildAgentFailureStep(in outputJobInputs, data *WorkflowData, mainJobName string, inputs conclusionFailureInputs) ([]string, error) {
 	envVars, engine, err := c.buildAgentFailureCoreVars(in, data, mainJobName)
 	if err != nil {
 		return nil, err
@@ -470,7 +470,7 @@ func (c *Compiler) buildAgentFailureStep(in outputJobInputs, data *WorkflowData,
 	}), nil
 }
 
-func (c *Compiler) defaultCheckoutUsesTriggerRef(data *WorkflowData) bool {
+func (c *compilerInputs) defaultCheckoutUsesTriggerRef(data *WorkflowData) bool {
 	if c.trialMode || !c.shouldAddCheckoutStep(data) {
 		return false
 	}
@@ -480,7 +480,7 @@ func (c *Compiler) defaultCheckoutUsesTriggerRef(data *WorkflowData) bool {
 }
 
 // buildConclusionScriptEnvVars builds environment variables for the completion status script.
-func (c *Compiler) buildConclusionScriptEnvVars(data *WorkflowData, mainJobName string, inputs conclusionCommentInputs) []string {
+func (c *compilerInputs) buildConclusionScriptEnvVars(data *WorkflowData, mainJobName string, inputs conclusionCommentInputs) []string {
 	// Build environment variables for the conclusion script
 	var envVars []string
 	envVars = append(envVars, fmt.Sprintf("          GH_AW_COMMENT_ID: ${{ needs.%s.outputs.comment_id }}\n", constants.ActivationJobName))
@@ -525,7 +525,7 @@ func (c *Compiler) buildConclusionScriptEnvVars(data *WorkflowData, mainJobName 
 	return envVars
 }
 
-func (c *Compiler) buildConclusionSafeOutputPolicyEnvVars(data *WorkflowData) []string {
+func (c *compilerInputs) buildConclusionSafeOutputPolicyEnvVars(data *WorkflowData) []string {
 	staged := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged)
 	if staged == nil {
 		staged = new("false")
@@ -708,7 +708,7 @@ func buildConclusionJobNeeds(data *WorkflowData, mainJobName string, safeOutputJ
 }
 
 // buildConclusionJobConcurrency builds workflow-specific concurrency config.
-func (c *Compiler) buildConclusionJobConcurrency(data *WorkflowData) string {
+func (c *compilerInputs) buildConclusionJobConcurrency(data *WorkflowData) string {
 	// Build concurrency config for the conclusion job using the workflow ID.
 	// This prevents concurrent agents on the same workflow from interfering with each other.
 	if data.WorkflowID == "" {
@@ -734,7 +734,7 @@ func (c *Compiler) buildConclusionJobConcurrency(data *WorkflowData) string {
 // buildConclusionReportFailedJobsStep builds the step that queries the workflow run's jobs,
 // identifies failed non-builtin jobs, and creates a failure issue for them.
 // Returns nil when report-failed-jobs is explicitly set to false.
-func (c *Compiler) buildConclusionReportFailedJobsStep(markdownPath string, data *WorkflowData, mainJobName string, hasAddCommentJob bool) ([]string, error) {
+func (c *compilation) buildConclusionReportFailedJobsStep(markdownPath string, data *WorkflowData, mainJobName string, hasAddCommentJob bool) ([]string, error) {
 	// Skip when explicitly disabled via frontmatter
 	if data.SafeOutputs != nil && data.SafeOutputs.ReportFailedJobs != nil && strings.EqualFold(strings.TrimSpace(data.SafeOutputs.ReportFailedJobs.String()), "false") {
 		notifyCommentLog.Print("Skipping report-failed-jobs step: disabled in frontmatter")
@@ -782,12 +782,12 @@ func buildFailedJobsDisplayNames(jobs map[string]*Job) map[string]string {
 
 // finalizeConclusionJobInventory shares one inventory after all jobs and author
 // overrides are known, using the same names that the compiler emits.
-func (c *Compiler) finalizeConclusionJobInventory() error {
-	conclusion, exists := c.jobManager.GetJob(string(constants.ConclusionJobName))
+func (jm *JobManager) finalizeConclusionJobInventory() error {
+	conclusion, exists := jm.GetJob(string(constants.ConclusionJobName))
 	if !exists {
 		return nil
 	}
-	jobs := c.jobManager.GetAllJobs()
+	jobs := jm.GetAllJobs()
 	names := buildFailedJobsDisplayNames(jobs)
 	eligible := make(map[string]bool, len(jobs))
 	for id, job := range jobs {

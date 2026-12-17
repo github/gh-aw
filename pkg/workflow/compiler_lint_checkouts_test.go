@@ -34,7 +34,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}}
 			block := strings.Join(compiler.buildSharedPRCheckoutSteps(data), "")
 			job := &Job{Name: tc.job, RunsOn: "runs-on: ubuntu-latest"}
@@ -62,19 +62,19 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 				}, nil))
 			}
 			job.Steps = append(job.Steps, tc.after)
-			source := renderCheckoutLintTestJob(t, compiler, job)
+			source, positions := renderCheckoutLintTestJob(t, job)
 			if tc.windows {
-				doc := yamlFinalization{compiler: compiler, data: data, content: source}
+				doc := yamlFinalization{data: data, content: source, header: compiler.headerInputs(data), pins: compiler.finalPinContext()}
 				var err error
-				source, _, _, err = doc.finalize("checkout.md", func(string) error { return nil })
+				source, _, _, err = doc.finalize("checkout.md")
 				require.NoError(t, err)
 				require.Contains(t, source, "echo prepare")
 			}
 			graph, err := actions.Parse([]byte(source))
 			require.NoError(t, err)
-			exempt, err := compiler.artipackedCheckoutLintPaths(graph)
+			exempt, err := artipackedCheckoutLintPaths(graph, positions)
 			require.NoError(t, err)
-			require.Len(t, exempt, tc.exemptions, "checkout origin positions before rendering: %v; after rendering: %v", job.checkoutOrigins, job.emittedCheckoutOrigins)
+			require.Len(t, exempt, tc.exemptions, "checkout origin positions before rendering: %v; after rendering: %v", job.checkoutOrigins, positions[job.Name])
 			runner, err := workflowlint.New(workflowlint.ArtipackedRule())
 			require.NoError(t, err)
 			diagnostics, err := runner.Run(context.Background(), workflowlint.Input{Workflow: graph})
@@ -96,7 +96,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 
 func TestCompilerLintRetainedMultiRepoCheckouts(t *testing.T) {
 	t.Parallel()
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
 		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
@@ -112,16 +112,17 @@ func TestCompilerLintRetainedMultiRepoCheckouts(t *testing.T) {
 	require.Contains(t, block, "token: ${{ secrets.ONE_TOKEN }}")
 	require.Contains(t, block, "token: ${{ secrets.TWO_TOKEN }}")
 	require.NotContains(t, block, "persist-credentials: false")
-	source, err := finalizeRunnerTempSafety(renderCheckoutLintTestJob(t, compiler, job))
+	source, positions := renderCheckoutLintTestJob(t, job)
+	source, err := finalizeRunnerTempSafety(source)
 	require.NoError(t, err)
 	graph, err := actions.Parse([]byte(source))
 	require.NoError(t, err)
-	exempt, err := compiler.artipackedCheckoutLintPaths(graph)
+	exempt, err := artipackedCheckoutLintPaths(graph, positions)
 	require.NoError(t, err)
 	require.Len(t, exempt, strings.Count(block, "persist-credentials: true"))
 }
 
-func (c *Compiler) buildSharedPRCheckoutSteps(data *WorkflowData) []string {
+func (c *compilation) buildSharedPRCheckoutSteps(data *WorkflowData) []string {
 	job := &Job{}
 	c.appendSharedPRCheckoutSteps(job, data)
 	return job.Steps

@@ -86,8 +86,7 @@ func (c *Compiler) checkFirewallDisable(networkPermissions *NetworkPermissions) 
 			}
 
 			// In non-strict mode, emit a warning
-			c.emitDiagnostic(console.FormatWarningMessage(message))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(console.FormatWarningMessage(message))
 		}
 	}
 

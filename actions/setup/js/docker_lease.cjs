@@ -1,7 +1,10 @@
 // Serialize the fixed-name AWF compatibility boundary on a shared Docker daemon.
-const { execFileSync } = require("node:child_process");
+const childProcess = require("node:child_process");
 const { createHash, randomUUID } = require("node:crypto");
 const fs = require("node:fs");
+const {
+  constants: { errno, signals },
+} = require("node:os");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { iterateJsonl } = require("./jsonl_helpers.cjs");
@@ -12,23 +15,33 @@ const OWNER_ENV = "GH_AW_DOCKER_OWNER";
 const READY_ENV = "GH_AW_DOCKER_READY";
 const MCP_SCRIPTS_PID_FILE = path.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw", "actions", "mcp-scripts-server.pid");
 const DIFC_PROXY_STATE_FILE = path.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw", "actions", "proxy-host-state");
+const DOCKER_OPERATIONS = new Set(["image import", "image rm", "container ls", "container inspect", "container create", "container start", "container rm", "network ls", "volume ls"]);
 
 function docker(args, options = {}) {
   try {
-    return execFileSync("docker", args, { encoding: "utf8", timeout: 30000, stdio: ["pipe", "pipe", "pipe"], ...options }).trim();
+    return childProcess.execFileSync("docker", args, { encoding: "utf8", timeout: 30000, stdio: ["pipe", "pipe", "pipe"], ...options }).trim();
   } catch (cause) {
-    // Docker stderr may contain daemon configuration; do not expose it.
-    throw new Error("Docker lease operation failed; shared-daemon execution is blocked.", { cause });
+    const subcommand = args[0] === "info" ? "info" : `${args[0]} ${args[1]}`;
+    const operation = subcommand === "info" || DOCKER_OPERATIONS.has(subcommand) ? subcommand : "unknown";
+    const code = errorCode(cause);
+    const { status, signal } = /** @type {{status?: number, signal?: string}} */ cause ?? {};
+    let category = "unknown error";
+    if (typeof code === "string" && Object.hasOwn(errno, code)) category = code;
+    else if (Number.isInteger(status)) category = `exit status ${status}`;
+    else if (typeof signal === "string" && Object.hasOwn(signals, signal)) category = `signal ${signal}`;
+    // The raw error contains command arguments and Docker output.
+    throw new Error(`Docker lease operation failed (${operation}: ${category}); shared-daemon execution is blocked.`);
   }
 }
 
 function inspectContainer(name, run) {
+  const output = run(["container", "inspect", name]);
   try {
-    const records = JSON.parse(run(["container", "inspect", name]));
+    const records = JSON.parse(output);
     if (!Array.isArray(records) || records.length !== 1) throw new Error("Expected one container.");
     return records[0];
-  } catch (cause) {
-    throw new Error("Unable to inspect Docker lease ownership.", { cause });
+  } catch {
+    throw new Error("Unable to inspect Docker lease ownership.");
   }
 }
 

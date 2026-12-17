@@ -183,10 +183,12 @@ Nonempty `safeoutputs.jsonl` != publication.
 | `ERR_PARSE`|JSON/NDJSON framing/schema/producer.|Fix producer/format; retain private evidence.|
 | `ERR_SYSTEM`, `E099`|First file/git/process failure.|Fix I/O/runtime/checkout; wrapper is not cause.|
 | `no_new_commits`, `missing_pr_head`, `shallow_history`|Commits/refs/history.|Verify no-op; prepare PR refs/full history before agent.|
+| `signed_commit_publication_indeterminate`|Remote tip.|Check read-only; no retry if unknown.|
 | `E009`, `CONFIG_HASH_MISMATCH`|Source vs lock hash.|Recompile/publish source+lock together; no manual hash edit.|
 | `E010`, `RATE_LIMIT_EXCEEDED`|Retry budget; reset headers.|Stop exhausted retries; respect reset/backoff; reduce API work.|
 | `POLICY_FILE_PROTECTION_DENIED`, `contract_file_protection`|Patch paths vs allowed/protected files.|Respect intentional skip; constrain change, retain protection.|
-| `contract_patch_size`, `contract_patch_files`|Patch size/file count vs limits.|Reduce the patch.|
+| `contract_patch_size`, `contract_patch_files`|Size/file caps.|Shrink patch.|
+| `patch_too_large`|Git buffer (ENOBUFS).|Shrink incremental patch.|
 | `contract_empty_patch`|No changes with `if-no-changes: error`.|Check the base diff; use the no-op path if appropriate.|
 | `contract_target_repo`, `contract_target_branch`|Repo/base vs target and stacking rules.|Use an authorized target.|
 | `stale_review_snapshot`|Live PR state/head/base vs snapshot.|Review the current diff, not the stale draft.|
@@ -246,7 +248,7 @@ or bypass profiles/effect scope.
 
 | Codes|Check|Remedy|
 | ---|---|---|
-| `unsupported_protocol`|Ledger head version.|v3 or settled v5 head: dispatcher/producer/maintenance converts it; workers wait. v4 head: archive and delete the queue branch.|
+| `unsupported_protocol`|Policy vs ledger versions.|Recompile stale policy. Only for confirmed [older ledgers](../../docs/src/content/docs/reference/work-queue.md#older-ledgers): pause all writers, drain runs before reset.|
 | `codec_invalid`, `invalid_json`, `invalid_utf8`, `invalid_unicode`, `duplicate_key`, `noncanonical_number`|Canonical bytes/keys/Unicode/numbers.|Fix producer input; never edit history.|
 | `ledger_invalid`, `checkpoint_invalid`, `ledger_limit`|Commit chain, checkpoint position, 64 MiB cap.|Stop publication; `compact` for size; restore from Git ancestry.|
 | `queue_missing`, `policy_missing`, `policy_invalid`, `pool_invalid`|Branch exists; compiled `GH_AW_WORK_QUEUE_POLICY`; pool in `aw.json`.|First producer submit creates branch; fix `aw.json`, recompile.|
@@ -257,31 +259,40 @@ or bypass profiles/effect scope.
 | `graph_invalid`, `work_identity_invalid`, `work_invalid`, `resource_invalid`|Graph/node identity, Work fields, resource refs.|Fix submission; keep admitted identity.|
 | `dependency_cycle`, `dependency_invalid`, `dependency_pending`, `observation_invalid`|DAG edges, predecessor state, Observation fields.|Fix graph; never fabricate completion.|
 | `resource_limit`, `assignment_limit`, `work_queue_pending_limit`|GRAPH_NODES/MAX_PENDING_WORK, 48 KiB assignment, `pending_limit`.|Wait for drain or batch; keep limits.|
-| `work_queue_graph_limit`|Submitted graph nodes.|Split into bounded submissions.|
-| `work_queue_intent_invalid`|Staged queue intent and tool calls.|Fix malformed intent; never replay invalid input.|
-| `dispatcher_invalid`|Compiled `GH_AW_WORK_QUEUE_DISPATCHER` JSON and pool, parallel, retry, and frequency values.|Fix configuration; recompile.|
-| `schedule_invalid`|Worker `GH_AW_WORKFLOW_ID` and `GH_AW_WORK_QUEUE_SCHEDULE_POOL`.|Recompile to restore missing values.|
-| `backoff_invalid`|`GH_AW_WORK_QUEUE_BACKOFF` and producer schedules.|Fix source settings; recompile.|
-| `work_queue_dispatch_budget_exceeded`|Requested dispatches vs remaining run budget.|Reduce `max_dispatches` or adjust the safe-output dispatch maximum.|
-| `work_queue_profile_not_approved`|Worker profile vs pool policy.|Use a configured profile; recompile.|
-| `work_queue_worker_not_allowlisted`|Pool profiles vs dispatcher allowlist.|Allowlist the worker in the dispatcher; recompile.|
-| `work_queue_worker_dispatch_unsupported`|Worker/dispatcher role and requested operation.|Run `dispatch_next` from a dispatcher; workers cannot claim Work.|
-| `work_queue_control_claim_not_authorized`|Open Claim and run binding.|Submit child Work only from the worker's bound, open Claim.|
-| `external_admission_unverified`|External dependency, subject, or backing Issue identity.|Correct the reference and verify dependency-read access.|
+| `work_queue_graph_limit`|Node count.|Split submissions.|
+| `work_queue_intent_invalid`, `finish_intents_invalid`|Calls/finish records.|Fix producer; no replay.|
+| `snapshot_invalid`|Size/schema/origin/role.|Recapture at activation.|
+| `dispatcher_invalid`|`GH_AW_WORK_QUEUE_DISPATCHER` JSON: pool, parallel, retry, frequency.|Fix and recompile.|
+| `schedule_invalid`|`GH_AW_WORKFLOW_ID`, `GH_AW_WORK_QUEUE_SCHEDULE_POOL`.|Recompile worker.|
+| `backoff_invalid`|`GH_AW_WORK_QUEUE_BACKOFF`.|Fix producer schedule; recompile.|
+| `work_queue_dispatch_budget_exceeded`|Requested vs remaining run budget.|Lower `max_dispatches` or adjust safe-output cap.|
+| `work_queue_profile_not_approved`|Pool profile.|Set `tools.work-queue.worker: true`; recompile.|
+| `work_queue_worker_not_allowlisted`|Dispatcher `dispatch-workflow`.|Allowlist worker; recompile. Others never claimed/launched.|
+| `continuation_destination_invalid`|Parent worker/pool.|Restore approved routing.|
+| `work_queue_worker_dispatch_unsupported`|Role.|`dispatch_next` is dispatcher-only.|
+| `work_queue_worker_submit_disabled`|`tools.work-queue.allow-submit`.|Stop child submissions.|
+| `work_queue_control_claim_not_authorized`|Run binding.|Submit only under bound open Claim.|
+| `external_admission_unverified`|Dependency/subject/Issue ID.|Verify reference and read access.|
 | `ownership_conflict`, `claim_conflict`, `claim_missing`, `work_missing`, `work_terminal`|Work state/owner, Claim ID reuse.|Release before cancel; respect terminal Work.|
 | `ERR_WORK_QUEUE_CLAIM_SCOPE`, `claim_scope_invalid`, `claim_ineffective`, `work_queue_claim_handle_required`|Claim open, handle, dispatch bound to this run+attempt.|Use original `claim_handle`; no effects after Claim closes.|
 | `dispatch_missing`, `dispatch_state_conflict`, `run_binding_conflict`, `work_queue_assignment_unknown`|Dispatch state; bound workflow/run/attempt.|Rerun only the bound run; else `release`.|
 | `work_queue_effect_scope_denied` (E004)|Target repo vs profile `effect_scope`.|Target the worker's repository.|
-| `issue_binding_conflict`, `issue_binding_invalid`|Unique Work-to-Issue binding; valid Issue-closed event.|Use the bound Issue and a valid closure event; never adopt another Work's Issue.|
-| `tracker_binding_conflict`|One Work per tracker; immutable tracker link and update.|Keep the Work's existing tracker; never link one tracker to two Work.|
-| `approval_required`|Issue continuation's approval observation.|Wait until the approval gate is ready before claiming the continuation.|
-| `continuation_receipt_missing`, `continuation_authorization_scope_changed`|Accepted receipt and authorized successor scope.|Provide the accepted receipt and keep the successor within its authorized scope.|
-| `continuation_writes_prohibited`|Work effect contract and requested continuation route.|Use a route permitted by the effect contract; do not create an approval Issue for prohibited writes.|
-| `continuation_route_failed`|Route result and its specific failure code.|Correct the route configuration or request before retrying.|
-| `continuation_dispatch_rejected`|Dispatch response and configured workflow/ref.|Correct the rejected dispatch configuration before retrying.|
-| `continuation_dispatch_outcome_unknown`|Dispatch transport result and any matching run.|Verify whether dispatch was accepted before any retry; the operation was not resent.|
-| `continuation_inbound_invalid`|Inbound continuation payload and schema.|Correct the malformed payload; it was not routed.|
-| `projection_rate_pending`|Projection rate-limit result and queue status.|Keep the projection pending for terminal failure evaluation; check again after the rate limit clears.|
+| `issue_binding_conflict`, `issue_binding_invalid`|Issue ID/closure.|Use only this Work's bound Issue and valid close event.|
+| `tracker_binding_conflict`|Tracker link.|Keep original tracker exclusive to Work.|
+| `approval_required`|Issue approval.|Wait before claiming.|
+| `continuation_receipt_missing`|Request.|Supply accepted receipt.|
+| `continuation_receipt_invalid`|Schema/IDs/status.|Fix producer.|
+| `continuation_receipt_mismatch`|Claim/digest/route/depth.|Match original request.|
+| `continuation_evidence_invalid`|Run ID, attempt, output digest.|Restore matching evidence; never fabricate.|
+| `continuation_authorizer_unavailable`|Node, admission script/result.|Restore authorizer; never bypass.|
+| `continuation_authorization_scope_changed`|Successor vs admission.|Stay within authorized scope.|
+| `continuation_writes_prohibited`|Work effect scope.|Use a permitted route; no approval Issue for prohibited writes.|
+| `continuation_config_invalid`|Route, max depth (1-16).|Queue: `workqueue` or `issue`; otherwise `dispatch` with compiled local `workflow_file`.|
+| `continuation_route_failed`|Route error/code.|Reconcile effects; fix cause before retry.|
+| `continuation_dispatch_rejected`|Dispatch response.|Correct workflow/ref before retrying.|
+| `continuation_dispatch_outcome_unknown`|Response/matching run.|Verify acceptance before any retry; no automatic resend.|
+| `continuation_inbound_invalid`|Payload schema.|Fix input; not routed.|
+| `projection_rate_pending`|Rate limit.|Keep pending for terminal failure evaluation; recheck after reset.|
 
 ## Unmapped codes
 

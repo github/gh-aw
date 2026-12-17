@@ -138,7 +138,7 @@ func appendSkipConditionsActivatedConditions(conditions []ConditionNode, data *W
 	return appendPreActivationCondition(conditions, len(s.Bots) > 0, constants.CheckSkipBotsStepID, constants.SkipBotsOkOutput)
 }
 
-func (c *Compiler) appendSkipConditionsPreActivationSteps(data *WorkflowData, steps []string, skipIfToken string) []string {
+func (c *compilation) appendSkipConditionsPreActivationSteps(data *WorkflowData, steps []string, skipIfToken string) []string {
 	s := data.Triggers.SkipConditions
 	if s.IfMatch != nil {
 		compilerActivationJobsLog.Printf("Adding skip-if-match check step: query=%s, max=%d", s.IfMatch.Query, s.IfMatch.Max)
@@ -160,7 +160,7 @@ func (c *Compiler) appendSkipConditionsPreActivationSteps(data *WorkflowData, st
 	return steps
 }
 
-func (c *Compiler) appendSkipIfMatchStep(data *WorkflowData, cfg *skipconditions.MatchConfig, steps []string, skipIfToken string) []string {
+func (c *compilation) appendSkipIfMatchStep(data *WorkflowData, cfg *skipconditions.MatchConfig, steps []string, skipIfToken string) []string {
 	steps = append(steps, "      - name: Check skip-if-match query\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfMatchStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
@@ -179,7 +179,7 @@ func (c *Compiler) appendSkipIfMatchStep(data *WorkflowData, cfg *skipconditions
 	return append(steps, generateGitHubScriptWithRequire("check_skip_if_match.cjs"))
 }
 
-func (c *Compiler) appendSkipIfNoMatchStep(data *WorkflowData, cfg *skipconditions.NoMatchConfig, steps []string, skipIfToken string) []string {
+func (c *compilation) appendSkipIfNoMatchStep(data *WorkflowData, cfg *skipconditions.NoMatchConfig, steps []string, skipIfToken string) []string {
 	steps = append(steps, "      - name: Check skip-if-no-match query\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfNoMatchStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
@@ -198,7 +198,7 @@ func (c *Compiler) appendSkipIfNoMatchStep(data *WorkflowData, cfg *skipconditio
 	return append(steps, generateGitHubScriptWithRequire("check_skip_if_no_match.cjs"))
 }
 
-func (c *Compiler) appendSkipIfCheckFailingStep(data *WorkflowData, cfg *skipconditions.CheckFailingConfig, steps []string) []string {
+func (c *compilation) appendSkipIfCheckFailingStep(data *WorkflowData, cfg *skipconditions.CheckFailingConfig, steps []string) []string {
 	compilerActivationJobsLog.Printf("Adding skip-if-check-failing check step: include=%v, exclude=%v", cfg.Include, cfg.Exclude)
 	steps = append(steps, "      - name: Check skip-if-check-failing\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfCheckFailingStepID))
@@ -225,7 +225,7 @@ func (c *Compiler) appendSkipIfCheckFailingStep(data *WorkflowData, cfg *skipcon
 	return append(steps, generateGitHubScriptWithRequire("check_skip_if_check_failing.cjs"))
 }
 
-func (c *Compiler) appendSkipRolesStep(data *WorkflowData, roles []string, steps []string) []string {
+func (c *compilation) appendSkipRolesStep(data *WorkflowData, roles []string, steps []string) []string {
 	steps = append(steps, "      - name: Check skip-roles\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipRolesStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
@@ -238,7 +238,7 @@ func (c *Compiler) appendSkipRolesStep(data *WorkflowData, roles []string, steps
 	return append(steps, generateGitHubScriptWithRequire("check_skip_roles.cjs"))
 }
 
-func (c *Compiler) appendSkipBotsStep(data *WorkflowData, bots []string, steps []string) []string {
+func (c *compilation) appendSkipBotsStep(data *WorkflowData, bots []string, steps []string) []string {
 	steps = append(steps, "      - name: Check skip-bots\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipBotsStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))

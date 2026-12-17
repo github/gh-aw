@@ -127,7 +127,7 @@ func TestUploadCodeCoverageNoExperimentalWarning(t *testing.T) {
 }
 
 func TestBuildUploadCodeCoverageJob(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
@@ -219,7 +219,7 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 }
 
 func TestBuildUploadCodeCoverageJobRespectsZeroWaitTimeout(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
@@ -245,7 +245,7 @@ func TestBuildUploadCodeCoverageJobRespectsZeroWaitTimeout(t *testing.T) {
 }
 
 func TestBuildUploadCodeCoverageJobUsesSafeOutputsGitHubTokenFallback(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
@@ -272,7 +272,7 @@ func TestBuildUploadCodeCoverageJobUsesSafeOutputsGitHubTokenFallback(t *testing
 }
 
 func TestBuildUploadCodeCoverageJobMintsGitHubAppToken(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
@@ -311,7 +311,7 @@ func TestBuildUploadCodeCoverageJobMintsGitHubAppToken(t *testing.T) {
 }
 
 func TestBuildUploadCodeCoverageJobMissingConfig(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{},

@@ -13,8 +13,6 @@ import (
 )
 
 func TestInjectWorkflowCallOutputs(t *testing.T) {
-	compiler := NewCompiler()
-
 	tests := []struct {
 		name            string
 		onSection       string
@@ -176,7 +174,7 @@ func TestInjectWorkflowCallOutputs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.injectWorkflowCallOutputs(tt.onSection, tt.safeOutputs)
+			result := injectWorkflowCallOutputs(tt.onSection, tt.safeOutputs)
 
 			if tt.expectUnchanged {
 				assert.Equal(t, tt.onSection, result, "on section should be unchanged")

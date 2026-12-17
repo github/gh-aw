@@ -17,7 +17,7 @@ var gitConfigStepsLog = logger.New("workflow:git_configuration_steps")
 // (for example, after a pre-agent step that removes the private control-plane checkout).
 // Falls back to the standard workspace-root step when no current-checkout subdirectory is
 // configured.
-func (c *Compiler) generateGitConfigurationStepsForData(data *WorkflowData) []string {
+func (c *compilerInputs) generateGitConfigurationStepsForData(data *WorkflowData) []string {
 	token := "${{ github.token }}"
 
 	if data == nil || len(data.Checkout.Entries) == 0 {
@@ -95,7 +95,7 @@ func generateCurrentCheckoutGitConfigurationSteps(checkoutMgr *CheckoutManager, 
 //   - targetRepoSlug: optional target repository (e.g., "org/repo") for cross-repo operations
 //     If empty, uses the trial logical repository or source repository (github.repository)
 //     If set, verifies that the checkout matches the target repository
-func (c *Compiler) generateGitConfigurationStepsWithToken(token string, targetRepoSlug string) []string {
+func (c *compilerInputs) generateGitConfigurationStepsWithToken(token string, targetRepoSlug string) []string {
 	// An explicit checkout identity takes precedence over the trial fallback.
 	repoNameValue := "${{ github.repository }}"
 	if targetRepoSlug != "" {
@@ -147,7 +147,7 @@ func getGitIdentityEnvVars() map[string]string {
 // When envVars is non-empty the env block is included and both scripts are run in sequence.
 //
 // Cleanup and its postcondition fail closed. With no checkout, both scripts are no-ops.
-func (c *Compiler) generateCredentialsCleanerStep(envVars map[string]struct{}) []string {
+func (c *compilerInputs) generateCredentialsCleanerStep(envVars map[string]struct{}) []string {
 	lines := []string{
 		"      - name: Clean credentials\n",
 	}

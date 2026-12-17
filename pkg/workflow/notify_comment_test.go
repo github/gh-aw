@@ -529,7 +529,7 @@ Say hello.
 }
 
 func TestConclusionHandlerReceivesActivationResult(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
@@ -543,7 +543,7 @@ func TestConclusionHandlerReceivesActivationResult(t *testing.T) {
 }
 
 func TestAgentFailureNotificationReceivesDetectionModelEvidence(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 
 	coreVars, _, err := compiler.buildAgentFailureCoreVars(compiler.outputInputs(compiler.markdownPath), data, string(constants.AgentJobName))
@@ -865,7 +865,7 @@ func TestConclusionJobWithoutMessages(t *testing.T) {
 
 func TestActivationJobWithMessages(t *testing.T) {
 	// Test that the activation job includes custom messages when configured
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Triggers: TriggerSummary{
@@ -919,7 +919,7 @@ func TestActivationJobWithMessages(t *testing.T) {
 
 func TestActivationJobWithoutMessages(t *testing.T) {
 	// Test that the activation job does NOT include messages env var when not configured
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Triggers: TriggerSummary{
@@ -2628,7 +2628,7 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 }
 
 func TestConclusionReportFailedJobsExpression(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	reportFailedJobs := TemplatableBool("${{ inputs.report-failed-jobs }}")
 	steps, err := compiler.buildConclusionReportFailedJobsStep(compiler.markdownPath, &WorkflowData{
 		DisplayName: "Test Workflow",

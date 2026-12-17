@@ -629,7 +629,7 @@ func TestBuildMainWorkflowPromptChunks(t *testing.T) {
 func TestAssembledPromptKeepsAuthorSource(t *testing.T) {
 	const main = "{{#runtime-import .github/workflows/team/main.md}}"
 	const other = "{{#runtime-import .github/workflows/shared/main.md}}"
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	c.markdownPath = ".github/workflows/team/main.md"
 	data := &WorkflowData{}
 	file, _, err := c.buildMainWorkflowPromptChunks(c.markdownPath, data, []string{main, other}, nil)

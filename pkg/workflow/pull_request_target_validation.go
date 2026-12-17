@@ -62,7 +62,7 @@ var boundedForkPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/([A-Za-z0-9_.-]+|\
 // When the workflow frontmatter sets strict: false, effectiveStrictMode is lowered so the
 // dangerous-trigger strict-only warning is skipped; the insecure-checkout check still runs
 // and emits a non-strict warning when checkout is not explicitly disabled.
-func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, markdownPath string) error { //nolint:largefunc // Trigger checks share parsed state and diagnostics.
+func (c *compilation) validatePullRequestTargetTrigger(workflowData *WorkflowData, markdownPath string) error { //nolint:largefunc // Trigger checks share parsed state and diagnostics.
 	c.compileState.pullRequestTargetWarned = false
 	if !workflowData.Triggers.HasPullRequestTarget {
 		return nil
@@ -88,8 +88,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 		) {
 			message += "\nTo suppress this warning in non-strict mode only, set " +
 				"features.dangerously-allow-roles-read-and-pull-request-target: true."
-			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 		}
 		break
 	}
@@ -126,8 +125,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 		if allowUnrestrictedForks {
 			message += "\nThe dangerous feature flag features.dangerously-allow-pull-request-target-forks-all is enabled."
 		}
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 	}
 
 	// In strict mode, emit a warning unless the trigger-specific risk is acknowledged,
@@ -190,8 +188,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 	}
 
 	// Non-strict mode: emit a warning so existing workflows continue to compile.
-	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-	c.IncrementWarningCount()
+	c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 
 	return nil
 }

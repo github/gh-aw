@@ -89,8 +89,7 @@ Test content`
 
 // TestBuildCustomJobsWithCircularDetection tests handling of circular dependencies
 func TestBuildCustomJobsWithCircularDetection(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	// Create workflow data with potential circular dependency
 	// Note: This tests that the compiler handles the case without crashing
@@ -254,8 +253,7 @@ Test content`
 
 // TestBuildCustomJobsWithReusableWorkflowAndWith tests reusable workflow with parameters
 func TestBuildCustomJobsWithReusableWorkflowAndWith(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	// Create workflow data with reusable workflow and with parameters
 	data := &WorkflowData{
@@ -300,8 +298,7 @@ func TestBuildCustomJobsWithReusableWorkflowAndWith(t *testing.T) {
 
 // TestBuildCustomJobsWithInvalidSecrets tests secret validation
 func TestBuildCustomJobsWithInvalidSecrets(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	// Create workflow data with invalid secrets (not a GitHub Actions expression)
 	data := &WorkflowData{
@@ -326,8 +323,7 @@ func TestBuildCustomJobsWithInvalidSecrets(t *testing.T) {
 
 // TestBuildCustomJobsAutomaticActivationDependency tests automatic activation dependency
 func TestBuildCustomJobsAutomaticActivationDependency(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	// Add activation job to manager
 	activationJob := &Job{
@@ -373,8 +369,7 @@ func TestBuildCustomJobsAutomaticActivationDependency(t *testing.T) {
 
 // TestBuildCustomJobsSkipsPreActivationJob tests that pre_activation jobs are skipped
 func TestBuildCustomJobsSkipsPreActivationJob(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	// Create workflow data with pre_activation job (should be skipped)
 	data := &WorkflowData{
@@ -426,8 +421,7 @@ func TestBuildCustomJobsSkipsPreActivationJob(t *testing.T) {
 // custom jobs listed in on.needs run before activation and therefore do not get
 // an implicit needs: activation dependency.
 func TestBuildCustomJobsDoesNotAutoAddActivationWhenListedInOnNeeds(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	activationJob := &Job{Name: string(constants.ActivationJobName)}
 	require.NoError(t, compiler.jobManager.AddJob(activationJob), "activation job should be added")

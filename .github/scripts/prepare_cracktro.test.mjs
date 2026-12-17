@@ -59,7 +59,7 @@ test("the deck gets same-origin release assets without copying skill files or re
   const { runtimeRelease } = await import(pathToFileURL(join(skill, "release.mjs")).href);
   const layout = readFileSync(new URL("../cracktro.md", import.meta.url), "utf8");
   assert.deepEqual(runtimeRelease(readFileSync(join(deck, "runtime.js"), "utf8")), { repo: "githubnext/cracktro", tag: /^release: (.+)$/m.exec(layout)[1] });
-  for (const file of ["runtime.d.ts", "sim.js", "pdf.js", "debug.js", "diagnose.js", "fonts/MonaspaceNeonVF.woff", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"]) {
+  for (const file of ["runtime.d.ts", "sim.js", "pipeline.js", "pdf.js", "debug.js", "diagnose.js", "fonts/MonaspaceNeonVF.woff", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"]) {
     assert.deepEqual(readFileSync(join(deck, file)), readFileSync(join(skill, "engine", file)), file);
   }
   assert.deepEqual(readFileSync(join(deck, "cracktro-LICENSE.txt")), readFileSync(join(skill, "LICENSE")));
@@ -68,38 +68,43 @@ test("the deck gets same-origin release assets without copying skill files or re
   assert.ok(!existsSync(join(deck, "SKILL.md")));
 });
 
-test("Fuzzy schedules compares identical workloads under different arrival patterns and capacities", { timeout: 5000 }, async t => {
-  const { CracktroSim, nodeWorker } = await import(pathToFileURL(join(ensureCracktro(), "sim.mjs")).href);
-  const model = fileURLToPath(new URL("../../docs/public/cracktro/sim/fuzzy-schedules.js", import.meta.url));
-  const sim = CracktroSim.create({ name: "runners", worker: nodeWorker(model) });
-  t.after(() => sim.close());
-  const snapshot = slots =>
-    new Promise(resolve => {
-      const off = sim.subscribe(s => {
-        if (s.inputs?.slots !== slots) return;
-        off();
-        resolve(s.state);
+test("Fuzzy schedules compares identical workloads under different arrival patterns and capacities", { timeout: 10000 }, async t => {
+  const skill = ensureCracktro();
+  const { CracktroSim, nodeWorker } = await import(pathToFileURL(join(skill, "sim.mjs")).href);
+  // Mirrors docs/public/cracktro/deck/runner-queue-simulation.js: a release stage hands 12 four-minute runs to the runner pool.
+  const timeline = async (releaseWorkers, slots) => {
+    const spec = CracktroSim.pipeline({ stages: [{ name: "Release", serviceTime: 1, workers: releaseWorkers }, { name: "Runners", serviceTime: 4 }] });
+    const sim = CracktroSim.create({ ...spec, delivery: { mode: "queue" }, worker: nodeWorker(join(skill, "engine/pipeline.js")) });
+    t.after(() => sim.close());
+    await sim.ready;
+    await sim.call("SetWorkers", { name: "Runners", workers: slots });
+    await sim.call("Inject", { count: 12 });
+    const waiting = [];
+    for (let minute = 0; minute <= 48; minute++) {
+      const time = minute + 1;
+      let off;
+      const state = new Promise(resolve => {
+        off = sim.subscribe(s => s.runId === sim.runId && s.position.time === time && resolve(s.state));
       });
-    });
+      await sim.seek({ time });
+      waiting.push((await state).stages[1].queued);
+      off();
+    }
+    return waiting;
+  };
 
-  const initial = snapshot(4);
-  await sim.ready;
-  const baseline = await initial;
-  assert.deepEqual(baseline.fixed.slice(0, 9), [8, 8, 8, 8, 4, 4, 4, 4, 0], "completed runs free slots before queued runs start");
-  assert.equal(Math.max(...baseline.staggered), 0);
+  const fixed = await timeline(12, 4);
+  assert.deepEqual(fixed.slice(0, 9), [8, 8, 8, 8, 4, 4, 4, 4, 0], "completed runs free slots before queued runs start");
+  assert.equal(Math.max(...(await timeline(1, 4))), 0);
 
-  const fewer = snapshot(3);
-  await sim.input({ slots: 3 });
-  const constrained = await fewer;
-  assert.equal(Math.max(...constrained.fixed), 9);
-  assert.equal(Math.max(...constrained.staggered), 3);
-  assert.equal(constrained.fixed.at(-1), 0);
-  assert.equal(constrained.staggered.at(-1), 0);
+  const constrainedFixed = await timeline(12, 3);
+  const constrainedStaggered = await timeline(1, 3);
+  assert.equal(Math.max(...constrainedFixed), 9);
+  assert.equal(Math.max(...constrainedStaggered), 3);
+  assert.equal(constrainedFixed.at(-1), 0);
+  assert.equal(constrainedStaggered.at(-1), 0);
 
-  const enough = snapshot(12);
-  await sim.input({ slots: 12 });
-  const unconstrained = await enough;
-  assert.equal(Math.max(...unconstrained.fixed, ...unconstrained.staggered), 0);
+  assert.equal(Math.max(...(await timeline(12, 12)), ...(await timeline(1, 12))), 0);
 });
 
 test("the upstream metadata integration builds the host's reading view, captions and slide index", async t => {

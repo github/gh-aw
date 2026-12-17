@@ -87,7 +87,7 @@ func TestAddCommentDiscussionsFieldIntegration(t *testing.T) {
 			require.NotNil(t, workflowData.SafeOutputs, "Expected SafeOutputs to be parsed")
 			require.NotNil(t, workflowData.SafeOutputs.AddComments, "Expected AddComments to be configured")
 
-			job, _, err := compiler.buildConsolidatedSafeOutputsJob(workflowData, "main", "")
+			job, _, err := withTestJobs(compiler).buildConsolidatedSafeOutputsJob(workflowData, "main", "")
 			if tt.shouldCompile {
 				require.NoError(t, err, "Expected workflow to compile successfully")
 				require.NotNil(t, job, "Expected consolidated job to be built")

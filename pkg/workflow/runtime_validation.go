@@ -62,7 +62,7 @@ var runtimeValidationLog = logger.New("workflow:runtime_validation")
 //     many lines but are parsed by GitHub Actions as a single string value.  When such a
 //     block contains at least one ${{ }} expression AND its total length exceeds 21,000
 //     characters, GitHub Actions rejects the workflow with "Exceeded max expression length".
-func (c *Compiler) validateExpressionSizes(yamlContent string) error {
+func (c *compilerInputs) validateExpressionSizes(yamlContent string) error {
 	lines := strings.Split(strings.ReplaceAll(yamlContent, "\r\n", "\n"), "\n") //nolint:splitlinesonnewline // Normalize CRLF and retain source line numbers.
 	runtimeValidationLog.Printf("Validating expression sizes: yaml_lines=%d, max_size=%d", len(lines), MaxExpressionSize)
 	maxSize := MaxExpressionSize
@@ -189,7 +189,7 @@ func validateBlockScalarExpressionSizes(lines []string, maxSize int) error {
 // validateContainerImages validates that container images specified in MCP configs exist and are accessible
 //
 //nolint:largefunc // Preserve the existing daemon-availability and validation flow.
-func (c *Compiler) validateContainerImages(workflowData *WorkflowData) error {
+func (c *compilerInputs) validateContainerImages(workflowData *WorkflowData) error {
 	tools := workflowData.Tools.MCPConnectionTools()
 	if len(tools) == 0 {
 		runtimeValidationLog.Print("No tools configured, skipping container validation")
@@ -242,8 +242,7 @@ func (c *Compiler) validateContainerImages(workflowData *WorkflowData) error {
 	// For requireDocker=true, the per-image errors are already returned below
 	// and surfaced as a warning by the caller — no extra warning is needed.
 	if daemonWasAvailable && !isDockerDaemonRunning() && !c.requireDocker {
-		c.emitDiagnostic(console.FormatWarningMessage("Docker daemon is not running — skipping container image validation"))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage("Docker daemon is not running — skipping container image validation"))
 	}
 
 	if len(errors) > 0 {
@@ -260,7 +259,7 @@ func (c *Compiler) validateContainerImages(workflowData *WorkflowData) error {
 }
 
 // validateRuntimePackages validates that packages required by npx, pip, and uv are available
-func (c *Compiler) validateRuntimePackages(workflowData *WorkflowData) error {
+func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error {
 	// Dry-run validation checks the declaration, not the stripped job inputs.
 	var requirements []RuntimeRequirement
 	if c.dryRun {
@@ -286,8 +285,7 @@ func (c *Compiler) validateRuntimePackages(workflowData *WorkflowData) error {
 					// The workflow may still compile and run successfully in environments
 					// that have npm (e.g., GitHub Actions).
 					runtimeValidationLog.Print("npm not available, skipping npx package validation")
-					c.emitDiagnostic(console.FormatWarningMessage("npm not found, skipping npx package validation"))
-					c.IncrementWarningCount()
+					c.emitCountedWarning(console.FormatWarningMessage("npm not found, skipping npx package validation"))
 				} else {
 					runtimeValidationLog.Printf("Npx package validation failed: %v", err)
 					errors = append(errors, err.Error())

@@ -24,13 +24,14 @@ var orchestratorWorkflowLog = logger.New("workflow:compiler_orchestrator_workflo
 // populateWorkflowBuildContext. engineSetup, toolsResult, and workflowData stay
 // nil until setup completes successfully.
 type workflowBuildContext struct {
-	cleanPath   string
-	content     []byte
-	frontmatter *parser.FrontmatterResult
-	markdownDir string
-	document    *aw.Document
-	skills      skills.Config
-	schedules   scheduleAnnotations
+	cleanPath      string
+	content        []byte
+	frontmatter    *parser.FrontmatterResult
+	markdownDir    string
+	document       *aw.Document
+	skills         skills.Config
+	schedules      scheduleAnnotations
+	sandboxedSteps sandboxedStepExpansion
 
 	engineSetup  *engineSetupResult
 	toolsResult  *toolsProcessingResult
@@ -63,7 +64,6 @@ func (c *Compiler) workflowResolver(file fileInputs) *Compiler {
 	r := c.sourceResolver(file.path, cache)
 	r.workflowIdentifier, r.repositorySlug = file.identifier, file.repositorySlug
 	r.stringInput, r.inlinePrompt = c.stringInput, c.inlinePrompt
-	r.engineBinding = c.engineBinding
 	r.configuredModelValidator = c.configuredModelValidator
 	r.dryRun, r.forceStaged, r.trialMode = c.dryRun, c.forceStaged, c.trialMode
 	r.useSamples, r.refreshStopTime = c.useSamples, c.refreshStopTime
@@ -73,9 +73,8 @@ func (c *Compiler) workflowResolver(file fileInputs) *Compiler {
 	r.actionCache, r.actionResolver, r.actionPinWarnings = c.actionCache, c.actionResolver, c.actionPinWarnings
 	r.featureUsage, r.tipsShown = make(map[string]int), c.tipsShown
 	r.worker = c.worker
-	c.workflowReads = workflowReadRecorder{}
 	if r.worker != nil && file.path != "" {
-		c.workflowReads.recordPath(file.path)
+		r.workflowReads.recordPath(file.path)
 	}
 	return r
 }
@@ -86,9 +85,7 @@ func (c *Compiler) acceptResolution(r *Compiler) {
 	c.importCache.SetContext(c.ctx)
 	c.addFileContribution(r.fileContribution)
 	c.diagnostics = append(c.diagnostics, r.diagnostics...)
-	// The worker's cache observes includes, including those from nested engine
-	// inspection. Direct reads such as the stop-time lock belong to the resolver.
-	c.workflowReads.absorb(r.workflowReads)
+	c.workflowReads = r.workflowReads
 	c.collectWorkflowReads()
 }
 
@@ -238,7 +235,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		return c.formatEngineSetupError(ctx, err)
 	}
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
-	ctx.workflowData.EngineDefinitions = engineSetup.engines.workflowEngineDefinitions(c.baseCatalog, engineSetup.engineSetting)
+	ctx.workflowData.EngineDefinitions = engineSetup.engines.workflowEngineDefinitions(c.engineCatalog, engineSetup.engineSetting)
 	ctx.workflowData.Document.Source = model.NewSourceDocument(ctx.document)
 	return nil
 }
@@ -411,22 +408,22 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.mergeImportedWorkflowConfiguration(ctx); err != nil {
 		return err
 	}
-	if err := c.processAndMergeSteps(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+	if err := c.processAndMergeSteps(ctx); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := c.processAndMergePreSteps(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+	if err := c.processAndMergePreSteps(ctx); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := c.processAndMergePreAgentSteps(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+	if err := c.processAndMergePreAgentSteps(ctx); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := c.processAndMergePostSteps(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+	if err := c.processAndMergePostSteps(ctx); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := c.sandboxedSteps.injectSandboxedRunAWFInstall(ctx.workflowData); err != nil {
+	if err := ctx.sandboxedSteps.injectSandboxedRunAWFInstall(ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	ctx.workflowData.SandboxedAgentStepCount = c.sandboxedSteps.count
+	ctx.workflowData.SandboxedAgentStepCount = ctx.sandboxedSteps.count
 	c.processAndMergeServices(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
 	ctx.workflowData.KnownActionCredentialEnvVars = DetectKnownCredentialLeakingActionsFromWorkflowData(ctx.workflowData)
 	if err := c.extractAdditionalConfigurations(ctx.frontmatter.Frontmatter, ctx.toolsResult.tools, ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {

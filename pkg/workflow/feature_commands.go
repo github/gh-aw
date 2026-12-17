@@ -19,8 +19,7 @@ func (c *Compiler) resolveCommands(
 		return err
 	}
 	if cfg.Slash.Deprecated {
-		c.emitDiagnostic(console.FormatWarningMessage("The 'command:' trigger field is deprecated. Please use 'slash_command:' instead."))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage("The 'command:' trigger field is deprecated. Please use 'slash_command:' instead."))
 	}
 	resolved, err := commands.Resolve(cfg, commands.ResolveOptions{
 		DefaultName: strings.TrimSuffix(filepath.Base(markdownPath), ".md"),

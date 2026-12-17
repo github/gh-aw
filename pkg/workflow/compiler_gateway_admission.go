@@ -9,7 +9,7 @@ import (
 
 const gatewayAdmissionJobName = "gateway_admission"
 
-func (c *Compiler) addGatewayAdmissionJob(engines engineBinding, jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) addGatewayAdmissionJob(engines engineBinding, jobs *JobManager, data *WorkflowData) error {
 	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}

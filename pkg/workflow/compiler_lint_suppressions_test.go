@@ -15,7 +15,7 @@ func TestCompilerLintCommentSuppression(t *testing.T) {
 	const source = "jobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n" +
 		"      # gh-aw: ignore[template-injection] -- Reviewed false positive\n" +
 		"      - run: echo '${{ github.event.comment.body }}'\n"
-	compiler := NewCompiler(WithLint(true))
+	compiler := newJobBuilderCompiler(WithLint(true))
 	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, source, "test.md"))
 	require.ErrorContains(t, compiler.lintCompiledWorkflow(&WorkflowData{}, strings.ReplaceAll(source, "template-injection]", "typo-rule]"), "test.md"), "invalid lint suppression")
 
@@ -55,7 +55,7 @@ func TestCompilerLintSuppressedMCPImageArgument(t *testing.T) {
 	document, err := aw.Parse(source)
 	require.NoError(t, err)
 	const actions = "jobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo public\n"
-	compiler := NewCompiler(WithLint(true))
+	compiler := newJobBuilderCompiler(WithLint(true))
 	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, actions, "test.md"))
 	document, err = aw.Parse(strings.ReplaceAll(source, "    # gh-aw: ignore[image-argument] -- Reviewed MCP image\n", ""))
 	require.NoError(t, err)

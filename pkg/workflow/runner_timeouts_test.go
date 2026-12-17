@@ -135,7 +135,7 @@ func TestResolveJobRunnerTimeouts(t *testing.T) {
 				tt.wantTimeout = tt.job.TimeoutMinutes
 			}
 			require.NoError(t, c.jobManager.AddJob(&tt.job))
-			err := c.resolveJobRunnerTimeouts(data)
+			err := c.jobManager.resolveJobRunnerTimeouts(data)
 			if tt.wantError {
 				require.ErrorContains(t, err, "ubuntu-slim supports at most 15 minutes")
 				assert.Contains(t, err.Error(), tt.job.Name)

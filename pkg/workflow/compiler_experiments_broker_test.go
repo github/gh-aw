@@ -270,7 +270,7 @@ func TestExperimentsBrokerNestedImportPrecedence(t *testing.T) {
 }
 
 func TestExperimentsBrokerJobsWithoutAssignments(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	jobs := NewJobManager()
 	data := &WorkflowData{Experiments: experiments.Config{Storage: experiments.StorageBroker}}
 	assert.Empty(t, compiler.generateExperimentSteps(data))
@@ -415,7 +415,7 @@ func TestExperimentsBrokerReportEnvironmentIsolation(t *testing.T) {
 }
 
 func TestExperimentsBrokerDryRunPickerIsEphemeral(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	steps := strings.Join(compiler.generateExperimentSteps(&WorkflowData{
 		WorkflowID: "broker-test",
 		Experiments: experiments.Config{

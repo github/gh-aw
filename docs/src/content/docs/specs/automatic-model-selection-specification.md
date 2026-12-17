@@ -8,9 +8,9 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.11.0\
+**Version**: 1.12.0\
 **Status**: Draft\
-**Publication Date**: 2026-12-11\
+**Publication Date**: 2026-12-16\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [automatic-model-selection-specification](/gh-aw/specs/automatic-model-selection-specification/)\
 **Latest Published Version**: This document
@@ -215,6 +215,34 @@ Routed selection applies to the main agent and to sub-agents that meet the requi
 - **Router fallback**: When both AWF and `apiProxy` are v0.29.21+, if no eligible model is in AWF's router tables or the router cannot choose, AWF falls back deterministically to the highest-tier eligible model and records `selection_source: "fallback"` with the triggering `fallback_reason` (for example `router_unavailable` when the router cannot respond, or `no_route` when no eligible model is in the router tables or no more specific reason applies). AWF fallback fails only when no compatible model exists.
 - **Declarative binding**: The compiler MUST emit each engine's table constraints for both ranking and fallback. Aider, Crush, and OpenCode bind `/chat/completions`; DeepSeek Harness binds `/v1/messages`, `/responses`, or `/chat/completions` and does not support explicit `none` effort. The launcher MUST apply the Copilot wire model, endpoint, and selected effort (or preserve its omission) from `/reflect`. It MUST reject a missing or incompatible selection before spawning the engine, without rewriting the endpoint or calling `/select-model`. The applied tuple and AWF selection provenance are recorded in `usage/aw_session.jsonl`.
 - **OpenCode effort omission**: When `/reflect` supplies no effort, the outbound Chat Completions request MUST omit `reasoning_effort`. The launcher may set the internal `reasoningEffort` setting to `null` to clear a repository default; that setting is not the outbound request field.
+
+### 6.3 No-routing baseline
+
+Before launching a routed main agent, the harness determines the model that
+would have run **without** routing. It resolves a concrete pin or non-router
+alias (including an authored size alias) against the provider's live catalogue.
+For a router value or implicit routing, a concrete runtime override takes
+precedence over the authored `models[""]` default.
+
+With neither override nor default, only the built-in engines eligible for
+omitted-model selection in Section 8.1 use `POST /select-model` while AWF is
+live. Copilot and Pi use GitHub Copilot; Claude and Codex use their configured
+GitHub Copilot or native Anthropic and OpenAI provider, respectively. The query
+retains the non-routed endpoint, model policy and effort constraints. It sends
+no routing objective, sub-agent role or router shortlist. Only a tier-fallback
+answer is usable. The query MUST NOT change the launch or emit `model.resolution`.
+
+The runner publishes the concrete result as `model.config.baselineModel`
+(T-UAS-080). Declarative passthrough, missing selector support for automatic
+defaults, and unavailable or unresolved catalogue results leave the baseline
+unknown without failing the routed launch.
+
+When `/reflect` advertises `baseline_pricing: true`, the harness registers the
+verified provider and concrete model once with `POST /baseline-pricing` on the
+same AWF management origin before inference. This includes pins and aliases
+that need no selector call. The optional registration does not change the
+selected model, generate a resolution event or initiate inference. Failure or
+older AWF versions leave model identity intact and must not block launch.
 
 ---
 
@@ -508,6 +536,11 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.12.0 (Draft)
+
+- **Added**: Defined the no-routing baseline for routed main-agent launches: resolve explicit pins and aliases, or perform an independent tier-fallback selection with `record: false`; validate the result against the provider catalogue; publish only a concrete verified baseline model; and leave the baseline unknown without failing the routed launch when selection, catalogue, or pricing evidence is unavailable (§6.3).
+- **Retained**: Routed launch-model selection and all existing routing, fallback, compatibility, security, and serialization requirements.
 
 ### Version 1.11.0 (Draft)
 

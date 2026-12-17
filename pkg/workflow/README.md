@@ -34,7 +34,7 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 
 Use `ParseWorkflowFile`, `ParseWorkflowString` or `ParseWorkflowDocument` to inspect a workflow without building jobs. The returned `WorkflowData` holds resolved settings, engine declarations, `Triggers.ScheduleSources` and `Document.UnresolvedActions`. Use `Document.Source.Snapshot()` for an editable copy of the authored source. String and document inputs retain their virtual source kind.
 
-You can parse several workflows on one compiler before compiling any of them. Each compile binds the declarations to the receiving compiler's adapters and starts a fresh job graph. Custom jobs continue numbering sandboxed steps from `SandboxedAgentStepCount`, not from a live parser. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML.
+You can parse several workflows on one compiler before compiling any of them. Keep parse-only state, such as sandboxed step numbering and affected sections, in `workflowBuildContext`, not on `Compiler`. Only the final `SandboxedAgentStepCount` carries over to number custom job steps. Each compile binds the declarations to the receiving compiler's adapters and starts a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML.
 
 Workflows can share the action cache, resolver and warning history. Each build collects its own generated action references, image pins and lookup failures. Source lookup failures stay with the parsed workflow until reporting. Generated GitHub App steps are tracked separately: only one matching step in the same job and build can use an explicit wildcard repository choice. In a batch, only accepted attempts contribute action usage for cache pruning.
 
@@ -43,6 +43,8 @@ For engine inspection, use `ResolveEffectiveEngineID` for upgrade setup or `Reso
 Only the agent job stages durable session files and passes its plan to redaction. Redaction uses the staged files only for Copilot. Safe-output and work-queue jobs pass no plan, even when the agent is durable, because they redact their own logs.
 
 One Markdown scan covers the workflow, its imports and the assembled prompt fragments. Activation receives self-contained records for that workflow only. The lock header also includes repository agents the workflow did not reference. It deduplicates a copy of the records without reading the sources again.
+
+The compiler renders jobs once. Document finalization collects secrets and mapped actions before adding the header, so the manifest and safe updates describe the body, not the header itself. Adding secret declarations to a reusable workflow rebuilds only the preamble. After all document rewrites, the calling build validates and lints the exact bytes it will return, verify or write.
 
 During activation, prompt construction leaves placeholders for values that arrive later, such as a release ID from a custom job. It returns the bindings with the activation result. The agent and detection receive the same bindings: the agent substitutes the values into its copy of the prompt, while detection waits for the producer jobs and stages their values separately as untrusted evidence.
 
@@ -850,6 +852,16 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 - `go.yaml.in/yaml/v3` — typed YAML decoding and node-tree parsing/editing
 - `github.com/cli/go-gh/v2` — GitHub CLI API and repository integration
 - `github.com/santhosh-tekuri/jsonschema/v6` — JSON schema validation
+
+## Choosing where compiler state belongs
+
+- **Resolution** reads one source and its imports. Return declarations on `WorkflowData`, not working engine registrations or jobs.
+- **Compilation** builds one resolved workflow. Treat the supplied data as read-only, bind declarations using the receiving compiler's settings, and keep derived facts on the private build. Pass the graph and step history to the builders that need them. Never store a build on `Compiler` or retain the compiler in a builder callback.
+- **File attempt** keeps the observations and pending effects needed to accept or replay one file, even if resolution or compilation fails. Retain the facts, not the resolver or build.
+
+For example, a retry starts with fresh step history but can reuse action lookups. Previously published warnings still count. See the [ownership decision](../../docs/adr/88818-isolate-per-workflow-run-state.md).
+
+During resolution, validation and compilation, use `emitCountedWarning` for ordinary warnings. It counts each occurrence once even if writing the message fails. Use `emitDiagnostic` for uncounted notices and `emitCheckedWarning` when only a successful write should count. Keep deduplication and special subtotals in their dedicated helpers.
 
 ## Thread Safety
 

@@ -1219,7 +1219,7 @@ func TestExpandAllowedDomains(t *testing.T) {
 // TestComputeExpandedAllowedDomainsForSanitization tests that allowed-domains are unioned with
 // the engine/network base set and always includes localhost and github.com
 func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("unions with explicit engine domain set", func(t *testing.T) {
 		data := &WorkflowData{

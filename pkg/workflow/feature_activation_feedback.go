@@ -23,7 +23,7 @@ func (c *Compiler) resolveActivationFeedback(
 	return nil
 }
 
-func (c *Compiler) addActivationStatusCommentStep(ctx *activationJobBuildContext) error {
+func (c *compilation) addActivationStatusCommentStep(ctx *activationJobBuildContext) error {
 	if !ctx.hasStatusComment {
 		return nil
 	}
@@ -63,7 +63,7 @@ func (c *Compiler) addActivationStatusCommentStep(ctx *activationJobBuildContext
 	return nil
 }
 
-func (c *Compiler) addActivationIssueLockStep(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationIssueLockStep(ctx *activationJobBuildContext) {
 	if !ctx.data.Triggers.ActivationFeedback.LockForAgent {
 		return
 	}
@@ -84,7 +84,7 @@ func (c *Compiler) addActivationIssueLockStep(ctx *activationJobBuildContext) {
 	}
 }
 
-func (c *Compiler) addActivationReactionStep(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationReactionStep(ctx *activationJobBuildContext) {
 	if !ctx.hasReaction {
 		return
 	}
@@ -134,7 +134,7 @@ func withReactionCleanupCondition(data *WorkflowData, condition ConditionNode) C
 	return BuildOr(condition, BuildAnd(BuildFunctionCall("always"), hasReaction))
 }
 
-func (c *Compiler) buildReactionCleanupSteps(data *WorkflowData) []string {
+func (c *compilation) buildReactionCleanupSteps(data *WorkflowData) []string {
 	if !reactionCleanupEnabled(data) {
 		return nil
 	}

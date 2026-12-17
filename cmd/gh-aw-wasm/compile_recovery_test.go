@@ -19,7 +19,7 @@ func TestRunCompileWithRecoverySuccess(t *testing.T) {
 		func(err error) { rejected = err },
 	)
 
-	assert.NoError(t, rejected, "successful compilation should not be rejected")
+	require.NoError(t, rejected, "successful compilation should not be rejected")
 	assert.Equal(t, "ok", resolved, "successful compilation should resolve its result")
 }
 
@@ -54,6 +54,6 @@ func TestRunCompileWithRecoveryPanic(t *testing.T) {
 
 	assert.Nil(t, resolved, "panicking compilation should not resolve a result")
 	require.Error(t, rejected, "panic should be converted to a rejection")
-	assert.ErrorContains(t, rejected, "compileWorkflow panic: boom", "panic rejection should include the panic message")
+	require.ErrorContains(t, rejected, "compileWorkflow panic: boom", "panic rejection should include the panic message")
 	assert.ErrorContains(t, rejected, "TestRunCompileWithRecoveryPanic", "panic rejection should include the stack trace")
 }

@@ -41,8 +41,8 @@ func collectCopilotSetupSteps(importsResult *parser.ImportsResult) []any {
 	return collected
 }
 
-func (c *Compiler) prepareImportedSteps(steps []any, sectionName string, workflowData *WorkflowData) ([]any, error) {
-	expanded, err := c.sandboxedSteps.expandSandboxedRunSteps(steps, sectionName, workflowData, c.actionCache)
+func (c *Compiler) prepareImportedSteps(ctx *workflowBuildContext, steps []any, sectionName string) ([]any, error) {
+	expanded, err := ctx.sandboxedSteps.expandSandboxedRunSteps(steps, sectionName, ctx.workflowData, c.actionCache)
 	if err != nil {
 		return nil, fmt.Errorf("imported %s: %w", sectionName, err)
 	}
@@ -50,7 +50,7 @@ func (c *Compiler) prepareImportedSteps(steps []any, sectionName string, workflo
 	if err != nil {
 		return nil, fmt.Errorf("imported %s could not be converted to typed steps, expected each entry to be a valid step object: %w", sectionName, err)
 	}
-	typed, err = c.applySourceActionPins(typed, workflowData)
+	typed, err = c.applySourceActionPins(typed, ctx.workflowData)
 	if err != nil {
 		return nil, fmt.Errorf("imported %s: %w", sectionName, err)
 	}
@@ -58,16 +58,17 @@ func (c *Compiler) prepareImportedSteps(steps []any, sectionName string, workflo
 }
 
 // processAndMergeSteps handles the merging of imported steps with main workflow steps.
-func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error { //nolint:largefunc // Existing step merge handles main and imported steps together.
+func (c *Compiler) processAndMergeSteps(ctx *workflowBuildContext) error { //nolint:largefunc // Existing step merge handles main and imported steps together.
 	workflowBuilderLog.Print("Processing and merging custom steps")
 
-	workflowData.Steps = c.extractTopLevelYAMLSection(frontmatter, "steps")
+	workflowData, importsResult := ctx.workflowData, ctx.engineSetup.importsResult
+	workflowData.Steps = c.extractTopLevelYAMLSection(ctx.frontmatter.Frontmatter, "steps")
 
 	// Collect copilot-setup-steps from structured YAML workflow imports (these go at the start)
 	var copilotSetupSteps []any
 	if rawCopilotSteps := collectCopilotSetupSteps(importsResult); len(rawCopilotSteps) > 0 {
 		var err error
-		copilotSetupSteps, err = c.sandboxedSteps.expandSandboxedRunSteps(rawCopilotSteps, "steps", workflowData, c.actionCache)
+		copilotSetupSteps, err = ctx.sandboxedSteps.expandSandboxedRunSteps(rawCopilotSteps, "steps", workflowData, c.actionCache)
 		if err != nil {
 			return fmt.Errorf("copilot-setup steps: %w", err)
 		}
@@ -92,7 +93,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 		return err
 	}
 	if len(otherImportedSteps) > 0 {
-		otherImportedSteps, err = c.prepareImportedSteps(otherImportedSteps, "steps", workflowData)
+		otherImportedSteps, err = c.prepareImportedSteps(ctx, otherImportedSteps, "steps")
 		if err != nil {
 			return err
 		}
@@ -108,7 +109,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 		if mainStepsVal, hasSteps := mainStepsWrapper["steps"]; hasSteps {
 			if steps, ok := mainStepsVal.([]any); ok {
 				var err error
-				mainSteps, err = c.sandboxedSteps.expandSandboxedRunSteps(steps, "steps", workflowData, c.actionCache)
+				mainSteps, err = ctx.sandboxedSteps.expandSandboxedRunSteps(steps, "steps", workflowData, c.actionCache)
 				if err != nil {
 					return err
 				}
@@ -155,21 +156,22 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 // before the repository is checked out. Imported pre-steps are merged in breadth-first
 // import order before the main workflow's pre-steps so that the main workflow can override
 // or extend the imports.
-func (c *Compiler) processAndMergePreSteps(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error {
+func (c *Compiler) processAndMergePreSteps(ctx *workflowBuildContext) error {
 	var frontmatters []parser.ImportedFrontmatter
-	if importsResult != nil {
+	if importsResult := ctx.engineSetup.importsResult; importsResult != nil {
 		frontmatters = importsResult.Frontmatters
 	}
 	importedSteps, err := CollectImportedMarkdownSteps(frontmatters, "pre-steps")
 	if err != nil {
 		return err
 	}
-	return c.processAndMergePreStepSection(frontmatter, workflowData, "pre-steps", importedSteps, &workflowData.PreSteps)
+	return c.processAndMergePreStepSection(ctx, ctx.frontmatter.Frontmatter, "pre-steps", importedSteps, &ctx.workflowData.PreSteps)
 }
 
 // processAndMergePreAgentSteps handles processing and merging of pre-agent-steps with action pinning.
 // Imported pre-agent-steps are prepended in dependency order so main workflow pre-agent-steps run last.
-func (c *Compiler) processAndMergePreAgentSteps(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error {
+func (c *Compiler) processAndMergePreAgentSteps(ctx *workflowBuildContext) error {
+	workflowData := ctx.workflowData
 	for id, prereqs := range workflowData.EnginePrerequisites {
 		var steps []any
 		if prereqs.PreAgentSteps != "" {
@@ -181,21 +183,21 @@ func (c *Compiler) processAndMergePreAgentSteps(frontmatter map[string]any, work
 			}
 		}
 		var pinned string
-		if err := c.processAndMergePreStepSection(nil, workflowData, "pre-agent-steps", steps, &pinned); err != nil {
+		if err := c.processAndMergePreStepSection(ctx, nil, "pre-agent-steps", steps, &pinned); err != nil {
 			return fmt.Errorf("engine %q prerequisites: %w", id, err)
 		}
 		prereqs.PreAgentSteps = pinned
 		workflowData.EnginePrerequisites[id] = prereqs
 	}
-	importedSteps, err := CollectImportedMarkdownSteps(importsResult.FrontmattersInDependencyOrder(), "pre-agent-steps")
+	importedSteps, err := CollectImportedMarkdownSteps(ctx.engineSetup.importsResult.FrontmattersInDependencyOrder(), "pre-agent-steps")
 	if err != nil {
 		return err
 	}
-	return c.processAndMergePreStepSection(frontmatter, workflowData, "pre-agent-steps", importedSteps, &workflowData.PreAgentSteps)
+	return c.processAndMergePreStepSection(ctx, ctx.frontmatter.Frontmatter, "pre-agent-steps", importedSteps, &workflowData.PreAgentSteps)
 }
 
 // processAndMergePreStepSection pins actions and prepends imported steps to main steps.
-func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, workflowData *WorkflowData, sectionName string, rawImportedSteps []any, output *string) error {
+func (c *Compiler) processAndMergePreStepSection(ctx *workflowBuildContext, frontmatter map[string]any, sectionName string, rawImportedSteps []any, output *string) error {
 	workflowBuilderLog.Printf("Processing and merging %s", sectionName)
 
 	mainYAML := c.extractTopLevelYAMLSection(frontmatter, sectionName)
@@ -203,7 +205,7 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 	var importedSteps []any
 	if len(rawImportedSteps) > 0 {
 		var err error
-		importedSteps, err = c.prepareImportedSteps(rawImportedSteps, sectionName, workflowData)
+		importedSteps, err = c.prepareImportedSteps(ctx, rawImportedSteps, sectionName)
 		if err != nil {
 			return err
 		}
@@ -218,7 +220,7 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 		if mainVal, ok := mainWrapper[sectionName]; ok {
 			if steps, ok := mainVal.([]any); ok {
 				var err error
-				mainSteps, err = c.sandboxedSteps.expandSandboxedRunSteps(steps, sectionName, workflowData, c.actionCache)
+				mainSteps, err = ctx.sandboxedSteps.expandSandboxedRunSteps(steps, sectionName, ctx.workflowData, c.actionCache)
 				if err != nil {
 					return err
 				}
@@ -226,7 +228,7 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 				if err != nil {
 					return fmt.Errorf("%s could not be converted to typed steps, expected each entry to be a valid step object: %w", sectionName, err)
 				}
-				typedMain, err = c.applySourceActionPins(typedMain, workflowData)
+				typedMain, err = c.applySourceActionPins(typedMain, ctx.workflowData)
 				if err != nil {
 					return fmt.Errorf("%s: %w", sectionName, err)
 				}
@@ -252,18 +254,19 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 
 // processAndMergePostSteps handles the processing and merging of post-steps with action pinning.
 // Imported post-steps are appended in dependency order after the main workflow's post-steps.
-func (c *Compiler) processAndMergePostSteps(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error {
+func (c *Compiler) processAndMergePostSteps(ctx *workflowBuildContext) error {
 	workflowBuilderLog.Print("Processing and merging post-steps")
 
-	mainPostStepsYAML := c.extractTopLevelYAMLSection(frontmatter, "post-steps")
+	workflowData := ctx.workflowData
+	mainPostStepsYAML := c.extractTopLevelYAMLSection(ctx.frontmatter.Frontmatter, "post-steps")
 
 	// Collect imported post-steps in dependency order (these go after the main workflow's post-steps)
-	importedPostSteps, err := CollectImportedMarkdownSteps(importsResult.FrontmattersInDependencyOrder(), "post-steps")
+	importedPostSteps, err := CollectImportedMarkdownSteps(ctx.engineSetup.importsResult.FrontmattersInDependencyOrder(), "post-steps")
 	if err != nil {
 		return err
 	}
 	if len(importedPostSteps) > 0 {
-		importedPostSteps, err = c.prepareImportedSteps(importedPostSteps, "post-steps", workflowData)
+		importedPostSteps, err = c.prepareImportedSteps(ctx, importedPostSteps, "post-steps")
 		if err != nil {
 			return err
 		}
@@ -279,7 +282,7 @@ func (c *Compiler) processAndMergePostSteps(frontmatter map[string]any, workflow
 		if mainVal, ok := mainWrapper["post-steps"]; ok {
 			if steps, ok := mainVal.([]any); ok {
 				var err error
-				mainPostSteps, err = c.sandboxedSteps.expandSandboxedRunSteps(steps, "post-steps", workflowData, c.actionCache)
+				mainPostSteps, err = ctx.sandboxedSteps.expandSandboxedRunSteps(steps, "post-steps", workflowData, c.actionCache)
 				if err != nil {
 					return err
 				}

@@ -20,13 +20,13 @@ const scriptModeActionsSourcePathTemplate = "${{ runner.temp }}/gh-aw-actions-so
 // string represents a line of YAML for the checkout step. Returns nil if:
 // - Not in dev or script mode
 // - action-tag feature is specified (uses remote actions instead)
-func (c *Compiler) generateCheckoutActionsFolder(data *WorkflowData) []string {
+func (c *compilerInputs) generateCheckoutActionsFolder(data *WorkflowData) []string {
 	return c.checkoutActionsFolder(getActionTagFromFeatures(data), false)
 }
 
 // checkoutActionsFolder emits the actions-folder checkout. With workQueueCLI, a dev-mode
 // checkout also holds the Go sources writeWorkQueueCLISteps builds the gh-aw CLI from.
-func (c *Compiler) checkoutActionsFolder(actionTagStr string, workQueueCLI bool) []string {
+func (c *compilerInputs) checkoutActionsFolder(actionTagStr string, workQueueCLI bool) []string {
 	compilerYamlStepGenerationLog.Printf("Generating checkout actions folder step: actionMode=%s, version=%s", c.GetActionMode(), c.version)
 	// Check if action-tag is specified - if so, we're using remote actions
 	if actionTagStr != "" {
@@ -112,7 +112,7 @@ func scriptModeActionsSourcePath() string {
 // the post-step cleanup can always complete.
 //
 // Returns the YAML for the step as a single string (for inclusion in a []string steps slice).
-func (c *Compiler) generateRestoreActionsSetupStep() string {
+func (c *compilerInputs) generateRestoreActionsSetupStep() string {
 	compilerYamlStepGenerationLog.Print("Generating restore actions setup step")
 	var step strings.Builder
 	step.WriteString("      - name: Restore actions folder\n")
@@ -143,11 +143,11 @@ func setupParentSpanNeedsExpr(upstreamJob constants.JobName) string {
 	return fmt.Sprintf("${{ needs.%s.outputs.setup-parent-span-id || needs.%s.outputs.setup-span-id }}", upstreamJob, upstreamJob)
 }
 
-func (c *Compiler) generateSetupStepForJob(jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
+func (c *compilation) generateSetupStepForJob(jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
 	return c.generateBoundSetupStep(c.engineBinding, jobName, data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, artifactClientCondition)
 }
 
-func (c *Compiler) generateBoundSetupStep(engines engineBinding, jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
+func (c *compilation) generateBoundSetupStep(engines engineBinding, jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
 	lines, otlpAuthTokenStepID := c.generateOTLPOIDCMintStepForJob(jobName, data)
 	setup := setupStep{
 		ref: setupActionRef, destination: destination, env: engines.setupJobEnv(data),
@@ -168,7 +168,7 @@ type setupStep struct {
 	artifactClientCondition                    string
 }
 
-func (c *Compiler) renderSetupStep(setup setupStep) []string {
+func (c *compilerInputs) renderSetupStep(setup setupStep) []string {
 	// Script mode: run the setup.sh script directly
 	if c.GetActionMode().IsScript() {
 		lines := []string{
@@ -270,7 +270,7 @@ func (c engineBinding) setupJobEnv(data *WorkflowData) []string {
 // via $GITHUB_OUTPUT. These cannot be set in job-level env: because the runner context
 // is not available there (only in step-level env: and run: blocks).
 // The step ID "set-runtime-paths" is referenced by downstream steps that consume these outputs.
-func (c *Compiler) generateSetRuntimePathsStep() []string {
+func (c *compilerInputs) generateSetRuntimePathsStep() []string {
 	compilerYamlStepGenerationLog.Print("Generating set-runtime-paths step")
 	return []string{
 		"      - name: Set runtime paths\n",
@@ -300,7 +300,7 @@ func (c *Compiler) generateSetRuntimePathsStep() []string {
 // so engine and GenAI provider attribution must be passed explicitly for jobs without aw_info.json.
 //
 // Only call this in script mode (c.GetActionMode().IsScript()).
-func (c *Compiler) generateScriptModeCleanupStep(data *WorkflowData) string {
+func (c *compilerInputs) generateScriptModeCleanupStep(data *WorkflowData) string {
 	compilerYamlStepGenerationLog.Print("Generating script-mode cleanup step")
 	var step strings.Builder
 	step.WriteString("      - name: Clean Scripts\n")
@@ -326,6 +326,6 @@ func (c *Compiler) generateScriptModeCleanupStep(data *WorkflowData) string {
 // generateScriptModeCleanupStepWithJobResult appends GH_AW_JOB_RESULT to the
 // script-mode cleanup step so jobs that report their own failure status in OTLP
 // receive the final Actions job.status without changing other script-mode jobs.
-func (c *Compiler) generateScriptModeCleanupStepWithJobResult(data *WorkflowData) string {
+func (c *compilerInputs) generateScriptModeCleanupStepWithJobResult(data *WorkflowData) string {
 	return c.generateScriptModeCleanupStep(data) + "          GH_AW_JOB_RESULT: ${{ job.status }}\n"
 }

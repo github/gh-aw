@@ -13,11 +13,12 @@ var compilerSafeOutputJobsLog = logger.New("workflow:compiler_safe_output_jobs")
 
 type outputJobInputs struct {
 	jobs         *JobManager
+	order        *StepOrderTracker
 	engines      engineBinding
 	markdownPath string
 }
 
-func (c *Compiler) assembleOutputJobs(in outputJobInputs, data *WorkflowData, jobName string, activation activationResult) error {
+func (c *compilation) assembleOutputJobs(in outputJobInputs, data *WorkflowData, jobName string, activation activationResult) error {
 	if err := c.addStructuralDiffJob(in.jobs, data, activation.hasActivation); err != nil {
 		return err
 	}
@@ -32,7 +33,7 @@ func (c *Compiler) assembleOutputJobs(in outputJobInputs, data *WorkflowData, jo
 // job containing all safe output operations as steps, plus custom safe-jobs and the conclusion job.
 // When call-workflow is configured, it also generates conditional `uses:` fan-out jobs
 // (one per allowed worker workflow) that run after safe_outputs.
-func (c *Compiler) buildSafeOutputsJobs(in outputJobInputs, data *WorkflowData, jobName string, prompt activationResult) error {
+func (c *compilation) buildSafeOutputsJobs(in outputJobInputs, data *WorkflowData, jobName string, prompt activationResult) error {
 	if data.SafeOutputs == nil {
 		if len(data.Graders.CustomGraderIDs()) > 0 {
 			return errors.New("custom graders require a conclusion job publishing the unified session")
@@ -69,7 +70,7 @@ func (c *Compiler) buildSafeOutputsJobs(in outputJobInputs, data *WorkflowData, 
 	return c.addSafeOutputConclusionJobs(in, data, jobName, safeOutputJobNames, threatDetectionEnabled)
 }
 
-func (c *Compiler) addSafeOutputDetectionJob(in outputJobInputs, data *WorkflowData, enabled bool, prompt activationResult) error {
+func (c *compilation) addSafeOutputDetectionJob(in outputJobInputs, data *WorkflowData, enabled bool, prompt activationResult) error {
 	// Build the separate detection job. Detection runs by default for all safe-outputs workflows
 	// and is only skipped when ThreatDetection is nil (i.e. threat-detection: false was set).
 	// The detection job runs after the agent job, downloads the agent artifact,
@@ -89,7 +90,7 @@ func (c *Compiler) addSafeOutputDetectionJob(in outputJobInputs, data *WorkflowD
 	return nil
 }
 
-func (c *Compiler) buildPrimarySafeOutputJobs(in outputJobInputs, data *WorkflowData, jobName string, threatDetectionEnabled bool) ([]string, error) {
+func (c *compilation) buildPrimarySafeOutputJobs(in outputJobInputs, data *WorkflowData, jobName string, threatDetectionEnabled bool) ([]string, error) {
 	// Track safe output job names to establish dependencies for conclusion job
 	var safeOutputJobNames []string
 	var preparedJobs []string
@@ -132,7 +133,7 @@ func (c *Compiler) buildPrimarySafeOutputJobs(in outputJobInputs, data *Workflow
 	return safeOutputJobNames, nil
 }
 
-func (c *Compiler) buildSafeOutputUploadJobs(in outputJobInputs, data *WorkflowData, jobName string, threatDetectionEnabled bool) ([]string, error) {
+func (c *compilation) buildSafeOutputUploadJobs(in outputJobInputs, data *WorkflowData, jobName string, threatDetectionEnabled bool) ([]string, error) {
 	var safeOutputJobNames []string
 	// Build upload_assets job as a separate job if configured
 	// This needs to be separate from the consolidated safe_outputs job because it requires:
@@ -193,7 +194,7 @@ func (c *Compiler) buildSafeOutputUploadJobs(in outputJobInputs, data *WorkflowD
 	return safeOutputJobNames, nil
 }
 
-func (c *Compiler) addSafeOutputConclusionJobs(in outputJobInputs, data *WorkflowData, jobName string, safeOutputJobNames []string, threatDetectionEnabled bool) error {
+func (c *compilation) addSafeOutputConclusionJobs(in outputJobInputs, data *WorkflowData, jobName string, safeOutputJobNames []string, threatDetectionEnabled bool) error {
 	// Build dedicated unlock job if lock-for-agent is enabled
 	// This job is separate from conclusion to ensure it always runs, even if other jobs fail
 	// It depends on agent and detection (if enabled) to run after workflow execution completes
@@ -258,7 +259,7 @@ func (c *Compiler) addSafeOutputConclusionJobs(in outputJobInputs, data *Workflo
 //
 // Returns the names of all generated jobs so they can be added to the conclusion
 // job's `needs` list.
-func (c *Compiler) buildCallWorkflowJobs(in outputJobInputs, data *WorkflowData) ([]string, error) {
+func (c *compilation) buildCallWorkflowJobs(in outputJobInputs, data *WorkflowData) ([]string, error) {
 	if data.SafeOutputs == nil || data.SafeOutputs.CallWorkflow == nil {
 		return nil, nil
 	}
@@ -296,7 +297,7 @@ func (c *Compiler) buildCallWorkflowJobs(in outputJobInputs, data *WorkflowData)
 	return jobNames, nil
 }
 
-func (c *Compiler) buildCallWorkflowJob(jobs *JobManager, data *WorkflowData, workflowName, markdownPath string) (*Job, error) {
+func (c *compilerInputs) buildCallWorkflowJob(jobs *JobManager, data *WorkflowData, workflowName, markdownPath string) (*Job, error) {
 	// Build the job name: "call-{sanitized-workflow-name}"
 	// sanitizeJobName normalizes underscores and periods to hyphens.
 	sanitizedName := sanitizeJobName(workflowName)
@@ -427,7 +428,7 @@ func addCallWorkflowSecrets(reads *workflowReadRecorder, callJob *Job, workflowN
 	}
 }
 
-func (c *Compiler) addCallWorkflowPermissions(callJob *Job, data *WorkflowData, workflowName, markdownPath string) error {
+func (c *compilerInputs) addCallWorkflowPermissions(callJob *Job, data *WorkflowData, workflowName, markdownPath string) error {
 	jobName := callJob.Name
 	// Compute the call-<worker> job's permission envelope as the union of:
 	//   1. The caller's own declared permissions (the base scope the caller controls).

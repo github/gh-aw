@@ -187,7 +187,9 @@ A checkpoint keeps the live queue and drops finished history. That bounds the le
 
 ### Older ledgers
 
-Protocol version 6 converts no older ledger. A version 3, 4 or 5 head, or a version 5 ledger written before `fairness_key` and `per_account_limit` were removed, fails every job with `unsupported_protocol`, `request_invalid` or `checkpoint_invalid` until the branch is reset. Resetting discards every pending Work item, and producers do not necessarily resubmit it: a date-keyed producer such as the daily-report dispatcher stages a new cohort instead of the old one. Reset in this order:
+Every queue role rejects a v3, v4 or v5 ledger with `unsupported_protocol`; none converts it to v6. A `request_invalid` or `checkpoint_invalid` error alone does not justify a reset. Check the ledger version and the rejected record: the retired `fairness_key` and `per_account_limit` protocol fields identify an older v5 format. A valid v6 ledger can begin with historical `migrate` records from an administrator; that prefix is not a reason to reset it.
+
+Resetting discards every pending Work item. Producers do not necessarily resubmit it: a date-keyed producer such as the daily-report dispatcher stages a new cohort instead of the old one. Reset in this order:
 
 1. Pause every queue writer (producers, dispatchers including the `wq-<pool>` workflows, workers and `agentics-maintenance`) and wait for their in-flight runs to finish. A run still on the old revision can write old-format records into the new branch.
 2. While the old release of `gh aw` is still installed, list the pending Work with `gh aw work-queue replay` and note anything that must survive.
@@ -220,7 +222,7 @@ Each pool tracks its Work in one of two modes, set by `work_queue.mode` (reposit
 | --- | --- |
 | Absent or `false` | Disable projection. |
 | `true` or `{}` | Use label `work` and title prefix `[WQ]`. |
-| `label` | Nonblank literal, at most 33 UTF-8 bytes. |
+| `label` | Base label on projected Issues. Use a nonblank literal of at most 33 UTF-8 bytes. Task Issues in [project mode](#project-mode) also carry `<label>:<pool>`. |
 | `title_prefix` | Nonblank literal, at most 80 UTF-8 bytes. |
 | `orphaned_after_days` | Accepted for compatibility (integer 1–3,650); the projection does not use it. |
 
@@ -362,7 +364,7 @@ Events go to stderr with sanitized counts, flags, and error categories, not payl
 
 | Code | Meaning and recovery |
 | --- | --- |
-| `unsupported_protocol` | The ledger is an older protocol version. See [Older ledgers](#older-ledgers). |
+| `unsupported_protocol` | Check both versions. Recompile and publish workflows with an outdated policy; do not reset a v6 ledger. For an older ledger, follow [Older ledgers](#older-ledgers). |
 | `cas_exhausted` | The branch head changed on all 8 publication attempts. Rerun the job; publication is idempotent by request ID. |
 | `work_queue_pending_limit` | A submission would exceed the pool's `pending_limit`. |
 | `work_queue_profile_not_approved` | The Work names a worker profile that is not configured for its pool. Declare the worker with `tools.work-queue.worker: true` and recompile. |

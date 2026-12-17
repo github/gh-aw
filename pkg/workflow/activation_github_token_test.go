@@ -18,7 +18,7 @@ import (
 
 // TestActivationGitHubToken tests that on.github-token is extracted and used in the activation job
 func TestActivationGitHubToken(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("custom_token_used_in_reaction_step", func(t *testing.T) {
 		workflowData := &WorkflowData{
@@ -103,7 +103,7 @@ func TestActivationGitHubToken(t *testing.T) {
 
 // TestActivationGitHubApp tests that on.github-app is extracted and used in the activation job
 func TestActivationGitHubApp(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("app_token_minted_before_reaction", func(t *testing.T) {
 		workflowData := &WorkflowData{

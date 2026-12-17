@@ -14,7 +14,7 @@ import (
 )
 
 func TestExternalDetectorSDKVersionMetadata(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	for _, tc := range []struct {
 		name        string
 		driver      string

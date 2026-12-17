@@ -130,7 +130,7 @@ func tryResolveSetupSHA(ctx context.Context, resolver SHAResolver, actionRepo, t
 // For dev mode: returns the local path as-is (e.g., "./actions/create-issue")
 // For release mode: converts to SHA-pinned remote reference (e.g., "github/gh-aw/actions/create-issue@SHA # tag")
 // For action mode: converts to SHA-pinned reference in external repo if possible (e.g., "github/gh-aw-actions/create-issue@SHA # version")
-func (c *Compiler) resolveActionReference(localActionPath string, data *WorkflowData) (reference string) {
+func (c *compilation) resolveActionReference(localActionPath string, data *WorkflowData) (reference string) {
 	if pins := c.compileState.pins; pins != nil {
 		defer func() { pins.recordGeneratedActionRef(reference) }()
 	}
@@ -177,7 +177,7 @@ func getFrontmatterActionTag(data *WorkflowData) (bool, string) {
 	return false, ""
 }
 
-func (c *Compiler) resolveSetupReference(data *WorkflowData, hasActionTag bool, frontmatterActionTag string) string {
+func (c *compilerInputs) resolveSetupReference(data *WorkflowData, hasActionTag bool, frontmatterActionTag string) string {
 	var resolver SHAResolver
 	if c.actionResolver != nil {
 		resolver = c.actionResolver
@@ -192,7 +192,7 @@ func (c *Compiler) resolveSetupReference(data *WorkflowData, hasActionTag bool, 
 	return resolveSetupActionRef(ctx, ActionModeAction, c.version, frontmatterActionTag, resolver, c.effectiveActionsRepo())
 }
 
-func (c *Compiler) resolveReleaseActionReference(localActionPath string, data *WorkflowData) string {
+func (c *compilation) resolveReleaseActionReference(localActionPath string, data *WorkflowData) string {
 	remoteRef := c.convertToRemoteActionRef(localActionPath, data)
 	if remoteRef == "" {
 		actionRefLog.Printf("WARNING: Could not resolve remote reference for %s", localActionPath)
@@ -222,7 +222,7 @@ func (c *Compiler) resolveReleaseActionReference(localActionPath string, data *W
 // Uses the action-tag from WorkflowData.Features if specified (for testing), otherwise uses the version stored in the compiler binary.
 // If compiler has actionTag set, it takes priority over both.
 // Example: "./actions/create-issue" -> "github/gh-aw/actions/create-issue@v1.0.0"
-func (c *Compiler) convertToRemoteActionRef(localPath string, data *WorkflowData) string {
+func (c *compilerInputs) convertToRemoteActionRef(localPath string, data *WorkflowData) string {
 	// Strip the leading "./" if present
 	actionPath := strings.TrimPrefix(localPath, "./")
 
@@ -265,7 +265,7 @@ func (c *Compiler) convertToRemoteActionRef(localPath string, data *WorkflowData
 //
 // If SHA resolution fails (no resolver or pin not available), falls back to version-tagged reference:
 // Example: "./actions/create-issue" -> "github/gh-aw-actions/create-issue@v1.0.0"
-func (c *Compiler) convertToExternalActionsRef(localPath string, data *WorkflowData) string {
+func (c *compilation) convertToExternalActionsRef(localPath string, data *WorkflowData) string {
 	// Strip the leading "./" prefix
 	actionPath := strings.TrimPrefix(localPath, "./")
 

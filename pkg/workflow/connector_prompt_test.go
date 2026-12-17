@@ -52,7 +52,7 @@ func TestConnectorContextIsNotImplicitPromptInput(t *testing.T) {
 			assert.Equal(t, selection.guard, guardCount == 1)
 			assert.LessOrEqual(t, guardCount, 1)
 			var output strings.Builder
-			c.generateUnifiedPromptCreationStep(&output, sections, nil, nil, data)
+			c.standaloneSteps().generateUnifiedPromptCreationStep(&output, sections, nil, nil, data)
 			assert.NotContains(t, output.String(), connectorContextPath)
 			assert.Equal(t, selection.guard, strings.Contains(promptRenderPlan(t, output.String()), "Connector context is not automatically included"))
 
@@ -100,7 +100,7 @@ func TestConnectorRuntimeSetupKeepsSelectedPhaseCredentials(t *testing.T) {
 			require.NoError(t, err)
 
 			var output strings.Builder
-			_, _, err = c.generateRuntimeAndWorkspaceSetupSteps(c.engineBinding, &output, data, data.Steps, false, nil)
+			_, _, err = c.standaloneSteps().generateRuntimeAndWorkspaceSetupSteps(c.engineBinding, &output, data, data.Steps, false, nil)
 			require.NoError(t, err)
 			assert.Contains(t, output.String(), "Mint connector "+route+" token tracker/reader")
 			assert.NotContains(t, output.String(), "Mint connector "+route+" token tracker/writer")

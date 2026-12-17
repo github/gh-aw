@@ -23,8 +23,12 @@ LEASE_VALIDATED=true
 GH_AW_NODE="${GH_AW_NODE:-${GH_AW_NODE_BIN:-$(command -v node 2>/dev/null || true)}}"
 
 if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" ]]; then
+  LEASE_SCRIPT="$(dirname "${BASH_SOURCE[0]}")/js/docker_lease.cjs"
+  if [[ ! -f "$LEASE_SCRIPT" ]]; then
+    LEASE_SCRIPT="${DESTINATION}/docker_lease.cjs"
+  fi
   if [[ -z "$GH_AW_NODE" || ! -x "$GH_AW_NODE" ]] ||
-    ! "$GH_AW_NODE" "${DESTINATION}/docker_lease.cjs" assert; then
+    ! "$GH_AW_NODE" "$LEASE_SCRIPT" assert; then
     echo "Warning: shared runtime finalization skipped because this invocation does not own a validated lease." >&2
     LEASE_VALIDATED=false
   fi
@@ -58,5 +62,5 @@ if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" ]]; then
     echo "::error::Node.js is required to release the shared-daemon lease." >&2
     exit 1
   fi
-  "$GH_AW_NODE" "${DESTINATION}/docker_lease.cjs" release
+  "$GH_AW_NODE" "$LEASE_SCRIPT" release
 fi
