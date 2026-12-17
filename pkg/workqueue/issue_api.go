@@ -252,7 +252,7 @@ func (api issueAPI) listLabelledOpen(ctx context.Context, label string) ([]issue
 	return issues, nil
 }
 
-// statusNames maps each planning-status category to its first status name.
+// statusNames maps each planning-status category to its first non-Draft status name.
 func (api issueAPI) statusNames(ctx context.Context) (map[string]string, error) {
 	response, err := restjson(ctx, api.client, http.MethodGet, api.path("/planning-statuses"), nil, nil, "X-GitHub-Api-Version", apiVersion)
 	if err != nil {
@@ -276,7 +276,10 @@ func (api issueAPI) statusNames(ctx context.Context) (map[string]string, error) 
 		}
 		name, nameOK := status.Name.(string)
 		category, categoryOK := status.Category.(string)
-		if _, seen := names[category]; nameOK && categoryOK && !seen {
+		if !nameOK || !categoryOK || strings.EqualFold(strings.TrimSpace(name), "Draft") {
+			continue
+		}
+		if _, seen := names[category]; !seen {
 			names[category] = name
 		}
 	}
