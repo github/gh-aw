@@ -271,7 +271,7 @@ func isEmptySafeJobRunsOn(value any) bool {
 }
 
 // buildSafeJobs creates custom safe-output jobs defined in SafeOutputs.Jobs
-func (c *Compiler) buildSafeJobs(in outputJobInputs, data *WorkflowData, threatDetectionEnabled bool) ([]string, error) { //nolint:largefunc // Existing orchestration of job needs, condition, steps, and permissions remains explicit and ordered.
+func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, threatDetectionEnabled bool) ([]string, error) { //nolint:largefunc // Existing orchestration of job needs, condition, steps, and permissions remains explicit and ordered.
 	if data.SafeOutputs == nil || len(data.SafeOutputs.Jobs) == 0 {
 		return nil, nil
 	}

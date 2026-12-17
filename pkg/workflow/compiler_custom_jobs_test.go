@@ -257,7 +257,7 @@ func TestBuildCustomJob_UsesReusableWorkflow(t *testing.T) {
 // ========================================
 
 func TestConfigureCustomJobSteps_NoStepsFields(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{"runs-on": "ubuntu-latest"}
@@ -269,7 +269,7 @@ func TestConfigureCustomJobSteps_NoStepsFields(t *testing.T) {
 }
 
 func TestConfigureCustomJobSteps_WithStepsOnly(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
@@ -294,7 +294,7 @@ func TestConfigureCustomJobSteps_WithStepsOnly(t *testing.T) {
 }
 
 func TestConfigureCustomJobSteps_WithSetupStepsOnly(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
@@ -310,7 +310,7 @@ func TestConfigureCustomJobSteps_WithSetupStepsOnly(t *testing.T) {
 }
 
 func TestConfigureCustomJobSteps_WithPreStepsOnly(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
@@ -326,7 +326,7 @@ func TestConfigureCustomJobSteps_WithPreStepsOnly(t *testing.T) {
 }
 
 func TestConfigureCustomJobSteps_AllThreeStepTypes(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
@@ -347,7 +347,7 @@ func TestConfigureCustomJobSteps_AllThreeStepTypes(t *testing.T) {
 }
 
 func TestConfigureCustomJobSteps_InvalidStepsType(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
@@ -361,7 +361,7 @@ func TestConfigureCustomJobSteps_InvalidStepsType(t *testing.T) {
 }
 
 func TestConfigureCustomJobSteps_InvalidPreStepsType(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
@@ -375,7 +375,7 @@ func TestConfigureCustomJobSteps_InvalidPreStepsType(t *testing.T) {
 }
 
 func TestConfigureCustomJobSteps_InvalidSetupStepsType(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
 	job := &Job{Name: "my-job"}
 	configMap := map[string]any{

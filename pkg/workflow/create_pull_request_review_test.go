@@ -22,8 +22,9 @@ func TestCreatePullRequestReviewCredentials(t *testing.T) {
 				}}
 				expected = "${{ steps.create-pull-request-review-app-token.outputs.token }}"
 			}
-			compiler := NewCompiler()
-			pr := compiler.parseCreatePullRequestsConfig(map[string]any{
+			host := NewCompiler()
+			compiler := withTestJobs(host)
+			pr := host.parseCreatePullRequestsConfig(map[string]any{
 				"create-pull-request": map[string]any{
 					"github-token": "${{ secrets.AUTHOR_TOKEN }}", "target-repo": "upstream/project",
 					"head-repo": "fork/project", "review": reviewMap,

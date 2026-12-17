@@ -88,7 +88,7 @@ func TestOTLPAzureWiring(t *testing.T) {
 	NewCompiler().injectOTLPConfig(data)
 	assert.Contains(t, data.Network.Allowed, "login.microsoftonline.com")
 	assert.Contains(t, data.Network.Allowed, "dce.metrics.ingest.monitor.azure.com")
-	step := strings.Join(NewCompiler().generateOTLPOIDCMintStep(data), "")
+	step := strings.Join(newJobBuilderCompiler().generateOTLPOIDCMintStep(data), "")
 	assert.Contains(t, step, "GH_AW_OTLP_AZURE_TENANT_ID")
 	assert.NotContains(t, step, "          GH_AW_OTLP_AZURE_SCOPE:")
 	assert.Contains(t, step, "${{ vars.TENANT }}")

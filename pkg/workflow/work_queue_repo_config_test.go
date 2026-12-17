@@ -39,7 +39,7 @@ func awQueueDispatcherFixture() *WorkflowData {
 	}
 }
 
-func compileAWQueuePolicy(t *testing.T, c *Compiler, data *WorkflowData, path string) workqueue.PolicyEnv {
+func compileAWQueuePolicy(t *testing.T, c *compilation, data *WorkflowData, path string) workqueue.PolicyEnv {
 	t.Helper()
 	bound, err := c.PrepareWorkQueuePolicy(data, path)
 	require.NoError(t, err)
@@ -76,7 +76,8 @@ func TestAWQueuePolicyTracksOnlyIncludedLocks(t *testing.T) {
 func TestAWQueueDefaultOnlyCompilerPolicy(t *testing.T) {
 	for _, config := range []string{"", "{}", `{"work_queue":{}}`} {
 		t.Run(config, func(t *testing.T) {
-			c, path := awQueueCompilerFixture(t, config)
+			host, path := awQueueCompilerFixture(t, config)
+			c := host.standaloneSteps()
 			data := awQueueDispatcherFixture()
 			policy := compileAWQueuePolicy(t, c, data, path)
 			require.Equal(t, 6, policy.Version)
@@ -110,7 +111,8 @@ func TestAWQueueDefaultOnlyCompilerPolicy(t *testing.T) {
 }
 
 func TestAWQueueSharedSchedulingAndGlobalIssues(t *testing.T) {
-	c, path := awQueueCompilerFixture(t, `{"work_queue":{"concurrency":3,"pending_limit":30,"retry":{"max_attempts":2},"pools":{"default":{},"reports":{"concurrency":2}},"issues":{"label":"cookie","orphaned_after_days":7}}}`)
+	host, path := awQueueCompilerFixture(t, `{"work_queue":{"concurrency":3,"pending_limit":30,"retry":{"max_attempts":2},"pools":{"default":{},"reports":{"concurrency":2}},"issues":{"label":"cookie","orphaned_after_days":7}}}`)
+	c := host.standaloneSteps()
 	data := awQueueDispatcherFixture()
 	policy := compileAWQueuePolicy(t, c, data, path)
 	require.Equal(t, &workqueue.IssuesEnv{Label: "cookie", TitlePrefix: "[WQ]", OrphanedAfterDays: 7}, policy.Issues)
@@ -140,7 +142,8 @@ func TestAWQueueDocumentedSettings(t *testing.T) {
 			require.NoError(t, err)
 			match := example.FindSubmatch(source)
 			require.NotNil(t, match, "documented aw.json example")
-			c, path := awQueueCompilerFixture(t, string(match[1]))
+			host, path := awQueueCompilerFixture(t, string(match[1]))
+			c := host.standaloneSteps()
 			policy := compileAWQueuePolicy(t, c, awQueueDispatcherFixture(), path)
 			require.Equal(t, tc.pendingLimit, policy.PendingLimit)
 			require.Nil(t, policy.Issues)
@@ -155,7 +158,8 @@ func TestAWQueuePruneClaimBranches(t *testing.T) {
 		`{"work_queue":{"prune_claim_branches":false}}`: false,
 		`{"work_queue":{"prune_claim_branches":true}}`:  true,
 	} {
-		c, path := awQueueCompilerFixture(t, config)
+		host, path := awQueueCompilerFixture(t, config)
+		c := host.standaloneSteps()
 		data := awQueueDispatcherFixture()
 		policy := compileAWQueuePolicy(t, c, data, path)
 		require.Equal(t, enabled, policy.PruneClaimBranches)
@@ -207,7 +211,8 @@ func TestAWQueueInvalidConfigDoesNotWarnAboutDefaults(t *testing.T) {
 }
 
 func TestAWQueueWorkerCarriesCompiledPolicy(t *testing.T) {
-	c, path := awQueueCompilerFixture(t, `{"work_queue":{"pools":{"default":{"concurrency":2}}}}`)
+	host, path := awQueueCompilerFixture(t, `{"work_queue":{"pools":{"default":{"concurrency":2}}}}`)
+	c := host.standaloneSteps()
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
 	policy := compileAWQueuePolicy(t, c, data, filepath.Join(filepath.Dir(path), "alpha.md"))
 	require.Equal(t, 2, policy.Pools["default"].Concurrency)

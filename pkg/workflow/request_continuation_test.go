@@ -93,8 +93,9 @@ func TestRequestContinuationConfig(t *testing.T) {
 }
 
 func TestRequestContinuationMetadataOnly(t *testing.T) {
-	c := newJobBuilderCompiler()
-	config := &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": nil})}
+	host := NewCompiler()
+	c := withTestJobs(host)
+	config := &SafeOutputsConfig{RequestContinuation: host.parseRequestContinuationConfig(map[string]any{"request-continuation": nil})}
 	require.True(t, hasAnySafeOutputEnabled(config))
 	require.False(t, hasNonBuiltinSafeOutputsEnabled(config))
 	require.True(t, internalSafeOutputs["request_continuation"])

@@ -116,7 +116,7 @@ func TestMissingToolSafeOutput(t *testing.T) {
 }
 
 func TestGeneratePromptIncludesGitHubAWPrompt(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Prompt: PromptConfig{MarkdownContent: "Test workflow content"},
@@ -139,7 +139,7 @@ func TestGeneratePromptIncludesGitHubAWPrompt(t *testing.T) {
 }
 
 func TestMissingToolPromptGeneration(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	// Create workflow data with missing-tool enabled
 	data := &WorkflowData{

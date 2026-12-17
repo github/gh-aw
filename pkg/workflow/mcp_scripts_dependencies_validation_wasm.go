@@ -2,6 +2,6 @@
 
 package workflow
 
-func (c *Compiler) validateMCPScriptDependencies(workflowData *WorkflowData) error {
+func (c *compilerInputs) validateMCPScriptDependencies(workflowData *WorkflowData) error {
 	return nil
 }

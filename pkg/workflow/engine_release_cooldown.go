@@ -54,7 +54,7 @@ func literalEngineReleaseVersion(version string) bool {
 	return engineReleaseVersionPattern.MatchString(version)
 }
 
-func (c *Compiler) validateEngineReleaseCooldowns(engines engineBinding, data *WorkflowData, markdownPath string) error {
+func (c *compilerInputs) validateEngineReleaseCooldowns(engines engineBinding, data *WorkflowData, markdownPath string) error {
 	if data == nil {
 		return nil
 	}
@@ -138,7 +138,7 @@ func (c engineBinding) engineReleaseTarget(config *EngineConfig, def *EngineDefi
 	return engineReleaseTarget{id: id, version: version, packageName: packageName, endpoint: endpoint}, true
 }
 
-func (c *Compiler) validateReleaseCooldown(engines engineBinding, config *EngineConfig, def *EngineDefinition, markdownPath string) error {
+func (c *compilerInputs) validateReleaseCooldown(engines engineBinding, config *EngineConfig, def *EngineDefinition, markdownPath string) error {
 	if config == nil || config.Command != "" {
 		return nil
 	}
@@ -151,7 +151,7 @@ func (c *Compiler) validateReleaseCooldown(engines engineBinding, config *Engine
 		return nil
 	}
 	now := c.releaseCheckTime()
-	metadata := c.engineReleaseMetadata(target, c.stringInput || c.stringRun)
+	metadata := c.engineReleaseMetadata(target, c.stringInput)
 	if err := c.requestContext().Err(); err != nil {
 		return err
 	}
@@ -167,14 +167,14 @@ func (c *Compiler) validateReleaseCooldown(engines engineBinding, config *Engine
 	return nil
 }
 
-func (c *Compiler) releaseCheckTime() time.Time {
+func (c *compilerInputs) releaseCheckTime() time.Time {
 	if c.engineReleaseNow != nil {
 		return c.engineReleaseNow()
 	}
 	return time.Now()
 }
 
-func (c *Compiler) ensureEngineReleaseCache() *engineReleaseCache {
+func (c *compilerInputs) ensureEngineReleaseCache() *engineReleaseCache {
 	cache := c.engineReleaseCache
 	if cache == nil {
 		cache = sharedEngineReleaseCache
@@ -186,7 +186,7 @@ func (c *Compiler) ensureEngineReleaseCache() *engineReleaseCache {
 	return cache
 }
 
-func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, stringSource bool) engineReleaseMetadata {
+func (c *compilerInputs) engineReleaseMetadata(target engineReleaseTarget, stringSource bool) engineReleaseMetadata {
 	if c.verifyAuthorization || stringSource {
 		return engineReleaseMetadata{err: errors.New("metadata lookup is unavailable during offline or editor compilation")}
 	}
@@ -194,7 +194,7 @@ func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, stringSourc
 	key := target.endpoint + "@" + target.version
 	ctx := c.requestContext()
 	// A canceled caller may reuse its Compiler before the fetch unwinds.
-	lookup := &Compiler{ctx: ctx, engineReleaseClient: c.engineReleaseClient, engineReleaseNow: c.engineReleaseNow}
+	lookup := &Compiler{compilerInputs: compilerInputs{ctx: ctx, engineReleaseClient: c.engineReleaseClient, engineReleaseNow: c.engineReleaseNow}}
 	for ctx.Err() == nil {
 		pending := cache.inflight.DoChan(key, func() (any, error) {
 			return cache.load(lookup, target, key)
@@ -244,7 +244,7 @@ func (cache *engineReleaseCache) load(c *Compiler, target engineReleaseTarget, k
 	return metadata, nil
 }
 
-func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdownPath string, cause error) {
+func (c *compilerInputs) warnEngineReleaseCooldown(target engineReleaseTarget, markdownPath string, cause error) {
 	key := target.endpoint + "@" + target.version
 	if c.engineReleaseWarnings == nil {
 		c.engineReleaseWarnings = map[string]bool{}

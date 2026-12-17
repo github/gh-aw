@@ -449,7 +449,7 @@ func TestRepoMemoryGitHubAppClone(t *testing.T) {
 			memory.TargetRepo = target
 			memory.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 			var b strings.Builder
-			NewCompiler().generateRepoMemorySteps(&b, &WorkflowData{
+			newJobBuilderCompiler().generateRepoMemorySteps(&b, &WorkflowData{
 				Tools: &ToolsConfig{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}}}},
 			}, "agent")
 			if target == "" {
@@ -496,7 +496,7 @@ func TestRepoMemoryGitHubAppExpressionTarget(t *testing.T) {
 		if level == PermissionRead {
 			targetID = "repo-memory-app-read-target-default"
 		}
-		mint := strings.Join(NewCompiler().buildRepoMemoryAppTokenMintStep(memory, level, pushRepoMemoryJobName), "")
+		mint := strings.Join(newJobBuilderCompiler().buildRepoMemoryAppTokenMintStep(memory, level, pushRepoMemoryJobName), "")
 		assert.Contains(t, mint, "GH_AW_TARGET_REPOSITORY: ${{ vars.MEMORY_REPO }}")
 		assert.Contains(t, mint, "repositories: ${{ steps."+targetID+".outputs.repository }}")
 		assert.Contains(t, mint, "owner: ${{ steps."+targetID+".outputs.owner }}")
@@ -531,7 +531,7 @@ func TestRepoMemoryGitHubAppDynamicTargetAuthorization(t *testing.T) {
 				AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}", IgnoreIfMissing: true,
 				Owner: tc.owner, Repositories: tc.repositories,
 			}
-			mint := strings.Join(NewCompiler().buildRepoMemoryAppTokenMintStep(memory, PermissionWrite, pushRepoMemoryJobName), "")
+			mint := strings.Join(newJobBuilderCompiler().buildRepoMemoryAppTokenMintStep(memory, PermissionWrite, pushRepoMemoryJobName), "")
 			var parsed struct {
 				Steps []struct {
 					Run string            `yaml:"run"`
@@ -559,7 +559,7 @@ func TestRepoMemoryGitHubAppDynamicTargetAuthorization(t *testing.T) {
 			}
 			assert.Contains(t, parsed.Steps[1].If, "steps.repo-memory-app-target-default.outcome == 'success'")
 			assert.NotContains(t, mint, "repositories: |-")
-			push := NewCompiler().buildSinglePushRepoMemoryStep(&WorkflowData{}, memory, false, false)
+			push := newJobBuilderCompiler().buildSinglePushRepoMemoryStep(&WorkflowData{}, memory, false, false)
 			assert.Contains(t, push, "always() && steps.repo-memory-app-target-default.outcome == 'success'")
 			assert.Contains(t, push, "TARGET_REPO: ${{ steps.repo-memory-app-target-default.outputs.owner }}/${{ steps.repo-memory-app-target-default.outputs.repository }}")
 		})

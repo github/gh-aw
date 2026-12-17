@@ -115,7 +115,8 @@ Test workflow with minimal app configuration.
 }
 
 func TestSafeOutputsAppIgnoreIfMissing(t *testing.T) {
-	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
+	host := NewCompiler(WithVersion("1.0.0"))
+	compiler := withTestJobs(host)
 
 	markdown := `---
 on: issues
@@ -135,7 +136,7 @@ safe-outputs:
 	err := os.WriteFile(testFile, []byte(markdown), 0644)
 	require.NoError(t, err, "Failed to write test file")
 
-	workflowData, err := compiler.ParseWorkflowFile(testFile)
+	workflowData, err := host.ParseWorkflowFile(testFile)
 	require.NoError(t, err, "Failed to parse markdown content")
 	require.NotNil(t, workflowData.SafeOutputs, "SafeOutputs should not be nil")
 	require.NotNil(t, workflowData.SafeOutputs.GitHubApp, "GitHub app configuration should be parsed")
@@ -284,7 +285,8 @@ Test workflow without safe outputs.
 // When any permission-* input is specified, the action scopes the token to ONLY those permissions,
 // so omitting permission-discussions would exclude discussions access from the minted token.
 func TestSafeOutputsAppTokenDiscussionsPermission(t *testing.T) {
-	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
+	host := NewCompiler(WithVersion("1.0.0"))
+	compiler := withTestJobs(host)
 
 	markdown := `---
 on: issues
@@ -307,7 +309,7 @@ Test workflow with discussions permission.
 	err := os.WriteFile(testFile, []byte(markdown), 0644)
 	require.NoError(t, err, "Failed to write test file")
 
-	workflowData, err := compiler.ParseWorkflowFile(testFile)
+	workflowData, err := host.ParseWorkflowFile(testFile)
 	require.NoError(t, err, "Failed to parse markdown content")
 	require.NotNil(t, workflowData.SafeOutputs, "SafeOutputs should not be nil")
 	require.NotNil(t, workflowData.SafeOutputs.CreateDiscussions, "CreateDiscussions should not be nil")
@@ -333,7 +335,8 @@ Test workflow with discussions permission.
 // The safe_outputs job also includes the built-in report_incomplete issue path, so the
 // least-privilege token must be able to write issues, not just read them.
 func TestSafeOutputsAppTokenUpdateProjectIssuesWritePermission(t *testing.T) {
-	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
+	host := NewCompiler(WithVersion("1.0.0"))
+	compiler := withTestJobs(host)
 
 	markdown := `---
 on: issues
@@ -355,7 +358,7 @@ Test workflow with update-project permissions.
 	err := os.WriteFile(testFile, []byte(markdown), 0644)
 	require.NoError(t, err, "Failed to write test file")
 
-	workflowData, err := compiler.ParseWorkflowFile(testFile)
+	workflowData, err := host.ParseWorkflowFile(testFile)
 	require.NoError(t, err, "Failed to parse markdown content")
 	require.NotNil(t, workflowData.SafeOutputs, "SafeOutputs should not be nil")
 	require.NotNil(t, workflowData.SafeOutputs.UpdateProjects, "UpdateProjects should not be nil")
@@ -376,7 +379,8 @@ Test workflow with update-project permissions.
 // The safe_outputs job also includes the built-in report_incomplete issue path, so the
 // least-privilege token must be able to write issues, not just read them.
 func TestSafeOutputsAppTokenCreateProjectWithItemURLIssuesWritePermission(t *testing.T) {
-	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
+	host := NewCompiler(WithVersion("1.0.0"))
+	compiler := withTestJobs(host)
 
 	markdown := `---
 on: issues
@@ -398,7 +402,7 @@ Test workflow with create-project item_url permissions.
 	err := os.WriteFile(testFile, []byte(markdown), 0644)
 	require.NoError(t, err, "Failed to write test file")
 
-	workflowData, err := compiler.ParseWorkflowFile(testFile)
+	workflowData, err := host.ParseWorkflowFile(testFile)
 	require.NoError(t, err, "Failed to parse markdown content")
 	require.NotNil(t, workflowData.SafeOutputs, "SafeOutputs should not be nil")
 	require.NotNil(t, workflowData.SafeOutputs.CreateProjects, "CreateProjects should not be nil")
@@ -422,7 +426,8 @@ Test workflow with create-project item_url permissions.
 // but configures add-comment (issues: true) and add-labels — both needing issues: write.
 // The compiled App token MUST emit `permission-issues: write`, not `read`.
 func TestSafeOutputsAppTokenAddCommentAddLabelsIssuesWrite(t *testing.T) {
-	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
+	host := NewCompiler(WithVersion("1.0.0"))
+	compiler := withTestJobs(host)
 
 	markdown := `---
 on:
@@ -452,7 +457,7 @@ Test workflow
 	testFile := tmpDir + "/test.md"
 	require.NoError(t, os.WriteFile(testFile, []byte(markdown), 0644), "Failed to write test file")
 
-	workflowData, err := compiler.ParseWorkflowFile(testFile)
+	workflowData, err := host.ParseWorkflowFile(testFile)
 	require.NoError(t, err, "Failed to parse markdown content")
 	require.NotNil(t, workflowData.SafeOutputs, "SafeOutputs should not be nil")
 	require.NotNil(t, workflowData.SafeOutputs.GitHubApp, "GitHubApp should not be nil")
@@ -479,7 +484,8 @@ Test workflow
 }
 
 func TestSafeOutputsAppTokenAddLabelsPullRequestsOptOut(t *testing.T) {
-	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
+	host := NewCompiler(WithVersion("1.0.0"))
+	compiler := withTestJobs(host)
 
 	markdown := `---
 on:
@@ -505,7 +511,7 @@ Test workflow
 	testFile := tmpDir + "/test.md"
 	require.NoError(t, os.WriteFile(testFile, []byte(markdown), 0644), "Failed to write test file")
 
-	workflowData, err := compiler.ParseWorkflowFile(testFile)
+	workflowData, err := host.ParseWorkflowFile(testFile)
 	require.NoError(t, err, "Failed to parse markdown content")
 	require.NotNil(t, workflowData.SafeOutputs, "SafeOutputs should not be nil")
 	require.NotNil(t, workflowData.SafeOutputs.GitHubApp, "GitHubApp should not be nil")
@@ -527,7 +533,8 @@ Test workflow
 }
 
 func TestSafeOutputsAppTokenRemoveLabelsPullRequestsOptOut(t *testing.T) {
-	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
+	host := NewCompiler(WithVersion("1.0.0"))
+	compiler := withTestJobs(host)
 
 	markdown := `---
 on:
@@ -552,7 +559,7 @@ Test workflow
 	testFile := tmpDir + "/test.md"
 	require.NoError(t, os.WriteFile(testFile, []byte(markdown), 0644), "Failed to write test file")
 
-	workflowData, err := compiler.ParseWorkflowFile(testFile)
+	workflowData, err := host.ParseWorkflowFile(testFile)
 	require.NoError(t, err, "Failed to parse markdown content")
 
 	job, _, err := compiler.buildConsolidatedSafeOutputsJob(workflowData, "agent", testFile)
@@ -604,7 +611,8 @@ func TestSafeOutputsAppTokenRemoveLabelsIssuesOptOut(t *testing.T) {
 // add-comment + add-labels + update-project co-presence case reported after github/gh-aw#30437.
 // update-project must not downgrade issues permission from write to read in the minted GitHub App token.
 func TestSafeOutputsAppTokenUpdateProjectDoesNotDowngradeIssuesWrite(t *testing.T) {
-	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
+	host := NewCompiler(WithVersion("1.0.0"))
+	compiler := withTestJobs(host)
 
 	markdown := `---
 on:
@@ -637,7 +645,7 @@ Test workflow
 	testFile := tmpDir + "/test.md"
 	require.NoError(t, os.WriteFile(testFile, []byte(markdown), 0644), "Failed to write test file")
 
-	workflowData, err := compiler.ParseWorkflowFile(testFile)
+	workflowData, err := host.ParseWorkflowFile(testFile)
 	require.NoError(t, err, "Failed to parse markdown content")
 	require.NotNil(t, workflowData.SafeOutputs, "SafeOutputs should not be nil")
 	require.NotNil(t, workflowData.SafeOutputs.GitHubApp, "GitHubApp should not be nil")
@@ -925,7 +933,7 @@ func TestSafeOutputsPerHandlerGitHubAppReportIncomplete(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.buildHandlerManagerStep(workflowData)
+	steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 	require.NoError(t, err)
 	stepsStr := strings.Join(steps, "")
 	assert.Contains(t, stepsStr, "id: report-incomplete-app-token")
@@ -989,7 +997,7 @@ func TestSafeOutputsPerHandlerGitHubAppDispatchRepository(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.buildHandlerManagerStep(workflowData)
+	steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 	require.NoError(t, err)
 	stepsStr := strings.Join(steps, "")
 	assert.Contains(t, stepsStr, "id: dispatch-repository-trigger_ci-app-token")
@@ -1140,7 +1148,8 @@ func TestSafeOutputsPerHandlerGitHubAppAddLabelsIssuesOnly(t *testing.T) {
 // parses a markdown workflow with github-app nested directly inside add-labels (no global app).
 // Verifies that the per-handler token step is emitted and the handler references it.
 func TestSafeOutputsAppTokenAddLabelsNestedGitHubApp(t *testing.T) {
-	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
+	host := NewCompiler(WithVersion("1.0.0"))
+	compiler := withTestJobs(host)
 
 	markdown := `---
 on:
@@ -1166,7 +1175,7 @@ Test workflow
 	testFile := tmpDir + "/test.md"
 	require.NoError(t, os.WriteFile(testFile, []byte(markdown), 0644), "Failed to write test file")
 
-	workflowData, err := compiler.ParseWorkflowFile(testFile)
+	workflowData, err := host.ParseWorkflowFile(testFile)
 	require.NoError(t, err, "Failed to parse markdown content")
 	require.NotNil(t, workflowData.SafeOutputs, "SafeOutputs should not be nil")
 	require.NotNil(t, workflowData.SafeOutputs.AddLabels, "AddLabels should not be nil")
@@ -1262,7 +1271,7 @@ Test workflow.
 
 	assert.False(t, safeOutputsGlobalAppTokenMinted(workflowData.SafeOutputs),
 		"Staged handlers must not trigger global GitHub App token minting")
-	assert.Empty(t, compiler.buildPreambleTokenSteps(workflowData, map[string]string{}),
+	assert.Empty(t, compiler.standaloneSteps().buildPreambleTokenSteps(workflowData, map[string]string{}),
 		"No preamble token steps should be built when all handlers are staged")
 
 	lockContent, _, _, err := compiler.generateYAML(workflowData, testFile)

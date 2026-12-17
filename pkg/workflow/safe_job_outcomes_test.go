@@ -13,12 +13,13 @@ import (
 )
 
 func TestSafeJobOutcomeOutputsPropagation(t *testing.T) {
-	c := newJobBuilderCompiler()
+	host := NewCompiler()
+	c := withTestJobs(host)
 	outputs := map[string]string{
 		"status": "${{ steps.publish.outputs.status }}",
 		"url":    "${{ steps.publish.outputs.url }}",
 	}
-	jobs := c.parseSafeJobsConfig(map[string]any{
+	jobs := host.parseSafeJobsConfig(map[string]any{
 		"publish-report": map[string]any{
 			"outputs": map[string]any{"url": outputs["url"], "status": outputs["status"]},
 			"steps":   []any{map[string]any{"id": "publish", "run": "echo published"}},

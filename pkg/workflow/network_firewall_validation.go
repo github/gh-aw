@@ -37,7 +37,7 @@ func validateNetworkFirewallConfig(networkPermissions *NetworkPermissions) error
 }
 
 // validateNetworkAllowedDomains validates the allowed domains in network configuration
-func (c *Compiler) validateNetworkAllowedDomains(networkPermissions *NetworkPermissions) error {
+func (c *compilerInputs) validateNetworkAllowedDomains(networkPermissions *NetworkPermissions) error {
 	if networkPermissions == nil || len(networkPermissions.Allowed) == 0 {
 		return nil
 	}

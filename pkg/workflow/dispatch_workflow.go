@@ -13,7 +13,7 @@ const defaultDispatchWorkflowAllowedRef = "refs/heads/${{ github.event.repositor
 
 type DispatchWorkflowConfig = model.DispatchWorkflowConfig
 
-func (c *Compiler) warnWorkflowRunDispatchToken(data *WorkflowData, markdownPath string) {
+func (c *compilerInputs) warnWorkflowRunDispatchToken(data *WorkflowData, markdownPath string) {
 	outputs := data.SafeOutputs
 	if !data.Triggers.WorkflowRun || outputs == nil || !isSafeOutputHandlerEnabledAndUnstaged(outputs, "DispatchWorkflow") {
 		return

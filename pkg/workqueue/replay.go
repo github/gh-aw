@@ -76,7 +76,7 @@ type operationRecord struct {
 	data   Operation
 }
 
-// validateOperationValue is the structural validation of one closed v5 operation.
+// validateOperationValue checks an operation's fields against its kind.
 func validateOperationValue(value any) (operationRecord, error) {
 	operation, ok := value.(map[string]any)
 	kind, isString := operation["kind"].(string)

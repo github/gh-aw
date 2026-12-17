@@ -22,7 +22,7 @@ type repositoryVisibilityResponse struct {
 // for private/internal repos, when no repository slug is set, or when the API
 // call fails (e.g. no authentication, network error). This fail-safe default
 // ensures safety warnings are always shown when visibility cannot be determined.
-func (c *Compiler) computeRepositoryVisibility() string {
+func (c *compilerInputs) computeRepositoryVisibility() string {
 	slug := c.currentInputs().repositorySlug
 	if slug == "" || strings.Count(slug, "/") != 1 {
 		pushToPullRequestBranchValidationLog.Printf("Skipping repository visibility check: slug %q is not in owner/repo format", slug)
@@ -45,7 +45,7 @@ func (c *Compiler) computeRepositoryVisibility() string {
 	return visibility
 }
 
-func (c *Compiler) computeIsPublicRepo() bool {
+func (c *compilerInputs) computeIsPublicRepo() bool {
 	visibility := c.computeRepositoryVisibility()
 	isPublic := visibility == "public"
 	pushToPullRequestBranchValidationLog.Printf("Repository visibility: %s (isPublic=%v)", visibility, isPublic)
@@ -87,7 +87,7 @@ func parseRepositoryVisibility(output []byte) string {
 //
 //  2. No constraints — target: "*" without required-author, required-title-prefix, or required-labels means the agent may
 //     push to any PR in the repository with no additional gating.
-func (c *Compiler) validatePushToPullRequestBranchWarnings(safeOutputs *SafeOutputsConfig, checkoutConfigs []*CheckoutConfig) {
+func (c *compilerInputs) validatePushToPullRequestBranchWarnings(safeOutputs *SafeOutputsConfig, checkoutConfigs []*CheckoutConfig) {
 	if safeOutputs == nil || safeOutputs.PushToPullRequestBranch == nil {
 		return
 	}

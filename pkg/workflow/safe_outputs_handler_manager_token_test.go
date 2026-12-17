@@ -197,7 +197,7 @@ func TestHandlerManagerGitHubTokenEnvVarForCrossRepo(t *testing.T) {
 				SafeOutputs: compiler.extractSafeOutputsConfig(tt.frontmatter),
 			}
 
-			steps, err := compiler.buildHandlerManagerStep(workflowData)
+			steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 			require.NoError(t, err)
 			yamlStr := strings.Join(steps, "")
 
@@ -360,7 +360,7 @@ func TestHandlerManagerProjectGitHubTokenEnvVar(t *testing.T) {
 			}
 
 			// Build the handler manager step
-			steps, err := compiler.buildHandlerManagerStep(workflowData)
+			steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 			require.NoError(t, err)
 			yamlStr := strings.Join(steps, "")
 
@@ -415,7 +415,7 @@ func TestHandlerManagerGitHubTokenIsolationAcrossSafeOutputHandlers(t *testing.T
 				SafeOutputs: safeOutputs,
 			}
 
-			steps, err := compiler.buildHandlerManagerStep(workflowData)
+			steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 			require.NoError(t, err)
 
 			yamlStr := strings.Join(steps, "")

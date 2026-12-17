@@ -741,7 +741,7 @@ func TestCrushTierSelectorCompilerIntegration(t *testing.T) {
 	assert.Contains(t, execution, "GH_AW_MODEL_CATALOG:")
 	assert.Contains(t, execution, "GH_AW_MODEL_ALIASES:")
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	artifactPaths := compiler.collectPostAgentOutputs(data, engine, "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths
 	assert.Contains(t, artifactPaths, "/tmp/gh-aw/agent/model-resolution.json")
 }

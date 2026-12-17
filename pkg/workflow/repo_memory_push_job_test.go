@@ -90,7 +90,7 @@ func TestRepoMemoryPushReceivesAgentStartingCommit(t *testing.T) {
 			}},
 		},
 	}
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	var agentSteps, preActivationSteps strings.Builder
 	compiler.generateRepoMemorySteps(&agentSteps, data, "agent")
@@ -130,7 +130,7 @@ func TestRepoMemoryDailyAICWriterFilterExemption(t *testing.T) {
 			for _, id := range tc.memoryIDs {
 				data.Tools.Memory.Repo.Memories = append(data.EffectiveTools().Memory.Repo.Memories, RepoMemoryEntry{ID: id})
 			}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 				step := compiler.buildSinglePushRepoMemoryStep(data, memory, true, false)
 				if memory.ID == tc.writerID {

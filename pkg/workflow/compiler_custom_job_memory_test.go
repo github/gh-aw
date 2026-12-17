@@ -682,8 +682,8 @@ func TestBuildCacheRestoreKeysEmptyForSinglePartKey(t *testing.T) {
 
 // TestGenerateRepoMemoryRestoreLinesNilData verifies nil/empty RepoMemoryConfig returns nil.
 func TestGenerateRepoMemoryRestoreLinesNilData(t *testing.T) {
-	assert.Nil(t, NewCompiler().generateRepoMemoryRestoreLines(&WorkflowData{}, "custom"))
-	assert.Nil(t, NewCompiler().generateRepoMemoryRestoreLines(&WorkflowData{
+	assert.Nil(t, newJobBuilderCompiler().generateRepoMemoryRestoreLines(&WorkflowData{}, "custom"))
+	assert.Nil(t, newJobBuilderCompiler().generateRepoMemoryRestoreLines(&WorkflowData{
 		Tools: &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{}}},
 	}, "custom"))
 }

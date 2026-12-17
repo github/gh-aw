@@ -32,6 +32,6 @@ package workflow
 // playground has no network access to the GitHub API and no authenticated gh CLI
 // session, that check cannot be performed and is intentionally skipped here.
 // Validation will still occur at workflow runtime on the native host.
-func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error {
+func (c *compilerInputs) validateRepositoryFeatures(workflowData *WorkflowData) error {
 	return nil
 }

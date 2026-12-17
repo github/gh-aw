@@ -162,7 +162,7 @@ func TestEffectiveGitHubGuardSettings(t *testing.T) {
 			data := &WorkflowData{Tools: tools}
 			require.Empty(t, getGitHubFeatures(data.Tools.ToMap()["github"].(map[string]any)))
 			var yaml strings.Builder
-			require.NoError(t, NewCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data))
+			require.NoError(t, newJobBuilderCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data))
 			if tc.want == "" {
 				require.NotContains(t, yaml.String(), "GH_AW_GITHUB_REPOS:")
 			} else {

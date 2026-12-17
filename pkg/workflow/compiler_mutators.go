@@ -16,7 +16,7 @@ func (c *Compiler) SetContext(ctx context.Context) {
 		ctx = context.WithValue(ctxutil.OrBackground(ctx), actionUsageKey{}, &c.worker.actionUsage)
 	}
 	c.ctx = ctx
-	if c.importCache != nil && c.file == nil && !c.importRequestBound {
+	if c.importCache != nil && !c.importRequestBound {
 		c.importCache.SetContext(ctx)
 	}
 }
@@ -43,7 +43,7 @@ func requestGHHost(ctx context.Context) string {
 
 // requestContext returns the active request context for network operations,
 // defaulting to context.Background() when the compiler or its context is nil.
-func (c *Compiler) requestContext() context.Context {
+func (c *compilerInputs) requestContext() context.Context {
 	if c == nil {
 		return context.Background()
 	}
@@ -56,28 +56,22 @@ func (c *Compiler) IsNoEmit() bool {
 }
 
 // GetActionMode returns the current action mode
-func (c *Compiler) GetActionMode() ActionMode {
-	if mode := c.compileState.policy.actionModeOverride; mode != "" {
-		return mode
-	}
+func (c *compilerInputs) GetActionMode() ActionMode {
 	return c.actionMode
 }
 
-func (c *Compiler) effectiveStrictMode() bool {
-	if c.strictOverride != nil {
-		return *c.strictOverride
-	}
+func (c *compilerInputs) effectiveStrictMode() bool {
 	return c.strictMode
 }
 
 // GetActionTag returns the action tag override (empty if not set)
-func (c *Compiler) GetActionTag() string {
+func (c *compilerInputs) GetActionTag() string {
 	return c.actionTag
 }
 
 // effectiveActionsRepo returns the actions repository to use for action mode references.
 // Returns the override if set, otherwise returns the default GitHubActionsOrgRepo constant.
-func (c *Compiler) effectiveActionsRepo() string {
+func (c *compilerInputs) effectiveActionsRepo() string {
 	if c.actionsRepo != "" {
 		return c.actionsRepo
 	}
@@ -96,24 +90,27 @@ func (c *Compiler) GetVersion() string {
 }
 
 // IncrementWarningCount increments the warning counter
-func (c *Compiler) IncrementWarningCount() {
-	c.warningCount++
+func (c *compilerInputs) IncrementWarningCount() {
+	c.reporting().warningCount++
 }
 
 // IncrementExperimentalWarningCount records a feature notice without changing its visibility.
-func (c *Compiler) IncrementExperimentalWarningCount() {
-	c.warningCount++
+func (c *compilerInputs) IncrementExperimentalWarningCount() {
+	c.IncrementWarningCount()
 	c.experimentalWarnings++
 }
 
-func (c *Compiler) recordLowSeverityWarning(path, message string) {
+func (c *compilerInputs) recordLowSeverityWarning(path, message string) {
 	c.recordDiagnostic(CompilerDiagnostic{Path: path, Level: "warning", Message: message, Severity: scanfindings.SeverityLow})
 	c.warningCount++
 	c.lowSeverityWarnings++
 }
 
 // ResetWarningCount resets the warning counter to zero
-func (c *Compiler) ResetWarningCount() {
+func (c *compilerInputs) ResetWarningCount() {
+	if c.batchState == nil {
+		return
+	}
 	c.warningCount = 0
 	c.experimentalWarnings = 0
 	c.lowSeverityWarnings = 0
@@ -156,11 +153,9 @@ func (c *Compiler) GetRepositorySlug() string {
 // Callers should invoke this when a safe update violation is detected instead of
 // returning a compilation error, so that compilation still succeeds and the agent
 // receives actionable guidance.
-func (c *Compiler) AddSafeUpdateWarning(warning string) {
-	if c.safeUpdateWarnings == nil {
-		c.safeUpdateWarnings = []string{}
-	}
-	c.safeUpdateWarnings = append(c.safeUpdateWarnings, warning)
+func (c *compilerInputs) AddSafeUpdateWarning(warning string) {
+	report := c.reporting()
+	report.safeUpdateWarnings = append(report.safeUpdateWarnings, warning)
 }
 
 // ensureSharedActionCacheAndResolver lazily initializes (on first call) and returns the
@@ -168,7 +163,7 @@ func (c *Compiler) AddSafeUpdateWarning(warning string) {
 // returned cache, so both values are initialized and returned together to keep that
 // pairing explicit; all workflows compiled by this compiler instance share the same
 // in-memory cache.
-func (c *Compiler) ensureSharedActionCacheAndResolver() (*ActionCache, *ActionResolver) {
+func (c *compilerInputs) ensureSharedActionCacheAndResolver() (*ActionCache, *ActionResolver) {
 	if c.actionCache == nil {
 		// Initialize cache and resolver on first use
 		// Use git root if provided, otherwise fall back to current working directory
@@ -211,7 +206,7 @@ func (c *Compiler) ensureSharedActionCacheAndResolver() (*ActionCache, *ActionRe
 
 // getSharedImportCache returns the shared import cache, initializing it on first use
 // This ensures all workflows compiled by this compiler instance share the same import cache
-func (c *Compiler) getSharedImportCache() *parser.ImportCache {
+func (c *compilerInputs) getSharedImportCache() *parser.ImportCache {
 	if c.importCache == nil {
 		baseDir := c.gitRoot
 		if baseDir == "" {
@@ -233,7 +228,7 @@ func (c *Compiler) getSharedImportCache() *parser.ImportCache {
 // GetSharedActionCache returns the shared action cache used by this compiler instance.
 // The cache is lazily initialized on first access and shared across all workflows.
 // This allows action SHA validation and other operations to reuse cached resolutions.
-func (c *Compiler) GetSharedActionCache() *ActionCache {
+func (c *compilerInputs) GetSharedActionCache() *ActionCache {
 	cache, _ := c.ensureSharedActionCacheAndResolver()
 	return cache
 }
@@ -241,14 +236,14 @@ func (c *Compiler) GetSharedActionCache() *ActionCache {
 // GetSharedActionResolver returns the shared action resolver used by this compiler instance.
 // The resolver is lazily initialized on first access and shared across all workflows.
 // It tracks which cache keys were used during compilation, enabling orphaned-entry pruning.
-func (c *Compiler) GetSharedActionResolver() *ActionResolver {
+func (c *compilerInputs) GetSharedActionResolver() *ActionResolver {
 	_, resolver := c.ensureSharedActionCacheAndResolver()
 	return resolver
 }
 
 // GetSharedActionPinWarnings returns the shared action pin warning deduplication map
 // used by this compiler instance across all workflows in a batch compile.
-func (c *Compiler) GetSharedActionPinWarnings() map[string]bool {
+func (c *compilerInputs) GetSharedActionPinWarnings() map[string]bool {
 	if c.actionPinWarnings == nil {
 		c.actionPinWarnings = make(map[string]bool)
 	}
@@ -257,14 +252,14 @@ func (c *Compiler) GetSharedActionPinWarnings() map[string]bool {
 
 // pinServices returns the compiler's currently attached action-pinning services
 // without triggering lazy disk loading of the action cache.
-func (c *Compiler) pinServices() actionPinServices {
+func (c *compilerInputs) pinServices() actionPinServices {
 	if c == nil {
 		return actionPinServices{}
 	}
 	return c.pinServicesFor(c.engineBinding)
 }
 
-func (c *Compiler) pinServicesFor(engines engineBinding) actionPinServices {
+func (c *compilerInputs) pinServicesFor(engines engineBinding) actionPinServices {
 	if c.actionPinWarnings == nil {
 		c.actionPinWarnings = make(map[string]bool)
 	}
@@ -275,30 +270,36 @@ func (c *Compiler) pinServicesFor(engines engineBinding) actionPinServices {
 	services.allowRefs = c.allowActionRefs
 	services.ghes = c.ghesArtifactCompat
 	services.validateAWF = !c.skipValidation
-	// Import lookups have only the host flag. Build lookups also see samples
-	// from the resolved workflow, even when pinning without workflow data.
-	services.useSamples = c.useSamples || c.compileState.policy.UseSamples
+	services.useSamples = c.useSamples
 	services.trial = c.effectiveTrial()
 	services.ctx = c.requestContext()
 	services.cache = c.actionCache
 	services.resolver = c.actionResolver
 	services.warnings = c.actionPinWarnings
-	if pins := c.compileState.pins; pins != nil {
-		services.recordGeneratedRef = pins.recordGeneratedActionRef
-		services.recordResolutionFailure = pins.recordActionResolutionFailure
-		services.recordDockerImages = pins.recordDockerImages
-	}
-	services.compiledVersion = c.compiledVersionForEmission()
+	services.compiledVersion = c.emittedVersion()
 	build := c.compilerBuild
 	services.build = &build
-	if cache := c.compileState.cache; cache != nil {
-		services.allowedDomains = cache.agentDomains
-	}
 	services.engineRegistry = engines.engineRegistry
 	return services
 }
 
-func (c *Compiler) pinWarningServices() actionPinServices {
+func (c *compilation) pinServices() actionPinServices {
+	return c.pinServicesFor(c.engineBinding)
+}
+
+func (c *compilation) pinServicesFor(engines engineBinding) actionPinServices {
+	services := c.compilerInputs.pinServicesFor(engines)
+	services.useSamples = c.compileState.policy.UseSamples
+	services.recordGeneratedRef = c.compileState.pins.recordGeneratedActionRef
+	services.recordResolutionFailure = c.compileState.pins.recordActionResolutionFailure
+	services.recordDockerImages = c.compileState.pins.recordDockerImages
+	if cache := c.compileState.cache; cache != nil {
+		services.allowedDomains = cache.agentDomains
+	}
+	return services
+}
+
+func (c *compilerInputs) pinWarningServices() actionPinServices {
 	services := actionPinServices{diagnosticSink: c.diagnosticSink}
 	if c.worker != nil {
 		services.warnings = c.actionPinWarnings

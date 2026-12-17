@@ -24,7 +24,7 @@ func generateCopilotCheckpointRedactionEnv(yaml *strings.Builder, plan *DurableE
 	yaml.WriteString("          GH_AW_DURABLE_STAGED: ${{ steps.stage_durable_files.outputs.present }}\n")
 }
 
-func (c *Compiler) generateDurableArtifactRestore(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
+func (c *compilerInputs) generateDurableArtifactRestore(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
 	if plan == nil {
 		return
 	}
@@ -42,7 +42,7 @@ func (c *Compiler) generateDurableArtifactRestore(yaml *strings.Builder, data *W
 	yaml.WriteString("            await restoreCheckpoint({ github, context, core, token: process.env.GH_AW_DURABLE_TOKEN });\n")
 }
 
-func (c *Compiler) generateDurableFileStage(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
+func (c *compilerInputs) generateDurableFileStage(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
 	if plan == nil {
 		return
 	}
@@ -62,7 +62,7 @@ func (c *Compiler) generateDurableFileStage(yaml *strings.Builder, data *Workflo
 	yaml.WriteString("            stageFiles({ core });\n")
 }
 
-func (c *Compiler) generateDurableArtifactUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
+func (c *compilerInputs) generateDurableArtifactUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
 	if plan == nil {
 		return
 	}

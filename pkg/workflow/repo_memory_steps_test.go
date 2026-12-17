@@ -32,7 +32,7 @@ func TestRepoMemoryStepsGeneration(t *testing.T) {
 	}
 
 	var builder strings.Builder
-	NewCompiler().generateRepoMemorySteps(&builder, data, "agent")
+	newJobBuilderCompiler().generateRepoMemorySteps(&builder, data, "agent")
 
 	output := builder.String()
 
@@ -286,7 +286,7 @@ func TestRepoMemoryWikiStepsGeneration(t *testing.T) {
 	}
 
 	var builder strings.Builder
-	NewCompiler().generateRepoMemorySteps(&builder, data, "agent")
+	newJobBuilderCompiler().generateRepoMemorySteps(&builder, data, "agent")
 
 	output := builder.String()
 	assert.Contains(t, output, "TARGET_REPO: ${{ github.repository }}.wiki",
@@ -313,7 +313,7 @@ func TestRepoMemoryWikiStepsWithTargetRepo(t *testing.T) {
 	}
 
 	var builder strings.Builder
-	NewCompiler().generateRepoMemorySteps(&builder, data, "agent")
+	newJobBuilderCompiler().generateRepoMemorySteps(&builder, data, "agent")
 
 	output := builder.String()
 	assert.Contains(t, output, "TARGET_REPO: myorg/myrepo.wiki",
@@ -364,7 +364,7 @@ func TestRepoMemoryNonWikiPromptSection(t *testing.T) {
 	require.Contains(t, section.EnvVars, "GH_AW_WIKI_NOTE")
 	assert.Empty(t, section.EnvVars["GH_AW_WIKI_NOTE"])
 	var prompt strings.Builder
-	mappings := NewCompiler().generateUnifiedPromptCreationStep(&prompt, []PromptSection{*section}, nil, nil, &WorkflowData{})
+	mappings := newJobBuilderCompiler().generateUnifiedPromptCreationStep(&prompt, []PromptSection{*section}, nil, nil, &WorkflowData{})
 	assert.NotContains(t, prompt.String(), "GH_AW_WIKI_NOTE:")
 	assert.Contains(t, mappings, &ExpressionMapping{EnvVar: "GH_AW_WIKI_NOTE", Content: "", IsLiteral: true})
 }
@@ -440,7 +440,7 @@ func TestRepoMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 
 	data := &WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}}}
 	var restore strings.Builder
-	NewCompiler().generateRepoMemorySteps(&restore, data, "agent")
+	newJobBuilderCompiler().generateRepoMemorySteps(&restore, data, "agent")
 	assert.NotContains(t, restore.String(), "Validate repo-memory baseline (default)")
 	generateRepoMemoryBaselineValidationSteps(&restore, data)
 	restoreYAML := restore.String()

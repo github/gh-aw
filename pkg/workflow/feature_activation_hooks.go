@@ -97,7 +97,7 @@ func workflowMemoryStores(data *WorkflowData) activationhooks.MemoryStores {
 
 // buildActivationHooksMemoryRestoreSteps restores memory stores before on.steps run in pre-activation.
 // This is a read-only surface: it restores/loads memory data but does not emit write-back or commit steps.
-func (c *Compiler) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, steps []string) []string {
+func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, steps []string) []string {
 	plan := data.Triggers.ActivationHooks.MemoryRestorePlan(workflowMemoryStores(data))
 
 	if plan.Cache {
@@ -144,7 +144,7 @@ func (c *Compiler) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, st
 	return steps
 }
 
-func (c *Compiler) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return
 	}
@@ -163,7 +163,7 @@ func generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data
 	generateCacheMemorySteps(builder, preActivationData)
 }
 
-func (c *Compiler) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {
+func (c *compilerInputs) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {
 	hookSteps := data.Triggers.ActivationHooks.Steps
 	if len(hookSteps) == 0 {
 		return steps, nil, nil

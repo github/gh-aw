@@ -46,7 +46,7 @@ func (c *Compiler) resolveRunGating(
 	return nil
 }
 
-func (c *Compiler) bindRunGating(cfg rungating.Resolved, markdownPath string) (rungating.Bound, string, error) {
+func (c *compilerInputs) bindRunGating(cfg rungating.Resolved, markdownPath string) (rungating.Bound, string, error) {
 	inputs := rungating.BindInputs{Now: time.Now().UTC(), RefreshStopTime: c.refreshStopTime}
 	if cfg.NeedsLockStopTime() && !c.refreshStopTime {
 		lockFile := stringutil.MarkdownToLockFile(markdownPath)
@@ -94,7 +94,7 @@ func ExtractStopTimeFromLockFile(lockFilePath string) string {
 	return ""
 }
 
-func (c *Compiler) generateCooldownCheck(data *WorkflowData, steps []string) []string {
+func (c *compilation) generateCooldownCheck(data *WorkflowData, steps []string) []string {
 	compilerActivationJobsLog.Printf("Adding cooldown check step: cooldown=%s", data.Triggers.RunGating.Cooldown)
 	steps = append(steps, "      - name: Check workflow cooldown\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckCooldownStepID))
@@ -107,7 +107,7 @@ func (c *Compiler) generateCooldownCheck(data *WorkflowData, steps []string) []s
 	return append(steps, generateGitHubScriptWithRequire("check_cooldown.cjs"))
 }
 
-func (c *Compiler) buildConclusionAdmissionStep(data *WorkflowData) []string {
+func (c *compilation) buildConclusionAdmissionStep(data *WorkflowData) []string {
 	return []string{
 		"      - name: Report admission conclusion\n",
 		"        if: always() && vars.GH_AW_DEFAULT_ADMISSION_URL != ''\n",
@@ -151,7 +151,7 @@ func isSHA256Hex(value string) bool {
 	return true
 }
 
-func (c *Compiler) addActivationAdmissionStep(ctx *activationJobBuildContext) error {
+func (c *compilation) addActivationAdmissionStep(ctx *activationJobBuildContext) error {
 	if !c.compileState.features.admission {
 		return nil
 	}

@@ -78,7 +78,7 @@ func isPluginsEnabled(input engineInput) bool {
 	return workflowData != nil && workflowData.Plugins().Enabled()
 }
 
-func (c *Compiler) resolveFrontmatterPluginRefs(workflowData *WorkflowData) error {
+func (c *compilerInputs) resolveFrontmatterPluginRefs(workflowData *WorkflowData) error {
 	if !isPluginsEnabled(workflowData) {
 		return nil
 	}

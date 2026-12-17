@@ -66,7 +66,7 @@ func TestLedgerMutationValidationConfig(t *testing.T) {
 }
 
 func TestLedgerAuditMergeStepGeneration(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	withLedger := &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}
 
 	var enabled strings.Builder

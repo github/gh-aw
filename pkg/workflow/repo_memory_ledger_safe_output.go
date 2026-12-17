@@ -46,7 +46,7 @@ func buildLedgerMutationHandlerConfig(repoMemoryConfig *RepoMemoryConfig) map[st
 // trusted ledger MCP server into the safe-output file, so audit entries are ingested,
 // validated, bounded, and reported by the log-only `ledger_mutation` handler.
 // The merge runs on the runner after the agent step and never fails the workflow.
-func (c *Compiler) generateLedgerAuditMergeStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateLedgerAuditMergeStep(yaml *strings.Builder, data *WorkflowData) {
 	if data == nil || !repoMemoryLedgerEnabled(data.EffectiveTools().Memory.Repo) {
 		return
 	}

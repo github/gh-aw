@@ -72,7 +72,7 @@ func getCompiledSchema() (*jsonschema.Schema, error) {
 }
 
 // validateGitHubActionsSchema validates the generated YAML content against the GitHub Actions workflow schema
-func (c *Compiler) validateGitHubActionsSchema(yamlContent string) error {
+func (c *compilerInputs) validateGitHubActionsSchema(yamlContent string) error {
 	schemaValidationLog.Print("Validating workflow YAML against GitHub Actions schema")
 
 	// Parse YAML directly into any type for schema validation
@@ -91,7 +91,7 @@ func (c *Compiler) validateGitHubActionsSchema(yamlContent string) error {
 // validateGitHubActionsSchemaFromParsed validates pre-parsed workflow data against the
 // GitHub Actions schema.  Callers that already hold a parsed representation of the
 // compiled YAML should use this variant to avoid an extra yaml.Unmarshal call.
-func (c *Compiler) validateGitHubActionsSchemaFromParsed(workflowData any) error {
+func (c *compilerInputs) validateGitHubActionsSchemaFromParsed(workflowData any) error {
 	// Get the cached compiled schema
 	schema, err := getCompiledSchema()
 	if err != nil {

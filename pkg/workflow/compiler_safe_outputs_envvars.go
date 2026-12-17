@@ -14,7 +14,7 @@ var consolidatedSafeOutputsEnvvarsLog = logger.New("workflow:compiler_safe_outpu
 
 // buildJobLevelSafeOutputEnvVars builds environment variables that should be set at the job level
 // for the consolidated safe_outputs job. These are variables that are common to all safe output steps.
-func (c *Compiler) buildJobLevelSafeOutputEnvVars(data *WorkflowData, markdownPath string) map[string]string {
+func (c *compilerInputs) buildJobLevelSafeOutputEnvVars(data *WorkflowData, markdownPath string) map[string]string {
 	envVars := c.addIssueLabelEnv(make(map[string]string))
 	addObjectPackLimitEnv(envVars)
 	addJobLevelWorkQueueEnvVars(envVars, data)
@@ -65,7 +65,7 @@ func addJobLevelWorkQueueEnvVars(envVars map[string]string, data *WorkflowData) 
 	}
 }
 
-func (c *Compiler) addJobLevelWorkflowMetadata(envVars map[string]string, data *WorkflowData, markdownPath string) {
+func (c *compilerInputs) addJobLevelWorkflowMetadata(envVars map[string]string, data *WorkflowData, markdownPath string) {
 	// Set GH_AW_WORKFLOW_ID to the workflow ID (filename without extension)
 	// This is used for branch naming in create_pull_request and other operations
 	workflowID := GetWorkflowIDFromPath(markdownPath)
@@ -155,7 +155,7 @@ func addJobLevelCommandMetadata(envVars map[string]string, data *WorkflowData) {
 	}
 }
 
-func (c *Compiler) addJobLevelSafeOutputConfig(envVars map[string]string, data *WorkflowData) {
+func (c *compilerInputs) addJobLevelSafeOutputConfig(envVars map[string]string, data *WorkflowData) {
 	if addCommentHasKnownIssueTarget(data) {
 		envVars["GH_AW_ISSUE_ONLY"] = `"true"`
 	}

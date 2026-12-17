@@ -104,7 +104,7 @@ func TestRuntimeCheckoutRootCredentials(t *testing.T) {
 				}
 				steps := c.generateGitConfigurationStepsForData(data)
 				if job == "safe outputs" {
-					steps = c.buildSharedPRCheckoutSteps(data)
+					steps = c.standaloneSteps().buildSharedPRCheckoutSteps(data)
 				}
 				step := runtimeCredentialStep(t, steps)
 				replacer := strings.NewReplacer(

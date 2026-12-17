@@ -79,7 +79,7 @@ func withoutConnectorGatewaySelections(on map[string]any, connectors map[string]
 	return on, nil
 }
 
-func (c *Compiler) buildWebhookValidationStep(data *WorkflowData) ([]string, error) {
+func (c *compilation) buildWebhookValidationStep(data *WorkflowData) ([]string, error) {
 	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil, nil
 	}

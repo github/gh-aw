@@ -900,7 +900,7 @@ func TestDeepSeekHarnessTierSelectorCompilerWiring(t *testing.T) {
 	assert.Contains(t, execStep, "GH_AW_MODEL_CATALOG: false")
 	assert.Contains(t, execStep, `GH_AW_MODEL_ALIASES: '{"auto":["copilot/claude-haiku-5.5"]}'`)
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	artifacts := compiler.collectPostAgentOutputs(data, engine, "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths
 	assert.Contains(t, artifacts, "/tmp/gh-aw/agent/model-resolution.json")
 }

@@ -133,7 +133,7 @@ func withInstalledEngineVersion(data *WorkflowData, version string) *WorkflowDat
 }
 
 // buildJobsAndValidate builds all workflow jobs and validates their dependencies.
-func (c *Compiler) buildJobsAndValidate(jobs *JobManager, data *WorkflowData, in jobInputs) (*WorkflowData, error) {
+func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData, in jobInputs) (*WorkflowData, error) {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.DisplayName)
 
 	data, err := c.buildJobs(jobs, data, in)
@@ -223,7 +223,7 @@ func generateWorkflowPreamble(yaml *strings.Builder, data *WorkflowData, onYAML 
 	yaml.WriteString("\n\n")
 }
 
-func (c *Compiler) generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData, jobs *JobManager) checkoutPositions {
+func (c *compilation) generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData, jobs *JobManager) checkoutPositions {
 	c.compileState.jobBodyRenderCount++
 	// Add env section if present
 	if data.Env.YAML != "" {
@@ -248,7 +248,7 @@ type workflowHashes struct {
 }
 
 // computeWorkflowHashes computes the workflow's source fingerprints without mutating data.
-func (c *Compiler) computeWorkflowHashes(data *WorkflowData, markdownPath string) (workflowHashes, error) {
+func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath string) (workflowHashes, error) {
 	var hashes workflowHashes
 	adaptiveActive := c.needsRoutingHash()
 	if markdownPath != "" {
@@ -347,7 +347,7 @@ func (c *Compiler) computeWorkflowHashes(data *WorkflowData, markdownPath string
 
 // populateWorkflowHashes computes and attaches source fingerprints before YAML rendering
 // so emission itself never writes back to WorkflowData.
-func (c *Compiler) populateWorkflowHashes(data *WorkflowData, markdownPath string) error {
+func (c *compilation) populateWorkflowHashes(data *WorkflowData, markdownPath string) error {
 	hashes, err := c.computeWorkflowHashes(data, markdownPath)
 	if err != nil {
 		return err
@@ -399,7 +399,7 @@ func cloneRenderSafeOutputs(data *WorkflowData, approvalReads bool) *WorkflowDat
 	return &renderData
 }
 
-func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*yamlFinalization, error) {
+func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*yamlFinalization, error) {
 	markdownPath := in.markdownPath
 	compilerYamlLog.Printf("Generating YAML for workflow: %s", data.DisplayName)
 	frontmatterYAML := data.Document.FrontmatterYAML
@@ -593,7 +593,7 @@ func (doc *yamlFinalization) collectSecretsAndAssembleTriggers() error {
 	return nil
 }
 
-func (c *Compiler) finalPinContext() *actionpins.PinContext {
+func (c *compilation) finalPinContext() *actionpins.PinContext {
 	pins := c.pinServices()
 	pinCtx := &actionpins.PinContext{
 		Ctx:      pins.ctx,

@@ -52,7 +52,7 @@ func TestGenerateGitHubMCPLockdownDetectionStepGeneratedWithExplicitGuardPolicy(
 		}),
 	}
 
-	if err := NewCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data); err != nil {
+	if err := newJobBuilderCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data); err != nil {
 		t.Fatal(err)
 	}
 	output := yaml.String()
@@ -79,7 +79,7 @@ func TestGenerateGitHubMCPLockdownDetectionStepGeneratedWhenNoGuardPolicy(t *tes
 		}),
 	}
 
-	if err := NewCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data); err != nil {
+	if err := newJobBuilderCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data); err != nil {
 		t.Fatal(err)
 	}
 	output := yaml.String()
@@ -102,7 +102,7 @@ func TestGenerateGitHubMCPLockdownDetectionStepEmitsPrivateToPublicFlowsEnv(t *t
 		}),
 	}
 
-	if err := NewCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data); err != nil {
+	if err := newJobBuilderCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data); err != nil {
 		t.Fatal(err)
 	}
 	output := yaml.String()

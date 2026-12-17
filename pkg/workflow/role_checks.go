@@ -42,7 +42,7 @@ func parseOptionalStringSliceField(value any, fieldName string) []string {
 }
 
 // needsRoleCheck determines if the workflow needs permission checks with full context
-func (c *Compiler) needsRoleCheck(data *WorkflowData) bool {
+func (c *compilerInputs) needsRoleCheck(data *WorkflowData) bool {
 	if c.dryRun {
 		return true
 	}
@@ -73,7 +73,7 @@ func (c *Compiler) needsRoleCheck(data *WorkflowData) bool {
 }
 
 // hasSafeEventsOnly checks if the workflow uses only safe events that don't require permission checks
-func (c *Compiler) hasSafeEventsOnly(data *WorkflowData) bool {
+func (c *compilerInputs) hasSafeEventsOnly(data *WorkflowData) bool {
 	// Preserve existing behavior where skip-if-match and skip-if-no-match
 	// (authored or imported) are treated as non-safe by role checks, even
 	// though imported search gates no longer patch frontmatter["on"].
@@ -111,7 +111,7 @@ func isRoleCheckConfigKey(key string) bool {
 // The condition uses:
 // (event_name != 'workflow_run') OR (workflow_run payload exists AND repository payload exists AND repository IDs match AND not from fork).
 // This allows all non-workflow_run events, but requires fail-closed repository checks for workflow_run events.
-func (c *Compiler) buildWorkflowRunRepoSafetyCondition() string {
+func (c *compilerInputs) buildWorkflowRunRepoSafetyCondition() string {
 	// Check that event is NOT workflow_run
 	eventNotWorkflowRun := BuildNotEquals(
 		BuildPropertyAccess("github.event_name"),
@@ -159,7 +159,7 @@ func (c *Compiler) buildWorkflowRunRepoSafetyCondition() string {
 
 // combineJobIfConditions combines an existing if condition with workflow_run repository safety check
 // Returns the combined condition, or just one of them if the other is empty
-func (c *Compiler) combineJobIfConditions(existingCondition, workflowRunRepoSafety string) string {
+func (c *compilerInputs) combineJobIfConditions(existingCondition, workflowRunRepoSafety string) string {
 	// If no workflow_run safety check needed, return existing condition
 	if workflowRunRepoSafety == "" {
 		return existingCondition

@@ -7,7 +7,7 @@ import (
 
 // Reusable-workflow jobs cannot contain steps. A separate job obtains a fresh
 // decision immediately before releasing the selected launch to Actions.
-func (c *Compiler) buildCallWorkflowLaunchAuthorization(in outputJobInputs, data *WorkflowData, workflowName string, callJob *Job) (*Job, error) {
+func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, data *WorkflowData, workflowName string, callJob *Job) (*Job, error) {
 	if c.dryRunEffects().DisableCustomJobs || data.SafeOutputs.AuthorizationRequirements["call_workflow"] == nil {
 		return nil, nil
 	}

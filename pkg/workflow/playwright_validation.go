@@ -102,7 +102,7 @@ func invalidPlaywrightBrowser(value string) error {
 	)
 }
 
-func (c *Compiler) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowData, markdownPath string) {
+func (c *compilerInputs) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowData, markdownPath string) {
 	if workflowData == nil || !hasPlaywrightTool(workflowData.Tools) || !hasPlaywrightBrowserInstallStep(workflowData) {
 		return
 	}

@@ -293,9 +293,9 @@ func (c engineResolution) runStrictFrontmatterValidations(frontmatter map[string
 }
 
 func (c *Compiler) withStrictMode(strict bool, fn func() error) error {
-	previous := c.strictOverride
-	c.strictOverride = &strict
-	defer func() { c.strictOverride = previous }()
+	previous := c.strictMode
+	c.strictMode = strict
+	defer func() { c.strictMode = previous }()
 	return fn()
 }
 

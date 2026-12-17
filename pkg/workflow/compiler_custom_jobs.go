@@ -21,7 +21,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
-func (c *Compiler) assembleCustomJobs(in outputJobInputs, data *WorkflowData, activationJobCreated bool) error {
+func (c *compilation) assembleCustomJobs(in outputJobInputs, data *WorkflowData, activationJobCreated bool) error {
 	compilerJobsLog.Printf("Building %d custom jobs", len(data.Jobs))
 
 	promptReferencedJobs, onNeedsJobs := c.getCustomJobDependencySets(in, data)
@@ -61,7 +61,7 @@ func (c *Compiler) assembleCustomJobs(in outputJobInputs, data *WorkflowData, ac
 	return nil
 }
 
-func (c *Compiler) getCustomJobDependencySets(in outputJobInputs, data *WorkflowData) (map[string]struct{}, map[string]struct{}) {
+func (c *compilerInputs) getCustomJobDependencySets(in outputJobInputs, data *WorkflowData) (map[string]struct{}, map[string]struct{}) {
 	// Pre-compute jobs referenced in the markdown body with no explicit needs.
 	// These run before activation (not after), so we must not auto-add activation to them.
 	promptReferencedJobsSlice := c.getCustomJobsReferencedInPromptWithNoActivationDep(in.markdownPath, data)
@@ -104,7 +104,7 @@ func (jobs *JobManager) shouldSkipCustomJob(jobName string) bool {
 	return false
 }
 
-func (c *Compiler) buildCustomJob(
+func (c *compilation) buildCustomJob(
 	jobName string,
 	configMap map[string]any,
 	data *WorkflowData,
@@ -148,7 +148,7 @@ func extractCustomJobNeeds(job *Job, configMap map[string]any) bool {
 	return true
 }
 
-func (c *Compiler) applyAutomaticActivationDependency(
+func (c *compilerInputs) applyAutomaticActivationDependency(
 	job *Job,
 	jobName string,
 	hasExplicitNeeds bool,
