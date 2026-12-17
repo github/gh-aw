@@ -355,9 +355,13 @@ permission settings take precedence. Runtime repository-list checkouts MUST
 require explicit App owner and repositories. Shared checkout credential cleanup
 and token revocation behavior MUST remain in effect.
 
+Detection App scope MUST preserve a repository name ending in `.wiki` unless the
+checkout explicitly sets `wiki: true`. Declared custom-job dependencies referenced
+in replay authentication MUST be resolved for both dotted and bracket notation.
+
 Replay authentication MAY reference declared workflow-level environment values
 whose expressions depend only on workflow-level contexts. Job-local variables,
-step outputs, and job/matrix/strategy contexts MUST fail compilation unless an
+step outputs, `github.job`, and job/matrix/strategy contexts MUST fail compilation unless an
 independent replayable detection override replaces that authentication. Detection
 MUST evaluate workflow environment declarations independently; agent changes via
 `GITHUB_ENV` MUST NOT be transferred. Custom detection steps execute after checkout

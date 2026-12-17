@@ -18083,11 +18083,11 @@
         "detection-github-token": {
           "type": "string",
           "minLength": 1,
-          "description": "Token used only to replay this checkout in threat detection. Replaces the checkout's agent authentication without changing agent or safe-output credentials. Mutually exclusive with detection-github-app. Job-local steps and env references are not supported."
+          "description": "Token used only to replay this checkout in threat detection. Replaces the checkout's agent authentication without changing agent or safe-output credentials. Mutually exclusive with detection-github-app. Declared workflow-level env values are supported when independent of job-local contexts. Step outputs, runtime-created env values, github.job, and job/matrix/strategy contexts are not supported."
         },
         "detection-github-app": {
           "$ref": "#/$defs/github_app",
-          "description": "GitHub App credentials used only to replay this checkout in threat detection. Mints a separate token in detection using the shared checkout machinery. Does not change agent or safe-output credentials. Mutually exclusive with detection-github-token."
+          "description": "GitHub App credentials used only to replay this checkout in threat detection. Mints a separate token in detection using the shared checkout machinery. Does not change agent or safe-output credentials. Mutually exclusive with detection-github-token. Authentication expressions follow the same workflow-level env and job-local context rules as detection-github-token."
         },
         "current": {
           "type": "boolean",

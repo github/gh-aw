@@ -83,6 +83,10 @@ func detectionCheckoutUnavailableContext(value string, workflowEnv *workflowEnvV
 		switch strings.ToLower(reference[0]) {
 		case "steps", "job", "matrix", "strategy":
 			return reference[0]
+		case "github":
+			if referenceHasPrefix(reference, []string{"github", "job"}) {
+				return "github.job"
+			}
 		case "env":
 			// Workflow env is emitted above jobs and is available in detection.
 			// Do not accept runtime-created variables, dynamic indexing, or env
@@ -95,6 +99,9 @@ func detectionCheckoutUnavailableContext(value string, workflowEnv *workflowEnvV
 				return "env"
 			}
 			for _, dependency := range interpolationReferences(fmt.Sprint(declared)) {
+				if referenceHasPrefix(dependency, []string{"github", "job"}) {
+					return "github.job"
+				}
 				switch strings.ToLower(dependency[0]) {
 				case "github", "inputs", "vars", "secrets":
 				default:

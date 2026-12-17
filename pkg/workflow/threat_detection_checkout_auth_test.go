@@ -1,7 +1,12 @@
+//go:build !integration
+
 package workflow
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -119,6 +124,7 @@ Make a change.
 		{"brackets", "${{ env['MODE'] }}", "env:\n  MODE: ${{ vars.MODE }}\n", true},
 		{"missing", "${{ env.RUNTIME_TOKEN }}", "", false},
 		{"step dependency", "${{ env.TOKEN }}", "env:\n  TOKEN: ${{ steps.mint.outputs.token }}\n", false},
+		{"job dependency", "${{ env.TOKEN }}", "env:\n  TOKEN: ${{ github.job == 'agent' && secrets.AGENT_TOKEN || secrets.DETECT_TOKEN }}\n", false},
 		{"env dependency", "${{ env.TOKEN }}", "env:\n  TOKEN: ${{ env.RUNTIME_TOKEN }}\n", false},
 		{"dynamic", "${{ env[inputs.name] }}", "env:\n  TOKEN: fixture\n", false},
 		{"step override", "${{ steps.mint.outputs.token }}", "", false},
@@ -134,6 +140,78 @@ Make a change.
 			} else {
 				require.ErrorContains(t, err, "checkout.detection-github-token or checkout.detection-github-app")
 			}
+		})
+	}
+}
+
+func TestDetectionCheckoutRejectsJobDependentAuth(t *testing.T) {
+	for _, reference := range []string{"github.job", "github['job']", "GITHUB.JOB"} {
+		t.Run(reference, func(t *testing.T) {
+			token := "${{ " + reference + " == 'agent' && secrets.AGENT_TOKEN || secrets.DETECT_TOKEN }}"
+			data := &WorkflowData{
+				Checkout:    checkout.Resolved{Entries: []*CheckoutConfig{{GitHubToken: token}}},
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+			}
+			_, err := newJobBuilderCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
+			require.ErrorContains(t, err, "agent-only github.job context", "inherited auth must not silently select a different credential in detection")
+			data.Checkout.Entries[0].DetectionGitHubToken = "${{ secrets.DETECTION_READ_TOKEN }}"
+			_, err = newJobBuilderCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
+			require.NoError(t, err, "an independent detection credential must replace job-dependent agent auth")
+		})
+	}
+}
+
+func TestDetectionCheckoutAppScopePreservesRepositoryName(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash is required to execute the generated scope-resolution step")
+	}
+	for _, tc := range []struct {
+		name string
+		wiki bool
+		want string
+	}{
+		{"repository named docs.wiki", false, "docs.wiki"},
+		{"wiki of repository docs", true, "docs"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := &WorkflowData{Checkout: checkout.Resolved{Disabled: true, Entries: []*CheckoutConfig{{
+				Repository: "org/docs.wiki", Wiki: tc.wiki,
+				DetectionGitHubApp: &GitHubAppConfig{AppID: "fixture", PrivateKey: "fixture"},
+			}}}}
+			steps := strings.Join(newJobBuilderCompiler().buildWorkspaceCheckoutForDetectionStep(data), "")
+			var script string
+			for _, step := range detectionReviewSteps(t, steps) {
+				if step["id"] == "checkout-app-token-0-owner" {
+					script = step["run"].(string)
+				}
+			}
+			require.NotEmpty(t, script, "detection must derive the App scope from the recorded checkout")
+			outputFile := filepath.Join(t.TempDir(), "outputs")
+			cmd := exec.CommandContext(t.Context(), bash, "-c", script)
+			cmd.Env = append(os.Environ(), "GH_AW_TARGET_REPOSITORY=org/docs.wiki", "GITHUB_OUTPUT="+outputFile)
+			output, err := cmd.CombinedOutput()
+			require.NoError(t, err, "scope-resolution step failed: %s", output)
+			outputs, err := os.ReadFile(outputFile)
+			require.NoError(t, err)
+			require.Equal(t, "owner=org\nrepository="+tc.want+"\n", string(outputs), "App scope must identify the recorded repository, stripping .wiki only for wiki checkouts")
+		})
+	}
+}
+
+func TestDetectionCheckoutAuthBracketNeedsDependencies(t *testing.T) {
+	for _, reference := range []string{"needs.select.outputs.use_app", "needs['select'].outputs.use_app", "needs['select']['outputs']['use_app']"} {
+		t.Run(reference, func(t *testing.T) {
+			data := &WorkflowData{
+				Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
+					DetectionGitHubToken: "${{ " + reference + " == 'true' && secrets.APP_TOKEN || secrets.PAT }}",
+				}}},
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				Jobs:        map[string]any{"select": map[string]any{"runs-on": "ubuntu-latest"}},
+			}
+			job, err := newJobBuilderCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
+			require.NoError(t, err)
+			require.Contains(t, job.Needs, "select", "credential selection requires the producer as a direct detection dependency")
 		})
 	}
 }

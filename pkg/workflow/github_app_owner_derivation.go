@@ -53,12 +53,12 @@ func inferSingleCheckoutRepositoryForGitHubAppOwner(data *WorkflowData) string {
 }
 
 func buildGitHubAppOwnerResolutionSteps(repositoryExpr, stepName, stepID string) (string, []string) {
-	return buildGitHubAppScopeResolutionSteps(repositoryExpr, stepName, stepID, false)
+	return buildGitHubAppScopeResolutionSteps(repositoryExpr, stepName, stepID, false, true)
 }
 
 // includeRepository also exposes the short repository name for callers that
 // scope a token to a captured repository rather than the triggering repository.
-func buildGitHubAppScopeResolutionSteps(repositoryExpr, stepName, stepID string, includeRepository bool) (string, []string) {
+func buildGitHubAppScopeResolutionSteps(repositoryExpr, stepName, stepID string, includeRepository, stripWikiSuffix bool) (string, []string) {
 	if owner, ok := deriveLiteralGitHubAppOwner(repositoryExpr); ok && !includeRepository {
 		githubAppOwnerDerivationLog.Printf("Resolved GitHub App owner %q from literal repository %q", owner, repositoryExpr)
 		return owner, nil
@@ -83,7 +83,11 @@ func buildGitHubAppScopeResolutionSteps(repositoryExpr, stepName, stepID string,
 	steps = append(steps, "        run: |\n")
 	steps = append(steps, "          set -euo pipefail\n")
 	steps = append(steps, "          echo \"[gh-aw] Deriving GitHub App owner from GH_AW_TARGET_REPOSITORY\"\n")
-	steps = append(steps, "          repo=\"${GH_AW_TARGET_REPOSITORY%.wiki}\"\n")
+	if stripWikiSuffix {
+		steps = append(steps, "          repo=\"${GH_AW_TARGET_REPOSITORY%.wiki}\"\n")
+	} else {
+		steps = append(steps, "          repo=\"$GH_AW_TARGET_REPOSITORY\"\n")
+	}
 	steps = append(steps, "          echo \"[gh-aw] Normalized repository candidate: $repo\"\n")
 	steps = append(steps, "          owner=\"${repo%%/*}\"\n")
 	steps = append(steps, "          if [[ -z \"$repo\" || -z \"$owner\" || \"$owner\" == \"$repo\" ]]; then\n")
