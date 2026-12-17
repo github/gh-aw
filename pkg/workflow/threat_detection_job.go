@@ -179,35 +179,21 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		}
 	}
 	engineConfigContent := engineConfigBuilder.String()
-	if engineConfigContent != "" {
-		hasNeedsReference := strings.Contains(engineConfigContent, "needs.")
-		if len(data.Jobs) > 0 {
-			engineConfigJobs := getReferencedCustomJobs(engineConfigContent, data.Jobs)
-			for _, jobName := range engineConfigJobs {
-				if isBuiltinJobName(jobName) {
-					continue
-				}
-				if !slices.Contains(needs, jobName) {
-					needs = append(needs, jobName)
-					threatLog.Printf("Added custom job '%s' to detection needs because it's referenced in engine configuration", jobName)
-				}
-			}
+	// Use the same parsed reference discovery as prompt dependencies so dotted
+	// and bracket access are equivalent, and quoted data is not a dependency.
+	for _, jobName := range extractNeedsJobReferencesFromPrompt(engineConfigContent) {
+		if slices.Contains(needs, jobName) {
+			continue
 		}
-		if hasNeedsReference {
-			for _, builtinJobName := range sliceutil.SortedKeys(constants.KnownBuiltInJobNames) {
-				if slices.Contains(needs, builtinJobName) {
-					continue
-				}
-				if strings.Contains(engineConfigContent, fmt.Sprintf("needs.%s.", builtinJobName)) {
-					warningMsg := fmt.Sprintf(
-						"Detection engine configuration references built-in job '%s' in a detection-job needs expression. "+
-							"Built-in jobs are managed by the compiler and cannot be added as direct detection dependencies; "+
-							"this expression will silently evaluate to an empty string at runtime.",
-						builtinJobName,
-					)
-					c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
-				}
-			}
+		if isBuiltinJobName(jobName) {
+			warningMsg := fmt.Sprintf(
+				"Detection engine configuration references built-in job '%s' in a detection-job needs expression. "+
+					"Built-in jobs are managed by the compiler and cannot be added as direct detection dependencies; "+
+					"this expression will silently evaluate to an empty string at runtime.", jobName)
+			c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
+		} else if _, exists := data.Jobs[jobName]; exists {
+			needs = append(needs, jobName)
+			threatLog.Printf("Added custom job '%s' to detection needs because it's referenced in engine configuration", jobName)
 		}
 	}
 
