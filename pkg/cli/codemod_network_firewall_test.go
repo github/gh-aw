@@ -503,6 +503,70 @@ network:
 	assert.Equal(t, "v1.2.3", agent["version"], "Should preserve firewall.version as a string")
 }
 
+func TestNetworkFirewallCodemod_MigratesVersionWithoutReplacingAgentSettings(t *testing.T) {
+	t.Parallel()
+
+	const prefix = "---\non: workflow_dispatch\nnetwork:\n  firewall:\n    version: v0.29.11\n"
+	const suffix = "\n---\n\n# Test Workflow\n"
+	for _, tt := range []struct {
+		name        string
+		agentYAML   string
+		wantAgent   any
+		wantComment bool
+	}{
+		{
+			name:        "existing pin takes precedence",
+			agentYAML:   "  agent:\n    id: awf\n    version: v0.29.25\n    token-steering: false  # Keep this setting",
+			wantAgent:   map[string]any{"id": "awf", "version": "v0.29.25", "token-steering": false},
+			wantComment: true,
+		},
+		{
+			name:        "missing pin is added",
+			agentYAML:   "  agent:\n    id: awf\n    token-steering: false  # Keep this setting",
+			wantAgent:   map[string]any{"id": "awf", "version": "v0.29.11", "token-steering": false},
+			wantComment: true,
+		},
+		{
+			name:      "empty pin is filled",
+			agentYAML: "  agent:\n    id: awf\n    version: \"\"",
+			wantAgent: map[string]any{"id": "awf", "version": "v0.29.11"},
+		},
+		{
+			name:      "AWF shorthand receives the pin",
+			agentYAML: "  agent: awf",
+			wantAgent: map[string]any{"id": "awf", "version": "v0.29.11"},
+		},
+		{
+			name:      "explicitly disabled agent is preserved",
+			agentYAML: "  agent: false",
+			wantAgent: false,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			codemod := getNetworkFirewallCodemod()
+			result, applied, err := codemod.Apply(prefix+"sandbox:\n"+tt.agentYAML+suffix, nil)
+			require.NoError(t, err)
+			require.True(t, applied)
+
+			parsed, err := parser.ExtractFrontmatterFromContent(result)
+			require.NoError(t, err)
+			assert.NotContains(t, parsed.Frontmatter, "network", "Empty network block should be pruned")
+			require.IsType(t, map[string]any{}, parsed.Frontmatter["sandbox"])
+			assert.Equal(t, tt.wantAgent, parsed.Frontmatter["sandbox"].(map[string]any)["agent"])
+			if tt.wantComment {
+				assert.Contains(t, result, "# Keep this setting")
+			}
+			assert.Contains(t, result, suffix)
+
+			again, applied, err := codemod.Apply(result, nil)
+			require.NoError(t, err)
+			assert.False(t, applied)
+			assert.Equal(t, result, again)
+		})
+	}
+}
+
 func TestNormalizeFirewallVersion_Float32Uses32BitPrecision(t *testing.T) {
 	t.Parallel()
 	version, ok := normalizeFirewallVersion(float32(0.9))

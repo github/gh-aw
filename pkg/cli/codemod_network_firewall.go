@@ -35,7 +35,9 @@ func getNetworkFirewallCodemod() Codemod {
 					}
 				case map[string]any:
 					if version, ok := normalizeFirewallVersion(typed["version"]); ok {
-						agent = map[string]any{"id": "awf", "version": version}
+						if err := migrateFirewallVersion(f, version); err != nil {
+							return err
+						}
 					} else if !hasSandbox {
 						agent = "awf"
 					}
@@ -56,6 +58,22 @@ func getNetworkFirewallCodemod() Codemod {
 			})
 		},
 	}
+}
+
+func migrateFirewallVersion(f *codemod.Frontmatter, version string) error {
+	agent, _ := f.Lookup("sandbox", "agent")
+	switch existing := agent.(type) {
+	case map[string]any:
+		if current := existing["version"]; current == nil || current == "" {
+			return f.Set([]string{"sandbox", "agent", "version"}, version)
+		}
+	case nil, string:
+		switch agent {
+		case nil, "awf", "default", "srt", "sandbox-runtime":
+			return f.Set([]string{"sandbox", "agent"}, map[string]any{"id": "awf", "version": version})
+		}
+	}
+	return nil
 }
 
 func normalizeFirewallVersion(versionValue any) (string, bool) {
