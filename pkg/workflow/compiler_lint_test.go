@@ -972,7 +972,8 @@ Triage new issues.
 			require.NoError(t, os.WriteFile(path, []byte(authoredSource), 0o600))
 			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin]")
 
-			setupSource := strings.Replace(authoredSource, "    steps:\n", "    setup-steps:\n", 1)
+			setupJob := "jobs:\n  custom:\n    runs-on: ubuntu-latest\n    setup-steps:\n      - uses: " + repo + "@v0.93.5\n    steps:\n      - run: echo ready\n"
+			setupSource := strings.Replace(source, "on: issues\n", "on: issues\n"+setupJob, 1)
 			require.NoError(t, os.WriteFile(path, []byte(setupSource), 0o600))
 			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin]")
 
