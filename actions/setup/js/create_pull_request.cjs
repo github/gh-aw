@@ -12,7 +12,7 @@ const fs = require("fs");
 /** @type {typeof import("crypto")} */
 const crypto = require("crypto");
 const { updateActivationComment } = require("./update_activation_comment.cjs");
-const { pushSignedCommits } = require("./push_signed_commits.cjs");
+const { pushSignedCommits, SignedCommitPublicationUnconfirmed } = require("./push_signed_commits.cjs");
 const { getTrackerID } = require("./get_tracker_id.cjs");
 const { removeDuplicateTitleFromDescription } = require("./remove_duplicate_title.cjs");
 const { sanitizeTitle, applyTitlePrefix } = require("./sanitize_title.cjs");
@@ -1889,6 +1889,7 @@ async function main(config = {}) {
       let pushTarget;
       let existingPullRequest;
       let bundleProtectionBaseCommit;
+      let recoveredSignedCommit = false;
       const checkAppliedBundleProtection = async baseCommit => {
         if (!baseCommit) throw new Error(`${SAFE_OUTPUT_CONTRACT_FILE_PROTECTION}: Cannot verify bundle file protection without a pinned base commit`);
         const diffResult = await exec.getExecOutput("git", ["diff", "--name-only", "--no-renames", "-z", `${baseCommit}..HEAD`]);
@@ -1971,6 +1972,9 @@ async function main(config = {}) {
           resolvedTemporaryIds,
           currentRepo: itemRepo,
           validationConfig: config,
+          onRecoveredCommit: () => {
+            recoveredSignedCommit = true;
+          },
         });
         if (signedCommits && !pushedSha) {
           throw new Error(`No commits were published to ${pushTarget.expectedRemoteHead ? "replace" : "create"} branch "${branchName}"`);
@@ -2011,6 +2015,12 @@ async function main(config = {}) {
       // to branches with exactly one new commit (security: prevents use of CI trigger
       // token on multi-commit branches where workflow files may have been modified).
       let newCommitCount = 0;
+      const countNewCommits = async () => {
+        const { exitCode, stdout } = await exec.getExecOutput("git", ["rev-list", "--count", `origin/${baseBranch}..HEAD`]);
+        const count = stdout.trim();
+        if (exitCode !== 0 || !/^\d+$/.test(count)) throw new Error("Could not count new commits");
+        return Number(count);
+      };
       let pushedCommitSha;
       if (hasBundleFile) {
         trace("bund");
@@ -2048,8 +2058,7 @@ async function main(config = {}) {
 
             // Count new commits on PR branch relative to base
             try {
-              const { stdout: countStr } = await exec.getExecOutput("git", ["rev-list", "--count", `origin/${baseBranch}..HEAD`]);
-              newCommitCount = parseInt(countStr.trim(), 10);
+              newCommitCount = await countNewCommits();
               core.info(`${newCommitCount} new commit(s) on branch relative to origin/${baseBranch}`);
             } catch {
               core.info("Could not count new commits - extra empty commit will be skipped");
@@ -2074,8 +2083,7 @@ async function main(config = {}) {
                 core.info("Changes pushed to branch after bundle rewrite retry");
 
                 try {
-                  const { stdout: countStr } = await exec.getExecOutput("git", ["rev-list", "--count", `origin/${baseBranch}..HEAD`]);
-                  newCommitCount = parseInt(countStr.trim(), 10);
+                  newCommitCount = await countNewCommits();
                   core.info(`${newCommitCount} new commit(s) on branch relative to origin/${baseBranch}`);
                 } catch {
                   core.info("Could not count new commits - extra empty commit will be skipped");
@@ -2091,6 +2099,15 @@ async function main(config = {}) {
               trace("bper");
               core.error(`Git push failed: ${getErrorMessage(pushError)}`);
 
+              if (pushError instanceof SignedCommitPublicationUnconfirmed) {
+                return {
+                  success: false,
+                  operation_outcome: "indeterminate",
+                  errorCode: "signed_commit_publication_indeterminate",
+                  error: pushError.message,
+                  error_type: "push_failed",
+                };
+              }
               if (manifestProtectionFallback) {
                 // Push failed specifically for a protected-file modification. Don't create
                 // a generic push-failed issue — fall through to the manifestProtectionFallback
@@ -2407,8 +2424,7 @@ async function main(config = {}) {
               // Count new commits on PR branch relative to base, used to restrict
               // the extra empty CI-trigger commit to exactly 1 new commit.
               try {
-                const { stdout: countStr } = await exec.getExecOutput("git", ["rev-list", "--count", `origin/${baseBranch}..HEAD`]);
-                newCommitCount = parseInt(countStr.trim(), 10);
+                newCommitCount = await countNewCommits();
                 core.info(`${newCommitCount} new commit(s) on branch relative to origin/${baseBranch}`);
               } catch {
                 // Non-fatal - newCommitCount stays 0, extra empty commit will be skipped
@@ -2420,6 +2436,15 @@ async function main(config = {}) {
               // Push failed - create fallback issue instead of PR (if fallback is enabled)
               core.error(`Git push failed: ${getErrorMessage(pushError)}`);
 
+              if (pushError instanceof SignedCommitPublicationUnconfirmed) {
+                return {
+                  success: false,
+                  operation_outcome: "indeterminate",
+                  errorCode: "signed_commit_publication_indeterminate",
+                  error: pushError.message,
+                  error_type: "push_failed",
+                };
+              }
               if (manifestProtectionFallback) {
                 // Push failed specifically for a protected-file modification. Don't create
                 // a generic push-failed issue — fall through to the manifestProtectionFallback
@@ -2550,8 +2575,7 @@ async function main(config = {}) {
 
               // Count new commits (will be 1 from the Initialize commit)
               try {
-                const { stdout: countStr } = await exec.getExecOutput("git", ["rev-list", "--count", `origin/${baseBranch}..HEAD`]);
-                newCommitCount = parseInt(countStr.trim(), 10);
+                newCommitCount = await countNewCommits();
                 core.info(`${newCommitCount} new commit(s) on branch relative to origin/${baseBranch}`);
               } catch {
                 // Non-fatal - newCommitCount stays 0, extra empty commit will be skipped
@@ -2560,6 +2584,16 @@ async function main(config = {}) {
             } catch (pushError) {
               trace("eper");
               transport.assertUnchanged();
+              if (pushError instanceof SignedCommitPublicationUnconfirmed) {
+                core.error(`Git push failed: ${pushError.message}`);
+                return {
+                  success: false,
+                  operation_outcome: "indeterminate",
+                  errorCode: "signed_commit_publication_indeterminate",
+                  error: pushError.message,
+                  error_type: "push_failed",
+                };
+              }
               const error = `Failed to push empty branch: ${getErrorMessage(pushError)}`;
               core.error(error);
               return {
@@ -3029,6 +3063,7 @@ async function main(config = {}) {
           repoOwner: pushRepoParts.owner,
           repoName: pushRepoParts.repo,
           newCommitCount,
+          ...(recoveredSignedCommit ? { requireExistingBranch: true, expectedRemoteHead: pushedCommitSha } : {}),
         });
         if (ciTriggerResult.success && !ciTriggerResult.skipped) {
           core.info("Extra empty commit pushed - CI checks should start shortly");
