@@ -58,8 +58,8 @@ func engineUsesDeclarativeTierSelector(engineName string) bool {
 
 // piConfiguredModelEndpoint maps a static Pi engine.config.model.api value to its
 // canonical AWF routing endpoint path, or returns "" when unset or unmapped.
-func piConfiguredModelEndpoint(data *WorkflowData) string {
-	if data == nil || data.EngineConfig == nil || data.EngineConfig.Config == "" {
+func piConfiguredModelEndpoint(data *EngineRun) string {
+	if data == nil || data.EngineConfig() == nil || data.EngineConfig().Config == "" {
 		return ""
 	}
 	var parsed struct {
@@ -67,7 +67,7 @@ func piConfiguredModelEndpoint(data *WorkflowData) string {
 			API string `json:"api"`
 		} `json:"model"`
 	}
-	if err := decodeModelRoutingJSONDocument(data.EngineConfig.Config, &parsed); err != nil {
+	if err := decodeModelRoutingJSONDocument(data.EngineConfig().Config, &parsed); err != nil {
 		return ""
 	}
 	switch strings.TrimSpace(parsed.Model.API) {
@@ -82,22 +82,24 @@ func piConfiguredModelEndpoint(data *WorkflowData) string {
 	}
 }
 
+func copilotSDKRoutingEndpoint(data *EngineRun) string {
+	if data != nil && isCopilotSDKMode(data) && data.EngineConfig() != nil && data.EngineConfig().LLMProvider == LLMProviderAnthropic {
+		return "/v1/messages"
+	}
+	return ""
+}
+
 // modelRoutingEngineEndpointsForWorkflow returns the static AWF routing endpoints
 // from data/model_routing_engines.json narrowed by workflow configuration (shared
 // across routed and non-routed launches).
-func modelRoutingEngineEndpointsForWorkflow(engineName string, data *WorkflowData) []string {
+func modelRoutingEngineEndpointsForWorkflow(engineName string, data *EngineRun) []string {
 	normalized := strings.ToLower(engineName)
 	cap, ok := getModelRoutingEngineCapability(normalized)
 	if !ok {
 		return nil
 	}
-	switch normalized {
-	case "copilot":
-		if data != nil && isCopilotSDKMode(data) && data.EngineConfig != nil && data.EngineConfig.LLMProvider == LLMProviderAnthropic {
-			return []string{"/v1/messages"}
-		}
-	case "pi":
-		if ep := piConfiguredModelEndpoint(data); ep != "" {
+	if endpoint := builtinEnginePolicies[normalized].routing.configuredEndpoint; endpoint != nil {
+		if ep := endpoint(data); ep != "" {
 			return []string{ep}
 		}
 	}
@@ -107,15 +109,15 @@ func modelRoutingEngineEndpointsForWorkflow(engineName string, data *WorkflowDat
 // modelRoutingEngineSupportedEffortsForWorkflow returns the AWF supported reasoning
 // efforts from data/model_routing_engines.json narrowed by any version-gated subset
 // configured for the workflow.
-func modelRoutingEngineSupportedEffortsForWorkflow(engineName string, data *WorkflowData) []string {
+func modelRoutingEngineSupportedEffortsForWorkflow(engineName string, data *EngineRun) []string {
 	cap, ok := getModelRoutingEngineCapability(engineName)
 	if !ok {
 		return nil
 	}
-	if len(cap.EffortMinVersions) == 0 || data == nil || data.EngineConfig == nil {
+	if len(cap.EffortMinVersions) == 0 || data == nil || data.EngineConfig() == nil {
 		return slices.Clone(cap.SupportedEfforts)
 	}
-	version := strings.TrimSpace(data.EngineConfig.Version)
+	version := strings.TrimSpace(data.EngineConfig().Version)
 	if version == "" || strings.EqualFold(version, "latest") {
 		return slices.Clone(cap.SupportedEfforts)
 	}
@@ -144,11 +146,13 @@ const (
 
 // apiProxySupportsVersion reports whether the workflow's effective AWF release
 // and api-proxy image are at least minVersion (rejecting unpinned "latest").
-func apiProxySupportsVersion(data *WorkflowData, minVersion constants.Version, check apiProxyFeatureCheck) bool {
+func apiProxySupportsVersion(input engineInput, minVersion constants.Version, check apiProxyFeatureCheck) bool {
+	data := engineSettings(input)
 	return apiProxySupportsVersionWithCache(data, minVersion, check, nil)
 }
 
-func apiProxySupportsVersionWithCache(data *WorkflowData, minVersion constants.Version, check apiProxyFeatureCheck, cache *ActionCache) bool {
+func apiProxySupportsVersionWithCache(input engineInput, minVersion constants.Version, check apiProxyFeatureCheck, cache *ActionCache) bool {
+	data := engineSettings(input)
 	if check == apiProxyCheckRoutedImage && !isModelRoutingEnabled(data) {
 		return false
 	}
@@ -174,7 +178,8 @@ func apiProxySupportsVersionWithCache(data *WorkflowData, minVersion constants.V
 // apiProxySupportsModelSelector reports whether the workflow's effective AWF
 // release and apiProxy image support the v0.29.22+ POST /select-model endpoint
 // (and supportedEfforts), callable before or without ModelRouting enabled.
-func apiProxySupportsModelSelector(data *WorkflowData) bool {
+func apiProxySupportsModelSelector(input engineInput) bool {
+	data := engineSettings(input)
 	return apiProxySupportsVersion(data, constants.AWFRoutingSupportedEffortsMinVersion, apiProxyCheckOptionalImage)
 }
 
@@ -182,7 +187,8 @@ func apiProxySupportsRoutingEfforts(data *WorkflowData) bool {
 	return apiProxySupportsRoutingEffortsWithCache(data, nil)
 }
 
-func apiProxySupportsRoutingEffortsWithCache(data *WorkflowData, cache *ActionCache) bool {
+func apiProxySupportsRoutingEffortsWithCache(input engineInput, cache *ActionCache) bool {
+	data := engineSettings(input)
 	return apiProxySupportsVersionWithCache(data, constants.AWFRoutingSupportedEffortsMinVersion, apiProxyCheckRoutedImage, cache)
 }
 
@@ -200,6 +206,7 @@ func apiProxySupportsRoutingEndpoints(data *WorkflowData) bool {
 	return apiProxySupportsRoutingEndpointsWithCache(data, nil)
 }
 
-func apiProxySupportsRoutingEndpointsWithCache(data *WorkflowData, cache *ActionCache) bool {
+func apiProxySupportsRoutingEndpointsWithCache(input engineInput, cache *ActionCache) bool {
+	data := engineSettings(input)
 	return apiProxySupportsVersionWithCache(data, constants.AWFModelRoutingFallbackMinVersion, apiProxyCheckRoutedImage, cache)
 }

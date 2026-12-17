@@ -65,20 +65,20 @@ func TestMainJobEnvironmentVariables(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Create workflow data
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			compiler.repoConfigLoaded = true
 			compiler.repoConfig = &RepoConfig{}
 			data := &WorkflowData{
-				AI:          "claude",
+				Engine:      &EngineConfig{ID: "claude"},
 				RunsOn:      "ubuntu-latest",
-				Permissions: "contents: read",
+				Permissions: NewPermissionsContentsRead(),
 			}
 
 			// Parse safe-outputs configuration
 			data.SafeOutputs = compiler.extractSafeOutputsConfig(tt.frontmatter)
 
 			// Build the main job
-			job, err := compiler.buildMainJob(data, false)
+			job, _, err := compiler.buildMainJob(data, activationResult{})
 			if err != nil {
 				t.Fatalf("Failed to build main job: %v", err)
 			}
@@ -122,18 +122,18 @@ func TestMainJobEnvironmentVariables(t *testing.T) {
 }
 
 func TestMainJobIncludesCompiledProjectUTCEnv(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{UTC: "+02:00"}
 
 	data := &WorkflowData{
-		AI:          "claude",
-		Name:        "UTC env test",
+		Engine:      &EngineConfig{ID: "claude"},
+		DisplayName: "UTC env test",
 		RunsOn:      "ubuntu-latest",
-		Permissions: "contents: read",
+		Permissions: NewPermissionsContentsRead(),
 	}
 
-	job, err := compiler.buildMainJob(data, false)
+	job, _, err := compiler.buildMainJob(data, activationResult{})
 	if err != nil {
 		t.Fatalf("Failed to build main job: %v", err)
 	}

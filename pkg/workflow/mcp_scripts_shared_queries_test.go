@@ -49,7 +49,7 @@ func TestSharedGitHubQueryRepositoryBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	var setup strings.Builder
-	if err := generateMCPScriptsSetup(&setup, &WorkflowData{Slices: FeatureSlices{MCPScripts: *config}}); err != nil {
+	if err := generateMCPScriptsSetup(&setup, &WorkflowData{MCPScripts: *config}); err != nil {
 		t.Fatal(err)
 	}
 	startup := strings.Split(setup.String(), "      - name: Start MCP Scripts HTTP Server\n")[1]

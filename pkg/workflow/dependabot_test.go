@@ -86,7 +86,7 @@ func TestCollectNpmDependencies(t *testing.T) {
 			name: "single workflow with npm dependencies",
 			workflows: []*WorkflowData{
 				{
-					CustomSteps: "npx @playwright/mcp@latest",
+					Steps: "npx @playwright/mcp@latest",
 				},
 			},
 			expectedDeps: []NpmDependency{
@@ -97,10 +97,10 @@ func TestCollectNpmDependencies(t *testing.T) {
 			name: "multiple workflows with different dependencies",
 			workflows: []*WorkflowData{
 				{
-					CustomSteps: "npx @playwright/mcp@latest",
+					Steps: "npx @playwright/mcp@latest",
 				},
 				{
-					CustomSteps: "npx typescript@5.0.0",
+					Steps: "npx typescript@5.0.0",
 				},
 			},
 			expectedDeps: []NpmDependency{
@@ -112,10 +112,10 @@ func TestCollectNpmDependencies(t *testing.T) {
 			name: "duplicate dependencies use last version",
 			workflows: []*WorkflowData{
 				{
-					CustomSteps: "npx typescript@4.0.0",
+					Steps: "npx typescript@4.0.0",
 				},
 				{
-					CustomSteps: "npx typescript@5.0.0",
+					Steps: "npx typescript@5.0.0",
 				},
 			},
 			expectedDeps: []NpmDependency{
@@ -125,8 +125,8 @@ func TestCollectNpmDependencies(t *testing.T) {
 		{
 			name: "sorted dependencies preserve package and workflow precedence",
 			workflows: []*WorkflowData{
-				{CustomSteps: "npx zod@3.0.0\nnpx @scope/alpha@1.0.0\nnpx zod@2.0.0"},
-				{CustomSteps: "npx @scope/alpha"},
+				{Steps: "npx zod@3.0.0\nnpx @scope/alpha@1.0.0\nnpx zod@2.0.0"},
+				{Steps: "npx @scope/alpha"},
 			},
 			expectedDeps: []NpmDependency{
 				{Name: "@scope/alpha", Version: "latest"},
@@ -612,8 +612,7 @@ updates:
 }
 
 func TestReconcileManagedDependabotIgnores_UsesCustomActionsRepoWildcard(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetActionsRepo("owner/repo")
+	compiler := NewFileCompiler(CompilerOptions{ActionsRepo: "owner/repo"})
 	tempDir := testutil.TempDir(t, "test-*")
 	dependabotPath := filepath.Join(tempDir, "dependabot.yml")
 
@@ -683,7 +682,7 @@ func TestGenerateDependabotManifests_NoDependencies(t *testing.T) {
 	// Workflow with no npm dependencies
 	workflows := []*WorkflowData{
 		{
-			CustomSteps: "echo 'hello world'",
+			Steps: "echo 'hello world'",
 		},
 	}
 
@@ -730,7 +729,7 @@ func TestGenerateDependabotManifests_WithDependencies(t *testing.T) {
 	// Workflow with npm dependencies
 	workflows := []*WorkflowData{
 		{
-			CustomSteps: "npx @playwright/mcp@latest",
+			Steps: "npx @playwright/mcp@latest",
 		},
 	}
 
@@ -763,8 +762,7 @@ func TestGenerateDependabotManifests_WithDependencies(t *testing.T) {
 }
 
 func TestGenerateDependabotManifests_StrictMode(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetStrictMode(true)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 	tempDir := testutil.TempDir(t, "test-*")
 	workflowDir := filepath.Join(tempDir, ".github", "workflows")
 	os.MkdirAll(workflowDir, 0755)
@@ -774,7 +772,7 @@ func TestGenerateDependabotManifests_StrictMode(t *testing.T) {
 	// Workflow with npm dependencies
 	workflows := []*WorkflowData{
 		{
-			CustomSteps: "npx @playwright/mcp@latest",
+			Steps: "npx @playwright/mcp@latest",
 		},
 	}
 
@@ -968,7 +966,7 @@ func TestCollectPipDependencies(t *testing.T) {
 			name: "single workflow with pip dependencies",
 			workflows: []*WorkflowData{
 				{
-					CustomSteps: "pip install requests==2.28.0",
+					Steps: "pip install requests==2.28.0",
 				},
 			},
 			expectedDeps: []PipDependency{
@@ -979,10 +977,10 @@ func TestCollectPipDependencies(t *testing.T) {
 			name: "multiple workflows with different dependencies",
 			workflows: []*WorkflowData{
 				{
-					CustomSteps: "pip install requests==2.28.0",
+					Steps: "pip install requests==2.28.0",
 				},
 				{
-					CustomSteps: "pip3 install django>=3.2.0",
+					Steps: "pip3 install django>=3.2.0",
 				},
 			},
 			expectedDeps: []PipDependency{
@@ -994,10 +992,10 @@ func TestCollectPipDependencies(t *testing.T) {
 			name: "duplicate dependencies use last version",
 			workflows: []*WorkflowData{
 				{
-					CustomSteps: "pip install requests==2.27.0",
+					Steps: "pip install requests==2.27.0",
 				},
 				{
-					CustomSteps: "pip install requests==2.28.0",
+					Steps: "pip install requests==2.28.0",
 				},
 			},
 			expectedDeps: []PipDependency{
@@ -1007,8 +1005,8 @@ func TestCollectPipDependencies(t *testing.T) {
 		{
 			name: "sorted dependencies preserve package and workflow precedence",
 			workflows: []*WorkflowData{
-				{CustomSteps: "pip install requests==2.28.0\npip install django>=3.2.0\npip install requests==2.27.0"},
-				{CustomSteps: "pip install django"},
+				{Steps: "pip install requests==2.28.0\npip install django>=3.2.0\npip install requests==2.27.0"},
+				{Steps: "pip install django"},
 			},
 			expectedDeps: []PipDependency{
 				{Name: "django", Version: ""},
@@ -1134,7 +1132,7 @@ func TestCollectGoDependencies(t *testing.T) {
 			name: "single workflow with go install",
 			workflows: []*WorkflowData{
 				{
-					CustomSteps: "go install github.com/user/tool@v1.0.0",
+					Steps: "go install github.com/user/tool@v1.0.0",
 				},
 			},
 			expectedDeps: []GoDependency{
@@ -1145,10 +1143,10 @@ func TestCollectGoDependencies(t *testing.T) {
 			name: "multiple workflows with different dependencies",
 			workflows: []*WorkflowData{
 				{
-					CustomSteps: "go install github.com/user/tool@v1.0.0",
+					Steps: "go install github.com/user/tool@v1.0.0",
 				},
 				{
-					CustomSteps: "go get golang.org/x/tools@latest",
+					Steps: "go get golang.org/x/tools@latest",
 				},
 			},
 			expectedDeps: []GoDependency{
@@ -1160,10 +1158,10 @@ func TestCollectGoDependencies(t *testing.T) {
 			name: "duplicate dependencies use last version",
 			workflows: []*WorkflowData{
 				{
-					CustomSteps: "go install github.com/user/tool@v1.0.0",
+					Steps: "go install github.com/user/tool@v1.0.0",
 				},
 				{
-					CustomSteps: "go install github.com/user/tool@v2.0.0",
+					Steps: "go install github.com/user/tool@v2.0.0",
 				},
 			},
 			expectedDeps: []GoDependency{
@@ -1173,8 +1171,8 @@ func TestCollectGoDependencies(t *testing.T) {
 		{
 			name: "sorted dependencies preserve package and workflow precedence",
 			workflows: []*WorkflowData{
-				{CustomSteps: "go install golang.org/x/tools@v0.2.0\ngo get github.com/user/tool@v1.0.0\ngo install golang.org/x/tools@v0.1.0"},
-				{CustomSteps: "go install github.com/user/tool"},
+				{Steps: "go install golang.org/x/tools@v0.2.0\ngo get github.com/user/tool@v1.0.0\ngo install golang.org/x/tools@v0.1.0"},
+				{Steps: "go install github.com/user/tool"},
 			},
 			expectedDeps: []GoDependency{
 				{Path: "github.com/user/tool", Version: "latest"},
@@ -1218,7 +1216,7 @@ func TestCollectDependenciesEmpty(t *testing.T) {
 	}{
 		{name: "nil workflows"},
 		{name: "empty workflows", workflows: []*WorkflowData{}},
-		{name: "no packages", workflows: []*WorkflowData{{CustomSteps: "echo hello"}}},
+		{name: "no packages", workflows: []*WorkflowData{{Steps: "echo hello"}}},
 	}
 
 	for _, tt := range tests {
@@ -1379,7 +1377,7 @@ func TestGenerateDependabotManifests_AllEcosystems(t *testing.T) {
 	// Workflow with npm, pip, and go dependencies
 	workflows := []*WorkflowData{
 		{
-			CustomSteps: `
+			Steps: `
 npx @playwright/mcp@latest
 pip install requests==2.28.0
 go install github.com/user/tool@v1.0.0

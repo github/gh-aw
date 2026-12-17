@@ -44,9 +44,7 @@ permissions:
 # Trigger Access Workflow
 `), 0o600))
 
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetApprove(true)
+	compiler := NewFileCompiler(CompilerOptions{Approve: true})
 
 	require.NoError(t, compiler.CompileWorkflow(mainPath))
 	normalLock, err := os.ReadFile(stringutil.MarkdownToLockFile(mainPath))
@@ -60,7 +58,7 @@ permissions:
 	assert.Contains(t, normalStr, `GH_AW_RATE_LIMIT_WINDOW: "30"`)
 	assert.Contains(t, normalStr, `GH_AW_RATE_LIMIT_EVENTS: "issues"`)
 
-	compiler.SetDryRun(true)
+	compiler.dryRun = true
 	require.NoError(t, compiler.CompileWorkflow(mainPath))
 	dryRunLock, err := os.ReadFile(stringutil.MarkdownToLockFile(mainPath))
 	require.NoError(t, err)
@@ -86,14 +84,14 @@ func TestResolveTriggerAccessImportsAndErrors(t *testing.T) {
 			"on": map[string]any{"roles": []any{"admin", "write"}},
 		}, data, imports)
 		require.NoError(t, err)
-		assert.Equal(t, []string{"admin", "write"}, data.Slices.TriggerAccess.Roles)
+		assert.Equal(t, []string{"admin", "write"}, data.Triggers.TriggerAccess.Roles)
 		assert.Equal(t, []string{
 			"dependabot[bot]",
 			"copilot-swe-agent",
 			"Copilot",
 			"copilot",
 			"@app/copilot-swe-agent",
-		}, data.Slices.TriggerAccess.Bots)
+		}, data.Triggers.TriggerAccess.Bots)
 	})
 
 	t.Run("wraps imported on.bots decode error with import path", func(t *testing.T) {

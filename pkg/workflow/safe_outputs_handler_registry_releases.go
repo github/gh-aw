@@ -1,12 +1,14 @@
 package workflow
 
-// releaseHandlerRegistry contains release handler builders.
-var releaseHandlerRegistry = map[string]handlerBuilder{
-	"update_release": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.UpdateRelease == nil {
-			return nil
-		}
-		c := cfg.UpdateRelease
+var updateReleaseHandler = staticSafeOutput[UpdateReleaseConfig]{
+	key: "update-release", fieldName: "UpdateRelease",
+	field:       func(cfg *SafeOutputsConfig) **UpdateReleaseConfig { return &cfg.UpdateRelease },
+	base:        (*UpdateReleaseConfig).SafeOutputBase,
+	parse:       (*Compiler).parseUpdateReleaseConfig,
+	permissions: fixedPermissions[UpdateReleaseConfig](NewPermissionsContentsWrite),
+	constraints: updateReleaseConstraints,
+	repoTarget:  (*UpdateReleaseConfig).RepoTarget,
+	build: func(cfg *SafeOutputsConfig, c *UpdateReleaseConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "update-release", c.GitHubToken)).
@@ -14,4 +16,4 @@ var releaseHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-}
+}.descriptor()

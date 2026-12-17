@@ -3,13 +3,16 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/setutil"
@@ -34,14 +37,55 @@ type ActionCacheEntry struct {
 	ActionDescription string                      `json:"action_description,omitempty"` // cached description from action.yml
 }
 
-// ActionCache manages cached action pin resolutions.
+// ActionCache methods are safe for concurrent use. Access the exported maps
+// directly only with exclusive ownership. Published inputs and dates are immutable.
 type ActionCache struct {
+	mu               sync.RWMutex
 	Entries          map[string]ActionCacheEntry `json:"entries"`              // key: "repo@version"
 	ContainerPins    map[string]ContainerPin     `json:"containers,omitempty"` // key: image tag
 	path             string
 	dirty            bool // tracks if cache has unsaved changes
+	frozenPins       map[string]ActionCacheEntry
 	newestEntryKeys  map[string]string
 	newestEntryCount int
+}
+
+// FreezePinView snapshots implicit pin and advisory lookups for a batch.
+// Exact lookups and persistence stay live. Parallel batch setup will opt in;
+// sequential compilation does not freeze its view.
+func (c *ActionCache) FreezePinView() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.frozenPins = maps.Clone(c.Entries)
+	c.newestEntryKeys = nil
+}
+
+func (c *ActionCache) unfreezePinView() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.frozenPins = nil
+	c.newestEntryKeys = nil
+}
+
+func (c *ActionCache) frozenPinView() map[string]ActionCacheEntry {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.frozenPins
+}
+
+// pinEntriesLocked requires at least a read lock.
+func (c *ActionCache) pinEntriesLocked() map[string]ActionCacheEntry {
+	if c.frozenPins != nil {
+		return c.frozenPins
+	}
+	return c.Entries
+}
+
+func (c *ActionCache) clearEntries() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Entries = make(map[string]ActionCacheEntry)
+	c.newestEntryKeys = nil
 }
 
 // NewActionCache creates a new action cache instance
@@ -59,6 +103,8 @@ func NewActionCache(repoRoot string) *ActionCache {
 // GetContainerPin returns the cached pin for the given image tag.
 // Returns the pin and true if a digest pin is present, otherwise empty pin and false.
 func (c *ActionCache) GetContainerPin(image string) (ContainerPin, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	if c.ContainerPins == nil {
 		return ContainerPin{}, false
 	}
@@ -75,6 +121,8 @@ func (c *ActionCache) GetContainerPin(image string) (ContainerPin, bool) {
 // digest must be in the form "sha256:<hex>" and pinnedImage must be the full
 // reference including the digest (e.g., "node:lts-alpine@sha256:<hex>").
 func (c *ActionCache) SetContainerPin(image, digest, pinnedImage string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.ContainerPins == nil {
 		c.ContainerPins = make(map[string]ContainerPin)
 	}
@@ -90,6 +138,8 @@ func (c *ActionCache) SetContainerPin(image, digest, pinnedImage string) {
 // DeleteContainerPin removes the pin for the given image tag.
 // It is a no-op if the image has no cached pin.
 func (c *ActionCache) DeleteContainerPin(image string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.ContainerPins == nil {
 		return
 	}
@@ -140,6 +190,8 @@ func (c *ActionCache) PruneOrphanedEntries(referencedKeys map[string]struct{}) i
 		return false
 	}
 
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	pruned := 0
 	for key := range c.Entries {
 		if _, referenced := referencedKeys[key]; !referenced && !isCompilerGenerated(key) {
@@ -172,6 +224,8 @@ func (c *ActionCache) PruneOrphanedEntries(referencedKeys map[string]struct{}) i
 // pin, once resolved, is never lost again.
 func (c *ActionCache) PruneStaleContainerPins(knownImages map[string]struct {
 }) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.ContainerPins == nil {
 		return 0
 	}
@@ -195,6 +249,8 @@ func (c *ActionCache) PruneStaleContainerPins(knownImages map[string]struct {
 
 // Load loads the cache from disk
 func (c *ActionCache) Load() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	actionCacheLog.Printf("Loading action cache from: %s", c.path)
 	start := time.Now()
 	data, err := os.ReadFile(c.path)
@@ -235,6 +291,8 @@ func (c *ActionCache) Load() error {
 // Deduplicates entries by keeping only the most precise version reference for each repo+SHA combination
 // Only saves if the cache has been modified (dirty flag is true)
 func (c *ActionCache) Save() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	// Skip saving if cache hasn't been modified
 	if !c.dirty {
 		actionCacheLog.Printf("Cache is clean (no changes), skipping save")
@@ -349,6 +407,8 @@ func (c *ActionCache) marshalSorted() ([]byte, error) {
 // entries for a matching repo+version pair to handle key/version mismatches.
 // It is a no-op if no matching entry is found.
 func (c *ActionCache) Delete(repo, version string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	key := formatActionCacheKey(repo, version)
 
 	deleted := false
@@ -381,6 +441,8 @@ func (c *ActionCache) Delete(repo, version string) {
 // the Entries map, avoiding recomputation and handling key/version mismatches.
 // It is a no-op if the key does not exist.
 func (c *ActionCache) DeleteByKey(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if _, exists := c.Entries[key]; exists {
 		delete(c.Entries, key)
 		c.dirty = true
@@ -390,21 +452,20 @@ func (c *ActionCache) DeleteByKey(key string) {
 
 // Get retrieves a cached entry if it exists
 func (c *ActionCache) Get(repo, version string) (string, bool) {
-	key := formatActionCacheKey(repo, version)
-	entry, exists := c.Entries[key]
-	if !exists {
-		actionCacheLog.Printf("Cache miss for key=%s", key)
-		return "", false
-	}
+	return c.GetByCacheKey(formatActionCacheKey(repo, version))
+}
 
-	actionCacheLog.Printf("Cache hit for key=%s, sha=%s", key, entry.SHA)
-	return entry.SHA, true
+func (c *ActionCache) getEntry(key string) (ActionCacheEntry, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	entry, exists := c.Entries[key]
+	return entry, exists
 }
 
 // GetByCacheKey retrieves a cached entry by its pre-computed key.
 // This avoids recomputing the cache key when the caller has already computed it.
 func (c *ActionCache) GetByCacheKey(key string) (string, bool) {
-	entry, exists := c.Entries[key]
+	entry, exists := c.getEntry(key)
 	if !exists {
 		actionCacheLog.Printf("Cache miss for key=%s", key)
 		return "", false
@@ -421,14 +482,16 @@ func (c *ActionCache) FindEntryBySHA(repo, sha string) (ActionCacheEntry, bool) 
 		actionCacheLog.Printf("Found cache entry for %s with SHA %s: %s", repo, truncateSHAForLog(sha), entries[0].Version)
 		return entries[0], true
 	}
-	actionCacheLog.Printf("No cache entry for %s with SHA %s (scanned %d entries)", repo, truncateSHAForLog(sha), len(c.Entries))
+	actionCacheLog.Printf("No cache entry for %s with SHA %s", repo, truncateSHAForLog(sha))
 	return ActionCacheEntry{}, false
 }
 
 func (c *ActionCache) findEntriesBySHA(repo, sha string) []ActionCacheEntry {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	var entries []ActionCacheEntry
-	for _, entry := range c.Entries {
-		if strings.EqualFold(entry.Repo, repo) && strings.EqualFold(entry.SHA, sha) {
+	for _, entry := range c.pinEntriesLocked() {
+		if strings.EqualFold(entry.Repo, repo) && strings.EqualFold(entry.SHA, sha) && !entry.isNestedCommitMetadata() {
 			entries = append(entries, entry)
 		}
 	}
@@ -457,42 +520,44 @@ func (c *ActionCache) findEntriesBySHA(repo, sha string) []ActionCacheEntry {
 }
 
 // FindAnyEntryForRepo finds any cache entry for the given repo,
-// preferring the newest version (by sorting keys and taking first match).
+// preferring the lexicographically greatest cache key.
 // Returns the cache key, entry, and true if found, or empty values and false if not found.
 // This is used when the compiler needs to reference an action but doesn't know the version.
 func (c *ActionCache) FindAnyEntryForRepo(repo string) (string, ActionCacheEntry, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	entries := c.pinEntriesLocked()
 	prefix := repo + "@"
-	var matchedKeys []string
-	for key := range c.Entries {
-		if strings.HasPrefix(key, prefix) {
-			matchedKeys = append(matchedKeys, key)
+	var best string
+	for key, entry := range entries {
+		if key > best && strings.HasPrefix(key, prefix) && !entry.isNestedCommitMetadata() {
+			best = key
 		}
 	}
-	if len(matchedKeys) == 0 {
+	if best == "" {
 		actionCacheLog.Printf("No cache entries found for repo: %s", repo)
 		return "", ActionCacheEntry{}, false
 	}
-	// Sort keys and take the first one (lexicographically, which tends to favor newer versions)
-	slices.Sort(matchedKeys)
-	firstKey := matchedKeys[len(matchedKeys)-1] // Take the last one for descending order (v9 > v1)
-	entry := c.Entries[firstKey]
-	actionCacheLog.Printf("Found cache entry for %s: %s", repo, firstKey)
-	return firstKey, entry, true
+	actionCacheLog.Printf("Found cache entry for %s: %s", repo, best)
+	return best, entries[best], true
 }
 
 // FindNewestEntryForRepo returns the newest semantic version, preferring precise
 // tags on ties. The index is rebuilt after Set/Load or entry removal, so repeated
 // lookups during compilation do not scan the full cache.
 func (c *ActionCache) FindNewestEntryForRepo(repo string) (string, ActionCacheEntry, bool) {
-	if c.newestEntryKeys == nil || c.newestEntryCount != len(c.Entries) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entries := c.pinEntriesLocked()
+	if c.newestEntryKeys == nil || c.newestEntryCount != len(entries) {
 		c.newestEntryKeys = make(map[string]string)
-		for key, entry := range c.Entries {
+		for key, entry := range entries {
 			version := semverutil.ParseVersion(entry.Version)
 			if version == nil {
 				continue
 			}
 			currentKey, found := c.newestEntryKeys[entry.Repo]
-			current := c.Entries[currentKey]
+			current := entries[currentKey]
 			currentVersion := semverutil.ParseVersion(current.Version)
 			if !found || version.IsNewer(currentVersion) ||
 				(!currentVersion.IsNewer(version) && (semverutil.IsMorePreciseVersion(entry.Version, current.Version) ||
@@ -500,22 +565,54 @@ func (c *ActionCache) FindNewestEntryForRepo(repo string) (string, ActionCacheEn
 				c.newestEntryKeys[entry.Repo] = key
 			}
 		}
-		c.newestEntryCount = len(c.Entries)
+		c.newestEntryCount = len(entries)
 	}
 	key, found := c.newestEntryKeys[repo]
-	return key, c.Entries[key], found
+	return key, entries[key], found
 }
 
 // Set stores a new cache entry, preserving any already-cached inputs when the SHA
 // is unchanged. If the SHA changes (e.g. a moving tag points to a new commit),
 // cached inputs are cleared to stay consistent with the newly-pinned commit.
 func (c *ActionCache) Set(repo, version, sha string) bool {
+	return c.setActionMetadata(repo, version, sha, nil)
+}
+
+// setActionMetadata publishes the pin and its fetched action.yml as one record.
+func (c *ActionCache) setActionMetadata(repo, version, sha string, metadata *actionYAMLFile) bool {
 	if sha == "" {
 		actionCacheLog.Printf("refusing to store action pin entry with empty SHA for %s@%s; entry skipped", repo, version)
 		return false
 	}
 	key := formatActionCacheKey(repo, version)
 
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.setActionEntryLocked(key, repo, version, sha, metadata)
+}
+
+func (c *ActionCache) restoreResolvedAlias(key, repo, version, sha string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if entry, ok := c.Entries[key]; ok {
+		return entry.SHA
+	}
+	c.setActionEntryLocked(key, repo, version, sha, nil)
+	return sha
+}
+
+func (entry ActionCacheEntry) isNestedCommitMetadata() bool {
+	return (entry.Inputs != nil || entry.ActionDescription != "") &&
+		entry.Repo != gitutil.ExtractBaseRepo(entry.Repo) &&
+		gitutil.IsValidFullSHACaseInsensitive(entry.Version) && strings.EqualFold(entry.Version, entry.SHA)
+}
+
+func (c *ActionCache) setActionEntryLocked(key, repo, version, sha string, metadata *actionYAMLFile) bool {
+	existing := c.Entries[key]
+	if metadata != nil && existing.SHA != "" && existing.SHA != sha {
+		actionCacheLog.Printf("Skipping metadata for %s: fetched SHA differs from cached pin", key)
+		return false
+	}
 	// Check if there are existing entries with the same repo+SHA but different version
 	for existingKey, entry := range c.Entries {
 		if entry.Repo == repo && entry.SHA == sha && entry.Version != version {
@@ -531,12 +628,13 @@ func (c *ActionCache) Set(repo, version, sha string) bool {
 	}
 
 	actionCacheLog.Printf("Setting cache entry: key=%s, sha=%s", key, sha)
-	c.newestEntryKeys = nil
+	if c.frozenPins == nil {
+		c.newestEntryKeys = nil
+	}
 
 	// Preserve previously-cached inputs only when the SHA is unchanged. If the SHA
 	// changes (e.g. for a moving tag that now points to a new commit), drop any
 	// existing inputs so they stay consistent with the pinned commit.
-	existing := c.Entries[key]
 	var inputs map[string]*ActionYAMLInput
 	var description string
 	var releasedAt *time.Time
@@ -548,6 +646,10 @@ func (c *ActionCache) Set(repo, version, sha string) bool {
 		// Log when an existing entry's SHA is being changed (covers both the case
 		// where cached inputs exist and where they don't, for consistent observability).
 		actionCacheLog.Printf("Clearing cached inputs for key=%s due to SHA change (%s -> %s)", key, existing.SHA, sha)
+	}
+	if metadata != nil {
+		inputs = metadata.Inputs
+		description = metadata.Description
 	}
 	c.Entries[key] = ActionCacheEntry{
 		Repo:              repo,
@@ -565,7 +667,7 @@ func (c *ActionCache) Set(repo, version, sha string) bool {
 // Returns the inputs map and true if cached inputs exist, otherwise nil and false.
 func (c *ActionCache) GetInputs(repo, version string) (map[string]*ActionYAMLInput, bool) {
 	key := formatActionCacheKey(repo, version)
-	entry, exists := c.Entries[key]
+	entry, exists := c.getEntry(key)
 	if !exists || entry.Inputs == nil {
 		actionCacheLog.Printf("No cached inputs for key=%s", key)
 		return nil, false
@@ -579,6 +681,8 @@ func (c *ActionCache) GetInputs(repo, version string) (map[string]*ActionYAMLInp
 // Inputs are only stored for entries that already have a resolved SHA, preventing
 // placeholder entries with empty SHAs from being written to the on-disk cache.
 func (c *ActionCache) SetInputs(repo, version string, inputs map[string]*ActionYAMLInput) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if inputs == nil {
 		actionCacheLog.Printf("Nil inputs for %s@%s, skipping cache update", repo, version)
 		return
@@ -599,7 +703,7 @@ func (c *ActionCache) SetInputs(repo, version string, inputs map[string]*ActionY
 // Returns the description and true if a non-empty description is cached, otherwise "" and false.
 func (c *ActionCache) GetActionDescription(repo, version string) (string, bool) {
 	key := formatActionCacheKey(repo, version)
-	entry, exists := c.Entries[key]
+	entry, exists := c.getEntry(key)
 	if !exists || entry.ActionDescription == "" {
 		return "", false
 	}
@@ -614,6 +718,8 @@ func (c *ActionCache) GetActionDescription(repo, version string) (string, bool) 
 // actions whose description has not yet been fetched, so we avoid caching an empty string that
 // would prevent a later fetch from populating the field.
 func (c *ActionCache) SetActionDescription(repo, version, description string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if description == "" {
 		// Skip persisting empty descriptions; callers that want to distinguish
 		// "no description fetched" from "action has no description" should use
@@ -637,7 +743,7 @@ func (c *ActionCache) SetActionDescription(repo, version, description string) {
 // Returns the time and true if a release date is cached, otherwise zero time and false.
 func (c *ActionCache) GetReleasedAt(repo, version string) (time.Time, bool) {
 	key := formatActionCacheKey(repo, version)
-	entry, exists := c.Entries[key]
+	entry, exists := c.getEntry(key)
 	if !exists || entry.ReleasedAt == nil {
 		return time.Time{}, false
 	}
@@ -652,6 +758,8 @@ func (c *ActionCache) GetReleasedAt(repo, version string) (time.Time, bool) {
 // without this guard, storing the release date would create a shell entry whose empty SHA
 // would later fail the actions-lock.json validation.
 func (c *ActionCache) SetReleasedAt(repo, version string, t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	key := formatActionCacheKey(repo, version)
 	entry, exists := c.Entries[key]
 	if !exists || entry.SHA == "" {
@@ -788,6 +896,8 @@ func (c *ActionCache) PruneStaleGHAWEntries(currentVersion string, actionsRepoPr
 		return
 	}
 
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	var toDelete []string
 	for key, entry := range c.Entries {
 		if !strings.HasPrefix(entry.Repo, actionsRepoPrefix+"/") {

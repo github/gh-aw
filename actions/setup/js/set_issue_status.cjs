@@ -55,7 +55,7 @@ async function main(config = {}) {
         issue.repository_url.toLowerCase() === repositoryUrl.toLowerCase() &&
         typeof issue.html_url === "string" &&
         issue.html_url.toLowerCase() === `${issueUrlPrefix}${number}`.toLowerCase();
-      const status = await resolvePlanningStatus(client, owner, repo, message.status, config.allowed || []);
+      const status = await resolvePlanningStatus(client, owner, repo, message.status, config.allowed || [], { allowDraft: config.allow_draft === true });
       const { data: current } = await client.rest.issues.get({ owner, repo, issue_number: issueNumber, headers: PLANNING_STATUS_HEADERS, request: { redirect: "error" } });
       if (!isBoundIssue(current, issueNumber)) throw new Error(`${ERR_VALIDATION}: Current issue does not match the authorized repository and issue number`);
       if (current.pull_request) throw new Error(`${ERR_VALIDATION}: Native planning statuses only apply to issues, not pull requests`);

@@ -121,7 +121,7 @@ func buildSafeOutputsJobCondition(data *WorkflowData, threatDetectionEnabled boo
 }
 
 // buildSafeOutputsJobNeeds returns the ordered list of job names that safe_outputs depends on.
-func (c *Compiler) buildSafeOutputsJobNeeds(data *WorkflowData, mainJobName string, threatDetectionEnabled bool) []string {
+func buildSafeOutputsJobNeeds(jobs *JobManager, data *WorkflowData, mainJobName string, threatDetectionEnabled bool) []string {
 	// safe_outputs depends on agent; when threat detection is enabled it also
 	// depends on the detection job (so that detection_success is available).
 	needs := []string{mainJobName}
@@ -137,7 +137,7 @@ func (c *Compiler) buildSafeOutputsJobNeeds(data *WorkflowData, mainJobName stri
 	needs = append(needs, string(constants.ActivationJobName))
 	// Add unlock job dependency if lock-for-agent is enabled
 	// This ensures the issue is unlocked before safe outputs run
-	if data.Slices.ActivationFeedback.LockForAgent {
+	if data.Triggers.ActivationFeedback.LockForAgent {
 		needs = append(needs, "unlock")
 		consolidatedSafeOutputsJobLog.Print("Added unlock job dependency to safe_outputs job")
 	}
@@ -158,7 +158,7 @@ func (c *Compiler) buildSafeOutputsJobNeeds(data *WorkflowData, mainJobName stri
 	// If any message template references needs.pre_activation.outputs.*, add pre_activation
 	// as a dependency so that GitHub Actions can resolve the expression at runtime.
 	if data.SafeOutputs != nil && messagesContainPreActivationRef(data.SafeOutputs.Messages) {
-		if _, exists := c.jobManager.GetJob(string(constants.PreActivationJobName)); exists {
+		if _, exists := jobs.GetJob(string(constants.PreActivationJobName)); exists {
 			preActName := string(constants.PreActivationJobName)
 			if !setutil.Contains(seenNeeds, preActName) {
 				needs = append(needs, preActName)

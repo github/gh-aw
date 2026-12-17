@@ -119,7 +119,7 @@ func TestFormalPM10d_RequiredRolesDefaultToAdminMaintainerWrite(t *testing.T) {
 		},
 	}, data, nil))
 
-	assert.Equal(t, []string{"admin", "maintainer", "write"}, data.Slices.TriggerAccess.Roles)
+	assert.Equal(t, []string{"admin", "maintainer", "write"}, data.Triggers.TriggerAccess.Roles)
 }
 
 func TestFormalPM10d_RequiredRolesCustomFieldHonoured(t *testing.T) {
@@ -131,7 +131,7 @@ func TestFormalPM10d_RequiredRolesCustomFieldHonoured(t *testing.T) {
 		},
 	}, data, nil))
 
-	assert.Equal(t, []string{"triage"}, data.Slices.TriggerAccess.Roles)
+	assert.Equal(t, []string{"triage"}, data.Triggers.TriggerAccess.Roles)
 }
 
 func TestFormalAppG1_CompiledStepsUseSHAPins(t *testing.T) {
@@ -201,7 +201,7 @@ func TestFormalStrictMode_WritePermissionsRejected(t *testing.T) {
 			perms := NewPermissions()
 			perms.Set(tc.scope, PermissionWrite)
 
-			err := validateDangerousPermissions(&WorkflowData{Permissions: "permissions: {}"}, perms)
+			err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
 			require.Error(t, err)
 			require.ErrorContains(t, err, "write permissions")
 		})

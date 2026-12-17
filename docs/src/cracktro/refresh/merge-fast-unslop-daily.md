@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-merge-fast-unslop-daily
-description: Recompute the measured data on the cracktro "Merge fast, unslop daily" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Merge fast, unslop daily" slide and update deck/merge-fast-unslop-daily.js.
 ---
 
 # Refresh: Merge fast, unslop daily
 
-Plan for recomputing this slide's measured data. Load the installed Cracktro skill first. Never read `deck.js` whole: grep, then `view_range`.
+Plan for recomputing this slide's measured data. Load the installed Cracktro skill first. Never read `deck/merge-fast-unslop-daily.js` whole: grep, then `view_range`.
 
 ## Workflows mined
 
@@ -22,7 +22,7 @@ Plan for recomputing this slide's measured data. Load the installed Cracktro ski
 ## 1. Slide
 
 - Heading: "Merge fast, unslop daily" (band `process`).
-- Marker: `// Merge fast, unslop daily:` in `docs/public/cracktro/deck.js`.
+- Marker: `// Merge fast, unslop daily:` in `docs/public/cracktro/deck/merge-fast-unslop-daily.js`.
 - CSS prefixes: `mfu-` (measured panel, top right) and `us-` (illustrative lanes and the bottom caption).
 - Data lives only in these places (grep each):
   - `const UNSLOP = [[name, count], ...]`: all-time merged clean-up PRs per workflow, sorted descending. Display names: `jsweep`, `dead-code-remover`, `code-simplifier`, `tidy`, `daily-file-diet`, `duplicate-code-detector`.
@@ -110,9 +110,9 @@ For context only (do not put it on the slide unless asked): about 25k PRs have e
 
 ## 6. Validation
 
-- `node --check docs/public/cracktro/deck.js`.
+- `node --check docs/public/cracktro/deck/merge-fast-unslop-daily.js`.
 - Preview: `python3 -m http.server <free port> --bind 127.0.0.1 --directory docs/public`, open `/cracktro/#merge-fast-unslop-daily` in the browser canvas and screenshot. Check that the panel fits without wrapping, the caption does not reach the sound button, and the bars stay inside the panel.
-- Content rules: no 40-hex SHAs, no URLs, no `github/<repo>` strings in deck.js, no `who:`, no people's names (workflow names only).
+- Content rules: no 40-hex SHAs, no URLs, no `github/<repo>` strings in deck/merge-fast-unslop-daily.js, no `who:`, no people's names (workflow names only).
 - `cd docs && npx playwright test tests/talk.spec.ts`.
 
 ## 7. Pitfalls

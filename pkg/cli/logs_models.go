@@ -365,6 +365,7 @@ type DownloadResult struct {
 	Cached          bool // True if loaded from cached summary
 	CachedRun       *RunData
 	LogsPath        string
+	repoTarget      string // Resolved [HOST/]owner/repo for this download, independent of cached metadata.
 	cachedAudit     *AuditData
 	storageReserved bool
 }

@@ -172,8 +172,6 @@ steps:
 sandbox:
   agent:
     id: awf
-features:
-  gh-aw-detection: true
 ---
 
 # arXiv Paper Researcher: GitHub Agentic Workflows

@@ -41,7 +41,6 @@ imports:
   - shared/graders.md
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: api_usage_collected
     question: Did the agent collect GitHub REST API consumption data across agentic workflows?

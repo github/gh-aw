@@ -81,7 +81,7 @@ Test workflow to verify tools_meta in compiled output.
 func TestToolsMetaJSONEmptyWhenNoSafeOutputs(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: nil}
 
-	metaJSON, err := generateToolsMetaJSON(data, ".github/workflows/test.md")
+	metaJSON, err := generateToolsMetaJSON(new(workflowReadRecorder), data, ".github/workflows/test.md")
 	require.NoError(t, err, "generateToolsMetaJSON should not error for nil safe-outputs")
 
 	var meta ToolsMeta

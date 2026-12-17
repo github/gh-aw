@@ -39,6 +39,19 @@ describe("generateGitPatch", () => {
     expect(embedBaseCommit(patchContent, "main\nX-Injected: true")).toBe(patchContent);
   });
 
+  it("uses the exchange for generated transports without changing canonical publication paths", async () => {
+    process.env.GH_AW_PR_TRANSPORT_EXCHANGE = "1";
+    try {
+      const { generateGitPatch } = await import("./generate_git_patch.cjs");
+      const { getPatchPathForBranch } = await import("./git_patch_utils.cjs");
+      const result = await generateGitPatch("feature", "main", { workspacePath: "../outside" });
+      expect(result.patchPath).toBe("/tmp/gh-aw-safeoutputs-exchange/aw-feature.patch");
+      expect(getPatchPathForBranch("feature")).toBe("/tmp/gh-aw/aw-feature.patch");
+    } finally {
+      delete process.env.GH_AW_PR_TRANSPORT_EXCHANGE;
+    }
+  });
+
   it("should return error when no commits can be found", async () => {
     delete process.env.GITHUB_SHA;
     process.env.GITHUB_WORKSPACE = "/tmp/test-repo";
@@ -1010,6 +1023,8 @@ describe("generateGitPatch – incremental mode diffSize excludes merged base-br
     fs.writeFileSync(path.join(repoDir, "agent-fix.txt"), "small fix by agent\n");
     execSync("git add agent-fix.txt", { cwd: repoDir });
     execSync('git commit -m "agent: small fix"', { cwd: repoDir });
+    fs.writeFileSync(path.join(repoDir, ".git", "info", "attributes"), "agent-fix.txt diff=blank\n");
+    execSync('git config diff.blank.textconv "printf empty"', { cwd: repoDir });
 
     // Verify setup: origin/pr-branch still points to the old PR head (P2)
     const remotePrHead = execSync("git rev-parse refs/remotes/origin/pr-branch", { cwd: repoDir }).toString().trim();
@@ -1017,13 +1032,11 @@ describe("generateGitPatch – incremental mode diffSize excludes merged base-br
 
     // Generate the incremental patch
     const { generateGitPatch } = require("./generate_git_patch.cjs");
-    const result = await generateGitPatch("pr-branch", "main", { cwd: repoDir, mode: "incremental" });
+    const { withGitCommandLimits } = require("./git_helpers.cjs");
+    const verifiedBaseSha = execSync("git rev-parse origin/main", { cwd: repoDir }).toString().trim();
+    const result = await withGitCommandLimits({ maxBuffer: 8 * 1024 }, () => generateGitPatch("pr-branch", "main", { cwd: repoDir, mode: "incremental", bundlePreview: true, verifiedBaseSha }));
 
     expect(result.success).toBe(true);
-
-    // The patch file itself will include the merge commit + upstream commits (transport artifact).
-    // But diffSize should only reflect the agent's actual contribution (agent-fix.txt),
-    // NOT the large upstream-big.txt and upstream-*.txt files that were merged in.
     expect(typeof result.diffSize).toBe("number");
 
     // The agent only changed agent-fix.txt (~18 bytes). The upstream changes are 50+ KB.
@@ -1032,11 +1045,45 @@ describe("generateGitPatch – incremental mode diffSize excludes merged base-br
     const diffSizeKb = (result.diffSize ?? 0) / 1024;
     expect(diffSizeKb).toBeLessThan(1); // Agent's change is tiny
 
-    // Sanity check: the patch itself DOES include the merged upstream content
-    // (the transport includes all commits for git-am/bundle to work),
-    // but the SIZE CHECK uses the smaller diffSize, not the patch file size.
-    const patchSizeKb = (result.patchSize ?? 0) / 1024;
-    expect(patchSizeKb).toBeGreaterThan(1); // Transport patch includes upstream commits
+    const preview = fs.readFileSync(result.patchPath, "utf8");
+    expect(preview).toContain("agent-fix.txt");
+    expect(preview).toContain("small fix by agent");
+    expect(preview).not.toContain("upstream-big.txt");
+
+    // Unlike the bundle preview, git am must carry the net upstream changes.
+    const oversizedAm = await withGitCommandLimits({ maxBuffer: 8 * 1024 }, () => generateGitPatch("pr-branch", "main", { cwd: repoDir, mode: "incremental" }));
+    expect(oversizedAm).toMatchObject({ success: false, errorCode: "patch_too_large", error: expect.stringContaining("ENOBUFS") });
+  });
+
+  it("omits upstream-only regions of a shared file but retains merge resolutions", async () => {
+    const file = path.join(repoDir, "shared.txt");
+    const lines = Array.from({ length: 100 }, (_, i) => `line ${i}`);
+    fs.writeFileSync(file, lines.join("\n") + "\n");
+    execSync('git add shared.txt && git commit -m "shared base" && git push origin main', { cwd: repoDir });
+    execSync("git checkout -b shared-pr && git push origin shared-pr", { cwd: repoDir });
+    lines[1] = "agent change";
+    fs.writeFileSync(file, lines.join("\n") + "\n");
+    execSync('git add shared.txt && git commit -m "agent change"', { cwd: repoDir });
+    execSync("git checkout main", { cwd: repoDir });
+    lines[1] = "line 1";
+    lines[98] = "upstream-only-" + "x".repeat(50 * 1024);
+    fs.writeFileSync(file, lines.join("\n") + "\n");
+    execSync('git add shared.txt && git commit -m "large upstream change" && git push origin main', { cwd: repoDir });
+    execSync("git checkout shared-pr && git merge --no-commit --no-ff origin/main", { cwd: repoDir });
+    lines[1] = "agent change";
+    lines[50] = "merge resolution";
+    fs.writeFileSync(file, lines.join("\n") + "\n");
+    execSync('git add shared.txt && git commit -m "merge with resolution"', { cwd: repoDir });
+
+    const { generateGitPatch } = require("./generate_git_patch.cjs");
+    const { withGitCommandLimits } = require("./git_helpers.cjs");
+    const verifiedBaseSha = execSync("git rev-parse origin/main", { cwd: repoDir }).toString().trim();
+    const result = await withGitCommandLimits({ maxBuffer: 8 * 1024 }, () => generateGitPatch("shared-pr", "main", { cwd: repoDir, mode: "incremental", bundlePreview: true, verifiedBaseSha }));
+    expect(result.success).toBe(true);
+    const preview = fs.readFileSync(result.patchPath, "utf8");
+    expect(preview).toContain("agent change");
+    expect(preview).toContain("merge resolution");
+    expect(preview).not.toContain("upstream-only-");
   });
 
   it("should preserve correct diffSize when agent does NOT merge base branch", async () => {
@@ -1254,10 +1301,12 @@ describe("generateGitPatch – incremental mode diffSize excludes merged base-br
     execSync("git merge origin/main --no-edit", { cwd: repoDir });
 
     const { generateGitPatch } = require("./generate_git_patch.cjs");
-    const result = await generateGitPatch("pr-merge-only", "main", { cwd: repoDir, mode: "incremental" });
+    const verifiedBaseSha = execSync("git rev-parse origin/main", { cwd: repoDir }).toString().trim();
+    const result = await generateGitPatch("pr-merge-only", "main", { cwd: repoDir, mode: "incremental", bundlePreview: true, verifiedBaseSha });
 
     expect(result.success).toBe(true);
     expect(typeof result.diffSize).toBe("number");
+    expect(fs.readFileSync(result.patchPath, "utf8")).not.toContain("upstream-only.txt");
 
     // diffSize: git diff origin/main..HEAD = only pr-file.txt ("PR-only content\n") visible
     // from main's perspective. upstream-only.txt was added by main and is also in HEAD,

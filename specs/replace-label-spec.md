@@ -899,17 +899,14 @@ The message is skipped. The workflow run is not marked as failed.
 ### Version 1.0.3 (Revision) — 2026-11-05
 
 - Added owning stages to every §7.1 error category and mapped them to the executable error-category fixture.
+- Replaced full-label-set writes with targeted GraphQL add/remove mutations to preserve unrelated concurrent label changes.
+- Documented that add and remove mutations are not transactional and may partially apply if one mutation fails.
+- Updated the interface, error handling, compliance requirements, and examples to match targeted mutations.
 
 ### Version 1.0.2 (Revision) — 2026-09-12
 
 - Clarified that configured target modes take precedence over agent-supplied item numbers.
 - Added T-RL-014 through T-RL-018 target authorization tests.
-
-### Version 1.0.3 (Revision)
-
-- Replaced full-label-set writes with targeted GraphQL add/remove mutations to preserve unrelated concurrent label changes.
-- Documented that add and remove mutations are not transactional and may partially apply if one mutation fails.
-- Updated the interface, error handling, compliance requirements, and examples to match targeted mutations.
 
 ### Version 1.0.1 (Revision) — 2026-06-22
 

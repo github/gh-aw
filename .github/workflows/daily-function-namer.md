@@ -75,8 +75,6 @@ tools:
 
 timeout-minutes: 30
 strict: true
-features:
-  gh-aw-detection: true
 evals:
   - id: package_analyzed
     question: Did the agent analyze one real Go package's naming, or stop safely for duplicates or missing semantic evidence?

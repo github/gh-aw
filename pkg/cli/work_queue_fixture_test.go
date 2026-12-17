@@ -1,78 +1,77 @@
 package cli
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
-	"fmt"
 	"maps"
-	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/stretchr/testify/require"
 )
 
-var workQueueRepoRoot = func() string {
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		return "../.."
-	}
-	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
-}()
-
-var (
-	workQueueNodeIDMu    sync.Mutex
-	workQueueNodeIDCache = map[string]string{}
-)
-
-func runWorkQueueFixtureHarness(input any, output any) error {
-	payload, err := json.Marshal(input)
+// workQueueFixtureAppend commits one request to ledger through the Go engine and
+// returns the extended ledger, the commit and, when plan is set, the planned
+// dispatch_next Claims' Dispatch IDs.
+func workQueueFixtureAppend(ledger string, actor workqueue.Actor, kind string, parameters any, values []any, plan bool, at int64) (string, workqueue.QueueCommit, []string, error) {
+	state, err := workQueueFixtureReplay(ledger)
 	if err != nil {
-		return err
+		return "", workqueue.QueueCommit{}, nil, err
 	}
-	cmd, err := nodejs.Command(context.Background(), filepath.Join(workQueueRepoRoot, "pkg", "cli", "testdata", "nodejs", "work_queue_fixture_harness.cjs"))
+	request, err := workqueue.NewRequest(kind, actor, parameters)
 	if err != nil {
-		return err
+		return "", workqueue.QueueCommit{}, nil, err
 	}
-	cmd.Dir = workQueueRepoRoot
-	cmd.Stdin = bytes.NewReader(payload)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
+	var dispatches []string
+	if plan {
+		decision, err := workqueue.PlanDispatch(state, parameters.(workqueue.DispatchParameters), request.ID)
+		if err != nil {
+			return "", workqueue.QueueCommit{}, nil, err
+		}
+		values = values[:0]
+		for _, claim := range decision.Operations {
+			values = append(values, claim)
+		}
+		dispatches = decision.Dispatches
 	}
-	return json.Unmarshal(stdout.Bytes(), output)
+	operations := make([]workqueue.Operation, 0, len(values))
+	for _, value := range values {
+		operation, err := workqueue.Op(value)
+		if err != nil {
+			return "", workqueue.QueueCommit{}, nil, err
+		}
+		operations = append(operations, operation)
+	}
+	commit := workqueue.BuildCommit(state, actor, request, operations, at)
+	if _, err := workqueue.AppendCommit(state, commit); err != nil {
+		return "", workqueue.QueueCommit{}, nil, err
+	}
+	line, err := workqueue.CanonicalValue(commit)
+	if err != nil {
+		return "", workqueue.QueueCommit{}, nil, err
+	}
+	return ledger + string(line) + "\n", commit, dispatches, nil
 }
 
-func workQueueTestNodeID(t testing.TB, graphID, nodeKey string) string {
-	t.Helper()
-	key := graphID + "\n" + nodeKey
-	workQueueNodeIDMu.Lock()
-	if cached, ok := workQueueNodeIDCache[key]; ok {
-		workQueueNodeIDMu.Unlock()
-		return cached
+func workQueueFixtureReplay(ledger string) (workqueue.Projection, error) {
+	if ledger == "" {
+		return workqueue.NewProjection(), nil
 	}
-	workQueueNodeIDMu.Unlock()
+	return workqueue.ReplayLedger([]byte(ledger))
+}
 
-	var out struct {
-		WorkID string `json:"work_id"`
-	}
-	require.NoError(t, runWorkQueueFixtureHarness(map[string]any{
-		"op":       "node_id",
-		"graph_id": graphID,
-		"node_key": nodeKey,
-	}, &out))
-	workQueueNodeIDMu.Lock()
-	workQueueNodeIDCache[key] = out.WorkID
-	workQueueNodeIDMu.Unlock()
-	return out.WorkID
+func workQueueTestNodeID(_ testing.TB, graphID, nodeKey string) string {
+	return workqueue.NodeID(graphID, nodeKey)
+}
+
+// workQueueSerialized is the canonical projection, for immutability assertions.
+func workQueueSerialized(t testing.TB, state workqueue.Projection) string {
+	t.Helper()
+	data, err := workqueue.SerializeProjection(state)
+	require.NoError(t, err)
+	return string(data)
 }
 
 func workQueueParseCommits(t testing.TB, ledger string) []workqueue.QueueCommit {
@@ -89,7 +88,7 @@ func workQueueParseCommits(t testing.TB, ledger string) []workqueue.QueueCommit 
 	return commits
 }
 
-// workQueueTestLog builds valid v5 ledgers for CLI tests through the JS protocol
+// workQueueTestLog builds valid ledgers for CLI tests through the protocol
 // engine, so every fixture replays exactly like a published branch.
 type workQueueTestLog struct {
 	t      testing.TB
@@ -113,9 +112,6 @@ func workQueueTestWorker(runID string) workqueue.Actor {
 
 func newWorkQueueTestLog(t testing.TB) *workQueueTestLog {
 	t.Helper()
-	if _, err := nodejs.Executable(); err != nil {
-		t.Skip("node is not on PATH")
-	}
 	return &workQueueTestLog{t: t, at: 1000}
 }
 
@@ -146,21 +142,11 @@ func (l *workQueueTestLog) state() workqueue.Projection {
 func (l *workQueueTestLog) append(actor workqueue.Actor, kind string, parameters any, values ...any) workqueue.QueueCommit {
 	l.t.Helper()
 	l.at += 1000
-	var out struct {
-		Log    string                `json:"log"`
-		Commit workqueue.QueueCommit `json:"commit"`
-	}
-	require.NoError(l.t, runWorkQueueFixtureHarness(map[string]any{
-		"log":        l.ledger,
-		"actor":      actor,
-		"kind":       kind,
-		"parameters": parameters,
-		"operations": values,
-		"at":         l.at,
-	}, &out))
-	l.ledger = out.Log
+	ledger, commit, _, err := workQueueFixtureAppend(l.ledger, actor, kind, parameters, values, false, l.at)
+	require.NoError(l.t, err)
+	l.ledger = ledger
 	l.count++
-	return out.Commit
+	return commit
 }
 
 func (l *workQueueTestLog) submit(works ...workqueue.WorkDefinition) []string {
@@ -184,23 +170,12 @@ func (l *workQueueTestLog) dispatch(maxClaims int) []string {
 	dispatcher := workQueueTestDispatcher
 	dispatcher.RunID = strconv.Itoa(100 + l.count)
 	l.at += 1000
-	var out struct {
-		Log        string                `json:"log"`
-		Commit     workqueue.QueueCommit `json:"commit"`
-		Dispatches []string              `json:"dispatches"`
-	}
-	require.NoError(l.t, runWorkQueueFixtureHarness(map[string]any{
-		"log":        l.ledger,
-		"actor":      dispatcher,
-		"kind":       "dispatch_next",
-		"parameters": parameters,
-		"plan":       true,
-		"at":         l.at,
-	}, &out))
-	require.NotEmpty(l.t, out.Dispatches, "fixture dispatch must claim Work")
-	l.ledger = out.Log
+	ledger, _, dispatches, err := workQueueFixtureAppend(l.ledger, dispatcher, "dispatch_next", parameters, nil, true, l.at)
+	require.NoError(l.t, err)
+	require.NotEmpty(l.t, dispatches, "fixture dispatch must claim Work")
+	l.ledger = ledger
 	l.count++
-	return out.Dispatches
+	return dispatches
 }
 
 // launch records the launch of worker run runID for a Dispatch by the dispatcher attempt
@@ -251,28 +226,18 @@ func (l *workQueueTestLog) cancel(workIDs ...string) {
 
 func (l *workQueueTestLog) assignment(dispatchID string) workqueue.Assignment {
 	l.t.Helper()
-	var assignment workqueue.Assignment
-	require.NoError(l.t, runWorkQueueFixtureHarness(map[string]any{
-		"op":          "assignment",
-		"log":         l.ledger,
-		"dispatch_id": dispatchID,
-	}, &assignment))
+	assignment, err := workqueue.AssignmentForDispatch(l.state(), dispatchID)
+	require.NoError(l.t, err)
 	return assignment
 }
 
 func (l *workQueueTestLog) checkpoint(actor workqueue.Actor, at int64) (string, workqueue.QueueCommit) {
 	l.t.Helper()
-	var out struct {
-		Log    string                `json:"log"`
-		Commit workqueue.QueueCommit `json:"commit"`
-	}
-	require.NoError(l.t, runWorkQueueFixtureHarness(map[string]any{
-		"op":    "checkpoint",
-		"log":   l.ledger,
-		"actor": actor,
-		"at":    at,
-	}, &out))
-	return out.Log, out.Commit
+	commit, err := workqueue.CheckpointCommit(l.state(), actor, at)
+	require.NoError(l.t, err)
+	line, err := workqueue.CanonicalValue(commit)
+	require.NoError(l.t, err)
+	return string(line) + "\n", commit
 }
 
 func (l *workQueueTestLog) jsonl() string {
@@ -291,14 +256,8 @@ var workQueueMixedFixtureData = sync.OnceValues(func() (workQueueMixedData, erro
 		if err != nil {
 			return workqueue.WorkDefinition{}, err
 		}
-		var idOut struct {
-			WorkID string `json:"work_id"`
-		}
-		if err := runWorkQueueFixtureHarness(map[string]any{"op": "node_id", "graph_id": "graph", "node_key": key}, &idOut); err != nil {
-			return workqueue.WorkDefinition{}, err
-		}
 		return workqueue.WorkDefinition{
-			Kind: "Work", WorkID: idOut.WorkID, GraphID: "graph", NodeKey: key,
+			Kind: "Work", WorkID: workqueue.NodeID("graph", key), GraphID: "graph", NodeKey: key,
 			Pool: "default", Priority: 3, WorkerProfile: "worker", Payload: payload, DependsOn: []workqueue.Dependency{},
 		}, nil
 	}
@@ -307,15 +266,11 @@ var workQueueMixedFixtureData = sync.OnceValues(func() (workQueueMixedData, erro
 	at := int64(1000)
 	appendOp := func(actor workqueue.Actor, kind string, params any, ops ...any) error {
 		at += 1000
-		var out struct {
-			Log string `json:"log"`
-		}
-		if err := runWorkQueueFixtureHarness(map[string]any{
-			"log": ledger, "actor": actor, "kind": kind, "parameters": params, "operations": ops, "at": at,
-		}, &out); err != nil {
+		next, _, _, err := workQueueFixtureAppend(ledger, actor, kind, params, ops, false, at)
+		if err != nil {
 			return err
 		}
-		ledger = out.Log
+		ledger = next
 		count++
 		return nil
 	}
@@ -325,18 +280,13 @@ var workQueueMixedFixtureData = sync.OnceValues(func() (workQueueMixedData, erro
 		dispatcher := workQueueTestDispatcher
 		dispatcher.RunID = strconv.Itoa(100 + count)
 		at += 1000
-		var out struct {
-			Log        string   `json:"log"`
-			Dispatches []string `json:"dispatches"`
-		}
-		if err := runWorkQueueFixtureHarness(map[string]any{
-			"log": ledger, "actor": dispatcher, "kind": "dispatch_next", "parameters": parameters, "plan": true, "at": at,
-		}, &out); err != nil {
+		next, _, dispatches, err := workQueueFixtureAppend(ledger, dispatcher, "dispatch_next", parameters, nil, true, at)
+		if err != nil {
 			return "", err
 		}
-		ledger = out.Log
+		ledger = next
 		count++
-		return out.Dispatches[0], nil
+		return dispatches[0], nil
 	}
 
 	keys := []string{"done", "running", "waiting", "dropped"}
@@ -370,8 +320,12 @@ var workQueueMixedFixtureData = sync.OnceValues(func() (workQueueMixedData, erro
 		workqueue.BoundOperation{Kind: "Bound", DispatchID: done, RunID: w201.RunID, RunAttempt: w201.RunAttempt}); err != nil {
 		return workQueueMixedData{}, err
 	}
-	var doneAssign workqueue.Assignment
-	if err := runWorkQueueFixtureHarness(map[string]any{"op": "assignment", "log": ledger, "dispatch_id": done}, &doneAssign); err != nil {
+	doneState, err := workQueueFixtureReplay(ledger)
+	if err != nil {
+		return workQueueMixedData{}, err
+	}
+	doneAssign, err := workqueue.AssignmentForDispatch(doneState, done)
+	if err != nil {
 		return workQueueMixedData{}, err
 	}
 	doneClaim := doneAssign.Claims[0]
@@ -412,9 +366,6 @@ var workQueueMixedFixtureData = sync.OnceValues(func() (workQueueMixedData, erro
 // one claimed and bound, one available, and one cancelled.
 func workQueueMixedFixture(t testing.TB) (*workQueueTestLog, map[string]string) {
 	t.Helper()
-	if _, err := nodejs.Executable(); err != nil {
-		t.Skip("node is not on PATH")
-	}
 	data, err := workQueueMixedFixtureData()
 	require.NoError(t, err)
 	return &workQueueTestLog{t: t, ledger: data.ledger, count: data.count, at: 1000 + int64(data.count)*1000}, maps.Clone(data.ids)

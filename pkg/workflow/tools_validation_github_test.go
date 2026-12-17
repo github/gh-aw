@@ -51,7 +51,7 @@ func TestHasGitHubLockdownGuardPolicyConflictAllowedReposField(t *testing.T) {
 	})
 
 	assert.Contains(t, stderrOutput, githubLockdownGuardPolicyWarningMessage)
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 }
 
 func TestValidateGitHubGuardPolicyAllowedReposField(t *testing.T) {
@@ -92,5 +92,5 @@ func TestEmitGitHubLockdownGuardPolicyWarningWhenValidationFails(t *testing.T) {
 	})
 
 	assert.Contains(t, stderrOutput, githubLockdownGuardPolicyWarningMessage)
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 }

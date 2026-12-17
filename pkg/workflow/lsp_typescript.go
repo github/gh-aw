@@ -52,9 +52,9 @@ func generateTypeScriptLSPInstallStep(pin *lspReleasePin) GitHubActionStep {
 	}
 }
 
-func prependTypeScriptLSPPath(data *WorkflowData, command string) string {
+func prependTypeScriptLSPPath(data *EngineRun, command string) string {
 	// Restore the staged path inside sandbox and WSL shells, which may rebuild PATH.
-	if _, ok := NewLSPManager(data.Slices.LSP.AgentServers).servers["typescript"]; ok {
+	if _, ok := NewLSPManager(data.EffectiveTools().LSP.AgentServers).servers["typescript"]; ok {
 		return `export PATH="` + typescriptLSPBinDir + `:$PATH" && ` + command
 	}
 	return command

@@ -88,10 +88,10 @@ permissions:
 			workflowData, err := compiler.ParseWorkflowFile(testFile)
 			require.NoError(t, err, "Failed to parse workflow")
 			if tt.expectedCommentMemory != nil {
-				require.NotNil(t, workflowData.Slices.Memory.Comment, "CommentMemory should be enabled")
-				assert.Equal(t, tt.expectedCommentMemory, workflowData.Slices.Memory.Comment)
+				require.NotNil(t, workflowData.EffectiveTools().Memory.Comment, "CommentMemory should be enabled")
+				assert.Equal(t, tt.expectedCommentMemory, workflowData.EffectiveTools().Memory.Comment)
 			} else {
-				assert.Nil(t, workflowData.Slices.Memory.Comment, "CommentMemory should be disabled")
+				assert.Nil(t, workflowData.EffectiveTools().Memory.Comment, "CommentMemory should be disabled")
 			}
 		})
 	}

@@ -1,14 +1,13 @@
 ---
 title: Work Queue protocol model
-description: Bounded TLA+ model of the work queue protocol lifecycle (v4, unchanged in v5) and how to check it with TLC.
+description: Bounded TLA+ model of the work queue protocol lifecycle (protocol v6) and how to check it with TLC.
 ---
 
 # Work Queue protocol model
 
-[`WorkQueueV4.tla`](WorkQueueV4.tla) models the work queue protocol lifecycle,
-introduced in v4 and unchanged by v5 (which renamed tracker fields only): the
-time-free protocol replayed by `actions/setup/js/work_queue_replay.cjs` and
-`pkg/workqueue`. [`WorkQueueV4.cfg`](WorkQueueV4.cfg) is its only TLC
+[`WorkQueueV4.tla`](WorkQueueV4.tla) models the work queue protocol v6 lifecycle
+replayed by the reference implementation `pkg/workqueue` (Go).
+[`WorkQueueV4.cfg`](WorkQueueV4.cfg) is its only TLC
 configuration. Earlier models of protocol v3 (installed Policy, epochs,
 delivery barriers, expiry) were removed with that protocol; they remain in Git
 history.
@@ -20,7 +19,8 @@ The design rationale is recorded in
 
 Each action is one ledger commit. Commits are serialized by compare-and-swap
 on `refs/heads/work-queue`, so the interleaving of actions is the log order.
-No action reads a clock: there are no deadlines, grace periods, expiry,
+The only clock in protocol v6 is the Work deadline, modelled as the always-enabled
+`CancelWork` step. Claims and Dispatches have no deadlines, grace periods, expiry,
 backoff or observation ages, and the commit `at` field is not modelled.
 
 | Variable | Values |
@@ -45,6 +45,7 @@ which includes ending together.
 | Action | Protocol step |
 |---|---|
 | `Submit` | `submit` commit with a `Work` operation |
+| `CancelWork` | `cancel_work` commit (`operator`, `tracker_closed`, `deadline_exceeded`, `dependency_failed`) for any `available` Work |
 | `Plan` | `dispatch_next`: one `Claim` in a new `reserved` Dispatch for the FIFO head while non-closed pool Dispatches are below `Concurrency`; the reserving dispatcher attempt is `launching` |
 | `LaunchOK` | the reserving dispatcher attempt, still in progress, made a successful `workflow_dispatch` and read back and verified the created run; `launch` commit `[Dispatch{started, run_id, revision}]` naming that run, which may be lost (Dispatch stays `reserved`) |
 | `LaunchFail` | the reserving attempt's `workflow_dispatch` failed or returned no verifiable run; `launch` commit `[Release{launch_failed}]` (+ attempts rule) or lost; an ambiguous failure may still queue a run, which can never bind |
@@ -141,9 +142,9 @@ that evidence; it does not rerun TLC.
 ## Limits
 
 The model is a bounded check, not an unbounded proof, and it does not prove
-that the JavaScript or Go replay refines it; the shared fixtures under
-`fixtures/` cover JS/Go replay parity. It abstracts DAG dependencies,
-observations, priorities other than FIFO order, the v3
-converter, checkpoints and the Issue projection. Effects are applied before the
+that the `pkg/workqueue` replay refines it; the shared fixtures under
+`fixtures/` pin that replay's results. It abstracts DAG dependencies,
+deadline time, dependency failure, observations, priorities other than FIFO
+order, checkpoints and the Issue projection. Effects are
 `finish` commit, so a run that dies in between can repeat effects on the next
 Claim (at-least-once); the model tracks Claim ownership, not external effects.

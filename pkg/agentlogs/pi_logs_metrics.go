@@ -5,7 +5,11 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/logger"
 )
+
+var piMetricsLog = logger.New("agentlogs:pi_logs_metrics")
 
 type piMetricState struct {
 	tokens, turns, turnIndex, compactions int
@@ -34,6 +38,7 @@ func (s *piMetricState) consume(event piLogEvent) {
 			s.recordMessage(message)
 		}
 	case "compaction_end":
+		piMetricsLog.Printf("Recording Pi compaction usage: compaction_index=%d", s.compactions)
 		s.recordUsage(fmt.Sprintf("compaction:%d", s.compactions), piUsageMap(event.Result["usage"]))
 		s.compactions++
 	case "entry_appended":

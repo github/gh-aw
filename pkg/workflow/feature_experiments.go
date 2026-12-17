@@ -23,7 +23,7 @@ func (c *Compiler) resolveExperiments(
 	if err != nil {
 		return err
 	}
-	workflowData.Slices.Experiments = resolved
+	workflowData.Experiments = resolved
 	return nil
 }
 

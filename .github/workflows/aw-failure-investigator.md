@@ -355,7 +355,6 @@ steps:
         core.info(`Existing tracking issues in payload: ${existingTrackingIssues.length}`);
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: failures_investigated
     question: Did the agent investigate agentic workflow failures from the last 6 hours and produce findings?

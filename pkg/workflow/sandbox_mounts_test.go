@@ -118,74 +118,74 @@ func TestSandboxConfigWithMounts(t *testing.T) {
 		{
 			name: "valid mounts in agent config",
 			data: &WorkflowData{
-				Name: "test-workflow",
-				EngineConfig: &EngineConfig{
+				DisplayName: "test-workflow",
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{
-							Enabled: true,
-						},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							ID: "awf",
-							Mounts: []string{
-								"/host/data:/data:ro",
-								"/usr/local/bin/tool:/usr/local/bin/tool:ro",
-							},
-						},
-					}},
-				Tools: map[string]any{
-					"github": map[string]any{}, // Add MCP server to satisfy validation
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{
+						Enabled: true,
+					},
 				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						ID: "awf",
+						Mounts: []string{
+							"/host/data:/data:ro",
+							"/usr/local/bin/tool:/usr/local/bin/tool:ro",
+						},
+					},
+				},
+				Tools: NewTools(map[string]any{
+					"github": map[string]any{}, // Add MCP server to satisfy validation
+				}),
 			},
 			wantErr: false,
 		},
 		{
 			name: "no mounts in agent config",
 			data: &WorkflowData{
-				Name: "test-workflow",
-				EngineConfig: &EngineConfig{
+				DisplayName: "test-workflow",
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{
-							Enabled: true,
-						},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							ID: "awf",
-						},
-					}},
-				Tools: map[string]any{
-					"github": map[string]any{}, // Add MCP server to satisfy validation
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{
+						Enabled: true,
+					},
 				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						ID: "awf",
+					},
+				},
+				Tools: NewTools(map[string]any{
+					"github": map[string]any{}, // Add MCP server to satisfy validation
+				}),
 			},
 			wantErr: false,
 		},
 		{
 			name: "invalid mount syntax in agent config",
 			data: &WorkflowData{
-				Name: "test-workflow",
-				EngineConfig: &EngineConfig{
+				DisplayName: "test-workflow",
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{
-							Enabled: true,
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{
+						Enabled: true,
+					},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						ID: "awf",
+						Mounts: []string{
+							"/host/data:/data:ro",
+							"/invalid:mount", // Invalid - only 2 parts
 						},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							ID: "awf",
-							Mounts: []string{
-								"/host/data:/data:ro",
-								"/invalid:mount", // Invalid - only 2 parts
-							},
-						},
-					}},
+					},
+				},
 			},
 			wantErr: true,
 			errMsg:  "mount syntax must follow 'source:destination:mode' format",
@@ -193,23 +193,23 @@ func TestSandboxConfigWithMounts(t *testing.T) {
 		{
 			name: "invalid mode in mount",
 			data: &WorkflowData{
-				Name: "test-workflow",
-				EngineConfig: &EngineConfig{
+				DisplayName: "test-workflow",
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{
-							Enabled: true,
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{
+						Enabled: true,
+					},
+				},
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						ID: "awf",
+						Mounts: []string{
+							"/host/data:/data:invalid",
 						},
-					}, Sandbox: SandboxConfig{
-						Agent: &AgentSandboxConfig{
-							ID: "awf",
-							Mounts: []string{
-								"/host/data:/data:invalid",
-							},
-						},
-					}},
+					},
+				},
 			},
 			wantErr: true,
 			errMsg:  "mode must be 'ro' (read-only) or 'rw' (read-write)",
@@ -241,28 +241,28 @@ func TestSandboxConfigWithMounts(t *testing.T) {
 func TestCopilotEngineWithCustomMounts(t *testing.T) {
 	t.Run("custom mounts are included in AWF command", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{
-				Network: NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Enabled: true,
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{
+					Enabled: true,
+				},
+			},
+			Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					ID: "awf",
+					Mounts: []string{
+						"/host/data:/data:ro",
+						"/usr/local/bin/custom-tool:/usr/local/bin/custom-tool:ro",
 					},
-				}, Sandbox: SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID: "awf",
-						Mounts: []string{
-							"/host/data:/data:ro",
-							"/usr/local/bin/custom-tool:/usr/local/bin/custom-tool:ro",
-						},
-					},
-				}},
+				},
+			},
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) < 1 {
 			t.Fatal("Expected at least 1 execution step")
@@ -287,19 +287,19 @@ func TestCopilotEngineWithCustomMounts(t *testing.T) {
 
 	t.Run("no custom mounts when not specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")
@@ -320,30 +320,30 @@ func TestCopilotEngineWithCustomMounts(t *testing.T) {
 
 	t.Run("custom mounts are sorted alphabetically", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{
-				Network: NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Enabled: true,
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{
+					Enabled: true,
+				},
+			},
+			Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					ID: "awf",
+					Mounts: []string{
+						"/var/log:/logs:ro",
+						"/data:/data:rw",
+						"/usr/bin/tool:/usr/bin/tool:ro",
+						"/etc/config:/etc/config:ro",
 					},
-				}, Sandbox: SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID: "awf",
-						Mounts: []string{
-							"/var/log:/logs:ro",
-							"/data:/data:rw",
-							"/usr/bin/tool:/usr/bin/tool:ro",
-							"/etc/config:/etc/config:ro",
-						},
-					},
-				}},
+				},
+			},
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")

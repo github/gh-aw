@@ -83,8 +83,7 @@ This workflow validates that noEmit mode does not write or size-check a lock fil
 		oversizedContent := strings.Repeat("x", MaxLockFileSize+1)
 		require.NoError(t, os.WriteFile(lockFile, []byte(oversizedContent), 0644))
 
-		compiler := NewCompiler()
-		compiler.SetNoEmit(true)
+		compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 
 		stderrOutput := captureStderr(t, func() {
 			err := compiler.CompileWorkflow(testFile)
@@ -108,7 +107,7 @@ This workflow validates that noEmit mode does not write or size-check a lock fil
 
 		compiler := NewCompiler()
 		stderrOutput := captureStderr(t, func() {
-			err := compiler.writeWorkflowOutput(mockLockFile, oversizedContent, markdownPath)
+			err := compiler.writeWorkflowOutput(compiler.workflowOutput(), mockLockFile, oversizedContent, markdownPath)
 			require.NoError(t, err, "writeWorkflowOutput should not error even when the file exceeds the recommended size")
 		})
 
@@ -140,7 +139,7 @@ This workflow validates that noEmit mode does not write or size-check a lock fil
 
 				compiler := NewCompiler()
 				stderrOutput := captureStderr(t, func() {
-					err := compiler.writeWorkflowOutput(mockLockFile, content, markdownPath)
+					err := compiler.writeWorkflowOutput(compiler.workflowOutput(), mockLockFile, content, markdownPath)
 					require.NoError(t, err)
 				})
 

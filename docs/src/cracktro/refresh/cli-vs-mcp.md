@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-cli-vs-mcp
-description: Recompute the measured data on the cracktro "CLI vs MCP" slide and update deck.js.
+description: Recompute the measured data on the cracktro "CLI vs MCP" slide and update deck/cli-vs-mcp.js.
 ---
 
 # Refresh "CLI vs MCP"
 
-Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck/cli-vs-mcp.js` whole; `grep -n`, then `view_range`.
 
 ## Workflows mined
 
@@ -19,7 +19,7 @@ Same-workflow before/after natural experiments: commits that flip `tools.github.
 
 ## 1. Slide
 
-- Marker: `// CLI vs MCP:` (`grep -n "// CLI vs MCP:" docs/public/cracktro/deck.js`). CSS prefix `cvm-`. Group `cost`. `#cli-vs-mcp` in `slides.md` (Notes `illustrative`: the flow is synthetic).
+- Marker: `// CLI vs MCP:` (`grep -n "// CLI vs MCP:" docs/public/cracktro/deck/cli-vs-mcp.js`). CSS prefix `cvm-`. Group `cost`. `#cli-vs-mcp` in `slides.md` (Notes `illustrative`: the flow is synthetic).
 - The flow (fat `list_code_scanning_alerts` response vs `--help` → `> alerts.json` → `jq | sort | uniq -c | head`) and its `IN CONTEXT` boxes are synthetic and qualitative: no measured numbers there.
 - Data lives inside that block only:
   1. The `.cvm-cap` caption: `MEASURED, schemas only`, workflow count, runs per side, window, first-request medians (16.7k → 12.8k), whole-run verdict, snapshot.
@@ -69,7 +69,7 @@ Baseline (snapshot 2026-11-17):
 
 ## 6. Validation
 
-- `node --check docs/public/cracktro/deck.js` and the preview at `#cli-vs-mcp`: boxes fit their 536-px rects; caption stays inside the 1620-px viewBox.
+- `node --check docs/public/cracktro/deck/cli-vs-mcp.js` and the preview at `#cli-vs-mcp`: boxes fit their 536-px rects; caption stays inside the 1620-px viewBox.
 - The ponytail case shows `mcpSurface: "schemas"` and equal `requests` medians on both sides; controls stay near 0%.
 - No URLs, SHAs, run IDs or logins on the slide or in the notes.
 

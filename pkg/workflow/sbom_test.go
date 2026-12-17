@@ -115,20 +115,22 @@ func TestSBOMEffectiveMetadataAndSecrets(t *testing.T) {
 		User: url.UserPassword("example-user", "example-password"), RawQuery: "token=DO-NOT-EXPORT",
 	}).String()
 	data := &WorkflowData{
-		ImportedFiles:     []string{"direct.md", "transitive.md", "@builtin:engines/copilot.md"},
-		IncludedFiles:     []string{"included.md"},
-		RepositoryImports: []string{"org/repository@abc"},
-		AgentImportSpec:   "org/repository/agent.md@abc",
-		ResolvedMCPServers: map[string]any{
-			"remote": map[string]any{
-				"url":     endpoint,
-				"headers": map[string]any{"Authorization": "DO-NOT-EXPORT"},
-				"env":     map[string]any{"API_TOKEN": "DO-NOT-EXPORT"},
-			},
-			"local": map[string]any{
-				"command": "npx", "args": []string{"-y", "@example/mcp@1.2.3", "--token", "DO-NOT-EXPORT"},
-			},
+		Document: WorkflowDocument{
+			ImportedFiles:     []string{"direct.md", "transitive.md", "@builtin:engines/copilot.md"},
+			IncludedFiles:     []string{"included.md"},
+			RepositoryImports: []string{"org/repository@abc"},
+			AgentImportSpec:   "org/repository/agent.md@abc",
 		},
+		Tools: &Tools{ResolvedMCPServers: map[string]*MCPServerConfig{
+			"remote": {
+				URL:     endpoint,
+				Headers: map[string]string{"Authorization": "DO-NOT-EXPORT"},
+				Env:     map[string]string{"API_TOKEN": "DO-NOT-EXPORT"},
+			},
+			"local": {
+				Command: "npx", Args: []string{"-y", "@example/mcp@1.2.3", "--token", "DO-NOT-EXPORT"},
+			},
+		}},
 	}
 	compileResult := &CompileResult{
 		CompiledVersion: "v1.2.3",
@@ -226,8 +228,8 @@ func TestSBOMContainerReferencesDoNotExposeCredentials(t *testing.T) {
 	require.Equal(t, "registry.example:5000/img:1", valid.Name)
 	require.Equal(t, "declared", valid.State)
 	require.Equal(t, digest, valid.Hashes["SHA-256"])
-	data := &WorkflowData{ResolvedMCPServers: map[string]any{"private": map[string]any{
-		"container": "user:secret@registry.example/img:1",
+	data := &WorkflowData{Tools: &Tools{ResolvedMCPServers: map[string]*MCPServerConfig{
+		"private": {Container: "user:secret@registry.example/img:1"},
 	}}}
 	lock, err := WithSBOMMetadata([]byte("name: test\njobs: {}\n"), data, nil)
 	require.NoError(t, err)
@@ -286,7 +288,7 @@ jobs:
 
 func TestSBOMMetadataPreservesCanonicalHeaders(t *testing.T) {
 	lock := []byte("# gh-aw-metadata: {\"schema_version\":\"v4\"}\n# gh-aw-manifest: {\"version\":1}\n# other comment\nname: test\njobs: {}\n")
-	data := &WorkflowData{ImportedFiles: []string{"import.md"}}
+	data := &WorkflowData{Document: WorkflowDocument{ImportedFiles: []string{"import.md"}}}
 	withMetadata, err := WithSBOMMetadata(lock, data, nil)
 	require.NoError(t, err)
 	lines := strings.Split(string(withMetadata), "\n")

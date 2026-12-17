@@ -72,7 +72,7 @@ The conclusion job writes a work queue activity step summary for workflows using
 The [version-3 formal evidence](https://github.com/github/gh-aw/blob/dd75ba585ad44bf1ad0bc4280341b3901bd41d72/specs/work-queue/README.md) distinguishes bounded
 models, witnesses, independent service properties and runtime conformance.
 Unfinished searches are not passes. The v4 specification's
-[guarantees and non-guarantees](../src/content/docs/specs/work-queue-specification.md#21-guarantees-and-non-guarantees)
+[guarantees and non-guarantees](../src/content/docs/specs/work-queue-specification.md#20-guarantees-and-non-guarantees)
 state that trusted queue-branch writers remain an operator precondition.
 
 ### Alternatives Considered

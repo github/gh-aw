@@ -31,17 +31,17 @@ func TestValidateGCPWIFEngineAuth(t *testing.T) {
 		},
 		{
 			name:     "nil engine config",
-			workflow: &WorkflowData{EngineConfig: nil},
+			workflow: &WorkflowData{Engine: nil},
 			wantErr:  false,
 		},
 		{
 			name:     "nil auth config",
-			workflow: &WorkflowData{EngineConfig: &EngineConfig{Auth: nil}},
+			workflow: &WorkflowData{Engine: &EngineConfig{Auth: nil}},
 			wantErr:  false,
 		},
 		{
 			name: "auth type not github-oidc",
-			workflow: &WorkflowData{EngineConfig: &EngineConfig{Auth: &EngineAuthConfig{
+			workflow: &WorkflowData{Engine: &EngineConfig{Auth: &EngineAuthConfig{
 				Type:     "other",
 				Provider: "gcp",
 			}}},
@@ -49,7 +49,7 @@ func TestValidateGCPWIFEngineAuth(t *testing.T) {
 		},
 		{
 			name: "auth provider not gcp",
-			workflow: &WorkflowData{EngineConfig: &EngineConfig{Auth: &EngineAuthConfig{
+			workflow: &WorkflowData{Engine: &EngineConfig{Auth: &EngineAuthConfig{
 				Type:     "github-oidc",
 				Provider: "azure",
 			}}},
@@ -57,12 +57,12 @@ func TestValidateGCPWIFEngineAuth(t *testing.T) {
 		},
 		{
 			name:     "complete gcp auth",
-			workflow: &WorkflowData{EngineConfig: &EngineConfig{Auth: completeGCPAuth}},
+			workflow: &WorkflowData{Engine: &EngineConfig{Auth: completeGCPAuth}},
 			wantErr:  false,
 		},
 		{
 			name: "missing workload-identity-provider only",
-			workflow: &WorkflowData{EngineConfig: &EngineConfig{Auth: &EngineAuthConfig{
+			workflow: &WorkflowData{Engine: &EngineConfig{Auth: &EngineAuthConfig{
 				Type:                 "github-oidc",
 				Provider:             "gcp",
 				GoogleServiceAccount: "sa@project.iam.gserviceaccount.com",
@@ -73,7 +73,7 @@ func TestValidateGCPWIFEngineAuth(t *testing.T) {
 		},
 		{
 			name: "missing service-account only",
-			workflow: &WorkflowData{EngineConfig: &EngineConfig{Auth: &EngineAuthConfig{
+			workflow: &WorkflowData{Engine: &EngineConfig{Auth: &EngineAuthConfig{
 				Type:                           "github-oidc",
 				Provider:                       "gcp",
 				GoogleWorkloadIdentityProvider: "provider",
@@ -84,7 +84,7 @@ func TestValidateGCPWIFEngineAuth(t *testing.T) {
 		},
 		{
 			name: "missing project only",
-			workflow: &WorkflowData{EngineConfig: &EngineConfig{Auth: &EngineAuthConfig{
+			workflow: &WorkflowData{Engine: &EngineConfig{Auth: &EngineAuthConfig{
 				Type:                           "github-oidc",
 				Provider:                       "gcp",
 				GoogleWorkloadIdentityProvider: "provider",
@@ -95,7 +95,7 @@ func TestValidateGCPWIFEngineAuth(t *testing.T) {
 		},
 		{
 			name: "missing all three fields",
-			workflow: &WorkflowData{EngineConfig: &EngineConfig{Auth: &EngineAuthConfig{
+			workflow: &WorkflowData{Engine: &EngineConfig{Auth: &EngineAuthConfig{
 				Type:     "github-oidc",
 				Provider: "gcp",
 			}}},

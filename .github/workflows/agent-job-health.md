@@ -55,7 +55,6 @@ safe-outputs:
   noop:
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: fleet_failure_rate_measured
     question: Did the agent measure the fleet-wide agent-job failure rate over the last 24 hours with run counts?

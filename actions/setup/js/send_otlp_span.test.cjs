@@ -16,7 +16,9 @@ const originalExistsSync = nodeFs.existsSync.bind(nodeFs);
 const originalSemconvStabilityOptIn = process.env.OTEL_SEMCONV_STABILITY_OPT_IN;
 
 // Keep the suite's virtual files available through streaming reads as well.
+// Most cases assert the legacy span shape, so the suite opts out of the GenAI default (spec §6.7).
 beforeEach(() => {
+  process.env.OTEL_SEMCONV_STABILITY_OPT_IN = "gen_ai_compat";
   const files = new Map();
   let nextFd = -100;
   vi.spyOn(fs, "existsSync").mockImplementation(file => (String(file) === "/tmp/gh-aw/aw_info.json" ? false : originalExistsSync(file)));
@@ -1490,13 +1492,17 @@ describe("GenAI semantic convention helpers", () => {
     }
   });
 
-  it("recognizes the v1 opt-in as a trimmed comma-separated value", () => {
-    process.env.OTEL_SEMCONV_STABILITY_OPT_IN = "http, gen_ai_v1 ";
+  it("defaults to GenAI semconv unless gen_ai_compat is listed", () => {
+    delete process.env.OTEL_SEMCONV_STABILITY_OPT_IN;
     expect(isGenAiV1()).toBe(true);
-    process.env.OTEL_SEMCONV_STABILITY_OPT_IN = "http";
-    expect(isGenAiV1()).toBe(false);
-    process.env.OTEL_SEMCONV_STABILITY_OPT_IN = "gen_ai_v10";
-    expect(isGenAiV1()).toBe(false);
+    for (const value of ["", "http", "gen_ai_v1", "http, gen_ai_v1 ", "gen_ai_latest_experimental", "gen_ai_compat_v2"]) {
+      process.env.OTEL_SEMCONV_STABILITY_OPT_IN = value;
+      expect(isGenAiV1()).toBe(true);
+    }
+    for (const value of ["gen_ai_compat", "http, gen_ai_compat ", "gen_ai_v1,gen_ai_compat"]) {
+      process.env.OTEL_SEMCONV_STABILITY_OPT_IN = value;
+      expect(isGenAiV1()).toBe(false);
+    }
   });
 
   it.each([
@@ -3072,7 +3078,23 @@ describe("sendJobConclusionSpan", () => {
       expect(resource).not.toHaveProperty("deployment.environment");
     });
 
-    it.each(["", "gen_ai_v1"])("reports the BYOK endpoint host on run spans with opt-in %s", async optIn => {
+    it("omits GenAI input tokens when cache inclusion is unknown", async () => {
+      vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", undefined);
+      readFileSpy.mockImplementation(filePath => {
+        if (filePath === "/tmp/gh-aw/aw_info.json") return JSON.stringify({ workflow_name: "CI", engine_id: "copilot", model: "gpt-4o" });
+        if (filePath === "/tmp/gh-aw/agent_usage.json") return JSON.stringify({ input_tokens: 10, output_tokens: 3, cache_read_tokens: 5, cache_write_tokens: 2 });
+        if (filePath === "/tmp/gh-aw/agent_output.json") return JSON.stringify({ items: [], errors: [] });
+        throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      });
+
+      await sendJobConclusionSpan("gh-aw.agent.conclusion", { startMs });
+
+      const agentPayload = JSON.parse(fetchMock.mock.calls[0][1].body);
+      const agentSpan = agentPayload.resourceSpans[0].scopeSpans[0].spans[0];
+      expect(agentSpan.attributes).not.toContainEqual(expect.objectContaining({ key: "gen_ai.usage.input_tokens" }));
+    });
+
+    it.each(["gen_ai_compat", "gen_ai_v1"])("reports the BYOK endpoint host on run spans with opt-in %s", async optIn => {
       vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", optIn);
       vi.stubEnv("GH_AW_INFO_GENAI_PROVIDER", "azure.ai.openai");
       const endpoint = new URL("https://gw.azure-api.net:8443/v1?key=private#fragment");
@@ -3124,8 +3146,8 @@ describe("sendJobConclusionSpan", () => {
     });
 
     it.each([
-      ["", "exit-code"],
-      ["", "output-errors"],
+      ["gen_ai_compat", "exit-code"],
+      ["gen_ai_compat", "output-errors"],
       ["gen_ai_v1", "exit-code"],
       ["gen_ai_v1", "output-errors"],
     ])("classifies inferred agent failures in mode %s from %s", async (mode, evidence) => {
@@ -3187,8 +3209,19 @@ describe("sendJobConclusionSpan", () => {
       expect(payload.resourceSpans[0].scopeSpans[0].schemaUrl).toBe(GEN_AI_SCHEMA_URL);
     });
 
-    it("omits schema URLs and preserves the shipped span shape without the opt-in", async () => {
-      vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", "");
+    it("uses the GenAI span shape by default when the opt-in is unset", async () => {
+      vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", undefined);
+      await sendJobConclusionSpan("gh-aw.agent.conclusion", { startMs });
+      const agentPayload = JSON.parse(fetchMock.mock.calls[0][1].body);
+      const agentSpan = agentPayload.resourceSpans[0].scopeSpans[0].spans[0];
+      expect(agentSpan.name).toBe("invoke_agent CI");
+      expect(agentSpan.kind).toBe(1);
+      expect(agentSpan.attributes).not.toContainEqual(expect.objectContaining({ key: "gen_ai.system" }));
+      expect(agentPayload.resourceSpans[0].scopeSpans[0].schemaUrl).toBe(GEN_AI_SCHEMA_URL);
+    });
+
+    it("omits schema URLs and preserves the shipped span shape with gen_ai_compat", async () => {
+      vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", "gen_ai_compat");
       await sendJobConclusionSpan("gh-aw.agent.conclusion", { startMs });
       const agentPayload = JSON.parse(fetchMock.mock.calls[0][1].body);
       const agentSpan = agentPayload.resourceSpans[0].scopeSpans[0].spans[0];
@@ -3227,11 +3260,11 @@ describe("sendJobConclusionSpan", () => {
   });
 
   it.each([
-    ["failure", "job_failed", false, ""],
-    ["failure", "job_failed", true, ""],
+    ["failure", "job_failed", false, "gen_ai_compat"],
+    ["failure", "job_failed", true, "gen_ai_compat"],
     ["failure", "job_failed", false, "gen_ai_v1"],
-    ["timed_out", "job_timed_out", true, ""],
-    ["cancelled", "job_cancelled", true, ""],
+    ["timed_out", "job_timed_out", true, "gen_ai_compat"],
+    ["cancelled", "job_cancelled", true, "gen_ai_compat"],
   ])("marks push_routing_history conclusion span ERROR with error.type=%s on jobResult=%s (metrics=%s, semconv=%s) without changing run status", async (jobResult, expectedErrorType, metricsEnabled, semconv) => {
     const prevSemconv = process.env.OTEL_SEMCONV_STABILITY_OPT_IN;
     try {

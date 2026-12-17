@@ -6,7 +6,7 @@ const path = require("node:path");
 const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { parseLockFileHeaders, parseMarkdownJSON } = require("./lock_file_headers.cjs");
-const { parseStrictJSON } = require("./work_queue_codec.cjs");
+const { parseStrictJSON } = require("./strict_json.cjs");
 const { withRetry, RATE_LIMIT_RETRY_CONFIG, isRateLimitError } = require("./error_recovery.cjs");
 const { getGitHubAPIQuotaExhaustion, withGitHubAPIQuotaWait } = require("./github_api_quota.cjs");
 // Metadata reads block activation, so cap rate-limit retries at about 90 seconds plus jitter.

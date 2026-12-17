@@ -20,13 +20,13 @@ var (
 var mcpScriptsDepsValidationLog = logger.New("workflow:mcp_scripts_dependencies_validation")
 
 func (c *Compiler) validateMCPScriptDependencies(workflowData *WorkflowData) error {
-	if workflowData == nil || !workflowData.Slices.MCPScripts.Enabled() {
+	if workflowData == nil || !workflowData.MCPScripts.Enabled() {
 		return nil
 	}
 
-	mcpScriptsDepsValidationLog.Printf("Validating MCP script dependencies for %d tool(s)", len(workflowData.Slices.MCPScripts.Tools))
+	mcpScriptsDepsValidationLog.Printf("Validating MCP script dependencies for %d tool(s)", len(workflowData.MCPScripts.Tools))
 
-	for toolName, tool := range workflowData.Slices.MCPScripts.Tools {
+	for toolName, tool := range workflowData.MCPScripts.Tools {
 		if len(tool.Dependencies) == 0 {
 			continue
 		}

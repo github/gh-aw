@@ -721,7 +721,7 @@ observability:
     metrics-endpoint: ${{ secrets.OTLP_METRICS_ENDPOINT }}
 ```
 
-`endpoint` accepts a string, a `{url, headers, metrics-url}` object, or an array of endpoint objects for fan-out. `headers` takes a map or a comma-separated `key=value` string. With the string `endpoint` form, top-level `metrics-endpoint` sets a separate metrics collector. On object or array endpoint entries, `metrics-url` sets the per-endpoint metrics collector. `if-missing` is `error` (default), `warn`, or `ignore`.
+`endpoint` accepts a string, a `{url, headers, metrics-url}` object, or an array of endpoint objects for fan-out. `headers` takes a map or a comma-separated `key=value` string. With the string `endpoint` form, top-level `metrics-endpoint` sets a separate metrics collector. On object or array endpoint entries, `metrics-url` sets the per-endpoint metrics collector. Set `metrics-url: ""` to skip metrics export for that endpoint; omitting it sends metrics to the endpoint URL. This distinction also applies to imported endpoints. `if-missing` is `error` (default), `warn`, or `ignore`.
 
 The separate metrics setting is honored by gh-aw's in-process metrics exporter. Child engines and the MCP gateway retain their own exporter configuration and do not honor it.
 

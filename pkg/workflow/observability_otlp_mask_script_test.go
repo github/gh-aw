@@ -215,7 +215,7 @@ func TestMaskOTLPAttributesScript(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cmd := exec.Command("bash", scriptPath)
-			cmd.Env = append(filteredEnv("GH_AW_OTLP_ATTRIBUTES="), tt.env...)
+			cmd.Env = append(filteredEnv("GH_AW_OTLP_ATTRIBUTES=", "GH_AW_NODE="), tt.env...)
 
 			out, err := cmd.CombinedOutput()
 			require.NoError(t, err, "mask script should succeed, output:\n%s", out)
@@ -233,4 +233,25 @@ func TestMaskOTLPAttributesScript(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("uses setup node without node on PATH", func(t *testing.T) {
+		node, err := exec.LookPath("node")
+		require.NoError(t, err)
+		bin := t.TempDir()
+		for _, tool := range []string{"bash", "dirname"} {
+			path, err := exec.LookPath(tool)
+			require.NoError(t, err)
+			require.NoError(t, os.Symlink(path, filepath.Join(bin, tool)))
+		}
+		setupNode := filepath.Join(t.TempDir(), "setup node")
+		require.NoError(t, os.Symlink(node, setupNode))
+
+		cmd := exec.Command("bash", scriptPath)
+		cmd.Env = append(filteredEnv("GH_AW_OTLP_ATTRIBUTES=", "GH_AW_NODE=", "PATH="),
+			"PATH="+bin, "GH_AW_NODE="+setupNode,
+			`GH_AW_OTLP_ATTRIBUTES={"long":"synthetic-value","short":"abc","number":123}`)
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "mask script output:\n%s", out)
+		assert.Equal(t, "::add-mask::synthetic-value\n", string(out))
+	})
 }

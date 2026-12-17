@@ -204,4 +204,25 @@ describe("publication complexity at the sanitizer input limit", () => {
     },
     10000
   );
+
+  it("bounds repeated unmatched inline HTML candidates", () => {
+    const worker = `
+      global.core = { info() {}, warning() {}, debug() {} };
+      global.context = { repo: { owner: "test-owner", repo: "test-repo" }, runId: 12345, serverUrl: "https://github.com", payload: {} };
+      const { parseReportMarkdown } = require("./report_markdown.cjs");
+      const tags = ["code", "kbd", "sup"];
+      const source = Array.from({ length: 24000 }, (_, index) => "<" + tags[index % tags.length] + ">literal ").join("");
+      const blocks = parseReportMarkdown(source, { agentTainted: true });
+      if (blocks.length !== 1 || blocks[0].type !== "paragraph") process.exit(1);
+    `;
+    const result = spawnSync(process.execPath, ["-e", worker], {
+      cwd: directory,
+      encoding: "utf8",
+      timeout: 8000,
+      env: { ...process.env, ...executionEnv },
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(0);
+  });
 });

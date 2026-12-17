@@ -221,7 +221,7 @@ if client_anchor not in client:
     raise SystemExit("FAIL: client credential request anchor not found")
 client = client.replace(client_anchor, client_anchor + client_guard.group(), 1)
 gate = gate[:gate_guard.start()] + gate[gate_guard.end():]
-gate_anchor = '  const claim = claimHandle ? options.claimIdentity || require("./work_queue_claim_scope.cjs").claimIdentity(claimHandle) : null;\n'
+gate_anchor = '  const claim = claimHandle ? options.claimIdentity || require("./work_queue_client.cjs").claimIdentity(claimHandle) : null;\n'
 if gate_anchor not in gate:
     raise SystemExit("FAIL: gate Claim loading anchor not found")
 gate = gate.replace(gate_anchor, gate_anchor + gate_guard.group(), 1)
@@ -359,10 +359,10 @@ PY
     fixture="$FIXTURE_ROOT/recent"
     mkdir -p "$fixture/actions/setup/js" "$fixture/pkg/workflow" "$fixture/pkg/parser/schemas"
 
-    for file in sanitize_content_core.cjs sanitize_content.test.cjs sanitize_content_url_boundaries.test.cjs safe_output_helpers.cjs update_pull_request.cjs push_to_pull_request_branch.cjs set_issue_status.cjs safe_outputs_tools.json create_project_status_update.cjs handle_agent_failure.cjs; do
+    for file in sanitize_content_core.cjs sanitize_content.test.cjs sanitize_content_url_boundaries.test.cjs safe_output_helpers.cjs update_pull_request.cjs push_to_pull_request_branch.cjs set_issue_status.cjs safe_outputs_tools.json create_project_status_update.cjs handle_agent_failure.cjs pr_review_snapshot.cjs pr_review_buffer.cjs comment_memory.cjs comment_memory_helpers.cjs setup_comment_memory_files.cjs; do
         cp "$REPO_ROOT/actions/setup/js/$file" "$fixture/actions/setup/js/$file"
     done
-    for file in compiler_safe_outputs_steps.go compiler_validators.go create_project_status_update.go safe_outputs_validation_config.go; do
+    for file in compiler_safe_outputs_steps.go compiler_validators.go create_project_status_update.go safe_outputs_validation_config.go create_pr_review_comment.go submit_pr_review.go compiler_builtin_job_augmentation.go; do
         cp "$REPO_ROOT/pkg/workflow/$file" "$fixture/pkg/workflow/$file"
     done
     cp "$REPO_ROOT/pkg/parser/schemas/main_workflow_schema.json" "$fixture/pkg/parser/schemas/"
@@ -371,7 +371,7 @@ PY
     log_medium() { echo "MEDIUM: $1"; }
     log_low() { echo "LOW: $1"; }
     log_pass() { echo "PASS: $1"; }
-    for name in check_url_redaction_contract check_required_author_filters check_set_issue_status check_issue_intent_opt_in check_project_status_update_default_max check_missing_terminal_suppression; do
+    for name in check_url_redaction_contract check_required_author_filters check_set_issue_status check_issue_intent_opt_in check_project_status_update_default_max check_missing_terminal_suppression check_fresh_review_snapshot check_comment_memory_code_fence; do
         eval "$(sed -n "/^$name() {/,/^}/p" "$SCRIPT_DIR/check-safe-outputs-conformance.sh")"
         (cd "$fixture" && "$name" >"$OUTPUT")
         if ! grep -q '^PASS:' "$OUTPUT"; then
@@ -436,6 +436,9 @@ PY
     assert_regression check_missing_terminal_suppression "$failure" 'agentConclusion === "success" &&' 'agentConclusion === "success" ||' 'CRITICAL: EXEC-003:'
     assert_regression check_missing_terminal_suppression "$failure" 'agentOutputResult.collectorFailureCause === "missing_terminal_safe_output" &&' 'true &&' 'CRITICAL: EXEC-003:'
     assert_regression check_missing_terminal_suppression "$failure" 'collectorEmptyOutputCause === "missing_terminal_safe_output" &&' 'true &&' 'CRITICAL: EXEC-003:'
+    assert_regression check_fresh_review_snapshot actions/setup/js/pr_review_snapshot.cjs 'await assertFresh();' '' 'HIGH: TYPE-029: Publication check does not reread snapshot freshness'
+    assert_regression check_fresh_review_snapshot actions/setup/js/pr_review_buffer.cjs 'await snapshot.assertPublishable();' '' 'HIGH: TYPE-029: Review buffer does not verify snapshot freshness'
+    assert_regression check_comment_memory_code_fence actions/setup/js/comment_memory.cjs 'language: `${memoryTag}:${memoryID}`' 'language: "text"' 'HIGH: TYPE-030: Managed comment memory is not written'
 )
 
 node - "$REPO_ROOT/actions/setup/js/safe_output_helpers.cjs" <<'JS'

@@ -1,10 +1,9 @@
 package workflow
 
 import (
-	"slices"
-
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var permissionsLog = logger.New("workflow:permissions")
@@ -43,180 +42,75 @@ func convertStringToPermissionScope(key string) PermissionScope {
 	return PermissionScope(key)
 }
 
-// PermissionLevel represents the level of access (read, write, none)
-type PermissionLevel string
+type PermissionLevel = model.PermissionLevel
 
 const (
-	PermissionRead  PermissionLevel = "read"
-	PermissionWrite PermissionLevel = "write"
-	PermissionNone  PermissionLevel = "none"
+	PermissionRead  = model.PermissionRead
+	PermissionWrite = model.PermissionWrite
+	PermissionNone  = model.PermissionNone
 )
 
-// PermissionScope represents a GitHub Actions permission scope
-type PermissionScope string
+type PermissionScope = model.PermissionScope
 
 const (
-	// GitHub Actions permission scopes (supported by GITHUB_TOKEN), except
-	// organization-projects which is declared here for historical grouping but
-	// treated as GitHub App-only by GetAllGitHubAppOnlyScopes/IsGitHubAppOnlyScope.
-	PermissionActions             PermissionScope = "actions"
-	PermissionAttestations        PermissionScope = "attestations"
-	PermissionChecks              PermissionScope = "checks"
-	PermissionCodeQuality         PermissionScope = "code-quality"
-	PermissionContents            PermissionScope = "contents"
-	PermissionDeployments         PermissionScope = "deployments"
-	PermissionDiscussions         PermissionScope = "discussions"
-	PermissionDrives              PermissionScope = "drives"
-	PermissionIdToken             PermissionScope = "id-token"
-	PermissionIssues              PermissionScope = "issues"
-	PermissionMetadata            PermissionScope = "metadata"
-	PermissionModels              PermissionScope = "models"
-	PermissionPackages            PermissionScope = "packages"
-	PermissionPages               PermissionScope = "pages"
-	PermissionPullRequests        PermissionScope = "pull-requests"
-	PermissionRepositoryProj      PermissionScope = "repository-projects"
-	PermissionSecurityEvents      PermissionScope = "security-events"
-	PermissionStatuses            PermissionScope = "statuses"
-	PermissionVulnerabilityAlerts PermissionScope = "vulnerability-alerts"
-
-	// PermissionOrganizationProj is declared here for constant grouping but is treated as
-	// GitHub App-only at runtime (excluded from GetAllPermissionScopes(), included in
-	// GetAllGitHubAppOnlyScopes() and IsGitHubAppOnlyScope).
-	PermissionOrganizationProj PermissionScope = "organization-projects"
-	// PermissionCopilotRequests is a GitHub Actions permission scope that enables
-	// use of the GitHub Actions token as the Copilot authentication token.
-	PermissionCopilotRequests PermissionScope = "copilot-requests"
-
-	// GitHub App-only permission scopes (not supported by GITHUB_TOKEN, require a GitHub App token).
-	// When any of these are specified in the workflow permissions, a GitHub App must be configured.
-	// These permissions are skipped when rendering GitHub Actions workflow YAML, but are passed
-	// as permission-* inputs when minting GitHub App installation access tokens.
-
-	// Repository-level GitHub App permissions
-	PermissionAdministration             PermissionScope = "administration"
-	PermissionEnvironments               PermissionScope = "environments"
-	PermissionGitSigning                 PermissionScope = "git-signing"
-	PermissionWorkflows                  PermissionScope = "workflows"
-	PermissionRepositoryHooks            PermissionScope = "repository-hooks"
-	PermissionSingleFile                 PermissionScope = "single-file"
-	PermissionCodespaces                 PermissionScope = "codespaces"
-	PermissionRepositoryCustomProperties PermissionScope = "repository-custom-properties"
-	PermissionSecretScanningAlerts       PermissionScope = "secret-scanning-alerts"
-	PermissionRepositoryAdvisories       PermissionScope = "repository-advisories"
-
-	// Organization-level GitHub App permissions
-	PermissionMembers                             PermissionScope = "members"
-	PermissionOrganizationAdministration          PermissionScope = "organization-administration"
-	PermissionTeamDiscussions                     PermissionScope = "team-discussions"
-	PermissionOrganizationHooks                   PermissionScope = "organization-hooks"
-	PermissionOrganizationMembers                 PermissionScope = "organization-members"
-	PermissionOrganizationPackages                PermissionScope = "organization-packages"
-	PermissionOrganizationSelfHostedRunners       PermissionScope = "organization-self-hosted-runners"
-	PermissionOrganizationCustomOrgRoles          PermissionScope = "organization-custom-org-roles"
-	PermissionOrganizationCustomProperties        PermissionScope = "organization-custom-properties"
-	PermissionOrganizationCustomRepositoryRoles   PermissionScope = "organization-custom-repository-roles"
-	PermissionOrganizationAnnouncementBanners     PermissionScope = "organization-announcement-banners"
-	PermissionOrganizationEvents                  PermissionScope = "organization-events"
-	PermissionOrganizationPlan                    PermissionScope = "organization-plan"
-	PermissionOrganizationUserBlocking            PermissionScope = "organization-user-blocking"
-	PermissionOrganizationPersonalAccessTokenReqs PermissionScope = "organization-personal-access-token-requests"
-	PermissionOrganizationPersonalAccessTokens    PermissionScope = "organization-personal-access-tokens"
-	PermissionOrganizationCopilot                 PermissionScope = "organization-copilot"
-	PermissionOrganizationCodespaces              PermissionScope = "organization-codespaces"
-
-	// User-level GitHub App permissions
-	PermissionEmailAddresses           PermissionScope = "email-addresses"
-	PermissionCodespacesLifecycleAdmin PermissionScope = "codespaces-lifecycle-admin"
-	PermissionCodespacesMetadata       PermissionScope = "codespaces-metadata"
+	PermissionActions                             = model.PermissionActions
+	PermissionAttestations                        = model.PermissionAttestations
+	PermissionChecks                              = model.PermissionChecks
+	PermissionCodeQuality                         = model.PermissionCodeQuality
+	PermissionContents                            = model.PermissionContents
+	PermissionDeployments                         = model.PermissionDeployments
+	PermissionDiscussions                         = model.PermissionDiscussions
+	PermissionDrives                              = model.PermissionDrives
+	PermissionIdToken                             = model.PermissionIdToken
+	PermissionIssues                              = model.PermissionIssues
+	PermissionMetadata                            = model.PermissionMetadata
+	PermissionModels                              = model.PermissionModels
+	PermissionPackages                            = model.PermissionPackages
+	PermissionPages                               = model.PermissionPages
+	PermissionPullRequests                        = model.PermissionPullRequests
+	PermissionRepositoryProj                      = model.PermissionRepositoryProj
+	PermissionSecurityEvents                      = model.PermissionSecurityEvents
+	PermissionStatuses                            = model.PermissionStatuses
+	PermissionVulnerabilityAlerts                 = model.PermissionVulnerabilityAlerts
+	PermissionOrganizationProj                    = model.PermissionOrganizationProj
+	PermissionCopilotRequests                     = model.PermissionCopilotRequests
+	PermissionAdministration                      = model.PermissionAdministration
+	PermissionEnvironments                        = model.PermissionEnvironments
+	PermissionGitSigning                          = model.PermissionGitSigning
+	PermissionWorkflows                           = model.PermissionWorkflows
+	PermissionRepositoryHooks                     = model.PermissionRepositoryHooks
+	PermissionSingleFile                          = model.PermissionSingleFile
+	PermissionCodespaces                          = model.PermissionCodespaces
+	PermissionRepositoryCustomProperties          = model.PermissionRepositoryCustomProperties
+	PermissionSecretScanningAlerts                = model.PermissionSecretScanningAlerts
+	PermissionRepositoryAdvisories                = model.PermissionRepositoryAdvisories
+	PermissionMembers                             = model.PermissionMembers
+	PermissionOrganizationAdministration          = model.PermissionOrganizationAdministration
+	PermissionTeamDiscussions                     = model.PermissionTeamDiscussions
+	PermissionOrganizationHooks                   = model.PermissionOrganizationHooks
+	PermissionOrganizationMembers                 = model.PermissionOrganizationMembers
+	PermissionOrganizationPackages                = model.PermissionOrganizationPackages
+	PermissionOrganizationSelfHostedRunners       = model.PermissionOrganizationSelfHostedRunners
+	PermissionOrganizationCustomOrgRoles          = model.PermissionOrganizationCustomOrgRoles
+	PermissionOrganizationCustomProperties        = model.PermissionOrganizationCustomProperties
+	PermissionOrganizationCustomRepositoryRoles   = model.PermissionOrganizationCustomRepositoryRoles
+	PermissionOrganizationAnnouncementBanners     = model.PermissionOrganizationAnnouncementBanners
+	PermissionOrganizationEvents                  = model.PermissionOrganizationEvents
+	PermissionOrganizationPlan                    = model.PermissionOrganizationPlan
+	PermissionOrganizationUserBlocking            = model.PermissionOrganizationUserBlocking
+	PermissionOrganizationPersonalAccessTokenReqs = model.PermissionOrganizationPersonalAccessTokenReqs
+	PermissionOrganizationPersonalAccessTokens    = model.PermissionOrganizationPersonalAccessTokens
+	PermissionOrganizationCopilot                 = model.PermissionOrganizationCopilot
+	PermissionOrganizationCodespaces              = model.PermissionOrganizationCodespaces
+	PermissionEmailAddresses                      = model.PermissionEmailAddresses
+	PermissionCodespacesLifecycleAdmin            = model.PermissionCodespacesLifecycleAdmin
+	PermissionCodespacesMetadata                  = model.PermissionCodespacesMetadata
 )
 
-// GetAllPermissionScopes returns all GitHub Actions permission scopes (supported by GITHUB_TOKEN).
-// These are the scopes that can be set on the workflow's GITHUB_TOKEN.
-// For GitHub App-only scopes, see GetAllGitHubAppOnlyScopes.
-func GetAllPermissionScopes() []PermissionScope {
-	return []PermissionScope{
-		PermissionActions,
-		PermissionAttestations,
-		PermissionChecks,
-		PermissionCodeQuality,
-		PermissionContents,
-		PermissionDeployments,
-		PermissionDiscussions,
-		PermissionDrives,
-		PermissionIdToken,
-		PermissionIssues,
-		PermissionMetadata,
-		PermissionModels,
-		PermissionPackages,
-		PermissionPages,
-		PermissionPullRequests,
-		PermissionRepositoryProj,
-		PermissionSecurityEvents,
-		PermissionStatuses,
-		PermissionVulnerabilityAlerts,
-	}
-}
+func GetAllPermissionScopes() []PermissionScope { return model.GetAllPermissionScopes() }
 
-// GetAllGitHubAppOnlyScopes returns all GitHub App-only permission scopes.
-// These scopes are not supported by GITHUB_TOKEN and require a GitHub App installation token.
-// When any of these scopes are used in a workflow, a GitHub App must be configured.
-func GetAllGitHubAppOnlyScopes() []PermissionScope {
-	return []PermissionScope{
-		// Repository-level GitHub App permissions
-		PermissionAdministration,
-		PermissionEnvironments,
-		PermissionGitSigning,
-		PermissionWorkflows,
-		PermissionRepositoryHooks,
-		PermissionSingleFile,
-		PermissionCodespaces,
-		PermissionRepositoryCustomProperties,
-		PermissionSecretScanningAlerts,
-		PermissionRepositoryAdvisories,
-		// Organization-level GitHub App permissions
-		PermissionOrganizationProj,
-		PermissionMembers,
-		PermissionOrganizationAdministration,
-		PermissionTeamDiscussions,
-		PermissionOrganizationHooks,
-		PermissionOrganizationMembers,
-		PermissionOrganizationPackages,
-		PermissionOrganizationSelfHostedRunners,
-		PermissionOrganizationCustomOrgRoles,
-		PermissionOrganizationCustomProperties,
-		PermissionOrganizationCustomRepositoryRoles,
-		PermissionOrganizationAnnouncementBanners,
-		PermissionOrganizationEvents,
-		PermissionOrganizationPlan,
-		PermissionOrganizationUserBlocking,
-		PermissionOrganizationPersonalAccessTokenReqs,
-		PermissionOrganizationPersonalAccessTokens,
-		PermissionOrganizationCopilot,
-		PermissionOrganizationCodespaces,
-		// User-level GitHub App permissions
-		PermissionEmailAddresses,
-		PermissionCodespacesLifecycleAdmin,
-		PermissionCodespacesMetadata,
-	}
-}
+func GetAllGitHubAppOnlyScopes() []PermissionScope { return model.GetAllGitHubAppOnlyScopes() }
 
-// IsGitHubAppOnlyScope returns true if the scope is a GitHub App-only permission
-// (not supported by GITHUB_TOKEN). These scopes require a GitHub App to exercise.
-func IsGitHubAppOnlyScope(scope PermissionScope) bool {
-	isAppOnly := slices.Contains(GetAllGitHubAppOnlyScopes(), scope)
-	if isAppOnly {
-		permissionsLog.Printf("Scope %q requires GitHub App (not supported by GITHUB_TOKEN)", scope)
-	}
-	return isAppOnly
-}
+func IsGitHubAppOnlyScope(scope PermissionScope) bool { return model.IsGitHubAppOnlyScope(scope) }
 
-// Permissions represents GitHub Actions permissions
-// It can be a shorthand (read-all, write-all, read, write, none) or a map of scopes to levels
-// It can also have an "all" permission that expands to all scopes
-type Permissions struct {
-	shorthand     string
-	permissions   map[PermissionScope]PermissionLevel
-	hasAll        bool
-	allLevel      PermissionLevel
-	explicitEmpty bool // When true, renders "permissions: {}" even if no permissions are set
-}
+type Permissions = model.Permissions

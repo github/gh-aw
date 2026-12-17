@@ -485,11 +485,39 @@ func (s *importExtractionState) extractImportItem(trimmed string, lineIndent int
 	} else if after, ok := strings.CutPrefix(item, "path:"); ok {
 		item = strings.TrimSpace(after)
 	}
+	item = stripImportInlineComment(item)
 	item = strings.Trim(item, `"'`)
 	if item == "" {
 		return "", false
 	}
 	return item, true
+}
+
+// stripImportInlineComment scans a trimmed YAML scalar without changing its quoted content.
+// Keep in sync with stripImportInlineComment in frontmatter_hash_pure.cjs.
+func stripImportInlineComment(item string) string {
+	var quote byte
+	start := 0
+	if len(item) > 0 && (item[0] == '"' || item[0] == '\'') {
+		quote = item[0]
+		start = 1
+	}
+	for i := start; i < len(item); i++ {
+		ch := item[i]
+		if quote != 0 {
+			switch {
+			case quote == '"' && ch == '\\':
+				i++
+			case quote == '\'' && ch == '\'' && i+1 < len(item) && item[i+1] == '\'':
+				i++
+			case ch == quote:
+				quote = 0
+			}
+		} else if ch == '#' && (i == 0 || item[i-1] == ' ' || item[i-1] == '\t') {
+			return strings.TrimSpace(item[:i])
+		}
+	}
+	return item
 }
 
 func indentationOf(line string) int {

@@ -39,8 +39,9 @@ CracktroDeck.create({ slides: [{ el: document.createElement("section") }] });
 CracktroDeck.create({ bands: { example: ["Example"] } });
 // @ts-expect-error the runtime requires the touch method
 CracktroDeck.create({ sound: { ...sound, touch: undefined as string } });
-// @ts-expect-error navigation takes a numeric slide index
-controller.go("1");
+controller.go("actions-basics", { restart: true });
+// @ts-expect-error navigation takes a slide index or id
+controller.go(true);
 
 const skinned = CracktroDeck.create({
   slides: [{ group: "plain", el: document.createElement("section") }],

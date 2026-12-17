@@ -17,7 +17,7 @@ artifacts, then reads the staged verdict with `conclude_threat_detection.cjs`.
 For an imported engine, the sandbox writes only a candidate report. After a
 successful run, `publish_threat_detection.cjs` rechecks it against the original
 inputs and writes the verdict for conclusion.
-Set `features.gh-aw-detection: false` to use the legacy inline engine instead.
+`features.gh-aw-detection` is deprecated and ignored: omitted, `true`, and `false` all select bundled detection after recompilation. The compiler warns when the flag is declared; remove it, as a future compiler may reject it. Existing locks pinned to older actions keep their compiled behavior. Use `safe-outputs.threat-detection: false` or `enabled: false` to disable detection; the runtime skip guard is unchanged.
 
 Example sandbox invocation:
 

@@ -13,6 +13,16 @@ import (
 
 var pluginInstallationLog = logger.New("workflow:plugin_installation")
 
+// Engine plugin installers still require the resolved workflow and pin services.
+func (c *Compiler) buildPluginAgentSteps(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) agentStepSlots {
+	if _, ok := engine.(PluginInstallationProvider); !ok {
+		return agentStepSlots{}
+	}
+	auth := c.generatePluginAuthTokenSteps(data)
+	install := getEnginePluginInstallationStepsWithPins(engine, data, pins)
+	return agentStepSlots{afterEngineInstall: append(auth, install...)}
+}
+
 // pluginDiagnosticsLogPath is the path where per-plugin filesystem diagnostics are appended
 // during plugin installation. It lives inside the Copilot engine's declared logs folder so it
 // is automatically picked up by the unified agent artifact upload and is readable by the
@@ -71,11 +81,11 @@ func resolvePluginDirectory(directory string) (string, bool) {
 
 // pluginLocalPaths returns the workspace-relative directory of each checked-out plugin,
 // in resolved plugin order. Invalid entries are rejected earlier by the plugins slice.
-func pluginLocalPaths(workflowData *WorkflowData) []string {
+func pluginLocalPaths(workflowData *EngineRun) []string {
 	if workflowData == nil {
 		return nil
 	}
-	refs := workflowData.Slices.Plugins.References
+	refs := workflowData.Plugins().References
 	paths := make([]string, 0, len(refs))
 	for i, ref := range refs {
 		parsed := parseSkillRefSpec(ref.Plugin)
@@ -163,7 +173,7 @@ func (c *Compiler) generatePluginAuthTokenSteps(workflowData *WorkflowData) []Gi
 	}
 
 	var steps []GitHubActionStep
-	for i, ref := range workflowData.Slices.Plugins.References {
+	for i, ref := range workflowData.Plugins.References {
 		if ref.GitHubApp == nil {
 			continue
 		}
@@ -176,7 +186,8 @@ func (c *Compiler) generatePluginAuthTokenSteps(workflowData *WorkflowData) []Gi
 			continue
 		}
 		repository := path.Join(owner, repoName)
-		lines := c.buildGitHubAppTokenMintStepWithMeta(
+		lines := c.buildGitHubAppTokenMintStepForJob(
+			"agent",
 			ref.GitHubApp,
 			nil,
 			repoName,
@@ -198,7 +209,7 @@ func generatePluginInstallationSteps(workflowData *WorkflowData, spec pluginInst
 		activePins = pins[0]
 	}
 
-	refs := workflowData.Slices.Plugins.References
+	refs := workflowData.Plugins.References
 	steps := make([]GitHubActionStep, 0, pluginInstallationStepCapacity(len(refs)))
 	checkoutAction := getActionPinForDataWithPins("actions/checkout", workflowData, activePins)
 	for i, ref := range refs {

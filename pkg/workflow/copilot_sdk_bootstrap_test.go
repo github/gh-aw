@@ -198,13 +198,13 @@ if (!sdk.bootstrapFixture || relative !== "relative helper") throw new Error("ES
 				probePath = filepath.Join(workspace, inlineCopilotSDKDriverNodePath)
 				wrapperPath := filepath.Join(workspace, inlineCopilotSDKDriverWrapperPath)
 				require.NoError(t, os.MkdirAll(filepath.Dir(wrapperPath), 0o755))
-				require.NoError(t, os.WriteFile(wrapperPath, []byte(config.InlineDriver.wrapperScript()), 0o755))
+				require.NoError(t, os.WriteFile(wrapperPath, []byte(inlineDriverWrapperScript(config.InlineDriver)), 0o755))
 			}
-			data := &WorkflowData{EngineConfig: config}
+			data := &WorkflowData{Engine: config}
 			var install []struct {
 				Run string `yaml:"run"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte(strings.Join(buildCopilotSDKInstallStep(data), "\n")), &install))
+			require.NoError(t, yaml.Unmarshal([]byte(strings.Join(buildCopilotSDKInstallStep(NewMainEngineRun(data)), "\n")), &install))
 			require.Len(t, install, 1)
 			require.Contains(t, install[0].Run, copilotSDKNodeInstallCommand)
 			// Bind the fixture lock with local tarballs so npm ci runs offline.
@@ -262,8 +262,8 @@ if (!sdk.bootstrapFixture || relative !== "relative helper") throw new Error("ES
 			}
 			require.Contains(t, string(run(probeCommand)), "isolated SDK loaded")
 
-			data.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
-			sandboxStep := flattenStepText(NewCopilotEngine().GetExecutionSteps(data, "/tmp/gh-aw/test.log"))
+			data.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
+			sandboxStep := flattenStepText(NewCopilotEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/test.log"))
 			require.Contains(t, sandboxStep, `--mount "${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro"`)
 			require.Contains(t, sandboxStep, nodePathSetupCommandForCopilotSDK)
 		})

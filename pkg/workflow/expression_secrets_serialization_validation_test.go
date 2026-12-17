@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -268,13 +269,12 @@ func TestValidateSecretsSerializationExpressions(t *testing.T) {
 				require.NoError(t, yaml.Unmarshal([]byte(tt.frontmatterYAML), &frontmatter))
 			}
 			maps.Copy(frontmatter, tt.rawFrontmatter)
-			policy, err := compiler.resolveWorkflowPolicy(frontmatter, nil)
+			policy, err := resolveWorkflowPolicy(frontmatter, nil)
 			require.NoError(t, err)
 			workflowData := &WorkflowData{
-				MarkdownContent: tt.markdownBody,
-				FrontmatterYAML: tt.frontmatterYAML,
-				SourceDocument:  &aw.Document{Frontmatter: frontmatter},
-				Slices:          FeatureSlices{WorkflowPolicy: policy},
+				Prompt:         PromptConfig{MarkdownContent: tt.markdownBody},
+				Document:       WorkflowDocument{FrontmatterYAML: tt.frontmatterYAML, Source: model.NewSourceDocument(&aw.Document{Frontmatter: frontmatter})},
+				WorkflowPolicy: policy,
 			}
 
 			err = compiler.validateSecretsSerializationExpressions(workflowData)
@@ -291,9 +291,9 @@ func TestValidateSecretsSerializationExpressions(t *testing.T) {
 			}
 
 			if tt.wantWarning {
-				assert.Equal(t, 1, compiler.GetWarningCount(), "expected exactly one warning")
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount, "expected exactly one warning")
 			} else {
-				assert.Equal(t, 0, compiler.GetWarningCount(), "expected no warnings")
+				assert.Equal(t, 0, compiler.BatchReport().WarningCount, "expected no warnings")
 			}
 		})
 	}
@@ -303,9 +303,11 @@ func TestValidateSecretsSerializationDecodedFrontmatter(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.strictMode = true
 	err := compiler.validateSecretsSerializationExpressions(&WorkflowData{
-		SourceDocument: &aw.Document{Frontmatter: map[string]any{
-			"env": map[string]any{"ALL_SECRETS": "${{ format('{0}', toJSON(secrets)) }}"},
-		}},
+		Document: WorkflowDocument{
+			Source: model.NewSourceDocument(&aw.Document{Frontmatter: map[string]any{
+				"env": map[string]any{"ALL_SECRETS": "${{ format('{0}', toJSON(secrets)) }}"},
+			}}),
+		},
 	})
 	require.ErrorContains(t, err, "secrets serialization")
 }
@@ -334,8 +336,8 @@ func TestValidateSecretsSerializationViaValidateExpressions(t *testing.T) {
 	compiler.strictMode = true
 
 	workflowData := &WorkflowData{
-		Name:            "Test",
-		MarkdownContent: "Expose everything: ${{ toJSON(secrets) }}",
+		DisplayName: "Test",
+		Prompt:      PromptConfig{MarkdownContent: "Expose everything: ${{ toJSON(secrets) }}"},
 	}
 
 	err := compiler.validateExpressions(workflowData, "/tmp/test.md")
@@ -349,14 +351,14 @@ func TestValidateSecretsSerializationNonStrictViaValidateExpressions(t *testing.
 		compiler.strictMode = false
 
 		workflowData := &WorkflowData{
-			Name:            "Test",
-			MarkdownContent: "Expose everything: ${{ toJSON(secrets) }}",
-			Slices:          FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true}},
+			DisplayName:    "Test",
+			Prompt:         PromptConfig{MarkdownContent: "Expose everything: ${{ toJSON(secrets) }}"},
+			WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true},
 		}
 
 		err := compiler.validateExpressions(workflowData, "/tmp/test.md")
 		require.NoError(t, err, "non-strict toJSON(secrets) should warn but not error")
-		assert.Equal(t, 1, compiler.GetWarningCount(), "expected one warning")
+		assert.Equal(t, 1, compiler.BatchReport().WarningCount, "expected one warning")
 	})
 
 	t.Run("neutralization keeps other unsafe operands visible to allowlist", func(t *testing.T) {
@@ -364,14 +366,14 @@ func TestValidateSecretsSerializationNonStrictViaValidateExpressions(t *testing.
 		compiler.strictMode = false
 
 		workflowData := &WorkflowData{
-			Name:            "Test",
-			MarkdownContent: "${{ github.event.constructor || toJSON(secrets) }}",
-			Slices:          FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true}},
+			DisplayName:    "Test",
+			Prompt:         PromptConfig{MarkdownContent: "${{ github.event.constructor || toJSON(secrets) }}"},
+			WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true},
 		}
 
 		err := compiler.validateExpressions(workflowData, "/tmp/test.md")
 		require.Error(t, err, "dangerous constructor operand should still be rejected")
 		require.ErrorContains(t, err, "constructor")
-		assert.Equal(t, 1, compiler.GetWarningCount(), "secrets serialization warning should still be emitted")
+		assert.Equal(t, 1, compiler.BatchReport().WarningCount, "secrets serialization warning should still be emitted")
 	})
 }

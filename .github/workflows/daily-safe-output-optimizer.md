@@ -86,7 +86,6 @@ evals:
     question: Were validated pull requests created to correct tool descriptions or workflow prompts, or was noop used when no actionable errors were found?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 # Safe Output Tool Optimizer

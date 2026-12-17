@@ -17,7 +17,7 @@ const { formatEstimatedAIC } = require("./model_costs.cjs");
 const { getDetectionWarningMessage } = require("./messages_run_status.cjs");
 const { getEffectiveDetectionConclusion } = require("./threat_detection_warning.cjs");
 const { getEffectiveModelLabel, resolveEffectiveModel, validateModelIdentifier } = require("./model_attribution.cjs");
-const { currentClaimHandle, claimIdentity } = require("./work_queue_claim_scope.cjs");
+const { currentClaimHandle, claimIdentity } = require("./work_queue_client.cjs");
 const reportAST = require("./report_ast.cjs");
 const { parseReportMarkdown } = require("./report_markdown.cjs");
 

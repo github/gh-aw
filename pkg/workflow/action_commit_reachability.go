@@ -33,7 +33,7 @@ func defaultGHAPI(ctx context.Context, path, jq string) (string, error) {
 	}
 	commitReachabilityLog.Printf("gh api %s", path)
 	cmd := ExecGHContext(callCtx, args...)
-	ForceGHHostEnv(cmd, "github.com")
+	forceGitHubComGHEnv(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		return "", enrichGHError(err)
@@ -75,28 +75,40 @@ func (r *ActionResolver) CommitReachability(ctx context.Context, action, sha str
 		return result
 	}
 
-	api := r.ghAPI
-	if api == nil {
-		api = commitReachabilityAPI
-	}
-	result, unavailable := verifyCommitReachability(ctx, api, baseRepo, sha)
-	commitReachabilityLog.Printf("Commit reachability for %s@%s: result=%d, unavailable=%t", baseRepo, sha[:8], result, unavailable)
+	flightKey := fmt.Sprintf("%d:%s", generation, key)
+	value, _, _ := r.reachabilityFlight.Do(flightKey, func() (any, error) {
+		if cached, ok, curGen := r.cachedReachability(key); ok || curGen != generation {
+			return cached, nil
+		}
+		api := r.ghAPI
+		if api == nil {
+			api = commitReachabilityAPI
+		}
+		res, unavailable := verifyCommitReachability(ctx, api, baseRepo, sha)
+		commitReachabilityLog.Printf("Commit reachability for %s@%s: result=%d, unavailable=%t", baseRepo, sha[:8], res, unavailable)
 
-	r.reachabilityMu.Lock()
-	defer r.reachabilityMu.Unlock()
-	if generation != r.reachabilityGeneration {
-		return result
+		r.reachabilityMu.Lock()
+		defer r.reachabilityMu.Unlock()
+		if generation != r.reachabilityGeneration {
+			return res, nil
+		}
+		if unavailable {
+			// Stop querying after the first transport, auth, or rate-limit failure
+			// so later references do not each wait for the same failure.
+			r.reachabilityUnavailable = true
+		}
+		if r.reachability == nil {
+			r.reachability = make(map[string]workflowlint.CommitReachability)
+		}
+		if existing, ok := r.reachability[key]; !ok || existing == workflowlint.CommitReachabilityUnknown {
+			r.reachability[key] = res
+		}
+		return r.reachability[key], nil
+	})
+	if got, ok := value.(workflowlint.CommitReachability); ok {
+		return got
 	}
-	if unavailable {
-		// Stop querying after the first transport, auth, or rate-limit failure
-		// so later references do not each wait for the same failure.
-		r.reachabilityUnavailable = true
-	}
-	if r.reachability == nil {
-		r.reachability = make(map[string]workflowlint.CommitReachability)
-	}
-	r.reachability[key] = result
-	return result
+	return workflowlint.CommitReachabilityUnknown
 }
 
 // ResetCommitReachability starts a new verification batch. Call between watch

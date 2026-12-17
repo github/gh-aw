@@ -32,7 +32,7 @@ func TestEnginePathValidationOrderAndDiagnostics(t *testing.T) {
 			if tt.field == "engine.harness" {
 				err = validateEngineScriptFilename(tt.field, tt.value)
 			} else {
-				err = NewCompiler().validateEngineDriver(&WorkflowData{EngineConfig: &EngineConfig{ID: tt.engine, Driver: tt.value}})
+				err = NewCompiler().validateEngineDriver(&WorkflowData{Engine: &EngineConfig{ID: tt.engine, Driver: tt.value}})
 			}
 			var validationErr *WorkflowValidationError
 			require.ErrorAs(t, err, &validationErr)
@@ -146,35 +146,35 @@ func TestValidateEngineHarnessScript(t *testing.T) {
 		{
 			name: "no engine config",
 			workflow: &WorkflowData{
-				EngineConfig: nil,
+				Engine: nil,
 			},
 			expectError: false,
 		},
 		{
 			name: "no harness configured",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Engine: &EngineConfig{ID: "copilot"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid cjs harness on copilot",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", HarnessScript: "custom_harness.cjs"},
+				Engine: &EngineConfig{ID: "copilot", HarnessScript: "custom_harness.cjs"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid mjs harness on copilot",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", HarnessScript: "custom_harness.mjs"},
+				Engine: &EngineConfig{ID: "copilot", HarnessScript: "custom_harness.mjs"},
 			},
 			expectError: false,
 		},
 		{
 			name: "invalid extension",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", HarnessScript: "harness.sh"},
+				Engine: &EngineConfig{ID: "copilot", HarnessScript: "harness.sh"},
 			},
 			expectError: true,
 			errorSubstr: "must be a Node.js script",
@@ -182,14 +182,14 @@ func TestValidateEngineHarnessScript(t *testing.T) {
 		{
 			name: "harness configured for any engine",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "claude", HarnessScript: "driver.cjs"},
+				Engine: &EngineConfig{ID: "claude", HarnessScript: "driver.cjs"},
 			},
 			expectError: false,
 		},
 		{
 			name: "invalid path traversal",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", HarnessScript: "../driver.cjs"},
+				Engine: &EngineConfig{ID: "copilot", HarnessScript: "../driver.cjs"},
 			},
 			expectError: true,
 			errorSubstr: "safe basename",
@@ -197,7 +197,7 @@ func TestValidateEngineHarnessScript(t *testing.T) {
 		{
 			name: "invalid path separator",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", HarnessScript: "nested/driver.cjs"},
+				Engine: &EngineConfig{ID: "copilot", HarnessScript: "nested/driver.cjs"},
 			},
 			expectError: true,
 			errorSubstr: "safe basename",
@@ -205,7 +205,7 @@ func TestValidateEngineHarnessScript(t *testing.T) {
 		{
 			name: "invalid shell metacharacter",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", HarnessScript: "driver;rm -rf /.cjs"},
+				Engine: &EngineConfig{ID: "copilot", HarnessScript: "driver;rm -rf /.cjs"},
 			},
 			expectError: true,
 			errorSubstr: "safe basename",
@@ -213,7 +213,7 @@ func TestValidateEngineHarnessScript(t *testing.T) {
 		{
 			name: "invalid leading whitespace",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", HarnessScript: " driver.cjs"},
+				Engine: &EngineConfig{ID: "copilot", HarnessScript: " driver.cjs"},
 			},
 			expectError: true,
 			errorSubstr: "leading/trailing whitespace",
@@ -221,7 +221,7 @@ func TestValidateEngineHarnessScript(t *testing.T) {
 		{
 			name: "invalid leading hyphen",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", HarnessScript: "-driver.cjs"},
+				Engine: &EngineConfig{ID: "copilot", HarnessScript: "-driver.cjs"},
 			},
 			expectError: true,
 			errorSubstr: "safe basename",
@@ -256,35 +256,35 @@ func TestValidateEngineCopilotSDKDriver_Copilot(t *testing.T) {
 		{
 			name: "no engine config",
 			workflow: &WorkflowData{
-				EngineConfig: nil,
+				Engine: nil,
 			},
 			expectError: false,
 		},
 		{
 			name: "no copilot sdk driver configured",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Engine: &EngineConfig{ID: "copilot"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid cjs copilot sdk driver",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "custom_copilot_sdk_driver.cjs"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "custom_copilot_sdk_driver.cjs"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid mjs copilot sdk driver",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "custom_copilot_sdk_driver.mjs"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "custom_copilot_sdk_driver.mjs"},
 			},
 			expectError: false,
 		},
 		{
 			name: "invalid extension",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "driver.sh"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "driver.sh"},
 			},
 			expectError: true,
 			errorSubstr: "unsupported extension",
@@ -292,7 +292,7 @@ func TestValidateEngineCopilotSDKDriver_Copilot(t *testing.T) {
 		{
 			name: "invalid path traversal",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "../driver.cjs"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "../driver.cjs"},
 			},
 			expectError: true,
 			errorSubstr: "relative path",
@@ -300,7 +300,7 @@ func TestValidateEngineCopilotSDKDriver_Copilot(t *testing.T) {
 		{
 			name: "invalid path separator leading slash",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "/abs/driver.cjs"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "/abs/driver.cjs"},
 			},
 			expectError: true,
 			errorSubstr: "relative path",
@@ -308,21 +308,21 @@ func TestValidateEngineCopilotSDKDriver_Copilot(t *testing.T) {
 		{
 			name: "valid relative path driver",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "nested/driver.cjs"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "nested/driver.cjs"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid github drivers path driver",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: ".github/drivers/my_driver.py"},
+				Engine: &EngineConfig{ID: "copilot", Driver: ".github/drivers/my_driver.py"},
 			},
 			expectError: false,
 		},
 		{
 			name: "invalid shell metacharacter",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "driver;rm -rf /.cjs"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "driver;rm -rf /.cjs"},
 			},
 			expectError: true,
 			errorSubstr: "metacharacter",
@@ -330,7 +330,7 @@ func TestValidateEngineCopilotSDKDriver_Copilot(t *testing.T) {
 		{
 			name: "invalid leading whitespace",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: " driver.cjs"},
+				Engine: &EngineConfig{ID: "copilot", Driver: " driver.cjs"},
 			},
 			expectError: true,
 			errorSubstr: "leading/trailing whitespace",
@@ -338,7 +338,7 @@ func TestValidateEngineCopilotSDKDriver_Copilot(t *testing.T) {
 		{
 			name: "invalid leading hyphen",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "-driver.cjs"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "-driver.cjs"},
 			},
 			expectError: true,
 			errorSubstr: "metacharacter",
@@ -346,49 +346,49 @@ func TestValidateEngineCopilotSDKDriver_Copilot(t *testing.T) {
 		{
 			name: "valid python driver",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "my_driver.py"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "my_driver.py"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid typescript driver",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "my_driver.ts"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "my_driver.ts"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid mts typescript driver",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "my_driver.mts"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "my_driver.mts"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid ruby driver",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "my_driver.rb"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "my_driver.rb"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid arbitrary command no extension",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "my-copilot-driver"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "my-copilot-driver"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid arbitrary command underscore no extension",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "my_driver"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "my_driver"},
 			},
 			expectError: false,
 		},
 		{
 			name: "invalid java extension",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: "driver.java"},
+				Engine: &EngineConfig{ID: "copilot", Driver: "driver.java"},
 			},
 			expectError: true,
 			errorSubstr: "unsupported extension",
@@ -396,7 +396,7 @@ func TestValidateEngineCopilotSDKDriver_Copilot(t *testing.T) {
 		{
 			name: "invalid consecutive slashes",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: ".github//drivers/driver.py"},
+				Engine: &EngineConfig{ID: "copilot", Driver: ".github//drivers/driver.py"},
 			},
 			expectError: true,
 			errorSubstr: "empty path segments",
@@ -404,7 +404,7 @@ func TestValidateEngineCopilotSDKDriver_Copilot(t *testing.T) {
 		{
 			name: "invalid trailing slash",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Driver: ".github/drivers/"},
+				Engine: &EngineConfig{ID: "copilot", Driver: ".github/drivers/"},
 			},
 			expectError: true,
 			errorSubstr: "empty path segments",

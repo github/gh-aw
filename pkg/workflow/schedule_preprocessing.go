@@ -8,27 +8,29 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var schedulePreprocessingLog = logger.New("workflow:schedule_preprocessing")
 
-// scheduleSource is one on.schedule entry as authored: its fuzzy schedule before
-// scattering and the scatter seed. fuzzyCron is empty for a cron expression.
-type scheduleSource struct{ fuzzyCron, seed string }
+type scheduleSource = model.ScheduleSource
 
-// normalizeScheduleString handles the common schedule string parsing, warning emission,
-// fuzzy scattering, and validation logic. It returns the normalized cron expression
-// and the original friendly format, or an error if validation fails.
-func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (parsedCron string, friendlyFormat string, err error) {
+// One parse carries these annotations to trigger rendering. Every cron, even a
+// literal, occupies a source slot. Only the sources survive in TriggerSummary;
+// friendly text becomes an inline comment on the corresponding YAML entry.
+type scheduleAnnotations struct {
+	sources  []scheduleSource
+	friendly map[int]string
+}
+
+func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int, schedules *scheduleAnnotations) (string, error) {
 	// Try to parse as a schedule expression
 	parsedCron, original, err := parser.ParseSchedule(scheduleStr)
 	if err != nil {
-		// Return error for array items, but return nil error for top-level parsing
-		// (caller will handle differently based on context)
 		if itemIndex >= 0 {
-			return "", "", fmt.Errorf("schedule expression in item %d is not recognized (expected a cron string or friendly format like 'daily at 09:00'): %w", itemIndex, err)
+			return "", fmt.Errorf("schedule expression in item %d is not recognized (expected a cron string or friendly format like 'daily at 09:00'): %w", itemIndex, err)
 		}
-		return "", "", err
+		return "", err
 	}
 
 	// Warn if using explicit daily cron pattern
@@ -47,19 +49,20 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (p
 	}
 
 	var source scheduleSource
+	file := c.currentInputs()
 	// Scatter fuzzy schedules if workflow identifier is set
-	if parser.IsFuzzyCron(parsedCron) && c.workflowIdentifier != "" {
+	if parser.IsFuzzyCron(parsedCron) && file.identifier != "" {
 		// Combine repo slug/dev prefix and workflow identifier for scattering seed
 		// This ensures workflows with the same name in different repositories
 		// get different execution times, distributing load across an organization.
 		// Format:
 		// - Dev mode: "dev/workflow-path"
 		// - Release mode: "owner/repo/workflow-path" or just "workflow-path" if no repo slug
-		seed := c.workflowIdentifier
-		if IsRelease() {
+		seed := file.identifier
+		if c.release {
 			// Release mode: use repository slug if available
-			if c.repositorySlug != "" {
-				seed = c.repositorySlug + "/" + c.workflowIdentifier
+			if file.repositorySlug != "" {
+				seed = file.repositorySlug + "/" + file.identifier
 			} else {
 				// Warn if repository slug is not available - scattering will not be org-aware
 				schedulePreprocessingLog.Printf("Warning: repository slug not available for fuzzy schedule scattering")
@@ -68,7 +71,7 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (p
 			}
 		} else {
 			// Dev mode: use "dev" prefix for consistent scattering across all workflows
-			seed = "dev/" + c.workflowIdentifier
+			seed = "dev/" + file.identifier
 			schedulePreprocessingLog.Printf("Using dev mode seed for fuzzy schedule scattering: %s", seed)
 		}
 		scatteredCron, err := parser.ScatterSchedule(parsedCron, seed)
@@ -76,8 +79,8 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (p
 			schedulePreprocessingLog.Printf("Warning: failed to scatter fuzzy schedule: %v", err)
 			// Keep the original fuzzy schedule as fallback
 		} else {
-			schedulePreprocessingLog.Printf("Scattered fuzzy schedule %s to %s for workflow %s", parsedCron, scatteredCron, c.workflowIdentifier)
-			source = scheduleSource{fuzzyCron: parsedCron, seed: seed}
+			schedulePreprocessingLog.Printf("Scattered fuzzy schedule %s to %s for workflow %s", parsedCron, scatteredCron, file.identifier)
+			source = scheduleSource{FuzzyCron: parsedCron, Seed: seed}
 			parsedCron = scatteredCron
 			// Update the friendly format to show the scattering
 			if original != "" {
@@ -91,44 +94,50 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (p
 	// R-SAFE-003: missing workflow identifier causes fuzzy schedule to remain unscattered; fail with a descriptive error.
 	if parser.IsFuzzyCron(parsedCron) {
 		if itemIndex >= 0 {
-			return "", "", fmt.Errorf("fuzzy cron expression '%s' in item %d requires a workflow identifier to be scattered into a proper cron format. Set the workflow identifier before compilation", parsedCron, itemIndex)
+			return "", fmt.Errorf("fuzzy cron expression '%s' in item %d requires a workflow identifier to be scattered into a proper cron format. Set the workflow identifier before compilation", parsedCron, itemIndex)
 		}
-		return "", "", fmt.Errorf("fuzzy cron expression '%s' requires a workflow identifier to be scattered into a proper cron format. Set the workflow identifier before compilation", parsedCron)
+		return "", fmt.Errorf("fuzzy cron expression '%s' requires a workflow identifier to be scattered into a proper cron format. Set the workflow identifier before compilation", parsedCron)
 	}
 	if !parser.IsCronExpression(parsedCron) {
 		if itemIndex >= 0 {
-			return "", "", fmt.Errorf("cron expression '%s' in item %d is malformed. Expected exactly 5 fields (minute hour day-of-month month day-of-week), for example: '0 9 * * 1'", parsedCron, itemIndex)
+			return "", fmt.Errorf("cron expression '%s' in item %d is malformed. Expected exactly 5 fields (minute hour day-of-month month day-of-week), for example: '0 9 * * 1'", parsedCron, itemIndex)
 		}
-		return "", "", fmt.Errorf("cron expression '%s' is malformed. Expected exactly 5 fields (minute hour day-of-month month day-of-week), for example: '0 9 * * 1'", parsedCron)
+		return "", fmt.Errorf("cron expression '%s' is malformed. Expected exactly 5 fields (minute hour day-of-month month day-of-week), for example: '0 9 * * 1'", parsedCron)
 	}
 
-	c.scheduleSources = append(c.scheduleSources, source)
-	return parsedCron, original, nil
+	if original != "" {
+		if schedules.friendly == nil {
+			schedules.friendly = make(map[int]string)
+		}
+		schedules.friendly[len(schedules.sources)] = original
+	}
+	schedules.sources = append(schedules.sources, source)
+	return parsedCron, nil
 }
 
 // preprocessScheduleFields converts human-friendly schedule expressions to cron expressions
 // in the frontmatter's "on" section. It modifies the frontmatter map in place.
-func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdownPath string, content string) error {
-	c.scheduleSources = nil
+func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdownPath string, content string) (scheduleAnnotations, error) {
+	var schedules scheduleAnnotations
 	schedulePreprocessingLog.Print("Preprocessing schedule fields in frontmatter")
 
 	// Check if "on" field exists
 	onValue, exists := frontmatter["on"]
 	if !exists {
-		return nil
+		return schedules, nil
 	}
 
 	// Check if "on" is a string - might be a schedule expression, slash command shorthand, label trigger shorthand, or other trigger shorthand
 	if onStr, ok := onValue.(string); ok {
 		schedulePreprocessingLog.Printf("Processing on field as string: %s", onStr)
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(onStr)), "schedule ") {
-			return c.createMissingScheduleColonError(markdownPath, content)
+			return scheduleAnnotations{}, c.createMissingScheduleColonError(markdownPath, content)
 		}
 
 		// Check if it's a slash command shorthand (starts with /)
 		commandName, isSlashCommand, err := parseSlashCommandShorthand(onStr)
 		if err != nil {
-			return err
+			return scheduleAnnotations{}, err
 		}
 		if isSlashCommand {
 			schedulePreprocessingLog.Printf("Converting shorthand 'on: %s' to slash_command + workflow_dispatch", onStr)
@@ -137,25 +146,25 @@ func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdown
 			onMap := expandSlashCommandShorthand(commandName)
 			frontmatter["on"] = onMap
 
-			return nil
+			return schedules, nil
 		}
 
 		// Check if it's a label-command shorthand (starts with "label-command ")
 		if labelName, ok := strings.CutPrefix(onStr, "label-command "); ok {
 			labelName = strings.TrimSpace(labelName)
 			if labelName == "" {
-				return errors.New("label-command shorthand requires a label name after 'label-command'")
+				return scheduleAnnotations{}, errors.New("label-command shorthand requires a label name after 'label-command'")
 			}
 			schedulePreprocessingLog.Printf("Converting shorthand 'on: %s' to label_command + workflow_dispatch", onStr)
 			onMap := expandLabelCommandShorthand(labelName)
 			frontmatter["on"] = onMap
-			return nil
+			return schedules, nil
 		}
 
 		// Check if it's a label trigger shorthand (labeled label1 label2...)
 		entityType, labelNames, isLabelTrigger, err := parseLabelTriggerShorthand(onStr)
 		if err != nil {
-			return err
+			return scheduleAnnotations{}, err
 		}
 		if isLabelTrigger {
 			schedulePreprocessingLog.Printf("Converting shorthand 'on: %s' to %s labeled + workflow_dispatch", onStr, entityType)
@@ -164,14 +173,14 @@ func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdown
 			onMap := expandLabelTriggerShorthand(entityType, labelNames)
 			frontmatter["on"] = onMap
 
-			return nil
+			return schedules, nil
 		}
 
 		// Try the new unified trigger parser for other trigger shorthands
 		triggerIR, err := ParseTriggerShorthand(onStr)
 		if err != nil {
 			// Wrap the error with source location information
-			return c.createTriggerParseError(markdownPath, content, onStr, err)
+			return scheduleAnnotations{}, c.createTriggerParseError(markdownPath, content, onStr, err)
 		}
 		if triggerIR != nil {
 			schedulePreprocessingLog.Printf("Converting shorthand 'on: %s' to structured trigger", onStr)
@@ -193,22 +202,22 @@ func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdown
 				}
 			}
 
-			return nil
+			return schedules, nil
 		}
 
 		// Try to parse as a schedule expression (only if not already recognized as another trigger type)
-		parsedCron, original, err := c.normalizeScheduleString(onStr, -1)
+		parsedCron, err := c.normalizeScheduleString(onStr, -1, &schedules)
 		if err != nil {
 			// Check if this is an explicit rejection of unsupported syntax
 			// vs. just not being a valid schedule at all
 			if errors.Is(err, parser.ErrUnsupportedSyntax) {
 				// This is an explicit rejection - return the error
-				return err
+				return scheduleAnnotations{}, err
 			}
 			// Not a schedule expression either - leave as simple string trigger
 			// (simple event names like "push", "fork", etc. are valid)
 			schedulePreprocessingLog.Printf("Not a recognized shorthand or schedule: %s - leaving as-is", onStr)
-			return nil
+			return schedules, nil
 		}
 
 		schedulePreprocessingLog.Printf("Converting shorthand 'on: %s' to schedule + workflow_dispatch", onStr)
@@ -227,37 +236,29 @@ func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdown
 		}
 		frontmatter["on"] = onMap
 
-		// Store friendly format if it was converted
-		if original != "" {
-			if c.scheduleFriendlyFormats == nil {
-				c.scheduleFriendlyFormats = make(map[int]string)
-			}
-			c.scheduleFriendlyFormats[0] = original
-		}
-
-		return nil
+		return schedules, nil
 	}
 
 	// Only process if "on" is a map (object format)
 	onMap, ok := onValue.(map[string]any)
 	if !ok {
 		// If "on" is neither string nor map, something is wrong
-		return nil
+		return schedules, nil
 	}
 
 	// Check if schedule field exists in the "on" map
 	scheduleValue, hasSchedule := onMap["schedule"]
 	if !hasSchedule {
-		return nil
+		return schedules, nil
 	}
 
 	// Handle shorthand string format: schedule: "daily at 02:00"
 	if scheduleStr, ok := scheduleValue.(string); ok {
 		schedulePreprocessingLog.Printf("Converting shorthand schedule string to array format: %s", scheduleStr)
 		// Convert string to array format with single item
-		parsedCron, original, err := c.normalizeScheduleString(scheduleStr, -1)
+		parsedCron, err := c.normalizeScheduleString(scheduleStr, -1, &schedules)
 		if err != nil {
-			return fmt.Errorf("schedule expression is not recognized (expected a cron string or friendly format like 'daily at 09:00'): %w", err)
+			return scheduleAnnotations{}, fmt.Errorf("schedule expression is not recognized (expected a cron string or friendly format like 'daily at 09:00'): %w", err)
 		}
 
 		// Create array format
@@ -268,32 +269,19 @@ func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdown
 		}
 		onMap["schedule"] = scheduleArray
 
-		// Store friendly format if it was converted
-		if original != "" {
-			if c.scheduleFriendlyFormats == nil {
-				c.scheduleFriendlyFormats = make(map[int]string)
-			}
-			c.scheduleFriendlyFormats[0] = original
-		}
-
 		// Add workflow_dispatch if not already present
 		if _, hasWorkflowDispatch := onMap["workflow_dispatch"]; !hasWorkflowDispatch {
 			schedulePreprocessingLog.Printf("Adding workflow_dispatch to scheduled workflow")
 			onMap["workflow_dispatch"] = nil
 		}
 
-		return nil
+		return schedules, nil
 	}
 
 	// Schedule should be an array of schedule items
 	scheduleArray, ok := scheduleValue.([]any)
 	if !ok {
-		return errors.New("schedule field expects a string or an array of objects. Example:\non:\n  schedule:\n    - cron: \"0 9 * * 1\"")
-	}
-
-	// Initialize friendly formats map for this compilation
-	if c.scheduleFriendlyFormats == nil {
-		c.scheduleFriendlyFormats = make(map[int]string)
+		return scheduleAnnotations{}, errors.New("schedule field expects a string or an array of objects. Example:\non:\n  schedule:\n    - cron: \"0 9 * * 1\"")
 	}
 
 	// Process each schedule item
@@ -301,40 +289,35 @@ func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdown
 	for i, item := range scheduleArray {
 		itemMap, ok := item.(map[string]any)
 		if !ok {
-			return fmt.Errorf("schedule item %d should be an object with a 'cron' field. Example: { cron: \"0 9 * * 1\" }", i)
+			return scheduleAnnotations{}, fmt.Errorf("schedule item %d should be an object with a 'cron' field. Example: { cron: \"0 9 * * 1\" }", i)
 		}
 
 		cronValue, hasCron := itemMap["cron"]
 		if !hasCron {
-			return fmt.Errorf("schedule item %d is missing the required 'cron' field. Example: { cron: \"0 9 * * 1\" }", i)
+			return scheduleAnnotations{}, fmt.Errorf("schedule item %d is missing the required 'cron' field. Example: { cron: \"0 9 * * 1\" }", i)
 		}
 
 		cronStr, ok := cronValue.(string)
 		if !ok {
-			return fmt.Errorf("schedule item %d 'cron' field should be a string, got %T. Example: cron: \"0 9 * * 1\"", i, cronValue)
+			return scheduleAnnotations{}, fmt.Errorf("schedule item %d 'cron' field should be a string, got %T. Example: cron: \"0 9 * * 1\"", i, cronValue)
 		}
 
 		// Validate optional timezone field (IANA timezone string)
 		if tzValue, hasTimezone := itemMap["timezone"]; hasTimezone {
 			if _, ok := tzValue.(string); !ok {
-				return fmt.Errorf("schedule item %d 'timezone' field should be a string with an IANA timezone name, got %T. Example: timezone: \"America/New_York\"", i, tzValue)
+				return scheduleAnnotations{}, fmt.Errorf("schedule item %d 'timezone' field should be a string with an IANA timezone name, got %T. Example: timezone: \"America/New_York\"", i, tzValue)
 			}
 		}
 
 		// Try to parse as human-friendly schedule
-		parsedCron, original, err := c.normalizeScheduleString(cronStr, i)
+		parsedCron, err := c.normalizeScheduleString(cronStr, i, &schedules)
 		if err != nil {
 			// Error already includes item index from normalizeScheduleString
-			return err
+			return scheduleAnnotations{}, err
 		}
 
 		// Update the cron field with the parsed cron expression
 		itemMap["cron"] = parsedCron
-
-		// If there was an original friendly format, store it for later use
-		if original != "" {
-			c.scheduleFriendlyFormats[i] = original
-		}
 	}
 
 	// Add workflow_dispatch if not already present
@@ -343,7 +326,7 @@ func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdown
 		onMap["workflow_dispatch"] = nil
 	}
 
-	return nil
+	return schedules, nil
 }
 
 func (c *Compiler) createMissingScheduleColonError(filePath, content string) error {
@@ -461,9 +444,8 @@ func (c *Compiler) createTriggerParseError(filePath, content, triggerStr string,
 
 // addFriendlyScheduleComments adds comments showing the original friendly format for schedule cron expressions
 // This function is called after the YAML has been generated from the frontmatter
-func (c *Compiler) addFriendlyScheduleComments(yamlStr string, frontmatter map[string]any) string {
-	// Retrieve the friendly formats for this compilation
-	if len(c.scheduleFriendlyFormats) == 0 {
+func (s scheduleAnnotations) addFriendlyScheduleComments(yamlStr string) string {
+	if len(s.friendly) == 0 {
 		return yamlStr
 	}
 
@@ -496,7 +478,7 @@ func (c *Compiler) addFriendlyScheduleComments(yamlStr string, frontmatter map[s
 			// Add friendly format comment inline on the same line as the cron expression.
 			// Placing it on a separate line triggers yamllint's comments-indentation rule
 			// because the comment indentation would differ from the next non-comment line.
-			if friendly, exists := c.scheduleFriendlyFormats[scheduleItemIndex]; exists {
+			if friendly, exists := s.friendly[scheduleItemIndex]; exists {
 				line = line + "  # Friendly format: " + friendly
 			}
 			result = append(result, line)

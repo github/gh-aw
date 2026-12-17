@@ -354,6 +354,9 @@ func extractFieldFromDirectiveForField(
 	filePath := includeDirectiveFilePath(directive.Path)
 	fullPath, err := ResolveIncludePath(filePath, baseDir, cache)
 	if err != nil {
+		if cancelErr := cache.Context().Err(); cancelErr != nil {
+			return "", false, cancelErr
+		}
 		if directive.IsOptional {
 			return "", true, nil
 		}

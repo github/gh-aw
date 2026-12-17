@@ -8,7 +8,7 @@ sidebar:
 
 # Copilot SDK Driver Specification
 
-**Version**: 2.1.0<br />
+**Version**: 2.3.0<br />
 **Status**: Draft Specification  
 **Latest Version**: [copilot-sdk-driver-specification](/gh-aw/specs/copilot-sdk-driver-specification/)  
 **Editor**: GitHub Agentic Workflows Team
@@ -275,6 +275,25 @@ The effective permission configuration supports:
 
 - `allowAllTools` (boolean)
 - `allowedTools` (string array)
+- `allowAllUrls` (optional boolean, defaults to `false`)
+
+For the built-in SDK driver, the compiler MUST set `permissions.allowAllUrls`
+only when `engine.args` explicitly passes the literal `--allow-all-urls` before
+any `--` delimiter. The equals form (`--allow-all-urls=<value>`) MUST be rejected.
+The config reader
+MUST reject non-boolean values. The compiler MUST reject combining this opt-in
+with `--deny-url` because the SDK handler does not evaluate per-URL rules.
+The compiler MUST reject Actions expressions in the generated built-in SDK
+sidecar arguments and tool configuration, including expressions from
+`engine.agent`, `engine.args`, shell rules, and `max-tool-calls`, so runtime
+values cannot alter the serialized JSON structure or introduce URL denials.
+Bash permissions and the network allowlist do not grant this opt-in.
+
+URL permission approval is not network enforcement. When AWF is enabled, its
+network policy still blocks disallowed destinations even if the SDK approves
+the request. Setting `sandbox.agent: false` disables the AWF agent firewall.
+Without that firewall or another network control, this opt-in approves URL
+requests without restricting their destination.
 
 In scoped allowlist mode, `read` is treated as a configured permission and MUST be denied unless explicitly allowed.
 
@@ -297,7 +316,7 @@ When scoped rules are active, the implementation MUST evaluate requests as follo
 
 - `read`: MUST be denied unless `allowedTools` contains `read`.
 - `write`: MUST be approved only when `allowedTools` contains `write`.
-- `url`: MUST be approved only when `allowedTools` contains `web_fetch`.
+- `url`: MUST be approved only when `allowAllUrls` is `true` or `allowedTools` contains `web_fetch`. MCP-only sessions MUST still reject `url` requests. Approval does not grant shell access, expose `web_fetch`, or override the AWF firewall.
 - `custom-tool`: MUST be approved only when `allowedTools` contains the request tool name.
 - `mcp`: MUST be approved when either:
   - `allowedTools` contains `<serverName>`, or
@@ -496,7 +515,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 - **T-CSD-103**: Scoped allowlist denies `read` by default when `allowedTools` does not include `read`.
 - **T-CSD-104**: Scoped allowlist approves `read` when `allowedTools` includes `read`.
 - **T-CSD-105**: Scoped allowlist approves `write` only when `allowedTools` includes `write`.
-- **T-CSD-106**: Scoped allowlist approves `url` only when `allowedTools` includes `web_fetch`.
+- **T-CSD-106**: Exercise generated sidecar arguments and tool configuration through the built-in driver's SDK session permission callback: with shell access and no native `web_fetch`, literal `--allow-all-urls` approves `url` requests; omitting it denies them. Quoted values remain data; expressions reaching either JSON contract, the equals form, and conflicts with `--deny-url` are rejected. Existing native `web_fetch` grants still approve URLs. The opt-in does not approve forbidden shell commands or URL requests in MCP-only mode and does not override network controls.
 - **T-CSD-107**: Scoped allowlist approves `custom-tool` only when `allowedTools` includes the requested tool name.
 - **T-CSD-108**: Scoped allowlist approves `mcp` by server entry (`<serverName>`) and by server-tool entry (`<serverName>(<toolName>)`).
 - **T-CSD-109**: Scoped allowlist enforces shell matching for `shell`, `shell(<rule>)`, and exact full-command entries.
@@ -563,6 +582,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 - `github(get_file_contents)` authorizes only one MCP tool on one MCP server.
 - `github` authorizes all tools on the `github` MCP server.
 - `web_fetch` authorizes URL requests.
+- `engine.args: ["--allow-all-urls"]` approves SDK URL requests without exposing `web_fetch`. Shell permissions and the AWF firewall continue to apply independently.
 - `write` authorizes file write requests.
 
 ### Appendix B: Error Conditions
@@ -631,6 +651,15 @@ This specification MUST be revalidated whenever any of the following occurs:
 
 <a id="change-log"></a>
 ## Change Log
+
+### Version 2.3.0 (Draft Specification) — 2026-12-16
+
+- Clarified the disabled-sandbox network boundary and the built-in session callback coverage for T-CSD-106.
+
+### Version 2.2.0 (Draft Specification) — 2026-12-16
+
+- Defined the built-in SDK URL opt-in, its JSON serialization and denial checks, and its separation from network enforcement.
+- Revised T-CSD-106 to cover both generated contracts, independent permissions, and rejected configurations.
 
 ### Version 1.1.0 (Draft Specification) — 2026-12-01
 

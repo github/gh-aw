@@ -21,6 +21,68 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestConclusionReportContributions(t *testing.T) {
+	disabled := noopConclusion(nil, noopConclusionFacts{})
+	require.Nil(t, disabled.step)
+	require.Empty(t, disabled.outputs)
+	require.NotContains(t, strings.Join(disabled.commentEnv, ""), "steps.noop")
+	noop := noopConclusion(&NoOpConfig{}, noopConclusionFacts{mainJob: "review", evals: true})
+	require.NotNil(t, noop.step)
+	require.Contains(t, strings.Join(noop.step.CustomEnvVars, ""), "needs.review.outputs.aic")
+	require.Contains(t, strings.Join(noop.step.CustomEnvVars, ""), "needs.evals.outputs.aic")
+	require.Contains(t, strings.Join(noop.commentEnv, ""), noop.outputs["noop_comment_body"])
+
+	detection := detectionConclusion(true, false, nil)
+	require.Nil(t, detection.step)
+	require.Contains(t, strings.Join(detection.commentEnv, ""), "needs.detection.outputs.detection_reason")
+	require.NotContains(t, strings.Join(detectionConclusion(false, false, nil).commentEnv, ""), "needs.detection.")
+
+	config := &IssueReportingConfig{Labels: []string{"triage"}, CreateIssue: new("${{ inputs.file }}")}
+	config.GitHubToken = "${{ secrets.REPORT_TOKEN }}"
+	for _, tc := range []struct {
+		report         conclusionReport
+		prefix, output string
+	}{
+		{missingToolConclusion(config, nil), "GH_AW_MISSING_TOOL", "tools_reported"},
+		{incompleteConclusion(config, nil), "GH_AW_REPORT_INCOMPLETE", "incomplete_count"},
+	} {
+		step := tc.report.step
+		require.NotNil(t, step)
+		require.Equal(t, config.GitHubToken, step.CustomToken)
+		require.Contains(t, strings.Join(step.CustomEnvVars, ""), tc.prefix+"_CREATE_ISSUE: ${{ inputs.file }}")
+		require.Contains(t, strings.Join(step.CustomEnvVars, ""), tc.prefix+`_LABELS: "[\"triage\"]"`)
+		require.Equal(t, "${{ steps."+step.StepID+".outputs."+tc.output+" }}", tc.report.outputs[tc.output])
+	}
+}
+
+func TestConclusionReportSlots(t *testing.T) {
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{
+		RequestContinuation: &RequestContinuationConfig{}, NoOp: &NoOpConfig{},
+		ThreatDetection: &ThreatDetectionConfig{}, MissingTool: &MissingToolConfig{}, ReportIncomplete: &ReportIncompleteConfig{},
+	}}
+	job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
+	require.NoError(t, err)
+	last := -1
+	for _, id := range []string{"request_continuation", "noop", "detection_runs", "missing_tool", "report_incomplete"} {
+		slot := job.stepSlot(id)
+		require.NotNil(t, slot, id)
+		require.Greater(t, slot.before, last)
+		require.Equal(t, "        id: "+id+"\n", job.Steps[slot.before+1])
+		last = slot.before
+	}
+}
+
+func TestConclusionMemoryScopes(t *testing.T) {
+	out := memoryConclusion(memory.Config{
+		Repo:  &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes"}}},
+		Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
+	}, "review")
+	require.Contains(t, out.jobEnv["GH_AW_MEMORY_SAVE_RESULTS"], "save_status_notes")
+	require.NotContains(t, out.jobEnv["GH_AW_MEMORY_SAVE_RESULTS"], "validation_error")
+	require.Contains(t, strings.Join(out.repoFailureEnv, ""), "needs.push_repo_memory.outputs.validation_error_notes")
+	require.Contains(t, strings.Join(out.cacheFailureEnv, ""), "needs.review.outputs.cache_memory_restore_0_cache_hit")
+}
+
 func TestUsageActivityGenerationIncludesJobResults(t *testing.T) {
 	for _, hasGuardrail := range []bool{false, true} {
 		for _, reuseJobDurations := range []bool{false, true} {
@@ -178,10 +240,10 @@ func TestConclusionJob(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Create a test workflow
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
-				Slices: FeatureSlices{
+				DisplayName: "Test Workflow",
+				Triggers: TriggerSummary{
 					ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionType(tt.aiReaction)}},
 					Commands:           commands.Config{Slash: commands.SlashConfig{Names: tt.command}},
 				},
@@ -243,10 +305,10 @@ func TestConclusionJob(t *testing.T) {
 				// When only missing_tool/noop is configured, minimal permissions are needed
 				if tt.addCommentConfig {
 					// add-comment requires issues write permission by default
-					if !strings.Contains(job.Permissions, "issues: write") {
+					if !strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
 						t.Error("Expected 'issues: write' permission when add-comment is configured")
 					}
-					if strings.Contains(job.Permissions, "discussions: write") {
+					if strings.Contains(job.Permissions.RenderToYAML(), "discussions: write") {
 						t.Error("Did not expect 'discussions: write' permission when add-comment is configured by default")
 					}
 				}
@@ -285,14 +347,14 @@ func TestConclusionJob(t *testing.T) {
 }
 
 func TestConclusionJobRunsForSkillInstallFailures(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
-		AI:          "copilot",
-		Slices:      testSkillSlices("owner/repo/skills/example@deadbeef"),
+		Engine:      &EngineConfig{ID: "copilot"},
+		Skills:      testSkills("owner/repo/skills/example@deadbeef"),
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	condition := RenderCondition(compiler.buildConclusionJobCondition(data, string(constants.AgentJobName), nil))
+	condition := RenderCondition(compiler.outputInputs(compiler.markdownPath).buildConclusionJobCondition(data, string(constants.AgentJobName), nil))
 
 	if !strings.Contains(condition, "needs.activation.outputs.skill_install_failure_count != ''") ||
 		!strings.Contains(condition, "needs.activation.outputs.skill_install_failure_count != '0'") {
@@ -301,7 +363,7 @@ func TestConclusionJobRunsForSkillInstallFailures(t *testing.T) {
 }
 
 func TestConclusionJobRunsForActivationFailuresButNotSkippedActivation(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}
 
 	job, err := compiler.buildConclusionJob(data, string(constants.AgentJobName), nil)
@@ -309,13 +371,13 @@ func TestConclusionJobRunsForActivationFailuresButNotSkippedActivation(t *testin
 	assert.Contains(t, job.If, "needs.activation.result == 'failure'")
 	assert.NotContains(t, job.If, "needs.activation.result != 'skipped'")
 
-	condition := RenderCondition(compiler.buildConclusionJobCondition(data, string(constants.AgentJobName), nil))
+	condition := RenderCondition(compiler.outputInputs(compiler.markdownPath).buildConclusionJobCondition(data, string(constants.AgentJobName), nil))
 	assert.Contains(t, condition, "needs.agent.result != 'skipped' ||")
 	assert.Contains(t, condition, "needs.activation.result == 'failure'")
 }
 
 func TestConclusionJobRunsForCustomPrerequisiteFailures(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
 		Jobs: map[string]any{
@@ -326,7 +388,7 @@ func TestConclusionJobRunsForCustomPrerequisiteFailures(t *testing.T) {
 			"after_evals": map[string]any{"needs": "push_evals_state"},
 		},
 	}
-	condition := RenderCondition(compiler.buildConclusionJobCondition(data, "agent", nil))
+	condition := RenderCondition(compiler.outputInputs(compiler.markdownPath).buildConclusionJobCondition(data, "agent", nil))
 	require.Contains(t, condition, "needs.snapshot.result == 'failure'")
 	require.Contains(t, condition, "needs.extract.result == 'failure'")
 	require.NotContains(t, condition, "needs.follow_up.result")
@@ -376,7 +438,7 @@ func TestConclusionJobRunsForCustomPrerequisiteFailures(t *testing.T) {
 func TestConclusionCustomPrerequisitesPreserveReportingGates(t *testing.T) {
 	for _, reporting := range []string{"true", "false", "${{ inputs.report-failed-jobs }}"} {
 		t.Run(reporting, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{
 				SafeOutputs: &SafeOutputsConfig{ReportFailedJobs: templatableBoolPtr(reporting)},
 				Jobs: map[string]any{
@@ -395,8 +457,8 @@ func TestConclusionCustomPrerequisitesPreserveReportingGates(t *testing.T) {
 			}
 			require.Contains(t, job.If, "!(needs.add_comment.outputs.comment_id)")
 			if reporting == "true" {
-				data.Slices.DailyAICredits.ContinueOnError = true
-				require.NotContains(t, RenderCondition(compiler.buildConclusionCustomPrerequisitesFailedCondition(data, "agent")), "quota_blocked")
+				data.DailyAICredits.ContinueOnError = true
+				require.NotContains(t, RenderCondition(buildConclusionCustomPrerequisitesFailedCondition(compiler.jobManager, data, "agent")), "quota_blocked")
 			}
 		})
 	}
@@ -413,7 +475,7 @@ func TestConclusionIssueOverridePreservesPrerequisiteDiagnostics(t *testing.T) {
 		{name: "reusable workflow", on: "on:\n  workflow_call:", wantPRReads: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			disabled := false
 			data := &WorkflowData{
 				Triggers:    TriggerSummary{YAML: tt.on},
@@ -425,12 +487,12 @@ func TestConclusionIssueOverridePreservesPrerequisiteDiagnostics(t *testing.T) {
 			require.NoError(t, err)
 			require.Contains(t, job.If, "needs.snapshot.result == 'failure'")
 			require.NotContains(t, strings.Join(job.Steps, ""), "id: report_failed_jobs")
-			require.Contains(t, job.Permissions, "checks: read")
+			require.Contains(t, job.Permissions.RenderToYAML(), "checks: read")
 			for _, scope := range []string{"pull-requests: read", "issues: read"} {
 				if tt.wantPRReads {
-					require.Contains(t, job.Permissions, scope)
+					require.Contains(t, job.Permissions.RenderToYAML(), scope)
 				} else {
-					require.NotContains(t, job.Permissions, scope)
+					require.NotContains(t, job.Permissions.RenderToYAML(), scope)
 				}
 			}
 		})
@@ -475,7 +537,7 @@ func TestConclusionHandlerReceivesActivationResult(t *testing.T) {
 	}
 
 	expected := "GH_AW_ACTIVATION_RESULT: ${{ needs.activation.result }}"
-	coreVars, _, err := compiler.buildAgentFailureCoreVars(data, string(constants.AgentJobName))
+	coreVars, _, err := compiler.buildAgentFailureCoreVars(compiler.outputInputs(compiler.markdownPath), data, string(constants.AgentJobName))
 	require.NoError(t, err)
 	assert.Contains(t, strings.Join(coreVars, ""), expected)
 }
@@ -484,7 +546,7 @@ func TestAgentFailureNotificationReceivesDetectionModelEvidence(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 
-	coreVars, _, err := compiler.buildAgentFailureCoreVars(data, string(constants.AgentJobName))
+	coreVars, _, err := compiler.buildAgentFailureCoreVars(compiler.outputInputs(compiler.markdownPath), data, string(constants.AgentJobName))
 	require.NoError(t, err)
 	vars := strings.Join(coreVars, "")
 	assert.Contains(t, vars, "GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}")
@@ -500,11 +562,11 @@ func TestDefaultCheckoutUsesTriggerRef(t *testing.T) {
 		expected bool
 	}{
 		{name: "default checkout", data: &WorkflowData{}, expected: true},
-		{name: "checkout ref override", data: &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Ref: "main"}}}}}},
-		{name: "additional repository checkout", data: &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Repository: "owner/other"}}}}}, expected: true},
-		{name: "wiki checkout", data: &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Wiki: true}}}}}},
-		{name: "disabled checkout", data: &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Disabled: true}}}},
-		{name: "custom checkout", data: &WorkflowData{CustomSteps: "      - uses: actions/checkout@v4\n"}},
+		{name: "checkout ref override", data: &WorkflowData{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Ref: "main"}}}}},
+		{name: "additional repository checkout", data: &WorkflowData{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Repository: "owner/other"}}}}, expected: true},
+		{name: "wiki checkout", data: &WorkflowData{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Wiki: true}}}}},
+		{name: "disabled checkout", data: &WorkflowData{Checkout: checkout.Resolved{Disabled: true}}},
+		{name: "custom checkout", data: &WorkflowData{Steps: "      - uses: actions/checkout@v4\n"}},
 		{name: "trial checkout", data: &WorkflowData{}, trial: true},
 	}
 
@@ -519,10 +581,10 @@ func TestDefaultCheckoutUsesTriggerRef(t *testing.T) {
 
 func TestConclusionJobIntegration(t *testing.T) {
 	// Test that the job is properly integrated with activation job outputs
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		Slices: FeatureSlices{
+		DisplayName: "Test Workflow",
+		Triggers: TriggerSummary{
 			ActivationFeedback: activationfeedback.Config{
 				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
@@ -587,10 +649,10 @@ func TestConclusionJobIntegration(t *testing.T) {
 
 func TestConclusionJobSafeOutputsResult(t *testing.T) {
 	// Test that GH_AW_SAFE_OUTPUTS_RESULT env var is emitted when safe_outputs is in safeOutputJobNames
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		Slices: FeatureSlices{
+		DisplayName: "Test Workflow",
+		Triggers: TriggerSummary{
 			ActivationFeedback: activationfeedback.Config{
 				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
@@ -649,7 +711,7 @@ func TestConclusionJobSafeOutputsResult(t *testing.T) {
 func TestConclusionJobActivationCommentLinks(t *testing.T) {
 	// The conclusion job re-renders the activation comment, so it must receive the links
 	// (e.g. created pull requests) that the safe_outputs job appended to that comment.
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	envVarDeclaration := "GH_AW_ACTIVATION_COMMENT_LINKS: ${{ needs.safe_outputs.outputs.activation_comment_links }}"
 
 	tests := []struct {
@@ -677,8 +739,8 @@ func TestConclusionJobActivationCommentLinks(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
-				Slices: FeatureSlices{
+				DisplayName: "Test Workflow",
+				Triggers: TriggerSummary{
 					ActivationFeedback: activationfeedback.Config{
 						Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 						StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
@@ -703,10 +765,10 @@ func TestConclusionJobActivationCommentLinks(t *testing.T) {
 
 func TestConclusionJobWithMessages(t *testing.T) {
 	// Test that the conclusion job includes custom messages when configured
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		Slices: FeatureSlices{
+		DisplayName: "Test Workflow",
+		Triggers: TriggerSummary{
 			ActivationFeedback: activationfeedback.Config{
 				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
@@ -760,10 +822,12 @@ func TestConclusionJobWithMessages(t *testing.T) {
 
 func TestConclusionJobWithoutMessages(t *testing.T) {
 	// Test that the conclusion job does NOT include messages env var when not configured
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
-		Name:   "Test Workflow",
-		Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}}},
+		DisplayName: "Test Workflow",
+		Triggers: TriggerSummary{
+			ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}},
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -803,8 +867,8 @@ func TestActivationJobWithMessages(t *testing.T) {
 	// Test that the activation job includes custom messages when configured
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		Slices: FeatureSlices{
+		DisplayName: "Test Workflow",
+		Triggers: TriggerSummary{
 			ActivationFeedback: activationfeedback.Config{
 				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
@@ -826,7 +890,7 @@ func TestActivationJobWithMessages(t *testing.T) {
 	}
 
 	// Build the activation job
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	if err != nil {
 		t.Fatalf("Failed to build activation job: %v", err)
 	}
@@ -857,8 +921,10 @@ func TestActivationJobWithoutMessages(t *testing.T) {
 	// Test that the activation job does NOT include messages env var when not configured
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name:   "Test Workflow",
-		Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}}},
+		DisplayName: "Test Workflow",
+		Triggers: TriggerSummary{
+			ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}},
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -870,7 +936,7 @@ func TestActivationJobWithoutMessages(t *testing.T) {
 	}
 
 	// Build the activation job
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	if err != nil {
 		t.Fatalf("Failed to build activation job: %v", err)
 	}
@@ -894,12 +960,12 @@ func TestActivationJobWithoutMessages(t *testing.T) {
 // TestConclusionJobWithGeneratedAssets tests that the conclusion job includes environment variables
 // for safe output job URLs when safe output jobs are present
 func TestConclusionJobWithGeneratedAssets(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	// Create workflow data with safe outputs configuration
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		Slices: FeatureSlices{
+		DisplayName: "Test Workflow",
+		Triggers: TriggerSummary{
 			ActivationFeedback: activationfeedback.Config{
 				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
@@ -959,10 +1025,10 @@ func TestConclusionJobWithGeneratedAssets(t *testing.T) {
 func TestConclusionJobActionFailureIssueExpiration_DefaultFromRepoConfig(t *testing.T) {
 	gitRoot := t.TempDir()
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.gitRoot = gitRoot
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -982,9 +1048,9 @@ func TestConclusionJobActionFailureIssueExpiration_DefaultFromRepoConfig(t *test
 }
 
 func TestConclusionJobActionFailureIssueExpiration_DisabledWhenFailureReportingIsOff(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp:                 &NoOpConfig{},
 			ReportFailureAsIssue: templatableBoolPtr("false"),
@@ -1015,10 +1081,10 @@ func TestConclusionJobActionFailureIssueExpiration_UsesAWJSONConfig(t *testing.T
 		t.Fatalf("Failed to write aw.json: %v", err)
 	}
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.gitRoot = gitRoot
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -1221,12 +1287,12 @@ func TestStatusCommentDecoupling(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 
 			// Test activation job
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
-				Slices: FeatureSlices{
+				DisplayName: "Test Workflow",
+				Triggers: TriggerSummary{
 					ActivationFeedback: activationfeedback.Config{
 						Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionType(tt.aiReaction)},
 						StatusComment: activationfeedback.StatusCommentConfig{Mode: tt.statusComment},
@@ -1237,7 +1303,7 @@ func TestStatusCommentDecoupling(t *testing.T) {
 				},
 			}
 
-			activationJob, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+			activationJob, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 			if err != nil {
 				t.Fatalf("Failed to build activation job: %v", err)
 			}
@@ -1403,13 +1469,13 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			workflowData := &WorkflowData{
-				Name:                        "Test Workflow",
+				DisplayName:                 "Test Workflow",
 				WorkflowID:                  tt.workflowID,
 				ConcurrencyJobDiscriminator: tt.discriminator,
-				Slices:                      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
-				Tools:                       tt.tools,
+				WorkflowPolicy:              workflowpolicy.Resolved{Features: tt.features},
+				Tools:                       NewTools(tt.tools),
 				SafeOutputs: &SafeOutputsConfig{
 					MissingTool:          &MissingToolConfig{},
 					ReportFailureAsIssue: tt.reportFailure,
@@ -1422,7 +1488,7 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 				if err != nil {
 					t.Fatalf("Failed to decode work-queue: %v", err)
 				}
-				workflowData.Slices.WorkQueue = wq
+				workflowData.Tools.WorkQueue = wq
 			}
 
 			job, err := compiler.buildConclusionJob(workflowData, string(constants.AgentJobName), []string{})
@@ -1462,17 +1528,19 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 // GH_AW_PUSH_REPO_MEMORY_RESULT is passed to the conclusion job so the failure handler
 // can report push_repo_memory job-level failures.
 func TestConclusionJobPushRepoMemoryResult(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			MissingTool: &MissingToolConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{ID: "default", BranchName: "memory/default"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{ID: "default", BranchName: "memory/default"},
+				},
+			}},
+		},
 	}
 
 	job, err := compiler.buildConclusionJob(workflowData, string(constants.AgentJobName), []string{})
@@ -1495,9 +1563,9 @@ func TestConclusionJobPushRepoMemoryResult(t *testing.T) {
 // TestConclusionJobNoPushRepoMemoryResult verifies that when repo-memory is NOT configured,
 // GH_AW_PUSH_REPO_MEMORY_RESULT is not added to the conclusion job (no unnecessary env vars).
 func TestConclusionJobNoPushRepoMemoryResult(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			MissingTool: &MissingToolConfig{},
 		},
@@ -1520,11 +1588,11 @@ func TestConclusionJobNoPushRepoMemoryResult(t *testing.T) {
 // TestConclusionJobWorkflowCallArtifactPrefix verifies that the conclusion job uses the
 // prefixed artifact name in workflow_call context to match the upload step.
 func TestConclusionJobWorkflowCallArtifactPrefix(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
-		Name:     "Test Workflow",
-		Triggers: TriggerSummary{YAML: "workflow_call"},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{YAML: "workflow_call"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -1560,11 +1628,11 @@ func TestConclusionJobWorkflowCallArtifactPrefix(t *testing.T) {
 // TestConclusionJobNonWorkflowCallNoArtifactPrefix verifies that the conclusion job uses
 // the unprefixed artifact name for non-workflow_call workflows.
 func TestConclusionJobNonWorkflowCallNoArtifactPrefix(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
-		Name:     "Test Workflow",
-		Triggers: TriggerSummary{YAML: "issues"},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -1595,9 +1663,9 @@ func TestConclusionJobNonWorkflowCallNoArtifactPrefix(t *testing.T) {
 // GH_AW_FAILURE_EXCLUDED_CATEGORIES_FILTER env vars.
 func TestConclusionJobCategoriesFilterQuoting(t *testing.T) {
 	t.Run("included categories with single quote", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		workflowData := &WorkflowData{
-			Name: "Test Workflow",
+			DisplayName: "Test Workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				NoOp:                           &NoOpConfig{},
 				ReportFailureAsIssue:           templatableBoolPtr("true"),
@@ -1624,9 +1692,9 @@ func TestConclusionJobCategoriesFilterQuoting(t *testing.T) {
 	})
 
 	t.Run("excluded categories with single quote", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		workflowData := &WorkflowData{
-			Name: "Test Workflow",
+			DisplayName: "Test Workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				NoOp:                                   &NoOpConfig{},
 				ReportFailureAsIssue:                   templatableBoolPtr("true"),
@@ -1654,9 +1722,9 @@ func TestConclusionJobCategoriesFilterQuoting(t *testing.T) {
 }
 
 func TestConclusionJobReportFailureAsIssueTemplatableExpression(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp:                           &NoOpConfig{},
 			ReportFailureAsIssue:           templatableBoolPtr("${{ inputs.report-failure-as-issue }}"),
@@ -1682,7 +1750,7 @@ func TestConclusionJobReportFailureAsIssueTemplatableExpression(t *testing.T) {
 }
 
 func TestConclusionUsageArtifactIncludesDetectionOutcome(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 	job, err := compiler.buildConclusionJob(data, string(constants.AgentJobName), nil)
 	require.NoError(t, err)
@@ -1706,10 +1774,10 @@ func TestConclusionUsageArtifactIncludesDetectionOutcome(t *testing.T) {
 }
 
 func TestConclusionJobIncludesUsageArtifactSteps(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
-		Name:     "Test Workflow",
-		Triggers: TriggerSummary{YAML: "issues"},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -1930,18 +1998,16 @@ func TestConclusionJobIncludesUsageArtifactSteps(t *testing.T) {
 }
 
 func TestConclusionJobIncludesEvalsInUsageArtifact(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
-		Name:     "Test Workflow",
-		Triggers: TriggerSummary{YAML: "issues"},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
-		Slices: FeatureSlices{
-			Evals: evals.Config{
-				Questions: []evals.Question{
-					{ID: "builds", Question: "Does it build?"},
-				},
+		Evals: evals.Config{
+			Questions: []evals.Question{
+				{ID: "builds", Question: "Does it build?"},
 			},
 		},
 	}
@@ -1990,13 +2056,13 @@ func TestConclusionJobIncludesEvalsInUsageArtifact(t *testing.T) {
 }
 
 func TestConclusionJobIncludesExperimentsInUsageArtifact(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		WorkflowID:  "my-workflow",
 		Triggers:    TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
-		Slices:      FeatureSlices{Experiments: testExperiment("style", "concise", "detailed")},
+		Experiments: testExperiment("style", "concise", "detailed"),
 	}
 
 	job, err := compiler.buildConclusionJob(workflowData, string(constants.AgentJobName), []string{})
@@ -2046,9 +2112,9 @@ func TestConclusionJobIncludesExperimentsInUsageArtifact(t *testing.T) {
 }
 
 func TestConclusionJobOmitsExperimentDownloadWithoutExperiments(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		Triggers:    TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 	}
@@ -2155,7 +2221,7 @@ func TestConclusionJobNeedsPreActivationFromMessages(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 
 			if tt.registerPreAct {
 				preActJob := &Job{Name: string(constants.PreActivationJobName)}
@@ -2165,7 +2231,7 @@ func TestConclusionJobNeedsPreActivationFromMessages(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					AddComments: &AddCommentsConfig{
 						BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -2211,11 +2277,11 @@ func TestConclusionJobNeedsPreActivationFromMessages(t *testing.T) {
 // TestConclusionJobActionsWritePermissionForDailyAICCache verifies that scan
 // artifacts do not require extra writable GITHUB_TOKEN scopes in conclusion.
 func TestConclusionJobActionsWritePermissionForDailyAICCache(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("does not add actions: write for daily AIC observations", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:        "Test Workflow",
+			DisplayName: "Test Workflow",
 			WorkflowID:  "my-workflow",
 			SafeOutputs: &SafeOutputsConfig{},
 		}
@@ -2226,15 +2292,15 @@ func TestConclusionJobActionsWritePermissionForDailyAICCache(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if strings.Contains(job.Permissions, "actions: write") {
-			t.Errorf("daily-AIC observations must not require 'actions: write', got: %q", job.Permissions)
+		if strings.Contains(job.Permissions.RenderToYAML(), "actions: write") {
+			t.Errorf("daily-AIC observations must not require 'actions: write', got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 
 	t.Run("no actions: write when another writable scope already exists", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:       "Test Workflow",
-			WorkflowID: "my-workflow",
+			DisplayName: "Test Workflow",
+			WorkflowID:  "my-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				AddComments: &AddCommentsConfig{
 					BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -2248,18 +2314,18 @@ func TestConclusionJobActionsWritePermissionForDailyAICCache(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if strings.Contains(job.Permissions, "actions: write") {
-			t.Errorf("conclusion job should reuse existing writable scopes instead of adding 'actions: write', got: %q", job.Permissions)
+		if strings.Contains(job.Permissions.RenderToYAML(), "actions: write") {
+			t.Errorf("conclusion job should reuse existing writable scopes instead of adding 'actions: write', got: %q", job.Permissions.RenderToYAML())
 		}
-		if !strings.Contains(job.Permissions, "issues: write") {
-			t.Errorf("conclusion job should preserve existing 'issues: write' permission, got: %q", job.Permissions)
+		if !strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
+			t.Errorf("conclusion job should preserve existing 'issues: write' permission, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 
 	t.Run("no actions: write when WorkflowID is empty", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:       "Test Workflow",
-			WorkflowID: "", // no WorkflowID → no daily-AIC cache steps
+			DisplayName: "Test Workflow",
+			WorkflowID:  "", // no WorkflowID → no daily-AIC cache steps
 			SafeOutputs: &SafeOutputsConfig{
 				AddComments: &AddCommentsConfig{
 					BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -2273,16 +2339,16 @@ func TestConclusionJobActionsWritePermissionForDailyAICCache(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if strings.Contains(job.Permissions, "actions: write") {
-			t.Errorf("conclusion job should NOT have 'actions: write' when WorkflowID is empty, got: %q", job.Permissions)
+		if strings.Contains(job.Permissions.RenderToYAML(), "actions: write") {
+			t.Errorf("conclusion job should NOT have 'actions: write' when WorkflowID is empty, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 
 	t.Run("no actions: write when guardrail is explicitly disabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:       "Test Workflow",
-			WorkflowID: "my-workflow",
-			Slices:     disableAICGuardrailSlices(),
+			DisplayName:    "Test Workflow",
+			WorkflowID:     "my-workflow",
+			DailyAICredits: disabledDailyAICredits(),
 			SafeOutputs: &SafeOutputsConfig{
 				AddComments: &AddCommentsConfig{
 					BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -2296,8 +2362,8 @@ func TestConclusionJobActionsWritePermissionForDailyAICCache(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if strings.Contains(job.Permissions, "actions: write") {
-			t.Errorf("conclusion job should NOT have 'actions: write' when the daily-AIC guardrail is disabled, got: %q", job.Permissions)
+		if strings.Contains(job.Permissions.RenderToYAML(), "actions: write") {
+			t.Errorf("conclusion job should NOT have 'actions: write' when the daily-AIC guardrail is disabled, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 }
@@ -2310,10 +2376,10 @@ func TestConclusionJobIssuesWritePermissionDerivedFromConfig(t *testing.T) {
 	falseTemplatable := TemplatableBool("false")
 
 	t.Run("no issues: write but actions: read for durations when issue-writing paths are disabled", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		falseReportFailedJobs := TemplatableBool("false")
 		workflowData := &WorkflowData{
-			Name: "Test Workflow",
+			DisplayName: "Test Workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				ReportFailedJobs:     &falseReportFailedJobs,
 				ReportFailureAsIssue: &falseTemplatable,
@@ -2330,18 +2396,18 @@ func TestConclusionJobIssuesWritePermissionDerivedFromConfig(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if strings.Contains(job.Permissions, "issues: write") {
-			t.Errorf("conclusion job should NOT have 'issues: write' when every issue-creating mechanism is disabled, got: %q", job.Permissions)
+		if strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
+			t.Errorf("conclusion job should NOT have 'issues: write' when every issue-creating mechanism is disabled, got: %q", job.Permissions.RenderToYAML())
 		}
-		assert.Contains(t, job.Permissions, "actions: read")
+		assert.Contains(t, job.Permissions.RenderToYAML(), "actions: read")
 		assert.NotContains(t, strings.Join(job.Steps, ""), "GH_AW_JOB_DURATIONS:")
 	})
 
 	t.Run("no issues: write when threat detection is enabled but issue reporting is disabled", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		falseReportFailedJobs := TemplatableBool("false")
 		workflowData := &WorkflowData{
-			Name: "Test Workflow",
+			DisplayName: "Test Workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				UpdateRelease:        &UpdateReleaseConfig{},
 				ReportFailedJobs:     &falseReportFailedJobs,
@@ -2359,19 +2425,19 @@ func TestConclusionJobIssuesWritePermissionDerivedFromConfig(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if strings.Contains(job.Permissions, "issues: write") {
-			t.Errorf("conclusion job should NOT have 'issues: write' when only threat detection is enabled, got: %q", job.Permissions)
+		if strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
+			t.Errorf("conclusion job should NOT have 'issues: write' when only threat detection is enabled, got: %q", job.Permissions.RenderToYAML())
 		}
-		assert.Contains(t, job.Permissions, "actions: read")
-		if !strings.Contains(job.Permissions, "contents: write") {
-			t.Errorf("conclusion job should preserve update-release permissions, got: %q", job.Permissions)
+		assert.Contains(t, job.Permissions.RenderToYAML(), "actions: read")
+		if !strings.Contains(job.Permissions.RenderToYAML(), "contents: write") {
+			t.Errorf("conclusion job should preserve update-release permissions, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 
 	t.Run("issues: write present when report-failed-jobs remains enabled by default", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		workflowData := &WorkflowData{
-			Name: "Test Workflow",
+			DisplayName: "Test Workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				ReportFailureAsIssue: &falseTemplatable,
 				MissingTool: &MissingToolConfig{
@@ -2386,19 +2452,19 @@ func TestConclusionJobIssuesWritePermissionDerivedFromConfig(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if !strings.Contains(job.Permissions, "issues: write") {
-			t.Errorf("conclusion job should have 'issues: write' when report-failed-jobs defaults to enabled, got: %q", job.Permissions)
+		if !strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
+			t.Errorf("conclusion job should have 'issues: write' when report-failed-jobs defaults to enabled, got: %q", job.Permissions.RenderToYAML())
 		}
-		if !strings.Contains(job.Permissions, "actions: read") {
-			t.Errorf("conclusion job should have 'actions: read' when report-failed-jobs defaults to enabled, got: %q", job.Permissions)
+		if !strings.Contains(job.Permissions.RenderToYAML(), "actions: read") {
+			t.Errorf("conclusion job should have 'actions: read' when report-failed-jobs defaults to enabled, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 
 	t.Run("issues: read from safe-outputs is upgraded to issues: write when a conclusion issue path is enabled", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		falseReportFailedJobs := TemplatableBool("false")
 		workflowData := &WorkflowData{
-			Name: "Test Workflow",
+			DisplayName: "Test Workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				ReportFailedJobs: &falseReportFailedJobs,
 				CreateProjects: &CreateProjectsConfig{
@@ -2413,17 +2479,17 @@ func TestConclusionJobIssuesWritePermissionDerivedFromConfig(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if !strings.Contains(job.Permissions, "issues: write") {
-			t.Errorf("conclusion job should upgrade from 'issues: read' to 'issues: write' when report-failure-as-issue is enabled, got: %q", job.Permissions)
+		if !strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
+			t.Errorf("conclusion job should upgrade from 'issues: read' to 'issues: write' when report-failure-as-issue is enabled, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 
 	t.Run("issues: write present when missing-tool issue reporting is enabled", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		falseReportFailedJobs := TemplatableBool("false")
 		trueVal := "true"
 		workflowData := &WorkflowData{
-			Name: "Test Workflow",
+			DisplayName: "Test Workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				ReportFailedJobs:     &falseReportFailedJobs,
 				ReportFailureAsIssue: &falseTemplatable,
@@ -2439,8 +2505,8 @@ func TestConclusionJobIssuesWritePermissionDerivedFromConfig(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if !strings.Contains(job.Permissions, "issues: write") {
-			t.Errorf("conclusion job should have 'issues: write' when missing-tool issue reporting is enabled, got: %q", job.Permissions)
+		if !strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
+			t.Errorf("conclusion job should have 'issues: write' when missing-tool issue reporting is enabled, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 }
@@ -2503,7 +2569,7 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					CreatePullRequestReviewComments: &CreatePullRequestReviewCommentsConfig{},
 					ReportFailedJobs:                tt.reportFailedJobs,
@@ -2516,10 +2582,10 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 				},
 			}
 			if tt.worker {
-				workflowData.Slices.WorkQueue = workQueueWorkerSlice()
+				workflowData.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
 			}
 
-			job, err := NewCompiler().buildConclusionJob(workflowData, string(constants.AgentJobName), nil)
+			job, err := newJobBuilderCompiler().buildConclusionJob(workflowData, string(constants.AgentJobName), nil)
 			if err != nil {
 				t.Fatalf("buildConclusionJob returned error: %v", err)
 			}
@@ -2541,7 +2607,7 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 				assert.Contains(t, stepContent, "if: always()", "%s must run after token minting fails", stepID)
 				assert.Contains(t, stepContent, "github-token: ${{ steps.safe-outputs-app-token.outputs.token || github.token }}", "%s must have a runtime token fallback", stepID)
 			}
-			assert.Equal(t, tt.wantIssuesWrite, strings.Contains(job.Permissions, "issues: write"))
+			assert.Equal(t, tt.wantIssuesWrite, strings.Contains(job.Permissions.RenderToYAML(), "issues: write"))
 			_, safeOutputIssues := ComputePermissionsForSafeOutputs(workflowData.SafeOutputs).Get(PermissionIssues)
 			assert.False(t, safeOutputIssues, "conclusion reports must not broaden safe-output execution permissions")
 			if tt.threatDetection != nil {
@@ -2564,8 +2630,8 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 func TestConclusionReportFailedJobsExpression(t *testing.T) {
 	compiler := NewCompiler()
 	reportFailedJobs := TemplatableBool("${{ inputs.report-failed-jobs }}")
-	steps, err := compiler.buildConclusionReportFailedJobsStep(&WorkflowData{
-		Name: "Test Workflow",
+	steps, err := compiler.buildConclusionReportFailedJobsStep(compiler.markdownPath, &WorkflowData{
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			ReportFailedJobs: &reportFailedJobs,
 		},

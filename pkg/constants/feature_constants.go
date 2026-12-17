@@ -33,6 +33,8 @@ const (
 	//	features:
 	//	  awf-diagnostic-logs: true
 	AwfDiagnosticLogsFeatureFlag FeatureFlag = "awf-diagnostic-logs"
+	// CodexDaybreakBlueFeatureFlag requests Daybreak Blue through AWF's OpenAI proxy.
+	CodexDaybreakBlueFeatureFlag FeatureFlag = "codex-daybreak-blue"
 	// ByokCopilotFeatureFlag is a deprecated legacy feature flag for Copilot BYOK mode.
 	// Deprecated: Copilot now enables BYOK behavior by default, so this flag has no effect.
 	//
@@ -91,8 +93,8 @@ const (
 	//	features:
 	//	  dangerously-allow-pull-request-target-forks-all: true
 	DangerouslyAllowPullRequestTargetForksAllFeatureFlag FeatureFlag = "dangerously-allow-pull-request-target-forks-all"
-	// GHAWDetectionFeatureFlag selects the bundled JavaScript detector by default.
-	// Set it to false to use the legacy inline engine.
+	// GHAWDetectionFeatureFlag is deprecated and ignored. Newly compiled workflows
+	// always use bundled detection, regardless of this flag.
 	//
 	// Workflow frontmatter usage:
 	//

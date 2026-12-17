@@ -41,10 +41,8 @@ func (c *Compiler) wireCreateTokenJobs(data *WorkflowData) error {
 			continue
 		}
 		if shouldGrantCreateTokenOIDC(job, data) {
-			perms := NewPermissionsParser(job.Permissions).ToPermissions()
-			if level, exists := perms.Get(PermissionIdToken); !exists || level != PermissionWrite {
-				perms.Set(PermissionIdToken, PermissionWrite)
-				job.Permissions = perms.RenderToYAML()
+			if level, exists := job.Permissions.Get(PermissionIdToken); !exists || level != PermissionWrite {
+				job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
 			}
 		}
 		// Keep the original fragment boundaries used by job validation.
@@ -71,8 +69,7 @@ func isCreateTokenMintStep(step *yaml.Node) bool {
 }
 
 func shouldGrantCreateTokenOIDC(job *Job, data *WorkflowData) bool {
-	jobPermissions := NewPermissionsParser(job.Permissions).ToPermissions()
-	if level, exists := jobPermissions.Get(PermissionIdToken); exists && level == PermissionNone {
+	if level, exists := job.Permissions.Get(PermissionIdToken); exists && level == PermissionNone {
 		return false
 	}
 	if data == nil {
@@ -81,8 +78,7 @@ func shouldGrantCreateTokenOIDC(job *Job, data *WorkflowData) bool {
 	if data.SafeOutputs != nil && data.SafeOutputs.IDToken != nil && *data.SafeOutputs.IDToken == string(PermissionNone) {
 		return false
 	}
-	workflowPermissions := NewPermissionsParser(data.Permissions).ToPermissions()
-	if level, exists := workflowPermissions.Get(PermissionIdToken); exists && level == PermissionNone {
+	if level, exists := data.Permissions.Get(PermissionIdToken); exists && level == PermissionNone {
 		return false
 	}
 	return true
@@ -152,10 +148,8 @@ func isExplicitCreateTokenBinding(jobName string, data *WorkflowData, key, value
 		}
 	}
 	if jobName == "agent" && key == "GITHUB_MCP_SERVER_TOKEN" {
-		if githubTool, ok := data.Tools["github"].(map[string]any); ok {
-			if token, ok := githubTool["github-token"].(string); ok && token != "" {
-				return true
-			}
+		if github := data.EffectiveTools().GitHub; github != nil && github.GitHubToken != "" {
+			return true
 		}
 	}
 	return jobName == "safe_outputs" && safeOutputsHasExplicitGitHubToken(data.SafeOutputs, value)

@@ -27,9 +27,8 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 					mainProvider = "google"
 				}
 				data := &WorkflowData{
-					AI:    mainEngine,
 					Model: "main-alias",
-					EngineConfig: &EngineConfig{
+					Engine: &EngineConfig{
 						ID:          mainEngine,
 						LLMProvider: mainProvider,
 						APITarget:   "main-provider.example.com",
@@ -41,15 +40,13 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 							"ANTHROPIC_CUSTOM_HEADERS": "X-Provider: main-only",
 						},
 					},
-					Slices: FeatureSlices{
-						Network: NetworkPermissions{
-							Allowed: []string{"main-provider.example.com"},
-						},
-						ModelPolicy: modelpolicy.Resolved{
-							Aliases: map[string][]string{
-								"sonnet":     {"main-only-model"},
-								"main-alias": {"main-only-model"},
-							},
+					Network: NetworkPermissions{
+						Allowed: []string{"main-provider.example.com"},
+					},
+					ModelPolicy: modelpolicy.Resolved{
+						Aliases: map[string][]string{
+							"sonnet":     {"main-only-model"},
+							"main-alias": {"main-only-model"},
 						},
 					},
 					SafeOutputs: &SafeOutputsConfig{
@@ -63,23 +60,22 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 						},
 					},
 				}
-				originalEnv := maps.Clone(data.EngineConfig.Env)
-				detectionData := buildExternalDetectorWorkflowData(data, detectionEngine)
-				if len(detectionData.EngineConfig.Env) != 1 || detectionData.EngineConfig.Env["DETECTION_FLAG"] != "detection-only" {
-					t.Fatalf("expected only detection-specific env, got %v", detectionData.EngineConfig.Env)
+				originalEnv := maps.Clone(data.Engine.Env)
+				detectionData := bundledDetectorSetup(data, detectionEngine)
+				if len(detectionData.EngineConfig().Env) != 1 || detectionData.EngineConfig().Env["DETECTION_FLAG"] != "detection-only" {
+					t.Fatalf("expected only detection-specific env, got %v", detectionData.EngineConfig().Env)
 				}
-				if detectionData.EngineConfig.APITarget != "" {
+				if detectionData.EngineConfig().APITarget != "" {
 					t.Fatal("main API target must not cross engine identities")
 				}
-				if strings.Contains(strings.Join(detectionData.Slices.ModelPolicy.Aliases["sonnet"], ","), "main-only-model") {
+				if strings.Contains(strings.Join(detectionData.ModelPolicy().Aliases["sonnet"], ","), "main-only-model") {
 					t.Fatal("main model alias must not cross engine identities")
 				}
-				if len(detectionData.Slices.ModelPolicy.Aliases["sonnet"]) == 0 {
+				if len(detectionData.ModelPolicy().Aliases["sonnet"]) == 0 {
 					t.Fatal("built-in detection aliases must remain available")
 				}
 				for name, build := range map[string]func(*WorkflowData) []string{
 					"external": compiler.buildExternalDetectorExecutionStep,
-					"inline":   compiler.buildDetectionEngineExecutionStep,
 				} {
 					t.Run(name, func(t *testing.T) {
 						steps := strings.Join(build(data), "")
@@ -93,15 +89,15 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 						}
 					})
 				}
-				if !maps.Equal(originalEnv, data.EngineConfig.Env) {
+				if !maps.Equal(originalEnv, data.Engine.Env) {
 					t.Fatal("main engine env was mutated")
 				}
 				override := data.SafeOutputs.ThreatDetection.EngineConfig
 				override.Env["OPENAI_BASE_URL"] = "https://detection-provider.example.com/v1"
 				override.APITarget = "detection-target.example.com"
-				detectionData = buildExternalDetectorWorkflowData(data, detectionEngine)
-				if detectionData.EngineConfig.Env["OPENAI_BASE_URL"] != override.Env["OPENAI_BASE_URL"] ||
-					detectionData.EngineConfig.APITarget != override.APITarget {
+				detectionData = bundledDetectorSetup(data, detectionEngine)
+				if detectionData.EngineConfig().Env["OPENAI_BASE_URL"] != override.Env["OPENAI_BASE_URL"] ||
+					detectionData.EngineConfig().APITarget != override.APITarget {
 					t.Fatal("explicit detection provider overrides must be preserved across engines")
 				}
 			})
@@ -111,51 +107,44 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 
 func TestDefaultThreatDetectionEngineMatchesMainEngine(t *testing.T) {
 	tests := []struct {
-		name     string
-		data     *WorkflowData
-		expected string
+		name string
+		data *WorkflowData
 	}{
 		{
-			name:     "pi openai provider",
-			data:     &WorkflowData{AI: "pi", Model: "openai/gpt-5", EngineConfig: &EngineConfig{ID: "pi"}},
-			expected: "codex",
+			name: "pi openai provider",
+			data: &WorkflowData{Model: "openai/gpt-5", Engine: &EngineConfig{ID: "pi"}},
 		},
 		{
-			name:     "pi anthropic provider",
-			data:     &WorkflowData{AI: "pi", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderAnthropic}},
-			expected: "claude",
+			name: "pi anthropic provider",
+			data: &WorkflowData{Engine: &EngineConfig{ID: "pi", LLMProvider: LLMProviderAnthropic}},
 		},
 		{
-			name:     "pi github provider",
-			data:     &WorkflowData{AI: "pi", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderGitHub}},
-			expected: "copilot",
+			name: "pi github provider",
+			data: &WorkflowData{Engine: &EngineConfig{ID: "pi", LLMProvider: LLMProviderGitHub}},
 		},
 		{
-			name:     "claude using github provider",
-			data:     &WorkflowData{AI: "claude", EngineConfig: &EngineConfig{ID: "claude", LLMProvider: LLMProviderGitHub}},
-			expected: "copilot",
+			name: "claude using github provider",
+			data: &WorkflowData{Engine: &EngineConfig{ID: "claude", LLMProvider: LLMProviderGitHub}},
 		},
 		{
-			name:     "codex using github provider",
-			data:     &WorkflowData{AI: "codex", EngineConfig: &EngineConfig{ID: "codex", LLMProvider: LLMProviderGitHub}},
-			expected: "copilot",
+			name: "codex using github provider",
+			data: &WorkflowData{Engine: &EngineConfig{ID: "codex", LLMProvider: LLMProviderGitHub}},
 		},
 		{
-			name:     "copilot using openai provider",
-			data:     &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", LLMProvider: LLMProviderOpenAI}},
-			expected: "codex",
+			name: "copilot using openai provider",
+			data: &WorkflowData{Engine: &EngineConfig{ID: "copilot", LLMProvider: LLMProviderOpenAI}},
 		},
 	}
 
 	compiler := NewCompiler()
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := compiler.getThreatDetectionEngineID(test.data); got != test.data.AI {
-				t.Fatalf("getThreatDetectionEngineID() = %q, want %q", got, test.data.AI)
+			if got := compiler.getThreatDetectionEngineID(test.data); got != ResolveEngineID(test.data) {
+				t.Fatalf("getThreatDetectionEngineID() = %q, want %q", got, ResolveEngineID(test.data))
 			}
-			test.data.Slices.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": false}
-			if got := compiler.getThreatDetectionEngineID(test.data); got != test.expected {
-				t.Fatalf("legacy provider selection = %q, want %q", got, test.expected)
+			test.data.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": false}
+			if got := compiler.getThreatDetectionEngineID(test.data); got != ResolveEngineID(test.data) {
+				t.Fatalf("deprecated flag selection = %q, want %q", got, ResolveEngineID(test.data))
 			}
 		})
 	}
@@ -164,12 +153,11 @@ func TestDefaultThreatDetectionEngineMatchesMainEngine(t *testing.T) {
 func TestBundledDetectionCanonicalizesBuiltinEngineAliases(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI: "codex-experimental",
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID:      "codex-experimental",
 			Version: "0.105.0",
 		},
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}}},
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 			EngineConfig: &EngineConfig{ID: "codex-experimental"},
 		}},
@@ -198,9 +186,8 @@ Inspect the repository.
 
 func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing.T) {
 	data := &WorkflowData{
-		AI:    "pi",
 		Model: "openai/gpt-5",
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID:          "pi",
 			LLMProvider: LLMProviderOpenAI,
 			APITarget:   "main-only-target.example.com",
@@ -210,9 +197,9 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 				"PI_CUSTOM_FLAG":  "main-only",
 			},
 		},
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		Network: NetworkPermissions{
 			Allowed: []string{"main-only-provider.example.com"},
-		}},
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "codex"}},
 		},
@@ -223,17 +210,16 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 	if engineID != "codex" {
 		t.Fatalf("expected Pi/OpenAI to use Codex detection, got %q", engineID)
 	}
-	detectionData := buildExternalDetectorWorkflowData(data, engineID)
-	if len(detectionData.EngineConfig.Env) != 0 {
-		t.Fatalf("main engine environment must not cross engine IDs, got %v", detectionData.EngineConfig.Env)
+	detectionData := bundledDetectorSetup(data, engineID)
+	if len(detectionData.EngineConfig().Env) != 0 {
+		t.Fatalf("main engine environment must not cross engine IDs, got %v", detectionData.EngineConfig().Env)
 	}
-	if detectionData.EngineConfig.APITarget != "" {
+	if detectionData.EngineConfig().APITarget != "" {
 		t.Fatal("main API target must not cross engine IDs")
 	}
 
 	for name, build := range map[string]func(*WorkflowData) []string{
 		"external": compiler.buildExternalDetectorExecutionStep,
-		"inline":   compiler.buildDetectionEngineExecutionStep,
 	} {
 		t.Run(name, func(t *testing.T) {
 			steps := strings.Join(build(data), "")
@@ -256,8 +242,7 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 
 func TestMergeThreatDetectionEngineEnvSameEngine(t *testing.T) {
 	data := &WorkflowData{
-		AI: "claude",
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "claude",
 			Env: map[string]string{
 				"ANTHROPIC_BASE_URL": "https://main-provider.example.com",
@@ -271,10 +256,10 @@ func TestMergeThreatDetectionEngineEnvSameEngine(t *testing.T) {
 		{"ANTHROPIC_BASE_URL": "https://detection-provider.example.com"},
 	} {
 		merged := mergeThreatDetectionEngineEnv(data, "claude", overrides)
-		if merged["ANTHROPIC_API_KEY"] != data.EngineConfig.Env["ANTHROPIC_API_KEY"] {
+		if merged["ANTHROPIC_API_KEY"] != data.Engine.Env["ANTHROPIC_API_KEY"] {
 			t.Fatal("same-engine credentials must be inherited")
 		}
-		want := data.EngineConfig.Env["ANTHROPIC_BASE_URL"]
+		want := data.Engine.Env["ANTHROPIC_BASE_URL"]
 		if override, ok := overrides["ANTHROPIC_BASE_URL"]; ok {
 			want = override
 		}
@@ -282,7 +267,7 @@ func TestMergeThreatDetectionEngineEnvSameEngine(t *testing.T) {
 			t.Fatal("detection override must take precedence, including empty values")
 		}
 		merged["ANTHROPIC_BASE_URL"] = "mutated"
-		if data.EngineConfig.Env["ANTHROPIC_BASE_URL"] == "mutated" {
+		if data.Engine.Env["ANTHROPIC_BASE_URL"] == "mutated" {
 			t.Fatal("merged env must not alias main engine env")
 		}
 	}
@@ -291,8 +276,7 @@ func TestMergeThreatDetectionEngineEnvSameEngine(t *testing.T) {
 func TestExternalDetectorInheritsOpenAIBaseURL(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI: "codex",
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "codex",
 			Env: map[string]string{
 				"OPENAI_BASE_URL": "https://llm-router.internal.example.com/v1",
@@ -333,8 +317,8 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 
 	t.Run("inherits main workflow model", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:    "copilot",
-			Model: "claude-haiku-4.5",
+			Engine: &EngineConfig{ID: "copilot"},
+			Model:  "claude-haiku-4.5",
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -361,13 +345,11 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 
 	t.Run("inherits model mappings into AWF config", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:    "copilot",
-			Model: "haiku",
-			Slices: FeatureSlices{
-				ModelPolicy: modelpolicy.Resolved{
-					Aliases: map[string][]string{
-						"haiku": {"copilot/claude-haiku-4.5"},
-					},
+			Engine: &EngineConfig{ID: "copilot"},
+			Model:  "haiku",
+			ModelPolicy: modelpolicy.Resolved{
+				Aliases: map[string][]string{
+					"haiku": {"copilot/claude-haiku-4.5"},
 				},
 			},
 			SafeOutputs: &SafeOutputsConfig{
@@ -388,8 +370,8 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 
 	t.Run("inherits threat-detection-specific model override", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:    "copilot",
-			Model: "claude-sonnet-4.6",
+			Engine: &EngineConfig{ID: "copilot"},
+			Model:  "claude-sonnet-4.6",
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					Model: "claude-haiku-4.5",
@@ -410,14 +392,12 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 
 	t.Run("inherits default AI credits pricing into AWF config", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:    "copilot",
-			Model: "custom-model",
-			Slices: FeatureSlices{
-				ModelPolicy: modelpolicy.Resolved{
-					DefaultPricing: &AiCreditsPricingConfig{
-						Input:  3.0,
-						Output: 15.0,
-					},
+			Engine: &EngineConfig{ID: "copilot"},
+			Model:  "custom-model",
+			ModelPolicy: modelpolicy.Resolved{
+				DefaultPricing: &AiCreditsPricingConfig{
+					Input:  3.0,
+					Output: 15.0,
 				},
 			},
 			SafeOutputs: &SafeOutputsConfig{
@@ -436,36 +416,16 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		}
 	})
 
-	t.Run("Pi detection engine override on Copilot main workflow strips pi/ prefix", func(t *testing.T) {
-		// Main engine is Copilot, but the detection engine is explicitly pi.
-		// After Pi->Copilot normalization, the model must be extracted from the
-		// "pi/model-name" form so the Copilot CLI receives a bare model ID.
+	t.Run("deprecated flag does not normalize an unsupported Pi override to Copilot", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:     "copilot",
-			Model:  "copilot/gpt-5.4",
-			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
-			SafeOutputs: &SafeOutputsConfig{
-				ThreatDetection: &ThreatDetectionConfig{
-					EngineConfig: &EngineConfig{
-						ID: "pi",
-					},
-				},
-			},
+			Engine:         &EngineConfig{ID: "copilot"},
+			Model:          "copilot/gpt-5.4",
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}},
+			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
+				EngineConfig: &EngineConfig{ID: "pi"},
+			}},
 		}
-
-		steps := compiler.buildExternalDetectorExecutionStep(data)
-		if len(steps) == 0 {
-			t.Fatal("expected non-empty steps")
-		}
-		allSteps := strings.Join(steps, "")
-
-		// The pi/ prefix must be stripped; Copilot CLI expects a bare model ID.
-		if !strings.Contains(allSteps, "COPILOT_MODEL: gpt-5.4") {
-			t.Errorf("expected COPILOT_MODEL to be bare 'gpt-5.4' after Pi prefix stripping; got:\n%s", allSteps)
-		}
-		if strings.Contains(allSteps, "COPILOT_MODEL: copilot/gpt-5.4") {
-			t.Errorf("COPILOT_MODEL must not retain the 'copilot/' prefix; got:\n%s", allSteps)
-		}
+		require.ErrorContains(t, compiler.validateBundledDetectionEngine(data), `"pi" cannot replace main engine "copilot"`)
 	})
 
 	t.Run("Pi main workflow with explicit Copilot detection engine does not strip model", func(t *testing.T) {
@@ -473,8 +433,8 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		// The model should NOT be normalised because originalEngineID is "copilot",
 		// not "pi", so extractPiModelID must not be called.
 		data := &WorkflowData{
-			AI:    "pi",
-			Model: "copilot/gpt-5.4",
+			Engine: &EngineConfig{ID: "pi"},
+			Model:  "copilot/gpt-5.4",
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					EngineConfig: &EngineConfig{
@@ -497,32 +457,17 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		}
 	})
 
-	t.Run("strips pi/ provider prefix for Pi-engine main workflow with no detection override", func(t *testing.T) {
-		// Main engine is Pi with a provider-scoped model; no detection engine override.
-		// getThreatDetectionEngineID normalizes Pi → Copilot, so extractPiModelID must
-		// fire and strip the "pi/" prefix so the Copilot CLI receives a bare model ID.
+	t.Run("Pi main workflow preserves its provider-scoped model with the deprecated flag", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:     "pi",
-			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
-			Model:  "pi/claude-haiku-4.5",
-			SafeOutputs: &SafeOutputsConfig{
-				ThreatDetection: &ThreatDetectionConfig{},
-			},
+			Engine:         &EngineConfig{ID: "pi"},
+			Model:          "copilot/claude-haiku-4.5",
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}},
+			SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
-
-		steps := compiler.buildExternalDetectorExecutionStep(data)
-		if len(steps) == 0 {
-			t.Fatal("expected non-empty steps")
-		}
-		allSteps := strings.Join(steps, "")
-
-		// The "pi/" prefix must be stripped; the bare model ID is expected.
-		if strings.Contains(allSteps, "COPILOT_MODEL: pi/") {
-			t.Errorf("expected provider prefix to be stripped from COPILOT_MODEL; got:\n%s", allSteps)
-		}
-		if !strings.Contains(allSteps, "COPILOT_MODEL: claude-haiku-4.5") {
-			t.Errorf("expected COPILOT_MODEL to be bare 'claude-haiku-4.5' after Pi prefix stripping; got:\n%s", allSteps)
-		}
+		steps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
+		require.Contains(t, steps, "GH_AW_PI_MODEL: copilot/claude-haiku-4.5")
+		require.Contains(t, steps, "stage_threat_detection_runtime.cjs\" pi")
+		require.NotContains(t, steps, "COPILOT_MODEL:")
 	})
 }
 
@@ -531,7 +476,7 @@ func TestBuildExternalDetectorWorkflowDataMaxAICredits(t *testing.T) {
 
 	t.Run("uses detection runtime default expression when threat-detection max-ai-credits is unset", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
+			Engine: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -549,7 +494,7 @@ func TestBuildExternalDetectorWorkflowDataMaxAICredits(t *testing.T) {
 
 	t.Run("uses explicit threat-detection max-ai-credits when provided", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
+			Engine: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					MaxAICredits: 777,
@@ -576,10 +521,10 @@ func TestBuildExternalDetectorWorkflowDataMaxAICreditsNotInheritedFromMainAgent(
 	// detector must use its own runtime default expression rather than silently
 	// inheriting the agent budget.
 	data := &WorkflowData{
-		AI: "copilot",
-		Slices: FeatureSlices{
-			Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 500}}, // explicit agent budget
-		},
+		// explicit agent budget
+
+		Engine:  &EngineConfig{ID: "copilot"},
+		Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 500}},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
 				// max-ai-credits intentionally omitted
@@ -608,8 +553,7 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 	// discarding Version and installing the package's "latest" release instead.
 	t.Run("no override present inherits Version/Config/Args/HarnessScript/Driver", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "opencode",
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID:            "opencode",
 				Version:       "1.2.14",
 				LLMProvider:   LLMProviderGitHub,
@@ -649,8 +593,7 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 
 	t.Run("explicit override takes precedence over main engine config", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "opencode",
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID:      "opencode",
 				Version: "1.2.14",
 			},
@@ -675,8 +618,7 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 
 	t.Run("does not inherit main-engine fields when resolved detection engine differs", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "pi",
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID:            "pi",
 				Version:       "9.9.9-pi-only",
 				Config:        "pi-config",
@@ -712,7 +654,7 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 
 	t.Run("no main engine config falls back to bare ID", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
+			Engine: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -735,11 +677,8 @@ func TestBuildExternalDetectorWorkflowDataInheritsMaxTurnCacheMisses(t *testing.
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI:           "copilot",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		Slices: FeatureSlices{
-			Budgets: budgets.Config{MaxTurnCacheMisses: 500},
-		},
+		Engine:  &EngineConfig{ID: "copilot"},
+		Budgets: budgets.Config{MaxTurnCacheMisses: 500},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -760,11 +699,8 @@ func TestBuildExternalDetectorWorkflowDataPreservesExplicitEngineMaxTurns(t *tes
 		},
 	})
 	data := &WorkflowData{
-		AI:           "claude",
-		EngineConfig: &EngineConfig{ID: "claude", deprecatedMaxTurns: "10"},
-		Slices: FeatureSlices{
-			Budgets: budgets.Config{MaxTurns: "10"},
-		},
+		Engine:  &EngineConfig{ID: "claude", DeprecatedMaxTurns: "10"},
+		Budgets: budgets.Config{MaxTurns: "10"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
 				EngineConfig: detectorEngineConfig,

@@ -25,10 +25,10 @@ func TestResolveActivationCredentialsImportPrecedence(t *testing.T) {
 
 		data, err := NewCompiler().ParseWorkflowFile(mainPath)
 		require.NoError(t, err)
-		assert.Equal(t, "${{ secrets.TOKEN_A }}", data.Slices.ActivationCredentials.GitHubToken)
-		require.NotNil(t, data.Slices.ActivationCredentials.GitHubApp)
-		assert.Equal(t, "${{ vars.APP_A }}", data.Slices.ActivationCredentials.GitHubApp.AppID)
-		assert.Equal(t, "${{ secrets.KEY_A }}", data.Slices.ActivationCredentials.GitHubApp.PrivateKey)
+		assert.Equal(t, "${{ secrets.TOKEN_A }}", data.Triggers.ActivationCredentials.GitHubToken)
+		require.NotNil(t, data.Triggers.ActivationCredentials.GitHubApp)
+		assert.Equal(t, "${{ vars.APP_A }}", data.Triggers.ActivationCredentials.GitHubApp.AppID)
+		assert.Equal(t, "${{ secrets.KEY_A }}", data.Triggers.ActivationCredentials.GitHubApp.PrivateKey)
 	})
 
 	t.Run("main workflow token overrides imports", func(t *testing.T) {
@@ -41,8 +41,8 @@ func TestResolveActivationCredentialsImportPrecedence(t *testing.T) {
 
 		data, err := NewCompiler().ParseWorkflowFile(mainPath)
 		require.NoError(t, err)
-		assert.Equal(t, "${{ secrets.TOKEN_MAIN }}", data.Slices.ActivationCredentials.GitHubToken)
-		assert.Nil(t, data.Slices.ActivationCredentials.GitHubApp)
+		assert.Equal(t, "${{ secrets.TOKEN_MAIN }}", data.Triggers.ActivationCredentials.GitHubToken)
+		assert.Nil(t, data.Triggers.ActivationCredentials.GitHubApp)
 	})
 
 	t.Run("non-mapping on metadata in imports is ignored", func(t *testing.T) {
@@ -57,6 +57,6 @@ func TestResolveActivationCredentialsImportPrecedence(t *testing.T) {
 		}
 		err := compiler.resolveActivationCredentials(map[string]any{"on": "issues"}, data, importsResult)
 		require.NoError(t, err)
-		assert.Equal(t, "${{ secrets.TOKEN_A }}", data.Slices.ActivationCredentials.GitHubToken)
+		assert.Equal(t, "${{ secrets.TOKEN_A }}", data.Triggers.ActivationCredentials.GitHubToken)
 	})
 }

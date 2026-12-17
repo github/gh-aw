@@ -3,7 +3,6 @@ package workflow
 import (
 	"strings"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -43,17 +42,17 @@ func claudeArgsSettingsValue(args []string) (string, bool) {
 // claudeDetectionSettings returns the --settings value for claude_harness.cjs in a
 // Claude-on-Copilot detection run: the workflow's own --settings from engine.args
 // on the bundled detector path.
-func claudeDetectionSettings(workflowData *WorkflowData) string {
-	if !claudeUsesCopilotInference(workflowData) || workflowData.EngineConfig == nil ||
-		!isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData) {
+func claudeDetectionSettings(workflowData *EngineRun) string {
+	if !claudeUsesCopilotInference(workflowData) || workflowData.EngineConfig() == nil {
 		return ""
 	}
-	settings, found := claudeArgsSettingsValue(workflowData.EngineConfig.Args)
+	settings, found := claudeArgsSettingsValue(workflowData.EngineConfig().Args)
 	claudeSettingsLog.Printf("Using workflow-provided --settings for detection run: found=%t", found)
 	return settings
 }
 
 // claudeUsesCopilotInference reports whether Claude Code runs on GitHub Copilot inference.
-func claudeUsesCopilotInference(workflowData *WorkflowData) bool {
+func claudeUsesCopilotInference(input engineInput) bool {
+	workflowData := engineSettings(input)
 	return NewClaudeEngine().ResolveLLMProvider(workflowData) == LLMProviderGitHub
 }

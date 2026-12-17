@@ -208,7 +208,7 @@ Test workflow with permissions but checkout should be conditional.
 			// Compile workflow
 			compiler := NewCompiler()
 			// Use dev mode to test with local action paths
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 			if err := compiler.CompileWorkflow(workflowPath); err != nil {
 				t.Fatalf("Failed to compile workflow: %v", err)
 			}

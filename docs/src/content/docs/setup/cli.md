@@ -49,6 +49,7 @@ The `--timeout` flag accepts integer minutes or a Go duration. Bare integers wit
 | `compile` | Emits specially configured lock files for development testing; does not dispatch them. |
 | `edit` | Validates and prints changed workflow content without writing or compiling. |
 | `env otel` | Validates inputs and checks GitHub access without contacting the exporter or changing settings. |
+| `fix` | Previews codemods without writing files, even when combined with `--write`. |
 | `run` | Previews dispatch without triggering a run; preparation can still compile, enable, or push workflows. |
 | `logs` (`--only-dry-run`) | Filters for dry-run workflow runs; does not preview log collection. |
 
@@ -387,7 +388,7 @@ The Go secret-upload and Actions-variable storage paths enforce this separation 
 
 #### `fix`
 
-Auto-fix deprecated workflow fields using codemods. Runs in dry-run mode by default; use `--write` to apply changes.
+Auto-fix deprecated workflow fields using codemods. Runs in dry-run mode by default; use `--write` to apply changes. `--dry-run` overrides `--write`, and `--dry-run=false` alone does not enable writes.
 
 ```bash wrap
 gh aw fix                              # Check all workflows (dry-run)
@@ -396,7 +397,7 @@ gh aw fix my-workflow --write          # Fix specific workflow
 gh aw fix --list-codemods              # List available codemods
 ```
 
-**Options:** `--dir/-d`, `--disable-codemod`, `--list-codemods`, `--write`
+**Options:** `--dir/-d`, `--disable-codemod`, `--list-codemods`, `--write`, `--dry-run`
 
 Without `--write`, no files are modified. With `--write`, `fix` writes the updated
 workflow files, deletes the deprecated `.github/aw/schemas/agentic-workflow.json` and
@@ -455,7 +456,7 @@ The workflow argument accepts a workflow name, a Markdown filename, or a path. W
 
 **Options:** `--set`, `--unset`, `--add`, `--remove`, `--add-import`, `--remove-import`, `--add-skill`, `--remove-skill`, `--schedule`, `--dry-run`, `--dir/-d`
 
-The `--set`, `--unset`, `--add`, and `--remove` flags are repeatable and take a frontmatter path, such as `--set engine.model=small`. Use `--schedule off` to remove an existing schedule.
+The optional positional assignment uses `path: value`. The repeatable `--set`, `--add`, and `--remove` flags use `path=value`, such as `--set engine.model=small`; `--unset` takes a path without a value. Use `--schedule off` to remove an existing schedule.
 
 #### `compile`
 
@@ -483,7 +484,9 @@ If the repository root contains an [`aw.yml` manifest](/gh-aw/reference/aw-yml-p
 
 Unlike `gh aw upgrade`, `gh aw compile` does not run codemods unless you pass `--fix`.
 
-**Options:** `--action-mode`, `--action-tag`, `--actionlint`, `--actions-lock`, `--actions-repo`, `--allow-action-refs`, `--allow-experimental`, `--approve`, `--dependabot`, `--dry-run`, `--dir/-d`, `--engine/-e`, `--environment`, `--fail-fast`, `--fix`, `--force/-f`, `--force-refresh-action-pins`, `--force-refresh-container-pins`, `--gh-aw-ref`, `--ghes`, `--grant`, `--grype`, `--json/-j`, `--logical-repo/-l`, `--models`, `--no-check-update`, `--no-emit`, `--no-lint`, `--no-logo`, `--poutine`, `--purge`, `--refresh-stop-time`, `--require-self-hosted-runners`, `--runner-guard`, `--sbom`, `--schedule-seed`, `--shellcheck`, `--show-all`, `--staged`, `--stats`, `--strict`, `--syft`, `--trial`, `--validate`, `--validate-images`, `--watch/-w`, `--yamllint`, `--zizmor`
+**Options:** `--action-mode`, `--action-tag`, `--actionlint`, `--actions-lock`, `--actions-repo`, `--allow-action-refs`, `--allow-experimental`, `--approve`, `--dependabot`, `--dry-run`, `--dir/-d`, `--engine/-e`, `--environment`, `--fail-fast`, `--fix`, `--force/-f`, `--force-refresh-action-pins`, `--force-refresh-container-pins`, `--gh-aw-ref`, `--ghes`, `--grant`, `--grype`, `--json/-j`, `--logical-repo/-l`, `--models`, `--no-check-update`, `--no-emit`, `--no-lint`, `--no-logo`, `--poutine`, `--purge`, `--refresh-stop-time`, `--require-self-hosted-runners`, `--runner-guard`, `--sbom`, `--schedule-seed`, `--shellcheck`, `--show-all`, `--staged`, `--stats`, `--strict`, `--syft`, `--trial`, `--validate`, `--validate-images`, `--watch/-w`, `--workers`, `--yamllint`, `--zizmor`
+
+**`--workers <n>` flag:** `gh aw compile` and `gh aw compile --dir <path>` compile workflows in parallel by default. Omit the flag or use `0` to use Go's `GOMAXPROCS`. Use `--workers 4` to compile at most four files at once or `--workers 1` for sequential compilation. Negative values are invalid. Explicit file arguments, single files, watch mode, MCP progress reporting, and `--force-refresh-action-pins` stay sequential.
 
 **`--actions-lock` flag:** After successful compilation and companion workflow generation, run `gh actions-lock --no-narrow` from the repository root to update `.github/workflows/actions.lock`. The extension scans all workflows in its default directory, even when compiling specific files or using `--dir`. `--no-narrow` preserves SHA-pinned action references. Install the extension separately with `gh extension install github/gh-actions-lock`; compilation never installs it. Extension failures fail the command without rolling back compiled files. Extension output goes to stderr, preserving `--json` output on stdout. Cannot be combined with `--no-emit`, `--read-only` (a supported flag hidden from help), `--watch`, or `--dry-run`: the extension performs repository-wide post-processing beyond emitted compiler files. This integration does not replace `.github/aw/actions-lock.json` or change existing pin resolution.
 
@@ -789,6 +792,10 @@ Episode grouping requires a nonempty `context.episode_id`; runs without it remai
 
 > [!NOTE]
 > A downstream warning that a workflow file returned HTTP 404 does not mean `gh aw logs` failed to download the run. The command downloads run artifacts by run ID; workflow source lookup is a separate operation performed by the consumer. GitHub's workflows API can retain entries for deleted or renamed files. Live-inventory consumers should ignore non-active workflows and paths absent from the repository contents listing. Historical consumers should use each JSON run's `repository`, `workflow_path`, and `sha` fields instead of the current default branch, and treat missing source as unavailable metadata rather than a failed log download.
+
+With `--repo [HOST/]OWNER/REPO`, `gh aw logs` looks up jobs and pull requests
+in the selected repository, even outside a Git checkout. The selection takes
+precedence over `GH_REPO` and the current checkout.
 
 Logs preserve each run's raw GitHub conclusion. `job_count: 0` means the Jobs API
 confirmed no jobs for that attempt; an absent `job_count` means unavailable evidence.
@@ -1903,12 +1910,14 @@ The compiled agent job automatically runs `configure_gh_for_ghe.sh` before the a
 
 Custom workflow jobs and the safe-outputs job also derive `GH_HOST` from `GITHUB_SERVER_URL` at startup. On github.com this is a no-op; on GHES or GHEC it ensures `gh` targets the correct instance automatically.
 
-For custom `steps:` that require additional authentication setup (for example, when running `gh` commands without a `GH_TOKEN` in scope), the helper script is available:
+For custom `steps:` that need to configure `gh`, run the setup action earlier in the same job, then use the helper script:
 
 ```yaml wrap
 steps:
   - name: Configure gh for GHE
-    run: source /opt/gh-aw/actions/configure_gh_for_ghe.sh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    run: source "${RUNNER_TEMP}/gh-aw/actions/configure_gh_for_ghe.sh"
 
   - name: Fetch repository data
     env:
@@ -1918,7 +1927,7 @@ steps:
       gh pr list --state open --limit 200 --json number,title
 ```
 
-The setup action installs the script at `/opt/gh-aw/actions/configure_gh_for_ghe.sh`. If `GH_TOKEN` is already set, the script skips `gh auth login` and only exports `GH_HOST`.
+By default, the setup action copies the script to `${RUNNER_TEMP}/gh-aw/actions/`. On enterprise hosts, the script requires `GH_TOKEN` and exports `GH_HOST`.
 
 > [!NOTE]
 > Custom steps run outside the agent firewall sandbox and have access to standard GitHub Actions environment variables including `GITHUB_SERVER_URL`, `GITHUB_TOKEN`, and `GH_TOKEN`.

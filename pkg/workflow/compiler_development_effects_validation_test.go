@@ -21,14 +21,14 @@ func TestDryRunRejectsResolvedSafeOutputHostEffects(t *testing.T) {
 		{"safe-outputs.steps", WorkflowData{SafeOutputs: &SafeOutputsConfig{Steps: []any{map[string]any{"run": "echo unsafe"}}}}},
 		{"safe-outputs.threat-detection.steps", WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{Steps: []any{map[string]any{"run": "echo unsafe"}}}}}},
 		{"safe-outputs.threat-detection.post-steps", WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{PostSteps: []any{map[string]any{"run": "echo unsafe"}}}}}},
-		{"secret-masking.steps", WorkflowData{Slices: FeatureSlices{SecretMasking: secretmasking.Config{Steps: []map[string]any{{"run": "echo unsafe"}}}}}},
+		{"secret-masking.steps", WorkflowData{SecretMasking: secretmasking.Config{Steps: []map[string]any{{"run": "echo unsafe"}}}}},
 		{"safe-outputs.actions", WorkflowData{SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{"publish": {Uses: "./action", Env: map[string]string{"TOKEN": "${{ secrets.TOKEN }}"}}}}}},
 		{"safe-outputs.id-token", WorkflowData{SafeOutputs: &SafeOutputsConfig{IDToken: &write}}},
 	} {
 		t.Run(test.field, func(t *testing.T) {
 			c := NewCompiler()
 			require.NoError(t, c.validateDryRunEffects(&test.data), "normal compilation is unchanged")
-			c.SetDryRun(true)
+			c.dryRun = true
 			err := c.validateDryRunEffects(&test.data)
 			require.ErrorContains(t, err, test.field)
 			assert.NotContains(t, err.Error(), "echo unsafe")
@@ -36,8 +36,7 @@ func TestDryRunRejectsResolvedSafeOutputHostEffects(t *testing.T) {
 		})
 	}
 	none := "none"
-	c := NewCompiler()
-	c.SetDryRun(true)
+	c := NewFileCompiler(CompilerOptions{DryRun: true})
 	require.NoError(t, c.validateDryRunEffects(&WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{IDToken: &none, ThreatDetection: &ThreatDetectionConfig{}},
 	}))
@@ -54,7 +53,7 @@ func TestDryRunBuiltinJobCustomizationFailsClosed(t *testing.T) {
 				data := &WorkflowData{Jobs: map[string]any{name: map[string]any{field: true}}}
 				c := NewCompiler()
 				require.NoError(t, c.validateDryRunEffects(data), "normal compilation is unchanged")
-				c.SetDryRun(true)
+				c.dryRun = true
 				require.ErrorContains(t, c.validateDryRunEffects(data), "jobs."+name+"."+field)
 			})
 		}
@@ -92,10 +91,7 @@ func TestDryRunRejectsDeclaredAndImportedResolvedHostEffects(t *testing.T) {
 				require.NoError(t, os.Mkdir(filepath.Join(dir, "action"), 0700))
 				require.NoError(t, os.WriteFile(filepath.Join(dir, "action", "action.yml"), []byte("name: Publish\ndescription: Publish results\ninputs: {}\nruns:\n  using: composite\n  steps: []\n"), 0600))
 				require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\nengine: copilot\n"+declaration+"---\nAnalyze the repository.\n"), 0600))
-				c := NewCompiler()
-				c.SetSkipValidation(true)
-				c.SetApprove(true)
-				c.SetDryRun(true)
+				c := NewFileCompiler(CompilerOptions{Approve: true, DryRun: true})
 				if imported && (test.field == "safe-outputs.actions" || test.field == "safe-outputs.id-token") {
 					// These globals are not propagated by the import merger.
 					data, err := c.ParseWorkflowFile(path)
@@ -108,7 +104,7 @@ func TestDryRunRejectsDeclaredAndImportedResolvedHostEffects(t *testing.T) {
 				}
 				require.ErrorContains(t, c.CompileWorkflow(path), test.field)
 				require.NoFileExists(t, filepath.Join(dir, "workflow.lock.yml"))
-				c.SetDryRun(false)
+				c.dryRun = false
 				require.NoError(t, c.CompileWorkflow(path), "normal compilation still supports the declarations")
 			})
 		}
@@ -131,13 +127,10 @@ jobs:
 ---
 Analyze the repository.
 `), 0600))
-	c := NewCompiler()
-	c.SetSkipValidation(true)
-	c.SetApprove(true)
-	c.SetDryRun(true)
+	c := NewFileCompiler(CompilerOptions{Approve: true, DryRun: true})
 	require.ErrorContains(t, c.CompileWorkflow(path), "jobs.upload_assets.restore-memory")
 	require.NoFileExists(t, filepath.Join(dir, "workflow.lock.yml"))
-	c.SetDryRun(false)
+	c.dryRun = false
 	require.ErrorContains(t, c.CompileWorkflow(path), "jobs.upload_assets: this name is reserved")
 	require.NoFileExists(t, filepath.Join(dir, "workflow.lock.yml"))
 }

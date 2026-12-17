@@ -26,8 +26,6 @@ safe-outputs:
     close-older-key: smoke-copilot-dynamic-workflow
     labels: [automation, testing, "backlog:smoke-tests"]
 timeout-minutes: 10
-features:
-  gh-aw-detection: false
 evals:
   - id: dynamic-workflow-completed
     question: Does the report show a completed smoke-copilot-dynamic-workflow run with the exact marker GH_AW_DYNAMIC_WORKFLOW_SMOKE_OK, packageVersion 1, supportFile support/.fixture.json, and one subagent?

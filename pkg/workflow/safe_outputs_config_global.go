@@ -73,7 +73,7 @@ func (c *Compiler) extractGlobalConfigFields(outputMap map[string]any, config *S
 			config.Staged = &value
 		}
 	}
-	if c.forceStaged || c.dryRun {
+	if c.forceStaged {
 		value := TemplatableBool("true")
 		config.Staged = &value
 	}

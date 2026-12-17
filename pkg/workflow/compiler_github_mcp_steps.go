@@ -3,12 +3,36 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"os"
+	"path"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 )
+
+func (c *Compiler) buildAgentRateLimitSteps(data *WorkflowData) executionStepPair {
+	setup := gatewaySetupServers(data)
+	if !slices.Contains(setup.names, "github") {
+		return executionStepPair{}
+	}
+	// Both snapshots must observe the same identity and token precedence as GitHub MCP.
+	token := collectMCPEnvironmentVariables(setup.tools, setup.names, data, false)["GITHUB_MCP_SERVER_TOKEN"]
+	pin := c.getCachedActionPin("actions/github-script", data)
+	snapshot := func(phase, condition string) string {
+		return "      - name: Log GitHub rate limits at agent " + phase + "\n" + condition +
+			"        continue-on-error: true\n" +
+			"        uses: " + pin + "\n" +
+			"        with:\n" +
+			"          github-token: " + token + "\n" +
+			"          script: |\n" +
+			"            const { setupGlobals } = require('" + path.Join(SetupActionDestination, "setup_globals.cjs") + "');\n" +
+			"            setupGlobals(core, github, context, exec, io, getOctokit);\n" +
+			"            const { fetchAndLogRateLimit } = require('" + path.Join(SetupActionDestination, "github_rate_limit_logger.cjs") + "');\n" +
+			"            await fetchAndLogRateLimit(github, 'agent_" + phase + "', true);\n"
+	}
+	return executionStepPair{before: snapshot("start", ""), after: snapshot("end", "        if: always()\n")}
+}
 
 // githubLockdownDetectionStepEnabled reports whether the determine-automatic-lockdown step
 // is generated for a workflow. Consumers that reference the step outputs (guard policies,
@@ -40,13 +64,14 @@ func githubLockdownDetectionStepEnabled(data *WorkflowData) bool {
 	if staticEnclaveWriteSinkGuardPolicy(data) != nil {
 		return true
 	}
-	if githubTool, hasGitHub := data.Tools["github"]; hasGitHub {
-		return githubTool != false
+	tools := data.EffectiveTools()
+	if tools.GitHub != nil {
+		return true
 	}
 	// Default-tool resolution removes the "github" key when tools.github is false, so an
 	// absent key is only a refusal when it was explicitly disabled in the frontmatter.
-	_, explicitlyDisabled := data.ExplicitlyDisabledTools["github"]
-	return !explicitlyDisabled
+	_, explicitlyDisabled := tools.ExplicitlyDisabledTools["github"]
+	return !explicitlyDisabled && !tools.IsDisabled("github")
 }
 
 // githubLockdownStepConfiguredGuardValues extracts the guard policy configuration already
@@ -84,7 +109,7 @@ func githubLockdownStepConfiguredGuardValues(githubTool any) (minIntegrity strin
 // This applies regardless of whether a GitHub App token is configured, because repo-scoping
 // is not a substitute for author-integrity filtering inside a repository.
 func (c *Compiler) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder, data *WorkflowData) error {
-	githubTool := data.Tools["github"]
+	githubTool := data.EffectiveTools().GitHub.ToMap()
 	if !githubLockdownDetectionStepEnabled(data) {
 		githubConfigLog.Print("Skipping GitHub MCP lockdown detection step: GitHub tool not enabled")
 		return nil
@@ -104,7 +129,7 @@ func (c *Compiler) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder,
 	pinnedAction, err := c.getActionPinWithData(actionRepo, actionVersion, data)
 	if err != nil {
 		githubConfigLog.Printf("Failed to resolve %s@%s: %v", actionRepo, actionVersion, err)
-		if hasExactActionPinMapping(actionRepo, actionVersion, data) {
+		if c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
 			return fmt.Errorf("failed to resolve mapped action %s@%s: %w", actionRepo, actionVersion, err)
 		} else {
 			// In strict mode, this error would have been returned by getActionPinWithData.
@@ -112,7 +137,7 @@ func (c *Compiler) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder,
 			pinnedAction = fmt.Sprintf("%s@%s", actionRepo, actionVersion)
 		}
 	}
-	if pinnedAction == "" && hasExactActionPinMapping(actionRepo, actionVersion, data) {
+	if pinnedAction == "" && c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
 		return fmt.Errorf("failed to resolve mapped action %s@%s: target has no available pin", actionRepo, actionVersion)
 	}
 
@@ -120,7 +145,7 @@ func (c *Compiler) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder,
 
 	// Generate the step using the determine_automatic_lockdown.cjs action
 	stepName := "      - name: Determine automatic lockdown mode for GitHub MCP Server"
-	if hasExactActionPinMapping(actionRepo, actionVersion, data) {
+	if c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
 		stepName += exactPinMappingMarker
 	}
 	yaml.WriteString(stepName + "\n")
@@ -184,12 +209,12 @@ func (c *Compiler) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) []s
 	if usesTokenBrokerGitHubTool(data) {
 		return c.buildGitHubBrokerTokenStep(data, "github-mcp-app-token")
 	}
-	if data.ParsedTools == nil || data.ParsedTools.GitHub == nil || data.ParsedTools.GitHub.GitHubApp == nil {
+	if data.Tools == nil || data.Tools.GitHub == nil || data.Tools.GitHub.GitHubApp == nil {
 		githubConfigLog.Print("Skipping GitHub MCP app token minting: no github-app configuration on GitHub tool")
 		return nil
 	}
 
-	app := data.ParsedTools.GitHub.GitHubApp
+	app := data.Tools.GitHub.GitHubApp
 	if isGitHubAppTokenForCLIProxy(data) && isCliProxyNeeded(data) && app.ShouldIgnoreMissingKey() {
 		appCopy := *app
 		appCopy.IgnoreIfMissing = false
@@ -197,9 +222,8 @@ func (c *Compiler) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) []s
 	}
 	githubConfigLog.Printf("Generating GitHub App token minting step for GitHub MCP server: client-id=%s", app.AppID)
 
-	// Clone cached permissions before applying app-specific overrides via permissions.Set()
-	// below so in-place mutation cannot corrupt per-compile cached state.
-	permissions := c.cachedPermissions(data).Clone()
+	// App overrides must not change the workflow or agent permissions.
+	permissions := data.Permissions.Clone()
 
 	// Apply extra permissions from github-app.permissions (nested wins over job-level)
 	if len(app.Permissions) > 0 {
@@ -208,13 +232,13 @@ func (c *Compiler) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) []s
 			scope := convertStringToPermissionScope(key)
 			if scope == "" {
 				msg := fmt.Sprintf("Unknown permission scope %q in tools.github.github-app.permissions. Valid scopes include: members, organization-administration, team-discussions, organization-members, administration, etc.", key)
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
+				c.emitDiagnostic(console.FormatWarningMessage(msg))
 				continue
 			}
 			level := strings.ToLower(strings.TrimSpace(val))
 			if level != string(PermissionRead) && level != string(PermissionNone) {
 				msg := fmt.Sprintf("Unknown permission level %q for scope %q in tools.github.github-app.permissions. Valid levels are: read, none.", val, key)
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
+				c.emitDiagnostic(console.FormatWarningMessage(msg))
 				continue
 			}
 			permissions.Set(scope, PermissionLevel(level))
@@ -254,10 +278,10 @@ func (c *Compiler) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) []s
 // lists. Static frontmatter lists are joined as comma-separated values, while user-provided
 // GitHub Actions expressions are passed verbatim so GitHub Actions evaluates them.
 func parseGuardVarsStepExtraValues(data *WorkflowData) (blockedUsers string, trustedUsers string, approvalLabels string) {
-	if data.ParsedTools == nil || data.ParsedTools.GitHub == nil {
+	if data.Tools == nil || data.Tools.GitHub == nil {
 		return "", "", ""
 	}
-	gh := data.ParsedTools.GitHub
+	gh := data.Tools.GitHub
 	switch {
 	case len(gh.BlockedUsers) > 0:
 		blockedUsers = strings.Join(gh.BlockedUsers, ",")
@@ -280,12 +304,11 @@ func parseGuardVarsStepExtraValues(data *WorkflowData) (blockedUsers string, tru
 }
 
 func (c *Compiler) generateParseGuardVarsStep(yaml *strings.Builder, data *WorkflowData) {
-	githubTool, hasGitHub := data.Tools["github"]
-	if !hasGitHub || githubTool == false {
+	githubToolMap := data.EffectiveTools().GitHub.ToMap()
+	if githubToolMap == nil {
 		githubConfigLog.Print("Skipping parse-guard-vars step: GitHub tool not enabled")
 		return
 	}
-	githubToolMap, _ := githubTool.(map[string]any)
 
 	// Only generate the step when guard policies are configured.
 	if len(getGitHubGuardPolicies(githubToolMap)) == 0 {

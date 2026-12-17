@@ -30,9 +30,9 @@ type fileRenderConfig struct {
 	Files []fileRenderItem `json:"files"`
 }
 
-func generateSafeOutputsSetup(c *Compiler, yaml *strings.Builder, safeOutputConfig string, workflowData *WorkflowData) error {
+func generateSafeOutputsSetup(c *Compiler, markdownPath string, yaml *strings.Builder, safeOutputConfig string, workflowData *WorkflowData) (map[string]string, error) {
 	if !HasSafeOutputsEnabled(workflowData.SafeOutputs) {
-		return nil
+		return nil, nil
 	}
 	safeOutputsSetupLog.Printf("Generating safe outputs setup: configLen=%d", len(safeOutputConfig))
 	sanitizedConfig, envKeys, envValues := buildSafeOutputsConfigRuntimeData(safeOutputConfig)
@@ -77,9 +77,9 @@ func generateSafeOutputsSetup(c *Compiler, yaml *strings.Builder, safeOutputConf
 		yaml.WriteString(generateGitHubScriptWithRequire("create_files.cjs"))
 	}
 
-	toolsMetaJSON, err := generateToolsMetaJSON(workflowData, c.markdownPath, c.getSharedImportCache())
+	toolsMetaJSON, err := generateToolsMetaJSON(&c.workflowReads, workflowData, markdownPath, c.getSharedImportCache())
 	if err != nil {
-		return fmt.Errorf("generating tools meta JSON: %w", err)
+		return nil, fmt.Errorf("generating tools meta JSON: %w", err)
 	}
 	sanitizedToolsMetaJSON, toolsMetaEnvKeys, toolsMetaEnvValues := buildToolsMetaRuntimeData(toolsMetaJSON)
 
@@ -125,7 +125,17 @@ func generateSafeOutputsSetup(c *Compiler, yaml *strings.Builder, safeOutputConf
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString(generateGitHubScriptWithRequire("generate_safe_outputs_tools.cjs"))
-	return nil
+	// Forward only workflow inputs, not the other bindings used to write config.json.
+	inputs := make(map[string]string)
+	for _, key := range envKeys {
+		if strings.HasPrefix(key, "GH_AW_INPUT_") {
+			inputs[key] = envValues[key]
+		}
+	}
+	if len(inputs) == 0 {
+		return nil, nil
+	}
+	return inputs, nil
 }
 
 func buildSafeOutputsConfigRuntimeEnvVars(safeOutputConfig string) ([]string, map[string]string) {

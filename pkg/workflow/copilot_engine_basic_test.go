@@ -83,7 +83,7 @@ func TestCopilotEngineInstallationSteps(t *testing.T) {
 
 	// Test with no version (firewall feature disabled by default)
 	workflowData := &WorkflowData{}
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 	// Secret validation is now in the activation job; installation only installs Copilot CLI.
 	if len(steps) != 1 {
 		t.Errorf("Expected 1 installation step, got %d", len(steps))
@@ -91,17 +91,17 @@ func TestCopilotEngineInstallationSteps(t *testing.T) {
 
 	// Test with version (firewall feature disabled by default)
 	workflowDataWithVersion := &WorkflowData{
-		EngineConfig: &EngineConfig{Version: "1.0.0"},
+		Engine: &EngineConfig{Version: "1.0.0"},
 	}
-	stepsWithVersion := engine.GetInstallationSteps(workflowDataWithVersion)
+	stepsWithVersion := engine.GetInstallationSteps(NewMainEngineRun(workflowDataWithVersion))
 	if len(stepsWithVersion) != 1 {
 		t.Errorf("Expected 1 installation step with version, got %d", len(stepsWithVersion))
 	}
 
 	workflowDataWithSDK := &WorkflowData{
-		EngineConfig: &EngineConfig{CopilotSDK: true},
+		Engine: &EngineConfig{CopilotSDK: true},
 	}
-	stepsWithSDK := engine.GetInstallationSteps(workflowDataWithSDK)
+	stepsWithSDK := engine.GetInstallationSteps(NewMainEngineRun(workflowDataWithSDK))
 	if len(stepsWithSDK) != 2 {
 		t.Fatalf("Expected 2 installation steps with copilot-sdk enabled, got %d", len(stepsWithSDK))
 	}
@@ -121,8 +121,8 @@ func TestCopilotEngineInstallationSteps(t *testing.T) {
 func TestCopilotEngineInstallationLeavesLSPToAgentSetup(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
+		DisplayName: "test-workflow",
+		Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"python": {
 				Command: "pyright-langserver",
 				Args:    []string{"--stdio"},
@@ -134,8 +134,8 @@ func TestCopilotEngineInstallationLeavesLSPToAgentSetup(t *testing.T) {
 	}
 
 	for _, command := range []string{"", "custom-copilot"} {
-		workflowData.EngineConfig = &EngineConfig{Command: command}
-		require.NotContains(t, stepsToString(engine.GetInstallationSteps(workflowData)), "Install Python LSP dependencies")
+		workflowData.Engine = &EngineConfig{Command: command}
+		require.NotContains(t, stepsToString(engine.GetInstallationSteps(NewMainEngineRun(workflowData))), "Install Python LSP dependencies")
 	}
 }
 
@@ -163,9 +163,9 @@ func TestCopilotEngineSkipInstallationWithCommand(t *testing.T) {
 
 	// Test with custom command - should skip installation
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{Command: "/usr/local/bin/custom-copilot"},
+		Engine: &EngineConfig{Command: "/usr/local/bin/custom-copilot"},
 	}
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	if len(steps) != 0 {
 		t.Errorf("Expected 0 installation steps when command is specified, got %d", len(steps))
@@ -173,12 +173,12 @@ func TestCopilotEngineSkipInstallationWithCommand(t *testing.T) {
 
 	// Test with custom command + firewall - should still install AWF runtime
 	workflowData = &WorkflowData{
-		EngineConfig: &EngineConfig{Command: "/usr/local/bin/custom-copilot"},
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		Engine: &EngineConfig{Command: "/usr/local/bin/custom-copilot"},
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		}},
+		},
 	}
-	steps = engine.GetInstallationSteps(workflowData)
+	steps = engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	if len(steps) == 0 {
 		t.Fatal("Expected installation steps when firewall is enabled with custom command")
@@ -284,18 +284,18 @@ func TestCopilotEngineInstallationWithCommandAndCopilotSDK(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Command:    tt.command,
 					CopilotSDK: true,
 				},
 			}
 			if tt.withFirewall {
-				workflowData.Slices.Network = NetworkPermissions{
+				workflowData.Network = NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				}
 			}
 
-			steps := engine.GetInstallationSteps(workflowData)
+			steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 			if len(steps) != tt.expectedSteps {
 				t.Fatalf("Expected %d installation steps, got %d", tt.expectedSteps, len(steps))
 			}
@@ -364,13 +364,13 @@ func TestCopilotEngineInstallationWithCopilotSDKDriver(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					CopilotSDK: true,
 					Driver:     tt.driver,
 				},
 			}
 
-			steps := engine.GetInstallationSteps(workflowData)
+			steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 			if len(steps) != 2 {
 				t.Fatalf("Expected 2 installation steps (Copilot CLI + SDK), got %d", len(steps))
 			}

@@ -56,7 +56,6 @@ imports:
       preset: feature_spec
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: accurate-review-coverage
     question: In a proposed report, does each selected PR's coverage status match its observed diff-read outcome, including Not attempted after the first integrity denial? Return UNKNOWN when no report is proposed.

@@ -39,7 +39,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"unicode"
@@ -67,7 +66,7 @@ func (c *Compiler) validatePythonPackagesWithPip(packages []string, packageType 
 	validatedPipPath, err := fileutil.ValidateExecutablePath(pipPath)
 	if err != nil {
 		pipValidationLog.Printf("Invalid pip executable path: %v", err)
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("%s package validation skipped: invalid pip executable path: %v", packageType, err)))
+		c.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("%s package validation skipped: invalid pip executable path: %v", packageType, err)))
 		return
 	}
 
@@ -81,7 +80,7 @@ func (c *Compiler) validatePythonPackagesWithPip(packages []string, packageType 
 		// Validate the package name against PyPI naming rules (PEP 508), even
 		// though the option terminator below also prevents option parsing.
 		if err := validatePipCommandPackageArg(pkgName); err != nil {
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("%s package name '%s' is invalid: %v", packageType, pkg, err)))
+			c.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("%s package name '%s' is invalid: %v", packageType, pkg, err)))
 			continue
 		}
 
@@ -100,14 +99,14 @@ func (c *Compiler) validatePythonPackagesWithPip(packages []string, packageType 
 			pipValidationLog.Printf("Package validation failed for %s: %v", pkg, err)
 			// Treat all pip validation errors as warnings, not compilation failures
 			// The package may be experimental, not yet published, or will be installed at runtime
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("%s package '%s' validation failed - skipping verification. Package may or may not exist on PyPI.", packageType, pkg)))
+			c.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("%s package '%s' validation failed - skipping verification. Package may or may not exist on PyPI.", packageType, pkg)))
 			if c.verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage("  Details: "+outputStr))
+				c.emitDiagnostic(console.FormatWarningMessage("  Details: " + outputStr))
 			}
 		} else {
 			pipValidationLog.Printf("Package validated successfully: %s", pkg)
 			if c.verbose {
-				fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf("%s package validated: %s", packageType, pkg)))
+				c.emitDiagnostic(console.FormatSuccessMessage(fmt.Sprintf("%s package validated: %s", packageType, pkg)))
 			}
 		}
 	}
@@ -130,7 +129,7 @@ func (c *Compiler) validatePipPackages(workflowData *WorkflowData) error {
 		pipPath, err = fileutil.ResolveExecutablePath("pip3")
 		if err != nil {
 			pipValidationLog.Print("pip command not found, skipping validation")
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage("pip command not found - skipping pip package validation. Install Python/pip for full validation"))
+			c.emitDiagnostic(console.FormatWarningMessage("pip command not found - skipping pip package validation. Install Python/pip for full validation"))
 			return nil
 		}
 		pipValidationLog.Print("Using pip3 command for validation")
@@ -265,7 +264,7 @@ func (c *Compiler) validateUvPackagesWithExecutable(packages []string, uvPath st
 			// Package not installed, try to check if it's available
 			errors = append(errors, fmt.Sprintf("uv package '%s' validation requires network access or local cache", pkg))
 		} else if c.verbose {
-			fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("uv package validated: "+pkg))
+			c.emitDiagnostic(console.FormatSuccessMessage("uv package validated: " + pkg))
 		}
 	}
 

@@ -8,18 +8,12 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var createCodeScanningAlertLog = logger.New("workflow:create_code_scanning_alert")
 
-// CreateCodeScanningAlertsConfig holds configuration for creating repository security advisories (SARIF format) from agent output
-type CreateCodeScanningAlertsConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-	Driver               string   `yaml:"driver,omitempty"`        // Driver name for SARIF tool.driver.name field (default: "GitHub Agentic Workflows Security Scanner")
-	TargetRef            string   `yaml:"target-ref,omitempty"`    // Trusted queue SARIF reference, independently resolved to the immutable worker revision
-	TargetRepoSlug       string   `yaml:"target-repo,omitempty"`   // Target repository in format "owner/repo" for cross-repository code scanning alert creation
-	AllowedRepos         []string `yaml:"allowed-repos,omitempty"` // List of additional repositories in format "owner/repo" that code scanning alerts can be created in
-}
+type CreateCodeScanningAlertsConfig = model.CreateCodeScanningAlertsConfig
 
 // parseCodeScanningAlertsConfig handles create-code-scanning-alert configuration
 func (c *Compiler) parseCodeScanningAlertsConfig(outputMap map[string]any) *CreateCodeScanningAlertsConfig {
@@ -86,7 +80,7 @@ func (c *Compiler) buildCodeScanningUploadJob(data *WorkflowData) (*Job, error) 
 	// Compute the resolved token for checkout/upload in this job.
 	// We cannot pass tokens through job outputs (GitHub Actions masks secret references).
 	// We must either compute the static token directly or mint a fresh GitHub App token.
-	checkoutMgr := NewCheckoutManager(data.Slices.Checkout.Entries)
+	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 
 	var restoreToken string
 	var tokenMintSteps []string
@@ -126,7 +120,7 @@ func (c *Compiler) buildCodeScanningUploadJob(data *WorkflowData) (*Job, error) 
 		If:             jobCondition,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Environment:    c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-		Permissions:    permissions.RenderToYAML(),
+		Permissions:    permissions,
 		TimeoutMinutes: 10,
 		Steps:          steps,
 		Needs:          []string{string(constants.ActivationJobName), string(constants.SafeOutputsJobName)},

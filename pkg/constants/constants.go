@@ -140,6 +140,14 @@ const (
 	// FilePermOwnerReadOnly is owner-only read access for immutable snapshots.
 	FilePermOwnerReadOnly fs.FileMode = 0o400
 
+	// FilePermPublicReadOnly is world read-only (0o444). Use for immutable files
+	// another user reads, such as the work queue activation snapshot.
+	FilePermPublicReadOnly fs.FileMode = 0o444
+
+	// FilePermUmask is the default create mode (0o666) that the process umask
+	// narrows. Use only where files must match Node's default fs permissions.
+	FilePermUmask fs.FileMode = 0o666
+
 	// FilePermPublic is owner read/write + world read (0o644). Use for files that
 	// are intentionally world-readable (e.g. generated files for inspection).
 	FilePermPublic fs.FileMode = 0o644
@@ -157,6 +165,10 @@ const (
 
 	// DirPermPublic is standard non-sensitive directory access (0o755).
 	DirPermPublic fs.FileMode = 0o755
+
+	// DirPermUmask is the default directory create mode (0o777) that the process
+	// umask narrows. Use only where directories must match Node's defaults.
+	DirPermUmask fs.FileMode = 0o777
 )
 
 // Network port constants
@@ -676,13 +688,6 @@ const ThreatDetectionInputDir = TmpGhAwDir + "/threat-detection-inputs"
 
 // ThreatDetectionResultPath is the staged verdict the host reads after sandboxed detection.
 const ThreatDetectionResultPath = TmpGhAwDir + "/threat-detection/detection_result.json"
-
-// ThreatDetectionStepSummaryPath is the path used as the step-summary target inside the
-// AWF sandbox for the bundled detector. The sandbox cannot write to the
-// runner's real GITHUB_STEP_SUMMARY path (the _runner_file_commands directory is not
-// mounted), so the sandbox uses this file instead.
-// A post-execution host step then appends this file to the real $GITHUB_STEP_SUMMARY.
-const ThreatDetectionStepSummaryPath = TmpGhAwDir + "/step-summary.md"
 
 // TmpProxyLogsDir is the DIFC proxy logs directory (with trailing slash).
 const TmpProxyLogsDir = TmpGhAwDir + "/proxy-logs/"

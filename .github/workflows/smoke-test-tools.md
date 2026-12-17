@@ -64,8 +64,6 @@ imports:
   - shared/token-telemetry-check.md
   - shared/reporting.md
   - shared/playwright-title-test.md
-features:
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

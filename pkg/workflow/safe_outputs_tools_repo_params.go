@@ -1,84 +1,8 @@
 package workflow
 
-import (
-	"fmt"
-	"reflect"
-	"sync"
-)
+import "fmt"
 
-type repoTargetConfig struct {
-	allowedRepos   []string
-	targetRepoSlug string
-}
-
-type repoTargetAccessor func(*SafeOutputsConfig) *repoTargetConfig
-
-var (
-	repoTargetAccessors     map[string]repoTargetAccessor
-	repoTargetAccessorsOnce sync.Once
-)
-
-func getRepoTargetAccessors() map[string]repoTargetAccessor {
-	repoTargetAccessorsOnce.Do(func() {
-		repoTargetAccessors = buildRepoTargetAccessors()
-	})
-	return repoTargetAccessors
-}
-
-func buildRepoTargetAccessors() map[string]repoTargetAccessor {
-	accessors := make(map[string]repoTargetAccessor)
-	for _, handler := range safeOutputHandlers {
-		if handler.typed != nil {
-			if handler.typed.repoTarget != nil {
-				accessors[handler.ToolName] = handler.typed.repoTarget
-			}
-			continue
-		}
-		if !isRepoTargetHandler(handler) {
-			continue
-		}
-
-		accessors[handler.ToolName] = newRepoTargetAccessor(handler.StructField)
-	}
-	return accessors
-}
-
-func isRepoTargetHandler(handler safeOutputHandlerDescriptor) bool {
-	if handler.NewConfig == nil {
-		return false
-	}
-	configType := reflect.TypeOf(handler.NewConfig())
-	if configType == nil {
-		return false
-	}
-	outputField, hasOutputField := reflect.TypeFor[SafeOutputsConfig]().FieldByName(handler.StructField)
-	if !hasOutputField || outputField.Type != configType {
-		return false
-	}
-	allowedRepos, hasAllowedRepos := configType.Elem().FieldByName("AllowedRepos")
-	targetRepoSlug, hasTargetRepoSlug := configType.Elem().FieldByName("TargetRepoSlug")
-	return hasAllowedRepos && hasTargetRepoSlug &&
-		allowedRepos.Type == reflect.TypeFor[[]string]() &&
-		targetRepoSlug.Type.Kind() == reflect.String
-}
-
-func newRepoTargetAccessor(structField string) repoTargetAccessor {
-	return func(config *SafeOutputsConfig) *repoTargetConfig {
-		output := reflect.ValueOf(config).Elem().FieldByName(structField)
-		if !output.IsValid() || output.IsNil() {
-			return nil
-		}
-		output = output.Elem()
-		allowedRepos, ok := output.FieldByName("AllowedRepos").Interface().([]string)
-		if !ok {
-			return nil
-		}
-		return &repoTargetConfig{
-			allowedRepos:   allowedRepos,
-			targetRepoSlug: output.FieldByName("TargetRepoSlug").String(),
-		}
-	}
-}
+type repoTargetAccessor func(*SafeOutputsConfig) *SafeOutputTargetConfig
 
 // addRepoParameterIfNeeded adds a "repo" parameter to the tool's inputSchema
 // if the safe output configuration has allowed-repos entries or a wildcard "*" target-repo
@@ -88,17 +12,17 @@ func addRepoParameterIfNeeded(tool map[string]any, toolName string, safeOutputs 
 		return
 	}
 
-	accessor, ok := getRepoTargetAccessors()[toolName]
-	if !ok {
+	handler, ok := lookupSafeOutputTool(toolName)
+	if !ok || handler.typed.repoTarget == nil {
 		return
 	}
-	targetConfig := accessor(safeOutputs)
+	targetConfig := handler.typed.repoTarget(safeOutputs)
 	if targetConfig == nil {
 		return
 	}
 
 	// Only add repo parameter if allowed-repos has entries or target-repo is wildcard ("*")
-	if len(targetConfig.allowedRepos) == 0 && targetConfig.targetRepoSlug != "*" {
+	if len(targetConfig.AllowedRepos) == 0 && targetConfig.TargetRepoSlug != "*" {
 		safeOutputsConfigLog.Printf("Skipping repo parameter for tool %s: no allowed-repos and target-repo is not wildcard", toolName)
 		return
 	}
@@ -116,10 +40,10 @@ func addRepoParameterIfNeeded(tool map[string]any, toolName string, safeOutputs 
 
 	// Build repo parameter description
 	var repoDescription string
-	if targetConfig.targetRepoSlug == "*" {
+	if targetConfig.TargetRepoSlug == "*" {
 		repoDescription = "Target repository for this operation in 'owner/repo' format. Any repository can be targeted."
-	} else if targetConfig.targetRepoSlug != "" {
-		repoDescription = fmt.Sprintf("Target repository for this operation in 'owner/repo' format. Default is %q. Must be the target-repo or in the allowed-repos list.", targetConfig.targetRepoSlug)
+	} else if targetConfig.TargetRepoSlug != "" {
+		repoDescription = fmt.Sprintf("Target repository for this operation in 'owner/repo' format. Default is %q. Must be the target-repo or in the allowed-repos list.", targetConfig.TargetRepoSlug)
 	} else {
 		repoDescription = "Target repository for this operation in 'owner/repo' format. Must be the target-repo or in the allowed-repos list."
 	}

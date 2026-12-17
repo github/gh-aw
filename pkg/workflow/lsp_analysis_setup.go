@@ -13,16 +13,17 @@ const lspAnalysisDir = constants.GhAwRootDirShell + "/lsp-analysis"
 // workflow runtime options or agent server overrides to the installers here.
 // Shared artifact pins are independent of those native settings.
 func buildLSPAnalysisSetupSteps(data *WorkflowData) []GitHubActionStep {
-	if !data.Slices.LSP.StructuralDiffs {
+	settings := &data.EffectiveTools().LSP
+	if !settings.StructuralDiffs {
 		return nil
 	}
-	manager := NewLSPManager(data.Slices.LSP.AnalysisServers)
+	manager := NewLSPManager(settings.AnalysisServers)
 	maps.DeleteFunc(manager.servers, func(key string, _ LSPServerConfig) bool {
 		caps, ok := lsp.BuiltIn(key)
 		return !ok || !caps.AnalysisSupported
 	})
 	steps := GenerateRuntimeSetupSteps(manager.RuntimeRequirements(), nil)
-	return append(steps, manager.generateInstallSteps(nil, true, data.Slices.LSP.Pins)...)
+	return append(steps, manager.generateInstallSteps(nil, true, settings.Pins)...)
 }
 
 func isolatedLSPInstallStep(name, command string) GitHubActionStep {

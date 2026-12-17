@@ -204,8 +204,8 @@ Say hello.
 	require.NoError(t, os.WriteFile(path, []byte(content), 0600))
 	data, err := NewCompiler().ParseWorkflowString(content, path)
 	require.NoError(t, err)
-	require.NotNil(t, data.EngineConfig)
-	assert.Equal(t, "${{ secrets.AZURE_TENANT_ID }}", data.EngineConfig.Env["AWF_AUTH_AZURE_TENANT_ID"])
+	require.NotNil(t, data.Engine)
+	assert.Equal(t, "${{ secrets.AZURE_TENANT_ID }}", data.Engine.Env["AWF_AUTH_AZURE_TENANT_ID"])
 }
 
 func TestCompileEnvCredentialReferences(t *testing.T) {

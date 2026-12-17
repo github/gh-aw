@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -481,6 +482,36 @@ func TestDisplayServerCapabilities_WithoutPrompts(t *testing.T) {
 	}
 }
 
+func TestBuildFrontmatterFromWorkflowDataExcludesGitHubCLI(t *testing.T) {
+	data, err := workflow.NewCompiler().ParseWorkflowString(`---
+on: workflow_dispatch
+mcp-servers:
+  github:
+    type: http
+    url: https://example.com/github
+  custom:
+    type: http
+    url: https://example.com/custom
+---
+Prompt
+`, "cli-inspect.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data.Tools.GitHub.Mode = workflow.GitHubMCPModeGHProxy
+	frontmatter := buildFrontmatterFromWorkflowData(data)
+	if _, found := frontmatter["tools"].(map[string]any)["github"]; found {
+		t.Fatal("gh-proxy must not be inspected as a GitHub MCP backend")
+	}
+	servers := frontmatter["mcp-servers"].(map[string]any)
+	if _, found := servers["github"]; found {
+		t.Fatal("merged MCP declarations must not restore the CLI-only GitHub backend")
+	}
+	if _, found := servers["custom"]; !found {
+		t.Fatal("custom MCP declarations must remain inspectable")
+	}
+}
+
 func TestBuildFrontmatterFromWorkflowData_UsesSourceDocument(t *testing.T) {
 	t.Parallel()
 	doc, err := aw.Parse("---\non: workflow_dispatch\nmcp-scripts:\n  helper:\n    description: test\n    run: echo hi\nmcp-servers:\n  stale:\n    url: https://stale.example.com\n---\nPrompt\n")
@@ -488,15 +519,22 @@ func TestBuildFrontmatterFromWorkflowData_UsesSourceDocument(t *testing.T) {
 		t.Fatalf("aw.Parse failed: %v", err)
 	}
 
-	wd := &workflow.WorkflowData{
-		SourceDocument: doc,
-		Tools: map[string]any{
-			"github": map[string]any{"mode": "remote"},
-		},
-		ResolvedMCPServers: map[string]any{
-			"imported": map[string]any{"url": "https://imported.example.com"},
-		},
+	wd, err := workflow.NewCompiler().ParseWorkflowString(`---
+on: workflow_dispatch
+tools:
+  github:
+    mode: remote
+mcp-servers:
+  imported:
+    type: http
+    url: https://imported.example.com
+---
+Prompt
+`, "cli-inspect.md")
+	if err != nil {
+		t.Fatal(err)
 	}
+	wd.Document.Source = model.NewSourceDocument(doc)
 
 	got := buildFrontmatterFromWorkflowData(wd)
 	if _, ok := got["mcp-scripts"]; !ok {
@@ -507,7 +545,7 @@ func TestBuildFrontmatterFromWorkflowData_UsesSourceDocument(t *testing.T) {
 	}
 	servers, ok := got["mcp-servers"].(map[string]any)
 	if !ok || servers["imported"] == nil || servers["stale"] != nil {
-		t.Fatalf("expected ResolvedMCPServers overlay without stale server, got %#v", got["mcp-servers"])
+		t.Fatalf("expected resolved MCP overlay without stale server, got %#v", got["mcp-servers"])
 	}
 	// Verify SourceDocument was not mutated by the overlay.
 	authoredServers, ok := doc.Frontmatter["mcp-servers"].(map[string]any)

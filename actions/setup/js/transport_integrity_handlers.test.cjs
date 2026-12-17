@@ -64,7 +64,7 @@ describe.each(["create_pull_request", "push_to_pull_request_branch"])("%s transp
     global.github = {
       rest: {
         pulls: { get: vi.fn().mockResolvedValue({ data: pr }), create: vi.fn(), list: vi.fn().mockResolvedValue({ data: [] }) },
-        repos: { get: vi.fn().mockResolvedValue({ data: { default_branch: "main" } }), getBranch: vi.fn().mockResolvedValue({ data: { protected: false } }) },
+        repos: { get: vi.fn().mockResolvedValue({ data: { default_branch: "main", node_id: "repo-node-id" } }), getBranch: vi.fn().mockResolvedValue({ data: { protected: false } }) },
         issues: { create: vi.fn(), addLabels: vi.fn(), addAssignees: vi.fn() },
         git: { getRef: vi.fn().mockRejectedValue({ status: 404 }), deleteRef: vi.fn(), createRef: vi.fn() },
       },
@@ -73,6 +73,7 @@ describe.each(["create_pull_request", "push_to_pull_request_branch"])("%s transp
     global.exec = {
       exec: vi.fn().mockResolvedValue(0),
       getExecOutput: vi.fn(async (_command, args) => {
+        if (args[0] === "rev-parse" && args[1] === "--verify" && args[2] === "origin/main^{commit}") return { exitCode: 0, stdout: "c".repeat(40), stderr: "" };
         if (args[0] === "rev-parse" && args[1] === "HEAD") return { exitCode: 0, stdout: "b".repeat(40), stderr: "" };
         if (args[0] === "diff" && args.includes("--name-only")) return { exitCode: 0, stdout: "file.txt\0", stderr: "" };
         if (args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${"b".repeat(40)} refs/heads/feature\n`, stderr: "" };
@@ -256,7 +257,7 @@ describe.each(["create_pull_request", "push_to_pull_request_branch"])("%s transp
     global.exec.getExecOutput.mockImplementation(async (command, args) => {
       if (args[0] === "rev-parse" && args[1]?.endsWith("^{commit}")) return { exitCode: 0, stdout: parent, stderr: "" };
       if (args[0] === "rev-list" && args.includes("--parents")) return { exitCode: 0, stdout: `${sha} ${parent}\n`, stderr: "" };
-      if (args[0] === "ls-remote") return { exitCode: 0, stdout: `${parent} refs/heads/feature\n`, stderr: "" };
+      if (args[0] === "ls-remote") return { exitCode: 0, stdout: args[1] === "--heads" ? "" : `${parent}\trefs/heads/feature\n`, stderr: "" };
       if (args[0] === "log" && args.includes("--format=%B") && args.includes(sha)) {
         attacked = true;
         fs.writeFileSync(patch, "tampered during signed-push validation");

@@ -511,6 +511,29 @@ The following policies apply wherever referenced in the table:
 | `network-denial-count`: recorded agent firewall denials | Quantity. Segment by policy, firewall version, network exposure, and task. | Higher indicates more denied operations; neither high nor low establishes compromise, and policy changes move the count. |
 | Custom IDs and reserved `operational-value`: author-defined scalar and ordered primary metric, respectively | Unsuitable by default. With a documented unit, stable script digest/configuration, direction, population, and primary metric identity, select a policy above and predeclare its minimum. | A source digest is not a measurement contract. Do not infer longitudinal attributed value from this grade or pool unlike workflow metrics. |
 
+### Default tool and token evidence
+
+When no tool calls are recorded, `tool-success-rate` and
+`trajectory-efficiency` return `unavailable` with `no tool calls recorded`:
+neither ratio has a denominator. The `tool-failure-count` and `loops` counts
+remain zero.
+
+`working-set-rebuild-factor` divides cumulative cache-inclusive input by peak
+cache-inclusive request input. `context-growth` divides the sum of those inputs
+and their outputs by the first request's input and output on the same basis.
+Both use agent-phase `firewall.token_usage` records when present, otherwise
+agent-phase `usage.report` records. An explicit `usage.inputTokensIncludeCache`
+of `true` uses input as recorded; `false` adds the cache-read and cache-write
+counts. Without a flag, legacy provider accounting applies: Anthropic reports
+uncached input, while OpenAI, Azure OpenAI, GitHub Copilot, and unspecified
+providers are treated as already including cache reads (not writes).
+If any selected request lacks valid input or a required cache count, or if the
+denominator is zero, the result is `unavailable`.
+
+These semantics use `gh-aw/graders` implementation version 3. Do not compare
+the changed measurements with version 2 as if the formulas were unchanged.
+The result schema remains version 2.
+
 ## 10. Change log
 
 ### Version 0.10.0 — 2026-12-10

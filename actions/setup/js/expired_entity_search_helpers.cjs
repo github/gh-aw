@@ -114,7 +114,8 @@ async function searchEntitiesWithExpiration(github, owner, repo, config) {
       // 3. <!-- gh-aw-noop-runs --> (no-op tracker issue)
       const hasWorkflowId = entity.body && entity.body.includes("gh-aw-workflow-id:");
       const hasAgenticWorkflow = entity.body && entity.body.includes("gh-aw-agentic-workflow:");
-      const isNoopTracker = config.graphqlField === "issues" && entity.body && entity.body.includes("<!-- gh-aw-noop-runs -->");
+      // Older no-op tracker issues contain the escaped marker instead of a hidden comment.
+      const isNoopTracker = config.graphqlField === "issues" && entity.body && (entity.body.includes("<!-- gh-aw-noop-runs -->") || entity.body.includes("&lt;\\!-- gh-aw-noop-runs --&gt;"));
       const isAgenticWorkflow = hasWorkflowId || hasAgenticWorkflow || isNoopTracker;
 
       if (isAgenticWorkflow) {

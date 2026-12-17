@@ -10,6 +10,7 @@ import (
 // CompileConfig holds configuration options for compiling workflows
 type CompileConfig struct {
 	MarkdownFiles             []string // Files to compile (empty for all files)
+	Workers                   int      // Directory concurrency; only the compile command resolves auto to GOMAXPROCS.
 	Verbose                   bool     // Enable verbose output
 	EngineOverride            string   // Override AI engine setting
 	Validate                  bool     // Enable schema validation
@@ -61,10 +62,12 @@ type CompileConfig struct {
 	MCPProgressFile           string   // Hidden: path for streaming completed workflow results to the MCP server
 	GHESCompat                bool     // Enable GHES-compatible v3 artifact actions (overrides aw.json ghes field)
 	activeModels              *activeModelInventory
+	defaultGHHost             string // Repository host captured before starting the compiler.
 	modelValidationWarnings   []string
 	dryRunReport              *DryRunCompileReport
 	dryRunBaseline            *dryRunScannerBaseline
 	dryRunWorkflowDir         string
+	actionlintStats           *ActionlintStats
 
 	// ExplicitBoolFlags records user-supplied flags, including false, separately from omitted defaults.
 	ExplicitBoolFlags map[string]bool

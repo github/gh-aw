@@ -710,7 +710,7 @@ func parseDeploymentTrigger(input string) (*TriggerIR, error) {
 // parseOnSection handles parsing of the "on" section from frontmatter, resolving command triggers
 // and trigger-dependent features while detecting conflicts with other event types.
 func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *WorkflowData, markdownPath string) error {
-	triggerParserLog.Printf("Parsing on section: workflow=%s, markdownPath=%s", workflowData.Name, markdownPath)
+	triggerParserLog.Printf("Parsing on section: workflow=%s, markdownPath=%s", workflowData.DisplayName, markdownPath)
 	onMap := triggerMapping(frontmatter["on"])
 	var otherEvents map[string]any
 	if onMap != nil {
@@ -721,12 +721,12 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 		return err
 	}
 
-	hasCommandTrigger := workflowData.Slices.Commands.HasAny()
+	hasCommandTrigger := workflowData.Triggers.Commands.HasAny()
 	if err := c.resolveActivationFeedback(workflowData, onMap, hasCommandTrigger); err != nil {
 		return err
 	}
 
-	c.finalizeNonCommandOnSection(workflowData, hasCommandTrigger, workflowData.Slices.RunGating.StopAfterDeclared, otherEvents, frontmatter)
+	c.finalizeNonCommandOnSection(workflowData, hasCommandTrigger, workflowData.Triggers.RunGating.StopAfterDeclared, otherEvents, frontmatter)
 	return nil
 }
 
@@ -741,8 +741,8 @@ func (c *Compiler) finalizeNonCommandOnSection(
 	if hasCommandTrigger || len(otherEvents) == 0 {
 		return
 	}
-	hasReaction := workflowData.Slices.ActivationFeedback.Reaction.Configured()
-	hasStatusComment := workflowData.Slices.ActivationFeedback.StatusComment.Configured()
+	hasReaction := workflowData.Triggers.ActivationFeedback.Reaction.Configured()
+	hasStatusComment := workflowData.Triggers.ActivationFeedback.StatusComment.Configured()
 	if !hasReaction && !hasStopAfter && !hasStatusComment {
 		return
 	}

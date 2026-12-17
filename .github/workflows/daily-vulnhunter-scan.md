@@ -154,7 +154,6 @@ evals:
     question: Was a security issue created for verified exploitable findings, or was noop used when VulnHunter found nothing actionable?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 # Daily VulnHunter Scan

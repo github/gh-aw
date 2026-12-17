@@ -28,6 +28,52 @@ func TestCompilerOptionsAppliedByNewCompiler(t *testing.T) {
 	assert.Equal(t, "v1.2.3", c.GetVersion())
 }
 
+func TestCompilerSnapshotsOptionsAndBatchReport(t *testing.T) {
+	prior := map[string]*GHAWManifest{"a.lock.yml": nil}
+	c := NewFileCompiler(CompilerOptions{PriorManifests: prior, BatchMode: true})
+	delete(prior, "a.lock.yml")
+	assert.Contains(t, c.priorManifests, "a.lock.yml")
+	c.AddSafeUpdateWarning("first")
+	c.featureUsage["feature"]++
+	c.recordDiagnostic(CompilerDiagnostic{Message: "original"})
+	report := c.BatchReport()
+	report.SafeUpdateWarnings[0] = "changed"
+	report.FeatureUsage["feature"]++
+	report.Diagnostics[0].Message = "changed"
+	c.AddSafeUpdateWarning("second")
+	next := c.BatchReport()
+	assert.Equal(t, []string{"first", "second"}, next.SafeUpdateWarnings)
+	assert.Equal(t, 1, next.FeatureUsage["feature"])
+	assert.Equal(t, "original", next.Diagnostics[0].Message)
+}
+
+func TestCompilerHostPolicyOnEngineRuns(t *testing.T) {
+	c := NewFileCompiler(CompilerOptions{Validate: true, StrictMode: true, AllowActionRefs: true, GHESCompat: true})
+	c.gitRoot = t.TempDir()
+	writeAWJSON(t, c.gitRoot, `{"action_pins":{"actions/checkout@v4":"internal/checkout@v4"}}`)
+	c.configureGHESCompatibility()
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
+	pins := c.pinServices()
+	main := newMainEngineRun(data, pins, nil)
+	assert.True(t, main.ValidateAWFConfig())
+	ctx := pins.pinContext(main)
+	assert.True(t, ctx.StrictMode)
+	assert.True(t, ctx.AllowActionRefs)
+	assert.True(t, ctx.GHES)
+	assert.Equal(t, "internal/checkout@v4", ctx.Mappings["actions/checkout@v4"])
+
+	standalone := actionPinServices{}.pinContext(main)
+	assert.True(t, standalone.StrictMode)
+	assert.True(t, standalone.AllowActionRefs)
+	assert.True(t, standalone.GHES)
+	assert.Equal(t, "internal/checkout@v4", standalone.Mappings["actions/checkout@v4"])
+
+	detector := newDetectionBase(data, "copilot", pins)
+	assert.False(t, detector.ValidateAWFConfig())
+	assert.False(t, pins.pinContext(detector).AllowActionRefs)
+	assert.Empty(t, pins.pinContext(detector).Mappings)
+}
+
 func TestNewCompilerDefaults(t *testing.T) {
 	c := NewCompiler()
 

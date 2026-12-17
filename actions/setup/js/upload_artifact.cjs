@@ -57,8 +57,8 @@ const {
   recordClaimEffect,
   claimIdentity,
   assertClaimIdentity,
-} = require("./work_queue_claim_scope.cjs");
-const { expectedGitHubHost } = require("./work_queue_host.cjs");
+} = require("./work_queue_client.cjs");
+const { expectedGitHubHost } = require("./github_host.cjs");
 
 /**
  * Staging directory where the model places files to be uploaded.

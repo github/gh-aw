@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -16,39 +15,66 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 	t.Parallel()
 	const authored = "      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567\n        with:\n          persist-credentials: true\n"
 	for _, tc := range []struct {
-		name, job, before, after string
-		provenance, modify       bool
-		warnings, exemptions     int
+		name, job, before, after                     string
+		provenance, duplicate, sameFragment, windows bool
+		warnings, exemptions                         int
 	}{
-		{"generated", "safe_outputs", "", "", true, false, 1, 1},
-		{"authored before", "safe_outputs", authored, "", true, false, 2, 1},
-		{"authored after", "safe_outputs", "", authored, true, false, 2, 1},
-		{"agent", "agent", "", "", true, false, 1, 0},
-		{"custom job", "custom", "", "", true, false, 1, 0},
-		{"no provenance", "safe_outputs", "", "", false, false, 1, 0},
-		{"modified block", "safe_outputs", "", "", true, true, 1, 0},
-		{"ambiguous copy", "safe_outputs", "", "", true, false, 2, 0},
+		{name: "generated", job: "safe_outputs", provenance: true, warnings: 1, exemptions: 1},
+		{name: "authored before", job: "safe_outputs", before: authored, provenance: true, warnings: 2, exemptions: 1},
+		{name: "authored name with Unicode line separator", job: "safe_outputs", before: "      - name: First\u2028part\n        run: echo hello\n", provenance: true, warnings: 1, exemptions: 1},
+		{name: "authored after", job: "safe_outputs", after: authored, provenance: true, warnings: 2, exemptions: 1},
+		{name: "agent", job: "agent", provenance: true, warnings: 1},
+		{name: "custom job", job: "custom", provenance: true, warnings: 1},
+		{name: "no provenance", job: "safe_outputs", warnings: 1},
+		{name: "identical authored copy after generated", job: "safe_outputs", provenance: true, duplicate: true, warnings: 2, exemptions: 1},
+		{name: "unmarked step inside one fragment", job: "safe_outputs", provenance: true, duplicate: true, sameFragment: true, warnings: 2, exemptions: 1},
+		{name: "Windows inserts WSL bootstrap and Node steps", job: "safe_outputs",
+			before:     "      - name: Set up Node\n        uses: actions/setup-node@0123456789abcdef0123456789abcdef01234567\n",
+			provenance: true, duplicate: true, windows: true, warnings: 2, exemptions: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			compiler := NewCompiler()
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}}
 			block := strings.Join(compiler.buildSharedPRCheckoutSteps(data), "")
-			if !tc.provenance {
-				compiler.prCheckoutLintBlock = ""
+			job := &Job{Name: tc.job, RunsOn: "runs-on: ubuntu-latest"}
+			if tc.windows {
+				job.RunsOn = "runs-on: windows-latest"
 			}
-			if tc.modify {
-				block = strings.Replace(block, "Configure Git credentials", "Authored replacement", 1)
+			if tc.provenance {
+				compiler.appendSharedPRCheckoutSteps(job, data)
+			} else {
+				job.Steps = append(job.Steps, block)
 			}
-			if tc.name == "ambiguous copy" {
-				block += block
+			if tc.duplicate {
+				if tc.sameFragment {
+					job.Steps[len(job.Steps)-1] += block
+				} else {
+					job.Steps = append(job.Steps, block)
+				}
 			}
-			source := fmt.Sprintf("jobs:\n  %s:\n    runs-on: ubuntu-latest\n    steps:\n%s%s%s", tc.job, tc.before, block, tc.after)
+			if tc.before != "" {
+				job.insertLegacySteps(0, []string{tc.before})
+			}
+			if tc.windows {
+				require.NoError(t, job.lowerStepSlot(jobStepSlot{
+					name: "before-checkout", steps: []actions.Step{actions.RunStep{Run: "echo prepare"}},
+				}, nil))
+			}
+			job.Steps = append(job.Steps, tc.after)
+			source := renderCheckoutLintTestJob(t, compiler, job)
+			if tc.windows {
+				doc := yamlFinalization{compiler: compiler, data: data, content: source}
+				var err error
+				source, _, _, err = doc.finalize("checkout.md", func(string) error { return nil })
+				require.NoError(t, err)
+				require.Contains(t, source, "echo prepare")
+			}
 			graph, err := actions.Parse([]byte(source))
 			require.NoError(t, err)
-			exempt, err := compiler.safeOutputRetainedCheckoutLintPaths(graph)
+			exempt, err := compiler.artipackedCheckoutLintPaths(graph)
 			require.NoError(t, err)
-			require.Len(t, exempt, tc.exemptions)
+			require.Len(t, exempt, tc.exemptions, "checkout origin positions before rendering: %v; after rendering: %v", job.checkoutOrigins, job.emittedCheckoutOrigins)
 			runner, err := workflowlint.New(workflowlint.ArtipackedRule())
 			require.NoError(t, err)
 			diagnostics, err := runner.Run(context.Background(), workflowlint.Input{Workflow: graph})
@@ -61,6 +87,9 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 				}
 			}
 			require.Equal(t, tc.exemptions, exemptions)
+			if tc.duplicate {
+				require.Contains(t, exempt, diagnostics[0].Path, "only the actual compiler checkout is exempt")
+			}
 		})
 	}
 }
@@ -70,22 +99,30 @@ func TestCompilerLintRetainedMultiRepoCheckouts(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
-		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{Path: "./control"},
 			{Repository: "example/one", Path: "./one", GitHubToken: "${{ secrets.ONE_TOKEN }}"},
 			{Repository: "example/two", Path: "./two", GitHubToken: "${{ secrets.TWO_TOKEN }}", CleanGitCredentials: true},
 			{Repository: "example/docs", Path: "./wiki", Wiki: true},
-		}}},
+		}},
 	}
-	block := strings.Join(compiler.buildSharedPRCheckoutSteps(data), "")
+	job := &Job{Name: "safe_outputs", RunsOn: compiler.formatFrameworkJobRunsOn(data)}
+	compiler.appendSharedPRCheckoutSteps(job, data)
+	block := strings.Join(job.Steps, "")
 	require.Contains(t, block, "token: ${{ secrets.ONE_TOKEN }}")
 	require.Contains(t, block, "token: ${{ secrets.TWO_TOKEN }}")
 	require.NotContains(t, block, "persist-credentials: false")
-	block, err := finalizeRunnerTempSafety(renderStepForRunner(block, compiler.formatFrameworkJobRunsOn(data), "safe_outputs"))
+	source, err := finalizeRunnerTempSafety(renderCheckoutLintTestJob(t, compiler, job))
 	require.NoError(t, err)
-	graph, err := actions.Parse([]byte("jobs:\n  safe_outputs:\n    runs-on: ubuntu-latest\n    steps:\n" + block))
+	graph, err := actions.Parse([]byte(source))
 	require.NoError(t, err)
-	exempt, err := compiler.safeOutputRetainedCheckoutLintPaths(graph)
+	exempt, err := compiler.artipackedCheckoutLintPaths(graph)
 	require.NoError(t, err)
 	require.Len(t, exempt, strings.Count(block, "persist-credentials: true"))
+}
+
+func (c *Compiler) buildSharedPRCheckoutSteps(data *WorkflowData) []string {
+	job := &Job{}
+	c.appendSharedPRCheckoutSteps(job, data)
+	return job.Steps
 }

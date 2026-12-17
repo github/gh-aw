@@ -12,8 +12,6 @@ timeout-minutes: 10
 max-turns: 30
 # Include headroom for the engine's initial context and subsequent tool turns.
 max-ai-credits: 50
-features:
-  gh-aw-detection: false
 model: copilot/gpt-5
 engine:
   id: pi

@@ -210,12 +210,12 @@ func (c *Compiler) parseWorkflowMarkdownContentWithToolsString(content string) (
 
 	// Build basic workflow data for testing
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
-		Tools:       topTools,
+		DisplayName: "Test Workflow",
+		Tools:       NewTools(topTools),
 		SafeOutputs: safeOutputs,
-		AI:          "claude",
+		Engine:      &EngineConfig{ID: "claude"},
 	}
-	allowedToolsStr := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(topTools, safeOutputs, cacheMemoryConfig, nil, nil, nil, false)
+	allowedToolsStr := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(topTools, safeOutputs != nil, cacheMemoryConfig, nil, nil, nil, false)
 
 	return workflowData, allowedToolsStr, nil
 }

@@ -46,9 +46,6 @@ imports:
   - shared/otlp.md
   - shared/reporting.md
   - shared/graders.md
-features:
-  gh-aw-detection: true
-
 evals:
   - id: one-scenario
     question: When safe test changes can be produced, does the agent request exactly one scenario pull request? Return UNKNOWN when a concrete blocker prevents safe test changes.

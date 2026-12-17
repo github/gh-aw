@@ -20,8 +20,8 @@ import (
 func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 	for _, dryRun := range []bool{false, true} {
 		t.Run(map[bool]string{false: "normal", true: "dry-run"}[dryRun], func(t *testing.T) {
-			c := NewCompiler()
-			c.SetDryRun(dryRun)
+			c := NewFileCompiler(CompilerOptions{DryRun: dryRun})
+			c.startJobTracking()
 			c.repoConfigLoaded = true
 			producer := &Job{
 				Name: "prepare", Uses: "owner/repo/.github/workflows/prepare.yml@main",
@@ -94,7 +94,7 @@ func TestDryRunPlaceholderPreservesTypedDeclarations(t *testing.T) {
 		"legacy": "''", "typed": "''", "callee": "''",
 	}, job.Outputs)
 	assert.Nil(t, job.Actions)
-	assert.Equal(t, "permissions: {}", job.Permissions)
+	assert.Equal(t, "permissions: {}", job.Permissions.RenderToYAML())
 }
 
 func TestDryRunReferencedOutputsImplicitConditions(t *testing.T) {
@@ -133,7 +133,7 @@ func TestDryRunPlaceholderBuiltinConditionOutputContract(t *testing.T) {
 	} {
 		t.Run(condition, func(t *testing.T) {
 			c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
-			c.SetDryRun(true)
+			c.dryRun = true
 			c.repoConfigLoaded = true
 			c.repoConfig = &RepoConfig{}
 			source := `---
@@ -195,12 +195,12 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 	for _, policy := range []string{"flag", "env", "repo"} {
 		t.Run(policy, func(t *testing.T) {
 			t.Setenv(compilerenv.RequireSelfHostedRunners, "")
-			c := NewCompiler()
-			c.SetDryRun(true)
+			c := NewFileCompiler(CompilerOptions{DryRun: true})
+			c.startJobTracking()
 			c.repoConfigLoaded = true
 			switch policy {
 			case "flag":
-				c.SetRequireSelfHostedRunners(true)
+				c.requireSelfHosted = true
 			case "env":
 				t.Setenv(compilerenv.RequireSelfHostedRunners, "true")
 			case "repo":
@@ -216,7 +216,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 			}
 			custom := &Job{Name: "prepare", RunsOn: "runs-on: ${{ matrix.runner }}", Strategy: "strategy:\n  matrix:\n    runner: [self-hosted]"}
 			require.NoError(t, c.jobManager.AddJob(custom))
-			managed, err := c.buildCallWorkflowJob(data, "worker", "")
+			managed, err := c.buildCallWorkflowJob(c.jobManager, data, "worker", "")
 			require.NoError(t, err)
 			assert.Equal(t, map[string]string{"result": "''"}, managed.Outputs)
 			require.NoError(t, c.jobManager.AddJob(managed))
@@ -267,12 +267,12 @@ Analyze the repository using ${{ needs.prepare.outputs.value }}.
 		t.Run(policy, func(t *testing.T) {
 			t.Setenv(compilerenv.RequireSelfHostedRunners, "")
 			c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
-			c.SetDryRun(true)
+			c.dryRun = true
 			c.repoConfigLoaded = true
 			c.repoConfig = &RepoConfig{}
 			switch policy {
 			case "flag":
-				c.SetRequireSelfHostedRunners(true)
+				c.requireSelfHosted = true
 			case "env":
 				t.Setenv(compilerenv.RequireSelfHostedRunners, "true")
 			case "repo":
