@@ -176,8 +176,40 @@ func TestRewriteArcDindEngineCommand(t *testing.T) {
 	command := "copilot --prompt-file /tmp/gh-aw/aw-prompts/prompt.txt"
 	rewritten := rewriteArcDindEngineCommand(command)
 
+	assert.Contains(t, rewritten, `id -u`)
 	assert.Contains(t, rewritten, "export HOME=${RUNNER_TEMP}/gh-aw/home")
 	assert.Contains(t, rewritten, "copilot --prompt-file ${RUNNER_TEMP}/gh-aw/aw-prompts/prompt.txt")
+}
+
+func TestArcDindEngineCommandRejectsRootIdentity(t *testing.T) {
+	binDir := t.TempDir()
+	idPath := filepath.Join(binDir, "id")
+	require.NoError(t, os.WriteFile(idPath, []byte("#!/bin/sh\necho \"$TEST_UID\"\n"), 0700))
+
+	for _, tt := range []struct {
+		name        string
+		uid         string
+		wantErr     bool
+		wantStarted bool
+	}{
+		{name: "non-root", uid: "1000", wantStarted: true},
+		{name: "root", uid: "0", wantErr: true},
+		{name: "invalid", uid: "unknown", wantErr: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := exec.Command("bash", "-c", WrapCommandInShell(rewriteArcDindEngineCommand("echo agent-started")))
+			cmd.Env = append(cmd.Environ(), "PATH="+binDir+":"+os.Getenv("PATH"), "TEST_UID="+tt.uid)
+			out, err := cmd.CombinedOutput()
+			if tt.wantErr {
+				require.Error(t, err)
+				assert.Contains(t, string(out), "refusing to run the agent")
+				assert.NotContains(t, string(out), "agent-started")
+				return
+			}
+			require.NoError(t, err, "%s", out)
+			assert.Equal(t, tt.wantStarted, strings.Contains(string(out), "agent-started"))
+		})
+	}
 }
 
 func TestArcDindEngineCommandExportsPrompt(t *testing.T) {

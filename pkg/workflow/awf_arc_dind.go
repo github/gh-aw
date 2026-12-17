@@ -20,7 +20,7 @@ func rewriteArcDindPath(path string) string {
 func rewriteArcDindEngineCommand(command string) string {
 	arcDindPathLog.Print("Rewriting engine command for arc-dind topology")
 	rewritten := rewriteArcDindPath(command)
-	return fmt.Sprintf("export HOME=%s\nexport GH_AW_HARNESS_TELEMETRY_DIR=\"%s/sandbox/agent\"\nexport GH_AW_PROMPT=\"%s\"\n%s",
+	return fmt.Sprintf("if ! _GH_AW_EFFECTIVE_UID=\"$(id -u)\" || [[ ! \"$_GH_AW_EFFECTIVE_UID\" =~ ^[0-9]+$ ]] || (( 10#$_GH_AW_EFFECTIVE_UID == 0 )); then\n  echo \"AWF resolved a root or invalid ARC/DinD agent identity; refusing to run the agent\" >&2\n  exit 1\nfi\nexport HOME=%s\nexport GH_AW_HARNESS_TELEMETRY_DIR=\"%s/sandbox/agent\"\nexport GH_AW_PROMPT=\"%s\"\n%s",
 		awfArcDindHomePathExpr, awfArcDindRootPathExpr, rewriteArcDindPath(constants.AwPromptsFile), rewritten)
 }
 
