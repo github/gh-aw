@@ -16,6 +16,10 @@ const MAX_SNAPSHOT_PRODUCERS = 2;
 const MAX_SNAPSHOT_LISTED_RUNS = 50;
 const MAX_SNAPSHOT_HISTORY_PAGES = 2;
 
+function isSkippedFirstAttempt(run) {
+  return run.conclusion === "skipped" && run.run_attempt === 1;
+}
+
 function isTrustedProducer(run, current, repository, defaultBranch) {
   if (run.workflow_id !== current.workflow_id || run.path !== current.path || run.repository?.full_name !== repository) return false;
   // pull_request executes the contributor's workflow. Never trust its summary,
@@ -32,7 +36,7 @@ async function* listRequiredWorkflowRuns(owner, repo, current, repository, defau
   for (let page = 1; page <= MAX_SNAPSHOT_HISTORY_PAGES && candidates < MAX_SNAPSHOT_PRODUCERS; page++) {
     const response = await budget.request(() => github.rest.actions.listWorkflowRunsForRepo({ owner, repo, status: "completed", created, per_page: 100, page }), true, API_READ_OPERATIONS.REPOSITORY_HISTORY);
     const pageRuns = response.data.workflow_runs || [];
-    const trustedRuns = pageRuns.filter(run => run.id !== context.runId && run.conclusion !== "skipped" && isTrustedProducer(run, current, repository, defaultBranch));
+    const trustedRuns = pageRuns.filter(run => run.id !== context.runId && !isSkippedFirstAttempt(run) && isTrustedProducer(run, current, repository, defaultBranch));
     core.info(`[daily-aic-cache] Evaluated repository history page: ${JSON.stringify({ page, listedRuns: pageRuns.length, trustedCandidates: trustedRuns.length })}`);
     // Inspect each page before spending quota on older history. A verified
     // snapshot ends restoration; the guardrail still lists its complete window.
@@ -89,7 +93,7 @@ async function restoreWithBudget(cachePath, options, budget) {
         headRepositoryMatches: run.head_repository?.full_name === repository,
       })}`
     );
-    if (isCurrentRun || run.conclusion === "skipped" || !trusted) continue;
+    if (isCurrentRun || isSkippedFirstAttempt(run) || !trusted) continue;
     if (candidates++ >= MAX_SNAPSHOT_PRODUCERS) break;
     if (!token) {
       const auth = await github.auth({ type: "token" });
