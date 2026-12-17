@@ -9,7 +9,7 @@ import (
 
 var consolidatedSafeOutputsJobLog = logger.New("workflow:compiler_safe_outputs_job")
 
-// buildConsolidatedSafeOutputsJob builds a single job containing all safe output operations
+// assembleConsolidatedSafeOutputsJob builds a single job containing all safe output operations
 // as separate steps within that job. This reduces the number of jobs in the workflow
 // while maintaining observability through distinct step names, IDs, and outputs.
 //
@@ -17,7 +17,7 @@ var consolidatedSafeOutputsJobLog = logger.New("workflow:compiler_safe_outputs_j
 // 1. Collects all JavaScript files needed by enabled safe outputs
 // 2. Generates a "Setup JavaScript files" step to write them to /tmp/gh-aw/scripts/
 // 3. Each safe output step requires from the local filesystem
-func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobName, markdownPath string) (*Job, []string, error) {
+func (c *Compiler) assembleConsolidatedSafeOutputsJob(in outputJobInputs, data *WorkflowData, mainJobName string) (*Job, []string, error) {
 	if data.SafeOutputs == nil {
 		if !isWorkQueueParticipant(data) {
 			consolidatedSafeOutputsJobLog.Print("No safe outputs configured, skipping consolidated job")
@@ -43,7 +43,7 @@ func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobNa
 	}
 
 	// Phase 2: Handler manager, SARIF, custom actions, and named outputs
-	handlerSteps, outputs, safeOutputStepNames, err := c.buildSafeOutputsHandlerOutputsAndActionSteps(data, agentArtifactPrefix, markdownPath)
+	handlerSteps, outputs, safeOutputStepNames, err := c.buildSafeOutputsHandlerOutputsAndActionSteps(data, agentArtifactPrefix, in.markdownPath)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -61,7 +61,8 @@ func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobNa
 	return c.buildSafeOutputsJobFromParts(buildSafeOutputsJobFromPartsOptions{
 		data:                   data,
 		mainJobName:            mainJobName,
-		markdownPath:           markdownPath,
+		jobs:                   in.jobs,
+		markdownPath:           in.markdownPath,
 		agentArtifactPrefix:    agentArtifactPrefix,
 		job:                    job,
 		outputs:                outputs,
@@ -246,6 +247,7 @@ func (c *Compiler) buildSafeOutputsUserProvidedSteps(data *WorkflowData) ([]stri
 // buildSafeOutputsJobFromPartsOptions bundles the inputs required by buildSafeOutputsJobFromParts
 // to assemble the final safe_outputs job.
 type buildSafeOutputsJobFromPartsOptions struct {
+	jobs                   *JobManager
 	data                   *WorkflowData
 	mainJobName            string
 	markdownPath           string
@@ -290,7 +292,7 @@ func (c *Compiler) buildSafeOutputsJobFromParts(
 	job.Steps = c.appendFinalSafeOutputSteps(data, job.Steps, agentArtifactPrefix)
 
 	jobCondition := buildSafeOutputsJobCondition(data, threatDetectionEnabled)
-	needs := c.buildSafeOutputsJobNeeds(data, mainJobName, threatDetectionEnabled)
+	needs := buildSafeOutputsJobNeeds(opts.jobs, data, mainJobName, threatDetectionEnabled)
 	workflowID := GetWorkflowIDFromPath(markdownPath)
 	jobEnv := c.buildJobLevelSafeOutputEnvVars(data, workflowID)
 

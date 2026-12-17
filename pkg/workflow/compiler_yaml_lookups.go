@@ -229,7 +229,7 @@ func (c *Compiler) copilotSDKVersionForMetadata(data *WorkflowData, mainEngineID
 		return ""
 	}
 
-	detectionEngineID := c.getExternalThreatDetectionEngineID(data)
+	detectionEngineID := c.getThreatDetectionEngineID(data)
 	if detectionEngineID != string(constants.CopilotEngine) {
 		return ""
 	}

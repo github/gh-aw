@@ -211,7 +211,7 @@ jobs:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.jobManager, workflowData, markdownPath)
 	require.NoError(t, err, "Should build call-workflow jobs without error")
 	assert.Equal(t, []string{"call-worker-docs"}, jobNames, "Should generate the job")
 
@@ -273,7 +273,7 @@ permissions:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.jobManager, workflowData, markdownPath)
 	require.NoError(t, err, "Should build call-workflow jobs without error")
 	assert.Equal(t, []string{"call-worker-e"}, jobNames, "Should generate the job")
 
@@ -338,7 +338,7 @@ jobs:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.jobManager, workflowData, markdownPath)
 	require.NoError(t, err, "Should build call-workflow jobs without error")
 	assert.Equal(t, []string{"call-worker-g"}, jobNames, "Should generate the job")
 
@@ -387,7 +387,7 @@ jobs:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.jobManager, workflowData, markdownPath)
 	require.NoError(t, err, "Should build call-workflow jobs without error")
 	assert.Equal(t, []string{"call-worker-f"}, jobNames, "Should generate the job")
 
@@ -454,7 +454,7 @@ jobs:
 		},
 	}
 
-	_, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	_, err := compiler.buildCallWorkflowJobs(compiler.jobManager, workflowData, markdownPath)
 	require.NoError(t, err, "Should build jobs without error")
 
 	var yamlBuf strings.Builder

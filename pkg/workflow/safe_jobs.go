@@ -271,7 +271,7 @@ func isEmptySafeJobRunsOn(value any) bool {
 }
 
 // buildSafeJobs creates custom safe-output jobs defined in SafeOutputs.Jobs
-func (c *Compiler) buildSafeJobs(data *WorkflowData, threatDetectionEnabled bool) ([]string, error) { //nolint:largefunc // Existing orchestration of job needs, condition, steps, and permissions remains explicit and ordered.
+func (c *Compiler) buildSafeJobs(in outputJobInputs, data *WorkflowData, threatDetectionEnabled bool) ([]string, error) { //nolint:largefunc // Existing orchestration of job needs, condition, steps, and permissions remains explicit and ordered.
 	if data.SafeOutputs == nil || len(data.SafeOutputs.Jobs) == 0 {
 		return nil, nil
 	}
@@ -301,7 +301,7 @@ func (c *Compiler) buildSafeJobs(data *WorkflowData, threatDetectionEnabled bool
 		job := &Job{
 			Name:        normalizedJobName,
 			Environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-			Env:         c.buildJobLevelSafeOutputEnvVars(data, GetWorkflowIDFromPath(c.markdownPath)),
+			Env:         c.buildJobLevelSafeOutputEnvVars(data, GetWorkflowIDFromPath(in.markdownPath)),
 			Outputs:     maps.Clone(jobConfig.Outputs),
 		}
 
@@ -484,7 +484,7 @@ func (c *Compiler) buildSafeJobs(data *WorkflowData, threatDetectionEnabled bool
 		}
 
 		// Add the job to the job manager
-		if err := c.jobManager.AddJob(job); err != nil {
+		if err := in.jobs.AddJob(job); err != nil {
 			safeJobsLog.Printf("Failed to add safe-job %s: %v", normalizedJobName, err)
 			return nil, fmt.Errorf("failed to add safe job %s: %w", normalizedJobName, err)
 		}

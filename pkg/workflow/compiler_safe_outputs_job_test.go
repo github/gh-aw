@@ -24,6 +24,52 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
+	c := NewCompiler()
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: "copilot"},
+		Jobs:   map[string]any{"prepare": map[string]any{}, "publish": map[string]any{}},
+		SafeOutputs: &SafeOutputsConfig{
+			ThreatDetection:    &ThreatDetectionConfig{},
+			CreatePullRequests: &CreatePullRequestsConfig{},
+			Messages:           &SafeOutputMessagesConfig{Footer: "${{ needs.pre_activation.outputs.footer }}"},
+			ReportFailedJobs:   templatableBoolPtr("true"),
+			Jobs: map[string]*SafeJobConfig{
+				"notify": {Needs: []string{"publish"}, Steps: []any{map[string]any{"run": "echo done"}}},
+			},
+		},
+	}
+	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding(), markdownPath: "example.md"}
+	require.NoError(t, in.jobs.AddJob(&Job{Name: "pre_activation"}))
+	require.NoError(t, in.jobs.AddJob(&Job{Name: "activation"}))
+	require.NoError(t, in.jobs.AddJob(&Job{Name: "agent", Needs: []string{"activation", "prepare"}}))
+	require.NoError(t, c.assembleOutputJobs(in, data, "agent", activationResult{hasActivation: true}))
+	first := in.jobs.GetAllJobs()
+	require.Contains(t, strings.Join(first["detection"].Steps, ""), "Download activation artifact")
+	require.Contains(t, first["safe_outputs"].Needs, "pre_activation")
+	require.Contains(t, first["conclusion"].Needs, "pre_activation")
+	require.Contains(t, first["conclusion"].If, "needs.prepare.result")
+	require.NotContains(t, first["conclusion"].If, "needs.publish.result")
+	require.Equal(t, []string{"agent", "detection", "publish"}, first["notify"].Needs)
+	require.NoError(t, first["safe_outputs"].indexCheckoutOrigins())
+	require.NotEmpty(t, first["safe_outputs"].checkoutOrigins)
+
+	require.ErrorContains(t, c.assembleOutputJobs(in, data, "agent", activationResult{}), "job 'detection' already exists")
+	in.jobs = NewJobManager()
+	require.NoError(t, in.jobs.AddJob(&Job{Name: "agent"}))
+	data.SafeOutputs.CreatePullRequests = nil
+	data.SafeOutputs.CreateIssues = &CreateIssuesConfig{}
+	require.NoError(t, c.assembleOutputJobs(in, data, "agent", activationResult{}))
+	second := in.jobs.GetAllJobs()
+	require.NotContains(t, second["detection"].Needs, "activation")
+	require.NotContains(t, strings.Join(second["detection"].Steps, ""), "Download activation artifact")
+	require.NotContains(t, second["safe_outputs"].Needs, "pre_activation")
+	require.NotContains(t, second["conclusion"].If, "needs.prepare.result")
+	require.Empty(t, second["safe_outputs"].checkoutStepStarts)
+	require.Contains(t, first["detection"].Needs, "activation")
+	require.Nil(t, c.jobManager)
+}
+
 func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 	stagedFileScript := &SafeScriptConfig{ConnectorInputSchema: map[string]any{
 		"properties": map[string]any{

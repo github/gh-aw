@@ -148,9 +148,13 @@ func (c *Compiler) generateSetupStep(data *WorkflowData, setupActionRef string, 
 }
 
 func (c *Compiler) generateSetupStepForJob(jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
+	return c.generateBoundSetupStep(c.engineBinding, jobName, data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, artifactClientCondition)
+}
+
+func (c *Compiler) generateBoundSetupStep(engines engineBinding, jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
 	lines, otlpAuthTokenStepID := c.generateOTLPOIDCMintStepForJob(jobName, data)
 	setup := setupStep{
-		ref: setupActionRef, destination: destination, env: c.setupJobEnv(data),
+		ref: setupActionRef, destination: destination, env: engines.setupJobEnv(data),
 		traceID: traceID, parentSpanID: parentSpanID,
 		enableArtifactClient: enableArtifactClient, artifactClientCondition: strings.TrimSpace(artifactClientCondition),
 	}
@@ -237,7 +241,7 @@ func (c *Compiler) renderSetupStep(setup setupStep) []string {
 	return append(setupLines, setup.env...)
 }
 
-func (c *Compiler) setupJobEnv(data *WorkflowData) []string {
+func (c engineBinding) setupJobEnv(data *WorkflowData) []string {
 	if data == nil {
 		return nil
 	}

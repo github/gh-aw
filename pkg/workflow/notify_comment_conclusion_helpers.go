@@ -215,9 +215,9 @@ func serializeConclusionMessagesJSON(data *WorkflowData) string {
 }
 
 // buildAgentFailureCoreVars builds the core environment for the agent failure handler.
-func (c *Compiler) buildAgentFailureCoreVars(data *WorkflowData, mainJobName string) ([]string, CodingAgentEngine, error) {
+func (c *Compiler) buildAgentFailureCoreVars(in outputJobInputs, data *WorkflowData, mainJobName string) ([]string, CodingAgentEngine, error) {
 	var envVars []string
-	envVars = append(envVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))...)
+	envVars = append(envVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(in.markdownPath))...)
 	envVars = append(envVars, "          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
 	envVars = append(envVars, fmt.Sprintf("          GH_AW_AGENT_CONCLUSION: ${{ needs.%s.result }}\n", mainJobName))
 	envVars = append(envVars, "          GH_AW_ACTIVATION_RESULT: ${{ needs.activation.result }}\n")
@@ -240,7 +240,7 @@ func (c *Compiler) buildAgentFailureCoreVars(data *WorkflowData, mainJobName str
 	if data.Engine != nil && data.Engine.ID != "" {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_ENGINE_ID: %q\n", data.Engine.ID))
 	}
-	engine, err := c.getAgenticEngine(ResolveEngineID(data))
+	engine, err := in.engines.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not resolve agentic engine from workflow AI configuration; ensure a supported engine or model is configured: %w", err)
 	}
@@ -439,8 +439,8 @@ type conclusionFailureInputs struct {
 	memory                      conclusionMemory
 }
 
-func (c *Compiler) buildAgentFailureStep(data *WorkflowData, mainJobName string, inputs conclusionFailureInputs) ([]string, error) {
-	envVars, engine, err := c.buildAgentFailureCoreVars(data, mainJobName)
+func (c *Compiler) buildAgentFailureStep(in outputJobInputs, data *WorkflowData, mainJobName string, inputs conclusionFailureInputs) ([]string, error) {
+	envVars, engine, err := c.buildAgentFailureCoreVars(in, data, mainJobName)
 	if err != nil {
 		return nil, err
 	}
@@ -557,7 +557,7 @@ func (c *Compiler) buildConclusionSafeOutputPolicyEnvVars(data *WorkflowData) []
 }
 
 // buildConclusionJobCondition builds the condition guarding the conclusion job.
-func (c *Compiler) buildConclusionJobCondition(data *WorkflowData, mainJobName string, safeOutputJobNames []string) ConditionNode {
+func (in outputJobInputs) buildConclusionJobCondition(data *WorkflowData, mainJobName string, safeOutputJobNames []string) ConditionNode {
 	if workQueueRequiresAssignment(data) || workQueueIssuesConfig(data) != nil && isWorkQueueParticipant(data) {
 		return BuildFunctionCall("always")
 	}
@@ -580,7 +580,7 @@ func (c *Compiler) buildConclusionJobCondition(data *WorkflowData, mainJobName s
 	// require a secret validation step (see addActivationSecretValidationStep); referencing it
 	// unconditionally produces a dangling needs.*.outputs.* expression that fails
 	// actionlint in generated lock files.
-	if engine, err := c.getAgenticEngine(ResolveEngineID(data)); err == nil && hasSecretValidationStep(engine, data) {
+	if engine, err := in.engines.getAgenticEngine(ResolveEngineID(data)); err == nil && hasSecretValidationStep(engine, data) {
 		secretVerificationFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.secret_verification_result", constants.ActivationJobName)), BuildStringLiteral("failed"))
 		activationGuardrailsFailed = BuildOr(activationGuardrailsFailed, secretVerificationFailed)
 	}
@@ -606,7 +606,7 @@ func (c *Compiler) buildConclusionJobCondition(data *WorkflowData, mainJobName s
 		activationGuardrailsFailed = BuildOr(activationGuardrailsFailed, steeringIssueExists)
 	}
 	runnable := BuildOr(agentNotSkipped, activationGuardrailsFailed)
-	if prerequisitesFailed := c.buildConclusionCustomPrerequisitesFailedCondition(data, mainJobName); prerequisitesFailed != nil {
+	if prerequisitesFailed := buildConclusionCustomPrerequisitesFailedCondition(in.jobs, data, mainJobName); prerequisitesFailed != nil {
 		runnable = BuildOr(runnable, prerequisitesFailed)
 	}
 	condition := BuildAnd(alwaysFunc, runnable)
@@ -654,14 +654,14 @@ func conclusionCommentStepCondition(condition string, hasAddCommentJob bool) str
 	return condition + " && " + commentGate
 }
 
-func (c *Compiler) buildConclusionCustomPrerequisitesFailedCondition(data *WorkflowData, mainJobName string) ConditionNode {
+func buildConclusionCustomPrerequisitesFailedCondition(jobs *JobManager, data *WorkflowData, mainJobName string) ConditionNode {
 	if !conclusionReportFailedJobsEnabled(data) || isWorkQueueParticipant(data) {
 		return nil
 	}
 	// Conclusion is built before custom jobs and built-in needs augmentations.
 	// Combine authored edges with the already-built agent/activation dependencies.
 	graph := aw.AuthoredJobDependencies(data.Jobs)
-	for id, job := range c.jobManager.GetAllJobs() {
+	for id, job := range jobs.GetAllJobs() {
 		graph[id] = mergeJobNeeds(graph[id], job.Needs)
 	}
 	var names []string

@@ -140,7 +140,7 @@ func TestSafeOutputsJobsDependOnDetectionJob(t *testing.T) {
 	}
 
 	// Build safe jobs with threat detection enabled
-	_, err := c.buildSafeJobs(workflowData, true)
+	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, true)
 	if err != nil {
 		t.Fatalf("Unexpected error building safe jobs: %v", err)
 	}
@@ -199,7 +199,7 @@ func TestSafeOutputsJobsDoNotDependOnDetectionWhenDisabled(t *testing.T) {
 	}
 
 	// Build safe jobs with threat detection disabled
-	_, err := c.buildSafeJobs(workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
 	if err != nil {
 		t.Fatalf("Unexpected error building safe jobs: %v", err)
 	}
@@ -281,7 +281,7 @@ func TestSafeJobsThreatDetectionCondition(t *testing.T) {
 						},
 					}
 					enabled := IsDetectionJobEnabled(data.SafeOutputs)
-					if _, err := c.buildSafeJobs(data, enabled); err != nil {
+					if _, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), data, enabled); err != nil {
 						t.Fatalf("Failed to build safe jobs: %v", err)
 					}
 					job := c.jobManager.GetAllJobs()["my_custom_job"]

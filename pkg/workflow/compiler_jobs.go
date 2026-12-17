@@ -351,7 +351,11 @@ func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) (*Workflow
 		return nil, err
 	}
 
-	if err := c.buildSafeOutputsAndEvalsJobs(data, markdownPath, activation); err != nil {
+	outputs := outputJobInputs{jobs: c.jobManager, engines: c.engineBinding, markdownPath: markdownPath}
+	if err := c.assembleOutputJobs(outputs, data, string(constants.AgentJobName), activation); err != nil {
+		return nil, err
+	}
+	if err := c.buildEvalsJobWrapper(data); err != nil {
 		return nil, err
 	}
 
@@ -391,22 +395,6 @@ func (c *Compiler) resolveSafeOutputActionSchemas(data *WorkflowData, markdownPa
 	if data.SafeOutputs != nil && len(data.SafeOutputs.Actions) > 0 {
 		return c.resolveAllActions(data, markdownPath)
 	}
-	return nil
-}
-
-// buildSafeOutputsAndEvalsJobs builds optional post-agent evaluation/output jobs.
-func (c *Compiler) buildSafeOutputsAndEvalsJobs(data *WorkflowData, markdownPath string, prompt activationResult) error {
-	if err := c.addStructuralDiffJob(data, prompt.hasActivation); err != nil {
-		return err
-	}
-	if err := c.buildSafeOutputsJobs(data, string(constants.AgentJobName), markdownPath, prompt); err != nil {
-		return fmt.Errorf("safe outputs jobs could not be built: %w. Check the safe-outputs configuration for valid job types", err)
-	}
-
-	if err := c.buildEvalsJobWrapper(data); err != nil {
-		return err
-	}
-
 	return nil
 }
 
