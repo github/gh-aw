@@ -158,7 +158,7 @@ func (m *MaintenanceConfig) IsJobDisabled(jobName string) bool {
 
 // RepoConfig is the parsed representation of aw.json.
 type RepoConfig struct {
-	CompilerVersion string
+	GHAWVersion string
 
 	// IssueLabel overrides the agentic-workflows label on gh-aw's own issues.
 	IssueLabel string
@@ -307,10 +307,10 @@ func (r *RepoConfig) UnmarshalJSON(data []byte) error { //nolint:largefunc // Po
 	// Use an intermediate struct with json.RawMessage to defer maintenance and
 	// auto_upgrade parsing.
 	var raw struct {
-		CompilerVersion string                   `json:"compiler_version,omitempty"`
-		ProtectedFiles  RepoProtectedFilesConfig `json:"protected_files,omitzero"`
-		Admission       *bool                    `json:"admission,omitempty"`
-		ModelRouting    struct {
+		GHAWVersion    string                   `json:"gh_aw_version,omitempty"`
+		ProtectedFiles RepoProtectedFilesConfig `json:"protected_files,omitzero"`
+		Admission      *bool                    `json:"admission,omitempty"`
+		ModelRouting   struct {
 			Adaptive bool `json:"adaptive"`
 		} `json:"model_routing"`
 		SafeOutputAuthorization  json.RawMessage               `json:"safe_output_authorization,omitempty"`
@@ -337,7 +337,7 @@ func (r *RepoConfig) UnmarshalJSON(data []byte) error { //nolint:largefunc // Po
 		return fmt.Errorf("%w: %w", errWorkQueueConfig, err)
 	}
 
-	r.CompilerVersion = raw.CompilerVersion
+	r.GHAWVersion = raw.GHAWVersion
 	r.GatewayDispatch = raw.GatewayDispatch
 	r.ProtectedFiles = raw.ProtectedFiles
 	r.Admission = raw.Admission
@@ -458,7 +458,7 @@ func loadRepoConfig(gitRoot string, version *string) (*RepoConfig, error) {
 
 	var sections map[string]json.RawMessage
 	if json.Unmarshal(data, &sections) == nil {
-		if value, configured := sections["compiler_version"]; configured {
+		if value, configured := sections["gh_aw_version"]; configured {
 			var constraint string
 			if err := json.Unmarshal(value, &constraint); err != nil || strings.TrimSpace(constraint) == "" {
 				return nil, fmt.Errorf("expected a non-empty version range such as %q: %w", ">=1.2.0 <2.0.0", ErrCompilerVersion)

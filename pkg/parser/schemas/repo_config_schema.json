@@ -16,7 +16,7 @@
     }
   },
   "properties": {
-    "compiler_version": {
+    "gh_aw_version": {
       "description": "Required gh aw compiler SemVer range. All space- or comma-separated comparisons must match.",
       "type": "string",
       "pattern": "\\S",

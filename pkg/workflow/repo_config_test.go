@@ -17,14 +17,14 @@ import (
 func TestRepoConfigCompilerVersion(t *testing.T) {
 	dir := t.TempDir()
 	for _, value := range []string{`""`, `"  "`, `null`, `true`, `"latest"`, `">=1.0.0,"`, `">=3.0.0 <oops"`, `"1.2.3 || 2"`} {
-		writeAWJSON(t, dir, `{"compiler_version":`+value+`}`)
+		writeAWJSON(t, dir, `{"gh_aw_version":`+value+`}`)
 		_, err := LoadRepoConfig(dir)
 		require.ErrorIs(t, err, ErrCompilerVersion, value)
 	}
-	writeAWJSON(t, dir, `{"compiler_version":">= v1.2.0, <2.0.0"}`)
+	writeAWJSON(t, dir, `{"gh_aw_version":">= v1.2.0, <2.0.0"}`)
 	cfg, err := LoadRepoConfig(dir)
 	require.NoError(t, err)
-	require.Equal(t, ">= v1.2.0, <2.0.0", cfg.CompilerVersion)
+	require.Equal(t, ">= v1.2.0, <2.0.0", cfg.GHAWVersion)
 	for _, tc := range []struct {
 		version string
 		allowed bool
@@ -36,7 +36,7 @@ func TestRepoConfigCompilerVersion(t *testing.T) {
 		{"2.0.0", false},
 		{"dev", false},
 	} {
-		err := checkCompilerVersion(cfg.CompilerVersion, &tc.version)
+		err := checkCompilerVersion(cfg.GHAWVersion, &tc.version)
 		if tc.allowed {
 			require.NoError(t, err, tc.version)
 		} else {

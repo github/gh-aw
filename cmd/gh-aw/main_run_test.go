@@ -28,18 +28,19 @@ func TestCompilerVersionStartup(t *testing.T) {
 		rootCmd.SetArgs(nil)
 	})
 	workflow.SetVersion("v2.0.0")
-	require.NoError(t, os.WriteFile(path, []byte(`{"compiler_version":">=1.2.0 <2.0.0"}`), 0644))
+	require.NoError(t, os.WriteFile(path, []byte(`{"gh_aw_version":">=1.2.0 <2.0.0"}`), 0644))
 	for _, args := range [][]string{{"compile"}, {"work-queue"}, {"parse", "missing.md"}} {
 		rootCmd.SetArgs(args)
 		err := rootCmd.Execute()
 		require.ErrorIs(t, err, workflow.ErrCompilerVersion)
+		require.ErrorContains(t, err, "gh_aw_version")
 		require.ErrorContains(t, err, "v2.0.0")
 		require.ErrorContains(t, err, ">=1.2.0 <2.0.0")
 	}
 	rootCmd.SetArgs([]string{"version"})
 	require.NoError(t, rootCmd.Execute())
 	rootCmd.SetArgs([]string{"compile"})
-	require.NoError(t, os.WriteFile(path, []byte(`{"compiler_version":false}`), 0644))
+	require.NoError(t, os.WriteFile(path, []byte(`{"gh_aw_version":false}`), 0644))
 	require.ErrorIs(t, rootCmd.Execute(), workflow.ErrCompilerVersion)
 }
 

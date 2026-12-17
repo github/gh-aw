@@ -14,7 +14,7 @@ import (
 var versionLog = logger.New("workflow:version")
 
 // ErrCompilerVersion identifies a repository requirement that must stop CLI startup.
-var ErrCompilerVersion = errors.New(RepoConfigFileName + ": compiler_version")
+var ErrCompilerVersion = errors.New(RepoConfigFileName + ": gh_aw_version")
 
 var compilerComparison = regexp.MustCompile(`^(>=|<=|>|<|=)?\s*([^,\s]+)(?:\s*,\s*|\s+|$)`)
 
