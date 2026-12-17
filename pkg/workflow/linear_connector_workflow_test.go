@@ -80,7 +80,7 @@ func TestLinearConnectorWorkflowCompilation(t *testing.T) {
 	require.Equal(t, []string{"add-comment", "create-issue", "update-issue"}, config.SafeOutputs.SafeOutputNames())
 	require.Nil(t, data.SafeOutputs.CreateIssues)
 	require.Equal(t, "false", *data.SafeOutputs.ReportIncomplete.CreateIssue)
-	require.Empty(t, computePermissionsForSafeOutputs(data.SafeOutputs, false).permissions)
+	require.Empty(t, computePermissionsForSafeOutputs(data.SafeOutputs, false).Permissions)
 	data.SafeOutputs.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}"}
 	require.Empty(t, compiler.buildPreambleTokenSteps(data, map[string]string{}))
 	output, err := compiler.CompileToYAML(data, path)

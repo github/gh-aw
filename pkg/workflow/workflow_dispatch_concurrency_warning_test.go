@@ -18,10 +18,10 @@ func TestWorkflowDispatchConcurrencyWarningForTrialInput(t *testing.T) {
 	require.NoError(t, err)
 	data.SafeOutputs = &SafeOutputsConfig{}
 	output := testutil.CaptureStderr(t, func() {
-		c.emitGeneralToolWarnings(data, "trial.md")
+		c.emitGeneralToolWarnings(c.engineBinding, data, "trial.md")
 	})
 	assert.Contains(t, output, "workflow_dispatch workflow has no concurrency.job-discriminator")
-	assert.Empty(t, data.Triggers.dispatchInputs)
+	assert.Empty(t, data.Triggers.DispatchInputs)
 }
 
 func TestWorkflowDispatchConcurrencyWarning(t *testing.T) {
@@ -103,7 +103,7 @@ func TestWorkflowDispatchConcurrencyWarning(t *testing.T) {
 			}
 
 			output := testutil.CaptureStderr(t, func() {
-				compiler.emitGeneralToolWarnings(workflowData, "test.md")
+				compiler.emitGeneralToolWarnings(compiler.engineBinding, workflowData, "test.md")
 			})
 
 			if tt.expectWarning {

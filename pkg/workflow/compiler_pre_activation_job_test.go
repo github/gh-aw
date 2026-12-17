@@ -23,9 +23,13 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 		name string
 		data WorkflowData
 	}{
-		{"custom steps", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Steps: []map[string]any{{"run": "echo gate"}}}}}},
-		{"custom needs", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"prepare"}}}}},
-		{"author associations", WorkflowData{Slices: FeatureSlices{SkipConditions: skipconditions.Config{AuthorAssociations: map[string][]string{"issues": {"BOT"}}}}}},
+		{"custom steps", WorkflowData{
+			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Steps: []map[string]any{{"run": "echo gate"}}}},
+		}},
+		{"custom needs", WorkflowData{Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Needs: []string{"prepare"}}}}},
+		{"author associations", WorkflowData{
+			Triggers: TriggerSummary{SkipConditions: skipconditions.Config{AuthorAssociations: map[string][]string{"issues": {"BOT"}}}},
+		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			value, err := buildPreActivationActivatedExpression(&tt.data, nil)
@@ -60,7 +64,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	t.Run("release mode without optional checks keeps permissions empty", func(t *testing.T) {
 		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 
-		steps, permissions := c.buildPreActivationPermissions(&WorkflowData{Name: "wf"}, "./actions/setup")
+		steps, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{DisplayName: "wf"}, "./actions/setup")
 		stepsStr := strings.Join(steps, "\n")
 
 		require.NotEmpty(t, steps)
@@ -72,9 +76,9 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	t.Run("centralized command grants pull request read", func(t *testing.T) {
 		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 
-		_, permissions := c.buildPreActivationPermissions(&WorkflowData{
-			Name: "wf",
-			Slices: FeatureSlices{
+		_, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{
+			DisplayName: "wf",
+			Triggers: TriggerSummary{
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{
 						Names:       []string{"triage"},
@@ -90,9 +94,9 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	t.Run("non-centralized command keeps permissions empty", func(t *testing.T) {
 		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 
-		_, permissions := c.buildPreActivationPermissions(&WorkflowData{
-			Name: "wf",
-			Slices: FeatureSlices{
+		_, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{
+			DisplayName: "wf",
+			Triggers: TriggerSummary{
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{Names: []string{"triage"}},
 				},
@@ -106,8 +110,8 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeScript})
 
 		data := &WorkflowData{
-			Name: "wf",
-			Slices: FeatureSlices{
+			DisplayName: "wf",
+			Triggers: TriggerSummary{
 				TriggerAccess: triggeraccess.Config{
 					RateLimit: &triggeraccess.RateLimitConfig{},
 				},
@@ -128,7 +132,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 			},
 		}
 
-		steps, permissions := c.buildPreActivationPermissions(data, "./actions/setup")
+		steps, permissions := c.buildPreActivationPermissions(c.engineBinding, data, "./actions/setup")
 		stepsStr := strings.Join(steps, "\n")
 
 		require.NotEmpty(t, steps)
@@ -183,8 +187,10 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	t.Run("combines label and comment-author guards when eligible", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			Triggers: TriggerSummary{LabelNames: []string{"bug"}, YAML: "issue_comment:\n  types: [created]\n"},
-			Slices:   FeatureSlices{TriggerAccess: triggeraccess.Config{Bots: []string{"dependabot[bot]"}}},
+			Triggers: TriggerSummary{
+				LabelNames: []string{"bug"}, YAML: "issue_comment:\n  types: [created]\n",
+				TriggerAccess: triggeraccess.Config{Bots: []string{"dependabot[bot]"}},
+			},
 		}
 
 		result := c.applyPreActivationIfConditionGuards(data, true, baseIf)
@@ -198,8 +204,10 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	t.Run("does not add comment-author guard for expression-based bot list", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			Triggers: TriggerSummary{YAML: "issue_comment:\n  types: [created]\n"},
-			Slices:   FeatureSlices{TriggerAccess: triggeraccess.Config{Bots: []string{"${{ vars.ALLOWED_BOT }}"}}},
+			Triggers: TriggerSummary{
+				YAML:          "issue_comment:\n  types: [created]\n",
+				TriggerAccess: triggeraccess.Config{Bots: []string{"${{ vars.ALLOWED_BOT }}"}},
+			},
 		}
 
 		result := c.applyPreActivationIfConditionGuards(data, true, baseIf)
@@ -211,7 +219,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	t.Run("adds skip-author-associations guard", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				SkipConditions: skipconditions.Config{
 					AuthorAssociations: map[string][]string{
 						"issue_comment": {"OWNER", "MEMBER"},
@@ -231,10 +239,10 @@ func TestBuildPreActivationJob(t *testing.T) {
 	c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeDev})
 
 	data := &WorkflowData{
-		Name:     "pre-activation unit test",
-		If:       "github.ref == 'refs/heads/main'",
-		Triggers: TriggerSummary{LabelNames: []string{"bug"}, YAML: "issue_comment:\n  types: [created]\n"},
-		Slices: FeatureSlices{
+		DisplayName: "pre-activation unit test",
+		If:          "github.ref == 'refs/heads/main'",
+		Triggers: TriggerSummary{
+			LabelNames: []string{"bug"}, YAML: "issue_comment:\n  types: [created]\n",
 			TriggerAccess: triggeraccess.Config{
 				Bots: []string{"dependabot[bot]"},
 			},
@@ -251,7 +259,7 @@ func TestBuildPreActivationJob(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildPreActivationJob(data, true)
+	job, err := c.buildPreActivationJob(c.engineBinding, data, true)
 	require.NoError(t, err)
 	require.NotNil(t, job)
 

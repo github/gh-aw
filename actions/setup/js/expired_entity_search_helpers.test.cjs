@@ -169,11 +169,17 @@ describe("searchEntitiesWithExpiration", () => {
       body: "<!-- gh-aw-noop-runs -->\n\n> - [x] expires <!-- gh-aw-expires: 2026-12-31T23:59:59Z --> on Dec 31, 2026, 11:59 PM UTC",
       createdAt: "2026-01-01T00:00:00Z",
     };
+    const legacyEncodedTracker = {
+      ...tracker,
+      id: "issue-noop-legacy",
+      number: 5,
+      body: tracker.body.replace("<!-- gh-aw-noop-runs -->", "&lt;\\!-- gh-aw-noop-runs --&gt;"),
+    };
     const unrelated = { ...tracker, id: "issue-other", number: 4, body: tracker.body.replace("<!-- gh-aw-noop-runs -->", "gh-aw-noop-runs") };
     mockGithub = {
       graphql: vi.fn().mockResolvedValue({
         repository: {
-          issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [tracker, unrelated] },
+          issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [tracker, legacyEncodedTracker, unrelated] },
           pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [tracker] },
         },
       }),
@@ -190,7 +196,7 @@ describe("searchEntitiesWithExpiration", () => {
       resultKey: "pullRequests",
     });
 
-    expect(issues.items).toEqual([tracker]);
+    expect(issues.items).toEqual([tracker, legacyEncodedTracker]);
     expect(pullRequests.items).toEqual([]);
   });
 

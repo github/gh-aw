@@ -129,18 +129,18 @@ func TestWebhookManifestSerializationFailure(t *testing.T) {
 			}},
 		},
 	}
-	err := NewCompiler().generateManifestHeader(&header, data, nil, nil)
+	err := NewCompiler().generateManifestHeader(&header, data, headerInventory{})
 	require.ErrorContains(t, err, "cannot generate gh-aw-manifest header")
 	assert.Empty(t, header.String(), "compilation must not silently omit an unserializable declaration")
 }
 
 func TestWorkQueueMetadataManifestCompilation(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{WorkQueue: workQueueWorkerPolicySlice()},
+		Tools: &ToolsConfig{WorkQueue: workQueueWorkerPolicySlice()},
 	}
 
 	var header strings.Builder
-	require.NoError(t, NewCompiler().generateManifestHeader(&header, data, nil, nil))
+	require.NoError(t, NewCompiler().generateManifestHeader(&header, data, headerInventory{}))
 	manifest, err := ExtractGHAWManifestFromLockFile(header.String())
 	require.NoError(t, err)
 	require.NotNil(t, manifest.WorkQueue)

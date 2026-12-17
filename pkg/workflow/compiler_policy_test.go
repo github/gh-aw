@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -18,6 +19,90 @@ func TestCompilePolicy_SamplesForPinServicesDoesNotLoadRepoConfig(t *testing.T) 
 
 	assert.True(t, c.pinServices().useSamples)
 	assert.False(t, c.repoConfigLoaded, "reading the samples flag must not replace the repository pins")
+}
+
+func TestCompilePolicy_BoundGatesAcrossDryRun(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeAWJSON(t, ".", `{"admission":true,"model_routing":{"adaptive":true}}`)
+	const path = "triage.md"
+	c := newHostContractCompiler(t, "file", path)
+	source := adaptiveRoutingSource("\n  workflow_dispatch:\n  admission: false\n  stop-after: +1d", "")
+	writeWorkflowFile(t, ".", path, source)
+	data, err := c.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	before := snapshotWorkflowData(data)
+
+	// The lock appeared after parsing. Use its deadline, not the relative
+	// declaration or the time at which the source was parsed.
+	const deadline = "2030-01-02 03:04:05"
+	require.NoError(t, os.WriteFile("triage.lock.yml", []byte("GH_AW_STOP_TIME: "+deadline+"\n"), 0o600))
+	compile := func(dry bool) string {
+		t.Helper()
+		c.dryRun = dry
+		require.NoError(t, c.CompileWorkflowData(data, path))
+		content, err := os.ReadFile("triage.lock.yml")
+		require.NoError(t, err)
+		lock := string(content)
+		require.Contains(t, lock, `GH_AW_STOP_TIME: "`+deadline+`"`)
+		metadata, _, err := ExtractMetadataFromLockFile(lock)
+		require.NoError(t, err)
+		require.NotNil(t, metadata)
+		require.Equal(t, deadline, metadata.StopTime)
+		require.Contains(t, lock, "activation_admission.cjs")
+		require.Contains(t, lock, "conclusion_admission.cjs")
+		agent := extractJobSection(lock, "agent")
+		require.Equal(t, !dry, strings.Contains(agent, "GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}"))
+		require.Equal(t, !dry, strings.Contains(agent, prepareRoutingHistoryStepID))
+		require.Equal(t, before, snapshotWorkflowData(data))
+		return lock
+	}
+	normal := compile(false)
+	compile(true)
+	require.Equal(t, normal, compile(false))
+}
+
+func TestCompilePolicy_DirectInput(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "workflow.md"
+	data := &WorkflowData{
+		DisplayName: "Workflow",
+		Triggers:    TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-24.04",
+		Document:    WorkflowDocument{RawMarkdown: "Review the repository.\n", FrontmatterYAML: "on: workflow_dispatch"},
+	}
+	normal := newHostContractCompiler(t, "file", path)
+	normal.actionMode = ActionModeDev
+	dry := newHostContractCompiler(t, "file", path)
+	dry.dryRun = true
+	dry.environmentOverride = "preview"
+
+	data.WorkflowPolicy.Features = map[string]any{"action-mode": "invalid"}
+	before := snapshotWorkflowData(data)
+	_, err := normal.CompileToYAML(data, path)
+	require.ErrorContains(t, err, "invalid action-mode feature flag")
+	_, dryErr := dry.CompileToYAML(data, path)
+	require.EqualError(t, dryErr, err.Error())
+	require.Equal(t, before, snapshotWorkflowData(data))
+
+	data.WorkflowPolicy.Features["action-mode"] = "script"
+	before = snapshotWorkflowData(data)
+	first, err := normal.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Contains(t, first, `bash "${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/setup.sh"`)
+	restricted, err := dry.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Contains(t, restricted, `GH_AW_INFO_DRY_RUN: "true"`)
+	require.Contains(t, extractJobSection(restricted, "agent"), `environment: "preview"`)
+	again, err := normal.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Equal(t, first, again)
+	require.Equal(t, before, snapshotWorkflowData(data))
+
+	data.WorkflowPolicy.Features = nil
+	next, err := normal.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Contains(t, next, "uses: ./actions/setup")
 }
 
 func TestCompilePolicy_NextParseDoesNotInheritStrictness(t *testing.T) {
@@ -60,6 +145,10 @@ Run strict pre-import check.
 	writeAWJSON(t, repoRoot, `{"strict":true}`)
 	repoStrict := NewFileCompiler(CompilerOptions{NoEmit: true})
 	repoStrict.gitRoot = repoRoot
+	_, idErr := repoStrict.ResolveEffectiveEngineID(source, path)
+	require.ErrorContains(t, idErr, "strict mode: write permission 'contents: write' is not allowed")
+	_, configErr := repoStrict.ResolveEffectiveEngineConfig(source, path)
+	require.EqualError(t, configErr, idErr.Error())
 	err = repoStrict.CompileWorkflow(path)
 	require.ErrorContains(t, err, "strict mode: write permission 'contents: write' is not allowed")
 
@@ -83,20 +172,25 @@ Override bundled engine.
 		NoEmit:         true,
 		DiagnosticSink: &diag,
 	})
+	id, err := compiler.ResolveEffectiveEngineID(source, "override.md")
+	require.NoError(t, err)
+	require.Equal(t, "copilot", id)
+	require.Contains(t, diag.String(), "Command line --engine copilot overrides markdown file engine: pi")
+	diag.Reset()
 	data, err := compiler.ParseWorkflowString(source, "override.md")
 	require.NoError(t, err)
-	require.NotNil(t, data.EngineConfig)
-	assert.Equal(t, "copilot", data.EngineConfig.ID)
-	assert.Empty(t, data.ImportedFiles, "--engine override must skip injecting bundled pi engine import")
+	require.NotNil(t, data.Engine)
+	assert.Equal(t, "copilot", data.Engine.ID)
+	assert.Empty(t, data.Document.ImportedFiles, "--engine override must skip injecting bundled pi engine import")
 	assert.Contains(t, diag.String(), "Command line --engine copilot overrides markdown file engine: pi")
 
 	// Without --engine override, string-form `engine: pi` still injects its bundled import.
 	plain := NewFileCompiler(CompilerOptions{NoEmit: true})
 	plainData, err := plain.ParseWorkflowString(source, "plain.md")
 	require.NoError(t, err)
-	require.NotNil(t, plainData.EngineConfig)
-	assert.Equal(t, "pi", plainData.EngineConfig.ID)
-	assert.Contains(t, plainData.ImportedFiles, builtinEnginePath("pi"))
+	require.NotNil(t, plainData.Engine)
+	assert.Equal(t, "pi", plainData.Engine.ID)
+	assert.Contains(t, plainData.Document.ImportedFiles, builtinEnginePath("pi"))
 }
 
 func TestCompilePolicy_SamplesReplayDoesNotLeakAcrossCompiles(t *testing.T) {
@@ -116,7 +210,7 @@ Replay samples.
 	parser := NewFileCompiler(CompilerOptions{NoEmit: true})
 	data, err := parser.ParseWorkflowString(source, "samples.md")
 	require.NoError(t, err)
-	require.False(t, data.Slices.WorkflowPolicy.SamplesEnabled())
+	require.False(t, data.WorkflowPolicy.SamplesEnabled())
 	require.NotNil(t, data.SafeOutputs)
 	require.NotNil(t, data.SafeOutputs.ThreatDetection)
 
@@ -127,7 +221,7 @@ Replay samples.
 	assert.NotContains(t, samplesYAML, "\n  detection:\n")
 
 	// Authored workflow data must remain unchanged for a subsequent normal compile.
-	assert.False(t, data.Slices.WorkflowPolicy.SamplesEnabled())
+	assert.False(t, data.WorkflowPolicy.SamplesEnabled())
 	require.NotNil(t, data.SafeOutputs.ThreatDetection)
 
 	normalYAML, err := parser.CompileToYAML(data, "samples.md")
@@ -237,12 +331,12 @@ Run dry-run without mutating authored data.
 	require.NoError(t, err)
 
 	data.Tools.GitHub.ReadOnly = false
-	origRoles := append([]string(nil), data.Slices.TriggerAccess.Roles...)
-	origBots := append([]string(nil), data.Slices.TriggerAccess.Bots...)
-	origReaction := data.Slices.ActivationFeedback.Reaction
-	origCustomSteps := data.CustomSteps
+	origRoles := append([]string(nil), data.Triggers.TriggerAccess.Roles...)
+	origBots := append([]string(nil), data.Triggers.TriggerAccess.Bots...)
+	origReaction := data.Triggers.ActivationFeedback.Reaction
+	origCustomSteps := data.Steps
 	origPostSteps := data.PostSteps
-	origEnv := data.Env
+	origEnv := data.Env.YAML
 	origTriggersYAML := data.Triggers.YAML
 
 	dryCompiler := NewFileCompiler(CompilerOptions{DryRun: true, Approve: true, NoEmit: true})
@@ -254,16 +348,16 @@ Run dry-run without mutating authored data.
 	assert.NotContains(t, dryYAML, "OTEL_SERVICE_NAME")
 
 	// Authored inputs on the caller-owned WorkflowData must remain untouched.
-	assert.Equal(t, origRoles, data.Slices.TriggerAccess.Roles)
-	assert.Equal(t, origBots, data.Slices.TriggerAccess.Bots)
-	assert.Equal(t, origReaction, data.Slices.ActivationFeedback.Reaction)
-	assert.Equal(t, origCustomSteps, data.CustomSteps)
+	assert.Equal(t, origRoles, data.Triggers.TriggerAccess.Roles)
+	assert.Equal(t, origBots, data.Triggers.TriggerAccess.Bots)
+	assert.Equal(t, origReaction, data.Triggers.ActivationFeedback.Reaction)
+	assert.Equal(t, origCustomSteps, data.Steps)
 	assert.Equal(t, origPostSteps, data.PostSteps)
-	assert.Equal(t, origEnv, data.Env)
+	assert.Equal(t, origEnv, data.Env.YAML)
 	assert.YAMLEq(t, origTriggersYAML, data.Triggers.YAML)
 	assert.False(t, data.Tools.GitHub.ReadOnly)
 	assert.Nil(t, data.SafeOutputs.Staged)
-	assert.False(t, data.Slices.Memory.Cache.Caches[0].RestoreOnly)
+	assert.False(t, data.EffectiveTools().Memory.Cache.Caches[0].RestoreOnly)
 
 	// Recompiling the same WorkflowData with a normal compiler restores full output.
 	normalYAML, err := parser.CompileToYAML(data, "preserve.md")

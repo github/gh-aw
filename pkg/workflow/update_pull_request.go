@@ -5,21 +5,14 @@
 
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
+)
 
 var updatePullRequestLog = logger.New("workflow:update_pull_request")
 
-// UpdatePullRequestsConfig holds configuration for updating GitHub pull requests from agent output
-type UpdatePullRequestsConfig struct {
-	UpdateEntityConfig     `yaml:",inline"`
-	SafeOutputFilterConfig `yaml:",inline"`
-	Title                  *bool   `yaml:"title,omitempty"`         // Allow updating PR title - defaults to true, set to false to disable
-	Body                   *bool   `yaml:"body,omitempty"`          // Allow updating PR body - defaults to true, set to false to disable
-	UpdateBranch           *bool   `yaml:"update-branch,omitempty"` // When true, update PR branch with latest base branch changes before applying other updates. Defaults to false.
-	UpdateBranchStacks     *bool   `yaml:"sync-stack,omitempty"`    // When true, allow stacked-PR stack-sync fallback if update-branch endpoint is unsupported. Defaults to true.
-	Operation              *string `yaml:"operation,omitempty"`     // Default operation for body updates: "append", "prepend", or "replace" (defaults to "replace")
-	RequiredAuthor         string  `yaml:"required-author,omitempty"`
-}
+type UpdatePullRequestsConfig = model.UpdatePullRequestsConfig
 
 // parseUpdatePullRequestsConfig handles update-pull-request configuration
 func (c *Compiler) parseUpdatePullRequestsConfig(outputMap map[string]any) *UpdatePullRequestsConfig {

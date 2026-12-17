@@ -10,7 +10,7 @@ import (
 func TestCopilotEngine_HTTPMCPWithHeaderSecrets_Integration(t *testing.T) {
 	// Create workflow data with HTTP MCP tool using header secrets
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Tools: NewTools(map[string]any{
 			"datadog": map[string]any{
 				"type": "http",
@@ -28,7 +28,7 @@ func TestCopilotEngine_HTTPMCPWithHeaderSecrets_Integration(t *testing.T) {
 				},
 			},
 		}),
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 	}
@@ -114,7 +114,7 @@ func TestCopilotEngine_HTTPMCPWithHeaderSecrets_Integration(t *testing.T) {
 func TestCopilotEngine_MultipleHTTPMCPTools_Integration(t *testing.T) {
 	// Create workflow data with multiple HTTP MCP tools
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Tools: NewTools(map[string]any{
 			"datadog": map[string]any{
 				"type": "http",
@@ -135,7 +135,7 @@ func TestCopilotEngine_MultipleHTTPMCPTools_Integration(t *testing.T) {
 				"allowed": []string{"get_file_contents"},
 			},
 		}),
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 	}
@@ -185,7 +185,7 @@ func TestCopilotEngine_MultipleHTTPMCPTools_Integration(t *testing.T) {
 func TestCopilotEngine_HTTPMCPWithoutSecrets_Integration(t *testing.T) {
 	// Create workflow data with HTTP MCP tool without secrets
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Tools: NewTools(map[string]any{
 			"custom": map[string]any{
 				"type": "http",
@@ -195,7 +195,7 @@ func TestCopilotEngine_HTTPMCPWithoutSecrets_Integration(t *testing.T) {
 				},
 			},
 		}),
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 	}

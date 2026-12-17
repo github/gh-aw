@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/require"
 )
 
@@ -20,13 +22,11 @@ func TestCompilerLintResolvedMCPShellScripts(t *testing.T) {
 	document, err := aw.Parse("---\nmcp-scripts:\n  local:\n    run: QUERY_COMMAND=pr\n---\nPrompt.\n")
 	require.NoError(t, err)
 	data := &WorkflowData{
-		SourceDocument: document,
-		Slices: FeatureSlices{
-			MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
-				"imported": {Run: "QUERY_COMMAND=pr"},
-				"local":    {Run: `QUERY_COMMAND="pr"`},
-			}},
-		},
+		Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
+		MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
+			"imported": {Run: "QUERY_COMMAND=pr"},
+			"local":    {Run: `QUERY_COMMAND="pr"`},
+		}},
 	}
 	input := NewCompiler().compilerLintInput(data, nil, "test.md")
 	runner, err := workflowlint.Default().Select("unquoted-command-assignment")
@@ -214,9 +214,13 @@ func TestCompilerLintDangerousTriggers(t *testing.T) {
 			}
 			document, err := aw.Parse("---\n" + tt.policy + authored + "checkout: false\n---\nReview.\n")
 			require.NoError(t, err)
-			data := &WorkflowData{SourceDocument: document, Tools: NewTools(tt.resolved), Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tt.roles}}}
+			data := &WorkflowData{
+				Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
+				Tools:    NewTools(tt.resolved),
+				Triggers: TriggerSummary{TriggerAccess: triggeraccess.Config{Roles: tt.roles}},
+			}
 			if tt.name == "comment disabled GitHub" {
-				data.Tools.explicitlyDisabledTools = map[string]struct{}{"github": {}}
+				data.Tools.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
 			}
 			content := "on: " + tt.trigger + "\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n"
 			compiler := NewCompiler(WithLint(true))
@@ -244,8 +248,9 @@ func TestCompilerLintPullRequestTargetValidationDeduplication(t *testing.T) {
 			document, err := aw.Parse("---\non: pull_request_target\ncheckout: false\n---\nReview.\n")
 			require.NoError(t, err)
 			data := &WorkflowData{
-				SourceDocument: document,
-				Triggers:       summarizeTriggers(map[string]any{"on": tt.validatedOn}), Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
+				Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
+				Triggers: summarizeTriggers(map[string]any{"on": tt.validatedOn}),
+				Checkout: checkout.Resolved{ExplicitlyDisabled: true},
 			}
 			compiler := NewCompiler(WithLint(true))
 			compiler.skipValidation = true
@@ -264,8 +269,9 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	document, err := aw.Parse("---\non: {pull_request_target: {}}\ncheckout: false\n---\nReview.\n")
 	require.NoError(t, err)
 	data := &WorkflowData{
-		SourceDocument: document,
-		Triggers:       summarizeTriggers(document.Frontmatter), Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
+		Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
+		Triggers: summarizeTriggers(document.Frontmatter),
+		Checkout: checkout.Resolved{ExplicitlyDisabled: true},
 	}
 	compiler := NewCompiler(WithLint(true))
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
@@ -276,13 +282,14 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	nextDocument, err := aw.Parse("---\non: pull_request_target\ncheckout: false\n---\nReview.\n")
 	require.NoError(t, err)
 	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{
-		SourceDocument: nextDocument,
+		Document: WorkflowDocument{Source: model.NewSourceDocument(nextDocument)},
 	}, content, "next.md"))
 	require.Equal(t, 2, compiler.BatchReport().WarningCount)
 
 	compiler.ResetWarningCount()
 	trigger := document.Frontmatter["on"].(map[string]any)["pull_request_target"].(map[string]any)
 	trigger["acknowledge-risk"] = true
+	data.Document.Source = model.NewSourceDocument(document)
 	data.Triggers = summarizeTriggers(document.Frontmatter)
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
 	require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
@@ -290,8 +297,9 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 
 	// Revalidate the same data in non-strict mode: only lint emits the advisory.
 	delete(trigger, "acknowledge-risk")
+	data.Document.Source = model.NewSourceDocument(document)
 	data.Triggers = summarizeTriggers(document.Frontmatter)
-	data.Slices.WorkflowPolicy.StrictDisabled = true
+	data.WorkflowPolicy.StrictDisabled = true
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
 	require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
 	require.Equal(t, 1, compiler.BatchReport().WarningCount)
@@ -339,7 +347,7 @@ func TestCompilerLintPullRequestTargetCompilationWithoutSourceDocument(t *testin
 	compiler.approve = true
 	data, err := compiler.ParseWorkflowFile(source)
 	require.NoError(t, err)
-	data.SourceDocument = nil
+	data.Document.Source = nil
 	require.NoError(t, compiler.CompileWorkflowData(data, source))
 	require.Equal(t, 1, compiler.BatchReport().WarningCount, "source-less compilation must not duplicate the emitted CTR-008 warning")
 }
@@ -380,7 +388,7 @@ Review.
 				require.NoError(t, err)
 				require.NoError(t, compiler.CompileWorkflowData(data, source))
 				counts[threshold] = compiler.BatchReport().WarningCount
-				require.Equal(t, []string{"all"}, data.Slices.TriggerAccess.Roles, "dry-run must preserve the authored policy")
+				require.Equal(t, []string{"all"}, data.Triggers.TriggerAccess.Roles, "dry-run must preserve the authored policy")
 				if dryRun {
 					content, err := os.ReadFile(filepath.Join(dir, "review.lock.yml"))
 					require.NoError(t, err)
@@ -441,7 +449,7 @@ jobs:
       - run: echo safe
 `
 	require.NoError(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(
-		&WorkflowData{SourceDocument: document}, content, "test.md",
+		&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, content, "test.md",
 	))
 }
 
@@ -630,7 +638,7 @@ func TestCompilerLintCTR017SuppressionDoesNotHideOverprovisionedSecrets(t *testi
 	document, err := aw.Parse("---\nstrict: true\non: workflow_dispatch\n---\nReview.\n")
 	require.NoError(t, err)
 	data := &WorkflowData{
-		SourceDocument: document,
+		Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
 		ThreatDetectionSuppressions: []ThreatDetectionSuppression{{
 			Rule: "CTR-017", Reason: "Reviewed secret leak", Expires: expires,
 		}},
@@ -764,15 +772,14 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 				require.NoError(t, os.MkdirAll(configDir, 0o755))
 				require.NoError(t, os.WriteFile(filepath.Join(configDir, "aw.json"), []byte(`{"strict":true}`), 0o600))
 			}
-			parseCompiler := NewFileCompiler(CompilerOptions{StrictMode: policy == "authored"})
-			resolvedPolicy, err := parseCompiler.resolveWorkflowPolicy(document.FrontmatterResult().Frontmatter, nil)
+			resolvedPolicy, err := resolveWorkflowPolicy(document.FrontmatterResult().Frontmatter, nil)
 			require.NoError(t, err)
 			data := &WorkflowData{
-				SourceDocument: document,
-				Slices:         FeatureSlices{WorkflowPolicy: resolvedPolicy},
+				Document:       WorkflowDocument{Source: model.NewSourceDocument(document)},
+				WorkflowPolicy: resolvedPolicy,
 			}
 			defer compiler.finishRun(compiler.engineCatalog)
-			compiler.resetForCompile(data, "test.md")
+			require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor("test.md")))
 			err = compiler.lintCompiledWorkflow(data, "on:\n  workflow_run:\n    workflows: [Build]\n    branches: ['*']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md")
 			if policy == "authored" {
 				require.NoError(t, err)
@@ -795,7 +802,7 @@ func TestCompilerLintAllowsOnlyWellFormedMutableActionRefs(t *testing.T) {
 			t.Parallel()
 			document, err := aw.Parse("---\non: workflow_dispatch\n---\nTest.\n")
 			require.NoError(t, err)
-			data := &WorkflowData{SourceDocument: document}
+			data := &WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}
 			compiler := NewCompiler(WithLint(true))
 			compiler.allowActionRefs = allow
 			err = compiler.lintCompiledWorkflow(data, "on: workflow_dispatch\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: example/action@v1\n", "test.md")
@@ -900,12 +907,12 @@ Triage new issues.
 			if mode == ActionModeRelease {
 				repo = GitHubOrgRepo + "/actions/setup"
 			}
-			resolver.failedResolutions[repo+"@v0.93.5"] = struct{}{}
+			resolver.markFailed(repo+"@v0.93.5", errors.New("missing version"))
 			baseRepo := GitHubActionsOrgRepo
 			if mode == ActionModeRelease {
 				baseRepo = GitHubOrgRepo
 			}
-			resolver.failedResolutions[baseRepo+"@v0.93.5"] = struct{}{}
+			resolver.markFailed(baseRepo+"@v0.93.5", errors.New("missing version"))
 			require.NoError(t, compiler.CompileWorkflow(path))
 			require.Positive(t, compiler.BatchReport().WarningCount, "unresolved generated refs must remain visible")
 			lock, err := os.ReadFile(filepath.Join(dir, "triage.lock.yml"))
@@ -932,7 +939,7 @@ Triage new issues.
 			if mode == ActionModeAction {
 				runtimeSource := strings.Replace(source, "tools:\n", "tools:\n  agentic-workflows: true\n", 1)
 				runtimeSource = strings.Replace(runtimeSource, "permissions:\n", "permissions:\n  actions: read\n", 1)
-				resolver.failedResolutions[GitHubActionsOrgRepo+"/setup-cli@v0.93.5"] = struct{}{}
+				resolver.markFailed(GitHubActionsOrgRepo+"/setup-cli@v0.93.5", errors.New("missing version"))
 				require.NoError(t, os.WriteFile(path, []byte(runtimeSource), 0o600))
 				require.NoError(t, compiler.CompileWorkflow(path), "compiler-owned setup-cli failures must remain advisory")
 				lock, err := os.ReadFile(filepath.Join(dir, "triage.lock.yml"))
@@ -949,7 +956,12 @@ Triage new issues.
 			authoredSource = strings.Replace(source, "  add-labels:\n    allowed: [bug]\n",
 				"  actions:\n    setup:\n      uses: "+repo+"@v0.93.5\n      inputs: {}\n", 1)
 			require.NoError(t, os.WriteFile(path, []byte(authoredSource), 0o600))
-			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin]")
+			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin] Remote action or reusable-workflow reference is mutable or abbreviated; pin it to a full 40-character commit SHA")
+			compiler.lint = false
+			require.NoError(t, compiler.CompileWorkflow(path))
+			compiler.lint = true
+			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+			require.NoError(t, compiler.CompileWorkflow(path), "a previous authored collision must not affect generated fallbacks")
 
 			authoredSource = strings.Replace(authoredSource, "safe-outputs:\n", "safe-outputs:\n  upload-artifact:\n", 1)
 			require.NoError(t, os.WriteFile(path, []byte(authoredSource), 0o600))
@@ -958,6 +970,11 @@ Triage new issues.
 			authored = "jobs:\n  pre_activation:\n    steps:\n      - uses: " + repo + "@v0.93.5\n"
 			authoredSource = strings.Replace(source, "on: issues\n", "on: issues\n"+authored, 1)
 			require.NoError(t, os.WriteFile(path, []byte(authoredSource), 0o600))
+			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin]")
+
+			setupJob := "jobs:\n  custom:\n    runs-on: ubuntu-latest\n    setup-steps:\n      - uses: " + repo + "@v0.93.5\n    steps:\n      - run: echo ready\n"
+			setupSource := strings.Replace(source, "on: issues\n", "on: issues\n"+setupJob, 1)
+			require.NoError(t, os.WriteFile(path, []byte(setupSource), 0o600))
 			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin]")
 
 			for _, hook := range []string{
@@ -979,6 +996,29 @@ Triage new issues.
 			}
 		})
 	}
+}
+
+func TestCompilerLintResolvedSafeOutputFallback(t *testing.T) {
+	t.Parallel()
+	const setup = GitHubActionsOrgRepo + "/setup@v0.93.5"
+	const sha = "0123456789012345678901234567890123456789"
+	dir := t.TempDir()
+	path := filepath.Join(dir, "resolved.md")
+	source := "---\non: workflow_dispatch\nsafe-outputs:\n  actions:\n    custom:\n      uses: " + setup + "\n      inputs: {}\n---\nRun the action.\n"
+	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+	compiler := NewCompiler(WithVersion("v0.93.5"), WithLint(true), WithSkipValidation(true))
+	compiler.gitRoot = dir
+	compiler.actionMode = ActionModeAction
+	compiler.readOnly = true
+	cache, resolver := compiler.ensureSharedActionCacheAndResolver()
+	// The authored action resolves by repository, but generated setup uses its own cache key.
+	require.True(t, cache.Set(GitHubActionsOrgRepo, "v0.93.5", sha))
+	resolver.markFailed(setup, errors.New("missing version"))
+	require.NoError(t, compiler.CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "resolved.lock.yml"))
+	require.NoError(t, err)
+	require.Contains(t, string(lock), "uses: "+setup)
+	require.Contains(t, string(lock), "uses: "+GitHubActionsOrgRepo+"@"+sha)
 }
 
 func TestCompilerLintGhAwRuntimeFallback(t *testing.T) {
@@ -1008,7 +1048,7 @@ Inspect workflows.
 	compiler.skipValidation = true
 	_, resolver := compiler.ensureSharedActionCacheAndResolver()
 	for _, repo := range []string{GitHubActionsOrgRepo, GitHubActionsOrgRepo + "/setup", GitHubActionsOrgRepo + "/setup-cli"} {
-		resolver.failedResolutions[repo+"@v0.93.5"] = struct{}{}
+		resolver.markFailed(repo+"@v0.93.5", errors.New("missing version"))
 	}
 	require.NoError(t, compiler.CompileWorkflow(path))
 	lock, err := os.ReadFile(filepath.Join(dir, "runtime.lock.yml"))
@@ -1039,16 +1079,39 @@ func TestCompilerGeneratedActionRefsOwnership(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			compiler := NewCompiler()
-			compiler.compileState.generatedActionRefs = map[string]struct{}{reference: {}}
+			pins := &pinEvidence{generatedActionRefs: map[string]struct{}{reference: {}}}
+			compiler.compileState.pins = pins
 			data := &WorkflowData{Jobs: tc.jobs}
 			if tc.failure.Repo != "" {
-				compiler.compileState.actionResolutionFailures = []GHAWManifestResolutionFailure{tc.failure}
+				pins.actionResolutionFailures = []GHAWManifestResolutionFailure{tc.failure}
 			}
-			_, got := compiler.compilerGeneratedActionRefs(data)[reference]
+			_, got := compiler.compilerGeneratedActionRefs(data, nil)[reference]
 			require.Equal(t, tc.want, got)
-			require.Contains(t, compiler.compileState.generatedActionRefs, reference, "filtering must not mutate rendering state")
+			require.Contains(t, pins.generatedActionRefs, reference, "filtering must not mutate rendering state")
 		})
 	}
+}
+
+func TestCompilerLintSafeOutputActionOrigins(t *testing.T) {
+	t.Parallel()
+	const authored = "example/action@v1"
+	const resolved = "internal/action@0123456789012345678901234567890123456789"
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{
+		"custom": {Uses: authored},
+	}}}
+	rendered := cloneRenderSafeOutputs(data, false)
+	rendered.SafeOutputs.Actions["custom"].ResolvedRef = resolved + " # v1"
+	compiler := NewCompiler(WithLint(true))
+	compiler.compileState.pins = &pinEvidence{}
+	compiler.compileState.pins.recordGeneratedActionRef(authored)
+	compiler.compileState.pins.recordGeneratedActionRef(resolved)
+
+	require.Equal(t, map[string]struct{}{authored: {}}, compiler.compilerGeneratedActionRefs(data, rendered.SafeOutputs))
+	require.Empty(t, data.SafeOutputs.Actions["custom"].ResolvedRef)
+	require.Equal(t, map[string]struct{}{resolved: {}}, compiler.compilerGeneratedActionRefs(data, nil))
+	require.Len(t, compiler.compilerGeneratedActionRefs(&WorkflowData{}, nil), 2)
+	compiler.actionTag = "v1"
+	require.Empty(t, compiler.compilerGeneratedActionRefs(data, rendered.SafeOutputs))
 }
 
 func TestCompilerLintUnavailableJavaScriptDoesNotCountAsWarning(t *testing.T) {
@@ -1060,7 +1123,7 @@ func TestCompilerLintUnavailableJavaScriptDoesNotCountAsWarning(t *testing.T) {
 			t.Parallel()
 			compiler := NewCompiler(WithLint(true))
 			compiler.dryRun = dryRun
-			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document},
+			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}},
 				"on: workflow_dispatch\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md"))
 			require.Zero(t, compiler.BatchReport().WarningCount)
 		})

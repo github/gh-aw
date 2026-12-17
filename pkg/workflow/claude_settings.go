@@ -43,10 +43,10 @@ func claudeArgsSettingsValue(args []string) (string, bool) {
 // Claude-on-Copilot detection run: the workflow's own --settings from engine.args
 // on the bundled detector path.
 func claudeDetectionSettings(workflowData *EngineRun) string {
-	if !claudeUsesCopilotInference(workflowData) || workflowData.EngineConfig == nil {
+	if !claudeUsesCopilotInference(workflowData) || workflowData.EngineConfig() == nil {
 		return ""
 	}
-	settings, found := claudeArgsSettingsValue(workflowData.EngineConfig.Args)
+	settings, found := claudeArgsSettingsValue(workflowData.EngineConfig().Args)
 	claudeSettingsLog.Printf("Using workflow-provided --settings for detection run: found=%t", found)
 	return settings
 }

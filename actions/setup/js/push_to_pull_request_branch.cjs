@@ -33,7 +33,7 @@ const gitHelpers = require("./git_helpers.cjs");
 const { ensureFullHistoryForBundle, importLocalBundle, offlineGitOptions, linearizeRangeAsCommit, ensureSafeDirectoryTrust } = gitHelpers;
 const { extractPatchBaseCommit } = require("./commit_sha_helpers.cjs");
 const { BUNDLE_PREVIEW_HEADER } = require("./git_patch_utils.cjs");
-const { findRepoCheckout } = require("./find_repo_checkout.cjs");
+const { findRepoCheckout, resolveMappedCheckout } = require("./find_repo_checkout.cjs");
 const { getEffectiveDetectionConclusion } = require("./threat_detection_warning.cjs");
 const { getDetectionWarningBlocks } = require("./messages_run_status.cjs");
 const { parseReportMarkdown } = require("./report_markdown.cjs");
@@ -929,21 +929,22 @@ async function main(config = {}) {
     /** @type {any} */
     let repoCwd = undefined;
     const workflowRepo = process.env.GITHUB_REPOSITORY || "";
-    if (itemRepo.toLowerCase() !== workflowRepo.toLowerCase()) {
+    const isTargetingDifferentRepo = itemRepo.toLowerCase() !== workflowRepo.toLowerCase();
+    const targetLower = itemRepo.toLowerCase();
+    const selectedPath = config.scoped_checkout_mapping?.[targetLower];
+    if (isTargetingDifferentRepo || selectedPath !== undefined) {
       core.info(`Cross-repo push: looking for checkout of ${itemRepo}`);
-      // First try the checkout mapping (faster than scanning the workspace)
-      const checkoutMappingConfig = config.checkout_mapping || null;
-      if (checkoutMappingConfig) {
-        const targetLower = itemRepo.toLowerCase();
-        const mappedPath = checkoutMappingConfig[targetLower];
-        if (mappedPath) {
-          const path = require("path");
-          repoCwd = path.resolve(process.env.GITHUB_WORKSPACE || process.cwd(), mappedPath);
-          core.info(`Using checkout mapping: ${itemRepo} -> ${mappedPath}`);
+      const mappedPath = selectedPath ?? (isTargetingDifferentRepo ? config.checkout_mapping?.[targetLower] : undefined);
+      if (mappedPath !== undefined) {
+        try {
+          repoCwd = resolveMappedCheckout(itemRepo, mappedPath) || undefined;
+        } catch (error) {
+          return { success: false, error: getErrorMessage(error) };
         }
+        if (repoCwd) core.info(`Using checkout mapping: ${itemRepo} -> ${mappedPath}`);
       }
       // Fall back to workspace scan if not found in mapping
-      if (!repoCwd) {
+      if (!repoCwd && isTargetingDifferentRepo) {
         const checkoutResult = findRepoCheckout(itemRepo, process.env.GITHUB_WORKSPACE, { allowedRepos: [...allowedRepos] });
         if (!checkoutResult.success) {
           return {
@@ -952,8 +953,24 @@ async function main(config = {}) {
           };
         }
         repoCwd = checkoutResult.path;
+        if (selectedPath !== undefined) {
+          try {
+            const relative = path.relative(process.env.GITHUB_WORKSPACE || process.cwd(), repoCwd);
+            repoCwd = resolveMappedCheckout(itemRepo, relative) || undefined;
+            if (!repoCwd) return { success: false, error: `Discovered checkout for '${itemRepo}' is missing or unsafe` };
+          } catch (error) {
+            return { success: false, error: getErrorMessage(error) };
+          }
+        }
       }
-      core.info(`Found checkout for ${itemRepo} at: ${repoCwd}`);
+      if (selectedPath !== undefined && !isTargetingDifferentRepo && !repoCwd) {
+        try {
+          if (!resolveMappedCheckout(itemRepo, ".")) return { success: false, error: `Checkout for '${itemRepo}' is missing or unsafe` };
+        } catch (error) {
+          return { success: false, error: getErrorMessage(error) };
+        }
+      }
+      if (repoCwd) core.info(`Found checkout for ${itemRepo} at: ${repoCwd}`);
     }
 
     // Base options for all git exec calls - includes cwd when running in a subdirectory checkout
@@ -1660,7 +1677,7 @@ async function main(config = {}) {
           // a typed, actionable error instead of a bare git exit-1.
           // For fork-backed PRs, push to the head repo remote instead of origin.
           const reviewPushRemote = pushRemoteUrl || "origin";
-          await require("./work_queue_git_effects.cjs").assertGitPushAuthorized({ remote: reviewPushRemote, branch: reviewBranchName, cwd: baseGitOpts.cwd, gitAuthEnv });
+          await require("./work_queue_client.cjs").assertGitPushAuthorized({ remote: reviewPushRemote, branch: reviewBranchName, cwd: baseGitOpts.cwd, gitAuthEnv });
           const reviewPushOutput = await withGitHubHostToken(
             pushRemoteUrl ? headGitHubToken : "",
             async () =>
@@ -1903,7 +1920,7 @@ async function main(config = {}) {
             // Use getExecOutput to capture stderr for 'workflows' scope diagnostics.
             // For fork-backed PRs, push to the head repo remote instead of origin.
             const fallbackPushRemote = pushRemoteUrl || "origin";
-            await require("./work_queue_git_effects.cjs").assertGitPushAuthorized({ remote: fallbackPushRemote, branch: fallbackBranchName, cwd: baseGitOpts.cwd, gitAuthEnv });
+            await require("./work_queue_client.cjs").assertGitPushAuthorized({ remote: fallbackPushRemote, branch: fallbackBranchName, cwd: baseGitOpts.cwd, gitAuthEnv });
             const fallbackPushOutput = await withGitHubHostToken(
               pushRemoteUrl ? headGitHubToken : "",
               async () =>

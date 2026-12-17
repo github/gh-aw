@@ -26,7 +26,7 @@ func TestConclusionFailureAnnotationAppPermissions(t *testing.T) {
 					},
 				}
 				compiler := NewCompiler()
-				steps := compiler.buildConclusionSetupSteps(data)
+				steps := compiler.buildConclusionSetupSteps(compiler.engineBinding, data)
 				if steering {
 					tokenSteps, token := compiler.buildConclusionSteeringIssueTokenSteps(data)
 					require.Empty(t, tokenSteps)
@@ -159,7 +159,7 @@ func TestIssueOnlyAddCommentBrokeredPROutput(t *testing.T) {
 			compiler.addJobLevelSafeOutputConfig(env, data)
 			_, issueOnly := env["GH_AW_ISSUE_ONLY"]
 			require.Equal(t, !withPROutput, issueOnly)
-			steps, err := compiler.buildAgentFailureStep(data, "agent", conclusionFailureInputs{})
+			steps, err := compiler.buildAgentFailureStep(compiler.outputInputs(compiler.markdownPath), data, "agent", conclusionFailureInputs{})
 			require.NoError(t, err)
 			require.Equal(t, !withPROutput, strings.Contains(strings.Join(steps, ""), "GH_AW_ISSUE_ONLY"))
 		})
@@ -170,17 +170,17 @@ func TestConclusionJobPermissionsIndependentOfAdmission(t *testing.T) {
 	for _, worker := range []bool{false, true} {
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}
 		if worker {
-			data.Slices.WorkQueue = workQueueWorkerSlice()
+			data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
 		}
 
 		permissions := computeConclusionJobPermissions(data)
 		level, ok := permissions.Get(PermissionIdToken)
 		require.True(t, ok)
 		require.Equal(t, PermissionWrite, level)
-		data.Slices.RunGating.Admission = true
+		data.Triggers.RunGating.Admission = true
 		require.Equal(t, permissions.RenderToYAML(), computeConclusionJobPermissions(data).RenderToYAML())
 
-		data.Slices.Observability = observability.Resolved{
+		data.Observability = observability.Resolved{
 			State:     observability.StateConfigured,
 			GitHubApp: &observability.GitHubAppAuth{Audience: "https://otel.example.com"},
 		}
@@ -248,10 +248,25 @@ func TestConclusionIssueReportingCompatibility(t *testing.T) {
 		want string
 	}{
 		{"steering", WorkflowData{SafeOutputs: &SafeOutputsConfig{Steer: true}}, "steer"},
-		{"issue queue worker", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"worker": true, "issues": true})}}, "work queue"},
-		{"queue without issues", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}, ""},
-		{"issue status", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Triggers: TriggerSummary{YAML: "issues:\n  types: [opened]"}, Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled}}}}, "status comments"},
-		{"issue reaction", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Triggers: TriggerSummary{YAML: "issues:\n  types: [opened]"}, Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}}}, "reaction cleanup"},
+		{"issue queue worker", WorkflowData{
+			SafeOutputs: &SafeOutputsConfig{},
+			Tools:       &ToolsConfig{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"worker": true, "issues": true})},
+		}, "work queue"},
+		{"queue without issues", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}, ""},
+		{"issue status", WorkflowData{
+			SafeOutputs: &SafeOutputsConfig{},
+			Triggers: TriggerSummary{
+				YAML:               "issues:\n  types: [opened]",
+				ActivationFeedback: activationfeedback.Config{StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled}},
+			},
+		}, "status comments"},
+		{"issue reaction", WorkflowData{
+			SafeOutputs: &SafeOutputsConfig{},
+			Triggers: TriggerSummary{
+				YAML:               "issues:\n  types: [opened]",
+				ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}},
+			},
+		}, "reaction cleanup"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

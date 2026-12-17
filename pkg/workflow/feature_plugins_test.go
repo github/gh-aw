@@ -60,8 +60,8 @@ func TestResolvePluginsPreservesThreeGroupImportOrderAndCredentials(t *testing.T
 		"org/second-str@v1.0.0",
 		"org/shared-obj@v1.0.0",
 	}
-	assert.Equal(t, wantSpecs, data.Slices.Plugins.Strings())
-	refs := data.Slices.Plugins.References
+	assert.Equal(t, wantSpecs, data.Plugins.Strings())
+	refs := data.Plugins.References
 	require.Len(t, refs, 4)
 	assert.Equal(t, "${{ secrets.MAIN_A_TOKEN }}", refs[0].GitHubToken)
 	assert.Equal(t, "${{ secrets.SHARED_TOKEN }}", refs[3].GitHubToken)
@@ -177,7 +177,7 @@ func TestCompileToYAMLValidatesCallerSuppliedPlugins(t *testing.T) {
 	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nengine: gemini\n---\nRun.\n", "workflow.md")
 	require.NoError(t, err)
 
-	data.Slices.Plugins = testPluginSlices("octo-org/agent-plugin@" + testPluginSHA).Plugins
+	data.Plugins = testPlugins("octo-org/agent-plugin@" + testPluginSHA)
 	_, err = compiler.CompileToYAML(data, "workflow.md")
 	require.ErrorContains(t, err, `plugins are not supported by engine "gemini"`)
 }
@@ -188,13 +188,13 @@ func TestCompileToYAMLHonorsClearedPluginsAfterParse(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\nplugins:\n  - octo-org/agent-plugin@"+testPluginSHA+"\n---\nRun.\n", "workflow.md")
 	require.NoError(t, err)
-	require.True(t, data.Slices.Plugins.Enabled())
+	require.True(t, data.Plugins.Enabled())
 
-	data.Slices.Plugins = plugins.Config{}
+	data.Plugins = plugins.Config{}
 
 	yamlOut, err := compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
-	assert.False(t, data.Slices.Plugins.Enabled())
+	assert.False(t, data.Plugins.Enabled())
 	assert.NotContains(t, yamlOut, "Checkout agent plugin octo-org/agent-plugin")
 }
 
@@ -223,5 +223,5 @@ func TestResolvePluginsAllowsRelaxedNonWorkflowMetadataImport(t *testing.T) {
 
 	data := &WorkflowData{}
 	require.NoError(t, NewCompiler().resolvePlugins(map[string]any{}, data, importsResult, NewCopilotEngine()))
-	assert.Equal(t, []string{"octo-org/agent-plugin@" + testPluginSHA}, data.Slices.Plugins.Strings())
+	assert.Equal(t, []string{"octo-org/agent-plugin@" + testPluginSHA}, data.Plugins.Strings())
 }

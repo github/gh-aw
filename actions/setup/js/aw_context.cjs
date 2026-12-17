@@ -198,7 +198,7 @@ function readInboundAwContext(payload) {
  * @returns {{version: 6, dispatch_id: string}}
  */
 function parseWorkQueueAssignment(raw) {
-  const { identity, parseStrictJSON } = require("./work_queue_codec.cjs");
+  const { identity, parseStrictJSON } = require("./strict_json.cjs");
   let value;
   try {
     value = typeof raw === "string" ? parseStrictJSON(raw) : raw;
@@ -212,7 +212,7 @@ function parseWorkQueueAssignment(raw) {
 }
 
 function readInboundWorkQueueAssignment(payload) {
-  const { parseStrictJSON } = require("./work_queue_codec.cjs");
+  const { parseStrictJSON } = require("./strict_json.cjs");
   const assignments = [];
   for (const source of [payload?.inputs, payload?.client_payload]) {
     if (!source) continue;

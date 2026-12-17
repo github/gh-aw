@@ -7,7 +7,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
+	"time"
 
 	"github.com/cli/go-gh/v2/pkg/api"
 	"github.com/stretchr/testify/require"
@@ -128,9 +130,9 @@ func TestWritableRemoteIncludeCacheRefreshesBranch(t *testing.T) {
 		return sha, nil
 	}
 	downloads := 0
-	downloadFileViaGitFunc = func(context.Context, string, string, string, string, string) ([]byte, error) {
+	downloadFileViaGitFunc = func(_ context.Context, _, _, _, ref, _ string) ([]byte, error) {
 		downloads++
-		return []byte("instructions at " + sha), nil
+		return []byte("instructions at " + ref), nil
 	}
 	cache := NewImportCache(t.TempDir())
 	_, err := cache.Set("owner", "repo", "shared.md", sha, []byte("instructions at "+sha))
@@ -161,6 +163,106 @@ func TestWritableRemoteIncludeCacheRefreshesBranch(t *testing.T) {
 	require.NotEqual(t, first, second)
 	require.Equal(t, 2, resolutions)
 	require.Equal(t, 1, downloads)
+	content, err := cache.ReadFile(second)
+	require.NoError(t, err)
+	require.Equal(t, "instructions at "+sha, string(content))
+
+	t.Run("unresolved tag downloads without caching", func(t *testing.T) {
+		resolveRefToSHAViaGitFunc = func(context.Context, string, string, string, string) (string, error) {
+			return "", errors.New("ref lookup failed")
+		}
+		cache := NewImportCache(t.TempDir())
+		path, err := ResolveIncludePath("myorg.ghe.com/owner/repo/shared.md@v1", "", cache)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, os.Remove(path)) })
+		content, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Equal(t, "instructions at v1", string(content))
+		require.NoDirExists(t, cache.GetCacheDir())
+	})
+}
+
+func TestRemoteIncludeGitCancellation(t *testing.T) {
+	originalFactory, originalResolve, originalDownload := createRESTClientForHostFunc, resolveRefToSHAViaGitFunc, downloadFileViaGitFunc
+	t.Cleanup(func() {
+		createRESTClientForHostFunc, resolveRefToSHAViaGitFunc, downloadFileViaGitFunc = originalFactory, originalResolve, originalDownload
+	})
+	createRESTClientForHostFunc = func(string) (*api.RESTClient, error) {
+		return nil, errors.New("unauthorized: authentication required")
+	}
+	cache := NewImportCache(t.TempDir())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	cache.SetContext(ctx)
+	resolveRefToSHAViaGitFunc = func(request context.Context, _, _, _, _ string) (string, error) {
+		cancel()
+		require.ErrorIs(t, request.Err(), context.Canceled)
+		return "", errors.New("interrupted git lookup")
+	}
+	downloadFileViaGitFunc = func(context.Context, string, string, string, string, string) ([]byte, error) {
+		t.Fatal("canceled lookup must not start an uncached download")
+		return nil, nil
+	}
+	_, err := ExpandIncludesForEngines("@include? myorg.ghe.com/owner/repo/shared.md@main\n", "", cache)
+	require.ErrorIs(t, err, context.Canceled)
+
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	cache.SetContext(ctx)
+	downloadFileViaGitFunc = func(request context.Context, _, _, _, _, _ string) ([]byte, error) {
+		stop()
+		require.ErrorIs(t, request.Err(), context.Canceled)
+		return nil, errors.New("interrupted git download")
+	}
+	_, _, err = ExpandIncludesWithManifest("@include? owner/repo/shared.md@0123456789abcdef0123456789abcdef01234567\n", "", false, cache)
+	require.ErrorIs(t, err, context.Canceled)
+	require.NoDirExists(t, cache.GetCacheDir())
+}
+
+func TestRemoteIncludeGitHelperCancellation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake Git transport uses a POSIX shell")
+	}
+	dir := t.TempDir()
+	script := `#!/bin/sh
+if [ "$1" = "--exec-path" ]; then exit 0; fi
+sleep 8 >&2 &
+echo started > "$TEST_HELPER_STARTED"
+wait
+`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	original := createRESTClientForHostFunc
+	t.Cleanup(func() { createRESTClientForHostFunc = original })
+	createRESTClientForHostFunc = func(string) (*api.RESTClient, error) {
+		return nil, errors.New("unauthorized: authentication required")
+	}
+	for _, ref := range []string{"main", "0123456789abcdef0123456789abcdef01234567"} {
+		t.Run(ref, func(t *testing.T) {
+			started := filepath.Join(t.TempDir(), "started")
+			t.Setenv("TEST_HELPER_STARTED", started)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			cache := NewImportCache(t.TempDir())
+			cache.SetContext(ctx)
+			done := make(chan error, 1)
+			go func() {
+				_, err := ResolveIncludePath("myorg.ghe.com/owner/repo/shared.md@"+ref, "", cache)
+				done <- err
+			}()
+			require.Eventually(t, func() bool {
+				_, err := os.Stat(started)
+				return err == nil
+			}, 5*time.Second, 10*time.Millisecond)
+			cancel()
+			select {
+			case err := <-done:
+				require.ErrorIs(t, err, context.Canceled)
+			case <-time.After(3 * time.Second):
+				t.Fatal("Git helper kept the import blocked after cancellation")
+			}
+		})
+	}
 }
 
 func TestRemoteIncludeLateDownloadPreservesPublishedFile(t *testing.T) {

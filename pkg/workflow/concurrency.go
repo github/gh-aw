@@ -17,7 +17,7 @@ var concurrencyLog = logger.New("workflow:concurrency")
 // Actions concurrency does not coordinate writers hosted in other repositories.
 func generateSafeOutputsConcurrencyConfig(data *WorkflowData) (string, error) {
 	group := data.SafeOutputs.ConcurrencyGroup
-	if data.Slices.Memory.Comment != nil {
+	if data.EffectiveTools().Memory.Comment != nil {
 		const commentMemoryGroup = "gh-aw-comment-memory"
 		if group != "" && group != commentMemoryGroup {
 			return "", errors.New("safe-outputs.concurrency-group cannot be combined with tools.comment-memory: remove concurrency-group to use the shared comment-memory writer group")
@@ -39,7 +39,7 @@ func generateSafeOutputsConcurrencyConfig(data *WorkflowData) (string, error) {
 // based on its trigger types and characteristics.
 func GenerateConcurrencyConfig(workflowData *WorkflowData, isCommandTrigger bool) string {
 	concurrencyLog.Printf("Generating concurrency config: isCommandTrigger=%v", isCommandTrigger)
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Durable != nil {
+	if workflowData.Engine != nil && workflowData.Engine.Durable != nil {
 		concurrencyConfig := fmt.Sprintf("concurrency:\n  group: \"gh-aw-durable-%s\"\n  cancel-in-progress: false", durableWorkflowID(workflowData))
 		if isGroupConcurrencyQueueEnabled(workflowData) {
 			concurrencyConfig += "\n  queue: max"
@@ -98,9 +98,9 @@ func GenerateJobConcurrencyConfig(workflowData *WorkflowData) string {
 	concurrencyLog.Print("Generating job-level concurrency config")
 
 	// If concurrency is explicitly configured in engine, use it
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Concurrency != "" {
+	if workflowData.Engine != nil && workflowData.Engine.Concurrency != "" {
 		concurrencyLog.Print("Using engine-configured concurrency")
-		return workflowData.EngineConfig.Concurrency
+		return workflowData.Engine.Concurrency
 	}
 
 	if isWorkQueueWorker(workflowData) {
@@ -117,8 +117,8 @@ func GenerateJobConcurrencyConfig(workflowData *WorkflowData) string {
 	// For remaining generic triggers like schedule, apply default concurrency
 	// Pattern: gh-aw-{engine-id}-${{ github.workflow }}
 	engineID := ""
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.ID != "" {
-		engineID = workflowData.EngineConfig.ID
+	if workflowData.Engine != nil && workflowData.Engine.ID != "" {
+		engineID = workflowData.Engine.ID
 	}
 
 	if engineID == "" {
@@ -269,7 +269,7 @@ func hasIssueCommentTrigger(workflowData *WorkflowData) bool {
 	on := workflowData.Triggers.YAML
 	return strings.Contains(on, "issue_comment") ||
 		strings.Contains(on, "slash_command") ||
-		workflowData.Slices.Commands.Slash.Enabled()
+		workflowData.Triggers.Commands.Slash.Enabled()
 }
 
 // hasBotSelfCancelRisk returns true when the workflow's auto-generated concurrency
@@ -414,13 +414,13 @@ func appendEntityConcurrencyGroupKey(keys []string, workflowData *WorkflowData, 
 func shouldEnableCancelInProgress(workflowData *WorkflowData, isCommandTrigger bool) bool {
 	// A cancelled writer can still have an in-flight API update. Do not have a
 	// newer trigger cancel a workflow while it holds the comment-memory group.
-	if workflowData.Slices.Memory.Comment != nil {
+	if workflowData.EffectiveTools().Memory.Comment != nil {
 		return false
 	}
 	if isCommandTrigger {
 		// Expanded command events include PR comments, not necessarily a PR trigger.
-		_, commandPR := workflowData.Slices.Commands.Slash.OtherEvents["pull_request"]
-		_, labelCommandPR := workflowData.Slices.Commands.Label.OtherEvents["pull_request"]
+		_, commandPR := workflowData.Triggers.Commands.Slash.OtherEvents["pull_request"]
+		_, labelCommandPR := workflowData.Triggers.Commands.Label.OtherEvents["pull_request"]
 		return commandPR || labelCommandPR
 	}
 

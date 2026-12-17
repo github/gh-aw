@@ -15,6 +15,12 @@ observed zero from unavailable evidence. The working-set calculation sums token
 counts exactly before converting the total to binary64; duration and context
 totals preserve the production accumulation order.
 
+The two context ratios use inclusive input tokens. If the receipt does not
+explicitly mark input as inclusive, the model needs both cache counters and
+uses the receipt's flag or legacy provider convention to reconstruct the total.
+With no tool calls, the two tool ratios are unavailable, but the failure and
+loop counts are zero.
+
 The proof applies to the Lean formulations, not to arbitrary JavaScript or Go
 source. Event selection, correlation, decoding, and runtime correspondence are
 checked on shared canonical-session fixtures. The fixtures supply the expected

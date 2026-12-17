@@ -1,16 +1,13 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
+)
 
 var setIssueFieldLog = logger.New("workflow:set_issue_field")
 
-// SetIssueFieldConfig holds configuration for setting a single issue field from agent output.
-type SetIssueFieldConfig struct {
-	BaseSafeOutputConfig   `yaml:",inline"`
-	SafeOutputTargetConfig `yaml:",inline"`
-	SafeOutputFilterConfig `yaml:",inline"`
-	AllowedFields          []string `yaml:"allowed-fields,omitempty"` // Optional list of allowed issue field names. If omitted or empty, any field is allowed. Use ["*"] to explicitly allow all.
-}
+type SetIssueFieldConfig = model.SetIssueFieldConfig
 
 // parseSetIssueFieldConfig handles set-issue-field configuration.
 func (c *Compiler) parseSetIssueFieldConfig(outputMap map[string]any) *SetIssueFieldConfig {

@@ -217,7 +217,7 @@ func (result *compileWorkflowFileResult) finish(ctx context.Context, compiler *w
 
 	workflowData := result.workflowData
 	if opts.validateSBOM && opts.noEmit {
-		if err := validateCompileSBOMSource(result.lockFile, workflowData); err != nil {
+		if err := validateCompileSBOMSource(result.lockFile, result.validationResult.compileResult); err != nil {
 			result.fail("sbom_error", err)
 			return
 		}
@@ -297,7 +297,7 @@ func extractSafeOutputLabels(data *workflow.WorkflowData) []string {
 		}
 	}
 
-	for _, l := range data.Slices.Commands.Label.Names {
+	for _, l := range data.Triggers.Commands.Label.Names {
 		addLabel(l)
 	}
 

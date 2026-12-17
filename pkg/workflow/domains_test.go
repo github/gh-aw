@@ -1223,10 +1223,10 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 
 	t.Run("unions with explicit engine domain set", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Allowed: []string{"copilot", "example.com"},
-			}},
+			},
 			SafeOutputs: &SafeOutputsConfig{
 				AllowedDomains: []string{"extra-domain.com"},
 			},
@@ -1248,7 +1248,7 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 
 	t.Run("always includes localhost", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
+			Engine: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				AllowedDomains: []string{"extra-domain.com"},
 			},
@@ -1264,7 +1264,7 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 
 	t.Run("always includes github.com", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "codex"},
+			Engine: &EngineConfig{ID: "codex"},
 			SafeOutputs: &SafeOutputsConfig{
 				AllowedDomains: []string{"extra-domain.com"},
 			},
@@ -1280,7 +1280,7 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 
 	t.Run("supports ecosystem identifiers", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
+			Engine: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				AllowedDomains: []string{"python", "dev-tools"},
 			},
@@ -1310,7 +1310,7 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 		} {
 			t.Run(test.name, func(t *testing.T) {
 				data := &WorkflowData{
-					Slices:      FeatureSlices{Network: NetworkPermissions{Allowed: test.network}},
+					Network:     NetworkPermissions{Allowed: test.network},
 					SafeOutputs: &SafeOutputsConfig{AllowedDomains: test.outputs},
 				}
 				result, err := compiler.computeExpandedAllowedDomainsForSanitization(data)

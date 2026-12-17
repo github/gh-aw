@@ -71,8 +71,8 @@ func TestCompileGatewayGitHubNotifications(t *testing.T) {
 			require.NoError(t, yaml.Unmarshal([]byte(compiled), &output))
 			assert.Equal(t, map[string]any{"repository_dispatch": map[string]any{"types": []any{WebhookDispatchEventType("notify")}}}, output["on"])
 			assert.NotContains(t, compiled, "check_command_position.cjs")
-			assert.Empty(t, data.Slices.Commands.Slash.Names)
-			assert.Empty(t, data.Slices.Commands.Label.Names)
+			assert.Empty(t, data.Triggers.Commands.Slash.Names)
+			assert.Empty(t, data.Triggers.Commands.Label.Names)
 		})
 	}
 }

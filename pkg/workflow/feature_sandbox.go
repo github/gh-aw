@@ -49,7 +49,7 @@ func applySandboxCacheMemoryWritePaths(workflowData *WorkflowData, cacheMemoryCo
 	for _, cache := range cacheMemoryConfig.Caches {
 		paths = append(paths, cacheMemoryDirFor(cache.ID))
 	}
-	workflowData.Slices.Sandbox = workflowData.Slices.Sandbox.WithAllowWritePaths(paths...)
+	workflowData.Sandbox = workflowData.Sandbox.WithAllowWritePaths(paths...)
 }
 
 func applySandboxRepoMemoryWritePaths(workflowData *WorkflowData, repoMemoryConfig *RepoMemoryConfig) {
@@ -66,7 +66,7 @@ func applySandboxRepoMemoryWritePaths(workflowData *WorkflowData, repoMemoryConf
 	if len(paths) == 0 {
 		return
 	}
-	workflowData.Slices.Sandbox = workflowData.Slices.Sandbox.WithAllowWritePaths(paths...)
+	workflowData.Sandbox = workflowData.Sandbox.WithAllowWritePaths(paths...)
 }
 
 func wrapSandboxValidationError(err error) error {

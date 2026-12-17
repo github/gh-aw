@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 )
 
 var prLog = logger.New("workflow:pr")
@@ -23,7 +24,7 @@ var directPRTargetExpression = regexp.MustCompile(`^\$\{\{\s*(?:inputs|github\.e
 // checkout_pr_branch.cjs fetches refs/pull/<n>/head (the untrusted PR head),
 // which replaces any safe base-SHA checkout and is inaccessible for fork PRs.
 func ShouldGeneratePRCheckoutStep(data *WorkflowData) bool {
-	if data.Slices.Checkout.Disabled || data.Triggers.pullRequestTargetOnly() || isPRCheckoutDisabled(data) {
+	if data.Checkout.Disabled || data.Triggers.PullRequestTargetOnly() || isPRCheckoutDisabled(data) {
 		return false
 	}
 	if !canRestoreAgentConfigFolders(data) {
@@ -36,7 +37,7 @@ func isPRCheckoutDisabled(data *WorkflowData) bool {
 	if data == nil {
 		return false
 	}
-	for _, checkout := range data.Slices.Checkout.Entries {
+	for _, checkout := range data.Checkout.Entries {
 		if checkout != nil && checkout.PullRequest != nil && !*checkout.PullRequest {
 			return true
 		}
@@ -46,16 +47,16 @@ func isPRCheckoutDisabled(data *WorkflowData) bool {
 
 func (c *Compiler) shouldRestoreAgentConfigFolders(data *WorkflowData, engine CodingAgentEngine) bool {
 	return ShouldGeneratePRCheckoutStep(data) ||
-		(dynamicWorkflowsEnabled(engine, data.EngineConfig) && canRestoreAgentConfigFolders(data))
+		(dynamicWorkflowsEnabled(engine, data.Engine) && canRestoreAgentConfigFolders(data))
 }
 
 // The activation snapshot belongs to the workflow repository. Do not copy it
 // into a different repository checked out at the workspace root.
 func canRestoreAgentConfigFolders(data *WorkflowData) bool {
-	if data.CustomSteps != "" && ContainsCheckout(data.CustomSteps) {
+	if data.Steps != "" && ContainsCheckout(data.Steps) {
 		return false
 	}
-	for _, checkout := range data.Slices.Checkout.Entries {
+	for _, checkout := range data.Checkout.Entries {
 		if checkout == nil {
 			continue
 		}
@@ -76,9 +77,9 @@ func resolveAgentManifestPaths(registry *EngineRegistry, data *WorkflowData) (fo
 	folders = append(folders, ambientFolders(data)...)
 	files = []string{"AGENTS.md"}
 
-	var engine CodingAgentEngine
-	if data != nil && data.engineCatalog != nil {
-		engine = data.engineSettings().resolvedRuntime()
+	var engine agentrun.Runtime
+	if data != nil && data.EngineDefinitions.ByID != nil {
+		engine = actionPinServices{engineRegistry: registry}.settings(data).ResolvedRuntime()
 	}
 	if engine == nil && registry != nil {
 		engineID := strings.ToLower(resolveActivationEngineID(data))
@@ -218,14 +219,14 @@ func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowDa
 	yaml.WriteString("        env:\n")
 	yaml.WriteString("          GH_TOKEN: " + resolvedToken + "\n")
 	writeDirectPRCheckoutBindings(yaml, data, activePins.trial)
-	for _, checkout := range data.Slices.Checkout.Entries {
+	for _, checkout := range data.Checkout.Entries {
 		if checkout != nil && checkout.PullRequestFloatingHead {
 			yaml.WriteString("          GH_AW_PULL_REQUEST_FLOATING_HEAD: \"true\"\n")
 			break
 		}
 	}
-	if len(data.Slices.TriggerAccess.Bots) > 0 {
-		yaml.WriteString("          GH_AW_ALLOWED_BOTS: " + strconv.Quote(strings.Join(data.Slices.TriggerAccess.Bots, ",")) + "\n")
+	if len(data.Triggers.TriggerAccess.Bots) > 0 {
+		yaml.WriteString("          GH_AW_ALLOWED_BOTS: " + strconv.Quote(strings.Join(data.Triggers.TriggerAccess.Bots, ",")) + "\n")
 	}
 
 	yaml.WriteString("        with:\n")
@@ -280,7 +281,7 @@ func writeDirectPRCheckoutBindings(yaml *strings.Builder, data *WorkflowData, tr
 	if trial.LogicalRepo != "" {
 		yaml.WriteString("          GH_AW_DIRECT_PR_CHECKOUT_REPO: " + strconv.Quote(trial.LogicalRepo) + "\n")
 	} else {
-		for _, checkout := range data.Slices.Checkout.Entries {
+		for _, checkout := range data.Checkout.Entries {
 			if checkout != nil && checkout.Path == "" && checkout.Repository != "" {
 				yaml.WriteString("          GH_AW_DIRECT_PR_CHECKOUT_REPO: " + strconv.Quote(checkout.Repository) + "\n")
 				break

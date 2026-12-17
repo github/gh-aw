@@ -29,6 +29,7 @@ func TestEnvironmentOverrideSerializesLiteralNames(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			compiler := NewFileCompiler(CompilerOptions{EnvironmentOverride: name})
+			compiler.startJobTracking()
 			require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "test", RunsOn: "runs-on: ubuntu-latest"}))
 			require.NoError(t, compiler.applyEnvironmentOverride())
 
@@ -49,6 +50,7 @@ func TestEnvironmentOverrideSerializesLiteralNames(t *testing.T) {
 func TestEnvironmentOverrideReusableCallerFailsWithoutPartialChanges(t *testing.T) {
 	t.Parallel()
 	compiler := NewFileCompiler(CompilerOptions{EnvironmentOverride: "debug"})
+	compiler.startJobTracking()
 	normal := &Job{Name: "normal", Environment: "environment: production"}
 	require.NoError(t, compiler.jobManager.AddJob(normal))
 	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "caller", Uses: "./.github/workflows/reusable.yml"}))

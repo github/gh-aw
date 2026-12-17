@@ -42,8 +42,8 @@ func sizeAliasMode(model string) string {
 
 func routableSizeAlias(data *EngineRun, model string) string {
 	mode := sizeAliasMode(model)
-	if mode == "" || data.EngineConfig == nil || data.EngineConfig.ModelRoutingDisabled || len(data.EngineConfig.FallbackModels) > 0 ||
-		data.Slices.ModelPolicy.HasCustomAlias(model) || enclavesEnabled(data) {
+	if mode == "" || data.EngineConfig() == nil || data.EngineConfig().ModelRoutingDisabled || len(data.EngineConfig().FallbackModels) > 0 ||
+		data.ModelPolicy().HasCustomAlias(model) || enclavesEnabled(data) {
 		return ""
 	}
 	return mode
@@ -57,15 +57,15 @@ func (c *Compiler) applySizeAliasRouting(data *WorkflowData) {
 	}
 	// Size aliases share the sidecar's provider and version gates, not auto's
 	// GitHub-only restriction. Validate the tentative main choice separately.
-	if _, err := subagentRoutingWorkflowEligibility(run, data.EngineConfig.ID, nil); err != nil {
+	if _, err := subagentRoutingWorkflowEligibility(run, data.Engine.ID, nil); err != nil {
 		return
 	}
 	authored := data.Model
 	data.Model = ""
-	data.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: mode, requested: "router/" + mode, sizeAlias: authored}
+	data.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: mode, Requested: "router/" + mode, SizeAlias: authored}
 	if reason := modelRoutingValidationFailure(c, data, conciseValidationReason); reason != "" {
 		data.Model = authored
-		data.EngineConfig.ModelRouting = nil
+		data.Engine.ModelRouting = nil
 		modelRouterValueLog.Printf("Preserving size alias %q: %s", authored, reason)
 	}
 }
@@ -153,7 +153,7 @@ func applyRouterModelValue(engineConfig *EngineConfig, model string, shortlist [
 			"a router value cannot be combined with engine.fallback-models",
 			"Remove engine.fallback-models, or pin a model and keep fixed fallback models.")
 	}
-	engineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: mode, AllowedModels: shortlist, requested: model}
+	engineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: mode, AllowedModels: shortlist, Requested: model}
 	modelRouterValueLog.Printf("Normalized model %q to model routing (goal=%s, mode=%s)", model, routerModelGoal, mode)
 	return "", nil
 }
@@ -173,13 +173,13 @@ func validateRouterModelValuePlacement(data *WorkflowData) error {
 		return NewValidationError(field, model, "router values are not models",
 			"This list takes models, not router values ("+validRouterModelValues()+"). To route the main agent, set model: router (or router/economy, router/balanced, router/robust).")
 	}
-	if data.EngineConfig != nil {
-		for _, model := range data.EngineConfig.FallbackModels {
+	if data.Engine != nil {
+		for _, model := range data.Engine.FallbackModels {
 			if isReservedRouterModelName(model) {
 				return modelList("engine.fallback-models", model)
 			}
 		}
-		if routing := data.EngineConfig.ModelRouting; routing != nil {
+		if routing := data.Engine.ModelRouting; routing != nil {
 			for _, model := range routing.AllowedModels {
 				if isReservedRouterModelName(model) {
 					return modelList("engine.model-routing.allowed-models", model)
@@ -187,12 +187,12 @@ func validateRouterModelValuePlacement(data *WorkflowData) error {
 			}
 		}
 	}
-	for _, model := range data.Slices.ModelPolicy.Allowed {
+	for _, model := range data.ModelPolicy.Allowed {
 		if isReservedRouterModelName(model) {
 			return modelList("models.allowed", model)
 		}
 	}
-	for _, model := range data.Slices.ModelPolicy.Blocked {
+	for _, model := range data.ModelPolicy.Blocked {
 		if isReservedRouterModelName(model) {
 			return modelList("models.blocked", model)
 		}
@@ -218,10 +218,10 @@ func validateRouterModelValuePlacement(data *WorkflowData) error {
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && isReservedRouterModelName(data.SafeOutputs.ThreatDetection.Model) {
 		return otherJob("safe-outputs.threat-detection.model", data.SafeOutputs.ThreatDetection.Model)
 	}
-	if isReservedRouterModelName(data.Slices.Evals.Model) {
-		return otherJob("evals.model", data.Slices.Evals.Model)
+	if isReservedRouterModelName(data.Evals.Model) {
+		return otherJob("evals.model", data.Evals.Model)
 	}
-	for i, enclave := range data.Slices.Enclaves.Entries {
+	for i, enclave := range data.Enclaves.Entries {
 		if enclave != nil && enclave.Agent != nil && isReservedRouterModelName(enclave.Agent.Model) {
 			return otherJob(fmt.Sprintf("enclaves[%d].agent.model", i), enclave.Agent.Model)
 		}
@@ -230,8 +230,8 @@ func validateRouterModelValuePlacement(data *WorkflowData) error {
 }
 
 func validateRouterModelAliases(data *WorkflowData, modelList func(string, string) error) error {
-	keys := make([]string, 0, len(data.Slices.ModelPolicy.Aliases))
-	for key := range data.Slices.ModelPolicy.Aliases {
+	keys := make([]string, 0, len(data.ModelPolicy.Aliases))
+	for key := range data.ModelPolicy.Aliases {
 		keys = append(keys, key)
 	}
 	slices.Sort(keys)
@@ -240,7 +240,7 @@ func validateRouterModelAliases(data *WorkflowData, modelList func(string, strin
 			return NewValidationError("models."+key, key, "router and the router/* namespace are reserved and cannot be defined as model aliases",
 				"Rename the alias. To route the main agent, set model: router (or router/economy, router/balanced, router/robust).")
 		}
-		for _, entry := range data.Slices.ModelPolicy.Aliases[key] {
+		for _, entry := range data.ModelPolicy.Aliases[key] {
 			if isReservedRouterModelName(entry) {
 				return modelList("models."+displayKey(key), entry)
 			}

@@ -91,7 +91,7 @@ func loadGraderRunDefinitionMode(workflowArg, graderID string, collection bool) 
 	if err != nil {
 		return graderRunDefinition{}, fmt.Errorf("cannot parse graders in %s: %w", workflowPath, err)
 	}
-	definition := data.Slices.Graders.Graders[graderID]
+	definition := data.Graders.Graders[graderID]
 	if definition == nil {
 		return graderRunDefinition{}, fmt.Errorf("workflow %s does not enable grader %q", workflowPath, graderID)
 	}
@@ -267,7 +267,7 @@ func runSessionGrader(ctx context.Context, grader graderRunDefinition, payload j
 
 // Offline staging and the replay implementation digest must cover identical sources.
 var graderRuntimeSources = []string{
-	"default_graders.json",
+	"default_graders.json", "input_token_accounting.cjs",
 	"trace_graders.cjs", "grader_session.cjs", "session_checkpoint.cjs", "error_codes.cjs", "trajectory_graders.cjs", "builtin_graders.json", "working_set_metrics_core.cjs", "custom_graders_runtime.cjs", "custom_grader_worker.cjs",
 	"request_evidence_graders.cjs", "retry_evidence_graders.cjs", "invocation_evidence_graders.cjs", "revision_evidence_graders.cjs", "enforcement_evidence_graders.cjs",
 	"context_evidence_graders.cjs", "context_memory_evidence_graders.cjs",

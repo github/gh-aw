@@ -72,7 +72,7 @@ models:
 	data, err := compiler.ParseWorkflowFile(workflowPath)
 	require.NoError(t, err)
 
-	mp := data.Slices.ModelPolicy
+	mp := data.ModelPolicy
 	assert.Equal(t, []string{"copilot/gpt-5.6*"}, mp.Aliases["team"], "first import alias should win")
 	// copilot/gpt-5* conflicts with blocked copilot/gpt-5-pro, so only copilot/claude-sonnet* remains.
 	assert.Equal(t, []string{"copilot/claude-sonnet*"}, mp.Allowed)
@@ -81,7 +81,7 @@ models:
 	assert.InDelta(t, 2.0, mp.DefaultPricing.Input, 1e-9)
 	require.NotNil(t, mp.Costs)
 	assert.True(t, mp.ImportedRouterDisabled)
-	assert.True(t, data.EngineConfig.ModelRoutingDisabled)
+	assert.True(t, data.Engine.ModelRoutingDisabled)
 	require.Len(t, mp.ImportFacts, 3)
 	assert.Equal(t, []modelpolicy.ImportFact{
 		{Path: "shared/first.md", ModelDeclared: true, Model: "", RouterDisabled: false},
@@ -173,7 +173,6 @@ func TestModelPolicySlice_PolicyErrorPrecedesAdaptive(t *testing.T) {
 	const source = "---\non: workflow_dispatch\nengine: copilot\n---\nRun.\n"
 	compiler := NewCompiler()
 	path := filepath.Join(t.TempDir(), "workflow.md")
-	compiler.resetForParse(path)
 	parsed, err := compiler.parseStringFrontmatter(source, path)
 	require.NoError(t, err)
 	// Exercise semantic validation independently of the frontmatter schema.

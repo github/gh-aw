@@ -45,7 +45,7 @@ type engineDetectionPolicy struct {
 	cliModel        bool
 	coreSecrets     []string
 	githubKeyExport string
-	configure       func(*EngineRun, *WorkflowData)
+	configure       func(*detectorSettings, *WorkflowData)
 }
 
 // Look up only exact built-in IDs, never a prefix or an imported runtime alias.

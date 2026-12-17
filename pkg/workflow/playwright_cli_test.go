@@ -45,15 +45,16 @@ func TestPlaywrightCLIInstallUsesBuilderOptions(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Command: tt.command},
-				Tools:        NewTools(map[string]any{"playwright": nil}),
+				Engine: &EngineConfig{ID: "copilot", Command: tt.command},
+				Tools:  NewTools(map[string]any{"playwright": nil}),
 			}
 			if tt.cooldown != nil {
-				data.Slices.Runtimes = runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: tt.cooldown}}}
+				data.Runtimes = runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: tt.cooldown}}}
 			}
 
 			var yaml strings.Builder
-			_, err := NewCompiler().generateEngineInstallAndPreAgentSteps(&yaml, data, "", "", false)
+			builder := NewCompiler()
+			_, err := builder.generateEngineInstallAndPreAgentSteps(builder.builderInputs(), &yaml, data, "", "", false, nil)
 			require.NoError(t, err)
 			before, install, found := strings.Cut(yaml.String(), "- name: Install Playwright CLI\n")
 			require.True(t, found, "expected Playwright CLI install step")

@@ -19,9 +19,9 @@ import (
 func TestNoopCommentBodyOutputRequiresNoopStep(t *testing.T) {
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
-		Slices:      FeatureSlices{WorkQueue: workQueueWorkerSlice()},
+		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 	}
-	job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+	job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 	require.NoError(t, err)
 	if _, exists := job.Outputs["noop_comment_body"]; exists {
 		t.Error("Work-queue participants have no noop step and must not export its categorized body")
@@ -30,15 +30,15 @@ func TestNoopCommentBodyOutputRequiresNoopStep(t *testing.T) {
 
 func TestCompletionCommentFooterMetadata(t *testing.T) {
 	data := &WorkflowData{
-		Name:         "Test workflow",
-		WorkflowID:   "test-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		Model:        "gpt-5.6-luna",
-		SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}, ThreatDetection: &ThreatDetectionConfig{}},
-		Slices:       FeatureSlices{Evals: evals.Config{Questions: []evals.Question{{ID: "result", Question: "Done?"}}}},
+		DisplayName: "Test workflow",
+		WorkflowID:  "test-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		Model:       "gpt-5.6-luna",
+		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}, ThreatDetection: &ThreatDetectionConfig{}},
+		Evals:       evals.Config{Questions: []evals.Question{{ID: "result", Question: "Done?"}}},
 	}
-	data.Slices.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
-	job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+	data.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
+	job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 	require.NoError(t, err)
 	_, env, found := strings.Cut(strings.Join(job.Steps, ""), "        id: conclusion\n")
 	require.True(t, found)
@@ -61,8 +61,8 @@ func TestCompletionCommentFooterMetadata(t *testing.T) {
 
 func TestCompletionCommentWithoutDetectionJob(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		Slices: FeatureSlices{
+		Engine: &EngineConfig{ID: "copilot"},
+		Triggers: TriggerSummary{
 			ActivationFeedback: activationfeedback.Config{
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 			},
@@ -72,7 +72,7 @@ func TestCompletionCommentWithoutDetectionJob(t *testing.T) {
 			ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true},
 		},
 	}
-	job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+	job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	require.NotContains(t, job.Needs, "detection")
@@ -116,8 +116,8 @@ func TestCompletionCommentPublicationInputs(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
+				Engine: &EngineConfig{ID: "copilot"},
+				Triggers: TriggerSummary{
 					ActivationFeedback: activationfeedback.Config{
 						StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 					},
@@ -140,7 +140,7 @@ func TestCompletionCommentPublicationInputs(t *testing.T) {
 					},
 				},
 			}
-			job, err := NewCompiler().buildConclusionJob(data, "agent", jobs)
+			job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", jobs)
 			require.NoError(t, err)
 			var compiled struct {
 				Steps []struct {
@@ -214,9 +214,9 @@ func TestCompletionCommentFooterMetadataUsesMainJobName(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig: tt.engineConfig,
-				Model:        tt.model,
-				Slices: FeatureSlices{
+				Engine: tt.engineConfig,
+				Model:  tt.model,
+				Triggers: TriggerSummary{
 					ActivationFeedback: activationfeedback.Config{
 						StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 					},
@@ -227,7 +227,7 @@ func TestCompletionCommentFooterMetadataUsesMainJobName(t *testing.T) {
 					ReportIncomplete: &ReportIncompleteConfig{},
 				},
 			}
-			job, err := NewCompiler().buildConclusionJob(data, "custom-agent", nil)
+			job, err := newJobBuilderCompiler().buildConclusionJob(data, "custom-agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			require.Contains(t, job.Needs, "custom-agent")

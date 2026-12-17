@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.41.0<br>
+**Version**: 1.43.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-15<br>
+**Publication Date**: 2026-12-16<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -641,7 +641,7 @@ Temporary-ID resolution MUST preserve the referenced repository and MUST NOT byp
 
 Conformance tests MUST assert zero API calls to disallowed repositories for numeric, qualified, URL, and temporary blocker references, including deferred retries, and for temporary parent/sub-issue pairs resolving to the same disallowed repository. Tests MUST preserve permitted explicit and wildcard policies and fixed/triggering parent selection. The bounded [`IssueRelationshipAuthorization.tla`](https://github.com/github/gh-aw/blob/main/specs/workflow-security/IssueRelationshipAuthorization.tla) model checks this boundary with synthetic negative controls; it does not prove refinement of the runtime handlers.
 
-Internal work-queue Claim adapters use the authenticated worker profile's `effect_scope` as a singleton repository allowlist. Declared adapters MUST specify a fixed literal `target-repo`, validated by `work_queue_claim_adapters.cjs`. Every selected repository, including native adapter runtime fallbacks and independently resolved mutation targets, MUST match the profile allowlist through `assertClaimAuthorized` before effects execute. Repository allowlist rejection carries error code E004 while preserving the queue protocol message `work_queue_effect_scope_denied`. This queue-specific authorization does not replace type-specific or global allowlists for user-facing safe-output handlers.
+Internal work-queue Claim adapters use the authenticated worker profile's `effect_scope` as a singleton repository allowlist. Declared adapters MUST specify a fixed literal `target-repo`, validated by `pkg/workqueue/adapters.go`. Every selected repository, including native adapter runtime fallbacks and independently resolved mutation targets, MUST match the profile allowlist through `assertClaimAuthorized` before effects execute. Repository allowlist rejection carries error code E004 while preserving the queue protocol message `work_queue_effect_scope_denied`. This queue-specific authorization does not replace type-specific or global allowlists for user-facing safe-output handlers.
 
 **Security Properties**
 
@@ -2351,8 +2351,8 @@ and unrelated network or log channels remain outside this boundary. Existing
 artifact upload gates, content sanitization, and authorization remain independent.
 Regression evidence is in `redact_secrets.test.cjs`,
 `diagnostic_sanitization.test.cjs`, `pi_provider_error.test.cjs`,
-`durable_files.test.cjs`, and `unified_session_payload.test.cjs` under
-`actions/setup/js/`.
+`durable_files.test.cjs`, `unified_session_payload.test.cjs`, and
+`pi_session_redaction.test.cjs` under `actions/setup/js/`.
 
 #### Email autolink neutralization
 
@@ -2877,6 +2877,7 @@ Fields used for privileged transport metadata, including patch anchoring and upl
         }
       },
       "parent": {"type": ["number", "string"], "description": "Parent issue for sub-issues"},
+      "planning_status": {"type": ["string", "integer"], "minLength": 1, "maxLength": 256, "pattern": ".*\\S.*", "minimum": 1, "maximum": 9007199254740991, "description": "Initial native issue planning status by name or positive integer ID"},
       "blocked_by": {
         "oneOf": [
           {"type": ["number", "string"]},
@@ -2908,6 +2909,7 @@ Fields used for privileged transport metadata, including patch anchoring and upl
 9. **Blocked-By Authorization**: All resolved blocker repositories MUST pass the handler repository policy before per-item mention lookups, issue creation, blocker reads, or dependency mutation. A disallowed blocker MUST reject the entire item without creating an issue or attaching any dependencies, including when mixed with permitted blockers.
 10. **Blocked-By Attachment**: After issue creation, the handler reads each authorized blocker to obtain its issue ID and uses GitHub's native blocked-by dependency API on the newly created issue. Attachment failures MUST produce warnings and `blocked_by_errors` while retaining the successful creation result.
 11. **Issue Artifacts**: Optional artifact requests MUST follow the schema, limits, sanitization, and partial-failure requirements below. They are distinct from blocked-by dependencies and GitHub Actions artifacts.
+12. **Initial Planning Status**: Requirements CIS1–CIS4 below apply to the child issue and, when `draft: true` creates a grouping parent, to that new parent.
 
 **Configuration Parameters**:
 
@@ -2919,6 +2921,9 @@ Fields used for privileged transport metadata, including patch anchoring and upl
 - `assignees`: Auto-assign users/agents
 - `expires`: Days until auto-close
 - `group`: Group issues under parent
+- `planning-status`: Default initial native status name or positive integer ID
+- `allowed-statuses`: Optional allowlist of initial status names or positive integer IDs
+- `draft`: When `true`, enforce Draft; when `false`, reject explicitly selected Draft. Requires main-workflow `features.draft-issues: true` when `true`.
 - `close-older-issues`: Close previous workflow issues
 - `target-repo`: Cross-repository target
 - `allowed-repos`: Cross-repo allowlist
@@ -2948,6 +2953,25 @@ Fields used for privileged transport metadata, including patch anchoring and upl
 
 - Both permission modes require the same write scopes
 - GitHub App permissions provide access but MUST NOT bypass the handler repository policy
+
+##### Initial Planning Status Requirements
+
+**Requirement CIS1 (Selection and opt-in)**: The tool's `planning_status` overrides the configured `planning-status`, except that `draft: true` enforces Draft regardless of the tool selector. The compiler MUST reject a configured `planning-status` that conflicts with an explicit `draft` policy. The main workflow MUST enable `features.draft-issues: true` to select Draft or explicitly allow it by name. `draft: false` MUST reject a selected Draft. Without a selector or enforced Draft, the handler leaves the repository default unchanged; `draft: false` does not verify that default.
+
+**Requirement CIS2 (Validation)**: Before creation, the handler MUST resolve the selector against the destination repository, enforce `allowed-statuses` against the resolved status, and accept only open categories (`backlog`, `planned`, `started`). Draft MUST belong to `backlog`. Missing, ambiguous, unsupported, or disallowed statuses MUST fail closed without a Backlog fallback. Selectors and allowlist IDs MUST be positive; native ID `0` is valid only for Draft in discovery and verification responses.
+
+**Requirement CIS3 (Creation and verification)**: The resolved status name and preview API version MUST be included in the create request. The returned status ID, name, category, and open state MUST match before reporting success. If verification fails after creation, the handler MUST report the created issue identity and failure, rather than claim no issue was created.
+
+**Requirement CIS4 (Grouping and staging)**: With `draft: true`, any newly created grouping parent MUST use and verify the same resolved Draft status. Existing or explicitly supplied parents MUST NOT be modified. A parent status verification failure MUST report the created parent and child rather than report success. Staged previews MUST validate selection without creating issues.
+
+**Conformance Tests**:
+
+| Requirement | Test ID | Reference coverage |
+| --- | --- | --- |
+| CIS1 | T-CIS-001 | `initial native planning status` Draft enforcement, feature opt-in, and `draft: false` tests in `actions/setup/js/create_issue.test.cjs` |
+| CIS2 | T-CIS-002 | Allowlist, unavailable Draft, and invalid initial status tests in `actions/setup/js/create_issue.test.cjs` |
+| CIS3 | T-CIS-003 | Draft creation and ignored-status partial failure tests in `actions/setup/js/create_issue.test.cjs` |
+| CIS4 | T-CIS-004 | Group parent Draft verification and staged preview tests in `actions/setup/js/create_issue.test.cjs` |
 
 ##### Issue Artifact Requirements
 
@@ -3264,10 +3288,11 @@ safe-outputs:
 10. **Ephemeral Fork Branch Model**: When `head-repo` differs from `target-repo`, implementations SHOULD create or refresh an ephemeral branch in `head-repo` from the resolved upstream base SHA, apply the agent changes, and open the pull request back to the upstream base. Implementations MAY support explicit synchronization of that ephemeral branch with a newer upstream base, but implicit reuse of arbitrary pre-existing fork branches MUST NOT occur.
 11. **Summary and Manifest Provenance**: Successful executions MUST record `head_repo` in the safe-output summary and machine-readable manifest.
 12. **`head_repo` Required for Same-Organization Forks**: The owner-qualified head reference (requirement 9) alone is insufficient when `head-repo` and `target-repo` share the same owner/organization, because multiple repositories under that owner can define the same branch name. Whenever `head-repo` differs from `target-repo` — including when both share the same owner/organization — every pull request creation or update API call MUST include the `head_repo` parameter naming the head repository, in addition to the owner-qualified `head` reference.
-13. **Signed Commit Delivery**: Branch delivery MUST satisfy the [signed commit delivery requirements](#signed-commit-delivery-requirements), shared with `push_to_pull_request_branch`.
-14. **Transport Integrity**: Patch/bundle application and publication MUST satisfy the shared [transport integrity requirements](#patch-and-bundle-transport-integrity-requirements).
-15. **Bundle Git Operations**: Bundle inspection and prerequisite recovery MUST satisfy [BGO-001–003 and BGO-008](#bundle-git-operations-and-validation-baselines). Optional unsigned push baselines (BGO-004–007) apply only to `push_to_pull_request_branch`.
-16. **Review-First Merge Gate**: Auto-merge MUST satisfy [WTD4](#105-warn-mode-threat-detection-failure-policy) for both detection caution and protected-files `request-review` requirements, regardless of whether `REQUEST_CHANGES` succeeds. A failed required `REQUEST_CHANGES` review, including rejection because the authenticated bot authored the pull request, MUST leave auto-merge disabled and emit guidance requiring an independent reviewer. Implementations MUST NOT downgrade the only blocking review to `COMMENT` and continue into auto-merge.
+13. **Maintainer Editability for Credentialed Forks**: When `head-repo` differs from `target-repo` and an effective head-repository credential is configured, including a credential minted from `head-github-app` after precedence resolution, pull request creation MUST set `maintainer_can_modify` to `false`. This restriction MUST apply only to new pull request creation. Same-repository creation, cross-repository creation without a dedicated effective head credential, and updates to an existing pull request MUST NOT add or change this field. Existing pull request updates MUST remain limited to the specified title and body updates.
+14. **Signed Commit Delivery**: Branch delivery MUST satisfy the [signed commit delivery requirements](#signed-commit-delivery-requirements), shared with `push_to_pull_request_branch`.
+15. **Transport Integrity**: Patch/bundle application and publication MUST satisfy the shared [transport integrity requirements](#patch-and-bundle-transport-integrity-requirements).
+16. **Bundle Git Operations**: Bundle inspection and prerequisite recovery MUST satisfy [BGO-001–003 and BGO-008](#bundle-git-operations-and-validation-baselines). Optional unsigned push baselines (BGO-004–007) apply only to `push_to_pull_request_branch`.
+17. **Review-First Merge Gate**: Auto-merge MUST satisfy [WTD4](#105-warn-mode-threat-detection-failure-policy) for both detection caution and protected-files `request-review` requirements, regardless of whether `REQUEST_CHANGES` succeeds. A failed required `REQUEST_CHANGES` review, including rejection because the authenticated bot authored the pull request, MUST leave auto-merge disabled and emit guidance requiring an independent reviewer. Implementations MUST NOT downgrade the only blocking review to `COMMENT` and continue into auto-merge.
 
 **Configuration Parameters**:
 
@@ -3295,7 +3320,7 @@ safe-outputs:
 
 ##### Signed Commit Delivery Requirements
 
-These requirements apply to `create_pull_request` and `push_to_pull_request_branch` when rebasing stale commits before GraphQL signed delivery.
+These requirements apply to `create_pull_request` and `push_to_pull_request_branch` signed delivery, including new-branch GraphQL publication and rebasing stale commits before GraphQL signed delivery.
 
 **SCD-001**: After a successful rebase onto the current GraphQL parent, `HEAD` MUST remain attached to the checked-out delivery branch, and that named branch MUST point to the rebased tip. A rebase MUST NOT leave the named branch at its pre-rebase tip while advancing a detached `HEAD`.
 
@@ -3303,7 +3328,21 @@ These requirements apply to `create_pull_request` and `push_to_pull_request_bran
 
 **SCD-003**: Rebase attachment MUST NOT broaden fallback policy or change signing defaults, credential selection, or head-repository routing. When the shared delivery helper is invoked with `allowGitPushFallback: false`, a signed-delivery failure MUST fail without attempting an unsigned push. Unsupported commit shapes and policy violations MUST continue to refuse unsigned fallback.
 
-**Conformance Evidence**: The real-git regression in `actions/setup/js/push_signed_commits.test.cjs` advances the base, seeds the remote delivery branch at that base, and simulates GraphQL signing failure with fallback enabled. It verifies attached `HEAD`, the updated named branch, advanced-base ancestry, and delivery of both agent and upstream file contents.
+**SCD-004 — Confirmed recovery of an unacknowledged new-branch publication**: For a new signed GraphQL `create_pull_request` branch publication where the target branch is required to be absent and execution is not a staged replay, the implementation MUST include a unique per-publication `GH-AW-Publication-ID <UUID>` marker in the commit message before the submitted body. The marker MUST remain outside the final Git trailer block so existing `Signed-off-by` and `Co-authored-by` trailers retain their meaning. Only an HTTP timeout or server error, or a network/fetch failure after dispatching the GraphQL mutation, is an ambiguous write eligible for reconciliation. Claim pre-dispatch failures, definite HTTP rejections, and workflows-scope timeout rejections MUST NOT be classified as indeterminate. Reconciliation MUST NOT replay the mutation and MUST verify all of the following:
+
+1. The branch head is a valid commit different from the expected parent.
+2. The commit has exactly one parent, equal to the expected head OID.
+3. GitHub reports the commit signature as verified.
+4. The complete commit message, including the publication-ID marker and original trailer block, exactly matches the submitted message.
+5. The resulting tree differs from the expected parent by exactly the submitted additions and deletions, using the transformed addition contents actually submitted to GraphQL.
+6. If the branch still points to the expected parent, the implementation MAY perform a short, bounded series of read-only head checks for delayed visibility. It MUST stop polling immediately when the head changes.
+7. A final branch read returns the same verified head OID.
+
+If any verification step is absent, fails, is mismatched, or the branch remains unchanged or is advanced by a competing commit, the publication MUST be indeterminate. The handler result, execution evidence, retry decision, and user-facing message MUST preserve `operation_outcome: "indeterminate"` only for this uncertain remote-write outcome. The message MUST identify the branch and a sanitized error category and instruct the user to inspect the branch before retrying. An indeterminate publication MUST fail the `create_pull_request` operation and MUST NOT create the pull request, create a fallback issue, replay the commit, or publish a CI-trigger empty commit. A pre-write validation failure MUST remain a definite failure and MUST NOT carry the indeterminate marker.
+
+On verified recovery in a queue Claim, the original GraphQL effect receipt MUST be reconciled exactly once to `outcome: "succeeded"` with the recovered commit OID; it MUST NOT remain `unknown` or be duplicated. When a CI-trigger token is configured, the handler MUST retain the normal CI-trigger operation using the verified recovered head as its expected remote head. If that head changes or cannot be synchronized, the CI-trigger write MUST stop without replacing the competing tip. Existing replacement, staged-replay, and REST delivery behavior MUST remain unchanged.
+
+**Conformance Evidence**: `actions/setup/js/push_signed_commits.test.cjs` verifies marker placement before sign-off/co-author trailers on successful and recovered commits, reconciles delayed head visibility after HTTP 408 and structured connection-reset errors without replaying the mutation, stops after a competing head appears, and records the recovered Claim effect once with its commit OID. `actions/setup/js/create_pull_request.test.cjs` distinguishes recovered PR creation from indeterminate publication and confirms CI triggering uses the recovered head. `actions/setup/js/extra_empty_commit.test.cjs` verifies the CI helper stops when that expected head changes and does not fall back to a branch-overwriting push.
 
 ##### Patch and Bundle Transport Integrity Requirements
 
@@ -6039,6 +6078,14 @@ same-repository duplicate target. Common safe-output provenance fields apply.
    after trimming surrounding whitespace;
    numeric IDs MUST belong to that repository. `allowed`, when configured,
    restricts the resolved status by name or ID. Clearing is unsupported.
+   Both `set_issue_status` and `create_issue` MUST reject a request to set
+   the native Draft status unless the main workflow sets
+   `features.draft-issues: true`. `safe-outputs.create-issue.draft: true`
+   enforces Draft over the agent's status request while still applying the
+   status allowlist; `draft: false` disallows Draft on creation.
+   Draft belongs to the `backlog` category.
+   Callers select it by name; the API's native Draft ID `0` is valid in
+   discovery and verification responses, not as a caller-supplied selector.
 3. Missing preview support, unavailable statuses, ambiguous names, unknown
    categories, and API errors MUST fail closed, without a state-only fallback.
    The implementation MUST NOT assume that status IDs are universal.
@@ -8887,6 +8934,10 @@ safe-outputs:
 
 ### Changelog Alignment (Reviewer, Status-Comment, and Hardening Updates)
 
+**Version 1.42.0** (2026-12-16):
+
+- **Added**: SCD-004 requirements for recovering a new signed GraphQL `create_pull_request` publication after a lost server, transient, or fetch acknowledgement only when the unique publication trailer, exact parent, GitHub-verified signature, exact message, exact transformed tree delta, and stable branch head are confirmed.
+
 This specification revision aligns with directly relevant `CHANGELOG.md` entries and with the current reviewer/status-comment PR updates:
 
 - **Commit 9d80a262**: safe-output field validation was hardened so normalized downstream payloads contain only schema/config-declared fields, unconditional agent-controlled `add_comment.comment_id` was removed, upload asset metadata is re-derived by the privileged job, and patch base metadata is embedded in the generated patch.
@@ -8895,6 +8946,14 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **v0.40.1**: append-only status comment behavior was documented for smoke workflow execution.
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
+
+**Version 1.43.0** (2026-12-16):
+
+- **Specified**: `create_issue` Draft opt-in, selection, allowlist, native ID 0, grouped parent verification, and conformance coverage.
+
+**Version 1.42.0** (2026-12-16):
+
+- **Added**: Credentialed fork-backed `create_pull_request` creation disables maintainer edits on newly created upstream pull requests; same-repository creation, fork creation without a dedicated head credential, and existing pull request updates remain unchanged.
 
 **Version 1.41.0** (2026-12-15):
 

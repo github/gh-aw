@@ -40,6 +40,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 
@@ -146,6 +147,7 @@ func compileModifiedFilesWithDependencies(ctx context.Context, compiler *workflo
 
 	// Clear screen before emitting new output in watch mode
 	console.ClearScreen()
+	actionpins.ResetContainerMappingNotices(compiler.GetSharedActionPinWarnings())
 
 	// Use dependency graph to determine what needs to be recompiled
 	var workflowsToCompile []string

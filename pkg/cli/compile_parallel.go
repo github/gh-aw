@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"os"
 	"sync"
 	"time"
 
@@ -53,44 +52,37 @@ func (stage *compilePipelineStage) compileParallel(ctx context.Context, files []
 	compileOrchestrationLog.Printf("Directory workers (%d) finished in %s", count, time.Since(start))
 
 	start = time.Now()
-	changed := false
-	changedAlias := false
+	var changed workflow.LockChanges
 	for i, file := range files {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		outcome := &outcomes[i]
 		result := &outcome.result
+		var wrote bool
 		switch {
 		case outcome.worker == nil:
 			// Preserve the preflight error without touching the existing lock.
-		case changedAlias || changed && outcome.worker.ReadOtherWorkflow:
+		case changed.RequiresReplay(*outcome.worker):
 			// Even a failed read may now succeed. Discard all speculative effects.
 			*result = compileWorkflowFile(ctx, stage.compiler, file, opts)
-			changedAlias = changedAlias || isLockSymlink(result.lockFile)
+			compiled := result.validationResult.compileResult
+			wrote = compiled != nil && compiled.LockFileChanged
 		default:
-			wrote, err := stage.compiler.MergeBatchState(*outcome.worker)
-			changed = changed || wrote
-			changedAlias = changedAlias || wrote && isLockSymlink(result.lockFile)
+			var err error
+			wrote, err = stage.compiler.MergeBatchState(*outcome.worker)
 			if err != nil {
 				result.fail("compilation_error", err)
 			}
 			result.finish(ctx, stage.compiler, file, opts)
+		}
+		if wrote {
+			changed.Record(result.lockFile)
 		}
 		stage.stats.Total++
 		stage.recordFile(file, *result)
 		*stage.results = append(*stage.results, result.validationResult)
 	}
 	compileOrchestrationLog.Printf("Ordered emission and validation finished in %s", time.Since(start))
-	return nil
-}
-
-// Writes through a lock symlink can change a file that has no lock-named alias at its read site.
-func isLockSymlink(path string) bool {
-	info, err := os.Lstat(path)
-	if err != nil {
-		compileOrchestrationLog.Printf("Cannot inspect lock path %s for replay: %v", path, err)
-		return !os.IsNotExist(err)
-	}
-	return info.Mode()&os.ModeSymlink != 0
+	return ctx.Err()
 }

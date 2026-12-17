@@ -22,7 +22,7 @@ func TestValidateToolConfigurationSparseInteractionWarning(t *testing.T) {
 		{
 			name: "warns for multiple experiments with weighted traffic",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
+				Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
 					"prompt_style": {
 						Variants: []string{"concise", "verbose"},
 						Weight:   []int{80, 20},
@@ -30,33 +30,33 @@ func TestValidateToolConfigurationSparseInteractionWarning(t *testing.T) {
 					"emoji": {
 						Variants: []string{"none", "heavy"},
 					},
-				}}},
+				}},
 			},
 			expectWarning: true,
 		},
 		{
 			name: "does not warn for single experiment even when weighted",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
+				Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
 					"prompt_style": {
 						Variants: []string{"concise", "verbose"},
 						Weight:   []int{70, 30},
 					},
-				}}},
+				}},
 			},
 			expectWarning: false,
 		},
 		{
 			name: "does not warn for multiple experiments without weighted traffic",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
+				Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
 					"prompt_style": {
 						Variants: []string{"concise", "verbose"},
 					},
 					"emoji": {
 						Variants: []string{"none", "heavy"},
 					},
-				}}},
+				}},
 			},
 			expectWarning: false,
 		},
@@ -71,7 +71,7 @@ func TestValidateToolConfigurationSparseInteractionWarning(t *testing.T) {
 			require.NoError(t, err, "should create stderr capture pipe")
 			os.Stderr = w
 
-			validateErr := compiler.validateToolConfiguration(tt.workflowData, "test.md", &Permissions{})
+			validateErr := compiler.validateToolConfiguration(compiler.engineBinding, tt.workflowData, "test.md", &Permissions{})
 
 			require.NoError(t, w.Close(), "should close stderr capture writer")
 			os.Stderr = oldStderr

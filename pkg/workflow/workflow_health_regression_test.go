@@ -16,8 +16,8 @@ import (
 func TestGeminiShellLiteralEngineEnvironment(t *testing.T) {
 	engine := NewGeminiEngine()
 	data := &WorkflowData{
-		Name: "conformance",
-		EngineConfig: &EngineConfig{Env: map[string]string{
+		DisplayName: "conformance",
+		Engine: &EngineConfig{Env: map[string]string{
 			"ENGINE_CONFORMANCE_SENTINEL": "conformance-gemini",
 			"ANOTHER_SETTING":             "literal",
 			"GEMINI_API_KEY":              "${{ secrets.GEMINI_API_KEY }}",
@@ -28,7 +28,7 @@ func TestGeminiShellLiteralEngineEnvironment(t *testing.T) {
 			"AUTHOR_NAME":                 "contributor",
 			"KEYSTONE_REGION":             "region",
 		}},
-		Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"EXCLUDED"}}},
+		ExcludedEnv: excludedenv.Config{Names: []string{"EXCLUDED"}},
 	}
 	step := engine.generateGeminiSettingsStep(NewMainEngineRun(data))
 	var parsed []struct {
@@ -67,19 +67,20 @@ func TestGeminiShellEnvironmentAgentOverrides(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{Env: map[string]string{
+				Engine: &EngineConfig{Env: map[string]string{
 					"SETTING":        "literal",
 					"ACCESS_TOKEN":   "literal",
 					"GEMINI_API_KEY": "literal",
 					"EXCLUDED":       "literal",
 				}},
-				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"EXCLUDED"}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Env: map[string]string{
+				ExcludedEnv: excludedenv.Config{Names: []string{"EXCLUDED"}},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Env: map[string]string{
 					"SETTING":        tt.override,
 					"ACCESS_TOKEN":   "replacement",
 					"GEMINI_API_KEY": "replacement",
 					"EXCLUDED":       "replacement",
 					"AGENT_ONLY":     "literal",
-				}}}},
+				}}},
 			}
 			allowed := engine.geminiShellEnvironment(NewMainEngineRun(data))
 			if tt.allowed {

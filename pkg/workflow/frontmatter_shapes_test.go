@@ -474,9 +474,9 @@ Run summary.
 	require.NoError(t, err)
 	require.NotNil(t, data)
 
+	assert.Equal(t, "  Custom Name  ", data.DisplayName)
 	assert.Equal(t, "  Custom Name  ", data.Name)
-	assert.Equal(t, "  Custom Name  ", data.FrontmatterName)
-	assert.Equal(t, "🚀", data.FrontmatterEmoji)
+	assert.Equal(t, "🚀", data.Emoji)
 	assert.Equal(t, "Summarizes repository activity.", data.Description)
 	assert.Equal(t, "Keep maintainers informed.", data.Intent)
 	assert.Equal(t, "owner/repo/workflows/summary.md@main", data.Source)

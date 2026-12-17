@@ -117,7 +117,7 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 			compiler := NewCompiler()
 			var generated strings.Builder
 			var origins []stepFragmentPosition
-			_, _, err := compiler.generateInitialAndCheckoutSteps(&generated, &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: configs}}}, "", &origins)
+			_, _, err := compiler.generateInitialAndCheckoutSteps(&generated, &WorkflowData{Checkout: checkout.Resolved{Entries: configs}}, "", &origins)
 			require.NoError(t, err)
 			block := generated.String()
 			for _, token := range []string{"CONTROL_TOKEN", "ONE_TOKEN", "TWO_TOKEN"} {
@@ -213,6 +213,7 @@ func TestCompilerLintCheckoutCleanupProvenanceErrors(t *testing.T) {
 
 func renderCheckoutLintTestJob(t *testing.T, compiler *Compiler, job *Job) string {
 	t.Helper()
+	compiler.startJobTracking()
 	require.NoError(t, job.indexCheckoutOrigins())
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	var out strings.Builder

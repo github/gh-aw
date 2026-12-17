@@ -10,6 +10,11 @@ function isPlanningStatusSelector(value) {
   return (typeof value === "string" && value.trim().length > 0) || (Number.isSafeInteger(value) && Number(value) > 0);
 }
 
+/** @param {unknown} name */
+function isDraftIssueStatusName(name) {
+  return typeof name === "string" && name.trim().toLowerCase() === "draft";
+}
+
 /** @param {any} status @param {unknown} selector */
 function matchesPlanningStatus(status, selector) {
   return typeof selector === "number" ? status.id === selector : typeof selector === "string" && status.name.trim().toLowerCase() === selector.trim().toLowerCase();
@@ -30,20 +35,25 @@ async function listPlanningStatuses(client, owner, repo) {
 }
 
 /** Resolve native statuses before any write: unsupported previews must never fall back to issue state. */
-async function resolvePlanningStatus(client, owner, repo, selector, allowed = [], initial = false) {
+async function resolvePlanningStatus(client, owner, repo, selector, allowed = [], { initial = false, allowDraft = false } = {}) {
   if (!isPlanningStatusSelector(selector)) throw new Error(`${ERR_VALIDATION}: Planning status must be a non-empty name or a positive integer ID`);
   if (!Array.isArray(allowed) || allowed.some(value => !isPlanningStatusSelector(value))) throw new Error(`${ERR_VALIDATION}: Allowed planning statuses must be names or positive integer IDs`);
+  const draftDisabled = `${ERR_PERMISSION}: Draft requires features.draft-issues: true in the main workflow`;
+  if (allowDraft !== true && isDraftIssueStatusName(selector)) throw new Error(draftDisabled);
   const data = await listPlanningStatuses(client, owner, repo);
   const matches = data.filter(candidate => candidate && typeof candidate.name === "string" && matchesPlanningStatus(candidate, selector));
   if (matches.length > 1) throw new Error(`${ERR_VALIDATION}: Ambiguous planning status: ${JSON.stringify(selector)}; use a unique integer ID`);
   const status = matches[0];
-  if (!status || !Number.isSafeInteger(status.id) || status.id <= 0) throw new Error(`${ERR_VALIDATION}: Unknown planning status: ${JSON.stringify(selector)}`);
+  const draft = isDraftIssueStatusName(status?.name);
+  if (!status || !Number.isSafeInteger(status.id) || status.id < 0 || (status.id === 0 && !draft)) throw new Error(`${ERR_VALIDATION}: Unknown planning status: ${JSON.stringify(selector)}`);
+  if (draft && allowDraft !== true) throw new Error(draftDisabled);
+  if (draft && status.category !== "backlog") throw new Error(`${ERR_API}: Draft issue status must belong to the backlog category`);
   if (data.filter(candidate => candidate && typeof candidate.name === "string" && candidate.name.trim().toLowerCase() === status.name.trim().toLowerCase()).length !== 1) {
     throw new Error(`${ERR_VALIDATION}: Ambiguous planning status name: ${JSON.stringify(status.name)}; GitHub writes statuses by name`);
   }
   if (!OPEN_CATEGORIES.has(status.category) && !CLOSED_CATEGORIES.has(status.category)) throw new Error(`${ERR_API}: Unsupported planning status category: ${JSON.stringify(status.category)}`);
   if (allowed.length > 0 && !allowed.some(value => matchesPlanningStatus(status, value))) throw new Error(`${ERR_PERMISSION}: Planning status ${JSON.stringify(status.name)} is not in the allowed list`);
-  if (initial && !OPEN_CATEGORIES.has(status.category)) throw new Error(`${ERR_VALIDATION}: Initial planning status must belong to an open category (Backlog, Todo, In progress, or In review)`);
+  if (initial && !OPEN_CATEGORIES.has(status.category)) throw new Error(`${ERR_VALIDATION}: Initial planning status must belong to an open category (backlog, planned, or started)`);
   return { id: status.id, name: status.name, category: status.category };
 }
 
@@ -105,4 +115,4 @@ function planningStatusSnapshot(issue, duplicate = null) {
   };
 }
 
-module.exports = { PLANNING_STATUS_HEADERS, isPlanningStatusSelector, listPlanningStatuses, resolvePlanningStatus, planningStatusState, verifyPlanningStatus, planningStatusSnapshot, fetchIssueDuplicate };
+module.exports = { PLANNING_STATUS_HEADERS, isPlanningStatusSelector, isDraftIssueStatusName, listPlanningStatuses, resolvePlanningStatus, planningStatusState, verifyPlanningStatus, planningStatusSnapshot, fetchIssueDuplicate };

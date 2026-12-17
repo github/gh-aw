@@ -65,7 +65,7 @@ func TestMarkdownLSPOverrideDoesNotAffectAnalysis(t *testing.T) {
 		FileExtensions: map[string]string{".md": "markdown", ".markdown": "markdown"},
 	}, resolved.AnalysisServers["markdown"])
 
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: resolved.AgentServers, AgentConfigPath: resolved.AgentConfigPath}}}
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: resolved.AgentServers, AgentConfigPath: resolved.AgentConfigPath}}}
 	require.NoError(t, NewCompiler().validateLSPSupport(data))
 	override.Version = "latest"
 	data.Tools.LSP.AgentServers["markdown"] = override
@@ -261,12 +261,12 @@ func TestWorkflowLSPConsumerSetup(t *testing.T) {
 	})
 	require.NoError(t, err)
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "codex"},
-		Tools:        &ToolsConfig{LSP: resolved},
-		Slices: FeatureSlices{Runtimes: runtimes.Resolved{
+		Engine: &EngineConfig{ID: "codex"},
+		Tools:  &ToolsConfig{LSP: resolved},
+		Runtimes: runtimes.Resolved{
 			RunInstallScripts: true,
 			Merged:            map[string]runtimes.Entry{"go": {Version: "1.22.4"}},
-		}},
+		},
 	}
 	require.NoError(t, NewCompiler().validateLSPSupport(data))
 	require.Empty(t, NewLSPManager(data.Tools.LSP.AgentServers).GenerateInstallSteps(data))
@@ -353,9 +353,9 @@ func TestWorkflowLSPToolDoesNotEnterMCPConfiguration(t *testing.T) {
 	require.Contains(t, config.lsp.AgentServers, "typescript")
 	tools := buildEffectiveTools(&toolsProcessingResult{tools: config.tools, lsp: config.lsp, resolvedMCPServers: config.resolvedMCPServers})
 	require.Contains(t, tools.LSP.AgentServers, "typescript")
-	require.Equal(t, config.tools["lsp"], tools.mcpServerDeclarations()["lsp"])
+	require.Equal(t, config.tools["lsp"], tools.MCPServerDeclarations()["lsp"])
 	require.Equal(t, config.tools["lsp"], tools.ToMap()["lsp"])
-	require.Equal(t, config.tools["lsp"], tools.engineVisibleTools(false)["lsp"])
+	require.Equal(t, config.tools["lsp"], tools.EngineVisibleTools(false)["lsp"])
 }
 
 func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
@@ -370,7 +370,7 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: resolved.AgentServers, AgentConfigPath: resolved.AgentConfigPath}}}
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: resolved.AgentServers, AgentConfigPath: resolved.AgentConfigPath}}}
 	require.NoError(t, NewCompiler().validateLSPSupport(data))
 	settings := buildCopilotSettingsContent(NewMainEngineRun(data))
 	require.Contains(t, settings, `"command":"custom-yaml"`)
@@ -388,7 +388,7 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	require.Contains(t, analysisSteps, "yaml-language-server@1.15.0")
 	require.NotContains(t, analysisSteps, "yaml-language-server@1.16.0")
 	require.NotContains(t, analysisSteps, "pyright")
-	data.EngineConfig = &EngineConfig{ID: "codex"}
+	data.Engine = &EngineConfig{ID: "codex"}
 	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "set tools.lsp.agent: false")
 }
 

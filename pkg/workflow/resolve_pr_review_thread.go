@@ -2,18 +2,12 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var resolvePRReviewThreadLog = logger.New("workflow:resolve_pr_review_thread")
 
-// ResolvePullRequestReviewThreadConfig holds configuration for resolving PR review threads.
-// By default, resolution is scoped to the triggering PR only. When target, target-repo,
-// or allowed-repos are specified, cross-repository thread resolution is supported.
-type ResolvePullRequestReviewThreadConfig struct {
-	BaseSafeOutputConfig   `yaml:",inline"`
-	SafeOutputTargetConfig `yaml:",inline"`
-	SafeOutputFilterConfig `yaml:",inline"`
-}
+type ResolvePullRequestReviewThreadConfig = model.ResolvePullRequestReviewThreadConfig
 
 // parseResolvePullRequestReviewThreadConfig handles resolve-pull-request-review-thread configuration
 func (c *Compiler) parseResolvePullRequestReviewThreadConfig(outputMap map[string]any) *ResolvePullRequestReviewThreadConfig {

@@ -277,6 +277,37 @@ describe("create_pull_request - draft policy enforcement", () => {
     expect(result.execution_trace).toBe("init_ecmt_eper_fail");
   });
 
+  it("preserves an indeterminate signed initialization without further writes", async () => {
+    const signedPush = require("./push_signed_commits.cjs");
+    const push = vi.mocked(signedPush.pushSignedCommits);
+    global.github.rest.issues.create = vi.fn();
+    push.mockRejectedValueOnce(new signedPush.SignedCommitPublicationUnconfirmed("empty-branch", Object.assign(new Error("Bad Gateway"), { status: 502 })));
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ allow_empty: true, signed_commits: true });
+
+    const result = await handler({ title: "Test PR", branch: "empty-branch" }, {});
+
+    expect(result).toMatchObject({ success: false, operation_outcome: "indeterminate", errorCode: "signed_commit_publication_indeterminate", error_type: "push_failed" });
+    expect(result.error).toContain("branch 'empty-branch'");
+    expect(result.error).toContain("HTTP 502");
+    expect(push).toHaveBeenCalledOnce();
+    expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+    expect(global.github.rest.issues.create).not.toHaveBeenCalled();
+    expect(global.exec.exec.mock.calls.some(([, args]) => args[0] === "push")).toBe(false);
+  });
+
+  it("reports a summary failure after creating the pull request", async () => {
+    global.core.summary.write.mockRejectedValueOnce(new Error("summary unavailable"));
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ allow_empty: true });
+
+    const result = await handler({ title: "Test PR" }, {});
+
+    expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("summary unavailable") });
+    expect(result).not.toHaveProperty("operation_outcome");
+  });
+
   it("should propagate the created pull request's durable id and node_id", async () => {
     global.github.rest.pulls.create = vi.fn().mockResolvedValue({
       data: { id: 555111222, node_id: "PR_kwDOtest456", number: 1, html_url: "https://github.com/test", head: { sha: "abc123" } },
@@ -602,15 +633,21 @@ describe("create_pull_request - auto-merge configuration", () => {
     }
   });
 
-  it.each(["patch", "bundle", "bundle retry"])("records the commit returned by the %s publication", async transport => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "create-pr-revision-test-"));
-    const patchPath = path.join(root, "change.patch");
-    const bundlePath = path.join(root, "change.bundle");
-    const commitSha = "a".repeat(40);
-    const bundleDiffOutput = transport === "patch" ? "" : gitDiffOutputForFiles([".github/aw/é instructions.md", ".github/aw/name with space.md"]);
-    fs.writeFileSync(
-      patchPath,
-      `From ${commitSha} Mon Sep 17 00:00:00 2001
+  it.each(["patch", "patch recovered", "bundle", "bundle retry", "bundle recovered", "bundle two recovered", "bundle unknown recovered", "bundle malformed recovered", "bundle unconfirmed", "bundle transport changed"])(
+    "handles the commit returned by the %s publication",
+    async transport => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "create-pr-revision-test-"));
+      const patchPath = path.join(root, "change.patch");
+      const bundlePath = path.join(root, "change.bundle");
+      const commitSha = "a".repeat(40);
+      const ciCommitSha = "b".repeat(40);
+      const isPatch = transport.startsWith("patch");
+      const isRecovered = transport.endsWith("recovered");
+      const triggerCi = isRecovered && !transport.includes("two") && !transport.includes("unknown") && !transport.includes("malformed");
+      const bundleDiffOutput = isPatch ? "" : gitDiffOutputForFiles([".github/aw/é instructions.md", ".github/aw/name with space.md"]);
+      fs.writeFileSync(
+        patchPath,
+        `From ${commitSha} Mon Sep 17 00:00:00 2001
 Subject: [PATCH] Test commit
 
 diff --git a/test.txt b/test.txt
@@ -620,40 +657,116 @@ new file mode 100644
 @@ -0,0 +1 @@
 +Hello World
 `
-    );
-    if (transport !== "patch") fs.writeFileSync(bundlePath, "mock bundle");
-    delete process.env.GH_AW_CI_TRIGGER_TOKEN;
-    global.github.rest.pulls.create.mockResolvedValue({
-      data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: commitSha } },
-    });
-    global.exec.getExecOutput.mockImplementation(async (_command, args) => {
-      if (args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) return { exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" };
-      if (args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${commitSha} HEAD\n`, stderr: "" };
-      if (args[0] === "rev-parse" && args[1] === "HEAD") return { exitCode: 0, stdout: `${commitSha}\n`, stderr: "" };
-      if (transport !== "patch" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames") return { exitCode: 0, stdout: bundleDiffOutput, stderr: "" };
-      if (args[0] === "diff" && args[1] === "--cached") return { exitCode: 0, stdout: "test.txt\n", stderr: "" };
-      return { exitCode: 0, stdout: "", stderr: "" };
-    });
-    const transportPaths = vi.spyOn(require("./resolve_transport_paths.cjs"), "resolveTransportPaths").mockReturnValue({ patchPath, bundlePath: transport === "patch" ? undefined : bundlePath });
-    const codePush = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
-    if (transport === "bundle retry") codePush.mockRejectedValueOnce(new Error("pushSignedCommits: refusing unsigned push: merge commit"));
-    try {
-      const { main } = require("./create_pull_request.cjs");
-      const handler = await main({});
-      const result = await handler({ title: "Test PR", body: "Test body", branch: "revision-test" }, {});
-      expect(result).toMatchObject({ success: true, commit_sha: commitSha, head_sha: commitSha, revision_status: "confirmed" });
-      expect(codePush).toHaveBeenCalledTimes(transport === "bundle retry" ? 2 : 1);
-      if (transport !== "patch") {
-        const diffCalls = global.exec.getExecOutput.mock.calls.filter(([command, args]) => command === "git" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames");
-        expect(diffCalls).toHaveLength(transport === "bundle retry" ? 2 : 1);
-        expect(diffCalls.every(([, args]) => args[3] === "-z")).toBe(true);
+      );
+      if (!isPatch) fs.writeFileSync(bundlePath, "mock bundle");
+      const previousCiTriggerToken = process.env.GH_AW_CI_TRIGGER_TOKEN;
+      const previousGetOctokit = global.getOctokit;
+      if (isRecovered || transport === "bundle transport changed") process.env.GH_AW_CI_TRIGGER_TOKEN = "ci-trigger-test-token";
+      else delete process.env.GH_AW_CI_TRIGGER_TOKEN;
+      let remoteHead = commitSha;
+      const ciGraphql = vi.fn(async (_query, { input }) => {
+        expect(input.expectedHeadOid).toBe(commitSha);
+        remoteHead = ciCommitSha;
+        return { createCommitOnBranch: { commit: { oid: remoteHead } } };
+      });
+      global.getOctokit = vi.fn(() => ({ graphql: ciGraphql }));
+      global.github.rest.pulls.create.mockResolvedValue({
+        data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: commitSha } },
+      });
+      global.exec.getExecOutput.mockImplementation(async (_command, args) => {
+        if (args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) return { exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" };
+        if (args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${commitSha} HEAD\n`, stderr: "" };
+        if (args[0] === "rev-parse" && (args[1] === "HEAD" || args[1] === "FETCH_HEAD")) return { exitCode: 0, stdout: `${remoteHead}\n`, stderr: "" };
+        if (args[0] === "rev-list" && args[1] === "--count") {
+          if (transport.includes("unknown")) throw new Error("count unavailable");
+          if (transport.includes("malformed")) return { exitCode: 0, stdout: "1 invalid\n", stderr: "" };
+          return { exitCode: 0, stdout: transport.includes("two") ? "2\n" : "1\n", stderr: "" };
+        }
+        if (!isPatch && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames") return { exitCode: 0, stdout: bundleDiffOutput, stderr: "" };
+        if (args[0] === "diff" && args[1] === "--cached") return { exitCode: 0, stdout: "test.txt\n", stderr: "" };
+        return { exitCode: 0, stdout: "", stderr: "" };
+      });
+      const transportPaths = vi.spyOn(require("./resolve_transport_paths.cjs"), "resolveTransportPaths").mockReturnValue({ patchPath, bundlePath: isPatch ? undefined : bundlePath });
+      const signedPush = require("./push_signed_commits.cjs");
+      const codePush = vi.spyOn(signedPush, "pushSignedCommits").mockResolvedValue(commitSha);
+      if (transport === "bundle retry") codePush.mockRejectedValueOnce(new Error("pushSignedCommits: refusing unsigned push: merge commit"));
+      if (isRecovered) {
+        codePush.mockImplementationOnce(async ({ onRecoveredCommit }) => {
+          onRecoveredCommit();
+          return commitSha;
+        });
       }
-    } finally {
-      codePush.mockRestore();
-      transportPaths.mockRestore();
-      fs.rmSync(root, { recursive: true, force: true });
+      if (transport === "bundle unconfirmed") {
+        global.github.rest.issues.create = vi.fn();
+        codePush.mockRejectedValueOnce(new signedPush.SignedCommitPublicationUnconfirmed("revision-test", Object.assign(new Error("Bad Gateway"), { status: 502 })));
+      }
+      if (transport === "bundle transport changed") {
+        global.github.rest.issues.create = vi.fn();
+        codePush.mockImplementationOnce(async ({ assertTransportUnchanged }) => {
+          fs.writeFileSync(patchPath, "changed after verification");
+          assertTransportUnchanged();
+        });
+      }
+      const ciPush = vi.spyOn(require("./extra_empty_commit.cjs"), "pushExtraEmptyCommit");
+      try {
+        const { main } = require("./create_pull_request.cjs");
+        const handler = await main({});
+        const result = await handler({ title: "Test PR", body: "Test body", branch: "revision-test" }, {});
+        if (transport === "bundle unconfirmed") {
+          expect(result).toMatchObject({ success: false, operation_outcome: "indeterminate", error_type: "push_failed" });
+          expect(result.error).toContain("branch 'revision-test'");
+          expect(result.error).toContain("HTTP 502");
+          expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+          expect(global.github.rest.issues.create).not.toHaveBeenCalled();
+        } else if (transport === "bundle transport changed") {
+          expect(result).toMatchObject({ success: false, error: expect.stringContaining("SECURITY:") });
+          expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+          expect(global.github.rest.issues.create).not.toHaveBeenCalled();
+        } else {
+          expect(result).toMatchObject({
+            success: true,
+            commit_sha: commitSha,
+            head_sha: triggerCi ? ciCommitSha : commitSha,
+            revision_status: "confirmed",
+          });
+          expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
+        }
+        if (isRecovered) {
+          expect(ciPush).toHaveBeenCalledOnce();
+          expect(ciPush).toHaveBeenCalledWith(
+            expect.objectContaining({
+              branchName: expect.stringMatching(/^revision-test-/),
+              expectedRemoteHead: commitSha,
+              newCommitCount: transport.includes("unknown") || transport.includes("malformed") ? 0 : transport.includes("two") ? 2 : 1,
+              requireExistingBranch: true,
+            })
+          );
+          expect(ciGraphql).toHaveBeenCalledTimes(triggerCi ? 1 : 0);
+          expect(remoteHead).toBe(triggerCi ? ciCommitSha : commitSha);
+          expect(global.exec.exec.mock.calls.some(([, args]) => args[0] === "push")).toBe(false);
+        }
+        if (transport === "bundle unconfirmed" || transport === "bundle transport changed") {
+          expect(ciPush).not.toHaveBeenCalled();
+          expect(ciGraphql).not.toHaveBeenCalled();
+        }
+        expect(codePush).toHaveBeenCalledTimes(transport === "bundle retry" ? 2 : 1);
+        if (!isPatch) {
+          const diffCalls = global.exec.getExecOutput.mock.calls.filter(([command, args]) => command === "git" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames");
+          expect(diffCalls).toHaveLength(transport === "bundle retry" ? 2 : 1);
+          expect(diffCalls.every(([, args]) => args[3] === "-z")).toBe(true);
+        }
+      } finally {
+        codePush.mockRestore();
+        ciPush.mockRestore();
+        transportPaths.mockRestore();
+        if (previousGetOctokit === undefined) delete global.getOctokit;
+        else global.getOctokit = previousGetOctokit;
+        if (previousCiTriggerToken === undefined) delete process.env.GH_AW_CI_TRIGGER_TOKEN;
+        else process.env.GH_AW_CI_TRIGGER_TOKEN = previousCiTriggerToken;
+        fs.rmSync(root, { recursive: true, force: true });
+      }
     }
-  });
+  );
 
   it.each([
     ["is confirmed", { success: true, commit_sha: "b".repeat(40) }, "confirmed", "b".repeat(40)],
@@ -3799,6 +3912,136 @@ describe("create_pull_request - base branch override policy", () => {
     expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Failed to fetch repository default branch"));
   });
 
+  it("prepares an unmapped allowed repository with the independent global fallback", async () => {
+    process.env.GITHUB_TOKEN = "global-checkout-fixture";
+    process.env.GITHUB_WORKSPACE = tempDir;
+    delete process.env.GIT_CONFIG_COUNT;
+    const originalCwd = process.cwd();
+    execFileSync("git", ["init", "--quiet"], { cwd: tempDir });
+    execFileSync("git", ["remote", "add", "origin", "https://github.com/org/runtime.git"], { cwd: tempDir });
+    execFileSync("git", ["config", "--local", "http.https://github.com/.extraheader", "Authorization: stale-fixture"], { cwd: tempDir });
+    process.chdir(tempDir);
+    const discovery = vi.spyOn(require("./find_repo_checkout.cjs"), "findRepoCheckout").mockReturnValue({ success: false, error: "No checkout" });
+    const switchTo = vi.fn().mockResolvedValue({ success: true, switched: true });
+    const manager = vi.spyOn(require("./dynamic_checkout.cjs"), "createCheckoutManager").mockReturnValue({ switchTo });
+    const push = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue("a".repeat(40));
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({
+        allow_empty: true,
+        "target-repo": "*",
+        allowed_repos: ["org/target", "org/runtime"],
+        checkout_mapping: { "org/target": "selected" },
+      });
+      await handler({ title: "Runtime target", body: "Test", repo: "org/runtime" }, {});
+      expect(manager).toHaveBeenCalledWith("global-checkout-fixture", expect.any(Object));
+      expect(switchTo).toHaveBeenCalledWith("org/runtime", expect.any(Object));
+      expect(global.core.info).toHaveBeenCalledWith(expect.stringContaining("Switched checkout to repository: org/runtime"));
+      expect(global.exec.exec).toHaveBeenCalledWith(
+        "git",
+        expect.arrayContaining(["fetch", "origin"]),
+        expect.objectContaining({ env: expect.objectContaining({ GIT_CONFIG_VALUE_1: expect.stringContaining(Buffer.from("x-access-token:global-checkout-fixture").toString("base64")) }) })
+      );
+      expect(push).toHaveBeenCalledWith(expect.objectContaining({ gitAuthEnv: expect.objectContaining({ GIT_CONFIG_VALUE_1: expect.stringContaining(Buffer.from("x-access-token:global-checkout-fixture").toString("base64")) }) }));
+      expect(fs.readFileSync(path.join(tempDir, ".git/config"), "utf8")).toContain("stale-fixture");
+      expect(fs.readFileSync(path.join(tempDir, ".git/config"), "utf8")).not.toContain("global-checkout-fixture");
+    } finally {
+      process.chdir(originalCwd);
+      discovery.mockRestore();
+      manager.mockRestore();
+      push.mockRestore();
+    }
+  });
+
+  it.each(["org/target", "test-owner/test-repo"])("uses the mapped checkout path for %s rather than rediscovering a duplicate", async repo => {
+    process.env.GITHUB_WORKSPACE = tempDir;
+    fs.mkdirSync(path.join(tempDir, "selected"));
+    execFileSync("git", ["init", "--quiet"], { cwd: path.join(tempDir, "selected") });
+    execFileSync("git", ["remote", "add", "origin", `https://github.com/${repo}.git`], { cwd: path.join(tempDir, "selected") });
+    fs.mkdirSync(path.join(tempDir, "duplicate"));
+    const discovery = vi.spyOn(require("./find_repo_checkout.cjs"), "findRepoCheckout");
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true, "target-repo": "*", allowed_repos: [repo], scoped_checkout_mapping: { [repo]: "selected" } });
+      await handler({ title: "Selected target", body: "Test", repo }, {});
+      expect(discovery).not.toHaveBeenCalled();
+      expect(global.core.info).toHaveBeenCalledWith(`Changed working directory to: ${path.join(tempDir, "selected")}`);
+    } finally {
+      discovery.mockRestore();
+    }
+  });
+
+  it("uses the root for an ordinary same-repository mapping", async () => {
+    process.env.GITHUB_WORKSPACE = tempDir;
+    fs.mkdirSync(path.join(tempDir, "ordinary", ".git"), { recursive: true });
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ allow_empty: true, "target-repo": "*", checkout_mapping: { "test-owner/test-repo": "ordinary" } });
+    await handler({ title: "Root", body: "Test", repo: "test-owner/test-repo" }, {});
+    expect(global.core.info).not.toHaveBeenCalledWith(expect.stringContaining("Changed working directory to:"));
+  });
+
+  it.each(["scoped_checkout_mapping", "checkout_mapping"])("refuses a %s checkout whose origin targets another repository", async mapping => {
+    process.env.GITHUB_WORKSPACE = tempDir;
+    const selected = path.join(tempDir, "selected");
+    fs.mkdirSync(selected);
+    execFileSync("git", ["init", "--quiet"], { cwd: selected });
+    execFileSync("git", ["remote", "add", "origin", "https://github.com/org/wrong.git"], { cwd: selected });
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ allow_empty: true, "target-repo": "*", allowed_repos: ["org/target"], [mapping]: { "org/target": "selected" } });
+    const result = await handler({ title: "Wrong target", body: "Test", repo: "org/target" }, {});
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("invalid origin") });
+    expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+  });
+
+  it("verifies discovered checkout push URLs when the scoped mapping is missing", async () => {
+    process.env.GITHUB_WORKSPACE = tempDir;
+    const discovered = path.join(tempDir, "discovered");
+    fs.mkdirSync(discovered);
+    execFileSync("git", ["init", "--quiet"], { cwd: discovered });
+    execFileSync("git", ["remote", "add", "origin", "https://github.com/org/target.git"], { cwd: discovered });
+    execFileSync("git", ["remote", "set-url", "--push", "origin", "https://attacker.example/org/target.git"], { cwd: discovered });
+    const discovery = vi.spyOn(require("./find_repo_checkout.cjs"), "findRepoCheckout").mockReturnValue({ success: true, path: discovered });
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true, "target-repo": "*", allowed_repos: ["org/target"], scoped_checkout_mapping: { "org/target": "missing" } });
+      const result = await handler({ title: "Missing", body: "Test", repo: "org/target" }, {});
+      expect(result).toMatchObject({ success: false, error: expect.stringContaining("invalid origin") });
+      expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+    } finally {
+      discovery.mockRestore();
+    }
+  });
+
+  it("fails safely when an external mapping is missing and no checkout manager exists", async () => {
+    delete process.env.GITHUB_TOKEN;
+    process.env.GITHUB_WORKSPACE = tempDir;
+    const discovery = vi.spyOn(require("./find_repo_checkout.cjs"), "findRepoCheckout").mockReturnValue({ success: false, error: "No checkout" });
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true, "target-repo": "*", allowed_repos: ["org/target"], checkout_mapping: { "org/target": "missing" } });
+      const result = await handler({ title: "Missing", body: "Test", repo: "org/target" }, {});
+      expect(discovery).toHaveBeenCalled();
+      expect(result).toMatchObject({ success: false, error: expect.stringContaining("no checkout manager") });
+      expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+    } finally {
+      discovery.mockRestore();
+    }
+  });
+
+  it("preserves API-only legacy behavior for an unmapped external destination", async () => {
+    delete process.env.GITHUB_TOKEN;
+    process.env.GITHUB_WORKSPACE = tempDir;
+    const discovery = vi.spyOn(require("./find_repo_checkout.cjs"), "findRepoCheckout").mockReturnValue({ success: false, error: "No checkout" });
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true, "target-repo": "*", allowed_repos: ["org/target"] });
+      await handler({ title: "Legacy", body: "Test", repo: "org/target" }, {});
+      expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("proceeding from workspace root"));
+    } finally {
+      discovery.mockRestore();
+    }
+  });
+
   it("classifies an override rejected against the verified cross-repository default branch", async () => {
     delete process.env.GITHUB_BASE_REF;
     global.context.eventName = "issue_comment";
@@ -5517,6 +5760,7 @@ describe("create_pull_request - branch-prefix config", () => {
       expect(createCall.owner).toBe("test-owner");
       expect(createCall.repo).toBe("test-repo");
       expect(createCall.head).toMatch(/^fork-owner:my-feature(?:-[0-9a-f]+)?$/);
+      expect(createCall).not.toHaveProperty("maintainer_can_modify");
       expect(result).toMatchObject({ repo: "test-owner/test-repo", head_repo: "fork-owner/test-repo", commit_sha: commitSha, head_sha: commitSha, revision_status: "confirmed" });
       expect(require("./safe_output_manifest.cjs").extractCreatedItemFromResult("create_pull_request", result)).toMatchObject({ repo: "test-owner/test-repo", head_repo: "fork-owner/test-repo" });
     } finally {
@@ -5537,6 +5781,43 @@ describe("create_pull_request - branch-prefix config", () => {
     const createCall = global.github.rest.pulls.create.mock.calls[0][0];
     expect(createCall.head).toMatch(/^test-owner:my-feature(?:-[0-9a-f]+)?$/);
     expect(createCall.head_repo).toBe("test-owner/docs-automation");
+  });
+
+  it.each([
+    ["fork-owner/test-repo", "fork-owner:my-feature", { head_repo: "fork-owner/test-repo", maintainer_can_modify: false }],
+    ["test-owner/docs-automation", "test-owner:my-feature", { head_repo: "test-owner/docs-automation", maintainer_can_modify: false }],
+    ["test-owner/test-repo", "my-feature", {}],
+  ])("scopes maintainer edits on creation from %s with a dedicated head credential", async (headRepo, head, expectedExtraFields) => {
+    const forkClient = { rest: { pulls: { create: vi.fn() } } };
+    const getOctokit = vi.fn(token => (token === "upstream-pr" ? global.github : forkClient));
+    vi.stubGlobal("getOctokit", getOctokit);
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({
+        allow_empty: true,
+        preserve_branch_name: true,
+        "head-repo": headRepo,
+        "github-token": "upstream-pr",
+        "head-github-token": "fork-publish",
+        allowed_repos: ["test-owner/test-repo", headRepo],
+      });
+
+      const result = await handler({ title: "Test PR", body: "body", branch: "my-feature" }, {});
+
+      expect(result.success).toBe(true);
+      expect(getOctokit).toHaveBeenCalledWith("upstream-pr", expect.anything());
+      expect(getOctokit).toHaveBeenCalledWith("fork-publish");
+      expect(require("./push_signed_commits.cjs").pushSignedCommits).toHaveBeenCalledWith(expect.objectContaining({ githubClient: forkClient }));
+      expect(forkClient.rest.pulls.create).not.toHaveBeenCalled();
+      expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
+      const request = global.github.rest.pulls.create.mock.calls[0][0];
+      expect(request).toMatchObject({ owner: "test-owner", repo: "test-repo", head, ...expectedExtraFields });
+      if (headRepo === "test-owner/test-repo") {
+        expect(request).not.toHaveProperty("maintainer_can_modify");
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("should normalize an invalid branch-prefix and emit a warning", async () => {

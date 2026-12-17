@@ -555,6 +555,11 @@ func resolveLogsDateRange(startDate, endDate string, now time.Time) (string, str
 }
 
 func validateLogsOptions(options LogsDownloadOptions) error {
+	switch options.Format {
+	case "", "jsonl", "console", "tsv", "pretty", "markdown":
+	default:
+		return fmt.Errorf("invalid --format value %q: must be one of jsonl, console, tsv, pretty, markdown", options.Format)
+	}
 	if options.Format == "jsonl" && options.JSONOutput {
 		return errors.New("--format jsonl cannot be combined with --json. Use --format jsonl for streaming events or --json for a single JSON document")
 	}

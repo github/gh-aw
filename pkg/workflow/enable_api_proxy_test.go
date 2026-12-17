@@ -36,15 +36,15 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 
 	t.Run("Claude AWF command includes apiProxy enabled in config file", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "claude",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewClaudeEngine()
@@ -65,15 +65,15 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 
 	t.Run("Copilot AWF command includes apiProxy enabled in config file", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewCopilotEngine()
@@ -88,15 +88,15 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 
 	t.Run("Codex AWF command includes apiProxy enabled in config file", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "codex",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewCodexEngine()
@@ -115,15 +115,15 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 
 	t.Run("Gemini AWF command includes apiProxy enabled in config file", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "gemini",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewGeminiEngine()
@@ -147,17 +147,17 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 			"cli-proxy": true,
 		}
 		workflowData := &WorkflowData{
-			Name:  "test-workflow",
-			Model: "copilot/claude-sonnet-4-20250514",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Model:       "copilot/claude-sonnet-4-20250514",
+			Engine: &EngineConfig{
 				ID: "pi",
 			},
 			Tools: NewTools(toolsRaw),
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewPiEngine()

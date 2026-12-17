@@ -12,8 +12,8 @@ func validateDailyAICredits(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}
-	hasRepoMemory := data.Slices.Memory.Repo != nil && len(data.Slices.Memory.Repo.Memories) > 0
-	return data.Slices.DailyAICredits.Validate(hasRepoMemory)
+	hasRepoMemory := data.EffectiveTools().Memory.Repo != nil && len(data.EffectiveTools().Memory.Repo.Memories) > 0
+	return data.DailyAICredits.Validate(hasRepoMemory)
 }
 
 // hasMaxDailyAICGuardrail reports whether compiler should emit the daily AI
@@ -23,25 +23,25 @@ func hasMaxDailyAICGuardrail(data *WorkflowData) bool {
 	if data == nil {
 		return false
 	}
-	return data.Slices.DailyAICredits.GuardrailEnabled()
+	return data.DailyAICredits.GuardrailEnabled()
 }
 
 // hasMaxDailyAICFrontmatterConfig reports whether a non-empty daily AI Credits
 // threshold is resolved for activation job env propagation.
 func hasMaxDailyAICFrontmatterConfig(data *WorkflowData) bool {
-	return data != nil && data.Slices.DailyAICredits.HasLimit()
+	return data != nil && data.DailyAICredits.HasLimit()
 }
 
 func dailyAICLimitPtr(data *WorkflowData) *string {
 	if !hasMaxDailyAICFrontmatterConfig(data) {
 		return nil
 	}
-	limit := strings.TrimSpace(data.Slices.DailyAICredits.Limit)
+	limit := strings.TrimSpace(data.DailyAICredits.Limit)
 	return &limit
 }
 
 // applyDryRunDailyAICredits suppresses the daily guardrail in dry-run mode.
 // Per-run credit-limit fallback conversion is owned by the budgets slice.
 func applyDryRunDailyAICredits(result, original *WorkflowData) {
-	result.Slices.DailyAICredits = original.Slices.DailyAICredits.DryRun()
+	result.DailyAICredits = original.DailyAICredits.DryRun()
 }

@@ -7,27 +7,12 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var safeScriptsLog = logger.New("workflow:safe_scripts")
 
-// SafeScriptConfig defines a custom safe output handler script that runs in the handler loop.
-// Scripts run within the consolidated safe-outputs job as part of the handler manager,
-// unlike SafeJobConfig which creates a separate GitHub Actions job.
-type SafeScriptConfig struct {
-	Authorization        *SafeOutputAuthorization    `yaml:"authorization,omitempty"`
-	Staged               *TemplatableBool            `yaml:"staged,omitempty"`
-	Name                 string                      `yaml:"name,omitempty"`
-	Description          string                      `yaml:"description,omitempty"`
-	Inputs               map[string]*InputDefinition `yaml:"inputs,omitempty"`
-	Script               string                      `yaml:"script,omitempty"` // Inline JavaScript handler (must export a main factory function)
-	MemorySchema         map[string]any              `yaml:"-"`
-	MemoryDefinition     string                      `yaml:"-"`
-	Max                  int                         `yaml:"-"`
-	connectorInputSchema map[string]any
-	connectorOptions     *ConnectorOperationOptions
-	connectorDryRun      bool
-}
+type SafeScriptConfig = model.SafeScriptConfig
 
 // parseSafeScriptsConfig parses safe-scripts configuration from a scripts map.
 // This function expects a map of script configurations directly (from safe-outputs.scripts).
@@ -145,8 +130,8 @@ func generateCustomScriptToolDefinition(scriptName string, scriptConfig *SafeScr
 		Inputs:      scriptConfig.Inputs,
 	}
 	tool := generateCustomJobToolDefinition(scriptName, jobConfig)
-	if scriptConfig.connectorInputSchema != nil {
-		tool["inputSchema"] = scriptConfig.connectorInputSchema
+	if scriptConfig.ConnectorInputSchema != nil {
+		tool["inputSchema"] = scriptConfig.ConnectorInputSchema
 	}
 	if scriptConfig.MemorySchema != nil {
 		tool["inputSchema"] = map[string]any{

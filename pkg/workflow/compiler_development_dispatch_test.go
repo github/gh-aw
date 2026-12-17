@@ -33,8 +33,8 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 			require.NoError(t, yaml.Unmarshal([]byte(tc.on), &source))
 			data := &WorkflowData{
 				Triggers: summarizeTriggers(source),
-				Slices:   FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tc.roles, Bots: []string{"trusted[bot]"}}},
 			}
+			data.Triggers.TriggerAccess = triggeraccess.Config{Roles: tc.roles, Bots: []string{"trusted[bot]"}}
 			data.Triggers.YAML = tc.on
 			compiler := NewFileCompiler(CompilerOptions{DryRun: true})
 			result, err := compiler.prepareDryRunWorkflowData(data)
@@ -44,7 +44,7 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 			assert.Contains(t, compiled.On, "workflow_dispatch")
 			assert.Contains(t, result.Triggers.Names, "workflow_dispatch")
 			if tc.name == "existing-inputs" || tc.name == "reusable-inputs" {
-				assert.True(t, result.Triggers.dispatchInputs["note"].required)
+				assert.True(t, result.Triggers.DispatchInputs["note"].Required)
 				assert.Contains(t, result.Triggers.YAML, "note:")
 				assert.Contains(t, result.Triggers.YAML, "required: true")
 			}
@@ -53,15 +53,15 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 				assert.NotContains(t, result.Triggers.YAML, "T00:00:00")
 			}
 			if tc.name == "admin-only" {
-				assert.Equal(t, []string{"admin"}, result.Slices.TriggerAccess.Roles)
+				assert.Equal(t, []string{"admin"}, result.Triggers.TriggerAccess.Roles)
 			} else {
-				assert.Equal(t, []string{"admin", "maintainer"}, result.Slices.TriggerAccess.Roles)
+				assert.Equal(t, []string{"admin", "maintainer"}, result.Triggers.TriggerAccess.Roles)
 			}
-			assert.Empty(t, result.Slices.TriggerAccess.Bots)
+			assert.Empty(t, result.Triggers.TriggerAccess.Bots)
 			assert.True(t, compiler.needsRoleCheck(result))
 			assert.Equal(t, tc.on, data.Triggers.YAML)
-			assert.Equal(t, tc.roles, data.Slices.TriggerAccess.Roles)
-			assert.Equal(t, []string{"trusted[bot]"}, data.Slices.TriggerAccess.Bots)
+			assert.Equal(t, tc.roles, data.Triggers.TriggerAccess.Roles)
+			assert.Equal(t, []string{"trusted[bot]"}, data.Triggers.TriggerAccess.Bots)
 		})
 	}
 }

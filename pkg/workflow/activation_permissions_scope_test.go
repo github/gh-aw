@@ -476,7 +476,7 @@ func TestActivationPermissionsCentralizedSlashCommandText(t *testing.T) {
 	perms := map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite}
 	ctx := &activationJobBuildContext{data: &WorkflowData{
 		NeedsTextOutput: true,
-		Slices: FeatureSlices{
+		Triggers: TriggerSummary{
 			Commands: commands.Config{
 				Slash: commands.SlashConfig{
 					Centralized: true,
@@ -526,7 +526,7 @@ func TestActivationPermissionsCentralizedPullRequestComment(t *testing.T) {
 	perms := make(map[PermissionScope]PermissionLevel)
 	ctx := &activationJobBuildContext{data: &WorkflowData{
 		NeedsTextOutput: true,
-		Slices: FeatureSlices{
+		Triggers: TriggerSummary{
 			Commands: commands.Config{
 				Slash: commands.SlashConfig{
 					Centralized: true,

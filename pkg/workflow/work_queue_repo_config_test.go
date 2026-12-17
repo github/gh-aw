@@ -32,7 +32,7 @@ func awQueueCompilerFixture(t *testing.T, config string) (*Compiler, string) {
 
 func awQueueDispatcherFixture() *WorkflowData {
 	return &WorkflowData{
-		Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()},
+		Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 		SafeOutputs: &SafeOutputsConfig{
 			DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"beta"}},
 		},
@@ -48,6 +48,29 @@ func compileAWQueuePolicy(t *testing.T, c *Compiler, data *WorkflowData, path st
 	policy, err := workqueue.ParsePolicyEnv([]byte(strings.ReplaceAll(c.compileState.features.queue.PolicyJSON, "${{ github.repository }}", "owner/repo")))
 	require.NoError(t, err)
 	return policy
+}
+
+func TestAWQueuePolicyTracksOnlyIncludedLocks(t *testing.T) {
+	parent, path := awQueueCompilerFixture(t, "")
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	dir := filepath.Dir(path)
+	alias := filepath.Join(dir, "earlier.lock.yml")
+	require.NoError(t, os.Link(filepath.Join(dir, "alpha.md"), alias))
+	worker := parent.CloneForWorker()
+	_, err := worker.PrepareWorkQueuePolicy(awQueueDispatcherFixture(), path)
+	require.NoError(t, err)
+	require.False(t, worker.ReadOtherWorkflow(), "worker discovery and continuation checks only read Markdown")
+	var changed LockChanges
+	changed.Record(alias)
+	require.True(t, changed.RequiresReplay(worker.WorkerOutcome()), "the written lock aliases a discovered worker")
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "alpha.md"), []byte("---\non: workflow_dispatch\ntools:\n  work-queue:\n    worker: true\n---\n@include route.LOCK.YML\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "route.LOCK.YML"), []byte("Run.\n"), 0o600))
+	worker = parent.CloneForWorker()
+	_, err = worker.PrepareWorkQueuePolicy(awQueueDispatcherFixture(), path)
+	require.NoError(t, err)
+	require.True(t, worker.ReadOtherWorkflow(), "a worker's included lock still matters")
 }
 
 func TestAWQueueDefaultOnlyCompilerPolicy(t *testing.T) {
@@ -91,7 +114,7 @@ func TestAWQueueSharedSchedulingAndGlobalIssues(t *testing.T) {
 	data := awQueueDispatcherFixture()
 	policy := compileAWQueuePolicy(t, c, data, path)
 	require.Equal(t, &workqueue.IssuesEnv{Label: "cookie", TitlePrefix: "[WQ]", OrphanedAfterDays: 7}, policy.Issues)
-	require.Nil(t, data.Slices.WorkQueue.Config.Issues, "repository issues must not become a workflow declaration")
+	require.Nil(t, data.EffectiveTools().WorkQueue.Config.Issues, "repository issues must not become a workflow declaration")
 	require.Equal(t, 30, policy.PendingLimit)
 	require.Equal(t, 3, policy.Pools["default"].Concurrency)
 	require.Equal(t, 2, policy.Pools["default"].MaxAttempts)
@@ -164,10 +187,10 @@ func TestAWQueueConfigErrorsDoNotFallBackToDefaults(t *testing.T) {
 func TestAWQueueRejectsGlobalAndWorkflowIssueDefinitions(t *testing.T) {
 	c, _ := awQueueCompilerFixture(t, `{"work_queue":{"issues":true}}`)
 	data := awQueueDispatcherFixture()
-	data.Slices.WorkQueue = workqueueslice.FromConfig(workqueueslice.Config{
+	data.Tools.WorkQueue = workqueueslice.FromConfig(workqueueslice.Config{
 		Enabled:                true,
 		WorkflowIssuesDeclared: true,
-		Issues:                 &workqueueslice.IssuesConfig{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30},
+		Issues:                 &workqueue.IssuesSettings{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30},
 	}, workqueueslice.ParseFacts{})
 	_, err := c.PrepareWorkQueuePolicy(data, "dispatcher.md")
 	require.ErrorContains(t, err, "conflicts")
@@ -185,7 +208,7 @@ func TestAWQueueInvalidConfigDoesNotWarnAboutDefaults(t *testing.T) {
 
 func TestAWQueueWorkerCarriesCompiledPolicy(t *testing.T) {
 	c, path := awQueueCompilerFixture(t, `{"work_queue":{"pools":{"default":{"concurrency":2}}}}`)
-	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
+	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
 	policy := compileAWQueuePolicy(t, c, data, filepath.Join(filepath.Dir(path), "alpha.md"))
 	require.Equal(t, 2, policy.Pools["default"].Concurrency)
 	require.Contains(t, policy.Workers, "alpha")
@@ -196,7 +219,7 @@ func TestAWQueueWorkerCarriesCompiledPolicy(t *testing.T) {
 
 func TestAWQueueRepositoryPolicyPrefersIssueProjection(t *testing.T) {
 	plain := workqueueslice.Bound{PolicyJSON: `{"plain":true}`}
-	issues := workqueueslice.Bound{PolicyJSON: `{"issues":true}`, Issues: &workqueueslice.IssuesConfig{Label: "work"}}
+	issues := workqueueslice.Bound{PolicyJSON: `{"issues":true}`, Issues: &workqueue.IssuesSettings{Label: "work"}}
 	observer := workqueueslice.Bound{}
 	require.Empty(t, WorkQueuePolicies{observer}.repositoryPolicyJSON())
 	require.JSONEq(t, `{"plain":true}`, WorkQueuePolicies{observer, plain}.repositoryPolicyJSON())

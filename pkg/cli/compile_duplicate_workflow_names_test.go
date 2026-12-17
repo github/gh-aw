@@ -12,9 +12,9 @@ import (
 
 func TestAppendDuplicateWorkflowNameWarnings(t *testing.T) {
 	workflowDataList := []*workflow.WorkflowData{
-		{Name: "Duplicate", WorkflowID: "first"},
-		{Name: "Unique", WorkflowID: "unique"},
-		{Name: "Duplicate", WorkflowID: "second"},
+		{DisplayName: "Duplicate", WorkflowID: "first"},
+		{DisplayName: "Unique", WorkflowID: "unique"},
+		{DisplayName: "Duplicate", WorkflowID: "second"},
 	}
 	validationResults := []ValidationResult{
 		{Workflow: "nested/first.md"},

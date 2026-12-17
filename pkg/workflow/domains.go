@@ -721,37 +721,30 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 	if err != nil {
 		return "", err
 	}
-	base = mergeAllowedDomainList(base, extractHTTPMCPDomains(data.Tools.mcpConnectionTools())...)
+	base = mergeAllowedDomainList(base, extractHTTPMCPDomains(data.Tools.MCPConnectionTools())...)
 	return mergeAPITargetDomains(base, GetGeminiAPITarget(data, engineID)), nil
 }
 
-func (c *Compiler) cachedAllowedDomains(data *WorkflowData) (string, bool) {
-	if c == nil || data == nil || !c.compileState.active || !c.compileState.allowedDomainsReady {
-		return "", false
+// The agent policy is stable across jobs in one build. Standalone queries
+// can use the watch cache but must not leave a temporary answer on the host.
+func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string, error) {
+	cache := c.compileState.cache
+	if cache != nil && cache.agentDomains != nil {
+		return *cache.agentDomains, nil
 	}
-	return c.compileState.allowedDomains, true
+	domains, err := c.lookupAgentDomains(data)
+	if err == nil && cache != nil {
+		cache.agentDomains = &domains
+	}
+	return domains, err
 }
 
-// computeAllowedDomainsForFirewall computes the agent egress policy.
-// The result is cached in per-compile state after the first call so that
-// repeated calls (e.g. from the activation job, safe-outputs steps, and agent run step)
-// do not recompute the same domain list.
-// Additionally, results are cached on the Compiler keyed by markdown path with the
-// current FrontmatterHash so repeated compilations of an unchanged workflow skip the
-// full domain computation without unbounded hash-key growth in watch mode.
-// Returns an error if the engine's model is malformed (e.g. a leading slash).
-func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string, error) {
-	// Return cached result if available (engine/network/tools/runtimes do not change during compilation).
-	if cached, ok := c.cachedAllowedDomains(data); ok {
-		return cached, nil
-	}
-
-	// Check the Compiler-level cache keyed by markdown path.
-	// A cached entry is reusable only when the current frontmatter hash matches.
-	if c.markdownPath != "" && data.FrontmatterHash != "" {
-		if cached, ok := c.allowedDomainsCache[c.markdownPath]; ok && cached.frontmatterHash == data.FrontmatterHash {
-			c.compileState.allowedDomainsReady = true
-			c.compileState.allowedDomains = cached.domains
+// Watch mode keeps only the latest frontmatter hash for each source path.
+func (c *Compiler) lookupAgentDomains(data *WorkflowData) (string, error) {
+	path, hash := c.currentInputs().path, data.Document.FrontmatterHash
+	reusable := path != "" && hash != ""
+	if reusable {
+		if cached, ok := c.allowedDomainsCache[path]; ok && cached.frontmatterHash == hash {
 			return cached.domains, nil
 		}
 	}
@@ -764,7 +757,7 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 	// Compute domains from explicit network config, tools, and runtimes to match
 	// what's provided to the actual firewall at runtime. Engine domain sets are
 	// only included when explicitly referenced in network.allowed.
-	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, &data.Slices.Network, data.engineVisibleTools(), data.Slices.Runtimes.Merged)
+	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, &data.Network, data.EngineVisibleTools(), data.Runtimes.Merged)
 
 	// Add Copilot BYOK/API target domains so GH_AW_ALLOWED_DOMAINS stays in sync with
 	// the runtime firewall allow-list for both standard and BYOK Copilot runs.
@@ -778,17 +771,8 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 		base = mergeAPITargetDomains(base, geminiAPITarget)
 	}
 
-	// Cache the result for subsequent calls during the same compilation.
-	c.compileState.allowedDomainsReady = true
-	c.compileState.allowedDomains = base
-
-	// Populate the Compiler-level cache so subsequent compilations of the same
-	// workflow path and unchanged frontmatter skip this computation entirely.
-	if c.markdownPath != "" && data.FrontmatterHash != "" {
-		c.allowedDomainsCache[c.markdownPath] = allowedDomain{
-			frontmatterHash: data.FrontmatterHash,
-			domains:         base,
-		}
+	if reusable {
+		c.allowedDomainsCache[path] = allowedDomain{frontmatterHash: hash, domains: base}
 	}
 
 	return base, nil
@@ -796,7 +780,7 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 
 func explicitGeminiAPITargetHost(input engineInput, engineID string) string {
 	data := engineSettings(input)
-	if data == nil || data.EngineConfig == nil || data.EngineConfig.Env == nil {
+	if data == nil || data.EngineConfig() == nil || data.EngineConfig().Env == nil {
 		return ""
 	}
 
@@ -806,7 +790,7 @@ func explicitGeminiAPITargetHost(input engineInput, engineID string) string {
 	}
 
 	for _, envVar := range envVars {
-		baseURL := data.EngineConfig.Env[envVar]
+		baseURL := data.EngineConfig().Env[envVar]
 		if baseURL == "" {
 			continue
 		}
@@ -824,15 +808,15 @@ func explicitGeminiAPITargetHost(input engineInput, engineID string) string {
 
 func validateDomainEngineModel(data *WorkflowData) (string, error) {
 	var engineID string
-	if data.EngineConfig != nil {
-		engineID = data.EngineConfig.ID
+	if data.Engine != nil {
+		engineID = data.Engine.ID
 
 	}
 	if engineID == "" {
 		return "", nil
 	}
 	model := ""
-	if data.EngineConfig != nil {
+	if data.Engine != nil {
 		model = data.Model
 	}
 	_, err := defaultDomainsForEngine(builtinRegistry, constants.EngineName(engineID), model)

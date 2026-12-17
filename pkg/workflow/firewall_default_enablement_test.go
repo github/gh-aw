@@ -226,9 +226,9 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 
 		// Create workflow data
 		workflowData := &WorkflowData{
-			Name:         "test-workflow",
-			EngineConfig: engineConfig,
-			Slices:       FeatureSlices{Network: networkPerms},
+			DisplayName: "test-workflow",
+			Engine:      engineConfig,
+			Network:     networkPerms,
 		}
 
 		// Get installation steps
@@ -296,9 +296,10 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 
 		// Create workflow data
 		workflowData := &WorkflowData{
-			Name:         "test-workflow",
-			EngineConfig: engineConfig,
-			Slices:       FeatureSlices{Sandbox: sandboxSlice, Network: networkPerms},
+			DisplayName: "test-workflow",
+			Engine:      engineConfig,
+			Sandbox:     sandboxSlice,
+			Network:     networkPerms,
 		}
 
 		// Get installation steps
@@ -602,11 +603,11 @@ func TestIsAWFNetworkIsolationEnabled(t *testing.T) {
 
 	t.Run("returns false when agent is disabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Disabled: true,
 				},
-			}},
+			},
 		}
 		if isAWFNetworkIsolationEnabled(workflowData) {
 			t.Error("Expected false when agent is disabled")
@@ -615,9 +616,9 @@ func TestIsAWFNetworkIsolationEnabled(t *testing.T) {
 
 	t.Run("returns true when network isolation is enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{},
-			}},
+			},
 		}
 		if !isAWFNetworkIsolationEnabled(workflowData) {
 			t.Error("Expected true when network isolation is enabled")

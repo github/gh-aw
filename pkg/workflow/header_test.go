@@ -65,7 +65,8 @@ func TestCompilerLockFileLogo(t *testing.T) {
 			require.NoError(t, err)
 			data := &WorkflowData{Source: "test.md", Description: "Test workflow"}
 			var header strings.Builder
-			require.NoError(t, compiler.generateWorkflowHeader(&header, data, "frontmatter-hash", "body-hash", []string{"TEST_SECRET"}, []string{"actions/checkout@v6"}, repoConfig))
+			inventory := headerInventory{secrets: []string{"TEST_SECRET"}, actions: []string{"actions/checkout@v6"}}
+			require.NoError(t, compiler.generateWorkflowHeader(&header, data, "frontmatter-hash", "body-hash", inventory, repoConfig))
 
 			text := header.String()
 			require.Equal(t, tt.wantLogo, strings.Contains(text, workflowHeaderLogoBlock()))
@@ -79,7 +80,7 @@ func TestCompilerLockFileLogo(t *testing.T) {
 			baseline := NewCompiler()
 			baseline.gitRoot = t.TempDir()
 			var defaultHeader strings.Builder
-			require.NoError(t, baseline.generateWorkflowHeader(&defaultHeader, data, "frontmatter-hash", "body-hash", []string{"TEST_SECRET"}, []string{"actions/checkout@v6"}, nil))
+			require.NoError(t, baseline.generateWorkflowHeader(&defaultHeader, data, "frontmatter-hash", "body-hash", inventory, nil))
 			expected := defaultHeader.String()
 			if !tt.wantLogo {
 				expected = strings.Replace(expected, workflowHeaderLogoBlock(), "", 1)
@@ -94,7 +95,7 @@ func TestCompanionWorkflowLockFileLogo(t *testing.T) {
 	dir := t.TempDir()
 	data := []*WorkflowData{{
 		WorkflowID: "test",
-		Slices: FeatureSlices{
+		Triggers: TriggerSummary{
 			Commands: commands.Config{
 				Slash: commands.SlashConfig{
 					Names:       []string{"test"},
@@ -102,9 +103,9 @@ func TestCompanionWorkflowLockFileLogo(t *testing.T) {
 					Centralized: true,
 				},
 			},
-			WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"issues": true}),
-			Checkout:  checkout.Resolved{Entries: []*CheckoutConfig{{Repository: "my-org/target-repo", Current: true}}},
 		},
+		Tools:       &ToolsConfig{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"issues": true})},
+		Checkout:    checkout.Resolved{Entries: []*CheckoutConfig{{Repository: "my-org/target-repo", Current: true}}},
 		SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
 	}}
 	paths := []string{
@@ -141,7 +142,7 @@ func TestCompanionWorkflowLockFileLogo(t *testing.T) {
 				NoLogo:           tt.noLogo,
 			}))
 			require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-				WorkQueuePolicies: WorkQueuePolicies{{Issues: data[0].Slices.WorkQueue.EffectiveIssues()}},
+				WorkQueuePolicies: WorkQueuePolicies{{Issues: data[0].EffectiveTools().WorkQueue.EffectiveIssues()}},
 				WorkflowDir:       dir,
 				RepoConfig:        config,
 				NoLogo:            tt.noLogo,

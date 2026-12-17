@@ -4,7 +4,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 
 const fs = require("fs");
 const { ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
-const { normalizeRuntimeMessage } = require("./work_queue_claim_scope.cjs");
+const { normalizeRuntimeMessage } = require("./work_queue_client.cjs");
 
 /**
  * Create an append function for the safe outputs file

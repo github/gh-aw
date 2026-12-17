@@ -96,7 +96,7 @@ func resolveExecutionStepTimeoutValue(data *EngineRun) string {
 // expression.
 func awfEnforcedAgentTimeoutMinutes(input engineInput) int {
 	data := engineSettings(input)
-	if data == nil || workflowRunPhase(data) == runPhaseDetection || data.skipTimeoutHeadroom || !isFirewallEnabled(data) {
+	if data == nil || workflowRunPhase(data) == runPhaseDetection || data.SkipTimeoutHeadroom() || !isFirewallEnabled(data) {
 		return 0
 	}
 	return resolveAWFAgentTimeoutMinutes(data, getFirewallConfig(data))
@@ -104,7 +104,7 @@ func awfEnforcedAgentTimeoutMinutes(input engineInput) int {
 
 func agentStepHeadroomCapMinutes(data *EngineRun) int {
 	capMinutes := minPositive(agentRunnerMaxTimeoutMinutes(data), githubActionsMaxStepTimeoutMinutes)
-	return minPositive(capMinutes, data.agentJobCapMinutes)
+	return minPositive(capMinutes, data.AgentJobCapMinutes())
 }
 
 // agentRunnerMaxTimeoutMinutes returns the known GitHub Actions job timeout cap
@@ -112,14 +112,14 @@ func agentStepHeadroomCapMinutes(data *EngineRun) int {
 // expression-based.
 func agentRunnerMaxTimeoutMinutes(input engineInput) int {
 	data := engineSettings(input)
-	if data == nil || strings.TrimSpace(data.RunsOn) == "" {
+	if data == nil || strings.TrimSpace(data.RunsOn()) == "" {
 		return githubHostedRunnerMaxJobTimeoutMinutes
 	}
-	if strings.Contains(data.RunsOn, "${{") {
+	if strings.Contains(data.RunsOn(), "${{") {
 		return 0
 	}
 	var parsed map[string]any
-	if err := yaml.Unmarshal([]byte(data.RunsOn), &parsed); err != nil {
+	if err := yaml.Unmarshal([]byte(data.RunsOn()), &parsed); err != nil {
 		return 0
 	}
 	runsOn, exists := parsed["runs-on"]

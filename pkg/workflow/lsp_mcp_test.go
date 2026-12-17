@@ -116,11 +116,14 @@ func TestLSPMCPCompilation(t *testing.T) {
 }
 
 func TestLSPMCPFilesystemPolicyDeniesMutations(t *testing.T) {
-	data := &WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{MCPRefactor: true}}, Slices: FeatureSlices{Sandbox: SandboxConfig{
-		Agent: &AgentSandboxConfig{Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{
-			AllowWrite: []string{"/tmp"}, DenyWrite: []string{"**/protected.ts"},
-		}}},
-	}}}
+	data := &WorkflowData{
+		Tools: &ToolsConfig{LSP: lsp.Resolved{MCPRefactor: true}},
+		Sandbox: SandboxConfig{
+			Agent: &AgentSandboxConfig{Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{
+				AllowWrite: []string{"/tmp"}, DenyWrite: []string{"**/protected.ts"},
+			}}},
+		},
+	}
 	mount, err := lspMCPWorkspaceMount(data)
 	require.NoError(t, err)
 	assert.Equal(t, "${GITHUB_WORKSPACE}:/workspace:ro", mount)
@@ -183,7 +186,7 @@ func TestLSPMCPCloudHypervisorKeepsRefactorReadOnly(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiled := compileDefaultRoutingSource(t, source+tt.policy+lsp)
 			require.NoError(t, compiled.err)
-			filesystem := compiled.data.Slices.Sandbox.Agent.Config.Filesystem
+			filesystem := compiled.data.Sandbox.Agent.Config.Filesystem
 			require.Contains(t, filesystem.AllowWrite, cloudHypervisorWorkspaceWritePath)
 			assert.Equal(t, tt.policy != "", slices.Contains(filesystem.DenyWrite, "/workspace/protected.ts"))
 			agent := extractJobSection(compiled.lock, "agent")
@@ -473,13 +476,14 @@ func TestLSPMCPAllowsExplicitCurrentCheckoutWhenDefaultIsSkipped(t *testing.T) {
 func TestLSPMCPWorkspaceMountRejectsUnsafeCheckoutPaths(t *testing.T) {
 	for _, path := range []string{"../outside", "/abs", "repo:rw", "repo,x", "re po", "-repo"} {
 		t.Run(path, func(t *testing.T) {
-			_, err := lspMCPWorkspaceMount(&WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Current: true, Path: path}}}}})
+			_, err := lspMCPWorkspaceMount(&WorkflowData{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Current: true, Path: path}}}})
 			require.Error(t, err)
 		})
 	}
-	mount, err := lspMCPWorkspaceMount(&WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{MCPRefactor: true}}, Slices: FeatureSlices{
+	mount, err := lspMCPWorkspaceMount(&WorkflowData{
+		Tools:    &ToolsConfig{LSP: lsp.Resolved{MCPRefactor: true}},
 		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Current: true, Path: "./nested/repo/"}}},
-	}})
+	})
 	require.NoError(t, err)
 	assert.Equal(t, "${GITHUB_WORKSPACE}/nested/repo:/workspace:rw", mount)
 }

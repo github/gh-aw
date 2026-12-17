@@ -10,12 +10,15 @@ on:
     - name: Check that the smoke pool has drained
       id: pool
       uses: actions/github-script@v9.0.0
+      env:
+        GH_TOKEN: ${{ github.token }}
       with:
         script: |
           const path = require("node:path");
-          const { loadQueue } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/work_queue_binding.cjs"));
-          const { state } = await loadQueue({ githubClient: github, context, role: "observer", core });
-          const pending = [...state.works.values()].filter(work => work.pool === "smoke-work-queue" && (work.state === "available" || work.state === "claimed")).length;
+          const { execFileSync } = require("node:child_process");
+          const cli = path.join(process.env.RUNNER_TEMP, "gh-aw/gh-aw");
+          const { projection } = JSON.parse(execFileSync(cli, ["work-queue", "replay", "--repo", `${context.repo.owner}/${context.repo.repo}`, "--json"], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }));
+          const pending = Object.values(projection.works).filter(work => work.pool === "smoke-work-queue" && (work.state === "available" || work.state === "claimed")).length;
           core.info(`Smoke pool holds ${pending} available or claimed Work`);
           core.setOutput("idle", pending === 0 ? "true" : "false");
 if: github.run_attempt == 1 && needs.pre_activation.outputs.pool_idle == 'true'
@@ -159,7 +162,7 @@ steps:
       script: |
         const fs = require("node:fs");
         const path = require("node:path");
-        const { stagePlanIntents } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/work_queue_intents.cjs"));
+        const { execFileSync } = require("node:child_process");
         const node = (node_key, extra = {}) => ({
           graph_id: `smoke-work-queue:${context.runId}`,
           node_key,
@@ -186,7 +189,7 @@ steps:
         const plan = { version: 1, nodes: [node("smoke-1", { smoke_mode: "fail-once" }), node("smoke-2"), node("smoke-3")] };
         fs.mkdirSync("/tmp/gh-aw/agent", { recursive: true });
         fs.writeFileSync("/tmp/gh-aw/agent/smoke-work-queue-plan.json", JSON.stringify(plan));
-        stagePlanIntents(path.join(process.env.RUNNER_TEMP, "gh-aw/safeoutputs/work-queue/work-queue.intents.jsonl"), plan);
+        execFileSync(path.join(process.env.RUNNER_TEMP, "gh-aw/gh-aw"), ["work-queue", "plan", "stage", "--file", "/tmp/gh-aw/agent/smoke-work-queue-plan.json"], { encoding: "utf8" });
         core.info("Staged three synthetic smoke Work for admission; the wq-smoke-work-queue dispatcher workflow launches their workers");
 timeout-minutes: 10
 strict: true

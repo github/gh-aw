@@ -107,6 +107,6 @@ func TestWindowsGrowerProbePermissions(t *testing.T) {
 		PermissionContents:        PermissionRead,
 		PermissionCopilotRequests: PermissionWrite,
 		PermissionIssues:          PermissionRead,
-	}, agentPermissions.permissions,
+	}, agentPermissions.Permissions,
 		"probe permissions must not broaden the OpenAI-backed grower agent's token")
 }

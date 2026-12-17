@@ -53,14 +53,12 @@ func TestConformanceTransportsWithoutGitHubMCP(t *testing.T) {
 	source.Tools["cli-proxy"] = true
 	data := &WorkflowData{
 		Tools: NewTools(source.Tools),
-		Slices: FeatureSlices{
-			WorkQueue: mustDecodeWorkQueueTest(t, source.Tools["work-queue"]),
-			MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
-				"conformance-challenge": {Script: "return 'nonce';"},
-			}},
-		},
+		MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
+			"conformance-challenge": {Script: "return 'nonce';"},
+		}},
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 	}
+	data.Tools.WorkQueue = mustDecodeWorkQueueTest(t, source.Tools["work-queue"])
 	require.ElementsMatch(t, []string{"mcpscripts", "safeoutputs", "work-queue"}, getMCPCLIServerNames(data))
 	require.False(t, primaryGitHubMCPEnabled(data))
 }
@@ -127,6 +125,7 @@ func conformanceQueueEnv(t *testing.T, engine string) []string {
 		"GH_AW_WORK_QUEUE_SNAPSHOT=" + snapshot,
 		"GITHUB_EVENT_PATH=" + conformanceEventPath(t, `{"version":6,"dispatch_id":"dispatch"}`),
 		"GH_AW_WORK_QUEUE_ENABLED=true", "GH_AW_WORK_QUEUE_ROLE=worker",
+		"GH_AW_WORK_QUEUE_CLI=" + nodejstest.WorkQueueCLI(t),
 	}
 }
 
@@ -242,7 +241,7 @@ async function execute(file_nonce) {
   save();
   const { createHandlers } = require("../../actions/setup/js/safe_outputs_handlers.cjs");
   const { createAppendFunction } = require("../../actions/setup/js/safe_outputs_append.cjs");
-  const { withClaimExecution } = require("../../actions/setup/js/work_queue_claim_scope.cjs");
+  const { withClaimExecution } = require("../../actions/setup/js/work_queue_client.cjs");
   const assignment = process.env.CONFORMANCE_ASSIGNMENT ? JSON.parse(process.env.CONFORMANCE_ASSIGNMENT) : null;
   const emit = () => {
     const handler = createHandlers({ debug() {} }, createAppendFunction(process.env.CONFORMANCE_SAFE_OUTPUTS)).defaultHandler("noop");

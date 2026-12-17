@@ -4,7 +4,7 @@ import fs from "fs";
 import path from "path";
 import { execSync } from "child_process";
 import { normalizeSafeOutputToolArguments } from "./safe_outputs_mcp_arguments.cjs";
-import { normalizeClaimScope } from "./work_queue_claim_scope.cjs";
+import { normalizeClaimScope } from "./work_queue_client.cjs";
 import { loadTools, attachHandlers, registerPredefinedTools, registerDynamicTools } from "./safe_outputs_tools_loader.cjs";
 import { createServer, registerTool } from "./mcp_server_core.cjs";
 import { validateValueAgainstSchema } from "./schema-validation.cjs";

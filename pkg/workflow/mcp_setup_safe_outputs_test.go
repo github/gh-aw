@@ -20,7 +20,9 @@ func TestSafeOutputsMCPGatewayOptionalTargetRepo(t *testing.T) {
 	}
 	var yaml strings.Builder
 	compiler := &Compiler{}
-	require.NoError(t, compiler.generateMCPSetup(&yaml, NewCopilotEngine(), workflowData))
+	inputs, err := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, NewCopilotEngine(), workflowData, nil)
+	require.NoError(t, err)
+	require.Nil(t, inputs)
 	output := yaml.String()
 	const export = `export GH_AW_TARGET_REPO_SLUG="${GH_AW_TARGET_REPO_SLUG:-}"`
 	require.Contains(t, output, export)
@@ -45,6 +47,58 @@ func TestSafeOutputsMCPGatewayOptionalTargetRepo(t *testing.T) {
 			require.NoError(t, err, "%s", value)
 			assert.Equal(t, tc.want, string(value))
 		})
+	}
+}
+
+func TestPreparedAgentSafeOutputInputs(t *testing.T) {
+	c := NewCompiler()
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: "copilot"},
+		SafeOutputs: &SafeOutputsConfig{
+			Needs: []string{"handler"},
+			CreatePullRequests: &CreatePullRequestsConfig{
+				TargetRepoSlug: "${{ inputs.owner }}/${{ inputs.repo }}",
+				AllowedRepos:   []string{"${{ inputs.repo }}"},
+			},
+			ApproveWorkflowRun: &ApproveWorkflowRunConfig{
+				AllowedPullRequests: []string{"${{ inputs.hidden }}", "${{ needs.handler.outputs.ids }}"},
+			},
+		},
+	}
+	var setup strings.Builder
+	agent, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &setup, data, "", "", false, nil)
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{
+		"GH_AW_INPUT_OWNER": "${{ inputs.owner }}",
+		"GH_AW_INPUT_REPO":  "${{ inputs.repo }}",
+	}, agent.safeOutputInputs)
+	require.NotContains(t, setup.String(), "GH_AW_INPUT_HIDDEN")
+	require.Contains(t, setup.String(), "-e GH_AW_INPUT_OWNER -e GH_AW_INPUT_REPO")
+	require.Contains(t, setup.String(), `"GH_AW_INPUT_REPO": "\${GH_AW_INPUT_REPO}"`)
+	var toml strings.Builder
+	renderer := buildMCPRendererFactory(data, "toml", false, false, mcpRenderInputs{safeOutputInputs: agent.safeOutputInputs})(true)
+	renderer.RenderSafeOutputsMCP(&toml, data)
+	require.Contains(t, toml.String(), `"GH_AW_INPUT_OWNER", "GH_AW_INPUT_REPO"]`)
+	require.Empty(t, c.newDetectionEngineRun(data, agent.engine, c.pinServices()).SafeOutputEnv())
+
+	// A second setup must neither inherit the first selection nor replace it.
+	durable := &WorkflowData{
+		Engine:      &EngineConfig{ID: "copilot", Durable: &DurableConfig{RetentionDays: 7}},
+		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{TargetRepoSlug: "org/${{ inputs.other }}"}},
+	}
+	other, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, durable, "", "", false, nil)
+	require.NoError(t, err)
+	require.NotNil(t, other.durablePlan)
+	require.NotContains(t, strings.Join(flattenSteps(other.durablePlan.ExecutionSteps), "\n"), "GH_AW_INPUT_")
+	for _, samples := range []bool{false, true} {
+		c.useSamples = samples
+		var execution strings.Builder
+		c.generateEngineExecutionSteps(c.engineBinding, &execution, agent, "test.log")
+		step := execution.String()
+		require.Equal(t, samples, strings.Contains(step, "Replay safe-outputs samples (deterministic)"))
+		require.Contains(t, step, "GH_AW_INPUT_OWNER: ${{ inputs.owner }}")
+		require.Equal(t, 1, strings.Count(step, "GH_AW_INPUT_REPO: ${{ inputs.repo }}"))
+		require.NotContains(t, step, "GH_AW_INPUT_OTHER")
 	}
 }
 

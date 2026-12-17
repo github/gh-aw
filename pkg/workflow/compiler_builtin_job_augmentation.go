@@ -9,7 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func (c *Compiler) applyBuiltinJobPreSteps(data *WorkflowData) error {
+func (c *Compiler) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowData) error {
 	if data == nil || data.Jobs == nil {
 		return nil
 	}
@@ -51,7 +51,7 @@ func (c *Compiler) applyBuiltinJobPreSteps(data *WorkflowData) error {
 			}
 		}
 
-		job, exists := c.jobManager.GetJob(targetJobName)
+		job, exists := jobs.GetJob(targetJobName)
 		if !exists {
 			continue
 		}
@@ -71,7 +71,7 @@ func (c *Compiler) applyBuiltinJobPreSteps(data *WorkflowData) error {
 		}
 
 		job.insertActivationStepsBeforeArtifactStaging(regularSteps)
-		job.insertPreStepsAtEarliestBoundary(preSteps, targetJobName == string(constants.ActivationJobName) && c.admissionEnabled(data))
+		job.insertPreStepsAtEarliestBoundary(preSteps, targetJobName == string(constants.ActivationJobName) && c.compileState.features.admission)
 		job.insertLegacySteps(0, setupSteps)
 		compilerJobsLog.Printf("Inserted %d setup-step(s), %d pre-step(s), and %d step(s) into built-in job '%s'", len(setupSteps), len(preSteps), len(regularSteps), targetJobName)
 	}
@@ -307,7 +307,7 @@ func (c *Compiler) applyBuiltinJobAugmentation(jobName string, rawConfig any, da
 	}
 	if augmentation.hasContinueOnError {
 		extractCustomJobContinueOnError(targetJob, configMap)
-		if targetJob.ContinueOnError != nil && *targetJob.ContinueOnError && data.SafeOutputs != nil && data.SafeOutputs.requiresFreshReviewSnapshot() {
+		if targetJob.ContinueOnError != nil && *targetJob.ContinueOnError && data.SafeOutputs != nil && data.SafeOutputs.RequiresFreshReviewSnapshot() {
 			return errors.New("jobs.agent.continue-on-error: true is incompatible with require-fresh-snapshot: true because it can mask agent failures; remove jobs.agent.continue-on-error or set it to false")
 		}
 	}

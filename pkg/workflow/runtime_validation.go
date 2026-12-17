@@ -190,7 +190,7 @@ func validateBlockScalarExpressionSizes(lines []string, maxSize int) error {
 //
 //nolint:largefunc // Preserve the existing daemon-availability and validation flow.
 func (c *Compiler) validateContainerImages(workflowData *WorkflowData) error {
-	tools := workflowData.Tools.mcpConnectionTools()
+	tools := workflowData.Tools.MCPConnectionTools()
 	if len(tools) == 0 {
 		runtimeValidationLog.Print("No tools configured, skipping container validation")
 		return nil
@@ -263,7 +263,7 @@ func (c *Compiler) validateContainerImages(workflowData *WorkflowData) error {
 func (c *Compiler) validateRuntimePackages(workflowData *WorkflowData) error {
 	// Dry-run validation checks the declaration, not the stripped job inputs.
 	var requirements []RuntimeRequirement
-	if c.activePolicy(workflowData).DryRun {
+	if c.dryRun {
 		requirements = detectRuntimeRequirements(workflowData, c.version)
 	} else {
 		requirements = c.detectRuntimeRequirementsCached(workflowData)

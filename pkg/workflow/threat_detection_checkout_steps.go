@@ -24,7 +24,7 @@ type detectionCheckoutStepSections struct {
 func prepareDetectionCheckoutStepSections(data *WorkflowData) (detectionCheckoutStepSections, error) {
 	result := detectionCheckoutStepSections{
 		preSteps:      data.PreSteps,
-		customSteps:   data.CustomSteps,
+		customSteps:   data.Steps,
 		preAgentSteps: data.PreAgentSteps,
 	}
 	if !needsDetectionCheckoutState(data) {

@@ -116,8 +116,6 @@ func (c *Compiler) extractTopLevelYAMLSection(frontmatter map[string]any, key st
 		yamlStr = c.commentOutProcessedFieldsInOnSection(yamlStr, frontmatter)
 		// Add zizmor ignore comment if workflow_run trigger is present
 		yamlStr = c.addZizmorIgnoreForWorkflowRun(yamlStr)
-		// Add friendly format comments for schedule cron expressions
-		yamlStr = c.addFriendlyScheduleComments(yamlStr, frontmatter)
 	}
 
 	return yamlStr
@@ -132,9 +130,9 @@ func extractPermissions(frontmatter map[string]any) *Permissions {
 	if scopes, ok := value.(map[string]any); ok {
 		if scopes["all"] == "read" {
 			// Resolve the same individual scopes that a job would receive.
-			return perms.forJob()
+			return perms.ForJob()
 		}
-		perms.scopeErr = validatePermissionScopeNames(scopes)
+		perms.ScopeErr = validatePermissionScopeNames(scopes)
 	}
 	return perms
 }

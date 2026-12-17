@@ -603,8 +603,9 @@ func TestCompileDirectoryWorkQueueDispatcherFailuresAreFatal(t *testing.T) {
 				t.Fatal(err)
 			}
 			data := &workflow.WorkflowData{
-				Name: "worker", WorkflowID: "worker",
-				Slices: workflow.FeatureSlices{
+				DisplayName: "worker",
+				WorkflowID:  "worker",
+				Tools: &workflow.ToolsConfig{
 					WorkQueue: workqueueslice.Resolved{
 						Config:         workqueueslice.Config{Enabled: true, Worker: true},
 						PolicyResolved: true,
@@ -637,8 +638,9 @@ func TestCompileDirectoryKeepsWorkQueueDispatchersAfterCompileErrors(t *testing.
 		t.Fatal(err)
 	}
 	data := &workflow.WorkflowData{
-		Name: "worker", WorkflowID: "worker",
-		Slices: workflow.FeatureSlices{
+		DisplayName: "worker",
+		WorkflowID:  "worker",
+		Tools: &workflow.ToolsConfig{
 			WorkQueue: workqueueslice.Resolved{
 				Config:         workqueueslice.Config{Enabled: true, Worker: true},
 				PolicyResolved: true,

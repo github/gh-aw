@@ -43,18 +43,18 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 	data := []*WorkflowData{
 		{
 			WorkflowID: "triage-issue",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: centralSlashConfig("triage", "issue_comment", "issues"),
 				ActivationFeedback: activationfeedback.Config{
 					Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 					StatusComment: statusComment,
 				},
 			},
-			FrontmatterEmoji: "🤖",
+			Emoji: "🤖",
 		},
 		{
 			WorkflowID: "triage-pr",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: centralSlashConfig("triage", "pull_request", "pull_request_comment"),
 				ActivationFeedback: activationfeedback.Config{
 					Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket},
@@ -64,7 +64,7 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 		},
 		{
 			WorkflowID: "cloclo",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: centralSlashConfig("cloclo", "discussion_comment"),
 				ActivationFeedback: activationfeedback.Config{
 					Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionHeart},
@@ -74,7 +74,7 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 		},
 		{
 			WorkflowID: "ci-doctor",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: commands.Config{
 					Label: commands.LabelConfig{
 						Names:         []string{"ci-doctor"},
@@ -87,11 +87,11 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 					StatusComment: statusComment,
 				},
 			},
-			FrontmatterEmoji: "🏷️",
+			Emoji: "🏷️",
 		},
 		{
 			WorkflowID: "daily-summary",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{
 						Names:       []string{"summary"},
@@ -179,8 +179,14 @@ func TestGenerateCentralSlashCommandWorkflow_PinsSetupActionWithResolver(t *test
 	require.True(t, cache.Set("github/gh-aw-actions/setup", "v1.2.3", setupSHA))
 	resolver := NewActionResolver(cache)
 	data := []*WorkflowData{
-		{WorkflowID: "without-resolver", Slices: FeatureSlices{Commands: centralSlashConfig("triage", "issue_comment")}},
-		{WorkflowID: "with-resolver", Slices: FeatureSlices{Commands: centralSlashConfig("triage", "pull_request_comment")}},
+		{
+			WorkflowID: "without-resolver",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "issue_comment")},
+		},
+		{
+			WorkflowID: "with-resolver",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "pull_request_comment")},
+		},
 	}
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
@@ -203,7 +209,7 @@ func TestGenerateCentralSlashCommandWorkflow_DeletesWhenUnused(t *testing.T) {
 	data := []*WorkflowData{
 		{
 			WorkflowID: "regular",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{
 						Names:       []string{"regular"},
@@ -229,7 +235,7 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesForDecentralizedLabelsOnly
 	data := []*WorkflowData{
 		{
 			WorkflowID: "ci-doctor",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: commands.Config{
 					Label: commands.LabelConfig{
 						Names:         []string{"ci-doctor"},
@@ -261,7 +267,10 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesForDecentralizedLabelsOnly
 func TestGenerateCentralSlashCommandWorkflow_IncludesPullRequestsPermissionForIssueCommentRoutes(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "central-slash-workflow-issue-comment-perms")
 	data := []*WorkflowData{
-		{WorkflowID: "triage", Slices: FeatureSlices{Commands: centralSlashConfig("triage", "issue_comment")}},
+		{
+			WorkflowID: "triage",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "issue_comment")},
+		},
 	}
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
@@ -279,7 +288,7 @@ func TestCollectCentralLabelCommandRoutes_IncludesSlashCentralizedLabelCommands(
 	data := []*WorkflowData{
 		{
 			WorkflowID: "triage",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{
 						Names:       []string{"triage"},
@@ -319,11 +328,17 @@ func TestRemoveIfExists(t *testing.T) {
 
 func TestCollectCentralSlashCommandRoutes_UnionizesMergedEvents(t *testing.T) {
 	data := []*WorkflowData{
-		{WorkflowID: "triage-issue", Slices: FeatureSlices{Commands: centralSlashConfig("triage", "issues", "issue_comment")}},
-		{WorkflowID: "triage-pr", Slices: FeatureSlices{Commands: centralSlashConfig("triage", "pull_request", "pull_request_comment")}},
+		{
+			WorkflowID: "triage-issue",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "issues", "issue_comment")},
+		},
+		{
+			WorkflowID: "triage-pr",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "pull_request", "pull_request_comment")},
+		},
 		{
 			WorkflowID: "non-centralized",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{
 						Names:       []string{"triage"},
@@ -352,7 +367,7 @@ func TestCollectCentralSlashCommandRoutes_RespectsFeedbackEventTargets(t *testin
 	data := []*WorkflowData{
 		{
 			WorkflowID: "split-feedback",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: centralSlashConfig("triage", "issue_comment", "pull_request_comment"),
 				ActivationFeedback: activationfeedback.Config{
 					Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, PullRequestsDisabled: true},
@@ -365,7 +380,7 @@ func TestCollectCentralSlashCommandRoutes_RespectsFeedbackEventTargets(t *testin
 		},
 		{
 			WorkflowID: "pr-only-disabled",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: centralSlashConfig("triage", "pull_request_comment"),
 				ActivationFeedback: activationfeedback.Config{
 					Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket, PullRequestsDisabled: true},
@@ -378,7 +393,7 @@ func TestCollectCentralSlashCommandRoutes_RespectsFeedbackEventTargets(t *testin
 		},
 		{
 			WorkflowID: "discussion-enabled",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: centralSlashConfig("triage", "discussion_comment"),
 				ActivationFeedback: activationfeedback.Config{
 					Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionHeart},
@@ -388,7 +403,7 @@ func TestCollectCentralSlashCommandRoutes_RespectsFeedbackEventTargets(t *testin
 		},
 		{
 			WorkflowID: "none-reaction",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: centralSlashConfig("triage", "issue_comment"),
 				ActivationFeedback: activationfeedback.Config{
 					Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionNone},
@@ -415,17 +430,17 @@ func TestGenerateCentralSlashCommandWorkflow_UsesCentralizedRunsOnResolution(t *
 	data := []*WorkflowData{
 		{
 			WorkflowID: "one",
-			Slices:     FeatureSlices{Commands: centralSlashConfig("one", "issue_comment")},
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("one", "issue_comment")},
 			RunsOnSlim: "runs-on: ubuntu-latest",
 		},
 		{
 			WorkflowID:  "two",
-			Slices:      FeatureSlices{Commands: centralSlashConfig("two", "issue_comment")},
+			Triggers:    TriggerSummary{Commands: centralSlashConfig("two", "issue_comment")},
 			SafeOutputs: &SafeOutputsConfig{RunsOn: "self-hosted"},
 		},
 		{
 			WorkflowID:  "three",
-			Slices:      FeatureSlices{Commands: centralSlashConfig("three", "issue_comment")},
+			Triggers:    TriggerSummary{Commands: centralSlashConfig("three", "issue_comment")},
 			SafeOutputs: &SafeOutputsConfig{RunsOn: "self-hosted"},
 		},
 	}
@@ -503,7 +518,10 @@ func TestGenerateCentralSlashCommandWorkflow_DisablesHelpCommandViaRepoConfig(t 
 	tmpDir := testutil.TempDir(t, "central-slash-workflow-help-config-test")
 	disabled := false
 	data := []*WorkflowData{
-		{WorkflowID: "triage", Slices: FeatureSlices{Commands: centralSlashConfig("triage", "issue_comment")}},
+		{
+			WorkflowID: "triage",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "issue_comment")},
+		},
 	}
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
@@ -520,7 +538,7 @@ func TestBuildHelpCommandEntries(t *testing.T) {
 	data := []*WorkflowData{
 		{
 			WorkflowID: "triage",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{Names: []string{"triage", "helpful"}, Centralized: true},
 				},
@@ -529,7 +547,7 @@ func TestBuildHelpCommandEntries(t *testing.T) {
 		},
 		{
 			WorkflowID: "triage-inline",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{Names: []string{"triage"}, Centralized: false},
 				},
@@ -537,7 +555,7 @@ func TestBuildHelpCommandEntries(t *testing.T) {
 		},
 		{
 			WorkflowID: "summary",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{Names: []string{"summary"}, Centralized: false},
 				},
@@ -546,7 +564,7 @@ func TestBuildHelpCommandEntries(t *testing.T) {
 		},
 		{
 			WorkflowID: "label-triage",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: commands.Config{
 					Label: commands.LabelConfig{Names: []string{"triage-label", "urgent"}},
 				},
@@ -555,7 +573,7 @@ func TestBuildHelpCommandEntries(t *testing.T) {
 		},
 		{
 			WorkflowID: "label-duplicate",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				Commands: commands.Config{
 					Label: commands.LabelConfig{Names: []string{"triage-label"}},
 				},
@@ -575,8 +593,16 @@ func TestBuildHelpCommandEntries(t *testing.T) {
 func TestBuildHelpCommandEntries_ConflictingDescriptions(t *testing.T) {
 	// Two workflows register the same command with different descriptions — first-wins.
 	data := []*WorkflowData{
-		{WorkflowID: "deploy-a", Slices: FeatureSlices{Commands: centralSlashConfig("deploy")}, Description: "Deploy service A"},
-		{WorkflowID: "deploy-b", Slices: FeatureSlices{Commands: centralSlashConfig("deploy")}, Description: "Deploy service B"},
+		{
+			WorkflowID:  "deploy-a",
+			Triggers:    TriggerSummary{Commands: centralSlashConfig("deploy")},
+			Description: "Deploy service A",
+		},
+		{
+			WorkflowID:  "deploy-b",
+			Triggers:    TriggerSummary{Commands: centralSlashConfig("deploy")},
+			Description: "Deploy service B",
+		},
 	}
 	entries := buildHelpCommandEntries(data)
 	require.Len(t, entries, 1)
@@ -588,7 +614,7 @@ func TestBuildHelpCommandEntries_ReservedHelpCommandName(t *testing.T) {
 	// The 'help' command name is reserved for the builtin handler; it should still be
 	// included in entries so the metadata accurately reflects the registered commands.
 	data := []*WorkflowData{
-		{WorkflowID: "custom-help", Slices: FeatureSlices{Commands: centralSlashConfig("help")}},
+		{WorkflowID: "custom-help", Triggers: TriggerSummary{Commands: centralSlashConfig("help")}},
 	}
 	entries := buildHelpCommandEntries(data)
 	require.Len(t, entries, 1)
@@ -606,7 +632,10 @@ func typeSetKeys(typeSet map[string]struct{}) []string {
 func TestGenerateCentralSlashCommandWorkflow_CheckoutDoesNotPersistCredentials(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "central-slash-workflow-persist-creds")
 	data := []*WorkflowData{
-		{WorkflowID: "triage", Slices: FeatureSlices{Commands: centralSlashConfig("triage", "issue_comment")}},
+		{
+			WorkflowID: "triage",
+			Triggers:   TriggerSummary{Commands: centralSlashConfig("triage", "issue_comment")},
+		},
 	}
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{

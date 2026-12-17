@@ -391,6 +391,8 @@ The local `detection.log` remains available for redaction, usage accounting, and
 
 Bundled detection selects the imported main engine automatically. Its definition must declare `behaviors.harness-script`, `behaviors.execution.command-name`, and `behaviors.secret-strategy: universal-llm-consumer`, without direct-auth bindings. The definition must be imported so the compiler can capture its runtimes and setup prerequisites. Missing requirements fail compilation with guidance to choose a supported replacement or disable AI detection.
 
+For imported harnesses using the shared automatic selector, including Aider and OpenCode, an explicit or inherited `copilot/auto` resolves through AWF before detection starts when the model catalogue is enabled and the proxy advertises `/select-model`. Selection uses the detector's provider and the harness's supported endpoint and effort. An unavailable selection stops detector startup. This tier selection is independent of main-agent task routing and does not overwrite main-agent model-resolution records.
+
 Use a provider-qualified model such as `copilot/gpt-5.2` unless the definition supplies the provider prefix. The compiler also validates setup dependencies and rejects incomplete model selection. Existing imported replacement detectors remain supported when these requirements are satisfied.
 
 The definition-level `detection-engine` field does not select or opt into bundled detection; it is accepted for compatibility and ignored. The workflow-level `safe-outputs.threat-detection.engine` is the bundled path's only selection override.

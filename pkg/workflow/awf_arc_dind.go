@@ -95,11 +95,11 @@ func defaultDockerEnclaveImageRolesWithCache(input engineInput, cache *ActionCac
 	if !enclavesEnabled(data) || len(getSandboxAgentImagesWithCache(data, cache)) > 0 {
 		return nil
 	}
-	if data.Slices.Enclaves.Server() != nil {
+	if data.Enclaves().Server() != nil {
 		return []string{"enclave-mcp-server"}
 	}
 	var roles []string
-	for _, enclave := range data.Slices.Enclaves.Entries {
+	for _, enclave := range data.Enclaves().Entries {
 		if enclave == nil || enclave.Runtime == string(AgentRuntimeCloudHypervisor) {
 			continue
 		}

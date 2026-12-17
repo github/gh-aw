@@ -164,7 +164,7 @@ func RenderJSONMCPConfig(
 
 		switch toolName {
 		case lspMCPServerName:
-			if workflowData.effectiveTools().LSP.MCPEnabled() {
+			if workflowData.EffectiveTools().LSP.MCPEnabled() {
 				if err := renderLSPMCP(&configBuilder, workflowData, isLast); err != nil {
 					return fmt.Errorf("render LSP MCP: %w", err)
 				}
@@ -193,7 +193,7 @@ func RenderJSONMCPConfig(
 			}
 		case "mcp-scripts":
 			if options.Renderers.RenderMCPScripts != nil {
-				options.Renderers.RenderMCPScripts(&configBuilder, &workflowData.Slices.MCPScripts, isLast)
+				options.Renderers.RenderMCPScripts(&configBuilder, &workflowData.MCPScripts, isLast)
 			}
 		case enclaveMCPServerName:
 			if options.Renderers.RenderEnclave != nil {

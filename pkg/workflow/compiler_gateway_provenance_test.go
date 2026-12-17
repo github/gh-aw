@@ -238,17 +238,16 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 			compiler.actionMode = mode
 			compiler.jobManager = NewJobManager()
 			data := &WorkflowData{
-				Name: "configured", WorkflowID: "configured",
-				Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
-				Slices: FeatureSlices{
-					Observability: observability.Resolved{
-						State:     observability.StateConfigured,
-						Endpoints: []observability.ResolvedEndpoint{{URL: "https://example.com/collector"}},
-						GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
-					},
+				DisplayName: "configured",
+				WorkflowID:  "configured",
+				Connectors:  ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
+				Observability: observability.Resolved{
+					State:     observability.StateConfigured,
+					Endpoints: []observability.ResolvedEndpoint{{URL: "https://example.com/collector"}},
+					GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
 				},
 			}
-			require.NoError(t, compiler.addGatewayProvenanceJob(data))
+			require.NoError(t, compiler.addGatewayProvenanceJob(compiler.engineBinding, compiler.jobManager, data))
 			compiler.ensureOTLPOIDCJobPermissions(data)
 			gate, exists := compiler.jobManager.GetJob(gatewayProvenanceJobName)
 			require.True(t, exists)

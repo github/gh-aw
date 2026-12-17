@@ -377,7 +377,7 @@ func TestConnectorFileAndStringCompilationAgree(t *testing.T) {
 	fromString, err := c.ParseWorkflowString(content, path)
 	require.NoError(t, err)
 	assert.Equal(t, fromFile.Connectors.Resolved["tracker"].Plan.Digest, fromString.Connectors.Resolved["tracker"].Plan.Digest)
-	require.NotNil(t, fromFile.SourceDocument)
+	require.NotNil(t, fromFile.Document.Source)
 }
 
 func TestConnectorPreSchemaBoundaryResolvesConnectorsAndPreservesSourceDocument(t *testing.T) {
@@ -406,8 +406,8 @@ func TestConnectorPreSchemaBoundaryResolvesConnectorsAndPreservesSourceDocument(
 			require.Contains(t, data.Connectors.Resolved, "tracker")
 			require.NotNil(t, data.Connectors.Resolved["tracker"].Agent)
 			require.Len(t, data.Connectors.WebhookSubscriptions, 1)
-			require.NotNil(t, data.SourceDocument)
-			assert.Equal(t, authored.Frontmatter, data.SourceDocument.Frontmatter, "SourceDocument must remain immutable across pre-schema connector preprocessing")
+			require.NotNil(t, data.Document.Source)
+			assert.Equal(t, authored.Frontmatter, data.Document.Source.Frontmatter(), "SourceDocument must remain immutable across pre-schema connector preprocessing")
 		})
 	}
 }

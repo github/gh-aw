@@ -135,7 +135,7 @@ func validatePipInstallationRuntime(def *EngineDefinition, workflowData *Workflo
 
 	minimumVersion := "0.13.14"
 	if workflowData != nil {
-		version := workflowData.Slices.Runtimes.Merged["uv"].Version
+		version := workflowData.Runtimes.Merged["uv"].Version
 		if version != "" && !strings.EqualFold(version, "latest") {
 			if versionAtLeast(version, "", minimumVersion) {
 				return nil
@@ -172,8 +172,8 @@ print(f"Verified {name}=={expected}")`
 // before the agent sandbox starts.
 func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstallationDefinition, workflowData *EngineRun) []GitHubActionStep {
 	version := pipInstallationVersion(e.definition, install)
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Version != "" {
-		version = workflowData.EngineConfig.Version
+	if workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().Version != "" {
+		version = workflowData.EngineConfig().Version
 	}
 	stepName := install.StepName
 	if stepName == "" {

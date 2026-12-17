@@ -77,15 +77,15 @@ func TestGetAWFImageTag(t *testing.T) {
 func TestClaudeEngineAWFImageTag(t *testing.T) {
 	t.Run("AWF config JSON includes imageTag with default version", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "claude",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewClaudeEngine()
@@ -113,15 +113,15 @@ func TestClaudeEngineAWFImageTag(t *testing.T) {
 func TestCodexEngineAWFImageTag(t *testing.T) {
 	t.Run("AWF config JSON includes imageTag with default version", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "codex",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewCodexEngine()

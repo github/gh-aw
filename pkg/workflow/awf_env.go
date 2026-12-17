@@ -22,7 +22,7 @@ func applyDefaultMaxAICreditsEnvToMap(env map[string]string, input engineInput) 
 	if env == nil {
 		return
 	}
-	if workflowData != nil && workflowData.admissionOutputs {
+	if workflowData != nil && workflowData.AdmissionOutputs() {
 		output := "admission-max-ai-credits"
 		if workflowRunPhase(workflowData) == runPhaseEvals {
 			output += "-evals"
@@ -32,11 +32,11 @@ func applyDefaultMaxAICreditsEnvToMap(env map[string]string, input engineInput) 
 		env["GH_AW_ADMISSION_RESULT"] = "${{ needs.activation.outputs.admission-result }}"
 		env["GH_AW_ADMISSION_MAX_AI_CREDITS"] = "${{ needs.activation.outputs." + output + " }}"
 	}
-	if workflowData != nil && workflowData.Slices.Budgets.MaxAICredits.Numeric != 0 {
+	if workflowData != nil && workflowData.Budgets().MaxAICredits.Numeric != 0 {
 		return
 	}
-	if workflowData != nil && workflowData.creditExpression != "" {
-		value := workflowData.creditExpression
+	if workflowData != nil && workflowData.CreditExpression() != "" {
+		value := workflowData.CreditExpression()
 		if env[awfMaxAICreditsVarName] != value {
 			compilerDevelopmentLog.Printf("Dry-run mutation: set %s from max-ai-credits", awfMaxAICreditsVarName)
 		}
@@ -140,19 +140,19 @@ func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string
 	}
 
 	// GitHub MCP server token is always a secret when the GitHub tool is present.
-	if hasGitHubTool(workflowData.Tools) {
+	if hasGitHubTool(workflowData.Tools()) {
 		addUnique("GITHUB_MCP_SERVER_TOKEN")
 	}
 
 	// HTTP MCP header secrets: values are always ${{ secrets.* }} references.
-	for varName := range collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools()) {
+	for varName := range collectHTTPMCPHeaderSecrets(workflowData.Tools().MCPConnectionTools()) {
 		addUnique(varName)
 	}
 
 	// mcp-scripts env vars: only add those whose configured values contain a secret reference
 	// or a job-output expression (e.g. ${{ needs.fetch_token.outputs.token }}).
 	// (Non-secret vars like GH_DEBUG: "1" must NOT be excluded.)
-	for _, toolConfig := range workflowData.Slices.MCPScripts.Tools {
+	for _, toolConfig := range workflowData.MCPScripts().Tools {
 		for envName, envValue := range toolConfig.Env {
 			if valueUsesCredentialReference(envValue) || ContainsJobOutputExpr(envValue) {
 				addUnique(envName)
@@ -161,8 +161,8 @@ func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string
 	}
 
 	// engine.env vars that contain a secret reference or a job-output expression.
-	if workflowData.EngineConfig != nil {
-		for varName, varValue := range workflowData.EngineConfig.Env {
+	if workflowData.EngineConfig() != nil {
+		for varName, varValue := range workflowData.EngineConfig().Env {
 			if valueUsesCredentialReference(varValue) || ContainsJobOutputExpr(varValue) {
 				addUnique(varName)
 			}
@@ -205,7 +205,7 @@ func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string
 		addUnique(enclaveMCPGatewayIdentityEnv)
 		addUnique(enclaveMCPReadinessTimeoutEnv)
 	}
-	if hasCloudHypervisorEnclaves(workflowData) && workflowData.Slices.Enclaves.Server() == nil {
+	if hasCloudHypervisorEnclaves(workflowData) && workflowData.Enclaves().Server() == nil {
 		addUnique("AWF_CLOUD_HYPERVISOR_ENCLAVE_SCRIPT_ROOTFS")
 		addUnique("AWF_CLOUD_HYPERVISOR_ENCLAVE_AGENT_ROOTFS")
 		addUnique("AWF_CLOUD_HYPERVISOR_ENCLAVE_MANIFEST")
@@ -220,7 +220,7 @@ func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string
 
 	// Explicitly excluded env vars from the frontmatter excluded-env field.
 	// These are always excluded regardless of their value content.
-	for _, name := range workflowData.Slices.ExcludedEnv.Names {
+	for _, name := range workflowData.ExcludedEnv().Names {
 		addUnique(name)
 	}
 

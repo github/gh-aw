@@ -27,35 +27,36 @@ const { parseAPIProxyGuardRejectionFromEventLog, formatAPIProxyGuardRejection } 
 const RESULT_PREFIX = "THREAT_DETECTION_RESULT:";
 
 /**
- * Strip a single leading Markdown emphasis delimiter (bold `**`, italic `*`,
- * bold `__`, or italic `_`) from the start of a string, if present.
+ * Strip a single leading Markdown wrapper (bold `**` or `__`, italic `*` or `_`,
+ * or a run of backticks) from the start of a string, if present.
  *
- * Detection models sometimes wrap the verdict line in Markdown emphasis, e.g.:
+ * Detection models sometimes wrap the verdict line in Markdown, e.g.:
  *   **THREAT_DETECTION_RESULT:{"prompt_injection":false,...}**
+ *   ```THREAT_DETECTION_RESULT:{"prompt_injection":false,...}```
  * This helper allows callers to recognize the RESULT_PREFIX immediately after
  * such delimiters without treating arbitrary prose mentions of the prefix as
  * an authoritative verdict (matching remains anchored to the start of the line).
  *
  * @param {string} text - Trimmed line to inspect
- * @returns {string} The text with a single leading emphasis delimiter removed, if any
+ * @returns {string} The text with a single leading Markdown wrapper removed, if any
  */
-function stripLeadingMarkdownEmphasis(text) {
-  return text.replace(/^(\*\*|\*|__|_)/, "");
+function stripLeadingMarkdownWrapper(text) {
+  return text.replace(/^(\*\*|\*|__|_|`+)/, "");
 }
 
 /**
  * Check whether a trimmed line begins with RESULT_PREFIX, optionally preceded
- * by a single Markdown emphasis delimiter, and if so return the line with
+ * by a single Markdown wrapper, and if so return the line with
  * that delimiter stripped so downstream brace-counting extraction can operate
  * on it directly. Returns null if the line does not begin with the prefix
- * (with or without emphasis).
+ * (with or without a wrapper).
  *
  * @param {string} trimmedLine - A trimmed line to check
- * @returns {string|null} The line with leading emphasis stripped, or null if not a match
+ * @returns {string|null} The line with a leading wrapper stripped, or null if not a match
  */
 function matchResultPrefixLine(trimmedLine) {
   if (trimmedLine.startsWith(RESULT_PREFIX)) return trimmedLine;
-  const stripped = stripLeadingMarkdownEmphasis(trimmedLine);
+  const stripped = stripLeadingMarkdownWrapper(trimmedLine);
   if (stripped !== trimmedLine && stripped.startsWith(RESULT_PREFIX)) return stripped;
   return null;
 }
@@ -75,8 +76,10 @@ function matchResultPrefixLine(trimmedLine) {
  * @returns {string|null} RESULT_PREFIX + complete JSON object, or null if not found
  */
 function extractResultFromText(text) {
-  const jsonStartPos = text.indexOf("{", RESULT_PREFIX.length);
-  if (jsonStartPos === -1) return null;
+  if (!text.startsWith(RESULT_PREFIX)) return null;
+  let jsonStartPos = RESULT_PREFIX.length;
+  while (jsonStartPos < text.length && /\s/.test(text[jsonStartPos])) jsonStartPos++;
+  if (text[jsonStartPos] !== "{") return null;
 
   let depth = 0;
   let inString = false;
@@ -112,6 +115,39 @@ function extractResultFromText(text) {
   if (jsonEndPos === -1) return null;
 
   return RESULT_PREFIX + text.substring(jsonStartPos, jsonEndPos + 1);
+}
+
+/**
+ * Collect every line-anchored verdict in raw logs or final-result text. Preserve
+ * malformed candidates so a later valid verdict cannot hide a parsing failure.
+ * Skip lines consumed by an object, including marker-like text inside reasons.
+ * @param {string} text
+ * @returns {string[]}
+ */
+function collectResultLines(text) {
+  const lines = text.split("\n");
+  const matches = [];
+  let i = 0;
+  while (i < lines.length) {
+    const matched = matchResultPrefixLine(lines[i].trim());
+    if (matched === null) {
+      i++;
+      continue;
+    }
+    const joined = [matched, ...lines.slice(i + 1)].join("\n");
+    const extracted = extractResultFromText(joined);
+    if (extracted === null) {
+      matches.push(matched);
+      i++;
+      continue;
+    }
+    matches.push(extracted);
+    // Extraction normalizes whitespace between the marker and object. Include
+    // that whitespace when advancing through the original lines.
+    const end = joined.indexOf("{", RESULT_PREFIX.length) + extracted.length - RESULT_PREFIX.length;
+    i += joined.slice(0, end).split("\n").length;
+  }
+  return matches;
 }
 
 /** Required fields that must be present for a valid structured threat detection object. */
@@ -207,36 +243,10 @@ function extractFromStreamRecord(obj) {
     // In stream-json mode, the same content appears in both; using only "result"
     // avoids double-counting.
     if (obj.type === "result" && typeof obj.result === "string") {
-      // The result field contains the model's full response text, which may
-      // include analysis before the THREAT_DETECTION_RESULT line.
-      // Split by newlines to find the line that starts with the prefix.
-      //
-      // IMPORTANT: The outer JSON.parse unescapes \n sequences into actual newline
-      // characters. If the model placed a literal newline inside a reasons string
-      // value, the JSON object for the verdict gets split across multiple lines here.
-      // To handle this robustly, we find the prefix line by index, rejoin all
-      // subsequent lines, then use brace-counting to locate the complete JSON object.
-      const resultLines = obj.result.split("\n");
-      let prefixLineIdx = -1;
-      /** @type {string | null} */
-      let strippedFirstLine = null;
-      for (let i = 0; i < resultLines.length; i++) {
-        const matched = matchResultPrefixLine(resultLines[i].trim());
-        if (matched !== null) {
-          prefixLineIdx = i;
-          strippedFirstLine = matched;
-          break;
-        }
-      }
-      if (prefixLineIdx === -1) return null;
-
-      // Rejoin all lines from the prefix line onward so that any JSON string
-      // values split by actual newlines are reassembled. Use the emphasis-
-      // stripped version of the first line so brace-counting starts cleanly.
-      const joined = [strippedFirstLine, ...resultLines.slice(prefixLineIdx + 1)].join("\n").trim();
-
-      // Extract the complete JSON object using brace-counting.
-      return extractResultFromText(joined);
+      // Preserve the exported single-result API without choosing one side of a
+      // conflict. parseDetectionLog collects all candidates for diagnostics.
+      const matches = [...new Set(collectResultLines(obj.result))];
+      return matches.length === 1 ? extractResultFromText(matches[0]) : null;
     }
 
     // Codex responses API emits final output text in response events.
@@ -294,8 +304,6 @@ function extractFromStreamRecord(obj) {
  * @returns {{ verdict?: { prompt_injection: boolean, secret_leak: boolean, malicious_patch: boolean, reasons: string[] }, error?: string }}
  */
 function parseDetectionLog(content) {
-  const lines = content.split("\n");
-
   // Phase 1: Try stream-json extraction (from "type":"result" lines only)
   const streamMatches = [];
   const assistantChunks = [];
@@ -304,11 +312,13 @@ function parseDetectionLog(content) {
     lineTransform: line => line.slice(line.indexOf("{")),
   })) {
     if (event.type === "invalid") continue;
-    const extracted = extractFromStreamRecord(event.value);
-    if (extracted) {
-      streamMatches.push(extracted);
-    }
     const obj = event.value;
+    if (obj.type === "result" && typeof obj.result === "string") {
+      streamMatches.push(...collectResultLines(obj.result));
+    } else {
+      const extracted = extractFromStreamRecord(obj);
+      if (extracted) streamMatches.push(extracted);
+    }
     if (event.rawLine.trim().startsWith("{") && obj.type === "message" && obj.role === "assistant" && typeof obj.content === "string") assistantChunks.push(obj.content);
   }
 
@@ -333,35 +343,7 @@ function parseDetectionLog(content) {
   }
 
   // Phase 3: If no stream-json or assistant chunk results, try raw line matching.
-  // Apply the same join-and-brace-count approach to handle cases where the
-  // reasons values contain actual newlines that split the JSON across lines.
-  const rawMatches = [];
-  if (streamMatches.length === 0 && assistantMatches.length === 0) {
-    let i = 0;
-    while (i < lines.length) {
-      const matchedFirstLine = matchResultPrefixLine(lines[i].trim());
-      if (matchedFirstLine !== null) {
-        const joined = [matchedFirstLine, ...lines.slice(i + 1)].join("\n").trim();
-        const extracted = extractResultFromText(joined);
-        if (extracted !== null) {
-          // Successfully extracted a complete JSON object; advance past consumed lines.
-          rawMatches.push(extracted);
-          // Count how many lines were consumed by this match so the loop
-          // skips past them and does not re-match continuation lines.
-          const jsonPart = extracted.substring(RESULT_PREFIX.length);
-          const extraLines = jsonPart.split("\n").length - 1;
-          i += extraLines + 1;
-        } else {
-          // No complete {…} object found (e.g. null, [], string, truncated JSON);
-          // fall back to the trimmed line so the parsing step reports a useful error.
-          rawMatches.push(lines[i].trim());
-          i++;
-        }
-      } else {
-        i++;
-      }
-    }
-  }
+  const rawMatches = streamMatches.length === 0 && assistantMatches.length === 0 ? collectResultLines(content) : [];
 
   const matches = streamMatches.length > 0 ? streamMatches : assistantMatches.length > 0 ? assistantMatches : rawMatches;
 

@@ -128,8 +128,9 @@ Map to:
 
 ### Phase 7: Agentic engine and inference
 
-Carry both decisions into the confirmation. Record preferences only during
-authorized generation.
+Honor only an explicitly specified engine; otherwise do not recommend one,
+omit `engine`, and use the compiler default. Apply inference policy separately.
+Record explicit preferences only during authorized generation.
 
 ### Phase 7b: Skills, Plugins, LSP & Evals (optional)
 
@@ -176,7 +177,7 @@ Use this exact structure:
 📋 Proposed workflow:
 - Name: <workflow-id>
 - Trigger: <event + key options>
-- Agentic engine: <selected engine ID>
+- Agentic engine: <explicit engine ID, or compiler default>
 - Inference: <provider, model or routing policy, and authentication mode>
 - Tools: <tool summary>
 - Safe outputs: <list or none>
@@ -189,6 +190,10 @@ Use this exact structure:
 Then ask: **"Ready to generate, or want to adjust anything?"**
 
 For maintenance workflows, also add `Repository signals` and `Initial maintenance portfolio` fields (see [create-agentic-workflow.md](create-agentic-workflow.md)).
+
+Include an `engine` declaration only when the user or repository `preferences.md`
+explicitly specifies one; otherwise omit it and use the compiler default. Do
+not infer or recommend an engine from repository signals or examples.
 
 ## Generation Template
 
@@ -206,10 +211,6 @@ permissions:
   issues: read
   pull-requests: read
   # copilot-requests: write  # Only for confirmed organization-billed Copilot inference
-engine:
-  id: <selected engine ID>
-  # model-provider: <selected provider, only when supported and needed>
-# model: <selected model or routing policy, if explicitly configured>
 tools:
   github:
     mode: gh-proxy

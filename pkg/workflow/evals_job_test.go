@@ -18,12 +18,10 @@ func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		Slices: FeatureSlices{
-			Evals: evals.Config{
-				Questions: []evals.Question{
-					{ID: "q1", Question: "Does it build?"},
-				},
+		Engine: &EngineConfig{ID: "copilot"},
+		Evals: evals.Config{
+			Questions: []evals.Question{
+				{ID: "q1", Question: "Does it build?"},
 			},
 		},
 		SafeOutputs: &SafeOutputsConfig{},
@@ -48,8 +46,8 @@ func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
 func TestBuildEvalsJobForRoutingJudgeOnly(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		WorkflowID: "example",
-		Slices:     FeatureSlices{ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}}},
+		WorkflowID:  "example",
+		ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
 	}
 	job, err := compiler.buildEvalsJob(data)
 	require.NoError(t, err)
@@ -69,12 +67,10 @@ func TestBuildEvalsJobNeedsWithDetection(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		Slices: FeatureSlices{
-			Evals: evals.Config{
-				Questions: []evals.Question{
-					{ID: "q1", Question: "Does it build?"},
-				},
+		Engine: &EngineConfig{ID: "copilot"},
+		Evals: evals.Config{
+			Questions: []evals.Question{
+				{ID: "q1", Question: "Does it build?"},
 			},
 		},
 		SafeOutputs: &SafeOutputsConfig{
@@ -100,22 +96,21 @@ func TestBuildEvalsJobNeedsWithDetection(t *testing.T) {
 
 func TestBuildEvalsJobWrapperAddsJob(t *testing.T) {
 	compiler := NewCompiler()
+	jobs := NewJobManager()
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		Slices: FeatureSlices{
-			Evals: evals.Config{
-				Questions: []evals.Question{
-					{ID: "q1", Question: "Does it build?"},
-				},
+		Engine: &EngineConfig{ID: "copilot"},
+		Evals: evals.Config{
+			Questions: []evals.Question{
+				{ID: "q1", Question: "Does it build?"},
 			},
 		},
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	err := compiler.buildEvalsJobWrapper(data)
+	err := compiler.buildEvalsJobWrapper(jobs, data)
 	require.NoError(t, err)
 
-	job, exists := compiler.jobManager.GetJob(string(constants.EvalsJobName))
+	job, exists := jobs.GetJob(string(constants.EvalsJobName))
 	require.True(t, exists)
 	assert.Equal(t, string(constants.EvalsJobName), job.Name)
 	assert.Contains(t, job.Needs, string(constants.AgentJobName))
@@ -124,12 +119,10 @@ func TestBuildEvalsJobWrapperAddsJob(t *testing.T) {
 func TestBuildEvalsJobRestoresSetupActionInDevMode(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		Slices: FeatureSlices{
-			Evals: evals.Config{
-				Questions: []evals.Question{
-					{ID: "q1", Question: "Does it build?"},
-				},
+		Engine: &EngineConfig{ID: "copilot"},
+		Evals: evals.Config{
+			Questions: []evals.Question{
+				{ID: "q1", Question: "Does it build?"},
 			},
 		},
 		SafeOutputs: &SafeOutputsConfig{},
