@@ -117,6 +117,39 @@ JSONL accounting, activity summary, and result files remain available.
 | Snapshot | An accounting observation covering work already reported, rather than additional work. |
 | Projection | A derived compatibility or presentation view, not a replacement for the canonical trace. |
 
+### 1.4 Producing sessions outside gh-aw
+
+A recorder outside the gh-aw conclusion job can write a UAS v1 JSONL file for
+built-in graders. Start with the `session.format` header defined in
+[Section 3.5](#35-conclusion-session-artifact). For each main-agent observation,
+set `provenance.component` and `provenance.phase` to `"agent"`. Use a non-empty
+relative `provenance.path` for the producer's own source and a dense, zero-based
+`provenance.index` within each source's normalized event sequence. The graders
+scope main-agent statistics by `phase`, use `component` as well for the
+trajectory event sequence, and need a source `path` for `tool-result-coverage`.
+The format header retains its own collector provenance.
+
+- For usage-based grades, write `usage.report` with observed `data.usage.inputTokens`,
+  `data.usage.outputTokens`, and `data.durationMs`. Set `usage.inputTokensIncludeCache`
+  to `true` when `inputTokens` is complete, including cached input. When
+  `inputTokens` excludes cached input, set it to `false` and supply both
+  `cacheReadInputTokens` and `cacheCreationInputTokens` in `usage`, using zero only
+  when observed. See [Section 6.1](#61-canonical-token-fields).
+- For tool-based grades, write `tool.execution_start` and the observed
+  `tool.execution_complete` with the same source path and `data.toolCallId`. Keep the same
+  `data.agentId` and `data.sessionId` on both records if known, or omit unknown
+  IDs consistently. Include an observed result or error on the completion when
+  available; a success flag alone does not establish tool-result coverage.
+
+Omit gh-aw-specific records such as `firewall.*`, `harness.*`,
+`routing.observation`, and `session.collection` rather than inferring them from
+a local transcript. Emit `context.coverage` claims only when the producer has
+evidence to support them. A valid file can leave grades unavailable when it
+lacks the required observations.
+
+The [external-producer JSONL fixture](https://github.com/github/gh-aw/blob/main/actions/setup/js/fixtures/uas-external-producer.jsonl)
+shows these records and is checked with the unified validator and default graders.
+
 ## 2. Conformance (Normative)
 
 ### 2.1 Requirement levels
