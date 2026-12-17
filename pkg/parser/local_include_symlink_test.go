@@ -169,7 +169,7 @@ func TestLocalIncludeReadRejectsSymlinkReplacement(t *testing.T) {
 			for _, path := range []string{"relative.md", "parent/safe.md"} {
 				t.Run(path, func(t *testing.T) {
 					base, outside := setupLocalIncludeSymlinks(t, folder)
-					resolved, err := resolveAndValidateLocalIncludePath(path, filepath.Join(base, "workflows"), base)
+					resolved, err := resolveAndValidateLocalIncludePath(path, filepath.Join(base, "workflows"), base, nil)
 					require.NoError(t, err)
 					link := filepath.Join(base, "workflows", "relative.md")
 					target := filepath.Join(outside, "secret.md")
@@ -232,7 +232,7 @@ func TestLocalIncludeRejectsSymlinkedSecurityBase(t *testing.T) {
 			outside := t.TempDir()
 			require.NoError(t, os.WriteFile(filepath.Join(outside, "secret.md"), []byte("secret"), 0644))
 			require.NoError(t, os.Symlink(outside, base))
-			resolved, err := resolveAndValidateLocalIncludePath("secret.md", base, base)
+			resolved, err := resolveAndValidateLocalIncludePath("secret.md", base, base, nil)
 			require.ErrorContains(t, err, "must not be a symlink")
 			require.Empty(t, resolved)
 			content, err := ReadFile(filepath.Join(base, "secret.md"))

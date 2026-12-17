@@ -63,11 +63,12 @@ var awfImageRoles = []string{
 var awfPinnedImagePattern = regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)+(?::[0-9]{1,5})?|[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?:[0-9]{1,5}|localhost)/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*)*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}@sha256:[a-f0-9]{64}$`)
 
 // getSandboxAgentImagesWithCache returns the configured sandbox.agent.images manifest, or nil.
-func getSandboxAgentImagesWithCache(workflowData *WorkflowData, cache *ActionCache) map[string]string {
+func getSandboxAgentImagesWithCache(input engineInput, cache *ActionCache) map[string]string {
+	workflowData := engineSettings(input)
 	return getSandboxAgentImagesForSidecarWithCache(workflowData, hasAWFRouterSidecarWithCache(workflowData, cache), cache)
 }
 
-func getSandboxAgentImagesForSidecarWithCache(workflowData *WorkflowData, routerSidecar bool, cache *ActionCache) map[string]string {
+func getSandboxAgentImagesForSidecarWithCache(workflowData *EngineRun, routerSidecar bool, cache *ActionCache) map[string]string {
 	agentConfig := getAgentConfig(workflowData)
 	if (agentConfig == nil || len(agentConfig.Images) == 0) && !routerSidecar {
 		return nil
@@ -87,12 +88,12 @@ func getSandboxAgentImagesForSidecarWithCache(workflowData *WorkflowData, router
 	return images
 }
 
-func modelRoutingDefaultImagesWithCache(workflowData *WorkflowData, configuredImages map[string]string, cache *ActionCache) (map[string]string, []string) {
+func modelRoutingDefaultImagesWithCache(workflowData *EngineRun, configuredImages map[string]string, cache *ActionCache) (map[string]string, []string) {
 	images := make(map[string]string)
 	var missing []string
 	imageTag := getAWFImageTag(getFirewallConfig(workflowData))
 	roles := []string{awfImageRoleSquid, awfImageRoleAgent, awfImageRoleAPIProxy, awfImageRoleCliProxy}
-	if workflowData != nil && workflowData.Slices.Enclaves.Server() != nil {
+	if workflowData != nil && workflowData.Enclaves().Server() != nil {
 		roles = append(roles, awfImageRoleEnclaveMcpServer)
 	}
 	for _, role := range roles {
@@ -130,15 +131,16 @@ func isKnownAWFImageRole(role string) bool {
 
 // requiredAWFImageRoles returns the image roles that must be present in the
 // manifest for the workflow's enabled feature set.
-func requiredAWFImageRoles(workflowData *WorkflowData) []string {
+func requiredAWFImageRoles(workflowData *EngineRun) []string {
 	return requiredAWFImageRolesWithCache(workflowData, nil)
 }
 
-func requiredAWFImageRolesWithCache(workflowData *WorkflowData, cache *ActionCache) []string {
+func requiredAWFImageRolesWithCache(input engineInput, cache *ActionCache) []string {
+	workflowData := engineSettings(input)
 	return requiredAWFImageRolesForSidecar(workflowData, hasAWFRouterSidecarWithCache(workflowData, cache))
 }
 
-func requiredAWFImageRolesForSidecar(workflowData *WorkflowData, routerSidecar bool) []string {
+func requiredAWFImageRolesForSidecar(workflowData *EngineRun, routerSidecar bool) []string {
 	required := []string{awfImageRoleSquid, awfImageRoleAgent, awfImageRoleAPIProxy}
 	if routerSidecar {
 		required = appendUniqueRole(required, awfImageRoleRouter)
@@ -164,7 +166,7 @@ func requiredAWFImageRolesForSidecar(workflowData *WorkflowData, routerSidecar b
 	}
 
 	enclaveEnabled := false
-	for _, enclave := range workflowData.Slices.Enclaves.Entries {
+	for _, enclave := range workflowData.Enclaves().Entries {
 		executor, ok := enclave.Executor()
 		if !ok {
 			continue
@@ -215,7 +217,8 @@ func defaultAWFImageForRole(role, imageTag string) string {
 	}
 }
 
-func customAWFArgs(workflowData *WorkflowData) []string {
+func customAWFArgs(input engineInput) []string {
+	workflowData := engineSettings(input)
 	var args []string
 	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
 		args = append(args, agentConfig.Args...)
@@ -259,7 +262,8 @@ func validateSandboxAgentImagesWithCache(workflowData *WorkflowData, cache *Acti
 	return validateSandboxAgentImagesForSidecarWithCache(workflowData, hasAWFRouterSidecarWithCache(workflowData, cache), cache)
 }
 
-func validateSandboxAgentImagesForSidecarWithCache(workflowData *WorkflowData, routerSidecar bool, cache *ActionCache) error {
+func validateSandboxAgentImagesForSidecarWithCache(input engineInput, routerSidecar bool, cache *ActionCache) error {
+	workflowData := engineSettings(input)
 	images := getSandboxAgentImagesForSidecarWithCache(workflowData, routerSidecar, cache)
 	if images == nil {
 		return nil
@@ -323,7 +327,7 @@ func validateSandboxAgentImagesForSidecarWithCache(workflowData *WorkflowData, r
 // validateAWFImageManifestCoverage ensures the manifest covers every image role
 // required by the enabled feature set: AWF fails closed rather than falling back
 // to the official registry.
-func validateAWFImageManifestCoverage(workflowData *WorkflowData, images map[string]string, roles []string, routerSidecar bool) error {
+func validateAWFImageManifestCoverage(workflowData *EngineRun, images map[string]string, roles []string, routerSidecar bool) error {
 	var missing []string
 	for _, role := range requiredAWFImageRolesForSidecar(workflowData, routerSidecar) {
 		if _, ok := images[role]; !ok {
@@ -373,7 +377,7 @@ func validateAWFImageManifestVersionGates(firewallConfig *FirewallConfig, images
 
 // validateNoConflictingAWFImageSelectors rejects other configuration that could
 // produce a different effective image than the manifest.
-func validateNoConflictingAWFImageSelectors(workflowData *WorkflowData, firewallConfig *FirewallConfig, roles []string) error {
+func validateNoConflictingAWFImageSelectors(workflowData *EngineRun, firewallConfig *FirewallConfig, roles []string) error {
 	if firewallConfig != nil && firewallConfig.SSLBump {
 		return NewValidationError(
 			"sandbox.agent.images",
@@ -382,7 +386,7 @@ func validateNoConflictingAWFImageSelectors(workflowData *WorkflowData, firewall
 			"AWF rejects a custom image manifest together with security.sslBump because SSL bump selects a different Squid image.\n\nExample: remove the ssl_bump firewall setting or the images manifest.",
 		)
 	}
-	for _, enclave := range workflowData.Slices.Enclaves.Entries {
+	for _, enclave := range workflowData.Enclaves().Entries {
 		if enclave != nil && enclave.Image != "" {
 			return NewValidationError(
 				"sandbox.agent.images",
@@ -409,7 +413,7 @@ var awfImageSelectorArgs = []string{
 
 // validateNoConflictingAWFImageArgs rejects raw AWF arguments that select images
 // through legacy controls when sandbox.agent.images is configured.
-func validateNoConflictingAWFImageArgs(workflowData *WorkflowData) error {
+func validateNoConflictingAWFImageArgs(workflowData *EngineRun) error {
 	args := customAWFArgs(workflowData)
 	for _, arg := range args {
 		name := arg

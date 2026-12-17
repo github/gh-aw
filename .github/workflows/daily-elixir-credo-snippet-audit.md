@@ -87,7 +87,6 @@ steps:
       MIX_ENV=dev mix credo --version
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: elixir_snippets_linted
     question: Did the agent use Credo to lint Elixir snippets found in repository markdown files?

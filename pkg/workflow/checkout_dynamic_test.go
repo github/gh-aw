@@ -33,9 +33,9 @@ func TestRuntimeCheckoutMaxReposParsing(t *testing.T) {
 	require.ErrorContains(t, err, "checkout.max-repos requires checkout.allowed-repos")
 	for _, limit := range []int{0, -1} {
 		_, err := NewCompiler().CompileToYAML(&WorkflowData{
-			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
 				Repository: "${{ vars.REPOS }}", Path: "targets", PathExplicit: true, Multi: true, AllowedRepos: []string{"org/*"}, MaxRepos: &limit,
-			}}}},
+			}}},
 		}, filepath.Join(t.TempDir(), "worker.md"))
 		require.ErrorContains(t, err, "checkout.max-repos must be a positive integer")
 	}
@@ -137,7 +137,7 @@ func TestCompileRuntimeCheckoutRequiresAllowlist(t *testing.T) {
 			_, err = NewCompiler().ParseWorkflowString(content, file)
 			require.ErrorContains(t, err, "requires checkout.allowed-repos")
 			_, err = NewCompiler().CompileToYAML(&WorkflowData{
-				Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Multi: true, Repository: "${{ vars.REPOS }}", Path: "targets", PathExplicit: true}}}},
+				Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Multi: true, Repository: "${{ vars.REPOS }}", Path: "targets", PathExplicit: true}}},
 			}, file)
 			require.ErrorContains(t, err, "requires checkout.allowed-repos")
 		})
@@ -192,9 +192,9 @@ func TestRuntimeCheckoutRejectsLFS(t *testing.T) {
 		})
 		require.ErrorContains(t, err, "LFS endpoints can bypass allowed-repos")
 		_, err = NewCompiler().CompileToYAML(&WorkflowData{
-			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
 				Repository: repository, Path: "targets", PathExplicit: true, Multi: true, AllowedRepos: []string{"org/*"}, LFS: true,
-			}}}},
+			}}},
 		}, filepath.Join(t.TempDir(), "worker.md"))
 		require.ErrorContains(t, err, "LFS endpoints can bypass allowed-repos")
 	}
@@ -220,9 +220,9 @@ func TestRuntimeCheckoutRejectsSubmodules(t *testing.T) {
 		}
 		for _, submodules := range []string{"true", "recursive", "${{ inputs.submodules }}"} {
 			_, err := NewCompiler().CompileToYAML(&WorkflowData{
-				Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
+				Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
 					Repository: repository, Path: "targets", PathExplicit: true, Multi: true, AllowedRepos: []string{"org/*"}, Submodules: submodules,
-				}}}},
+				}}},
 			}, filepath.Join(t.TempDir(), "worker.md"))
 			require.ErrorContains(t, err, "submodule URLs can bypass allowed-repos")
 		}
@@ -258,11 +258,12 @@ func TestRuntimeCheckoutFailureOutputs(t *testing.T) {
 	}
 	expected := "${{ steps.checkout-validate-1.outputs.checkout_error || steps.checkout-validate-2.outputs.checkout_error }}"
 	assert.Equal(t, expected, dynamicCheckoutFailureOutput(configs))
-	assert.Equal(t, expected, NewCompiler().buildMainJobOutputs(&WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: configs}}})["checkout_error"])
+	builder := NewCompiler()
+	assert.Equal(t, expected, builder.buildMainJobOutputs(builder.engineBinding, &WorkflowData{Checkout: checkout.Resolved{Entries: configs}})["checkout_error"])
 	assert.Empty(t, dynamicCheckoutFailureOutput(nil))
 	assert.Empty(t, dynamicCheckoutFailureOutput(configs[:1]))
 	assert.Equal(t, []string{"          GH_AW_CHECKOUT_ERROR: ${{ needs.worker.outputs.checkout_error }}\n"},
-		buildDynamicCheckoutFailureEnv(&WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: configs}}}, "worker"))
+		buildDynamicCheckoutFailureEnv(&WorkflowData{Checkout: checkout.Resolved{Entries: configs}}, "worker"))
 	assert.Empty(t, buildDynamicCheckoutFailureEnv(&WorkflowData{}, "worker"))
 }
 

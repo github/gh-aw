@@ -131,8 +131,8 @@ Test workflow with numeric reaction value.
 				t.Fatalf("Failed to parse workflow with reaction %s: %v", tc.reactionInYAML, err)
 			}
 
-			if workflowData.Slices.ActivationFeedback.Reaction.Type != tc.expectedReaction {
-				t.Errorf("Expected reaction type to be %q, got %q", tc.expectedReaction, workflowData.Slices.ActivationFeedback.Reaction.Type)
+			if workflowData.Triggers.ActivationFeedback.Reaction.Type != tc.expectedReaction {
+				t.Errorf("Expected reaction type to be %q, got %q", tc.expectedReaction, workflowData.Triggers.ActivationFeedback.Reaction.Type)
 			}
 		})
 	}

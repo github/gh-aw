@@ -74,7 +74,7 @@ func collectSideRepoTargets(workflowDataList []*WorkflowData) []SideRepoTarget {
 		if wd == nil {
 			continue
 		}
-		for _, checkout := range wd.Slices.Checkout.Entries {
+		for _, checkout := range wd.Checkout.Entries {
 			if !checkout.Current {
 				continue
 			}

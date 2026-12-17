@@ -68,7 +68,7 @@ the sections below are detailed reference, not mandatory startup context.
     `pkg/workflow/feature/<name>/`. Never import `pkg/workflow` or `pkg/parser`,
     perform I/O or read another feature's settings. Use `Config` by default (add
     `Resolved` only when resolution changes shape), decode only the feature's
-    section, and add one field to `FeatureSlices` plus one resolve call in the
+    section, and add one field by authored path on `WorkflowData` plus one resolve call in the
     matching phase. Group `on.*` options into named cohesive families
     (`skipconditions`, `activationfeedback`, `activationchecks`,
     `activationcredentials`, `activationhooks`, `triggeraccess`, `rungating`,

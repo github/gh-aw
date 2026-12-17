@@ -208,10 +208,10 @@ func validateStrictCacheMemoryTools(toolsMap map[string]any) error {
 // validatePrivateToPublicFlowsStringValue validates that the string form of
 // private-to-public-flows uses the only supported value: "allow".
 func validatePrivateToPublicFlowsStringValue(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.ParsedTools == nil || workflowData.ParsedTools.GitHub == nil {
+	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
 		return nil
 	}
-	value, ok := workflowData.ParsedTools.GitHub.PrivateToPublicFlows.(string)
+	value, ok := workflowData.Tools.GitHub.PrivateToPublicFlows.(string)
 	if !ok || value == "" || value == "allow" {
 		return nil
 	}
@@ -228,18 +228,29 @@ func validatePrivateToPublicFlowsStringValue(workflowData *WorkflowData) error {
 // private-to-public-flows matches a declared MCP server in the workflow's tools list.
 // Per MCP Gateway Specification Section 10.9.2, unknown IDs must be rejected at compile time.
 func validatePrivateToPublicFlowsServerIDs(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.ParsedTools == nil || workflowData.ParsedTools.GitHub == nil {
+	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
 		return nil
 	}
 
-	servers, ok := workflowData.ParsedTools.GitHub.PrivateToPublicFlows.([]string)
+	servers, ok := workflowData.Tools.GitHub.PrivateToPublicFlows.([]string)
 	if !ok || len(servers) == 0 {
 		return nil
 	}
-	// Collect valid server IDs from the merged tools map.
-	validIDs := make(map[string]struct{}, len(workflowData.Tools))
-	for id := range workflowData.Tools {
-		validIDs[id] = struct{}{}
+	validIDs := workflowData.Tools.ToMap()
+	// Feature-owned declarations are no longer in Tools. Check declaration
+	// presence, not dry-run suppression or the generated backend list.
+	memory := workflowData.EffectiveTools().Memory
+	for name, declared := range map[string]bool{
+		"work-queue":     workflowData.EffectiveTools().WorkQueue.Config.Enabled,
+		"cache-memory":   memory.Cache != nil,
+		"drive-memory":   memory.Drive != nil,
+		"comment-memory": memory.Comment != nil,
+		"repo-memory":    memory.Repo != nil,
+		"ledger":         memory.Ledger != nil,
+	} {
+		if declared {
+			validIDs[name] = true
+		}
 	}
 	var unknown []string
 	for _, id := range servers {

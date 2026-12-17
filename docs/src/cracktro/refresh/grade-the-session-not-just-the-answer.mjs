@@ -20,7 +20,7 @@ const defaults = JSON.parse(read("actions/setup/js/default_graders.json"));
 const noModel = /without additional model calls/.test(read("docs/src/content/docs/specs/graders-specification.md"));
 
 // 4. Slide: evaluate the data block (from "const CATS" to "const Q = [") after the "// The Grader Catalog" marker.
-const deck = read("docs/public/cracktro/deck.js");
+const deck = read("docs/public/cracktro/deck/the-grader-catalog.js");
 const start = deck.indexOf("// The Grader Catalog");
 const block = deck.slice(deck.indexOf("const CATS = [", start), deck.indexOf("const Q = [", start));
 const { CATS, G } = vm.runInNewContext(block + "\n;({ CATS, G })", {}, { timeout: 1000 });

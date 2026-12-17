@@ -16,7 +16,8 @@ const (
 	enclaveDiagnosticsInstallerSHA = "10408aa198071a605e3f6492c6a6071fb785376a58f32924e71ab6303ebb0599"
 )
 
-func enclaveDiagnosticsEnabled(data *WorkflowData) bool {
+func enclaveDiagnosticsEnabled(input engineInput) bool {
+	data := engineSettings(input)
 	agent := getAgentConfig(data)
 	return agent != nil && agent.EnclaveDebugPublic != nil && *agent.EnclaveDebugPublic
 }
@@ -25,7 +26,8 @@ func validateEnclaveDiagnostics(data *WorkflowData) error {
 	return validateEnclaveDiagnosticsWithCache(data, nil)
 }
 
-func validateEnclaveDiagnosticsWithCache(data *WorkflowData, cache *ActionCache) error {
+func validateEnclaveDiagnosticsWithCache(input engineInput, cache *ActionCache) error {
+	data := engineSettings(input)
 	if !enclaveDiagnosticsEnabled(data) {
 		return nil
 	}
@@ -33,7 +35,7 @@ func validateEnclaveDiagnosticsWithCache(data *WorkflowData, cache *ActionCache)
 		return fmt.Errorf("sandbox.agent.enclave-debug-public: %s; use static public-only default Docker enclaves with AWF %s", reason, enclaveDiagnosticsRelease)
 	}
 	agent := getAgentConfig(data)
-	if !enclavesEnabled(data) || len(data.Slices.Enclaves.Entries) != 1 || !isAWFNetworkIsolationEnabled(data) ||
+	if !enclavesEnabled(data) || len(data.Enclaves().Entries) != 1 || !isAWFNetworkIsolationEnabled(data) ||
 		(agent.Runtime != "" && agent.Runtime != AgentRuntimeDocker) ||
 		isArcDindTopology(data) || agent.Command != "" || len(agent.Args) > 0 || len(agent.Mounts) > 0 {
 		return reject("unsupported runtime or custom execution scope")
@@ -52,7 +54,7 @@ func validateEnclaveDiagnosticsWithCache(data *WorkflowData, cache *ActionCache)
 	if len(agent.Images) > 0 || hasAWFRouterSidecarWithCache(data, cache) {
 		return reject("explicit or model-routing image manifests are ineligible")
 	}
-	for _, enclave := range data.Slices.Enclaves.Entries {
+	for _, enclave := range data.Enclaves().Entries {
 		if enclave == nil || enclave.Dynamic != nil || enclave.Image != "" ||
 			(enclave.Runtime != "" && enclave.Runtime != "docker") || len(enclave.Repos) == 0 {
 			return reject("dynamic, mixed, custom-image or empty repository scope")

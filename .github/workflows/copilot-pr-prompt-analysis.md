@@ -50,7 +50,6 @@ tools:
   cli-proxy: true
 features:
   system-prompt: eager # Pi lazy mode does not support the imported PR data setup steps.
-  gh-aw-detection: true
 evals:
   - id: prompt_patterns_analyzed
     question: Did the agent analyze prompt patterns used in Copilot PR interactions?

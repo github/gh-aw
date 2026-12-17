@@ -2,7 +2,8 @@ package workflow
 
 import (
 	"fmt"
-	"os"
+	"maps"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -12,28 +13,31 @@ type appTokenStepKey struct {
 	jobName, id, clientID, privateKey string
 }
 
-func (c *Compiler) hasGeneratedWildcardAppTokenStep(jobName string, step, with map[string]any, seen map[appTokenStepKey]bool) bool {
+type appTokenOrigins map[appTokenStepKey]bool
+
+func (origins appTokenOrigins) consume(jobName string, step, with map[string]any) bool {
 	id, ok := step["id"].(string)
 	if !ok {
 		return false
 	}
-	clientID, ok := with["client-id"].(string)
-	if !ok {
-		return false
+	clientID, _ := with["client-id"].(string)
+	// The YAML reader decodes an unquoted decimal App ID as an unsigned integer.
+	if number, ok := with["client-id"].(uint64); ok {
+		clientID = strconv.FormatUint(number, 10)
 	}
 	privateKey, ok := with["private-key"].(string)
 	if !ok {
 		return false
 	}
 	key := appTokenStepKey{jobName: jobName, id: id, clientID: clientID, privateKey: privateKey}
-	if id == "" || clientID == "" || privateKey == "" || !c.wildcardAppTokenSteps[key] || seen[key] {
+	if id == "" || clientID == "" || privateKey == "" || !origins[key] {
 		return false
 	}
-	seen[key] = true
+	delete(origins, key)
 	return true
 }
 
-func (c *Compiler) recordGeneratedWildcardAppTokenStep(jobName string, app *GitHubAppConfig, stepID string) {
+func (origins *appTokenOrigins) record(jobName string, app *GitHubAppConfig, stepID string) {
 	if jobName == "" || app == nil || len(app.Repositories) != 1 {
 		return
 	}
@@ -42,15 +46,15 @@ func (c *Compiler) recordGeneratedWildcardAppTokenStep(jobName string, app *GitH
 			return
 		}
 	}
-	if c.wildcardAppTokenSteps == nil {
-		c.wildcardAppTokenSteps = make(map[appTokenStepKey]bool)
+	if *origins == nil {
+		*origins = make(appTokenOrigins)
 	}
-	c.wildcardAppTokenSteps[appTokenStepKey{jobName: jobName, id: stepID, clientID: app.AppID, privateKey: app.PrivateKey}] = true
+	(*origins)[appTokenStepKey{jobName: jobName, id: stepID, clientID: app.AppID, privateKey: app.PrivateKey}] = true
 }
 
 func (c *Compiler) buildGitHubAppTokenMintStepForJob(jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {
 	steps := c.buildGitHubAppTokenMintStepWithMeta(app, permissions, fallbackRepoExpr, ownerSourceRepository, stepName, stepID, conditions...)
-	c.recordGeneratedWildcardAppTokenStep(jobName, app, stepID)
+	c.compileState.wildcardAppTokenSteps.record(jobName, app, stepID)
 	return steps
 }
 
@@ -110,7 +114,8 @@ func (c *Compiler) validateAppTokenPermissions(workflow map[string]any, strict b
 	if !ok {
 		return nil
 	}
-	seenGeneratedWildcardSteps := make(map[appTokenStepKey]bool)
+	// An authored lookalike cannot reuse a generated step's exemption.
+	origins := maps.Clone(c.compileState.wildcardAppTokenSteps)
 	for jobName, jobValue := range jobs {
 		job, ok := jobValue.(map[string]any)
 		if !ok {
@@ -139,12 +144,12 @@ func (c *Compiler) validateAppTokenPermissions(workflow map[string]any, strict b
 			if requireRevocation && !hasAppTokenRevocation(with) {
 				return fmt.Errorf("gateway-dispatch requires actions/create-github-app-token in job %q to revoke its token; remove skip-token-revoke or set it to false", jobName)
 			}
-			if !hasExplicitAppTokenRepositories(with) && !c.hasGeneratedWildcardAppTokenStep(jobName, step, with, seenGeneratedWildcardSteps) {
+			if !hasExplicitAppTokenRepositories(with) && !origins.consume(jobName, step, with) {
 				msg := fmt.Sprintf("actions/create-github-app-token in job %q has no explicit repositories input; add repositories: ${{ github.repository }} to scope the token to the current repository", jobName)
 				if strict {
 					return fmt.Errorf("strict mode: %s", msg)
 				}
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
+				c.emitDiagnostic(console.FormatWarningMessage(msg))
 				c.IncrementWarningCount()
 			}
 			if hasExplicitAppTokenPermission(with) {
@@ -158,7 +163,7 @@ func (c *Compiler) validateAppTokenPermissions(workflow map[string]any, strict b
 			if strict {
 				return fmt.Errorf("strict mode: %s", msg)
 			}
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
+			c.emitDiagnostic(console.FormatWarningMessage(msg))
 			c.IncrementWarningCount()
 		}
 	}

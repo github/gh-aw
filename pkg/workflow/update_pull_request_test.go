@@ -67,7 +67,7 @@ This workflow tests the update-pull-request required-labels and required-title-p
 	if workflowData.SafeOutputs.UpdatePullRequests.RequiredAuthor != "app/workflow-bot" {
 		t.Fatalf("Expected required-author to be 'app/workflow-bot', got '%s'", workflowData.SafeOutputs.UpdatePullRequests.RequiredAuthor)
 	}
-	handlerConfig := handlerRegistry["update_pull_request"](workflowData.SafeOutputs)
+	handlerConfig := runtimeSafeOutputBuilder("update_pull_request")(workflowData.SafeOutputs)
 	if handlerConfig["required_author"] != "app/workflow-bot" {
 		t.Fatalf("Expected runtime required_author to be 'app/workflow-bot', got '%v'", handlerConfig["required_author"])
 	}

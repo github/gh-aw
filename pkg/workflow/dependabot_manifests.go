@@ -34,8 +34,8 @@ const copilotSDKInventoryDir = "gh-aw-dependencies/copilot-sdk"
 func (c *Compiler) generateCopilotSDKNpmInventories(workflows []*WorkflowData, configDir string) ([]string, error) {
 	selected := make(map[*copilotSDKNPMProject]bool)
 	for _, data := range workflows {
-		c.forEachManifestEngine(data, func(engine *WorkflowData) {
-			if runtimeID, _ := c.resolveManifestEngine(engine); runtimeID == "copilot" {
+		c.forEachManifestEngine(data, func(engine *EngineConfig, def *EngineDefinition) {
+			if runtimeID, _ := c.resolveManifestEngine(engine.ID, def); runtimeID == "copilot" {
 				if project := selectCopilotSDKInstallSpec(engine).npm; project != nil {
 					selected[project] = true
 				}

@@ -25,6 +25,7 @@ type frontmatterParseResult struct {
 	isSharedWorkflow         bool
 	document                 *aw.Document
 	skills                   skills.Config
+	schedules                scheduleAnnotations
 	// isRedirectOnly is true when the file has a redirect field but no 'on' trigger.
 	// Such files are redirect-only placeholders that point to a workflow's new location.
 	isRedirectOnly bool
@@ -100,7 +101,8 @@ func (c *Compiler) parseFrontmatterSection(markdownPath string) (*frontmatterPar
 	}
 
 	// Preprocess schedule fields to convert human-friendly format to cron expressions
-	if err := c.preprocessScheduleFields(result.Frontmatter, cleanPath, contentString); err != nil {
+	schedules, err := c.preprocessScheduleFields(result.Frontmatter, cleanPath, contentString)
+	if err != nil {
 		orchestratorFrontmatterLog.Printf("Schedule preprocessing failed: %v", err)
 		return nil, err
 	}
@@ -136,6 +138,7 @@ func (c *Compiler) parseFrontmatterSection(markdownPath string) (*frontmatterPar
 	parsed := createFrontmatterParseResult(cleanPath, content, result, frontmatterForValidation)
 	parsed.document = document
 	parsed.skills = skillsCfg
+	parsed.schedules = schedules
 	return parsed, nil
 }
 
@@ -261,7 +264,7 @@ func (c *Compiler) validateMainWorkflowSchemaAndEventFilters(cleanPath string, f
 			return skills.Config{}, err
 		}
 		orchestratorFrontmatterLog.Printf("Push branch/tag scope warning (non-strict mode): %v", err)
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(err.Error()))
+		c.emitDiagnostic(console.FormatWarningMessage(err.Error()))
 		c.IncrementWarningCount()
 	}
 
@@ -308,7 +311,7 @@ func (c *Compiler) emitMainWorkflowWarnings(cleanPath, markdown string) {
 	// the compiler converts double quotes to single quotes automatically — but authors
 	// should fix the source to use single quotes to keep it consistent with the output.
 	for _, w := range detectDoubleQuotedExperimentComparisons(markdown) {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(cleanPath, "warning", w))
+		c.emitDiagnostic(formatCompilerMessage(cleanPath, "warning", w))
 		c.IncrementWarningCount()
 	}
 
@@ -316,7 +319,7 @@ func (c *Compiler) emitMainWorkflowWarnings(cleanPath, markdown string) {
 	// Keeping separators on their own lines improves compatibility with the
 	// template renderer and avoids brittle inline condition blocks.
 	for _, w := range detectMidlineTemplateSeparators(markdown) {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(cleanPath, "warning", w))
+		c.emitDiagnostic(formatCompilerMessage(cleanPath, "warning", w))
 		c.IncrementWarningCount()
 	}
 }

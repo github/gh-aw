@@ -29,7 +29,7 @@ func TestSerenaGoRuntimeExposure(t *testing.T) {
 			compiler := NewCompiler()
 			data, err := compiler.ParseWorkflowFile(workflowPath)
 			require.NoError(t, err)
-			require.Empty(t, data.Slices.Runtimes.Merged, "host-only Serena setup must not opt into runtime network domains")
+			require.Empty(t, data.Runtimes.Merged, "host-only Serena setup must not opt into runtime network domains")
 			require.NoError(t, compiler.CompileWorkflow(workflowPath))
 			content, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
 			require.NoError(t, err)

@@ -65,8 +65,8 @@ func TestSandboxRuntimeProfiles(t *testing.T) {
 func TestValidateSandboxRuntimeProfile(t *testing.T) {
 	newWorkflowData := func(agent *AgentSandboxConfig) *WorkflowData {
 		return &WorkflowData{
-			Tools:  map[string]any{"github": map[string]any{"mode": "remote"}},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: agent}},
+			Tools:   NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
+			Sandbox: SandboxConfig{Agent: agent},
 		}
 	}
 

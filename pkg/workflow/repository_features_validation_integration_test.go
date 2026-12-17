@@ -36,7 +36,7 @@ func TestRepositoryFeaturesValidationIntegration(t *testing.T) {
 
 	// Test checking discussions
 	t.Run("check_discussions", func(t *testing.T) {
-		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(repo.name, repo.host, false)
+		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(diagnosticSink{}, repo.name, repo.host, false)
 		if err != nil {
 			t.Errorf("Failed to check discussions: %v", err)
 		}
@@ -45,7 +45,7 @@ func TestRepositoryFeaturesValidationIntegration(t *testing.T) {
 
 	// Test checking issues
 	t.Run("check_issues", func(t *testing.T) {
-		hasIssues, err := checkRepositoryHasIssuesOnHost(repo.name, repo.host, false)
+		hasIssues, err := checkRepositoryHasIssuesOnHost(diagnosticSink{}, repo.name, repo.host, false)
 		if err != nil {
 			t.Errorf("Failed to check issues: %v", err)
 		}
@@ -75,7 +75,7 @@ func TestRepositoryFeaturesValidationIntegration(t *testing.T) {
 		}
 
 		// Log the discussion status for debugging
-		hasDiscussions, checkErr := checkRepositoryHasDiscussionsOnHost(repo.name, repo.host, false)
+		hasDiscussions, checkErr := checkRepositoryHasDiscussionsOnHost(diagnosticSink{}, repo.name, repo.host, false)
 		if checkErr != nil {
 			t.Logf("Could not verify discussions status: %v", checkErr)
 			return
@@ -94,7 +94,7 @@ func TestRepositoryFeaturesValidationIntegration(t *testing.T) {
 		compiler := NewCompiler()
 		err := compiler.validateRepositoryFeatures(workflowData)
 
-		hasIssues, checkErr := checkRepositoryHasIssuesOnHost(repo.name, repo.host, false)
+		hasIssues, checkErr := checkRepositoryHasIssuesOnHost(diagnosticSink{}, repo.name, repo.host, false)
 		if checkErr != nil {
 			t.Logf("Could not verify issues status: %v", checkErr)
 			return
@@ -154,7 +154,7 @@ Test workflow for discussions validation.
 
 	// Try to compile the workflow
 	compiler := NewCompiler()
-	compiler.SetNoEmit(true) // Don't write lock file
+	compiler.noEmit = true // Don't write lock file
 
 	err = compiler.CompileWorkflow(workflowPath)
 
@@ -165,7 +165,7 @@ Test workflow for discussions validation.
 	}
 
 	// Log the discussion status for debugging
-	hasDiscussions, checkErr := checkRepositoryHasDiscussionsOnHost(repo.name, repo.host, false)
+	hasDiscussions, checkErr := checkRepositoryHasDiscussionsOnHost(diagnosticSink{}, repo.name, repo.host, false)
 	if checkErr != nil {
 		t.Logf("Could not verify discussions status: %v", checkErr)
 		return

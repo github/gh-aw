@@ -45,8 +45,8 @@ func assertInvalidAWJSONWarning(t *testing.T, content string) {
 	if !strings.Contains(stderr, strconv.Itoa(DefaultActionFailureIssueExpiresHours)) {
 		t.Fatalf("Expected warning to mention fallback %d, got: %s", DefaultActionFailureIssueExpiresHours, stderr)
 	}
-	if compiler.GetWarningCount() != 1 {
-		t.Fatalf("Expected warning count 1, got %d", compiler.GetWarningCount())
+	if compiler.BatchReport().WarningCount != 1 {
+		t.Fatalf("Expected warning count 1, got %d", compiler.BatchReport().WarningCount)
 	}
 }
 

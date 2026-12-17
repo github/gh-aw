@@ -233,11 +233,11 @@ func workflowModelAliasOverrides(merged map[string][]string) map[string][]string
 
 // applyModelAliasOverridesEnv sets envVar to the workflow-defined and imported aliases as
 // JSON, or leaves it unset when there are none.
-func applyModelAliasOverridesEnv(env map[string]string, envVar string, data *WorkflowData) {
+func applyModelAliasOverridesEnv(env map[string]string, envVar string, data *EngineRun) {
 	if data == nil {
 		return
 	}
-	overrides := workflowModelAliasOverrides(data.Slices.ModelPolicy.Aliases)
+	overrides := workflowModelAliasOverrides(data.ModelPolicy().Aliases)
 	if len(overrides) == 0 {
 		return
 	}
@@ -255,14 +255,14 @@ const modelCatalogEnvVar = "GH_AW_MODEL_CATALOG"
 
 // applyModelAliasesEnv sets modelAliasesEnvVar to the workflow-defined and imported aliases,
 // and modelCatalogEnvVar when the workflow disables live model-catalogue resolution.
-func applyModelAliasesEnv(env map[string]string, data *WorkflowData) {
+func applyModelAliasesEnv(env map[string]string, data *EngineRun) {
 	applyModelAliasOverridesEnv(env, modelAliasesEnvVar, data)
 	applyModelCatalogEnv(env, data)
 }
 
 // applyModelCatalogEnv sets modelCatalogEnvVar to "false" for `engine.model-catalog: false`.
-func applyModelCatalogEnv(env map[string]string, data *WorkflowData) {
-	if data != nil && data.EngineConfig != nil && data.EngineConfig.ModelCatalogDisabled {
+func applyModelCatalogEnv(env map[string]string, data *EngineRun) {
+	if data != nil && data.EngineConfig() != nil && data.EngineConfig().ModelCatalogDisabled {
 		env[modelCatalogEnvVar] = "false"
 	}
 }

@@ -92,11 +92,11 @@ func TestPrepareRuntimeSetupAndCheckoutInfo_UVCacheValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				CustomSteps: "steps:\n  - name: Custom uv setup\n    uses: astral-sh/setup-uv@v5\n    with:\n" + tt.with,
+				Steps: "steps:\n  - name: Custom uv setup\n    uses: astral-sh/setup-uv@v5\n    with:\n" + tt.with,
 			}
 			compiler := &Compiler{strictMode: tt.strictMode}
 
-			_, _, err := compiler.prepareRuntimeSetupAndCheckoutInfo(data)
+			_, customSteps, _, err := compiler.prepareRuntimeSetupAndCheckoutInfo(compiler.engineBinding, data, data.Steps)
 			if tt.expectError {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), `step "Custom uv setup"`)
@@ -107,14 +107,14 @@ func TestPrepareRuntimeSetupAndCheckoutInfo_UVCacheValidation(t *testing.T) {
 			}
 
 			if tt.expectWarning {
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			} else {
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
-			assert.Contains(t, data.CustomSteps, "version: '0.8.0'")
+			assert.Contains(t, data.Steps, "version: '0.8.0'")
 			if tt.name == "disabled cache setting is valid" {
-				assert.Contains(t, data.CustomSteps, "enable-cache: false")
-				assert.Contains(t, data.CustomSteps, "python-downloads: false")
+				assert.Contains(t, customSteps, "enable-cache: false")
+				assert.Contains(t, customSteps, "python-downloads: false")
 			}
 		})
 	}
@@ -122,7 +122,7 @@ func TestPrepareRuntimeSetupAndCheckoutInfo_UVCacheValidation(t *testing.T) {
 
 func TestPrepareRuntimeSetupAndCheckoutInfo_UVCacheValidationWithoutUVCommand(t *testing.T) {
 	data := &WorkflowData{
-		CustomSteps: `steps:
+		Steps: `steps:
   - name: Custom uv setup
     uses: astral-sh/setup-uv@v5
     with:
@@ -131,11 +131,11 @@ func TestPrepareRuntimeSetupAndCheckoutInfo_UVCacheValidationWithoutUVCommand(t 
 	}
 	compiler := &Compiler{}
 
-	runtimeSteps, _, err := compiler.prepareRuntimeSetupAndCheckoutInfo(data)
+	runtimeSteps, customSteps, _, err := compiler.prepareRuntimeSetupAndCheckoutInfo(compiler.engineBinding, data, data.Steps)
 	require.NoError(t, err)
 	assert.Empty(t, runtimeSteps)
-	assert.Equal(t, 1, compiler.GetWarningCount())
-	assert.Contains(t, data.CustomSteps, "version: '0.8.0'")
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
+	assert.Contains(t, customSteps, "version: '0.8.0'")
 }
 
 func TestCustomSetupUVCacheWarningsAcceptsExplicitFalse(t *testing.T) {

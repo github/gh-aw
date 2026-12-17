@@ -110,7 +110,7 @@ engine: copilot
 
 	markdownPath := filepath.Join(workflowsDir, "gateway.md")
 
-	imported, err := extractCallWorkflowPermissionImport("worker-no-perms", markdownPath)
+	imported, err := extractCallWorkflowPermissionImport(new(workflowReadRecorder), "worker-no-perms", markdownPath)
 	require.NoError(t, err, "Should not error when markdown worker has no permissions")
 	require.NotNil(t, imported)
 	assert.Contains(t, imported.permissions.RenderToYAML(), "contents: read")
@@ -139,7 +139,7 @@ jobs:
 
 	markdownPath := filepath.Join(workflowsDir, "gateway.md")
 
-	imported, err := extractCallWorkflowPermissionImport("worker-review", markdownPath)
+	imported, err := extractCallWorkflowPermissionImport(new(workflowReadRecorder), "worker-review", markdownPath)
 	require.NoError(t, err, "Should extract imported permissions without error")
 	require.NotNil(t, imported, "Should return import metadata")
 	require.NotNil(t, imported.permissions, "Should include permissions")
@@ -164,7 +164,7 @@ func TestBuildCallWorkflowPermissionsComment_NilInputs(t *testing.T) {
 func TestBuildCallWorkflowJobs_SetsPermissionsFromLockYML(t *testing.T) {
 	t.Setenv("GH_AW_WORKFLOWS_DIR", "")
 
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
@@ -199,7 +199,7 @@ jobs:
 	workflowData := &WorkflowData{
 		// Caller declares its own envelope; the caller already covers all of the worker's
 		// needs so the effective permissions equal the caller's declared permissions.
-		Permissions: "permissions:\n  contents: write\n  issues: write\n  pull-requests: write",
+		Permissions: NewPermissionsContentsWriteIssuesWritePRWrite(),
 		SafeOutputs: &SafeOutputsConfig{
 			CallWorkflow: &CallWorkflowConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: new("1")},
@@ -211,7 +211,7 @@ jobs:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(markdownPath), workflowData)
 	require.NoError(t, err, "Should build call-workflow jobs without error")
 	assert.Equal(t, []string{"call-worker-docs"}, jobNames, "Should generate the job")
 
@@ -224,10 +224,10 @@ jobs:
 		"Review the called workflow's job-level permissions in ./.github/workflows/worker-docs.lock.yml.",
 		"Job should point reviewers to the compiled worker workflow")
 	assert.NotEmpty(t, job.Permissions, "Job should have permissions set")
-	assert.Contains(t, job.Permissions, "contents: write", "Permissions should include contents: write")
-	assert.Contains(t, job.Permissions, "issues: write", "Permissions should include issues: write")
-	assert.NotContains(t, job.Permissions, "id-token: write", "A lock-only worker without OIDC must not gain that permission")
-	assert.Contains(t, job.Permissions, "pull-requests: write", "Permissions should include pull-requests: write")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: write", "Permissions should include contents: write")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "issues: write", "Permissions should include issues: write")
+	assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token: write", "A lock-only worker without OIDC must not gain that permission")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "pull-requests: write", "Permissions should include pull-requests: write")
 }
 
 // TestBuildCallWorkflowJobs_SetsPermissionsFromMD tests that call-workflow jobs carry the
@@ -237,7 +237,7 @@ jobs:
 func TestBuildCallWorkflowJobs_SetsPermissionsFromMD(t *testing.T) {
 	t.Setenv("GH_AW_WORKFLOWS_DIR", "")
 
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
@@ -261,7 +261,7 @@ permissions:
 
 	workflowData := &WorkflowData{
 		// Caller and worker declare the same permissions, so the effective permissions equal this.
-		Permissions: "permissions:\n  contents: read\n  issues: write",
+		Permissions: NewPermissionsContentsReadIssuesWrite(),
 		SafeOutputs: &SafeOutputsConfig{
 			CallWorkflow: &CallWorkflowConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -273,7 +273,7 @@ permissions:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(markdownPath), workflowData)
 	require.NoError(t, err, "Should build call-workflow jobs without error")
 	assert.Equal(t, []string{"call-worker-e"}, jobNames, "Should generate the job")
 
@@ -283,8 +283,8 @@ permissions:
 		"Review the called workflow's frontmatter permissions in ./.github/workflows/worker-e.md.",
 		"Job should point reviewers to the markdown worker when no compiled file exists yet")
 	assert.NotEmpty(t, job.Permissions, "Job should have permissions")
-	assert.Contains(t, job.Permissions, "contents: read", "Permissions should include contents: read")
-	assert.Contains(t, job.Permissions, "issues: write", "Permissions should include issues: write")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: read", "Permissions should include contents: read")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "issues: write", "Permissions should include issues: write")
 }
 
 // TestBuildCallWorkflowJobs_WorkerPermissionsElevateCallerPermissions tests the core fix:
@@ -293,7 +293,7 @@ permissions:
 // This prevents GitHub's startup_failure when a reusable workflow job requests a
 // permission level greater than the caller grants.
 func TestBuildCallWorkflowJobs_WorkerPermissionsElevateCallerPermissions(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
@@ -326,7 +326,7 @@ jobs:
 	workflowData := &WorkflowData{
 		// Caller declares only contents: read and pull-requests: read — insufficient for
 		// the worker which needs issues: write and pull-requests: write.
-		Permissions: "permissions:\n  contents: read\n  pull-requests: read",
+		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionPullRequests: PermissionRead}),
 		SafeOutputs: &SafeOutputsConfig{
 			CallWorkflow: &CallWorkflowConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -338,7 +338,7 @@ jobs:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(markdownPath), workflowData)
 	require.NoError(t, err, "Should build call-workflow jobs without error")
 	assert.Equal(t, []string{"call-worker-g"}, jobNames, "Should generate the job")
 
@@ -347,15 +347,15 @@ jobs:
 	assert.NotEmpty(t, job.Permissions, "Job should have permissions")
 	// The call-* job must carry the union of caller + worker permissions so that GitHub
 	// does not reject the call at startup:
-	assert.Contains(t, job.Permissions, "contents: read", "Should include contents: read from caller")
-	assert.Contains(t, job.Permissions, "issues: write", "Should include issues: write elevated from worker")
-	assert.Contains(t, job.Permissions, "pull-requests: write", "Should include pull-requests: write elevated from worker (overrides caller's read)")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: read", "Should include contents: read from caller")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "issues: write", "Should include issues: write elevated from worker")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "pull-requests: write", "Should include pull-requests: write elevated from worker (overrides caller's read)")
 }
 
 // TestBuildCallWorkflowJobs_NoPermissionsWhenWorkerHasNone tests that call-workflow
 // jobs omit the permissions block when the worker's jobs have no permissions
 func TestBuildCallWorkflowJobs_NoPermissionsWhenWorkerHasNone(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
@@ -387,7 +387,7 @@ jobs:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(markdownPath), workflowData)
 	require.NoError(t, err, "Should build call-workflow jobs without error")
 	assert.Equal(t, []string{"call-worker-f"}, jobNames, "Should generate the job")
 
@@ -396,12 +396,26 @@ jobs:
 	assert.Empty(t, job.Permissions, "Job should have no permissions when worker has none")
 }
 
+func TestCallWorkflowJobYAMLOutput_EmptyCallerWithoutWorkerPermissions(t *testing.T) {
+	compiler := newJobBuilderCompiler()
+	job := &Job{Name: "call-worker", Uses: "./.github/workflows/worker.yml"}
+	data := &WorkflowData{Permissions: NewPermissionsEmpty()}
+	require.NoError(t, compiler.addCallWorkflowPermissions(job, data, "worker", ""))
+	require.NoError(t, compiler.jobManager.AddJob(job))
+
+	var yamlBuf strings.Builder
+	compiler.jobManager.WriteJobsYAML(&yamlBuf)
+	assert.Contains(t, yamlBuf.String(), "uses: ./.github/workflows/worker.yml")
+	assert.NotContains(t, yamlBuf.String(), "permissions:")
+	assert.Empty(t, job.PermissionsComment)
+}
+
 // TestCallWorkflowJobYAMLOutput_WithPermissions tests that the YAML output of a
 // call-workflow job includes the union of the caller's declared permissions and the
 // worker's required permissions. When the caller already covers the worker's needs,
 // the effective permissions equal the caller's declared permissions.
 func TestCallWorkflowJobYAMLOutput_WithPermissions(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
@@ -428,7 +442,7 @@ jobs:
 	workflowData := &WorkflowData{
 		// Caller's declared permissions — caller already covers the worker's needs so the
 		// effective permissions equal the caller's declared permissions.
-		Permissions: "permissions:\n  contents: write\n  issues: write\n  pull-requests: write",
+		Permissions: NewPermissionsContentsWriteIssuesWritePRWrite(),
 		SafeOutputs: &SafeOutputsConfig{
 			CallWorkflow: &CallWorkflowConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -440,7 +454,7 @@ jobs:
 		},
 	}
 
-	_, err := compiler.buildCallWorkflowJobs(workflowData, markdownPath)
+	_, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(markdownPath), workflowData)
 	require.NoError(t, err, "Should build jobs without error")
 
 	var yamlBuf strings.Builder

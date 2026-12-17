@@ -10,6 +10,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml/ast"
+	yamlparser "github.com/goccy/go-yaml/parser"
 )
 
 // resolveActions bridges existing jobs to the typed graph. Existing YAML remains
@@ -53,7 +55,7 @@ func (jm *JobManager) resolveActions() error {
 			}
 			job.Outputs[string(key)] = rendered
 		}
-		if typed := original.Actions; typed != nil {
+		if typed := original.actionsContribution(); typed != nil {
 			if err := lowerActionsContribution(&job, typed, irJob.ID, resolved); err != nil {
 				return fmt.Errorf("lowering Actions workflow job %q: %w", name, err)
 			}
@@ -68,6 +70,18 @@ func (jm *JobManager) resolveActions() error {
 		lowered[name] = &job
 	}
 	jm.jobs = lowered
+	return nil
+}
+
+func (job *Job) actionsContribution() *actions.Job {
+	if job.Actions != nil {
+		return job.Actions
+	}
+	for _, slot := range job.stepSlots {
+		if len(slot.steps) > 0 {
+			return &actions.Job{}
+		}
+	}
 	return nil
 }
 
@@ -88,7 +102,7 @@ func jobToActions(original *Job) (*actions.Job, error) {
 		// typed consumers validate and depend on them.
 		job.Outputs[actions.OutputName(key)] = actions.Literal(value)
 	}
-	typed := original.Actions
+	typed := original.actionsContribution()
 	if typed == nil {
 		return job, nil
 	}
@@ -107,17 +121,81 @@ func jobToActions(original *Job) (*actions.Job, error) {
 		}
 		job.Outputs[key] = value
 	}
-	if len(original.Steps) > 0 {
-		var steps []map[string]any
-		if err := yaml.Unmarshal([]byte(strings.Join(original.Steps, "")), &steps); err != nil {
-			return nil, fmt.Errorf("indexing legacy steps in job %q: %w", name, err)
-		}
-		for _, fields := range steps {
-			job.Steps = append(job.Steps, actions.RawStep{Fields: fields})
-		}
+	if err := indexJobSteps(job, original.Steps, original.stepSlots); err != nil {
+		return nil, err
 	}
 	job.Steps = append(job.Steps, typed.Steps...)
 	return job, nil
+}
+
+func indexJobSteps(job *actions.Job, legacy []string, slots []jobStepSlot) error {
+	// Decode the complete legacy sequence so aliases can cross slot boundaries.
+	var steps []map[string]any
+	if err := yaml.Unmarshal([]byte(strings.Join(legacy, "")), &steps); err != nil {
+		return fmt.Errorf("indexing legacy steps in job %q: %w", job.ID, err)
+	}
+	appendLegacy := func(segment []map[string]any) {
+		for _, fields := range segment {
+			job.Steps = append(job.Steps, actions.RawStep{Fields: fields})
+		}
+	}
+	fragment := 0
+	for _, slot := range slots {
+		if len(slot.steps) == 0 {
+			continue
+		}
+		if slot.before < fragment || slot.before > len(legacy) {
+			return fmt.Errorf("job %q has invalid step slot %q at fragment %d", job.ID, slot.name, slot.before)
+		}
+		count, err := countLegacySteps(legacy[fragment:slot.before])
+		if err != nil {
+			return fmt.Errorf("job %q has invalid legacy steps before slot %q: %w", job.ID, slot.name, err)
+		}
+		if count > len(steps) {
+			return fmt.Errorf("job %q step slot %q is not between complete legacy steps", job.ID, slot.name)
+		}
+		appendLegacy(steps[:count])
+		job.Steps = append(job.Steps, slot.steps...)
+		fragment, steps = slot.before, steps[count:]
+	}
+	if fragment > 0 && fragment < len(legacy) {
+		count, err := countLegacySteps(legacy[fragment:])
+		if err != nil {
+			return fmt.Errorf("job %q has invalid legacy steps after the last slot: %w", job.ID, err)
+		}
+		if count != len(steps) {
+			return fmt.Errorf("job %q last step slot is not between complete legacy steps", job.ID)
+		}
+	}
+	appendLegacy(steps)
+	return nil
+}
+
+// Parse only the syntax of a segment; decoding it would lose shared anchors.
+func countLegacySteps(legacy []string) (int, error) {
+	sequence, err := parseLegacyStepSequence(legacy)
+	if err != nil || sequence == nil {
+		return 0, err
+	}
+	return len(sequence.Values), nil
+}
+
+func parseLegacyStepSequence(legacy []string) (*ast.SequenceNode, error) {
+	if len(legacy) == 0 {
+		return nil, nil
+	}
+	source, err := yamlparser.ParseBytes([]byte(strings.Join(legacy, "")), 0)
+	if err != nil {
+		return nil, err
+	}
+	if len(source.Docs) == 0 || source.Docs[0].Body == nil {
+		return nil, nil
+	}
+	sequence, ok := source.Docs[0].Body.(*ast.SequenceNode)
+	if !ok {
+		return nil, errors.New("expected a sequence of complete legacy steps")
+	}
+	return sequence, nil
 }
 
 func copyEnclosingJobSettings(job *actions.Job, original *Job, typed *actions.Job) {
@@ -197,17 +275,31 @@ func lowerActionsContribution(job *Job, typed *actions.Job, id actions.JobID, re
 		job.Env[key] = rendered
 	}
 	job.Steps = slices.Clone(job.Steps)
-	for _, step := range typed.Steps {
-		fields, err := actions.LowerStep(step, id, resolved)
-		if err != nil {
+	job.stepSlots = slices.Clone(job.stepSlots)
+	job.checkoutStepStarts = slices.Clone(job.checkoutStepStarts)
+	for i, slot := range job.stepSlots {
+		if err := job.lowerStepSlot(slot, resolved); err != nil {
 			return err
 		}
-		rendered, err := ConvertStepToYAML(fields)
-		if err != nil {
-			return err
-		}
-		job.Steps = append(job.Steps, rendered)
+		job.stepSlots[i].steps = nil
 	}
+	return job.lowerStepSlot(jobStepSlot{before: len(job.Steps), steps: typed.Steps}, resolved)
+}
+
+func (job *Job) lowerStepSlot(slot jobStepSlot, resolved *actions.Workflow) error {
+	var steps []string
+	for _, step := range slot.steps {
+		fields, err := actions.LowerStep(step, actions.JobID(job.Name), resolved)
+		if err != nil {
+			return err
+		}
+		rendered, err := convertStepToYAML(fields, slot.fieldOrder)
+		if err != nil {
+			return err
+		}
+		steps = append(steps, rendered)
+	}
+	job.insertLegacySteps(slot.before, steps)
 	return nil
 }
 

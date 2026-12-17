@@ -79,7 +79,7 @@ func TestConnectorAssemblyExampleCompilation(t *testing.T) {
 			require.NoError(t, os.CopyFS(root, os.DirFS(connectorAssemblyFixture)))
 			c := NewCompiler()
 			c.gitRoot = root
-			c.SetActionMode(ActionModeDev)
+			c.actionMode = ActionModeDev
 			c.version = "v0.0.0-1-g683ddf9617"
 			path := filepath.Join(root, ".github/workflows", name+".md")
 			require.NoError(t, c.CompileWorkflow(path))
@@ -163,7 +163,7 @@ func TestConnectorAssemblyExampleWorkQueueEffectsRejected(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, content, 0600))
 	c := NewCompiler()
 	c.gitRoot = root
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 	c.version = "v0.0.0-1-g683ddf9617"
 	require.ErrorContains(t, c.CompileWorkflow(path), "requires a trusted per-Claim delivery adapter")
 	_, err = os.Stat(strings.TrimSuffix(path, ".md") + ".lock.yml")

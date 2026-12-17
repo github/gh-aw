@@ -134,7 +134,7 @@ test("PageIndex lock and source changes trigger an independent hash-locked insta
   assert.match(job, /^      run: make test-pageindex-workflow$/m);
 });
 
-test("LangGraph source and lock changes trigger an independent pinned-wheel smoke", () => {
+test("LangGraph source and lock changes trigger independent agent and detector pinned-wheel smokes", () => {
   const triggers = workflow.split("\njobs:\n")[0];
   for (const event of ["push", "pull_request"]) {
     const trigger = triggers.match(new RegExp(`^  ${event}:\\n((?: {4}.*\\n)+)`, "m"))[1];
@@ -147,7 +147,7 @@ test("LangGraph source and lock changes trigger an independent pinned-wheel smok
   assert.doesNotMatch(job, /continue-on-error:/);
   assert.match(job, /^        python-version: "3\.12"$/m);
   assert.match(job, /^        GH_AW_LANGGRAPH_REAL_SMOKE: "1"$/m);
-  assert.match(job, /^      run: go test \.\/pkg\/workflow -run '\^TestLangGraphPinnedPackageSmoke\$' -count=1 -timeout=10m$/m);
+  assert.match(job, /^      run: go test \.\/pkg\/workflow -run '\^TestLangGraph\(PinnedPackageSmoke\|DetectionScratch\)\$' -count=1 -timeout=10m$/m);
 });
 
 test("CGO unit tests use 12 disjoint shards with complete test-name coverage", () => {

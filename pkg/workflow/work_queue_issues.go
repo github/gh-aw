@@ -1,10 +1,10 @@
 package workflow
 
 import (
-	"fmt"
 	"strings"
 
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue"
 )
 
 func workQueueProjectorPermissions() *Permissions {
@@ -29,38 +29,42 @@ func (c *Compiler) workQueueProjectorTokenSteps(data *WorkflowData, job string) 
 	return steps
 }
 
-func (c *Compiler) addWorkQueueProjectorToken(steps *[]string, data *WorkflowData, job string) {
+// workQueueProjectorToken is the credential a job's queue step projects Issues with.
+func (c *Compiler) workQueueProjectorToken(data *WorkflowData, job string) string {
 	if usesTokenBrokerSafeOutputs(data) {
 		if job == "activation" {
-			*steps = append(*steps, "          github-token: ${{ steps.work-queue-activation-broker-token.outputs.token }}\n")
-		} else {
-			*steps = append(*steps, "          github-token: ${{ steps.safe-outputs-app-token.outputs.token }}\n")
+			return "${{ steps.work-queue-activation-broker-token.outputs.token }}"
 		}
-		return
+		return "${{ steps.safe-outputs-app-token.outputs.token }}"
 	}
 	if data.SafeOutputs == nil || data.SafeOutputs.GitHubApp == nil {
-		c.addSafeOutputGitHubTokenForConfig(steps, data, "")
-		return
+		return resolveSafeOutputGitHubTokenForConfig(data, "", resolveSafeOutputGitHubToken, true)
 	}
-	token := "${{ steps.work-queue-projector-token.outputs.token }}"
+	token := workQueueProjectorAppToken
 	if data.SafeOutputs.GitHubApp.ShouldIgnoreMissingKey() {
 		token = combineTokenExpressions(token, resolveSafeOutputGitHubToken(data.SafeOutputs.GitHubToken))
 	}
-	*steps = append(*steps, fmt.Sprintf("          github-token: %s\n", token))
+	return token
 }
 
-func workQueueIssuesConfig(data *WorkflowData) *workqueueslice.IssuesConfig {
+// workQueueProjectorAppToken is the output of the step workQueueProjectorTokenSteps mints.
+const workQueueProjectorAppToken = "${{ steps.work-queue-projector-token.outputs.token }}"
+
+func workQueueIssuesConfig(data *WorkflowData) *workqueue.IssuesSettings {
 	if data == nil {
 		return nil
 	}
-	return data.Slices.WorkQueue.EffectiveIssues()
+	return data.EffectiveTools().WorkQueue.EffectiveIssues()
 }
 
-// WorkQueueIssueMirroringEnabled reports whether any compiled workflow enables
+// WorkQueuePolicies holds bound policies in workflow order for repository generators.
+type WorkQueuePolicies []workqueueslice.Bound
+
+// IssueMirroringEnabled reports whether any compiled workflow enables
 // work queue Issue mirroring.
-func WorkQueueIssueMirroringEnabled(workflowDataList []*WorkflowData) bool {
-	for _, data := range workflowDataList {
-		if workQueueIssuesConfig(data) != nil {
+func (policies WorkQueuePolicies) IssueMirroringEnabled() bool {
+	for _, policy := range policies {
+		if policy.Issues != nil {
 			return true
 		}
 	}

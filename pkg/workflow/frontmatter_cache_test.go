@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestParsedFrontmatterCaching(t *testing.T) {
+func TestParsedPullRequestTriggers(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "frontmatter-cache-test")
 
 	tests := []struct {
@@ -66,8 +66,7 @@ engine: copilot
 			require.NoError(t, err)
 			require.NotNil(t, workflowData)
 
-			assert.NotNil(t, workflowData.ParsedFrontmatter)
-			assert.Equal(t, tt.wantPR, workflowData.Triggers.hasPullRequest)
+			assert.Equal(t, tt.wantPR, workflowData.Triggers.HasPullRequest)
 		})
 	}
 }
@@ -95,7 +94,7 @@ Test content`
 	require.NoError(t, err)
 	require.NotNil(t, workflowData)
 
-	assert.True(t, workflowData.Triggers.hasPullRequest)
+	assert.True(t, workflowData.Triggers.HasPullRequest)
 
 	// Verify the If condition was applied (draft filter should add a condition)
 	assert.NotEmpty(t, workflowData.If, "If condition should be set by draft filter")

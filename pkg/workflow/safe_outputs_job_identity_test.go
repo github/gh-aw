@@ -53,10 +53,10 @@ func TestSafeOutputsPublishingJobIdentity(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{
-				Name:     "Reusable Publisher",
-				Triggers: TriggerSummary{YAML: tc.on},
+				DisplayName: "Reusable Publisher",
+				Triggers:    TriggerSummary{YAML: tc.on},
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues: &CreateIssuesConfig{},
 				},
@@ -136,10 +136,10 @@ func TestSafeOutputsReplayPublishingJobIdentity(t *testing.T) {
 }
 
 func TestCustomSafeOutputsPublishingJobIdentity(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
-		Name:     "Reusable Custom Publisher",
-		Triggers: TriggerSummary{YAML: "on:\n  workflow_call:"},
+		DisplayName: "Reusable Custom Publisher",
+		Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:"},
 		SafeOutputs: &SafeOutputsConfig{
 			Jobs: map[string]*SafeJobConfig{
 				"custom-publisher": {
@@ -159,7 +159,7 @@ func TestCustomSafeOutputsPublishingJobIdentity(t *testing.T) {
 			},
 		},
 	}
-	names, err := compiler.buildSafeJobs(data, false)
+	names, err := compiler.buildSafeJobs(compiler.outputInputs(compiler.markdownPath), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	job, ok := compiler.jobManager.GetJob(names[0])

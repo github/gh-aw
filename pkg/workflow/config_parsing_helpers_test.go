@@ -1525,8 +1525,8 @@ func TestHandlerConfigExpressionFields(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			builder, exists := handlerRegistry[tt.handler]
-			if !exists {
+			builder := runtimeSafeOutputBuilder(tt.handler)
+			if builder == nil {
 				t.Fatalf("handler %q not found in registry", tt.handler)
 			}
 
@@ -1657,8 +1657,8 @@ func TestAllListEncodingForms(t *testing.T) {
 		if !ok {
 			t.Skip("handler test requires []string input")
 		}
-		builder, exists := handlerRegistry["create_pull_request"]
-		if !exists {
+		builder := runtimeSafeOutputBuilder("create_pull_request")
+		if builder == nil {
 			t.Fatal("create_pull_request handler not found")
 		}
 		cfg := builder(&SafeOutputsConfig{
@@ -1897,13 +1897,13 @@ func TestParsePullRequestsConfigStackedPullRequests(t *testing.T) {
 func TestCreatePullRequestHandlerConfigStackedPullRequests(t *testing.T) {
 	disabled := false
 	cfgDisabled := &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{Stacked: &disabled}}
-	handlerConfig := handlerRegistry["create_pull_request"](cfgDisabled)
+	handlerConfig := runtimeSafeOutputBuilder("create_pull_request")(cfgDisabled)
 	if got, ok := handlerConfig["stacked"]; !ok || got != false {
 		t.Errorf("expected stacked=false in handler config, got %v (present=%v)", got, ok)
 	}
 
 	cfgDefault := &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}
-	handlerConfig = handlerRegistry["create_pull_request"](cfgDefault)
+	handlerConfig = runtimeSafeOutputBuilder("create_pull_request")(cfgDefault)
 	if _, ok := handlerConfig["stacked"]; ok {
 		t.Error("expected stacked to be omitted when stacked pull requests are enabled")
 	}

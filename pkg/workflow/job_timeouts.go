@@ -51,12 +51,16 @@ func safeOutputsJobTimeoutMinutes(data *WorkflowData) int {
 // the built-in job default, the built-in default is raised to cover it. When
 // AWF enforces a literal agentTimeout, the implicit default reserves setup and
 // artifact-upload headroom above the padded execution step within runner limits.
-func resolveAgentJobTimeoutValue(data *WorkflowData) string {
+func resolveAgentJobTimeoutValue(data *WorkflowData, useSamples ...bool) string {
 	if override, ok := builtinJobTimeoutOverride(data, string(constants.AgentJobName)); ok {
 		return override
 	}
 	requiredJob := int(constants.DefaultAgentJobTimeout / time.Minute)
-	if agentTimeout := awfEnforcedAgentTimeoutMinutes(data); agentTimeout > 0 {
+	agentTimeout := 0
+	if !effectiveSamplesFlag(data, useSamples...) {
+		agentTimeout = awfEnforcedAgentTimeoutMinutes(data)
+	}
+	if agentTimeout > 0 {
 		runnerMax := agentRunnerMaxTimeoutMinutes(data)
 		paddedStep := addHeadroomWithinCap(agentTimeout, awfStepTimeoutHeadroomMinutes, minPositive(runnerMax, githubActionsMaxStepTimeoutMinutes))
 		if candidate := addHeadroomWithinCap(paddedStep, awfAgentJobHeadroomMinutes, runnerMax); candidate > requiredJob {
@@ -75,7 +79,7 @@ func resolveAgentJobTimeoutValue(data *WorkflowData) string {
 // container.agentTimeout on a non-detection agent step, it adds fixed teardown
 // headroom within explicit job-cap and runner limits so AWF's container timeout
 // expires before Actions cancels the step.
-func resolveExecutionStepTimeoutValue(data *WorkflowData) string {
+func resolveExecutionStepTimeoutValue(data *EngineRun) string {
 	agentTimeout := awfEnforcedAgentTimeoutMinutes(data)
 	if agentTimeout <= 0 {
 		return resolveStepTimeoutValue(data)
@@ -90,33 +94,32 @@ func resolveExecutionStepTimeoutValue(data *WorkflowData) string {
 // AWF is disabled, the run is a detection or samples-replay step, the AWF
 // version does not accept agentTimeout, or the configured timeout is an
 // expression.
-func awfEnforcedAgentTimeoutMinutes(data *WorkflowData) int {
-	if data == nil || data.IsDetectionRun || data.Slices.WorkflowPolicy.UseSamples || !isFirewallEnabled(data) {
+func awfEnforcedAgentTimeoutMinutes(input engineInput) int {
+	data := engineSettings(input)
+	if data == nil || workflowRunPhase(data) == runPhaseDetection || data.SkipTimeoutHeadroom() || !isFirewallEnabled(data) {
 		return 0
 	}
 	return resolveAWFAgentTimeoutMinutes(data, getFirewallConfig(data))
 }
 
-func agentStepHeadroomCapMinutes(data *WorkflowData) int {
+func agentStepHeadroomCapMinutes(data *EngineRun) int {
 	capMinutes := minPositive(agentRunnerMaxTimeoutMinutes(data), githubActionsMaxStepTimeoutMinutes)
-	if explicitJobCap, ok := builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName)); ok {
-		capMinutes = minPositive(capMinutes, explicitJobCap)
-	}
-	return capMinutes
+	return minPositive(capMinutes, data.AgentJobCapMinutes())
 }
 
 // agentRunnerMaxTimeoutMinutes returns the known GitHub Actions job timeout cap
 // for the agent job's runner, or 0 when the runner is self-hosted, custom, or
 // expression-based.
-func agentRunnerMaxTimeoutMinutes(data *WorkflowData) int {
-	if data == nil || strings.TrimSpace(data.RunsOn) == "" {
+func agentRunnerMaxTimeoutMinutes(input engineInput) int {
+	data := engineSettings(input)
+	if data == nil || strings.TrimSpace(data.RunsOn()) == "" {
 		return githubHostedRunnerMaxJobTimeoutMinutes
 	}
-	if strings.Contains(data.RunsOn, "${{") {
+	if strings.Contains(data.RunsOn(), "${{") {
 		return 0
 	}
 	var parsed map[string]any
-	if err := yaml.Unmarshal([]byte(data.RunsOn), &parsed); err != nil {
+	if err := yaml.Unmarshal([]byte(data.RunsOn()), &parsed); err != nil {
 		return 0
 	}
 	runsOn, exists := parsed["runs-on"]
@@ -218,7 +221,8 @@ func builtinJobTimeoutOverrideMinutes(data *WorkflowData, jobName string) (int, 
 // literalStepTimeoutMinutes returns the agentic execution step timeout when it
 // resolves to a compile-time integer. Expressions cannot be compared at compile
 // time and report false.
-func literalStepTimeoutMinutes(data *WorkflowData) (int, bool) {
+func literalStepTimeoutMinutes(input engineInput) (int, bool) {
+	data := engineSettings(input)
 	raw := strings.TrimSpace(resolveStepTimeoutValue(data))
 	minutes, err := strconv.Atoi(raw)
 	if err != nil || minutes <= 0 {

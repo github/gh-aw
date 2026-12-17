@@ -72,7 +72,7 @@ func teamsPublicCompiler(t *testing.T, source string, local bool) (*Compiler, *W
 	compiler := NewCompiler(WithVersion("v0.0.0-1-gabcdef0"))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	data, err := compiler.ParseWorkflowFile(path)
 	return compiler, data, path, err
 }
@@ -127,8 +127,8 @@ func TestTeamsConnectorPublicDocumentationSample(t *testing.T) {
 			require.NotContains(t, string(lock), "Checkout trusted connector runtime")
 			require.NotContains(t, string(lock), "Build trusted connector runtime")
 			require.NotContains(t, string(lock), ".gh-aw-connector-runtime")
-			require.Contains(t, data.Tools, "teams")
-			require.NotContains(t, data.Tools, "connector-teams")
+			require.Contains(t, data.Tools.ToMap(), "teams")
+			require.NotContains(t, data.Tools.ToMap(), "connector-teams")
 			for _, name := range []string{"teams-reply-to-activity", "teams-reply-with-review-card"} {
 				script := data.SafeOutputs.Scripts[name]
 				require.NotNil(t, script)

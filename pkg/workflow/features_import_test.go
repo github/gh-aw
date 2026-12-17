@@ -176,8 +176,8 @@ imports:
 	if err != nil {
 		t.Fatalf("ParseWorkflowFile failed: %v", err)
 	}
-	if !data.Slices.WorkflowPolicy.UseSamples {
-		t.Fatal("Expected UseSamples to be true from imported features.samples: true")
+	if !data.WorkflowPolicy.SamplesEnabled() {
+		t.Fatal("Expected SamplesEnabled to be true from imported features.samples: true")
 	}
 }
 

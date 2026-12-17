@@ -115,7 +115,7 @@ func TestGenerateToolsMetaJSONIncludesAddLabelsItemSchema(t *testing.T) {
 		},
 	}
 
-	metaJSON, err := generateToolsMetaJSON(data, "")
+	metaJSON, err := generateToolsMetaJSON(new(workflowReadRecorder), data, "")
 	require.NoError(t, err)
 	var meta ToolsMeta
 	require.NoError(t, json.Unmarshal([]byte(metaJSON), &meta))
@@ -142,7 +142,7 @@ func TestGenerateToolsMetaJSONPreservesAddLabelsIssueIntentRequirements(t *testi
 		},
 	}
 
-	metaJSON, err := generateToolsMetaJSON(data, "")
+	metaJSON, err := generateToolsMetaJSON(new(workflowReadRecorder), data, "")
 	require.NoError(t, err)
 	var meta ToolsMeta
 	require.NoError(t, json.Unmarshal([]byte(metaJSON), &meta))

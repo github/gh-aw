@@ -120,7 +120,7 @@ func TestResolveJobRunnerTimeouts(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := NewCompiler()
+			c := newJobBuilderCompiler()
 			data := &tt.data
 			if tt.data.SafeOutputs == nil && tt.job.Name == string(constants.SafeOutputsJobName) && tt.job.TimeoutMinutes > 0 {
 				tt.data.SafeOutputs = &SafeOutputsConfig{TimeoutMinutes: tt.job.TimeoutMinutes}

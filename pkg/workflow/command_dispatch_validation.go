@@ -17,8 +17,8 @@ func validateCommandWorkflowDispatchInputs(workflowData *WorkflowData) error {
 		return nil
 	}
 
-	hasSlashCommand := workflowData.Slices.Commands.Slash.Enabled()
-	hasLabelCommand := workflowData.Slices.Commands.Label.Enabled()
+	hasSlashCommand := workflowData.Triggers.Commands.Slash.Enabled()
+	hasLabelCommand := workflowData.Triggers.Commands.Label.Enabled()
 	if !hasSlashCommand && !hasLabelCommand {
 		return nil
 	}
@@ -26,9 +26,9 @@ func validateCommandWorkflowDispatchInputs(workflowData *WorkflowData) error {
 	commandDispatchValidationLog.Printf("Validating workflow_dispatch inputs: slash_command=%v, label_command=%v",
 		hasSlashCommand, hasLabelCommand)
 
-	inputsMap := workflowData.Triggers.dispatchInputs
+	inputsMap := workflowData.Triggers.DispatchInputs
 	for inputName, input := range inputsMap {
-		if input.required {
+		if input.Required {
 			var triggerNames []string
 			if hasSlashCommand {
 				triggerNames = append(triggerNames, "slash_command")

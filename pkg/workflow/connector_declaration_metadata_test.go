@@ -50,21 +50,20 @@ func TestConnectorDeclarationMetadata(t *testing.T) {
 					require.Equal(t, experimental, data.Connectors.Resolved["tracker"].Experimental)
 					require.Equal(t, []string{reference}, data.Connectors.Resolved["tracker"].Docs)
 					for _, batchMode := range []bool{false, true} {
-						compiler := NewCompiler()
-						compiler.SetBatchMode(batchMode)
+						compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})
 						var output bytes.Buffer
 						compiler.emitExperimentalFeatureWarningsTo(data, &output)
 						if experimental {
-							require.Equal(t, 1, compiler.GetWarningCount())
+							require.Equal(t, 1, compiler.BatchReport().WarningCount)
 							if batchMode {
 								require.Empty(t, output.String())
-								require.Equal(t, 1, compiler.GetExperimentalFeatureUsage()["Using experimental feature: connectors.tracker"])
+								require.Equal(t, 1, compiler.BatchReport().FeatureUsage["Using experimental feature: connectors.tracker"])
 							} else {
 								require.Contains(t, output.String(), "Using experimental feature: connectors.tracker")
 							}
 						} else {
 							require.Empty(t, output.String())
-							require.Zero(t, compiler.GetWarningCount())
+							require.Zero(t, compiler.BatchReport().WarningCount)
 						}
 					}
 				}
@@ -125,7 +124,7 @@ func TestAWConnectorWithSkipIfDecision(t *testing.T) {
 	path := filepath.Join(root, "connector-decision.md")
 	data, err := c.ParseWorkflowString(source, path)
 	require.NoError(t, err)
-	require.Equal(t, []string{"Is there no actionable work remaining?"}, data.Slices.SkipIfDecision.Questions)
+	require.Equal(t, []string{"Is there no actionable work remaining?"}, data.SkipIfDecision.Questions)
 	connector := data.Connectors.Resolved["tracker"]
 	require.NotNil(t, connector)
 	require.NotNil(t, connector.Agent)

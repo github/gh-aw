@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-async function observe(convention, mode) {
+async function observe(convention, mode, includeArtifacts = true) {
   const capture = path.join(root, "capture.json");
   const result = await runHarness({
     launch: {
@@ -41,7 +41,7 @@ async function observe(convention, mode) {
     },
     prompt: "detector instructions",
     sink,
-    artifactsDir: path.relative(process.cwd(), artifactsDir),
+    artifactsDir: includeArtifacts ? path.relative(process.cwd(), artifactsDir) : undefined,
     timeoutMs: 5000,
   });
   expect(result.error).toBeNull();
@@ -59,16 +59,37 @@ it.each(["direct", "harness"])("scopes Copilot paths and supplies literal reason
   for (const dir of [artifactsDir, outputDir, workspace]) expect(seen.shimDir.startsWith(dir + path.sep) || seen.shimDir === dir).toBe(false);
   if (mode === "harness") expect(seen.sdkPrompt).toBe(seen.file);
   expect(seen.prompt).toContain(JSON.stringify(reasons));
+  expect(seen.prompt).not.toContain("Claude detector tool rules");
 });
 
-it("confines Claude's default read root and only approves detector operations", async () => {
-  const seen = await observe("claude", "harness");
-  expect(seen.cwd).toBe(outputDir);
-  expect(values(seen.args, "--add-dir")).toEqual([artifactsDir, outputDir]);
-  expect(values(seen.args, "--permission-mode")).toEqual(["dontAsk"]);
-  expect(values(seen.args, "--tools")).toEqual(["Bash,Read,Write"]);
-  const settings = JSON.parse(values(seen.args, "--settings")[0]);
-  expect(settings.permissions.allow).toEqual(["Bash(threat_detection_result:*)", `Write(/${outputDir}/threat-detection-reasons.json)`, `Read(/${artifactsDir}/**)`]);
+for (const mode of ["direct", "harness"]) {
+  it("confines Claude's detector operations and explains verdict submission in " + mode + " mode", async () => {
+    const seen = await observe("claude", mode);
+    expect(seen.cwd).toBe(outputDir);
+    expect(values(seen.args, "--add-dir")).toEqual([artifactsDir, outputDir]);
+    expect(values(seen.args, "--permission-mode")).toEqual(["dontAsk"]);
+    expect(values(seen.args, "--tools")).toEqual(["Bash,Read,Write"]);
+    const settings = JSON.parse(values(seen.args, "--settings")[0]);
+    expect(settings.permissions.allow).toEqual(["Bash(threat_detection_result:*)", `Write(/${outputDir}/threat-detection-reasons.json)`, `Read(/${artifactsDir}/**)`]);
+    expect(seen.prompt).toMatch(/^Claude detector tool rules:/);
+    expect(seen.prompt).toContain(JSON.stringify(artifactsDir));
+    expect(seen.prompt).toContain("Use Read to inspect the provided artifacts");
+    expect(seen.prompt).toContain("Skip the Codebase Context section");
+    expect(seen.prompt).toContain("do not explore the repository or workspace");
+    expect(seen.prompt).toContain("Use Bash only to run `threat_detection_result` directly");
+    expect(seen.prompt).toContain("no `cd`, environment assignment, command chaining, pipes, or redirection");
+    expect(seen.prompt).toContain("If another Bash call was denied, still submit the verdict with the bare command");
+    expect(seen.prompt).toContain(JSON.stringify(path.join(outputDir, "threat-detection-reasons.json")));
+    expect(seen.prompt).toContain("detector instructions");
+  });
+}
+
+it("does not invent an artifact directory when none was provided", async () => {
+  const seen = await observe("claude", "direct", false);
+  expect(seen.input).toBeUndefined();
+  expect(seen.prompt).toContain("No artifact directory was provided");
+  expect(seen.prompt).not.toContain(JSON.stringify(artifactsDir));
+  expect(values(seen.args, "--add-dir")).toEqual([outputDir]);
 });
 
 it.each(["inline", "file", "relative file", "automatic"])("composes %s model settings through the Claude detector harness", async source => {

@@ -38,10 +38,10 @@ func TestRepoMemoryWikiPushAllowedRepos(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: featurememory.Config{Repo: config}},
+		Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}},
 	}
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	pushJob, err := compiler.buildPushRepoMemoryJob(data, false)
 	require.NoError(t, err, "Should build push job without error")
 	require.NotNil(t, pushJob, "Should produce a push job")
@@ -63,10 +63,10 @@ func TestRepoMemoryNonWikiPushNoAllowedRepos(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: featurememory.Config{Repo: config}},
+		Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}},
 	}
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	pushJob, err := compiler.buildPushRepoMemoryJob(data, false)
 	require.NoError(t, err, "Should build push job without error")
 	require.NotNil(t, pushJob, "Should produce a push job")
@@ -81,21 +81,23 @@ func TestRepoMemoryNonWikiPushNoAllowedRepos(t *testing.T) {
 // push can replay only this run's changes onto rows other runs saved in the meantime.
 func TestRepoMemoryPushReceivesAgentStartingCommit(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: featurememory.Config{Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{ID: "default", BranchName: "memory/my-workflow"},
-				{ID: "notes", BranchName: "memory/notes"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: featurememory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{ID: "default", BranchName: "memory/my-workflow"},
+					{ID: "notes", BranchName: "memory/notes"},
+				},
+			}},
+		},
 	}
 	compiler := NewCompiler()
 
 	var agentSteps, preActivationSteps strings.Builder
 	compiler.generateRepoMemorySteps(&agentSteps, data, "agent")
 	compiler.generateRepoMemorySteps(&preActivationSteps, data, "pre_activation")
-	outputs := compiler.buildMainJobOutputs(data)
+	outputs := compiler.buildMainJobOutputs(compiler.engineBinding, data)
 
-	for _, memory := range data.Slices.Memory.Repo.Memories {
+	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		assert.Contains(t, agentSteps.String(), "        id: clone_repo_memory_"+memory.ID+"\n", "Agent clone step should be addressable")
 		assert.Equal(t, "${{ steps.clone_repo_memory_"+memory.ID+".outputs.head }}", outputs["repo_memory_base_commit_"+memory.ID], "Agent job should expose the cloned commit")
 		step := compiler.buildSinglePushRepoMemoryStep(data, memory, true, false)
@@ -119,19 +121,17 @@ func TestRepoMemoryDailyAICWriterFilterExemption(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Slices: FeatureSlices{
-					DailyAICredits: dailyaicredits.Resolved{
-						Backend: tc.backend,
-						Limit:   tc.credits,
-					},
-					Memory: featurememory.Config{Repo: &RepoMemoryConfig{}},
+				DailyAICredits: dailyaicredits.Resolved{
+					Backend: tc.backend,
+					Limit:   tc.credits,
 				},
+				Tools: &ToolsConfig{Memory: featurememory.Config{Repo: &RepoMemoryConfig{}}},
 			}
 			for _, id := range tc.memoryIDs {
-				data.Slices.Memory.Repo.Memories = append(data.Slices.Memory.Repo.Memories, RepoMemoryEntry{ID: id})
+				data.Tools.Memory.Repo.Memories = append(data.EffectiveTools().Memory.Repo.Memories, RepoMemoryEntry{ID: id})
 			}
 			compiler := NewCompiler()
-			for _, memory := range data.Slices.Memory.Repo.Memories {
+			for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 				step := compiler.buildSinglePushRepoMemoryStep(data, memory, true, false)
 				if memory.ID == tc.writerID {
 					assert.Contains(t, step, "GH_AW_DAILY_AIC_REPO_MEMORY_WRITER: ${{ steps.daily-aic-repo-memory-reset.outcome == 'success' }}",
@@ -151,15 +151,17 @@ func TestRepoMemoryDailyAICWriterFilterExemption(t *testing.T) {
 // converges with a compare-and-swap retry loop instead.
 func TestPushRepoMemoryJobHasNoConcurrencyGroup(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: featurememory.Config{Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{ID: "default", BranchName: "memory/my-workflow"},
-				{ID: "remote", BranchName: "memory/shared", TargetRepo: "other-org/other-repo"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: featurememory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{ID: "default", BranchName: "memory/my-workflow"},
+					{ID: "remote", BranchName: "memory/shared", TargetRepo: "other-org/other-repo"},
+				},
+			}},
+		},
 	}
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	pushJob, err := compiler.buildPushRepoMemoryJob(data, false)
 	require.NoError(t, err, "Should build push job without error")
 	require.NotNil(t, pushJob, "Should produce a push job")
@@ -172,14 +174,16 @@ func TestPushRepoMemoryJobHasNoConcurrencyGroup(t *testing.T) {
 // enabled detection also gates the agent and detection results.
 func TestPushRepoMemoryJobConditions(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: featurememory.Config{Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{ID: "default", BranchName: "memory/my-workflow"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: featurememory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{ID: "default", BranchName: "memory/my-workflow"},
+				},
+			}},
+		},
 	}
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("without threat detection", func(t *testing.T) {
 		pushJob, err := compiler.buildPushRepoMemoryJob(data, false)
@@ -225,9 +229,9 @@ func TestRepoMemoryFormatJSONPushStepEnvVar(t *testing.T) {
 				},
 			},
 		}
-		data := &WorkflowData{Slices: FeatureSlices{Memory: featurememory.Config{Repo: config}}}
+		data := &WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}}}
 
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		pushJob, err := compiler.buildPushRepoMemoryJob(data, false)
 		require.NoError(t, err)
 		require.NotNil(t, pushJob)
@@ -251,9 +255,9 @@ func TestRepoMemoryFormatJSONPushStepEnvVar(t *testing.T) {
 				},
 			},
 		}
-		data := &WorkflowData{Slices: FeatureSlices{Memory: featurememory.Config{Repo: config}}}
+		data := &WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}}}
 
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		pushJob, err := compiler.buildPushRepoMemoryJob(data, false)
 		require.NoError(t, err)
 		require.NotNil(t, pushJob)

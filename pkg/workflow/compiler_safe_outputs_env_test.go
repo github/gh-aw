@@ -166,11 +166,11 @@ func TestAddAllSafeOutputConfigEnvVars(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			if tt.trialMode {
-				compiler.SetTrialMode(true)
+				compiler.trialMode = true
 			}
 
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 
@@ -195,7 +195,7 @@ func TestStagedFlagOnlyAddedOnce(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			Staged: templatableBoolPtr("true"),
 			CreateIssues: &CreateIssuesConfig{
@@ -229,7 +229,7 @@ func TestNoEnvVarsWhenNoSafeOutputs(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: nil,
 	}
 
@@ -265,7 +265,7 @@ func TestStagedFlagWithTargetRepo(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					Staged: templatableBoolPtr("true"),
 					CreateIssues: &CreateIssuesConfig{
@@ -290,12 +290,10 @@ func TestStagedFlagWithTargetRepo(t *testing.T) {
 
 // TestTrialModeOverridesStagedFlag tests that trial mode prevents staged flag
 func TestTrialModeOverridesStagedFlag(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetTrialMode(true)
-	compiler.SetTrialLogicalRepoSlug("org/trial-repo")
+	compiler := NewFileCompiler(CompilerOptions{TrialMode: true, TrialLogicalRepoSlug: "org/trial-repo"})
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			Staged: templatableBoolPtr("true"),
 			CreateIssues: &CreateIssuesConfig{
@@ -318,7 +316,7 @@ func TestEnvVarsWithMultipleSafeOutputTypes(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			Staged: templatableBoolPtr("true"),
 			CreateIssues: &CreateIssuesConfig{
@@ -359,7 +357,7 @@ func TestEnvVarsWithNoStagedConfig(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			Staged: templatableBoolPtr("false"),
 			CreateIssues: &CreateIssuesConfig{
@@ -387,7 +385,7 @@ func TestEnvVarFormatting(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			Staged: templatableBoolPtr("true"),
 			CreateIssues: &CreateIssuesConfig{
@@ -460,11 +458,11 @@ func TestStagedFlagPrecedence(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			if tt.trialMode {
-				compiler.SetTrialMode(true)
+				compiler.trialMode = true
 			}
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					Staged: templatableBoolPtr(map[bool]string{true: "true", false: "false"}[tt.staged]),
 					CreateIssues: &CreateIssuesConfig{
@@ -492,7 +490,7 @@ func TestAddCommentsTargetRepoStagedBehavior(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			Staged: templatableBoolPtr("true"),
 			AddComments: &AddCommentsConfig{
@@ -518,7 +516,7 @@ func TestAddLabelsTargetRepoStagedBehavior(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			Staged: templatableBoolPtr("true"),
 			AddLabels: &AddLabelsConfig{
@@ -565,7 +563,7 @@ func TestStagedFlagForAllHandlerTypes(t *testing.T) {
 
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: so,
 			}
 
@@ -582,7 +580,7 @@ func TestStagedFlagForAllHandlerTypes(t *testing.T) {
 	t.Run("no handlers configured", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			Name:        "Test Workflow",
+			DisplayName: "Test Workflow",
 			SafeOutputs: &SafeOutputsConfig{Staged: templatableBoolPtr("true")},
 		}
 

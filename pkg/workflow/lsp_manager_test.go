@@ -127,7 +127,7 @@ func TestLSPManagerGenerateInstallSteps_RunInstallScripts(t *testing.T) {
 		},
 	})
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true}},
+		Runtimes: runtimes.Resolved{RunInstallScripts: true},
 	}
 	steps := manager.GenerateInstallSteps(workflowData)
 	require.Len(t, steps, 1)
@@ -150,7 +150,7 @@ func TestLSPManagerGenerateInstallSteps_CooldownDisabled(t *testing.T) {
 	})
 	falseVal := false
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: &falseVal}}}},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: &falseVal}}},
 	}
 	steps := manager.GenerateInstallSteps(workflowData)
 	require.Len(t, steps, 1)
@@ -169,7 +169,7 @@ func TestLSPManagerGenerateInstallSteps_RunInstallScriptsAndCooldownDisabled(t *
 	})
 	falseVal := false
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true, Merged: map[string]runtimes.Entry{"node": {Cooldown: &falseVal}}}},
+		Runtimes: runtimes.Resolved{RunInstallScripts: true, Merged: map[string]runtimes.Entry{"node": {Cooldown: &falseVal}}},
 	}
 	steps := manager.GenerateInstallSteps(workflowData)
 	require.Len(t, steps, 1)
@@ -303,7 +303,7 @@ func TestLSPManagerRuntimeRequirements_MultipleRuntimes(t *testing.T) {
 func TestDetectRuntimeRequirements_LSPServers(t *testing.T) {
 	// DetectRuntimeRequirements should pick up runtime requirements from LSP config.
 	data := &WorkflowData{
-		Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
+		Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"go": {Command: "gopls", FileExtensions: map[string]string{".go": "go"}},
 		}}},
 	}

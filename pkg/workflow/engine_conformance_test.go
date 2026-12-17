@@ -52,16 +52,13 @@ func TestConformanceTransportsWithoutGitHubMCP(t *testing.T) {
 	source.Tools["work-queue"] = map[string]any{"worker": true, "require-assignment": true}
 	source.Tools["cli-proxy"] = true
 	data := &WorkflowData{
-		Tools:       source.Tools,
-		ParsedTools: NewTools(source.Tools),
-		Slices: FeatureSlices{
-			WorkQueue: mustDecodeWorkQueueTest(t, source.Tools["work-queue"]),
-			MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
-				"conformance-challenge": {Script: "return 'nonce';"},
-			}},
-		},
+		Tools: NewTools(source.Tools),
+		MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
+			"conformance-challenge": {Script: "return 'nonce';"},
+		}},
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 	}
+	data.Tools.WorkQueue = mustDecodeWorkQueueTest(t, source.Tools["work-queue"])
 	require.ElementsMatch(t, []string{"mcpscripts", "safeoutputs", "work-queue"}, getMCPCLIServerNames(data))
 	require.False(t, primaryGitHubMCPEnabled(data))
 }
@@ -122,12 +119,13 @@ func conformanceQueueEnv(t *testing.T, engine string) []string {
 	require.NoError(t, err)
 	directory := t.TempDir()
 	snapshot := filepath.Join(directory, "work-queue.snapshot.json")
-	require.NoError(t, os.WriteFile(snapshot, []byte(`{"version":5,"worker":`+string(worker)+`}`), 0o600))
+	require.NoError(t, os.WriteFile(snapshot, []byte(`{"version":6,"worker":`+string(worker)+`}`), 0o600))
 	return []string{
 		"CONFORMANCE_ASSIGNMENT=" + string(worker), "GH_AW_ACTIONS_DIR=" + actionsDir,
 		"GH_AW_WORK_QUEUE_SNAPSHOT=" + snapshot,
-		"GITHUB_EVENT_PATH=" + conformanceEventPath(t, `{"version":5,"dispatch_id":"dispatch"}`),
+		"GITHUB_EVENT_PATH=" + conformanceEventPath(t, `{"version":6,"dispatch_id":"dispatch"}`),
 		"GH_AW_WORK_QUEUE_ENABLED=true", "GH_AW_WORK_QUEUE_ROLE=worker",
+		"GH_AW_WORK_QUEUE_CLI=" + nodejstest.WorkQueueCLI(t),
 	}
 }
 
@@ -243,7 +241,7 @@ async function execute(file_nonce) {
   save();
   const { createHandlers } = require("../../actions/setup/js/safe_outputs_handlers.cjs");
   const { createAppendFunction } = require("../../actions/setup/js/safe_outputs_append.cjs");
-  const { withClaimExecution } = require("../../actions/setup/js/work_queue_claim_scope.cjs");
+  const { withClaimExecution } = require("../../actions/setup/js/work_queue_client.cjs");
   const assignment = process.env.CONFORMANCE_ASSIGNMENT ? JSON.parse(process.env.CONFORMANCE_ASSIGNMENT) : null;
   const emit = () => {
     const handler = createHandlers({ debug() {} }, createAppendFunction(process.env.CONFORMANCE_SAFE_OUTPUTS)).defaultHandler("noop");
@@ -327,9 +325,9 @@ func TestEngineConformanceRequiresOriginalSingletonAssignment(t *testing.T) {
 				"CONFORMANCE_STATE="+host)
 			script := `
 let supplied = JSON.parse(process.env.CONFORMANCE_ASSIGNMENT);
-let input = { version: 5, dispatch_id: "dispatch" };
+let input = { version: 6, dispatch_id: "dispatch" };
 ` + test.mutate + `
-require("node:fs").writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 5, worker: supplied }));
+require("node:fs").writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 6, worker: supplied }));
 require("node:fs").writeFileSync(process.env.GITHUB_EVENT_PATH, JSON.stringify({
   inputs: { work_queue_assignment: typeof input === "object" ? JSON.stringify(input) : input },
 }));

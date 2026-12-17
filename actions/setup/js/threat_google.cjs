@@ -8,10 +8,19 @@ function prepareGoogleDetector(engine, env, workspace, artifactsDir, sink) {
   env.GEMINI_CLI_HOME = home;
   env.XDG_CONFIG_HOME = path.join(home, ".config");
   env.XDG_CACHE_HOME = path.join(home, ".cache");
+  // Keep an explicitly staged telemetry destination (including ARC/DinD), but
+  // do not fall back to the read-only host evidence tree inside detection.
+  env.GH_AW_HARNESS_TELEMETRY_DIR ||= workspace;
   for (const key of ["GH_AW_MCP_CONFIG", "GH_AW_DURABLE_SESSION_DIR", "GH_AW_DURABLE_STORAGE", "GEMINI_SYSTEM_MD", "GEMINI_CLI_SYSTEM_SETTINGS_PATH", "GEMINI_CLI_SYSTEM_DEFAULTS_PATH"]) delete env[key];
   if (engine === "gemini") {
     const config = JSON.parse(env.GH_AW_GEMINI_BASE_CONFIG || "{}");
     config.mcpServers = {};
+    // Match AWF's minimal auth pin after discarding inherited system settings.
+    // Gemini otherwise infers unsupported gateway auth from the proxy URL.
+    // Vertex and Google-account modes select their own authentication first.
+    if (env.GOOGLE_GENAI_USE_VERTEXAI !== "true" && env.GOOGLE_GENAI_USE_GCA !== "true") {
+      config.security = { ...config.security, auth: { selectedType: "gemini-api-key" } };
+    }
     // The working directory is already a root. Only expose the resolved input
     // and candidate directories; the reporting shim lives outside these roots.
     config.context = { ...config.context, fileName: [], includeDirectories: [...new Set([artifactsDir, sink && path.dirname(sink)].filter(Boolean))] };

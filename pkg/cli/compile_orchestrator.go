@@ -51,11 +51,14 @@ func CompileWorkflows(ctx context.Context, config CompileConfig) ([]*workflow.Wo
 		return nil, errors.New("watch mode cannot be used in CI or Copilot coding agent environments")
 	}
 
+	config.defaultGHHost = workflow.GitHubCLIHost()
 	if os.Getenv("GH_HOST") == "" { //nolint:osgetenvlibrary
 		if detectedHost := getHostFromOriginRemote(); detectedHost != "github.com" && detectedHost != "" {
 			compileOrchestratorLog.Printf("Auto-detected GHES host from git remote: %s", detectedHost)
+			config.defaultGHHost = detectedHost
 			workflow.SetDefaultGHHost(detectedHost)
 		} else if detectedHost == "github.com" {
+			config.defaultGHHost = ""
 			workflow.SetDefaultGHHost("")
 		}
 	}
@@ -83,7 +86,7 @@ func CompileWorkflows(ctx context.Context, config CompileConfig) ([]*workflow.Wo
 
 	// Initialize actionlint statistics if actionlint is enabled
 	if config.Actionlint && !config.NoEmit {
-		initActionlintStats()
+		config.actionlintStats = newActionlintStats()
 	}
 
 	// Warn or error when shellcheck is requested but not installed.
@@ -130,9 +133,6 @@ func CompileWorkflows(ctx context.Context, config CompileConfig) ([]*workflow.Wo
 		return nil, err
 	}
 
-	compiler := createAndConfigureCompiler(config)
-	compiler.SetContext(ctx)
-
 	if err := validateRepositoryManifestForCompilation(config, stats, &validationResults); err != nil {
 		if config.JSONOutput {
 			if outputErr := outputResults(stats, &validationResults, config); outputErr != nil {
@@ -159,6 +159,8 @@ func CompileWorkflows(ctx context.Context, config CompileConfig) ([]*workflow.Wo
 			}
 			markdownFile = resolvedFile
 		}
+		compiler := createAndConfigureCompiler(config, 1)
+		compiler.SetContext(ctx)
 		return nil, watchAndCompileWorkflows(ctx, markdownFile, compiler, config.Verbose)
 	}
 
@@ -167,10 +169,10 @@ func CompileWorkflows(ctx context.Context, config CompileConfig) ([]*workflow.Wo
 	var err error
 	if len(config.MarkdownFiles) > 0 {
 		// Compile specific workflow files
-		workflowDataList, err = compileSpecificFiles(ctx, compiler, config, stats, &validationResults)
+		workflowDataList, err = compileSpecificFiles(ctx, config, stats, &validationResults)
 	} else {
 		// Compile all workflow files in directory
-		workflowDataList, err = compileAllFilesInDirectory(ctx, compiler, config, workflowDir, stats, &validationResults)
+		workflowDataList, err = compileAllFilesInDirectory(ctx, config, workflowDir, stats, &validationResults)
 	}
 	if err != nil {
 		return workflowDataList, err

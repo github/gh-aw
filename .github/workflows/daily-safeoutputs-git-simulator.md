@@ -181,7 +181,6 @@ evals:
     question: Did the agent report the simulator results and any systematic safe-output issues it found?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 # Daily Safe Outputs Git Simulator
@@ -514,7 +513,7 @@ If any failures were found, the `create_issue` calls from Phase 4 are sufficient
 ## agent: `config-simulator`
 ---
 description: Simulates one configuration cell from the Z3 space and attempts the corresponding safe output git operation, returning a structured JSON result
-model: large
+model: medium
 ---
 
 You simulate a single git configuration and attempt a safe output operation for the daily git simulator.

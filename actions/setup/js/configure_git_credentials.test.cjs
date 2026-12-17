@@ -24,7 +24,7 @@ function runScript(env, cwd, shellFlags = []) {
   return spawnSync("sh", [...shellFlags, SCRIPT_PATH], {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, GITHUB_TOKEN: "", GIT_TOKEN: "", GH_AW_GIT_REPOSITORY: undefined, GH_AW_GIT_CREDENTIALS_DEBUG: "", RUNNER_DEBUG: "", ...env },
+    env: { ...process.env, GITHUB_TOKEN: "", GIT_TOKEN: "", GH_AW_NODE: undefined, GH_AW_GIT_REPOSITORY: undefined, GH_AW_GIT_CREDENTIALS_DEBUG: "", RUNNER_DEBUG: "", ...env },
   });
 }
 
@@ -82,6 +82,40 @@ describe("configure_git_credentials.sh repository identity", () => {
     expect(result.stderr).toContain("identity verified after credential configuration");
     expect(result.stdout + result.stderr).not.toContain("test-token");
     expect(result.stderr).not.toContain("workflow:git_credentials");
+  });
+
+  it("keeps a scoped checkout's persisted header without installing the shared token", () => {
+    const header = "http.https://github.com/.extraheader";
+    git("config", header, "AUTHORIZATION: Basic fixture");
+    const scopedEnv = { ...env, GH_AW_GIT_REPOSITORY: "OWNER/Target", GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS: "./target\nother path" };
+    const result = runScript(scopedEnv, target);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stderr).toContain("identity verified before credential configuration");
+    expect(git("remote", "get-url", "origin")).toBe("https://github.com/owner/target.git");
+    expect(git("config", header)).toBe("AUTHORIZATION: Basic fixture");
+    git("remote", "set-url", "origin", "https://github.com/owner/workflow.git");
+    expect(runScript(scopedEnv, target).status).toBe(1);
+  });
+
+  it("does not preserve another checkout's credential for the same repository", () => {
+    const duplicate = path.join(env.GITHUB_WORKSPACE, "duplicate");
+    git("clone", "--no-hardlinks", target, duplicate);
+    git("-C", duplicate, "remote", "set-url", "origin", "https://github.com/owner/target.git");
+    const result = runScript({ ...env, GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS: "duplicate" }, target);
+    expect(result.status, result.stderr).toBe(0);
+    expect(git("remote", "get-url", "origin")).toBe(authenticatedURL("test-token"));
+  });
+
+  it.each(["pushurl", "insteadOf", "pushInsteadOf"])("verifies effective %s even when keeping a scoped credential", mode => {
+    const header = "http.https://github.com/.extraheader";
+    git("config", header, "AUTHORIZATION: Basic fixture");
+    if (mode === "pushurl") git("config", "remote.origin.pushurl", "https://github.com/owner/unrelated.git");
+    else git("config", `url.https://github.com/owner/unrelated.git.${mode}`, "https://github.com/owner/target.git");
+    const result = runScript({ ...env, GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS: "target" }, target);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("identity verification failed");
+    expect(git("config", header)).toBe("AUTHORIZATION: Basic fixture");
+    expect(result.stdout + result.stderr).not.toContain("test-token");
   });
 
   it.each([
@@ -438,6 +472,25 @@ describe("configure_git_credentials.sh checkout manifest trust", () => {
     expect(entries).toContain(workspace);
     expect(entries).toContain(path.join(workspace, "github"));
     expect(entries).toContain(path.join(workspace, "vendor", "tools"));
+  });
+
+  it("uses setup-provided Node to trust checkout paths when Node is absent from PATH", () => {
+    const { home, workspace, runnerTemp } = setup({
+      "owner/repo": { path: "github" },
+      "evil/repo": { path: "../escape" },
+    });
+    const bin = tempDir("cfg-git-bin-");
+    for (const command of ["sh", "git"]) {
+      const lookup = spawnSync("sh", ["-c", 'command -v "$1"', "sh", command], { encoding: "utf8" });
+      expect(lookup.status).toBe(0);
+      fs.symlinkSync(lookup.stdout.trim(), path.join(bin, command));
+    }
+    const node = path.join(bin, "setup node");
+    fs.symlinkSync(process.execPath, node);
+
+    const result = runScript({ HOME: home, GITHUB_WORKSPACE: workspace, RUNNER_TEMP: runnerTemp, PATH: bin, GH_AW_NODE: node }, workspace);
+    expect(result.status, result.stderr).toBe(0);
+    expect(readSafeDirectories(home)).toEqual([workspace, path.join(workspace, "github")]);
   });
 
   it("skips manifest entries with an empty path", () => {

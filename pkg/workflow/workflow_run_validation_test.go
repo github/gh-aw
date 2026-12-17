@@ -103,9 +103,7 @@ func TestWorkflowRunBranchValidation(t *testing.T) {
 			mdFile := filepath.Join(t.TempDir(), filename)
 			require.NoError(t, os.WriteFile(mdFile, []byte(frontmatterWithOn(tt.onYAML, tt.strictMode)), 0644))
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(tt.strictMode)
-			compiler.SetNoEmit(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: tt.strictMode, NoEmit: true})
 
 			err := compiler.CompileWorkflow(mdFile)
 			if tt.errorContains != "" {
@@ -113,7 +111,64 @@ func TestWorkflowRunBranchValidation(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			assert.Equal(t, tt.warningCount, compiler.GetWarningCount())
+			assert.Equal(t, tt.warningCount, compiler.BatchReport().WarningCount)
+		})
+	}
+}
+
+func TestWorkflowRunDispatchTokenWarning(t *testing.T) {
+	const (
+		run         = "on:\n  workflow_run:\n    workflows: [build]\n    branches: [main]\n"
+		queue       = "tools:\n  work-queue: true\n"
+		dispatch    = "  dispatch-workflow:\n    workflows: [worker]\n"
+		app         = "github-app: {app-id: '${{ vars.APP_ID }}', private-key: '${{ secrets.APP_KEY }}'}\n"
+		optionalApp = "github-app: {app-id: '${{ vars.APP_ID }}', private-key: '${{ secrets.APP_KEY }}', ignore-if-missing: true}\n"
+		pat         = "github-token: ${{ secrets.WORKER_PAT }}\n"
+	)
+	for _, tt := range []struct {
+		name, trigger, outputs, wantMessage string
+		warn                                bool
+	}{
+		{"default", run, "  dispatch-workflow: [worker]\n", "GH_AW_GITHUB_TOKEN", true},
+		{"queue dispatcher", run + queue, dispatch, "safe-outputs.github-app (global", true},
+		{"queue observer", run + queue, "  noop: {}\n", "", false},
+		{"other trigger", "on: workflow_dispatch\n", dispatch, "", false},
+		{"global token", run, "  " + pat + dispatch, "", false},
+		{"global default", run, "  github-token: ${{ secrets.GITHUB_TOKEN }}\n" + dispatch, "safe-outputs.dispatch-workflow.github-token", true},
+		{"queue handler token", run + queue, dispatch + "    " + pat, "", false},
+		{"handler overrides global", run, "  " + pat + dispatch + "    github-token: ${{secrets.GITHUB_TOKEN}}\n", "safe-outputs.dispatch-workflow.github-token", true},
+		{"handler app", run, dispatch + "    " + app, "", false},
+		{"queue handler app", run + queue, dispatch + "    " + app, "safe-outputs.github-app (global", true},
+		{"global app", run, "  " + app + dispatch, "", false},
+		{"optional global app", run, "  " + optionalApp + dispatch, "GH_AW_GITHUB_TOKEN", true},
+		{"optional global app with PAT fallback", run, "  " + pat + "  " + optionalApp + dispatch, "", false},
+		{"inherited app", run + app, dispatch, "", false},
+		{"staged", run, dispatch + "    staged: true\n", "", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), ".github", "workflows")
+			require.NoError(t, os.MkdirAll(dir, 0o700))
+			worker := "---\non: workflow_dispatch\n"
+			if strings.Contains(tt.trigger, queue) {
+				worker += "tools:\n  work-queue:\n    worker: true\n"
+			}
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "worker.md"), []byte(worker+"---\nProcess work."), 0o600))
+			path := filepath.Join(dir, "dispatcher.md")
+			source := "---\n" + tt.trigger + "safe-outputs:\n" + tt.outputs + "---\nDispatch work."
+			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+			var diagnostics strings.Builder
+			compiler := NewCompiler(WithNoEmit(true), WithDiagnosticSink(&diagnostics))
+			require.NoError(t, compiler.CompileWorkflow(path))
+			if tt.warn {
+				assert.Equal(t, 1, strings.Count(diagnostics.String(), "downstream workflow_run events may be suppressed"), diagnostics.String())
+				assert.Contains(t, diagnostics.String(), "downstream workflow_run events may be suppressed")
+				if tt.wantMessage != "" {
+					assert.Contains(t, diagnostics.String(), tt.wantMessage)
+				}
+				assert.Positive(t, compiler.BatchReport().WarningCount)
+			} else {
+				assert.NotContains(t, diagnostics.String(), "downstream workflow_run events may be suppressed")
+			}
 		})
 	}
 }

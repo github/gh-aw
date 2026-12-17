@@ -51,15 +51,21 @@ func validateDryRunFeatures(features map[string]any) error {
 
 // validateFeatures validates all feature flags in the workflow data
 func validateFeatures(data *WorkflowData) error {
-	if data == nil || data.Slices.WorkflowPolicy.Features == nil {
+	if data == nil || data.WorkflowPolicy.Features == nil {
 		featuresValidationLog.Print("No features to validate")
 		return nil
 	}
 
-	features := data.Slices.WorkflowPolicy.Features
+	features := data.WorkflowPolicy.Features
 	featuresValidationLog.Printf("Validating features: count=%d", len(features))
 	if err := validateSystemPromptMode(data); err != nil {
 		return err
+	}
+
+	for name := range features {
+		if strings.HasPrefix(strings.ToLower(name), "codex-") {
+			return fmt.Errorf("features.%s must be configured under engine.features with engine.id: codex", name)
+		}
 	}
 
 	// Validate action-tag if present

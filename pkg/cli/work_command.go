@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -21,13 +22,16 @@ func NewWorkCommand() *cobra.Command {
 	var root *cobra.Command
 	root = &cobra.Command{
 		Use: "work-queue", Aliases: []string{"work"}, Short: "Inspect and operate the Git-backed priority-FIFO work queue",
-		Long: "Inspect and operate the Git-backed work queue (protocol v5).\n\n" +
+		Long: "Inspect and operate the Git-backed work queue (protocol v6).\n\n" +
 			"Dispatchers claim and launch Work; workers bind and finish their own Claims;\n" +
 			"agentics-maintenance releases dispatches whose runs ended. Operator commands\n" +
 			"publish as the administrator of the target repository: cancel-work, release,\n" +
 			"clear, and compact (checkpoint).",
 		Args: cobra.NoArgs,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			if workQueueRuntimeCommand(cmd) {
+				return nil
+			}
 			repo, _ := cmd.Flags().GetString("repo")
 			fileReplay := (cmd.Name() == "replay" || cmd.Name() == "graph") && cmd.Flags().Changed("file")
 			if repo == "" && cmd.Parent() == root && !fileReplay {
@@ -47,7 +51,40 @@ func NewWorkCommand() *cobra.Command {
 	root.AddCommand(workReplayCommand(), workStatsCommand(), workStateCommand(), workInspectCommand(), workTUICommand(),
 		workSubmitCommand(), workSubmitGraphCommand(), workCancelCommand(), workReleaseCommand(), workClearCommand(),
 		workCompactCommand(), workDispatchCommand(), workGraphCommand())
+	for _, command := range workqueue.RuntimeCommands() {
+		wrapWorkQueueRuntimeExit(command)
+		root.AddCommand(command)
+	}
 	return root
+}
+
+// workQueueRuntimeCommand reports whether cmd is a job-side runtime command,
+// which takes its repository from GITHUB_REPOSITORY rather than --repo.
+func workQueueRuntimeCommand(cmd *cobra.Command) bool {
+	for ; cmd != nil; cmd = cmd.Parent() {
+		if cmd.Annotations[workqueue.RuntimeAnnotation] == "true" {
+			return true
+		}
+	}
+	return false
+}
+
+// wrapWorkQueueRuntimeExit maps a runtime command's ExitError, whose diagnostics
+// are already printed, to an exit code without another error message.
+func wrapWorkQueueRuntimeExit(command *cobra.Command) {
+	if run := command.RunE; run != nil {
+		command.RunE = func(cmd *cobra.Command, args []string) error {
+			err := run(cmd, args)
+			var exit *workqueue.ExitError
+			if errors.As(err, &exit) {
+				return &ExitCodeError{Code: exit.Code}
+			}
+			return err
+		}
+	}
+	for _, child := range command.Commands() {
+		wrapWorkQueueRuntimeExit(child)
+	}
 }
 
 func workBranch(cmd *cobra.Command) workqueue.Branch {
@@ -57,7 +94,7 @@ func workBranch(cmd *cobra.Command) workqueue.Branch {
 }
 
 // workActor is the operator actor: write access to the queue branch is the only
-// authority v5 relies on, so no API self-authentication is performed.
+// authority v6 relies on, so no API self-authentication is performed.
 func workActor(cmd *cobra.Command) workqueue.Actor {
 	repo, _ := cmd.Flags().GetString("repo")
 	return workqueue.Actor{Role: "administrator", Repository: repo}
@@ -79,12 +116,32 @@ func workRead(cmd *cobra.Command) (workqueue.Projection, error) {
 	if err != nil {
 		return workqueue.Projection{}, err
 	}
-	state := snapshot.State
+	return workProjection(cmd, snapshot.State), nil
+}
+
+// workReadAt replays the ledger blob at one queue-branch commit.
+func workReadAt(cmd *cobra.Command, sha string) (workqueue.Projection, error) {
+	snapshot, err := workBranch(cmd).ReadAt(cmd.Context(), sha)
+	if err != nil {
+		return workqueue.Projection{}, err
+	}
+	state := workqueue.NewProjection()
+	if len(snapshot.Data) > 0 {
+		if state, err = workqueue.ReplayLedger(snapshot.Data); err != nil {
+			return workqueue.Projection{}, err
+		}
+	}
+	return workProjection(cmd, state), nil
+}
+
+func workProjection(cmd *cobra.Command, state workqueue.Projection) workqueue.Projection {
 	if state.Repository == "" {
 		state.Repository, _ = cmd.Flags().GetString("repo")
 	}
-	return state, nil
+	return state
 }
+
+var workQueueCommitSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // workMaxAttempts resolves each pool's compiled max_attempts from the checkout's
 // .github/workflows/aw.json (the source of the compiled policy environment).
@@ -138,13 +195,18 @@ func workReadInput(cmd *cobra.Command) (data []byte, retErr error) {
 func workReplayCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "replay", Aliases: []string{"read"}, Short: "Validate the queue ledger and list Work states",
-		Long: "Replay the live ledger, or use --run-id to download an exact Actions activation\n" +
-			"snapshot (--file accepts an already downloaded snapshot). Artifact replay is\n" +
-			"read-only; --pool predicts the next dispatch from the captured ledger.",
+		Long: "Replay the live ledger (--sha replays the ledger at one queue-branch commit),\n" +
+			"or use --run-id to download an exact Actions activation snapshot (--file accepts\n" +
+			"an already downloaded snapshot). Artifact replay is read-only; --pool predicts\n" +
+			"the next dispatch from the captured ledger.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			runID, _ := cmd.Flags().GetInt64("run-id")
 			file, _ := cmd.Flags().GetString("file")
+			sha, _ := cmd.Flags().GetString("sha")
+			if cmd.Flags().Changed("sha") && (cmd.Flags().Changed("run-id") || cmd.Flags().Changed("file")) {
+				return errors.New("artifact_replay_invalid: --sha replays the queue branch; it cannot be combined with --run-id or --file")
+			}
 			if cmd.Flags().Changed("run-id") || cmd.Flags().Changed("file") {
 				return workReplayArtifact(cmd, runID, file)
 			}
@@ -153,7 +215,16 @@ func workReplayCommand() *cobra.Command {
 					return errors.New("artifact_replay_invalid: scheduling predictions require --run-id or --file")
 				}
 			}
-			projection, err := workRead(cmd)
+			var projection workqueue.Projection
+			var err error
+			if cmd.Flags().Changed("sha") {
+				if !workQueueCommitSHA.MatchString(sha) {
+					return errors.New("request_invalid: --sha must be a 40-character hexadecimal commit SHA")
+				}
+				projection, err = workReadAt(cmd, sha)
+			} else {
+				projection, err = workRead(cmd)
+			}
 			if err != nil {
 				return err
 			}
@@ -170,10 +241,15 @@ func workReplayCommand() *cobra.Command {
 			if len(lines) == 0 {
 				lines = []string{"No Work"}
 			}
-			return workPrint(cmd, workQueueProjectionJSON(projection), strings.Join(lines, "\n"))
+			report, err := workQueueProjectionJSON(projection)
+			if err != nil {
+				return err
+			}
+			return workPrint(cmd, report, strings.Join(lines, "\n"))
 		},
 	}
 	cmd.Flags().Int64("run-id", 0, "Replay the activation snapshot from this exact Actions run (read only)")
+	cmd.Flags().String("sha", "", "Replay the ledger at this queue-branch commit instead of the head (read only)")
 	cmd.Flags().String("file", "", "Replay a downloaded work-queue.snapshot.json (read only)")
 	cmd.Flags().String("pool", "", "Predict the next dispatch from the captured ledger without writes or launches")
 	cmd.Flags().Int("max-claims", 1, "Predicted Claim budget")
@@ -183,8 +259,12 @@ func workReplayCommand() *cobra.Command {
 }
 
 // workQueueProjectionJSON is the canonical projection (the checkpoint state format) plus stats.
-func workQueueProjectionJSON(state workqueue.Projection) any {
-	return map[string]any{"projection": state.Canonical, "stats": state.Stats}
+func workQueueProjectionJSON(state workqueue.Projection) (any, error) {
+	projection, err := workqueue.SerializeProjection(state)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"projection": json.RawMessage(projection), "stats": state.Stats}, nil
 }
 
 func workStatsCommand() *cobra.Command {

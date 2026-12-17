@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/console"
-	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/workqueue"
 )
 
@@ -193,9 +192,6 @@ func backfillWorkQueueReport(report **WorkQueueReport, runDir string) bool {
 	if err != nil {
 		logsOrchestratorLog.Printf("Failed to extract work queue report in %s: %v", runDir, err)
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(err.Error()))
-		if errors.Is(err, nodejs.ErrUnavailable) {
-			return false
-		}
 		hadReport := *report != nil
 		*report = nil
 		return hadReport

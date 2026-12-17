@@ -103,7 +103,7 @@ func IsSecureURL(raw, azureDomain string) bool {
 // ValidateResourceAttributes rejects secrets.* and vars.* references in OTLP
 // resource attributes.
 func (r Resolved) ValidateResourceAttributes() error {
-	if r.Suppressed || r.State == StateDisabled {
+	if r.IsSuppressed() || r.State == StateDisabled {
 		return nil
 	}
 	for _, key := range slices.Sorted(maps.Keys(r.ResourceAttributes)) {
@@ -120,7 +120,7 @@ func (r Resolved) ValidateResourceAttributes() error {
 // ValidateMetricsURLs checks that every static metrics endpoint URL uses HTTPS
 // or HTTP on loopback.
 func (r Resolved) ValidateMetricsURLs() error {
-	if r.Suppressed || r.State == StateDisabled || r.UsesEnterpriseDefaults {
+	if r.IsSuppressed() || r.State == StateDisabled || r.UsesEnterpriseDefaults {
 		return nil
 	}
 	for i, entry := range r.Endpoints {
@@ -139,7 +139,7 @@ func (r Resolved) ValidateMetricsURLs() error {
 // settings, Azure ingest endpoints, and mutual exclusion with GitHub App
 // credentials.
 func (r Resolved) ValidateWorkloadIdentity() error {
-	if r.Suppressed || r.State == StateDisabled || r.WorkloadIdentity == nil {
+	if r.IsSuppressed() || r.State == StateDisabled || r.WorkloadIdentity == nil {
 		return nil
 	}
 	switch strings.ToLower(strings.TrimSpace(r.WorkloadIdentity.Provider)) {

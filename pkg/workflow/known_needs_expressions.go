@@ -54,7 +54,7 @@ func generateKnownNeedsExpressions(data *WorkflowData, preActivationJobCreated b
 
 		// Only include "matched_command" when the workflow has a command trigger,
 		// since matched_command is only declared in the pre_activation job outputs for command workflows.
-		if data.Slices.Commands.Slash.Enabled() {
+		if data.Triggers.Commands.Slash.Enabled() {
 			matchedCmdExpr := fmt.Sprintf("needs.%s.outputs.%s", constants.PreActivationJobName, constants.MatchedCommandOutput)
 			matchedCmdEnvVar := fmt.Sprintf("GH_AW_NEEDS_%s_OUTPUTS_%s",
 				normalizeJobNameForEnvVar(string(constants.PreActivationJobName)),

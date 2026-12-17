@@ -32,7 +32,7 @@ func jiraConnectorCompiler(t *testing.T, fixture string) (*Compiler, string, str
 	require.NoError(t, err)
 	c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	c.gitRoot = root
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 	c.version = "v0.0.0-1-g683ddf9617"
 	return c, root, string(content)
 }
@@ -96,7 +96,7 @@ func TestJiraConnectorIndependentSelections(t *testing.T) {
 			require.NoError(t, err)
 			if test.name == "registration" {
 				assert.Empty(t, data.Connectors.Resolved)
-				assert.NotContains(t, data.Tools, "jira")
+				assert.NotContains(t, data.Tools.ToMap(), "jira")
 				return
 			}
 			config := data.Connectors.Resolved["jira"]

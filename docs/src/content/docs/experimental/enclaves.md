@@ -5,7 +5,7 @@ description: Configure AWF script, agent, and isolated HTTP server enclaves thro
 
 The top-level `enclaves` array selects one isolated HTTP server or finite-disclosure access to approved repositories. Omit the array to disable enclaves.
 
-Enclaves require AWF network isolation, which every supported `sandbox.agent.runtime` profile provides, so the compiler launches mcpg in bridge mode and AWF can attach it to the isolated topology.
+Enclaves require the AWF firewall, AWF `v0.25.3` or newer, and network isolation, which every supported `sandbox.agent.runtime` profile provides. The compiler launches mcpg in bridge mode so AWF can attach it to the isolated topology.
 
 ## Standalone HTTP server
 
@@ -38,7 +38,7 @@ Server enclaves require AWF `v0.29.28` or newer and MCPG `v0.5.20` or newer. AWF
 
 Allow memory for both VMs and free disk space for two sparse `rootfs.ext4` copies. A standard `ubuntu-24.04` runner can fail with `sparse artifact copy failed (ENOSPC)`. Free disk space before startup or select a larger KVM runner with `runs-on`, such as `ubuntu-latest-8-cores` or `githubnext-ace-ubuntu-24.04-xl` if available to your organization. If actionlint rejects a custom label, list it under `self-hosted-runner.labels` in `.github/actionlint.yaml`. This lint setting does not establish runner eligibility.
 
-AWF through `v0.29.29` rejects self-hosted Cloud Hypervisor enclaves, including servers. The primary-agent minimum (`v0.29.26`) is insufficient. Only attempt this with a newer verified `sandbox.agent.version` that supports self-hosted enclaves, not `latest` or a custom `sandbox.agent.command`. The compiler requests the self-hosted profile explicitly. If AWF rejects it or host validation fails, the job stops without Docker fallback.
+AWF through `v0.29.30` rejects self-hosted Cloud Hypervisor enclaves, including servers. The primary-agent minimum (`v0.29.26`) is insufficient. Only attempt this with a newer verified `sandbox.agent.version` that supports self-hosted enclaves, not `latest` or a custom `sandbox.agent.command`. The compiler requests the self-hosted profile explicitly. If AWF rejects it or host validation fails, the job stops without Docker fallback.
 
 Meet the [self-hosted microVM requirements](/gh-aw/reference/agent-runtimes/#self-hosted-microvm-requirements) and install `gh` and `rsync`. Run directly on a dedicated Ubuntu 24.04 x86_64 host, not in a container or ARC/DinD. Provision KVM and TUN access yourself. Setup skips the hosted image and KVM ACL steps and preserves `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT` across sudo.
 

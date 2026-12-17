@@ -26,8 +26,6 @@ concurrency:
   queue: max
 env:
   PR_SOUS_CHEF_REPOSITORY: ${{ github.repository }}
-features:
-  gh-aw-detection: true
 checkout:
   sparse-checkout: |
     scripts

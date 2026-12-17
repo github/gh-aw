@@ -25,10 +25,10 @@ var stepsOutputInPromptLog = logger.New("workflow:steps_output_in_prompt_validat
 // Use files (e.g. /tmp/gh-aw/agent/result.txt) to pass data from agent-job
 // steps into the prompt instead of step outputs.
 func validateStepsOutputsNotInPrompt(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.MarkdownContent == "" {
+	if workflowData == nil || workflowData.Prompt.MarkdownContent == "" {
 		return nil
 	}
-	if !strings.Contains(workflowData.MarkdownContent, "${{") {
+	if !strings.Contains(workflowData.Prompt.MarkdownContent, "${{") {
 		return nil
 	}
 
@@ -40,7 +40,7 @@ func validateStepsOutputsNotInPrompt(workflowData *WorkflowData) error {
 
 	seen := make(map[string]struct{})
 	var offending []string
-	for _, path := range interpolationReferences(workflowData.MarkdownContent) {
+	for _, path := range interpolationReferences(workflowData.Prompt.MarkdownContent) {
 		if len(path) < 2 || !strings.EqualFold(path[0], "steps") {
 			continue
 		}
@@ -77,7 +77,7 @@ func validateStepsOutputsNotInPrompt(workflowData *WorkflowData) error {
 func extractAgentJobStepIDs(workflowData *WorkflowData) map[string]struct{} {
 	ids := make(map[string]struct{})
 	for _, stepsYAML := range []string{
-		workflowData.CustomSteps,
+		workflowData.Steps,
 		workflowData.PreSteps,
 		workflowData.PreAgentSteps,
 		workflowData.PostSteps,

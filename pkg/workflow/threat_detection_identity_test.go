@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -26,8 +27,8 @@ func TestBundledDetectionAliasRetainsRuntimeConfiguration(t *testing.T) {
 		require.Equal(t, "codex", config.ID)
 		require.Equal(t, version, config.Version)
 		require.Equal(t, []string{argument}, config.Args)
-		require.Equal(t, "codex-experimental", data.EngineConfig.ID)
-		require.Equal(t, "0.105.0", data.EngineConfig.Version)
+		require.Equal(t, "codex-experimental", data.Engine.ID)
+		require.Equal(t, "0.105.0", data.Engine.Version)
 	}
 }
 
@@ -56,6 +57,29 @@ func TestBundledDetectionPreservesImportedBuiltinPrefixes(t *testing.T) {
 				require.Contains(t, job, "Validate and publish detector candidate")
 			})
 		}
+	}
+}
+
+func TestBundledDetectionKeepsBuiltinPolicyForSameIDImport(t *testing.T) {
+	for _, id := range []string{"codex", "agy"} {
+		t.Run(id, func(t *testing.T) {
+			c := NewCompiler()
+			definition := fmt.Sprintf(`{"id":%q,"display-name":"Imported","behaviors":{"execution":{"command-name":"fixture"},"secret-strategy":"universal-llm-consumer","harness-script":"fixture"}}`, id)
+			require.NoError(t, c.registerNamedEngineDefinitionFromJSON(definition))
+			detector := &EngineConfig{ID: id}
+			data := &WorkflowData{
+				Engine:      &EngineConfig{ID: id},
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: detector}},
+			}
+			if id == "agy" {
+				detector.Version = "0.0.0"
+				require.ErrorContains(t, c.validateBundledDetectionEngine(data), `requested engine.version "0.0.0"`)
+				return
+			}
+			detector.LLMProvider = LLMProviderGitHub
+			require.Contains(t, strings.Join(c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data, c.getThreatDetectionEngineID(data)), ""), "models.json")
+			require.Contains(t, strings.Join(c.buildExternalDetectorExecutionStep(data), ""), "--direct-tools")
+		})
 	}
 }
 

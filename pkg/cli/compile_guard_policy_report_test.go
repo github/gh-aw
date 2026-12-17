@@ -154,7 +154,7 @@ func TestBuildGuardPolicyDryRunReport_LockdownScopedRepos(t *testing.T) {
 // report is only emitted when strict compilation and GitHub tools are enabled.
 func TestPrintGuardPolicyDryRunReport_OnlyWhenStrict(t *testing.T) {
 	workflowData := &workflow.WorkflowData{
-		ParsedTools: workflow.NewTools(map[string]any{"github": nil}),
+		Tools: workflow.NewTools(map[string]any{"github": nil}),
 	}
 
 	stderrOutput := captureStderrForGuardPolicyReportTest(func() {
@@ -169,7 +169,7 @@ func TestPrintGuardPolicyDryRunReport_OnlyWhenStrict(t *testing.T) {
 	assert.Contains(t, stderrOutput, "public: approved")
 
 	noGitHubTools := map[string]any{"github": false}
-	noGitHub := &workflow.WorkflowData{Tools: noGitHubTools, ParsedTools: workflow.NewTools(noGitHubTools)}
+	noGitHub := &workflow.WorkflowData{Tools: workflow.NewTools(noGitHubTools)}
 	stderrOutput = captureStderrForGuardPolicyReportTest(func() {
 		printGuardPolicyDryRunReport("test-workflow.md", noGitHub, true)
 	})
@@ -205,7 +205,7 @@ func TestPrintGuardPolicyDryRunReport_PRContentAdvisory(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tools := map[string]any{"github": tt.github}
-			data := &workflow.WorkflowData{Triggers: workflow.TriggerSummary{YAML: tt.on}, Tools: tools, ParsedTools: workflow.NewTools(tools)}
+			data := &workflow.WorkflowData{Triggers: workflow.TriggerSummary{YAML: tt.on}, Tools: workflow.NewTools(tools)}
 			output := captureStderrForGuardPolicyReportTest(func() {
 				printGuardPolicyDryRunReport("test.md", data, true)
 			})
@@ -235,8 +235,7 @@ engine: copilot
 
 # Review pull request
 `), 0644))
-	compiler := workflow.NewCompiler()
-	compiler.SetStrictMode(true)
+	compiler := workflow.NewFileCompiler(workflow.CompilerOptions{StrictMode: true})
 	var result compileWorkflowFileResult
 	output := captureStderrForGuardPolicyReportTest(func() {
 		result = compileWorkflowFile(t.Context(), compiler, path, compileWorkflowFileOptions{strict: true})

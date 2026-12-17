@@ -119,6 +119,31 @@ engine: copilot
       expect(mockCore.summary.addRaw).not.toHaveBeenCalled();
     });
 
+    it("should verify both lock hashes with comments on direct and nested imports", async () => {
+      process.env.GH_AW_STALE_CHECK_FULL = "true";
+      const metadata = {
+        schema_version: "v4",
+        frontmatter_hash: "9a86d8948b9097988ff23c31cff0c0291713a1badd364bd2c726e6c48d9942ec",
+        body_hash: "61638b6cfdef9516ceafc729441e9cb29c38081954dad451f65e3c2c3d4dfe05",
+      };
+      const files = {
+        ".github/workflows/test.lock.yml": `# gh-aw-metadata: ${JSON.stringify(metadata)}\n`,
+        ".github/workflows/test.md": "---\nengine: copilot\nimports:\n  - shared/tool.md # direct import\n---\nMain workflow",
+        ".github/workflows/shared/tool.md": "---\nimports:\n  - ./nested.md # nested import\n---\nShared prompt",
+        ".github/workflows/shared/nested.md": "---\ndescription: Nested settings\n---\nNested prompt",
+      };
+      mockGithub.rest.repos.getContent.mockImplementation(async ({ path: filePath }) => {
+        if (!Object.hasOwn(files, filePath)) throw Object.assign(new Error(`Unexpected import path: ${filePath}`), { status: 404 });
+        return { data: { type: "file", encoding: "base64", content: Buffer.from(files[filePath]).toString("base64") } };
+      });
+
+      await main();
+
+      expect(mockCore.setFailed).not.toHaveBeenCalled();
+      expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("Lock file is up to date"));
+      expect(mockGithub.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ path: ".github/workflows/shared/nested.md" }));
+    });
+
     it("should log same-repo invocation when GITHUB_WORKFLOW_REF matches GITHUB_REPOSITORY", async () => {
       process.env.GITHUB_WORKFLOW_REF = "test-owner/test-repo/.github/workflows/test.lock.yml@refs/heads/main";
       process.env.GITHUB_REPOSITORY = "test-owner/test-repo";

@@ -1,0 +1,15 @@
+name: 'Build gh-aw CLI'
+description: 'Build the gh-aw CLI from the checked-out source into ${RUNNER_TEMP}/gh-aw/gh-aw (dev-mode work queue jobs)'
+author: 'GitHub Next'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: true
+    - name: Build gh-aw CLI
+      shell: bash
+      run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw

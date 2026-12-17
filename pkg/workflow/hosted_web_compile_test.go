@@ -87,6 +87,22 @@ Test workflow.`,
 			},
 		},
 		{
+			name: "codex network allowlist does not enable hosted web",
+			frontmatter: `---
+on: workflow_dispatch
+engine: codex
+network:
+  allowed:
+    - docs.github.com
+---
+
+# Test
+Test workflow.`,
+			wantContains: []string{
+				`\"hostedWeb\":{\"codex\":{\"enabled\":false}}`,
+			},
+		},
+		{
 			name: "hosted-web: false disables the policy",
 			frontmatter: `---
 on: workflow_dispatch

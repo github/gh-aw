@@ -42,13 +42,13 @@ func TestCheckoutWorkflowsUseBashCapableEngine(t *testing.T) {
 
 			engine, err := GetGlobalEngineRegistry().GetEngine(engineID)
 			require.NoError(t, err)
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: engineID, LLMProvider: LLMProviderGitHub}}
-			data.Tools = toolsMap
+			data := &WorkflowData{Engine: &EngineConfig{ID: engineID, LLMProvider: LLMProviderGitHub}}
+			data.Tools = NewTools(toolsMap)
 			require.True(t, promptShellAvailable(data, "cat", "", engine.GetCapabilities()),
 				"checkout workflow requires shell access")
 			if name != "avenger" {
 				require.Equal(t, "codex", engineID, "retain the Codex engine")
-				config, err := NewCodexEngine().buildNativeConfig(data, nil)
+				config, err := NewCodexEngine().buildNativeConfig(NewMainEngineRun(data), nil)
 				require.NoError(t, err)
 				features := config.Defaults["features"].(map[string]any)
 				require.Equal(t, true, features["shell_tool"])

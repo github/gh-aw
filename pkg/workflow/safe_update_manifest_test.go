@@ -217,14 +217,16 @@ func TestNewGHAWManifest(t *testing.T) {
 
 func TestCollectMemoryValidationScripts(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
-			{ID: "repo", Validation: &MemoryValidationConfig{Script: "repo validation"}},
-		}}, Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{
-			{ID: "cache", Validation: &MemoryValidationConfig{Script: "cache validation"}},
-			{ID: "unvalidated"},
-		}}, Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{
-			{ID: "drive", Validation: &MemoryValidationConfig{Script: "drive validation"}},
-		}}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
+				{ID: "repo", Validation: &MemoryValidationConfig{Script: "repo validation"}},
+			}}, Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{
+				{ID: "cache", Validation: &MemoryValidationConfig{Script: "cache validation"}},
+				{ID: "unvalidated"},
+			}}, Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{
+				{ID: "drive", Validation: &MemoryValidationConfig{Script: "drive validation"}},
+			}}},
+		},
 	}
 
 	scripts := collectMemoryValidationScripts(data)
@@ -242,7 +244,7 @@ func TestCollectMemoryValidationScripts(t *testing.T) {
 
 func TestCollectMCPServersForManifest(t *testing.T) {
 	data := &WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"toolsets": []any{"issues"},
 				"allowed":  []any{"list_issues", "get_issue"},
@@ -260,7 +262,7 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 				"url":  "https://example.test/mcp",
 			},
 			"cache-memory": true,
-		},
+		}),
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 			NoOp:         &NoOpConfig{},
@@ -268,14 +270,12 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 				"triage-script": {},
 			},
 		},
-		Slices: FeatureSlices{
-			MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
-				"lookup": {Name: "lookup"},
-			}},
-		},
+		MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
+			"lookup": {Name: "lookup"},
+		}},
 	}
 
-	servers := collectMCPServersForManifest(data)
+	servers := manifestInventory(data)
 
 	assert.Equal(t, []GHAWManifestMCPServer{
 		{Name: "all-tools", Tools: []string{"*"}},
@@ -287,27 +287,39 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 }
 
 func TestCollectMCPServersForManifestSamplesReplay(t *testing.T) {
-	servers := collectMCPServersForManifest(&WorkflowData{
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{UseSamples: true}},
+	servers := manifestInventory((&WorkflowData{
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"samples": true}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 			NoOp:         &NoOpConfig{},
 		},
-	})
+	}))
 
 	assert.Equal(t, []GHAWManifestMCPServer{
 		{Name: "safeoutputs", Tools: []string{"noop"}},
 	}, servers)
+
+	// Host --use-samples override selects replay without persisting it on WorkflowPolicy.
+	hostServers := manifestInventory((&WorkflowData{
+		SafeOutputs: &SafeOutputsConfig{
+			CreateIssues: &CreateIssuesConfig{},
+			NoOp:         &NoOpConfig{},
+		},
+	}), true)
+
+	assert.Equal(t, []GHAWManifestMCPServer{
+		{Name: "safeoutputs", Tools: []string{"noop"}},
+	}, hostServers)
 }
 
 func TestCollectMCPServersForManifestGitHubToolsets(t *testing.T) {
-	servers := collectMCPServersForManifest(&WorkflowData{
-		Tools: map[string]any{
+	servers := manifestInventory((&WorkflowData{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"toolsets": []any{"repos", "issues"},
 			},
-		},
-	})
+		}),
+	}))
 
 	require.Len(t, servers, 1)
 	assert.Equal(t, "github", servers[0].Name)
@@ -318,24 +330,24 @@ func TestCollectMCPServersForManifestGitHubToolsets(t *testing.T) {
 }
 
 func TestCollectMCPServersForManifestEmptyGitHubSnapshot(t *testing.T) {
-	servers := collectMCPServersForManifest(&WorkflowData{
-		Tools: map[string]any{
+	servers := manifestInventory((&WorkflowData{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{"toolsets": []any{"not-in-catalog"}},
-		},
-	})
+		}),
+	}))
 	encoded, err := json.Marshal(servers)
 	require.NoError(t, err)
 	assert.JSONEq(t, `[{"name":"github"}]`, string(encoded))
 }
 
 func TestCollectMCPServersForManifestGitHubGHProxy(t *testing.T) {
-	servers := collectMCPServersForManifest(&WorkflowData{
-		Tools: map[string]any{
+	servers := manifestInventory((&WorkflowData{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"mode": "gh-proxy",
 			},
-		},
-	})
+		}),
+	}))
 
 	assert.Empty(t, servers)
 }
@@ -353,7 +365,7 @@ func TestGHAWManifestMCPServersAlwaysSerialized(t *testing.T) {
 		Version:    1,
 		Secrets:    []string{},
 		Actions:    []GHAWManifestAction{},
-		MCPServers: collectMCPServersForManifest(&WorkflowData{}),
+		MCPServers: manifestInventory((&WorkflowData{})),
 	}).ToJSON()
 
 	require.NoError(t, err)

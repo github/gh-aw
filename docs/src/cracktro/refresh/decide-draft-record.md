@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-decide-draft-record
-description: Recompute the measured data on the cracktro "Decide · Draft · Record" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Decide · Draft · Record" slide and update deck/decide-draft-record.js.
 ---
 
 # Refresh: Decide · Draft · Record
 
-Recompute with `decide-draft-record.sh`, then patch `deck.js`. Read-only (git on `origin/main`); edit only the files listed in step 5.
+Recompute with `decide-draft-record.sh`, then patch `deck/decide-draft-record.js`. Read-only (git on `origin/main`); edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -17,7 +17,7 @@ Recompute with `decide-draft-record.sh`, then patch `deck.js`. Read-only (git on
 ## 1. Slide
 
 - Heading: **Decide · Draft · Record** (`group: "data"`), right after Go Fan.
-- Marker: `grep -n "// Decide · Draft · Record" docs/public/cracktro/deck.js`, then use `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// Decide · Draft · Record" docs/public/cracktro/deck/decide-draft-record.js`, then use `view_range`.
 - CSS prefixes: `ddr-` (the illustrative flow: PR, ADR and review panels, docs/adr node) and `ddm-` (monthly bars). The strip reuses `.dhm`, `.dhm-k`, `.dhm-tl` and `.dhm-cap` from Docs that heal.
 - Data lives in the slide block:
   - `const MONTHS = [["Apr",101], ...]`: ADR files by month first added; the last bar (class `h`) is the partial snapshot month.
@@ -70,9 +70,9 @@ The monthly sum must equal `total`. If it is lower, a file arrived by rename or 
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/decide-draft-record.js
 python3 -m http.server 4339 --bind 127.0.0.1 --directory docs/public   # async; open http://127.0.0.1:4339/cracktro/#decide-draft-record
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/decide-draft-record.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 

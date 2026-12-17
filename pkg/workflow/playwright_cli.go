@@ -52,45 +52,45 @@ func isPlaywrightCLIMode(tools map[string]any) bool {
 	return config != nil
 }
 
-// generatePlaywrightCLIInstallSteps returns npm install steps for @playwright/cli
-// when playwright is enabled.
-//
-// Node.js setup is intentionally omitted here because all supported engines
-// (copilot, claude, codex, gemini) include a Node.js setup step in their own
-// installation steps, which run before this function is called.
-func generatePlaywrightCLIInstallSteps(workflowData *WorkflowData) []GitHubActionStep { //nolint:largefunc // Keeps Playwright setup steps in generated execution order.
-	if !isPlaywrightCLIMode(workflowData.Tools) {
-		return nil
+// The firewall uses key presence in the engine-visible projection, including a null value.
+func extractPlaywrightDomains(tools map[string]any) firewallDomains {
+	if _, present := tools["playwright"]; !present {
+		return firewallDomains{}
+	}
+	domains := getEcosystemDomains("playwright")
+	domainsLog.Printf("Detected Playwright tool, adding %d domains for browser downloads", len(domains))
+	return domains
+}
+
+type playwrightInstallOptions struct {
+	needsNodeSetup  bool
+	cooldownEnabled bool
+}
+
+func buildPlaywrightAgentSteps(config *PlaywrightToolConfig, opts playwrightInstallOptions) agentStepSlots { //nolint:largefunc // Keeps Playwright setup steps in generated execution order.
+	if config == nil {
+		return agentStepSlots{}
 	}
 
 	playwrightCLILog.Print("Generating @playwright/cli install steps (CLI mode)")
 
 	version := string(constants.DefaultPlaywrightCLIVersion)
 	// Use version override from playwright config if provided
-	if playwrightTool, ok := workflowData.Tools["playwright"]; ok {
-		config := parsePlaywrightTool(playwrightTool)
-		if config != nil && config.Version != "" {
-			version = config.Version
-			playwrightCLILog.Printf("Using playwright CLI version from config: %s", version)
-		}
+	if config.Version != "" {
+		version = config.Version
+		playwrightCLILog.Printf("Using playwright CLI version from config: %s", version)
 	}
 
-	// Install @playwright/cli globally.
-	// Node.js setup is needed only when a custom engine.command is specified because
-	// in that case the engine's own install steps (which normally set up Node) are skipped.
-	// When EngineConfig is nil or Command is empty (standard engine configuration), Node.js
-	// is already set up by the engine install steps that run before this function is called.
-	needsNodeSetup := workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != ""
 	steps := GenerateNpmInstallStepsWithScope(
 		"@playwright/cli",
 		version,
 		"Install Playwright CLI",
 		"playwright-cli",
 		NPMInstallOptions{
-			IncludeNodeSetup:  needsNodeSetup,
+			IncludeNodeSetup:  opts.needsNodeSetup,
 			IsGlobal:          true,
 			RunInstallScripts: true,
-			CooldownEnabled:   resolveRuntimeCooldown(workflowData, "node"),
+			CooldownEnabled:   opts.cooldownEnabled,
 		},
 	)
 	for i := range steps {
@@ -100,9 +100,8 @@ func generatePlaywrightCLIInstallSteps(workflowData *WorkflowData) []GitHubActio
 		}
 	}
 
-	config := parsePlaywrightTool(workflowData.Tools["playwright"])
 	browsers := []string{"chromium"}
-	if config != nil && len(config.Browsers) > 0 {
+	if len(config.Browsers) > 0 {
 		browsers = make([]string, 0, len(config.Browsers))
 		seen := make(map[string]struct{})
 		for _, browser := range config.Browsers {
@@ -142,5 +141,5 @@ func generatePlaywrightCLIInstallSteps(workflowData *WorkflowData) []GitHubActio
 	steps = append(steps, installSkillsStep)
 
 	playwrightCLILog.Printf("Generated %d Playwright CLI install steps", len(steps))
-	return steps
+	return agentStepSlots{afterPlugins: steps}
 }

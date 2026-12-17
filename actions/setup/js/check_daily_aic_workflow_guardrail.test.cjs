@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import apiBudget from "./daily_aic_api_budget.cjs";
 
 let exports;
 let scanCacheDirectory;
@@ -24,6 +25,30 @@ describe("check_daily_aic_workflow_guardrail", () => {
     process.env.GH_AW_HAS_LABEL_COMMAND = "false";
     const mod = await import("./check_daily_aic_workflow_guardrail.cjs");
     exports = mod.default || mod;
+  });
+
+  it.each([1, 2])("inspects jobs for a skipped run only if attempt %i is a rerun", async run_attempt => {
+    vi.stubGlobal("core", { info: vi.fn() });
+    const listJobsForWorkflowRun = vi.fn(async () => ({ status: 200, data: { jobs: [] } }));
+    const inspection = { github: { rest: { actions: { listJobsForWorkflowRun } } }, budget: apiBudget.createAPIBudget() };
+    const run = { id: 1, status: "completed", conclusion: "skipped", run_attempt };
+
+    await expect(exports.getRunAIC({}, run.id, "synthetic", "example", "project", run, inspection)).resolves.toBe(0);
+    expect(inspection.accountingReason).toBe("confirmed_zero");
+    expect(listJobsForWorkflowRun).toHaveBeenCalledTimes(run_attempt - 1);
+    if (run_attempt === 2) {
+      expect(listJobsForWorkflowRun).toHaveBeenCalledWith(expect.objectContaining({ run_id: run.id, filter: "all" }));
+    }
+  });
+
+  it.each([{ status: "completed" }, { status: "in_progress", run_attempt: 1 }, { status: "completed", conclusion: "success", run_attempt: 1 }])("inspects jobs when the skipped first-attempt shortcut does not apply: %j", async overrides => {
+    vi.stubGlobal("core", { info: vi.fn() });
+    const listJobsForWorkflowRun = vi.fn(async () => ({ status: 200, data: { jobs: [] } }));
+    const inspection = { github: { rest: { actions: { listJobsForWorkflowRun } } }, budget: apiBudget.createAPIBudget() };
+    const run = { id: 1, conclusion: "skipped", ...overrides };
+
+    await expect(exports.getRunAIC({}, run.id, "synthetic", "example", "project", run, inspection)).resolves.toBe(0);
+    expect(listJobsForWorkflowRun).toHaveBeenCalledOnce();
   });
 
   it("fails closed for the repo-memory backend unless explicitly enabled", async () => {
@@ -132,6 +157,7 @@ describe("check_daily_aic_workflow_guardrail", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     fs.rmSync(scanCacheDirectory, { recursive: true, force: true });
     delete process.env.GITHUB_EVENT_NAME;
     delete process.env.GH_AW_WORKFLOW_DISPATCH_AW_CONTEXT;
@@ -1048,7 +1074,7 @@ describe("check_daily_aic_workflow_guardrail", () => {
     try {
       await expect(runMain()).resolves.toBeUndefined();
 
-      expect(getRunAICSpy).toHaveBeenCalledTimes(1);
+      expect(getRunAICSpy).toHaveBeenCalledTimes(5);
 
       // The incomplete window is reported as a failure.
       const stopLog = coreInfos.find(msg => msg.includes("AI Credits are unknown"));

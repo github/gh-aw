@@ -45,6 +45,81 @@ func TestActionsASTDerivesAndLowers(t *testing.T) {
 	assert.Equal(t, content, renderActionsASTJobs(jm), "lowering is idempotent")
 }
 
+func TestActionsASTOrderedStepSlots(t *testing.T) {
+	jm := NewJobManager()
+	job := &Job{
+		Name: "build", RunsOn: "runs-on: ubuntu-latest",
+		Steps: []string{"      - name: Legacy\n", "        run: echo one # keep\n", "      - run: echo two\n"},
+		stepSlots: []jobStepSlot{
+			{name: "start"},
+			{name: "middle", before: 2},
+		},
+		Actions: &actions.Job{Steps: []actions.Step{actions.RunStep{Run: "echo last"}}},
+	}
+	job.stepSlot("middle").steps = []actions.Step{actions.RunStep{Run: "echo a"}, actions.RunStep{Run: "echo b"}}
+	job.stepSlot("start").steps = []actions.Step{actions.RunStep{Run: "echo first"}}
+	require.NoError(t, jm.AddJob(job))
+	require.NoError(t, jm.resolveActions())
+	got, _ := jm.GetJob("build")
+	require.Equal(t, "      - run: echo first\n      - name: Legacy\n        run: echo one # keep\n"+
+		"      - run: echo a\n      - run: echo b\n      - run: echo two\n      - run: echo last\n", strings.Join(got.Steps, ""))
+	require.NoError(t, jm.resolveActions())
+	again, _ := jm.GetJob("build")
+	require.Equal(t, got.Steps, again.Steps)
+}
+
+func TestActionsASTSlotsPreserveLegacyAliases(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		steps  []actions.Step
+		middle string
+	}{
+		{name: "empty"},
+		{name: "populated", steps: []actions.Step{actions.RunStep{Run: "echo middle"}}, middle: "      - run: echo middle\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			jm := NewJobManager()
+			require.NoError(t, jm.AddJob(&Job{
+				Name: "build", RunsOn: "runs-on: ubuntu-latest",
+				Steps:     []string{"      - run: &script echo ready\n", "      - run: *script\n"},
+				stepSlots: []jobStepSlot{{name: "middle", before: 1, steps: tc.steps}},
+				Actions:   &actions.Job{Steps: []actions.Step{actions.RunStep{Run: "echo last"}}},
+			}))
+			require.NoError(t, jm.resolveActions())
+			job, _ := jm.GetJob("build")
+			require.Equal(t, "      - run: &script echo ready\n"+tc.middle+"      - run: *script\n      - run: echo last\n", strings.Join(job.Steps, ""))
+		})
+	}
+}
+
+func TestActionsASTRejectsSlotInsideLegacyStep(t *testing.T) {
+	jm := NewJobManager()
+	require.NoError(t, jm.AddJob(&Job{
+		Name: "build", RunsOn: "runs-on: ubuntu-latest",
+		Steps:     []string{"      - name: Legacy\n", "        run: echo one\n      - run: echo two\n"},
+		stepSlots: []jobStepSlot{{name: "middle", before: 1, steps: []actions.Step{actions.RunStep{Run: "echo middle"}}}},
+	}))
+	require.ErrorContains(t, jm.resolveActions(), `invalid legacy steps after the last slot`)
+}
+
+func TestActionsASTStepSlotRejectsForwardReference(t *testing.T) {
+	jm := NewJobManager()
+	consumer := actions.RunStep{Run: "echo ok", StepOptions: actions.StepOptions{
+		Env: map[string]actions.Expression{"VALUE": actions.OutputRef{Job: "build", Step: "producer", Name: "value"}},
+	}}
+	producer := actions.RunStep{Run: "echo ready", StepOptions: actions.StepOptions{
+		ID: "producer", Outputs: []actions.OutputDecl{{Name: "value"}},
+	}}
+	require.NoError(t, jm.AddJob(&Job{
+		Name: "build", RunsOn: "runs-on: ubuntu-latest", Steps: []string{"      - run: echo legacy\n"},
+		stepSlots: []jobStepSlot{
+			{name: "before", steps: []actions.Step{consumer}},
+			{name: "after", before: 1, steps: []actions.Step{producer}},
+		},
+	}))
+	require.ErrorContains(t, jm.resolveActions(), "before it runs")
+}
+
 func TestActionsASTLegacyOutputAndCondition(t *testing.T) {
 	jm := NewJobManager()
 	require.NoError(t, jm.AddJob(&Job{Name: "safe_outputs", Outputs: map[string]string{

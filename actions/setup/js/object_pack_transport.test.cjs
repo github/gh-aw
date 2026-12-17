@@ -15,7 +15,7 @@ import { useExecutionProvenanceFixture } from "./test_execution_provenance.js";
 
 useExecutionProvenanceFixture();
 const require = createRequire(import.meta.url);
-const { withClaimExecution } = require("./work_queue_claim_scope.cjs");
+const { withClaimExecution } = require("./work_queue_client.cjs");
 const { OBJECT_PACK_LIMIT_ENV } = require("./object_pack_limits.cjs");
 
 describe("object-pack preview header", () => {
@@ -144,6 +144,15 @@ describe("offline object-pack recovery", () => {
     expect(fs.readFileSync(artifact.patchPath, "utf8")).toContain("agent content");
     expect(fs.existsSync(marker)).toBe(false);
     expect(calls).toHaveBeenCalled();
+  });
+
+  it("stages both the recovery preview and object pack in the ARC/DinD exchange", () => {
+    process.env.GH_AW_PR_TRANSPORT_EXCHANGE = "1";
+    const { artifact } = packageObjects();
+    expect(path.dirname(artifact.patchPath)).toBe("/tmp/gh-aw-safeoutputs-exchange");
+    expect(path.dirname(artifact.bundlePath)).toBe("/tmp/gh-aw-safeoutputs-exchange");
+    expect(fs.readFileSync(artifact.patchPath, "utf8")).toContain("agent content");
+    expect(isObjectPack(fs.readFileSync(artifact.bundlePath))).toBe(true);
   });
 
   it("exports when the artifact directory and Git object database are on different filesystems", () => {
@@ -616,5 +625,6 @@ describe("offline object-pack recovery", () => {
   it("never treats no-changes or workflow-only exclusions as recovery requests", () => {
     for (const errorCode of ["no_changes", "no_new_commits", "workflow_exclusions"]) expect(canRecoverPatch({ success: false, errorCode })).toBe(false);
     expect(canRecoverPatch({ success: false, errorCode: "missing_base" })).toBe(true);
+    expect(canRecoverPatch({ success: false, errorCode: "patch_too_large" })).toBe(true);
   });
 });

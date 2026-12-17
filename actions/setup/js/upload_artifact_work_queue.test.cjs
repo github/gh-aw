@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 const require = createRequire(import.meta.url);
-const { claimArtifactPath, scopedArtifactFilename, withClaimExecution } = require("./work_queue_claim_scope.cjs");
+const { claimArtifactPath, scopedArtifactFilename, withClaimExecution } = require("./work_queue_client.cjs");
 const REPOSITORY = "owner/repo";
 let root;
 let runtime;

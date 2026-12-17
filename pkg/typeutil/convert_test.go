@@ -160,3 +160,68 @@ func TestConvertToFloat(t *testing.T) {
 		})
 	}
 }
+
+func TestParseNonNegativeInt(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		value    any
+		expected int
+		ok       bool
+	}{
+		{"int", 5, 5, true},
+		{"zero", 0, 0, true},
+		{"negative int", -1, 0, false},
+		{"int64", int64(7), 7, true},
+		{"negative int64", int64(-7), 0, false},
+		{"uint64", uint64(9), 9, true},
+		{"uint64 overflow", uint64(math.MaxUint64), 0, false},
+		{"whole float64", float64(3), 3, true},
+		{"fractional float64", 3.5, 0, false},
+		{"negative float64", -3.0, 0, false},
+		{"NaN", math.NaN(), 0, false},
+		{"string", "3", 0, false},
+		{"nil", nil, 0, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := ParseNonNegativeInt(tt.value)
+			assert.Equal(t, tt.ok, ok)
+			assert.Equal(t, tt.expected, got)
+		})
+	}
+}
+
+func TestParseFiniteFloat(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		value    any
+		expected float64
+		ok       bool
+	}{
+		{"float64", 1.5, 1.5, true},
+		{"float32", float32(2.5), 2.5, true},
+		{"int", 2, 2, true},
+		{"int64", int64(-3), -3, true},
+		{"uint64", uint64(4), 4, true},
+		{"NaN", math.NaN(), 0, false},
+		{"positive infinity", math.Inf(1), 0, false},
+		{"negative infinity", math.Inf(-1), 0, false},
+		{"string", "1.5", 0, false},
+		{"nil", nil, 0, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := ParseFiniteFloat(tt.value)
+			assert.Equal(t, tt.ok, ok)
+			assert.InDelta(t, tt.expected, got, 1e-12)
+		})
+	}
+}

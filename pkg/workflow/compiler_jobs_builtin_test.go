@@ -22,16 +22,14 @@ func TestBuildPreActivationJobWithPermissionCheck(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		Slices: FeatureSlices{
-			Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
-		},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, true)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, true)
 	if err != nil {
 		t.Fatalf("buildPreActivationJob() returned error: %v", err)
 	}
@@ -61,12 +59,12 @@ func TestBuildPreActivationJobWithStopTime(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
-		Slices:      FeatureSlices{RunGating: rungating.Resolved{StopTime: "2024-12-31T23:59:59Z"}},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{RunGating: rungating.Resolved{StopAfter: "2024-12-31T23:59:59Z"}},
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, false)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
 	if err != nil {
 		t.Fatalf("buildPreActivationJob() returned error: %v", err)
 	}
@@ -83,11 +81,11 @@ func TestBuildActivationJob(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	if err != nil {
 		t.Fatalf("buildActivationJob() returned error: %v", err)
 	}
@@ -108,8 +106,8 @@ func TestBuildActivationJobWithReaction(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		Slices: FeatureSlices{
+		DisplayName: "Test Workflow",
+		Triggers: TriggerSummary{
 			ActivationFeedback: activationfeedback.Config{
 				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
@@ -118,7 +116,7 @@ func TestBuildActivationJobWithReaction(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	if err != nil {
 		t.Fatalf("buildActivationJob() returned error: %v", err)
 	}
@@ -141,11 +139,11 @@ func TestBuildActivationJobLockFilename(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "example.workflow.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "example.workflow.lock.yml")
 	if err != nil {
 		t.Fatalf("buildActivationJob() returned error: %v", err)
 	}
@@ -168,13 +166,13 @@ func TestBuildMainJobWithActivation(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
-		AI:          "copilot",
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: "permissions:\n  contents: read",
+		Permissions: NewPermissionsContentsRead(),
 	}
 
-	job, err := compiler.buildMainJob(workflowData, true)
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildMainJob() returned error: %v", err)
 	}
@@ -226,10 +224,10 @@ func TestBuildMainJobSkipsBuiltInJobCustomizationsFromNeeds(t *testing.T) {
 			compiler.stepOrderTracker = NewStepOrderTracker()
 
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
-				AI:          "copilot",
+				DisplayName: "Test Workflow",
+				Engine:      &EngineConfig{ID: "copilot"},
 				RunsOn:      "runs-on: ubuntu-latest",
-				Permissions: "permissions:\n  contents: read",
+				Permissions: NewPermissionsContentsRead(),
 				Jobs: map[string]any{
 					tt.jobName: map[string]any{
 						"pre-steps": []any{
@@ -242,7 +240,7 @@ func TestBuildMainJobSkipsBuiltInJobCustomizationsFromNeeds(t *testing.T) {
 				},
 			}
 
-			job, err := compiler.buildMainJob(workflowData, true)
+			job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 			if err != nil {
 				t.Fatalf("buildMainJob() returned error: %v", err)
 			}

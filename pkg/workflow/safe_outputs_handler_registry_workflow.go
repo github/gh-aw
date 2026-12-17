@@ -1,12 +1,16 @@
 package workflow
 
-// workflowHandlerRegistry contains CI, workflow-triggering, artifact, and coverage handler builders.
-var workflowHandlerRegistry = map[string]handlerBuilder{
-	"create_security_advisory": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.CreateSecurityAdvisory == nil {
-			return nil
-		}
-		c := cfg.CreateSecurityAdvisory
+func advisoryWritePermissions() *Permissions {
+	return NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionRepositoryAdvisories: PermissionWrite})
+}
+
+var createSecurityAdvisoryHandler = staticSafeOutput[CreateSecurityAdvisoryConfig]{
+	key: "create-security-advisory", fieldName: "CreateSecurityAdvisory",
+	field:       func(cfg *SafeOutputsConfig) **CreateSecurityAdvisoryConfig { return &cfg.CreateSecurityAdvisory },
+	base:        (*CreateSecurityAdvisoryConfig).SafeOutputBase,
+	parse:       (*Compiler).parseCreateSecurityAdvisoryConfig,
+	permissions: fixedPermissions[CreateSecurityAdvisoryConfig](advisoryWritePermissions),
+	build: func(cfg *SafeOutputsConfig, c *CreateSecurityAdvisoryConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddDefault("inputs", map[string]any{
@@ -17,11 +21,19 @@ var workflowHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"create_code_scanning_alert": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.CreateCodeScanningAlerts == nil {
-			return nil
-		}
-		c := cfg.CreateCodeScanningAlerts
+}.descriptor()
+
+var createCodeScanningAlertHandler = staticSafeOutput[CreateCodeScanningAlertsConfig]{
+	key: "create-code-scanning-alert", fieldName: "CreateCodeScanningAlerts",
+	field:       func(cfg *SafeOutputsConfig) **CreateCodeScanningAlertsConfig { return &cfg.CreateCodeScanningAlerts },
+	base:        (*CreateCodeScanningAlertsConfig).SafeOutputBase,
+	parse:       (*Compiler).parseCodeScanningAlertsConfig,
+	permissions: fixedPermissions[CreateCodeScanningAlertsConfig](NewPermissionsSecurityEventsWrite),
+	constraints: createCodeScanningAlertConstraints,
+	repoTarget: func(c *CreateCodeScanningAlertsConfig) *SafeOutputTargetConfig {
+		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
+	},
+	build: func(_ *SafeOutputsConfig, c *CreateCodeScanningAlertsConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("driver", c.Driver).
@@ -32,11 +44,24 @@ var workflowHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"create_check_run": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.CreateCheckRun == nil {
+}.descriptor()
+
+var createCheckRunHandler = staticSafeOutput[CreateCheckRunConfig]{
+	key: "create-check-run", fieldName: "CreateCheckRun",
+	field:       func(cfg *SafeOutputsConfig) **CreateCheckRunConfig { return &cfg.CreateCheckRun },
+	base:        (*CreateCheckRunConfig).SafeOutputBase,
+	parse:       (*Compiler).parseCreateCheckRunConfig,
+	constraints: createCheckRunConstraints,
+	permissions: func(c *CreateCheckRunConfig, staged bool) *Permissions {
+		if staged {
 			return nil
 		}
-		c := cfg.CreateCheckRun
+		if c.Target != "" {
+			return NewPermissionsChecksWritePRRead()
+		}
+		return NewPermissionsChecksWrite()
+	},
+	build: func(_ *SafeOutputsConfig, c *CreateCheckRunConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("target", c.Target).
@@ -53,11 +78,19 @@ var workflowHandlerRegistry = map[string]handlerBuilder{
 		builder.AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "create-check-run", c.GitHubToken))
 		return builder.Build()
 	},
-	"dispatch_workflow": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.DispatchWorkflow == nil {
-			return nil
-		}
-		c := cfg.DispatchWorkflow
+}.descriptor()
+
+var dispatchWorkflowHandler = staticSafeOutput[DispatchWorkflowConfig]{
+	key: "dispatch-workflow", fieldName: "DispatchWorkflow",
+	field:       func(cfg *SafeOutputsConfig) **DispatchWorkflowConfig { return &cfg.DispatchWorkflow },
+	base:        (*DispatchWorkflowConfig).SafeOutputBase,
+	parse:       (*Compiler).parseDispatchWorkflowConfig,
+	runtimeOnly: true,
+	permissions: fixedPermissions[DispatchWorkflowConfig](NewPermissionsActionsWrite),
+	repoTarget: func(c *DispatchWorkflowConfig) *SafeOutputTargetConfig {
+		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
+	},
+	build: func(cfg *SafeOutputsConfig, c *DispatchWorkflowConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddStringSlice("workflows", c.Workflows).
@@ -86,13 +119,24 @@ var workflowHandlerRegistry = map[string]handlerBuilder{
 		builder.AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged))
 		return builder.Build()
 	},
-	"dispatch_repository": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.DispatchRepository == nil || len(cfg.DispatchRepository.Tools) == 0 {
+}.descriptor()
+
+var dispatchRepositoryHandler = staticSafeOutput[DispatchRepositoryConfig]{
+	key: "dispatch-repository", fieldName: "DispatchRepository",
+	aliases:         []string{"dispatch_repository"},
+	field:           func(cfg *SafeOutputsConfig) **DispatchRepositoryConfig { return &cfg.DispatchRepository },
+	parse:           (*Compiler).parseDispatchRepositoryConfig,
+	managerOptional: true,
+	runtimeOnly:     true,
+	authorization:   func(c *DispatchRepositoryConfig) **SafeOutputAuthorization { return &c.Authorization },
+	beforeMax:       validateDispatchRepositoryMax,
+	build: func(_ *SafeOutputsConfig, c *DispatchRepositoryConfig) map[string]any {
+		if len(c.Tools) == 0 {
 			return nil
 		}
 		// Serialize each tool as a sub-map
-		tools := make(map[string]any, len(cfg.DispatchRepository.Tools))
-		for toolKey, tool := range cfg.DispatchRepository.Tools {
+		tools := make(map[string]any, len(c.Tools))
+		for toolKey, tool := range c.Tools {
 			toolConfig := newHandlerConfigBuilder().
 				AddIfNotEmpty("workflow", tool.Workflow).
 				AddIfNotEmpty("event_type", tool.EventType).
@@ -106,11 +150,16 @@ var workflowHandlerRegistry = map[string]handlerBuilder{
 		}
 		return map[string]any{"tools": tools}
 	},
-	"call_workflow": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.CallWorkflow == nil {
-			return nil
-		}
-		c := cfg.CallWorkflow
+}.descriptor()
+
+var callWorkflowHandler = staticSafeOutput[CallWorkflowConfig]{
+	key: "call-workflow", fieldName: "CallWorkflow",
+	field:       func(cfg *SafeOutputsConfig) **CallWorkflowConfig { return &cfg.CallWorkflow },
+	base:        (*CallWorkflowConfig).SafeOutputBase,
+	parse:       (*Compiler).parseCallWorkflowConfig,
+	runtimeOnly: true,
+	outputs:     map[string]string{"call_workflow_name": "call_workflow_name", "call_workflow_payload": "call_workflow_payload"},
+	build: func(_ *SafeOutputsConfig, c *CallWorkflowConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddStringSlice("workflows", c.Workflows)
@@ -123,22 +172,35 @@ var workflowHandlerRegistry = map[string]handlerBuilder{
 		builder.AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged))
 		return builder.Build()
 	},
-	"autofix_code_scanning_alert": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.AutofixCodeScanningAlert == nil {
-			return nil
-		}
-		c := cfg.AutofixCodeScanningAlert
+}.descriptor()
+
+var autofixCodeScanningAlertHandler = staticSafeOutput[AutofixCodeScanningAlertConfig]{
+	key: "autofix-code-scanning-alert", fieldName: "AutofixCodeScanningAlert",
+	field:       func(cfg *SafeOutputsConfig) **AutofixCodeScanningAlertConfig { return &cfg.AutofixCodeScanningAlert },
+	base:        (*AutofixCodeScanningAlertConfig).SafeOutputBase,
+	parse:       (*Compiler).parseAutofixCodeScanningAlertConfig,
+	permissions: fixedPermissions[AutofixCodeScanningAlertConfig](NewPermissionsSecurityEventsWriteActionsRead),
+	build: func(_ *SafeOutputsConfig, c *AutofixCodeScanningAlertConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "autofix-code-scanning-alert", c.GitHubToken)).
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"upload_code_coverage": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.UploadCodeCoverage == nil {
-			return nil
-		}
-		c := cfg.UploadCodeCoverage
+}.descriptor()
+
+var uploadCodeCoverageHandler = staticSafeOutput[UploadCodeCoverageConfig]{
+	key: "upload-code-coverage", fieldName: "UploadCodeCoverage",
+	field:        func(cfg *SafeOutputsConfig) **UploadCodeCoverageConfig { return &cfg.UploadCodeCoverage },
+	base:         (*UploadCodeCoverageConfig).SafeOutputBase,
+	parse:        (*Compiler).parseUploadCodeCoverageConfig,
+	omitFromKeys: true,
+	outputs: map[string]string{
+		"upload_code_coverage_file":     "upload_code_coverage_file",
+		"upload_code_coverage_language": "upload_code_coverage_language",
+		"upload_code_coverage_label":    "upload_code_coverage_label",
+	},
+	build: func(_ *SafeOutputsConfig, c *UploadCodeCoverageConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("target-ref", c.TargetRef).
@@ -147,11 +209,16 @@ var workflowHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"upload_asset": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.UploadAssets == nil {
-			return nil
-		}
-		c := cfg.UploadAssets
+}.descriptor()
+
+var uploadAssetHandler = staticSafeOutput[UploadAssetsConfig]{
+	key: "upload-asset", fieldName: "UploadAssets",
+	field:           func(cfg *SafeOutputsConfig) **UploadAssetsConfig { return &cfg.UploadAssets },
+	base:            (*UploadAssetsConfig).SafeOutputBase,
+	parse:           (*Compiler).parseUploadAssetConfig,
+	managerOptional: true,
+	constraints:     uploadAssetConstraints,
+	build: func(_ *SafeOutputsConfig, c *UploadAssetsConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("branch", c.BranchName).
@@ -161,11 +228,16 @@ var workflowHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"upload_artifact": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.UploadArtifact == nil {
-			return nil
-		}
-		c := cfg.UploadArtifact
+}.descriptor()
+
+var uploadArtifactHandler = staticSafeOutput[UploadArtifactConfig]{
+	key: "upload-artifact", fieldName: "UploadArtifact",
+	field:        func(cfg *SafeOutputsConfig) **UploadArtifactConfig { return &cfg.UploadArtifact },
+	base:         (*UploadArtifactConfig).SafeOutputBase,
+	parse:        (*Compiler).parseUploadArtifactConfig,
+	omitFromKeys: true,
+	outputs:      map[string]string{"upload_artifact_count": "upload_artifact_count"},
+	build: func(_ *SafeOutputsConfig, c *UploadArtifactConfig) map[string]any {
 		b := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfPositive("max-uploads", c.MaxUploads).
@@ -194,4 +266,4 @@ var workflowHandlerRegistry = map[string]handlerBuilder{
 		}
 		return b.Build()
 	},
-}
+}.descriptor()

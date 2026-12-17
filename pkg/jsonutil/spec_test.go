@@ -14,37 +14,48 @@ import (
 
 type failingMarshaler struct{}
 
+// TestSpec_PublicAPI_UnmarshalString derives from the Public API and Overview:
+// decode one complete JSON value, reject trailing data, and allow whitespace.
 func TestSpec_PublicAPI_UnmarshalString(t *testing.T) {
 	for _, test := range []struct {
+		name     string
 		input    string
 		expected any
 		wantErr  bool
 	}{
-		{`{"key":"value","count":2}`, map[string]any{"key": "value", "count": float64(2)}, false},
-		{`[true,"value",null]`, []any{true, "value", nil}, false},
-		{`"value"`, "value", false},
-		{`null`, nil, false},
-		{" \r\n{\"key\":\"value\"}\r\n ", map[string]any{"key": "value"}, false},
-		{"", nil, true},
-		{" \r\n ", nil, true},
-		{`{"key":`, nil, true},
-		{`{} {}`, nil, true},
-		{`null false`, nil, true},
-		{`{} invalid`, nil, true},
+		{"complete object", `{"key":"value","count":2}`, map[string]any{"key": "value", "count": float64(2)}, false},
+		{"complete array", `[true,"value",null]`, []any{true, "value", nil}, false},
+		{"complete string", `"value"`, "value", false},
+		{"complete number", `42`, float64(42), false},
+		{"complete boolean", `true`, true, false},
+		{"complete null", `null`, nil, false},
+		{"surrounding whitespace", " \t\r\n{\"key\":\"value\"}\t\r\n ", map[string]any{"key": "value"}, false},
+		{"empty document has no value", "", nil, true},
+		{"whitespace has no value", " \t\r\n ", nil, true},
+		{"incomplete object", `{"key":`, nil, true},
+		{"trailing object", `{} {}`, nil, true},
+		{"trailing boolean", `null false`, nil, true},
+		{"trailing string", `"first" "second"`, nil, true},
+		{"trailing number", `1 2`, nil, true},
+		{"trailing array", `true []`, nil, true},
+		{"trailing null", `[] null`, nil, true},
+		{"trailing malformed data", `{} invalid`, nil, true},
 	} {
-		t.Run(test.input, func(t *testing.T) {
+		t.Run(test.name, func(t *testing.T) {
 			var value any
 			err := jsonutil.UnmarshalString(test.input, &value)
 			if test.wantErr {
-				require.Error(t, err)
+				require.Error(t, err, "UnmarshalString must reject %s", test.name)
 				return
 			}
-			require.NoError(t, err)
-			require.Equal(t, test.expected, value)
+			require.NoError(t, err, "UnmarshalString must accept %s", test.name)
+			assert.Equal(t, test.expected, value, "UnmarshalString must decode %s", test.name)
 		})
 	}
-	require.Error(t, jsonutil.UnmarshalString("{}", nil))
 }
+
+// SPEC_AMBIGUITY: README.md does not define behavior for invalid decode targets
+// or the returned string on marshal errors, so those results are not asserted.
 
 func (failingMarshaler) MarshalJSON() ([]byte, error) {
 	return nil, assert.AnError
@@ -77,6 +88,11 @@ func TestSpec_PublicAPI_MarshalCompactNoHTMLEscape(t *testing.T) {
 			expected: `{"value":"a&b<c>d"}`,
 		},
 		{
+			name:     "string newlines remain encoded within compact json",
+			input:    map[string]string{"value": "first\nsecond"},
+			expected: `{"value":"first\nsecond"}`,
+		},
+		{
 			name:    "marshal error is returned",
 			input:   map[string]any{"bad": math.Inf(1)},
 			wantErr: true,
@@ -93,7 +109,6 @@ func TestSpec_PublicAPI_MarshalCompactNoHTMLEscape(t *testing.T) {
 			result, err := jsonutil.MarshalCompactNoHTMLEscape(tt.input)
 			if tt.wantErr {
 				require.Error(t, err, "should return error for: %s", tt.name)
-				assert.Empty(t, result, "result should be empty on error for: %s", tt.name)
 				return
 			}
 

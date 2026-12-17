@@ -70,9 +70,8 @@ func valueUsesCredentialReference(value string) bool {
 	return false
 }
 
-func validatePromptSecretBindings(data *WorkflowData, localImports string) error {
-	env := parseEnvYAMLSection(data.Env)
-	prompt := removeXMLComments(data.MarkdownContent + "\n" + data.MainWorkflowMarkdown + "\n" + data.PromptMarkdown + "\n" + data.ImportedMarkdown + "\n" + localImports)
+func validatePromptSecretBindings(config *PromptConfig, localImports string, env map[string]any) error {
+	prompt := removeXMLComments(config.MarkdownContent + "\n" + config.MainWorkflowMarkdown + "\n" + config.PromptMarkdown + "\n" + config.ImportedMarkdown + "\n" + localImports)
 	for _, ref := range interpolationReferences(wrapExpressionsInTemplateConditionals(prompt)) {
 		if len(ref) < 2 || !strings.EqualFold(ref[0], "env") { //nolint:uncheckedsliceindex // Short-circuiting checks the context bounds.
 			continue
@@ -128,7 +127,7 @@ func configureCredentialFreePromptAction(step *WorkflowStep) error {
 }
 
 // Prompt modules receive no authenticated API client or inherited credentials.
-func writeCredentialFreePromptSteps(output *strings.Builder, content string, data *WorkflowData, intendedPromptContent map[string]string) error {
+func writeCredentialFreePromptSteps(output *strings.Builder, content string, envNames []string, intendedPromptContent map[string]string) error {
 	var steps []WorkflowStep
 	comments := yaml.CommentMap{}
 	if err := yaml.UnmarshalWithOptions([]byte(content), &steps, yaml.CommentToMap(comments)); err != nil {
@@ -151,7 +150,7 @@ func writeCredentialFreePromptSteps(output *strings.Builder, content string, dat
 		}
 		// Inherited workflow env is not a prompt capability. Explicit expression
 		// bindings are evaluated by Actions against the enclosing env context.
-		for key := range parseEnvYAMLSection(data.Env) {
+		for _, key := range envNames {
 			if _, selected := step.Env[key]; !selected {
 				step.Env[key] = ""
 			}

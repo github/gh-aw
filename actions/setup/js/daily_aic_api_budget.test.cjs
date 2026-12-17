@@ -30,6 +30,17 @@ describe("bounded daily AIC read retries", () => {
     expect(logs).not.toContain("secret-test-value");
   });
 
+  it.each(["API rate limit exceeded for installation", "You have exceeded a secondary rate limit"])("latches a headerless quota error: %s", async message => {
+    const error = apiError(403, {}, message);
+    const budget = createAPIBudget();
+    budget.beginConcurrentScan();
+    await expect(budget.request(() => Promise.reject(error))).rejects.toBe(error);
+    expect(budget.quotaStop).toBe(error);
+    const read = vi.fn(async () => response());
+    await expect(budget.request(read)).rejects.toBe(error);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("does not let malformed reset metadata replace the original failure", async () => {
     const request = vi.fn().mockRejectedValue(apiError(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "9999999999999999" }, "private payload"));
     const budget = createAPIBudget();

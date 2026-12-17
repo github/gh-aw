@@ -33,19 +33,19 @@ func TestFirewallLogLevelParsing(t *testing.T) {
 func TestFirewallLogLevelInCopilotEngine(t *testing.T) {
 	t.Run("default log-level is 'info' when not specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -57,20 +57,20 @@ func TestFirewallLogLevelInCopilotEngine(t *testing.T) {
 
 	t.Run("custom log-level is used when specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled:  true,
 					LogLevel: "debug",
 				},
-			}},
+			},
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -85,20 +85,20 @@ func TestFirewallLogLevelInCopilotEngine(t *testing.T) {
 
 		for _, level := range logLevels {
 			workflowData := &WorkflowData{
-				Name: "test-workflow",
-				EngineConfig: &EngineConfig{
+				DisplayName: "test-workflow",
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled:  true,
 						LogLevel: level,
 					},
-				}},
+				},
 			}
 
 			engine := NewCopilotEngine()
-			steps := engine.GetExecutionSteps(workflowData, "test.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 			stepContent := requireCopilotExecutionStep(t, steps)
 

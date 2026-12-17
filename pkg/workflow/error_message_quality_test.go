@@ -220,7 +220,7 @@ func TestErrorMessageQuality(t *testing.T) {
 			testFunc: func() error {
 				c := NewCompiler()
 				return c.validateEngineDriver(&WorkflowData{
-					EngineConfig: &EngineConfig{ID: "copilot", Driver: "driver.exe"},
+					Engine: &EngineConfig{ID: "copilot", Driver: "driver.exe"},
 				})
 			},
 			shouldContain: []string{

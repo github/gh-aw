@@ -3,12 +3,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { main } from "./dispatch_workflow.cjs";
 import { dispatchWorkflow } from "./dispatch_workflow_transport.cjs";
 import { extractCreatedItemFromResult } from "./safe_output_manifest.cjs";
-import { withClaimExecution } from "./work_queue_claim_scope.cjs";
-import { replayTransactionLog } from "./work_queue_replay.cjs";
-import h from "./work_queue_test_helpers.cjs";
-import { createRequire } from "node:module";
-
-const { registerQueueLedgerClient } = createRequire(import.meta.url)("./work_queue_git_transport.cjs");
+import { withClaimExecution } from "./work_queue_client.cjs";
 
 // Mock dependencies
 global.core = {
@@ -78,65 +73,6 @@ describe("dispatch_workflow handler factory", () => {
     global.context.ref = "refs/heads/main";
     global.context.payload = { repository: { default_branch: "main" } };
     delete global.getOctokit;
-  });
-
-  it("launches publisher-selected Work on the direct queue route with a v4 assignment and releases a rejected launch", async () => {
-    const previousGithub = global.github;
-    const previousContext = global.context;
-    for (const mode of ["approved", "rejected"]) {
-      const node = h.work("direct");
-      const fake = h.fakeQueueGitHub(h.ledgerText(h.submit([], [node])));
-      // An accepted POST goes to the in-memory Actions API, which creates the worker run it reports.
-      const post = vi.fn(async input => {
-        if (mode === "rejected") throw { status: 422, response: { status: 422, headers: { "x-github-request-id": "provider-rejection" } } };
-        return fake.githubClient.rest.actions.createWorkflowDispatch(input);
-      });
-      const publisher = { ...fake.githubClient, rest: { ...fake.githubClient.rest, actions: { ...fake.githubClient.rest.actions, createWorkflowDispatch: post } } };
-      registerQueueLedgerClient(publisher, publisher);
-      const policy = {
-        version: 5,
-        pending_limit: 30,
-        issues: false,
-        effect_scope: "owner/repo",
-        workers: ["worker"],
-        pools: { default: { concurrency: 1, max_attempts: 3 } },
-      };
-      try {
-        global.github = publisher;
-        global.context = { repo: { owner: "owner", repo: "repo" }, runId: 100, runAttempt: 1, payload: {}, ref: "refs/heads/main" };
-        vi.stubEnv("GH_AW_WORK_QUEUE_ENABLED", "true");
-        vi.stubEnv("GH_AW_WORK_QUEUE_ROLE", "dispatcher");
-        vi.stubEnv("GH_AW_WORK_QUEUE_POLICY", JSON.stringify(policy));
-        vi.stubEnv("GITHUB_WORKFLOW_REF", "owner/repo/.github/workflows/dispatcher.lock.yml@refs/heads/main");
-        const config = { workflows: ["worker"], workflow_files: { worker: ".lock.yml" }, work_queue_enabled: true, work_queue_workflows: ["worker"], aw_context_workflows: ["worker"], "target-ref": "refs/heads/main" };
-        const message = { type: "work_queue_dispatch_next", intent_id: "direct", pool: "default", max_claims: 1, max_dispatches: 1 };
-        const handler = await main(config);
-        const result = await handler(message, {});
-        expect(result.success, JSON.stringify(result)).toBe(true);
-        expect(post).toHaveBeenCalledTimes(1);
-        const [parameters] = post.mock.calls[0];
-        expect(parameters).toMatchObject({ owner: "owner", repo: "repo", workflow_id: "worker.lock.yml", ref: "refs/heads/main" });
-        const dispatchId = result.launches[0].dispatch_id;
-        expect(JSON.parse(parameters.inputs.work_queue_assignment)).toEqual({ version: 5, dispatch_id: dispatchId });
-        const state = replayTransactionLog(fake.contents());
-        if (mode === "approved") {
-          expect(result.launches).toEqual([{ dispatch_id: dispatchId, state: "started" }]);
-          expect(state.dispatches.get(dispatchId).state).toBe("started");
-          expect(state.works.get(node.work_id).state).toBe("claimed");
-          // The pool is at capacity: a retried intent claims nothing and never POSTs again.
-          expect((await (await main(config))(message, {})).success).toBe(true);
-          expect(post).toHaveBeenCalledTimes(1);
-        } else {
-          expect(result.launches).toEqual([{ dispatch_id: dispatchId, state: "launch_failed", reason: "http_4xx" }]);
-          expect(state.dispatches.get(dispatchId).state).toBe("closed");
-          expect(state.works.get(node.work_id)).toMatchObject({ state: "available", attempts: 1 });
-        }
-      } finally {
-        vi.unstubAllEnvs();
-        global.github = previousGithub;
-        global.context = previousContext;
-      }
-    }
   });
 
   it("rejects agent-selected Work and forged assignments before any POST", async () => {

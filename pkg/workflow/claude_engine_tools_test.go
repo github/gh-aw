@@ -392,7 +392,7 @@ func TestClaudeEngineComputeAllowedTools(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Extract cache-memory config from tools if present
 			cacheMemoryConfig, _ := testDecodeCacheMemory(tt.tools)
-			result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(tt.tools, nil, cacheMemoryConfig, nil, nil, nil, false)
+			result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(tt.tools, false, cacheMemoryConfig, nil, nil, nil, false)
 
 			// Parse expected and actual results into sets for comparison
 			expectedTools := make(map[string]struct{})
@@ -433,8 +433,8 @@ func TestClaudeEngineComputeAllowedTools(t *testing.T) {
 
 func TestClaudeWorkflowToolFollowsDynamicWorkflowsSetting(t *testing.T) {
 	engine := NewClaudeEngine()
-	enabledTools := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(map[string]any{}, nil, nil, nil, nil, nil, true)
-	disabledTools := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(map[string]any{}, nil, nil, nil, nil, nil, false)
+	enabledTools := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(map[string]any{}, false, nil, nil, nil, nil, true)
+	disabledTools := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(map[string]any{}, false, nil, nil, nil, nil, false)
 
 	if !strings.Contains(enabledTools, "Workflow") {
 		t.Fatalf("Workflow should be approved when explicitly enabled, got %q", enabledTools)
@@ -461,7 +461,7 @@ func TestClaudeEngineComputeAllowedToolsDeduplicatesNormalizedBashEntries(t *tes
 		t.Fatalf("extract cache-memory config: %v", err)
 	}
 
-	result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(tools, nil, cacheMemoryConfig, nil, nil, nil, false)
+	result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(tools, false, cacheMemoryConfig, nil, nil, nil, false)
 	expected := "Bash(jq),BashOutput,ExitPlanMode,Glob,Grep,KillBash,LS,NotebookRead,Read,Skill,Task,TodoWrite"
 	if result != expected {
 		t.Fatalf("unexpected allowed tools\nwant: %s\ngot:  %s", expected, result)
@@ -548,7 +548,7 @@ func TestClaudeEngineComputeAllowedToolsWithSafeOutputs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Extract cache-memory config from tools if present
 			cacheMemoryConfig, _ := testDecodeCacheMemory(tt.tools)
-			result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(tt.tools, tt.safeOutputs, cacheMemoryConfig, nil, nil, nil, false)
+			result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(tt.tools, tt.safeOutputs != nil, cacheMemoryConfig, nil, nil, nil, false)
 
 			// Split both expected and result into slices and check each tool is present
 			expectedTools := strings.Split(tt.expected, ",")
@@ -597,7 +597,7 @@ func TestClaudeEngineComputeAllowedToolsWithSandboxAllowWrite(t *testing.T) {
 		},
 	}
 
-	got := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(map[string]any{}, nil, cacheMemoryConfig, nil, nil, sandboxConfig, false)
+	got := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(map[string]any{}, false, cacheMemoryConfig, nil, nil, sandboxConfig, false)
 	want := "Edit(//tmp/**),ExitPlanMode,Glob,Grep,LS,NotebookRead,Read,Read(//tmp/**),Skill,Task,TodoWrite"
 	if got != want {
 		t.Fatalf("unexpected allowed tools\nwant: %s\ngot:  %s", want, got)
@@ -622,7 +622,7 @@ func TestClaudeEngineSandboxAllowWriteNarrowsDefaultTmpAccess(t *testing.T) {
 		},
 	}
 
-	got := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(map[string]any{}, nil, cacheMemoryConfig, nil, nil, sandboxConfig, false)
+	got := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(map[string]any{}, false, cacheMemoryConfig, nil, nil, sandboxConfig, false)
 	if !strings.Contains(got, "Edit(//workspace/**)") {
 		t.Fatalf("expected workspace write permission in %q", got)
 	}
@@ -644,7 +644,7 @@ func TestClaudeEngineAddsTmpByDefault(t *testing.T) {
 		},
 	}
 
-	got := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(map[string]any{}, nil, cacheMemoryConfig, nil, nil, sandboxConfig, false)
+	got := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(map[string]any{}, false, cacheMemoryConfig, nil, nil, sandboxConfig, false)
 	want := "Edit(//tmp/**),ExitPlanMode,Glob,Grep,LS,NotebookRead,Read,Read(//tmp/**),Skill,Task,TodoWrite"
 	if got != want {
 		t.Fatalf("unexpected allowed tools\nwant: %s\ngot:  %s", want, got)

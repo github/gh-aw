@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 240" width="880" height="240" role="img" aria-labelledby="cw-title cw-desc">
+  <title id="cw-title">Manual workflow creation flow</title>
+  <desc id="cw-desc">Four steps: write the Markdown source file in .github/workflows, compile it with gh aw compile into a lock file, commit both files, then run the workflow. The compile step is highlighted as the focal action.</desc>
+  <rect x="0" y="0" width="880" height="240" fill="#ffffff"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">
+    <g stroke="#d0d7de" stroke-width="1" fill="#f6f8fa">
+      <rect x="20" y="70" width="180" height="100" rx="4"/>
+      <rect x="250" y="70" width="180" height="100" rx="4"/>
+      <rect x="480" y="70" width="180" height="100" rx="4"/>
+      <rect x="710" y="70" width="150" height="100" rx="4"/>
+    </g>
+    <rect x="250" y="70" width="180" height="100" rx="4" fill="#ffffff" stroke="#0969da" stroke-width="2"/>
+    <g font-weight="600">
+      <text x="110" y="104" text-anchor="middle">1. Write source</text>
+      <text x="340" y="104" text-anchor="middle" fill="#0969da">2. Compile</text>
+      <text x="570" y="104" text-anchor="middle">3. Commit</text>
+      <text x="785" y="104" text-anchor="middle">4. Run</text>
+    </g>
+    <g font-size="13" fill="#59636e" text-anchor="middle">
+      <text x="110" y="132">.github/workflows/</text>
+      <text x="110" y="150">&lt;name&gt;.md</text>
+      <text x="340" y="132">gh aw compile</text>
+      <text x="340" y="150">creates .lock.yml</text>
+      <text x="570" y="132">add .md and .lock.yml</text>
+      <text x="570" y="150">git commit, git push</text>
+      <text x="785" y="132">Actions tab or</text>
+      <text x="785" y="150">gh aw run</text>
+    </g>
+    <g stroke="#59636e" stroke-width="1.5" fill="#59636e">
+      <line x1="200" y1="120" x2="246" y2="120"/>
+      <polygon points="246,120 238,115 238,125"/>
+      <line x1="430" y1="120" x2="476" y2="120"/>
+      <polygon points="476,120 468,115 468,125"/>
+      <line x1="660" y1="120" x2="706" y2="120"/>
+      <polygon points="706,120 698,115 698,125"/>
+    </g>
+    <text x="440" y="210" font-size="13" fill="#59636e" text-anchor="middle">Compilation turns the Markdown source into the GitHub Actions workflow that runs.</text>
+  </g>
+</svg>

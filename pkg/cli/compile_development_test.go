@@ -58,7 +58,7 @@ func TestDevelopmentCompileModeKeepsDockerChecksOptional(t *testing.T) {
 			config.ExplicitBoolFlags = map[string]bool{name: enabled}
 			require.NoError(t, validateCompileConfig(config), "Docker checks may be explicitly enabled or disabled")
 		}
-		compiler := createAndConfigureCompiler(config)
+		compiler := createAndConfigureCompiler(config, 1)
 		assert.Equal(t, enabled, reflect.ValueOf(compiler).Elem().FieldByName("requireDocker").Bool())
 	}
 }
@@ -99,7 +99,7 @@ func TestDevelopmentCompileModeRejectsBypasses(t *testing.T) {
 
 func TestDevelopmentCompilerFlags(t *testing.T) {
 	t.Parallel()
-	compiler := createAndConfigureCompiler(applyDevelopmentCompileMode(CompileConfig{DryRun: true, EnvironmentOverride: "debug"}))
+	compiler := createAndConfigureCompiler(applyDevelopmentCompileMode(CompileConfig{DryRun: true, EnvironmentOverride: "debug"}), 1)
 	state := reflect.ValueOf(compiler).Elem()
 	assert.True(t, state.FieldByName("strictMode").Bool())
 	assert.True(t, state.FieldByName("forceStaged").Bool())
@@ -107,7 +107,7 @@ func TestDevelopmentCompilerFlags(t *testing.T) {
 	assert.False(t, state.FieldByName("requireDocker").Bool())
 	assert.False(t, state.FieldByName("skipValidation").Bool())
 	assert.Equal(t, "debug", state.FieldByName("environmentOverride").String())
-	regular := createAndConfigureCompiler(CompileConfig{})
+	regular := createAndConfigureCompiler(CompileConfig{}, 1)
 	assert.False(t, reflect.ValueOf(regular).Elem().FieldByName("dryRun").Bool(), "regular compilation must not disable persistence jobs")
 }
 
@@ -116,10 +116,10 @@ func TestDevelopmentModelChecksRequireInventoryWhenConfigured(t *testing.T) {
 	require.Empty(t, configuredModelValidationMessages(nil, nil, true))
 	require.Empty(t, configuredModelValidationMessages(&workflow.WorkflowData{}, nil, true))
 	for _, data := range []*workflow.WorkflowData{
-		{Slices: workflow.FeatureSlices{ModelPolicy: modelpolicy.Resolved{Allowed: []string{"example-model"}}}},
-		{Slices: workflow.FeatureSlices{ModelPolicy: modelpolicy.Resolved{Blocked: []string{"example-model"}}}},
-		{EngineConfig: &workflow.EngineConfig{Models: workflow.ModelSelection{Default: "example-model"}}},
-		{EngineConfig: &workflow.EngineConfig{Models: workflow.ModelSelection{Supported: []string{"example-model"}}}},
+		{ModelPolicy: modelpolicy.Resolved{Allowed: []string{"example-model"}}},
+		{ModelPolicy: modelpolicy.Resolved{Blocked: []string{"example-model"}}},
+		{Engine: &workflow.EngineConfig{Models: workflow.ModelSelection{Default: "example-model"}}},
+		{Engine: &workflow.EngineConfig{Models: workflow.ModelSelection{Supported: []string{"example-model"}}}},
 	} {
 		require.Empty(t, configuredModelValidationMessages(data, nil, false), "ordinary compilation remains best-effort")
 		messages := configuredModelValidationMessages(data, nil, true)
@@ -157,9 +157,9 @@ func TestEnforceDevelopmentDiagnostics(t *testing.T) {
 			if test.setup != nil {
 				test.setup(compiler, stats, &results)
 			}
-			require.NoError(t, enforceDevelopmentDiagnostics(CompileConfig{}, compiler, stats, &results, test.scanErr))
+			require.NoError(t, enforceDevelopmentDiagnostics(CompileConfig{}, compiler.BatchReport(), stats, &results, test.scanErr))
 			assert.True(t, results[0].Valid)
-			err := enforceDevelopmentDiagnostics(CompileConfig{DryRun: true}, compiler, stats, &results, test.scanErr)
+			err := enforceDevelopmentDiagnostics(CompileConfig{DryRun: true}, compiler.BatchReport(), stats, &results, test.scanErr)
 			if test.message == "" {
 				require.NoError(t, err)
 				assert.True(t, results[0].Valid)
@@ -203,11 +203,12 @@ Say Done.
 	config := applyDevelopmentCompileMode(CompileConfig{
 		DryRun: true, activeModels: &activeModelInventory{},
 	})
-	compiler := createAndConfigureCompiler(config)
+	compiler := createAndConfigureCompiler(config, 1)
 	require.ErrorContains(t, compiler.CompileWorkflow(source), "--dry-run cannot safely execute permissions.id-token")
-	require.Zero(t, compiler.GetWarningCount())
+	require.Zero(t, compiler.BatchReport().WarningCount)
 	require.NoFileExists(t, strings.TrimSuffix(source, ".md")+".lock.yml")
-	compiler.SetDryRun(false)
+	config.DryRun = false
+	compiler = createAndConfigureCompiler(config, 1)
 	require.NoError(t, compiler.CompileWorkflow(source), "ordinary authenticated workflows remain supported")
 }
 
@@ -217,7 +218,7 @@ func TestDevelopmentCompileReportsUnverifiedEngineReleaseAge(t *testing.T) {
 		DryRun: true, JSONOutput: true, activeModels: &activeModelInventory{},
 	})
 	config.dryRunReport = newDryRunCompileReport(config)
-	compiler := createAndConfigureCompiler(config)
+	compiler := createAndConfigureCompiler(config, 1)
 	data, err := compiler.ParseWorkflowString(`---
 on: workflow_dispatch
 network: defaults
@@ -230,10 +231,10 @@ Inspect the repository.
 	require.NoError(t, err)
 	_, err = compiler.CompileToYAML(data, source)
 	require.NoError(t, err)
-	require.Equal(t, 1, compiler.GetWarningCount(), "offline compilation must visibly warn about release metadata")
-	stats := &CompilationStats{Total: 1, Succeeded: 1, Warnings: compiler.GetWarningCount()}
+	require.Equal(t, 1, compiler.BatchReport().WarningCount, "offline compilation must visibly warn about release metadata")
+	stats := &CompilationStats{Total: 1, Succeeded: 1, Warnings: compiler.BatchReport().WarningCount}
 	results := []ValidationResult{{Workflow: "cooldown.md", Valid: true}}
-	require.NoError(t, enforceDevelopmentDiagnostics(config, compiler, stats, &results))
+	require.NoError(t, enforceDevelopmentDiagnostics(config, compiler.BatchReport(), stats, &results))
 	appendDryRunCompileReport(config, stats, &results)
 	assert.Contains(t, config.dryRunReport.UnverifiedEffects, "engine release age (verify applicable engine.cooldown settings before dispatch)")
 	assert.Equal(t, 1, config.dryRunReport.UnverifiedEngineReleaseWarnings)
@@ -257,7 +258,7 @@ Inspect the repository.
 	stats.Warnings++
 	results = results[:1]
 	config.dryRunReport = newDryRunCompileReport(config)
-	require.ErrorContains(t, enforceDevelopmentDiagnostics(config, compiler, stats, &results), "compiler reported warnings")
+	require.ErrorContains(t, enforceDevelopmentDiagnostics(config, compiler.BatchReport(), stats, &results), "compiler reported warnings")
 }
 
 func TestDevelopmentCompileAllowsRestrictedBashShorthand(t *testing.T) {
@@ -278,12 +279,12 @@ Say hello.
 	config := applyDevelopmentCompileMode(CompileConfig{
 		DryRun: true, activeModels: &activeModelInventory{},
 	})
-	compiler := createAndConfigureCompiler(config)
+	compiler := createAndConfigureCompiler(config, 1)
 	require.NoError(t, compiler.CompileWorkflow(source))
-	require.Zero(t, compiler.GetWarningCount())
+	require.Zero(t, compiler.BatchReport().WarningCount)
 	stats := &CompilationStats{Total: 1, Succeeded: 1}
 	results := []ValidationResult{{Workflow: "restricted-bash.md", Valid: true}}
-	require.NoError(t, enforceDevelopmentDiagnostics(config, compiler, stats, &results))
+	require.NoError(t, enforceDevelopmentDiagnostics(config, compiler.BatchReport(), stats, &results))
 	assert.True(t, results[0].Valid)
 	assert.Zero(t, stats.Errors)
 }
@@ -305,12 +306,12 @@ func TestDevelopmentCompileLintSupportedConfigurations(t *testing.T) {
 			for _, mode := range []CompileConfig{{}, {NoEmit: true}, {DryRun: true}} {
 				mode.activeModels = &activeModelInventory{}
 				config := applyDevelopmentCompileMode(mode)
-				compiler := createAndConfigureCompiler(config)
+				compiler := createAndConfigureCompiler(config, 1)
 				require.NoError(t, compiler.CompileWorkflow(source))
-				require.Equal(t, compiler.GetExperimentalWarningCount(), compiler.GetWarningCount())
+				require.Equal(t, compiler.BatchReport().ExperimentalWarnings, compiler.BatchReport().WarningCount)
 				stats := &CompilationStats{Total: 1, Succeeded: 1}
 				results := []ValidationResult{{Workflow: source, Valid: true}}
-				require.NoError(t, enforceDevelopmentDiagnostics(config, compiler, stats, &results))
+				require.NoError(t, enforceDevelopmentDiagnostics(config, compiler.BatchReport(), stats, &results))
 				require.True(t, results[0].Valid)
 			}
 		})
@@ -336,6 +337,35 @@ func TestDevelopmentExplicitlyDisabledChecks(t *testing.T) {
 	}
 }
 
+func TestDevelopmentDetectionFlagDeprecationIsAdvisory(t *testing.T) {
+	for _, flag := range []string{"true", "false"} {
+		for _, imported := range []bool{false, true} {
+			dir := t.TempDir()
+			feature := "features:\n  gh-aw-detection: " + flag + "\n"
+			if imported {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\n"+feature+"---\nShared instructions.\n"), 0600))
+				feature = "imports: [shared.md]\n"
+			}
+			source := filepath.Join(dir, "advisory.md")
+			content := "---\non: workflow_dispatch\nengine:\n  id: copilot\n  cooldown: 0\nexcluded-env:\n  - OTEL_EXPORTER_OTLP_HEADERS\n" + feature + "---\nSay hello.\n"
+			require.NoError(t, os.WriteFile(source, []byte(content), 0600))
+			config := applyDevelopmentCompileMode(CompileConfig{DryRun: true, activeModels: &activeModelInventory{}, dryRunReport: &DryRunCompileReport{}})
+			compiler := createAndConfigureCompiler(config, 1)
+			require.NoError(t, compiler.CompileWorkflow(source), "flag=%s imported=%t", flag, imported)
+			require.Equal(t, 1, compiler.BatchReport().LowSeverityWarnings)
+			require.Equal(t, 1, compiler.BatchReport().WarningCount, "the deprecation must be reported only once")
+			stats := &CompilationStats{Total: 1, Succeeded: 1, Warnings: compiler.BatchReport().WarningCount}
+			results := []ValidationResult{{Workflow: source, Valid: true}}
+			require.NoError(t, enforceDevelopmentDiagnostics(config, compiler.BatchReport(), stats, &results))
+			require.Equal(t, 1, config.dryRunReport.IgnoredLowSeverityWarnings)
+			require.True(t, results[0].Valid)
+			compiler.IncrementWarningCount()
+			stats.Warnings++
+			require.ErrorContains(t, enforceDevelopmentDiagnostics(config, compiler.BatchReport(), stats, &results), "compiler reported warnings", "unrelated warnings must still block dry-run")
+		}
+	}
+}
+
 func TestDevelopmentDiagnosticsKeepWorkflowWarningsLocal(t *testing.T) {
 	t.Parallel()
 	compiler := workflow.NewCompiler()
@@ -346,7 +376,7 @@ func TestDevelopmentDiagnosticsKeepWorkflowWarningsLocal(t *testing.T) {
 		{Workflow: "a.md", Valid: true, Warnings: []ValidationIssue{{Type: "model", Message: "A has an unknown model", File: "a.md", Line: 3}}},
 		{Workflow: "b.md", Valid: true, Errors: []ValidationIssue{}, Warnings: []ValidationIssue{}},
 	}
-	err := enforceDevelopmentDiagnostics(CompileConfig{DryRun: true}, compiler, stats, &results)
+	err := enforceDevelopmentDiagnostics(CompileConfig{DryRun: true}, compiler.BatchReport(), stats, &results)
 	require.ErrorContains(t, err, "A has an unknown model")
 	require.ErrorContains(t, err, "batch safe-update warning")
 	require.Len(t, results, 3)
