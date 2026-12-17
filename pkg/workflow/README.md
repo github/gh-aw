@@ -32,7 +32,9 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 
 `WorkflowData.Connectors` now groups resolved connector plans and webhook subscriptions. In Go callers, replace `data.Connectors[alias]` with `data.Connectors.Resolved[alias]` and `data.WebhookSubscriptions` with `data.Connectors.WebhookSubscriptions`.
 
-You can parse several workflows on one compiler before compiling any of them. Each compile uses the parsed workflow's own engines and a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML. The compiler no longer stores resolved job dependencies on `WorkflowData`.
+Use `ParseWorkflowFile`, `ParseWorkflowString` or `ParseWorkflowDocument` to inspect a workflow without building jobs. The returned `WorkflowData` holds resolved settings, engine declarations, `Triggers.ScheduleSources` and `Document.UnresolvedActions`. Use `Document.Source.Snapshot()` for an editable copy of the authored source. String and document inputs retain their virtual source kind.
+
+You can parse several workflows on one compiler before compiling any of them. Each compile binds the declarations to the receiving compiler's adapters and starts a fresh job graph. Custom jobs continue numbering sandboxed steps from `SandboxedAgentStepCount`, not from a live parser. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML.
 
 For engine inspection, use `ResolveEffectiveEngineID` for upgrade setup or `ResolveEffectiveEngineConfig` for settings with routing-goal validation. Both apply engine-stage checks, host overrides and import policy without validating the whole workflow or building jobs. Imported engine registrations stay local to the query, so inspection can run between parsing and compiling another workflow.
 

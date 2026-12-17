@@ -71,11 +71,13 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	workflowLog.Printf("ParseWorkflowString: parsing %d bytes with virtual path %s", len(content), virtualPath)
 
 	cleanPath := filepath.Clean(virtualPath)
-	defer c.finishFile()
-	c.resetForParse(c.inputsFor(cleanPath))
+	resolver := c.workflowResolver(c.inputsFor(cleanPath))
+	defer c.acceptResolution(resolver)
+	resolver.stringInput = true
+	return resolver.parseWorkflowString(content, cleanPath)
+}
 
-	c.stringRun = true
-
+func (c *Compiler) parseWorkflowString(content, cleanPath string) (*WorkflowData, error) {
 	parseResult, err := c.parseStringFrontmatter(content, cleanPath)
 	if err != nil {
 		return nil, err

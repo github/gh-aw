@@ -37,22 +37,65 @@ type workflowBuildContext struct {
 	workflowData *WorkflowData
 }
 
-// ParseWorkflowFile parses a workflow markdown file and returns a WorkflowData structure.
-// This is the main orchestration function that coordinates all compilation phases.
+// ParseWorkflowFile resolves a workflow and its imports without building jobs.
 func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error) {
 	return c.parseFile(c.inputsFor(markdownPath))
 }
 
 func (c *Compiler) parseFile(file fileInputs) (*WorkflowData, error) {
-	defer c.finishFile()
-	c.resetForParse(file)
+	resolver := c.workflowResolver(file)
+	defer c.acceptResolution(resolver)
 
-	data, err := c.parseWorkflowFile(file.path)
+	data, err := resolver.parseWorkflowFile(file.path)
 	// Formatted import diagnostics intentionally omit the underlying error chain.
-	if cancelErr := c.requestContext().Err(); cancelErr != nil {
+	if cancelErr := resolver.requestContext().Err(); cancelErr != nil {
 		return nil, cancelErr
 	}
 	return data, err
+}
+
+func (c *Compiler) workflowResolver(file fileInputs) *Compiler {
+	c.configureGHESCompatibility()
+	cache := c.getSharedImportCache()
+	cache.SetContext(file.ctx)
+	c.importRequestBound = true
+
+	r := c.sourceResolver(file.path, cache)
+	r.workflowIdentifier, r.repositorySlug = file.identifier, file.repositorySlug
+	r.stringInput, r.inlinePrompt = c.stringInput, c.inlinePrompt
+	r.engineBinding = c.engineBinding
+	r.configuredModelValidator = c.configuredModelValidator
+	r.dryRun, r.forceStaged, r.trialMode = c.dryRun, c.forceStaged, c.trialMode
+	r.useSamples, r.refreshStopTime = c.useSamples, c.refreshStopTime
+	r.defaultGHHost, r.repositoryPins = c.defaultGHHost, c.repositoryPins
+	r.ghesArtifactCompat, r.skipValidation = c.ghesArtifactCompat, c.skipValidation
+	r.allowActionRefs, r.actionMode = c.allowActionRefs, c.actionMode
+	r.actionCache, r.actionResolver, r.actionPinWarnings = c.actionCache, c.actionResolver, c.actionPinWarnings
+	r.forceRefreshActionPins, r.actionCacheCleared = c.forceRefreshActionPins, c.actionCacheCleared
+	r.featureUsage, r.tipsShown = make(map[string]int), c.tipsShown
+	r.worker = c.worker
+	if r.worker != nil {
+		// Keep the same disk cache and authorization evidence, but observe
+		// includes alongside this parse's other reads.
+		imports := *cache
+		imports.SetLocalIncludeObserver(r.workflowReads.recordRuntimeImport)
+		r.importCache = &imports
+		if file.path != "" {
+			r.workflowReads.recordPath(file.path)
+		}
+	}
+	return r
+}
+
+// Failed parses contribute notices and reads too.
+func (c *Compiler) acceptResolution(r *Compiler) {
+	c.importRequestBound = false
+	c.importCache.SetContext(c.ctx)
+	c.actionCache, c.actionResolver, c.actionCacheCleared = r.actionCache, r.actionResolver, r.actionCacheCleared
+	c.addFileContribution(r.fileContribution)
+	c.diagnostics = append(c.diagnostics, r.diagnostics...)
+	r.collectWorkflowReads()
+	c.workflowReads = r.workflowReads
 }
 
 func (c *Compiler) parseWorkflowFile(markdownPath string) (*WorkflowData, error) {

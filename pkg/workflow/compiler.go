@@ -86,28 +86,13 @@ func (c *Compiler) compileWorkflow(markdownPath string) error {
 	return err
 }
 
-// resetForParse resets per-workflow parse state while preserving long-lived
-// compiler options, shared caches, batch warning lists, and workflowIdentifier.
-func (c *Compiler) resetForParse(file fileInputs) {
+func (c *Compiler) startCompile(workflowData *WorkflowData, file fileInputs) (engineBinding, error) {
 	c.workflowReads = workflowReadRecorder{}
-	if c.worker != nil && file.path != "" {
-		c.workflowReads.recordPath(file.path)
-	}
-	c.startRun(file)
-	c.configureGHESCompatibility()
-}
-
-func (c *Compiler) startRun(file fileInputs) {
 	c.workflowRun = workflowRun{file: &file}
 	c.markdownPath = file.path
 	if c.importCache != nil {
 		c.importCache.SetContext(file.ctx)
 	}
-}
-
-func (c *Compiler) startCompile(workflowData *WorkflowData, file fileInputs) (engineBinding, error) {
-	c.workflowReads = workflowReadRecorder{}
-	c.startRun(file)
 	engines := c.newEngineBinding()
 	maps.Copy(engines.engineCatalog.definitions, workflowData.EngineDefinitions.ByID)
 	for _, def := range workflowData.EngineDefinitions.DeclaredRuntimes {
@@ -135,11 +120,6 @@ func (c *Compiler) startCompile(workflowData *WorkflowData, file fileInputs) (en
 
 func (c *Compiler) finishRun(host *EngineCatalog) {
 	c.engineBinding = engineBinding{engineRegistry: host.registry, engineCatalog: host}
-	c.finishFile()
-}
-
-// Complete reads even when parsing or build setup returned an error.
-func (c *Compiler) finishFile() {
 	c.collectWorkflowReads()
 	c.workflowRun = workflowRun{}
 	if c.importCache != nil {

@@ -16,7 +16,7 @@ func (c *Compiler) SetContext(ctx context.Context) {
 		ctx = context.WithValue(ctxutil.OrBackground(ctx), actionUsageKey{}, &c.worker.actionUsage)
 	}
 	c.ctx = ctx
-	if c.importCache != nil && c.file == nil {
+	if c.importCache != nil && c.file == nil && !c.importRequestBound {
 		c.importCache.SetContext(ctx)
 	}
 }

@@ -833,7 +833,7 @@ imports:
 	inspectedEngine, err := compiler.ResolveEffectiveEngineID("---\nengine: copilot\n---\n", inspectedPath)
 	require.NoError(t, err)
 	assert.Equal(t, "copilot", inspectedEngine)
-	assert.Equal(t, withImportFile, compiler.markdownPath)
+	assert.Empty(t, compiler.markdownPath, "parsing and inspection must not install a source on the host")
 	require.NotNil(t, fileData.EngineDefinitions.ByID["reuse-custom"], "engine inspection must preserve the parsed workflow's custom engine")
 	require.Nil(t, compiler.engineCatalog.Get("reuse-custom"), "imports must not modify the host's catalog")
 	require.NoError(t, compiler.CompileWorkflowData(fileData, withImportFile))
