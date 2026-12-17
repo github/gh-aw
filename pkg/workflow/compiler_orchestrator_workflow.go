@@ -30,6 +30,7 @@ type workflowBuildContext struct {
 	markdownDir string
 	document    *aw.Document
 	skills      skills.Config
+	schedules   scheduleAnnotations
 
 	engineSetup  *engineSetupResult
 	toolsResult  *toolsProcessingResult
@@ -99,6 +100,7 @@ func newWorkflowBuildContext(parseResult *frontmatterParseResult) *workflowBuild
 		markdownDir: parseResult.markdownDir,
 		document:    parseResult.document,
 		skills:      parseResult.skills,
+		schedules:   parseResult.schedules,
 	}
 }
 
@@ -360,6 +362,9 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.extractYAMLSections(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
+	triggers := &ctx.workflowData.Triggers
+	triggers.YAML = ctx.schedules.addFriendlyScheduleComments(triggers.YAML)
+	triggers.ScheduleSources = ctx.schedules.sources
 	if err := c.resolveSettingsFeatures(ctx); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}

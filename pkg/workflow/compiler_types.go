@@ -137,17 +137,15 @@ type engineBinding struct {
 
 type workflowRun struct {
 	engineBinding
-	file                    *fileInputs
-	stringRun               bool
-	yamlOutput              bool
-	strictOverride          *bool
-	jobManager              *JobManager
-	stepOrderTracker        *StepOrderTracker
-	scheduleFriendlyFormats map[int]string
-	scheduleSources         []scheduleSource
-	wildcardAppTokenSteps   map[appTokenStepKey]bool
-	sandboxedSteps          sandboxedStepExpansion
-	compileState            compileState
+	file                  *fileInputs
+	stringRun             bool
+	yamlOutput            bool
+	strictOverride        *bool
+	jobManager            *JobManager
+	stepOrderTracker      *StepOrderTracker
+	wildcardAppTokenSteps map[appTokenStepKey]bool
+	sandboxedSteps        sandboxedStepExpansion
+	compileState          compileState
 }
 
 func (c *Compiler) newWorkflowRun(host *EngineCatalog) workflowRun {

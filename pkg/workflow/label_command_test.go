@@ -49,7 +49,7 @@ func TestLabelCommandShorthandPreprocessing(t *testing.T) {
 			}
 
 			compiler := NewCompiler()
-			err := compiler.preprocessScheduleFields(frontmatter, "", "")
+			_, err := compiler.preprocessScheduleFields(frontmatter, "", "")
 			if tt.wantErr {
 				assert.Error(t, err, "expected error for input %q", tt.onValue)
 				return
