@@ -149,7 +149,7 @@ func runNodeLinearLookup(t *testing.T, plan *connectors.Plan, capability, operat
 
 func TestLinearTeamIssueReadersFrozenHosts(t *testing.T) {
 	const org = "11111111-1111-4111-8111-111111111111"
-	imports := strings.Replace(linearConnectorImport, "      issues: ["+lookupIssue+"]\n", "", 1)
+	imports := strings.Replace(linearConnectorImport, "      issues: ["+lookupIssue+"]\n", "      issues: ["+lookupIssue+", "+lookupOther+", \"ENG-123\"]\n", 1)
 	imports = strings.Replace(imports, "      teams: ["+lookupTeam+"]", "      teams: ["+lookupTeam+", "+lookupOther+"]", 1)
 	imports = strings.Replace(imports, "      organizations: ["+org+"]", "      organizations: ["+org+", "+lookupOther+"]", 1)
 	for _, operation := range []string{"get-team-issue", "list-team-issue-comments"} {
@@ -160,6 +160,7 @@ func TestLinearTeamIssueReadersFrozenHosts(t *testing.T) {
 			_, err = compiler.CompileToYAML(data, path)
 			require.NoError(t, err)
 			for _, grant := range []string{
+				"      issues: [" + lookupIssue + ", " + lookupOther + ", \"ENG-123\"]\n",
 				"      organizations: [" + org + ", " + lookupOther + "]\n",
 				"      teams: [" + lookupTeam + ", " + lookupOther + "]\n",
 			} {
