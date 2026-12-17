@@ -51,7 +51,7 @@ func TestCompilePolicy_BoundGatesAcrossDryRun(t *testing.T) {
 		require.Contains(t, lock, "activation_admission.cjs")
 		require.Contains(t, lock, "conclusion_admission.cjs")
 		agent := extractJobSection(lock, "agent")
-		require.Equal(t, !dry, strings.Contains(agent, "GH_AW_ADMISSION_RESULT:"))
+		require.Equal(t, !dry, strings.Contains(agent, "GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}"))
 		require.Equal(t, !dry, strings.Contains(agent, prepareRoutingHistoryStepID))
 		require.Equal(t, before, snapshotWorkflowData(data))
 		return lock
