@@ -101,6 +101,8 @@ Commit both the `.md` workflow file and the generated `.lock.yml` file.
 
 With `runner.topology: arc-dind`, the compiled workflow configures split-daemon paths and chroot identity for both the ARC chart's default `unix:///var/run/docker.sock` and custom `tcp://` `DOCKER_HOST` endpoints. Only TCP endpoints are forwarded to AWF with `--docker-host`.
 
+If the runner's UID or GID is zero, gh-aw keeps the configured chroot home and lets AWF resolve the process identity. No chroot identity override is needed.
+
 - **Sysroot staging** — AWF stages system binaries and libraries from the release-tagged `build-tools` image into a Docker named volume for the agent chroot. The runner's private `/usr`, `/lib`, `/bin`, and `/sbin` stay invisible to the daemon, so runner-installed tools still need shared paths.
 - **Workspace mount** — the checked-out repository at `GITHUB_WORKSPACE` is explicitly mounted into the agent container. Both runner and daemon can see it because ARC DinD shares the `/home/runner/_work/` volume.
 - **Prompt file** — the workflow stages the prompt on the shared work volume and points `GH_AW_PROMPT` at that copy inside the agent container.

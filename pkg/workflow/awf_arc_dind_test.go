@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,6 +116,44 @@ func TestBuildArcDindChrootConfigPatchBodyBashWritesConfigOnce(t *testing.T) {
 	body := buildArcDindChrootConfigPatchBodyBash()
 
 	assert.Equal(t, 1, strings.Count(body, `> "${RUNNER_TEMP}/gh-aw/awf-config.json"`))
+}
+
+func TestBuildArcDindChrootConfigPatchBodyBashIdentity(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("jq is required to run the chroot config patch")
+	}
+
+	for _, tt := range []struct {
+		name       string
+		user       string
+		uid, gid   int
+		wantFields string
+	}{
+		{"non-root", "runner", 1001, 1002, `"user":"runner","uid":1001,"gid":1002,`},
+		{"root", "root", 0, 0, ""},
+		{"zero UID", "root", 0, 1002, ""},
+		{"zero GID", "runner", 1001, 0, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			runnerTemp := t.TempDir()
+			configPath := filepath.Join(runnerTemp, "gh-aw", "awf-config.json")
+			require.NoError(t, os.Mkdir(filepath.Dir(configPath), 0700))
+			require.NoError(t, os.WriteFile(configPath, []byte(`{"apiProxy":{"enabled":true}}`), 0600))
+
+			idStub := `id() { case "$1" in -un) echo "$TEST_USER";; -u) echo "$TEST_UID";; -g) echo "$TEST_GID";; *) return 1;; esac; }`
+			cmd := exec.Command("bash", "-ec", idStub+"\n"+buildArcDindChrootConfigPatchBodyBash())
+			cmd.Env = append(cmd.Environ(), "RUNNER_TEMP="+runnerTemp, "TEST_USER="+tt.user,
+				fmt.Sprintf("TEST_UID=%d", tt.uid), fmt.Sprintf("TEST_GID=%d", tt.gid))
+			out, err := cmd.CombinedOutput()
+			require.NoError(t, err, "%s", out)
+
+			config, err := os.ReadFile(configPath)
+			require.NoError(t, err)
+			expected := fmt.Sprintf(`{"apiProxy":{"enabled":true},"chroot":{"binariesSourcePath":%q,"identity":{%s"home":%q}}}`,
+				runnerTemp+"/gh-aw", tt.wantFields, runnerTemp+"/gh-aw/home")
+			assert.JSONEq(t, expected, string(config))
+		})
+	}
 }
 
 func TestRewriteArcDindPath(t *testing.T) {

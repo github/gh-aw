@@ -180,7 +180,7 @@ func buildArcDindChrootConfigPatchBody() string {
 // The config path under ${RUNNER_TEMP}/gh-aw is updated in place.
 func buildArcDindChrootConfigPatchBodyBash() string {
 	return fmt.Sprintf(
-		`  _GH_AW_CHROOT_JSON=$(jq -c --arg src "%s" --arg user "$(id -un)" --argjson uid "$(id -u)" --argjson gid "$(id -g)" --arg home "%s" '.chroot={"binariesSourcePath":$src,"identity":{"user":$user,"uid":$uid,"gid":$gid,"home":$home}}' "${RUNNER_TEMP}/gh-aw/awf-config.json") || { echo "chroot config patch failed" >&2; exit 1; }
+		`  _GH_AW_CHROOT_JSON=$(jq -c --arg src "%s" --arg user "$(id -un)" --argjson uid "$(id -u)" --argjson gid "$(id -g)" --arg home "%s" '.chroot={"binariesSourcePath":$src,"identity":(if $uid > 0 and $gid > 0 then {"user":$user,"uid":$uid,"gid":$gid,"home":$home} else {"home":$home} end)}' "${RUNNER_TEMP}/gh-aw/awf-config.json") || { echo "chroot config patch failed" >&2; exit 1; }
   printf '%%s\n' "$_GH_AW_CHROOT_JSON" > "${RUNNER_TEMP}/gh-aw/awf-config.json"`,
 		awfArcDindChrootBinariesSourcePath,
 		awfArcDindChrootIdentityHome,
