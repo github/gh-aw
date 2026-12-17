@@ -115,7 +115,7 @@ test("normalizes absolute/relative paths, rejects untracked files, and recovers 
   assert.equal(recovered.picked.length, 2);
 });
 
-test("compiled code-health workflows authorize sampler commands via Copilot SDK permissions", () => {
+test("compiled code-health workflows allow sampling with a read-only checkout", () => {
   const lockFiles = readdirSync(WORKFLOWS_DIR)
     .filter(name => /^code-health-.*\.lock\.yml$/.test(name))
     .sort();
@@ -123,6 +123,11 @@ test("compiled code-health workflows authorize sampler commands via Copilot SDK 
 
   for (const name of lockFiles) {
     const content = readFileSync(join(WORKFLOWS_DIR, name), "utf8");
+    // Shell redirection and utility output flags are writes at the filesystem layer, not SDK edit requests.
+    const agent = content.split(/\r?\n/).find(line => line.includes("awf --config"));
+    assert.ok(agent?.includes('--mount "${{ github.workspace }}:${{ github.workspace }}:ro"'), `${name}: agent shell must not be able to write to the checkout`);
+    assert.ok(agent.includes("--mount /tmp/gh-aw:/tmp/gh-aw:rw"), `${name}: sampler must be able to update cache memory`);
+
     const match = content.match(/GH_AW_COPILOT_SDK_TOOL_CONFIG:\s*'([^']+)'/);
     assert.ok(match, `${name} must run in Copilot SDK mode so multi-word shell(node <script>:*) rules are enforced`);
 
@@ -131,8 +136,10 @@ test("compiled code-health workflows authorize sampler commands via Copilot SDK 
     assert.equal(toolConfig.capabilities?.edit, false, `${name}: expected edit capability disabled`);
 
     const handler = buildCopilotSDKPermissionHandler(toolConfig.permissions, () => ({ kind: "approve-once" }), { workspaceRoot: "/repo" });
-    assert.equal(handler({ kind: "shell", fullCommandText: "node .github/workflows/shared/code-health-explore.cjs pick --cooldown-days=30" }).kind, "approve-once", `${name}: pick must be allowed`);
-    assert.equal(handler({ kind: "shell", fullCommandText: "node .github/workflows/shared/code-health-explore.cjs record clean 'pkg/workflow/compiler.go' --cooldown-days=30" }).kind, "approve-once", `${name}: record must be allowed`);
+    const cooldown = name === "code-health-contracts.lock.yml" ? 14 : 30;
+    const sampler = "node .github/workflows/shared/code-health-explore.cjs";
+    assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} pick --cooldown-days=${cooldown}` }).kind, "approve-once", `${name}: pick must be allowed`);
+    assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} record clean 'pkg/workflow/compiler.go' --cooldown-days=${cooldown}` }).kind, "approve-once", `${name}: record must be allowed`);
     assert.equal(handler({ kind: "shell", fullCommandText: "node -e 'process.exit(0)'" }).kind, "reject", `${name}: arbitrary node -e must be rejected`);
     assert.equal(handler({ kind: "write", fileName: "/repo/pkg/workflow/compiler.go" }).kind, "reject", `${name}: writes must be rejected`);
   }
