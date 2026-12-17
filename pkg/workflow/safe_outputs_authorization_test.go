@@ -52,7 +52,7 @@ func TestSafeOutputAuthorizationWorkflowLaunchBoundary(t *testing.T) {
 		data := &WorkflowData{SafeOutputs: config}
 		require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
 		compiler := newJobBuilderCompiler()
-		names, err := compiler.buildCallWorkflowJobs(compiler.jobManager, data, "")
+		names, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(""), data)
 		require.NoError(t, err)
 		require.Len(t, names, 2)
 		launch, exists := compiler.jobManager.GetJob("call-worker")
@@ -280,7 +280,8 @@ func TestSafeOutputAuthorizationStagingAndExecutorOIDC(t *testing.T) {
 		"upload-code-coverage": map[string]any{"authorization": authorizationTestAuthority("https://authority.example/a")},
 	})
 	require.NotContains(t, ComputePermissionsForSafeOutputs(config).RenderToYAML(), "id-token:")
-	job, err := NewCompiler().buildUploadCodeCoverageJob(&WorkflowData{SafeOutputs: config}, "agent")
+	compiler := NewCompiler()
+	job, err := compiler.buildUploadCodeCoverageJob(compiler.outputInputs(""), &WorkflowData{SafeOutputs: config}, "agent")
 	require.NoError(t, err)
 	require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 	steps := strings.Join(job.Steps, "")

@@ -111,7 +111,7 @@ func (c *Compiler) parseUploadAssetConfig(outputMap map[string]any) *UploadAsset
 }
 
 // buildUploadAssetsJob creates the publish_assets job
-func (c *Compiler) buildUploadAssetsJob(data *WorkflowData, mainJobName string, threatDetectionEnabled bool) (*Job, error) {
+func (c *Compiler) buildUploadAssetsJob(in outputJobInputs, data *WorkflowData, mainJobName string, threatDetectionEnabled bool) (*Job, error) {
 	publishAssetsLog.Printf("Building upload_assets job: workflow=%s, main_job=%s, threat_detection=%v", data.DisplayName, mainJobName, threatDetectionEnabled)
 
 	if data.SafeOutputs == nil || data.SafeOutputs.UploadAssets == nil {
@@ -133,7 +133,7 @@ func (c *Compiler) buildUploadAssetsJob(data *WorkflowData, mainJobName string, 
 		// Publish assets job depends on the agent job; reuse its trace ID so all jobs share one OTLP trace
 		publishTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		publishParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		preSteps = append(preSteps, c.generateSetupStepForJob("upload_assets", data, setupActionRef, SetupActionDestination, false, publishTraceID, publishParentSpanID, "")...)
+		preSteps = append(preSteps, c.generateBoundSetupStep(in.engines, "upload_assets", data, setupActionRef, SetupActionDestination, false, publishTraceID, publishParentSpanID, "")...)
 	}
 
 	// Step 1: Checkout repository
@@ -175,7 +175,7 @@ func (c *Compiler) buildUploadAssetsJob(data *WorkflowData, mainJobName string, 
 	}
 
 	// Add standard environment variables (metadata + staged/target repo)
-	customEnvVars = append(customEnvVars, c.buildStandardSafeOutputEnvVars(data, "")...) // No target repo for upload assets
+	customEnvVars = append(customEnvVars, c.buildStandardSafeOutputEnvVars(in.markdownPath, data, "")...) // No target repo for upload assets
 
 	// Create outputs for the job
 	outputs := map[string]string{
@@ -222,7 +222,7 @@ func (c *Compiler) buildUploadAssetsJob(data *WorkflowData, mainJobName string, 
 	}
 
 	// Use the shared builder function to create the job
-	return c.buildSafeOutputJob(data, SafeOutputJobConfig{
+	return c.buildSafeOutputJob(in.markdownPath, data, SafeOutputJobConfig{
 		JobName:       "upload_assets",
 		StepName:      "Push assets",
 		StepID:        "upload_assets",

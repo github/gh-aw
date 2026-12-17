@@ -89,7 +89,7 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 	require.NoError(t, err)
 	conclusion, err := compiler.buildConclusionJob(data, string(constants.AgentJobName), nil)
 	require.NoError(t, err)
-	output, err := compiler.buildSafeOutputJob(data, SafeOutputJobConfig{
+	output, err := compiler.buildSafeOutputJob(compiler.markdownPath, data, SafeOutputJobConfig{
 		JobName: "create_issue", StepName: "Create issue", StepID: "create_issue", MainJobName: string(constants.AgentJobName),
 		Script: "return {}",
 	})

@@ -23,6 +23,18 @@ func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, pat
 	return c.assembleConsolidatedSafeOutputsJob(c.outputInputs(path), data, name)
 }
 
+func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
+	return c.buildBoundHandlerManagerStep(c.engineBinding, data)
+}
+
+func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
+	c.addBoundHandlerManagerConfigEnvVar(c.engineBinding, steps, data)
+}
+
+func (c *Compiler) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name string, config []byte, detection bool) (*Job, error) {
+	return c.assembleWorkQueuePreparedAdapterJob(c.engineBinding, data, name, config, detection)
+}
+
 func (c *Compiler) buildConclusionJob(data *WorkflowData, name string, outputs []string) (*Job, error) {
 	return c.assembleConclusionJob(c.outputInputs(c.markdownPath), data, name, outputs)
 }

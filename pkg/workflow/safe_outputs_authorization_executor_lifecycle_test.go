@@ -43,7 +43,7 @@ func TestAuthorizationCoverageSetupPreservesStagedReport(t *testing.T) {
 			})
 			compiler := NewCompiler()
 			data := &WorkflowData{SafeOutputs: config}
-			job, err := compiler.buildUploadCodeCoverageJob(data, "agent")
+			job, err := compiler.buildUploadCodeCoverageJob(compiler.outputInputs(".github/workflows/report.md"), data, "agent")
 			require.NoError(t, err)
 			steps := authorizationExecutorSteps(t, job.Steps)
 			download := authorizationExecutorStepIndex(t, steps, "id", "download_upload_code_coverage_staging")
@@ -55,7 +55,8 @@ func TestAuthorizationCoverageSetupPreservesStagedReport(t *testing.T) {
 				require.NotContains(t, strings.Join(job.Steps, ""), "authorize_upload_code_coverage")
 				return
 			}
-			setup := authorizationExecutorSteps(t, compiler.buildSafeOutputsSetupSteps(data))
+			require.Equal(t, `"report"`, job.Env["GH_AW_WORKFLOW_ID"])
+			setup := authorizationExecutorSteps(t, compiler.buildSafeOutputsSetupSteps(compiler.engineBinding, data))
 			require.NotEmpty(t, setup)
 			require.Equal(t, setup, steps[:len(setup)])
 			require.LessOrEqual(t, len(setup), download)
@@ -93,7 +94,7 @@ func TestAuthorizationReusableLaunchDependenciesAndEvidence(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: config, Triggers: TriggerSummary{YAML: "\"on\":\n  workflow_call:\n"}}
 	require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
 	compiler := newJobBuilderCompiler()
-	_, err := compiler.buildCallWorkflowJobs(compiler.jobManager, data, "")
+	_, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(""), data)
 	require.NoError(t, err)
 	artifactNames := map[string]bool{}
 	for _, workflow := range []string{"worker", "backup"} {

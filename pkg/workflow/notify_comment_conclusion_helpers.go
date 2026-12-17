@@ -56,7 +56,7 @@ func buildDetectionQuotaBlockedSummaryStep() []string {
 }
 
 // buildConclusionSetupSteps extracts the common setup, token minting, and artifact steps.
-func (c *Compiler) buildConclusionSetupSteps(data *WorkflowData) []string {
+func (c *Compiler) buildConclusionSetupSteps(engines engineBinding, data *WorkflowData) []string {
 	var steps []string
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
@@ -68,7 +68,7 @@ func (c *Compiler) buildConclusionSetupSteps(data *WorkflowData) []string {
 		// Conclusion/notify job depends on activation, reuse its trace ID
 		notifyTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		notifyParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		steps = append(steps, c.generateSetupStepForJob("conclusion", data, setupActionRef, SetupActionDestination, false, notifyTraceID, notifyParentSpanID, "")...)
+		steps = append(steps, c.generateBoundSetupStep(engines, "conclusion", data, setupActionRef, SetupActionDestination, false, notifyTraceID, notifyParentSpanID, "")...)
 		if workQueueCLI {
 			steps = append(steps, c.generateWorkQueueCLIInstallSteps(data)...)
 		}
@@ -734,14 +734,14 @@ func (c *Compiler) buildConclusionJobConcurrency(data *WorkflowData) string {
 // buildConclusionReportFailedJobsStep builds the step that queries the workflow run's jobs,
 // identifies failed non-builtin jobs, and creates a failure issue for them.
 // Returns nil when report-failed-jobs is explicitly set to false.
-func (c *Compiler) buildConclusionReportFailedJobsStep(data *WorkflowData, mainJobName string, hasAddCommentJob bool) ([]string, error) {
+func (c *Compiler) buildConclusionReportFailedJobsStep(markdownPath string, data *WorkflowData, mainJobName string, hasAddCommentJob bool) ([]string, error) {
 	// Skip when explicitly disabled via frontmatter
 	if data.SafeOutputs != nil && data.SafeOutputs.ReportFailedJobs != nil && strings.EqualFold(strings.TrimSpace(data.SafeOutputs.ReportFailedJobs.String()), "false") {
 		notifyCommentLog.Print("Skipping report-failed-jobs step: disabled in frontmatter")
 		return nil, nil
 	}
 	var envVars []string
-	envVars = append(envVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))...)
+	envVars = append(envVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(markdownPath))...)
 	envVars = append(envVars, "          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
 	if data.SafeOutputs != nil && data.SafeOutputs.ReportFailedJobs != nil {
 		envVars = append(envVars, buildTemplatableBoolEnvVar("GH_AW_REPORT_FAILED_JOBS", templatableBoolPtrToStringPtr(data.SafeOutputs.ReportFailedJobs))...)

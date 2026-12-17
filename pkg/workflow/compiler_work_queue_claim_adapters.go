@@ -17,7 +17,7 @@ func workQueuePreparedJobName(name string) string {
 	return "work_queue_prepare_" + name + "_0"
 }
 
-func (c *Compiler) buildWorkQueuePreparedAdapterJobs(jobs *JobManager, data *WorkflowData, threatDetectionEnabled bool) ([]string, error) {
+func (c *Compiler) buildWorkQueuePreparedAdapterJobs(in outputJobInputs, data *WorkflowData, threatDetectionEnabled bool) ([]string, error) {
 	var names []string
 	for _, name := range workQueuePreparedAdapterNames(data) {
 		adapter := data.SafeOutputs.ClaimAdapters[name]
@@ -25,11 +25,11 @@ func (c *Compiler) buildWorkQueuePreparedAdapterJobs(jobs *JobManager, data *Wor
 		if err != nil {
 			return nil, err
 		}
-		job, err := c.buildWorkQueuePreparedAdapterJob(data, name, configuration, threatDetectionEnabled)
+		job, err := c.assembleWorkQueuePreparedAdapterJob(in.engines, data, name, configuration, threatDetectionEnabled)
 		if err != nil {
 			return nil, err
 		}
-		if err := jobs.AddJob(job); err != nil {
+		if err := in.jobs.AddJob(job); err != nil {
 			return nil, err
 		}
 		names = append(names, job.Name)
@@ -37,9 +37,9 @@ func (c *Compiler) buildWorkQueuePreparedAdapterJobs(jobs *JobManager, data *Wor
 	return names, nil
 }
 
-func (c *Compiler) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name string, configuration []byte, threatDetectionEnabled bool) (*Job, error) {
+func (c *Compiler) assembleWorkQueuePreparedAdapterJob(engines engineBinding, data *WorkflowData, name string, configuration []byte, threatDetectionEnabled bool) (*Job, error) {
 	job := c.newWorkQueuePreparedAdapterJob(data, name, threatDetectionEnabled)
-	steps := c.buildWorkQueuePreparedAdapterSetup(data, name, configuration)
+	steps := c.buildWorkQueuePreparedAdapterSetup(engines, data, name, configuration)
 	customSteps := workQueuePreparedCustomJobSteps(data, name, job)
 	if actionSteps := workQueuePreparedCustomActionSteps(data, name); actionSteps != nil {
 		customSteps = actionSteps
@@ -153,10 +153,10 @@ func (c *Compiler) newWorkQueuePreparedAdapterJob(data *WorkflowData, name strin
 	return job
 }
 
-func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name string, configuration []byte) []string {
+func (c *Compiler) buildWorkQueuePreparedAdapterSetup(engines engineBinding, data *WorkflowData, name string, configuration []byte) []string {
 	preparationData := *data
 	preparationData.Observability = preparationData.Observability.DryRun()
-	steps := c.buildSafeOutputsSetupSteps(&preparationData)
+	steps := c.buildSafeOutputsSetupSteps(engines, &preparationData)
 	steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...)
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForActivationJob(data) + constants.ActivationArtifactName.String(),

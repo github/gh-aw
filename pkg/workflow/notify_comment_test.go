@@ -2630,7 +2630,7 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 func TestConclusionReportFailedJobsExpression(t *testing.T) {
 	compiler := NewCompiler()
 	reportFailedJobs := TemplatableBool("${{ inputs.report-failed-jobs }}")
-	steps, err := compiler.buildConclusionReportFailedJobsStep(&WorkflowData{
+	steps, err := compiler.buildConclusionReportFailedJobsStep(compiler.markdownPath, &WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			ReportFailedJobs: &reportFailedJobs,

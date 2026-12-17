@@ -55,12 +55,12 @@ func (c *Compiler) buildSafeOutputsJobs(in outputJobInputs, data *WorkflowData, 
 	if err != nil {
 		return err
 	}
-	uploadJobs, err := c.buildSafeOutputUploadJobs(in.jobs, data, jobName, threatDetectionEnabled)
+	uploadJobs, err := c.buildSafeOutputUploadJobs(in, data, jobName, threatDetectionEnabled)
 	if err != nil {
 		return err
 	}
 	safeOutputJobNames = append(safeOutputJobNames, uploadJobs...)
-	callWorkflowJobNames, err := c.buildCallWorkflowJobs(in.jobs, data, in.markdownPath)
+	callWorkflowJobNames, err := c.buildCallWorkflowJobs(in, data)
 	if err != nil {
 		return fmt.Errorf("failed to build call-workflow fan-out jobs: %w", err)
 	}
@@ -96,7 +96,7 @@ func (c *Compiler) buildPrimarySafeOutputJobs(in outputJobInputs, data *Workflow
 	if isWorkQueueParticipant(data) {
 		c.resolveAllActions(data, in.markdownPath)
 		var err error
-		preparedJobs, err = c.buildWorkQueuePreparedAdapterJobs(in.jobs, data, threatDetectionEnabled)
+		preparedJobs, err = c.buildWorkQueuePreparedAdapterJobs(in, data, threatDetectionEnabled)
 		if err != nil {
 			return nil, fmt.Errorf("failed to build trusted Claim adapter preparation: %w", err)
 		}
@@ -132,7 +132,7 @@ func (c *Compiler) buildPrimarySafeOutputJobs(in outputJobInputs, data *Workflow
 	return safeOutputJobNames, nil
 }
 
-func (c *Compiler) buildSafeOutputUploadJobs(jobs *JobManager, data *WorkflowData, jobName string, threatDetectionEnabled bool) ([]string, error) {
+func (c *Compiler) buildSafeOutputUploadJobs(in outputJobInputs, data *WorkflowData, jobName string, threatDetectionEnabled bool) ([]string, error) {
 	var safeOutputJobNames []string
 	// Build upload_assets job as a separate job if configured
 	// This needs to be separate from the consolidated safe_outputs job because it requires:
@@ -141,11 +141,11 @@ func (c *Compiler) buildSafeOutputUploadJobs(jobs *JobManager, data *WorkflowDat
 	// 3. Different permissions (contents: write)
 	if data.SafeOutputs != nil && data.SafeOutputs.UploadAssets != nil && !isWorkQueueParticipant(data) {
 		compilerSafeOutputJobsLog.Print("Building separate upload_assets job")
-		uploadAssetsJob, err := c.buildUploadAssetsJob(data, jobName, threatDetectionEnabled)
+		uploadAssetsJob, err := c.buildUploadAssetsJob(in, data, jobName, threatDetectionEnabled)
 		if err != nil {
 			return nil, fmt.Errorf("failed to build upload_assets job: %w", err)
 		}
-		if err := jobs.AddJob(uploadAssetsJob); err != nil {
+		if err := in.jobs.AddJob(uploadAssetsJob); err != nil {
 			return nil, fmt.Errorf("failed to add upload_assets job: %w", err)
 		}
 		safeOutputJobNames = append(safeOutputJobNames, uploadAssetsJob.Name)
@@ -164,7 +164,7 @@ func (c *Compiler) buildSafeOutputUploadJobs(jobs *JobManager, data *WorkflowDat
 		if err != nil {
 			return nil, fmt.Errorf("failed to build upload_code_scanning_sarif job: %w", err)
 		}
-		if err := jobs.AddJob(codeScanningJob); err != nil {
+		if err := in.jobs.AddJob(codeScanningJob); err != nil {
 			return nil, fmt.Errorf("failed to add upload_code_scanning_sarif job: %w", err)
 		}
 		safeOutputJobNames = append(safeOutputJobNames, codeScanningJob.Name)
@@ -180,11 +180,11 @@ func (c *Compiler) buildSafeOutputUploadJobs(jobs *JobManager, data *WorkflowDat
 		!isWorkQueueParticipant(data) &&
 		!isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.UploadCodeCoverage.Staged) {
 		compilerSafeOutputJobsLog.Print("Building separate upload_code_coverage job")
-		codeCoverageJob, err := c.buildUploadCodeCoverageJob(data, jobName)
+		codeCoverageJob, err := c.buildUploadCodeCoverageJob(in, data, jobName)
 		if err != nil {
 			return nil, fmt.Errorf("failed to build upload_code_coverage job: %w", err)
 		}
-		if err := jobs.AddJob(codeCoverageJob); err != nil {
+		if err := in.jobs.AddJob(codeCoverageJob); err != nil {
 			return nil, fmt.Errorf("failed to add upload_code_coverage job: %w", err)
 		}
 		safeOutputJobNames = append(safeOutputJobNames, codeCoverageJob.Name)
@@ -197,7 +197,7 @@ func (c *Compiler) addSafeOutputConclusionJobs(in outputJobInputs, data *Workflo
 	// Build dedicated unlock job if lock-for-agent is enabled
 	// This job is separate from conclusion to ensure it always runs, even if other jobs fail
 	// It depends on agent and detection (if enabled) to run after workflow execution completes
-	unlockJob, err := c.buildUnlockJob(data, threatDetectionEnabled)
+	unlockJob, err := c.buildUnlockJob(in.engines, data, threatDetectionEnabled)
 	if err != nil {
 		return fmt.Errorf("failed to build unlock job: %w", err)
 	}
@@ -258,7 +258,7 @@ func (c *Compiler) addSafeOutputConclusionJobs(in outputJobInputs, data *Workflo
 //
 // Returns the names of all generated jobs so they can be added to the conclusion
 // job's `needs` list.
-func (c *Compiler) buildCallWorkflowJobs(jobs *JobManager, data *WorkflowData, markdownPath string) ([]string, error) {
+func (c *Compiler) buildCallWorkflowJobs(in outputJobInputs, data *WorkflowData) ([]string, error) {
 	if data.SafeOutputs == nil || data.SafeOutputs.CallWorkflow == nil {
 		return nil, nil
 	}
@@ -273,21 +273,21 @@ func (c *Compiler) buildCallWorkflowJobs(jobs *JobManager, data *WorkflowData, m
 	var jobNames []string
 
 	for _, workflowName := range config.Workflows {
-		callJob, err := c.buildCallWorkflowJob(jobs, data, workflowName, markdownPath)
+		callJob, err := c.buildCallWorkflowJob(in.jobs, data, workflowName, in.markdownPath)
 		if err != nil {
 			return nil, err
 		}
-		authorizationJob, err := c.buildCallWorkflowLaunchAuthorization(data, workflowName, callJob)
+		authorizationJob, err := c.buildCallWorkflowLaunchAuthorization(in, data, workflowName, callJob)
 		if err != nil {
 			return nil, err
 		}
 		if authorizationJob != nil {
-			if err := jobs.AddJob(authorizationJob); err != nil {
+			if err := in.jobs.AddJob(authorizationJob); err != nil {
 				return nil, err
 			}
 			jobNames = append(jobNames, authorizationJob.Name)
 		}
-		if err := jobs.AddJob(callJob); err != nil {
+		if err := in.jobs.AddJob(callJob); err != nil {
 			return nil, fmt.Errorf("failed to add call-workflow job '%s': %w", callJob.Name, err)
 		}
 		jobNames = append(jobNames, callJob.Name)

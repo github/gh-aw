@@ -301,7 +301,7 @@ func (c *Compiler) buildSafeJobs(in outputJobInputs, data *WorkflowData, threatD
 		job := &Job{
 			Name:        normalizedJobName,
 			Environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-			Env:         c.buildJobLevelSafeOutputEnvVars(data, GetWorkflowIDFromPath(in.markdownPath)),
+			Env:         c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath),
 			Outputs:     maps.Clone(jobConfig.Outputs),
 		}
 
@@ -385,7 +385,7 @@ func (c *Compiler) buildSafeJobs(in outputJobInputs, data *WorkflowData, threatD
 		steps = append(steps, downloadSteps...)
 		authorizationRequired := data.SafeOutputs.AuthorizationRequirements[normalizedJobName] != nil
 		if authorizationRequired {
-			steps = append(steps, c.buildSafeOutputsSetupSteps(data)...)
+			steps = append(steps, c.buildSafeOutputsSetupSteps(in.engines, data)...)
 		}
 		authorStepOffset := len(steps)
 

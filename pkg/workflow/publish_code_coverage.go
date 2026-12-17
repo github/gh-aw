@@ -125,7 +125,7 @@ func generateSafeOutputsCodeCoverageStagingUpload(builder *strings.Builder, data
 //     (the job condition checks that upload_code_coverage_file is non-empty)
 //   - does not perform a checkout: actions/upload-code-coverage resolves the commit/ref/PR
 //     number itself from the triggering event context
-func (c *Compiler) buildUploadCodeCoverageJob(data *WorkflowData, mainJobName string) (*Job, error) {
+func (c *Compiler) buildUploadCodeCoverageJob(in outputJobInputs, data *WorkflowData, mainJobName string) (*Job, error) {
 	publishCodeCoverageLog.Print("Building upload_code_coverage job")
 
 	if data.SafeOutputs == nil || data.SafeOutputs.UploadCodeCoverage == nil {
@@ -136,7 +136,7 @@ func (c *Compiler) buildUploadCodeCoverageJob(data *WorkflowData, mainJobName st
 		isSafeOutputHandlerEnabledAndUnstaged(data.SafeOutputs, "UploadCodeCoverage") {
 		permissions.Set(PermissionScope("id-token"), PermissionWrite)
 	}
-	steps, err := c.buildUploadCodeCoverageSteps(data, permissions)
+	steps, err := c.buildUploadCodeCoverageSteps(in.engines, data, permissions)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +145,7 @@ func (c *Compiler) buildUploadCodeCoverageJob(data *WorkflowData, mainJobName st
 	}
 	var jobEnv map[string]string
 	if safeOutputAuthorizationEnabled(data.SafeOutputs) {
-		jobEnv = c.buildJobLevelSafeOutputEnvVars(data, GetWorkflowIDFromPath(c.markdownPath))
+		jobEnv = c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath)
 	}
 	jobCondition := fmt.Sprintf("needs.%s.outputs.upload_code_coverage_file != ''", constants.SafeOutputsJobName)
 	job := &Job{
@@ -163,7 +163,7 @@ func (c *Compiler) buildUploadCodeCoverageJob(data *WorkflowData, mainJobName st
 	return job, nil
 }
 
-func (c *Compiler) buildUploadCodeCoverageSteps(data *WorkflowData, permissions *Permissions) ([]string, error) {
+func (c *Compiler) buildUploadCodeCoverageSteps(engines engineBinding, data *WorkflowData, permissions *Permissions) ([]string, error) {
 	cfg := data.SafeOutputs.UploadCodeCoverage
 	// Artifact prefix for workflow_call context: this job depends directly on the agent job,
 	// so it must use the agent-job-relative prefix expression (mirrors upload_assets).
@@ -172,7 +172,7 @@ func (c *Compiler) buildUploadCodeCoverageSteps(data *WorkflowData, permissions 
 	var steps []string
 	authorizationRequired := data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil
 	if authorizationRequired || usesTokenBrokerCodeCoverage(data) {
-		steps = append(steps, c.buildSafeOutputsSetupSteps(data)...)
+		steps = append(steps, c.buildSafeOutputsSetupSteps(engines, data)...)
 	}
 	if authorizationRequired {
 		steps = append(steps, buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)...)

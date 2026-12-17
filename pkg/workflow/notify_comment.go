@@ -150,7 +150,7 @@ type conclusionReport struct {
 
 func (c *Compiler) buildConclusionContent(in outputJobInputs, data *WorkflowData, mainJobName string, safeOutputJobNames []string) (*Job, error) {
 	memory := memoryConclusion(data.EffectiveTools().Memory, mainJobName)
-	job := &Job{Steps: c.buildConclusionSetupSteps(data), Outputs: map[string]string{}, Env: memory.jobEnv}
+	job := &Job{Steps: c.buildConclusionSetupSteps(in.engines, data), Outputs: map[string]string{}, Env: memory.jobEnv}
 	job.Steps = append(job.Steps, c.buildWorkQueueTerminationStep(data)...)
 	job.Steps = append(job.Steps, c.buildConclusionWorkQueueSummaryStep(data)...)
 	addReport := func(report conclusionReport, condition string) {
@@ -166,7 +166,7 @@ func (c *Compiler) buildConclusionContent(in outputJobInputs, data *WorkflowData
 	}
 
 	so := data.SafeOutputs
-	workflowEnv := buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))
+	workflowEnv := buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(in.markdownPath))
 	detection := detectionConclusion(IsDetectionJobEnabled(so), conclusionDetectionMayCreateIssue(data), workflowEnv)
 	participant := isWorkQueueParticipant(data)
 	hasAddCommentJob := slices.Contains(safeOutputJobNames, "add_comment")
@@ -200,7 +200,7 @@ func (c *Compiler) buildConclusionContent(in outputJobInputs, data *WorkflowData
 			return nil, err
 		}
 		job.Steps = append(job.Steps, failure...)
-		failedJobs, err := c.buildConclusionReportFailedJobsStep(data, mainJobName, hasAddCommentJob)
+		failedJobs, err := c.buildConclusionReportFailedJobsStep(in.markdownPath, data, mainJobName, hasAddCommentJob)
 		if err != nil {
 			return nil, err
 		}

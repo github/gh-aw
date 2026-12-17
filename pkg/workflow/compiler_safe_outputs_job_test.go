@@ -70,6 +70,40 @@ func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
 	require.Nil(t, c.jobManager)
 }
 
+func TestOutputAssemblyUsesBuildEngineAndSource(t *testing.T) {
+	c := NewCompiler()
+	c.markdownPath = ".github/workflows/other.md"
+	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding(), markdownPath: ".github/workflows/example.md"}
+	def := &EngineDefinition{ID: "project-engine", Behaviors: &EngineBehaviorDefinition{
+		Manifest:     &EngineManifestDefinition{Files: []string{"PROJECT_RULES.md"}, PathPrefixes: []string{"instructions/"}},
+		Installation: &EngineInstallationDefinition{Version: "3.2.1"},
+	}}
+	engine, err := NewBehaviorDefinedEngine(def)
+	require.NoError(t, err)
+	require.NoError(t, in.engines.engineRegistry.Register(engine))
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: def.ID},
+		SafeOutputs: &SafeOutputsConfig{
+			CreatePullRequests: &CreatePullRequestsConfig{},
+			ReportFailedJobs:   templatableBoolPtr("true"),
+			Jobs:               map[string]*SafeJobConfig{"notify": {Steps: []any{map[string]any{"run": "echo done"}}}},
+		},
+	}
+	require.NoError(t, c.assembleOutputJobs(in, data, "agent", activationResult{hasActivation: true}))
+	jobs := in.jobs.GetAllJobs()
+	for _, name := range []string{"safe_outputs", "notify"} {
+		require.Equal(t, `"example"`, jobs[name].Env["GH_AW_WORKFLOW_ID"])
+		require.Contains(t, jobs[name].Env["GH_AW_WORKFLOW_SOURCE_URL"], in.markdownPath)
+	}
+	steps := strings.Join(jobs["safe_outputs"].Steps, "")
+	require.Contains(t, steps, "PROJECT_RULES.md")
+	require.Contains(t, steps, "instructions/")
+	require.Contains(t, steps, `GH_AW_INFO_VERSION: "3.2.1"`)
+	conclusion := strings.Join(jobs["conclusion"].Steps, "")
+	require.Contains(t, conclusion, in.markdownPath)
+	require.NotContains(t, conclusion, c.markdownPath)
+}
+
 func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 	stagedFileScript := &SafeScriptConfig{ConnectorInputSchema: map[string]any{
 		"properties": map[string]any{
@@ -174,7 +208,7 @@ func TestSafeOutputsHandlerActionResolutionError(t *testing.T) {
 	}
 	compiler := NewCompiler()
 	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "./invalid-mapped-action"}
-	steps, outputs, names, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(data, "", "workflow.md")
+	steps, outputs, names, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(compiler.outputInputs("workflow.md"), data, "")
 	require.ErrorContains(t, err, "invalid action pin mapping")
 	require.Nil(t, steps)
 	require.Nil(t, outputs)
@@ -1786,7 +1820,7 @@ func TestBuildSafeOutputJobPreStepsRunBeforeGitHubAppToken(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildSafeOutputJob(workflowData, SafeOutputJobConfig{
+	job, err := compiler.buildSafeOutputJob(compiler.markdownPath, workflowData, SafeOutputJobConfig{
 		JobName:     "add_comment",
 		StepName:    "Add Comment",
 		StepID:      "add_comment",

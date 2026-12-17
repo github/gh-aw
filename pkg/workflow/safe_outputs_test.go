@@ -1019,7 +1019,7 @@ func TestBuildStandardSafeOutputEnvVars(t *testing.T) {
 				compiler.trialLogicalRepoSlug = tt.trialRepoSlug
 			}
 
-			result := compiler.buildStandardSafeOutputEnvVars(tt.workflowData, tt.targetRepoSlug)
+			result := compiler.buildStandardSafeOutputEnvVars(compiler.markdownPath, tt.workflowData, tt.targetRepoSlug)
 			resultStr := strings.Join(result, "")
 
 			for _, expected := range tt.expectedInVars {

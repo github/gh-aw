@@ -45,7 +45,7 @@ func TestWorkQueuePreparedAdapterChunkedPolicy(t *testing.T) {
 	data.Tools.WorkQueue.PolicyResolved = true
 	compiler := NewCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"workers":[` + strings.Repeat(`"worker",`, 2000) + `"worker"]}`
-	steps := compiler.buildWorkQueuePreparedAdapterSetup(data, "custom", []byte("{}"))
+	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engineBinding, data, "custom", []byte("{}"))
 	var compiled struct {
 		Steps []struct {
 			ID  string
@@ -138,7 +138,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	compiler := newJobBuilderCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"version":5}`
 	jobs := NewJobManager()
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(jobs, data, false)
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(outputJobInputs{jobs: jobs, engines: compiler.engineBinding}, data, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"work_queue_prepare_custom_0"}, names)
 	require.Empty(t, compiler.jobManager.GetAllJobs())
@@ -259,7 +259,7 @@ func TestWorkQueuePreparedAdapterStagingWithoutAuthorization(t *testing.T) {
 				SafeOutputs: outputs,
 			}
 			compiler := newJobBuilderCompiler()
-			names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.jobManager, data, false)
+			names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 			require.NoError(t, err)
 			require.Len(t, names, 1)
 			job := compiler.jobManager.jobs[names[0]]
@@ -291,7 +291,7 @@ func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *test
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	compiler := newJobBuilderCompiler()
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.jobManager, data, false)
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	first := strings.Join(compiler.jobManager.jobs[names[0]].Steps, "")
@@ -332,7 +332,7 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 	require.Equal(t, PermissionWrite, level)
 	level, _ = permissions.Get(PermissionIssues)
 	require.NotEqual(t, PermissionWrite, level)
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.jobManager, data, false)
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	require.NotContains(t, compiler.jobManager.jobs[names[0]].Permissions.RenderToYAML(), "write")
@@ -389,7 +389,7 @@ func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testin
 	require.Equal(t, PermissionWrite, level)
 	level, _ = permissions.Get(PermissionIssues)
 	require.NotEqual(t, PermissionWrite, level)
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.jobManager, data, false)
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].Steps, ""), "github_graphql")
@@ -425,7 +425,7 @@ func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
 	require.Contains(t, strings.Join(runtime, ""), "claim_adapters")
 	require.Contains(t, strings.Join(runtime, ""), "effect-type")
 	require.Equal(t, []string{"custom"}, workQueuePreparedAdapterNames(data))
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.jobManager, data, false)
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
 	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].Steps, ""), "claim_script_runner.cjs")
 	ordinary := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: config.Scripts}}
@@ -449,7 +449,7 @@ func TestWorkQueueActionAdapterIsPreparedAndHasNoCredentialedFallback(t *testing
 	}})
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
 	require.NoError(t, validateWorkQueueConfiguration(data))
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.jobManager, data, false)
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	job := compiler.jobManager.jobs[names[0]]
