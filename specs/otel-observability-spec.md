@@ -1113,7 +1113,7 @@ MUST be no-ops when metrics are disabled.
 
 ### 13.1 Separate Evaluation Execution
 
-Outcome evaluation runs through `gh aw logs --adoption` after the source workflow. With `--adoption-dir`, the command writes its existing observation JSONL and a separate unified-session supplement, `adoption-session-<runID>.jsonl`, containing `lifecycle.adoption` events. Delivery, adoption, and survival remain separate fields; `acceptanceKind: fallback_delivery` is not a verified human decision. The command does not emit outcome spans. A downstream exporter that converts these events to OpenTelemetry SHOULD create its own trace.
+Outcome evaluation runs through `gh aw logs --adoption` after the source workflow. With `--adoption-dir`, the command writes its existing observation JSONL and a separate unified-session supplement, `adoption-session-<runID>.jsonl`, containing `lifecycle.adoption` events. Delivery, adoption, and survival remain separate fields; `acceptanceKind: fallback_delivery` is not a verified human decision. The opt-in `--adoption-otlp` exports independent `gh-aw.adoption` snapshot spans, distinct from the downstream evaluation spans described below. A downstream exporter that converts these events to OpenTelemetry SHOULD create its own trace.
 
 It MUST NOT extend the original workflow trace across hours or days when doing so would create false temporal containment.
 

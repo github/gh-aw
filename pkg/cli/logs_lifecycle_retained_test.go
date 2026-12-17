@@ -113,11 +113,15 @@ func TestRetainedAdoptionBoundedProgressAndRepositoryScope(t *testing.T) {
 	first, err := refreshRetainedAdoption(t.Context(), dir, "acme/repo", 1)
 	require.NoError(t, err)
 	assert.Equal(t, 1, first.Refreshed)
+	require.Len(t, first.refreshed, 1)
+	assert.Len(t, first.Records, 2)
 	assert.Equal(t, 1, first.Deferred)
 	assert.Equal(t, "partial", first.Coverage)
 	second, err := refreshRetainedAdoption(t.Context(), dir, "acme/repo", 1)
 	require.NoError(t, err)
 	assert.Equal(t, 1, second.Refreshed)
+	require.Len(t, second.refreshed, 1)
+	assert.NotEqual(t, first.refreshed[0].ID, second.refreshed[0].ID)
 	assert.Zero(t, second.Deferred)
 	assert.Equal(t, "complete", second.Coverage)
 	for _, record := range second.Records {
@@ -126,6 +130,7 @@ func TestRetainedAdoptionBoundedProgressAndRepositoryScope(t *testing.T) {
 	other, err := refreshRetainedAdoption(t.Context(), dir, "acme/other", 10)
 	require.NoError(t, err)
 	assert.Empty(t, other.Records)
+	assert.Empty(t, other.refreshed)
 	assert.Zero(t, other.Refreshed)
 }
 

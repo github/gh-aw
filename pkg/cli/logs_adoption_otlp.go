@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -68,23 +68,31 @@ func exportAdoptionOTLP(ctx context.Context, records []lifecycle.Record) error {
 	}
 	service := cmp.Or(lookupEnv("OTEL_SERVICE_NAME"), "gh-aw")
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
+	return exportAdoptionBatches(ctx, client, endpoint.String(), headers, service, protocol, records)
+}
+
+func exportAdoptionBatches(ctx context.Context, client *http.Client, endpoint string, headers http.Header, service, protocol string, records []lifecycle.Record) error {
+	exported := 0
 	for batch := range slices.Chunk(records, 256) {
 		body, contentType, err := encodeAdoptionSpans(batch, service, protocol == "http/protobuf")
 		if err != nil {
-			return errors.New("could not encode OTLP request")
+			return fmt.Errorf("%d of %d records confirmed exported: could not encode OTLP request", exported, len(records))
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), bytes.NewReader(body))
+		batchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		req, err := http.NewRequestWithContext(batchCtx, http.MethodPost, endpoint, bytes.NewReader(body))
 		if err != nil {
-			return errors.New("could not create OTLP request")
+			cancel()
+			return fmt.Errorf("%d of %d records confirmed exported: could not create OTLP request", exported, len(records))
 		}
 		req.Header = headers.Clone()
 		req.Header.Set("Content-Type", contentType)
 		req.Header.Set("Accept", contentType)
-		if err := sendAdoptionSpans(client, req, protocol); err != nil {
-			return err
+		err = sendAdoptionSpans(client, req, protocol)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("%d of %d records confirmed exported; failed batch may have been partially accepted: %w", exported, len(records), err)
 		}
+		exported += len(batch)
 	}
 	return nil
 }
@@ -166,12 +174,19 @@ func encodeAdoptionSpans(records []lifecycle.Record, service string, binary bool
 	resourceAttr := adoptionStringAttr("service.name", service)
 	for _, record := range records {
 		traceID, spanID := [16]byte{}, [8]byte{}
-		rand.Read(traceID[:])
-		rand.Read(spanID[:])
 		at := record.Adoption.ObservedAt.UnixNano()
 		attrs := slices.DeleteFunc(adoptionAttributes(record), func(attr adoptionSpanAttribute) bool {
 			return attr.Value == (adoptionSpanValue{})
 		})
+		sum := sha256.Sum256(encodeAdoptionSpanProto(traceID, spanID, at, attrs))
+		copy(traceID[:], sum[:16])
+		copy(spanID[:], sum[16:24])
+		if traceID == [16]byte{} {
+			traceID[15] = 1
+		}
+		if spanID == [8]byte{} {
+			spanID[7] = 1
+		}
 		if binary {
 			scope = otlpBytes(scope, 2, encodeAdoptionSpanProto(traceID, spanID, at, attrs))
 		} else {

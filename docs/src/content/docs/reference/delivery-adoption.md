@@ -129,12 +129,17 @@ OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example.com \
   gh aw logs --adoption --adoption-otlp --repo owner/repo
 ```
 
-`--adoption-otlp` sends one `gh-aw.adoption` span per reported item, including
-retained items when used with `--retained`. Spans use the adoption observation
-time and carry repository, run ID and attempt, delivery ID, and adoption and
-survival states. They do not include actor logins, target URLs, or raw evidence.
-Repeated collections can export the same observation; use
-`gh-aw.delivery.id` and the observation timestamp to identify repeats.
+`--adoption-otlp` sends one `gh-aw.adoption` span per item in live reports.
+With `--retained`, it exports only items refreshed during that invocation, not
+the entire retained report. Spans use the adoption observation time and carry
+repository, run ID and attempt, delivery ID, and adoption and survival states.
+They do not include actor logins, target URLs, or raw evidence.
+
+Identical exported snapshots have deterministic trace and span IDs; a change to
+the timestamp or any exported attribute produces different IDs, including
+survival changes without a new adoption timestamp. Collector deduplication
+behavior varies. For explicit deduplication, compare the delivery ID, timestamp,
+and all exported attributes.
 
 The CLI appends `/v1/traces` to a base `OTEL_EXPORTER_OTLP_ENDPOINT` if needed.
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` overrides it with an exact URL. Set
@@ -142,8 +147,11 @@ The CLI appends `/v1/traces` to a base `OTEL_EXPORTER_OTLP_ENDPOINT` if needed.
 to `http/protobuf` if required by the collector; the default is `http/json`.
 The corresponding `OTEL_EXPORTER_OTLP_TRACES_HEADERS` and
 `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` variables take precedence. Export uses
-HTTPS (HTTP is allowed on literal loopback addresses only). Export failures
-warn on stderr without changing the report or ledger.
+HTTPS (HTTP is allowed on literal loopback addresses only). Each batch of up to
+256 spans has a 10-second timeout, bounded by the command's context. On failure,
+the warning reports confirmed exports; the failed batch may have been partially
+accepted. Export stops without changing the report or ledger, and retained
+refreshes are not retried automatically.
 
 ### Refresh retained deliveries
 

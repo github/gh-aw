@@ -14,11 +14,11 @@ The change must leave the adoption report and ledger unchanged on export failure
 
 ### Decision
 
-We will add an opt-in `--adoption-otlp` flag to `gh aw logs`. It requires `--adoption`, also works with `--retained`, and cannot be combined with `--detector`. When set, it exports one `gh-aw.adoption` span per reported lifecycle record from live reports of the current collection. Specifically:
+We will add an opt-in `--adoption-otlp` flag to `gh aw logs`. It requires `--adoption`, also works with `--retained`, and cannot be combined with `--detector`. When set, it exports one `gh-aw.adoption` span per lifecycle record from live reports of the current collection; retained mode exports only records refreshed in that invocation. Specifically:
 
 - **Configuration**: standard `OTEL_EXPORTER_OTLP_*` variables, where `OTEL_EXPORTER_OTLP_TRACES_*` takes precedence. The endpoint is validated by the existing `parseOTELTracesURL` logic. The protocol is `http/json` (default) or `http/protobuf`.
 - **Span content**: correlation attributes (server, repository, run ID and attempt, workflow path, delivery ID, safe-output type) plus adoption and survival states. Actor logins, target URLs, and raw evidence are omitted.
-- **Transport**: payloads are encoded in the CLI and sent in batches of up to 256 spans under one 10-second timeout. Redirects are not followed. The first failing batch stops the remaining batches.
+- **Transport**: payloads are encoded in the CLI and sent in batches of up to 256 spans, each with a 10-second timeout subject to the command context. Redirects are not followed. The first failing batch stops the remaining batches and the warning reports confirmed exports.
 - **Failure behavior**: export is best-effort. Errors print a warning to stderr and never change the report or the lifecycle ledger.
 
 ### Alternatives Considered
@@ -44,7 +44,7 @@ Logs or metrics would need a separate query model and pipeline. The diff models 
 - Attributes exclude actor logins, target URLs, and raw evidence, which limits what reaches collectors.
 
 #### Negative
-- Repeated collections export the same observation again. Consumers must de-duplicate using `gh-aw.delivery.id` and the observation timestamp, as the reference docs describe.
+- Repeated collections can export the same snapshot again. Deterministic IDs include the observation timestamp and exported attributes, but collector deduplication behavior varies.
 - The OTLP encoding is hand-written for both JSON and protobuf. It must track the OTLP specification and has no retry or backoff. A failed batch aborts the rest of that collection's export, with only a warning.
 - Under network restrictions, collector hosts must be added to the firewall allowlist manually. The flag adds egress.
 - Spans include repository, workflow path, and run identifiers. Anyone with access to the collector can see them.

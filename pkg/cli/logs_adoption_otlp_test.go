@@ -4,6 +4,9 @@ package cli
 
 import (
 	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +23,11 @@ import (
 
 func TestLogsRetainedAdoptionOTLP(t *testing.T) {
 	dir := t.TempDir()
+	installOutcomeAPIFixture(t, `case "$2" in
+repos/acme/repo/issues/1) printf '%s' '{"state":"closed","state_reason":"completed","closed_at":"2026-11-02T00:00:00Z","closed_by":{"login":"alice","type":"User"}}' ;;
+repos/acme/repo/collaborators/alice/permission) printf '%s' '{"permission":"write"}' ;;
+*) exit 1 ;;
+esac`)
 	now := time.Now().UTC()
 	record, err := lifecycle.Delivered(lifecycle.Identity{
 		Host: "github.com", Repository: "acme/repo", Workflow: ".github/workflows/test.md",
@@ -67,8 +75,115 @@ func TestLogsRetainedAdoptionOTLP(t *testing.T) {
 	}
 	run()
 	assert.Zero(t, calls.Load())
+	record.Adoption.ObservedAt = now.Add(-48 * time.Hour)
+	record.Survival.ObservedAt = record.Adoption.ObservedAt
+	require.NoError(t, writeLifecycleRecords(filepath.Join(dir, "lifecycle.jsonl"), map[string]lifecycle.Record{record.ID: record}))
 	run("--adoption-otlp")
 	assert.EqualValues(t, 1, calls.Load())
+	run("--adoption-otlp")
+	assert.EqualValues(t, 1, calls.Load(), "recent records are not exported again")
+}
+
+func TestLogsAdoptionOTLPSnapshotIdentity(t *testing.T) {
+	record := lifecycle.Record{
+		Identity: lifecycle.Identity{Host: "github.com", Repository: "acme/repo"},
+		Adoption: lifecycle.Adoption{ObservedAt: time.Now(), State: "accepted"},
+		Survival: lifecycle.Survival{State: "retained", Coverage: "available"},
+	}
+	record.ID = "delivery"
+	encode := func(record lifecycle.Record) map[string]any {
+		body, _, err := encodeAdoptionSpans([]lifecycle.Record{record}, "gh-aw", false)
+		require.NoError(t, err)
+		var payload struct {
+			ResourceSpans []struct {
+				ScopeSpans []struct {
+					Spans []map[string]any `json:"spans"`
+				} `json:"scopeSpans"`
+			} `json:"resourceSpans"`
+		}
+		require.NoError(t, json.Unmarshal(body, &payload))
+		return payload.ResourceSpans[0].ScopeSpans[0].Spans[0]
+	}
+	first := encode(record)
+	repeat := encode(record)
+	assert.Equal(t, first["traceId"], repeat["traceId"])
+	assert.Equal(t, first["spanId"], repeat["spanId"])
+	record.Survival.Coverage = "unavailable"
+	updated := encode(record)
+	assert.NotEqual(t, first["traceId"], updated["traceId"])
+	assert.NotEqual(t, first["spanId"], updated["spanId"])
+	assert.Equal(t, first["startTimeUnixNano"], updated["startTimeUnixNano"])
+
+	firstProto, _, err := encodeAdoptionSpans([]lifecycle.Record{record}, "gh-aw", true)
+	require.NoError(t, err)
+	secondProto, _, err := encodeAdoptionSpans([]lifecycle.Record{record}, "gh-aw", true)
+	require.NoError(t, err)
+	assert.Equal(t, firstProto, secondProto)
+	resource := adoptionProtoMessages(firstProto, 1)
+	require.Len(t, resource, 1)
+	scope := adoptionProtoMessages(resource[0], 2)
+	require.Len(t, scope, 1)
+	spans := adoptionProtoMessages(scope[0], 2)
+	require.Len(t, spans, 1)
+	assert.Equal(t, [][]byte{mustDecodeAdoptionID(t, updated["traceId"])}, adoptionProtoMessages(spans[0], 1))
+	assert.Equal(t, [][]byte{mustDecodeAdoptionID(t, updated["spanId"])}, adoptionProtoMessages(spans[0], 2))
+}
+
+func mustDecodeAdoptionID(t *testing.T, value any) []byte {
+	t.Helper()
+	id, ok := value.(string)
+	require.True(t, ok)
+	decoded, err := hex.DecodeString(id)
+	require.NoError(t, err)
+	return decoded
+}
+
+type adoptionRoundTripper func(*http.Request) (*http.Response, error)
+
+func (fn adoptionRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	return fn(req)
+}
+
+func TestLogsAdoptionOTLPBatchDeadlines(t *testing.T) {
+	var deadlines []time.Time
+	client := &http.Client{Transport: adoptionRoundTripper(func(req *http.Request) (*http.Response, error) {
+		deadline, ok := req.Context().Deadline()
+		require.True(t, ok)
+		deadlines = append(deadlines, deadline)
+		time.Sleep(10 * time.Millisecond)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(nil)), Header: make(http.Header)}, nil
+	})}
+	require.NoError(t, exportAdoptionBatches(t.Context(), client, "http://localhost/v1/traces", make(http.Header), "gh-aw", "http/json", make([]lifecycle.Record, 257)))
+	require.Len(t, deadlines, 2)
+	assert.True(t, deadlines[1].After(deadlines[0]))
+
+	deadlines = nil
+	parentDeadline := time.Now().Add(time.Second)
+	ctx, cancel := context.WithDeadline(t.Context(), parentDeadline)
+	defer cancel()
+	require.NoError(t, exportAdoptionBatches(ctx, client, "http://localhost/v1/traces", make(http.Header), "gh-aw", "http/json", make([]lifecycle.Record, 257)))
+	require.Len(t, deadlines, 2)
+	assert.Equal(t, parentDeadline, deadlines[0])
+	assert.Equal(t, parentDeadline, deadlines[1])
+}
+
+func TestLogsAdoptionOTLPBatchesReportPartialDelivery(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 2 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer server.Close()
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", server.URL)
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "http/json")
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_HEADERS", "")
+	err := exportAdoptionOTLP(t.Context(), make([]lifecycle.Record, 600))
+	require.ErrorContains(t, err, "256 of 600 records confirmed exported")
+	require.ErrorContains(t, err, "failed batch may have been partially accepted")
+	require.ErrorContains(t, err, "HTTP 503")
+	assert.EqualValues(t, 2, calls.Load())
 }
 
 func TestLogsAdoptionOTLPProtobuf(t *testing.T) {

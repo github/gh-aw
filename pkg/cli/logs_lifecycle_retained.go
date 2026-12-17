@@ -25,6 +25,7 @@ type RetainedAdoptionData struct {
 	Deferred   int                `json:"deferred" console:"header:Deferred,format:number"`
 	Coverage   string             `json:"coverage" console:"header:Coverage"`
 	Records    []lifecycle.Record `json:"records" console:"-"`
+	refreshed  []lifecycle.Record
 }
 
 func runRetainedAdoptionCommand(cmd *cobra.Command, args []string) error {
@@ -58,7 +59,7 @@ func runRetainedAdoptionCommand(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if opts.AdoptionOTLP {
-		reportAdoptionOTLPError(exportAdoptionOTLP(ctx, data.Records))
+		reportAdoptionOTLPError(exportAdoptionOTLP(ctx, data.refreshed))
 	}
 	if opts.JSONOutput {
 		return renderLogsJSON(LogsData{RetainedAdoption: &data, Runs: []RunData{}, LogsLocation: opts.OutputDir}, opts.Verbose)
@@ -107,6 +108,7 @@ func refreshRetainedAdoption(ctx context.Context, dir, repository string, limit 
 			return data, err
 		}
 		records[record.ID] = *report.Lifecycle
+		data.refreshed = append(data.refreshed, *report.Lifecycle)
 		data.Refreshed++
 	}
 	if err := writeLifecycleRecords(store, records); err != nil {
