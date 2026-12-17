@@ -78,9 +78,11 @@ Attach a report to a pull request.
 				assert.Contains(t, string(lock), `\"create_pull_request_artifact\":{\"allowed_extensions\":[\".html\"],\"allowed_types\":[\"embedded_html\"],\"max\":5,\"max_attachments\":0,\"max_attachments_size\":1024,\"max_size\":1536,\"staged\":true,\"target\":\"*\"`)
 				assert.Contains(t, string(lock), "Allowed artifact types: embedded_html.")
 				assert.Contains(t, string(lock), "Maximum artifact body size: 1536 UTF-8 bytes.")
+				assert.NotContains(t, string(lock), "For Markdown PNG attachments")
 				assert.Contains(t, string(lock), "Allowed file extensions: .html.")
 			} else {
 				assert.Contains(t, string(lock), `\"create_pull_request_artifact\":{\"allowed_types\":[\"generic\",\"embedded_html\"],\"max\":1,\"max_attachments\":3,\"max_attachments_size\":32768,\"max_size\":32768,\"target\":\"triggering\"`)
+				assert.Contains(t, string(lock), "For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png).")
 			}
 		})
 	}

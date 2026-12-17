@@ -2360,7 +2360,7 @@
   },
   {
     "name": "create_pull_request_artifact",
-    "description": "Publish versioned review evidence on the PR Artifacts tab, not a conversation comment or downloadable Actions artifact. Evaluate the PR head, not the merge commit. Reuse the same name and type across runs. Provide content OR file. Never include secrets, private logs or external resources.",
+    "description": "Publish versioned review evidence on the PR Artifacts tab, not a conversation comment or downloadable Actions artifact. Evaluate the PR head, not the merge commit. Reuse the same name and type across runs. Provide content OR file. For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png). Never include secrets, private logs or external resources.",
     "inputSchema": {
       "type": "object",
       "required": ["name"],
