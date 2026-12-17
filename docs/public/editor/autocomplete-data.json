@@ -2298,7 +2298,7 @@
               "children": {
                 "label": {
                   "type": "string",
-                  "desc": "Label applied to projected Issues; at most 33 bytes.",
+                  "desc": "Base label for projected Issues (at most 33 UTF-8 bytes); project-mode task Issues also carry <label>:<pool>.",
                   "leaf": true
                 }
               }

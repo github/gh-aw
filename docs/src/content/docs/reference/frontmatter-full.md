@@ -5550,7 +5550,8 @@ tools:
 
     # Format 2: object
     issues:
-      # Label applied to projected Issues; at most 33 bytes.
+      # Base label for projected Issues (at most 33 UTF-8 bytes); project-mode task
+      # Issues also carry <label>:<pool>.
       # (optional)
       label: "example-value"
 

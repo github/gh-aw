@@ -5704,7 +5704,7 @@
                           "maxLength": 33,
                           "pattern": "\\S",
                           "default": "work",
-                          "description": "Label applied to projected Issues; at most 33 bytes."
+                          "description": "Base label for projected Issues (at most 33 UTF-8 bytes); project-mode task Issues also carry <label>:<pool>."
                         }
                       }
                     }
