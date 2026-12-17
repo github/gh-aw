@@ -104,6 +104,10 @@ func RunListDomains(jsonOutput bool) error {
 		fmt.Fprintln(os.Stderr, console.FormatErrorMessage(err.Error()))
 		return nil
 	}
+	mdFiles, err = filterMarkdownFilesWithFrontmatter(mdFiles)
+	if err != nil {
+		return fmt.Errorf("filter workflow files: %w", err)
+	}
 
 	if len(mdFiles) == 0 {
 		if jsonOutput {

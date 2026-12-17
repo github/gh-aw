@@ -511,7 +511,13 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *str
 	if data.Engine != nil && data.Engine.Durable != nil {
 		// The durable plan historically precedes MCP setup, so its cached execution
 		// steps do not inherit safe-output input variables. Preserve those lock bytes.
-		plan, err = validatedDurablePlan(engine, data, pins)
+		durableDomains, domainErr := computeAgentFirewallDomainBase(data)
+		if domainErr != nil {
+			return nil, domainErr
+		}
+		durablePins := pins
+		durablePins.allowedDomains = &durableDomains
+		plan, err = validatedDurablePlan(engine, data, durablePins)
 		if err != nil {
 			return nil, err
 		}

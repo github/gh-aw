@@ -82,6 +82,48 @@ func TestBehaviorDefinedEngineDirectProviderDomainsRemainAvailable(t *testing.T)
 	assert.Contains(t, domainSet(t, engine.allowedDomains(NewMainEngineRun(data))), "api.openai.com")
 }
 
+func TestAgentFirewallDomainsUsesDurableExecutionProviderMode(t *testing.T) {
+	definition := &EngineDefinition{
+		ID: "durable-provider-mode",
+		Behaviors: &EngineBehaviorDefinition{
+			Network: &EngineNetworkDefinition{
+				Defaults:        []string{"agent.example.com"},
+				ProviderDomains: map[string]string{"openai": "api.openai.com"},
+			},
+			Execution: &EngineExecutionDefinition{
+				CommandName:     "ordinary",
+				ProviderEnvMode: behaviorProviderEnvModeUniversalLLMConsumer,
+			},
+			Durable: &EngineDurableDefinition{
+				Files:     []string{"/tmp/gh-aw/agent/example/sessions"},
+				Execution: &EngineExecutionDefinition{CommandName: "durable"},
+			},
+		},
+	}
+	engine, err := NewBehaviorDefinedEngine(definition)
+	require.NoError(t, err)
+	registry := NewEngineRegistry()
+	require.NoError(t, registry.Register(engine))
+	catalog := NewEngineCatalog(registry)
+	catalog.Register(definition)
+	compiler := NewCompiler(WithEngineCatalog(catalog))
+	data := &WorkflowData{
+		Model:   "openai/fixture-model",
+		Engine:  &EngineConfig{ID: definition.ID},
+		Network: NetworkPermissions{Allowed: []string{}},
+	}
+
+	allowed, _, err := compiler.AgentFirewallDomains(data)
+	require.NoError(t, err)
+	assert.NotContains(t, allowed, "api.openai.com")
+
+	data.Engine.Durable = &DurableConfig{}
+	allowed, _, err = compiler.AgentFirewallDomains(data)
+	require.NoError(t, err)
+	assert.Contains(t, allowed, "agent.example.com")
+	assert.Contains(t, allowed, "api.openai.com")
+}
+
 func TestNativeEngineVendorOptInPreservesMCPGatewayProxyCompatibility(t *testing.T) {
 	tests := []struct {
 		id           string

@@ -66,6 +66,8 @@ Do something.
 	workflowPath := filepath.Join(".github", "workflows", "test-workflow.md")
 	err = os.WriteFile(workflowPath, []byte(workflowContent), 0600)
 	require.NoError(t, err, "Failed to write workflow file")
+	err = os.WriteFile(filepath.Join(".github", "workflows", "docs.md"), []byte("# Workflow documentation\n"), 0600)
+	require.NoError(t, err, "Failed to write documentation file")
 
 	t.Run("text output", func(t *testing.T) {
 		err := RunListDomains(false)
@@ -153,7 +155,7 @@ model: copilot/gpt-5.4
 max-ai-credits: 5
 network:
   allowed: []
-  blocked: [npm.pkg.github.com]
+  blocked: ["npm.pkg.github.com, blocked.example.com"]
 runtimes:
   python:
     version: "3.12"
@@ -204,6 +206,33 @@ Run the test.
 	assert.Subset(t, detail.AllowedDomains, []string{"github.com", "release-assets.githubusercontent.com", "imported.example.com", "pypi.org"})
 	assert.Subset(t, detail.BlockedDomains, []string{"npm.pkg.github.com", "blocked.example.com"})
 	assert.NotContains(t, detail.AllowedDomains, "api.githubcopilot.com")
+}
+
+func TestRunWorkflowDomainsMatchesDurableClaudeFirewall(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "durable.md")
+	source := `---
+on: workflow_dispatch
+engine:
+  id: claude
+  env:
+    GEMINI_API_BASE_URL: https://gemini-api.example.com
+  durable: {}
+network:
+  allowed: []
+---
+Run the test.
+`
+	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
+	require.NoError(t, workflow.NewCompiler().CompileWorkflow(path))
+
+	lock, err := os.ReadFile(filepath.Join(dir, "durable.lock.yml"))
+	require.NoError(t, err)
+	assert.Contains(t, string(lock), "gemini-api.example.com")
+
+	_, allowed, _, err := extractWorkflowDomainConfig(path)
+	require.NoError(t, err)
+	assert.Contains(t, allowed, "gemini-api.example.com")
 }
 
 func TestRunWorkflowDomains_TextOutput(t *testing.T) {
@@ -383,6 +412,29 @@ runtimes:
 		require.NoError(t, err)
 		assert.Contains(t, domains, "pypi.org")
 		assert.NotContains(t, domains, "registry.npmjs.org")
+	})
+
+	t.Run("raw AWF domain overrides are rejected", func(t *testing.T) {
+		for _, args := range [][]string{
+			{"--allow-domains=extra.example.com"},
+			{"--allow-domains", "extra.example.com"},
+			{"--block-domains=blocked.example.com"},
+		} {
+			path := filepath.Join(tmpDir, "raw-awf-args.md")
+			content, err := json.Marshal(map[string]any{
+				"on":     "workflow_dispatch",
+				"engine": "claude",
+				"strict": false,
+				"sandbox": map[string]any{
+					"agent": map[string]any{"args": args},
+				},
+			})
+			require.NoError(t, err)
+			source := "---\n" + string(content) + "\n---\n# Test\n"
+			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
+			_, _, _, err = extractWorkflowDomainConfig(path)
+			require.ErrorContains(t, err, "raw AWF domain override")
+		}
 	})
 
 	t.Run("workflow with network config", func(t *testing.T) {
