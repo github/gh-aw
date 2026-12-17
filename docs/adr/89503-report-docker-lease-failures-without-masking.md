@@ -1,6 +1,6 @@
 # ADR-89503: Report Docker Lease Failures Without Masking Setup Errors
 
-**Date**: 2026-12-17
+**Date**: 2026-12-16
 **Status**: Draft
 **Deciders**: rabeckett (PR author)
 **Pull Request**: #89503
@@ -18,12 +18,12 @@ Forces:
 - Retries, acquisition order, and ownership checks must not change in this change.
 - Steps that depend on setup must not run against a partly prepared runner.
 
-The PR's changed-file list also includes 381 regenerated `.github/workflows/*.lock.yml` files. They appear to be compiled outputs of the setup-gating change and are not separate architectural decisions.
+The regenerated `.github/workflows/*.lock.yml` files are generated output of the setup conditions, not separate architectural decisions.
 
 ## Decision
 
 1. **Diagnostics.** `docker()` in `actions/setup/js/docker_lease.cjs` reports an allowlisted subcommand and a failure category, for example `info: ETIMEDOUT` or `image import: exit status 125`. It omits raw arguments, subprocess output, and nested errors. Retries, acquisition order, and ownership checks stay unchanged.
-2. **Setup gating.** The skills inventory, metadata restore, detection guard, and ARC/DinD staging reset run only after setup succeeds. They remain eligible to run after later failures. A skipped detection guard leaves its output unset, so its downstream branches do not run.
+2. **Setup gating.** When a setup step exists, the skills inventory, metadata restore, detection guard, and ARC/DinD staging reset run only after setup succeeds. When no setup step exists, the existing fallback remains unchanged. These steps remain eligible to run after later failures. A skipped detection guard leaves its output unset, so its downstream branches do not run.
 3. **Script-mode cleanup.** The lease helper resolves first from the action's source directory and falls back to the copied helper.
 
 ## Alternatives Considered
