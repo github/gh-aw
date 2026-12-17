@@ -468,7 +468,7 @@ func TestHandlerManagerStepIncludesActionsEnvVar(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.buildHandlerManagerStep(workflowData)
+	steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 	require.NoError(t, err)
 	fullYAML := strings.Join(steps, "")
 
@@ -485,7 +485,7 @@ func TestHandlerManagerStepNoActionsEnvVar(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.buildHandlerManagerStep(workflowData)
+	steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 	require.NoError(t, err)
 	fullYAML := strings.Join(steps, "")
 

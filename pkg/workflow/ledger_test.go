@@ -799,7 +799,7 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 		downloadStep = downloadStep[:nextStep]
 	}
 	require.Contains(t, downloadStep, "          path: "+ledgerTransactionsArtifactDir)
-	handlerManagerSteps, err := NewCompiler().buildHandlerManagerStep(data)
+	handlerManagerSteps, err := newJobBuilderCompiler().buildHandlerManagerStep(data)
 	require.NoError(t, err)
 	require.Contains(t, strings.Join(handlerManagerSteps, ""), "GH_AW_LEDGER_TRANSACTIONS: "+ledgerTransactionsArtifactPath+"\n")
 	safeOutputsEnv := NewCompiler().buildJobLevelSafeOutputEnvVars(data, "")

@@ -933,7 +933,7 @@ func TestSafeOutputsPerHandlerGitHubAppReportIncomplete(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.buildHandlerManagerStep(workflowData)
+	steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 	require.NoError(t, err)
 	stepsStr := strings.Join(steps, "")
 	assert.Contains(t, stepsStr, "id: report-incomplete-app-token")
@@ -997,7 +997,7 @@ func TestSafeOutputsPerHandlerGitHubAppDispatchRepository(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.buildHandlerManagerStep(workflowData)
+	steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 	require.NoError(t, err)
 	stepsStr := strings.Join(steps, "")
 	assert.Contains(t, stepsStr, "id: dispatch-repository-trigger_ci-app-token")

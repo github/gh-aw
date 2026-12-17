@@ -2656,7 +2656,7 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 		ignoring := *app
 		ignoring.IgnoreIfMissing = true
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubApp: &ignoring, CreatePullRequests: &CreatePullRequestsConfig{}}}
-		steps := strings.Join(NewCompiler().buildSharedPRCheckoutSteps(data), "")
+		steps := strings.Join(newJobBuilderCompiler().buildSharedPRCheckoutSteps(data), "")
 		assert.Contains(t, steps, "token: ${{ steps.safe-outputs-app-token.outputs.token || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}")
 	})
 
@@ -2666,7 +2666,7 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 			CreateIssues:       &CreateIssuesConfig{},
 			CreatePullRequests: &CreatePullRequestsConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{GitHubApp: app}},
 		}}
-		steps := strings.Join(NewCompiler().buildSharedPRCheckoutSteps(data), "")
+		steps := strings.Join(newJobBuilderCompiler().buildSharedPRCheckoutSteps(data), "")
 		assert.NotContains(t, steps, appToken)
 	})
 
@@ -2677,7 +2677,7 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 				{Repository: "org/static", Path: "./static"},
 			}},
 		}
-		steps := strings.Join(NewCompiler().buildSharedPRCheckoutSteps(data), "")
+		steps := strings.Join(newJobBuilderCompiler().buildSharedPRCheckoutSteps(data), "")
 		assert.Equal(t, 1, strings.Count(steps, appToken), "only the default checkout persists the App token")
 	})
 
@@ -2686,7 +2686,7 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 			GitHubApp:          app,
 			CreatePullRequests: &CreatePullRequestsConfig{TargetRepoSlug: "OrgB/target"},
 		}}
-		steps := strings.Join(NewCompiler().buildSharedPRCheckoutSteps(data), "")
+		steps := strings.Join(newJobBuilderCompiler().buildSharedPRCheckoutSteps(data), "")
 		assert.NotContains(t, steps, appToken)
 	})
 }
