@@ -68,7 +68,7 @@ func (c *Compiler) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowD
 	}
 	c.generateDescriptiveHeader(yaml, data, shouldIncludeLockFileLogo(repoConfig, c.noLogo))
 	generateSourceHeader(yaml, data)
-	generateConfigHeader(yaml, data, secrets, actions, c.compileState.dockerImages)
+	generateConfigHeader(yaml, data, secrets, actions, c.compileState.pinInventory().dockerImages)
 	c.generateApprovalHeader(yaml, data)
 	return nil
 }
@@ -118,7 +118,8 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	// Embed the gh-aw-manifest immediately after gh-aw-metadata for easy machine parsing.
 	// The manifest records safe-update inventory and normalized webhook declarations
 	// for CAO discovery without interpreting generated workflow steps.
-	manifest := NewGHAWManifest(secrets, actions, c.allActionResolutionFailures(data), c.compileState.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.HasPullRequest, data.Triggers.HasPullRequestTarget)
+	pins := c.compileState.pinInventory()
+	manifest := NewGHAWManifest(secrets, actions, pins.allActionResolutionFailures(data), pins.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.HasPullRequest, data.Triggers.HasPullRequestTarget)
 	manifest.DynamicSecretReferences = normalizeDynamicSecretReferences(c.compileState.dynamicSecretReferences)
 	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data)
 	metadata := c.compileState.compiledMarkdownMetadata

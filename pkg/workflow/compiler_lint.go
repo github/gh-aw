@@ -178,11 +178,12 @@ func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData, rendered *Saf
 	if c.actionTag != "" {
 		return nil
 	}
-	generated := maps.Clone(c.compileState.generatedActionRefs)
+	pins := c.compileState.pinInventory()
+	generated := maps.Clone(pins.generatedActionRefs)
 	// Authored pin failures must not inherit a matching compiler-generated fallback.
 	// Authored pre-/post-/agent steps are pinned before rendering; unresolved
 	// literal collisions are covered here without re-parsing their YAML strings.
-	for _, failure := range c.allActionResolutionFailures(data) {
+	for _, failure := range pins.allActionResolutionFailures(data) {
 		if failure.compilerGenerated {
 			continue
 		}
