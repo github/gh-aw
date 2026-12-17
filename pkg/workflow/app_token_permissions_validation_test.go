@@ -156,7 +156,8 @@ func TestAppTokenPermissionsGeneratedWildcardRepositories(t *testing.T) {
 			name: "plugin checkout",
 			config: "plugins:\n  - plugin: octo-org/private-plugin@" + testPluginSHA + "\n" +
 				"    github-app:\n      client-id: ${{ vars.APP_ID }}\n      private-key: ${{ secrets.APP_KEY }}\n      repositories: [\"*\"]\n",
-			stepID: "plugin-app-token-0",
+			stepID:   "plugin-app-token-0",
+			warnings: 1, // Plugins are experimental.
 		},
 		{
 			name:   "safe outputs",
