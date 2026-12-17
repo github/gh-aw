@@ -42,8 +42,7 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 		return nil, fmt.Errorf("failed to parse workflow frontmatter: %w", err)
 	}
 
-	resolver := c.sourceResolver(cleanPath, cache)
-	resolver.featureUsage = c.featureUsage
+	resolver := c.engineResolver(cleanPath, cache)
 	setup, err := resolver.resolveWorkflowEngine(result, cleanPath, []byte(content), dir, nil)
 	if err != nil {
 		return nil, err
@@ -51,19 +50,20 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 	return setup.engineConfig, nil
 }
 
-// Engine inspection and full parsing share the early validation inputs, not
-// the host's working registrations, strictness overrides or build state.
-func (c *compilerInputs) sourceResolver(path string, cache *parser.ImportCache) *Compiler {
-	return &Compiler{
-		compilerInputs: compilerInputs{
-			engineBinding: c.engineBinding,
-			batchState:    newBatchState(), verifyAuthorization: c.verifyAuthorization, compilerBuild: c.compilerBuild,
-			importCache: cache, readOnly: c.readOnly, ctx: cache.Context(), markdownPath: path,
-			gitRoot: c.gitRoot, repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
-			engineOverride: c.engineOverride, strictMode: c.strictMode, failFast: c.failFast,
-			diagnosticSink: c.diagnosticSink, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
-		},
-	}
+// Inspection follows the active request even if the host has moved on. It
+// writes to the same destination without scheduling worker effects.
+func (c *compilerInputs) inspectionResolver(path string, cache *parser.ImportCache) *Compiler {
+	r := c.sourceResolver(fileInputs{path: path, ctx: cache.Context()})
+	r.worker, r.actionPinWarnings = nil, nil
+	r.forceStaged = false
+	return r
+}
+
+func (c *compilerInputs) engineResolver(path string, cache *parser.ImportCache) *Compiler {
+	r := c.inspectionResolver(path, cache)
+	r.batchState = newBatchState()
+	r.featureUsage = c.featureUsage
+	return r
 }
 
 // Apply a workflow-wide routing opt-out after the engine and imported defaults
