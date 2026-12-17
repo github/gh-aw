@@ -33,11 +33,9 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 
 // Generation-only fixtures can omit host validation, unlike production callers.
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) {
-	if !c.compileState.active {
-		defer c.finishRun(c.engineCatalog)
-		if err := c.resetForCompile(data, c.inputsFor(markdownPath)); err != nil {
-			return "", nil, nil, err
-		}
+	defer c.finishRun(c.engineCatalog)
+	if err := c.resetForCompile(data, c.inputsFor(markdownPath)); err != nil {
+		return "", nil, nil, err
 	}
 	doc, err := c.prepareWorkflowYAML(data, markdownPath)
 	if err != nil {

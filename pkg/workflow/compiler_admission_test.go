@@ -399,13 +399,14 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 }
 
 func TestAdmissionConclusionWorkQueueParticipant(t *testing.T) {
+	compiler := newJobBuilderCompiler()
+	compiler.compileState.features.admission = true
 	data := &WorkflowData{
-		Triggers:    TriggerSummary{RunGating: rungating.Resolved{Admission: true}},
 		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{},
 	}
-	job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
+	job, err := compiler.buildConclusionJob(data, "agent", []string{"safe_outputs"})
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
@@ -455,9 +456,10 @@ func TestConclusionAdmissionRequiresValidWorkflowHashes(t *testing.T) {
 		{name: "uppercase hash", frontmatterHash: strings.Repeat("A", 64), bodyHash: strings.Repeat("b", 64)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := newJobBuilderCompiler().buildConclusionJob(&WorkflowData{
+			compiler := newJobBuilderCompiler()
+			compiler.compileState.features.admission = true
+			_, err := compiler.buildConclusionJob(&WorkflowData{
 				DisplayName: "test",
-				Triggers:    TriggerSummary{RunGating: rungating.Resolved{Admission: true}},
 				SafeOutputs: &SafeOutputsConfig{},
 				Document:    WorkflowDocument{FrontmatterHash: tc.frontmatterHash, BodyHash: tc.bodyHash},
 			}, "agent", nil)
