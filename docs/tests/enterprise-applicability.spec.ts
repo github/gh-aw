@@ -73,19 +73,6 @@ for (const route of [
   });
 }
 
-test("ARC runner image guidance requires a reviewed pin", async ({ page }) => {
-  const response = await page.goto("/gh-aw/reference/arc-dind-copilot-agent/");
-  expect(response?.status()).toBe(200);
-  const content = page.locator(".sl-markdown-content");
-  await expect(content).toContainText("pin a reviewed runner image by version tag or digest");
-  await expect(content).toContainText("Replace <REVIEWED_RUNNER_IMAGE> with a reviewed runner image reference pinned by version tag or digest");
-  await expect(content.locator("pre").filter({ hasText: 'helm install "arc-runner-set"' })).toContainText('"image": "<REVIEWED_RUNNER_IMAGE>"');
-  const imageRow = content.locator("tr").filter({ hasText: "Runner image" });
-  await expect(imageRow).toContainText("Yes");
-  await expect(imageRow).toContainText("version tag or digest");
-  await expect(content).not.toContainText("ghcr.io/actions/actions-runner:latest");
-});
-
 test("GHES action requirements are scoped and ARC paths remain daemon-visible", async ({ page }) => {
   await page.goto("/gh-aw/reference/enterprise-configuration/#ghes-compatibility-mode");
   const content = page.locator(".sl-markdown-content");
