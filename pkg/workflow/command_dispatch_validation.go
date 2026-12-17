@@ -13,12 +13,12 @@ var commandDispatchValidationLog = logger.New("workflow:command_dispatch_validat
 // slash_command or label_command triggers are configured.
 // Returns an error if any workflow_dispatch input has required: true.
 func validateCommandWorkflowDispatchInputs(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.RawFrontmatter == nil {
+	if workflowData == nil {
 		return nil
 	}
 
-	hasSlashCommand := workflowData.Slices.Commands.Slash.Enabled()
-	hasLabelCommand := workflowData.Slices.Commands.Label.Enabled()
+	hasSlashCommand := workflowData.Triggers.Commands.Slash.Enabled()
+	hasLabelCommand := workflowData.Triggers.Commands.Label.Enabled()
 	if !hasSlashCommand && !hasLabelCommand {
 		return nil
 	}
@@ -26,29 +26,9 @@ func validateCommandWorkflowDispatchInputs(workflowData *WorkflowData) error {
 	commandDispatchValidationLog.Printf("Validating workflow_dispatch inputs: slash_command=%v, label_command=%v",
 		hasSlashCommand, hasLabelCommand)
 
-	onMap, ok := workflowData.RawFrontmatter["on"].(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	workflowDispatchMap, ok := onMap["workflow_dispatch"].(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	inputsMap, ok := workflowDispatchMap["inputs"].(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	for inputName, inputDef := range inputsMap {
-		inputDefMap, ok := inputDef.(map[string]any)
-		if !ok {
-			continue
-		}
-
-		required, ok := inputDefMap["required"].(bool)
-		if ok && required {
+	inputsMap := workflowData.Triggers.DispatchInputs
+	for inputName, input := range inputsMap {
+		if input.Required {
 			var triggerNames []string
 			if hasSlashCommand {
 				triggerNames = append(triggerNames, "slash_command")

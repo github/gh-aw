@@ -27,9 +27,9 @@ func TestBuildMCPGatewayAllowedMountRoots(t *testing.T) {
 	})
 
 	t.Run("default gateway mounts are merged in", func(t *testing.T) {
-		wd := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{MCP: &sandbox.MCPConfig{}}}}
+		wd := &WorkflowData{Sandbox: SandboxConfig{MCP: &sandbox.MCPConfig{}}}
 		ensureDefaultMCPGatewayConfig(wd)
-		roots := buildMCPGatewayAllowedMountRoots(nil, wd.Slices.Sandbox.MCP)
+		roots := buildMCPGatewayAllowedMountRoots(nil, wd.Sandbox.MCP)
 
 		assert.Contains(t, roots, "${GITHUB_WORKSPACE}:rw")
 		assert.Contains(t, roots, "${RUNNER_TEMP}/gh-aw:ro")

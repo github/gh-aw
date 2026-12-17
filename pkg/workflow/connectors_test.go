@@ -40,7 +40,7 @@ resources:
 	require.NoError(t, os.WriteFile(filepath.Join(root, "connection.yaml"), []byte(connection), 0600))
 	c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	c.gitRoot = root
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 	c.version = "v0.0.0-1-gabcdef0"
 	return c, root
 }
@@ -69,7 +69,7 @@ func TestConnectorIndependentFrontmatter(t *testing.T) {
 			require.NoError(t, err)
 			if test.name == "registration" {
 				assert.Empty(t, data.Connectors.Resolved)
-				assert.NotContains(t, data.Tools, "tracker")
+				assert.NotContains(t, data.Tools.ToMap(), "tracker")
 				return
 			}
 			require.Contains(t, data.Connectors.Resolved, "tracker")
@@ -79,14 +79,14 @@ func TestConnectorIndependentFrontmatter(t *testing.T) {
 			assert.Equal(t, test.write, config.SafeOutputs != nil)
 			if test.agent {
 				assert.Equal(t, []string{"CONNECTOR_READ_TOKEN"}, config.Agent.Secrets())
-				assert.Contains(t, data.Tools, "tracker")
-				tool, ok := data.Tools["tracker"].(map[string]any)
+				assert.Contains(t, data.Tools.ToMap(), "tracker")
+				tool, ok := data.Tools.ToMap()["tracker"].(map[string]any)
 				require.True(t, ok)
 				encoded, err := json.Marshal(tool)
 				require.NoError(t, err)
 				assert.Equal(t, "node", tool["entrypoint"])
 				assert.Contains(t, string(encoded), `"entrypointArgs":["${RUNNER_TEMP}/gh-aw/actions/connector_runtime.cjs","serve"]`)
-				assert.NotContains(t, data.Tools, "connector-tracker")
+				assert.NotContains(t, data.Tools.ToMap(), "connector-tracker")
 				assert.NotContains(t, string(encoded), "CONNECTOR_WRITE_TOKEN")
 				assert.NotContains(t, string(encoded), "CONNECTOR_CONTEXT_TOKEN")
 			}
@@ -98,7 +98,7 @@ func TestConnectorIndependentFrontmatter(t *testing.T) {
 				require.NotNil(t, data.SafeOutputs)
 				assert.Contains(t, data.SafeOutputs.Scripts, "tracker-add-comment")
 				script := data.SafeOutputs.Scripts["tracker-add-comment"]
-				generated, err := generateSafeOutputsConfig(data)
+				generated, err := generateSafeOutputsConfig(data, nil)
 				require.NoError(t, err)
 				var handlerConfig map[string]any
 				require.NoError(t, json.Unmarshal([]byte(generated), &handlerConfig))
@@ -164,7 +164,7 @@ func TestConnectorDryRunRejectsLiveParsedHandlers(t *testing.T) {
 	c, root := connectorCompiler(t)
 	data, err := c.ParseWorkflowString(connectorWorkflow("    safe-outputs: [add-comment]\n"), filepath.Join(root, "proof.md"))
 	require.NoError(t, err)
-	c.SetDryRun(true)
+	c.dryRun = true
 	_, err = c.CompileToYAML(data, filepath.Join(root, "proof.md"))
 	require.ErrorContains(t, err, "safe-outputs.scripts")
 }
@@ -377,10 +377,10 @@ func TestConnectorFileAndStringCompilationAgree(t *testing.T) {
 	fromString, err := c.ParseWorkflowString(content, path)
 	require.NoError(t, err)
 	assert.Equal(t, fromFile.Connectors.Resolved["tracker"].Plan.Digest, fromString.Connectors.Resolved["tracker"].Plan.Digest)
-	require.NotNil(t, fromFile.SourceDocument)
+	require.NotNil(t, fromFile.Document.Source)
 }
 
-func TestConnectorPreSchemaBoundaryPreservesSourceDocumentAndConsumesRawFrontmatter(t *testing.T) {
+func TestConnectorPreSchemaBoundaryResolvesConnectorsAndPreservesSourceDocument(t *testing.T) {
 	c, root := awConnectorCompiler(t)
 	c.repoConfig = &RepoConfig{GatewayDispatch: true}
 	c.repoConfigLoaded = true
@@ -406,9 +406,8 @@ func TestConnectorPreSchemaBoundaryPreservesSourceDocumentAndConsumesRawFrontmat
 			require.Contains(t, data.Connectors.Resolved, "tracker")
 			require.NotNil(t, data.Connectors.Resolved["tracker"].Agent)
 			require.Len(t, data.Connectors.WebhookSubscriptions, 1)
-			assert.NotContains(t, data.RawFrontmatter, "connectors", "connectors must be consumed during pre-build expansion")
-			require.NotNil(t, data.SourceDocument)
-			assert.Equal(t, authored.Frontmatter, data.SourceDocument.Frontmatter, "SourceDocument must remain immutable across pre-schema connector preprocessing")
+			require.NotNil(t, data.Document.Source)
+			assert.Equal(t, authored.Frontmatter, data.Document.Source.Frontmatter(), "SourceDocument must remain immutable across pre-schema connector preprocessing")
 		})
 	}
 }

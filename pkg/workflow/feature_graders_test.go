@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestGradersSliceMergesPartialImportedDeclarationsWithoutMutatingRawFrontmatter(t *testing.T) {
+func TestGradersSliceMergesPartialImportedDeclarationsWithoutMutatingSource(t *testing.T) {
 	dir := t.TempDir()
 	sharedDir := filepath.Join(dir, "shared")
 	require.NoError(t, os.MkdirAll(sharedDir, 0o755))
@@ -52,14 +52,13 @@ Test.
 	data, err := compiler.ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
 
-	assert.InDelta(t, 8.0, *data.Slices.Graders.Graders["loops"].Threshold, 1e-9)
-	assert.Equal(t, "lower_is_better", data.Slices.Graders.Graders["loops"].Direction)
-	assert.Contains(t, data.Slices.Graders.EnabledGraderIDs(), "trajectory-ndtw")
-	assert.Equal(t, "return [{id: 'score', value: 1}]", data.Slices.Graders.Graders["operational-value"].Script)
-	assert.InDelta(t, 1.0, *data.Slices.Graders.Graders["operational-value"].Threshold, 1e-9)
+	assert.InDelta(t, 8.0, *data.Graders.Graders["loops"].Threshold, 1e-9)
+	assert.Equal(t, "lower_is_better", data.Graders.Graders["loops"].Direction)
+	assert.Contains(t, data.Graders.EnabledGraderIDs(), "trajectory-ndtw")
+	assert.Equal(t, "return [{id: 'score', value: 1}]", data.Graders.Graders["operational-value"].Script)
+	assert.InDelta(t, 1.0, *data.Graders.Graders["operational-value"].Threshold, 1e-9)
 
-	// RawFrontmatter was not patched with imported graders.
-	rawGraders, ok := data.RawFrontmatter["graders"].(map[string]any)
+	rawGraders, ok := data.Document.Source.Frontmatter()["graders"].(map[string]any)
 	require.True(t, ok)
 	assert.NotContains(t, rawGraders, "trajectory-ndtw")
 }
@@ -81,7 +80,7 @@ func TestGradersWarningUsesMainDeclaration(t *testing.T) {
 			require.NoError(t, err)
 			resolved, err := graders.Resolve(main, []graders.Config{imported})
 			require.NoError(t, err)
-			data := &WorkflowData{Slices: FeatureSlices{Graders: resolved}}
+			data := &WorkflowData{Graders: resolved}
 			var output strings.Builder
 			NewCompiler().emitExperimentalFeatureWarningsTo(data, &output)
 			assert.Equal(t, tc.warn, strings.Contains(output.String(), "Using experimental feature: graders"))

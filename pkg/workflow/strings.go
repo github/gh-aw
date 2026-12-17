@@ -43,26 +43,6 @@
 //	result := stringutil.NormalizeWorkflowName(input)
 //	// Returns: "weekly-research"
 //
-// ## String Truncation
-//
-// Two truncation functions exist for different purposes:
-//
-// ShortenCommand (this package):
-//   - Domain-specific for workflow log parsing
-//   - Fixed 20-character length
-//   - Replaces newlines with spaces (bash commands can be multi-line)
-//   - Creates identifiers like "bash_echo hello world..."
-//
-// stringutil.Truncate:
-//   - General-purpose string truncation
-//   - Configurable maximum length
-//   - No special character handling
-//   - Used for display formatting in CLI output
-//
-// Choose based on your use case:
-//   - Use ShortenCommand for bash command identifiers in workflow logs
-//   - Use stringutil.Truncate for general string display truncation
-//
 // ## When to Use Each Pattern
 //
 // Use SANITIZE when:
@@ -129,26 +109,6 @@ func SanitizeWorkflowName(name string) string {
 	})
 }
 
-// ShortenCommand creates a short identifier for bash commands in workflow logs.
-// It replaces newlines with spaces and truncates to 20 characters if needed.
-//
-// This is a domain-specific function for workflow log parsing. It creates
-// unique identifiers for bash commands by:
-//   - Replacing newlines with spaces (bash commands can be multi-line)
-//   - Truncating to a fixed 20 characters with "..." suffix
-//   - Producing identifiers like "bash_echo hello world..."
-//
-// For general-purpose string truncation with configurable length,
-// use stringutil.Truncate instead.
-func ShortenCommand(command string) string {
-	// Take first 20 characters and remove newlines
-	shortened := strings.ReplaceAll(command, "\n", " ")
-	if len(shortened) > 20 {
-		shortened = shortened[:20] + "..."
-	}
-	return shortened
-}
-
 // escapeYAMLSingleQuoted escapes single quotes for YAML single-quoted scalars by doubling each
 // apostrophe per YAML 1.2.
 func escapeYAMLSingleQuoted(value string) string {
@@ -194,30 +154,6 @@ func normalizeHeredocDelimiters(content string) string {
 		return content
 	}
 	return heredocDelimiterRE.ReplaceAllString(content, "GH_AW_${1}_NORM_EOF")
-}
-
-// PrettifyToolName removes "mcp__" prefix and formats tool names nicely
-func PrettifyToolName(toolName string) string {
-	// Handle MCP tools: "mcp__github__search_issues" -> "github_search_issues"
-	// Avoid colons and leave underscores as-is
-	if withoutPrefix, hasPrefix := strings.CutPrefix(toolName, "mcp__"); hasPrefix {
-		parts := strings.Split(toolName, "__")
-		if len(parts) >= 3 {
-			provider := parts[1]
-			method := strings.Join(parts[2:], "_")
-			return fmt.Sprintf("%s_%s", provider, method)
-		}
-		// If format is unexpected, just remove the mcp__ prefix
-		return withoutPrefix
-	}
-
-	// Handle bash specially - keep as "bash"
-	if strings.EqualFold(toolName, "bash") {
-		return "bash"
-	}
-
-	// Return other tool names as-is
-	return toolName
 }
 
 // SanitizeWorkflowIDForCacheKey sanitizes a workflow ID for use in cache keys.

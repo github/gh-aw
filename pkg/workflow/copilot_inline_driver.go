@@ -25,7 +25,7 @@ const (
 	inlineCopilotSDKDriverJavaMainClass = "Main"
 )
 
-func (d *InlineEngineDriver) sourcePath() string {
+func inlineDriverSourcePath(d *InlineEngineDriver) string {
 	if d == nil {
 		return ""
 	}
@@ -43,13 +43,13 @@ func (d *InlineEngineDriver) sourcePath() string {
 	}
 }
 
-func (d *InlineEngineDriver) wrapperScript() string {
+func inlineDriverWrapperScript(d *InlineEngineDriver) string {
 	if d == nil {
 		return ""
 	}
 
 	inlineDriverLog.Printf("Generating wrapper script for runtime=%s", d.Runtime)
-	sourcePath := d.sourcePath()
+	sourcePath := inlineDriverSourcePath(d)
 	switch d.Runtime {
 	case "node":
 		return "#!/usr/bin/env bash\nset -euo pipefail\nexec node --import \"" + SetupActionDestinationShell + "/copilot_sdk_module_resolution.cjs\" \"${GITHUB_WORKSPACE}/" + sourcePath + "\" \"$@\"\n"
@@ -72,7 +72,7 @@ func (d *InlineEngineDriver) wrapperScript() string {
 	}
 }
 
-func (d *InlineEngineDriver) additionalFiles(goVersion string) map[string]string {
+func inlineDriverAdditionalFiles(d *InlineEngineDriver, goVersion string) map[string]string {
 	if d == nil {
 		return nil
 	}
@@ -110,20 +110,20 @@ func inlineCopilotSDKDriverPomXML(version string) string {
 `, version)
 }
 
-func copilotSDKInlineDriverRuntimeID(workflowData *WorkflowData) string {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.InlineDriver == nil {
+func copilotSDKInlineDriverRuntimeID(config *EngineConfig) string {
+	if config == nil || config.InlineDriver == nil {
 		return ""
 	}
-	return workflowData.EngineConfig.InlineDriver.Runtime
+	return config.InlineDriver.Runtime
 }
 
-func buildInlineCopilotSDKDriverWriteStep(workflowData *WorkflowData) GitHubActionStep {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.InlineDriver == nil {
+func buildInlineCopilotSDKDriverWriteStep(workflowData *EngineRun) GitHubActionStep {
+	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().InlineDriver == nil {
 		return GitHubActionStep{}
 	}
 
-	inlineDriver := workflowData.EngineConfig.InlineDriver
-	sourcePath := inlineDriver.sourcePath()
+	inlineDriver := workflowData.EngineConfig().InlineDriver
+	sourcePath := inlineDriverSourcePath(inlineDriver)
 	if sourcePath == "" {
 		inlineDriverLog.Printf("No source path for inline driver runtime=%s, skipping write step", inlineDriver.Runtime)
 		return GitHubActionStep{}
@@ -132,7 +132,7 @@ func buildInlineCopilotSDKDriverWriteStep(workflowData *WorkflowData) GitHubActi
 	// Resolve the effective Go version: honour an explicit runtimes.go.version pin,
 	// falling back to the repository default when no explicit version is configured.
 	goVersion := string(constants.DefaultGoVersion)
-	if version := workflowData.Slices.Runtimes.Main["go"].Version; version != "" {
+	if version := workflowData.Runtimes().Main["go"].Version; version != "" {
 		goVersion = version
 	}
 	inlineDriverLog.Printf("Building inline Copilot SDK driver write step: runtime=%s source=%s goVersion=%s", inlineDriver.Runtime, sourcePath, goVersion)
@@ -158,10 +158,10 @@ func buildInlineCopilotSDKDriverWriteStep(workflowData *WorkflowData) GitHubActi
 	}
 
 	appendHeredocWrite(sourcePath, inlineDriver.Source, false)
-	for path, content := range inlineDriver.additionalFiles(goVersion) {
+	for path, content := range inlineDriverAdditionalFiles(inlineDriver, goVersion) {
 		appendHeredocWrite(path, content, false)
 	}
-	appendHeredocWrite(inlineCopilotSDKDriverWrapperPath, inlineDriver.wrapperScript(), true)
+	appendHeredocWrite(inlineCopilotSDKDriverWrapperPath, inlineDriverWrapperScript(inlineDriver), true)
 
 	return step
 }

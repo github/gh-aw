@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/github/gh-aw/pkg/agentlogs"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/types"
-	"github.com/github/gh-aw/pkg/workflow"
 )
 
 var logsModelsLog = logger.New("cli:logs_models")
@@ -107,12 +107,10 @@ type WorkflowRun struct {
 }
 
 // LogMetrics represents extracted metrics from log files
-// This is now an alias to the shared type in workflow package
-type LogMetrics = workflow.LogMetrics
+type LogMetrics = agentlogs.LogMetrics
 
 // ToolCallInfo represents statistics for a single tool invocation type
-// This is an alias to the shared type in workflow package
-type ToolCallInfo = workflow.ToolCallInfo
+type ToolCallInfo = agentlogs.ToolCallInfo
 
 // ProcessedRun represents a workflow run with its associated analysis
 type ProcessedRun struct {
@@ -367,6 +365,7 @@ type DownloadResult struct {
 	Cached          bool // True if loaded from cached summary
 	CachedRun       *RunData
 	LogsPath        string
+	repoTarget      string // Resolved [HOST/]owner/repo for this download, independent of cached metadata.
 	cachedAudit     *AuditData
 	storageReserved bool
 }

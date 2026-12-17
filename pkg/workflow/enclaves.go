@@ -106,34 +106,8 @@ type (
 	DynamicEnclaveQuotas         = enclaves.DynamicQuotas
 )
 
-// resolveEnclaves decodes the main workflow's enclaves section and captures the
-// narrow workflow_dispatch-only trigger fact at the parse boundary so enclave
-// runtime validation never reads RawFrontmatter later.
 func resolveEnclaves(frontmatter map[string]any) (enclaves.Config, error) {
-	cfg, err := decodeSection(frontmatter, enclaves.FieldName, enclaves.Decode)
-	if err != nil {
-		return enclaves.Config{}, err
-	}
-	if !cfg.Enabled() {
-		return enclaves.Config{}, nil
-	}
-	cfg.WorkflowDispatchOnly = isWorkflowDispatchOnlyTrigger(frontmatter["on"])
-	return cfg, nil
-}
-
-// isWorkflowDispatchOnlyTrigger reports whether the raw frontmatter "on" value
-// declares only workflow_dispatch with no other triggers or on.* options.
-func isWorkflowDispatchOnlyTrigger(onVal any) bool {
-	switch triggers := onVal.(type) {
-	case string:
-		return triggers == "workflow_dispatch"
-	case map[string]any:
-		if len(triggers) == 1 {
-			_, ok := triggers["workflow_dispatch"]
-			return ok
-		}
-	}
-	return false
+	return decodeSection(frontmatter, enclaves.FieldName, enclaves.Decode)
 }
 
 func enclaveGitHubMCPAgentPolicy(workflowData *WorkflowData) MCPGatewayAgentPolicy {
@@ -159,41 +133,44 @@ func enclaveGitHubMCPAgentPolicy(workflowData *WorkflowData) MCPGatewayAgentPoli
 	}
 }
 
-func enclavesEnabled(workflowData *WorkflowData) bool {
-	return workflowData != nil && workflowData.Slices.Enclaves.Enabled()
+func enclavesEnabled(input engineInput) bool {
+	workflowData := engineSettings(input)
+	return workflowData != nil && workflowData.Enclaves().Enabled()
 }
 
-func enclaveGitHubIssuesEnabled(workflowData *WorkflowData) bool {
-	return workflowData != nil && workflowData.Slices.Enclaves.GitHubIssuesEnabled()
+func enclaveGitHubIssuesEnabled(input engineInput) bool {
+	workflowData := engineSettings(input)
+	return workflowData != nil && workflowData.Enclaves().GitHubIssuesEnabled()
 }
 
 func enclaveDynamicRepositoryPolicyConfig(workflowData *WorkflowData) *EnclaveConfig {
 	if workflowData == nil {
 		return nil
 	}
-	return workflowData.Slices.Enclaves.DynamicPolicyEntry()
+	return workflowData.Enclaves.DynamicPolicyEntry()
 }
 
-func enclaveDynamicRepositoryPolicyEnabled(workflowData *WorkflowData) bool {
-	return workflowData != nil && workflowData.Slices.Enclaves.DynamicPolicyEnabled()
+func enclaveDynamicRepositoryPolicyEnabled(input engineInput) bool {
+	workflowData := engineSettings(input)
+	return workflowData != nil && workflowData.Enclaves().DynamicPolicyEnabled()
 }
 
 func enclaveGitHubDelegationEnabled(workflowData *WorkflowData) bool {
-	return workflowData != nil && workflowData.Slices.Enclaves.GitHubDelegationEnabled()
+	return workflowData != nil && workflowData.Enclaves.GitHubDelegationEnabled()
 }
 
 func enclaveStaticGitHubAgentConfig(workflowData *WorkflowData) *EnclaveConfig {
 	if workflowData == nil {
 		return nil
 	}
-	return workflowData.Slices.Enclaves.StaticGitHubAgent()
+	return workflowData.Enclaves.StaticGitHubAgent()
 }
 
 func enabledEnclaveTools(workflowData *WorkflowData) []string {
 	if workflowData == nil {
 		return nil
 	}
-	return workflowData.Slices.Enclaves.EnabledTools()
+	return workflowData.Enclaves.EnabledTools()
 }
 
 func enclaveToolTimeout(workflowData *WorkflowData) int {
@@ -207,7 +184,7 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 	if !enclavesEnabled(workflowData) {
 		return nil
 	}
-	enclavesLog.Printf("Validating %d enclave config(s)", len(workflowData.Slices.Enclaves.Entries))
+	enclavesLog.Printf("Validating %d enclave config(s)", len(workflowData.Enclaves.Entries))
 	if err := validateCloudHypervisorEnclavePrimaryRuntime(workflowData); err != nil {
 		return err
 	}
@@ -215,13 +192,19 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 		enclavesLog.Print("Rejecting enclaves: AWF network isolation is not enabled")
 		return errors.New("enclaves requires AWF network isolation; enable the agent sandbox with a network-isolated runtime such as sandbox.agent.runtime: docker")
 	}
-	if err := workflowData.Slices.Enclaves.Validate(); err != nil {
+	if !isFirewallEnabled(workflowData) {
+		return errors.New("enclaves requires the AWF firewall; enable network.firewall or remove its false setting")
+	}
+	if err := workflowData.Enclaves.Validate(); err != nil {
 		return err
 	}
 	if err := validateCloudHypervisorEnclaves(workflowData); err != nil {
 		return err
 	}
-	if server := workflowData.Slices.Enclaves.Server(); server != nil {
+	if !awfSupportsExcludeEnv(getFirewallConfig(workflowData)) {
+		return fmt.Errorf("enclaves requires AWF %s or newer to exclude gateway credentials from the agent; update sandbox.agent.version", constants.AWFExcludeEnvMinVersion)
+	}
+	if server := workflowData.Enclaves.Server(); server != nil {
 		// HTTP responses are unmetered. Neither AWF's server broker nor MCPG's
 		// repository guards can enforce a finite disclosure budget on them.
 		switch server.Sensitivity {
@@ -301,7 +284,7 @@ func validateEnclaveComponentVersions(workflowData *WorkflowData, fieldPath stri
 }
 
 func validateEnclaveTrustedSensitivityVersion(workflowData *WorkflowData) error {
-	if workflowData == nil || !workflowData.Slices.Enclaves.HasTrustedSensitivity() {
+	if workflowData == nil || !workflowData.Enclaves.HasTrustedSensitivity() {
 		return nil
 	}
 	firewallConfig := getFirewallConfig(workflowData)

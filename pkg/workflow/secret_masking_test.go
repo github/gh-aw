@@ -61,7 +61,7 @@ func TestGenerateCustomSecretMaskingStep(t *testing.T) {
 			var yaml strings.Builder
 
 			data := &WorkflowData{}
-			c.generateCustomSecretMaskingStep(&yaml, tt.step, data)
+			c.generateCustomSecretMaskingStep(c.stepOrderTracker, &yaml, tt.step, data)
 
 			result := yaml.String()
 

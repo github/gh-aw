@@ -21,7 +21,18 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 	return collectDockerImagesWithPins(tools, workflowData, actionMode, actionPinServices{})
 }
 
-func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) []string { //nolint:largefunc // Existing image collection remains centralized.
+func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) []string {
+	return collectRunDockerImages(tools, pins.settings(workflowData), workflowData, actionMode, pins)
+}
+
+func collectDockerImagesWithInventory(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) ([]string, []GHAWManifestContainer) {
+	var inventory pinEvidence
+	pins.recordDockerImages = inventory.recordDockerImages
+	collectRunDockerImages(tools, pins.settings(workflowData), workflowData, actionMode, pins)
+	return inventory.dockerImages, inventory.dockerImagePins
+}
+
+func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inventory *WorkflowData, actionMode ActionMode, pins actionPinServices) []string { //nolint:largefunc // Existing image collection remains centralized.
 	var images []string
 	imageSet := make(map[string]struct{}) // Use a set to avoid duplicates
 	var authoritativeAWFImages []string
@@ -50,7 +61,7 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 			}
 		}
 	}
-	if workflowData != nil && enclaveGitHubDelegationEnabled(workflowData) {
+	if workflowData != nil && workflowData.Enclaves().GitHubDelegationEnabled() {
 		image := "ghcr.io/github/github-mcp-server:" + string(constants.DefaultGitHubMCPServerVersion)
 		if !setutil.Contains(imageSet, image) {
 			images = append(images, image)
@@ -59,7 +70,7 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 	}
 
 	// Safe outputs and ledger MCP servers share the published gh-aw node container.
-	if workflowData != nil && (HasSafeOutputsEnabled(workflowData.SafeOutputs) || workflowData.Slices.Memory.Repo.LedgerEntry() != nil) {
+	if workflowData != nil && (workflowData.SafeOutputsEnabled() || workflowData.Memory().Repo.LedgerEntry() != nil) {
 		image := constants.DefaultGhAwNodeImage
 		if !setutil.Contains(imageSet, image) {
 			images = append(images, image)
@@ -84,6 +95,12 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 			}
 		}
 		// Dev mode: localhost/gh-aw:dev is built locally, not pulled
+	}
+	// The work-queue MCP server runs the mounted gh-aw binary in alpine:latest in every mode.
+	if isWorkQueueEnabled(workflowData) && !setutil.Contains(imageSet, constants.DefaultAlpineImage) {
+		images = append(images, constants.DefaultAlpineImage)
+		imageSet[constants.DefaultAlpineImage] = struct{}{}
+		dockerLog.Printf("Added work-queue MCP server container: %s", constants.DefaultAlpineImage)
 	}
 
 	// Collect AWF (firewall) container images when firewall is enabled
@@ -123,12 +140,12 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 
 	// Collect sandbox.mcp container (MCP gateway)
 	// Skip if sandbox is disabled (sandbox: false)
-	if workflowData != nil && workflowData.Slices.Sandbox.Configured() {
+	if workflowData != nil && workflowData.Sandbox().Configured() {
 		// Check if sandbox is disabled
-		sandboxDisabled := workflowData.Slices.Sandbox.AgentDisabled()
+		sandboxDisabled := workflowData.Sandbox().AgentDisabled()
 
-		if !sandboxDisabled && workflowData.Slices.Sandbox.MCP != nil {
-			mcpGateway := workflowData.Slices.Sandbox.MCP
+		if !sandboxDisabled && workflowData.Sandbox().MCP != nil {
+			mcpGateway := workflowData.Sandbox().MCP
 			if mcpGateway.Container != "" {
 				image := mcpGateway.Container
 				if mcpGateway.Version != "" {
@@ -202,18 +219,17 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 		authoritativePins = append(authoritativePins, GHAWManifestContainer{Image: image})
 	}
 	imagePins = mergeDockerImagePins(imagePins, authoritativePins)
-	if workflowData != nil && (workflowData.Slices.LSP.MCPEnabled() || workflowData.Slices.LSP.StructuralDiffs) {
-		pinned := workflowData.isolatedLSPImage()
+	if tools := workflowData.EffectiveTools(); tools.LSP.MCPEnabled() || tools.LSP.StructuralDiffs {
+		pinned := workflowLSPImage(inventory)
 		pinnedImages = mergeDockerImages(pinnedImages, []string{pinned})
 		image, _, _ := strings.Cut(pinned, "@")
 		imagePins = mergeDockerImagePins(imagePins, []GHAWManifestContainer{{Image: image, PinnedImage: pinned}})
 	}
 
-	// Store pinned image refs and full pin info in WorkflowData so they can be
-	// included in the compiled lock file header and gh-aw-manifest for auditability.
-	if workflowData != nil {
-		workflowData.DockerImages = mergeDockerImages(workflowData.DockerImages, pinnedImages)
-		workflowData.DockerImagePins = mergeDockerImagePins(workflowData.DockerImagePins, imagePins)
+	// Record pinned image refs and full pin info on the compile phase owner so they
+	// can be included in the compiled lock file header and gh-aw-manifest for auditability.
+	if pins.recordDockerImages != nil {
+		pins.recordDockerImages(pinnedImages, imagePins)
 	}
 
 	return pinnedImages
@@ -228,7 +244,7 @@ func applyContainerPins(images []string, workflowData *WorkflowData) ([]string, 
 	return applyContainerPinsWithPins(images, workflowData, actionPinServices{})
 }
 
-func applyContainerPinsWithPins(images []string, workflowData *WorkflowData, pins actionPinServices) ([]string, []GHAWManifestContainer) {
+func applyContainerPinsWithPins(images []string, workflowData engineInput, pins actionPinServices) ([]string, []GHAWManifestContainer) {
 	result := make([]string, 0, len(images))
 	pinsOut := make([]GHAWManifestContainer, 0, len(images))
 
@@ -317,7 +333,7 @@ func dockerImagePullPolicy(data *WorkflowData) string {
 	if data == nil {
 		return ""
 	}
-	return string(data.Slices.WorkflowPolicy.DockerImagePullPolicy)
+	return string(data.Sandbox.DockerImagePullPolicy)
 }
 
 // generateDownloadDockerImagesStep generates the step to download Docker images

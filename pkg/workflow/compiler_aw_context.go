@@ -55,26 +55,19 @@ func injectWorkQueueClaimIntoOnYAML(onSection string) string {
 }
 
 func validateReservedWorkflowInputs(data *WorkflowData) error {
-	if data == nil || data.RawFrontmatter == nil {
+	if data == nil {
 		return nil
 	}
-	on, ok := data.RawFrontmatter["on"].(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	for _, trigger := range []string{"workflow_dispatch", "workflow_call"} {
-		triggerConfig, ok := on[trigger].(map[string]any)
-		if !ok {
-			continue
-		}
-		inputs, ok := triggerConfig["inputs"].(map[string]any)
-		if !ok {
-			continue
-		}
+	for _, event := range []struct {
+		name   string
+		inputs map[string]triggerInput
+	}{
+		{"workflow_dispatch", data.Triggers.DispatchInputs},
+		{"workflow_call", data.Triggers.CallInputs},
+	} {
 		for _, inputName := range []string{AwContextInputName, WorkQueueAssignmentInputName, "work_queue_claim"} {
-			if _, exists := inputs[inputName]; exists {
-				return fmt.Errorf("on.%s.inputs.%s is reserved and managed by the compiler; remove it from workflow inputs", trigger, inputName)
+			if _, exists := event.inputs[inputName]; exists {
+				return fmt.Errorf("on.%s.inputs.%s is reserved and managed by the compiler; remove it from workflow inputs", event.name, inputName)
 			}
 		}
 	}

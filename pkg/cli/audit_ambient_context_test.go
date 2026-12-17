@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,7 +30,7 @@ func TestBuildAuditDataIncludesAmbientContext(t *testing.T) {
 		},
 	}
 
-	auditData := buildAuditData(context.Background(), processedRun, workflow.LogMetrics{}, nil)
+	auditData := buildAuditData(context.Background(), processedRun, LogMetrics{}, nil)
 	require.NotNil(t, auditData.Metrics.AmbientContext, "ambient context should be populated")
 	assert.Equal(t, 1200, auditData.Metrics.AmbientContext.InputTokens, "input tokens should match")
 	assert.Equal(t, 300, auditData.Metrics.AmbientContext.CachedTokens, "cached tokens should match")
@@ -58,7 +57,7 @@ func TestBuildAuditDataIncludesWorkingSet(t *testing.T) {
 		},
 	}
 
-	auditData := buildAuditData(context.Background(), processedRun, workflow.LogMetrics{}, nil)
+	auditData := buildAuditData(context.Background(), processedRun, LogMetrics{}, nil)
 	require.NotNil(t, auditData.Metrics.WorkingSet)
 	assert.Same(t, processedRun.WorkingSet, auditData.Metrics.WorkingSet)
 

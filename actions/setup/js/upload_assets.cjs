@@ -11,7 +11,7 @@ const { normalizeBranchName } = require("./normalize_branch_name.cjs");
 const { readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
 const { main: authorizeExecutorBatch, recordExecutorOutcome } = require("./safe_output_authorization_gate.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
-const { parseStrictJSON } = require("./work_queue_codec.cjs");
+const { parseStrictJSON } = require("./strict_json.cjs");
 
 /**
  * @typedef {{ type: string, path?: string, fileName: string, sha: string, size: number, targetFileName: string, url?: string }} UploadAssetItem

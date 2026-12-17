@@ -617,7 +617,7 @@ A safety check in `push-to-pull-request-branch` that detects when a shallow clon
 
 ### Recreate Ref (`recreate-ref:`)
 
-An option on `create-pull-request` safe outputs that force-deletes and recreates the remote branch when the agent-supplied branch name already exists on the remote. Requires `preserve-branch-name: true`. The handler force-pushes the agent's local HEAD to the stale remote ref, enabling reuse of long-lived reusable branches whose previous PR was merged. Without `recreate-ref: true`, the default behavior is to fall back (for example, open an issue when `fallback-as-issue: true`) rather than overwrite the remote. Defaults to `false`. See [Safe Outputs (Pull Requests)](/gh-aw/reference/safe-outputs-pull-requests/).
+An option on `create-pull-request` safe outputs that replaces an existing remote branch in place, without deleting it. Requires `preserve-branch-name: true`. If the push is refused, the existing branch is unchanged. Defaults to `false`, which falls back rather than replacing the remote branch. See [Safe Outputs (Pull Requests)](/gh-aw/reference/safe-outputs-pull-requests/).
 
 ### Create Pull Request Review Comment (`create-pull-request-review-comment:`)
 

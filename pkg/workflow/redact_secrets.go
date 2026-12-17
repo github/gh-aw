@@ -200,10 +200,10 @@ func actionReferenceFromLine(line string) (string, bool) {
 	return ref, true
 }
 
-func (c *Compiler) generateSecretRedactionStep(yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedDurableFiles bool) {
+func (c *Compiler) generateSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) {
 	// Extract secret references from the generated YAML
 	secretReferences := CollectSecretReferences(yamlContent)
-	secretReferences = append(secretReferences, workflowCallSecretNames(data.On)...)
+	secretReferences = append(secretReferences, workflowCallSecretNames(data.Triggers.YAML)...)
 	secretReferences = sliceutil.Deduplicate(secretReferences)
 	dynamicSecretReferences := CollectDynamicSecretReferences(yamlContent)
 	dynamicSecretReferences = append(dynamicSecretReferences, c.compileState.dynamicSecretReferences...)
@@ -212,7 +212,7 @@ func (c *Compiler) generateSecretRedactionStep(yaml *strings.Builder, yamlConten
 
 	// Always record that we're adding a secret redaction step, even if no secrets found
 	// This is important for validation to ensure the step ordering is correct
-	c.stepOrderTracker.RecordSecretRedaction("Redact secrets in logs")
+	order.RecordSecretRedaction("Redact secrets in logs")
 
 	secretMaskingLog.Printf("Generating redaction step for %d secret(s)", len(secretReferences))
 	yaml.WriteString("      - name: Redact secrets in logs\n")
@@ -220,14 +220,14 @@ func (c *Compiler) generateSecretRedactionStep(yaml *strings.Builder, yamlConten
 	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
-	durableCopilot := stagedDurableFiles && c.compileState.durableExecutionPlan != nil && data.EngineConfig != nil && data.EngineConfig.ID == "copilot"
+	durableCopilot := stagedPlan != nil && data.Engine != nil && data.Engine.ID == "copilot"
 	writeSecretRedactionScript(yaml, data, durableCopilot)
 
 	if durableCopilot || len(secretReferences) > 0 || len(dynamicSecretReferences) > 0 {
 		yaml.WriteString("        env:\n")
 	}
 	if durableCopilot {
-		generateCopilotCheckpointRedactionEnv(yaml, c.compileState.durableExecutionPlan)
+		generateCopilotCheckpointRedactionEnv(yaml, stagedPlan)
 	}
 	if len(secretReferences) > 0 {
 		writeSecretRedactionEnvironment(yaml, secretReferences, dynamicSecretReferences)
@@ -242,7 +242,7 @@ func (c *Compiler) generateSecretRedactionStep(yaml *strings.Builder, yamlConten
 			if i >= 0 && i < len(steps) {
 				trackedStep := maps.Clone(steps[i])
 				trackedStep["id"] = id
-				c.generateCustomSecretMaskingStep(yaml, trackedStep, data)
+				c.generateCustomSecretMaskingStep(order, yaml, trackedStep, data)
 			}
 		}
 	}
@@ -338,13 +338,13 @@ func secretMaskingSuccessCondition(data *WorkflowData) string {
 }
 
 // generateCustomSecretMaskingStep generates a custom secret masking step from configuration
-func (c *Compiler) generateCustomSecretMaskingStep(yaml *strings.Builder, step map[string]any, data *WorkflowData) {
+func (c *Compiler) generateCustomSecretMaskingStep(order *StepOrderTracker, yaml *strings.Builder, step map[string]any, data *WorkflowData) {
 	// Record the custom secret masking step for validation
 	stepName := "Custom secret masking"
 	if name, ok := step["name"].(string); ok {
 		stepName = name
 	}
-	c.stepOrderTracker.RecordSecretRedaction(stepName)
+	order.RecordSecretRedaction(stepName)
 
 	// Generate the step YAML
 	c.renderStepFromMap(yaml, step, data, "      ")

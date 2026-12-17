@@ -34,8 +34,8 @@ skills:
 
 	verify := func(t *testing.T, data *WorkflowData) {
 		t.Helper()
-		require.True(t, data.Slices.Skills.Enabled())
-		require.Len(t, data.Slices.Skills.References, 4)
+		require.True(t, data.Skills.Enabled())
+		require.Len(t, data.Skills.References, 4)
 
 		expectedSpecs := []string{
 			"githubnext/skills@main",
@@ -43,12 +43,10 @@ skills:
 			"githubnext/skills/review/security@" + sha,
 			"githubnext/skills/ops@" + sha,
 		}
-		assert.Equal(t, expectedSpecs, data.Slices.Skills.Specs())
-		assert.Equal(t, expectedSpecs, data.Skills)
-		assert.Equal(t, data.Slices.Skills.References, data.SkillReferences)
-		assert.Equal(t, "${{ secrets.SKILL_PAT }}", data.Slices.Skills.References[2].GitHubToken)
-		require.NotNil(t, data.Slices.Skills.References[3].GitHubApp)
-		assert.Equal(t, "${{ vars.APP_ID }}", data.Slices.Skills.References[3].GitHubApp.AppID)
+		assert.Equal(t, expectedSpecs, data.Skills.Specs())
+		assert.Equal(t, "${{ secrets.SKILL_PAT }}", data.Skills.References[2].GitHubToken)
+		require.NotNil(t, data.Skills.References[3].GitHubApp)
+		assert.Equal(t, "${{ vars.APP_ID }}", data.Skills.References[3].GitHubApp.AppID)
 	}
 
 	newCompiler := func(t *testing.T) *Compiler {
@@ -104,7 +102,7 @@ skills:
 	})
 }
 
-func TestSkillsSlice_CompileToYAMLHonorsCompatibilityEdits(t *testing.T) {
+func TestSkillsSlice_CompileToYAMLHonorsSliceEdits(t *testing.T) {
 	const source = `---
 on: workflow_dispatch
 engine: copilot
@@ -119,24 +117,22 @@ skills:
 	data, err := compiler.ParseWorkflowString(source, "workflow.md")
 	require.NoError(t, err)
 	const editedSpec = "githubnext/replacement@139465453941988a8337a80fea277cfada933b76"
-	require.Len(t, data.SkillReferences, 1)
-	data.SkillReferences[0].Skill = editedSpec
-	data.SkillReferences[0].GitHubToken = "${{ secrets.REPLACEMENT_SKILL_TOKEN }}"
+	require.Len(t, data.Skills.References, 1)
+	data.Skills.References[0].Skill = editedSpec
+	data.Skills.References[0].GitHubToken = "${{ secrets.REPLACEMENT_SKILL_TOKEN }}"
 
 	yaml, err := compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
-	assert.Contains(t, yaml, editedSpec)
+	assert.Contains(t, yaml, `GH_AW_INFO_SKILLS: '["`+editedSpec+`"]'`)
+	assert.Contains(t, yaml, "Install frontmatter skill: githubnext/replacement")
 	assert.Contains(t, yaml, "GH_TOKEN: ${{ secrets.REPLACEMENT_SKILL_TOKEN }}")
 	assert.NotContains(t, yaml, "githubnext/original")
-	assert.Equal(t, []string{editedSpec}, data.Skills)
-	assert.Equal(t, data.SkillReferences, data.Slices.Skills.References)
 
-	data.SkillReferences = nil
-	data.Skills = nil
+	data.Skills = skills.Config{}
 	yaml, err = compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
 	assert.NotContains(t, yaml, "Install frontmatter skill:")
-	assert.Empty(t, data.Slices.Skills.References)
+	assert.NotContains(t, yaml, "GH_AW_INFO_SKILLS:")
 }
 
 func TestSkillsSlice_RejectsTruncatedSHAInFileAndString(t *testing.T) {
@@ -167,7 +163,7 @@ skills:
 	})
 }
 
-func TestResolveFrontmatterSkillRefs_UpdatesSliceAndCompatFields(t *testing.T) {
+func TestResolveFrontmatterSkillRefs_PreservesAuthAndOriginalReferences(t *testing.T) {
 	const sha = "1f181b37d3fe5862ab590648f25a292e345b5de6"
 	tmpDir := testutil.TempDir(t, "skill-slice-pin")
 	cache := NewActionCache(tmpDir)
@@ -187,16 +183,13 @@ func TestResolveFrontmatterSkillRefs_UpdatesSliceAndCompatFields(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	data := &WorkflowData{}
-	applySkillsSlice(data, decoded)
+	data := &WorkflowData{Skills: decoded}
 
 	compiler.resolveFrontmatterSkillRefs(data, "workflow.md")
 
-	assert.Equal(t, []string{"githubnext/skills@" + sha, "skills/rig"}, data.Slices.Skills.Specs())
-	assert.Equal(t, []string{"githubnext/skills@" + sha, "skills/rig"}, data.Skills)
-	require.Len(t, data.SkillReferences, 2)
-	assert.Equal(t, "githubnext/skills@"+sha, data.SkillReferences[0].Skill)
-	assert.Equal(t, "${{ secrets.SKILL_PAT }}", data.SkillReferences[0].GitHubToken)
+	assert.Equal(t, []string{"githubnext/skills@" + sha, "skills/rig"}, data.Skills.Specs())
+	require.Len(t, data.Skills.References, 2)
+	assert.Equal(t, "${{ secrets.SKILL_PAT }}", data.Skills.References[0].GitHubToken)
 	// Original decoded slice must remain untouched (clone safety for dry-run shallow copies).
 	assert.Equal(t, "githubnext/skills@main", decoded.References[0].Skill)
 }

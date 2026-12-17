@@ -21,7 +21,7 @@ var safeOutputsCallWorkflowLog = logger.New("workflow:safe_outputs_call_workflow
 // in WorkflowFiles for use by the compiler when generating conditional `uses:` jobs.
 //
 // Priority order: .lock.yml > .yml > .md (same-batch compilation target → .lock.yml)
-func populateCallWorkflowFiles(data *WorkflowData, markdownPath string) {
+func populateCallWorkflowFiles(reads *workflowReadRecorder, data *WorkflowData, markdownPath string) {
 	if data.SafeOutputs == nil || data.SafeOutputs.CallWorkflow == nil {
 		return
 	}
@@ -38,7 +38,7 @@ func populateCallWorkflowFiles(data *WorkflowData, markdownPath string) {
 	}
 
 	for _, workflowName := range data.SafeOutputs.CallWorkflow.Workflows {
-		fileResult, err := findWorkflowFile(workflowName, markdownPath)
+		fileResult, err := findWorkflowFile(reads, workflowName, markdownPath)
 		if err != nil {
 			callWorkflowLog.Printf("Warning: error finding workflow %s: %v", workflowName, err)
 			continue

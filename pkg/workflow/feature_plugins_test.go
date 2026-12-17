@@ -11,11 +11,12 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestResolvePluginsPreservesThreeGroupImportOrderAndPopulatesCompatibilityFields(t *testing.T) {
+func TestResolvePluginsPreservesThreeGroupImportOrderAndCredentials(t *testing.T) {
 	t.Parallel()
 
 	frontmatter := map[string]any{
@@ -59,12 +60,11 @@ func TestResolvePluginsPreservesThreeGroupImportOrderAndPopulatesCompatibilityFi
 		"org/second-str@v1.0.0",
 		"org/shared-obj@v1.0.0",
 	}
-	assert.Equal(t, wantSpecs, data.Slices.Plugins.Strings())
-	assert.Equal(t, wantSpecs, data.Plugins)
-	require.Len(t, data.PluginReferences, 4)
-	assert.Equal(t, "${{ secrets.MAIN_A_TOKEN }}", data.PluginReferences[0].GitHubToken)
-	assert.Equal(t, "${{ secrets.SHARED_TOKEN }}", data.PluginReferences[3].GitHubToken)
-	assert.Equal(t, data.Slices.Plugins.References, data.PluginReferences)
+	assert.Equal(t, wantSpecs, data.Plugins.Strings())
+	refs := data.Plugins.References
+	require.Len(t, refs, 4)
+	assert.Equal(t, "${{ secrets.MAIN_A_TOKEN }}", refs[0].GitHubToken)
+	assert.Equal(t, "${{ secrets.SHARED_TOKEN }}", refs[3].GitHubToken)
 }
 
 func TestResolvePluginsWrapsImportDecodeErrorWithPath(t *testing.T) {
@@ -147,6 +147,16 @@ Run workflow with main and imported plugins.
 	require.NoError(t, err)
 	lockText := string(lockContent)
 
+	manifest, err := ExtractGHAWManifestFromLockFile(lockText)
+	require.NoError(t, err)
+	require.NotNil(t, manifest)
+	assert.Equal(t, []string{
+		"org/imp1-obj@" + shaImp1Obj,
+		"org/imp1-str@" + shaImp1Str,
+		"org/imp2-str@" + shaImp2Str,
+		"org/main-plugin@" + shaMain,
+	}, manifest.Plugins)
+
 	idxMain := strings.Index(lockText, "name: Checkout agent plugin org/main-plugin")
 	idxImp1Str := strings.Index(lockText, "name: Checkout agent plugin org/imp1-str")
 	idxImp2Str := strings.Index(lockText, "name: Checkout agent plugin org/imp2-str")
@@ -167,27 +177,24 @@ func TestCompileToYAMLValidatesCallerSuppliedPlugins(t *testing.T) {
 	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nengine: gemini\n---\nRun.\n", "workflow.md")
 	require.NoError(t, err)
 
-	data.Plugins = []string{"octo-org/agent-plugin@" + testPluginSHA}
+	data.Plugins = testPlugins("octo-org/agent-plugin@" + testPluginSHA)
 	_, err = compiler.CompileToYAML(data, "workflow.md")
 	require.ErrorContains(t, err, `plugins are not supported by engine "gemini"`)
 }
 
-func TestCompileToYAMLHonorsClearedCompatibilityPluginsAfterParse(t *testing.T) {
+func TestCompileToYAMLHonorsClearedPluginsAfterParse(t *testing.T) {
 	t.Parallel()
 
 	compiler := NewCompiler(WithVersion("dev"))
 	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\nplugins:\n  - octo-org/agent-plugin@"+testPluginSHA+"\n---\nRun.\n", "workflow.md")
 	require.NoError(t, err)
-	require.True(t, data.Slices.Plugins.Enabled())
+	require.True(t, data.Plugins.Enabled())
 
-	data.Plugins = nil
-	data.PluginReferences = nil
+	data.Plugins = plugins.Config{}
 
 	yamlOut, err := compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
-	assert.False(t, data.Slices.Plugins.Enabled())
-	assert.Empty(t, data.Plugins)
-	assert.Empty(t, data.PluginReferences)
+	assert.False(t, data.Plugins.Enabled())
 	assert.NotContains(t, yamlOut, "Checkout agent plugin octo-org/agent-plugin")
 }
 
@@ -216,5 +223,5 @@ func TestResolvePluginsAllowsRelaxedNonWorkflowMetadataImport(t *testing.T) {
 
 	data := &WorkflowData{}
 	require.NoError(t, NewCompiler().resolvePlugins(map[string]any{}, data, importsResult, NewCopilotEngine()))
-	assert.Equal(t, []string{"octo-org/agent-plugin@" + testPluginSHA}, data.Plugins)
+	assert.Equal(t, []string{"octo-org/agent-plugin@" + testPluginSHA}, data.Plugins.Strings())
 }

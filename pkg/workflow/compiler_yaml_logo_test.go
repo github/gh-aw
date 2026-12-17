@@ -16,11 +16,10 @@ func TestASCIILogoAlignment(t *testing.T) {
 	// RawMarkdown must be non-empty so generateYAML uses the fast-path hash
 	// computation (which does not require the file to exist on disk).
 	data := &WorkflowData{
-		Name:              "test-workflow",
-		On:                "push",
-		Permissions:       "contents: read",
-		RawMarkdown:       "# test-workflow",
-		ParsedFrontmatter: &FrontmatterConfig{},
+		DisplayName: "test-workflow",
+		Triggers:    TriggerSummary{YAML: "push"},
+		Permissions: NewPermissionsContentsRead(),
+		Document:    WorkflowDocument{RawMarkdown: "# test-workflow"},
 	}
 
 	// Generate YAML

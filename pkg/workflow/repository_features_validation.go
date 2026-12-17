@@ -45,7 +45,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -102,7 +101,7 @@ func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error 
 
 	// Get the repository from the current git context
 	// This will work when running in a git repository
-	repo, err := getCurrentRepositoryDetails()
+	repo, err := c.currentRepositoryDetails()
 	if err != nil {
 		repositoryFeaturesLog.Printf("Could not determine repository: %v", err)
 		// Don't fail if we can't determine the repository (e.g., not in a git repo)
@@ -119,14 +118,14 @@ func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error 
 	needsDiscussions := workflowData.SafeOutputs.CreateDiscussions != nil
 
 	if needsDiscussions {
-		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(repo.name, repo.host, c.verbose)
+		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(c.diagnosticSink, repo.name, repo.host, c.verbose)
 
 		if err != nil {
 			// If we can't check, log but don't fail
 			// This could happen due to network issues or auth problems
 			repositoryFeaturesLog.Printf("Warning: Could not check if discussions are enabled: %v", err)
 			if c.verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+				c.emitDiagnostic(console.FormatWarningMessage(
 					fmt.Sprintf("Could not verify if discussions are enabled: %v", err)))
 			}
 			// Continue checking other features even if this check fails
@@ -137,7 +136,7 @@ func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error 
 			warningMsg := fmt.Sprintf("Repository %s may not have discussions enabled. The workflow will attempt to create discussions at runtime. If creation fails, enable discussions in repository settings.", repo.name)
 			repositoryFeaturesLog.Printf("Warning: %s", warningMsg)
 			if c.verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+				c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 			}
 			// Don't add to error collector - this is a warning, not an error
 		}
@@ -145,13 +144,13 @@ func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error 
 
 	// Check if issues are enabled when create-issue is configured
 	if workflowData.SafeOutputs.CreateIssues != nil {
-		hasIssues, err := checkRepositoryHasIssuesOnHost(repo.name, repo.host, c.verbose)
+		hasIssues, err := checkRepositoryHasIssuesOnHost(c.diagnosticSink, repo.name, repo.host, c.verbose)
 
 		if err != nil {
 			// If we can't check, log but don't fail
 			repositoryFeaturesLog.Printf("Warning: Could not check if issues are enabled: %v", err)
 			if c.verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+				c.emitDiagnostic(console.FormatWarningMessage(
 					fmt.Sprintf("Could not verify if issues are enabled: %v", err)))
 			}
 			// Continue to return aggregated errors even if this check fails
@@ -172,6 +171,21 @@ func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error 
 
 	// Return aggregated errors with formatted output
 	return collector.FormattedError("repository features")
+}
+
+func (c *Compiler) currentRepositoryDetails() (currentRepository, error) {
+	host := requestGHHost(c.requestContext())
+	if host == "" {
+		return getCurrentRepositoryDetails()
+	}
+	repo, err := getCurrentRepositoryUncached()
+	if err != nil {
+		return currentRepository{}, err
+	}
+	if strings.Count(lookupProcessEnv("GH_REPO"), "/") != 2 {
+		repo.host = host
+	}
+	return repo, nil
 }
 
 func getCurrentRepositoryDetails() (currentRepository, error) {
@@ -219,7 +233,7 @@ func getCurrentRepositoryUncached() (currentRepository, error) {
 }
 
 // getRepositoryFeaturesOnHost gets repository features with caching to amortize API calls
-func getRepositoryFeaturesOnHost(repo, host string, verbose bool) (*RepositoryFeatures, error) {
+func getRepositoryFeaturesOnHost(sink diagnosticSink, repo, host string, verbose bool) (*RepositoryFeatures, error) {
 	cacheKey := repositoryFeaturesCacheKey(repo, host)
 	// Check cache first using sync.Map
 	if cached, exists := repositoryFeaturesCache.Load(cacheKey); exists {
@@ -234,6 +248,7 @@ func getRepositoryFeaturesOnHost(repo, host string, verbose bool) (*RepositoryFe
 			)
 		}
 		repositoryFeaturesLog.Printf("Using cached repository features for: %s", repo)
+		sink.reportRepositoryFeatures(cacheKey, repo, *features, verbose)
 		return features, nil
 	}
 
@@ -268,7 +283,7 @@ func getRepositoryFeaturesOnHost(repo, host string, verbose bool) (*RepositoryFe
 
 	// Cache the result using sync.Map's LoadOrStore for atomic caching
 	// This handles the race condition where multiple goroutines might fetch the same repo
-	actual, loaded := repositoryFeaturesCache.LoadOrStore(cacheKey, features)
+	actual, _ := repositoryFeaturesCache.LoadOrStore(cacheKey, features)
 	actualFeatures, ok := actual.(*RepositoryFeatures)
 	if !ok {
 		repositoryFeaturesCache.Delete(cacheKey)
@@ -282,24 +297,28 @@ func getRepositoryFeaturesOnHost(repo, host string, verbose bool) (*RepositoryFe
 
 	repositoryFeaturesLog.Printf("Cached repository features for: %s (discussions: %v, issues: %v)", repo, actualFeatures.HasDiscussions, actualFeatures.HasIssues)
 
-	// Only log the success messages if this is the first time we're caching these features
-	// and we haven't logged them before (checking loaded flag and logged cache)
-	if !loaded {
-		// Mark as logged atomically
-		// Log success messages only if we haven't logged them before
-		if _, alreadyLogged := repositoryFeaturesLoggedCache.LoadOrStore(cacheKey, true); !alreadyLogged && verbose {
-			if actualFeatures.HasDiscussions {
-				fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(
-					fmt.Sprintf("Repository %s has discussions enabled", repo)))
-			}
-			if actualFeatures.HasIssues {
-				fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(
-					fmt.Sprintf("Repository %s has issues enabled", repo)))
-			}
-		}
-	}
-
+	sink.reportRepositoryFeatures(cacheKey, repo, *actualFeatures, verbose)
 	return actualFeatures, nil
+}
+
+// A discarded worker can warm the feature cache, but only an accepted lookup
+// can claim its notice, including when the first accepted lookup is quiet.
+func (sink diagnosticSink) reportRepositoryFeatures(key, repo string, features RepositoryFeatures, verbose bool) {
+	if out, ok := sink.writer.(*deferredWorkflowOutput); ok {
+		out.enqueue(func(parent *Compiler) {
+			parent.reportRepositoryFeatures(key, repo, features, verbose)
+		})
+		return
+	}
+	if _, logged := repositoryFeaturesLoggedCache.LoadOrStore(key, true); logged || !verbose {
+		return
+	}
+	if features.HasDiscussions {
+		sink.emitDiagnostic(console.FormatSuccessMessage(fmt.Sprintf("Repository %s has discussions enabled", repo)))
+	}
+	if features.HasIssues {
+		sink.emitDiagnostic(console.FormatSuccessMessage(fmt.Sprintf("Repository %s has issues enabled", repo)))
+	}
 }
 
 func repositoryFeaturesCacheKey(repo, host string) string {
@@ -307,8 +326,8 @@ func repositoryFeaturesCacheKey(repo, host string) string {
 }
 
 // checkRepositoryHasDiscussionsOnHost checks if a repository has discussions enabled (with caching)
-func checkRepositoryHasDiscussionsOnHost(repo, host string, verbose bool) (bool, error) {
-	features, err := getRepositoryFeaturesOnHost(repo, host, verbose)
+func checkRepositoryHasDiscussionsOnHost(sink diagnosticSink, repo, host string, verbose bool) (bool, error) {
+	features, err := getRepositoryFeaturesOnHost(sink, repo, host, verbose)
 	if err != nil {
 		return false, err
 	}
@@ -369,8 +388,8 @@ func checkRepositoryHasDiscussionsUncachedWithClient(repo string, client *api.Gr
 }
 
 // checkRepositoryHasIssuesOnHost checks if a repository has issues enabled (with caching)
-func checkRepositoryHasIssuesOnHost(repo, host string, verbose bool) (bool, error) {
-	features, err := getRepositoryFeaturesOnHost(repo, host, verbose)
+func checkRepositoryHasIssuesOnHost(sink diagnosticSink, repo, host string, verbose bool) (bool, error) {
+	features, err := getRepositoryFeaturesOnHost(sink, repo, host, verbose)
 	if err != nil {
 		return false, err
 	}

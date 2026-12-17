@@ -367,7 +367,7 @@ func TestAddCommentGitHubTokenInHandlerConfig(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -405,7 +405,7 @@ func TestCreateIssueGitHubTokenInHandlerConfig(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -436,7 +436,7 @@ func TestCreateDiscussionGitHubTokenInHandlerConfig(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateDiscussions: &CreateDiscussionsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -466,7 +466,7 @@ func TestCreateCodeScanningAlertCrossRepoInHandlerConfig(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateCodeScanningAlerts: &CreateCodeScanningAlertsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -504,7 +504,7 @@ func TestUpdateIssueGitHubTokenInHandlerConfig(t *testing.T) {
 
 	bodyVal := true
 	workflowData := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			UpdateIssues: &UpdateIssuesConfig{
 				UpdateEntityConfig: UpdateEntityConfig{
@@ -544,7 +544,7 @@ func TestMergePullRequestCrossRepoInHandlerConfig(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			MergePullRequest: &MergePullRequestConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -583,7 +583,7 @@ func TestPushToPullRequestBranchCrossRepoInHandlerConfig(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			PushToPullRequestBranch: &PushToPullRequestBranchConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -617,7 +617,7 @@ func TestDispatchWorkflowCrossRepoInHandlerConfig(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			DispatchWorkflow: &DispatchWorkflowConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -655,7 +655,7 @@ func TestDispatchWorkflowCrossRepoInHandlerConfig(t *testing.T) {
 func TestWorkflowCallDispatchRepoFallsBackWhenActivationOutputMissing(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		On: "on:\n  workflow_call:\n",
+		Triggers: TriggerSummary{YAML: "on:\n  workflow_call:\n"},
 		SafeOutputs: &SafeOutputsConfig{
 			DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}},
 		},
@@ -733,7 +733,7 @@ func TestHandlerManagerStepPerOutputTokenInHandlerConfig(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:        "Test",
+				DisplayName: "Test",
 				SafeOutputs: tt.safeOutputs,
 			}
 

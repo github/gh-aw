@@ -61,7 +61,7 @@ func TestEngineCooldownParsingAndValidation(t *testing.T) {
 		if config != nil {
 			assert.Nil(t, config.Cooldown)
 		}
-		assert.Equal(t, 3, resolveEngineCooldownDays(&WorkflowData{EngineConfig: config}))
+		assert.Equal(t, 3, resolveEngineCooldownDays(&WorkflowData{Engine: config}))
 	}
 }
 
@@ -105,16 +105,15 @@ func TestEngineCooldownInstalls(t *testing.T) {
 			for _, version := range []string{"1.2.3", "${{ inputs.engine-version }}"} {
 				t.Run(fmt.Sprintf("%s/%d/%s", engine.GetID(), days, version), func(t *testing.T) {
 					data := &WorkflowData{
-						Name: "cooldown", EngineConfig: &EngineConfig{ID: engine.GetID(), Version: version, Cooldown: &days},
-						Slices: FeatureSlices{
-							Sandbox:  SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeNVX}},
-							Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: new(false)}}},
-						},
+						DisplayName: "cooldown",
+						Engine:      &EngineConfig{ID: engine.GetID(), Version: version, Cooldown: &days},
+						Sandbox:     SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeNVX}},
+						Runtimes:    runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: new(false)}}},
 					}
 					if days == 3 {
-						data.EngineConfig.Cooldown = nil
+						data.Engine.Cooldown = nil
 					}
-					steps := engine.GetInstallationSteps(data)
+					steps := engine.GetInstallationSteps(NewMainEngineRun(data))
 					var installs int
 					for _, step := range steps {
 						content := strings.Join(step, "\n")
@@ -134,10 +133,10 @@ func TestEngineCooldownInstalls(t *testing.T) {
 	}
 	for _, days := range []int{0, 7} {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot", Version: "${{ inputs.engine-version }}", Cooldown: &days, CopilotSDK: true},
-			Slices:       FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: new(false)}}}},
+			Engine:   &EngineConfig{ID: "copilot", Version: "${{ inputs.engine-version }}", Cooldown: &days, CopilotSDK: true},
+			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: new(false)}}},
 		}
-		content := stepsToString(NewCopilotEngine().GetInstallationSteps(data))
+		content := stepsToString(NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)))
 		assert.Contains(t, content, fmt.Sprintf("--cooldown-days %d", days))
 		assert.Contains(t, content, `"${ENGINE_VERSION}"`)
 		assert.Contains(t, content, copilotSDKNodeProject.installCommand(), "the SDK uses the locked npm project")
@@ -176,11 +175,10 @@ func TestCompileEngineCooldown(t *testing.T) {
 func TestEngineCooldownSecondaryJobInheritance(t *testing.T) {
 	data := releasePinnedWorkflowData()
 	days := 7
-	data.EngineConfig.Cooldown = &days
+	data.Engine.Cooldown = &days
 	c := NewCompiler()
-	assert.Contains(t, strings.Join(c.buildDetectionEngineExecutionStep(data), ""), "--cooldown-days 0")
 	assert.Contains(t, strings.Join(c.buildInstallDetectionEngineForExternalDetectorStep(data), ""), "--cooldown-days 0")
-	assert.NotContains(t, strings.Join(c.buildEvalsDecisionSteps(data, c.buildEvalsDecisionData(data)), ""), "--cooldown-days")
+	assert.NotContains(t, strings.Join(evalsDecisionSteps(c, data), ""), "--cooldown-days")
 	cloned := cloneThreatDetectionEngineConfig(nil, "copilot", &EngineConfig{ID: "pi", Cooldown: &days})
 	assert.Equal(t, &days, cloned.Cooldown, "age policy is not specific to an engine identity")
 	zero := 0
@@ -188,12 +186,11 @@ func TestEngineCooldownSecondaryJobInheritance(t *testing.T) {
 	assert.Contains(t, strings.Join(c.buildInstallDetectionEngineForExternalDetectorStep(data), ""), "--cooldown-days 0")
 }
 
-func TestEngineCooldownInheritedByLegacyCrossEngineDetection(t *testing.T) {
+func TestEngineCooldownInheritedWithDeprecatedDetectionFlag(t *testing.T) {
 	days := 7
 	data := &WorkflowData{
-		AI:     "pi",
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
-		EngineConfig: &EngineConfig{
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}},
+		Engine: &EngineConfig{
 			ID:          "pi",
 			LLMProvider: LLMProviderGitHub,
 			Cooldown:    &days,
@@ -201,48 +198,44 @@ func TestEngineCooldownInheritedByLegacyCrossEngineDetection(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	compiler := NewCompiler()
-	detectionConfig := resolveExternalDetectorEngineConfig(data, "copilot")
+	detectionConfig := resolveExternalDetectorEngineConfig(data, "pi")
 	require.NotNil(t, detectionConfig.Cooldown)
 	assert.Equal(t, days, *detectionConfig.Cooldown)
 
-	for name, build := range map[string]func(*WorkflowData) []string{
-		"inline":   compiler.buildDetectionEngineExecutionStep,
-		"external": compiler.buildInstallDetectionEngineForExternalDetectorStep,
-	} {
-		t.Run(name, func(t *testing.T) {
-			assert.Contains(t, strings.Join(build(data), ""), "--cooldown-days 0")
-		})
-	}
+	steps := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")
+	assert.Contains(t, steps, "@earendil-works/pi-coding-agent")
+	assert.NotContains(t, steps, "install_copilot_cli.sh")
 }
 
+//nolint:staticcheck // Exercise the warning for the deprecated installation setting.
 func TestWarnLegacyBehaviorInstallationCooldown(t *testing.T) {
 	disabled := false
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "legacy"},
-		engineDefinition: &EngineDefinition{
+		Engine: &EngineConfig{ID: "legacy"},
+		EngineDefinitions: EngineDefinitions{ByID: map[string]*EngineDefinition{"legacy": {
 			ID: "legacy",
 			Behaviors: &EngineBehaviorDefinition{
 				Installation: &EngineInstallationDefinition{Cooldown: &disabled},
 			},
-		},
+		}}},
 	}
 
 	output := captureStderrOutput(t, func() {
-		compiler.warnLegacyBehaviorInstallationCooldown(data, "workflow.md")
+		compiler.warnLegacyBehaviorInstallationCooldown(data.SelectedEngine(), "workflow.md")
 	})
 	assert.Contains(t, output, `engine definition "legacy" uses deprecated behaviors.installation.cooldown, which is ignored`)
 	assert.Contains(t, output, "set workflow engine.cooldown instead")
 	assert.Contains(t, output, "0 disables cooldown, including in strict mode")
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 
 	compiler.ResetWarningCount()
-	data.engineDefinition.Behaviors.Installation.Cooldown = nil
+	data.SelectedEngine().Behaviors.Installation.Cooldown = nil
 	output = captureStderrOutput(t, func() {
-		compiler.warnLegacyBehaviorInstallationCooldown(data, "workflow.md")
+		compiler.warnLegacyBehaviorInstallationCooldown(data.SelectedEngine(), "workflow.md")
 	})
 	assert.Empty(t, output)
-	assert.Zero(t, compiler.GetWarningCount())
+	assert.Zero(t, compiler.BatchReport().WarningCount)
 }
 
 func TestCompileEngineCooldownDetection(t *testing.T) {

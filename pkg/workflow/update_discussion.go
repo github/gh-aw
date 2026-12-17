@@ -5,18 +5,14 @@
 
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
+)
 
 var updateDiscussionLog = logger.New("workflow:update_discussion")
 
-// UpdateDiscussionsConfig holds configuration for updating GitHub discussions from agent output
-type UpdateDiscussionsConfig struct {
-	UpdateEntityConfig            `yaml:",inline"`
-	SafeOutputAllowedLabelsConfig `yaml:",inline"`
-	Title                         *bool `yaml:"title,omitempty"`  // Allow updating discussion title - presence indicates field can be updated
-	Body                          *bool `yaml:"body,omitempty"`   // Allow updating discussion body - presence indicates field can be updated
-	Labels                        *bool `yaml:"labels,omitempty"` // Allow updating discussion labels - presence indicates field can be updated
-}
+type UpdateDiscussionsConfig = model.UpdateDiscussionsConfig
 
 // parseUpdateDiscussionsConfig handles update-discussion configuration
 func (c *Compiler) parseUpdateDiscussionsConfig(outputMap map[string]any) *UpdateDiscussionsConfig {

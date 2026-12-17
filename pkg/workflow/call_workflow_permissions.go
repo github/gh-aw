@@ -69,8 +69,8 @@ func extractJobPermissionsFromParsedWorkflow(workflow map[string]any) *Permissio
 	return merged
 }
 
-func extractCallWorkflowPermissionImport(workflowName, markdownPath string, caches ...*parser.ImportCache) (*callWorkflowPermissionImport, error) {
-	fileResult, err := findWorkflowFile(workflowName, markdownPath)
+func extractCallWorkflowPermissionImport(reads *workflowReadRecorder, workflowName, markdownPath string, caches ...*parser.ImportCache) (*callWorkflowPermissionImport, error) {
+	fileResult, err := findWorkflowFile(reads, workflowName, markdownPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to find workflow file for '%s': %w", workflowName, err)
 	}
@@ -129,7 +129,7 @@ func buildCallWorkflowPermissionsComment(workflowName string, imported *callWork
 	if imported == nil || imported.permissions == nil {
 		return ""
 	}
-	if imported.permissions.RenderToYAML() == "" {
+	if !imported.permissions.HasJobPermissions() {
 		return ""
 	}
 

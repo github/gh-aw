@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 )
 
@@ -83,7 +82,7 @@ func emitGitHubLockdownGuardPolicyWarning(compiler *Compiler, tools *Tools, mark
 
 	toolsValidationLog.Printf("Emitting lockdown/guard-policy warning for workflow: %s", markdownPath)
 	compiler.IncrementWarningCount()
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", githubLockdownGuardPolicyWarningMessage))
+	compiler.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", githubLockdownGuardPolicyWarningMessage))
 }
 
 const githubMinIntegrityNoneBashWarningMessage = `'tools.github.min-integrity' is set to 'none' without an explicit 'tools.bash' setting. ` +
@@ -110,7 +109,7 @@ func emitMinIntegrityNoneBashWarning(compiler *Compiler, tools *Tools, markdownP
 
 	toolsValidationLog.Printf("Emitting min-integrity: none bash warning for workflow: %s", markdownPath)
 	compiler.IncrementWarningCount()
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", githubMinIntegrityNoneBashWarningMessage))
+	compiler.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", githubMinIntegrityNoneBashWarningMessage))
 }
 
 // validateGitHubGuardPolicy validates the GitHub guard policy configuration.
@@ -123,11 +122,11 @@ func validateGitHubGuardPolicy(tools *Tools, workflowName string) error {
 	}
 
 	github := tools.GitHub
-	if err := unsupportedGitHubAccessControlFieldsError(github.unsupportedAccessControlFields); err != nil {
+	if err := unsupportedGitHubAccessControlFieldsError(github.UnsupportedAccessControlFields); err != nil {
 		return err
 	}
-	if github.reposParseErr != nil {
-		return github.reposParseErr
+	if github.ReposParseErr != nil {
+		return github.ReposParseErr
 	}
 	if hasGitHubLockdownGuardPolicyConflict(github) {
 		toolsValidationLog.Printf("lockdown enabled with guard policy fields in workflow: %s", workflowName)
@@ -152,15 +151,12 @@ func validateGitHubGuardPolicy(tools *Tools, workflowName string) error {
 		return nil
 	}
 
-	// Default allowed-repos to "all" when not specified
-	if !hasRepos {
-		toolsValidationLog.Printf("Defaulting allowed-repos (repos) to 'all' in guard policy for workflow: %s", workflowName)
-		github.AllowedRepos = GitHubReposScope{"all"}
-	}
-
-	// Validate repos format
-	if err := validateReposScope(github.AllowedRepos, workflowName); err != nil {
-		return err
+	// The gateway defaults omitted repos to "all". Do not turn that default
+	// into an explicit override for the automatic lockdown step.
+	if hasRepos {
+		if err := validateReposScope(github.AllowedRepos, workflowName); err != nil {
+			return err
+		}
 	}
 
 	// Validate min-integrity field (required when repos is set)

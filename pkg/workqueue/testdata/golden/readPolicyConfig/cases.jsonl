@@ -1,0 +1,14 @@
+{"ok":true,"value":""}
+{"ok":true,"value":"{\"effect_scope\":\"owner/repo\",\"issues\":false,\"pending_limit\":64,\"pools\":{\"default\":{\"concurrency\":2,\"max_attempts\":3}},\"version\":6,\"workers\":[\"worker\"]}"}
+{"code":"work-queue: protected Policy configuration must be a nonempty JSON string","ok":false}
+{"code":"work-queue: Policy chunks require GH_AW_WORK_QUEUE_POLICY_PARTS","ok":false}
+{"code":"work-queue: conflicting complete and chunked Policy configuration","ok":false}
+{"code":"work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256","ok":false}
+{"code":"work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256","ok":false}
+{"code":"work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256","ok":false}
+{"code":"work-queue: missing or extra protected Policy chunks","ok":false}
+{"ok":true,"value":"{\"effect_scope\":\"owner/repo\",\"issues\":false,\"pending_limit\":64,\"pools\":{\"default\":{\"concurrency\":2,\"max_attempts\":3}},\"version\":6,\"workers\":[\"worker\"]}"}
+{"code":"work-queue: missing or invalid protected Policy chunk 1","ok":false}
+{"code":"work-queue: missing or invalid protected Policy chunk 0","ok":false}
+{"ok":true,"value":"{"}
+{"ok":true,"value":"{\"version\":6}"}

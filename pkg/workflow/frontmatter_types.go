@@ -16,8 +16,8 @@ type (
 	ExperimentConfig          = experiments.Experiment
 )
 
-// FrontmatterConfig represents the structured configuration from workflow frontmatter
-// This provides compile-time type safety and clearer error messages compared to map[string]any
+// FrontmatterConfig holds core workflow settings. The parser owns import
+// declarations and feature slices own their respective settings.
 type FrontmatterConfig struct {
 	// Core workflow fields
 	Name        string `json:"name,omitempty"`
@@ -35,9 +35,7 @@ type FrontmatterConfig struct {
 	Private                     *bool                        `json:"private,omitempty"` // If true, workflow cannot be added to other repositories
 	Labels                      []string                     `json:"labels,omitempty"`
 
-	// Event and trigger configuration
-	On map[string]any `json:"on,omitempty"` // Complex trigger config with many variants (too dynamic to type)
-	If string         `json:"if,omitempty"`
+	If string `json:"if,omitempty"`
 
 	// Secrets
 	Secrets map[string]any `json:"secrets,omitempty"`
@@ -47,10 +45,10 @@ type FrontmatterConfig struct {
 	Environment map[string]any `json:"environment,omitempty"` // GitHub environment
 	Container   map[string]any `json:"container,omitempty"`
 
-	// Import and inclusion
-	Imports      any            `json:"imports,omitempty"`       // Can be string or array
-	ImportSchema map[string]any `json:"import-schema,omitempty"` // Schema for validating 'with' values when this workflow is imported
-	Resources    []string       `json:"resources,omitempty"`     // Additional workflow .md or action .yml files to fetch alongside this workflow
+	// Direct CLI callers rely on decoding to reject non-object schemas even
+	// when no import resolution runs.
+	ImportSchema map[string]any `json:"import-schema,omitempty"`
+	Resources    []string       `json:"resources,omitempty"` // Additional workflow .md or action .yml files to fetch alongside this workflow
 
 	// Metadata
 	Metadata map[string]string `json:"metadata,omitempty"` // Custom metadata key-value pairs

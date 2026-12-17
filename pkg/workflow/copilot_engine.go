@@ -5,7 +5,6 @@
 //   - copilot_engine_installation.go: Installation workflow generation
 //   - copilot_engine_execution.go: Execution workflow and runtime configuration
 //   - copilot_engine_tools.go: Tool permissions, arguments, and error patterns
-//   - copilot_logs.go: Log parsing, metrics extraction, and log management
 //   - copilot_mcp.go: MCP server configuration rendering
 //   - copilot_participant_steps.go: Copilot CLI participant steps
 //
@@ -42,17 +41,18 @@ func NewCopilotEngine() *CopilotEngine {
 			experimental:     false,
 			ghSkillAgentName: "github-copilot",
 			capabilities: EngineCapabilities{
-				ToolsAllowlist:       true,
-				MCP:                  true,
-				AutoMCPCLI:           true,
-				MaxTurns:             true,  // AWF max-turns is supported for Copilot runs
-				MaxContinuations:     true,  // Copilot CLI supports --autopilot with --max-autopilot-continues
-				WebSearch:            false, // Offline BYOK mode disables native web tools
-				WebFetchFallback:     true,  // Both CLI and SDK run in BYOK mode
-				BareMode:             true,  // Copilot CLI supports --no-custom-instructions
-				BashCommandAllowlist: true,  // Copilot enforces tools.bash allowlist via --allow-tool shell(cmd)
-				Plugins:              true,  // Copilot CLI supports Agent Plugins
-				DynamicWorkflows:     true,
+				ToolsAllowlist:         true,
+				MCP:                    true,
+				RemoteGitHubTokenAlias: true,
+				AutoMCPCLI:             true,
+				MaxTurns:               true,  // AWF max-turns is supported for Copilot runs
+				MaxContinuations:       true,  // Copilot CLI supports --autopilot with --max-autopilot-continues
+				WebSearch:              false, // Offline BYOK mode disables native web tools
+				WebFetchFallback:       true,  // Both CLI and SDK run in BYOK mode
+				BareMode:               true,  // Copilot CLI supports --no-custom-instructions
+				BashCommandAllowlist:   true,  // Copilot enforces tools.bash allowlist via --allow-tool shell(cmd)
+				Plugins:                true,  // Copilot CLI supports Agent Plugins
+				DynamicWorkflows:       true,
 			},
 			dedicatedLLMGatewayPort: constants.CopilotLLMGatewayPort,
 		},
@@ -72,7 +72,7 @@ func (e *CopilotEngine) GetModelEnvVarName() string {
 
 // ResolveLLMProvider returns the effective provider for Copilot inference.
 // Default is github, overridable via engine.model-provider.
-func (e *CopilotEngine) ResolveLLMProvider(workflowData *WorkflowData) LLMProvider {
+func (e *CopilotEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderGitHub)
 }
 
@@ -80,7 +80,7 @@ func (e *CopilotEngine) ResolveLLMProvider(workflowData *WorkflowData) LLMProvid
 // This includes COPILOT_GITHUB_TOKEN and optionally MCP_GATEWAY_AGENT_ID.
 // It also includes COPILOT_PROVIDER_* env var keys that may carry secrets when BYOK mode
 // is configured — allowing them to pass through strict-mode validation and the secret filter.
-func (e *CopilotEngine) GetRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *CopilotEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	copilotLog.Print("Collecting required secrets for Copilot engine")
 	provider := e.ResolveLLMProvider(workflowData)
 	secrets := append([]string{}, llmProviderSecretNames(provider)...)
@@ -99,13 +99,13 @@ func (e *CopilotEngine) GetRequiredSecretNames(workflowData *WorkflowData) []str
 	}
 
 	// Add GitHub token for GitHub MCP server if present
-	if hasGitHubTool(workflowData.ParsedTools) {
+	if hasGitHubTool(workflowData.Tools()) {
 		copilotLog.Print("Adding GITHUB_MCP_SERVER_TOKEN secret")
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
 
 	// Add HTTP MCP header secret names
-	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools)
+	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools().MCPConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}
@@ -137,8 +137,8 @@ func (e *CopilotEngine) GetPluginInstallationSteps(workflowData *WorkflowData) [
 
 func (e *CopilotEngine) getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
 	commandName := "copilot"
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		commandName = workflowData.EngineConfig.Command
+	if workflowData != nil && workflowData.Engine != nil && workflowData.Engine.Command != "" {
+		commandName = workflowData.Engine.Command
 	}
 	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{
 		Command:     commandName,
@@ -179,17 +179,23 @@ func (e *CopilotEngine) GetHarnessScriptName() string {
 
 // RenderMCPConfig is implemented in copilot_mcp.go
 
-// ParseLogMetrics is implemented in copilot_logs.go
+// GetLogParserScriptId returns the JavaScript script name for parsing Copilot logs
+func (e *CopilotEngine) GetLogParserScriptId() string {
+	return "parse_copilot_log"
+}
 
-// extractToolCallSizes is implemented in copilot_logs.go
+// GetErrorDetectionScriptId returns the JavaScript script name for detecting agent errors
+// from the agent stdio log. The script runs on the host runner after the AWF container exits,
+// allowing it to write GITHUB_OUTPUT values that are not accessible inside the container.
+func (e *CopilotEngine) GetErrorDetectionScriptId() string {
+	return "detect_agent_errors"
+}
 
-// processToolCalls is implemented in copilot_logs.go
-
-// parseCopilotToolCallsWithSequence is implemented in copilot_logs.go
-
-// GetLogParserScriptId is implemented in copilot_logs.go
-
-// GetLogFileForParsing is implemented in copilot_logs.go
+// GetLogFileForParsing returns the log directory for Copilot CLI logs
+// Copilot writes detailed debug logs to /tmp/gh-aw/sandbox/agent/logs/
+func (e *CopilotEngine) GetLogFileForParsing() string {
+	return constants.TmpSandboxAgentLogsDir
+}
 
 // GetFirewallLogsCollectionStep returns steps for collecting firewall logs and copying session state files
 func (e *CopilotEngine) GetFirewallLogsCollectionStep(workflowData *WorkflowData) []GitHubActionStep {
@@ -199,7 +205,7 @@ func (e *CopilotEngine) GetFirewallLogsCollectionStep(workflowData *WorkflowData
 	// This ensures session files are in /tmp/gh-aw/ where secret redaction can scan them
 	sessionCopyStep := generateCopilotSessionFileCopyStep()
 	steps = append(steps, sessionCopyStep)
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Durable != nil {
+	if workflowData.Engine != nil && workflowData.Engine.Durable != nil {
 		steps = append(steps, durableSessionStep(workflowData, "trim-copilot"))
 	}
 

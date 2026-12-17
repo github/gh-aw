@@ -83,7 +83,7 @@ func InspectWorkflowMCP(ctx context.Context, workflowFile string, serverFilter s
 	}
 
 	mcpInspectLog.Printf("Workflow parsed: name=%s, has_mcp_scripts=%t",
-		workflowData.Name, workflowData.Slices.MCPScripts.Enabled())
+		workflowData.DisplayName, workflowData.MCPScripts.Enabled())
 
 	if verbose {
 		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Workflow parsed successfully"))
@@ -110,9 +110,9 @@ func InspectWorkflowMCP(ctx context.Context, workflowFile string, serverFilter s
 	// Start mcp-scripts server if present
 	var mcpScriptsServerCmd *exec.Cmd
 	var mcpScriptsTmpDir string
-	if workflowData != nil && workflowData.Slices.MCPScripts.Enabled() {
+	if workflowData != nil && workflowData.MCPScripts.Enabled() {
 		// Start mcp-scripts server and add it to the list of MCP configs
-		config, serverCmd, tmpDir, err := startMCPScriptsServer(ctx, &workflowData.Slices.MCPScripts, verbose)
+		config, serverCmd, tmpDir, err := startMCPScriptsServer(ctx, &workflowData.MCPScripts, verbose)
 		if err != nil {
 			if verbose {
 				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to start mcp-scripts server: %v", err)))
@@ -328,26 +328,18 @@ func buildFrontmatterFromWorkflowData(workflowData *workflow.WorkflowData) map[s
 	frontmatter := make(map[string]any)
 
 	// Start from immutable SourceDocument to preserve top-level keys like safe-outputs, mcp-scripts, on, etc.
-	if workflowData != nil && workflowData.SourceDocument != nil {
-		maps.Copy(frontmatter, workflowData.SourceDocument.FrontmatterResult().Frontmatter)
+	if workflowData != nil && workflowData.Document.Source != nil {
+		maps.Copy(frontmatter, workflowData.Document.Source.Frontmatter())
 	}
 
 	if workflowData == nil {
 		return frontmatter
 	}
 
-	// Override tools with the fully merged result (includes built-in tools from imports such as
-	// GitHub and removed built-ins). ExtractMCPConfigurations only picks up GitHub
-	// from the tools key, so extra user-defined entries here are harmless.
-	if len(workflowData.Tools) > 0 {
-		frontmatter["tools"] = workflowData.Tools
-	}
-
-	// Override mcp-servers with the fully merged result (includes user-defined servers from all
-	// imports). ResolvedMCPServers is set to allMCPServers in processToolsAndMarkdown, which merges
-	// the main workflow's mcp-servers with every imported workflow's mcp-servers.
-	if len(workflowData.ResolvedMCPServers) > 0 {
-		frontmatter["mcp-servers"] = workflowData.ResolvedMCPServers
+	tools, servers := workflow.ManifestMCPDeclarations(workflowData)
+	frontmatter["tools"] = tools
+	if len(servers) > 0 {
+		frontmatter["mcp-servers"] = servers
 	} else {
 		// No mcp-servers defined in main workflow or any import; remove any stale key so
 		// ExtractMCPConfigurations falls through to check tools for built-in MCP tools.

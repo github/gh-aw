@@ -88,20 +88,20 @@ func findUnknownConfiguredModels(data *workflow.WorkflowData, inventory *activeM
 	candidates := make(map[string][]string)
 	add := func(field string, values []string) {
 		for _, value := range values {
-			if !inventory.contains(value, data.Slices.ModelPolicy.Aliases) {
+			if !inventory.contains(value, data.ModelPolicy.Aliases) {
 				candidates[value] = append(candidates[value], field)
 			}
 		}
 	}
 
-	add("models.allowed", data.Slices.ModelPolicy.Allowed)
-	add("models.blocked", data.Slices.ModelPolicy.Blocked)
+	add("models.allowed", data.ModelPolicy.Allowed)
+	add("models.blocked", data.ModelPolicy.Blocked)
 
-	if data.EngineConfig != nil {
-		if data.EngineConfig.Models.Default != "" {
-			add("engine.models.default", []string{data.EngineConfig.Models.Default})
+	if data.Engine != nil {
+		if data.Engine.Models.Default != "" {
+			add("engine.models.default", []string{data.Engine.Models.Default})
 		}
-		add("engine.models.supported", data.EngineConfig.Models.Supported)
+		add("engine.models.supported", data.Engine.Models.Supported)
 	}
 
 	values := make([]string, 0, len(candidates))
@@ -163,9 +163,9 @@ func unknownConfiguredModelMessages(data *workflow.WorkflowData, inventory *acti
 
 func configuredModelValidationMessages(data *workflow.WorkflowData, inventory *activeModelInventory, requireInventory bool) []string {
 	if requireInventory && inventory == nil && data != nil {
-		hasConfiguredModels := len(data.Slices.ModelPolicy.Allowed) > 0 || len(data.Slices.ModelPolicy.Blocked) > 0
-		if data.EngineConfig != nil {
-			hasConfiguredModels = hasConfiguredModels || data.EngineConfig.Models.Default != "" || len(data.EngineConfig.Models.Supported) > 0
+		hasConfiguredModels := len(data.ModelPolicy.Allowed) > 0 || len(data.ModelPolicy.Blocked) > 0
+		if data.Engine != nil {
+			hasConfiguredModels = hasConfiguredModels || data.Engine.Models.Default != "" || len(data.Engine.Models.Supported) > 0
 		}
 		if hasConfiguredModels {
 			return []string{"development mode cannot check configured models: the observed active model inventory is unavailable"}

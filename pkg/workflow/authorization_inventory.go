@@ -42,8 +42,8 @@ func InspectEffectiveAuthorization(data *WorkflowData) []AuthorizationRoute {
 		for _, handler := range safeOutputHandlers {
 			if handler.ToolName == base {
 				builtin = safeOutputHandlerBuiltin(config, handler)
-				if field, ok := safeOutputPointerFieldValue(config, handler.StructField); ok && !field.IsNil() {
-					staged = staged || templatableBoolIsTrue(safeOutputHandlerStaged(field))
+				if local, enabled := handlerStaging(config, handler.StructField); enabled {
+					staged = staged || templatableBoolIsTrue(local)
 				}
 				break
 			}
@@ -55,8 +55,8 @@ func InspectEffectiveAuthorization(data *WorkflowData) []AuthorizationRoute {
 				}
 			}
 		}
-		if base == commentMemoryHandlerKey && data.Slices.Memory.Comment != nil {
-			staged = staged || data.Slices.Memory.Comment.IsStaged()
+		if base == commentMemoryHandlerKey && data.EffectiveTools().Memory.Comment != nil {
+			staged = staged || data.EffectiveTools().Memory.Comment.IsStaged()
 		}
 		routes = append(routes, AuthorizationRoute{
 			Name: name, Executor: executor, Coverage: coverage, Authorization: requirement,

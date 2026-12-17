@@ -47,3 +47,20 @@ func TestDoubleScheduleErrors(t *testing.T) {
 	_, err = DoubleSchedule("0 9 * * 1")
 	require.ErrorContains(t, err, "not a fuzzy schedule", "cron expressions have no fuzzy interval")
 }
+
+func TestIsDailySchedule(t *testing.T) {
+	for _, tt := range []struct {
+		cron string
+		want bool
+	}{
+		{"FUZZY:DAILY * * *", true},
+		{"FUZZY:DAILY_AROUND:12:0 * * *", true},
+		{"FUZZY:DAILY_INTERVAL/3 * * *", false},
+		{"0 9 * * *", true},
+		{"FUZZY:HOURLY/4 * * *", false},
+	} {
+		t.Run(tt.cron, func(t *testing.T) {
+			assert.Equal(t, tt.want, IsDailySchedule(tt.cron))
+		})
+	}
+}

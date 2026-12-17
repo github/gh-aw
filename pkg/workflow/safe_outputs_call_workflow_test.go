@@ -17,7 +17,7 @@ import (
 // TestBuildCallWorkflowJobs_GeneratesConditionalJobs tests that call-workflow generates
 // conditional `uses:` jobs for each worker in the allowlist
 func TestBuildCallWorkflowJobs_GeneratesConditionalJobs(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
@@ -35,7 +35,7 @@ func TestBuildCallWorkflowJobs_GeneratesConditionalJobs(t *testing.T) {
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, "")
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(""), workflowData)
 	require.NoError(t, err, "Should not error building call-workflow jobs")
 	assert.Len(t, jobNames, 3, "Should generate 3 fan-out jobs")
 	assert.Contains(t, jobNames, "call-spring-boot-bugfix", "Should generate job for spring-boot-bugfix")
@@ -71,20 +71,20 @@ func TestBuildCallWorkflowJobs_GeneratesConditionalJobs(t *testing.T) {
 
 // TestBuildCallWorkflowJobs_NoConfig returns nil when call-workflow is not configured
 func TestBuildCallWorkflowJobs_NoConfig(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, "")
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(""), workflowData)
 	require.NoError(t, err, "Should not error when call-workflow is not configured")
 	assert.Empty(t, jobNames, "Should not generate any jobs when call-workflow is not configured")
 }
 
 // TestBuildCallWorkflowJobs_FallbackPath tests that missing WorkflowFiles falls back to default path
 func TestBuildCallWorkflowJobs_FallbackPath(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
@@ -98,7 +98,7 @@ func TestBuildCallWorkflowJobs_FallbackPath(t *testing.T) {
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, "")
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(""), workflowData)
 	require.NoError(t, err, "Should not error with missing WorkflowFiles")
 	assert.Equal(t, []string{"call-worker-a"}, jobNames, "Should generate the job")
 
@@ -200,7 +200,7 @@ func TestPopulateCallWorkflowFiles_ResolvesPaths(t *testing.T) {
 		},
 	}
 
-	populateCallWorkflowFiles(data, markdownPath)
+	populateCallWorkflowFiles(new(workflowReadRecorder), data, markdownPath)
 
 	assert.Equal(t, "./.github/workflows/worker-a.lock.yml", data.SafeOutputs.CallWorkflow.WorkflowFiles["worker-a"], "Should use .lock.yml for worker-a")
 	assert.Equal(t, "./.github/workflows/worker-b.yml", data.SafeOutputs.CallWorkflow.WorkflowFiles["worker-b"], "Should use .yml for worker-b")
@@ -276,7 +276,7 @@ func TestGenerateCallWorkflowTool_EmptyInputs(t *testing.T) {
 
 // TestCallWorkflowJobYAMLOutput tests the YAML output of a call-workflow job
 func TestCallWorkflowJobYAMLOutput(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
@@ -292,7 +292,7 @@ func TestCallWorkflowJobYAMLOutput(t *testing.T) {
 		},
 	}
 
-	_, err := compiler.buildCallWorkflowJobs(workflowData, "")
+	_, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(""), workflowData)
 	require.NoError(t, err, "Should build jobs without error")
 
 	job, exists := compiler.jobManager.GetJob("call-worker-a")
@@ -368,7 +368,7 @@ jobs:
 
 // TestCallWorkflowConclusionDependencies tests that conclusion job depends on call-workflow jobs
 func TestCallWorkflowConclusionDependencies(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
@@ -397,12 +397,11 @@ func TestCallWorkflowConclusionDependencies(t *testing.T) {
 				},
 			},
 		},
-		On:              "issues",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		Triggers: TriggerSummary{YAML: "issues"},
+		Document: WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 	}
 
-	err = compiler.buildSafeOutputsJobs(workflowData, "main", testFile)
+	err = compiler.buildSafeOutputsJobs(compiler.outputInputs(testFile), workflowData, "main", activationResult{hasActivation: true})
 	require.NoError(t, err, "Should build safe outputs jobs without error")
 
 	// Check conclusion job was created and depends on call-workflow jobs
@@ -455,7 +454,7 @@ jobs:
 	gatewayFile := filepath.Join(workflowsDir, "gateway.md")
 	require.NoError(t, os.WriteFile(gatewayFile, []byte("# Gateway"), 0644))
 
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 	workflowData := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
 			CallWorkflow: &CallWorkflowConfig{
@@ -468,7 +467,7 @@ jobs:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, gatewayFile)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(gatewayFile), workflowData)
 	require.NoError(t, err, "Should not error building call-workflow jobs")
 	require.Equal(t, []string{"call-worker-a"}, jobNames)
 
@@ -522,7 +521,7 @@ jobs:
 	gatewayFile := filepath.Join(workflowsDir, "gateway.md")
 	require.NoError(t, os.WriteFile(gatewayFile, []byte("# Gateway"), 0644))
 
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 	workflowData := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
 			CallWorkflow: &CallWorkflowConfig{
@@ -535,7 +534,7 @@ jobs:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, gatewayFile)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(gatewayFile), workflowData)
 	require.NoError(t, err, "Should not error building call-workflow jobs")
 	require.Equal(t, []string{"call-worker-a"}, jobNames)
 
@@ -582,7 +581,7 @@ jobs:
 	gatewayFile := filepath.Join(workflowsDir, "gateway.md")
 	require.NoError(t, os.WriteFile(gatewayFile, []byte("# Gateway"), 0644))
 
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 	workflowData := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
 			CallWorkflow: &CallWorkflowConfig{
@@ -595,7 +594,7 @@ jobs:
 		},
 	}
 
-	jobNames, err := compiler.buildCallWorkflowJobs(workflowData, gatewayFile)
+	jobNames, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(gatewayFile), workflowData)
 	require.NoError(t, err, "Should not error building call-workflow jobs")
 	require.Equal(t, []string{"call-worker-a"}, jobNames)
 

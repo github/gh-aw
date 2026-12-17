@@ -162,13 +162,6 @@ export function compareFacts(facts) {
   return mismatches;
 }
 
-function executableFunction(text, name) {
-  const source = ts.createSourceFile("runtime.cjs", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-  const declarations = source.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
-  assert.equal(declarations.length, 1, `Missing runtime boundary ${name}`);
-  return { line: source.getLineAndCharacterOfPosition(declarations[0].getStart(source)).line + 1, sha256: sha256(declarations[0].getText(source)) };
-}
-
 function mkdir(directory) {
   fs.mkdirSync(directory, { recursive: true });
   return directory;
@@ -316,19 +309,6 @@ export async function analyze(artifacts) {
     write(path.join(directory, "execution.log"), result.stdout + result.stderr);
   }
 
-  const boundaryFunctions = {};
-  for (const [file, names] of [
-    ["work_queue_claim_scope.cjs", ["normalizeAssignment", "normalizeClaimScope", "withClaimExecution", "assertClaimAuthorized", "claimIdentity"]],
-    ["work_queue_policy.cjs", ["validatePolicyEnv", "readWorkQueuePolicyEnv", "policyAllowsWorker", "actorFromContext"]],
-    ["work_queue_intents.cjs", ["normalizeSubmitParameters"]],
-    ["work_queue_scheduler.cjs", ["planDispatch", "assignmentForDispatch"]],
-    ["work_queue_replay.cjs", ["applyClaim", "openClaim"]],
-    ["work_queue_dispatch.cjs", ["dispatchQueueIntent"]],
-    ["finish_work_queue_claim.cjs", ["authorizeWorkerClaim", "assertEffectScope"]],
-  ]) {
-    const text = read(path.join(runtime, file));
-    boundaryFunctions[file] = Object.fromEntries(names.map(name => [name, executableFunction(text, name)]));
-  }
   // The compiled dispatcher policy and control config, with `${{ github.repository }}` bound to the fixture repository.
   const compiledDispatcher = parseYAML(read(path.join(root, ".github/workflows/eslint-factory-dispatcher.lock.yml")), "Compiled dispatcher");
   const controls = compiledDispatcher.jobs.safe_outputs.steps.find(step => step.id === "work_queue_controls");
@@ -367,7 +347,6 @@ export async function analyze(artifacts) {
     scanProbes,
     precheck,
     runtimeProbes,
-    boundaryFunctions,
     memoryAdapter: { mode: adapter.mode, effectType: adapter["effect-type"], repository: adapter["target-repo"], base: adapter["git-tree"]["base-revision"], prefix: adapter["git-tree"]["branch-prefix"] },
   };
   const mismatches = compareFacts(facts);
@@ -432,93 +411,63 @@ async function probeRuntime(sourceFiles, artifacts, controlEnvironment, sourceRu
     sourceFiles.add(filename);
     return require(filename);
   };
-  const scope = load("work_queue_claim_scope.cjs");
-  const policyModule = load("work_queue_policy.cjs");
-  const replay = load("work_queue_replay.cjs");
-  const scheduler = load("work_queue_scheduler.cjs");
-  const { normalizeSubmitParameters } = load("work_queue_intents.cjs");
-  const { allowedWorkerWorkflows, dispatchQueueIntent } = load("work_queue_dispatch.cjs");
-  const { authorizeWorkerClaim } = load("finish_work_queue_claim.cjs");
-  const { ESLINT_WORKERS, buildESLintFactoryPlan, parseESLintRuleIds } = load("eslint_factory_portfolio.cjs");
-  const queue = load("work_queue_test_helpers.cjs");
+  // The work queue runtime is the Go engine in pkg/workqueue: the JavaScript Claim client and the
+  // test builders call the gh-aw binary named by GH_AW_WORK_QUEUE_CLI.
+  assert.ok(process.env.GH_AW_WORK_QUEUE_CLI, "Set GH_AW_WORK_QUEUE_CLI to a gh-aw binary built from this checkout");
+  const scope = load("work_queue_client.cjs");
+  const queue = load("work_queue_client.test_helpers.cjs");
+  const { ESLINT_WORKERS, FACTORY_POOL, buildESLintFactoryPlan, parseESLintRuleIds } = load("eslint_factory_portfolio.cjs");
   const errorCode = action => {
     try {
       action();
     } catch (error) {
       return error.code;
     }
-    assert.fail("Expected the v4 boundary to reject");
-  };
-  const rejectedCode = async action => {
-    try {
-      await action();
-    } catch (error) {
-      return error.code;
-    }
-    assert.fail("Expected the v4 boundary to reject");
+    assert.fail("Expected the queue boundary to reject");
   };
 
-  // The compiled policy is the only policy: no ambient default, a closed shape, and the repository bound by the compiler.
-  assert.equal(policyModule.readWorkQueuePolicyEnv(process.env), null, "Run the comparison without an ambient compiled policy");
-  const policy = policyModule.readWorkQueuePolicyEnv(controlEnvironment);
-  assert.ok(policy, "Compiled dispatcher must carry GH_AW_WORK_QUEUE_POLICY");
-  assert.equal(policyModule.validatePolicyEnv(policy), policy);
+  // The compiled policy is the only policy: no ambient default and the repository bound by the compiler.
+  assert.ok(process.env.GH_AW_WORK_QUEUE_POLICY === undefined && process.env.GH_AW_WORK_QUEUE_POLICY_PARTS === undefined, "Run the comparison without an ambient compiled policy");
+  const policy = queue.policyFromEnv(controlEnvironment);
+  assert.equal(policy.version, 6, "Compiled dispatcher must carry a v6 GH_AW_WORK_QUEUE_POLICY");
   assert.equal(policy.effect_scope, queue.repository);
-  assert.equal(
-    errorCode(() => policyModule.validatePolicyEnv({ ...policy, pools: { ...policy.pools, default: { ...policy.pools.default, default_profile: "eslint-miner" } } })),
-    "policy_invalid"
-  );
   const controlConfig = JSON.parse(controlEnvironment.GH_AW_WORK_QUEUE_CONTROL_CONFIG);
-  const allowed = allowedWorkerWorkflows(controlConfig);
-  const profiles = Object.fromEntries(policy.workers.filter(worker => allowed.has(policyModule.workerWorkflow(worker))).map(worker => [worker, { workflow: policyModule.workerWorkflow(worker) }]));
+  const allowed = new Set(
+    controlConfig.work_queue_workflows.filter(name => controlConfig.workflows.includes(name) && typeof controlConfig.workflow_files[name] === "string").map(name => `.github/workflows/${name}${controlConfig.workflow_files[name]}`)
+  );
+  const profiles = Object.fromEntries(policy.workers.filter(worker => allowed.has(queue.workerWorkflow(worker))).map(worker => [worker, { workflow: queue.workerWorkflow(worker) }]));
 
-  // The dispatcher's staged cohort: submission resolves each node to an approved worker; an unapproved one is rejected.
+  // The dispatcher's staged cohort, admitted by the engine and granted by its planner.
   assert.deepEqual(parseESLintRuleIds(registrySource), [...sourceRules].sort(), "Dispatcher registry parser must agree with the TypeScript registration");
   const plan = buildESLintFactoryPlan({ date: "2026-11-23", repository: queue.repository, repositoryId: "1", registryRevision: "a".repeat(40), rules: sourceRules });
-  const works = normalizeSubmitParameters({ nodes: plan.nodes }, policy);
-  assert.equal(
-    errorCode(() => normalizeSubmitParameters({ nodes: [{ ...plan.nodes[0], worker_profile: "unapproved-worker" }] }, policy)),
-    "work_queue_profile_not_approved"
-  );
-  const submitted = queue.submit([], works);
-  const pool = policyModule.poolEnv(policy, plan.dispatch.pool);
-  const parameters = { ...plan.dispatch, concurrency: pool.concurrency, profiles };
-  const planned = queue.dispatchNext(submitted, parameters);
-  let log = planned.log;
-  let state = replay.replayTransactions(log);
-  const claimsPerDispatch = planned.decision.dispatches.map(id => state.dispatches.get(id).claims.length);
+  const pool = policy.pools[FACTORY_POOL];
+  const parameters = { pool: FACTORY_POOL, max_claims: plan.nodes.length, max_dispatches: plan.nodes.length, concurrency: pool.concurrency, profiles };
+  const ledger = queue.testLedger();
+  ledger.admit(plan.nodes, policy);
+  const submitted = ledger.text();
 
   // Replay, not just the planner, refuses to group the request's Claims into one Dispatch.
-  const base = replay.replayTransactions(submitted);
-  const request = replay.newRequest("dispatch_next", queue.dispatcher, parameters);
-  const grants = scheduler.planDispatch(base, parameters, request.id).operations;
+  const dispatchNext = { actor: queue.dispatcher, kind: "dispatch_next", parameters, at: 1 };
+  const grants = queue.ledgerCommits(queue.buildLedger({ ledger: submitted, steps: [{ ...dispatchNext, plan: true }] }).ledger).at(-1).operations;
   assert.ok(grants.length >= 2, "Grouping probe needs two grants");
-  const groupedDispatchError = errorCode(() =>
-    replay.appendCommit(
-      base,
-      replay.buildCommit(
-        base,
-        queue.dispatcher,
-        request,
-        grants.map(grant => ({ ...grant, dispatch_id: grants[0].dispatch_id })),
-        1
-      )
-    )
-  );
+  const groupedDispatchError = errorCode(() => queue.buildLedger({ ledger: submitted, steps: [{ ...dispatchNext, operations: grants.map(grant => ({ ...grant, dispatch_id: grants[0].dispatch_id })) }] }));
+  const dispatches = [...new Set(ledger.dispatchNext(parameters).map(claim => claim.dispatch_id))];
+  let state = ledger.state();
+  const claimsPerDispatch = dispatches.map(id => state.dispatches[id].claims.length);
 
   // Launch and bind two singleton Dispatches; both members use handle h1.
-  const [first, second] = planned.decision.dispatches;
+  const [first, second] = dispatches;
   const runs = { [first]: "200", [second]: "201" };
-  const workerWorkflow = id => policyModule.workerWorkflow(state.dispatches.get(id).worker_profile);
+  const workerWorkflow = id => state.dispatches[id].workflow;
   for (const id of [first, second]) {
-    log = queue.launch(log, id, true, queue.dispatcher, runs[id]);
-    log = queue.bind(log, id, queue.workerActor(runs[id], 1, workerWorkflow(id)));
+    ledger.launch(id, queue.dispatcher, runs[id]);
+    ledger.bind(id, queue.workerActor(runs[id], 1, workerWorkflow(id)));
   }
-  state = replay.replayTransactions(log);
-  const assignment = scope.normalizeAssignment(scheduler.assignmentForDispatch(state, first));
-  const sibling = scope.normalizeAssignment(scheduler.assignmentForDispatch(state, second));
+  const assignment = ledger.assignment(first);
+  const sibling = ledger.assignment(second);
   const [member] = assignment.claims;
-  assert.ok(Object.isFrozen(assignment) && Object.isFrozen(assignment.claims) && Object.isFrozen(member.work));
+  const original = scope.withClaimExecution({ assignment, claim_handle: member.handle }, () => scope.currentClaimAssignment());
+  assert.ok(Object.isFrozen(original) && Object.isFrozen(original.claims) && Object.isFrozen(original.claims[0].work));
   assert.equal(member.handle, sibling.claims[0].handle, "Distinct Dispatches may reuse a handle");
   for (const invalid of [
     { ...assignment, claims: [member, sibling.claims[0]] },
@@ -526,7 +475,7 @@ async function probeRuntime(sourceFiles, artifacts, controlEnvironment, sourceRu
     { ...assignment, version: 4 },
   ])
     assert.equal(
-      errorCode(() => scope.normalizeAssignment(invalid)),
+      errorCode(() => scope.withClaimExecution({ assignment: invalid, claim_handle: member.handle }, () => {})),
       "claim_scope_invalid"
     );
 
@@ -552,53 +501,17 @@ async function probeRuntime(sourceFiles, artifacts, controlEnvironment, sourceRu
 
   const collector = await probeCollector([assignment, sibling], artifacts, sourceFiles);
 
-  // Native authorization against the replayed ledger on an in-memory queue branch.
-  const github = queue.fakeQueueGitHub(queue.ledgerText(log));
-  const core = { info() {}, warning() {}, debug() {}, error() {} };
-  const workerContext = (runId, runAttempt = 1) => ({ repo: { owner: "owner", repo: "repo" }, runId: Number(runId), runAttempt, payload: {} });
-  const authorize = (target, options = {}) =>
-    authorizeWorkerClaim({ githubClient: github.githubClient, context: workerContext(runs[target.dispatch_id]), assignment: target, claim_handle: target.claims[0].handle, policy, core, ...options });
-  const completedIntent = new Map([[member.handle, "completed"]]);
-  assert.equal((await authorize(assignment, { requireCompletion: false })).authorized, true);
-  assert.equal((await authorize(assignment, { finishIntents: new Map() })).state, "failed");
-  assert.equal((await authorize(assignment, { finishIntents: completedIntent })).authorized, true);
-  assert.equal((await authorize(assignment, { context: workerContext(runs[first], 2), requireCompletion: false })).state, "unbound");
-  const unapproved = { ...policy, workers: policy.workers.filter(worker => worker !== state.dispatches.get(first).worker_profile) };
-  assert.equal(await rejectedCode(() => authorize(assignment, { requireCompletion: false, policy: unapproved })), "E004");
-  assert.equal(await rejectedCode(() => authorize(assignment, { requireCompletion: false, resource: { repository: "other/repo" } })), "E004");
-
-  // Real finish commits settle exactly their own Dispatch; settled Claims are suppressed, never authorized.
-  log = queue.finish(log, first, queue.workerActor(runs[first], 1, workerWorkflow(first)));
-  log = queue.finish(log, second, queue.workerActor(runs[second], 1, workerWorkflow(second)), { [sibling.claims[0].handle]: "failed" });
-  github.install(queue.ledgerText(log));
-  state = replay.replayTransactions(log);
-  assert.equal(state.dispatches.get(first).state, "closed");
-  assert.deepEqual(scheduler.assignmentForDispatch(state, first).claims, []);
-  const completed = await authorize(assignment, { finishIntents: completedIntent });
-  assert.deepEqual([completed.authorized, completed.suppressed, completed.state], [false, true, "completed"]);
-  const cancelled = await authorize(sibling, { requireCompletion: false });
-  assert.deepEqual([cancelled.authorized, cancelled.suppressed, cancelled.state], [false, true, "cancelled"]);
-
-  // The dispatcher publishes nothing without a compiled policy or an allowlisted worker.
-  const writes = github.state.writes;
-  const dispatch = options =>
-    dispatchQueueIntent({
-      githubClient: github.githubClient,
-      context: { repo: { owner: "owner", repo: "repo" }, runId: 100, runAttempt: 1, payload: {} },
-      role: "dispatcher",
-      core,
-      config: controlConfig,
-      message: { type: "work_queue_dispatch_next", ...plan.dispatch },
-      remainingDispatches: plan.dispatch.max_dispatches,
-      ...options,
-    });
-  assert.equal(await rejectedCode(() => dispatch({ policy: null })), "policy_missing");
-  assert.equal(await rejectedCode(() => dispatch({ policy, config: { ...controlConfig, work_queue_workflows: [] } })), "work_queue_worker_not_allowlisted");
-  assert.equal(github.state.writes, writes);
+  // Real finish commits settle exactly their own Dispatch; the settled Dispatch assigns nothing.
+  ledger.finish(first, queue.workerActor(runs[first], 1, workerWorkflow(first)));
+  ledger.finish(second, queue.workerActor(runs[second], 1, workerWorkflow(second)), "failed");
+  state = ledger.state();
+  assert.equal(state.dispatches[first].state, "closed");
+  assert.deepEqual(ledger.assignment(first).claims, []);
+  assert.equal(state.claims[sibling.claims[0].claim_id].state, "cancelled");
 
   return {
-    assignmentProtocol: 4,
-    compiledPolicy: { pool, eslintWorkersApproved: ESLINT_WORKERS.map(worker => policyModule.policyAllowsWorker(policy, plan.dispatch.pool, worker)) },
+    assignmentProtocol: 6,
+    compiledPolicy: { pool, eslintWorkersApproved: ESLINT_WORKERS.map(worker => queue.policyAllowsWorker(policy, FACTORY_POOL, worker)) },
     dispatchProfiles: Object.keys(profiles).sort(),
     claimsPerDispatch,
     groupedDispatchError,
@@ -609,17 +522,11 @@ async function probeRuntime(sourceFiles, artifacts, controlEnvironment, sourceRu
     reusedHandleIdentitiesDistinct: true,
     nestedClaimEscapeBlocked: true,
     agentAuthorityOverrideBlocked: true,
-    boundRunAttemptChecked: true,
-    completedIntentRequired: true,
-    workerApprovalAndEffectScopeChecked: true,
-    settledClaimsSuppressed: true,
+    settledDispatchAssignsNothing: true,
     noWriteContractBlocksEffects: true,
-    unapprovedProfileBlocked: true,
-    noPolicyDispatchBlocked: true,
-    unallowlistedDispatchBlocked: true,
     collector,
     diagnosticCaveat:
-      "Authorization replays the real ledger from an in-memory queue branch with a fixture repository; Completion and ClaimCancellation are real finish commits, not mutated projections. No remote API, credential or native write is exercised.",
+      "The Go engine (gh-aw binary) admits, plans, replays and settles the cohort in memory with a fixture repository; Completion and ClaimCancellation are real finish commits. Run-binding, worker-approval and effect-scope authorization read the live queue branch and are covered by pkg/workqueue tests, not by this probe. No remote API, credential or native write is exercised.",
   };
 }
 
@@ -627,7 +534,7 @@ async function probeCollector(assignments, artifacts, sourceFiles) {
   const directory = mkdir(path.join(artifacts, "collector"));
   const filename = path.join(runtime, "collect_ndjson_output.cjs");
   sourceFiles.add(filename);
-  const scope = require(path.join(runtime, "work_queue_claim_scope.cjs"));
+  const scope = require(path.join(runtime, "work_queue_client.cjs"));
   const constants = require(path.join(runtime, "constants.cjs"));
   const nativeRequire = createRequire(filename);
   const logs = [];
@@ -669,7 +576,7 @@ async function probeCollector(assignments, artifacts, sourceFiles) {
       TextDecoder,
       console,
       require: target => {
-        if (target === "./work_queue_claim_scope.cjs") return { ...scope, readClaimScopeContext: () => ({ assignment }), normalizeRuntimeMessage: message => scope.normalizeClaimScope(message, assignment) };
+        if (target === "./work_queue_client.cjs") return { ...scope, readClaimScopeContext: () => ({ assignment }), normalizeRuntimeMessage: message => scope.normalizeClaimScope(message, assignment) };
         if (target === "./constants.cjs") return { ...constants, TMP_GH_AW_PATH: directory };
         if (target === "fs") return { ...fs, existsSync: name => (name === "/tmp/gh-aw" ? false : fs.existsSync(name)) };
         return nativeRequire(target);

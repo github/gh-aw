@@ -180,14 +180,14 @@ func generateSetupStepWithPins(req *RuntimeRequirement, data *WorkflowData, pins
 	return appendSortedWithFieldEntries(step, withFields)
 }
 
-func resolveRuntimeSetupActionRefWithPins(runtime *Runtime, data *WorkflowData, pins actionPinServices) string {
+func resolveRuntimeSetupActionRefWithPins(runtime *Runtime, input engineInput, pins actionPinServices) string {
 	if runtime.actionVersionExplicit {
-		if ref, err := resolveActionPinWithPins(runtime.ActionRepo, runtime.ActionVersion, data, false, pins); err == nil && ref != "" && actionRefMatchesVersion(ref, runtime.ActionVersion) {
+		if ref, err := resolveActionPinWithPins(runtime.ActionRepo, runtime.ActionVersion, input, false, pins); err == nil && ref != "" && actionRefMatchesVersion(ref, runtime.ActionVersion) {
 			return ref
 		}
 		return fmt.Sprintf("%s@%s", runtime.ActionRepo, runtime.ActionVersion)
 	}
-	if ref := getActionPinForDataWithPins(runtime.ActionRepo, data, pins); ref != "" {
+	if ref := getActionPinForDataWithPins(runtime.ActionRepo, input, pins); ref != "" {
 		return ref
 	}
 	if runtime.ActionVersion != "" {
@@ -205,12 +205,17 @@ func actionRefMatchesVersion(ref, version string) bool {
 }
 
 func generateGhAWRuntimeSetupStepWithPins(req *RuntimeRequirement, data *WorkflowData, pins actionPinServices) GitHubActionStep {
+	build := pins.build
+	if build == nil {
+		defaults := defaultCompilerBuild()
+		build = &defaults
+	}
 	version := req.Version
 	if version == "" {
-		version = getDefaultGhAWRuntimeVersion()
+		version = getDefaultGhAWRuntimeVersion(build.version)
 	}
 	step, err := generateGhAwSetupStep(ghAwSetupStepConfig{
-		actionMode:           actionModeForRuntimeSetup(IsRelease()),
+		actionMode:           actionModeForRuntimeSetup(build.release),
 		ifCondition:          req.IfCondition,
 		cliVersion:           version,
 		actionRepo:           req.Runtime.ActionRepo,

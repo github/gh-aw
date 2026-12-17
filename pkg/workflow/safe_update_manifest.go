@@ -127,7 +127,7 @@ type GHAWManifest struct {
 //
 // containers is the list of container image entries with full digest info (when available).
 // skillSpecs is the list of skill references from the workflow frontmatter.
-func NewGHAWManifest(secretNames []string, actionRefs []string, failures []GHAWManifestResolutionFailure, containers []GHAWManifestContainer, redirect string, skillSpecs []string, pluginSpecs []string, onField any) *GHAWManifest {
+func NewGHAWManifest(secretNames []string, actionRefs []string, failures []GHAWManifestResolutionFailure, containers []GHAWManifestContainer, redirect string, skillSpecs []string, pluginSpecs []string, hasPR, hasPRTarget bool) *GHAWManifest {
 	safeUpdateManifestLog.Printf("Building gh-aw-manifest: raw_secrets=%d, raw_actions=%d, containers=%d, skills=%d, plugins=%d", len(secretNames), len(actionRefs), len(containers), len(skillSpecs), len(pluginSpecs))
 
 	// Normalize secret names to full "secrets.NAME" form and deduplicate.
@@ -154,8 +154,6 @@ func NewGHAWManifest(secretNames []string, actionRefs []string, failures []GHAWM
 
 	sortedSkills := normalizeManifestSpecs(skillSpecs)
 	sortedPlugins := normalizeManifestSpecs(pluginSpecs)
-
-	hasPR, hasPRTarget := extractPullRequestEventPresenceFromOnField(onField)
 
 	return &GHAWManifest{
 		Version:              currentGHAWManifestVersion,
@@ -240,18 +238,18 @@ func collectMemoryValidationScripts(data *WorkflowData) []GHAWManifestMemoryVali
 		}
 		scripts = append(scripts, entry)
 	}
-	if data.Slices.Memory.Repo != nil {
-		for _, memory := range data.Slices.Memory.Repo.Memories {
+	if data.EffectiveTools().Memory.Repo != nil {
+		for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 			add("repo-memory", memory.ID, memory.Validation)
 		}
 	}
-	if data.Slices.Memory.Cache != nil {
-		for _, cache := range data.Slices.Memory.Cache.Caches {
+	if data.EffectiveTools().Memory.Cache != nil {
+		for _, cache := range data.EffectiveTools().Memory.Cache.Caches {
 			add("cache-memory", cache.ID, cache.Validation)
 		}
 	}
-	if data.Slices.Memory.Drive != nil {
-		for _, drive := range data.Slices.Memory.Drive.Drives {
+	if data.EffectiveTools().Memory.Drive != nil {
+		for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
 			add("drive-memory", drive.ID, drive.Validation)
 		}
 	}

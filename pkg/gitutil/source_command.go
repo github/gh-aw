@@ -11,11 +11,20 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/cli/go-gh/v2/pkg/auth"
 	"github.com/github/gh-aw/pkg/errorutil"
 	"github.com/github/gh-aw/pkg/fileutil"
 )
+
+// ConfigureRemoteCancellation bounds waits for pipes inherited by Git transport helpers.
+func ConfigureRemoteCancellation(ctx context.Context, cmd *exec.Cmd) {
+	if ctx.Done() != nil {
+		cmd.WaitDelay = time.Second
+		configureGitProcessGroup(cmd)
+	}
+}
 
 // SourceCommandContext constructs Git commands for disposable source downloads.
 // Use it for every operation on those clones, not for development checkouts.
@@ -94,9 +103,10 @@ func sourceCommandContext(ctx context.Context, remoteURL string, includeCredenti
 		return cmd, false
 	}
 	cmd := exec.CommandContext(ctx, gitPath, append(base, args...)...)
+	ConfigureRemoteCancellation(ctx, cmd)
 	cmd.Dir = cmdDir
 	cmd.Env = sourceCommandEnvironment(cmdDir)
-	if gitExecPath := trustedGitExecPath(gitPath, cmdDir, cmd.Env); gitExecPath != "" {
+	if gitExecPath := trustedGitExecPath(ctx, gitPath, cmdDir, cmd.Env); gitExecPath != "" {
 		cmd.Env = append(cmd.Env, "GIT_EXEC_PATH="+gitExecPath)
 	}
 	hasCredentials := false
@@ -152,9 +162,10 @@ func sourceCommandWorkingDirectory() string {
 	return safeDir
 }
 
-func trustedGitExecPath(gitPath, cmdDir string, env []string) string {
+func trustedGitExecPath(ctx context.Context, gitPath, cmdDir string, env []string) string {
 	// gitPath is the validated absolute PATH entry for the fixed name "git".
-	cmd := exec.Command(gitPath, "--exec-path")
+	cmd := exec.CommandContext(ctx, gitPath, "--exec-path")
+	ConfigureRemoteCancellation(ctx, cmd)
 	cmd.Dir = cmdDir
 	cmd.Env = env
 	output, err := cmd.Output() //nolint:execcommandoutputerrdiscard // A failed optional probe simply omits the override.

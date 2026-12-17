@@ -52,7 +52,7 @@ func (c *Compiler) validateCallWorkflow(data *WorkflowData, workflowPath string)
 			}
 			continue
 		}
-		fileResult, err := findWorkflowFile(workflowName, workflowPath)
+		fileResult, err := findWorkflowFile(&c.workflowReads, workflowName, workflowPath)
 		if err != nil {
 			findErr := fmt.Errorf("call-workflow: error finding workflow '%s': %w", workflowName, err)
 			if returnErr := collector.Add(findErr); returnErr != nil {

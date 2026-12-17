@@ -39,8 +39,7 @@ func TestIssueIntentExperimentalWarning(t *testing.T) {
 				r, w, _ := os.Pipe()
 				os.Stderr = w
 
-				compiler := NewCompiler()
-				compiler.SetStrictMode(false)
+				compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 				err := compiler.CompileWorkflow(testFile)
 
 				w.Close()
@@ -57,7 +56,7 @@ func TestIssueIntentExperimentalWarning(t *testing.T) {
 				if got := strings.Contains(stderrOutput, message); got != tt.expectWarning {
 					t.Errorf("warning %q present=%v, want %v; stderr:\n%s", message, got, tt.expectWarning, stderrOutput)
 				}
-				if got := compiler.GetExperimentalWarningCount(); (got == 1) != tt.expectWarning {
+				if got := compiler.BatchReport().ExperimentalWarnings; (got == 1) != tt.expectWarning {
 					t.Errorf("experimental warning count = %d, expectWarning=%v", got, tt.expectWarning)
 				}
 			})

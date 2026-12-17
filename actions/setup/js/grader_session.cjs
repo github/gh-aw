@@ -2,6 +2,7 @@
 
 const { isDeepStrictEqual } = require("node:util");
 const { calculateWorkingSetFromEntries } = require("./working_set_metrics_core.cjs");
+const { computeInclusiveInputTokens } = require("./input_token_accounting.cjs");
 const { ERR_GRADER_SESSION_INVALID } = require("./error_codes.cjs");
 const { isCollectorSessionCheckpoint, migrateLegacyAgyCheckpointEvent } = require("./session_checkpoint.cjs");
 
@@ -351,14 +352,30 @@ function createSessionLookups(session) {
   const usageEvents = proxyUsage.length ? proxyUsage : agentEvents.filter(event => event.type === "usage.report");
   const tokenUsageEntries = usageEvents.map(event => {
     const usage = isRecord(event.data.usage) ? event.data.usage : {};
+    const overflow = usage.overflowedTokens;
+    /** @param {string} key */
+    const observed = key => (overflow === undefined || (Array.isArray(overflow) && !overflow.includes(key)) ? count(usage[key]) : null);
+    const included = usage.inputTokensIncludeCache;
+    const inclusiveInput =
+      included === undefined || typeof included === "boolean"
+        ? computeInclusiveInputTokens({
+            provider: typeof event.data.provider === "string" ? event.data.provider : "",
+            inputTokens: observed("inputTokens"),
+            cacheReadTokens: observed("cacheReadInputTokens"),
+            cacheWriteTokens: observed("cacheCreationInputTokens"),
+            inputTokensIncludeCache: included,
+          })
+        : undefined;
     return {
       input_tokens: count(usage.inputTokens),
+      inclusive_input_tokens: count(inclusiveInput),
       output_tokens: count(usage.outputTokens),
       duration_ms: duration(event.data.durationMs),
       model: event.data.model,
     };
   });
   const totalInputTokens = sumMeasurements(tokenUsageEntries.map(entry => entry.input_tokens));
+  const totalInclusiveInputTokens = sumMeasurements(tokenUsageEntries.map(entry => entry.inclusive_input_tokens));
   const totalOutputTokens = sumMeasurements(tokenUsageEntries.map(entry => entry.output_tokens));
   const executionDuration = agentEvents.find(event => event.type === "execution.result" && duration(event.data.durationMs) !== null)?.data.durationMs;
   const totalDurationMs = sumMeasurements(tokenUsageEntries.map(entry => entry.duration_ms)) ?? duration(executionDuration);
@@ -377,7 +394,7 @@ function createSessionLookups(session) {
     .filter(event => event.data.status !== undefined || !safeJobOutcomeTypes.has(event.data.type))
     .map(event => event.data);
   const failedToolCalls = toolCalls.filter(isToolFailure).length;
-  const workingSet = calculateWorkingSetFromEntries(tokenUsageEntries).workingSet;
+  const workingSet = calculateWorkingSetFromEntries(tokenUsageEntries.map(entry => ({ input_tokens: entry.inclusive_input_tokens }))).workingSet;
   const trajectory = eventsOfType("trajectory.ir")
     .filter(event => event.provenance.phase === "agent")
     .at(-1)?.data;
@@ -390,6 +407,7 @@ function createSessionLookups(session) {
     toolCalls,
     tokenUsageEntries,
     totalInputTokens,
+    totalInclusiveInputTokens,
     totalOutputTokens,
     totalRequests: usageEvents.length,
     totalDurationMs,

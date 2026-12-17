@@ -603,16 +603,16 @@ func TestCompileDirectoryWorkQueueDispatcherFailuresAreFatal(t *testing.T) {
 				t.Fatal(err)
 			}
 			data := &workflow.WorkflowData{
-				Name: "worker", WorkflowID: "worker",
-				Slices: workflow.FeatureSlices{
+				DisplayName: "worker",
+				WorkflowID:  "worker",
+				Tools: &workflow.ToolsConfig{
 					WorkQueue: workqueueslice.Resolved{
 						Config:         workqueueslice.Config{Enabled: true, Worker: true},
 						PolicyResolved: true,
-						PolicyJSON:     `{"version":5}`,
 					},
 				},
 			}
-			err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{data}, CompileConfig{Strict: strict}, ".github/workflows", root, 0, 0)
+			err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{data}, workflow.WorkQueuePolicies{{PolicyJSON: `{"version":5}`}}, CompileConfig{Strict: strict}, ".github/workflows", root, 0, 0)
 			if !errors.Is(err, workflow.ErrWorkQueueDispatcherWorkflow) {
 				t.Fatalf("expected fatal dispatcher workflow error, got %v", err)
 			}
@@ -638,16 +638,16 @@ func TestCompileDirectoryKeepsWorkQueueDispatchersAfterCompileErrors(t *testing.
 		t.Fatal(err)
 	}
 	data := &workflow.WorkflowData{
-		Name: "worker", WorkflowID: "worker",
-		Slices: workflow.FeatureSlices{
+		DisplayName: "worker",
+		WorkflowID:  "worker",
+		Tools: &workflow.ToolsConfig{
 			WorkQueue: workqueueslice.Resolved{
 				Config:         workqueueslice.Config{Enabled: true, Worker: true},
 				PolicyResolved: true,
-				PolicyJSON:     `{"version":5}`,
 			},
 		},
 	}
-	if err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{data}, CompileConfig{}, ".github/workflows", root, 1, 0); err != nil {
+	if err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{data}, workflow.WorkQueuePolicies{{PolicyJSON: `{"version":5}`}}, CompileConfig{}, ".github/workflows", root, 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	dispatcher := filepath.Join(workflowsDir, "wq-reports.yml")
@@ -657,7 +657,7 @@ func TestCompileDirectoryKeepsWorkQueueDispatchersAfterCompileErrors(t *testing.
 	}
 
 	// The only queue participant failed to compile, so no policy reaches post-processing.
-	if err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), nil, CompileConfig{}, ".github/workflows", root, 0, 1); err != nil {
+	if err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), nil, nil, CompileConfig{}, ".github/workflows", root, 0, 1); err != nil {
 		t.Fatal(err)
 	}
 	content, err := os.ReadFile(dispatcher)

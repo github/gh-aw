@@ -385,7 +385,7 @@ The `cli` package exports many types used across its command implementations. Th
 | `TokenUsageEntry` | struct | Per-request token usage from the agent |
 | `TokenUsageSummary` | struct | Aggregated token usage for a workflow run |
 | `ToolCallDiffEntry` | struct | Per-tool-call diff entry between two audit runs |
-| `ToolCallInfo` | type alias | Alias for `workflow.ToolCallInfo` — a single tool call record |
+| `ToolCallInfo` | type alias | Alias for `agentlogs.ToolCallInfo` — a single tool call record |
 | `ToolCallsDiff` | struct | Full diff of tool calls between two audit runs |
 | `ToolCallsDiffSummary` | struct | Summary statistics for a tool calls diff |
 | `ToolTransition` | struct | A transition between tool calls in an agent episode |
@@ -412,7 +412,7 @@ The `cli` package exports many types used across its command implementations. Th
 | `WorkflowRunInfo` | struct | Summary of a workflow run from the GitHub API |
 | `WorkflowSpec` | struct | A fully resolved workflow specification with source metadata |
 | `WorkflowStats` | struct | Aggregate statistics for a workflow |
-| `LogMetrics` | type alias | Alias for `workflow.LogMetrics` — log parsing metrics |
+| `LogMetrics` | type alias | Alias for `agentlogs.LogMetrics` — log parsing metrics |
 | `LogParser[T]` | generic func type | Generic log-parser function type parameterized on analysis result |
 | `ExperimentState` | struct | State stored in `experiments/*` git branches (counts and run history) |
 | `ExperimentRunRecord` | struct | A single workflow run record in experiment state history |
@@ -909,7 +909,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | `compile_external_tools.go` | `RunSyftOnLockFiles` | `func RunSyftOnLockFiles(lockFiles []string, verbose bool, strict bool) error` | Generates SBOMs with Syft from images referenced by lock file manifests. |
 | `compile_external_tools.go` | `RunYamllintOnFiles` | `func RunYamllintOnFiles(lockFiles []string, verbose bool, strict bool) error` | Runs yamllint once across all provided lock files. |
 | `compile_external_tools.go` | `RunZizmorOnFiles` | `func RunZizmorOnFiles(lockFiles []string, verbose bool, strict bool) error` | Runs zizmor once across all provided lock files. |
-| `copilot_agent_logs.go` | `ParseCopilotCodingAgentLogMetrics` | `func ParseCopilotCodingAgentLogMetrics(logContent string, verbose bool) workflow.LogMetrics` | Parses GitHub Copilot coding agent logs, which use a different format than Copilot CLI logs. |
+| `copilot_agent_logs.go` | `ParseCopilotCodingAgentLogMetrics` | `func ParseCopilotCodingAgentLogMetrics(logContent string, verbose bool) LogMetrics` | Parses GitHub Copilot coding agent logs, which use a different format than Copilot CLI logs. |
 | `docker_images.go` | `IsDockerAvailable` | `func IsDockerAvailable(ctx context.Context) bool` | Checks if the Docker daemon is running and accessible. |
 | `docker_images.go` | `IsDockerImageAvailable` | `func IsDockerImageAvailable(ctx context.Context, image string) bool` | Checks if a Docker image is available locally. |
 | `docker_images.go` | `IsDockerImageDownloading` | `func IsDockerImageDownloading(image string) bool` | Checks if a Docker image is currently being downloaded. |
@@ -927,7 +927,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | `logs_artifact_set.go` | `ResolveArtifactFilter` | `func ResolveArtifactFilter(sets []string) []string` | Resolves named artifact sets to a filter list; returns nil for `ArtifactSetAll`. |
 | `logs_artifact_set.go` | `ValidArtifactSetNames` | `func ValidArtifactSetNames() []string` | Returns the valid artifact set names, derived dynamically from the artifact-set map. |
 | `logs_artifact_set.go` | `ValidateArtifactSets` | `func ValidateArtifactSets(sets []string) error` | Validates artifact set names, returning an error listing any unrecognized names. |
-| `logs_metrics.go` | `ExtractLogMetricsFromRun` | `func ExtractLogMetricsFromRun(processedRun ProcessedRun) workflow.LogMetrics` | Extracts log metrics from a processed run's log directory. |
+| `logs_metrics.go` | `ExtractLogMetricsFromRun` | `func ExtractLogMetricsFromRun(processedRun ProcessedRun) LogMetrics` | Extracts log metrics from a processed run's log directory. |
 | `mcp_safe_update_cache.go` | `CollectLockFileManifests` | `func CollectLockFileManifests(workflowsDir string) map[string]*workflow.GHAWManifest` | Collects manifests from lock files so they cannot be tampered with by the agent. |
 | `mcp_safe_update_cache.go` | `WritePriorManifestFile` | `func WritePriorManifestFile(cache map[string]*workflow.GHAWManifest) (string, error)` | Writes a prior-manifest cache file and returns its path; caller must remove it when done. |
 | `project_command.go` | `RunProjectNew` | `func RunProjectNew(ctx context.Context, config ProjectConfig) error` | Executes the project creation logic. |

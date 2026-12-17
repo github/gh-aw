@@ -786,7 +786,7 @@ func TestValidateGitHubGuardPolicyLockdownWarning(t *testing.T) {
 			assert.Contains(t, stderrOutput, "tools.github.lockdown: true")
 			assert.Contains(t, stderrOutput, "guard policy fields")
 			assert.Contains(t, stderrOutput, "will be ignored")
-			assert.Equal(t, 1, compiler.GetWarningCount())
+			assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 		})
 	}
 }
@@ -954,7 +954,7 @@ func TestValidateIntegrityReactions(t *testing.T) {
 		if enabled {
 			features["integrity-reactions"] = true
 		}
-		return &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: features}}}
+		return &WorkflowData{WorkflowPolicy: workflowpolicy.Resolved{Features: features}}
 	}
 
 	tests := []struct {
@@ -1177,7 +1177,7 @@ func TestGetDIFCProxyPolicyJSONWithReactions(t *testing.T) {
 		if enabled {
 			features["integrity-reactions"] = true
 		}
-		return &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: features}}}
+		return &WorkflowData{WorkflowPolicy: workflowpolicy.Resolved{Features: features}}
 	}
 
 	tests := []struct {
@@ -1330,7 +1330,7 @@ func TestValidateCLIProxyBashCompatibility(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateCLIProxyBashCompatibility(tt.toolsMap, "test-workflow")
+			err := validateCLIProxyBashCompatibility(NewTools(tt.toolsMap), "test-workflow")
 			if tt.shouldError {
 				require.Error(t, err)
 				errorField := tt.errorField

@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/goccy/go-yaml"
 )
 
@@ -40,31 +41,32 @@ var activationMetadataTriggerFields = map[string]struct{}{
 
 // buildActivationJob creates the activation job that handles timestamp checking, reactions, and locking.
 // This job depends on the pre-activation job if it exists, and runs before the main agent job.
-func (c *Compiler) buildActivationJob(data *WorkflowData, preActivationJobCreated bool, workflowRunRepoSafety string, lockFilename string) (*Job, error) {
-	ctx, err := c.newActivationJobBuildContext(data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
+func (in jobInputs) buildActivationJob(c *Compiler, data *WorkflowData, preActivationJobCreated bool, workflowRunRepoSafety string, lockFilename string) (*Job, []*ExpressionMapping, error) {
+	ctx, err := c.newActivationJobBuildContext(in, data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create activation job build context: %w", err)
+		return nil, nil, fmt.Errorf("failed to create activation job build context: %w", err)
 	}
 	if !c.workflowStrict(data) {
 		ctx.steps = append(ctx.steps, buildPolicyStrictEnforcementStep()...)
 	}
 
 	if err := c.addActivationFeedbackAndValidationSteps(ctx); err != nil {
-		return nil, fmt.Errorf("failed to add activation feedback and validation steps: %w", err)
+		return nil, nil, fmt.Errorf("failed to add activation feedback and validation steps: %w", err)
 	}
 	if err := c.addActivationRepositoryAndOutputSteps(ctx); err != nil {
-		return nil, fmt.Errorf("failed to add activation repository and output steps: %w", err)
+		return nil, nil, fmt.Errorf("failed to add activation repository and output steps: %w", err)
 	}
 	c.addActivationSkillInstallSteps(ctx)
 	if err := c.addActivationCommandAndLabelOutputs(ctx); err != nil {
-		return nil, fmt.Errorf("failed to add activation command and label outputs: %w", err)
+		return nil, nil, fmt.Errorf("failed to add activation command and label outputs: %w", err)
 	}
 	ctx.steps = append(ctx.steps, buildRuntimeFeaturesSummaryStep()...)
 
 	c.configureActivationNeedsAndCondition(ctx)
 	compilerActivationJobLog.Print("Generating prompt in activation job")
-	if err := c.generatePromptInActivationJob(&ctx.steps, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs); err != nil {
-		return nil, err
+	bindings, err := c.generatePromptInActivationJob(in, &ctx.steps, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
+	if err != nil {
+		return nil, nil, err
 	}
 	c.addWorkQueueSnapshotStep(ctx)
 	c.addActivationArtifactUploadStep(ctx)
@@ -72,13 +74,13 @@ func (c *Compiler) buildActivationJob(data *WorkflowData, preActivationJobCreate
 		ctx.steps = append(ctx.steps, "      - run: echo \"Activation success\"\n")
 	}
 
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		ctx.steps = append(ctx.steps, c.generateScriptModeCleanupStep(data))
 	}
 
 	permissions, err := c.buildActivationPermissions(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to build activation permissions: %w", err)
+		return nil, nil, fmt.Errorf("failed to build activation permissions: %w", err)
 	}
 
 	env := buildDailyAICActivationJobEnv(data)
@@ -94,9 +96,10 @@ func (c *Compiler) buildActivationJob(data *WorkflowData, preActivationJobCreate
 		Environment:                c.buildActivationEnvironment(ctx),
 		Env:                        env,
 		Steps:                      ctx.steps,
+		stepSlots:                  []jobStepSlot{ctx.runInfoSlot},
 		Outputs:                    ctx.outputs,
 		Needs:                      ctx.activationNeeds,
-	}, nil
+	}, bindings, nil
 }
 
 func addActivationInteractionPermissions(
@@ -296,19 +299,19 @@ func buildCentralizedCommandOnSection(commandEvents []string) string {
 // beforeActivationJobs is the list of custom job names that run before (i.e., are dependencies of) activation.
 // Passing nil or an empty slice means no custom jobs run before activation; expressions referencing any
 // custom job will be filtered out of the substitution step to avoid actionlint errors.
-func (c *Compiler) generatePromptInActivationJob(steps *[]string, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string, outputs map[string]string) error {
+func (c *Compiler) generatePromptInActivationJob(in jobInputs, steps *[]string, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string, outputs map[string]string) ([]*ExpressionMapping, error) {
 	compilerActivationJobLog.Print("Generating prompt steps in activation job")
 
 	// Use a string builder to collect the YAML
 	var yaml strings.Builder
 
-	// Call the existing generatePrompt method to get all the prompt steps
-	if err := c.generatePrompt(&yaml, data, preActivationJobCreated, beforeActivationJobs); err != nil {
-		return fmt.Errorf("generate credential-free prompt steps: %w", err)
+	bindings, err := c.generatePrompt(in, &yaml, data, preActivationJobCreated, beforeActivationJobs)
+	if err != nil {
+		return nil, fmt.Errorf("generate credential-free prompt steps: %w", err)
 	}
 	if systemPromptMode(data) != "" {
 		outputs["system_prompt_mode"] = "${{ steps.create-system-prompt.outputs.mode }}"
-		if lazySystemPromptSupported(data) {
+		if lazySystemPromptSupported(data, c.effectiveUseSamples(data)) {
 			outputs["system_prompt_manifest_sha256"] = "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"
 		}
 	}
@@ -316,12 +319,12 @@ func (c *Compiler) generatePromptInActivationJob(steps *[]string, data *Workflow
 	// Append the generated YAML content as a single string to steps
 	yamlContent, err := rewriteActivationPromptOutputs(yaml.String(), outputs)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	*steps = append(*steps, yamlContent)
 
 	compilerActivationJobLog.Print("Prompt generation steps added to activation job")
-	return nil
+	return bindings, nil
 }
 
 // generateResolveHostRepoStep generates a step that resolves the platform (host) repository
@@ -358,7 +361,7 @@ func (c *Compiler) generateResolveHostRepoStep(data *WorkflowData) string {
 // the checkout when the agent job will have a full repository checkout, because the activation job
 // runs before the agent job and needs independent access to workflow files for runtime imports during
 // prompt generation.
-func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData, fullCheckout bool) []string {
+func (c *Compiler) generateCheckoutGitHubFolderForActivation(registry *EngineRegistry, data *WorkflowData, fullCheckout bool) []string {
 	// Check if action-tag is specified - if so, skip checkout
 	if activationCheckoutDisabledByActionTag(data) {
 		compilerActivationJobLog.Print("Skipping .github checkout in activation: action-tag specified")
@@ -381,7 +384,7 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 	// to stage repository agents from the workflow repository, not the caller.
 	var extraPaths []string
 	if !fullCheckout {
-		extraPaths = c.activationSparseCheckoutExtraPaths(data)
+		extraPaths = c.activationSparseCheckoutExtraPaths(registry, data)
 	}
 
 	cm := NewCheckoutManager(nil)
@@ -391,8 +394,8 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 		cm.SetCrossRepoTargetRepo("${{ steps.resolve-host-repo.outputs.target_repo }}")
 		cm.SetCrossRepoTargetRef("${{ steps.resolve-host-repo.outputs.target_checkout_ref }}")
 		checkoutRef := cm.GetCrossRepoTargetRef()
-		if data.EngineConfig != nil && data.EngineConfig.CopilotSDK {
-			if !data.Slices.ActivationChecks.UsesCurrentActivationContext() {
+		if data.Engine != nil && data.Engine.CopilotSDK {
+			if !data.Triggers.ActivationChecks.UsesCurrentActivationContext() {
 				checkoutRef = fmt.Sprintf("${{ (steps.resolve-host-repo.outputs.target_repo == github.repository && %s) || steps.resolve-host-repo.outputs.target_checkout_ref }}", pullRequestBaseSHAExpression)
 			}
 		} else if prCheckoutRef := activationCheckoutRef(data, "steps.resolve-host-repo.outputs.target_checkout_ref"); prCheckoutRef != "" {
@@ -412,7 +415,7 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 		// checkout is only attempted for same-repo invocations where GITHUB_TOKEN works.
 		// For cross-repo scenarios, users can enable the checkout by configuring
 		// activation-github-token or activation-github-app in the workflow frontmatter.
-		if data.Slices.ActivationCredentials.MayUseGitHubToken() {
+		if data.Triggers.ActivationCredentials.MayUseGitHubToken() {
 			compilerActivationJobLog.Print("Activation token may use GITHUB_TOKEN — restricting cross-repo checkout to same-repo invocations")
 			checkoutSteps = addSameRepoIfConditionToSteps(checkoutSteps)
 		}
@@ -424,7 +427,7 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 }
 
 func needsActivationHostRepoCheckout(data *WorkflowData) bool {
-	return data != nil && hasWorkflowCallTrigger(data.On) && (!data.Slices.WorkflowPolicy.InlinedImports || (data.EngineConfig != nil && data.EngineConfig.CopilotSDK))
+	return data != nil && hasWorkflowCallTrigger(data.Triggers.YAML) && (!data.Prompt.InlinedImports || (data.Engine != nil && data.Engine.CopilotSDK))
 }
 
 // activationCheckoutDisabledByActionTag reports whether action-tag supplies setup
@@ -435,15 +438,15 @@ func activationCheckoutDisabledByActionTag(data *WorkflowData) bool {
 
 // activationSparseCheckoutExtraPaths returns additional activation-job sparse checkout
 // paths beyond the default .github and .agents directories.
-func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []string {
+func (c *Compiler) activationSparseCheckoutExtraPaths(registry *EngineRegistry, data *WorkflowData) []string {
 	var extraPaths []string
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		compilerActivationJobLog.Print("Dev mode: adding actions/setup to sparse-checkout to preserve local action post step")
 		extraPaths = append(extraPaths, "actions/setup")
 	}
 
 	defaultSparseCheckoutDirs := map[string]struct{}{".github": {}, ".agents": {}}
-	for _, folder := range c.engineRegistry.GetAllAgentManifestFolders() {
+	for _, folder := range registry.GetAllAgentManifestFolders() {
 		if !setutil.Contains(defaultSparseCheckoutDirs, folder) {
 			extraPaths = append(extraPaths, folder)
 		}
@@ -466,7 +469,7 @@ func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []stri
 			repoRoot = cwd
 		}
 	}
-	return resolveSymlinkExtraPaths(repoRoot, extraPaths)
+	return resolveSymlinkExtraPathsWithReads(&c.workflowReads, repoRoot, extraPaths)
 }
 
 // activationCheckoutRef returns the ref expression for activation checkout.
@@ -474,7 +477,7 @@ func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []stri
 // includes a pull request, or when on.activation-context: current opts out of the base
 // SHA pin. fallbackExpression must be a raw GitHub Actions expression without a ${{ }} wrapper.
 func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string {
-	if data == nil || data.Slices.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_review", "pull_request_review_comment") {
+	if data == nil || data.Triggers.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return ""
 	}
 	return fmt.Sprintf("${{ %s || %s }}", pullRequestBaseSHAExpression, fallbackExpression)
@@ -483,14 +486,14 @@ func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string
 // warnActivationContextCurrentPullRequest warns once per compile when on.activation-context: current
 // disables the pull request base SHA activation pin, so PR authors can change the agent's instructions.
 func (c *Compiler) warnActivationContextCurrentPullRequest(data *WorkflowData, markdownPath string) {
-	if data == nil || !data.Slices.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_review", "pull_request_review_comment") {
+	if data == nil || !data.Triggers.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return
 	}
 	compilerActivationJobLog.Print("on.activation-context: current disables the pull request base SHA activation pin")
 	msg := "on.activation-context: current loads the activation prompt, runtime imports, skills, and agent configuration " +
 		"from the pull request commit instead of the base SHA, so pull request authors can change the agent's instructions. " +
 		"Use the default activation-context: base unless every author who can trigger this workflow is trusted."
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", msg))
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", msg))
 	c.IncrementWarningCount()
 }
 
@@ -504,14 +507,14 @@ func onSectionHasAnyTrigger(onSection string, triggers ...string) bool {
 	}
 	if onValue, ok := parsed["on"]; ok {
 		for _, trigger := range triggers {
-			if frontmatterHasTrigger(onValue, trigger) {
+			if containsTrigger(onValue, trigger) {
 				return true
 			}
 		}
 		return false
 	}
 	for _, trigger := range triggers {
-		if frontmatterHasTrigger(parsed, trigger) {
+		if containsTrigger(parsed, trigger) {
 			return true
 		}
 	}
@@ -519,32 +522,19 @@ func onSectionHasAnyTrigger(onSection string, triggers ...string) bool {
 }
 
 func localSkillSparseCheckoutTopLevelDirs(data *WorkflowData) []string {
-	if data == nil {
-		return nil
-	}
-	refs := append([]SkillReference(nil), data.SkillReferences...)
-	if len(refs) == 0 && len(data.Skills) > 0 {
-		refs = make([]SkillReference, 0, len(data.Skills))
-		for _, skill := range data.Skills {
-			skill = strings.TrimSpace(skill)
-			if skill == "" {
-				continue
-			}
-			refs = append(refs, SkillReference{Skill: skill})
-		}
-	}
-	if len(refs) == 0 {
+	if data == nil || !data.Skills.Enabled() {
 		return nil
 	}
 
+	refs := data.Skills.References
 	seen := map[string]struct{}{}
 	result := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		spec := strings.TrimSpace(ref.Skill)
-		if !parseSkillRefSpec(spec).isLocal {
+		parsed := skills.ParseSpec(ref.Skill)
+		if !parsed.IsLocal {
 			continue
 		}
-		normalized := strings.TrimPrefix(strings.ReplaceAll(spec, "\\", "/"), "./")
+		normalized := strings.TrimPrefix(strings.ReplaceAll(parsed.Trimmed, "\\", "/"), "./")
 		if normalized == "" {
 			continue
 		}
@@ -644,11 +634,16 @@ func injectIfConditionAfterName(step, condition string) string {
 // resolveSymlinkExtraPaths includes repository-confined symlink targets found in
 // the sparse checkout paths. The compile-time tree may differ from the runtime ref.
 func resolveSymlinkExtraPaths(repoRoot string, extraPaths []string) []string {
+	return resolveSymlinkExtraPathsWithReads(nil, repoRoot, extraPaths)
+}
+
+func resolveSymlinkExtraPathsWithReads(reads *workflowReadRecorder, repoRoot string, extraPaths []string) []string {
 	if repoRoot == "" {
 		return extraPaths
 	}
 	scan := activationSymlinkScan{
 		repoRoot: repoRoot,
+		reads:    reads,
 		extra:    extraPaths,
 		existing: make(map[string]struct{}, len(extraPaths)),
 		visited:  make(map[string]struct{}),
@@ -671,6 +666,7 @@ func resolveSymlinkExtraPaths(repoRoot string, extraPaths []string) []string {
 
 type activationSymlinkScan struct {
 	repoRoot      string
+	reads         *workflowReadRecorder
 	extra         []string
 	pending       []string
 	existing      map[string]struct{}
@@ -759,8 +755,15 @@ func (s *activationSymlinkScan) addTarget(p string) {
 		target = filepath.Join(filepath.Dir(p), target)
 	}
 	target = filepath.Clean(target)
+	if !s.insideRoot(target) {
+		return
+	}
+	if s.reads != nil {
+		s.reads.recordRuntimeImport(p)
+		s.reads.recordRuntimeImport(target)
+	}
 	resolved, err := filepath.EvalSymlinks(target)
-	if !s.insideRoot(target) || (err == nil && !s.insideRoot(resolved)) {
+	if err == nil && !s.insideRoot(resolved) {
 		return
 	}
 	if err == nil {

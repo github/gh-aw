@@ -54,7 +54,7 @@ func ComputeGitHubAppManifestPermissions(frontmatterPermissions any, safeOutputs
 	// Merge() treats an explicit permissions map (even an empty one) as authoritative
 	// and clears any read-all/write-all shorthand on the receiver, so only merge when
 	// the safe-outputs config actually contributes permission scopes.
-	if safeOutputsPermissions := ComputePermissionsForSafeOutputs(safeOutputs); len(safeOutputsPermissions.permissions) > 0 {
+	if safeOutputsPermissions := ComputePermissionsForSafeOutputs(safeOutputs); len(safeOutputsPermissions.Permissions) > 0 {
 		permissions.Merge(safeOutputsPermissions)
 	}
 

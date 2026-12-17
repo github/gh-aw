@@ -40,6 +40,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 
@@ -127,7 +128,7 @@ func compileAllWorkflowFiles(ctx context.Context, compiler *workflow.Compiler, w
 	}
 
 	// Get warning count from compiler
-	stats.Warnings = compiler.GetWarningCount()
+	stats.Warnings = compiler.BatchReport().WarningCount
 
 	// Save action cache and update .gitattributes (shared post-compile helpers)
 	actionCache := compiler.GetSharedActionCache()
@@ -146,6 +147,7 @@ func compileModifiedFilesWithDependencies(ctx context.Context, compiler *workflo
 
 	// Clear screen before emitting new output in watch mode
 	console.ClearScreen()
+	actionpins.ResetContainerMappingNotices(compiler.GetSharedActionPinWarnings())
 
 	// Use dependency graph to determine what needs to be recompiled
 	var workflowsToCompile []string
@@ -181,7 +183,9 @@ func compileModifiedFilesWithDependencies(ctx context.Context, compiler *workflo
 
 	// Reset warning count before compilation
 	compiler.ResetWarningCount()
-	compiler.GetSharedActionResolver().ResetCommitReachability()
+	resolver := compiler.GetSharedActionResolver()
+	resolver.ResetResolutionMemo()
+	resolver.ResetCommitReachability()
 
 	// Track compilation statistics
 	stats := &CompilationStats{}
@@ -191,7 +195,7 @@ func compileModifiedFilesWithDependencies(ctx context.Context, compiler *workflo
 	}
 
 	// Get warning count from compiler
-	stats.Warnings = compiler.GetWarningCount()
+	stats.Warnings = compiler.BatchReport().WarningCount
 
 	// Save the action cache after compilations
 	actionCache := compiler.GetSharedActionCache()

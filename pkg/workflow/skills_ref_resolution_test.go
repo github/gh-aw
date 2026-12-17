@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -14,14 +15,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newTestSkillWorkflowData(specs []string) *WorkflowData {
-	refs := make([]SkillReference, 0, len(specs))
+func testSkills(specs ...string) skills.Config {
+	refs := make([]skills.Reference, 0, len(specs))
 	for _, s := range specs {
-		refs = append(refs, SkillReference{Skill: s})
+		refs = append(refs, skills.Reference{Skill: s})
 	}
-	data := &WorkflowData{}
-	applySkillsSlice(data, skills.Config{References: refs})
-	return data
+	return skills.Config{References: refs}
 }
 
 func withCapturedStderr(t *testing.T, fn func()) string {
@@ -53,14 +52,13 @@ func TestResolveFrontmatterSkillRefs_PinsNonSHARefUsingCache(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	compiler.actionCache = cache
 	compiler.actionResolver = resolver
-	data := newTestSkillWorkflowData([]string{"githubnext/skills@main"})
+	data := &WorkflowData{Skills: testSkills("githubnext/skills@main")}
 
 	output := withCapturedStderr(t, func() {
 		compiler.resolveFrontmatterSkillRefs(data, "workflow.md")
 	})
 
-	assert.Equal(t, "githubnext/skills@"+sha, data.Skills[0])
-	assert.Equal(t, "githubnext/skills@"+sha, data.SkillReferences[0].Skill)
+	assert.Equal(t, "githubnext/skills@"+sha, data.Skills.References[0].Skill)
 	assert.Empty(t, strings.TrimSpace(output), "no warning expected when resolution succeeds")
 }
 
@@ -74,55 +72,54 @@ func TestResolveFrontmatterSkillRefs_PinsNonSHARefWithNilContext(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	compiler.actionCache = cache
 	compiler.actionResolver = resolver
-	data := newTestSkillWorkflowData([]string{"githubnext/skills@main"})
+	data := &WorkflowData{Skills: testSkills("githubnext/skills@main")}
 	compiler.ctx = nil
 
 	output := withCapturedStderr(t, func() {
 		compiler.resolveFrontmatterSkillRefs(data, "workflow.md")
 	})
 
-	assert.Equal(t, "githubnext/skills@"+sha, data.Skills[0])
-	assert.Equal(t, "githubnext/skills@"+sha, data.SkillReferences[0].Skill)
+	assert.Equal(t, "githubnext/skills@"+sha, data.Skills.References[0].Skill)
 	assert.Empty(t, strings.TrimSpace(output), "no warning expected when resolution succeeds")
 }
 
 func TestResolveFrontmatterSkillRefs_LeavesFullSHAUnchanged(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	const sha = "1f181b37d3fe5862ab590648f25a292e345b5de6"
-	data := newTestSkillWorkflowData([]string{"githubnext/skills@" + sha})
+	data := &WorkflowData{Skills: testSkills("githubnext/skills@" + sha)}
 
 	output := withCapturedStderr(t, func() {
 		compiler.resolveFrontmatterSkillRefs(data, "workflow.md")
 	})
 
-	assert.Equal(t, "githubnext/skills@"+sha, data.Skills[0])
+	assert.Equal(t, "githubnext/skills@"+sha, data.Skills.References[0].Skill)
 	assert.Empty(t, strings.TrimSpace(output))
 }
 
 func TestResolveFrontmatterSkillRefs_WarnsWhenNoRefSpecified(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	data := newTestSkillWorkflowData([]string{"githubnext/skills@"})
+	data := &WorkflowData{Skills: testSkills("githubnext/skills@")}
 
 	output := withCapturedStderr(t, func() {
 		compiler.resolveFrontmatterSkillRefs(data, "workflow.md")
 	})
 
 	// Unpinned spec is kept as-is.
-	assert.Equal(t, "githubnext/skills@", data.Skills[0])
+	assert.Equal(t, "githubnext/skills@", data.Skills.References[0].Skill)
 	assert.Contains(t, output, "has no ref pinned")
 	assert.Contains(t, output, "warning")
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 }
 
 func TestResolveFrontmatterSkillRefs_LeavesLocalPathUnchanged(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	data := newTestSkillWorkflowData([]string{"skills/rig"})
+	data := &WorkflowData{Skills: testSkills("skills/rig")}
 
 	output := withCapturedStderr(t, func() {
 		compiler.resolveFrontmatterSkillRefs(data, "workflow.md")
 	})
 
-	assert.Equal(t, "skills/rig", data.Skills[0])
+	assert.Equal(t, "skills/rig", data.Skills.References[0].Skill)
 	assert.Empty(t, strings.TrimSpace(output))
 }
 
@@ -132,18 +129,19 @@ func TestResolveFrontmatterSkillRefs_WarnsAndKeepsUnpinnedRefOnResolutionFailure
 	resolver := NewActionResolver(cache)
 	// Mark this resolution as already failed so ResolveSHA short-circuits without
 	// attempting a network call.
-	resolver.failedResolutions[formatActionCacheKey("githubnext/does-not-exist", "no-such-ref")] = struct{}{}
+	resolver.markFailed(formatActionCacheKey("githubnext/does-not-exist", "no-such-ref"), errors.New("missing skill ref"))
 
 	compiler := NewCompiler(WithVersion("dev"))
 	compiler.actionCache = cache
 	compiler.actionResolver = resolver
-	data := newTestSkillWorkflowData([]string{"githubnext/does-not-exist@no-such-ref"})
+	data := &WorkflowData{Skills: testSkills("githubnext/does-not-exist@no-such-ref")}
 
 	output := withCapturedStderr(t, func() {
 		compiler.resolveFrontmatterSkillRefs(data, "workflow.md")
 	})
 
-	assert.Equal(t, "githubnext/does-not-exist@no-such-ref", data.Skills[0])
+	assert.Equal(t, "githubnext/does-not-exist@no-such-ref", data.Skills.References[0].Skill)
 	assert.Contains(t, output, "failed to resolve ref")
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Contains(t, output, "missing skill ref")
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 }

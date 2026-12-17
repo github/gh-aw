@@ -172,3 +172,229 @@ it.each(["skipped", "failure", "cancelled", ""])("ignores an authored checkout w
     fs.rmSync(temp, { recursive: true, force: true });
   }
 });
+
+it("uses the final successful checkout's depth when a shared destination overflows", () => {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-final-depth-")));
+  try {
+    fs.mkdirSync(path.join(temp, ".git"));
+    vi.stubEnv("GITHUB_WORKSPACE", temp);
+    vi.stubEnv("RUNNER_TEMP", temp);
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_COUNT", "3");
+    for (let index = 0; index < 3; index++) {
+      const prefix = `GH_AW_CHECKOUT_STATE_${index}_`;
+      vi.stubEnv(`${prefix}KEY`, index === 0 ? "root" : `checkout_${index}`);
+      vi.stubEnv(`${prefix}PATH`, index === 1 ? "./" : ".");
+      vi.stubEnv(`${prefix}REPOSITORY`, "org/repo");
+      vi.stubEnv(`${prefix}DYNAMIC`, "");
+      vi.stubEnv(`${prefix}OUTCOME`, index === 2 ? "skipped" : "success");
+      vi.stubEnv(`${prefix}FETCH_DEPTH`, index === 1 ? "0" : "");
+    }
+    const sha = "a".repeat(40);
+    vi.spyOn(childProcess, "execFileSync").mockImplementation((_command, args) => {
+      if (args.includes("config")) return "https://github.com/org/repo.git";
+      if (args.includes("HEAD^{commit}")) return sha;
+      if (args.includes("--is-shallow-repository")) return "false";
+      if (args.includes("for-each-ref") && args.includes("refs/remotes/")) throw Object.assign(new Error("spawnSync git ENOBUFS"), { code: "ENOBUFS" });
+      if (args.includes("for-each-ref") || args.includes("symbolic-ref")) return "";
+      throw new Error("Ref does not exist");
+    });
+    expect(capture()).toEqual({
+      root: [],
+      checkout_1: [{ repository: "org/repo", path: ".", sha, refs: [] }],
+      checkout_2: [],
+    });
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it.each([
+  ["keeps context refs when they fit", 1, true, false],
+  ["drops only optional context refs", 1377, false, false],
+  ["rejects oversized required PR refs", 1378, false, true],
+])("%s on full-history JSON overflow", (_label, pullCount, keepContext, reject) => {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-many-refs-")));
+  try {
+    fs.mkdirSync(path.join(temp, ".git"));
+    vi.stubEnv("GITHUB_WORKSPACE", temp);
+    vi.stubEnv("RUNNER_TEMP", temp);
+    vi.stubEnv("GITHUB_BASE_REF", "release");
+    vi.stubEnv("GITHUB_HEAD_REF", "");
+    vi.stubEnv("GITHUB_REF_NAME", "main");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_COUNT", "1");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_KEY", "root");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_PATH", ".");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_REPOSITORY", "org/large-repo");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_DYNAMIC", "");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_FETCH_DEPTH", "0");
+
+    const headSha = "a".repeat(40);
+    const mainSha = "b".repeat(40);
+    const releaseSha = "c".repeat(40);
+    const prSha = "d".repeat(40);
+    const context = [
+      { name: "refs/remotes/origin/HEAD", sha: mainSha },
+      { name: "refs/remotes/origin/main", sha: mainSha },
+      { name: "refs/remotes/origin/release", sha: releaseSha },
+    ];
+    const required = [{ name: "refs/remotes/origin/pr-head", sha: prSha }, ...Array.from({ length: pullCount }, (_, i) => ({ name: `refs/remotes/origin/pull/${String(i).padStart(4, "0")}/head`, sha: prSha }))];
+    const ordinary = keepContext ? Array.from({ length: 1350 }, (_, i) => ({ name: `refs/remotes/origin/self-care/branch-${String(i).padStart(4, "0")}`, sha: headSha })) : [];
+    const refs = [...context, ...required, ...ordinary];
+    const snapshot = refs => ({ root: [{ repository: "org/large-repo", path: ".", sha: headSha, refs }] });
+    const refOutput = refs.map(({ name, sha }) => `${name} ${sha}\n`).join("");
+    expect(Buffer.byteLength(refOutput)).toBeLessThan(128 * 1024);
+    expect(Buffer.byteLength(JSON.stringify(snapshot(refs)))).toBeGreaterThan(128 * 1024);
+
+    vi.spyOn(childProcess, "execFileSync").mockImplementation((_command, args) => {
+      if (args.includes("config")) return "https://github.com/org/large-repo.git\n";
+      if (args.includes("--is-shallow-repository")) return "false\n";
+      if (args.includes("symbolic-ref")) return "refs/remotes/origin/main\n";
+      if (args.includes("rev-parse")) return `${headSha}\n`;
+      if (args.includes("for-each-ref")) return refOutput;
+      throw new Error(`Unexpected Git command: ${args.join(" ")}`);
+    });
+
+    if (reject) {
+      expect(() => capture()).toThrow(/Pre-agent checkout state exceeds 128 KiB; reduce checkout\.fetch/);
+    } else {
+      expect(capture()).toEqual(snapshot(keepContext ? [...context, ...required] : required));
+    }
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it.each([
+  ["shallow checkout marked for full-history replay hitting JSON cap", "true", "0", false],
+  ["unmarked checkout that was unshallowed locally hitting JSON cap", "false", "", false],
+  ["shallow checkout marked for full-history replay hitting ENOBUFS", "true", "0", true],
+  ["unmarked checkout that was unshallowed locally hitting ENOBUFS", "false", "", true],
+])("rejects oversized refs with 128 KiB guidance (%s)", (_label, isShallow, configuredDepth, triggerEnobufs) => {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-reject-refs-")));
+  try {
+    fs.mkdirSync(path.join(temp, ".git"));
+    vi.stubEnv("GITHUB_WORKSPACE", temp);
+    vi.stubEnv("RUNNER_TEMP", temp);
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_COUNT", "1");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_KEY", "root");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_PATH", ".");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_REPOSITORY", "org/large-repo");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_DYNAMIC", "");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_FETCH_DEPTH", configuredDepth);
+
+    const sha = "a".repeat(40);
+    const refOutput = Array.from({ length: 1500 }, (_, i) => `refs/remotes/origin/branch-${String(i).padStart(4, "0")} ${sha}`).join("\n") + "\n";
+
+    vi.spyOn(childProcess, "execFileSync").mockImplementation((_command, args) => {
+      if (args.includes("config")) return "https://github.com/org/large-repo.git\n";
+      if (args.includes("--is-shallow-repository")) return `${isShallow}\n`;
+      if (args.includes("rev-parse")) return `${sha}\n`;
+      if (args.includes("for-each-ref")) {
+        if (triggerEnobufs) {
+          const err = new Error("spawnSync git ENOBUFS");
+          err.code = "ENOBUFS";
+          throw err;
+        }
+        return refOutput;
+      }
+      throw new Error(`Unexpected Git command: ${args.join(" ")}`);
+    });
+
+    expect(() => capture()).toThrow(/Pre-agent checkout state exceeds 128 KiB; reduce checkout\.fetch/);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it.each(["refs/remotes/origin/pull/42/head", "refs/remotes/origin/pr-head"])("replays a fetched PR prerequisite after ENOBUFS (%s)", prRef => {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-pr-replay-")));
+  const agent = path.join(temp, "agent");
+  const detection = path.join(temp, "detection");
+  fs.mkdirSync(agent);
+  fs.mkdirSync(detection);
+  const runGit = (cwd, ...args) =>
+    execFileSync("git", ["-C", cwd, "-c", "user.name=fixture", "-c", "user.email=fixture@example.com", ...args], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, HOME: temp, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" },
+    }).trim();
+  try {
+    runGit(agent, "init", "-q", "--initial-branch=main", "--template=");
+    fs.writeFileSync(path.join(agent, "doc"), "main\n");
+    runGit(agent, "add", ".");
+    runGit(agent, "commit", "-qm", "main");
+    const mainSha = runGit(agent, "rev-parse", "HEAD");
+    runGit(agent, "update-ref", "refs/remotes/origin/main", mainSha);
+    runGit(agent, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+
+    // The fork PR commit is reachable only via the fetched PR ref, not a branch or tag.
+    runGit(agent, "checkout", "-q", "--detach", mainSha);
+    fs.writeFileSync(path.join(agent, "fork-pr.txt"), "fork pr base\n");
+    runGit(agent, "add", ".");
+    runGit(agent, "commit", "-qm", "fork pr commit");
+    const prSha = runGit(agent, "rev-parse", "HEAD");
+    runGit(agent, "update-ref", prRef, prSha);
+    runGit(agent, "checkout", "-q", "main");
+
+    // Simulate a large repo where full refs/remotes/ + refs/tags/ overflows 128 KiB with ENOBUFS.
+    for (const [key, value] of Object.entries({
+      GITHUB_WORKSPACE: agent,
+      RUNNER_TEMP: temp,
+      GITHUB_BASE_REF: "",
+      GITHUB_HEAD_REF: "",
+      GITHUB_REF_NAME: "main",
+      GH_AW_CHECKOUT_STATE_COUNT: "1",
+      GH_AW_CHECKOUT_STATE_0_KEY: "root",
+      GH_AW_CHECKOUT_STATE_0_PATH: ".",
+      GH_AW_CHECKOUT_STATE_0_REPOSITORY: "org/huge-repo",
+      GH_AW_CHECKOUT_STATE_0_DYNAMIC: "",
+      GH_AW_CHECKOUT_STATE_0_FETCH_DEPTH: "0",
+    }))
+      vi.stubEnv(key, value);
+
+    const realExec = childProcess.execFileSync;
+    const captureSpy = vi.spyOn(childProcess, "execFileSync").mockImplementation((command, args, options) => {
+      if (command === "git" && args.includes("for-each-ref") && args.includes("refs/remotes/")) {
+        const err = new Error("spawnSync git ENOBUFS");
+        err.code = "ENOBUFS";
+        throw err;
+      }
+      return realExec(command, args, options);
+    });
+    const state = capture();
+    captureSpy.mockRestore();
+
+    expect(state.root[0].refs).toEqual([
+      { name: prRef, sha: prSha },
+      { name: "refs/remotes/origin/HEAD", sha: mainSha },
+      { name: "refs/remotes/origin/main", sha: mainSha },
+    ]);
+
+    // A full branch/tag clone does not fetch the PR ref.
+    runGit(temp, "clone", "-q", `file://${agent}`, detection);
+    runGit(detection, "checkout", "-q", "--detach", mainSha);
+
+    // Agent bases a change on the fork PR commit.
+    runGit(agent, "checkout", "-qb", "agent-pr-work", prSha);
+    fs.appendFileSync(path.join(agent, "fork-pr.txt"), "agent follow-up\n");
+    runGit(agent, "commit", "-qam", "agent follow-up");
+    const bundle = path.join(temp, "pr-change.bundle");
+    runGit(agent, "bundle", "create", bundle, `${prSha}..HEAD`);
+    vi.stubEnv("GITHUB_WORKSPACE", detection);
+    vi.stubEnv("GH_AW_DETECTION_CHECKOUT_PATHS", JSON.stringify(["."]));
+    expect(() => readBundleDiff(bundle, detection)).toThrow(/missing prerequisite/);
+
+    const restoreSpy = vi.spyOn(childProcess, "execFileSync").mockImplementation((command, args, options) => {
+      if (command === "git" && args.includes("fetch")) {
+        args = args.map(arg => (arg === "https://github.com/org/huge-repo.git" ? `file://${agent}` : arg));
+      }
+      return realExec(command, args, options);
+    });
+    restoreRefs(state.root[0], "checkout-secret", 0);
+    restoreSpy.mockRestore();
+
+    const diff = readBundleDiff(bundle, detection);
+    expect(diff).toContain("+agent follow-up");
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});

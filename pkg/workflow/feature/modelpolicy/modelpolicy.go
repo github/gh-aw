@@ -181,8 +181,6 @@ type ResolveOptions struct {
 	// When neither the main workflow nor any import defines aliases, Resolve
 	// returns BuiltinAliases directly so callers preserve the read-only fast path.
 	BuiltinAliases map[string][]string
-	// RepoAdaptiveRouting is the repository-level aw.json model_routing.adaptive default.
-	RepoAdaptiveRouting bool
 }
 
 // Resolved holds the resolved model policy, pricing, and routing settings for a
@@ -204,33 +202,21 @@ type Resolved struct {
 	ImportFacts            []ImportFact
 	RouterShortlist        []string
 	AdaptiveSetting        AdaptiveSetting
-	AdaptiveRouting        bool
 	AutoRouting            *AutoRoutingOutcome
-	Warnings               []string
-
-	policyErr   error
-	adaptiveErr error
 }
 
-// ValidatePolicy returns any main-workflow decode error in models or model.
-func (r Resolved) ValidatePolicy() error { return r.policyErr }
+// Diagnostics stay with engine setup until the two distinct validation boundaries.
+type Diagnostics struct {
+	Policy, Adaptive error
+	Warnings         []string
+}
 
-// ValidateAdaptive returns any main-workflow validation error in model-routing.adaptive.
-func (r Resolved) ValidateAdaptive() error { return r.adaptiveErr }
-
-// Validate returns the first policy or adaptive validation error on r.
-func (r Resolved) Validate() error {
-	if r.policyErr != nil {
-		return r.policyErr
+// Bind applies a repository default only when neither source nor imports chose a value.
+func Bind(r Resolved, repoDefault bool) AdaptiveSetting {
+	if r.AdaptiveSetting.Explicit {
+		return r.AdaptiveSetting
 	}
-	return r.adaptiveErr
-}
-
-// DryRun returns a copy of r with adaptive routing suppressed so dry-run
-// compilations never prepare or publish routing history branches.
-func (r Resolved) DryRun() Resolved {
-	r.AdaptiveRouting = false
-	return r
+	return AdaptiveSetting{Enabled: repoDefault}
 }
 
 // DeclaresMainModelOrRoutingChoice reports whether the main workflow declares a
@@ -240,14 +226,13 @@ func (r Resolved) DeclaresMainModelOrRoutingChoice() bool {
 	return r.MainModelDeclared || r.MainHasDefaultAlias || r.MainRoutingDeclared
 }
 
-// HasCustomAutoAlias reports whether the main workflow or any import declares
-// its own `auto` alias under `models:`.
-func (r Resolved) HasCustomAutoAlias() bool {
-	if _, ok := r.MainAliases["auto"]; ok {
+// HasCustomAlias checks declarations even when they repeat the built-in entries.
+func (r Resolved) HasCustomAlias(name string) bool {
+	if _, ok := r.MainAliases[name]; ok {
 		return true
 	}
 	for _, imported := range r.ImportedAliases {
-		if _, ok := imported["auto"]; ok {
+		if _, ok := imported[name]; ok {
 			return true
 		}
 	}
@@ -496,7 +481,8 @@ func decodeImportedModelRouting(cfg *Config, raw any) {
 
 // Resolve merges main and ordered imported model policy, pricing, alias,
 // shortlist, and adaptive-routing settings using the repository's precedence rules.
-func Resolve(main Config, imports []ImportEntry, opts ResolveOptions) (Resolved, error) {
+func Resolve(main Config, imports []ImportEntry, opts ResolveOptions) (Resolved, Diagnostics, error) {
+	diagnostics := Diagnostics{Policy: main.policyErr, Adaptive: main.adaptiveErr}
 	resolved := Resolved{
 		MainAliases:         cloneAliasMap(main.Aliases),
 		MainModelDeclared:   main.ModelDeclared,
@@ -504,8 +490,6 @@ func Resolve(main Config, imports []ImportEntry, opts ResolveOptions) (Resolved,
 		MainHasDefaultAlias: main.HasDefaultAlias,
 		MainRoutingDeclared: main.RoutingDeclared,
 		MainRouterDisabled:  main.RouterDisabled,
-		policyErr:           main.policyErr,
-		adaptiveErr:         main.adaptiveErr,
 	}
 
 	var (
@@ -532,7 +516,7 @@ func Resolve(main Config, imports []ImportEntry, opts ResolveOptions) (Resolved,
 		if cfg.RouterDisabled {
 			resolved.ImportedRouterDisabled = true
 		}
-		resolved.Warnings = append(resolved.Warnings, cfg.Warnings...)
+		diagnostics.Warnings = append(diagnostics.Warnings, cfg.Warnings...)
 		if len(cfg.Aliases) > 0 {
 			importedAliases = append(importedAliases, cloneAliasMap(cfg.Aliases))
 		}
@@ -543,7 +527,7 @@ func Resolve(main Config, imports []ImportEntry, opts ResolveOptions) (Resolved,
 			if cfg.DefaultPricing != nil {
 				importedPricing = cfg.DefaultPricing
 			} else if cfg.InvalidDefaultPricingWarning != "" {
-				resolved.Warnings = append(resolved.Warnings, cfg.InvalidDefaultPricingWarning)
+				diagnostics.Warnings = append(diagnostics.Warnings, cfg.InvalidDefaultPricingWarning)
 			}
 		}
 		if importedAdaptive == nil && cfg.Adaptive != nil {
@@ -560,7 +544,7 @@ func Resolve(main Config, imports []ImportEntry, opts ResolveOptions) (Resolved,
 	}
 	shortlist, err := resolveShortlists(shortlists)
 	if err != nil {
-		return Resolved{}, err
+		return Resolved{}, Diagnostics{}, err
 	}
 	resolved.RouterShortlist = shortlist
 	resolved.ImportedAliases = importedAliases
@@ -581,8 +565,8 @@ func Resolve(main Config, imports []ImportEntry, opts ResolveOptions) (Resolved,
 		resolved.DefaultPricing = clonePricingConfig(importedPricing)
 	}
 
-	resolved.AdaptiveSetting = resolveAdaptiveSetting(main.Adaptive, importedAdaptive, opts.RepoAdaptiveRouting)
-	return resolved, nil
+	resolved.AdaptiveSetting = resolveAdaptiveSetting(main.Adaptive, importedAdaptive)
+	return resolved, diagnostics, nil
 }
 
 // MergeAliases merges model alias definitions across three layers:
@@ -629,14 +613,14 @@ func resolveShortlists(shortlists [][]string) ([]string, error) {
 	return nil, nil
 }
 
-func resolveAdaptiveSetting(mainAdaptive, importedAdaptive *bool, repoDefault bool) AdaptiveSetting {
+func resolveAdaptiveSetting(mainAdaptive, importedAdaptive *bool) AdaptiveSetting {
 	if mainAdaptive != nil {
 		return AdaptiveSetting{Enabled: *mainAdaptive, Explicit: true}
 	}
 	if importedAdaptive != nil {
 		return AdaptiveSetting{Enabled: *importedAdaptive, Explicit: true}
 	}
-	return AdaptiveSetting{Enabled: repoDefault}
+	return AdaptiveSetting{}
 }
 
 func addPolicyTerms(target *map[string]struct{}, terms []string) {

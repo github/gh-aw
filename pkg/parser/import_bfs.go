@@ -285,7 +285,7 @@ func processQueueItem(item importQueueItem, baseDir string, cache *ImportCache, 
 	state.processedOrder = append(state.processedOrder, item.fullPath)
 	state.importPaths[item.fullPath] = item.importPath
 	state.processedItems[item.fullPath] = item
-	handled, err := handleAgentImportItem(item, state)
+	handled, err := handleAgentImportItem(item, state, cache)
 	if handled || err != nil {
 		return err
 	}
@@ -296,7 +296,7 @@ func processQueueItem(item importQueueItem, baseDir string, cache *ImportCache, 
 	return handleStandardImportItem(item, baseDir, cache, workflowFilePath, yamlContent, state)
 }
 
-func handleAgentImportItem(item importQueueItem, state *importBFSState) (bool, error) {
+func handleAgentImportItem(item importQueueItem, state *importBFSState, cache *ImportCache) (bool, error) {
 	fullPathSlash := filepath.ToSlash(item.fullPath)
 	isAgentFile := strings.Contains(fullPathSlash, "/.github/agents/") && strings.HasSuffix(strings.ToLower(fullPathSlash), ".md")
 	if !isAgentFile {
@@ -324,17 +324,15 @@ func handleAgentImportItem(item importQueueItem, state *importBFSState) (bool, e
 	}
 	importRelPath := assignAgentFilePath(state.acc, fullPathSlash, item.importPath, item.fullPath)
 	if len(item.inputs) == 0 {
-		state.acc.importPaths = append(state.acc.importPaths, importRelPath)
 		state.acc.promptImports = append(state.acc.promptImports, PromptImportEntry{ImportPath: importRelPath})
 		parserLog.Printf("Added agent import path for runtime-import: %s", importRelPath)
 		return true, nil
 	}
 	parserLog.Printf("Agent file has inputs - will be inlined instead of runtime-imported")
-	markdownContent, err := processIncludedFileWithVisited(item.fullPath, item.sectionName, false, state.visited)
+	markdownContent, err := processIncludedFileWithVisited(item.fullPath, item.sectionName, false, state.visited, cache)
 	if err != nil {
 		return true, fmt.Errorf("failed to process markdown from agent file '%s': %w", item.fullPath, err)
 	}
-	appendMarkdownWithSeparator(&state.acc.markdownBuilder, markdownContent)
 	state.acc.promptImports = append(state.acc.promptImports, PromptImportEntry{Markdown: markdownContent})
 	return true, nil
 }
@@ -395,7 +393,7 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 			return err
 		}
 		isWorkflowFile := isUnderWorkflowsDirectory(item.fullPath)
-		if err := validateIncludedFrontmatterWithFallback(item.fullPath, original.Frontmatter, isWorkflowFile, false); err != nil && isWorkflowFile {
+		if err := validateIncludedFrontmatterWithFallback(item.fullPath, original.Frontmatter, isWorkflowFile, false, cache); err != nil && isWorkflowFile {
 			return fmt.Errorf("invalid frontmatter in included file %s: %w", item.fullPath, err)
 		}
 		literals, err := yaml.Marshal(original.Frontmatter)
@@ -404,7 +402,7 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 		}
 		content = []byte("---\n" + string(literals) + "---\n" + original.Markdown)
 	}
-	if err := state.extractImportFields(content, item); err != nil {
+	if err := state.extractImportFields(content, item, cache); err != nil {
 		return err
 	}
 	idx := len(state.acc.frontmatters) - 1

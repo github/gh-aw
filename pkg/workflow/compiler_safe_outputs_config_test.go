@@ -1224,18 +1224,16 @@ func TestAddHandlerManagerConfigEnvVar(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
-				Tools:       tt.tools,
-				Slices: FeatureSlices{
-					TokenBroker: tokenbroker.Resolved{CopilotTask: tt.tokenBrokerCopilotTask},
-					Memory:      memory.Config{Comment: tt.commentMemory},
-				},
+				Tools:       NewTools(tt.tools),
+				TokenBroker: tokenbroker.Resolved{CopilotTask: tt.tokenBrokerCopilotTask},
 			}
+			workflowData.Tools.Memory = memory.Config{Comment: tt.commentMemory}
 			if tt.tools != nil {
 				wq, err := decodeWorkQueue(nil, tt.tools)
 				require.NoError(t, err)
-				workflowData.Slices.WorkQueue = wq
+				workflowData.Tools.WorkQueue = wq
 			}
 
 			var steps []string

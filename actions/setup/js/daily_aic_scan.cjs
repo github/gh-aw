@@ -7,6 +7,7 @@ const { API_READ_OPERATIONS, getErrorStatus, isQuotaError, isTransientError, saf
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_PAGES = 25;
+const MAX_CONCURRENT_RUNS = 5;
 const MAX_UNFILTERED_HISTORY_PAGES = 10;
 const UNFILTERED_HISTORY_PAGE_SIZE = 100;
 
@@ -16,6 +17,7 @@ const UNFILTERED_HISTORY_PAGE_SIZE = 100;
  * Missing entries and concurrent snapshots are safe misses, never zero usage.
  */
 async function scanDailyAICOnce({ github, context, budget, artifactClient, getRunAIC, listPage, token, fallbackAIC = 0, cachePath = AIC_SCAN_CACHE_FILE_PATH, now = Date.now() }) {
+  budget.beginConcurrentScan();
   const { owner, repo } = context.repo;
   const repository = `${owner}/${repo}`;
   const currentResponse = await budget.request(() => github.rest.actions.getWorkflowRun({ owner, repo, run_id: context.runId }), true, API_READ_OPERATIONS.CURRENT_RUN);
@@ -165,70 +167,85 @@ async function scanDailyAICOnce({ github, context, budget, artifactClient, getRu
   }
   if (!complete) throw new Error("Daily AIC workflow history exceeds the complete pagination window");
 
-  const countedRuns = [];
+  const runs = [...candidates.values()];
+  const countedRuns = new Array(runs.length);
   let cacheHits = 0;
-  try {
-    for (const run of candidates.values()) {
-      const cached = entries.get(run.id);
-      const hit = matchesCompletedRun(cached, run) && cached.source === "recorded";
-      core.info(
-        `[daily-workflow-aic] Resolving run AIC: ${JSON.stringify({
-          runId: run.id,
-          runAttempt: run.run_attempt,
-          conclusion: run.conclusion || "unknown",
-          cacheHit: hit,
-        })}`
-      );
-      let aic;
-      let reason;
-      let source;
-      let accountingReason;
-      if (hit) {
-        aic = cached.aic;
-        reason = "scan_cache";
-        source = "recorded";
-        accountingReason = cached.accountingReason;
-      } else {
-        try {
-          const inspection = { github, budget, accountingReason: undefined };
-          aic = await getRunAIC(artifactClient, run.id, token, owner, repo, run, inspection);
-          accountingReason = inspection.accountingReason;
-          reason = "artifact_accounting";
+  let nextIndex = 0;
+  let failure;
+  const worker = async () => {
+    try {
+      // A quota stop can still be propagating through an in-flight resolution.
+      while (!failure && !budget.quotaStop && nextIndex < runs.length) {
+        const index = nextIndex++;
+        const run = runs[index];
+        const cached = entries.get(run.id);
+        const hit = matchesCompletedRun(cached, run) && cached.source === "recorded";
+        core.info(
+          `[daily-workflow-aic] Resolving run AIC: ${JSON.stringify({
+            runId: run.id,
+            runAttempt: run.run_attempt,
+            conclusion: run.conclusion || "unknown",
+            cacheHit: hit,
+          })}`
+        );
+        let aic;
+        let reason;
+        let source;
+        let accountingReason;
+        if (hit) {
+          aic = cached.aic;
+          reason = "scan_cache";
           source = "recorded";
-        } catch (error) {
-          const status = getErrorStatus(error);
-          const canUseFallback = Number.isFinite(fallbackAIC) && fallbackAIC > 0 && !isQuotaError(error) && safeResponseHeaders(error?.response?.headers)["retry-after"] == null && (!status || isTransientError(error));
-          core.info(
-            `[daily-workflow-aic] Run AIC resolution failed: ${JSON.stringify({
-              runId: run.id,
-              runAttempt: run.run_attempt,
-              status: status || null,
-              error: getAPIReadFailure(error) || (error instanceof Error ? error.message : String(error)),
-              fallbackAvailable: canUseFallback,
-            })}`
-          );
-          if (!canUseFallback) throw error;
-          aic = fallbackAIC;
-          reason = "max_ai_credits_fallback";
-          source = "estimated";
-          core.warning(
-            `[daily-workflow-aic] Assuming max AI Credits after all accounting sources failed: ${JSON.stringify({
-              runId: run.id,
-              runAttempt: run.run_attempt,
-              assumedAIC: aic,
-              error: error instanceof Error ? error.message : String(error),
-              hint: "Check the artifact discovery/download diagnostics above. This is a conservative estimate, not measured usage or provider billing.",
-            })}`
-          );
+          accountingReason = cached.accountingReason;
+        } else {
+          try {
+            const inspection = { github, budget, accountingReason: undefined };
+            aic = await getRunAIC(artifactClient, run.id, token, owner, repo, run, inspection);
+            accountingReason = inspection.accountingReason;
+            reason = "artifact_accounting";
+            source = "recorded";
+          } catch (error) {
+            const status = getErrorStatus(error);
+            const canUseFallback = Number.isFinite(fallbackAIC) && fallbackAIC > 0 && !isQuotaError(error) && safeResponseHeaders(error?.response?.headers)["retry-after"] == null && (!status || isTransientError(error));
+            core.info(
+              `[daily-workflow-aic] Run AIC resolution failed: ${JSON.stringify({
+                runId: run.id,
+                runAttempt: run.run_attempt,
+                status: status || null,
+                error: getAPIReadFailure(error) || (error instanceof Error ? error.message : String(error)),
+                fallbackAvailable: canUseFallback,
+              })}`
+            );
+            if (!canUseFallback) throw error;
+            aic = fallbackAIC;
+            reason = "max_ai_credits_fallback";
+            source = "estimated";
+            core.warning(
+              `[daily-workflow-aic] Assuming max AI Credits after all accounting sources failed: ${JSON.stringify({
+                runId: run.id,
+                runAttempt: run.run_attempt,
+                assumedAIC: aic,
+                error: error instanceof Error ? error.message : String(error),
+                hint: "Check the artifact discovery/download diagnostics above. This is a conservative estimate, not measured usage or provider billing.",
+              })}`
+            );
+          }
         }
+        entries.set(run.id, { ...scanCacheEntry(run, aic, repository, current.workflow_id, now, source), accountingReason });
+        if (hit) {
+          cacheHits++;
+        }
+        core.info(`[daily-workflow-aic] Computed run AIC: ${JSON.stringify({ runId: run.id, aic, reason })}`);
+        countedRuns[index] = { ...run, aic, source, accountingReason };
       }
-      entries.set(run.id, { ...scanCacheEntry(run, aic, repository, current.workflow_id, now, source), accountingReason });
-      if (hit) {
-        cacheHits++;
-      }
-      core.info(`[daily-workflow-aic] Computed run AIC: ${JSON.stringify({ runId: run.id, aic, reason })}`);
-      countedRuns.push({ ...run, aic, source, accountingReason });
+    } catch (error) {
+      failure ??= { error };
     }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(MAX_CONCURRENT_RUNS, runs.length) }, worker));
+    if (failure) throw failure.error;
+    if (budget.quotaStop) throw budget.quotaStop;
   } finally {
     // This runs even after an API error. Partial snapshots accelerate recovery but
     // cannot authorize a later run without a new complete authoritative listing.

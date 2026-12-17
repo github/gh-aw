@@ -3,7 +3,6 @@ emoji: "🛡️"
 description: Daily deep-dive security audit of a rotating batch of actions/setup/* files
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 on:
   schedule: daily
   workflow_dispatch:

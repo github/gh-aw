@@ -45,7 +45,9 @@ func TestCompileWebhookTriggers(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, data.Connectors.WebhookSubscriptions, 1)
 	var triggers map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte(data.On), &triggers))
+	require.NoError(t, yaml.Unmarshal([]byte(data.Triggers.YAML), &triggers))
+	assert.Contains(t, data.Triggers.Names, "repository_dispatch")
+	assert.NotContains(t, data.Triggers.Names, "gateway-dispatch")
 	on := triggers["on"].(map[string]any)
 	assert.NotContains(t, on, "gateway")
 	assert.NotContains(t, on, "repos")
@@ -125,9 +127,8 @@ func TestWebhookTriggerLoweringPreservesSource(t *testing.T) {
 	original, err := json.Marshal(frontmatter)
 	require.NoError(t, err)
 	data := &WorkflowData{
-		WorkflowID:        "webhook-test",
-		ParsedFrontmatter: &FrontmatterConfig{},
-		Slices:            FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: triggeraccess.DefaultRoles()}},
+		WorkflowID: "webhook-test",
+		Triggers:   TriggerSummary{TriggerAccess: triggeraccess.Config{Roles: triggeraccess.DefaultRoles()}},
 	}
 	compiler := newWebhookCompiler()
 	lowered, err := compiler.processWebhookTriggers(frontmatter, data)
@@ -177,7 +178,7 @@ func TestCompileFirstClassWebhookTriggers(t *testing.T) {
 			require.Len(t, data.Connectors.WebhookSubscriptions, 1)
 			assert.Equal(t, tt.event, data.Connectors.WebhookSubscriptions[0].Event)
 			var triggers map[string]any
-			require.NoError(t, yaml.Unmarshal([]byte(data.On), &triggers))
+			require.NoError(t, yaml.Unmarshal([]byte(data.Triggers.YAML), &triggers))
 			on := triggers["on"].(map[string]any)
 			assert.NotContains(t, on, "gateway")
 			assert.NotContains(t, on, "projects-item")
@@ -331,8 +332,8 @@ func TestCompileWebhookNativeSelectors(t *testing.T) {
 	assert.NotContains(t, output, "check_project_status_transition")
 	assert.NotContains(t, output, "status_transition_ok")
 	assert.NotContains(t, output, "GH_AW_PROJECT_STATUS_CONFIG")
-	assert.NotContains(t, data.On, "status-transitions")
-	assert.NotContains(t, data.On, "security-alert")
+	assert.NotContains(t, data.Triggers.YAML, "status-transitions")
+	assert.NotContains(t, data.Triggers.YAML, "security-alert")
 	assert.Equal(t, 1, strings.Count(output, "name: Validate webhook relay"))
 }
 
@@ -407,9 +408,8 @@ func TestGatewayDispatchRejectsOtherTriggers(t *testing.T) {
 				var frontmatter map[string]any
 				require.NoError(t, yaml.Unmarshal([]byte("on:\n  "+trigger+"\n  gateway-dispatch:\n    projects-items: {project_id: PVT_example}\n"), &frontmatter))
 				_, err = newWebhookCompiler().processWebhookTriggers(frontmatter, &WorkflowData{
-					WorkflowID:        "webhook-test",
-					ParsedFrontmatter: &FrontmatterConfig{},
-					Slices:            FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: triggeraccess.DefaultRoles()}},
+					WorkflowID: "webhook-test",
+					Triggers:   TriggerSummary{TriggerAccess: triggeraccess.Config{Roles: triggeraccess.DefaultRoles()}},
 				})
 				require.ErrorContains(t, err, "on.gateway-dispatch is exclusive")
 			})

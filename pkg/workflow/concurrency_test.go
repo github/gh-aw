@@ -17,13 +17,13 @@ import (
 func TestCommentMemoryWorkflowConcurrencyNoCancellation(t *testing.T) {
 	for _, command := range []bool{false, true} {
 		data := &WorkflowData{
-			On: "on:\n  pull_request:",
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
+				YAML: "on:\n  pull_request:",
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
 				},
-				Memory: memory.Config{Comment: &CommentMemoryConfig{}},
 			},
+			Tools: &ToolsConfig{Memory: memory.Config{Comment: &CommentMemoryConfig{}}},
 		}
 		config := GenerateConcurrencyConfig(data, command)
 		if strings.Contains(config, "cancel-in-progress:") || !strings.Contains(config, "queue: max") {
@@ -181,7 +181,7 @@ This is a test workflow for concurrency behavior.
 			}
 
 			t.Logf("Workflow: %s", tt.description)
-			t.Logf("  On: %s", workflowData.On)
+			t.Logf("  On: %s", workflowData.Triggers.YAML)
 			t.Logf("  Concurrency: %s", workflowData.Concurrency)
 
 			// Check that the concurrency field matches expected pattern
@@ -211,9 +211,9 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "PR workflow should have dynamic concurrency with cancel and PR number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   pull_request:
-    types: [opened, synchronize]`,
+    types: [opened, synchronize]`},
 				Concurrency: "", // Empty, should be generated
 			},
 			isAliasTrigger: false,
@@ -225,9 +225,9 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Alias workflow should have dynamic concurrency without cancel",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
-    types: [opened, edited, reopened]`,
+    types: [opened, edited, reopened]`},
 				Concurrency: "", // Empty, should be generated
 			},
 			isAliasTrigger: true,
@@ -239,12 +239,12 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Mixed slash_command and PR workflow should cancel stale runs",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{
+					YAML: `on:
   slash_command: test-bot
   pull_request:
     types: [opened, synchronize]
   workflow_dispatch:`,
-				Slices: FeatureSlices{
 					Commands: commands.Config{
 						Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
 					},
@@ -259,13 +259,13 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Mixed command and PR workflow can disable queue max",
 			workflowData: &WorkflowData{
-				On: "on:\n  pull_request:\n  workflow_dispatch:",
-				Slices: FeatureSlices{
+				Triggers: TriggerSummary{
+					YAML: "on:\n  pull_request:\n  workflow_dispatch:",
 					Commands: commands.Config{
 						Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
 					},
-					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"group-concurrency-queue": false}},
 				},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"group-concurrency-queue": false}},
 			},
 			isAliasTrigger: true,
 			expected: `concurrency:
@@ -276,9 +276,9 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Push workflow should have dynamic concurrency with ref",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   push:
-    branches: [main]`,
+    branches: [main]`},
 				Concurrency: "", // Empty, should be generated
 			},
 			isAliasTrigger: false,
@@ -290,9 +290,9 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Regular workflow should use static concurrency without cancel",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   schedule:
-    - cron: "0 9 * * 1"`,
+    - cron: "0 9 * * 1"`},
 				Concurrency: "", // Empty, should be generated
 			},
 			isAliasTrigger: false,
@@ -304,9 +304,9 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Issue workflow should have dynamic concurrency with issue number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
-    types: [opened, edited]`,
+    types: [opened, edited]`},
 				Concurrency: "", // Empty, should be generated
 			},
 			isAliasTrigger: false,
@@ -318,9 +318,9 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Issue comment workflow should have dynamic concurrency with issue number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issue_comment:
-    types: [created, edited]`,
+    types: [created, edited]`},
 				Concurrency: "", // Empty, should be generated
 			},
 			isAliasTrigger: false,
@@ -332,11 +332,11 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Mixed issue and PR workflow should have dynamic concurrency with issue/PR number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
     types: [opened, edited]
   pull_request:
-    types: [opened, synchronize]`,
+    types: [opened, synchronize]`},
 				Concurrency: "", // Empty, should be generated
 			},
 			isAliasTrigger: false,
@@ -348,9 +348,9 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Discussion workflow should have dynamic concurrency with discussion number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   discussion:
-    types: [created, edited]`,
+    types: [created, edited]`},
 				Concurrency: "", // Empty, should be generated
 			},
 			isAliasTrigger: false,
@@ -362,11 +362,11 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Mixed issue and discussion workflow should have dynamic concurrency with issue/discussion number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
     types: [opened, edited]
   discussion:
-    types: [created, edited]`,
+    types: [created, edited]`},
 				Concurrency: "", // Empty, should be generated
 			},
 			isAliasTrigger: false,
@@ -378,9 +378,9 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Existing concurrency should not be overridden",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   pull_request:
-    types: [opened, synchronize]`,
+    types: [opened, synchronize]`},
 				Concurrency: `concurrency:
   group: "custom-group"`,
 			},
@@ -392,9 +392,9 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "slash_command input YAML should have dynamic concurrency with issue/PR number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   slash_command: test-bot
-  workflow_dispatch:`,
+  workflow_dispatch:`},
 				Concurrency: "",
 			},
 			isAliasTrigger: false,
@@ -406,10 +406,10 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "slash_command rendered YAML (issue_comment + workflow_dispatch) should have dynamic concurrency",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issue_comment:
     types: [created]
-  workflow_dispatch:`,
+  workflow_dispatch:`},
 				Concurrency: "",
 			},
 			isAliasTrigger: false,
@@ -421,12 +421,12 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "workflow_call worker uses hard-baked workflow ID to avoid caller-name deadlock",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   workflow_call:
     inputs:
       sentinel:
         required: true
-        type: string`,
+        type: string`},
 				WorkflowID:  "call-test-copilot-call-worker",
 				Concurrency: "",
 			},
@@ -439,8 +439,8 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "workflow_call without WorkflowID falls back to github.workflow plus run_id expression",
 			workflowData: &WorkflowData{
-				On: `on:
-  workflow_call:`,
+				Triggers: TriggerSummary{YAML: `on:
+  workflow_call:`},
 				WorkflowID:  "",
 				Concurrency: "",
 			},
@@ -453,9 +453,9 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "workflow_call mixed with workflow_dispatch still uses hard-baked ID and run_id",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   workflow_call:
-  workflow_dispatch:`,
+  workflow_dispatch:`},
 				WorkflowID:  "mixed-call-worker",
 				Concurrency: "",
 			},
@@ -468,10 +468,10 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "top-level concurrency can disable queue max feature",
 			workflowData: &WorkflowData{
-				On: "on:\n  schedule:\n    - cron: '0 0 * * *'",
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+				Triggers: TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"group-concurrency-queue": false,
-				}}},
+				}},
 			},
 			isAliasTrigger: false,
 			expected: `concurrency:
@@ -494,8 +494,8 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 func TestWorkQueueWorkerConcurrencyUsesRunIDUnlessExplicitlyConfigured(t *testing.T) {
 	worker := &WorkflowData{
 		WorkflowID: "worker",
-		Slices:     FeatureSlices{WorkQueue: workQueueWorkerSlice()},
-		EngineConfig: &EngineConfig{
+		Tools:      &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 	}
@@ -504,7 +504,7 @@ func TestWorkQueueWorkerConcurrencyUsesRunIDUnlessExplicitlyConfigured(t *testin
 		"on:\n  workflow_dispatch:",
 		"on:\n  schedule:\n    - cron: '0 * * * *'\n  workflow_dispatch:",
 	} {
-		worker.On = on
+		worker.Triggers.YAML = on
 		if got := GenerateConcurrencyConfig(worker, false); got != expected {
 			t.Errorf("GenerateConcurrencyConfig() = %q, want %q for triggers %q", got, expected, on)
 		}
@@ -517,9 +517,9 @@ func TestWorkQueueWorkerConcurrencyUsesRunIDUnlessExplicitlyConfigured(t *testin
 	if got := GenerateConcurrencyConfig(worker, false); got != worker.Concurrency {
 		t.Fatalf("GenerateConcurrencyConfig() = %q, want explicit config %q", got, worker.Concurrency)
 	}
-	worker.EngineConfig.Concurrency = "concurrency:\n  group: custom-agent"
-	if got := GenerateJobConcurrencyConfig(worker); got != worker.EngineConfig.Concurrency {
-		t.Fatalf("GenerateJobConcurrencyConfig() = %q, want explicit config %q", got, worker.EngineConfig.Concurrency)
+	worker.Engine.Concurrency = "concurrency:\n  group: custom-agent"
+	if got := GenerateJobConcurrencyConfig(worker); got != worker.Engine.Concurrency {
+		t.Fatalf("GenerateJobConcurrencyConfig() = %q, want explicit config %q", got, worker.Engine.Concurrency)
 	}
 }
 
@@ -534,8 +534,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "No default concurrency for workflow_dispatch-only with copilot engine",
 			workflowData: &WorkflowData{
-				On:           "on:\n  workflow_dispatch:",
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
+				Engine:   &EngineConfig{ID: "copilot"},
 			},
 			expected:    "",
 			description: "Copilot with workflow_dispatch-only should NOT get default concurrency (user intent, top-level group is sufficient)",
@@ -543,8 +543,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "No default concurrency for workflow_dispatch-only with claude engine",
 			workflowData: &WorkflowData{
-				On:           "on:\n  workflow_dispatch:",
-				EngineConfig: &EngineConfig{ID: "claude"},
+				Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
+				Engine:   &EngineConfig{ID: "claude"},
 			},
 			expected:    "",
 			description: "Claude with workflow_dispatch-only should NOT get default concurrency (user intent, top-level group is sufficient)",
@@ -552,8 +552,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "No default concurrency for push workflows",
 			workflowData: &WorkflowData{
-				On:           "on:\n  push:\n    branches: [main]",
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Triggers: TriggerSummary{YAML: "on:\n  push:\n    branches: [main]"},
+				Engine:   &EngineConfig{ID: "copilot"},
 			},
 			expected:    "",
 			description: "Push workflows should NOT get default concurrency (special case)",
@@ -561,8 +561,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "No default concurrency for issue workflows",
 			workflowData: &WorkflowData{
-				On:           "on:\n  issues:\n    types: [opened]",
-				EngineConfig: &EngineConfig{ID: "claude"},
+				Triggers: TriggerSummary{YAML: "on:\n  issues:\n    types: [opened]"},
+				Engine:   &EngineConfig{ID: "claude"},
 			},
 			expected:    "",
 			description: "Issue workflows should NOT get default concurrency (special case)",
@@ -570,7 +570,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Custom concurrency string (simple group)",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "claude",
 					Concurrency: `concurrency:
   group: "custom-group-${{ github.ref }}"`,
@@ -583,7 +583,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Custom concurrency with cancel-in-progress",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Concurrency: `concurrency:
   group: "custom-group"
@@ -598,8 +598,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Default concurrency for schedule with codex engine",
 			workflowData: &WorkflowData{
-				On:           "on:\n  schedule:\n    - cron: '0 0 * * *'",
-				EngineConfig: &EngineConfig{ID: "codex"},
+				Triggers: TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
+				Engine:   &EngineConfig{ID: "codex"},
 			},
 			expected: `concurrency:
   group: "gh-aw-codex-${{ github.workflow }}"
@@ -609,8 +609,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Default concurrency for workflow_dispatch combined with schedule",
 			workflowData: &WorkflowData{
-				On:           "on:\n  workflow_dispatch:\n  schedule:\n    - cron: '0 0 * * *'",
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:\n  schedule:\n    - cron: '0 0 * * *'"},
+				Engine:   &EngineConfig{ID: "copilot"},
 			},
 			expected: `concurrency:
   group: "gh-aw-copilot-${{ github.workflow }}"
@@ -620,8 +620,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "No default concurrency for slash_command input YAML (pre-rendered)",
 			workflowData: &WorkflowData{
-				On:           "on:\n  slash_command: test-bot\n  workflow_dispatch:",
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Triggers: TriggerSummary{YAML: "on:\n  slash_command: test-bot\n  workflow_dispatch:"},
+				Engine:   &EngineConfig{ID: "copilot"},
 			},
 			expected:    "",
 			description: "slash_command in input YAML should NOT get default concurrency (isSlashCommandWorkflow detects the synthetic event)",
@@ -629,8 +629,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "No default concurrency for slash_command rendered YAML (issue_comment + workflow_dispatch)",
 			workflowData: &WorkflowData{
-				On:           "on:\n  issue_comment:\n    types: [created]\n  workflow_dispatch:",
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Triggers: TriggerSummary{YAML: "on:\n  issue_comment:\n    types: [created]\n  workflow_dispatch:"},
+				Engine:   &EngineConfig{ID: "copilot"},
 			},
 			expected:    "",
 			description: "Rendered slash_command YAML (issue_comment + workflow_dispatch) should NOT get default concurrency (isIssueWorkflow detects it)",
@@ -638,8 +638,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Job discriminator appended to default group for schedule workflow",
 			workflowData: &WorkflowData{
-				On:                          "on:\n  schedule:\n    - cron: '0 0 * * *'",
-				EngineConfig:                &EngineConfig{ID: "copilot"},
+				Triggers:                    TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
+				Engine:                      &EngineConfig{ID: "copilot"},
 				ConcurrencyJobDiscriminator: "${{ inputs.finding_id }}",
 			},
 			expected: `concurrency:
@@ -650,8 +650,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Job discriminator appended when workflow_dispatch combined with schedule",
 			workflowData: &WorkflowData{
-				On:                          "on:\n  workflow_dispatch:\n  schedule:\n    - cron: '0 0 * * *'",
-				EngineConfig:                &EngineConfig{ID: "copilot"},
+				Triggers:                    TriggerSummary{YAML: "on:\n  workflow_dispatch:\n  schedule:\n    - cron: '0 0 * * *'"},
+				Engine:                      &EngineConfig{ID: "copilot"},
 				ConcurrencyJobDiscriminator: "${{ inputs.item_id }}",
 			},
 			expected: `concurrency:
@@ -662,8 +662,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Job discriminator ignored when workflow has special triggers (no default group generated)",
 			workflowData: &WorkflowData{
-				On:                          "on:\n  workflow_dispatch:",
-				EngineConfig:                &EngineConfig{ID: "copilot"},
+				Triggers:                    TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
+				Engine:                      &EngineConfig{ID: "copilot"},
 				ConcurrencyJobDiscriminator: "${{ inputs.finding_id }}",
 			},
 			expected:    "",
@@ -672,8 +672,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Job discriminator ignored when engine provides explicit concurrency",
 			workflowData: &WorkflowData{
-				On: "on:\n  schedule:\n    - cron: '0 0 * * *'",
-				EngineConfig: &EngineConfig{
+				Triggers: TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
+				Engine: &EngineConfig{
 					ID:          "copilot",
 					Concurrency: "concurrency:\n  group: \"engine-custom-group\"",
 				},
@@ -686,8 +686,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Job discriminator using github.run_id for universal uniqueness (schedule)",
 			workflowData: &WorkflowData{
-				On:                          "on:\n  schedule:\n    - cron: '0 0 * * *'",
-				EngineConfig:                &EngineConfig{ID: "copilot"},
+				Triggers:                    TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
+				Engine:                      &EngineConfig{ID: "copilot"},
 				ConcurrencyJobDiscriminator: "${{ github.run_id }}",
 			},
 			expected: `concurrency:
@@ -698,8 +698,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Job discriminator with claude engine and schedule trigger",
 			workflowData: &WorkflowData{
-				On:                          "on:\n  schedule:\n    - cron: '0 9 1 * *'",
-				EngineConfig:                &EngineConfig{ID: "claude"},
+				Triggers:                    TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 9 1 * *'"},
+				Engine:                      &EngineConfig{ID: "claude"},
 				ConcurrencyJobDiscriminator: "${{ inputs.organization || github.run_id }}",
 			},
 			expected: `concurrency:
@@ -710,9 +710,9 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "workflow_call default group uses workflow id namespace",
 			workflowData: &WorkflowData{
-				On:         "on:\n  workflow_call:\n    inputs:\n      item:\n        required: false\n        type: string\n  schedule:\n    - cron: '0 0 * * *'",
+				Triggers:   TriggerSummary{YAML: "on:\n  workflow_call:\n    inputs:\n      item:\n        required: false\n        type: string\n  schedule:\n    - cron: '0 0 * * *'"},
 				WorkflowID: "reviewer-worker",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
 			},
@@ -724,11 +724,11 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "generated job concurrency can disable queue max feature",
 			workflowData: &WorkflowData{
-				On:           "on:\n  schedule:\n    - cron: '0 0 * * *'",
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+				Triggers: TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
+				Engine:   &EngineConfig{ID: "copilot"},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"group-concurrency-queue": false,
-				}}},
+				}},
 			},
 			expected: `concurrency:
   group: "gh-aw-copilot-${{ github.workflow }}"`,
@@ -737,8 +737,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Job discriminator ignored when push trigger (special trigger, no default group)",
 			workflowData: &WorkflowData{
-				On:                          "on:\n  push:\n    branches: [main]",
-				EngineConfig:                &EngineConfig{ID: "copilot"},
+				Triggers:                    TriggerSummary{YAML: "on:\n  push:\n    branches: [main]"},
+				Engine:                      &EngineConfig{ID: "copilot"},
 				ConcurrencyJobDiscriminator: "${{ github.run_id }}",
 			},
 			expected:    "",
@@ -747,8 +747,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 		{
 			name: "Job discriminator with pull_request trigger (special trigger, no default group)",
 			workflowData: &WorkflowData{
-				On:                          "on:\n  pull_request:\n    types: [opened, synchronize]",
-				EngineConfig:                &EngineConfig{ID: "codex"},
+				Triggers:                    TriggerSummary{YAML: "on:\n  pull_request:\n    types: [opened, synchronize]"},
+				Engine:                      &EngineConfig{ID: "codex"},
 				ConcurrencyJobDiscriminator: "${{ github.run_id }}",
 			},
 			expected:    "",
@@ -993,9 +993,9 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Alias workflow should include issue/PR number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
-    types: [opened, edited]`,
+    types: [opened, edited]`},
 			},
 			isAliasTrigger: true,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}"},
@@ -1004,9 +1004,9 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Pure PR workflow should include PR number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   pull_request:
-    types: [opened, synchronize]`,
+    types: [opened, synchronize]`},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.pull_request.number || github.ref || github.run_id }}"},
@@ -1015,9 +1015,9 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Pure issue workflow should include issue number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
-    types: [opened, edited]`,
+    types: [opened, edited]`},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.issue.number || github.run_id }}"},
@@ -1026,11 +1026,11 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Mixed issue and PR workflow should include issue/PR number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
     types: [opened, edited]
   pull_request:
-    types: [opened, synchronize]`,
+    types: [opened, synchronize]`},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}"},
@@ -1039,9 +1039,9 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Pure discussion workflow should include discussion number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   discussion:
-    types: [created, edited]`,
+    types: [created, edited]`},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.discussion.number || github.run_id }}"},
@@ -1050,11 +1050,11 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Mixed issue and discussion workflow should include issue/discussion number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
     types: [opened, edited]
   discussion:
-    types: [created, edited]`,
+    types: [created, edited]`},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.issue.number || github.event.discussion.number || github.run_id }}"},
@@ -1063,9 +1063,9 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Push workflow should include github.ref",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   push:
-    branches: [main]`,
+    branches: [main]`},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.ref || github.run_id }}"},
@@ -1074,11 +1074,11 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Mixed push and PR workflow should use PR logic (PR takes priority)",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize]`,
+    types: [opened, synchronize]`},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.pull_request.number || github.ref || github.run_id }}"},
@@ -1087,9 +1087,9 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Other workflow should not include additional keys",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   schedule:
-    - cron: "0 9 * * 1"`,
+    - cron: "0 9 * * 1"`},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}"},
@@ -1098,9 +1098,9 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "slash_command input YAML should include issue/PR number",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   slash_command: test-bot
-  workflow_dispatch:`,
+  workflow_dispatch:`},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}"},
@@ -1109,10 +1109,10 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Mixed issues and workflow_dispatch should fall back to run_id for dispatch runs",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
     types: [opened, edited]
-  workflow_dispatch:`,
+  workflow_dispatch:`},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.issue.number || github.run_id }}"},
@@ -1121,10 +1121,10 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Mixed discussion and workflow_dispatch should fall back to run_id for dispatch runs",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   discussion:
     types: [created, edited]
-  workflow_dispatch:`,
+  workflow_dispatch:`},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.discussion.number || github.run_id }}"},
@@ -1133,7 +1133,7 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Label trigger shorthand PR workflow should include inputs.item_number fallback and label name",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   pull_request:
     types: [labeled]
   workflow_dispatch:
@@ -1141,8 +1141,7 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
       item_number:
         description: The number of the pull request
         required: true
-        type: string`,
-				HasDispatchItemNumber: true,
+        type: string`, HasDispatchItemNumber: true},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.pull_request.number || inputs.item_number || github.ref || github.run_id }}", "${{ github.event.label.name || github.run_id }}"},
@@ -1151,7 +1150,7 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Label trigger shorthand issue workflow should include inputs.item_number fallback and label name",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
     types: [labeled]
   workflow_dispatch:
@@ -1159,8 +1158,7 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
       item_number:
         description: The number of the issue
         required: true
-        type: string`,
-				HasDispatchItemNumber: true,
+        type: string`, HasDispatchItemNumber: true},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.issue.number || inputs.item_number || github.run_id }}", "${{ github.event.label.name || github.run_id }}"},
@@ -1169,7 +1167,7 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Label trigger shorthand discussion workflow should include inputs.item_number fallback and label name",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   discussion:
     types: [labeled]
   workflow_dispatch:
@@ -1177,8 +1175,7 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
       item_number:
         description: The number of the discussion
         required: true
-        type: string`,
-				HasDispatchItemNumber: true,
+        type: string`, HasDispatchItemNumber: true},
 			},
 			isAliasTrigger: false,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.discussion.number || inputs.item_number || github.run_id }}", "${{ github.event.label.name || github.run_id }}"},
@@ -1187,7 +1184,7 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
 		{
 			name: "Label command workflow should include label name in concurrency group",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
     types: [labeled]
   pull_request:
@@ -1199,8 +1196,7 @@ func TestBuildConcurrencyGroupKeys(t *testing.T) {
       item_number:
         description: The number of the issue, pull request, or discussion
         required: false
-        type: string`,
-				HasDispatchItemNumber: true,
+        type: string`, HasDispatchItemNumber: true},
 			},
 			isAliasTrigger: true,
 			expected:       []string{"gh-aw", "${{ github.workflow }}", "${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}", "${{ github.event.label.name || github.run_id }}"},
@@ -1237,10 +1233,10 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
 		{
 			name: "Alias workflow with pull request trigger should enable cancellation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{
+					YAML: `on:
   pull_request:
     types: [opened, synchronize]`,
-				Slices: FeatureSlices{
 					Commands: commands.Config{
 						Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
 					},
@@ -1253,9 +1249,9 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
 		{
 			name: "Command-only workflow should not enable cancellation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
-    types: [opened, edited]`,
+    types: [opened, edited]`},
 			},
 			isAliasTrigger: true,
 			expected:       false,
@@ -1264,11 +1260,11 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
 		{
 			name: "Command-only workflow with PR-like expanded On should not enable cancellation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{
+					YAML: `on:
   pull_request_review_comment:
   pull_request_target:
   workflow_dispatch:`,
-				Slices: FeatureSlices{
 					Commands: commands.Config{
 						Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request_review_comment": nil, "pull_request_target": nil}},
 					},
@@ -1281,8 +1277,8 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
 		{
 			name: "Label command with explicit PR trigger should enable cancellation",
 			workflowData: &WorkflowData{
-				On: "on:\n  pull_request:",
-				Slices: FeatureSlices{
+				Triggers: TriggerSummary{
+					YAML: "on:\n  pull_request:",
 					Commands: commands.Config{
 						Label: commands.LabelConfig{OtherEvents: map[string]any{"pull_request": nil}},
 					},
@@ -1295,9 +1291,9 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
 		{
 			name: "PR workflow should enable cancellation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   pull_request:
-    types: [opened, synchronize]`,
+    types: [opened, synchronize]`},
 			},
 			isAliasTrigger: false,
 			expected:       true,
@@ -1306,9 +1302,9 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
 		{
 			name: "Issue workflow should not enable cancellation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
-    types: [opened, edited]`,
+    types: [opened, edited]`},
 			},
 			isAliasTrigger: false,
 			expected:       false,
@@ -1317,11 +1313,11 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
 		{
 			name: "Mixed issue and PR workflow should enable cancellation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
     types: [opened, edited]
   pull_request:
-    types: [opened, synchronize]`,
+    types: [opened, synchronize]`},
 			},
 			isAliasTrigger: false,
 			expected:       true,
@@ -1330,9 +1326,9 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
 		{
 			name: "Other workflow should not enable cancellation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   schedule:
-    - cron: "0 9 * * 1"`,
+    - cron: "0 9 * * 1"`},
 			},
 			isAliasTrigger: false,
 			expected:       false,
@@ -1529,7 +1525,7 @@ func TestHasSpecialTriggers(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			wd := &WorkflowData{On: tt.on}
+			wd := &WorkflowData{Triggers: TriggerSummary{YAML: tt.on}}
 			result := hasSpecialTriggers(wd)
 			if result != tt.expected {
 				t.Errorf("hasSpecialTriggers() for %q = %v, want %v: %s", tt.name, result, tt.expected, tt.desc)
@@ -1555,9 +1551,9 @@ func TestHasBotSelfCancelRisk(t *testing.T) {
 		{
 			name: "slash_command with github-app is at risk",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   slash_command:
-    name: test`,
+    name: test`},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			expected:    true,
@@ -1566,9 +1562,9 @@ func TestHasBotSelfCancelRisk(t *testing.T) {
 		{
 			name: "issue_comment with github-app is at risk",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issue_comment:
-    types: [created]`,
+    types: [created]`},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			expected:    true,
@@ -1577,11 +1573,11 @@ func TestHasBotSelfCancelRisk(t *testing.T) {
 		{
 			name: "mixed pull_request and issue_comment with broker is at risk",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   pull_request:
     types: [opened]
   issue_comment:
-    types: [created]`,
+    types: [created]`},
 				SafeOutputs: &SafeOutputsConfig{TokenBroker: true},
 			},
 			expected:    true,
@@ -1590,10 +1586,7 @@ func TestHasBotSelfCancelRisk(t *testing.T) {
 		{
 			name: "command trigger with github-app is at risk",
 			workflowData: &WorkflowData{
-				On: `on:`,
-				Slices: FeatureSlices{
-					Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test-bot"}}},
-				},
+				Triggers:    TriggerSummary{YAML: `on:`, Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test-bot"}}}},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			expected:    true,
@@ -1602,9 +1595,9 @@ func TestHasBotSelfCancelRisk(t *testing.T) {
 		{
 			name: "slash_command without github-app is NOT at risk",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   slash_command:
-    name: test`,
+    name: test`},
 				SafeOutputs: &SafeOutputsConfig{},
 			},
 			expected:    false,
@@ -1613,9 +1606,9 @@ func TestHasBotSelfCancelRisk(t *testing.T) {
 		{
 			name: "issue-only trigger with github-app is NOT at risk",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
-    types: [opened]`,
+    types: [opened]`},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			expected:    false,
@@ -1624,9 +1617,9 @@ func TestHasBotSelfCancelRisk(t *testing.T) {
 		{
 			name: "PR trigger with github-app is NOT at risk",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   pull_request:
-    types: [opened]`,
+    types: [opened]`},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			expected:    false,
@@ -1635,9 +1628,9 @@ func TestHasBotSelfCancelRisk(t *testing.T) {
 		{
 			name: "no safe-outputs is NOT at risk",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issue_comment:
-    types: [created]`,
+    types: [created]`},
 				SafeOutputs: nil,
 			},
 			expected:    false,
@@ -1675,9 +1668,9 @@ func TestBotActorIsolationInConcurrencyKeys(t *testing.T) {
 		{
 			name: "slash_command with github-app gets bot-actor isolation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   slash_command:
-    name: test`,
+    name: test`},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			isAliasTrigger: false,
@@ -1687,9 +1680,9 @@ func TestBotActorIsolationInConcurrencyKeys(t *testing.T) {
 		{
 			name: "issue_comment with github-app gets bot-actor isolation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issue_comment:
-    types: [created]`,
+    types: [created]`},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			isAliasTrigger: false,
@@ -1699,10 +1692,7 @@ func TestBotActorIsolationInConcurrencyKeys(t *testing.T) {
 		{
 			name: "command trigger with github-app gets bot-actor isolation",
 			workflowData: &WorkflowData{
-				On: `on:`,
-				Slices: FeatureSlices{
-					Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test-bot"}}},
-				},
+				Triggers:    TriggerSummary{YAML: `on:`, Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test-bot"}}}},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			isAliasTrigger: true,
@@ -1712,9 +1702,9 @@ func TestBotActorIsolationInConcurrencyKeys(t *testing.T) {
 		{
 			name: "slash_command without github-app does NOT get bot-actor isolation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   slash_command:
-    name: test`,
+    name: test`},
 				SafeOutputs: &SafeOutputsConfig{},
 			},
 			isAliasTrigger: false,
@@ -1724,9 +1714,9 @@ func TestBotActorIsolationInConcurrencyKeys(t *testing.T) {
 		{
 			name: "issue_comment without safe-outputs does NOT get bot-actor isolation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issue_comment:
-    types: [created]`,
+    types: [created]`},
 				SafeOutputs: nil,
 			},
 			isAliasTrigger: false,
@@ -1736,9 +1726,9 @@ func TestBotActorIsolationInConcurrencyKeys(t *testing.T) {
 		{
 			name: "issues-only with github-app does NOT get bot-actor isolation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issues:
-    types: [opened]`,
+    types: [opened]`},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			isAliasTrigger: false,
@@ -1787,9 +1777,9 @@ func TestGenerateConcurrencyConfigWithBotIsolation(t *testing.T) {
 		{
 			name: "slash_command with github-app uses bot-actor isolation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   slash_command:
-    name: test`,
+    name: test`},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			isAliasTrigger: false,
@@ -1801,10 +1791,10 @@ func TestGenerateConcurrencyConfigWithBotIsolation(t *testing.T) {
 		{
 			name: "issue_comment with github-app uses bot-actor isolation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   issue_comment:
     types: [created]
-  workflow_dispatch:`,
+  workflow_dispatch:`},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			isAliasTrigger: false,
@@ -1816,11 +1806,11 @@ func TestGenerateConcurrencyConfigWithBotIsolation(t *testing.T) {
 		{
 			name: "mixed pull_request and issue_comment with broker uses bot-actor isolation",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   pull_request:
     types: [opened]
   issue_comment:
-    types: [created]`,
+    types: [created]`},
 				SafeOutputs: &SafeOutputsConfig{TokenBroker: true},
 			},
 			expected: `concurrency:
@@ -1831,9 +1821,9 @@ func TestGenerateConcurrencyConfigWithBotIsolation(t *testing.T) {
 		{
 			name: "slash_command without github-app uses standard concurrency key",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   slash_command:
-    name: test`,
+    name: test`},
 				SafeOutputs: &SafeOutputsConfig{},
 			},
 			isAliasTrigger: false,
@@ -1845,9 +1835,9 @@ func TestGenerateConcurrencyConfigWithBotIsolation(t *testing.T) {
 		{
 			name: "Custom concurrency is preserved unchanged even with bot risk",
 			workflowData: &WorkflowData{
-				On: `on:
+				Triggers: TriggerSummary{YAML: `on:
   slash_command:
-    name: test`,
+    name: test`},
 				Concurrency: `concurrency:
   group: "custom-group-${{ github.event.issue.number }}"
   cancel-in-progress: true`,

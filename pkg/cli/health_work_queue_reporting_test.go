@@ -133,8 +133,7 @@ func TestHealthWorkQueueDetectsCompiledEnvironmentMarker(t *testing.T) {
 					tool = "\n    worker: true"
 				}
 				require.NoError(t, os.WriteFile(source, []byte("---\non: workflow_dispatch\nengine: "+engine+"\ntools:\n  work-queue: "+tool+"\n---\nProcess queue work.\n"), 0o600))
-				compiler := workflow.NewCompiler()
-				compiler.SetApprove(true)
+				compiler := workflow.NewFileCompiler(workflow.CompilerOptions{Approve: true})
 				require.NoError(t, compiler.CompileWorkflow(source))
 				content, err := os.ReadFile(filepath.Join(dir, "worker.lock.yml"))
 				require.NoError(t, err)

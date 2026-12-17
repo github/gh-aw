@@ -23,7 +23,7 @@ func inferSingleCheckoutRepositoryForGitHubAppOwner(data *WorkflowData) string {
 		return ""
 	}
 
-	checkoutMgr := NewCheckoutManager(data.Slices.Checkout.Entries)
+	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 	var repository string
 	for _, entry := range checkoutMgr.ordered {
 		if entry.key.repository == "" {
@@ -40,7 +40,7 @@ func inferSingleCheckoutRepositoryForGitHubAppOwner(data *WorkflowData) string {
 		}
 	}
 
-	if repository == "" && hasWorkflowCallTrigger(data.On) {
+	if repository == "" && hasWorkflowCallTrigger(data.Triggers.YAML) {
 		githubAppOwnerDerivationLog.Print("No explicit checkout.repository found for workflow_call; using needs.activation.outputs.target_repo as owner source")
 		return activationTargetRepoExpr
 	}

@@ -168,7 +168,6 @@ imports:
   - shared/reporting.md
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: workflow_runs_sampled
     question: Did the agent sample recent agentic workflow runs and inspect their ambient context?

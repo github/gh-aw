@@ -16,7 +16,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	experimentsslice "github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -89,8 +88,8 @@ func TestGenerateExperimentSteps_Empty(t *testing.T) {
 func TestGenerateExperimentSteps_Generated(t *testing.T) {
 	c := &Compiler{}
 	data := &WorkflowData{
-		WorkflowID: "my-workflow",
-		Slices:     FeatureSlices{Experiments: testExperiment("feature1", "A", "B")},
+		WorkflowID:  "my-workflow",
+		Experiments: testExperiment("feature1", "A", "B"),
 	}
 	steps := c.generateExperimentSteps(data)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
@@ -113,10 +112,10 @@ func TestGenerateExperimentSteps_CacheStorage(t *testing.T) {
 	c := &Compiler{}
 	data := &WorkflowData{
 		WorkflowID: "my-workflow",
-		Slices: FeatureSlices{Experiments: experimentsslice.Config{
+		Experiments: experimentsslice.Config{
 			Storage:     experimentsslice.StorageCache,
 			Experiments: map[string]*ExperimentConfig{"feature1": {Variants: []string{"A", "B"}}},
-		}},
+		},
 	}
 	steps := c.generateExperimentSteps(data)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
@@ -143,9 +142,8 @@ func TestGenerateExperimentSteps_SpecJSON(t *testing.T) {
 	})
 	require.NoError(t, err)
 	data := &WorkflowData{
-		FrontmatterHash: "frontmatter-hash",
-		BodyHash:        "body-hash",
-		Slices:          FeatureSlices{Experiments: cfg},
+		Document:    WorkflowDocument{FrontmatterHash: "frontmatter-hash", BodyHash: "body-hash"},
+		Experiments: cfg,
 	}
 	steps := c.generateExperimentSteps(data)
 	joined := strings.Join(steps, "")
@@ -154,16 +152,16 @@ func TestGenerateExperimentSteps_SpecJSON(t *testing.T) {
 }
 
 func TestExperimentHarnessVersionUsesAvailableCompiledHashes(t *testing.T) {
-	assert.Equal(t, "frontmatter-hash:body-hash", experimentHarnessVersion(&WorkflowData{FrontmatterHash: "frontmatter-hash", BodyHash: "body-hash"}))
-	assert.Equal(t, "frontmatter-hash", experimentHarnessVersion(&WorkflowData{FrontmatterHash: "frontmatter-hash"}))
-	assert.Equal(t, "body-hash", experimentHarnessVersion(&WorkflowData{BodyHash: "body-hash"}))
+	assert.Equal(t, "frontmatter-hash:body-hash", experimentHarnessVersion(&WorkflowData{Document: WorkflowDocument{FrontmatterHash: "frontmatter-hash", BodyHash: "body-hash"}}))
+	assert.Equal(t, "frontmatter-hash", experimentHarnessVersion(&WorkflowData{Document: WorkflowDocument{FrontmatterHash: "frontmatter-hash"}}))
+	assert.Equal(t, "body-hash", experimentHarnessVersion(&WorkflowData{Document: WorkflowDocument{BodyHash: "body-hash"}}))
 	assert.Equal(t, "unknown", experimentHarnessVersion(&WorkflowData{}))
 }
 
 func TestGenerateExperimentSteps_SingleQuoteEscaping(t *testing.T) {
 	c := &Compiler{}
 	data := &WorkflowData{
-		Slices: FeatureSlices{Experiments: testExperiment("variant", "Bob's choice", "Alice's choice")},
+		Experiments: testExperiment("variant", "Bob's choice", "Alice's choice"),
 	}
 	steps := c.generateExperimentSteps(data)
 	joined := strings.Join(steps, "")
@@ -229,11 +227,9 @@ func TestWriteSubagentModelDeclarationsExperimentExpressions(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Slices: FeatureSlices{
-					Experiments: testExperiment("subagent_model", "small", "large"),
-					ModelPolicy: modelpolicy.Resolved{
-						Aliases: map[string][]string{"small": {"copilot/gpt-5-mini"}, "large": {"copilot/gpt-5.4"}},
-					},
+				Experiments: testExperiment("subagent_model", "small", "large"),
+				ModelPolicy: modelpolicy.Resolved{
+					Aliases: map[string][]string{"small": {"copilot/gpt-5-mini"}, "large": {"copilot/gpt-5.4"}},
 				},
 				SubAgentModels: []parser.SubAgentModel{{Name: "reader", Model: test.model}},
 			}
@@ -401,20 +397,20 @@ func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
 	compiler.markdownPath = filepath.Join(workflows, "workflow.md")
 
 	for _, ordered := range []bool{true, false} {
-		data := &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}}, ImportPaths: []string{importPath}}
+		data := &WorkflowData{Prompt: PromptConfig{InlinedImports: true, ImportPaths: []string{importPath}}}
 		if ordered {
-			data.PromptImports = []parser.PromptImportEntry{{ImportPath: importPath}}
+			data.Prompt.PromptImports = []parser.PromptImportEntry{{ImportPath: importPath}}
 		}
-		chunks, mappings, err := compiler.processPromptImportEntries(data)
+		chunks, mappings, err := compiler.processPromptImportEntries(compiler.markdownPath, data)
 		require.NoError(t, err)
 		prompt := strings.Join(chunks, "\n")
 		require.Contains(t, prompt, "model: __GH_AW_EXPERIMENTS_SUBAGENT_MODEL__")
 		require.Len(t, mappings, 1)
 		assert.Equal(t, "GH_AW_EXPERIMENTS_SUBAGENT_MODEL", mappings[0].EnvVar)
 		assert.Equal(t, "steps.pick-experiment.outputs.subagent_model", mappings[0].Content)
-		manifest := &GHAWManifest{
-			MarkdownMetadata: compiler.collectMarkdownMetadata(&WorkflowData{CompiledPromptMarkdown: []string{prompt}}),
-		}
+		compiler.compileState.compiledPromptMarkdown = []string{prompt}
+		full, _ := compiler.collectMarkdownMetadataCatalogs(&WorkflowData{})
+		manifest := &GHAWManifest{MarkdownMetadata: full}
 		require.NoError(t, populateManifestMetadata(manifest))
 		require.Len(t, manifest.AgentMetadata, 1)
 		metadataDir := filepath.Join(workspace, "runtime")
@@ -501,7 +497,7 @@ func TestBuildExperimentArtifactDownloadStep_Empty(t *testing.T) {
 	assert.Empty(t, steps, "no steps when experiments is nil")
 
 	data := &WorkflowData{WorkflowID: "test-wf"}
-	data.Slices.Experiments.Experiments = map[string]*ExperimentConfig{}
+	data.Experiments.Experiments = map[string]*ExperimentConfig{}
 	steps = buildExperimentArtifactDownloadSteps(data, getActionPin)
 	assert.Empty(t, steps, "no steps when experiments is empty")
 }
@@ -509,9 +505,9 @@ func TestBuildExperimentArtifactDownloadStep_Empty(t *testing.T) {
 func TestBuildExperimentArtifactDownloadStep_Generated(t *testing.T) {
 	// workflow_call trigger: artifact name uses the runtime prefix expression.
 	data := &WorkflowData{
-		WorkflowID: "my-wf",
-		Slices:     FeatureSlices{Experiments: testExperiment("caveman", "yes", "no")},
-		On:         "workflow_call:",
+		WorkflowID:  "my-wf",
+		Experiments: testExperiment("caveman", "yes", "no"),
+		Triggers:    TriggerSummary{YAML: "workflow_call:"},
 	}
 	steps := buildExperimentArtifactDownloadSteps(data, getActionPin)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
@@ -526,8 +522,8 @@ func TestBuildExperimentArtifactDownloadStep_Generated(t *testing.T) {
 func TestBuildExperimentArtifactDownloadStep_NoPrefix(t *testing.T) {
 	// Non-workflow_call workflows use the sanitized workflow ID as prefix.
 	data := &WorkflowData{
-		WorkflowID: "smoke-copilot",
-		Slices:     FeatureSlices{Experiments: testExperiment("style", "A", "B")},
+		WorkflowID:  "smoke-copilot",
+		Experiments: testExperiment("style", "A", "B"),
 	}
 	steps := buildExperimentArtifactDownloadSteps(data, getActionPin)
 	require.NotEmpty(t, steps, "steps should be generated")
@@ -543,13 +539,13 @@ func TestBuildExperimentArtifactDownloadStep_NoPrefix(t *testing.T) {
 func TestGenerateExperimentSteps_WithConfigs(t *testing.T) {
 	c := &Compiler{}
 	data := &WorkflowData{
-		Slices: FeatureSlices{Experiments: experimentsslice.Config{Experiments: map[string]*ExperimentConfig{
+		Experiments: experimentsslice.Config{Experiments: map[string]*ExperimentConfig{
 			"style": {
 				Variants:  []string{"concise", "detailed"},
 				Weight:    []int{70, 30},
 				StartDate: "2026-01-01",
 			},
-		}}},
+		}},
 	}
 	steps := c.generateExperimentSteps(data)
 	joined := strings.Join(steps, "")

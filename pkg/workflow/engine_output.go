@@ -21,7 +21,7 @@ const AgentStepSummaryPath = "/tmp/gh-aw/agent-step-summary.md"
 // AgentCLIStartMsPath is the path where the epoch-millisecond timestamp of the
 // "Execute Agent CLI" step start is written on the host (before the AWF container
 // launches). It is read by sendJobConclusionSpan to set the start time of the
-// dedicated gh-aw.<job>.agent span, excluding pre-agent overhead such as the
+// dedicated agent span (invoke_agent <workflow>, or gh-aw.<job>.agent with gen_ai_compat), excluding pre-agent overhead such as the
 // workspace audit and CLI proxy startup.
 const AgentCLIStartMsPath = "/tmp/gh-aw/agent_cli_start_ms.txt"
 

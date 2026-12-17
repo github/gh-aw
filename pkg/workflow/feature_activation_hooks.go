@@ -30,7 +30,7 @@ func (c *Compiler) resolveActivationHooks(
 		}
 		cfg = cfg.WithSteps(pinnedSteps)
 	}
-	workflowData.Slices.ActivationHooks = cfg
+	workflowData.Triggers.ActivationHooks = cfg
 	return nil
 }
 
@@ -44,7 +44,7 @@ func (c *Compiler) pinActivationHookSteps(steps []map[string]any, workflowData *
 		activationHooksLog.Printf("Failed to convert on.steps to typed steps for action pinning: %v", convErr)
 		return steps, nil
 	}
-	typedSteps, convErr = c.applyActionPinsToTypedSteps(typedSteps, workflowData)
+	typedSteps, convErr = c.applySourceActionPins(typedSteps, workflowData)
 	if convErr != nil {
 		return nil, fmt.Errorf("on.steps: %w", convErr)
 	}
@@ -70,7 +70,7 @@ func activationHooksPermissions(perms *activationhooks.Permissions) *Permissions
 }
 
 func applyActivationHooksPreActivationPermissions(data *WorkflowData, perms *Permissions) *Permissions {
-	hookPerms := activationHooksPermissions(data.Slices.ActivationHooks.Permissions)
+	hookPerms := activationHooksPermissions(data.Triggers.ActivationHooks.Permissions)
 	if hookPerms == nil {
 		return perms
 	}
@@ -82,23 +82,23 @@ func applyActivationHooksPreActivationPermissions(data *WorkflowData, perms *Per
 }
 
 func activationHooksRequireUbuntuLatestRunner(data *WorkflowData) bool {
-	hasDriveMemory := data.Slices.Memory.Drive != nil && len(data.Slices.Memory.Drive.Drives) > 0
-	return data.Slices.ActivationHooks.RequiresUbuntuLatestRunner(hasDriveMemory)
+	hasDriveMemory := data.EffectiveTools().Memory.Drive != nil && len(data.EffectiveTools().Memory.Drive.Drives) > 0
+	return data.Triggers.ActivationHooks.RequiresUbuntuLatestRunner(hasDriveMemory)
 }
 
 func workflowMemoryStores(data *WorkflowData) activationhooks.MemoryStores {
 	return activationhooks.MemoryStores{
-		Cache:   data.Slices.Memory.Cache != nil && len(data.Slices.Memory.Cache.Caches) > 0,
-		Drive:   data.Slices.Memory.Drive != nil && len(data.Slices.Memory.Drive.Drives) > 0,
-		Repo:    data.Slices.Memory.Repo != nil && len(data.Slices.Memory.Repo.Memories) > 0,
-		Comment: data.Slices.Memory.Comment != nil,
+		Cache:   data.EffectiveTools().Memory.Cache != nil && len(data.EffectiveTools().Memory.Cache.Caches) > 0,
+		Drive:   data.EffectiveTools().Memory.Drive != nil && len(data.EffectiveTools().Memory.Drive.Drives) > 0,
+		Repo:    data.EffectiveTools().Memory.Repo != nil && len(data.EffectiveTools().Memory.Repo.Memories) > 0,
+		Comment: data.EffectiveTools().Memory.Comment != nil,
 	}
 }
 
 // buildActivationHooksMemoryRestoreSteps restores memory stores before on.steps run in pre-activation.
 // This is a read-only surface: it restores/loads memory data but does not emit write-back or commit steps.
 func (c *Compiler) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, steps []string) []string {
-	plan := data.Slices.ActivationHooks.MemoryRestorePlan(workflowMemoryStores(data))
+	plan := data.Triggers.ActivationHooks.MemoryRestorePlan(workflowMemoryStores(data))
 
 	if plan.Cache {
 		var cacheMemorySteps strings.Builder
@@ -131,7 +131,7 @@ func (c *Compiler) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, st
 			commentMemorySteps.WriteString("      - name: Prepare comment memory files\n")
 			fmt.Fprintf(&commentMemorySteps, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			commentMemorySteps.WriteString("        with:\n")
-			fmt.Fprintf(&commentMemorySteps, "          github-token: %s\n", resolveSafeOutputGitHubToken(data.Slices.Memory.Comment.GitHubToken)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+			fmt.Fprintf(&commentMemorySteps, "          github-token: %s\n", resolveSafeOutputGitHubToken(data.EffectiveTools().Memory.Comment.GitHubToken)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			commentMemorySteps.WriteString("          script: |\n")
 			commentMemorySteps.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
 			commentMemorySteps.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
@@ -145,28 +145,26 @@ func (c *Compiler) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, st
 }
 
 func (c *Compiler) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.Slices.Memory.Drive == nil || len(data.Slices.Memory.Drive.Drives) == 0 {
+	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return
 	}
 	generateDriveMemorySteps(builder, driveMemoryRestoreOnlyData(data), c.getActionPin)
 }
 
 func generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.Slices.Memory.Cache == nil || len(data.Slices.Memory.Cache.Caches) == 0 {
+	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
 
-	preActivationData := &WorkflowData{
-		ParsedTools: data.ParsedTools,
-		SafeOutputs: data.SafeOutputs,
-		Slices:      FeatureSlices{Memory: memory.Config{Cache: data.Slices.Memory.Cache}.DryRun()},
-	}
+	tools := *data.Tools
+	tools.Memory = memory.Config{Cache: tools.Memory.Cache}.DryRun()
+	preActivationData := &WorkflowData{Tools: &tools, SafeOutputs: data.SafeOutputs}
 
 	generateCacheMemorySteps(builder, preActivationData)
 }
 
 func (c *Compiler) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {
-	hookSteps := data.Slices.ActivationHooks.Steps
+	hookSteps := data.Triggers.ActivationHooks.Steps
 	if len(hookSteps) == 0 {
 		return steps, nil, nil
 	}

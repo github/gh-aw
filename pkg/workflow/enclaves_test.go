@@ -19,23 +19,23 @@ import (
 
 func enclaveWorkflowData(script, agent bool, scriptTimeout, agentTimeout int) *WorkflowData {
 	data := &WorkflowData{
-		Tools: map[string]any{},
-		Slices: FeatureSlices{
-			Network: NetworkPermissions{
-				Firewall: &FirewallConfig{Enabled: true},
-			}, Sandbox: SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					ID: "awf",
-				},
-			}},
+		Tools: NewTools(map[string]any{}),
+		Network: NetworkPermissions{
+			Firewall: &FirewallConfig{Enabled: true},
+		},
+		Sandbox: SandboxConfig{
+			Agent: &AgentSandboxConfig{
+				ID: "awf",
+			},
+		},
 	}
 	if script {
-		data.Slices.Enclaves.Entries = append(data.Slices.Enclaves.Entries, &EnclaveConfig{
+		data.Enclaves.Entries = append(data.Enclaves.Entries, &EnclaveConfig{
 			Script: &ScriptEnclaveConfig{}, Timeout: scriptTimeout, Repos: enclaveTestRepos(),
 		})
 	}
 	if agent {
-		data.Slices.Enclaves.Entries = append(data.Slices.Enclaves.Entries, &EnclaveConfig{
+		data.Enclaves.Entries = append(data.Enclaves.Entries, &EnclaveConfig{
 			Agent: &AgentEnclaveConfig{Model: "gpt-5"}, Timeout: agentTimeout, Repos: enclaveTestRepos(),
 		})
 	}
@@ -50,8 +50,8 @@ func enclaveTestRepos() []*EnclaveRepository {
 
 func enclaveGitHubIssuesWorkflowData() *WorkflowData {
 	data := enclaveWorkflowData(false, true, 0, 120)
-	data.Slices.Enclaves.Entries[0].Agent.GitHub = &AgentEnclaveGitHubConfig{CLI: enclaveGitHubIssuesProfile}
-	data.Slices.Sandbox.MCP = &sandbox.MCPConfig{
+	data.Enclaves.Entries[0].Agent.GitHub = &AgentEnclaveGitHubConfig{CLI: enclaveGitHubIssuesProfile}
+	data.Sandbox.MCP = &sandbox.MCPConfig{
 		Container: constants.DefaultMCPGatewayContainer,
 		Version:   string(constants.MCPGEnclaveGitHubIssuesMinVersion),
 	}
@@ -60,15 +60,15 @@ func enclaveGitHubIssuesWorkflowData() *WorkflowData {
 
 func enclaveGitHubToolsWorkflowData() *WorkflowData {
 	data := enclaveWorkflowData(false, true, 0, 120)
-	data.Slices.Enclaves.Entries[0].Agent.Tools = &AgentEnclaveToolsConfig{
+	data.Enclaves.Entries[0].Agent.Tools = &AgentEnclaveToolsConfig{
 		GitHub: &AgentEnclaveGitHubToolConfig{
 			Allowed:      []string{"list_issues", "issue_read"},
 			AllowedRepos: []string{"octo-org/private-service"},
 			MinIntegrity: string(GitHubIntegrityNone),
 		},
 	}
-	data.Slices.Network.Firewall.Version = string(constants.AWFEnclaveAgentToolsMinVersion)
-	data.Slices.Sandbox.MCP = &sandbox.MCPConfig{
+	data.Network.Firewall.Version = string(constants.AWFEnclaveAgentToolsMinVersion)
+	data.Sandbox.MCP = &sandbox.MCPConfig{
 		Container: constants.DefaultMCPGatewayContainer,
 		Version:   string(constants.MCPGEnclaveAgentToolsMinVersion),
 	}
@@ -77,8 +77,8 @@ func enclaveGitHubToolsWorkflowData() *WorkflowData {
 
 func dynamicEnclaveWorkflowData() *WorkflowData {
 	data := enclaveWorkflowData(false, true, 0, 120)
-	data.Slices.Enclaves.Entries[0].Repos = nil
-	data.Slices.Enclaves.Entries[0].Dynamic = &DynamicEnclavePolicy{
+	data.Enclaves.Entries[0].Repos = nil
+	data.Enclaves.Entries[0].Dynamic = &DynamicEnclavePolicy{
 		AllowedOwners:       []string{"octo-org"},
 		AllowedRepositories: []string{"octo-org/private-service"},
 		Sensitivity:         "confidential",
@@ -92,17 +92,17 @@ func dynamicEnclaveWorkflowData() *WorkflowData {
 		AuditLabels: []string{"dynamic-enclave", "issues"},
 		ExpiresAt:   time.Now().UTC().Add(60 * time.Second).Format(time.RFC3339),
 	}
-	data.Slices.Enclaves.Entries[0].MemoryLimit = "512m"
-	data.Slices.Enclaves.Entries[0].CPULimit = "1"
-	data.Slices.Enclaves.Entries[0].PIDsLimit = 128
-	data.Slices.Enclaves.Entries[0].TmpfsLimit = "64m"
-	data.Slices.Enclaves.Entries[0].MaxOutputBytes = 8192
-	data.Slices.Enclaves.Entries[0].MaxInvocations = 8
-	data.Slices.Enclaves.Entries[0].Agent.MaxTaskBytes = 4096
-	data.Slices.Enclaves.Entries[0].Agent.MaxModelRequests = 8
-	data.Slices.Enclaves.Entries[0].Agent.MaxModelTokens = 1024
-	data.Slices.Network.Firewall.Version = string(constants.AWFDynamicRepositoryEnclaveMinVersion)
-	data.Slices.Sandbox.MCP = &sandbox.MCPConfig{
+	data.Enclaves.Entries[0].MemoryLimit = "512m"
+	data.Enclaves.Entries[0].CPULimit = "1"
+	data.Enclaves.Entries[0].PIDsLimit = 128
+	data.Enclaves.Entries[0].TmpfsLimit = "64m"
+	data.Enclaves.Entries[0].MaxOutputBytes = 8192
+	data.Enclaves.Entries[0].MaxInvocations = 8
+	data.Enclaves.Entries[0].Agent.MaxTaskBytes = 4096
+	data.Enclaves.Entries[0].Agent.MaxModelRequests = 8
+	data.Enclaves.Entries[0].Agent.MaxModelTokens = 1024
+	data.Network.Firewall.Version = string(constants.AWFDynamicRepositoryEnclaveMinVersion)
+	data.Sandbox.MCP = &sandbox.MCPConfig{
 		Container: constants.DefaultMCPGatewayContainer,
 		Version:   string(constants.MCPGDynamicRepositoryDelegationMinVersion),
 	}
@@ -127,26 +127,96 @@ func TestEnabledEnclaveToolsAndTimeout(t *testing.T) {
 			data := enclaveWorkflowData(tt.script, tt.agent, tt.scriptTime, tt.agentTime)
 			assert.Equal(t, tt.wantTools, enabledEnclaveTools(data))
 			assert.Equal(t, tt.wantTimeout, enclaveToolTimeout(data))
-			assert.Contains(t, collectMCPTools(data), enclaveMCPServerName)
+			assert.Contains(t, gatewaySetupServers(data).names, enclaveMCPServerName)
 		})
 	}
 
 	disabled := enclaveWorkflowData(false, false, 0, 0)
 	assert.Empty(t, enabledEnclaveTools(disabled))
-	assert.NotContains(t, collectMCPTools(disabled), enclaveMCPServerName)
+	assert.NotContains(t, gatewaySetupServers(disabled).names, enclaveMCPServerName)
 }
 
 func TestValidateEnclavesRequiresNetworkIsolation(t *testing.T) {
 	data := enclaveWorkflowData(true, false, 30, 0)
-	data.Slices.Sandbox.Agent.Disabled = true
+	data.Sandbox.Agent.Disabled = true
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "requires AWF network isolation")
 }
 
+func TestEnclaveGatewayRequiresAWFExclusion(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		firewall    bool
+		version     string
+		errContains string
+	}{
+		{"firewall disabled", false, "", "enclaves requires the AWF firewall"},
+		{"old version", true, "v0.25.2", "enclaves requires AWF v0.25.3 or newer"},
+		{"unknown version", true, "custom-branch", "enclaves requires AWF v0.25.3 or newer"},
+		{"minimum version", true, "v0.25.3", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := enclaveWorkflowData(true, false, 30, 0)
+			data.Network.Firewall.Enabled = tc.firewall
+			data.Network.Firewall.Version = tc.version
+			err := validateEnclavesConfig(data)
+			env := map[string]string{}
+			addEnclaveGatewayKeyToEnv(env, NewMainEngineRun(data))
+			if tc.errContains != "" {
+				require.ErrorContains(t, err, tc.errContains)
+				assert.NotContains(t, env, "MCP_GATEWAY_API_KEY")
+			} else {
+				require.NoError(t, err)
+				assert.Contains(t, env, "MCP_GATEWAY_API_KEY")
+			}
+		})
+	}
+}
+
+func TestCompileEnclaveRejectsUnsafeAWF(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		network     string
+		version     string
+		errContains string
+	}{
+		{"firewall disabled", "  firewall: false", "latest", "Unknown property: firewall"},
+		{"old version", "  allowed: [defaults]", "v0.25.2", "enclaves requires AWF v0.25.3 or newer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "enclave.md")
+			content := `---
+on: workflow_dispatch
+strict: false
+network:
+` + tc.network + `
+engine: copilot
+sandbox:
+  agent:
+    id: awf
+    version: ` + tc.version + `
+enclaves:
+  - script:
+    repos:
+      - repo: octo-org/private-service
+        sensitivity: confidential
+    timeout: 45
+---
+Run the enclave.
+`
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+			compiler := NewCompiler()
+			require.ErrorContains(t, compiler.CompileWorkflow(path), tc.errContains)
+			_, err := os.Stat(stringutil.MarkdownToLockFile(path))
+			require.True(t, os.IsNotExist(err))
+		})
+	}
+}
+
 func TestValidateEnclavesRejectsDuplicateTypes(t *testing.T) {
 	data := enclaveWorkflowData(true, false, 30, 0)
-	data.Slices.Enclaves.Entries = append(data.Slices.Enclaves.Entries, &EnclaveConfig{
+	data.Enclaves.Entries = append(data.Enclaves.Entries, &EnclaveConfig{
 		Script: &ScriptEnclaveConfig{}, Repos: enclaveTestRepos(),
 	})
 	err := validateEnclavesConfig(data)
@@ -156,7 +226,7 @@ func TestValidateEnclavesRejectsDuplicateTypes(t *testing.T) {
 
 func TestValidateEnclavesRequiresConsistentRepositorySensitivity(t *testing.T) {
 	data := enclaveWorkflowData(true, true, 30, 120)
-	data.Slices.Enclaves.Entries[1].Repos[0].Sensitivity = "sealed"
+	data.Enclaves.Entries[1].Repos[0].Sensitivity = "sealed"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "must use the same sensitivity across enclave types")
@@ -164,7 +234,7 @@ func TestValidateEnclavesRequiresConsistentRepositorySensitivity(t *testing.T) {
 
 func TestValidateEnclavesRequiresAgentModelOnly(t *testing.T) {
 	data := enclaveWorkflowData(false, true, 0, 120)
-	data.Slices.Enclaves.Entries[0].Agent.Model = ""
+	data.Enclaves.Entries[0].Agent.Model = ""
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "agent.model is required")
@@ -266,7 +336,7 @@ func TestParseTopLevelKeyedEnclavesDynamicAgentPolicy(t *testing.T) {
 
 func TestEnclaveConfigRejectsAmbiguousDiscriminator(t *testing.T) {
 	data := enclaveWorkflowData(false, false, 0, 0)
-	data.Slices.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{
+	data.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{
 		Script: &ScriptEnclaveConfig{},
 		Agent:  &AgentEnclaveConfig{Model: "gpt-5"},
 		Repos:  enclaveTestRepos(),
@@ -279,7 +349,7 @@ func TestEnclaveConfigRejectsAmbiguousDiscriminator(t *testing.T) {
 func TestBuildAWFConfigJSONEnclaves(t *testing.T) {
 	data := enclaveWorkflowData(true, true, 45, 180)
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -305,7 +375,7 @@ func TestBuildAWFConfigJSONEnclaves(t *testing.T) {
 func TestBuildAWFConfigJSONEnclaveGitHubIssues(t *testing.T) {
 	data := enclaveGitHubIssuesWorkflowData()
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -319,7 +389,7 @@ func TestBuildAWFConfigJSONEnclaveGitHubIssues(t *testing.T) {
 func TestBuildAWFConfigJSONEnclaveGitHubTools(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -340,9 +410,9 @@ func TestBuildAWFConfigJSONEnclaveGitHubTools(t *testing.T) {
 
 func TestBuildAWFConfigJSONEnclaveGitHubToolsUsesEffectiveRepos(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
-	data.Slices.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = nil
+	data.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = nil
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -359,7 +429,7 @@ func TestBuildAWFConfigJSONEnclaveGitHubToolsUsesEffectiveRepos(t *testing.T) {
 func TestBuildAWFConfigJSONDynamicEnclavePolicy(t *testing.T) {
 	data := dynamicEnclaveWorkflowData()
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -384,7 +454,7 @@ func TestBuildAWFConfigJSONDynamicEnclavePolicy(t *testing.T) {
 		"maxOutputBytes":      float64(32768),
 	}, dynamic["quotas"])
 	assert.Equal(t, []any{"dynamic-enclave", "issues"}, dynamic["auditLabels"])
-	assert.Equal(t, data.Slices.Enclaves.Entries[0].Dynamic.ExpiresAt, dynamic["expiresAt"])
+	assert.Equal(t, data.Enclaves.Entries[0].Dynamic.ExpiresAt, dynamic["expiresAt"])
 }
 
 func TestValidateDynamicEnclavePolicyBoundsExpiryAndCPU(t *testing.T) {
@@ -393,17 +463,17 @@ func TestValidateDynamicEnclavePolicyBoundsExpiryAndCPU(t *testing.T) {
 	// relative expiry contract (not compile-time comparison) clamps the
 	// effective envelope expiry at workflow setup time.
 	data := dynamicEnclaveWorkflowData()
-	data.Slices.Enclaves.Entries[0].Dynamic.ExpiresAt = "2999-01-01T00:00:00Z"
+	data.Enclaves.Entries[0].Dynamic.ExpiresAt = "2999-01-01T00:00:00Z"
 	require.NoError(t, validateEnclavesConfig(data))
 
 	data = dynamicEnclaveWorkflowData()
-	data.Slices.Enclaves.Entries[0].Dynamic.ExpiresAt = "not-a-timestamp"
+	data.Enclaves.Entries[0].Dynamic.ExpiresAt = "not-a-timestamp"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "must be an absolute RFC3339 timestamp")
 
 	data = dynamicEnclaveWorkflowData()
-	data.Slices.Enclaves.Entries[0].CPULimit = "0"
+	data.Enclaves.Entries[0].CPULimit = "0"
 	err = validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cpu-limit must be a positive finite value")
@@ -471,21 +541,21 @@ func TestBuildDynamicEnclaveExpiryScriptResolvesMinOfConfiguredAndJobExpiry(t *t
 
 func TestValidateEnclaveGitHubIssuesRepositoryLimit(t *testing.T) {
 	data := enclaveGitHubIssuesWorkflowData()
-	data.Slices.Enclaves.Entries[0].Repos = append(data.Slices.Enclaves.Entries[0].Repos, &EnclaveRepository{
+	data.Enclaves.Entries[0].Repos = append(data.Enclaves.Entries[0].Repos, &EnclaveRepository{
 		Repo: "octo-org/another-private-service", Sensitivity: "internal",
 	})
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "supports at most one non-public repository")
 
-	data.Slices.Enclaves.Entries[0].Repos[1].Sensitivity = "public"
+	data.Enclaves.Entries[0].Repos[1].Sensitivity = "public"
 	require.NoError(t, validateEnclavesConfig(data))
 }
 
 func TestValidateEnclaveGitHubIssuesRepositoryLimitTreatsTrustedAsPublic(t *testing.T) {
 	data := enclaveGitHubIssuesWorkflowData()
-	data.Slices.Network.Firewall.Version = "v0.28.14"
-	data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{
+	data.Network.Firewall.Version = "v0.28.14"
+	data.Enclaves.Entries[0].Repos = []*EnclaveRepository{
 		{Repo: "octo-org/trusted-service", Sensitivity: "trusted"},
 		{Repo: "octo-org/public-service", Sensitivity: "public"},
 	}
@@ -494,27 +564,27 @@ func TestValidateEnclaveGitHubIssuesRepositoryLimitTreatsTrustedAsPublic(t *test
 
 func TestValidateEnclaveTrustedSensitivityRequiresAWFVersion(t *testing.T) {
 	data := enclaveWorkflowData(false, true, 0, 120)
-	data.Slices.Enclaves.Entries[0].Repos[0].Sensitivity = "trusted"
-	data.Slices.Network.Firewall.Version = "v0.28.13"
+	data.Enclaves.Entries[0].Repos[0].Sensitivity = "trusted"
+	data.Network.Firewall.Version = "v0.28.13"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "requires AWF v0.28.14 or newer")
 
-	data.Slices.Network.Firewall.Version = "v0.28.14"
+	data.Network.Firewall.Version = "v0.28.14"
 	require.NoError(t, validateEnclavesConfig(data))
 }
 
 func TestValidateEnclaveGitHubIssuesRepositoryLimitScopesToGitHubEntry(t *testing.T) {
 	data := enclaveWorkflowData(true, true, 30, 120)
-	data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{{
+	data.Enclaves.Entries[0].Repos = []*EnclaveRepository{{
 		Repo: "octo-org/private-a", Sensitivity: "confidential",
 	}}
-	data.Slices.Enclaves.Entries[1].Agent.GitHub = &AgentEnclaveGitHubConfig{CLI: enclaveGitHubIssuesProfile}
-	data.Slices.Enclaves.Entries[1].Repos = []*EnclaveRepository{{
+	data.Enclaves.Entries[1].Agent.GitHub = &AgentEnclaveGitHubConfig{CLI: enclaveGitHubIssuesProfile}
+	data.Enclaves.Entries[1].Repos = []*EnclaveRepository{{
 		Repo: "octo-org/private-b", Sensitivity: "confidential",
 	}}
-	data.Slices.Network.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
-	data.Slices.Sandbox.MCP = &sandbox.MCPConfig{
+	data.Network.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
+	data.Sandbox.MCP = &sandbox.MCPConfig{
 		Version: string(constants.MCPGEnclaveGitHubIssuesMinVersion),
 	}
 
@@ -523,7 +593,7 @@ func TestValidateEnclaveGitHubIssuesRepositoryLimitScopesToGitHubEntry(t *testin
 
 func TestValidateEnclaveGitHubIssuesMode(t *testing.T) {
 	data := enclaveGitHubIssuesWorkflowData()
-	data.Slices.Enclaves.Entries[0].Agent.GitHub.CLI = "read-only"
+	data.Enclaves.Entries[0].Agent.GitHub.CLI = "read-only"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `must be "issues-read-v1"`)
@@ -538,21 +608,21 @@ func TestValidateEnclaveGitHubTools(t *testing.T) {
 		{
 			name: "unsupported tool",
 			mutate: func(data *WorkflowData) {
-				data.Slices.Enclaves.Entries[0].Agent.Tools.GitHub.Allowed = []string{"search_issues"}
+				data.Enclaves.Entries[0].Agent.Tools.GitHub.Allowed = []string{"search_issues"}
 			},
 			errContains: "contains unsupported tool",
 		},
 		{
 			name: "repo outside enclave list",
 			mutate: func(data *WorkflowData) {
-				data.Slices.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = []string{"octo-org/other-repo"}
+				data.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = []string{"octo-org/other-repo"}
 			},
 			errContains: "must be declared in enclaves[0].repos",
 		},
 		{
 			name: "legacy and new configs are mutually exclusive",
 			mutate: func(data *WorkflowData) {
-				data.Slices.Enclaves.Entries[0].Agent.GitHub = &AgentEnclaveGitHubConfig{CLI: enclaveGitHubIssuesProfile}
+				data.Enclaves.Entries[0].Agent.GitHub = &AgentEnclaveGitHubConfig{CLI: enclaveGitHubIssuesProfile}
 			},
 			errContains: "cannot both be set",
 		},
@@ -580,65 +650,65 @@ func TestValidateDynamicEnclavePolicy(t *testing.T) {
 		{
 			name: "rejects static and dynamic in same entry",
 			mutate: func(data *WorkflowData) {
-				data.Slices.Enclaves.Entries[0].Repos = enclaveTestRepos()
+				data.Enclaves.Entries[0].Repos = enclaveTestRepos()
 			},
 			errContains: "either static repos or dynamic",
 		},
 		{
 			name: "rejects non canonical owner",
 			mutate: func(data *WorkflowData) {
-				data.Slices.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"Octo-Org"}
-				data.Slices.Enclaves.Entries[0].Dynamic.AllowedRepositories = nil
+				data.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"Octo-Org"}
+				data.Enclaves.Entries[0].Dynamic.AllowedRepositories = nil
 			},
 			errContains: "canonical lowercase ASCII owner",
 		},
 		{
 			name: "rejects non canonical repository selector",
 			mutate: func(data *WorkflowData) {
-				data.Slices.Enclaves.Entries[0].Dynamic.AllowedOwners = nil
-				data.Slices.Enclaves.Entries[0].Dynamic.AllowedRepositories = []string{"octo-org/../secret"}
+				data.Enclaves.Entries[0].Dynamic.AllowedOwners = nil
+				data.Enclaves.Entries[0].Dynamic.AllowedRepositories = []string{"octo-org/../secret"}
 			},
 			errContains: "canonical dynamic selector",
 		},
 		{
 			name: "rejects unknown policy",
 			mutate: func(data *WorkflowData) {
-				data.Slices.Enclaves.Entries[0].Dynamic.GitHubPolicy = "github-repository-read-v2"
+				data.Enclaves.Entries[0].Dynamic.GitHubPolicy = "github-repository-read-v2"
 			},
 			errContains: "github-policy",
 		},
 		{
 			name: "rejects missing quotas",
 			mutate: func(data *WorkflowData) {
-				data.Slices.Enclaves.Entries[0].Dynamic.Quotas = nil
+				data.Enclaves.Entries[0].Dynamic.Quotas = nil
 			},
 			errContains: "dynamic.quotas",
 		},
 		{
 			name: "rejects unbounded resource limits",
 			mutate: func(data *WorkflowData) {
-				data.Slices.Enclaves.Entries[0].MemoryLimit = ""
+				data.Enclaves.Entries[0].MemoryLimit = ""
 			},
 			errContains: "finite timeout",
 		},
 		{
 			name: "rejects dynamic tool narrowing",
 			mutate: func(data *WorkflowData) {
-				data.Slices.Enclaves.Entries[0].Agent.Tools = &AgentEnclaveToolsConfig{GitHub: &AgentEnclaveGitHubToolConfig{Allowed: []string{"list_issues"}}}
+				data.Enclaves.Entries[0].Agent.Tools = &AgentEnclaveToolsConfig{GitHub: &AgentEnclaveGitHubToolConfig{Allowed: []string{"list_issues"}}}
 			},
 			errContains: "agent.tools.github.allowed must match",
 		},
 		{
 			name: "rejects old awf version",
 			mutate: func(data *WorkflowData) {
-				data.Slices.Network.Firewall.Version = "v0.28.13"
+				data.Network.Firewall.Version = "v0.28.13"
 			},
 			errContains: "requires AWF v0.28.14 or newer",
 		},
 		{
 			name: "rejects old mcpg version",
 			mutate: func(data *WorkflowData) {
-				data.Slices.Sandbox.MCP.Version = "v0.4.17"
+				data.Sandbox.MCP.Version = "v0.4.17"
 			},
 			errContains: "requires MCPG v0.4.19 or newer",
 		},
@@ -665,7 +735,7 @@ func TestDynamicEnclaveGatewayContract(t *testing.T) {
 
 	var output strings.Builder
 	require.NoError(t, generateMCPGatewaySetup(
-		&output, data.Tools, []string{enclaveMCPServerName}, NewCopilotEngine(), data, false, nil,
+		&output, data.Tools.ToMap(), []string{enclaveMCPServerName}, NewCopilotEngine(), data, false, nil,
 	))
 	generated := output.String()
 	// The gateway's strict-stdin config schema does not accept a
@@ -713,7 +783,7 @@ func TestGenerateEnclaveGatewayContract(t *testing.T) {
 	ensureDefaultMCPGatewayConfig(data)
 	var output strings.Builder
 	require.NoError(t, generateMCPGatewaySetup(
-		&output, data.Tools, []string{enclaveMCPServerName}, NewCopilotEngine(), data, false, nil,
+		&output, data.Tools.ToMap(), []string{enclaveMCPServerName}, NewCopilotEngine(), data, false, nil,
 	))
 	generated := output.String()
 
@@ -830,12 +900,12 @@ Check the health endpoint.
 
 func TestServerEnclaveAWFConfigValidation(t *testing.T) {
 	data := enclaveWorkflowData(false, false, 0, 0)
-	data.ValidateAWFConfig = true
-	data.Slices.Enclaves.Entries = []*EnclaveConfig{{Server: &enclaves.ServerConfig{
+	pins := actionPinServices{validateAWF: true}
+	data.Enclaves.Entries = []*EnclaveConfig{{Server: &enclaves.ServerConfig{
 		Image: "ghcr.io/example/api@sha256:" + strings.Repeat("a", 64),
 		Port:  3000, Healthcheck: "/health", Sensitivity: "public",
 	}}}
-	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, pins, nil)})
 	require.NoError(t, err)
 	require.NoError(t, validateAWFConfigJSON(configJSON))
 	require.Error(t, validateAWFConfigJSON(`{"enclaves":[{"server":{"image":"x","port":0,"healthcheck":"/"}}]}`))
@@ -845,19 +915,22 @@ func TestServerEnclaveAWFConfigValidation(t *testing.T) {
 func TestServerEnclavePolicy(t *testing.T) {
 	data := enclaveWorkflowData(false, false, 0, 0)
 	server := &enclaves.ServerConfig{Image: "ghcr.io/example/api@sha256:" + strings.Repeat("a", 64), Port: 3000, Healthcheck: "/", Sensitivity: "trusted"}
-	data.Slices.Enclaves.Entries = []*EnclaveConfig{{Server: server}}
-	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
+	data.Enclaves.Entries = []*EnclaveConfig{{Server: server}}
+	data.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 	require.NoError(t, validateEnclavesConfig(data))
 	for _, label := range []string{"ubuntu-latest-8-cores", "githubnext-ace-ubuntu-24.04-xl"} {
 		data.RunsOn = "runs-on: " + label
 		require.NoError(t, validateCloudHypervisorEnclaves(data), label)
 	}
 	data.RunsOn = "runs-on: self-hosted"
+	data.Network.Firewall.Version = "v0.29.30"
 	require.ErrorContains(t, validateEnclavesConfig(data), "GitHub-hosted")
+	data.Network.Firewall.Version = ""
+	require.NoError(t, validateEnclavesConfig(data))
 	data.RunsOn = ""
-	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDockerSudoIptables
+	data.Sandbox.Agent.Runtime = AgentRuntimeDockerSudoIptables
 	require.ErrorContains(t, validateEnclavesConfig(data), "docker-sudo-iptables")
-	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
+	data.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 	for _, level := range []string{"", "internal", "confidential", "sealed"} {
 		server.Sensitivity = level
 		require.ErrorContains(t, validateEnclavesConfig(data), "sensitivity")
@@ -866,18 +939,18 @@ func TestServerEnclavePolicy(t *testing.T) {
 	for _, runtime := range []string{"", "cloud-hypervisor"} {
 		server.Runtime = runtime
 		require.NoError(t, validateEnclavesConfig(data))
-		data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
+		data.Sandbox.Agent.Runtime = AgentRuntimeDocker
 		require.ErrorContains(t, validateEnclavesConfig(data), "require sandbox.agent.runtime: cloud-hypervisor")
-		data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
+		data.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 	}
 	server.Runtime = "docker"
 	require.ErrorContains(t, validateEnclavesConfig(data), "cannot be mixed")
 	server.Runtime = ""
-	data.Slices.Network.Firewall.Version = "v0.29.28"
+	data.Network.Firewall.Version = "v0.29.28"
 	require.ErrorContains(t, validateEnclavesConfig(data), "v0.29.29")
-	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
+	data.Sandbox.Agent.Runtime = AgentRuntimeDocker
 	require.NoError(t, validateEnclavesConfig(data))
-	data.Slices.Network.Firewall.Version = "v0.29.27"
+	data.Network.Firewall.Version = "v0.29.27"
 	require.ErrorContains(t, validateEnclavesConfig(data), "v0.29.28")
 }
 
@@ -905,7 +978,6 @@ Use the enclave script executor.
 `
 	require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
 	require.NoError(t, err)
@@ -954,13 +1026,13 @@ func TestBuildMCPGatewayDelegationEnvelopeMaxIdentityTTLSeconds(t *testing.T) {
 // three validation layers cannot disagree about what compiles.
 func TestValidateDynamicEnclaveBoundsRejectsOversizedTimeout(t *testing.T) {
 	data := dynamicEnclaveWorkflowData()
-	data.Slices.Enclaves.Entries[0].Timeout = maxDynamicEnclaveTimeoutSeconds + 1
+	data.Enclaves.Entries[0].Timeout = maxDynamicEnclaveTimeoutSeconds + 1
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timeout must be at most")
 
 	data = dynamicEnclaveWorkflowData()
-	data.Slices.Enclaves.Entries[0].Timeout = maxDynamicEnclaveTimeoutSeconds
+	data.Enclaves.Entries[0].Timeout = maxDynamicEnclaveTimeoutSeconds
 	require.NoError(t, validateEnclavesConfig(data),
 		"the AWF-compatible maximum timeout must still validate cleanly")
 }

@@ -20,8 +20,8 @@ func TestConsoleWarningPrefixes(t *testing.T) {
 			name: "serialized secrets",
 			validate: func(c *Compiler) error {
 				return c.validateSecretsSerializationExpressions(&WorkflowData{
-					MarkdownContent: "${{ toJSON(secrets) }}",
-					Slices:          FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true}},
+					Prompt:         PromptConfig{MarkdownContent: "${{ toJSON(secrets) }}"},
+					WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true},
 				})
 			},
 			message: "secrets serialization expression(s) detected",
@@ -56,15 +56,14 @@ func TestConsoleWarningPrefixes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			var err error
 			output := captureStderr(func() { err = tt.validate(compiler) })
 			require.NoError(t, err)
 			require.Contains(t, output, tt.message)
 			require.Equal(t, 1, strings.Count(output, "⚠"))
 			require.NotContains(t, output, "Warning:")
-			require.Equal(t, 1, compiler.GetWarningCount())
+			require.Equal(t, 1, compiler.BatchReport().WarningCount)
 		})
 	}
 }

@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,11 +14,20 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 const testPluginSHA = "1f181b37d3fe5862ab590648f25a292e345b5de6"
+
+func testPlugins(specs ...string) plugins.Config {
+	var config plugins.Config
+	for _, spec := range specs {
+		config.References = append(config.References, plugins.Reference{Plugin: spec})
+	}
+	return config
+}
 
 func TestPluginEngineCapabilities(t *testing.T) {
 	for _, engine := range []CodingAgentEngine{
@@ -46,15 +56,15 @@ func TestPluginsEmitExperimentalWarning(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetBatchMode(true)
-			compiler.emitExperimentalFeatureWarnings(&WorkflowData{Plugins: test.plugins})
+			compiler.batchMode = true
+			compiler.emitExperimentalFeatureWarnings(&WorkflowData{Plugins: testPlugins(test.plugins...)})
 
 			if test.expectWarning {
-				assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()[expectedMessage])
-				assert.Positive(t, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().FeatureUsage[expectedMessage])
+				assert.Positive(t, compiler.BatchReport().WarningCount)
 				return
 			}
-			assert.Zero(t, compiler.GetExperimentalFeatureUsage()[expectedMessage])
+			assert.Zero(t, compiler.BatchReport().FeatureUsage[expectedMessage])
 		})
 	}
 }
@@ -192,7 +202,7 @@ func TestResolveFrontmatterPluginRefs(t *testing.T) {
 		cache.Set("octo-org/agent-plugins/plugins/example", "main", testPluginSHA)
 
 		data := &WorkflowData{
-			Plugins: []string{"octo-org/agent-plugins/plugins/example@main"},
+			Plugins: testPlugins("octo-org/agent-plugins/plugins/example@main"),
 		}
 		compiler := NewCompiler(WithVersion("dev"))
 		compiler.actionCache = cache
@@ -200,31 +210,32 @@ func TestResolveFrontmatterPluginRefs(t *testing.T) {
 		err := compiler.resolveFrontmatterPluginRefs(data)
 
 		require.NoError(t, err)
-		assert.Equal(t, []string{"octo-org/agent-plugins/plugins/example@" + testPluginSHA}, data.Plugins)
+		assert.Equal(t, []string{"octo-org/agent-plugins/plugins/example@" + testPluginSHA}, data.Plugins.Strings())
 	})
 
 	t.Run("keeps an exact SHA without a resolver", func(t *testing.T) {
-		data := &WorkflowData{Plugins: []string{"octo-org/agent-plugin@" + testPluginSHA}}
+		data := &WorkflowData{Plugins: testPlugins("octo-org/agent-plugin@" + testPluginSHA)}
 		err := NewCompiler(WithVersion("dev")).resolveFrontmatterPluginRefs(data)
 
 		require.NoError(t, err)
-		assert.Equal(t, "octo-org/agent-plugin@"+testPluginSHA, data.Plugins[0])
+		assert.Equal(t, "octo-org/agent-plugin@"+testPluginSHA, data.Plugins.References[0].Plugin)
 	})
 
 	t.Run("fails when a ref cannot be pinned", func(t *testing.T) {
-		data := &WorkflowData{Plugins: []string{"octo-org/agent-plugin@main"}}
+		data := &WorkflowData{Plugins: testPlugins("octo-org/agent-plugin@main")}
 		err := NewCompiler(WithVersion("dev")).resolveFrontmatterPluginRefs(data)
 
 		require.ErrorContains(t, err, "no GitHub reference resolver is available")
-		assert.Equal(t, "octo-org/agent-plugin@main", data.Plugins[0])
+		assert.Equal(t, "octo-org/agent-plugin@main", data.Plugins.References[0].Plugin)
 	})
 
-	t.Run("fails when resolution fails", func(t *testing.T) {
+	t.Run("a later resolution failure does not publish partial pins", func(t *testing.T) {
 		cache := NewActionCache(testutil.TempDir(t, "plugin-ref-failure"))
+		cache.Set("octo-org/first", "main", testPluginSHA)
 		resolver := NewActionResolver(cache)
-		resolver.failedResolutions[formatActionCacheKey("octo-org/agent-plugin", "missing")] = struct{}{}
+		resolver.markFailed(formatActionCacheKey("octo-org/agent-plugin", "missing"), errors.New("failed to resolve plugin"))
 		data := &WorkflowData{
-			Plugins: []string{"octo-org/agent-plugin@missing"},
+			Plugins: testPlugins("octo-org/first@main", "octo-org/agent-plugin@missing"),
 		}
 		compiler := NewCompiler(WithVersion("dev"))
 		compiler.actionCache = cache
@@ -232,6 +243,7 @@ func TestResolveFrontmatterPluginRefs(t *testing.T) {
 
 		err := compiler.resolveFrontmatterPluginRefs(data)
 		require.ErrorContains(t, err, "failed to resolve")
+		assert.Equal(t, "octo-org/first@main", data.Plugins.References[0].Plugin)
 	})
 }
 
@@ -240,7 +252,7 @@ func TestCopilotPluginInstallationSteps(t *testing.T) {
 
 	t.Run("installs a pinned root plugin", func(t *testing.T) {
 		steps := engine.GetPluginInstallationSteps(&WorkflowData{
-			Plugins: []string{"octo-org/agent-plugin@" + testPluginSHA},
+			Plugins: testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 		})
 
 		require.Len(t, steps, 3)
@@ -267,7 +279,7 @@ func TestCopilotPluginInstallationSteps(t *testing.T) {
 
 	t.Run("installs a plugin from a repository subpath", func(t *testing.T) {
 		steps := engine.GetPluginInstallationSteps(&WorkflowData{
-			Plugins: []string{"octo-org/agent-plugins/plugins/example@" + testPluginSHA},
+			Plugins: testPlugins("octo-org/agent-plugins/plugins/example@" + testPluginSHA),
 		})
 
 		require.Len(t, steps, 3)
@@ -278,8 +290,8 @@ func TestCopilotPluginInstallationSteps(t *testing.T) {
 
 	t.Run("uses a custom engine command", func(t *testing.T) {
 		steps := engine.GetPluginInstallationSteps(&WorkflowData{
-			EngineConfig: &EngineConfig{Command: "/opt/copilot"},
-			Plugins:      []string{"octo-org/agent-plugin@" + testPluginSHA},
+			Engine:  &EngineConfig{Command: "/opt/copilot"},
+			Plugins: testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 		})
 
 		require.Len(t, steps, 3)
@@ -294,14 +306,13 @@ func TestCopilotPluginInstallationSteps(t *testing.T) {
 func TestPluginInstallationFollowsEngineInstallation(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	data := &WorkflowData{
-		Name:         "plugins-order",
-		AI:           "copilot",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		Plugins:      []string{"octo-org/agent-plugin@" + testPluginSHA},
+		DisplayName: "plugins-order",
+		Engine:      &EngineConfig{ID: "copilot"},
+		Plugins:     testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 	}
 	var generated strings.Builder
 
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(&generated, data, false)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, false, nil)
 	require.NoError(t, err)
 
 	output := generated.String()
@@ -320,7 +331,7 @@ func TestClaudePluginInstallation(t *testing.T) {
 
 	t.Run("checks plugins out without a CLI install command", func(t *testing.T) {
 		steps := engine.GetPluginInstallationSteps(&WorkflowData{
-			Plugins: []string{"octo-org/agent-plugins/plugins/example@" + testPluginSHA},
+			Plugins: testPlugins("octo-org/agent-plugins/plugins/example@" + testPluginSHA),
 		})
 
 		require.Len(t, steps, 2)
@@ -336,12 +347,12 @@ func TestClaudePluginInstallation(t *testing.T) {
 	})
 
 	t.Run("loads plugin directories through --plugin-dir", func(t *testing.T) {
-		args, _, _ := engine.buildClaudeCliArgs(&WorkflowData{
-			Plugins: []string{
-				"octo-org/agent-plugin@" + testPluginSHA,
-				"octo-org/agent-plugins/plugins/example@" + testPluginSHA,
-			},
-		}, nil, "log.txt")
+		args, _, _ := engine.buildClaudeCliArgs(NewMainEngineRun(&WorkflowData{
+			Plugins: testPlugins(
+				"octo-org/agent-plugin@"+testPluginSHA,
+				"octo-org/agent-plugins/plugins/example@"+testPluginSHA,
+			),
+		}), "log.txt")
 
 		joined := strings.Join(args, " ")
 		assert.Contains(t, joined, "--plugin-dir ./.gh-aw-plugins/plugin-0")
@@ -349,7 +360,7 @@ func TestClaudePluginInstallation(t *testing.T) {
 	})
 
 	t.Run("adds no plugin flags without plugins", func(t *testing.T) {
-		args, _, _ := engine.buildClaudeCliArgs(&WorkflowData{}, nil, "log.txt")
+		args, _, _ := engine.buildClaudeCliArgs(NewMainEngineRun(&WorkflowData{}), "log.txt")
 		assert.NotContains(t, strings.Join(args, " "), "--plugin-dir")
 	})
 }
@@ -362,7 +373,7 @@ func TestCodexPluginInstallation(t *testing.T) {
 
 	t.Run("registers a pinned root plugin as a local marketplace", func(t *testing.T) {
 		steps := installationSteps(&WorkflowData{
-			Plugins: []string{"octo-org/agent-plugin@" + testPluginSHA},
+			Plugins: testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 		})
 
 		require.Len(t, steps, 2)
@@ -385,7 +396,7 @@ func TestCodexPluginInstallation(t *testing.T) {
 
 	t.Run("registers a plugin from a repository subpath", func(t *testing.T) {
 		steps := installationSteps(&WorkflowData{
-			Plugins: []string{"octo-org/agent-plugins/plugins/example@" + testPluginSHA},
+			Plugins: testPlugins("octo-org/agent-plugins/plugins/example@" + testPluginSHA),
 		})
 
 		require.Len(t, steps, 2)
@@ -396,8 +407,8 @@ func TestCodexPluginInstallation(t *testing.T) {
 
 	t.Run("uses a custom engine command", func(t *testing.T) {
 		steps := installationSteps(&WorkflowData{
-			EngineConfig: &EngineConfig{Command: "/opt/codex"},
-			Plugins:      []string{"octo-org/agent-plugin@" + testPluginSHA},
+			Engine:  &EngineConfig{Command: "/opt/codex"},
+			Plugins: testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 		})
 
 		require.Len(t, steps, 2)
@@ -431,7 +442,7 @@ func TestBehaviorDefinedEnginePluginInstallation(t *testing.T) {
 		assert.True(t, engine.GetCapabilities().Plugins)
 
 		steps := engine.GetPluginInstallationSteps(&WorkflowData{
-			Plugins: []string{"octo-org/agent-plugins/plugins/example@" + testPluginSHA},
+			Plugins: testPlugins("octo-org/agent-plugins/plugins/example@" + testPluginSHA),
 		})
 
 		require.Len(t, steps, 2)
@@ -448,10 +459,10 @@ func TestBehaviorDefinedEnginePluginInstallation(t *testing.T) {
 		engine := newEngine(t, &EnginePluginsDefinition{Directory: ".kiro/powers"})
 
 		steps := engine.GetPluginInstallationSteps(&WorkflowData{
-			Plugins: []string{
-				"octo-org/a/plugins/example@" + testPluginSHA,
-				"octo-org/b/plugins/example@" + testPluginSHA,
-			},
+			Plugins: testPlugins(
+				"octo-org/a/plugins/example@"+testPluginSHA,
+				"octo-org/b/plugins/example@"+testPluginSHA,
+			),
 		})
 
 		require.Len(t, steps, 4)
@@ -466,7 +477,7 @@ func TestBehaviorDefinedEnginePluginInstallation(t *testing.T) {
 		engine := newEngine(t, &EnginePluginsDefinition{Directory: "~/.cursor/plugins/local"})
 
 		steps := engine.GetPluginInstallationSteps(&WorkflowData{
-			Plugins: []string{"octo-org/agent-plugin@" + testPluginSHA},
+			Plugins: testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 		})
 
 		require.Len(t, steps, 2)
@@ -477,7 +488,7 @@ func TestBehaviorDefinedEnginePluginInstallation(t *testing.T) {
 		engine := newEngine(t, &EnginePluginsDefinition{InstallArgs: []string{"plugin", "install"}})
 
 		steps := engine.GetPluginInstallationSteps(&WorkflowData{
-			Plugins: []string{"octo-org/agent-plugin@" + testPluginSHA},
+			Plugins: testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 		})
 
 		require.Len(t, steps, 2)
@@ -491,7 +502,7 @@ func TestBehaviorDefinedEnginePluginInstallation(t *testing.T) {
 		})
 
 		steps := engine.GetPluginInstallationSteps(&WorkflowData{
-			Plugins: []string{"octo-org/agent-plugin@" + testPluginSHA},
+			Plugins: testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 		})
 
 		require.Len(t, steps, 3)
@@ -506,7 +517,7 @@ func TestBehaviorDefinedEnginePluginInstallation(t *testing.T) {
 		engine := newEngine(t, nil)
 		assert.False(t, engine.GetCapabilities().Plugins)
 		assert.Empty(t, engine.GetPluginInstallationSteps(&WorkflowData{
-			Plugins: []string{"octo-org/agent-plugin@" + testPluginSHA},
+			Plugins: testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 		}))
 	})
 
@@ -577,39 +588,23 @@ func TestPluginInstallationRecordsOnlySuccessfulInstalls(t *testing.T) {
 
 func TestPluginTokenExpression(t *testing.T) {
 	t.Run("returns empty string without a token or app", func(t *testing.T) {
-		data := &WorkflowData{
-			Plugins:          []string{"octo-org/agent-plugin@main"},
-			PluginReferences: []PluginReference{{Plugin: "octo-org/agent-plugin@main"}},
-		}
-		assert.Empty(t, pluginTokenExpression(data, 0))
+		assert.Empty(t, pluginTokenExpression(plugins.Reference{Plugin: "octo-org/agent-plugin@main"}, 0))
 	})
 
 	t.Run("returns the configured github-token expression", func(t *testing.T) {
-		data := &WorkflowData{
-			Plugins: []string{"octo-org/private-plugin@main"},
-			PluginReferences: []PluginReference{
-				{Plugin: "octo-org/private-plugin@main", GitHubToken: "${{ secrets.PRIVATE_PLUGIN_TOKEN }}"},
-			},
-		}
-		assert.Equal(t, "${{ secrets.PRIVATE_PLUGIN_TOKEN }}", pluginTokenExpression(data, 0))
+		ref := plugins.Reference{Plugin: "octo-org/private-plugin@main", GitHubToken: "${{ secrets.PRIVATE_PLUGIN_TOKEN }}"}
+		assert.Equal(t, "${{ secrets.PRIVATE_PLUGIN_TOKEN }}", pluginTokenExpression(ref, 0))
 	})
 
 	t.Run("returns a minted app token expression", func(t *testing.T) {
-		data := &WorkflowData{
-			Plugins: []string{"octo-org/private-plugin@main"},
-			PluginReferences: []PluginReference{
-				{Plugin: "octo-org/private-plugin@main", GitHubApp: &GitHubAppConfig{
-					AppID:      "${{ vars.PLUGIN_APP_CLIENT_ID }}",
-					PrivateKey: "${{ secrets.PLUGIN_APP_PRIVATE_KEY }}",
-				}},
+		ref := plugins.Reference{
+			Plugin: "octo-org/private-plugin@main",
+			GitHubApp: &GitHubAppConfig{
+				AppID:      "${{ vars.PLUGIN_APP_CLIENT_ID }}",
+				PrivateKey: "${{ secrets.PLUGIN_APP_PRIVATE_KEY }}",
 			},
 		}
-		assert.Equal(t, "${{ steps.plugin-app-token-0.outputs.token }}", pluginTokenExpression(data, 0))
-	})
-
-	t.Run("returns empty string for an out-of-range index", func(t *testing.T) {
-		data := &WorkflowData{Plugins: []string{"octo-org/agent-plugin@main"}}
-		assert.Empty(t, pluginTokenExpression(data, 5))
+		assert.Equal(t, "${{ steps.plugin-app-token-1.outputs.token }}", pluginTokenExpression(ref, 1))
 	})
 }
 
@@ -617,24 +612,16 @@ func TestGeneratePluginAuthTokenSteps(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 
 	t.Run("no steps without any github-app plugin", func(t *testing.T) {
-		data := &WorkflowData{
-			Plugins: []string{"octo-org/agent-plugin@main"},
-			PluginReferences: []PluginReference{
-				{Plugin: "octo-org/agent-plugin@main", GitHubToken: "${{ secrets.MY_TOKEN }}"},
-			},
-		}
+		data := &WorkflowData{Plugins: testPlugins("octo-org/agent-plugin@main")}
+		data.Plugins.References[0].GitHubToken = "${{ secrets.MY_TOKEN }}"
 		assert.Empty(t, compiler.generatePluginAuthTokenSteps(data))
 	})
 
 	t.Run("mints a token for each github-app plugin", func(t *testing.T) {
-		data := &WorkflowData{
-			Plugins: []string{"octo-org/private-plugin@main"},
-			PluginReferences: []PluginReference{
-				{Plugin: "octo-org/private-plugin@main", GitHubApp: &GitHubAppConfig{
-					AppID:      "${{ vars.PLUGIN_APP_CLIENT_ID }}",
-					PrivateKey: "${{ secrets.PLUGIN_APP_PRIVATE_KEY }}",
-				}},
-			},
+		data := &WorkflowData{Plugins: testPlugins("octo-org/private-plugin@main")}
+		data.Plugins.References[0].GitHubApp = &GitHubAppConfig{
+			AppID:      "${{ vars.PLUGIN_APP_CLIENT_ID }}",
+			PrivateKey: "${{ secrets.PLUGIN_APP_PRIVATE_KEY }}",
 		}
 		steps := compiler.generatePluginAuthTokenSteps(data)
 		require.NotEmpty(t, steps)

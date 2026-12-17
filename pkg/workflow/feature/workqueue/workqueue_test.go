@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	queue "github.com/github/gh-aw/pkg/workqueue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -64,7 +65,7 @@ func TestDecodeFromTools(t *testing.T) {
 		assert.Equal(t, 1, cfg.BackoffStep)
 		assert.True(t, cfg.HasBackoffStep)
 		assert.True(t, cfg.WorkflowIssuesDeclared)
-		require.Equal(t, &IssuesConfig{Label: "cookie", TitlePrefix: "[Q]", OrphanedAfterDays: 7}, cfg.Issues)
+		require.Equal(t, &queue.IssuesSettings{Label: "cookie", TitlePrefix: "[Q]", OrphanedAfterDays: 7}, cfg.Issues)
 		assert.True(t, cfg.HasMemory)
 		assert.NotNil(t, cfg.RawMemory)
 	})
@@ -124,34 +125,36 @@ func TestDecodeIssues(t *testing.T) {
 	tests := []struct {
 		name  string
 		raw   any
-		want  *IssuesConfig
+		want  *queue.IssuesSettings
 		error string
 	}{
-		{"true", true, &IssuesConfig{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30}, ""},
+		{"true", true, &queue.IssuesSettings{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30}, ""},
 		{"false", false, nil, ""},
-		{"empty object", map[string]any{}, &IssuesConfig{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30}, ""},
-		{"custom fields", map[string]any{"label": "cookie", "title_prefix": "[cookie]", "orphaned_after_days": float64(7)}, &IssuesConfig{Label: "cookie", TitlePrefix: "[cookie]", OrphanedAfterDays: 7}, ""},
-		{"max label length", map[string]any{"label": strings.Repeat("x", 33)}, &IssuesConfig{Label: strings.Repeat("x", 33), TitlePrefix: "[WQ]", OrphanedAfterDays: 30}, ""},
-		{"nil", nil, nil, "tools.work-queue.issues must be true, false, or an object"},
-		{"blank label", map[string]any{"label": " "}, nil, "tools.work-queue.issues.label must be a nonblank literal of at most 33 bytes"},
-		{"long label", map[string]any{"label": strings.Repeat("x", 34)}, nil, "tools.work-queue.issues.label must be a nonblank literal of at most 33 bytes"},
-		{"label expression", map[string]any{"label": "${{ inputs.label }}"}, nil, "tools.work-queue.issues.label must be a nonblank literal of at most 33 bytes"},
-		{"title too long", map[string]any{"title_prefix": strings.Repeat("x", 81)}, nil, "tools.work-queue.issues.title_prefix must be a nonblank literal of at most 80 bytes"},
-		{"title control char", map[string]any{"title_prefix": "queue\n"}, nil, "tools.work-queue.issues.title_prefix must be a nonblank literal of at most 80 bytes"},
-		{"title c1 control", map[string]any{"title_prefix": "queue\u0085"}, nil, "tools.work-queue.issues.title_prefix must be a nonblank literal of at most 80 bytes"},
-		{"orphaned too low", map[string]any{"orphaned_after_days": 0}, nil, "tools.work-queue.issues.orphaned_after_days must be an integer between 1 and 3650"},
-		{"orphaned too high", map[string]any{"orphaned_after_days": 3651}, nil, "tools.work-queue.issues.orphaned_after_days must be an integer between 1 and 3650"},
-		{"unsupported field", map[string]any{"storage": "issues"}, nil, `tools.work-queue.issues: unsupported field "storage"`},
+		{"empty object", map[string]any{}, &queue.IssuesSettings{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30}, ""},
+		{"custom fields", map[string]any{"label": "cookie", "title_prefix": "[cookie]", "orphaned_after_days": float64(7)}, &queue.IssuesSettings{Label: "cookie", TitlePrefix: "[cookie]", OrphanedAfterDays: 7}, ""},
+		{"max label length", map[string]any{"label": strings.Repeat("x", 33)}, &queue.IssuesSettings{Label: strings.Repeat("x", 33), TitlePrefix: "[WQ]", OrphanedAfterDays: 30}, ""},
+		{"nil", nil, nil, "work_queue.issues: use true, false, or an object"},
+		{"blank label", map[string]any{"label": " "}, nil, "work_queue.issues.label: must be a nonblank literal of at most 33 UTF-8 bytes"},
+		{"long label", map[string]any{"label": strings.Repeat("x", 34)}, nil, "work_queue.issues.label: must be a nonblank literal of at most 33 UTF-8 bytes"},
+		{"label expression", map[string]any{"label": "${{ inputs.label }}"}, nil, "work_queue.issues.label: must be a nonblank literal of at most 33 UTF-8 bytes"},
+		{"title too long", map[string]any{"title_prefix": strings.Repeat("x", 81)}, nil, "work_queue.issues.title_prefix: must be a nonblank literal of at most 80 UTF-8 bytes"},
+		{"title control char", map[string]any{"title_prefix": "queue\n"}, nil, "work_queue.issues.title_prefix: must be a nonblank literal of at most 80 UTF-8 bytes"},
+		{"title c1 control", map[string]any{"title_prefix": "queue\u0085"}, nil, "work_queue.issues.title_prefix: must be a nonblank literal of at most 80 UTF-8 bytes"},
+		{"orphaned fractional", map[string]any{"orphaned_after_days": 7.5}, nil, "work_queue.issues.orphaned_after_days: must be an integer in 1..3650"},
+		{"orphaned too low", map[string]any{"orphaned_after_days": 0}, nil, "work_queue.issues.orphaned_after_days: must be an integer in 1..3650"},
+		{"orphaned too high", map[string]any{"orphaned_after_days": 3651}, nil, "work_queue.issues.orphaned_after_days: must be an integer in 1..3650"},
+		{"unsupported field", map[string]any{"storage": "issues"}, nil, "work_queue.issues.storage: unknown scheduling property"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := DecodeIssues(tc.raw)
+			cfg, err := Decode(map[string]any{"issues": tc.raw})
 			if tc.error != "" {
 				require.ErrorContains(t, err, tc.error)
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, got)
+			assert.True(t, cfg.WorkflowIssuesDeclared)
+			assert.Equal(t, tc.want, cfg.Issues)
 		})
 	}
 }
@@ -374,21 +377,14 @@ func TestResolveBackoff(t *testing.T) {
 func TestApplyRepoIssuesAndDryRun(t *testing.T) {
 	t.Run("ApplyRepoIssues sets issues immutably and rejects workflow conflict", func(t *testing.T) {
 		orig := FromConfig(Config{Enabled: true}, ParseFacts{})
-		updated, err := orig.ApplyRepoIssues(map[string]any{"label": "cookie"}, ".github/workflows/aw.json")
+		updated, err := Bind(orig, map[string]any{"label": "cookie"}, ".github/workflows/aw.json")
 		require.NoError(t, err)
 		assert.Nil(t, orig.EffectiveIssues())
-		assert.False(t, orig.RepoIssuesConfigured)
-		require.Equal(t, &IssuesConfig{Label: "cookie", TitlePrefix: "[WQ]", OrphanedAfterDays: 30}, updated.EffectiveIssues())
-		assert.True(t, updated.RepoIssuesConfigured)
-
-		// Second call is idempotent.
-		again, err := updated.ApplyRepoIssues(map[string]any{"label": "other"}, ".github/workflows/aw.json")
-		require.NoError(t, err)
-		assert.Equal(t, updated, again)
+		require.Equal(t, &queue.IssuesSettings{Label: "cookie", TitlePrefix: "[WQ]", OrphanedAfterDays: 30}, updated.Issues)
 
 		// Workflow-level issues declaration conflicts even if false.
 		withLocal := FromConfig(Config{Enabled: true, WorkflowIssuesDeclared: true}, ParseFacts{})
-		_, err = withLocal.ApplyRepoIssues(true, ".github/workflows/aw.json")
+		_, err = Bind(withLocal, true, ".github/workflows/aw.json")
 		require.ErrorContains(t, err, "tools.work-queue.issues conflicts with .github/workflows/aw.json work_queue.issues")
 	})
 
@@ -397,10 +393,9 @@ func TestApplyRepoIssuesAndDryRun(t *testing.T) {
 			Config: Config{
 				Enabled: true,
 				Worker:  true,
-				Issues:  &IssuesConfig{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30},
+				Issues:  &queue.IssuesSettings{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30},
 			},
 			PolicyResolved: true,
-			PolicyJSON:     `{"version":5}`,
 			Backoff:        &Backoff{Size: 2, Schedules: []string{"1 2 */2 * *"}, Env: `{"size":2}`},
 		}
 		suppressed := orig.DryRun()
@@ -413,13 +408,11 @@ func TestApplyRepoIssuesAndDryRun(t *testing.T) {
 		assert.NotNil(t, orig.EffectiveIssues())
 
 		// Suppressed copy disables all queue behavior.
-		assert.True(t, suppressed.DryRunSuppressed)
 		assert.False(t, suppressed.Enabled())
 		assert.False(t, suppressed.IsWorker())
 		assert.False(t, suppressed.RequiresAssignment())
 		assert.False(t, suppressed.IsParticipant(true))
 		assert.False(t, suppressed.HasPolicy())
-		assert.Empty(t, suppressed.PolicyJSON)
 		assert.False(t, suppressed.HasBackoff())
 		assert.Nil(t, suppressed.Backoff)
 		assert.Nil(t, suppressed.EffectiveIssues())

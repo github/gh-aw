@@ -116,17 +116,16 @@ func TestComposedPromptGitHubReadTransport(t *testing.T) {
 				github := map[string]any{"mode": tc.mode, "min-integrity": "approved"}
 				tools := map[string]any{"github": github, "cli-proxy": tc.cliProxy}
 				data := &WorkflowData{
-					EngineConfig: &EngineConfig{ID: tc.engine},
-					Tools:        tools,
-					ParsedTools:  NewTools(tools),
+					Engine: &EngineConfig{ID: tc.engine},
+					Tools:  NewTools(tools),
 				}
 				if tc.capabilities != nil {
-					data.engineDefinition = &EngineDefinition{
+					data.EngineDefinitions.ByID = map[string]*EngineDefinition{tc.engine: {
 						ID: tc.engine,
 						Behaviors: &EngineBehaviorDefinition{
 							Capabilities: *tc.capabilities,
 						},
-					}
+					}}
 				}
 				expectedGitHub := tc.githubFile
 				if safeOutputs {
@@ -202,7 +201,7 @@ func TestComposedPromptGitHubReadTransport(t *testing.T) {
 						assert.NotContains(t, finalPrompt, "reserve `report_incomplete`")
 					}
 				}
-				assert.Equal(t, map[string]any{"mode": tc.mode, "min-integrity": "approved"}, data.Tools["github"],
+				assert.Equal(t, map[string]any{"mode": tc.mode, "min-integrity": "approved", "read-only": true}, data.Tools.ToMap()["github"],
 					"prompt selection must preserve GitHub policy")
 			})
 		}
@@ -223,10 +222,9 @@ func TestPromptToolGuidanceRequiresEnabledTools(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tools := map[string]any{"edit": true, "bash": []any{"*"}}
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: tc.engine},
-				Tools:        tools,
-				ParsedTools:  NewTools(tools),
-				SafeOutputs:  tc.safeOutputs,
+				Engine:      &EngineConfig{ID: tc.engine},
+				Tools:       NewTools(tools),
+				SafeOutputs: tc.safeOutputs,
 			}
 			var files []string
 			for _, section := range NewCompiler().collectPromptSections(data) {
@@ -421,6 +419,8 @@ func TestComposedPromptSafeOutputsGuidanceStaysTransportNeutral(t *testing.T) {
 		"final composed prompt should keep safeoutputs CLI guidance optional when safe-output tools are available")
 	assert.Contains(t, finalPrompt, "a terminal safe-output tool as your final tool call before finishing",
 		"final composed prompt should require a terminal safe-output call")
+	assert.Contains(t, finalPrompt, "A work-queue dispatcher with no queue controls to stage must call `work_queue_idle({})` instead",
+		"final composed prompt should recognize idle as a dispatcher terminal signal")
 	assert.Contains(t, finalPrompt, "do not use `noop` to mask incomplete work",
 		"final composed prompt should preserve genuine incomplete outcomes")
 	assert.Contains(t, finalPrompt, "call `report_incomplete` with the blocker instead",
@@ -446,7 +446,7 @@ func TestComposedPromptForNonMCPEngineStatesCLIIsOnlyTransport(t *testing.T) {
 		RuntimeID: "test-no-mcp",
 	})
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "test-no-mcp"},
+		Engine: &EngineConfig{ID: "test-no-mcp"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -496,7 +496,7 @@ func TestComposedPromptForCompilerRegisteredNonMCPEngineStatesCLIIsOnlyTransport
 		RuntimeID: "test-no-mcp",
 	})
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "custom-no-mcp"},
+		Engine: &EngineConfig{ID: "custom-no-mcp"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},

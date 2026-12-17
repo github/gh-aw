@@ -187,11 +187,11 @@ func TestZendeskConnectorIndependentSelections(t *testing.T) {
 			require.NotContains(t, output, "Checkout trusted connector runtime")
 			require.NotContains(t, output, "Build trusted connector runtime")
 			require.NotContains(t, output, "connector_7_zendesk_")
-			require.NotContains(t, data.Tools, "connector-zendesk")
+			require.NotContains(t, data.Tools.ToMap(), "connector-zendesk")
 			agent, effects := connectorPhaseJobJSON(t, output)
 			require.NotContains(t, agent, "${{ secrets.ZENDESK_WRITE_OAUTH_TOKEN }}")
 			if test.read {
-				tool, ok := data.Tools["zendesk"].(map[string]any)
+				tool, ok := data.Tools.ToMap()["zendesk"].(map[string]any)
 				require.True(t, ok)
 				require.Equal(t, "node", tool["entrypoint"])
 				require.Equal(t, []string{"${RUNNER_TEMP}/gh-aw/actions/connector_runtime.cjs", "serve"}, tool["entrypointArgs"])

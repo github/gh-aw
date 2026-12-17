@@ -199,7 +199,7 @@ func TestRoutingAllowedModelsReportsFullyBlockedAlias(t *testing.T) {
 
 	t.Run("other candidates remain", func(t *testing.T) {
 		data := routedPolicyWorkflowData("copilot", "", nil, []string{"*haiku*", "gpt-5*", "gemini-*"}, []string{"small", "claude-sonnet-5"})
-		candidates, excluded, err := intersectModelRoutingPolicy(mustRoutingGroups(t, data, "copilot"), nil, data.Slices.ModelPolicy.Blocked, false)
+		candidates, excluded, err := intersectModelRoutingPolicy(mustRoutingGroups(t, data, "copilot"), nil, data.ModelPolicy.Blocked, false)
 		require.NoError(t, err)
 		require.Equal(t, []string{"github-copilot/claude-sonnet-5"}, candidates)
 		require.Equal(t, []string{"small"}, excluded, "the warning names the excluded alias")
@@ -299,7 +299,7 @@ func TestRoutingAllowedModelsRejectsUnknownName(t *testing.T) {
 	require.NotContains(t, compiled.err.Error(), "github-copilot/smal")
 
 	data := routedPolicyWorkflowData("copilot", "", nil, nil, []string{"smal"})
-	_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
+	_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 	require.ErrorContains(t, err, `"smal"`)
 
 	// Exact ids are not checked against a live catalogue.
@@ -355,7 +355,7 @@ func TestRoutingAllowedModelsExplicitCopilotIdStaysExact(t *testing.T) {
 	for _, model := range []string{"gpt-5.4", "gpt-5-mini", "gemini-3.8-flash"} {
 		require.Contains(t, BuiltinModelAliases(), model)
 		data := routedPolicyWorkflowData("copilot", "", nil, nil, []string{model})
-		data.Slices.ModelPolicy.Costs = map[string]any{"providers": map[string]any{
+		data.ModelPolicy.Costs = map[string]any{"providers": map[string]any{
 			"github-copilot": map[string]any{"models": map[string]any{model: map[string]any{}}},
 		}}
 		groups := mustRoutingGroups(t, data, "copilot")
@@ -396,7 +396,7 @@ func TestRoutingAllowedModelsAliasNamedLikeIdFollowsEngineModelRule(t *testing.T
 			for _, id := range catalog {
 				models[strings.TrimPrefix(id, "github-copilot/")] = map[string]any{}
 			}
-			data.Slices.ModelPolicy.Costs = map[string]any{"providers": map[string]any{
+			data.ModelPolicy.Costs = map[string]any{"providers": map[string]any{
 				"github-copilot": map[string]any{"models": models},
 			}}
 			groups := mustRoutingGroups(t, data, "copilot")

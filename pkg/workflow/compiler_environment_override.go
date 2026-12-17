@@ -28,10 +28,11 @@ func ValidateEnvironmentOverride(name string) error {
 }
 
 func (c *Compiler) applyEnvironmentOverride() error {
-	if err := ValidateEnvironmentOverride(c.environmentOverride); err != nil {
+	override := c.environmentOverride
+	if err := ValidateEnvironmentOverride(override); err != nil {
 		return err
 	}
-	if c.environmentOverride == "" {
+	if override == "" {
 		return nil
 	}
 
@@ -47,7 +48,7 @@ func (c *Compiler) applyEnvironmentOverride() error {
 		}
 	}
 
-	environment := "environment: " + strconv.Quote(c.environmentOverride)
+	environment := "environment: " + strconv.Quote(override)
 	for _, job := range jobs {
 		if job.Name == string(constants.GradersJobName) || job.Name == string(constants.AdmissionJobName) || job.Name == structuralDiffsJobName {
 			continue

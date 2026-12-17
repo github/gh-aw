@@ -7,8 +7,12 @@ import (
 	"fmt"
 	"maps"
 	"math/big"
+	"regexp"
 	"unicode/utf8"
 )
+
+// maxImportInputPatternBytes matches the connector input pattern bound.
+const maxImportInputPatternBytes = 1024
 
 // validateWithImportSchema validates the provided 'with'/'inputs' values against
 // the 'import-schema' declared in the imported workflow's frontmatter.
@@ -17,6 +21,7 @@ import (
 //   - no unknown parameters are provided (i.e., not declared in import-schema)
 //   - provided values match the declared type (string, number, integer, boolean, choice)
 //   - choice values are within the allowed options list
+//   - string values satisfy declared maxLength and pattern constraints
 //   - numeric values satisfy declared minimum and maximum bounds
 //
 // If the imported workflow has no 'import-schema', all provided 'with' values are
@@ -129,19 +134,7 @@ func validateObjectInput(name string, value any, paramDef map[string]any, import
 func validateImportInputType(name string, value any, declaredType string, paramDef map[string]any, importPath string) error {
 	switch declaredType {
 	case "string":
-		text, ok := value.(string)
-		if !ok {
-			return fmt.Errorf("import '%s': 'with' input %q must be a string (got %T)", importPath, name, value)
-		}
-		if raw, exists := paramDef["maxLength"]; exists {
-			bound, valid := importInputNumber(raw)
-			if !valid || !bound.IsInt() || bound.Sign() < 0 {
-				return fmt.Errorf("import '%s': import-schema %q maxLength must be a nonnegative integer", importPath, name)
-			}
-			if new(big.Rat).SetInt64(int64(utf8.RuneCountInString(text))).Cmp(bound) > 0 {
-				return fmt.Errorf("import '%s': 'with' input %q is too long. Expected at most %s Unicode characters. Example: use a shorter value", importPath, name, bound.RatString())
-			}
-		}
+		return validateImportStringInput(name, value, paramDef, importPath)
 	case "number":
 		// Accept all numeric types that YAML parsers may produce
 		number, ok := importInputNumber(value)
@@ -187,6 +180,39 @@ func validateImportInputType(name string, value any, declaredType string, paramD
 		}
 	case "object":
 		return validateObjectInput(name, value, paramDef, importPath)
+	}
+	return nil
+}
+
+func validateImportStringInput(name string, value any, paramDef map[string]any, importPath string) error {
+	text, ok := value.(string)
+	if !ok {
+		return fmt.Errorf("import '%s': 'with' input %q must be a string (got %T)", importPath, name, value)
+	}
+	if raw, exists := paramDef["maxLength"]; exists {
+		bound, valid := importInputNumber(raw)
+		if !valid || !bound.IsInt() || bound.Sign() < 0 {
+			return fmt.Errorf("import '%s': import-schema %q maxLength must be a nonnegative integer", importPath, name)
+		}
+		if new(big.Rat).SetInt64(int64(utf8.RuneCountInString(text))).Cmp(bound) > 0 {
+			return fmt.Errorf("import '%s': 'with' input %q is too long. Expected at most %s Unicode characters. Example: use a shorter value", importPath, name, bound.RatString())
+		}
+	}
+	raw, exists := paramDef["pattern"]
+	if !exists {
+		return nil
+	}
+	source, valid := raw.(string)
+	if !valid || len(source) > maxImportInputPatternBytes {
+		return fmt.Errorf("import '%s': import-schema %q pattern must be a string of at most %d bytes", importPath, name, maxImportInputPatternBytes)
+	}
+	//nolint:regexpdynamicpattern // The author-declared RE2 pattern is bounded to 1024 bytes and compilation errors are returned.
+	pattern, err := regexp.Compile(source)
+	if err != nil {
+		return fmt.Errorf("import '%s': import-schema %q pattern is not a valid regular expression: %w", importPath, name, err)
+	}
+	if !pattern.MatchString(text) {
+		return fmt.Errorf("import '%s': 'with' input %q does not match its import-schema pattern %q. Example: supply a value matching that pattern", importPath, name, source)
 	}
 	return nil
 }

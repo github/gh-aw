@@ -16,13 +16,12 @@
  */
 
 const { ERR_VALIDATION } = require("./error_codes.cjs");
-const { STATE_FILE, STATE_VERSION, hasRetiredUnexplainedUnverified } = require("./routing_history_contract.cjs");
+const { STATE_FILE, STATE_VERSION, UNEXPLAINED_WINDOW, hasRetiredUnexplainedUnverified, isValidUnexplainedWindow } = require("./routing_history_contract.cjs");
 const { isSavedConclusion } = require("./routing_save_guard.cjs");
 
 const DAY_SECONDS = 86400;
 const MEMORY_RUNS = 50;
 const MEMORY_SECONDS = 60 * DAY_SECONDS;
-const UNEXPLAINED_WINDOW = 50;
 const PRIOR_WINS = 4.5;
 const PRIOR_LOSSES = 0.5;
 const CAP = 0.999;
@@ -46,7 +45,7 @@ const ATTRIBUTION_LOSS_SKIPS = new Set(["unknown_evidence", "pair_mismatch"]);
  * @typedef {{ credits?: number | null, model_credits?: number | null, tokens?: (number | null)[] | null }} RunCost
  * @typedef {{ id: string, number: number, conclusion: string, agent_ran?: boolean | null }} ListedRun
  * @typedef {{ verified: boolean, ceiling?: number, unresolved?: number[], resolved?: number[] }} ReconciliationCoverage
- * @typedef {{ workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, scope: string, observation: { outcome: string, reason?: string } | null, pair: string | null, cost?: RunCost | null, receipt?: Record<string, any> | null, prepare?: { explore_allowed?: boolean } | null, quality?: string | null, environment?: string | null, pre_selection_failure?: boolean, listing?: ListedRun[], reconciliation?: ReconciliationCoverage | null }} RunEvidence
+ * @typedef {{ workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, scope: string, observation: { outcome: string, reason?: string } | null, pair: string | null, cost?: RunCost | null, receipt?: Record<string, any> | null, prepare?: { explore_allowed?: boolean } | null, quality?: string | null, environment?: string | null, threat_detected?: boolean, pre_selection_failure?: boolean, listing?: ListedRun[], reconciliation?: ReconciliationCoverage | null }} RunEvidence
  */
 
 /** @param {string} at */
@@ -380,6 +379,14 @@ function finalizeUnexplainedWindow(win, resetAfterRun, maxWindow) {
 }
 
 /**
+ * The active window (newest UNEXPLAINED_WINDOW runs and their charges) of a persisted state.
+ * @param {Pick<HistoryState, "reset_after_run" | "unexplained_window">} state
+ */
+function activeUnexplainedWindow(state) {
+  return finalizeUnexplainedWindow(initUnexplainedWindow(state), state.reset_after_run, UNEXPLAINED_WINDOW);
+}
+
+/**
  * Apply one finished run. Returns the new state and the lines to append to runs.jsonl; the
  * inputs are not modified.
  * @param {HistoryState} input
@@ -477,7 +484,7 @@ function applyRun(input, runs, run, options = {}) {
   const pairName = run.pair ?? null;
   const bound = receiptBound(receipt, run);
   const preSelectionNoAgent = !run.observation && run.pre_selection_failure === true && !receipt && !pairName;
-  const environmentFailure = run.observation?.outcome === "failure" && run.environment === "YES";
+  const environmentFailure = run.observation?.outcome === "failure" && run.environment === "YES" && run.threat_detected !== true;
   const unpairedEnvironmentFailure = pairName === null && environmentFailure;
   const attributionLossSkip = !!run.observation && (run.observation.outcome === "skip" ? ATTRIBUTION_LOSS_SKIPS.has(run.observation.reason ?? "") : pairName === null);
   // A live run that may have explored without a bound receipt, or that lost routing attribution,
@@ -658,11 +665,13 @@ function applyRun(input, runs, run, options = {}) {
 module.exports = {
   BOUNDS,
   NOTES,
+  activeUnexplainedWindow,
   applyRun,
   averages,
   counts,
   editScope,
   emptyState,
+  isValidUnexplainedWindow,
   lastOkOf,
   memory,
   rate,

@@ -88,7 +88,7 @@ Provision these prerequisites on the runner before scheduling a job:
 | Privileges and Docker | A non-root runner user with non-interactive sudo. Local rootful Docker Engine with no user namespace remapping, a local Unix socket, Compose v2, and a filesystem shared by the runner and daemon. Docker still runs the proxies, not the agent. |
 | Tools and storage | Install the selected runtime's trusted host tools and `gh` for attestation verification. Provide trusted, root-owned artifact storage on an executable filesystem. NVX also requires a reviewed, unpacked guest layer. |
 
-Generated setup uses the actual Actions runner environment, not labels or `ImageOS`. It preserves `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT` across sudo so AWF applies its self-hosted checks. Do not set these variables yourself. Self-hosted setup does not apply the GitHub-hosted KVM ACL bootstrap. If a requirement or runtime preflight fails, the job stops before the agent starts; AWF does not retry the agent in Docker. Self-hosted microVMs are for primary agents only, not Cloud Hypervisor enclaves.
+Generated setup uses the actual Actions runner environment, not labels or `ImageOS`. It preserves `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT` across sudo so AWF applies its self-hosted checks. Do not set these variables yourself. Self-hosted setup does not apply the GitHub-hosted KVM ACL bootstrap. If a requirement or runtime preflight fails, the job stops before the agent starts; AWF does not retry the agent in Docker. AWF through `v0.29.30` supports only self-hosted primary agents. [Cloud Hypervisor enclaves](/gh-aw/experimental/enclaves/#standalone-http-server) require a newer release with explicit self-hosted enclave support.
 
 Qualify both runtimes on the same runner image: for each, confirm the self-hosted profile in AWF logs, verify that a benign command ran inside the requested guest, and confirm teardown. On a disposable runner missing a prerequisite, confirm the job stops before the command runs and no Docker agent starts. A successful compilation or job conclusion alone is not evidence that these checks passed. See the [AWF runner provisioning and acceptance checklist](https://github.com/github/gh-aw-firewall/blob/v0.29.26/docs/cloud-hypervisor-runner-guide.md).
 
@@ -119,7 +119,7 @@ Cloud Hypervisor is incompatible with:
 - `tools.github.mode: gh-proxy`
 - `sandbox.agent.allow-host-ports`
 - GitHub Actions services with published ports
-- enclaves, except for the [documented GitHub-hosted enclave configurations](/gh-aw/experimental/enclaves/)
+- enclaves, except for the [documented enclave configurations](/gh-aw/experimental/enclaves/)
 
 If the runner does not meet these requirements, omit the runtime to use Docker.
 

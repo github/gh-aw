@@ -64,8 +64,8 @@ Run with imported budgets.
 		MaxTurnCacheMisses: 2,
 		MaxToolDenials:     "6",
 		MaxToolCalls:       "100",
-	}, data.Slices.Budgets)
-	require.NotNil(t, data.EngineConfig)
+	}, data.Budgets)
+	require.NotNil(t, data.Engine)
 }
 
 func TestBudgetsSlice_ExpressionMaxAICreditsPreservedInSlice(t *testing.T) {
@@ -80,8 +80,8 @@ Run with expression budget.
 `, "expr-budget.md")
 	require.NoError(t, err)
 
-	assert.Equal(t, budgets.CreditLimit{Expression: "${{ inputs.budget }}"}, data.Slices.Budgets.MaxAICredits)
-	require.NotNil(t, data.EngineConfig)
+	assert.Equal(t, budgets.CreditLimit{Expression: "${{ inputs.budget }}"}, data.Budgets.MaxAICredits)
+	require.NotNil(t, data.Engine)
 }
 
 func TestBudgetsSlice_ImportedZeroPreservesDefaults(t *testing.T) {
@@ -113,9 +113,9 @@ Run with budget defaults.
 
 	data, err := NewCompiler().ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
-	assert.Empty(t, data.Slices.Budgets.MaxTurns)
-	assert.Empty(t, data.Slices.Budgets.MaxToolDenials)
-	assert.Equal(t, "100", data.Slices.Budgets.MaxToolCalls)
+	assert.Empty(t, data.Budgets.MaxTurns)
+	assert.Empty(t, data.Budgets.MaxToolDenials)
+	assert.Equal(t, "100", data.Budgets.MaxToolCalls)
 }
 
 func TestBudgetsSlice_InvalidMainMaxAICreditsFailsWithLocation(t *testing.T) {
@@ -163,8 +163,8 @@ Run with relaxed import.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
-	assert.Equal(t, "10", data.Slices.Budgets.MaxTurns)
-	assert.Equal(t, int64(20000), data.Slices.Budgets.MaxAICredits.Numeric)
+	assert.Equal(t, "10", data.Budgets.MaxTurns)
+	assert.Equal(t, int64(20000), data.Budgets.MaxAICredits.Numeric)
 }
 
 func TestBudgetsSlice_DryRunPreservesImportedCreditExpression(t *testing.T) {
@@ -188,10 +188,7 @@ imports:
 Run dry-run with imported expression budget.
 `), 0o600))
 
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetApprove(true)
-	compiler.SetDryRun(true)
+	compiler := NewFileCompiler(CompilerOptions{Approve: true, DryRun: true})
 	require.NoError(t, compiler.CompileWorkflow(mainPath))
 
 	lock, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
@@ -202,7 +199,7 @@ Run dry-run with imported expression budget.
 	assert.NotContains(t, string(lock), `GH_AW_MAX_AI_CREDITS: "25"`)
 }
 
-func TestBudgetsSlice_AwInfoReadsSliceWithoutRawFrontmatter(t *testing.T) {
+func TestBudgetsSlice_AwInfoReadsSlice(t *testing.T) {
 	tests := []struct {
 		name       string
 		dryRun     bool
@@ -222,7 +219,7 @@ func TestBudgetsSlice_AwInfoReadsSliceWithoutRawFrontmatter(t *testing.T) {
 			wantBudget: "",
 		},
 		{
-			name:       "dry-run expression budget uses slice without RawFrontmatter",
+			name:       "dry-run expression budget uses slice",
 			dryRun:     true,
 			limit:      budgets.CreditLimit{Expression: "${{ inputs.budget }}"},
 			wantBudget: "${{ inputs.budget }}",
@@ -238,13 +235,14 @@ func TestBudgetsSlice_AwInfoReadsSliceWithoutRawFrontmatter(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			budgetCfg := budgets.Config{MaxAICredits: tt.limit}
+			if tt.dryRun {
+				budgetCfg, _ = budgetCfg.DryRun(budgets.DailyCreditFallback{})
+			}
 			data := &WorkflowData{
-				DryRun:       tt.dryRun,
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Budgets: budgets.Config{MaxAICredits: tt.limit},
-					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-				},
+				Engine:  &EngineConfig{ID: "copilot"},
+				Budgets: budgetCfg,
+				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 			}
 			encoded, budget := buildAwInfoModelConfigWithCache(data, nil)
 			assert.Equal(t, tt.wantBudget, budget)

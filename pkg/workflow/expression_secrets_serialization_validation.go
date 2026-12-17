@@ -20,7 +20,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -182,12 +181,16 @@ func (c *Compiler) validateSecretsSerializationExpressions(workflowData *Workflo
 	effectiveStrict := c.workflowStrict(workflowData)
 	expressionSecretsSerializationLog.Printf(
 		"Validating secrets serialization expressions (strictMode=%t, effectiveStrictMode=%t)",
-		c.strictMode,
+		c.effectiveStrictMode(),
 		effectiveStrict,
 	)
 
-	allFound := findSecretsSerializationExpressions(workflowData.MarkdownContent)
-	allFound = append(allFound, findFrontmatterSecretsSerializationExpressions(workflowData.RawFrontmatter)...)
+	frontmatter, err := workflowData.AuthoredFrontmatter()
+	if err != nil {
+		return err
+	}
+	allFound := findSecretsSerializationExpressions(workflowData.Prompt.MarkdownContent)
+	allFound = append(allFound, findFrontmatterSecretsSerializationExpressions(frontmatter)...)
 	allFound = append(allFound, runsOnSecretsSerializationExpressions(workflowData)...)
 	allFound = append(allFound, observabilitySecretsSerializationExpressions(workflowData)...)
 
@@ -212,7 +215,7 @@ func (c *Compiler) validateSecretsSerializationExpressions(workflowData *Workflo
 		return fmt.Errorf("strict mode: %s", msg)
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
+	c.emitDiagnostic(console.FormatWarningMessage(msg))
 	c.IncrementWarningCount()
 	return nil
 }

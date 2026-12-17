@@ -1,20 +1,13 @@
-// import_accumulator.go defines importAccumulator, which centralizes result-building
-// state for imported workflow files.
 package parser
 
-import (
-	"strings"
-)
+import "strings"
 
-// importAccumulator centralizes the builder/slice/set variables used during
-// BFS import traversal. It accumulates results from all imported files and provides
-// a method to convert the accumulated state into the final ImportsResult.
+// importAccumulator collects import artifacts in breadth-first order.
+// Feature owners merge their own settings from the ordered imports.
 type importAccumulator struct {
 	frontmatters            []ImportedFrontmatter
 	yamlWorkflowImports     []ImportedYAMLWorkflow
 	connectors              []ConnectorImport
-	markdownBuilder         strings.Builder // imports with substituted inputs or schema defaults (compile-time substitution)
-	importPaths             []string        // Import paths for runtime-import macro generation
 	promptImports           []PromptImportEntry
 	actionPinSourceVersions map[string]string
 	enginePrerequisites     map[string]EnginePrerequisites
@@ -28,9 +21,6 @@ type importAccumulator struct {
 	subAgents      []InlineSubAgent
 }
 
-// newImportAccumulator creates and initializes a new importAccumulator.
-// Maps (labelsSet, etc.) are explicitly initialized to prevent nil map panics
-// during deduplication. Slices are left as nil, which is valid for append operations.
 func newImportAccumulator() *importAccumulator {
 	return &importAccumulator{
 		importInputs:            make(map[string]any),
@@ -44,26 +34,27 @@ func (acc *importAccumulator) nextImportSequence() int {
 	return len(acc.frontmatters) + len(acc.yamlWorkflowImports) + 1
 }
 
-// toImportsResult converts the accumulated state to a final ImportsResult.
-// topologicalOrder is the result from topologicalSortImports.
 func (acc *importAccumulator) toImportsResult(topologicalOrder []string) *ImportsResult {
-	parserLog.Printf("Building ImportsResult: importedFiles=%d, importPaths=%d",
-		len(topologicalOrder), len(acc.importPaths))
-	result := acc.buildImportsResult()
-	result.ImportedFiles = topologicalOrder
-	return result
-}
+	var importPaths []string
+	var markdownBuilder strings.Builder
+	for _, entry := range acc.promptImports {
+		if entry.ImportPath != "" {
+			importPaths = append(importPaths, entry.ImportPath)
+		} else {
+			appendMarkdownWithSeparator(&markdownBuilder, entry.Markdown)
+		}
+	}
 
-// buildImportsResult constructs the ImportsResult from accumulated state, excluding
-// ImportedFiles which is populated separately from the topological sort order.
-func (acc *importAccumulator) buildImportsResult() *ImportsResult {
-	result := &ImportsResult{
+	parserLog.Printf("Building ImportsResult: importedFiles=%d, importPaths=%d",
+		len(topologicalOrder), len(importPaths))
+	return &ImportsResult{
+		ImportedFiles:           topologicalOrder,
 		Frontmatters:            acc.frontmatters,
 		YAMLWorkflowImports:     acc.yamlWorkflowImports,
 		Connectors:              acc.connectors,
 		EnginePrerequisites:     acc.enginePrerequisites,
-		MergedMarkdown:          acc.markdownBuilder.String(),
-		ImportPaths:             acc.importPaths,
+		MergedMarkdown:          markdownBuilder.String(),
+		ImportPaths:             importPaths,
 		PromptImports:           acc.promptImports,
 		ActionPinSourceVersions: acc.actionPinSourceVersions,
 		AgentFile:               acc.agentFile,
@@ -74,8 +65,19 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		ImportInputs:            acc.importInputs,
 		Warnings:                acc.warnings,
 	}
-	acc.populateImportsResultScalars(result)
-	return result
 }
-func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult) {
+
+func appendMarkdownWithSeparator(builder *strings.Builder, markdownContent string) {
+	if markdownContent == "" {
+		return
+	}
+	builder.WriteString(markdownContent)
+	if strings.HasSuffix(markdownContent, "\n\n") {
+		return
+	}
+	if strings.HasSuffix(markdownContent, "\n") {
+		builder.WriteString("\n")
+		return
+	}
+	builder.WriteString("\n\n")
 }

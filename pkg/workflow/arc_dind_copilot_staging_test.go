@@ -83,13 +83,14 @@ network:
 		if err != nil {
 			t.Fatal(err)
 		}
-		steps := engine.GetInstallationSteps(&WorkflowData{
-			Name:         "test",
-			EngineConfig: &EngineConfig{ID: "custom"},
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
+		steps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
+			DisplayName: "test",
+			Engine:      &EngineConfig{ID: "custom"},
+			Runner:      runner.Config{Topology: runner.TopologyArcDind},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
-		})
+			},
+		}))
 		if strings.Contains(strings.Join(flattenSteps(steps), "\n"), copilotStagingStepName) {
 			t.Fatal("behavior-defined workflow must not stage the Copilot CLI")
 		}

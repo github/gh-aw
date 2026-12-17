@@ -25,7 +25,7 @@ type SafeOutputStepConfig struct {
 }
 
 //nolint:largefunc // Existing handler configuration assembly remains centralized and sequential.
-func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
+func (c *Compiler) addBoundHandlerManagerConfigEnvVar(engines engineBinding, steps *[]string, data *WorkflowData) {
 	if data.SafeOutputs == nil {
 		safeOutputsConfigLog.Print("No safe-outputs configuration, skipping handler manager config")
 		return
@@ -34,7 +34,7 @@ func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *Workflow
 	safeOutputsConfigLog.Print("Building handler manager configuration for safe-outputs")
 	// config holds both per-handler configs (keyed by handler name, e.g. "add_comment") and
 	// global runtime knobs (e.g. "mentions") that safe_output_handler_manager.cjs forwards to
-	// specific handlers at startup. Handler names are the reserved keys defined in handlerRegistry;
+	// specific handlers at startup. Handler names are the reserved keys from the handler table;
 	// non-handler keys ("mentions") are documented in safe_outputs_config_generation.go.
 	config := make(map[string]any)
 	if usesTokenBrokerTasks(data) {
@@ -45,14 +45,14 @@ func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *Workflow
 	// Collect engine-specific manifest files and path prefixes (AgentFileProvider interface).
 	// These are merged with the global runtime-derived lists so that engine-specific
 	// instruction files (e.g. CLAUDE.md, .claude/, AGENTS.md) are automatically protected.
-	extraManifestFiles, extraPathPrefixes := c.getEngineAgentFileInfo(data)
+	extraManifestFiles, extraPathPrefixes := engines.getEngineAgentFileInfo(data)
 	fullManifestFiles := getAllManifestFiles(extraManifestFiles...)
 	fullPathPrefixes := getProtectedPathPrefixes(extraPathPrefixes...)
 
 	// For workflow_call relay workflows, inject the resolved platform repo and ref into the
 	// dispatch_workflow handler config so dispatch targets the host repo, not the caller's.
 	safeOutputs := data.SafeOutputs
-	if hasWorkflowCallTrigger(data.On) && safeOutputs.DispatchWorkflow != nil {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) && safeOutputs.DispatchWorkflow != nil {
 		if safeOutputs.DispatchWorkflow.TargetRepoSlug == "" {
 			safeOutputs = safeOutputsWithDispatchTargetRepo(safeOutputs, activationTargetRepoExpr)
 			safeOutputsConfigLog.Print("Injecting target_repo into dispatch_workflow config for workflow_call relay")
@@ -63,8 +63,8 @@ func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *Workflow
 		}
 	}
 
-	// Build configuration for each handler using the registry
-	for handlerName, builder := range handlerRegistry {
+	// Build configuration for each runtime handler.
+	for handlerName, builder := range runtimeSafeOutputBuilders {
 		handlerConfig := builder(safeOutputs)
 		// Include handler if:
 		// 1. It returns a non-nil config (explicitly enabled, even if empty)
@@ -87,7 +87,7 @@ func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *Workflow
 				delete(handlerConfig, "_protected_files_exclude")
 
 				excludeNames, excludePaths := splitProtectedFilesExcludes(excludeFiles)
-				excludePaths = append(excludePaths, data.RepoProtectedFilesExclude...)
+				excludePaths = append(excludePaths, c.protectedFileExclusions()...)
 				handlerConfig["protected_files"] = sliceutil.Exclude(fullManifestFiles, excludeNames...)
 				if len(excludePaths) > 0 {
 					handlerConfig["protected_files_path_exclude"] = excludePaths
@@ -108,13 +108,13 @@ func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *Workflow
 			config[handlerName] = handlerConfig
 		}
 	}
-	if handlerConfig := buildCommentMemoryHandlerConfig(data.Slices.Memory.Comment, safeOutputs.Footer, safeOutputs.BodyFooter); handlerConfig != nil {
+	if handlerConfig := buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, safeOutputs.Footer, safeOutputs.BodyFooter); handlerConfig != nil {
 		config[commentMemoryHandlerKey] = handlerConfig
 	}
-	if handlerConfig := buildLedgerMutationHandlerConfig(data.Slices.Memory.Repo); handlerConfig != nil {
+	if handlerConfig := buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo); handlerConfig != nil {
 		config[ledgerMutationHandlerKey] = handlerConfig
 	}
-	addStandaloneLedgerConfigs(config, data.Slices.Memory.Ledger)
+	addStandaloneLedgerConfigs(config, data.EffectiveTools().Memory.Ledger)
 	addConnectorThreatWarningPolicies(config, safeOutputs.Scripts)
 	addSafeOutputAuthorizationRuntimeConfig(config, safeOutputs)
 
@@ -199,13 +199,13 @@ func safeOutputsWithDispatchTargetRef(cfg *SafeOutputsConfig, targetRef string) 
 // getEngineAgentFileInfo returns the engine-specific manifest filenames and path prefixes
 // by type-asserting the active engine to AgentFileProvider.  Returns empty slices when
 // the engine is not set or does not implement the interface.
-func (c *Compiler) getEngineAgentFileInfo(data *WorkflowData) (manifestFiles []string, pathPrefixes []string) {
-	if data == nil || data.EngineConfig == nil {
+func (c engineBinding) getEngineAgentFileInfo(data *WorkflowData) (manifestFiles []string, pathPrefixes []string) {
+	if data == nil || data.Engine == nil {
 		return nil, nil
 	}
-	engine, err := c.engineRegistry.GetEngine(data.EngineConfig.ID)
+	engine, err := c.getAgenticEngine(data.Engine.ID)
 	if err != nil {
-		safeOutputsConfigLog.Printf("Engine lookup failed for %q: %v — skipping agent manifest file injection", data.EngineConfig.ID, err)
+		safeOutputsConfigLog.Printf("Engine lookup failed for %q: %v — skipping agent manifest file injection", data.Engine.ID, err)
 		return nil, nil
 	}
 	if engine == nil {
@@ -216,6 +216,6 @@ func (c *Compiler) getEngineAgentFileInfo(data *WorkflowData) (manifestFiles []s
 		return nil, nil
 	}
 	safeOutputsConfigLog.Printf("Engine %s provides AgentFileProvider: files=%v, prefixes=%v",
-		data.EngineConfig.ID, provider.GetAgentManifestFiles(), provider.GetAgentManifestPathPrefixes())
+		data.Engine.ID, provider.GetAgentManifestFiles(), provider.GetAgentManifestPathPrefixes())
 	return provider.GetAgentManifestFiles(), provider.GetAgentManifestPathPrefixes()
 }

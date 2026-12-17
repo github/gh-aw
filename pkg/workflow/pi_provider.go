@@ -33,9 +33,10 @@ var piNativeProviderKeys = map[string][]string{
 	"amazon-bedrock":         {},
 }
 
-func piConfiguredProvider(data *WorkflowData) string {
+func piConfiguredProvider(input engineInput) string {
+	data := engineSettings(input)
 	if data != nil {
-		if provider, _, ok := strings.Cut(data.Model, "/"); ok {
+		if provider, _, ok := strings.Cut(data.Model(), "/"); ok {
 			switch strings.ToLower(provider) {
 			case "copilot", "github":
 				return "github-copilot"
@@ -51,9 +52,9 @@ func piConfiguredProvider(data *WorkflowData) string {
 	return "github-copilot"
 }
 
-func piExecutionProvider(data *WorkflowData) string {
+func piExecutionProvider(data *EngineRun) string {
 	provider := piConfiguredProvider(data)
-	if data == nil || data.EngineConfig == nil || data.EngineConfig.LLMProvider == "" {
+	if data == nil || data.EngineConfig() == nil || data.EngineConfig().LLMProvider == "" {
 		return provider
 	}
 	switch provider {
@@ -73,11 +74,12 @@ func piExecutionProvider(data *WorkflowData) string {
 	}
 }
 
-func piProviderProfile(data *WorkflowData) universalLLMBackendProfile {
+func piProviderProfile(input engineInput) universalLLMBackendProfile {
+	data := engineSettings(input)
 	profile := piStaticProviderProfile(data)
-	if data != nil && data.EngineConfig != nil && data.EngineConfig.Auth != nil &&
-		data.EngineConfig.Auth.Type == "github-oidc" && isFirewallEnabled(data) &&
-		(data.EngineConfig.Auth.Provider != "azure" || isPiAzureOIDC(data)) {
+	if data != nil && data.EngineConfig() != nil && data.EngineConfig().Auth != nil &&
+		data.EngineConfig().Auth.Type == "github-oidc" && isFirewallEnabled(data) &&
+		(data.EngineConfig().Auth.Provider != "azure" || isPiAzureOIDC(data)) {
 		for _, name := range profile.coreSecretNames {
 			delete(profile.env, name)
 		}
@@ -86,11 +88,11 @@ func piProviderProfile(data *WorkflowData) universalLLMBackendProfile {
 	return profile
 }
 
-func isPiAzureOIDC(data *WorkflowData) bool {
+func isPiAzureOIDC(data *EngineRun) bool {
 	return isAzureOIDCWithAWF(data) && resolvePiBackend(data) == UniversalLLMBackendCodex
 }
 
-func piStaticProviderProfile(data *WorkflowData) universalLLMBackendProfile {
+func piStaticProviderProfile(data *EngineRun) universalLLMBackendProfile {
 	provider := piConfiguredProvider(data)
 	backend := resolvePiBackend(data)
 	if backend == piBackendGoogle {
@@ -101,7 +103,7 @@ func piStaticProviderProfile(data *WorkflowData) universalLLMBackendProfile {
 			gatewayPort:     constants.GeminiLLMGatewayPort,
 		}
 	}
-	if !isFirewallEnabled(data) && data != nil && data.EngineConfig != nil && data.EngineConfig.LLMProvider == "" &&
+	if !isFirewallEnabled(data) && data != nil && data.EngineConfig() != nil && data.EngineConfig().LLMProvider == "" &&
 		provider != "github-copilot" && provider != "openai" && provider != "anthropic" {
 		keys := piNativeProviderKeys[provider]
 		env := make(map[string]string, len(keys))

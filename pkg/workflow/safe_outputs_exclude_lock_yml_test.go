@@ -31,7 +31,7 @@ func TestExcludeLockYmlConfig(t *testing.T) {
 			assert.Equal(t, enabled, push.ExcludeLockYml)
 			config := &SafeOutputsConfig{CreatePullRequests: create, PushToPullRequestBranch: push}
 			for _, handler := range []string{"create_pull_request", "push_to_pull_request_branch"} {
-				built := pullRequestHandlerRegistry[handler](config)
+				built := runtimeSafeOutputBuilder(handler)(config)
 				assert.Equal(t, []string{"dist/**"}, built["excluded_files"])
 				if enabled {
 					assert.Equal(t, true, built["exclude_lock_yml"])

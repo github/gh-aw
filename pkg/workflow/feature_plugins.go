@@ -8,10 +8,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 )
 
-// PluginReference is a compatibility alias for plugins.Reference until 02q
-// switches downstream readers directly onto workflowData.Slices.Plugins.
-type PluginReference = plugins.Reference
-
 func (c *Compiler) resolvePlugins(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
@@ -49,57 +45,13 @@ func (c *Compiler) resolvePlugins(
 	if err != nil {
 		return err
 	}
-	syncResolvedPlugins(workflowData, resolved)
+	workflowData.Plugins = resolved
 	return nil
 }
 
-func syncResolvedPlugins(workflowData *WorkflowData, resolved plugins.Config) {
-	workflowData.Slices.Plugins = resolved
-	// Compatibility copies populated for downstream compiler builders until 02q
-	// switches readers directly onto workflowData.Slices.Plugins.
-	workflowData.PluginReferences = resolved.CloneReferences()
-	workflowData.Plugins = resolved.Strings()
-}
-
-func effectivePluginReferences(workflowData *WorkflowData) ([]plugins.Reference, error) {
-	if workflowData == nil {
-		return nil, nil
-	}
-	if len(workflowData.PluginReferences) > 0 && len(workflowData.Plugins) > 0 &&
-		len(workflowData.PluginReferences) != len(workflowData.Plugins) {
-		return nil, fmt.Errorf("plugins: internal error, PluginReferences length (%d) does not match Plugins length (%d)", len(workflowData.PluginReferences), len(workflowData.Plugins))
-	}
-	if len(workflowData.PluginReferences) > 0 {
-		refs := make([]plugins.Reference, len(workflowData.PluginReferences))
-		for i, ref := range workflowData.PluginReferences {
-			refs[i] = ref.Clone()
-		}
-		return refs, nil
-	}
-	if len(workflowData.Plugins) == 0 {
-		return nil, nil
-	}
-	refs := make([]plugins.Reference, len(workflowData.Plugins))
-	for i, plugin := range workflowData.Plugins {
-		refs[i] = plugins.Reference{Plugin: plugin}
-	}
-	return refs, nil
-}
-
-// validateResolvedPlugins validates, merges, and checks engine support on the
-// effective compatibility plugin fields during CompileToYAML/CompileWorkflow so
-// callers that construct or mutate WorkflowData directly still pass through the
-// plugins slice before SHA pinning (until 02q removes the compatibility fields).
-func (c *Compiler) validateResolvedPlugins(workflowData *WorkflowData) error {
-	if workflowData == nil {
-		return nil
-	}
-	refs, err := effectivePluginReferences(workflowData)
-	if err != nil {
-		return err
-	}
-	if len(refs) == 0 {
-		workflowData.Slices.Plugins = plugins.Config{}
+// CompileToYAML callers can supply or change plugins after parsing.
+func (c engineBinding) validateResolvedPlugins(workflowData *WorkflowData) error {
+	if !isPluginsEnabled(workflowData) {
 		return nil
 	}
 	engine, err := c.getAgenticEngine(ResolveEngineID(workflowData))
@@ -107,7 +59,7 @@ func (c *Compiler) validateResolvedPlugins(workflowData *WorkflowData) error {
 		return err
 	}
 	resolved, err := plugins.Resolve(
-		plugins.Config{References: refs},
+		workflowData.Plugins,
 		nil,
 		plugins.Options{
 			EngineID:       engine.GetID(),
@@ -117,30 +69,22 @@ func (c *Compiler) validateResolvedPlugins(workflowData *WorkflowData) error {
 	if err != nil {
 		return err
 	}
-	syncResolvedPlugins(workflowData, resolved)
+	workflowData.Plugins = resolved
 	return nil
 }
 
-func isPluginsEnabled(workflowData *WorkflowData) bool {
-	if workflowData == nil {
-		return false
-	}
-	return workflowData.Slices.Plugins.Enabled() || len(workflowData.Plugins) > 0
+func isPluginsEnabled(input engineInput) bool {
+	workflowData := engineSettings(input)
+	return workflowData != nil && workflowData.Plugins().Enabled()
 }
 
 func (c *Compiler) resolveFrontmatterPluginRefs(workflowData *WorkflowData) error {
-	if workflowData == nil {
-		return nil
-	}
-	refs, err := effectivePluginReferences(workflowData)
-	if err != nil {
-		return err
-	}
-	if len(refs) == 0 {
-		workflowData.Slices.Plugins = plugins.Config{}
+	if !isPluginsEnabled(workflowData) {
 		return nil
 	}
 
+	// Publish pins only after every reference resolves successfully.
+	refs := workflowData.Plugins.CloneReferences()
 	for i, ref := range refs {
 		parsed := plugins.ParseRef(ref.Plugin)
 		if !parsed.IsRemote || parsed.Ref == "" {
@@ -167,6 +111,6 @@ func (c *Compiler) resolveFrontmatterPluginRefs(workflowData *WorkflowData) erro
 		refs[i].Plugin = parsed.RepoPath + "@" + sha
 	}
 
-	syncResolvedPlugins(workflowData, plugins.Config{References: refs})
+	workflowData.Plugins = plugins.Config{References: refs}
 	return nil
 }

@@ -6,6 +6,7 @@ set +o histexpand
 set -e
 
 # Setup test environment
+unset GH_AW_NODE
 TEST_DIR=$(mktemp -d)
 SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/validate_prompt_placeholders.sh"
 
@@ -140,5 +141,23 @@ if bash "$SCRIPT_PATH" > /dev/null 2>&1; then
     exit 1
 fi
 unset GH_AW_DEFERRED_PLACEHOLDERS
+
+echo "Testing setup-provided Node when PATH has no node"
+NODE_BIN=$(type -P node)
+CLEAN_PATH="$TEST_DIR/bin"
+mkdir "$CLEAN_PATH"
+for command in dirname grep head sed wc; do
+    ln -s "$(type -P "$command")" "$CLEAN_PATH/$command"
+done
+
+PATH="$CLEAN_PATH" GH_AW_NODE="$NODE_BIN" GH_AW_PROMPT="$TEST_DIR/prompt.txt" "$BASH" "$SCRIPT_PATH"
+if OUTPUT=$(PATH="$CLEAN_PATH" GH_AW_NODE="$NODE_BIN" GH_AW_PROMPT="$TEST_DIR/prompt_bad.txt" "$BASH" "$SCRIPT_PATH" 2>&1); then
+    echo "Invalid prompt was accepted with setup-provided Node"
+    exit 1
+fi
+if [[ "$OUTPUT" != *"Found unreplaced placeholders in prompt file"* ]]; then
+    echo "Invalid prompt failed for an unexpected reason: $OUTPUT"
+    exit 1
+fi
 
 echo "🎉 All validation tests passed!"

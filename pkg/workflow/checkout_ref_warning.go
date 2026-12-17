@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -20,8 +19,8 @@ func (c *Compiler) warnCheckoutRefWithSteps(data *WorkflowData, markdownPath str
 		return
 	}
 
-	checkoutRefWarningLog.Printf("Checking %d checkout config(s) for untrusted refs before host steps", len(data.Slices.Checkout.Entries))
-	checkoutMgr := NewCheckoutManager(data.Slices.Checkout.Entries)
+	checkoutRefWarningLog.Printf("Checking %d checkout config(s) for untrusted refs before host steps", len(data.Checkout.Entries))
+	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 	defaultCheckout := checkoutMgr.GetDefaultCheckoutOverride()
 	for _, entry := range checkoutMgr.ordered {
 		if entry.isDefault() && (entry != defaultCheckout || !c.shouldAddCheckoutStep(data)) {
@@ -39,14 +38,14 @@ func (c *Compiler) warnCheckoutRefWithSteps(data *WorkflowData, markdownPath str
 			checkoutStepName(entry.key),
 			entry.ref,
 		)
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", msg))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", msg))
 		c.IncrementWarningCount()
 		return
 	}
 }
 
 func hasCheckoutRefWarningHostSteps(data *WorkflowData) bool {
-	return hasCheckoutRefWarningSteps(data.CustomSteps, "steps") ||
+	return hasCheckoutRefWarningSteps(data.Steps, "steps") ||
 		hasCheckoutRefWarningSteps(data.PreAgentSteps, "pre-agent-steps")
 }
 

@@ -2,6 +2,7 @@
 /// <reference types="@actions/github-script" />
 
 const fs = require("fs");
+const { computeInclusiveInputTokens, normalizeProvider, providerIncludesCacheReadsInInput } = require("./input_token_accounting.cjs");
 
 /** @type {Array<{id: string, provider: string, model: string, pricing: Record<string, number>}> | null | undefined} */
 let _catalog = undefined;
@@ -61,18 +62,6 @@ function loadCatalog() {
 }
 
 /**
- * @param {string} provider
- * @returns {string}
- */
-function normalizeProvider(provider) {
-  const normalized = String(provider || "")
-    .trim()
-    .toLowerCase();
-  if (normalized === "github" || normalized === "copilot" || normalized === "github_models") return "github-copilot";
-  return normalized;
-}
-
-/**
  * @param {string} model
  * @returns {string}
  */
@@ -88,39 +77,6 @@ function normalizeModel(model) {
  */
 function normalizeComparableID(value) {
   return normalizeModel(value).replace(/[._]+/g, "-");
-}
-
-/**
- * @param {string} provider
- * @returns {boolean}
- */
-function providerIncludesCacheReadsInInput(provider) {
-  switch (normalizeProvider(provider)) {
-    case "":
-    case "anthropic":
-    case "openai":
-    case "azure-openai":
-    case "azure_openai":
-    case "github-copilot": // proxies OpenAI and Anthropic models that bundle cache reads in input
-      return true;
-    default:
-      return false;
-  }
-}
-
-/**
- * Resolve input-token totals using the same cache semantics as AI-credit pricing.
- * @param {{provider: string, inputTokens: number, cacheReadTokens: number, cacheWriteTokens: number, inputTokensIncludeCache?: boolean}} usage
- * @returns {number | undefined}
- */
-function computeInclusiveInputTokens({ provider, inputTokens, cacheReadTokens, cacheWriteTokens, inputTokensIncludeCache }) {
-  if ([inputTokens, cacheReadTokens, cacheWriteTokens].some(value => typeof value !== "number" || !Number.isFinite(value) || value < 0)) {
-    return undefined;
-  }
-  if (inputTokensIncludeCache === true) return inputTokens;
-  if (inputTokensIncludeCache === false) return inputTokens + cacheReadTokens + cacheWriteTokens;
-  if (providerIncludesCacheReadsInInput(provider)) return Math.max(inputTokens - cacheReadTokens, 0) + cacheReadTokens + cacheWriteTokens;
-  return inputTokens + cacheReadTokens + cacheWriteTokens;
 }
 
 /**

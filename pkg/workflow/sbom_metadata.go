@@ -24,19 +24,19 @@ func WithSBOMMetadata(lock []byte, data *WorkflowData, result *CompileResult) ([
 	}
 	input := bom.Input{}
 	if data != nil {
-		for _, spec := range data.ImportedFiles {
+		for _, spec := range data.Document.ImportedFiles {
 			input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(spec), "import", "file"))
 		}
-		for _, spec := range data.IncludedFiles {
+		for _, spec := range data.Document.IncludedFiles {
 			input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(spec), "include", "file"))
 		}
-		for _, spec := range data.RepositoryImports {
+		for _, spec := range data.Document.RepositoryImports {
 			input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(spec), "repository-import", "file"))
 		}
-		if data.AgentImportSpec != "" {
-			input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(data.AgentImportSpec), "agent-import", "file"))
+		if data.Document.AgentImportSpec != "" {
+			input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(data.Document.AgentImportSpec), "agent-import", "file"))
 		}
-		for _, source := range []map[string]any{data.Tools, data.ResolvedMCPServers} {
+		for _, source := range []map[string]any{data.Tools.MCPConnectionTools(), data.Tools.MCPServerDeclarations()} {
 			for name, raw := range source {
 				config, ok := raw.(map[string]any)
 				if !ok {

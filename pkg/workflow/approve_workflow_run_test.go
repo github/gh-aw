@@ -77,7 +77,7 @@ func TestApproveWorkflowRunCommentDisabled(t *testing.T) {
 	require.NotNil(t, config)
 	assert.False(t, config.Comment)
 
-	handlerConfig := handlerRegistry["approve_workflow_run"](&SafeOutputsConfig{ApproveWorkflowRun: config})
+	handlerConfig := runtimeSafeOutputBuilder("approve_workflow_run")(&SafeOutputsConfig{ApproveWorkflowRun: config})
 	assert.Equal(t, false, handlerConfig["comment"])
 }
 
@@ -200,7 +200,7 @@ func TestApproveWorkflowRunHandlerAuthentication(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			handlerConfig := handlerRegistry["approve_workflow_run"](tt.config)
+			handlerConfig := runtimeSafeOutputBuilder("approve_workflow_run")(tt.config)
 			assert.Equal(t, tt.expected, handlerConfig["github-token"])
 		})
 	}
@@ -216,7 +216,7 @@ func TestApproveWorkflowRunAllowedPullRequests(t *testing.T) {
 	require.NotNil(t, config)
 	assert.Equal(t, []string{"${{ inputs.allowed-pull-requests }}"}, config.AllowedPullRequests)
 
-	handlerConfig := handlerRegistry["approve_workflow_run"](&SafeOutputsConfig{ApproveWorkflowRun: config})
+	handlerConfig := runtimeSafeOutputBuilder("approve_workflow_run")(&SafeOutputsConfig{ApproveWorkflowRun: config})
 	expression, ok := handlerConfig["allowed_pull_requests"].(templatableJSONExpression)
 	require.True(t, ok)
 	assert.Equal(t, "${{ toJSON(inputs.allowed-pull-requests) }}", expression.expr)
@@ -225,7 +225,7 @@ func TestApproveWorkflowRunAllowedPullRequests(t *testing.T) {
 func TestApproveWorkflowRunAllowedPullRequestsExpressionEmitsJSONArray(t *testing.T) {
 	inputExpression := "${{ needs.approval_allowlist.outputs.eligible_pull_request_numbers }}"
 	wrappedExpression := "${{ toJSON(needs.approval_allowlist.outputs.eligible_pull_request_numbers) }}"
-	handlerConfig := handlerRegistry["approve_workflow_run"](&SafeOutputsConfig{
+	handlerConfig := runtimeSafeOutputBuilder("approve_workflow_run")(&SafeOutputsConfig{
 		ApproveWorkflowRun: &ApproveWorkflowRunConfig{AllowedPullRequests: []string{inputExpression}},
 	})
 
@@ -262,7 +262,7 @@ func TestApproveWorkflowRunAllowedPullRequestsMixedLiteralsAndExpression(t *test
 	// is not treated as a templatable JSON expression: it falls back to a plain JSON
 	// array of strings, matching AddStringSlice behaviour.
 	config := &ApproveWorkflowRunConfig{AllowedPullRequests: []string{"123", "456"}}
-	handlerConfig := handlerRegistry["approve_workflow_run"](&SafeOutputsConfig{ApproveWorkflowRun: config})
+	handlerConfig := runtimeSafeOutputBuilder("approve_workflow_run")(&SafeOutputsConfig{ApproveWorkflowRun: config})
 	assert.Equal(t, []string{"123", "456"}, handlerConfig["allowed_pull_requests"])
 
 	configJSON, err := marshalSafeOutputsConfig(map[string]any{"approve_workflow_run": handlerConfig})

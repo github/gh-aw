@@ -303,6 +303,16 @@ description: Test`;
       expect(result).toEqual(["shared/test.md", "shared/common.md"]);
     });
 
+    it("should ignore only YAML comments in import values", () => {
+      const frontmatterText = String.raw`imports:
+  - shared/tool.md#section  # comment with "quotes"
+  - uses: "shared/tool.md#a \"quoted\" # heading" # comment
+  - path: 'shared/tool.md#it''s a # heading' # comment
+  - shared/a'b.md # apostrophe in a plain value`;
+
+      expect(extractImportsFromText(frontmatterText)).toEqual(["shared/tool.md#section", String.raw`shared/tool.md#a \"quoted\" # heading`, "shared/tool.md#it''s a # heading", "shared/a'b.md"]);
+    });
+
     it("should stop at next top-level key", () => {
       const frontmatterText = `imports:
   - shared/test.md

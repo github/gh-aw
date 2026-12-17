@@ -4,16 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 
 	actionpins "github.com/github/gh-aw/pkg/actionpins"
-	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var actionPinsLog = logger.New("workflow:action_pins")
@@ -25,10 +24,7 @@ const exactPinMappingMarker = "__gh_aw_exact_pin__"
 
 // Type aliases — callers within pkg/workflow use these names directly.
 
-// ActionYAMLInput is defined in pkg/actionpins; aliased here so all files in
-// pkg/workflow (action_cache.go, safe_outputs_actions.go, …) can reference
-// the type without an explicit import.
-type ActionYAMLInput = actionpins.ActionYAMLInput
+type ActionYAMLInput = model.ActionYAMLInput
 
 // ActionPin is the pinned GitHub Action type from pkg/actionpins.
 type ActionPin = actionpins.ActionPin
@@ -82,21 +78,24 @@ func getActionPin(repo string) string {
 // actionPinServices carries the compiler's shared action-pinning runtime services
 // (cache, resolver, and warning deduplication map) without storing them on WorkflowData.
 type actionPinServices struct {
-	ctx                     context.Context
-	cache                   *ActionCache
-	resolver                *ActionResolver
-	warnings                map[string]bool
-	recordGeneratedRef      func(string)
-	recordResolutionFailure func(GHAWManifestResolutionFailure)
-	compiledVersion         string
-	allowedDomains          func(*WorkflowData) (string, bool)
-}
-
-func (p actionPinServices) cachedAllowedDomains(data *WorkflowData) (string, bool) {
-	if p.allowedDomains == nil {
-		return "", false
-	}
-	return p.allowedDomains(data)
+	diagnosticSink
+	repositoryPins
+	actionMode                           ActionMode
+	strict, allowRefs, ghes, validateAWF bool
+	useSamples                           bool
+	trial                                trialPolicy
+	ctx                                  context.Context
+	cache                                *ActionCache
+	resolver                             *ActionResolver
+	warnings                             map[string]bool
+	emitWarning                          func(key, line string)
+	recordGeneratedRef                   func(string)
+	recordResolutionFailure              func(GHAWManifestResolutionFailure)
+	recordDockerImages                   func([]string, []GHAWManifestContainer)
+	compiledVersion                      string
+	build                                *compilerBuild
+	allowedDomains                       *string
+	engineRegistry                       *EngineRegistry
 }
 
 func (p actionPinServices) effectiveCache() *ActionCache {
@@ -109,15 +108,66 @@ func (p actionPinServices) effectiveCache() *ActionCache {
 	return nil
 }
 
-func (p actionPinServices) pinContext(data *WorkflowData) *actionpins.PinContext {
-	pinCtx := data.pinContext(p)
+func runPinContext(d *EngineRun, pins actionPinServices) *actionpins.PinContext {
+	if d == nil {
+		return nil
+	}
+	warnings := pins.warnings
+	if warnings == nil {
+		warnings = make(map[string]bool)
+	}
+	pinCtx := &actionpins.PinContext{
+		StrictMode:        d.StrictMode(),
+		EnforcePinned:     true,
+		AllowActionRefs:   d.AllowActionRefs(),
+		GHES:              d.GHES(),
+		Warnings:          warnings,
+		EmitWarning:       pins.emitWarning,
+		Mappings:          d.ActionPinMappings(),
+		SourceVersions:    d.ActionPinSourceVersions(),
+		ContainerMappings: d.ContainerPinMappings(),
+	}
+	if pins.recordResolutionFailure != nil {
+		pinCtx.RecordResolutionFailure = func(f actionpins.ResolutionFailure) {
+			pins.recordResolutionFailure(GHAWManifestResolutionFailure{
+				Repo:      f.Repo,
+				Ref:       f.Ref,
+				ErrorType: string(f.ErrorType),
+			})
+		}
+	}
+	pinCtx.PrefixMappings = d.ActionPinPrefixes()
+	// Only set Resolver if non-nil to avoid passing a typed nil interface value
+	// (which would be non-nil in actionpins but crash on method call).
+	if pins.resolver != nil {
+		pinCtx.Resolver = pins.resolver
+	}
+	// When GH_HOST is set to a non-github.com host (GHES/GHEC), the action
+	// resolver targets that host and fails to resolve actions/* repos which live
+	// on github.com.  Silently falling back to bundled hardcoded pins in that
+	// case produces unverified SHA pins, so disable the fallback.
+	// When GH_HOST is unset, fall back to the programmatic default host (set
+	// for example from auto-detected git remotes).  Mirror setupGHCommand's
+	// (github_cli.go) precedence: GH_HOST wins when present; default host is
+	// only consulted when GH_HOST is absent.
+	if host := requestGHHost(pins.ctx); host != "" && host != "github.com" {
+		actionPinsLog.Print("Non-github.com host detected; disabling hardcoded action pin fallback")
+		pinCtx.SkipHardcodedFallback = true
+	}
+	actionPinsLog.Printf("Built pin context: strictMode=%t, skipHardcodedFallback=%t", pinCtx.StrictMode, pinCtx.SkipHardcodedFallback)
+	return pinCtx
+}
+
+func (p actionPinServices) pinContext(data engineInput) *actionpins.PinContext {
+	pinCtx := runPinContext(p.settings(data), p)
 	if pinCtx != nil {
 		pinCtx.Ctx = ctxutil.OrBackground(p.ctx)
 	}
 	return pinCtx
 }
 
-func getActionPinForDataWithPins(repo string, data *WorkflowData, pins actionPinServices) string {
+func getActionPinForDataWithPins(repo string, input engineInput, pins actionPinServices) string {
+	data := pins.settings(input)
 	if data != nil {
 		return getCachedActionPinWithPins(repo, data, pins)
 	}
@@ -159,7 +209,7 @@ func (c *Compiler) getActionPin(repo string) string {
 					actionPinsLog.Printf("Using cached version for compiler-generated action %s because embedded version is unparseable: cache=%s embedded=%s",
 						repo, entry.Version, latestEmbedded.Version)
 					if resolver != nil {
-						resolver.MarkCacheKeyAsUsed(cacheKey)
+						resolver.markCacheKeyForContext(c.currentInputs().ctx, cacheKey)
 					}
 					return actionpins.FormatPinnedActionReference(repo, entry.SHA, entry.Version)
 				}
@@ -172,7 +222,7 @@ func (c *Compiler) getActionPin(repo string) string {
 			}
 			// Mark this cache key as used so it won't be pruned as orphaned
 			if resolver != nil {
-				resolver.MarkCacheKeyAsUsed(cacheKey)
+				resolver.markCacheKeyForContext(c.currentInputs().ctx, cacheKey)
 			}
 			return actionpins.FormatPinnedActionReference(repo, entry.SHA, entry.Version)
 		}
@@ -185,13 +235,13 @@ func (c *Compiler) getActionPin(repo string) string {
 // mapPinnedUsesInYAML covers standalone generators which build action steps
 // without a Compiler or WorkflowData. Only resolved uses references are changed.
 func mapPinnedUsesInYAML(content string, mappings, prefixes map[string]string, warnings map[string]bool, resolver SHAResolver) (string, error) {
-	if len(mappings) == 0 && len(prefixes) == 0 {
+	return mapPinnedUsesWithContext(content, &actionpins.PinContext{Mappings: mappings, PrefixMappings: prefixes, Warnings: warnings, Resolver: resolver})
+}
+
+func mapPinnedUsesWithContext(content string, ctx *actionpins.PinContext) (string, error) {
+	if len(ctx.Mappings) == 0 && len(ctx.PrefixMappings) == 0 {
 		return content, nil
 	}
-	if warnings == nil {
-		warnings = make(map[string]bool)
-	}
-	ctx := &actionpins.PinContext{Mappings: mappings, PrefixMappings: prefixes, Warnings: warnings, Resolver: resolver}
 	var mappingErr error
 	exactMappedStep := false
 	lines := strings.Split(content, "\n")
@@ -248,6 +298,10 @@ func mapPinnedUsesLine(line string, ctx *actionpins.PinContext) (string, error) 
 		repo, version := pinnedUsesRepoAndSourceVersion(reference)
 		if _, ok := ctx.Mappings[actionpins.FormatCacheKey(repo, version)]; ok {
 			ref, err := actionpins.ResolveActionPin(repo, version, ctx)
+			// A canceled lookup can still return a bundled fallback pin.
+			if ctxErr := ctxutil.OrBackground(ctx.Ctx).Err(); ctxErr != nil {
+				return line, ctxErr
+			}
 			if err != nil || ref == "" {
 				if err == nil {
 					err = errors.New("mapped target has no resolvable pin")
@@ -298,7 +352,7 @@ func getCachedActionPinFromResolver(repo string, resolver SHAResolver) string {
 }
 
 // --------------------------------------------------------------------------
-// Package-private API — delegates to pkg/actionpins with a PinContext from WorkflowData
+// Package-private API — delegates to pkg/actionpins with a host-bound PinContext
 // --------------------------------------------------------------------------
 
 // getLatestActionPinByRepo returns the latest ActionPin for a given repository, if any.
@@ -333,8 +387,9 @@ func resolveContainerImage(image string, data *WorkflowData) string {
 	return resolveContainerImageWithPins(image, data, actionPinServices{})
 }
 
-func resolveContainerImageWithPins(image string, data *WorkflowData, pins actionPinServices) string {
-	if data != nil && len(data.ContainerPinMappings) > 0 {
+func resolveContainerImageWithPins(image string, input engineInput, pins actionPinServices) string {
+	data := pins.settings(input)
+	if data != nil && len(data.ContainerPinMappings()) > 0 {
 		pinCtx := pins.pinContext(data)
 		image = actionpins.ApplyContainerPinMapping(image, pinCtx)
 	}
@@ -358,29 +413,31 @@ func resolveMCPGatewayContainerImageWithPins(image string, data *WorkflowData, p
 // the provided mappings map, preserving the replacement's digest.
 // When mappings is nil or the image is not present in the map, the original
 // image is returned unchanged.
-func resolveGatewayContainerFromMappings(image string, mappings map[string]string) string {
+func (pins actionPinServices) resolveGatewayContainerFromMappings(image string, mappings map[string]string) string {
 	if len(mappings) == 0 {
 		return image
 	}
-	// Build a minimal PinContext with no warning tracking (deduplication occurs
-	// during pre-download collection; here we only need the redirect).
-	ctx := &actionpins.PinContext{ContainerMappings: mappings}
-	return actionpins.ApplyContainerPinMapping(image, ctx)
+	return actionpins.ApplyContainerPinMapping(image, &actionpins.PinContext{
+		ContainerMappings: mappings,
+		Warnings:          pins.warnings,
+		EmitWarning:       pins.emitWarning,
+	})
 }
 
 // applyContainerPinMappingWithPins applies the container_pins redirect from aw.json
 // if data has ContainerPinMappings set; otherwise returns image unchanged.
 // Unlike resolveContainerImage this does not perform a digest lookup, making it
 // suitable for runtime command generation where only the registry redirect is needed.
-func applyContainerPinMappingWithPins(image string, data *WorkflowData, pins actionPinServices) string {
-	if data == nil || len(data.ContainerPinMappings) == 0 {
+func applyContainerPinMappingWithPins(image string, input engineInput, pins actionPinServices) string {
+	data := pins.settings(input)
+	if data == nil || len(data.ContainerPinMappings()) == 0 {
 		return image
 	}
 	return actionpins.ApplyContainerPinMapping(image, pins.pinContext(data))
 }
 
 // getActionPinWithData returns the pinned action reference for a given action@version,
-// delegating to pkg/actionpins with a PinContext built from WorkflowData.
+// delegating to pkg/actionpins with a host-bound PinContext.
 func getActionPinWithData(actionRepo, version string, data *WorkflowData) (string, error) {
 	return resolveActionPinWithPins(actionRepo, version, data, false, actionPinServices{})
 }
@@ -393,7 +450,8 @@ func (c *Compiler) getGeneratedActionPinWithData(actionRepo, version string, dat
 	return resolveActionPinWithPins(actionRepo, version, data, true, c.pinServices())
 }
 
-func resolveActionPinWithPins(actionRepo, version string, data *WorkflowData, generated bool, pins actionPinServices) (string, error) {
+func resolveActionPinWithPins(actionRepo, version string, input engineInput, generated bool, pins actionPinServices) (string, error) {
+	data := pins.settings(input)
 	pinCtx := pinContextWithoutActionMappings(data, pins)
 	if pinCtx != nil {
 		if generated && pins.recordResolutionFailure != nil {
@@ -403,13 +461,13 @@ func resolveActionPinWithPins(actionRepo, version string, data *WorkflowData, ge
 				})
 			}
 		}
-		if _, mapped := data.ActionPinMappings[actionpins.FormatCacheKey(actionRepo, version)]; mapped {
+		if _, mapped := data.ActionPinMappings()[actionpins.FormatCacheKey(actionRepo, version)]; mapped {
 			pinCtx.GHES = false
-			pinCtx.Mappings = data.ActionPinMappings
+			pinCtx.Mappings = data.ActionPinMappings()
 		}
 	}
 	ref, err := actionpins.ResolveActionPin(actionRepo, version, pinCtx)
-	if err == nil && ref != "" && hasExactActionPinMapping(actionRepo, version, data) {
+	if err == nil && ref != "" && pins.hasExactActionPinMapping(actionRepo, version, data) {
 		if !strings.Contains(ref, " # ") {
 			ref += " #"
 		}
@@ -418,7 +476,7 @@ func resolveActionPinWithPins(actionRepo, version string, data *WorkflowData, ge
 	return ref, err
 }
 
-func pinContextWithoutActionMappings(data *WorkflowData, pins actionPinServices) *actionpins.PinContext {
+func pinContextWithoutActionMappings(data *EngineRun, pins actionPinServices) *actionpins.PinContext {
 	ctx := pins.pinContext(data)
 	if ctx != nil {
 		ctx.Mappings = nil
@@ -429,23 +487,50 @@ func pinContextWithoutActionMappings(data *WorkflowData, pins actionPinServices)
 
 // getCachedActionPin returns the pinned action reference for a given repository
 // using workflow-level settings without compiler pin services.
-func getCachedActionPin(repo string, data *WorkflowData) string {
-	return getCachedActionPinWithPins(repo, data, actionPinServices{})
+func getCachedActionPin(repo string, input engineInput) string {
+	return getCachedActionPinWithPins(repo, input, actionPinServices{})
 }
 
-func (c *Compiler) getCachedActionPin(repo string, data *WorkflowData) string {
-	return getCachedActionPinWithPins(repo, data, c.pinServices())
+func (c *Compiler) getCachedActionPin(repo string, input engineInput) string {
+	return getCachedActionPinWithPins(repo, input, c.pinServices())
 }
 
 // getCachedActionPinWithPins returns the pinned action reference for a given repository,
 // preferring the compiler's shared cache and resolver over embedded pins.
-func getCachedActionPinWithPins(repo string, data *WorkflowData, pins actionPinServices) string {
+func getCachedActionPinWithPins(repo string, input engineInput, pins actionPinServices) string {
+	data := pins.settings(input)
 	pinCtx := pinContextWithoutActionMappings(data, pins)
 	return resolveCachedActionPin(repo, pinCtx, pins.effectiveCache())
 }
 
+// The implicit version selected below is resolved a second time by actionpins.
+// Keep that lookup on the same snapshot, including the embedded version fallback.
+type frozenPinResolver struct {
+	pins     map[string]ActionCacheEntry
+	resolver *ActionResolver
+}
+
+func (r frozenPinResolver) ResolveSHA(ctx context.Context, repo, version string) (string, error) {
+	key := formatActionCacheKey(repo, version)
+	r.resolver.markCacheKeyForContext(ctx, key)
+	if entry, ok := r.pins[key]; ok {
+		return entry.SHA, nil
+	}
+	if sha, ok := lookupEmbeddedActionPin(repo, version); ok {
+		return sha, nil
+	}
+	return "", fmt.Errorf("no pre-batch pin for %s", key)
+}
+
 func resolveCachedActionPin(repo string, pinCtx *actionpins.PinContext, cache *ActionCache) string {
 	if pinCtx != nil && pinCtx.Resolver != nil && cache != nil {
+		if pins := cache.frozenPinView(); pins != nil {
+			if resolver, ok := pinCtx.Resolver.(*ActionResolver); ok {
+				frozen := *pinCtx
+				frozen.Resolver = frozenPinResolver{pins: pins, resolver: resolver}
+				pinCtx = &frozen
+			}
+		}
 		latestEmbedded, hasEmbedded := getLatestActionPinByRepo(repo)
 		newestVersion := semverutil.ParseVersion(latestEmbedded.Version)
 		version := latestEmbedded.Version
@@ -540,18 +625,11 @@ func warnIfOutdatedActionVersionWithPins(actionRepo, rawVersion, latestVersion s
 		return
 	}
 
-	// Deduplicate: only emit the warning once per repo@version within this compilation.
 	cacheKey := "outdated:" + actionpins.FormatCacheKey(actionRepo, rawVersion)
-	if pins.warnings != nil {
-		if pins.warnings[cacheKey] {
-			return
-		}
-		pins.warnings[cacheKey] = true
-	}
-
 	warningMsg := fmt.Sprintf("Action %s@%s is outdated; latest available version is %s.\n  Consider upgrading (update the version tag in your workflow file).",
 		actionRepo, rawVersion, latestVersion)
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+	ctx := actionpins.PinContext{Warnings: pins.warnings, EmitWarning: pins.emitWarning}
+	ctx.WarnOnce(cacheKey, warningMsg)
 	actionPinsLog.Printf("Outdated action version detected: %s@%s (latest: %s)", actionRepo, rawVersion, latestVersion)
 }
 
@@ -609,7 +687,7 @@ func applyActionPinToTypedStepWithPins(step *WorkflowStep, data *WorkflowData, p
 
 	pinnedRef, err := resolveActionPinWithPins(actionRepo, rawVersion, data, false, pins)
 	if err != nil || pinnedRef == "" {
-		if hasExactActionPinMapping(actionRepo, rawVersion, data) {
+		if pins.hasExactActionPinMapping(actionRepo, rawVersion, data) {
 			if err == nil {
 				err = errors.New("mapped target has no resolvable pin")
 			}
@@ -622,15 +700,16 @@ func applyActionPinToTypedStepWithPins(step *WorkflowStep, data *WorkflowData, p
 	actionPinsLog.Printf("Pinned action: %s@%s -> %s", actionRepo, rawVersion, pinnedRef)
 	result := step.Clone()
 	result.Uses = pinnedRef
-	result.exactActionPinMapping = hasExactActionPinMapping(actionRepo, rawVersion, data)
+	result.exactActionPinMapping = pins.hasExactActionPinMapping(actionRepo, rawVersion, data)
 	return result, nil
 }
 
-func hasExactActionPinMapping(actionRepo, version string, data *WorkflowData) bool {
+func (pins actionPinServices) hasExactActionPinMapping(actionRepo, version string, input engineInput) bool {
+	data := pins.settings(input)
 	if data == nil {
 		return false
 	}
-	_, ok := data.ActionPinMappings[actionpins.FormatCacheKey(actionRepo, version)]
+	_, ok := data.ActionPinMappings()[actionpins.FormatCacheKey(actionRepo, version)]
 	return ok
 }
 
@@ -641,12 +720,13 @@ func applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*
 	return applyActionPinsToTypedStepsWithPins(steps, data, actionPinServices{})
 }
 
-func (c *Compiler) applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
+// Source steps are pinned once, so their failures must travel with the parsed workflow.
+func (c *Compiler) applySourceActionPins(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
 	pins := c.pinServices()
-	if !c.compileState.active && data != nil {
-		pins.recordResolutionFailure = func(f GHAWManifestResolutionFailure) {
-			data.parseActionResolutionFailures = append(data.parseActionResolutionFailures, f)
-		}
+	pins.recordResolutionFailure = func(f GHAWManifestResolutionFailure) {
+		data.Document.UnresolvedActions = append(data.Document.UnresolvedActions, actionpins.ResolutionFailure{
+			Repo: f.Repo, Ref: f.Ref, ErrorType: actionpins.ResolutionErrorType(f.ErrorType),
+		})
 	}
 	return applyActionPinsToTypedStepsWithPins(steps, data, pins)
 }

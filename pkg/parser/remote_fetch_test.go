@@ -91,8 +91,12 @@ func TestResolveRefToSHAViaGit(t *testing.T) {
 		wantErr string
 	}{
 		{"branch", "main", commitSHA + "\trefs/heads/main\n", ""},
+		{"branch after suffix match", "main", tagSHA + "\trefs/heads/feature/main\n" + commitSHA + "\trefs/heads/main\n", ""},
+		{"only suffix match", "v1", tagSHA + "\trefs/tags/release/v1\n", "no matching ref"},
+		{"ambiguous branch and tag", "v1", commitSHA + "\trefs/heads/v1\n" + tagSHA + "\trefs/tags/v1\n", "ambiguous"},
 		{"lightweight tag", "v1", commitSHA + "\trefs/tags/v1\n", ""},
 		{"annotated tag", "v1", tagSHA + "\trefs/tags/v1\n" + commitSHA + "\trefs/tags/v1^{}\n", ""},
+		{"qualified tag", "refs/tags/v1", tagSHA + "\trefs/tags/v1\n" + commitSHA + "\trefs/tags/v1^{}\n", ""},
 		{"peeled first", "v1", commitSHA + "\trefs/tags/v1^{}\n" + tagSHA + "\trefs/tags/v1\n", ""},
 		{"missing ref", "missing", "", "no matching ref"},
 		{"invalid peeled SHA", "v1", tagSHA + "\trefs/tags/v1\ninvalid\trefs/tags/v1^{}\n", "invalid SHA format"},

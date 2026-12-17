@@ -6,15 +6,9 @@ import "maps"
 // unmarshaling without changing the raw frontmatter used by other compiler paths.
 func normalizeFrontmatterConfig(frontmatter map[string]any) map[string]any {
 	normalized := maps.Clone(frontmatter)
-	normalizeTriggerShorthand(normalized)
+	delete(normalized, "on")
 	normalizeStringObjectShorthands(normalized)
 	return normalized
-}
-
-func normalizeTriggerShorthand(frontmatter map[string]any) {
-	if trigger, ok := frontmatter["on"].(string); ok {
-		frontmatter["on"] = map[string]any{trigger: nil}
-	}
 }
 
 func normalizeStringObjectShorthands(frontmatter map[string]any) {

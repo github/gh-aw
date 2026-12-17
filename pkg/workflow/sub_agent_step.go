@@ -19,13 +19,11 @@ var subAgentStepLog = logger.New("workflow:sub_agent_step")
 //
 // Inline sub-agents are enabled by default. The shell logic lives in
 // restore_inline_sub_agents.sh for maintainability and testability.
-func generateRestoreInlineSubAgentsStep(yaml *strings.Builder, data *WorkflowData, registry *EngineRegistry, cache *ActionCache) {
-	engineID := ""
-	if data.EngineConfig != nil {
-		engineID = data.EngineConfig.ID
-	}
-	subAgentDir := engineConfigBaseDirForRegistry(registry, engineID) + "/agents"
+func (c *Compiler) generateRestoreInlineSubAgentsStep(engines engineBinding, yaml *strings.Builder, data *WorkflowData) {
+	engineID := engines.engineRuntimeID(ResolveEngineID(data))
+	subAgentDir := engineConfigBaseDirForRegistry(engines.engineRegistry, engineID) + "/agents"
 	subAgentExt := parser.GetEngineSubAgentExt(engineID)
+	cache := c.actionCache
 	subAgentStepLog.Printf("Generating restore inline sub-agents step: engine=%s, dir=%s, ext=%s", engineID, subAgentDir, subAgentExt)
 
 	yaml.WriteString("      - name: Restore inline sub-agents from activation artifact\n")
@@ -37,7 +35,7 @@ func generateRestoreInlineSubAgentsStep(yaml *strings.Builder, data *WorkflowDat
 			yaml.WriteString("          GH_AW_ROUTING_SUBAGENTS_FILE: \"${{ runner.temp }}/awf-routing-subagents.json\"\n")
 			fmt.Fprintf(yaml, "          GH_AW_ROUTING_SUBAGENTS_PROVIDER: \"%s\"\n", provider)
 			fmt.Fprintf(yaml, "          GH_AW_ENGINE_ID: \"%s\"\n", strings.ToLower(engineID))
-			if agents := autoRoutedInlineSubAgentsWithCache(data, cache); len(agents) > 0 {
+			if agents := implicitRoutedInlineSubAgentsWithCache(data, cache); len(agents) > 0 {
 				stems := make([]string, 0, len(agents))
 				for _, agent := range agents {
 					stems = append(stems, agent.name)

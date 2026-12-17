@@ -24,6 +24,8 @@ Choose the right category based on the source: use strict conversions for YAML c
 | `NormalizeInt64KMSuffix` | Normalize a positive integer string with optional `K`/`M` suffix to a canonical base-10 string |
 | `SafeUint64ToInt` | Overflow-safe conversion from `uint64` to `int` |
 | `SafeUintToInt` | Overflow-safe conversion from `uint` to `int` |
+| `ParseNonNegativeInt` | Strict parsing of a non-negative whole number to `int` with `(value, ok)` result |
+| `ParseFiniteFloat` | Strict parsing of a finite numeric value to `float64` with `(value, ok)` result |
 | `ConvertToInt` | Lenient conversion of mixed inputs to `int` |
 | `ConvertToFloat` | Lenient conversion of mixed inputs to `float64` |
 | `LookupMap` | Safe map extraction from `map[string]any` by key |

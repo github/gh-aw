@@ -17,13 +17,13 @@ func TestEmitTipOnce(t *testing.T) {
 	const firstTip = "Tip: first suggestion"
 	const secondTip = "Tip: second suggestion"
 
-	compiler.SetQuiet(true)
+	compiler.quiet = true
 	stderr := testutil.CaptureStderr(t, func() {
 		compiler.emitTipOnce("quiet.md", firstTip)
 	})
 	assert.Empty(t, stderr)
 
-	compiler.SetQuiet(false)
+	compiler.quiet = false
 	stderr = testutil.CaptureStderr(t, func() {
 		compiler.emitTipOnce("first.md", firstTip)
 		compiler.emitTipOnce("first.md", firstTip)
@@ -35,7 +35,7 @@ func TestEmitTipOnce(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(stderr, firstTip))
 	assert.Equal(t, 1, strings.Count(stderr, secondTip))
 	assert.Contains(t, stderr, "first.md")
-	assert.Zero(t, compiler.GetWarningCount(), "tips should not count as warnings")
+	assert.Zero(t, compiler.BatchReport().WarningCount, "tips should not count as warnings")
 }
 
 // TestIsFormattedCompilerError verifies that the helper correctly identifies

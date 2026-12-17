@@ -18,7 +18,7 @@ func TestConnectorTargetedMCPProfiles(t *testing.T) {
 			imports := strings.Replace(jiraEmbeddedImport, "      queries: [project = APP ORDER BY created DESC]\n", "", 1)
 			compiler, _, path, err := parseJiraMigrationWorkflow(t, imports+"tools:\n  jira:\n    "+profile+": [getJiraIssue]\n")
 			require.NoError(t, err)
-			compiler.SetSkipValidation(false)
+			compiler.skipValidation = false
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err, "targeted MCP selections must pass normal structural validation")
 			plan := data.Connectors.Resolved["jira"].Agent
@@ -60,7 +60,7 @@ func TestConnectorJiraMCPV2SearchOnly(t *testing.T) {
 			require.True(t, found, "Jira fixture must include the issues resource grant")
 			compiler, _, path, err := parseJiraMigrationWorkflow(t, imports+rest+"tools:\n  jira:\n    "+profile.name+": [searchJiraIssuesUsingJql]\n")
 			require.NoError(t, err)
-			compiler.SetSkipValidation(false)
+			compiler.skipValidation = false
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
 

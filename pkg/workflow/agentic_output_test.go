@@ -111,7 +111,7 @@ func TestOutputCollectionGitHubAppOwnerAndWildcard(t *testing.T) {
 				app.Repositories = []string{"*"}
 			}
 			data := &WorkflowData{
-				On:          "on:\n  workflow_call:\n",
+				Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:\n"},
 				SafeOutputs: &SafeOutputsConfig{Mentions: &MentionsConfig{GitHubApp: app}},
 			}
 			compiler := NewCompiler()
@@ -122,7 +122,7 @@ func TestOutputCollectionGitHubAppOwnerAndWildcard(t *testing.T) {
 			assert.NotContains(t, output, "permission-members:")
 			if wildcard {
 				assert.NotContains(t, output, "repositories:")
-				assert.True(t, compiler.wildcardAppTokenSteps[appTokenStepKey{
+				assert.True(t, compiler.compileState.wildcardAppTokenSteps[appTokenStepKey{
 					jobName: "safe_outputs", id: "safe-outputs-mentions-app-token", clientID: app.AppID, privateKey: app.PrivateKey,
 				}])
 			} else {
@@ -631,18 +631,18 @@ func TestClaudeEngineNetworkHookCleanup(t *testing.T) {
 	t.Run("No hook cleanup with Claude engine and network permissions (AWF mode)", func(t *testing.T) {
 		// Test data with Claude engine and network permissions with firewall enabled
 		data := &WorkflowData{
-			Name:  "test-workflow",
-			Model: "claude-3-5-sonnet-20241022",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Model:       "claude-3-5-sonnet-20241022",
+			Engine: &EngineConfig{
 				ID: "claude",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Allowed:  []string{"example.com", "*.trusted.com"},
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}
 
-		steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/th-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/th-aw/test.log")
 
 		// Convert all steps to string for analysis
 		var allStepsStr strings.Builder
@@ -667,17 +667,17 @@ func TestClaudeEngineNetworkHookCleanup(t *testing.T) {
 		// Test data with Claude engine and defaults network permissions
 		// (This simulates what happens when no network section is specified - defaults to "defaults" mode)
 		data := &WorkflowData{
-			Name:  "test-workflow",
-			Model: "claude-3-5-sonnet-20241022",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Model:       "claude-3-5-sonnet-20241022",
+			Engine: &EngineConfig{
 				ID: "claude",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Allowed: []string{"defaults"}, // Default network mode
-			}},
+			},
 		}
 
-		steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/th-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/th-aw/test.log")
 
 		// Convert all steps to string for analysis
 		var allStepsStr strings.Builder
@@ -696,15 +696,15 @@ func TestClaudeEngineNetworkHookCleanup(t *testing.T) {
 	t.Run("No cleanup with Claude engine but no network permissions", func(t *testing.T) {
 		// Test data with Claude engine but no network permissions
 		data := &WorkflowData{
-			Name:  "test-workflow",
-			Model: "claude-3-5-sonnet-20241022",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Model:       "claude-3-5-sonnet-20241022",
+			Engine: &EngineConfig{
 				ID: "claude",
 			},
 			// No network permissions
 		}
 
-		steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/th-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/th-aw/test.log")
 
 		// Convert all steps to string for analysis
 		var allStepsStr strings.Builder
@@ -723,18 +723,18 @@ func TestClaudeEngineNetworkHookCleanup(t *testing.T) {
 	t.Run("No cleanup with empty network permissions (AWF deny-all)", func(t *testing.T) {
 		// Test data with Claude engine and empty network permissions with firewall enabled
 		data := &WorkflowData{
-			Name:  "test-workflow",
-			Model: "claude-3-5-sonnet-20241022",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Model:       "claude-3-5-sonnet-20241022",
+			Engine: &EngineConfig{
 				ID: "claude",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Allowed:  []string{}, // Empty allowed list (deny-all)
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}
 
-		steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/th-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/th-aw/test.log")
 
 		// Convert all steps to string for analysis
 		var allStepsStr strings.Builder

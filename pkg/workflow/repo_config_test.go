@@ -3,9 +3,11 @@
 package workflow
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -50,6 +52,25 @@ func TestLoadRepoConfig_FileNotFound(t *testing.T) {
 	require.NoError(t, err, "missing aw.json should return default config without error")
 	assert.False(t, cfg.MaintenanceDisabled, "maintenance should be enabled by default")
 	assert.Nil(t, cfg.Maintenance, "maintenance config should be nil when file is absent")
+}
+
+func TestLoadRepoConfig_ReadUnsupported(t *testing.T) {
+	orig := readRepoConfigFile
+	t.Cleanup(func() { readRepoConfigFile = orig })
+	// js/wasm has no filesystem: reads fail with ENOSYS, which matches errors.ErrUnsupported.
+	readRepoConfigFile = func(name string) ([]byte, error) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: syscall.ENOSYS}
+	}
+
+	cfg, err := LoadRepoConfig(t.TempDir())
+	require.NoError(t, err, "unsupported filesystem should behave like a missing aw.json")
+	assert.Equal(t, &RepoConfig{}, cfg, "unsupported filesystem should return default config")
+
+	readRepoConfigFile = func(name string) ([]byte, error) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrPermission}
+	}
+	_, err = LoadRepoConfig(t.TempDir())
+	require.Error(t, err, "other read errors should still fail")
 }
 
 func TestLoadRepoConfig_ProtectedFiles(t *testing.T) {

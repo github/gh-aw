@@ -2,20 +2,12 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var addReviewerLog = logger.New("workflow:add_reviewer")
 
-// AddReviewerConfig holds configuration for adding reviewers to PRs from agent output
-type AddReviewerConfig struct {
-	BaseSafeOutputConfig   `yaml:",inline"`
-	SafeOutputTargetConfig `yaml:",inline"`
-	SafeOutputFilterConfig `yaml:",inline"`
-	AllowedReviewers       []string `yaml:"allowed-reviewers,omitempty"`      // Allowed reviewer usernames (preferred)
-	AllowedTeamReviewers   []string `yaml:"allowed-team-reviewers,omitempty"` // Allowed team reviewer slugs (preferred)
-	Reviewers              []string `yaml:"reviewers,omitempty"`              // Deprecated: use allowed-reviewers
-	TeamReviewers          []string `yaml:"team-reviewers,omitempty"`         // Deprecated: use allowed-team-reviewers
-}
+type AddReviewerConfig = model.AddReviewerConfig
 
 // parseAddReviewerConfig handles add-reviewer configuration
 func (c *Compiler) parseAddReviewerConfig(outputMap map[string]any) *AddReviewerConfig {

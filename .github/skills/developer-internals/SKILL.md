@@ -34,16 +34,14 @@ The validation system ensures workflow configurations are correct, secure, and c
 
 ```mermaid
 graph LR
-    WF[Workflow] --> CV[Centralized Validation]
-    WF --> DV[Domain-Specific Validation]
-    CV --> validation.go
-    DV --> strict_mode_validation.go
-    DV --> strict_mode_permissions_validation.go
-    DV --> pip.go
-    DV --> npm.go
-    DV --> expression_safety_validation.go
-    DV --> engine.go
-    DV --> mcp-config.go
+    WF[Authored workflow] --> SC[Source scans and lint]
+    WF --> N[Normalize a copy]
+    N --> S[Schema and source checks]
+    S --> C[Core decoders]
+    S --> F[Feature decoders and resolution]
+    C --> V[Cross-feature and workflow checks]
+    F --> V
+    V --> Y[Generated YAML checks]
 ```
 
 ### Centralized Validation
@@ -72,7 +70,8 @@ graph LR
 
 ### Domain-Specific Validation
 
-Domain-specific validation is organized into separate files in `pkg/workflow/`:
+Keep feature-local checks in the slice. Compiler-wide and core subsystem
+checks live in `pkg/workflow/`:
 
 #### Strict Mode Validation
 
@@ -106,7 +105,9 @@ Validates GitHub Actions expression security with allowlist-based validation. Th
 
 ```mermaid
 graph TD
-    A[New Validation Requirement] --> B{Security or strict mode?}
+    A[New Validation Requirement] --> K{Only one optional feature?}
+    K -->|Yes| L[Validate in its slice]
+    K -->|No| B{Security or strict mode?}
     B -->|Yes| C[strict_mode_validation.go]
     B -->|No| D{Only applies to one domain?}
     D -->|Yes| E{Domain-specific file exists?}
@@ -115,7 +116,7 @@ graph TD
     D -->|No| H{Cross-cutting concern?}
     H -->|Yes| I[validation.go]
     H -->|No| J{Validates external resources?}
-    J -->|Yes| K[Domain-specific file]
+    J -->|Yes| M[Domain-specific file]
     J -->|No| I
 ```
 
@@ -200,12 +201,13 @@ editing compiler, runtime, replay, schema, artifact, or consumer contracts.
 
 ## Typed Settings Boundary
 
-Each frontmatter settings section has one decoder and one typed definition.
-Decoders normalize shorthand forms into that typed shape and return errors for
-undecodable shapes; callers never hide errors or fall back to raw maps.
-Compiler logic reads typed values only, never reads or patches a raw
-frontmatter map, and new features never add flattened fields to shared workflow
-data or import-resolver hubs.
+Decode each section once in its owner. Normalize shorthand and propagate
+errors. Read authored core fields directly from `WorkflowData` (for example,
+`WorkflowData.FrontmatterName`), trigger facts from `WorkflowData.Triggers` and resolved
+add-ons from `WorkflowData.Slices`. Engine, tools/MCP, safe outputs, connectors,
+triggers and Actions settings stay in typed compiler subsystems, not slices.
+Normalize connectors on a copy before schema validation; expand them afterward.
+Never use the immutable `SourceDocument` as a fallback for effective settings.
 
 ### Typed maps vs. redundant untyped copies
 
@@ -238,21 +240,29 @@ shorthand form into one typed struct.
 
 ## Feature Slices
 
-Give each compiler feature one standalone owner package under
+Give each optional compiler feature one standalone owner package under
 `pkg/workflow/feature/<name>/`. Follow `pkg/workflow/feature/excludedenv` for
 a minimal slice with no adapter file, and `pkg/workflow/feature/skipconditions`
 plus `pkg/workflow/feature_skip_conditions.go` when YAML rendering or
 cross-feature checks need an adapter.
 
-- **Uniform package boundary**: Keep one uniform standalone-package rule for
-  all features (no plain-file exceptions) so the Go compiler enforces isolation.
+- **Outputs:** In `pkg/workflow`, give an adapter its own settings and named
+  facts, not the whole workflow. Return concrete values such as `PromptSection`
+  or `postAgentOutputs`. Decide related outputs together (MCP scripts logs and
+  summary); keep cross-feature policy and explicit placement in the builder.
+  Return `firewallDomains` for agent egress, not gateway-only link targets.
+  Pair setup and cleanup in `agentStepSlots`; emit them in the agent fragment
+  before redaction scans it, not as late-bound job metadata.
+  A `conclusionReport` pairs a script and its environment with job outputs and
+  status-comment inputs. The conclusion builder places each report by step ID
+  and owns work-queue restrictions and shared notification gates.
+  Test the producer directly and preserve lock-file bytes.
+- **Package boundary**: Go rejects import cycles back to the compiler.
   A feature slice never imports `pkg/workflow` or `pkg/parser`, performs no file
   or network I/O, and never reads another feature's settings. Its unit tests
   run directly without constructing a `Compiler`.
-- **Granularity (`on.*` families vs. top-level keys)**: Group `on.*` options
-  into cohesive named families instead of single-field packages. A top-level
-  key joins a family only when listed below; otherwise use one slice per
-  top-level feature key:
+- **Granularity**: Prefer one slice per top-level feature key. Group related
+  `on.*` options and companion settings by responsibility. Examples:
 
 | Family slice | Settings owned |
 |---|---|
@@ -264,9 +274,15 @@ cross-feature checks need an adapter.
 | `triggeraccess` | `on.roles`, `on.bots`, `on.allow-bot-authored-trigger-comment`, `user-rate-limit` (top-level) |
 | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
 | `commands` | `on.slash_command`, deprecated `on.command`, `on.label_command` |
-| `workflowpolicy` | `strict`, `features`, `inlined-imports`, `metadata.docs`, `docker-image-pull-policy`, top-level `github-app` |
+| `workflowpolicy` | Authored `strict`, `features` |
+| `sandbox` | `sandbox`, top-level `docker-image-pull-policy` |
 | `memory` | `tools.cache-memory`, `tools.drive-memory`, `tools.comment-memory`, `tools.repo-memory`, `tools.ledger` |
+| `budgets` | `max-turns`, `max-runs`, `max-ai-credits`, `max-turn-cache-misses`, `max-tool-denials`, `max-tool-calls` |
+| `modelpolicy` | `models`, `model-routing`, top-level `model` |
 
+- **Core settings**: Read `metadata.docs` from `WorkflowData.Metadata.Docs`,
+  `inlined-imports` from `WorkflowData.Prompt.InlinedImports`, and the top-level
+  `github-app` fallback from `WorkflowData.GitHubApp`.
 - **Types and functions**: Use one `Config` type by default (zero value means
   not configured), and add a separate `Resolved` type only when resolution
   genuinely changes the shape. Provide plain package functions: `Decode(section)`
@@ -279,7 +295,7 @@ cross-feature checks need an adapter.
   and `githubapp.Decode` / `(*githubapp.Config).Clone` instead of repeating YAML
   type switches, single-expression span checks, or GitHub App object validation
   and cloning inside slice packages.
-- **Lean adapters & no per-migration ADRs**: Reuse the generic helpers in
+- **Lean adapters**: Reuse the generic helpers in
   `pkg/workflow/feature_slices.go` (`decodeSection`, `decodeImportedSections`,
   `decodeImportedOnMappings`, `resolveImportedSection`,
   `resolveImportedSectionValue`) instead of repeating decode/import loops or
@@ -288,11 +304,10 @@ cross-feature checks need an adapter.
   or direct slice mutation in adapters. Skip creating a `feature_*.go` adapter
   file when a slice has no YAML rendering or cross-feature logic. Avoid
   deprecated alias re-exports unless external packages import them, and share
-  one pattern ADR (`docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md`)
-  instead of adding a new ADR per migration PR.
-- **Storage and resolve phases**: Add one exported field to `FeatureSlices` in
-  `pkg/workflow/feature_slices.go` (separated by blank lines to avoid `gofmt`
-  rebase conflicts) and one plain sequential resolve call in the appropriate
+  one pattern ADR (`docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md`).
+- **Storage and resolve phases**: Add one field on `WorkflowData` by authored
+  path (root, `Triggers` for `on.*`, `Tools` for `tools.*`), update the ownership
+  manifest and add one plain sequential resolve call in the appropriate
   phase function (`resolveSettingsFeatures` before environment merging, or a
   later fact-dependent phase when triggers or commands are needed), passing
   cross-feature facts as plain parameters.
@@ -301,7 +316,11 @@ cross-feature checks need an adapter.
   order after `import-schema` defaults and `with:` substitution). Callers decode
   each import's section through the slice's `Decode` via `decodeImportedSections`
   or `resolveImportedSection*` (wrapping errors with the import path) and hand
-  typed values to `Resolve`.
+  typed values to `Resolve`. For jobs and services, interleave Markdown with
+  `YAMLWorkflowImports` by `Sequence`. Keep Markdown `pre-steps` breadth-first;
+  use `FrontmattersInDependencyOrder()` for `steps`, `pre-agent-steps` and
+  `post-steps`. See [compiler architecture](../../../DEVGUIDE.md#3-compiler-architecture)
+  for state ownership and the field-count limits.
 - **Do not add**: Never add flattened feature fields to `WorkflowData`, new
   per-feature merge results to `parser.ImportsResult`, or raw frontmatter map
   reads or patches in compiler logic.
@@ -525,9 +544,10 @@ $ gh aw compile workflow-with-typo.md
 ```mermaid
 graph LR
     A[Read workflow frontmatter] --> B[Parse YAML]
-    B --> C[Validate against JSON schema]
+    B --> N[Normalize connectors on a copy]
+    N --> C[Validate against JSON schema]
     C --> D{Valid?}
-    D -->|Yes| E[Continue compilation]
+    D -->|Yes| E[Expand connectors and resolve settings]
     D -->|No| F[Provide detailed error]
     F --> G[Show invalid fields]
     F --> H[Show valid field names]

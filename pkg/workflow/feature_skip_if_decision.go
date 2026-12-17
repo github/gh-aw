@@ -29,7 +29,7 @@ func (c *Compiler) resolveSkipIfDecision(
 	if err != nil {
 		return err
 	}
-	workflowData.Slices.SkipIfDecision = resolved
+	workflowData.SkipIfDecision = resolved
 	return nil
 }
 
@@ -38,7 +38,7 @@ func engineHasProtectedSessionCapture(engine CodingAgentEngine) bool {
 	return ok && behaviorEngine.protectedSessionCaptureEnabled()
 }
 
-func skipIfDecisionRunKind(data *WorkflowData) skipifdecision.RunKind {
+func skipIfDecisionRunKind(data *EngineRun) skipifdecision.RunKind {
 	switch workflowRunPhase(data) {
 	case runPhaseDetection:
 		return skipifdecision.RunKindDetection
@@ -49,27 +49,27 @@ func skipIfDecisionRunKind(data *WorkflowData) skipifdecision.RunKind {
 	}
 }
 
-func isSkipIfDecisionEnabled(data *WorkflowData) bool {
+func isSkipIfDecisionEnabled(data *EngineRun) bool {
 	if data == nil {
 		return false
 	}
-	return data.Slices.SkipIfDecision.EnabledFor(skipIfDecisionRunKind(data))
+	return (skipifdecision.Config{Questions: data.SkipQuestions()}).EnabledFor(skipIfDecisionRunKind(data))
 }
 
-func wrapCustomHarnessDecisionCommand(data *WorkflowData, engineName, defaultHarness, command string) string {
-	if isSkipIfDecisionEnabled(data) && data.EngineConfig != nil &&
-		data.EngineConfig.HarnessScript != "" && data.EngineConfig.HarnessScript != defaultHarness {
+func wrapCustomHarnessDecisionCommand(data *EngineRun, engineName, defaultHarness, command string) string {
+	if isSkipIfDecisionEnabled(data) && data.EngineConfig() != nil &&
+		data.EngineConfig().HarnessScript != "" && data.EngineConfig().HarnessScript != defaultHarness {
 		return buildShellHarnessCommand(engineName, command)
 	}
 	return command
 }
 
-func applySkipIfDecisionEnv(env map[string]string, data *WorkflowData) {
+func applySkipIfDecisionEnv(env map[string]string, data *EngineRun) {
 	if !isSkipIfDecisionEnabled(data) {
 		return
 	}
 	// The questions remain data, not shell source or an AWF host-side step.
-	encoded, err := json.Marshal(data.Slices.SkipIfDecision.Questions)
+	encoded, err := json.Marshal(data.SkipQuestions())
 	if err != nil {
 		panic(fmt.Sprintf("BUG: failed to marshal skip-if-decision questions: %v", err))
 	}

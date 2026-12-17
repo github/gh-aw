@@ -1,24 +1,61 @@
 package workflow
 
 import (
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var dispatchWorkflowLog = logger.New("workflow:dispatch_workflow")
 
 const defaultDispatchWorkflowAllowedRef = "refs/heads/${{ github.event.repository.default_branch }}"
 
-// DispatchWorkflowConfig holds configuration for dispatching workflows from agent output
-type DispatchWorkflowConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-	Workflows            []string          `yaml:"workflows,omitempty"`            // List of workflow names (without .md extension) to allow dispatching
-	WorkflowFiles        map[string]string `yaml:"workflow_files,omitempty"`       // Map of workflow name to file extension (.lock.yml or .yml) - populated at compile time
-	AwContextWorkflows   []string          `yaml:"aw_context_workflows,omitempty"` // Compiler-managed workflows that accept caller context - populated at compile time
-	WorkQueueWorkflows   []string          `yaml:"work_queue_workflows,omitempty"` // Explicit queue workers that accept work_queue_claim - populated at compile time
-	TargetRepoSlug       string            `yaml:"target-repo,omitempty"`          // Target repository for cross-repo dispatch (owner/repo or GitHub Actions expression)
-	AllowedRepos         []string          `yaml:"allowed-repos,omitempty"`        // Allowlist for cross-repository dispatch targets
-	AllowedRefs          []string          `yaml:"allowed-refs,omitempty"`         // Allowlist of ref globs for per-call message.ref overrides
-	TargetRef            string            `yaml:"target-ref,omitempty"`           // Target ref for cross-repo dispatch; overrides the caller's GITHUB_REF
+type DispatchWorkflowConfig = model.DispatchWorkflowConfig
+
+func (c *Compiler) warnWorkflowRunDispatchToken(data *WorkflowData, markdownPath string) {
+	outputs := data.SafeOutputs
+	if !data.Triggers.WorkflowRun || outputs == nil || !isSafeOutputHandlerEnabledAndUnstaged(outputs, "DispatchWorkflow") {
+		return
+	}
+
+	dispatch := outputs.DispatchWorkflow
+	workQueue := data.EffectiveTools().WorkQueue.Enabled()
+	token := dispatch.GitHubToken
+	if !workQueue {
+		token = resolveHandlerGitHubToken(dispatch.GitHubApp, "dispatch-workflow", token)
+	}
+	if token == "" {
+		if outputs.TokenBroker || (outputs.GitHubApp != nil && !outputs.GitHubApp.IgnoreIfMissing) {
+			return
+		}
+		token = resolveSafeOutputGitHubToken(outputs.GitHubToken)
+	}
+	token = strings.TrimSpace(token)
+	conditionalFallback := strings.Contains(token, "secrets.GH_AW_GITHUB_TOKEN") && strings.Contains(token, "secrets.GITHUB_TOKEN")
+	if !isGitHubActionsToken(token) && !conditionalFallback && !strings.Contains(token, "secrets.GITHUB_TOKEN") {
+		return
+	}
+
+	source := "safe-outputs.dispatch-workflow"
+	if workQueue {
+		source += " with tools.work-queue"
+	}
+	tokenDescription := "the configured GITHUB_TOKEN"
+	if conditionalFallback {
+		tokenDescription = "the `GH_AW_GITHUB_TOKEN` fallback, which uses `GITHUB_TOKEN` when that secret is unset"
+	}
+	appSetting := "safe-outputs.dispatch-workflow.github-app"
+	if workQueue {
+		appSetting = "safe-outputs.github-app (global; handler-level Apps are minted after work-queue controls)"
+	}
+	message := "When on.workflow_run triggers " + source + " with " + tokenDescription + ", downstream workflow_run events may be suppressed. " +
+		"Configure " + appSetting + " or set safe-outputs.dispatch-workflow.github-token to a personal access token with Actions: write."
+	if conditionalFallback {
+		message += " Alternatively, set the GH_AW_GITHUB_TOKEN secret to a PAT with Actions: write."
+	}
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
+	c.IncrementWarningCount()
 }
 
 // parseDispatchWorkflowConfig handles dispatch-workflow configuration

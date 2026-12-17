@@ -9,15 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Hub struct root field-count caps. Migrations should only hold or lower these
-// values as per-feature import merge fields move onto ImportsResult.Frontmatters
-// and standalone feature slices under pkg/workflow/feature/<name>/. Separate
-// constants with blank lines to avoid gofmt rebase conflicts when parallel
-// migration PRs tighten different caps.
+// Feature merges belong to consumers of Frontmatters and YAMLWorkflowImports,
+// not to the parser's shared import structs.
+const maxImportsResultFields = 18
 
-const maxImportsResultFields = 19
-
-const maxImportAccumulatorFields = 16
+const maxImportAccumulatorFields = 15
 
 func TestHubStructFieldCountRatchet(t *testing.T) {
 	tests := []struct {
@@ -44,7 +40,7 @@ func TestHubStructFieldCountRatchet(t *testing.T) {
 				t,
 				got,
 				tc.maxFields,
-				"%s has %d root fields (cap %d): put new features in a standalone feature slice under pkg/workflow/feature/<name>/ (see DEVGUIDE.md) instead of adding flattened fields to shared hub structs, and lower this cap as migrations delete fields",
+				"%s has %d root fields (cap %d): merge Frontmatters and YAMLWorkflowImports in the owning compiler subsystem or feature slice, not the parser (see DEVGUIDE.md). Lower the cap when removing fields.",
 				tc.name,
 				got,
 				tc.maxFields,

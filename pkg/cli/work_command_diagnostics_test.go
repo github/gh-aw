@@ -25,7 +25,7 @@ func TestWorkQueueDiagnosticStatsCountLedgerStates(t *testing.T) {
 
 	log, ids := workQueueMixedFixture(t)
 	state := log.state()
-	before := string(state.Canonical)
+	before := workQueueSerialized(t, state)
 
 	report := workQueueStats(state, "work-queue")
 	require.Equal(t, workqueue.Stats{Work: 4, Available: 1, Claimed: 1, Completed: 1, Cancelled: 1, Claims: 2, Dispatches: 1, Transactions: 9, Nodes: 4}, report.Stats)
@@ -40,7 +40,7 @@ func TestWorkQueueDiagnosticStatsCountLedgerStates(t *testing.T) {
 		Eligible: 1, Blocked: map[string]int{}, NextEligible: []string{ids["waiting"]},
 	}}, report.Pools)
 	assertWorkDiagnosticsPrivate(t, report)
-	after := string(state.Canonical)
+	after := workQueueSerialized(t, state)
 	require.Equal(t, before, after, "stats mutated the projection")
 
 	text := workQueueStatsText(report)

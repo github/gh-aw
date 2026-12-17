@@ -10,24 +10,6 @@ import (
 
 var roleLog = logger.New("workflow:role_checks")
 
-// extractLabelNames extracts the 'labels' field from frontmatter.
-// When set, the pre-activation job emits a job-level if: condition that skips the workflow
-// (gray ⊘ rather than red ❌) when the triggering label does not match.
-func (c *Compiler) extractLabelNames(frontmatter map[string]any) []string {
-	if onValue, exists := frontmatter["on"]; exists {
-		if onMap, ok := onValue.(map[string]any); ok {
-			if labelNamesValue, hasLabelNames := onMap["labels"]; hasLabelNames {
-				names := parseOptionalStringSliceField(labelNamesValue, "on.labels")
-				if len(names) > 0 {
-					roleLog.Printf("Extracted %d labels: %v", len(names), names)
-					return names
-				}
-			}
-		}
-	}
-	return nil
-}
-
 // parseOptionalStringSliceField parses string-list fields that accept either
 // a single string or an array. Empty strings are filtered out.
 func parseOptionalStringSliceField(value any, fieldName string) []string {
@@ -60,8 +42,8 @@ func parseOptionalStringSliceField(value any, fieldName string) []string {
 }
 
 // needsRoleCheck determines if the workflow needs permission checks with full context
-func (c *Compiler) needsRoleCheck(data *WorkflowData, frontmatter map[string]any) bool {
-	if data.DryRun {
+func (c *Compiler) needsRoleCheck(data *WorkflowData) bool {
+	if c.dryRun {
 		return true
 	}
 	if len(data.Connectors.WebhookSubscriptions) > 0 {
@@ -69,19 +51,18 @@ func (c *Compiler) needsRoleCheck(data *WorkflowData, frontmatter map[string]any
 		return true
 	}
 	// If user explicitly specified "roles: all", no permission checks needed
-	if data.Slices.TriggerAccess.RolesAreAll() {
+	if data.Triggers.TriggerAccess.RolesAreAll() {
 		roleLog.Print("Role check not needed: roles set to 'all'")
 		return false
 	}
 
 	// Command workflows always need permission checks
-	if data.Slices.Commands.Slash.Enabled() {
+	if data.Triggers.Commands.Slash.Enabled() {
 		roleLog.Print("Role check needed: command workflow")
 		return true
 	}
 
-	// Check if the workflow uses only safe events (only if frontmatter is available)
-	if frontmatter != nil && c.hasSafeEventsOnly(data, frontmatter) {
+	if c.hasSafeEventsOnly(data) {
 		roleLog.Print("Role check not needed: workflow uses only safe events")
 		return false
 	}
@@ -92,12 +73,7 @@ func (c *Compiler) needsRoleCheck(data *WorkflowData, frontmatter map[string]any
 }
 
 // hasSafeEventsOnly checks if the workflow uses only safe events that don't require permission checks
-func (c *Compiler) hasSafeEventsOnly(data *WorkflowData, frontmatter map[string]any) bool {
-	// If user explicitly specified "roles: all", skip permission checks
-	if data.Slices.TriggerAccess.RolesAreAll() {
-		return true
-	}
-
+func (c *Compiler) hasSafeEventsOnly(data *WorkflowData) bool {
 	// Preserve existing behavior where skip-if-match and skip-if-no-match
 	// (authored or imported) are treated as non-safe by role checks, even
 	// though imported search gates no longer patch frontmatter["on"].
@@ -105,39 +81,21 @@ func (c *Compiler) hasSafeEventsOnly(data *WorkflowData, frontmatter map[string]
 		return false
 	}
 
-	// Parse the "on" section to determine events
-	if onValue, exists := frontmatter["on"]; exists {
-		if onMap, ok := onValue.(map[string]any); ok {
-			return hasOnlySafeOnMapEvents(onMap, data.Slices.TriggerAccess.Roles)
-		}
-	}
-
-	// If no "on" section or it's a string, check for default command trigger
-	// For command workflows, they are not considered "safe only"
-	return false
+	return data.Triggers.SafeEventsOnly && (!slices.Contains(data.Triggers.Names, "workflow_dispatch") || slices.Contains(data.Triggers.TriggerAccess.Roles, "write"))
 }
 
-func hasOnlySafeOnMapEvents(onMap map[string]any, roles []string) bool {
-	hasUnsafeEvents := false
-	hasWorkflowDispatch := false
-
+func hasOnlySafeOnMapEvents(onMap map[string]any) bool {
+	hasEvent := false
 	for eventName := range onMap {
 		if isRoleCheckConfigKey(eventName) {
 			continue
 		}
-		if eventName == "workflow_dispatch" {
-			hasWorkflowDispatch = true
-		}
 		if !slices.Contains(constants.SafeWorkflowEvents, eventName) {
-			hasUnsafeEvents = true
-			break
+			return false
 		}
+		hasEvent = true
 	}
-
-	if hasWorkflowDispatch && !hasUnsafeEvents && !slices.Contains(roles, "write") {
-		return false
-	}
-	return countWorkflowEvents(onMap) > 0 && !hasUnsafeEvents
+	return hasEvent
 }
 
 func isRoleCheckConfigKey(key string) bool {
@@ -147,39 +105,6 @@ func isRoleCheckConfigKey(key string) bool {
 	default:
 		return false
 	}
-}
-
-func countWorkflowEvents(onMap map[string]any) int {
-	eventCount := 0
-	for eventName := range onMap {
-		// slash_command is not a standalone GitHub event, but the safety scan still treats it as unsafe.
-		if !isRoleCheckConfigKey(eventName) && eventName != "slash_command" {
-			eventCount++
-		}
-	}
-	return eventCount
-}
-
-// hasWorkflowRunTrigger checks if the agentic workflow's frontmatter declares a workflow_run trigger
-func (c *Compiler) hasWorkflowRunTrigger(frontmatter map[string]any) bool {
-	if frontmatter == nil {
-		return false
-	}
-
-	// Check the "on" section in frontmatter
-	if onValue, exists := frontmatter["on"]; exists {
-		// Handle map format (most common)
-		if onMap, ok := onValue.(map[string]any); ok {
-			_, hasWorkflowRun := onMap["workflow_run"]
-			return hasWorkflowRun
-		}
-		// Handle string format
-		if onStr, ok := onValue.(string); ok {
-			return onStr == "workflow_run"
-		}
-	}
-
-	return false
 }
 
 // buildWorkflowRunRepoSafetyCondition generates the if condition to ensure workflow_run is from same repo and not a fork.

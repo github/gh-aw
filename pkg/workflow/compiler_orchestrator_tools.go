@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -56,8 +55,8 @@ type toolsAndConfigData struct {
 
 // resolveToolsAndConfig resolves safe outputs and tools/mcp-servers
 // configuration ahead of markdown include expansion.
-func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markdownDir string,
-	agenticEngine CodingAgentEngine, engineSetting string, importsResult *parser.ImportsResult) (*toolsAndConfigData, error) {
+func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markdownDir string, setup *engineSetupResult) (*toolsAndConfigData, error) {
+	importsResult := setup.importsResult
 	if err := validateUnsupportedSandboxedRunSteps(result.Frontmatter, importsResult); err != nil {
 		return nil, err
 	}
@@ -67,10 +66,10 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 	}
 	c.warnDeprecatedFrontmatterFields(result.Frontmatter)
 	safeOutputs := c.extractSafeOutputsConfig(result.Frontmatter)
-	if safeOutputs != nil && safeOutputs.claimAdaptersParseError != nil {
-		return nil, safeOutputs.claimAdaptersParseError
+	if safeOutputs != nil && safeOutputs.ClaimAdaptersParseError != nil {
+		return nil, safeOutputs.ClaimAdaptersParseError
 	}
-	toolsData, err := c.resolveToolsConfiguration(result, effectiveMarkdown, markdownDir, importsResult, agenticEngine, engineSetting)
+	toolsData, err := c.resolveToolsConfiguration(result, effectiveMarkdown, markdownDir, setup)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +89,7 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 // - Markdown content expansion
 // - Workflow name extraction
 func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cleanPath string, markdownDir string,
-	agenticEngine CodingAgentEngine, engineSetting string, importsResult *parser.ImportsResult, inlinedImports bool) (*toolsProcessingResult, error) {
+	setup *engineSetupResult, inlinedImports bool) (*toolsProcessingResult, error) {
 	orchestratorToolsLog.Printf("Processing tools and markdown")
 	workflowLog.Print("Processing tools and includes...")
 
@@ -105,10 +104,11 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 		return nil, err
 	}
 	explicitlyDisabledTools := collectExplicitlyDisabledTools(extractToolsMapFromFrontmatter(result.Frontmatter))
-	config, err := c.resolveToolsAndConfig(result, markdownDir, agenticEngine, engineSetting, importsResult)
+	config, err := c.resolveToolsAndConfig(result, markdownDir, setup)
 	if err != nil {
 		return nil, err
 	}
+	importsResult := setup.importsResult
 	resolvedRuntimes, prerequisites, err := resolveRuntimes(mainRuntimes, importsResult)
 	if err != nil {
 		return nil, err
@@ -187,9 +187,9 @@ func (c *Compiler) extractEffectiveMarkdown(importsResult *parser.ImportsResult,
 	orchestratorToolsLog.Printf("Effective markdown after stripping sub-agent and skill sections: %d bytes", len(effectiveMarkdown))
 	orchestratorToolsLog.Printf("Extracted inline sub-agents: count=%d", len(subAgents))
 	orchestratorToolsLog.Printf("Extracted inline skills: count=%d", len(inlineSkills))
+	// Unlike once-per-batch notices, every import warning counts, even repeated messages.
 	for _, w := range importsResult.Warnings {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(w))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(w))
 	}
 	return effectiveMarkdown, nil
 }
@@ -198,10 +198,10 @@ func (c *Compiler) resolveToolsConfiguration(
 	result *parser.FrontmatterResult,
 	effectiveMarkdown string,
 	markdownDir string,
-	importsResult *parser.ImportsResult,
-	agenticEngine CodingAgentEngine,
-	engineSetting string,
+	setup *engineSetupResult,
 ) (*mergedToolsData, error) {
+	importsResult, agenticEngine := setup.importsResult, setup.agenticEngine
+	_, hasTools := result.Frontmatter["tools"]
 	topTools := extractToolsMapFromFrontmatter(result.Frontmatter)
 	if err := ValidateToolsSection(topTools); err != nil {
 		return nil, err
@@ -235,8 +235,7 @@ func (c *Compiler) resolveToolsConfiguration(
 		return nil, err
 	}
 	if resolvedLSP.WarnDeprecatedAgentTrue {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("'tools.lsp.agent: true' is deprecated. Omit 'agent' to keep native LSP enabled by default."))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage("'tools.lsp.agent: true' is deprecated. Omit 'agent' to keep native LSP enabled by default."))
 	}
 	if resolvedLSP.MCPEnabled() && hasLSPMCP {
 		return nil, errors.New("tools.lsp.mcp conflicts with mcp-servers.lsp; rename the custom server or set tools.lsp.mcp: false")
@@ -266,18 +265,17 @@ func (c *Compiler) resolveToolsConfiguration(
 		return nil, err
 	}
 	for _, warning := range mcpWarnings {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warning))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
 	tools, err = enforceMCPProxyTools(agenticEngine, tools)
 	if err != nil {
 		return nil, err
 	}
 	// Validate authored restrictions before capability normalization can discard them.
-	if err := c.validateEngineToolRequirements(result.Frontmatter, agenticEngine, tools); err != nil {
+	if err := c.validateEngineToolRequirements(setup.mainEngine.config, agenticEngine, tools); err != nil {
 		return nil, err
 	}
-	tools = c.adjustToolsForEngineCapabilities(result.Frontmatter, agenticEngine, tools)
+	tools = c.adjustToolsForEngineCapabilities(hasTools, agenticEngine, tools)
 	tools, err = enforceMCPProxyTools(agenticEngine, tools)
 	if err != nil {
 		return nil, err
@@ -448,12 +446,11 @@ func (c *Compiler) warnDeprecatedAPMImports(frontmatter map[string]any) {
 		return
 	}
 	if _, hasAPMPackages := importsMap["apm-packages"]; hasAPMPackages {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("The 'imports.apm-packages' field is deprecated and no longer supported. Migrate to 'imports: - uses: shared/apm.md' to configure APM packages."))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage("The 'imports.apm-packages' field is deprecated and no longer supported. Migrate to 'imports: - uses: shared/apm.md' to configure APM packages."))
 	}
 }
 
-func (c *Compiler) adjustToolsForEngineCapabilities(frontmatter map[string]any, agenticEngine CodingAgentEngine, tools map[string]any) map[string]any {
+func (c *Compiler) adjustToolsForEngineCapabilities(hasTools bool, agenticEngine CodingAgentEngine, tools map[string]any) map[string]any {
 	capabilities := agenticEngine.GetCapabilities()
 	// Engines without native MCP use CLI proxies, which retain their own tool configuration.
 	if capabilities.ToolsAllowlist || !capabilities.MCP {
@@ -464,15 +461,14 @@ func (c *Compiler) adjustToolsForEngineCapabilities(frontmatter map[string]any, 
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
 		return tools
 	}
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(fmt.Sprintf("Using experimental %s support (engine: %s)", agenticEngine.GetDisplayName(), agenticEngine.GetID())))
+	c.emitDiagnostic(console.FormatWarningMessageStderr(fmt.Sprintf("Using experimental %s support (engine: %s)", agenticEngine.GetDisplayName(), agenticEngine.GetID())))
 	c.IncrementExperimentalWarningCount()
-	if _, hasTools := frontmatter["tools"]; hasTools {
+	if hasTools {
 		message := fmt.Sprintf("'tools' section ignored when using engine: %s (%s doesn't support MCP tool allow-listing)", agenticEngine.GetID(), agenticEngine.GetDisplayName())
 		if _, hasQueue := tools["work-queue"]; hasQueue {
 			message = fmt.Sprintf("Native tool allow-list ignored for engine: %s; work-queue controls and CLI transport remain enabled", agenticEngine.GetID())
 		}
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(message))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessageStderr(message))
 	}
 	// Queue assignment and CLI transport are framework controls, not native
 	// engine tool allow-list entries. Preserve them for dispatch-only workers.
@@ -489,29 +485,26 @@ func (c *Compiler) adjustToolsForEngineCapabilities(frontmatter map[string]any, 
 	return fallback
 }
 
-func (c *Compiler) validateEngineToolRequirements(frontmatter map[string]any, agenticEngine CodingAgentEngine, tools map[string]any) error {
+func (c *Compiler) validateEngineToolRequirements(mainConfig *EngineConfig, agenticEngine CodingAgentEngine, tools map[string]any) error {
+	parsedTools := NewTools(tools)
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
 		for _, name := range []string{"edit", "web-fetch", "web-search"} {
-			if disabled, ok := tools[name].(bool); ok && !disabled {
+			if parsedTools.IsDisabled(name) {
 				return fmt.Errorf("experimental agy cannot enforce tools.%s: false; its native permission profile enables tools inside the outer sandbox", name)
 			}
 		}
 	}
-	parsedTools := NewTools(tools)
 	if err := parsedTools.ParseError(); err != nil {
 		return err
 	}
-	validators := []func() error{
-		func() error { return c.validateMaxContinuationsSupport(frontmatter, agenticEngine) },
-		func() error { return c.validateBashCommandAllowlistSupport(tools, agenticEngine) },
+	if err := c.validateMaxContinuationsSupport(mainConfig, agenticEngine); err != nil {
+		return err
 	}
-	for _, validator := range validators {
-		if err := validator(); err != nil {
-			return err
-		}
+	if err := c.validateBashCommandAllowlistSupport(parsedTools, agenticEngine); err != nil {
+		return err
 	}
-	c.validateWebSearchSupport(frontmatter, tools, agenticEngine)
-	c.validateBareModeSupport(frontmatter, agenticEngine)
+	c.validateWebSearchSupport(parsedTools, agenticEngine)
+	c.validateBareModeSupport(mainConfig, agenticEngine)
 	return nil
 }
 
@@ -531,7 +524,7 @@ func (c *Compiler) resolveMarkdownArtifacts(
 	}
 	mainWorkflowMarkdown := markdownContent
 	promptMarkdown := ""
-	if c.inlinePrompt || inlinedImports {
+	if c.usesInlinePrompt() || inlinedImports {
 		var promptIncludedFiles []string
 		promptMarkdown, promptIncludedFiles, err = parser.ExpandIncludesWithManifest(result.Markdown, markdownDir, false, c.getSharedImportCache())
 		if err != nil {
@@ -705,8 +698,7 @@ func (c *Compiler) hasContentContext(frontmatter map[string]any) bool {
 // the warning text so deprecations self-document without per-field plumbing.
 func (c *Compiler) warnDeprecatedFrontmatterFields(frontmatter map[string]any) {
 	if warning := parser.LegacyModelRoutingWarning(frontmatter); warning != "" {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warning))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
 	deprecatedFields, err := parser.GetMainWorkflowDeprecatedFieldsDeep()
 	if err != nil {
@@ -716,6 +708,11 @@ func (c *Compiler) warnDeprecatedFrontmatterFields(frontmatter map[string]any) {
 
 	found := parser.FindDeprecatedFieldsInFrontmatterDeep(frontmatter, deprecatedFields)
 	for _, f := range found {
+		if f.Path == "features.gh-aw-detection" {
+			// Feature validation reports this flag once, including imported values,
+			// with low-severity diagnostics for development compilation.
+			continue
+		}
 		msg := f.DeprecationMessage
 		if msg == "" {
 			msg = f.Description
@@ -723,7 +720,6 @@ func (c *Compiler) warnDeprecatedFrontmatterFields(frontmatter map[string]any) {
 		if msg == "" {
 			msg = fmt.Sprintf("'%s' is deprecated", f.Path)
 		}
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(msg))
 	}
 }

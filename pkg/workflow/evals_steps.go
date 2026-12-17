@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 )
@@ -18,26 +19,29 @@ const (
 )
 
 // Evals use a standalone Decisions client, not an agent engine or MCP tools.
-func (c *Compiler) buildEvalsJobSteps(data, decisionsData *WorkflowData) []string {
+func (c *Compiler) buildEvalsJobSteps(data *WorkflowData, input DecisionsInput) []string {
 	steps := generateComponentExecutionEvidenceStep("evals", "not_started", evalsExecutionEvidencePath, "always()")
-	judge := adaptiveRoutingActive(data)
+	judge := c.adaptiveRoutingActive(data)
 	var workflowEvalsCondition ConditionNode
 	if judge {
 		workflowEvalsCondition = evalsAgentSucceeded()
 	}
-	hasWorkflowEvals := data.Slices.Evals.HasEvals()
+	hasWorkflowEvals := len(input.Questions()) > 0
+	scriptPin := c.getCachedActionPin("actions/github-script", data)
 	if hasWorkflowEvals {
 		steps = append(steps, injectStepCondition([]string{strings.Join(buildPrepareEvalsFilesStep(), "")}, workflowEvalsCondition)...)
 	}
-	steps = append(steps, c.buildTokenBrokerRequestStep(decisionsData, "")...)
+	if input.APIKey() == tokenBrokerCopilotRequestOutput {
+		steps = append(steps, renderTokenBrokerRequestStep(scriptPin, "")...)
+	}
 	if hasWorkflowEvals {
 		steps = append(steps, injectStepCondition([]string{
-			strings.Join(c.buildEvalsDecisionSteps(data, decisionsData), ""),
-			strings.Join(c.buildParseEvalsResultsStep(data, decisionsData.Model), ""),
+			strings.Join(buildEvalsDecisionSteps(scriptPin, input), ""),
+			strings.Join(buildParseEvalsResultsStep(scriptPin, input), ""),
 		}, workflowEvalsCondition)...)
 	}
 	if judge {
-		judgeSteps := c.buildRoutingJudgeStep(data, decisionsData)
+		judgeSteps := buildRoutingJudgeStep(scriptPin, input, data.WorkflowID, routingGenerationHash(data))
 		if hasWorkflowEvals {
 			if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
 				judgeSteps = injectStepCondition([]string{strings.Join(judgeSteps, "")}, prCond)
@@ -45,7 +49,7 @@ func (c *Compiler) buildEvalsJobSteps(data, decisionsData *WorkflowData) []strin
 		}
 		steps = append(steps, judgeSteps...)
 	}
-	steps = append(steps, c.buildRedactEvalsSecretsStep(data, decisionsData.Model)...)
+	steps = append(steps, c.buildRedactEvalsSecretsStep(data, input.Model())...)
 	steps = append(steps, c.buildRenderEvalsSummaryStep(data)...)
 	return append(steps, c.buildUploadEvalsArtifactStep(data)...)
 }
@@ -59,35 +63,29 @@ func buildPrepareEvalsFilesStep() []string {
 	}
 }
 
-// Only the selected Decisions provider determines credentials.
-// The main agent's command, model, harness, tools, and routing are not inherited.
-func (c *Compiler) buildEvalsDecisionData(data *WorkflowData) *WorkflowData {
-	model := c.resolveEvalsExecutionModel(data)
-	providerID := "copilot"
-	if strings.HasPrefix(model, "openai/") || strings.HasPrefix(model, "codex/") {
-		providerID = "codex"
+type DecisionsInput = agentrun.DecisionsInput
+
+const decisionsGitHubToken = "${{ github.token }}"
+
+func (c *Compiler) buildEvalsDecisionData(data *WorkflowData) DecisionsInput {
+	key := "${{ secrets.COPILOT_GITHUB_TOKEN }}"
+	if tokenBrokerRequestEnabled(data) {
+		key = tokenBrokerCopilotRequestOutput
+	} else if data.Permissions.HasCopilotRequestsWrite() {
+		key = decisionsGitHubToken
 	}
-	result := &WorkflowData{
-		AI:           providerID,
-		Model:        model,
-		EngineConfig: &EngineConfig{ID: providerID},
-		Permissions:  data.Permissions,
-		IsEvalsRun:   true,
-	}
-	result.Slices.TokenBroker = data.Slices.TokenBroker
-	return result
+	return agentrun.NewDecisions(c.resolveEvalsExecutionModel(data), data.Evals.Questions, key)
 }
 
-func (c *Compiler) buildEvalsDecisionSteps(data, decisionsData *WorkflowData) []string {
+func buildEvalsDecisionSteps(scriptPin string, input DecisionsInput) []string {
 	steps := []string{
 		"      - name: Execute BinEval Decisions\n",
 		"        id: evals_decisions_execution\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", scriptPin),
 		"        env:\n",
 	}
-	questionsEnv := fmt.Sprintf("          GH_AW_EVALS_QUESTIONS: '%s'\n", escapeYAMLSingleQuoted(marshalEvalsQuestions(data.Slices.Evals.Questions)))
-	steps = c.appendEvalsDecisionEnvLines(steps, decisionsData, questionsEnv)
+	steps = appendEvalsDecisionEnvLines(steps, input, questionsEnv(input))
 	return append(steps,
 		"        with:\n",
 		"          script: |\n",
@@ -98,39 +96,31 @@ func (c *Compiler) buildEvalsDecisionSteps(data, decisionsData *WorkflowData) []
 	)
 }
 
-func (c *Compiler) appendEvalsDecisionEnvLines(steps []string, evalsData *WorkflowData, extra ...string) []string {
-	baseURL := "https://api.githubcopilot.com/v1"
-	apiKey := "${{ secrets.COPILOT_GITHUB_TOKEN }}"
-	provider := "github-copilot"
-	if evalsData.AI == "codex" {
-		baseURL = "https://api.openai.com/v1"
-		apiKey = "${{ secrets.CODEX_API_KEY || secrets.OPENAI_API_KEY }}"
-		provider = "openai"
-	} else if usesTokenBrokerInference(evalsData) {
-		apiKey = tokenBrokerCopilotRequestOutput
-	} else if c.cachedPermissions(evalsData).HasCopilotRequestsWrite() {
-		apiKey = "${{ github.token }}"
-	}
-	steps = append(steps,
-		"          GH_AW_DECISIONS_BASE_URL: "+baseURL+"\n",
-		"          GH_AW_DECISIONS_API_KEY: "+apiKey+"\n",
-		"          GH_AW_DECISIONS_PROVIDER: "+provider+"\n",
-	)
-	return appendEvalsModelEnvLines(append(steps, extra...), evalsData.Model)
+func questionsEnv(input DecisionsInput) string {
+	return fmt.Sprintf("          GH_AW_EVALS_QUESTIONS: '%s'\n", escapeYAMLSingleQuoted(marshalEvalsQuestions(input.Questions())))
 }
 
-func (c *Compiler) buildRoutingJudgeStep(data, decisionsData *WorkflowData) []string {
+func appendEvalsDecisionEnvLines(steps []string, input DecisionsInput, extra ...string) []string {
+	steps = append(steps,
+		"          GH_AW_DECISIONS_BASE_URL: "+input.BaseURL()+"\n",
+		"          GH_AW_DECISIONS_API_KEY: "+input.APIKey()+"\n",
+		"          GH_AW_DECISIONS_PROVIDER: "+input.Provider()+"\n",
+	)
+	return appendEvalsModelEnvLines(append(steps, extra...), input.Model())
+}
+
+func buildRoutingJudgeStep(scriptPin string, input DecisionsInput, workflowID, generation string) []string {
 	steps := []string{
 		"      - name: Ask the routing judge\n",
 		"        id: routing_judge\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", scriptPin),
 		"        env:\n",
 	}
-	steps = c.appendEvalsDecisionEnvLines(steps, decisionsData)
+	steps = appendEvalsDecisionEnvLines(steps, input)
 	return append(steps,
-		fmt.Sprintf("          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID),
-		fmt.Sprintf("          GH_AW_ROUTING_GENERATION: %q\n", routingGenerationHash(data)),
+		fmt.Sprintf("          GH_AW_ROUTING_WORKFLOW: %q\n", workflowID),
+		fmt.Sprintf("          GH_AW_ROUTING_GENERATION: %q\n", generation),
 		"          GH_AW_AGENT_RESULT: ${{ needs.agent.result }}\n",
 		"          GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}\n",
 		"        with:\n",
@@ -139,16 +129,16 @@ func (c *Compiler) buildRoutingJudgeStep(data, decisionsData *WorkflowData) []st
 	)
 }
 
-func (c *Compiler) buildParseEvalsResultsStep(data *WorkflowData, model string) []string {
+func buildParseEvalsResultsStep(scriptPin string, input DecisionsInput) []string {
 	steps := []string{
 		"      - name: Parse BinEval results\n",
 		"        if: always()\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", scriptPin),
 		"        env:\n",
-		fmt.Sprintf("          GH_AW_EVALS_QUESTIONS: '%s'\n", escapeYAMLSingleQuoted(marshalEvalsQuestions(data.Slices.Evals.Questions))),
+		questionsEnv(input),
 	}
-	steps = appendEvalsModelEnvLines(steps, model)
+	steps = appendEvalsModelEnvLines(steps, input.Model())
 	steps = append(steps,
 		"          GH_AW_EVALS_PHASE: parse\n",
 		"          GH_AW_EVALS_EXECUTION_OUTCOME: ${{ steps.evals_decisions_execution.outcome }}\n",
@@ -248,8 +238,8 @@ func (c *Compiler) buildUploadEvalsArtifactStep(data *WorkflowData) []string {
 }
 
 func (c *Compiler) resolveEvalsExecutionModel(data *WorkflowData) string {
-	if data.Slices.Evals.Model != "" {
-		return data.Slices.Evals.Model
+	if data.Evals.Model != "" {
+		return data.Evals.Model
 	}
 	return compilerenv.ResolveDefaultEvalsModel(defaultDecisionsModel)
 }
@@ -271,10 +261,10 @@ func buildEvalsModelFallbackExpression() string {
 }
 
 func collectEvalsSecretReferences(data *WorkflowData, model string) []string {
-	if !data.Slices.Evals.HasEvals() && data.Slices.Evals.Model == "" {
+	if !data.Evals.HasEvals() && data.Evals.Model == "" {
 		return nil
 	}
-	return CollectSecretReferences(marshalEvalsQuestions(data.Slices.Evals.Questions) + "\n" + model)
+	return CollectSecretReferences(marshalEvalsQuestions(data.Evals.Questions) + "\n" + model)
 }
 
 func marshalEvalsQuestions(questions []evals.Question) string {

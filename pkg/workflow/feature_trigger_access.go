@@ -19,30 +19,16 @@ func (c *Compiler) resolveTriggerAccess(
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
 ) error {
-	var onSection, userRateLimit any
-	if frontmatter != nil {
-		onSection = frontmatter["on"]
-		userRateLimit = frontmatter["user-rate-limit"]
-	}
-	mainCfg, err := triggeraccess.Decode(onSection, userRateLimit)
+	mainCfg, err := triggeraccess.Decode(frontmatter["on"], frontmatter["user-rate-limit"])
 	if err != nil {
 		return err
 	}
-	// Non-workflow Markdown imports may declare arbitrary non-mapping `on:` metadata
-	// (such as `on: true`); ignore non-mapping values on imports while still decoding
-	// every imported `on.bots` through triggeraccess.DecodeBots.
-	importedBots, err := decodeImportedSections(importsResult, "on", func(section any) ([]string, error) {
-		onMap, ok := section.(map[string]any)
-		if !ok {
-			return nil, nil
-		}
-		return triggeraccess.DecodeBots(onMap)
-	})
+	importedBots, err := decodeImportedOnMappings(importsResult, triggeraccess.DecodeBots)
 	if err != nil {
 		return err
 	}
 	resolved := triggeraccess.Resolve(mainCfg, importedBots)
-	workflowData.Slices.TriggerAccess = resolved
+	workflowData.Triggers.TriggerAccess = resolved
 	logResolvedTriggerAccess(resolved)
 	return nil
 }
@@ -60,8 +46,8 @@ func logResolvedTriggerAccess(cfg triggeraccess.Config) {
 
 // generateMembershipCheck generates steps for the check_membership job that only sets outputs.
 func (c *Compiler) generateMembershipCheck(data *WorkflowData, steps []string) []string {
-	access := data.Slices.TriggerAccess
-	hasCommand := data.Slices.Commands.Slash.Enabled()
+	access := data.Triggers.TriggerAccess
+	hasCommand := data.Triggers.Commands.Slash.Enabled()
 	if hasCommand {
 		steps = append(steps, "      - name: Check team membership for command workflow\n")
 	} else {
@@ -101,7 +87,7 @@ func (c *Compiler) generateMembershipCheck(data *WorkflowData, steps []string) [
 
 // generateRateLimitCheck generates steps for rate limiting check.
 func (c *Compiler) generateRateLimitCheck(data *WorkflowData, steps []string) []string {
-	rateLimit := data.Slices.TriggerAccess.RateLimit
+	rateLimit := data.Triggers.TriggerAccess.RateLimit
 	steps = append(steps, "      - name: Check user rate limit\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckRateLimitStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))

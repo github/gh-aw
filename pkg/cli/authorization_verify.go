@@ -47,7 +47,7 @@ func verifyAuthorizationSnapshot(ctx context.Context, root string, policy *Autho
 		compiler := workflow.NewAuthorizationVerificationCompiler(root)
 		compiler.SetContext(ctx)
 		compiler.SetRepositorySlug(result.Repository)
-		data, generated, err := compiler.CompileAuthorizationSnapshot(file)
+		data, generated, dependencies, err := compiler.CompileAuthorizationSnapshot(file)
 		if err != nil {
 			var shared *workflow.SharedWorkflowError
 			if errors.As(err, &shared) && !setutil.Contains(required, relative) {
@@ -63,7 +63,7 @@ func verifyAuthorizationSnapshot(ctx context.Context, root string, policy *Autho
 		delete(required, relative)
 		lock := stringutil.MarkdownToLockFile(relative)
 		locks[lock] = struct{}{}
-		verifyAuthorizationWorkflow(root, relative, data, generated, policy, result)
+		verifyAuthorizationWorkflow(root, relative, data, generated, dependencies, policy, result)
 	}
 	for _, file := range policy.RequiredWorkflows {
 		if setutil.Contains(required, file) {
@@ -73,7 +73,7 @@ func verifyAuthorizationSnapshot(ctx context.Context, root string, policy *Autho
 	verifyAuthorizationYAMLInventory(root, locks, approvedActions, result)
 }
 
-func verifyAuthorizationWorkflow(root, relative string, data *workflow.WorkflowData, generated string, policy *AuthorizationPolicy, result *AuthorizationPolicyResult) {
+func verifyAuthorizationWorkflow(root, relative string, data *workflow.WorkflowData, generated string, dependencies []string, policy *AuthorizationPolicy, result *AuthorizationPolicyResult) {
 	entry := AuthorizationWorkflowResult{
 		Source: relative, Lock: stringutil.MarkdownToLockFile(relative),
 		Imports: map[string]string{}, Routes: []AuthorizationRouteResult{},
@@ -106,7 +106,7 @@ func verifyAuthorizationWorkflow(root, relative string, data *workflow.WorkflowD
 			result.addFinding("executor_uncovered", relative, route.Name, "No compiler-classified authorization executor covers this route.", "")
 		}
 	}
-	fingerprintAuthorizationImports(root, data, &entry, result)
+	fingerprintAuthorizationImports(root, dependencies, &entry, result)
 	actual, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(entry.Lock)))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -123,8 +123,8 @@ func verifyAuthorizationWorkflow(root, relative string, data *workflow.WorkflowD
 	result.Workflows = append(result.Workflows, entry)
 }
 
-func fingerprintAuthorizationImports(root string, data *workflow.WorkflowData, entry *AuthorizationWorkflowResult, result *AuthorizationPolicyResult) {
-	for _, importPath := range data.ResolvedDependencyFiles {
+func fingerprintAuthorizationImports(root string, dependencies []string, entry *AuthorizationWorkflowResult, result *AuthorizationPolicyResult) {
+	for _, importPath := range dependencies {
 		relative, err := filepath.Rel(root, importPath)
 		if err != nil || !filepath.IsLocal(relative) {
 			result.addFinding("inventory_unresolved", entry.Source, "", "An imported dependency is outside the candidate snapshot.", "")

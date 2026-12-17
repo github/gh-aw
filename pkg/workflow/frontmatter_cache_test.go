@@ -12,17 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestParsedFrontmatterCaching tests that the ParsedFrontmatter field is properly initialized
-// and contains the cached 'on' field from frontmatter
-func TestParsedFrontmatterCaching(t *testing.T) {
+func TestParsedPullRequestTriggers(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "frontmatter-cache-test")
 
 	tests := []struct {
-		name           string
-		frontmatter    string
-		markdown       string
-		expectCached   bool
-		expectOnExists bool
+		name        string
+		frontmatter string
+		markdown    string
+		wantPR      bool
 	}{
 		{
 			name: "simple push trigger",
@@ -30,9 +27,8 @@ func TestParsedFrontmatterCaching(t *testing.T) {
 on: push
 engine: copilot
 ---`,
-			markdown:       "# Test workflow\n\nTest content",
-			expectCached:   false, // Simple string 'on' values don't populate the cache (no benefit anyway)
-			expectOnExists: false,
+			markdown: "# Test workflow\n\nTest content",
+			wantPR:   false,
 		},
 		{
 			name: "complex on section with pull_request",
@@ -43,9 +39,8 @@ on:
     branches: [main]
 engine: copilot
 ---`,
-			markdown:       "# Test workflow\n\nTest content",
-			expectCached:   true,
-			expectOnExists: true,
+			markdown: "# Test workflow\n\nTest content",
+			wantPR:   true,
 		},
 		{
 			name: "on section with draft filter",
@@ -55,9 +50,8 @@ on:
     draft: true
 engine: copilot
 ---`,
-			markdown:       "# Test workflow\n\nTest content",
-			expectCached:   true,
-			expectOnExists: true,
+			markdown: "# Test workflow\n\nTest content",
+			wantPR:   true,
 		},
 	}
 
@@ -72,20 +66,12 @@ engine: copilot
 			require.NoError(t, err)
 			require.NotNil(t, workflowData)
 
-			// Verify ParsedFrontmatter is initialized
-			if tt.expectCached {
-				assert.NotNil(t, workflowData.ParsedFrontmatter, "ParsedFrontmatter should be initialized")
-
-				if tt.expectOnExists && workflowData.ParsedFrontmatter != nil {
-					assert.NotNil(t, workflowData.ParsedFrontmatter.On, "ParsedFrontmatter.On should not be nil")
-				}
-			}
+			assert.Equal(t, tt.wantPR, workflowData.Triggers.HasPullRequest)
 		})
 	}
 }
 
-// TestParsedFrontmatterUsedInFilters tests that filter functions use the cached field
-func TestParsedFrontmatterUsedInFilters(t *testing.T) {
+func TestParsedTriggerFilters(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "frontmatter-filter-test")
 
 	testContent := `---
@@ -108,9 +94,7 @@ Test content`
 	require.NoError(t, err)
 	require.NotNil(t, workflowData)
 
-	// Verify ParsedFrontmatter is initialized and contains On field
-	assert.NotNil(t, workflowData.ParsedFrontmatter, "ParsedFrontmatter should be initialized")
-	assert.NotNil(t, workflowData.ParsedFrontmatter.On, "ParsedFrontmatter.On should not be nil")
+	assert.True(t, workflowData.Triggers.HasPullRequest)
 
 	// Verify the If condition was applied (draft filter should add a condition)
 	assert.NotEmpty(t, workflowData.If, "If condition should be set by draft filter")

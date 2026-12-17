@@ -27,7 +27,7 @@ func TestEnclaveGitHubMCPAgentPolicy(t *testing.T) {
 			name: "legacy profile defaults",
 			data: func() *WorkflowData {
 				data := enclaveGitHubIssuesWorkflowData()
-				data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{
+				data.Enclaves.Entries[0].Repos = []*EnclaveRepository{
 					{Repo: "octo-org/trusted-service", Sensitivity: "trusted"},
 					{Repo: "octo-org/public-docs", Sensitivity: "public"},
 				}
@@ -41,11 +41,11 @@ func TestEnclaveGitHubMCPAgentPolicy(t *testing.T) {
 			name: "agent tools config overrides defaults",
 			data: func() *WorkflowData {
 				data := enclaveGitHubToolsWorkflowData()
-				data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{
+				data.Enclaves.Entries[0].Repos = []*EnclaveRepository{
 					{Repo: "octo-org/private-service", Sensitivity: "confidential"},
 					{Repo: "octo-org/public-docs", Sensitivity: "public"},
 				}
-				data.Slices.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = []string{"octo-org/public-docs"}
+				data.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = []string{"octo-org/public-docs"}
 				return data
 			}(),
 			wantTools:        []string{"list_issues", "issue_read"},
@@ -69,7 +69,7 @@ func TestEnclaveGitHubMCPAgentPolicy(t *testing.T) {
 
 func TestEnclaveGitHubMCPGatewayConfiguration(t *testing.T) {
 	data := enclaveGitHubIssuesWorkflowData()
-	data.Tools["github"] = map[string]any{}
+	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 	data.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
 	config := buildMCPGatewayConfig(data)
 
@@ -79,7 +79,7 @@ func TestEnclaveGitHubMCPGatewayConfiguration(t *testing.T) {
 	assert.Equal(t, []string{"github"}, config.AgentPolicies["${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}"].Servers)
 
 	generatedServers := make(map[string]struct{})
-	for _, server := range collectMCPServersForManifest(data) {
+	for _, server := range manifestInventory(data) {
 		generatedServers[server.Name] = struct{}{}
 	}
 	for agentID, policy := range config.AgentPolicies {
@@ -101,6 +101,17 @@ func TestToolsWithEnclaveGitHubIssuesUnionsTypedToolsets(t *testing.T) {
 	assert.Equal(t, []string{"context"}, tools["github"].(map[string]any)["toolsets"], "original tools must remain unchanged")
 }
 
+func TestToolsWithEnclaveGitHubIssuesPreservesCallLimits(t *testing.T) {
+	data := enclaveGitHubIssuesWorkflowData()
+	capped := map[string]any{"name": "issue_read", "max-calls": 2}
+	tools := map[string]any{"github": map[string]any{"allowed": []any{capped}}}
+
+	updated := toolsWithEnclaveGitHubIssues(tools, data)
+
+	assert.Equal(t, []any{capped, "list_issues"}, updated["github"].(map[string]any)["allowed"])
+	assert.Equal(t, []any{capped}, tools["github"].(map[string]any)["allowed"])
+}
+
 func TestDynamicEnclaveRegistersGitHubBackend(t *testing.T) {
 	data := dynamicEnclaveWorkflowData()
 	config := buildMCPGatewayConfig(data)
@@ -108,13 +119,13 @@ func TestDynamicEnclaveRegistersGitHubBackend(t *testing.T) {
 	// The GitHub backend stays registered so mcpg's delegation controller can
 	// issue delegated identities for it, but the primary agent identity must
 	// not gain GitHub MCP access merely because a dynamic enclave is enabled.
-	assert.Contains(t, collectMCPTools(data), "github")
+	assert.Contains(t, gatewaySetupServers(data).names, "github")
 	assert.NotContains(t, config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"].Servers, "github")
 }
 
 func TestDynamicEnclaveWithPrimaryGitHubRetainsPrimaryAccess(t *testing.T) {
 	data := dynamicEnclaveWorkflowData()
-	data.Tools["github"] = map[string]any{}
+	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 	config := buildMCPGatewayConfig(data)
 
 	assert.Contains(t, config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"].Servers, "github")
@@ -123,20 +134,21 @@ func TestDynamicEnclaveWithPrimaryGitHubRetainsPrimaryAccess(t *testing.T) {
 
 func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *testing.T) {
 	workflowData := dynamicEnclaveWorkflowData()
-	workflowData.Tools["github"] = false
+	workflowData.Tools = NewTools(map[string]any{"github": false})
 	workflowData.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
-	workflowData.Slices.Sandbox.MCP.Version = ""
+	workflowData.Sandbox.MCP.Version = ""
 	workflowData.TimeoutMinutes = "timeout-minutes: 20"
-	workflowData.Slices.Enclaves.Entries[0].Dynamic.Sensitivity = "internal"
-	workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"github"}
-	workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedRepositories = nil
+	workflowData.Enclaves.Entries[0].Dynamic.Sensitivity = "internal"
+	workflowData.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"github"}
+	workflowData.Enclaves.Entries[0].Dynamic.AllowedRepositories = nil
 
 	ensureDefaultMCPGatewayConfig(workflowData)
 
 	compiler := &Compiler{}
 	engine := NewCopilotEngine()
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, workflowData.Tools, engine, workflowData))
+	_, setupErr := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, engine, workflowData, nil)
+	require.NoError(t, setupErr)
 
 	setup := yaml.String()
 	assert.Contains(t, setup, `ghcr.io/github/gh-aw-mcpg:`+string(constants.DefaultMCPGatewayVersion))
@@ -155,10 +167,10 @@ func TestDynamicEnclaveWriteSinkPolicyUsesWorkflowDestinationVisibility(t *testi
 	for _, sensitivity := range []string{"internal", "confidential"} {
 		t.Run(sensitivity, func(t *testing.T) {
 			workflowData := dynamicEnclaveWorkflowData()
-			workflowData.Tools["github"] = false
-			workflowData.Slices.Enclaves.Entries[0].Dynamic.Sensitivity = sensitivity
-			workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"github"}
-			workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedRepositories = nil
+			workflowData.Tools = NewTools(map[string]any{"github": false})
+			workflowData.Enclaves.Entries[0].Dynamic.Sensitivity = sensitivity
+			workflowData.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"github"}
+			workflowData.Enclaves.Entries[0].Dynamic.AllowedRepositories = nil
 
 			assert.Equal(t, map[string]any{
 				"write-sink": map[string]any{
@@ -172,8 +184,8 @@ func TestDynamicEnclaveWriteSinkPolicyUsesWorkflowDestinationVisibility(t *testi
 
 func TestStaticEnclaveWriteSinkPolicyDeduplicatesAcceptEntries(t *testing.T) {
 	workflowData := enclaveGitHubToolsWorkflowData()
-	workflowData.Tools["github"] = false
-	workflowData.Slices.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = []string{
+	workflowData.Tools = NewTools(map[string]any{"github": false})
+	workflowData.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = []string{
 		"octo-org/*",
 		"octo-org/private-service",
 		"octo-org/*",
@@ -307,7 +319,6 @@ Read the assigned repository's issues through the enclave.
 `
 	require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	lockBytes, err := os.ReadFile(strings.TrimSuffix(workflowPath, ".md") + ".lock.yml")
 	require.NoError(t, err)
@@ -367,7 +378,6 @@ Read the private repository's issues through the enclave.
 `
 	require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	lockBytes, err := os.ReadFile(strings.TrimSuffix(workflowPath, ".md") + ".lock.yml")
 	require.NoError(t, err)
@@ -509,7 +519,6 @@ Read the private repository's issues through the enclave and post a triage comme
 `
 	require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	lockBytes, err := os.ReadFile(strings.TrimSuffix(workflowPath, ".md") + ".lock.yml")
 	require.NoError(t, err)
@@ -548,8 +557,8 @@ Read the private repository's issues through the enclave and post a triage comme
 func TestBuildMCPGatewayConfigForcePublicReposForStaticEnclave(t *testing.T) {
 	t.Run("enclave-only GitHub backend disables the override", func(t *testing.T) {
 		data := enclaveGitHubToolsWorkflowData()
-		delete(data.Tools, "github")
-		data.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
+		data.Tools.GitHub = nil
+		data.Tools.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
 
 		cfg := buildMCPGatewayConfig(data)
 		require.NotNil(t, cfg)
@@ -559,7 +568,7 @@ func TestBuildMCPGatewayConfigForcePublicReposForStaticEnclave(t *testing.T) {
 
 	t.Run("primary GitHub access keeps the override enabled", func(t *testing.T) {
 		data := enclaveGitHubToolsWorkflowData()
-		data.Tools["github"] = map[string]any{}
+		data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 
 		cfg := buildMCPGatewayConfig(data)
 		require.NotNil(t, cfg)
@@ -568,7 +577,7 @@ func TestBuildMCPGatewayConfigForcePublicReposForStaticEnclave(t *testing.T) {
 
 	t.Run("workflows without enclaves keep the override enabled", func(t *testing.T) {
 		data := enclaveWorkflowData(true, false, 120, 0)
-		data.Tools["github"] = map[string]any{}
+		data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 
 		cfg := buildMCPGatewayConfig(data)
 		require.NotNil(t, cfg)
@@ -580,8 +589,8 @@ func TestGitHubGuardPoliciesFromStepSkipsEnclaveOnlyBackend(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
 	// applyDefaultTools removes the "github" key when tools.github is false; the explicit
 	// refusal survives in ExplicitlyDisabledTools.
-	delete(data.Tools, "github")
-	data.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
+	data.Tools.GitHub = nil
+	data.Tools.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
 
 	// The determine-automatic-lockdown step is still generated for an enclave-only static
 	// backend, solely to supply GH_AW_SINK_VISIBILITY for the write-sink policy — but its
@@ -591,7 +600,7 @@ func TestGitHubGuardPoliciesFromStepSkipsEnclaveOnlyBackend(t *testing.T) {
 	assert.False(t, githubGuardPoliciesFromStep(data, nil))
 	assert.True(t, githubBackendIsStaticEnclaveDelegationOnly(data))
 
-	data.Tools["github"] = map[string]any{}
+	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 	assert.True(t, githubLockdownDetectionStepEnabled(data))
 	assert.True(t, githubGuardPoliciesFromStep(data, nil))
 	assert.False(t, githubBackendIsStaticEnclaveDelegationOnly(data))
@@ -599,10 +608,10 @@ func TestGitHubGuardPoliciesFromStepSkipsEnclaveOnlyBackend(t *testing.T) {
 
 func TestEnclaveGitHubMCPVersionGates(t *testing.T) {
 	data := enclaveGitHubIssuesWorkflowData()
-	data.Slices.Network.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
+	data.Network.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
 	require.NoError(t, validateEnclavesConfig(data))
 
-	data.Slices.Sandbox.MCP.Version = "v0.4.14"
+	data.Sandbox.MCP.Version = "v0.4.14"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.MCPGEnclaveGitHubIssuesMinVersion))
@@ -610,13 +619,13 @@ func TestEnclaveGitHubMCPVersionGates(t *testing.T) {
 
 func TestDynamicEnclaveMCPVersionGatesAndDefaults(t *testing.T) {
 	data := dynamicEnclaveWorkflowData()
-	data.Slices.Sandbox.MCP.Version = ""
+	data.Sandbox.MCP.Version = ""
 	require.NoError(t, validateEnclavesConfig(data))
 	ensureDefaultMCPGatewayConfig(data)
-	assert.Equal(t, string(constants.DefaultMCPGatewayVersion), data.Slices.Sandbox.MCP.Version)
+	assert.Equal(t, string(constants.DefaultMCPGatewayVersion), data.Sandbox.MCP.Version)
 
 	data = dynamicEnclaveWorkflowData()
-	data.Slices.Sandbox.MCP.Version = "v0.4.18"
+	data.Sandbox.MCP.Version = "v0.4.18"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.MCPGDynamicRepositoryDelegationMinVersion))
@@ -625,16 +634,16 @@ func TestDynamicEnclaveMCPVersionGatesAndDefaults(t *testing.T) {
 
 func TestEnclaveGitHubToolsVersionGates(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
-	data.Slices.Network.Firewall.Version = string(constants.AWFEnclaveAgentToolsMinVersion)
+	data.Network.Firewall.Version = string(constants.AWFEnclaveAgentToolsMinVersion)
 	require.NoError(t, validateEnclavesConfig(data))
 
-	data.Slices.Network.Firewall.Version = "v0.28.19"
+	data.Network.Firewall.Version = "v0.28.19"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.AWFEnclaveAgentToolsMinVersion))
 
 	data = enclaveGitHubToolsWorkflowData()
-	data.Slices.Sandbox.MCP.Version = "v0.4.14"
+	data.Sandbox.MCP.Version = "v0.4.14"
 	err = validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.MCPGEnclaveAgentToolsMinVersion))
@@ -645,11 +654,11 @@ func TestEnclaveGitHubToolsVersionGates(t *testing.T) {
 // forcePublicRepos override cannot be disabled without also relaxing the primary read path.
 func TestStaticEnclaveGitHubScopeOverrideWarning(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
-	delete(data.Tools, "github")
-	data.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
+	data.Tools.GitHub = nil
+	data.Tools.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
 	assert.Empty(t, staticEnclaveGitHubScopeOverrideWarning(data))
 
-	data.Tools["github"] = map[string]any{}
+	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 	assert.Contains(t, staticEnclaveGitHubScopeOverrideWarning(data), "static GitHub agent enclave is combined with primary 'tools.github'")
 
 	assert.Empty(t, staticEnclaveGitHubScopeOverrideWarning(enclaveWorkflowData(true, false, 120, 0)))
@@ -658,10 +667,9 @@ func TestStaticEnclaveGitHubScopeOverrideWarning(t *testing.T) {
 func TestStaticEnclaveGitHubScopeOverrideWarningIncrementsWarningCount(t *testing.T) {
 	compiler := NewCompiler()
 	data := enclaveGitHubToolsWorkflowData()
-	data.ParsedFrontmatter = &FrontmatterConfig{}
-	data.Tools["github"] = map[string]any{}
+	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 
-	require.NoError(t, compiler.validateCoreToolConfiguration(data, ""))
+	require.NoError(t, compiler.validateCoreToolConfiguration(compiler.engineBinding, data, ""))
 
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 }

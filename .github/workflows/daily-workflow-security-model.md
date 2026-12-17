@@ -69,7 +69,6 @@ safe-outputs:
   noop:
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: genuine-violation-not-control
     question: For a proposed security finding issue, does its counterexample represent a Fault = "none" violation rather than an intentional negative control or reachability witness? Return UNKNOWN when no finding issue is proposed.

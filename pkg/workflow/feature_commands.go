@@ -1,8 +1,6 @@
 package workflow
 
 import (
-	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -21,7 +19,7 @@ func (c *Compiler) resolveCommands(
 		return err
 	}
 	if cfg.Slash.Deprecated {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("The 'command:' trigger field is deprecated. Please use 'slash_command:' instead."))
+		c.emitDiagnostic(console.FormatWarningMessage("The 'command:' trigger field is deprecated. Please use 'slash_command:' instead."))
 		c.IncrementWarningCount()
 	}
 	resolved, err := commands.Resolve(cfg, commands.ResolveOptions{
@@ -33,9 +31,9 @@ func (c *Compiler) resolveCommands(
 		return err
 	}
 
-	workflowData.Slices.Commands = resolved
+	workflowData.Triggers.Commands = resolved
 	if resolved.HasAny() {
-		workflowData.On = ""
+		workflowData.Triggers.YAML = ""
 	}
 	return nil
 }

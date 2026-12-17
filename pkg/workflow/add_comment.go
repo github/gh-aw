@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var addCommentLog = logger.New("workflow:add_comment")
@@ -11,24 +12,7 @@ var addCommentLog = logger.New("workflow:add_comment")
 // AddCommentConfig is a deprecated alias of AddCommentsConfig.
 type AddCommentConfig = AddCommentsConfig
 
-// AddCommentsConfig holds configuration for creating GitHub issue/PR comments from agent output
-type AddCommentsConfig struct {
-	BaseSafeOutputConfig   `yaml:",inline"`
-	SafeOutputFilterConfig `yaml:",inline"`
-	MaxLinks               int      `yaml:"max-links,omitempty"`                 // Maximum URLs in agent content (default: 50); generated metadata is excluded
-	CollapseData           *bool    `yaml:"collapse-data,omitempty"`             // Render structured data in a collapsed details block instead of visible JSON
-	Target                 string   `yaml:"target,omitempty"`                    // Target for comments: "triggering" (default), "*" (any issue), or explicit issue number
-	TargetRepoSlug         string   `yaml:"target-repo,omitempty"`               // Target repository in format "owner/repo" for cross-repository comments
-	AllowedRepos           []string `yaml:"allowed-repos,omitempty"`             // List of additional repositories that comments can be added to (additionally to the target-repo)
-	AllowedCommentIDs      []string `yaml:"allows-comment-ids,omitempty"`        // Trusted allowlist of issue/PR comment IDs the agent may update when target is "*"
-	HideOlderComments      *string  `yaml:"hide-older-comments,omitempty"`       // When true, minimizes/hides all previous comments from the same workflow before creating the new comment
-	ReplaceOlderComments   *string  `yaml:"replace-older-comments,omitempty"`    // When true, updates the newest matching issue or PR comment instead of creating one
-	HideOlderCommentsMatch []string `yaml:"hide-older-comments-match,omitempty"` // Internal list populated from hide-older-comments.match and passed to the JS handler as exact workflow ID matches
-	AllowedReasons         []string `yaml:"allowed-reasons,omitempty"`           // List of allowed reasons for hiding older comments (default: all reasons allowed)
-	Issues                 *bool    `yaml:"issues,omitempty"`                    // When false, excludes issues:write permission and issues from event condition. Default (nil or true) includes issues:write.
-	PullRequests           *bool    `yaml:"pull-requests,omitempty"`             // When false, excludes pull-requests:write permission and PRs from event condition. Default (nil or true) includes pull-requests:write.
-	Discussions            *bool    `yaml:"discussions,omitempty"`               // When true, includes discussions:write permission. Default (nil or false) excludes discussions:write.
-}
+type AddCommentsConfig = model.AddCommentsConfig
 
 // parseCommentsConfig handles add-comment configuration
 func (c *Compiler) parseCommentsConfig(outputMap map[string]any) *AddCommentsConfig {
@@ -168,14 +152,14 @@ func addCommentHasKnownIssueTarget(data *WorkflowData) bool {
 	if level, ok := ComputePermissionsForSafeOutputs(&outputs).Get(PermissionPullRequests); ok && level != PermissionNone {
 		return false
 	}
-	if onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment", "issue_comment", "workflow_call") {
+	if onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment", "issue_comment", "workflow_call") {
 		return false
 	}
 	switch config.Target {
 	case "*":
 		return false
 	case "", "triggering":
-		return onSectionHasAnyTrigger(data.On, "issues")
+		return onSectionHasAnyTrigger(data.Triggers.YAML, "issues")
 	default:
 		return true
 	}

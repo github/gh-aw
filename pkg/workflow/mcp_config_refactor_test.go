@@ -74,7 +74,8 @@ func TestRenderSafeOutputsMCPConfigWithOptions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var output strings.Builder
 
-			renderSafeOutputsMCPConfigWithOptions(&output, tt.isLast, tt.includeCopilotFields, nil, actionPinServices{})
+			renderer := NewMCPConfigRenderer(MCPRendererOptions{Format: "json", IsLast: tt.isLast, IncludeCopilotFields: tt.includeCopilotFields})
+			renderer.RenderSafeOutputsMCP(&output, nil)
 
 			result := output.String()
 
@@ -196,7 +197,9 @@ func TestRenderAgenticWorkflowsMCPConfigWithOptions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var output strings.Builder
 
-			renderAgenticWorkflowsMCPConfigWithOptions(&output, tt.isLast, tt.includeCopilotFields, tt.actionMode, nil, nil, false)
+			renderAgenticWorkflowsMCPConfigWithOptions(&output, MCPRendererOptions{
+				IsLast: tt.isLast, IncludeCopilotFields: tt.includeCopilotFields, ActionMode: tt.actionMode,
+			})
 
 			result := output.String()
 
@@ -275,17 +278,17 @@ func TestRenderSafeOutputsMCPConfigTOMLStableAcrossSandboxModes(t *testing.T) {
 		{
 			name: "agent enabled",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Sandbox: SandboxConfig{
+				Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{Disabled: false},
-				}},
+				},
 			},
 		},
 		{
 			name: "agent disabled",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Sandbox: SandboxConfig{
+				Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{Disabled: true},
-				}},
+				},
 			},
 		},
 	}

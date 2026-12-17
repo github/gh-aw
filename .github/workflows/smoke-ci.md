@@ -79,7 +79,6 @@ safe-outputs:
 timeout-minutes: 5
 strict: true
 features:
-  gh-aw-detection: false
   samples: true
 sandbox:
   agent:
