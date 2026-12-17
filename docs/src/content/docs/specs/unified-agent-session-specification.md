@@ -4,7 +4,7 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.21.1"
+version: "2.22.0"
 status: Draft
 publication_date: "2026-12-16"
 editors:
@@ -14,7 +14,7 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.21.1<br>
+**Version**: 2.22.0<br>
 **Status**: Draft<br>
 **Publication Date**: 2026-12-16<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.21.1 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.22.0 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -1216,6 +1216,11 @@ source-dependent fields: `provider`, `model`, `purpose` (for example `agent`,
 `provider`, and `reason`; malformed or redacted subfields are dropped while retaining `{}`
 whenever AWF supplied an object so fallback presence is never erased. This
 projection applies only to `firewall.token_usage` and `firewall.model_routing`.
+Only protected agent-phase `firewall.token_usage` records can carry the
+optional pair `baselineModel` and `baselineAic`, projected from AWF's
+`baseline_model` and `baseline_ai_credits`. These are a comparison model and
+its estimated credits for this response, not a charge. They never contribute
+to `aic`, `totalAic`, or budget enforcement. A verified zero is a price.
 `steering` is the AWF
 notice delivered on that
 request, retaining only its `type` (`ai_credit`, `timeout`, or `token`) and
@@ -1425,7 +1430,16 @@ selected `aw_info.json` copy) as exactly one `model.config` event per run, with
 | `models.allowed`, `models.blocked` | Compiler → runner | Configured model allow/block policy sent to AWF, kept separate from the runtime inventory and routing candidate pool. Empty lists mean no restriction; the object is absent without the firewall or when a rule is expression-valued. |
 | `maxAiCredits` | Runner | Effective per-run budget: the evaluated compiled literal or repository-default expression (`vars.GH_AW_DEFAULT_MAX_AI_CREDITS`, falling back to `1000`), or the admitted allowance. |
 | `maxAiCreditsSource` | Compiler → runner; collector | `frontmatter` (explicit `max-ai-credits`), `default` (the repository-default expression), or `admission` when an admitted `guardrail.admission` allowance replaced the configured budget. Recorded from configuration provenance, never inferred from the value. |
-| `baselineModel` | Runner (agent phase) | Concrete main model the run would use without routing, after alias resolution: the recorded `main` model resolution; for unrouted runs, `model_selection.resolved_model`; for routed Copilot runs, the configured model resolved against the run's alias map and AWF reflection. Never `auto` and never the routed selection. |
+| `baselineModel` | Runner (agent phase) | Concrete main model the run would use without routing. Unrouted runs use the recorded `main` resolution or `model_selection.resolved_model`. Routed runs use the independent startup choice below, never the routed selection, `auto`, or a router value. |
+
+For routed Copilot, Claude, Codex and Pi runs the harness resolves a configured
+pin or alias against the live provider catalogue. For a router value or omitted
+model it uses an effective override, then the authored `models[""]` default,
+then the [non-routed selector if eligible](/gh-aw/specs/automatic-model-selection-specification/#63-no-routing-baseline).
+The runner checks the startup evidence against the engine, compiled provider
+and reflected inventory after the agent exits. This lookup does not produce a
+`model.resolution`. Without a concrete result, including on declarative
+passthrough and selector-less automatic paths, the field is absent.
 
 All values are identifier-shaped metadata; prompts, transcripts, secrets, and
 free-form diagnostics MUST NOT be recorded. Every field other than
@@ -1438,12 +1452,19 @@ absence MUST NOT be read as routing being disabled.
 `routing.enabled: true`, the collector emits one `model.baseline_estimate` event
 with `collector` provenance, phase `conclusion`. Explicitly unrouted runs and runs
 without `model.config` have no estimate; readers MUST treat a missing estimate as
-unknown, not zero. The estimate reprices each agent-phase main-agent proxy request
-(`firewall.token_usage`) at `baselineModel` with `computeInferenceAIC`, using the
-request's recorded input, output, cache-read, cache-write, and reasoning tokens and
-its `input_tokens_include_cache` semantics (provider default when absent). Each
-`request_id` is counted once. Native session accounting copies and detection- or
-evals-phase requests are never included.
+unknown, not zero. AWF prices the observed usage at the registered baseline
+model while the request's effective prices are available. The collector sums
+these estimates once per main-agent `request_id`. It never repeats the startup
+lookup, reads a local tariff to fill gaps, or reprices historical sessions.
+
+Use only agent-phase `token-usage.jsonl` and `model-routing.jsonl` from
+`sandbox/firewall/logs/api-proxy-logs/` or `sandbox/firewall/audit/api-proxy-logs/`.
+The request ID and canonical provider must agree, and the quote must match
+`model.config.baselineModel` and the configured routing provider (Copilot if
+omitted). A known main request with invalid usage or a missing, conflicting,
+mismatched, negative or non-finite estimate is unpriced. Missing evidence on
+older AWF versions never means zero. Native accounting copies, `usage.report`,
+and detection- or evals-phase requests are never included.
 
 Attribution uses only proxy-written and runner-written evidence: requests with
 `purpose: routing_classification` are the classifier and are excluded; requests
@@ -1476,7 +1497,7 @@ indistinguishable from the main agent in this evidence.
 | `mainRequests` | Main-agent requests attributed by the rules above. |
 | `pricedRequests`, `unpricedRequests` | Main requests with and without baseline pricing and complete token counts. Unknown pricing is unpriced, never zero cost. |
 | `unattributedRequests` | Agent-phase requests that could not be attributed. |
-| `complete` | `true` only when `baselineModel` is known, at least one main request was observed, and no request is unpriced or unattributed. A priced subtotal with unpriced or unattributed requests is incomplete. |
+| `complete` | `true` only when `baselineModel` is known, the protected logs are complete, at least one main request was observed, and no request is unpriced or unattributed. A priced subtotal with unpriced or unattributed requests is incomplete. |
 
 **T-UAS-094 — Routing observation.** The conclusion job's collector emits one
 `routing.observation` event, with `collector` provenance and phase `conclusion`,
@@ -2742,7 +2763,7 @@ evidence; compilation alone is not a conformance claim.
 | T-UAS-075 | Recorded AWF reflection from run 38995410124 with four unconfigured null endpoints; pending-fetch, legacy, and malformed-ID or capability-metadata variants | One inventory event per valid source with endpoint order, `configured`, model IDs, routing endpoints, reasoning efforts, and known context windows; null lists absent rather than empty; malformed sources warn and publish no inventory; projection is idempotent. |
 | T-UAS-076–T-UAS-079 | Conversation/tool events, nested agent payloads, finite and nonfinite scalars, exact 128-record/16 KiB boundaries, Unicode and JSON escaping, giant lines with later accounting, scan-limit fragments, append races, malformed files, and initial/retry artifact IDs | Only bounded allowlisted metadata survives; explicit loss statistics; unchanged full artifact; deterministic output; exact UTF-8 size caps; bounded framing without whole-file reads; invalid sources fail explicitly; full-session retrieval uses verified artifact identity. |
 | T-UAS-080 | Real compiled inputs and agent artifacts of routed SDK, unrouted CLI, and failed routed SDK runs; older sessions without the new metadata | One `model.config` per run with configured (not selected) routing, policy, budget/source, and resolved baseline; `workflow.info` harness, executing reference, and server; older sessions keep the fields absent. |
-| T-UAS-081 | Routed run with main, sub-agent, classifier, and detection requests; replicated proxy copies; unknown pricing, malformed tokens, missing request records, unrouted runs | Only main requests repriced once with `computeInferenceAIC`; unpriced and unattributed coverage explicit; never a complete zero; unrouted runs omit the estimate. |
+| T-UAS-081 | Copilot, native OpenAI and Anthropic main requests with and without AWF quotes; excluded traffic, duplicate and conflicting evidence, malformed tokens and missing attribution | Sum matching protected AWF estimates once per main request. Preserve verified zero, omit `aic` when none are priced, report partial coverage as incomplete and omit the estimate for unrouted runs. |
 | T-UAS-083 | AWF v0.28.70 token records for `main`, `subagent/<name>`, absent, invalid, duplicate, empty-name, illegal-character, over-length, and exact-boundary headers, and AWF-owned classifier purposes; labeled and unlabeled main/sub-agent records sharing model, tokens, and time | Valid caller fields survive projection, rejected or absent fields stay absent, AWF purposes keep `callerSource: awf`; explicit callers determine attribution, unlabeled records keep the correlation fallback, and totals are unchanged. |
 | T-UAS-082 | AWF upstream-error and failed request records from gh-aw-firewall#10211 writers with and without code/type/param/source | Supplied identifiers, status, provider, model, and request ID retained; bodies, headers, and messages excluded; invalid identifiers dropped. |
 | T-UAS-084 | Forged stdout/shared logs, multiple native attempts, inconsistent metadata/files, undrained or truncated collection, and complete nonzero exit | Only final-attempt stderr reaches the parser; invalid collection fails closed; native exit status is retained. |
@@ -3274,6 +3295,12 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.22.0 - Draft (2026-12-16)
+
+- **Changed**: Clarified `T-UAS-080` `baselineModel` as the independently verified concrete main model a routed run would have used without routing, excluding router and `auto` values and omitting the field when evidence is unavailable.
+- **Changed**: `T-UAS-081` totals AWF's optional `baselineModel` and `baselineAic` evidence from `firewall.token_usage` separately from actual spend. Unavailable prices produce an incomplete estimate rather than zero cost.
+- **Retained**: Serialization-format version 1 and all existing event, provenance, redaction, attribution, and accounting requirements.
 
 ### Version 2.21.1 - Draft (2026-12-16)
 

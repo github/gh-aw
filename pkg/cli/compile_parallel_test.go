@@ -312,7 +312,16 @@ esac
 	// The speculative dispatcher sees a push-only lock. Only replay against
 	// the newly emitted target can pass dispatch validation.
 	writePackageTestFile(t, dir, "a-target.lock.yml", "on: push\n")
-	writePackageTestFile(t, dir, "a-target.md", copilot+"imports: [shared/common.md]\n---\nRun.\n")
+	writePackageTestFile(t, dir, "a-target.md", copilot+`imports: [shared/common.md]
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo prepare
+        network: {}
+---
+Run.
+`)
 	writePackageTestFile(t, dir, "b-dispatch.md", copilot+`safe-outputs:
   dispatch-workflow:
     workflows: [a-target]
@@ -335,6 +344,9 @@ engine:
 ---
 `)
 	writePackageTestFile(t, dir, "shared/common.md", `---
+steps:
+  - run: echo setup
+    network: {}
 tools:
   bash: false
 mcp-servers:
@@ -414,9 +426,11 @@ Create an issue.
 			}
 			require.NotContains(t, out.files, "orphan.lock.yml")
 			require.Contains(t, out.files["a-target.lock.yml"], "mirror/actions-checkout@")
+			require.Regexp(t, `GH_AW_AWF_STEP_INDEX: ["']?000002`, out.files["a-target.lock.yml"])
 			require.Contains(t, out.files["b-dispatch.lock.yml"], "a-target")
 			require.Contains(t, out.files["c-custom.lock.yml"], "Install Codex CLI")
 			for _, name := range []string{"a-target.lock.yml", "c-custom.lock.yml"} {
+				require.Regexp(t, `GH_AW_AWF_STEP_INDEX: ["']?000001`, out.files[name])
 				require.Contains(t, out.files[name], "mirror.example.com/analyzer:v1@"+digest)
 			}
 			require.NotEmpty(t, out.files["d-expire.lock.yml"])

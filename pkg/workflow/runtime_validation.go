@@ -242,8 +242,7 @@ func (c *compilerInputs) validateContainerImages(workflowData *WorkflowData) err
 	// For requireDocker=true, the per-image errors are already returned below
 	// and surfaced as a warning by the caller — no extra warning is needed.
 	if daemonWasAvailable && !isDockerDaemonRunning() && !c.requireDocker {
-		c.emitDiagnostic(console.FormatWarningMessage("Docker daemon is not running — skipping container image validation"))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage("Docker daemon is not running — skipping container image validation"))
 	}
 
 	if len(errors) > 0 {
@@ -286,8 +285,7 @@ func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error 
 					// The workflow may still compile and run successfully in environments
 					// that have npm (e.g., GitHub Actions).
 					runtimeValidationLog.Print("npm not available, skipping npx package validation")
-					c.emitDiagnostic(console.FormatWarningMessage("npm not found, skipping npx package validation"))
-					c.IncrementWarningCount()
+					c.emitCountedWarning(console.FormatWarningMessage("npm not found, skipping npx package validation"))
 				} else {
 					runtimeValidationLog.Printf("Npx package validation failed: %v", err)
 					errors = append(errors, err.Error())

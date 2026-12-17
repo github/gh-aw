@@ -88,8 +88,7 @@ func (c *compilation) validatePullRequestTargetTrigger(workflowData *WorkflowDat
 		) {
 			message += "\nTo suppress this warning in non-strict mode only, set " +
 				"features.dangerously-allow-roles-read-and-pull-request-target: true."
-			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 		}
 		break
 	}
@@ -126,8 +125,7 @@ func (c *compilation) validatePullRequestTargetTrigger(workflowData *WorkflowDat
 		if allowUnrestrictedForks {
 			message += "\nThe dangerous feature flag features.dangerously-allow-pull-request-target-forks-all is enabled."
 		}
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 	}
 
 	// In strict mode, emit a warning unless the trigger-specific risk is acknowledged,
@@ -190,8 +188,7 @@ func (c *compilation) validatePullRequestTargetTrigger(workflowData *WorkflowDat
 	}
 
 	// Non-strict mode: emit a warning so existing workflows continue to compile.
-	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-	c.IncrementWarningCount()
+	c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 
 	return nil
 }

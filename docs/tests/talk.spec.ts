@@ -41,7 +41,7 @@ const HANDOFFS = slideNo("Event-driven Hand-offs");
 test.use({ reducedMotion: "reduce" });
 
 test("Fuzzy schedules runs the queue comparison on its secondary slide", async ({ page }) => {
-  const instance = () => page.evaluate(() => Reflect.get(window, "CracktroSim").find("runner-queue-simulation/runners")?.instanceId ?? null);
+  const instance = () => page.evaluate(() => Reflect.get(window, "CracktroSim").find("runner-queue-simulation/fixed")?.instanceId ?? null);
   await page.goto(`/gh-aw/cracktro/#${slideId("Fuzzy schedules")}`);
   const active = page.locator(".slide.active");
   const measured = active.locator(".fzs-cap");
@@ -90,7 +90,7 @@ test("Fuzzy schedules runs the queue comparison on its secondary slide", async (
 });
 
 test("explains how to recover when the runner simulation cannot load", async ({ page }) => {
-  const model = "**/sim/fuzzy-schedules.js";
+  const model = "**/cracktro/pipeline.js";
   await page.context().route(model, route => route.abort());
   await page.goto(`/gh-aw/cracktro/#${slideId("Staggering cuts the queue")}`);
   const sim = page.locator(".slide.active").getByRole("region", { name: "Runner queue simulation" });

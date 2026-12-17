@@ -122,8 +122,7 @@ func (c *Compiler) processAndMergeServices(frontmatter map[string]any, workflowD
 		workflowData.ServicePortExpressions = expressions
 		for _, w := range warnings {
 			workflowImportMergeLog.Printf("Warning: %s", w)
-			c.emitDiagnostic(console.FormatWarningMessage(w))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(console.FormatWarningMessage(w))
 		}
 		if expressions != "" {
 			workflowImportMergeLog.Printf("Extracted service port expressions: %s", expressions)

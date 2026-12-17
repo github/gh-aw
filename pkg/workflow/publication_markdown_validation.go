@@ -73,8 +73,7 @@ func (c *compilerInputs) warnNestedPublicationAlerts(config *SafeOutputsConfig, 
 		afterLine := strings.Count(prefix, "\n")
 		if line := nestedPublicationAlertLine(prefix+source, afterLine); line != 0 {
 			message := fmt.Sprintf("%s (template line %d): GitHub alerts must be top-level blocks. Move the alert outside its container or use a labeled quote such as '> **Warning:** Check the run logs.'", field, line-afterLine)
-			c.emitDiagnostic(formatCompilerMessage(path, "warning", message))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(formatCompilerMessage(path, "warning", message))
 		}
 	}
 	var header string
