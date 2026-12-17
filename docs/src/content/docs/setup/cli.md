@@ -1912,12 +1912,14 @@ The compiled agent job automatically runs `configure_gh_for_ghe.sh` before the a
 
 Custom workflow jobs and the safe-outputs job also derive `GH_HOST` from `GITHUB_SERVER_URL` at startup. On github.com this is a no-op; on GHES or GHEC it ensures `gh` targets the correct instance automatically.
 
-For custom `steps:` that require additional authentication setup (for example, when running `gh` commands without a `GH_TOKEN` in scope), the helper script is available:
+For custom `steps:` that need to configure `gh`, run the setup action earlier in the same job, then use the helper script:
 
 ```yaml wrap
 steps:
   - name: Configure gh for GHE
-    run: source /opt/gh-aw/actions/configure_gh_for_ghe.sh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    run: source "${RUNNER_TEMP}/gh-aw/actions/configure_gh_for_ghe.sh"
 
   - name: Fetch repository data
     env:
@@ -1927,7 +1929,7 @@ steps:
       gh pr list --state open --limit 200 --json number,title
 ```
 
-The setup action installs the script at `/opt/gh-aw/actions/configure_gh_for_ghe.sh`. If `GH_TOKEN` is already set, the script skips `gh auth login` and only exports `GH_HOST`.
+By default, the setup action copies the script to `${RUNNER_TEMP}/gh-aw/actions/`. On enterprise hosts, the script requires `GH_TOKEN` and exports `GH_HOST`.
 
 > [!NOTE]
 > Custom steps run outside the agent firewall sandbox and have access to standard GitHub Actions environment variables including `GITHUB_SERVER_URL`, `GITHUB_TOKEN`, and `GH_TOKEN`.

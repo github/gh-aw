@@ -28,9 +28,11 @@ linked from open AW issues are also fetched. Full dossiers stay on disk; the
 collector produces deterministic TF-IDF/medoid seeds and at least four compact
 review shards, each containing at most 20 issue groups and reports combined.
 Exact repeated title/body evidence is collapsed while retaining every issue
-number. At most four inline readers run concurrently and checkpoint results after
-each batch of at most five dossiers. Incomplete shards stop the run with
-`report_incomplete` rather than triggering retries or partial publication.
+number. At most eight inline readers run concurrently and checkpoint results after
+each batch of at most five dossiers. Readers perform first-pass evidence review;
+the parent verifies proposed fixes. An incomplete shard gets one fresh-reader
+retry using its checkpoint; if coverage remains incomplete, the run reports
+`report_incomplete` instead of publishing a partial plan.
 Full dossiers remain available
 for ambiguous evidence and deep reports. Seeds and repeated text are hypotheses,
 not proof that issues share a fix.
