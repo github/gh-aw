@@ -127,7 +127,7 @@ func TestSourceOnlyCallWorkflowImportedConstants(t *testing.T) {
 	tools, err := generateDynamicTools(new(workflowReadRecorder), data, caller, c.getSharedImportCache())
 	require.NoError(t, err)
 	require.NotEmpty(t, tools)
-	job, err := c.buildCallWorkflowJob(data, "worker", caller)
+	job, err := c.buildCallWorkflowJob(c.jobManager, data, "worker", caller)
 	require.NoError(t, err)
 	require.Contains(t, job.With, "message")
 	require.Contains(t, c.getSharedImportCache().ResolvedLocalFiles(), filepath.Join(dir, "defaults.md"))
@@ -181,7 +181,10 @@ func TestTargetReadersRespectImportPolicy(t *testing.T) {
 		"continuation worker route":    func() error { _, err := compiler.workQueueWorkerContinuationRoute(target); return err },
 		"compiler dispatch validation": func() error { return compiler.validateDispatchWorkflow(dispatchData, caller) },
 		"compiler call validation":     func() error { return compiler.validateCallWorkflow(callData, caller) },
-		"call job":                     func() error { _, err := compiler.buildCallWorkflowJob(callData, "worker", caller); return err },
+		"call job": func() error {
+			_, err := compiler.buildCallWorkflowJob(compiler.jobManager, callData, "worker", caller)
+			return err
+		},
 		"dispatch mapping": func() error {
 			return populateDispatchWorkflowFiles(new(workflowReadRecorder), dispatchData, caller, localOnly)
 		},

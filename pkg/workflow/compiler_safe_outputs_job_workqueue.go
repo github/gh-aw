@@ -58,7 +58,7 @@ func (c *Compiler) buildWorkQueuePreparedAdapterDownloadSteps(data *WorkflowData
 
 // buildWorkQueueFinishStep publishes the worker's finish commit after Process Safe Outputs
 // has applied (and recorded) the Claim-scoped effects.
-func (c *Compiler) buildWorkQueueFinishStep(data *WorkflowData) []string {
+func (c *Compiler) buildWorkQueueFinishStep(engines engineBinding, data *WorkflowData) []string {
 	if !isWorkQueueParticipant(data) || !workQueueRequiresAssignment(data) {
 		return nil
 	}
@@ -84,7 +84,7 @@ func (c *Compiler) buildWorkQueueFinishStep(data *WorkflowData) []string {
 		}
 	}
 	if isQueueRoutedRequestContinuation(data.SafeOutputs) {
-		env = append(env, c.workQueueContinuationFinishEnv(data)...)
+		env = append(env, c.workQueueContinuationFinishEnv(engines, data)...)
 	}
 	steps = append(steps, env...)
 	return append(steps, workQueueStepRun("finish", "--require-assignment")...)

@@ -29,7 +29,7 @@ func TestSafeJobOutcomeOutputsPropagation(t *testing.T) {
 		"url":    fmt.Sprintf("%q", outputs["url"]),
 	}
 	require.Equal(t, renderedOutputs, jobs["publish-report"].Outputs)
-	names, err := c.buildSafeJobs(&WorkflowData{SafeOutputs: &SafeOutputsConfig{Jobs: jobs}}, false)
+	names, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{SafeOutputs: &SafeOutputsConfig{Jobs: jobs}}, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"publish_report"}, names)
 	job, ok := c.jobManager.GetJob("publish_report")

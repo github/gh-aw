@@ -263,7 +263,7 @@ func TestRuntimeModelMetadataConclusionTransport(t *testing.T) {
 					data.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
 				}
 				paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
-				steps := strings.Join(compiler.buildConclusionSetupSteps(data), "")
+				steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data), "")
 				if routed || id == "copilot" {
 					assert.Contains(t, paths, "/tmp/gh-aw/runtime/aw_info.json")
 					assert.Contains(t, steps, "if [ -f /tmp/gh-aw/runtime/aw_info.json ]; then cp /tmp/gh-aw/runtime/aw_info.json /tmp/gh-aw/aw_info.json; fi")
@@ -301,7 +301,7 @@ func TestWorkflowMetadataConclusionTransport(t *testing.T) {
 						if reusable {
 							artifactName = "${{ needs.activation.outputs.artifact_prefix }}info"
 						}
-						steps := strings.Join(compiler.buildConclusionSetupSteps(data), "")
+						steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data), "")
 						download := extractWorkflowStepByName(t, steps, "Download workflow metadata")
 						assert.Contains(t, download, "if: always()")
 						assert.Contains(t, download, "continue-on-error: true")

@@ -18,6 +18,51 @@ func newJobBuilderCompiler(opts ...CompilerOption) *Compiler {
 	return c
 }
 
+// Standalone output fixtures supply the graph and adapters they configured.
+func (c *Compiler) outputInputs(path string) outputJobInputs {
+	return outputJobInputs{jobs: c.jobManager, engines: c.engineBinding, markdownPath: path}
+}
+
+func (c *Compiler) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
+	return c.generateSetupStepForJob("", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
+}
+
+func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
+	return c.assembleConsolidatedSafeOutputsJob(c.outputInputs(path), data, name)
+}
+
+func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
+	return c.buildBoundHandlerManagerStep(c.engineBinding, data)
+}
+
+func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
+	c.addBoundHandlerManagerConfigEnvVar(c.engineBinding, steps, data)
+}
+
+func (c *Compiler) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name string, config []byte, detection bool) (*Job, error) {
+	return c.assembleWorkQueuePreparedAdapterJob(c.engineBinding, data, name, config, detection)
+}
+
+func (c *Compiler) buildConclusionJob(data *WorkflowData, name string, outputs []string) (*Job, error) {
+	return c.assembleConclusionJob(c.outputInputs(c.markdownPath), data, name, outputs)
+}
+
+func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult) (*Job, error) {
+	return c.assembleDetectionJob(c.engineBinding, data, prompt)
+}
+
+func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
+	return c.assembleDetectionSteps(c.engineBinding, data, prompt, preceding...)
+}
+
+func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
+	return c.installDetectorEngine(c.engineBinding, data, c.getThreatDetectionEngineID(data))
+}
+
+func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
+	return c.executeDetectorEngine(c.engineBinding, data, c.getThreatDetectionEngineID(data))
+}
+
 func (c *Compiler) builderInputs() jobInputs {
 	return jobInputs{c.engineBinding, c.markdownPath}
 }

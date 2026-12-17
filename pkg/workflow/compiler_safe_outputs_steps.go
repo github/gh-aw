@@ -140,10 +140,10 @@ func (c *Compiler) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData, ch
 
 }
 
-// buildHandlerManagerStep builds a single step that uses the safe output handler manager
+// buildBoundHandlerManagerStep builds a single step that uses the safe output handler manager
 // to dispatch messages to appropriate handlers. This replaces multiple individual steps
 // with a single dispatcher step that processes all safe output types.
-func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
+func (c *Compiler) buildBoundHandlerManagerStep(engines engineBinding, data *WorkflowData) ([]string, error) {
 	consolidatedSafeOutputsStepsLog.Print("Building handler manager step")
 
 	var steps []string
@@ -173,7 +173,7 @@ func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error)
 			steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 		}
 	}
-	if err := c.addSafeOutputCoreEnvVars(&steps, data); err != nil {
+	if err := c.addSafeOutputCoreEnvVars(engines, &steps, data); err != nil {
 		return nil, err
 	}
 	if data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled() {
@@ -493,7 +493,7 @@ func buildCustomScriptFilesStep(scripts map[string]*SafeScriptConfig) ([]string,
 // manager step: the agent output reference, allowed-domains configuration, URL policy,
 // GitHub server/API URLs, custom handler registration maps, and the delegated per-handler
 // config env vars.
-func (c *Compiler) addSafeOutputCoreEnvVars(steps *[]string, data *WorkflowData) error {
+func (c *Compiler) addSafeOutputCoreEnvVars(engines engineBinding, steps *[]string, data *WorkflowData) error {
 	*steps = append(*steps, "          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n")
 	*steps = append(*steps, "          GH_AW_COMMENT_ID: ${{ needs.activation.outputs.comment_id }}\n")
 	*steps = append(*steps, "          GH_AW_MENTIONS_GITHUB_TOKEN: "+safeOutputMentionsGitHubToken(data)+"\n")
@@ -502,7 +502,7 @@ func (c *Compiler) addSafeOutputCoreEnvVars(steps *[]string, data *WorkflowData)
 	}
 	c.addSafeOutputRegistrationEnvVars(steps, data)
 	c.addCustomSafeOutputEnvVars(steps, data)
-	c.addHandlerManagerConfigEnvVar(steps, data)
+	c.addBoundHandlerManagerConfigEnvVar(engines, steps, data)
 	c.addAllSafeOutputConfigEnvVars(steps, data)
 	return nil
 }

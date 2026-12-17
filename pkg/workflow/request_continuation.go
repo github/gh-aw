@@ -503,7 +503,7 @@ func (c *Compiler) generateContinuationEvidenceStep(yaml *strings.Builder, data 
 
 // workQueueContinuationFinishEnv passes the manager's accepted-request receipts, the
 // bound evidence and the compiled route policy to the worker finalizer.
-func (c *Compiler) workQueueContinuationFinishEnv(data *WorkflowData) []string {
+func (c *Compiler) workQueueContinuationFinishEnv(engines engineBinding, data *WorkflowData) []string {
 	config := data.SafeOutputs.RequestContinuation
 	env := []string{
 		"          GH_AW_WORK_QUEUE_CONTINUATIONS: ${{ steps.process_safe_outputs.outputs.work_queue_continuations }}\n",
@@ -512,6 +512,6 @@ func (c *Compiler) workQueueContinuationFinishEnv(data *WorkflowData) []string {
 		"          GH_AW_CONTINUATION_ROUTE: " + fmt.Sprintf("%q", config.Route) + "\n",
 		"          GH_AW_CONTINUATION_MAX_DEPTH: " + fmt.Sprintf("%q", strconv.Itoa(requestContinuationMaxDepth(config))) + "\n",
 	}
-	c.addHandlerManagerConfigEnvVar(&env, data)
+	c.addBoundHandlerManagerConfigEnvVar(engines, &env, data)
 	return env
 }

@@ -216,7 +216,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 			}
 			custom := &Job{Name: "prepare", RunsOn: "runs-on: ${{ matrix.runner }}", Strategy: "strategy:\n  matrix:\n    runner: [self-hosted]"}
 			require.NoError(t, c.jobManager.AddJob(custom))
-			managed, err := c.buildCallWorkflowJob(data, "worker", "")
+			managed, err := c.buildCallWorkflowJob(c.jobManager, data, "worker", "")
 			require.NoError(t, err)
 			assert.Equal(t, map[string]string{"result": "''"}, managed.Outputs)
 			require.NoError(t, c.jobManager.AddJob(managed))
