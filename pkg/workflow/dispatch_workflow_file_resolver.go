@@ -56,7 +56,13 @@ type workflowReadRecorder struct {
 // ReadOtherWorkflow reports explicit lock lookups, including missing targets.
 // Plain source files can still alias a written lock by identity during replay.
 func (c *Compiler) ReadOtherWorkflow() bool {
-	return c.workflowReads.namedLock || c.workflowReads.unresolved
+	// Standalone policy queries can inspect includes before WorkerOutcome
+	// combines the import cache's observations with direct reads.
+	return c.workflowReads.readOtherWorkflow() || (c.worker != nil && c.worker.includes.readOtherWorkflow())
+}
+
+func (reads *workflowReadRecorder) readOtherWorkflow() bool {
+	return reads.namedLock || reads.unresolved
 }
 
 func (reads *workflowReadRecorder) recordPath(path string) {

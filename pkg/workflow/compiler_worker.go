@@ -172,7 +172,7 @@ func (c *Compiler) WorkerOutcome() WorkerOutcome {
 	// Standalone helpers such as PrepareWorkQueuePolicy can also observe files.
 	reads := c.collectWorkflowReads()
 	return WorkerOutcome{
-		ReadOtherWorkflow: reads.namedLock || reads.unresolved,
+		ReadOtherWorkflow: reads.readOtherWorkflow(),
 		reads:             reads,
 		output:            c.worker,
 		fileContribution:  c.fileContribution,
