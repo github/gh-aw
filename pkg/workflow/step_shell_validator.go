@@ -108,8 +108,7 @@ func (c *Compiler) validateStepShellScriptsSection(frontmatter map[string]any, s
 		return fmt.Errorf("strict mode: %s", message)
 	}
 
-	c.emitDiagnostic(console.FormatWarningMessage(message))
-	c.IncrementWarningCount()
+	c.emitCountedWarning(console.FormatWarningMessage(message))
 	return nil
 }
 

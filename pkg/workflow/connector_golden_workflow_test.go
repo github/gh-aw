@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
 
@@ -35,7 +36,7 @@ func TestConnectorGoldenWorkflows(t *testing.T) {
 			require.NoError(t, err)
 			document, err := parser.ExtractFrontmatterFromContent(string(source))
 			require.NoError(t, err)
-			validateGoldenWorkflowSource(t, provider, document.Frontmatter)
+			validateGoldenWorkflowSource(t, scenario, document.Frontmatter)
 			compiler, path := prepareConnectorScenario(t, scenario, false, nil)
 			fixture, err := os.ReadFile(path)
 			require.NoError(t, err)
@@ -61,6 +62,17 @@ func TestConnectorGoldenWorkflows(t *testing.T) {
 			}
 			require.NotContains(t, output, "repository_dispatch:")
 			assertConnectorScenarioEmission(t, compiler, data, scenario, output)
+			if scenario.kind == connectorNoop {
+				var compiled struct {
+					Jobs map[string]struct {
+						Permissions map[string]string `yaml:"permissions"`
+					} `yaml:"jobs"`
+				}
+				require.NoError(t, yaml.Unmarshal([]byte(output), &compiled))
+				conclusion, ok := compiled.Jobs["conclusion"]
+				require.True(t, ok)
+				require.NotEqual(t, "write", conclusion.Permissions["issues"])
+			}
 			require.NoFileExists(t, strings.TrimSuffix(sourcePath, ".md")+".lock.yml", "fixtures have no checked-in generated locks")
 			require.NoFileExists(t, strings.TrimSuffix(path, ".md")+".lock.yml", "fixture compilation must not emit locks")
 		})
@@ -117,8 +129,9 @@ func TestConnectorShortNameGoldenWorkflows(t *testing.T) {
 	}
 }
 
-func validateGoldenWorkflowSource(t *testing.T, provider string, frontmatter map[string]any) {
+func validateGoldenWorkflowSource(t *testing.T, scenario connectorCompilerScenario, frontmatter map[string]any) {
 	t.Helper()
+	provider := scenario.provider
 	require.NotEmpty(t, frontmatter["name"], "golden workflows name their concrete scenario")
 	switch on := frontmatter["on"].(type) {
 	case string:
@@ -158,7 +171,16 @@ func validateGoldenWorkflowSource(t *testing.T, provider string, frontmatter map
 	require.True(t, ok)
 	require.Equal(t, true, outputs["staged"], "examples must not perform live writes by default")
 	effects := 0
+	if scenario.kind == connectorNoop {
+		noop, ok := outputs["noop"].(map[string]any)
+		require.True(t, ok)
+		require.EqualValues(t, 1, noop["max"])
+		require.Equal(t, false, outputs["report-issues"])
+	}
 	for name, value := range outputs {
+		if name == "create-issue" && value == false {
+			continue
+		}
 		switch name {
 		case "noop", "report-missing-tool", "report-missing-data", "report-incomplete", "threat-detection":
 			continue
@@ -170,7 +192,11 @@ func validateGoldenWorkflowSource(t *testing.T, provider string, frontmatter map
 			require.EqualValues(t, 1, config["max"], "golden effects are capped at one proposal")
 		}
 	}
-	require.Equal(t, 1, effects, "select one effect, excluding publication policy fields")
+	if scenario.kind == connectorNoop {
+		require.Zero(t, effects, "the status reader has no write effect")
+	} else {
+		require.Equal(t, 1, effects, "select one effect, excluding publication policy fields")
+	}
 	require.NotContains(t, frontmatter, "steps")
 	require.NotContains(t, frontmatter, "jobs")
 }

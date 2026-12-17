@@ -34,7 +34,7 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 
 Use `ParseWorkflowFile`, `ParseWorkflowString` or `ParseWorkflowDocument` to inspect a workflow without building jobs. The returned `WorkflowData` holds resolved settings, engine declarations, `Triggers.ScheduleSources` and `Document.UnresolvedActions`. Use `Document.Source.Snapshot()` for an editable copy of the authored source. String and document inputs retain their virtual source kind.
 
-You can parse several workflows on one compiler before compiling any of them. Each compile binds the declarations to the receiving compiler's adapters and starts a fresh job graph. Custom jobs continue numbering sandboxed steps from `SandboxedAgentStepCount`, not from a live parser. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML.
+You can parse several workflows on one compiler before compiling any of them. Keep parse-only state, such as sandboxed step numbering and affected sections, in `workflowBuildContext`, not on `Compiler`. Only the final `SandboxedAgentStepCount` carries over to number custom job steps. Each compile binds the declarations to the receiving compiler's adapters and starts a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML.
 
 Workflows can share the action cache, resolver and warning history. Each build collects its own generated action references, image pins and lookup failures. Source lookup failures stay with the parsed workflow until reporting. Generated GitHub App steps are tracked separately: only one matching step in the same job and build can use an explicit wildcard repository choice. In a batch, only accepted attempts contribute action usage for cache pruning.
 
@@ -860,6 +860,8 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 - **File attempt** keeps the observations and pending effects needed to accept or replay one file, even if resolution or compilation fails. Retain the facts, not the resolver or build.
 
 For example, a retry starts with fresh step history but can reuse action lookups. Previously published warnings still count. See the [ownership decision](../../docs/adr/88818-isolate-per-workflow-run-state.md).
+
+During resolution, validation and compilation, use `emitCountedWarning` for ordinary warnings. It counts each occurrence once even if writing the message fails. Use `emitDiagnostic` for uncounted notices and `emitCheckedWarning` when only a successful write should count. Keep deduplication and special subtotals in their dedicated helpers.
 
 ## Thread Safety
 

@@ -25,9 +25,8 @@ func (c *Compiler) warnCopilotIntegrationModelAvailability(data *WorkflowData, m
 		return
 	}
 	message := fmt.Sprintf("Copilot model %q may not be available to the agentic-workflows integration, even when enabled by organization policy and available in the standalone Copilot CLI. Select a model in the workflow's live catalog; enabling missing Gemini models for agentic-workflows requires Copilot API support", data.Model)
-	c.emitDiagnostic(console.FormatWarningMessage(
+	c.emitCountedWarning(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
-	c.IncrementWarningCount()
 }
 
 func (c *Compiler) warnCodexCopilotModelCompatibility(data *WorkflowData, markdownPath string) {
@@ -56,9 +55,8 @@ func (c *Compiler) warnCodexCopilotModelCompatibility(data *WorkflowData, markdo
 		"Codex with model %q may fail because Codex relies on capabilities that general-purpose Copilot models do not provide. Select a supported Codex model such as copilot/gpt-6.1-sol",
 		data.Model,
 	)
-	c.emitDiagnostic(console.FormatWarningMessage(
+	c.emitCountedWarning(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
-	c.IncrementWarningCount()
 }
 
 // configuredModelAliasKey returns the gh-aw alias key used by a configured model (after
@@ -126,9 +124,8 @@ func (c *Compiler) warnEngineCannotResolveModelAlias(data *WorkflowData, markdow
 		return
 	}
 	message := fmt.Sprintf("engine %q does not resolve gh-aw model aliases yet: model %q uses alias %q, which is passed to the engine unchanged. Use an exact model id with this engine", engineID, data.Model, alias)
-	c.emitDiagnostic(console.FormatWarningMessage(
+	c.emitCountedWarning(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
-	c.IncrementWarningCount()
 }
 
 func isCodexCompatibleModel(model string) bool {
@@ -149,9 +146,8 @@ func (c *Compiler) warnUnknownConfiguredModels(data *WorkflowData, markdownPath 
 		return
 	}
 	for _, warning := range c.configuredModelValidator(data) {
-		c.emitDiagnostic(console.FormatWarningMessage(
+		c.emitCountedWarning(console.FormatWarningMessage(
 			formatCompilerMessage(markdownPath, "warning", warning)))
-		c.IncrementWarningCount()
 	}
 }
 
@@ -189,7 +185,6 @@ func (c *compilerInputs) warnClaudeCopilotSettingsArgs(field string, data *Workf
 	}
 	message := field + " passes --settings, so the Copilot model-id map (modelOverrides) for Claude Code was not added. " +
 		"Add a modelOverrides entry that maps each Anthropic model id to its Copilot id (for example \"claude-haiku-4-5\": \"claude-haiku-4.5\") to your --settings value"
-	c.emitDiagnostic(console.FormatWarningMessage(
+	c.emitCountedWarning(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
-	c.IncrementWarningCount()
 }

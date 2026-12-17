@@ -56,8 +56,7 @@ func (c *compilerInputs) validatePromptTools(engines engineBinding, data *Workfl
 			}
 			seen[key] = true
 			message := promptToolWarning(data, requirement)
-			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 		}
 	}
 }

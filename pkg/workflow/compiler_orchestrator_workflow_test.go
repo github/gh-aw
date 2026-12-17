@@ -543,7 +543,7 @@ func TestProcessAndMergeSteps_NoSteps(t *testing.T) {
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{}
 
-	require.NoError(t, compiler.processAndMergeSteps(frontmatter, workflowData, importsResult))
+	require.NoError(t, compiler.processAndMergeSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	// CustomSteps should be empty when no steps are defined
 	assert.Empty(t, workflowData.Steps)
@@ -568,7 +568,7 @@ func TestProcessAndMergeSteps_MainStepsOnly(t *testing.T) {
 	}
 	importsResult := &parser.ImportsResult{}
 
-	require.NoError(t, compiler.processAndMergeSteps(frontmatter, workflowData, importsResult))
+	require.NoError(t, compiler.processAndMergeSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	// CustomSteps should contain the main workflow steps
 	assert.NotEmpty(t, workflowData.Steps)
@@ -607,7 +607,7 @@ func TestProcessAndMergeSteps_WithImportedSteps(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, compiler.processAndMergeSteps(frontmatter, workflowData, importsResult))
+	require.NoError(t, compiler.processAndMergeSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	// CustomSteps should contain both imported and main steps
 	assert.NotEmpty(t, workflowData.Steps)
@@ -651,7 +651,7 @@ func TestProcessAndMergeSteps_WithCopilotSetupSteps(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, compiler.processAndMergeSteps(frontmatter, workflowData, importsResult))
+	require.NoError(t, compiler.processAndMergeSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	// CustomSteps should contain both copilot-setup and main steps
 	assert.NotEmpty(t, workflowData.Steps)
@@ -671,7 +671,7 @@ func TestProcessAndMergePostSteps_NoPostSteps(t *testing.T) {
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{}
 
-	require.NoError(t, compiler.processAndMergePostSteps(frontmatter, workflowData, importsResult))
+	require.NoError(t, compiler.processAndMergePostSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	assert.Empty(t, workflowData.PostSteps)
 }
@@ -699,7 +699,7 @@ func TestProcessAndMergePostSteps_WithPostSteps(t *testing.T) {
 	}
 	importsResult := &parser.ImportsResult{}
 
-	require.NoError(t, compiler.processAndMergePostSteps(frontmatter, workflowData, importsResult))
+	require.NoError(t, compiler.processAndMergePostSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	assert.NotEmpty(t, workflowData.PostSteps)
 	assert.Contains(t, workflowData.PostSteps, "Cleanup")
@@ -730,7 +730,7 @@ func TestProcessAndMergePostSteps_WithImportedPostSteps(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, compiler.processAndMergePostSteps(frontmatter, workflowData, importsResult))
+	require.NoError(t, compiler.processAndMergePostSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	assert.Contains(t, workflowData.PostSteps, "Main post step")
 	assert.Contains(t, workflowData.PostSteps, "Imported post step")
@@ -748,7 +748,7 @@ func TestProcessAndMergePreSteps_NoPreSteps(t *testing.T) {
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{}
 
-	require.NoError(t, compiler.processAndMergePreSteps(frontmatter, workflowData, importsResult))
+	require.NoError(t, compiler.processAndMergePreSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	assert.Empty(t, workflowData.PreSteps)
 }
@@ -765,7 +765,7 @@ func TestProcessAndMergePreSteps_WithPreSteps(t *testing.T) {
 	}
 	importsResult := &parser.ImportsResult{}
 
-	require.NoError(t, compiler.processAndMergePreSteps(frontmatter, workflowData, importsResult))
+	require.NoError(t, compiler.processAndMergePreSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	assert.NotEmpty(t, workflowData.PreSteps)
 	assert.Contains(t, workflowData.PreSteps, "Mint token")
@@ -795,7 +795,7 @@ func TestProcessAndMergePreSteps_WithImportedPreSteps(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, compiler.processAndMergePreSteps(frontmatter, workflowData, importsResult))
+	require.NoError(t, compiler.processAndMergePreSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	assert.Contains(t, workflowData.PreSteps, "Main pre step")
 	assert.Contains(t, workflowData.PreSteps, "Imported pre step")
@@ -813,7 +813,7 @@ func TestProcessAndMergePreAgentSteps_NoPreAgentSteps(t *testing.T) {
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{}
 
-	require.NoError(t, compiler.processAndMergePreAgentSteps(frontmatter, workflowData, importsResult))
+	require.NoError(t, compiler.processAndMergePreAgentSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	assert.Empty(t, workflowData.PreAgentSteps)
 }
@@ -830,7 +830,7 @@ func TestProcessAndMergePreAgentSteps_WithPreAgentSteps(t *testing.T) {
 	}
 	importsResult := &parser.ImportsResult{}
 
-	require.NoError(t, compiler.processAndMergePreAgentSteps(frontmatter, workflowData, importsResult))
+	require.NoError(t, compiler.processAndMergePreAgentSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	assert.NotEmpty(t, workflowData.PreAgentSteps)
 	assert.Contains(t, workflowData.PreAgentSteps, "Prepare final context")
@@ -860,7 +860,7 @@ func TestProcessAndMergePreAgentSteps_WithImportedPreAgentSteps(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, compiler.processAndMergePreAgentSteps(frontmatter, workflowData, importsResult))
+	require.NoError(t, compiler.processAndMergePreAgentSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	assert.Contains(t, workflowData.PreAgentSteps, "Main pre-agent step")
 	assert.Contains(t, workflowData.PreAgentSteps, "Imported pre-agent step")
@@ -2049,7 +2049,7 @@ func TestProcessAndMergeSteps_InvalidImportedSteps(t *testing.T) {
 		},
 	}
 
-	err := compiler.processAndMergeSteps(frontmatter, workflowData, importsResult)
+	err := compiler.processAndMergeSteps(stepBuildContext(frontmatter, workflowData, importsResult))
 	require.Error(t, err, "non-list imported steps should return an error")
 	require.ErrorContains(t, err, "imported steps YAML is not recognized")
 }
@@ -2070,7 +2070,7 @@ func TestProcessAndMergePostSteps_InvalidYAML(t *testing.T) {
 		},
 	}
 
-	err := compiler.processAndMergePostSteps(frontmatter, workflowData, importsResult)
+	err := compiler.processAndMergePostSteps(stepBuildContext(frontmatter, workflowData, importsResult))
 	require.Error(t, err, "non-list imported post-steps should return an error")
 	require.ErrorContains(t, err, "imported post-steps YAML is not recognized")
 }

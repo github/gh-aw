@@ -407,8 +407,7 @@ func (c *compilerInputs) validateCodexCompatibility(engines engineBinding, workf
 			"Remove sandbox.agent: false to enable authenticated GitHub inference.\n\nExample:\nengine:\n  id: codex\n  model: copilot/gpt-5.3-codex")
 	}
 	if tools := workflowData.Tools; tools.IsDisabled("web-fetch") && tools.WebSearch != nil {
-		c.emitDiagnostic(console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
 	}
 	return nil
 }
