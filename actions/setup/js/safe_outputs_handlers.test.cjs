@@ -2533,6 +2533,27 @@ describe("safe_outputs_handlers", () => {
       }
     });
 
+    it.each([
+      { branch: "fix-foo", allowed: true },
+      { branch: "fix/foo", allowed: false },
+      { branch: "signed/fix-foo", allowed: false },
+    ])("checks $branch against allowed-branches before applying branch-prefix (allowed: $allowed)", async ({ branch, allowed }) => {
+      handlers = createHandlers(mockServer, mockAppendSafeOutput, {
+        create_pull_request: { allow_empty: true, base_branch: "main", branch_prefix: "signed/", allowed_branches: ["*"] },
+      });
+
+      const result = await handlers.createPullRequestHandler({ branch, title: "Test PR", body: "Test description" });
+
+      if (allowed) {
+        expect(result.isError).toBeUndefined();
+        expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: "create_pull_request", branch }));
+      } else {
+        expect(result.isError).toBe(true);
+        expect(JSON.parse(result.content[0].text).error).toContain("does not match allowed-branches");
+        expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+      }
+    });
+
     it.each(["-", "---", " --- "])("rejects dash-only branch %s even when empty PRs are allowed", async branch => {
       handlers = createHandlers(mockServer, mockAppendSafeOutput, {
         create_pull_request: { allow_empty: true, base_branch: "main" },
