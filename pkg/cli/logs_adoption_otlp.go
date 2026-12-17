@@ -78,19 +78,23 @@ func exportAdoptionBatches(ctx context.Context, client *http.Client, endpoint st
 		if err != nil {
 			return fmt.Errorf("%d of %d records confirmed exported: could not encode OTLP request", exported, len(records))
 		}
-		batchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		req, err := http.NewRequestWithContext(batchCtx, http.MethodPost, endpoint, bytes.NewReader(body))
+		err = func() error {
+			batchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			req, err := http.NewRequestWithContext(batchCtx, http.MethodPost, endpoint, bytes.NewReader(body))
+			if err != nil {
+				return fmt.Errorf("%d of %d records confirmed exported: could not create OTLP request", exported, len(records))
+			}
+			req.Header = headers.Clone()
+			req.Header.Set("Content-Type", contentType)
+			req.Header.Set("Accept", contentType)
+			if err := sendAdoptionSpans(client, req, protocol); err != nil {
+				return fmt.Errorf("%d of %d records confirmed exported; failed batch may have been partially accepted: %w", exported, len(records), err)
+			}
+			return nil
+		}()
 		if err != nil {
-			cancel()
-			return fmt.Errorf("%d of %d records confirmed exported: could not create OTLP request", exported, len(records))
-		}
-		req.Header = headers.Clone()
-		req.Header.Set("Content-Type", contentType)
-		req.Header.Set("Accept", contentType)
-		err = sendAdoptionSpans(client, req, protocol)
-		cancel()
-		if err != nil {
-			return fmt.Errorf("%d of %d records confirmed exported; failed batch may have been partially accepted: %w", exported, len(records), err)
+			return err
 		}
 		exported += len(batch)
 	}
