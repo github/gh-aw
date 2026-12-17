@@ -21,10 +21,15 @@ concurrency:
 checkout:
   fetch-depth: 128
 max-daily-ai-credits: 10000
-# Copilot SDK enforces multi-word shell(node <script>:*) prefix rules; Copilot CLI matches bare commands only.
+# The SDK matches the sampler script path, not just the Node executable.
 engine:
   id: copilot
   copilot-sdk: true
+sandbox:
+  agent:
+    # Enforce read-only reviews even for shell tools. Cache memory lives outside the checkout.
+    mounts:
+      - "${{ github.workspace }}:${{ github.workspace }}:ro"
 imports:
   - shared/otlp.md
 tools:
