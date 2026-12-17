@@ -544,7 +544,7 @@ func TestCodexCompatibilityValidation(t *testing.T) {
 		{"Runtime model keeps default provider", "", "${{ inputs.model }}", true, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := compiler.validateCodexCompatibility(&WorkflowData{
+			err := compiler.validateCodexCompatibility(compiler.engineBinding, &WorkflowData{
 				Engine:  &EngineConfig{ID: "codex", LLMProvider: test.provider},
 				Model:   test.model,
 				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: test.firewall}},

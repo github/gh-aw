@@ -143,11 +143,10 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 			"If you only need to react to PR events without write access, use pull_request instead.\n" +
 			"To acknowledge this risk only, set on.pull_request_target.acknowledge-risk: true.\n" +
 			"See: https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/"
-		if err := c.writeCheckedDiagnostic("write pull_request_target warning", formatCompilerMessage(markdownPath, "warning", warningMsg)); err != nil {
+		if err := c.emitCheckedWarning("write pull_request_target warning", formatCompilerMessage(markdownPath, "warning", warningMsg)); err != nil {
 			return err
 		}
 		c.compileState.pullRequestTargetWarned = true
-		c.IncrementWarningCount()
 	}
 
 	// If checkout was explicitly disabled by the user (checkout: false in frontmatter),

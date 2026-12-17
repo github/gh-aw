@@ -128,34 +128,38 @@ func (c *Compiler) currentInputs() fileInputs {
 	return c.inputsFor(c.markdownPath)
 }
 
-// A run binds workflow-local declarations to the consuming host's adapters.
-// No job construction or validation state is shared between attempts.
-type workflowRun struct {
-	file                    *fileInputs
-	stringRun               bool
-	yamlOutput              bool
-	actionModeOverride      ActionMode
-	strictOverride          *bool
-	engineRegistry          *EngineRegistry
-	engineCatalog           *EngineCatalog
-	jobManager              *JobManager
-	stepOrderTracker        *StepOrderTracker
-	scheduleFriendlyFormats map[int]string
-	scheduleSources         []scheduleSource
-	wildcardAppTokenSteps   map[appTokenStepKey]bool
-	sandboxedSteps          sandboxedStepExpansion
-	compileState            compileState
+// Resolution records declarations, not adapters. Each build binds them to
+// its receiving host, even when another compiler parsed the workflow.
+type engineBinding struct {
+	engineRegistry *EngineRegistry
+	engineCatalog  *EngineCatalog
 }
 
-func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
-	if parsed == nil {
-		parsed = c.baseCatalog.clone()
+type workflowRun struct {
+	engineBinding
+	file                  *fileInputs
+	stringRun             bool
+	yamlOutput            bool
+	strictOverride        *bool
+	jobManager            *JobManager
+	stepOrderTracker      *StepOrderTracker
+	wildcardAppTokenSteps map[appTokenStepKey]bool
+	sandboxedSteps        sandboxedStepExpansion
+	compileState          compileState
+}
+
+func (c *Compiler) newWorkflowRun(host *EngineCatalog) workflowRun {
+	return workflowRun{engineBinding: c.newEngineBinding(host)}
+}
+
+func (c *Compiler) newEngineBinding(host *EngineCatalog) engineBinding {
+	if host == nil {
+		host = c.baseCatalog.clone()
 	}
-	// Offline resolution belongs to the consuming host, not the parser.
-	catalog := *parsed
+	catalog := *host
 	catalog.offline = c.verifyAuthorization
 	catalog.version = c.version
-	return workflowRun{
+	return engineBinding{
 		engineRegistry: catalog.registry,
 		engineCatalog:  &catalog,
 	}
@@ -194,11 +198,16 @@ type compileState struct {
 	dockerImagePins           []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
 	resolvedSafeOutputActions map[string]*SafeOutputActionConfig
 	compiledVersion           string // emitted compiler version (GetCompiledVersionForEmission(c.version))
-	runtimeRequirements       []RuntimeRequirement
-	runtimeRequirementsReady  bool
-	allowedDomainsReady       bool
-	allowedDomains            string // Agent policy only, never sanitization-only domains.
+	cache                     *buildCache
 	pullRequestTargetWarned   bool
+}
+
+// Only a build owns a cache. Validation and job setup share runtime detection
+// unless dry-run filtering changes the inputs. Empty answers are cache hits.
+type buildCache struct {
+	runtimeRequirements []RuntimeRequirement
+	runtimesReady       bool
+	agentDomains        *string // Never includes sanitization-only domains.
 }
 
 type allowedDomain struct {

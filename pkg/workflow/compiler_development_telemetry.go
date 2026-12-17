@@ -16,7 +16,7 @@ type dryRunEnvEdit struct {
 }
 
 func (c *Compiler) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData, error) {
-	if !c.activePolicy(data).DryRun {
+	if !c.dryRun {
 		return data, nil
 	}
 	result := c.applyDryRunSemanticNarrowing(data)

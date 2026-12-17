@@ -99,7 +99,7 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 		agentInfo.AgentImageRunner = data.AgentImageRunner
 		metadata := c.lockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, c.stopTime(data), c.workflowStrict(data), agentInfo)
 		metadata.Docs = data.Metadata.Docs
-		metadata.DryRun = c.activePolicy(data).DryRun
+		metadata.DryRun = c.dryRun
 		if metadata.CompilerVersion == "" && c.GetActionTag() != "" {
 			metadata.CompilerVersion = c.GetVersion()
 		}

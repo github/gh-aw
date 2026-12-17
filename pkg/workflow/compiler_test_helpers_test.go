@@ -14,6 +14,15 @@ func newJobBuilderCompiler(opts ...CompilerOption) *Compiler {
 	return c
 }
 
+// Builder fixtures skip validation and need the generation binding immediately.
+func (c *Compiler) resetForCompile(data *WorkflowData, file fileInputs) error {
+	engines, err := c.startCompile(data, file)
+	if err == nil {
+		c.engineBinding = engines
+	}
+	return err
+}
+
 // Generation-only fixtures can omit host validation, unlike production callers.
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) {
 	if !c.compileState.active {

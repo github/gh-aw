@@ -52,15 +52,19 @@ func (c *Compiler) CloneForWorker() *Compiler {
 	return &w
 }
 
+// Each worker compiles one file once, so it can prepare at most one lint
+// completion, post-lint report and candidate lock.
 type deferredWorkflowOutput struct {
-	lockFile, yaml string
-	replay         []func(*Compiler) error
-	actionUsage    actionUsage
-	reads          workflowReadRecorder
+	lockFile, yaml, markdownPath string
+	beforeLint                   []func(*Compiler) error
+	finishLint                   func(*Compiler) error
+	postLint                     *postLintReport
+	actionUsage                  actionUsage
+	reads                        workflowReadRecorder
 }
 
 func (out *deferredWorkflowOutput) enqueue(effect func(*Compiler)) {
-	out.replay = append(out.replay, func(parent *Compiler) error {
+	out.beforeLint = append(out.beforeLint, func(parent *Compiler) error {
 		effect(parent)
 		return nil
 	})
@@ -77,8 +81,8 @@ func (out *deferredWorkflowOutput) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (out *deferredWorkflowOutput) writeLock(lockFile, yaml string) (string, error) {
-	out.lockFile, out.yaml = lockFile, yaml
+func (out *deferredWorkflowOutput) writeLock(lockFile, yaml, markdownPath string) (string, error) {
+	out.lockFile, out.yaml, out.markdownPath = lockFile, yaml, markdownPath
 	return "", nil
 }
 
@@ -118,7 +122,6 @@ type WorkerOutcome struct {
 	ReadOtherWorkflow bool
 	reads             workflowReadRecorder
 	output            *deferredWorkflowOutput
-	markdownPath      string
 	fileContribution
 }
 
@@ -150,12 +153,14 @@ func (c *Compiler) WorkerOutcome() WorkerOutcome {
 		ReadOtherWorkflow: reads.namedLock || reads.unresolved,
 		reads:             reads,
 		output:            c.worker,
-		markdownPath:      c.markdownPath,
 		fileContribution:  c.fileContribution,
 	}
 }
 
 // MergeBatchState accepts one outcome in input order after the workers join.
+// Unlike a discarded attempt, an accepted failure keeps the contributions and
+// diagnostics already delivered. A checked failure stops the remaining stages:
+// lint, routing and safe-update reports, generated action usage, then the lock.
 // Only an actual lock write (not invalid output) reports a change for replay.
 func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	out := result.output
@@ -164,16 +169,24 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	}
 	c.addFileContribution(result.fileContribution)
 	c.actionResolver.mergeActionUsage(&out.actionUsage)
-	for _, replay := range out.replay {
+	for _, replay := range out.beforeLint {
 		if err := replay(c); err != nil {
 			return false, err
 		}
+	}
+	if out.finishLint != nil {
+		if err := out.finishLint(c); err != nil {
+			return false, err
+		}
+	}
+	if out.postLint != nil {
+		out.postLint.publish(c)
 	}
 	if out.lockFile == "" {
 		return false, nil
 	}
 	host := c.workflowOutput()
-	err := c.writeWorkflowOutput(host, out.lockFile, out.yaml, result.markdownPath)
+	err := c.writeWorkflowOutput(host, out.lockFile, out.yaml, out.markdownPath)
 	return wroteLock(host), err
 }
 
