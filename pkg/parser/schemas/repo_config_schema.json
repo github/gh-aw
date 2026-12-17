@@ -122,6 +122,10 @@
           "oneOf": [{ "const": false }, { "type": "string", "pattern": "^[1-9][0-9]{0,5} ?(m|minutes?|h|hours?|d|days?|w|weeks?)$" }],
           "description": "How long Work may wait before the pool dispatcher cancels it, counted from submission: a duration such as \"3 days\" or \"12h\", or false for none. Pools with a daily frequency default to 3 days."
         },
+        "max_count": {
+          "oneOf": [{ "const": false }, { "type": "integer", "minimum": 1, "maximum": 4096 }],
+          "description": "Maximum available plus claimed Work a pool may hold. When a pool holds more, its dispatcher cancels the excess available Work, lowest priority (5) first, then oldest: an integer from 1 to 4096, or false for none (the default)."
+        },
         "issues": {
           "description": "Best-effort backing Issue projection: one labelled Issue per pending Work, closed when the Work completes or is cancelled. Omitted or false disables projection; true uses label work and title prefix [WQ]. orphaned_after_days is accepted but unused.",
           "oneOf": [
@@ -162,6 +166,10 @@
               "deadline": {
                 "oneOf": [{ "const": false }, { "type": "string", "pattern": "^[1-9][0-9]{0,5} ?(m|minutes?|h|hours?|d|days?|w|weeks?)$" }],
                 "description": "How long Work may wait before the pool dispatcher cancels it, counted from submission: a duration such as \"3 days\" or \"12h\", or false for none. Pools with a daily frequency default to 3 days."
+              },
+              "max_count": {
+                "oneOf": [{ "const": false }, { "type": "integer", "minimum": 1, "maximum": 4096 }],
+                "description": "Maximum available plus claimed Work a pool may hold. When a pool holds more, its dispatcher cancels the excess available Work, lowest priority (5) first, then oldest: an integer from 1 to 4096, or false for none (the default)."
               }
             }
           }

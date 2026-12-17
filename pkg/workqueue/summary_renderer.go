@@ -42,6 +42,7 @@ var reasonPhrases = map[string]string{
 	"operator":                 "a maintainer or operator requested it",
 	"deadline_exceeded":        "its deadline passed",
 	"dependency_failed":        "a task it depends on was cancelled",
+	"max_count_exceeded":       "its pool held more tasks than its max_count allows",
 	"worker_failed":            "the worker did not report the task completed",
 	"worker_terminated":        "the worker run was stopped",
 	"launch_failed":            "the worker run could not be started",

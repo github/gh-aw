@@ -190,7 +190,7 @@ func validatePolicyEnvJSON(raw []byte) error {
 		if _, err := policyIdentity(name, "pool", 256); err != nil {
 			return err
 		}
-		pool, err := closed(pools[name], []string{"concurrency", "max_attempts"}, []string{"mode", "deadline"}, "pool "+name, "policy_invalid")
+		pool, err := closed(pools[name], []string{"concurrency", "max_attempts"}, []string{"mode", "deadline", "max_count"}, "pool "+name, "policy_invalid")
 		if err != nil {
 			return err
 		}
@@ -205,6 +205,11 @@ func validatePolicyEnvJSON(raw []byte) error {
 		}
 		if deadline, present := pool["deadline"]; present {
 			if err := policyInteger(deadline, 1, deadlineMinutesMax, name+".deadline"); err != nil {
+				return err
+			}
+		}
+		if maxCount, present := pool["max_count"]; present {
+			if err := policyInteger(maxCount, 1, maxPendingWork, name+".max_count"); err != nil {
 				return err
 			}
 		}

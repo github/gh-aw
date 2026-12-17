@@ -142,8 +142,9 @@ Submit(w) ==
     /\ UNCHANGED <<attempt, run, dispatcher>>
 
 \* cancel_work by a reconciler, producer or administrator: operator,
-\* tracker_closed, deadline_exceeded, dependency_failed. The deadline clock and
-\* the dependency graph are abstracted: any available Work may be cancelled.
+\* tracker_closed, deadline_exceeded, dependency_failed, max_count_exceeded.
+\* The deadline clock, the dependency graph and the pool max_count are
+\* abstracted: any available Work may be cancelled.
 CancelWork(w) ==
     /\ work[w].state = "available"
     /\ work' = [work EXCEPT ![w].state = "cancelled"]

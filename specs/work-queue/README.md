@@ -45,7 +45,7 @@ which includes ending together.
 | Action | Protocol step |
 |---|---|
 | `Submit` | `submit` commit with a `Work` operation |
-| `CancelWork` | `cancel_work` commit (`operator`, `tracker_closed`, `deadline_exceeded`, `dependency_failed`) for any `available` Work |
+| `CancelWork` | `cancel_work` commit (`operator`, `tracker_closed`, `deadline_exceeded`, `dependency_failed`, `max_count_exceeded`) for any `available` Work |
 | `Plan` | `dispatch_next`: one `Claim` in a new `reserved` Dispatch for the FIFO head while non-closed pool Dispatches are below `Concurrency`; the reserving dispatcher attempt is `launching` |
 | `LaunchOK` | the reserving dispatcher attempt, still in progress, made a successful `workflow_dispatch` and read back and verified the created run; `launch` commit `[Dispatch{started, run_id, revision}]` naming that run, which may be lost (Dispatch stays `reserved`) |
 | `LaunchFail` | the reserving attempt's `workflow_dispatch` failed or returned no verifiable run; `launch` commit `[Release{launch_failed}]` (+ attempts rule) or lost; an ambiguous failure may still queue a run, which can never bind |

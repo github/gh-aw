@@ -18,7 +18,7 @@ var (
 // Closed cancellation and release reasons.
 var (
 	claimCancellationReasons = []string{"worker_failed", "worker_terminated", "launch_failed", "run_terminal", "run_missing", "operator"}
-	WorkCancellationReasons  = []string{"attempts_exhausted", "operator", "tracker_closed", "worker_contract_obsolete", "deadline_exceeded", "dependency_failed"}
+	WorkCancellationReasons  = []string{"attempts_exhausted", "operator", "tracker_closed", "worker_contract_obsolete", "deadline_exceeded", "dependency_failed", "max_count_exceeded"}
 	ReleaseReasons           = []string{"launch_failed", "worker_terminated", "run_terminal", "run_missing", "operator"}
 )
 

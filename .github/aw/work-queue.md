@@ -36,11 +36,11 @@ tools:
   Use `tools.repo-memory` for planner state, not for worker outputs.
 - Workers: set `tools.work-queue.allow-submit: false` to block child submissions.
   Omit `tools.work-queue.memory.base-revision` for a parentless JSON snapshot.
-- `aw.json` `work_queue`: `concurrency` (default 16), `pending_limit` (4,096),
+- `aw.json` `work_queue`: `concurrency` (16), `pending_limit` (4,096),
   `retry.max_attempts` (3), `mode` (`issue`|`project`), `deadline`
-  (duration|`false`), `pools.<name>` (`concurrency`, `retry`, `mode`,
-  `frequency`, `deadline`), `issues`, `prune_claim_branches` (off). Unknown
-  keys fail compilation.
+  (duration|`false`), `max_count` (1–4,096|`false`), `pools.<name>`
+  (`concurrency`, `retry`, `mode`, `frequency`, `deadline`/`max_count`),
+  `issues`, `prune_claim_branches` (off). Unknown keys fail compilation.
 - Pool limits emit as `GH_AW_WORK_QUEUE_POLICY` on every run; edits apply after
   recompilation with no ledger install or drain.
 - Every pool routes to all `worker: true` workflows; profile = workflow ID.
@@ -99,7 +99,7 @@ Empty dispatcher intents fail the controls step; only `blocked` receipts fail it
   PR edges for `merged` observations refreshed by the dispatcher.
 - One clock: optional Work `deadline` (minutes after admission; daily pools
   default to 3 days). Each dispatcher tick runs `gc` (`deadline_exceeded`,
-  `dependency_failed` as `reconciler`) before `dispatch`. Claims and Dispatches
+  `dependency_failed`, `max_count_exceeded`; `reconciler`) before `dispatch`. Claims and Dispatches
   have no expiry or leases; recovery uses run state only.
 - Worker conclusion releases its open Claims (`worker_terminated`).
   Maintenance releases Dispatches whose bound or launched run completed

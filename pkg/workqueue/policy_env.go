@@ -49,6 +49,7 @@ type PoolEnv struct {
 	MaxAttempts int    `json:"max_attempts"`
 	Mode        string `json:"mode,omitempty"`
 	Deadline    int    `json:"deadline,omitempty"`
+	MaxCount    int    `json:"max_count,omitempty"`
 }
 
 type policyEnvWire struct {
@@ -67,6 +68,7 @@ type policyEnvPoolWire struct {
 	MaxAttempts int             `json:"max_attempts"`
 	Mode        string          `json:"mode,omitempty"`
 	Deadline    json.RawMessage `json:"deadline,omitempty"`
+	MaxCount    json.RawMessage `json:"max_count,omitempty"`
 }
 
 // MarshalJSON encodes disabled Issues as false.
@@ -91,6 +93,13 @@ func (env PolicyEnv) MarshalJSON() ([]byte, error) {
 				}
 				wirePool.Deadline = deadline
 			}
+			if pool.MaxCount != 0 {
+				maxCount, err := json.Marshal(pool.MaxCount)
+				if err != nil {
+					return nil, err
+				}
+				wirePool.MaxCount = maxCount
+			}
 			pools[name] = wirePool
 		}
 	}
@@ -109,6 +118,11 @@ func ParsePolicyEnv(data []byte) (PolicyEnv, error) {
 		if len(pool.Deadline) > 0 {
 			if err := json.Unmarshal(pool.Deadline, &decoded.Deadline); err != nil || decoded.Deadline < 1 || decoded.Deadline > deadlineMinutesMax {
 				return PolicyEnv{}, fmt.Errorf("policy_invalid: pool %s deadline must be an integer in 1..%d", name, deadlineMinutesMax)
+			}
+		}
+		if len(pool.MaxCount) > 0 {
+			if err := json.Unmarshal(pool.MaxCount, &decoded.MaxCount); err != nil || decoded.MaxCount < 1 || decoded.MaxCount > maxPendingWork {
+				return PolicyEnv{}, fmt.Errorf("policy_invalid: pool %s max_count must be an integer in 1..%d", name, maxPendingWork)
 			}
 		}
 		pools[name] = decoded
@@ -187,6 +201,9 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 		if pool.Deadline < 0 || pool.Deadline > deadlineMinutesMax {
 			return fmt.Errorf("policy_invalid: pool %s deadline must be in 0..%d", name, deadlineMinutesMax)
 		}
+		if pool.MaxCount < 0 || pool.MaxCount > maxPendingWork {
+			return fmt.Errorf("policy_invalid: pool %s max_count must be in 0..%d", name, maxPendingWork)
+		}
 	}
 	return nil
 }
@@ -208,7 +225,7 @@ func BuildPolicyEnv(settings Settings, repository string, workflows []string) (P
 		}
 	}
 	pool := func(preferences PoolSettings) PoolEnv {
-		env := PoolEnv{Concurrency: preferences.Concurrency, MaxAttempts: preferences.Retry.MaxAttempts, Deadline: preferences.Deadline}
+		env := PoolEnv{Concurrency: preferences.Concurrency, MaxAttempts: preferences.Retry.MaxAttempts, Deadline: preferences.Deadline, MaxCount: preferences.MaxCount}
 		if preferences.Mode == ModeProject {
 			env.Mode = ModeProject
 		}

@@ -84,12 +84,16 @@ func dispatcherPolicy(runtime *runtime) (*PolicyEnv, error) {
 type garbageCounts struct {
 	DeadlineExceeded int `json:"deadline_exceeded"`
 	DependencyFailed int `json:"dependency_failed"`
+	MaxCountExceeded int `json:"max_count_exceeded"`
 }
 
-// collectGarbage cancels expired and unreachable available Work of one pool as
-// reconciler, in commits of at most OperationsPerCommit cancellations.
+// collectGarbage cancels three kinds of available Work of one pool as reconciler,
+// in commits of at most OperationsPerCommit cancellations: expired Work, then
+// unreachable Work, then the Work above the pool's max_count (lowest priority,
+// then oldest) followed by the Work that eviction made unreachable.
 func collectGarbage(ctx context.Context, runtime *runtime, policy *PolicyEnv, pool string) (garbageCounts, error) {
 	cutoff := runtime.Now().UnixMilli()
+	maxCount := policy.Pools[pool].MaxCount
 	queue, err := runtime.OpenQueue("reconciler", policy)
 	if err != nil {
 		return garbageCounts{}, err
@@ -100,7 +104,7 @@ func collectGarbage(ctx context.Context, runtime *runtime, policy *PolicyEnv, po
 	}
 	latest := loaded.State
 	counts := garbageCounts{}
-	cancelBatch := func(workIDs []string, reason string) error {
+	cancelBatch := func(workIDs []string, reason string, collected *int, plan func(Projection, map[string]struct{}) []string) error {
 		for offset := 0; offset < len(workIDs); offset += OperationsPerCommit {
 			ids := workIDs[offset:min(offset+OperationsPerCommit, len(workIDs))]
 			candidates := map[string]struct{}{}
@@ -108,11 +112,7 @@ func collectGarbage(ctx context.Context, runtime *runtime, policy *PolicyEnv, po
 				candidates[id] = struct{}{}
 			}
 			published, err := queue.Publish(ctx, "cancel_work", CancelWorkParameters{WorkIDs: ids, Reason: reason}, func(state Projection, _ Request) ([]Operation, error) {
-				expired, unreachable := garbageWork(state, pool, cutoff, candidates)
-				planned := unreachable
-				if reason == "deadline_exceeded" {
-					planned = expired
-				}
+				planned := plan(state, candidates)
 				operations := make([]Operation, 0, len(planned))
 				for _, id := range planned {
 					operation, err := Op(WorkCancellationOperation{Kind: "WorkCancellation", WorkID: id, Reason: reason})
@@ -128,22 +128,39 @@ func collectGarbage(ctx context.Context, runtime *runtime, policy *PolicyEnv, po
 			}
 			latest = published.State
 			if published.Commit != nil {
-				if reason == "deadline_exceeded" {
-					counts.DeadlineExceeded += len(published.Commit.Operations)
-				} else {
-					counts.DependencyFailed += len(published.Commit.Operations)
-				}
+				*collected += len(published.Commit.Operations)
 			}
 		}
 		return nil
 	}
-	expired, _ := garbageWork(latest, pool, cutoff, nil)
-	if err := cancelBatch(expired, "deadline_exceeded"); err != nil {
+	expiredPlan := func(state Projection, candidates map[string]struct{}) []string {
+		expired, _ := garbageWork(state, pool, cutoff, candidates)
+		return expired
+	}
+	unreachablePlan := func(state Projection, candidates map[string]struct{}) []string {
+		_, unreachable := garbageWork(state, pool, cutoff, candidates)
+		return unreachable
+	}
+	overflowPlan := func(state Projection, candidates map[string]struct{}) []string {
+		return overflowWork(state, pool, maxCount, candidates)
+	}
+	if err := cancelBatch(expiredPlan(latest, nil), "deadline_exceeded", &counts.DeadlineExceeded, expiredPlan); err != nil {
 		return counts, err
 	}
-	_, unreachable := garbageWork(latest, pool, cutoff, nil)
-	if err := cancelBatch(unreachable, "dependency_failed"); err != nil {
+	collectUnreachable := func() error {
+		return cancelBatch(unreachablePlan(latest, nil), "dependency_failed", &counts.DependencyFailed, unreachablePlan)
+	}
+	if err := collectUnreachable(); err != nil {
 		return counts, err
+	}
+	// Dead Work goes first, so live Work is never evicted to make room for it.
+	if overflow := overflowPlan(latest, nil); len(overflow) > 0 {
+		if err := cancelBatch(overflow, "max_count_exceeded", &counts.MaxCountExceeded, overflowPlan); err != nil {
+			return counts, err
+		}
+		if err := collectUnreachable(); err != nil {
+			return counts, err
+		}
 	}
 	return counts, nil
 }
@@ -275,10 +292,14 @@ func runDispatcherTick(ctx context.Context, runtime *runtime) error {
 	if err := runtime.SetOutput("work_queue_requests", string(encoded)); err != nil {
 		return err
 	}
-	runtime.Info(fmt.Sprintf("Work queue dispatcher: pool %s (frequency %s); collected %d expired, %d unreachable; %d dispatches", dispatcher.Pool, dispatcher.Frequency, collected.DeadlineExceeded, collected.DependencyFailed, dispatches))
+	runtime.Info(fmt.Sprintf("Work queue dispatcher: pool %s (frequency %s); collected %d expired, %d unreachable, %d over max_count; %d dispatches", dispatcher.Pool, dispatcher.Frequency, collected.DeadlineExceeded, collected.DependencyFailed, collected.MaxCountExceeded, dispatches))
 	summary := ""
-	if collected.DeadlineExceeded != 0 || collected.DependencyFailed != 0 {
-		summary = fmt.Sprintf("Work queue garbage collection: %d expired, %d unreachable.\n\n", collected.DeadlineExceeded, collected.DependencyFailed)
+	if collected.DeadlineExceeded != 0 || collected.DependencyFailed != 0 || collected.MaxCountExceeded != 0 {
+		summary = fmt.Sprintf("Work queue garbage collection: %d expired, %d unreachable", collected.DeadlineExceeded, collected.DependencyFailed)
+		if collected.MaxCountExceeded != 0 {
+			summary += fmt.Sprintf(", %d over max_count", collected.MaxCountExceeded)
+		}
+		summary += ".\n\n"
 	}
 	return runtime.Summary(summary + result.Summary)
 }

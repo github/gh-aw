@@ -1,6 +1,9 @@
 package workqueue
 
-import "slices"
+import (
+	"cmp"
+	"slices"
+)
 
 // garbageWork plans the garbage of one pool at now (ms): available Work past its
 // deadline, then available Work with a cancelled Work predecessor, counting earlier
@@ -52,4 +55,43 @@ func garbageWork(state Projection, pool string, now int64, candidates map[string
 		}
 	}
 	return expired, unreachable
+}
+
+// overflowWork plans the max_count garbage of one pool: while its pending Work
+// (available or claimed) exceeds maxCount, the excess available Work, lowest
+// priority (largest number) first, then causal admission order (oldest first).
+// Claimed Work counts but is never planned; maxCount 0 plans nothing. A non-nil
+// candidates set restricts the plan, not the count.
+func overflowWork(state Projection, pool string, maxCount int, candidates map[string]struct{}) []string {
+	overflow := []string{}
+	if maxCount == 0 {
+		return overflow
+	}
+	available := []*WorkState{}
+	pending := 0
+	for _, work := range state.Works {
+		if work.Pool != pool || work.State != "available" && work.State != "claimed" {
+			continue
+		}
+		pending++
+		if work.State == "available" {
+			available = append(available, work)
+		}
+	}
+	excess := min(pending-maxCount, len(available))
+	if excess <= 0 {
+		return overflow
+	}
+	slices.SortFunc(available, func(a, b *WorkState) int {
+		return cmp.Or(cmp.Compare(b.Priority, a.Priority), FIFOCompare(a.Position, b.Position))
+	})
+	for _, work := range available[:excess] {
+		if candidates != nil {
+			if _, ok := candidates[work.WorkID]; !ok {
+				continue
+			}
+		}
+		overflow = append(overflow, work.WorkID)
+	}
+	return overflow
 }

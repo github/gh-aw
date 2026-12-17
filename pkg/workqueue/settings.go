@@ -27,6 +27,8 @@ type Settings struct {
 	// Deadline is the repository default Work deadline in minutes (0 = none).
 	Deadline    int `json:"deadline,omitempty"`
 	deadlineSet bool
+	// MaxCount is the repository default pool max_count (0 = none).
+	MaxCount int `json:"max_count,omitempty"`
 }
 
 // Work queue tracker modes.
@@ -49,6 +51,7 @@ type PoolSettings struct {
 	Frequency   string        `json:"frequency,omitempty"`
 	Mode        string        `json:"mode,omitempty"`
 	Deadline    int           `json:"deadline,omitempty"`
+	MaxCount    int           `json:"max_count,omitempty"`
 }
 
 // DefaultFrequency schedules a pool's dispatcher when aw.json omits frequency.
@@ -76,7 +79,7 @@ func (s Settings) ResolvedPools() map[string]PoolSettings {
 	if _, ok := pools["default"]; !ok {
 		pools["default"] = PoolSettings{
 			Concurrency: s.Concurrency, Retry: s.Retry, Frequency: DefaultFrequency, Mode: s.Mode,
-			Deadline: resolvePoolDeadline(s, DefaultFrequency, nil),
+			Deadline: resolvePoolDeadline(s, DefaultFrequency, nil), MaxCount: s.MaxCount,
 		}
 	}
 	return pools
@@ -91,7 +94,7 @@ func ParseSettings(data []byte) (Settings, error) {
 	if len(data) == 0 {
 		return settings, nil
 	}
-	object, err := settingsObject(data, "work_queue", []string{"concurrency", "pending_limit", "retry", "pools", "issues", "mode", "runs_on", "prune_claim_branches", "deadline"})
+	object, err := settingsObject(data, "work_queue", []string{"concurrency", "pending_limit", "retry", "pools", "issues", "mode", "runs_on", "prune_claim_branches", "deadline", "max_count"})
 	if err != nil {
 		return Settings{}, err
 	}
@@ -120,6 +123,11 @@ func ParseSettings(data []byte) (Settings, error) {
 			return Settings{}, err
 		}
 		settings.deadlineSet = true
+	}
+	if value, ok := object["max_count"]; ok {
+		if settings.MaxCount, err = parseSettingsMaxCount(value, "work_queue.max_count"); err != nil {
+			return Settings{}, err
+		}
 	}
 	if value, ok := object["pools"]; ok {
 		settings.Pools, err = parseSettingsPools(value, settings)

@@ -19,7 +19,7 @@ The queue has no installed configuration. Every workflow that uses the queue rec
 | Completion | The worker finished its Claim; records the effects the run applied. |
 | Release | Closes a Dispatch and returns its open Claims' Work to the pool. |
 
-Work states are `available`, `claimed`, `completed`, and `cancelled`. Every cancelled Claim adds one to the Work's `attempts`; when `attempts` reaches the pool's `max_attempts`, the same commit cancels the Work with reason `attempts_exhausted`. Work may carry an optional `deadline` (minutes after admission) stamped from the pool's configuration; each scheduled pool dispatcher tick first collects expired (`deadline_exceeded`) and unreachable (`dependency_failed`) `available` Work before dispatching. Claims and Dispatches have no expiry, backoff, observation age, or lease. [Producer backoff](#producer-backoff) only changes how often a scheduled producer submits.
+Work states are `available`, `claimed`, `completed`, and `cancelled`. Every cancelled Claim adds one to the Work's `attempts`; when `attempts` reaches the pool's `max_attempts`, the same commit cancels the Work with reason `attempts_exhausted`. Work may carry an optional `deadline` (minutes after admission) stamped from the pool's configuration; each scheduled pool dispatcher tick first collects expired (`deadline_exceeded`) and unreachable (`dependency_failed`) `available` Work, then, when the pool sets `max_count`, the excess `available` Work above it (`max_count_exceeded`), before dispatching. Claims and Dispatches have no expiry, backoff, observation age, or lease. [Producer backoff](#producer-backoff) only changes how often a scheduled producer submits.
 
 Write access to the queue branch is the only authority. Each job writes as the role compiled into it (producer, dispatcher, worker, reconciler, or projector) and identifies itself with its own repository, workflow path, and run. Replay checks which role may publish each operation and that a worker settles only the Dispatch bound to its own run attempt. Agents receive a read-only snapshot, never queue-write credentials.
 
@@ -37,7 +37,8 @@ Configure the optional `work_queue` object in `.github/workflows/aw.json`. A mis
 | `retry.max_attempts` | 3 | Integer 1–16; Claims per Work, including the first, before `attempts_exhausted`; 1 means no retries |
 | `mode` | `"issue"` | `"issue"` or `"project"`; how pools track their Work, see [Trackers](#trackers) |
 | `deadline` | None (daily pools: `"3 days"`) | `false` or a duration such as `"3 days"`, `"12h"`, or `"2 weeks"` (1 minute to 365 days); repository default Work deadline before `gc` cancels `available` Work |
-| `pools` | One `default` pool | Up to 64 named objects overriding `concurrency`, `retry.max_attempts`, `frequency`, `mode`, and `deadline` |
+| `max_count` | None | `false` or integer 1–4,096; maximum `available` plus `claimed` Work per pool before `gc` cancels the excess `available` Work, lowest priority (5) first, then oldest. Set it above `concurrency`: `claimed` Work counts |
+| `pools` | One `default` pool | Up to 64 named objects overriding `concurrency`, `retry.max_attempts`, `frequency`, `mode`, `deadline`, and `max_count` |
 | `pools.<name>.frequency` | `"every 1h"` | [Schedule expression](/gh-aw/reference/schedule-syntax/) such as `"every 10m"`, `"hourly"`, `"daily"`, or a cron expression; when the pool's [scheduled dispatcher](#scheduled-dispatchers) runs |
 | `issues` | Disabled | Boolean or settings object; see [Issue mode](#issue-mode) |
 | `prune_claim_branches` | `false` | Boolean; remove eligible Claim branches before a [maintenance checkpoint](#recovery) |
@@ -372,6 +373,7 @@ Events go to stderr with sanitized counts, flags, and error categories, not payl
 | `attempts_exhausted` | Terminal Work cancellation after `max_attempts` cancelled Claims. Inspect the Claims' cancellation reasons before resubmitting with a new `node_key`. |
 | `deadline_exceeded` | Terminal Work cancellation published by the dispatcher `gc` state when `available` Work passes its `deadline`. |
 | `dependency_failed` | Terminal Work cancellation published by the dispatcher `gc` state when an `available` Work has a cancelled Work predecessor. |
+| `max_count_exceeded` | Terminal Work cancellation published by the dispatcher `gc` state when a pool holds more than its `max_count`. |
 
 ### Diagnostic artifacts
 

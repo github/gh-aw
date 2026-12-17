@@ -127,7 +127,7 @@ func parseSettingsPools(data []byte, settings Settings) (map[string]PoolSettings
 		}
 		names[folded] = name
 		pool, err := parsePoolSettings(values[name], property, PoolSettings{
-			Concurrency: settings.Concurrency, Retry: settings.Retry, Frequency: DefaultFrequency, Mode: settings.Mode,
+			Concurrency: settings.Concurrency, Retry: settings.Retry, Frequency: DefaultFrequency, Mode: settings.Mode, MaxCount: settings.MaxCount,
 		}, settings)
 		if err != nil {
 			return nil, err
@@ -138,7 +138,7 @@ func parseSettingsPools(data []byte, settings Settings) (map[string]PoolSettings
 }
 
 func parsePoolSettings(data []byte, property string, defaults PoolSettings, settings Settings) (PoolSettings, error) {
-	fields, err := settingsObject(data, property, []string{"concurrency", "retry", "frequency", "mode", "deadline"})
+	fields, err := settingsObject(data, property, []string{"concurrency", "retry", "frequency", "mode", "deadline", "max_count"})
 	if err != nil {
 		return PoolSettings{}, err
 	}
@@ -175,6 +175,11 @@ func parsePoolSettings(data []byte, property string, defaults PoolSettings, sett
 			return PoolSettings{}, err
 		}
 		explicitDeadline = &minutes
+	}
+	if raw, ok := fields["max_count"]; ok {
+		if defaults.MaxCount, err = parseSettingsMaxCount(raw, property+".max_count"); err != nil {
+			return PoolSettings{}, err
+		}
 	}
 	defaults.Deadline = resolvePoolDeadline(settings, defaults.Frequency, explicitDeadline)
 	return defaults, nil
@@ -225,6 +230,18 @@ func parseSettingsDeadline(raw json.RawMessage, property string) (int, error) {
 	}
 	minutes := count * multiplier
 	return minutes, nil
+}
+
+// parseSettingsMaxCount parses false (no limit, 0) or an integer in 1..maxPendingWork.
+func parseSettingsMaxCount(raw json.RawMessage, property string) (int, error) {
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("false")) {
+		return 0, nil
+	}
+	var count int
+	if json.Unmarshal(raw, &count) != nil || count < 1 || count > maxPendingWork {
+		return 0, settingsError(property, fmt.Sprintf("must be false or an integer in 1..%d", maxPendingWork))
+	}
+	return count, nil
 }
 
 // resolvePoolDeadline selects the pool's Work deadline in minutes (0 = none):
