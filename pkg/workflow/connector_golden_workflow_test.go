@@ -158,7 +158,15 @@ func validateGoldenWorkflowSource(t *testing.T, provider string, frontmatter map
 	require.True(t, ok)
 	require.Equal(t, true, outputs["staged"], "examples must not perform live writes by default")
 	effects := 0
+	if provider == "cloudbrowser" {
+		noop, ok := outputs["noop"].(map[string]any)
+		require.True(t, ok)
+		require.EqualValues(t, 1, noop["max"])
+	}
 	for name, value := range outputs {
+		if provider == "cloudbrowser" && name == "create-issue" && value == false {
+			continue
+		}
 		switch name {
 		case "noop", "report-missing-tool", "report-missing-data", "report-incomplete", "threat-detection":
 			continue
@@ -170,7 +178,11 @@ func validateGoldenWorkflowSource(t *testing.T, provider string, frontmatter map
 			require.EqualValues(t, 1, config["max"], "golden effects are capped at one proposal")
 		}
 	}
-	require.Equal(t, 1, effects, "select one effect, excluding publication policy fields")
+	if provider == "cloudbrowser" {
+		require.Zero(t, effects, "the status reader has no write effect")
+	} else {
+		require.Equal(t, 1, effects, "select one effect, excluding publication policy fields")
+	}
 	require.NotContains(t, frontmatter, "steps")
 	require.NotContains(t, frontmatter, "jobs")
 }

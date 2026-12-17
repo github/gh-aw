@@ -31,6 +31,7 @@ var connectorCompilerScenarios = []connectorCompilerScenario{
 	{"azure-ai-gateway", nil, "", "create-issue"},
 	azureFoundryIQCompilerScenario,
 	{"azure-monitor", []string{"get_activity_count"}, "AZURE_MONITOR_READ_ACCESS_TOKEN", "create-issue"},
+	{"cloudbrowser", []string{"get_browser_status"}, "CLOUDBROWSER_READ_TOKEN", "noop"},
 	{"asana", []string{"get_task"}, "ASANA_READ_ACCESS_TOKEN", "asana-add-comment"},
 	{"linear", []string{"get-issue", "list-comments"}, "LINEAR_READ_API_KEY", "linear-add-comment"},
 	{"jira", []string{"personal__getJiraIssue"}, "JIRA_MCP_PERSONAL_BASIC_AUTH", "jira-add-comment"},
@@ -80,7 +81,12 @@ func assertConnectorScenarioAuthority(t *testing.T, data *WorkflowData, scenario
 	require.NotNil(t, data.SafeOutputs)
 	require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
 	require.False(t, usesSafeOutputsArtifactStaging(data.SafeOutputs))
-	if scenario.output == "create-issue" {
+	if scenario.output == "noop" {
+		require.Nil(t, connector.SafeOutputs)
+		require.Empty(t, data.SafeOutputs.Scripts)
+		require.Nil(t, data.SafeOutputs.CreateIssues)
+		require.NotNil(t, data.SafeOutputs.NoOp)
+	} else if scenario.output == "create-issue" {
 		require.Nil(t, connector.SafeOutputs, "handoff workflows select no provider writer")
 		require.Empty(t, data.SafeOutputs.Scripts)
 		require.NotNil(t, data.SafeOutputs.CreateIssues)
@@ -186,6 +192,11 @@ func TestConnectorScenarioIndependentPhases(t *testing.T) {
 						return
 					}
 					require.NotContains(t, output, "${{ secrets."+scenario.secret+" }}")
+					if scenario.output == "noop" {
+						require.Empty(t, data.Connectors.Resolved)
+						require.NotNil(t, data.SafeOutputs.NoOp)
+						return
+					}
 					if scenario.output == "create-issue" {
 						require.Empty(t, data.Connectors.Resolved, "a GitHub handoff does not select provider capabilities")
 						require.NotNil(t, data.SafeOutputs)

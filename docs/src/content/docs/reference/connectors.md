@@ -22,6 +22,7 @@ Each integration includes an example and its credential and resource requirement
 | Issues and tasks | [Linear](#linear), [Jira](#jira), [Azure DevOps](#azure-devops), [GitLab](#gitlab), [Asana](#asana) |
 | Conversations and knowledge | [Slack](#slack), [Microsoft Teams](#microsoft-teams), [Confluence](#confluence), [Notion](#notion) |
 | Incidents and support | [Sentry](#sentry), [ServiceNow](#servicenow), [PagerDuty](#pagerduty), [Datadog](#datadog), [Azure Monitor](#azure-monitor), [Zendesk](#zendesk) |
+| Browser operations | [Cloudbrowser](#cloudbrowser) |
 | Research and retrieval | [Microsoft Web IQ](#microsoft-web-iq), [Foundry IQ](#foundry-iq) |
 | Data and analytics | [Azure Databricks](#azure-databricks) |
 | Workflow inference | [Azure AI Gateway](#azure-ai-gateway) |
@@ -38,6 +39,24 @@ and [runtime boundaries](#validation-and-runtime-boundaries).
 > and establishes no hosted compatibility. Connector triggers use the shared
 > webhook gateway and its admission gates; use `workflow_dispatch` until the
 > receiver integration is approved.
+
+## Cloudbrowser
+
+The experimental [Cloudbrowser declaration](https://github.com/github/gh-aw/blob/main/.github/workflows/connectors/cloudbrowser.md)
+exposes `get_browser_status` for one browser ID in the exact `browsers` grant.
+The [manual example](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/cloudbrowser-golden.md)
+selects only this reader and summarizes its result with `noop`. Replace the
+specimen ID in both the grant and prompt.
+
+Store a Cloudbrowser [API token](https://cloudbrowser.tv/docs/api-tokens) with
+`rest:read` in the Actions secret named by `reader-secret` (default
+`CLOUDBROWSER_READ_TOKEN`), and rotate it externally. This provider scope allows
+reads across the workspace; the workflow grant separately limits requested IDs.
+Approve `cloudbrowser.tv` in `network.allowed`. Importing alone selects nothing.
+The fixed [GET](https://cloudbrowser.tv/docs/api) verifies the returned ID
+matches the request and exposes only `browser-id` and `status`. A `running`
+status does not establish CDP connectivity or test-site health. The connector
+does not list, start, stop, or attach to browsers, and it has no provider writer.
 
 ## Azure AI Gateway
 
@@ -184,6 +203,7 @@ credential references are removed from the agent snapshot.
 | Jira | `tools.jira: {personal: [getJiraIssue]}` | `jira-add-comment` | One reader and one effect |
 | Azure DevOps | `tools.azure-devops: [get-work-item-description]` | `azure-devops-comment-on-work-item` | One reader and one effect |
 | Azure Monitor | `tools.azure-monitor: [get-activity-count]` | `create-issue` (GitHub handoff) | One fixed GET reader; no Azure writer |
+| Cloudbrowser | `tools.cloudbrowser: [get-browser-status]` | None (`noop` summary) | One fixed GET reader; no provider writer |
 | Web IQ | `tools.azure-web-iq: {search: [web]}` | `create-issue` (GitHub handoff) | One native reader; no provider writer |
 | Foundry IQ | `tools.azure-foundry-iq: {knowledge-base: [knowledge_base_retrieve]}` | GitHub `create-issue`, staged | One read-only native method; no provider writer |
 | Azure Databricks | `tools.azure-databricks: {sql: [execute_sql_read_only]}` | `azure-databricks-run-job` | One read-only native method and one job-run effect |
@@ -232,6 +252,7 @@ duplicate detection.
 | PagerDuty | Active-incident handoff with observed facts and suggested responder checks | [pagerduty-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/pagerduty-golden.md) |
 | Datadog | Alert/Warn monitor metadata to a GitHub investigation issue | [datadog-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/datadog-golden.md) |
 | Azure Monitor | Fixed last-hour workspace activity count to a minimal GitHub handoff | [azure-monitor-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/azure-monitor-golden.md) |
+| Cloudbrowser | One approved browser's lifecycle status | [cloudbrowser-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/cloudbrowser-golden.md) |
 | Zendesk | Unresolved-ticket metadata to a private engineering-ownership handoff | [zendesk-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/zendesk-golden.md) |
 | Notion | Older page-edit metadata to a human reference-maintenance request | [notion-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/notion-golden.md) |
 | Asana | Approved task description to a staged next-step comment | [asana-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/asana-golden.md) |
