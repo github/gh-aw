@@ -59,20 +59,6 @@ func (c *Compiler) bindRunGating(cfg rungating.Resolved, markdownPath string) (r
 	return rungating.Bind(cfg, inputs)
 }
 
-func (c *Compiler) stopTime(data *WorkflowData) string {
-	if c.compileState.active {
-		return c.compileState.features.gates.StopTime
-	}
-	return data.Triggers.RunGating.StopAfter
-}
-
-func (c *Compiler) admissionEnabled(data *WorkflowData) bool {
-	if c.compileState.active {
-		return c.compileState.features.gates.Admission
-	}
-	return data.Triggers.RunGating.Admission
-}
-
 // ExtractStopTimeFromLockFile extracts the STOP_TIME value from a compiled workflow lock file.
 func ExtractStopTimeFromLockFile(lockFilePath string) string {
 	content, err := os.ReadFile(lockFilePath)
@@ -166,7 +152,7 @@ func isSHA256Hex(value string) bool {
 }
 
 func (c *Compiler) addActivationAdmissionStep(ctx *activationJobBuildContext) error {
-	if !c.admissionEnabled(ctx.data) {
+	if !c.compileState.features.admission {
 		return nil
 	}
 	data := ctx.data
