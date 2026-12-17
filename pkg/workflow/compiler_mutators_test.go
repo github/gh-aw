@@ -175,7 +175,7 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 	}, data, ActionModeRelease, setup.actionPins)
 	require.Equal(t, map[string]struct{}{repo + "@" + sha: {}}, c.compilerGeneratedActionRefs(data, nil))
 	var header strings.Builder
-	require.NoError(t, c.generateManifestHeader(&header, data, nil, []string{cached}))
+	require.NoError(t, c.generateManifestHeader(&header, data, headerInventory{actions: []string{cached}}))
 	manifest, err := ExtractGHAWManifestFromLockFile(header.String())
 	require.NoError(t, err)
 	require.NotNil(t, manifest)

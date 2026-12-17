@@ -464,7 +464,6 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, markdownPath string) 
 		return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
 	}
 	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(renderData)
-	c.compileState.compiledMarkdownMetadata = fullMetadata
 	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
 		return nil, err
 	}
@@ -486,6 +485,7 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, markdownPath string) 
 	return &yamlFinalization{
 		compiler: c, data: renderData, repoConfig: repoConfig,
 		frontmatter: frontmatterYAML, content: jobsBody.String(),
+		inventory: headerInventory{markdown: *fullMetadata},
 	}, nil
 }
 
@@ -498,8 +498,7 @@ type yamlFinalization struct {
 	frontmatter string
 	content     string
 	envPrefix   string
-	secrets     []string
-	actions     []string
+	inventory   headerInventory
 }
 
 func (doc *yamlFinalization) finalize(markdownPath string, validate func(string) error) (string, []string, []string, error) {
@@ -527,7 +526,7 @@ func (doc *yamlFinalization) finalize(markdownPath string, validate func(string)
 	if err := validate(finished); err != nil {
 		return "", nil, nil, err
 	}
-	return finished, doc.secrets, doc.actions, nil
+	return finished, doc.inventory.secrets, doc.inventory.actions, nil
 }
 
 func (doc *yamlFinalization) applyRetention() error {
@@ -576,7 +575,7 @@ func (doc *yamlFinalization) collectSecretsAndAssembleTriggers() error {
 			compilerYamlLog.Printf("Assembled workflow triggers with on.workflow_call.secrets declarations")
 		}
 	}
-	doc.secrets = secrets
+	doc.inventory.secrets = secrets
 	doc.content = doc.envPrefix + bodyContent
 	return nil
 }
@@ -596,7 +595,7 @@ func (doc *yamlFinalization) mapPinsAndCollectActions() error {
 		return err
 	}
 	doc.content = bodyContent
-	doc.actions = CollectActionReferences(bodyContent)
+	doc.inventory.actions = CollectActionReferences(bodyContent)
 	return nil
 }
 
@@ -604,7 +603,7 @@ func (doc *yamlFinalization) prependHeader() error {
 	var yaml strings.Builder
 	yaml.Grow(96 * 1024)
 	data := doc.data
-	if err := doc.compiler.generateWorkflowHeader(&yaml, data, data.Document.FrontmatterHash, data.Document.BodyHash, doc.secrets, doc.actions, doc.repoConfig); err != nil {
+	if err := doc.compiler.generateWorkflowHeader(&yaml, data, data.Document.FrontmatterHash, data.Document.BodyHash, doc.inventory, doc.repoConfig); err != nil {
 		return fmt.Errorf("workflow header rendering could not complete; ensure lockfile metadata inputs are valid: %w", err)
 	}
 	yaml.WriteString(doc.content)
