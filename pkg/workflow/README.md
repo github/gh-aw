@@ -44,6 +44,8 @@ Only the agent job stages durable session files and passes its plan to redaction
 
 One Markdown scan covers the workflow, its imports and the assembled prompt fragments. Activation receives self-contained records for that workflow only. The lock header also includes repository agents the workflow did not reference. It deduplicates a copy of the records without reading the sources again.
 
+The compiler renders jobs once. Document finalization collects secrets and mapped actions before adding the header, so the manifest and safe updates describe the body, not the header itself. Adding secret declarations to a reusable workflow rebuilds only the preamble. After all document rewrites, the calling build validates and lints the exact bytes it will return, verify or write.
+
 During activation, prompt construction leaves placeholders for values that arrive later, such as a release ID from a custom job. It returns the bindings with the activation result. The agent and detection receive the same bindings: the agent substitutes the values into its copy of the prompt, while detection waits for the producer jobs and stages their values separately as untrusted evidence.
 
 Only the activation artifact supplies instructions and restores metadata. If activation exists, a failed download stops preparation. Without activation, detection skips that download and rejects any staged prompt. The assessment records "No prompt file found" rather than using the agent's copy, so workflow intent remains unavailable. Structural analysis requires activation and unified-session publication and excludes work-queue participants.

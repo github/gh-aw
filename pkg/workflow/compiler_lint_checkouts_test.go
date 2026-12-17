@@ -64,9 +64,9 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			job.Steps = append(job.Steps, tc.after)
 			source, positions := renderCheckoutLintTestJob(t, job)
 			if tc.windows {
-				doc := yamlFinalization{compiler: compiler, data: data, content: source}
+				doc := yamlFinalization{data: data, content: source, header: compiler.headerInputs(data), pins: compiler.finalPinContext()}
 				var err error
-				source, _, _, err = doc.finalize("checkout.md", func(string) error { return nil })
+				source, _, _, err = doc.finalize("checkout.md")
 				require.NoError(t, err)
 				require.Contains(t, source, "echo prepare")
 			}

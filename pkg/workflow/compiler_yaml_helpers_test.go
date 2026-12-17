@@ -378,7 +378,7 @@ func TestGenerateWorkflowBody(t *testing.T) {
 			}
 
 			var yaml strings.Builder
-			compiler.generateWorkflowPreamble(&yaml, tt.data, tt.data.Triggers.YAML)
+			generateWorkflowPreamble(&yaml, tt.data, tt.data.Triggers.YAML, false)
 			compiler.generateWorkflowJobsBody(&yaml, tt.data, NewJobManager())
 			result := yaml.String()
 

@@ -446,8 +446,8 @@ func TestCompilerWorkerCancelsFinalPinMapping(t *testing.T) {
 	}
 	const input = "        uses: source/action@0123456789012345678901234567890123456789 # v1\n"
 	doc := yamlFinalization{
-		compiler: parent.CloneForWorker(),
-		content:  input,
+		pins:    parent.CloneForWorker().finalPinContext(),
+		content: input,
 	}
 	err := doc.mapPinsAndCollectActions()
 	require.ErrorIs(t, lookupErr, context.Canceled)
@@ -457,7 +457,7 @@ func TestCompilerWorkerCancelsFinalPinMapping(t *testing.T) {
 	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	resolver.lookup = func(context.Context, string, string) (string, error) { return sha, nil }
 	parent.SetContext(t.Context())
-	retry := yamlFinalization{compiler: parent, content: input}
+	retry := yamlFinalization{pins: parent.finalPinContext(), content: input}
 	require.NoError(t, retry.mapPinsAndCollectActions())
 	require.Contains(t, retry.content, "actions/checkout@"+sha)
 }
@@ -482,8 +482,8 @@ func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
 		name   string
 	}{{discarded, "discarded"}, {discarded, "accepted"}, {accepted, "accepted"}} {
 		doc := yamlFinalization{
-			compiler: entry.worker,
-			content:  "        uses: source/" + entry.name + "@" + sha + " # v1\n",
+			pins:    entry.worker.finalPinContext(),
+			content: "        uses: source/" + entry.name + "@" + sha + " # v1\n",
 		}
 		require.NoError(t, doc.mapPinsAndCollectActions())
 		require.Contains(t, doc.content, "example/"+entry.name+"@"+sha)
