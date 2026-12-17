@@ -1286,6 +1286,8 @@ The following items track coverage and possible future requirements; they do not
 
 Sections 15.2 and 16.1/16.6 define the privacy and delivery contracts; §17.1.A maps existing implementation tests, while §17.1.2 distinguishes current coverage from tracked follow-ups. Changes to content capture, redaction, mirrors, exporter retries, fan-out, or shutdown behavior MUST update the corresponding test mapping. Revalidate the shipped compatibility contract with `make validate-otel-contract`. The 2026-12-06 v0.10.0 version-reference sync was checked with this target and passed.
 
+On 2026-12-12, §17.3 was synced to the current compiler source and the historical compatibility baseline was clarified. `make validate-otel-contract` was attempted but could not initialize its Go build cache because access to `/gh-aw-go-build` was denied; revalidation remains pending.
+
 ---
 
 ## 17. Compliance Testing
@@ -1394,12 +1396,12 @@ Level 3 extension tests MUST prove that the extension is additive. They MUST NOT
 
 ### 17.3 Implementation Map
 
-The following implementation areas are authoritative for the v0.4.0 compatibility baseline:
+The following implementation areas are authoritative for the historical v0.4.0 compatibility baseline, which remains the baseline for this v0.11.0 specification and T-OT-011:
 
 | Contract area | Implementation and tests |
 |---|---|
 | Frontmatter schema | `pkg/parser/schemas/main_workflow_schema.json`, `pkg/parser/schema_test.go` |
-| Compiler normalization and env injection | `pkg/workflow/observability_otlp.go`, `pkg/workflow/observability_otlp_test.go`, `pkg/workflow/safe_output_helpers_test.go` |
+| Compiler normalization and env injection | `pkg/workflow/feature_observability.go`, `pkg/workflow/observability_otlp_test.go`, `pkg/workflow/safe_output_helpers_test.go` |
 | Gateway credential scoping | `pkg/workflow/mcp_renderer.go`, `pkg/workflow/mcp_setup_generator.go`, `pkg/workflow/mcp_renderer_test.go` |
 | MCP access-control fixture contract | `specs/github-mcp-access-control-compliance/README.md` |
 | Replace-label fixture contract | `specs/replace-label-compliance/README.md` |

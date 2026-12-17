@@ -429,12 +429,15 @@ test("workflow gates read-only recomputation on successful write-isolated cleanu
   assert.match(workflow.split("\nsteps:\n")[1], /await collect\(\{ github, context, core \}\)/);
 });
 
-test("workflow checkpoints bounded reviews and stops rather than retrying incomplete shards", () => {
+test("workflow checkpoints bounded reviews and retries incomplete shards once", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../workflows/aw-issue-clustering.md"), "utf8");
-  assert.match(workflow, /at most four concurrent workers/);
-  assert.match(workflow, /Do not retry or take over incomplete shards/);
+  assert.match(workflow, /at most eight concurrent workers/);
+  assert.match(workflow, /retry that shard once with a fresh reader/);
+  assert.match(workflow, /Verify coverage again; if still incomplete, call\s+`report_incomplete`/);
   const reader = workflow.split("## agent: `cluster-evidence-reader`")[1];
   assert.match(reader, /before reading dossiers/);
+  assert.match(reader, /retain valid checkpointed reviews and finish the uncovered inputs/);
+  assert.match(reader, /do not investigate source code\s+or run history for every candidate/);
   assert.match(reader, /at most five dossiers per batch/);
   assert.match(reader, /Checkpoint after each batch/);
   assert.match(reader, /Return only the result path and counts/);
