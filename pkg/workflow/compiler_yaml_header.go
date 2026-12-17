@@ -97,7 +97,7 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 		}
 		agentInfo.EngineVersions = c.collectEngineVersionsForMetadata(data)
 		agentInfo.AgentImageRunner = data.AgentImageRunner
-		metadata := c.lockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, c.stopTime(data), c.workflowStrict(data), agentInfo)
+		metadata := c.lockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Triggers.RunGating.StopAfter, c.workflowStrict(data), agentInfo)
 		metadata.Docs = data.Metadata.Docs
 		metadata.DryRun = c.dryRun
 		if metadata.CompilerVersion == "" && c.GetActionTag() != "" {
@@ -135,7 +135,7 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	manifest.MemoryValidationScripts = collectMemoryValidationScripts(data)
 	manifest.MCPServers = manifestInventory(data, c.effectiveUseSamples(data))
 	manifest.ThreatDetection = collectDetectionPolicyForManifest(data)
-	manifest.Admission = c.admissionEnabled(data)
+	manifest.Admission = c.compileState.features.admission
 	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {
 		manifest.SafeOutputAuthorization = data.SafeOutputs.AuthorizationCoverage
 	}
@@ -290,7 +290,7 @@ func (c *Compiler) generateApprovalHeader(yaml *strings.Builder, data *WorkflowD
 	// Add stop-time comment if configured
 	if data.Triggers.RunGating.HasStopTime() {
 		yaml.WriteString("#\n")
-		cleanStopTime := stringutil.StripANSI(c.stopTime(data))
+		cleanStopTime := stringutil.StripANSI(data.Triggers.RunGating.StopAfter)
 		fmt.Fprintf(yaml, "# Effective stop-time: %s\n", cleanStopTime) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 

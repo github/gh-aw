@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -18,6 +19,46 @@ func TestCompilePolicy_SamplesForPinServicesDoesNotLoadRepoConfig(t *testing.T) 
 
 	assert.True(t, c.pinServices().useSamples)
 	assert.False(t, c.repoConfigLoaded, "reading the samples flag must not replace the repository pins")
+}
+
+func TestCompilePolicy_BoundGatesAcrossDryRun(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeAWJSON(t, ".", `{"admission":true,"model_routing":{"adaptive":true}}`)
+	const path = "triage.md"
+	c := newHostContractCompiler(t, "file", path)
+	source := adaptiveRoutingSource("\n  workflow_dispatch:\n  admission: false\n  stop-after: +1d", "")
+	writeWorkflowFile(t, ".", path, source)
+	data, err := c.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	before := snapshotWorkflowData(data)
+
+	// The lock appeared after parsing. Use its deadline, not the relative
+	// declaration or the time at which the source was parsed.
+	const deadline = "2030-01-02 03:04:05"
+	require.NoError(t, os.WriteFile("triage.lock.yml", []byte("GH_AW_STOP_TIME: "+deadline+"\n"), 0o600))
+	compile := func(dry bool) string {
+		t.Helper()
+		c.dryRun = dry
+		require.NoError(t, c.CompileWorkflowData(data, path))
+		content, err := os.ReadFile("triage.lock.yml")
+		require.NoError(t, err)
+		lock := string(content)
+		require.Contains(t, lock, `GH_AW_STOP_TIME: "`+deadline+`"`)
+		metadata, _, err := ExtractMetadataFromLockFile(lock)
+		require.NoError(t, err)
+		require.NotNil(t, metadata)
+		require.Equal(t, deadline, metadata.StopTime)
+		require.Contains(t, lock, "activation_admission.cjs")
+		require.Contains(t, lock, "conclusion_admission.cjs")
+		agent := extractJobSection(lock, "agent")
+		require.Equal(t, !dry, strings.Contains(agent, "GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}"))
+		require.Equal(t, !dry, strings.Contains(agent, prepareRoutingHistoryStepID))
+		require.Equal(t, before, snapshotWorkflowData(data))
+		return lock
+	}
+	normal := compile(false)
+	compile(true)
+	require.Equal(t, normal, compile(false))
 }
 
 func TestCompilePolicy_DirectInput(t *testing.T) {
