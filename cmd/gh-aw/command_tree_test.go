@@ -52,3 +52,18 @@ func TestCommandTreeCommandWritesPathsToStdout(t *testing.T) {
 		t.Fatalf("command tree output = %q, want %q", got, want)
 	}
 }
+
+func TestWorkQueueOperatorCommandsWriteToStdout(t *testing.T) {
+	for _, name := range []string{"replay", "stats"} {
+		cmd, _, err := rootCmd.Find([]string{"work-queue", name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cmd.Name() != name {
+			t.Fatalf("work-queue %s resolved to %s", name, cmd.Name())
+		}
+		if cmd.OutOrStdout() != os.Stdout {
+			t.Fatalf("work-queue %s output must not inherit the root command's stderr output", name)
+		}
+	}
+}

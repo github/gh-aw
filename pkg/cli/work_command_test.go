@@ -157,7 +157,7 @@ func TestWorkCommandRootHelpDoesNotInferRepository(t *testing.T) {
 			args = append(args, "work")
 		}
 		var output bytes.Buffer
-		executor.SetOut(&output)
+		command.SetOut(&output)
 		executor.SetArgs(args)
 		require.NoError(t, executor.Execute())
 		require.Contains(t, output.String(), command.Long)
