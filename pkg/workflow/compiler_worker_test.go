@@ -101,7 +101,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "batchState":
 			require.Equal(t, newBatchState(), worker.batchState)
 			require.NotEqual(t, reflect.ValueOf(parent.featureUsage).Pointer(), reflect.ValueOf(worker.featureUsage).Pointer())
-		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "sandboxedSteps", "importRequestBound":
+		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "importRequestBound":
 			require.True(t, b.IsZero(), "inherited scratch %s", name)
 		default:
 			t.Errorf("classify Compiler.%s as copied, synchronized or isolated", name)

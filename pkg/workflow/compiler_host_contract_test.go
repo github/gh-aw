@@ -544,6 +544,15 @@ sandbox:
 steps:
   - run: echo agent
     network: {}
+pre-steps:
+  - run: echo pre
+    network: {}
+pre-agent-steps:
+  - run: echo before
+    network: {}
+post-steps:
+  - run: echo post
+    network: {}
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -559,8 +568,15 @@ jobs:
 Run the task.
 `
 	c := newHostContractCompiler(t, "string", "valid.md")
+	invalid := strings.Replace(source, "echo post", "gh issue create --title bug", 1)
+	_, err := c.ParseWorkflowString(invalid, "valid.md")
+	require.ErrorContains(t, err, "safe-outputs.create-issue")
 	data, err := c.ParseWorkflowString(source, "valid.md")
 	require.NoError(t, err)
+	require.Equal(t, 4, data.SandboxedAgentStepCount)
+	for i, section := range []string{data.Steps, data.PreSteps, data.PreAgentSteps, data.PostSteps} {
+		require.Regexp(t, fmt.Sprintf(`GH_AW_AWF_STEP_INDEX: ["']?%06d`, i+1), section)
+	}
 	// Fail after building jobs, then compile an already parsed workflow.
 	// Use a different release so the batch's once-per-release warning still fires for valid.md.
 	bad := strings.Replace(source, "engine: copilot", "engine: claude", 1)
@@ -571,6 +587,8 @@ Run the task.
 	before := len(c.BatchReport().Diagnostics)
 	got, err := c.CompileToYAML(data, "valid.md")
 	require.NoError(t, err)
+	require.Regexp(t, `GH_AW_AWF_STEP_INDEX: ["']?000005`, got)
+	require.Regexp(t, `GH_AW_AWF_STEP_INDEX: ["']?000006`, got)
 	fresh := newHostContractCompiler(t, "string", "valid.md")
 	parsed, err := fresh.ParseWorkflowString(source, "valid.md")
 	require.NoError(t, err)
