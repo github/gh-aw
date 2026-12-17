@@ -47,7 +47,7 @@ Cancelling claimed Work would enforce `max_count` exactly, including while work 
 
 - A reader built before this change rejects a ledger containing `max_count_exceeded` (`reason_invalid`). Every reader of a shared ledger must be upgraded before any pool sets `max_count`.
 - The cap is enforced only at dispatcher ticks. Submissions are not checked against it, so a pool can exceed `max_count` between ticks.
-- `claimed` Work counts toward the cap but is never evicted. If `max_count` is at or below the pool's `concurrency`, claimed Work can fill the cap and every `available` Work is evicted before dispatch. The reference docs say to set `max_count` above `concurrency`. The validators check only the range 1–4,096 and do not enforce this relation.
+- `claimed` Work counts toward the cap but is never evicted. A pool holds at most `concurrency` Claims, so a `max_count` at or below `concurrency` would let claimed Work fill the cap and evict every `available` Work before dispatch. The settings parser and both policy validators reject `max_count` at or below the pool's `concurrency`, so the cap always leaves room for `available` Work.
 - Evicted Work is terminal (`cancelled`). The protocol does not re-queue it.
 
 #### Neutral
