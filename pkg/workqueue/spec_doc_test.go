@@ -86,7 +86,7 @@ func specStaleLines(source string) []string {
 func TestSpecDoc(t *testing.T) {
 	t.Run("documents the version-6 work-queue tool in the generated frontmatter reference", func(t *testing.T) {
 		source := readSpecFile(t, "docs/src/content/docs/reference/frontmatter-full.md")
-		start := strings.Index(source, "  # Read the version-5 activation snapshot")
+		start := strings.Index(source, "  # Read the version-6 activation snapshot")
 		require.Greater(t, start, -1)
 		end := strings.Index(source[start:], "  # Cache memory MCP configuration")
 		require.Greater(t, end, -1)
@@ -94,6 +94,7 @@ func TestSpecDoc(t *testing.T) {
 		assert.Regexp(t, `(?m)^  work-queue:\s*$`, queue)
 		assert.Contains(t, queue, "work-queue: null")
 		assert.Contains(t, queue, "worker: true")
+		assert.Contains(t, queue, "work_queue_assignment {version: 6, dispatch_id}")
 		assert.NotRegexp(t, `\bstorage:`, queue)
 		assert.NotRegexp(t, `(?i)version-3|installed`, queue)
 	})
