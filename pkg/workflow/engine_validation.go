@@ -74,8 +74,7 @@ func (c *Compiler) validateEngineVersion(workflowData *WorkflowData) error {
 		"and may introduce vulnerabilities or breaking changes. " +
 		"Pin the engine version to a specific version for reproducibility and security."
 
-	c.emitDiagnostic(console.FormatWarningMessageStderr(warningMsg))
-	c.IncrementWarningCount()
+	c.emitCountedWarning(console.FormatWarningMessageStderr(warningMsg))
 	return nil
 }
 

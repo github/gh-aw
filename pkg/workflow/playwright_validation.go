@@ -107,9 +107,8 @@ func (c *compilerInputs) emitPlaywrightBrowserInstallWarning(workflowData *Workf
 		return
 	}
 
-	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
+	c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
 		"custom steps install Playwright browser engines. Remove those installation commands and use `tools.playwright.browsers` instead; the compiler provisions the selected browsers before the agent starts."))
-	c.IncrementWarningCount()
 }
 
 func hasPlaywrightBrowserInstallStep(workflowData *WorkflowData) bool {

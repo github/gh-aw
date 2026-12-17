@@ -149,8 +149,7 @@ func (c *compilerInputs) validateAppTokenPermissions(workflow map[string]any, st
 				if strict {
 					return fmt.Errorf("strict mode: %s", msg)
 				}
-				c.emitDiagnostic(console.FormatWarningMessage(msg))
-				c.IncrementWarningCount()
+				c.emitCountedWarning(console.FormatWarningMessage(msg))
 			}
 			if hasExplicitAppTokenPermission(with) {
 				continue
@@ -163,8 +162,7 @@ func (c *compilerInputs) validateAppTokenPermissions(workflow map[string]any, st
 			if strict {
 				return fmt.Errorf("strict mode: %s", msg)
 			}
-			c.emitDiagnostic(console.FormatWarningMessage(msg))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(console.FormatWarningMessage(msg))
 		}
 	}
 	return nil

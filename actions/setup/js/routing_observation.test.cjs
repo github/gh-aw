@@ -704,6 +704,8 @@ describe("routing.observation in the unified session", () => {
         });
       const setupRun = (subAgentModels, baselineModel = "claude-sonnet-5.5") => {
         const root = prepare(fixtures.runDir(routed.id));
+        const usage = proxyRecords(root, "token-usage.jsonl").map(record => (record.purpose || !baselineModel ? record : { ...record, baseline_model: baselineModel, baseline_ai_credits: 0.25 }));
+        fs.writeFileSync(path.join(root, PROXY_LOGS, "token-usage.jsonl"), usage.map(record => JSON.stringify(record)).join("\n") + "\n");
         fs.mkdirSync(path.join(root, "runtime"), { recursive: true });
         fs.writeFileSync(
           path.join(root, "runtime/aw_info.json"),
@@ -726,6 +728,7 @@ describe("routing.observation in the unified session", () => {
       expect(distinctEvents.find(event => event.type === "model.baseline_estimate")?.data).toMatchObject({
         mainRequests: 4,
         pricedRequests: 4,
+        aic: 1,
         unattributedRequests: 0,
         complete: true,
       });
@@ -1217,7 +1220,8 @@ describe("routing.observation in the unified session", () => {
       expect(verdicts(passWithEvents).map(e => e.data)).toEqual([{ outcome: "success" }]);
       expect(verdicts(passWithEvents).map(e => e.data)).toEqual(verdicts(passWithoutEvents).map(e => e.data));
       expect(baselineOf(passWithEvents)).toEqual(baselineOf(passWithoutEvents));
-      expect(baselineOf(passWithEvents)[0]).toMatchObject({ estimated: true, baselineModel: "claude-sonnet-4.6", mainRequests: 4, pricedRequests: 4, unattributedRequests: 0, complete: true });
+      // Older AWF records have no quotes. Neither proxy-events nor a local price override can supply them.
+      expect(baselineOf(passWithEvents)[0]).toMatchObject({ estimated: true, baselineModel: "claude-sonnet-4.6", mainRequests: 4, pricedRequests: 0, unpricedRequests: 4, unattributedRequests: 0, complete: false });
       expect(passWithEvents.filter(e => e.type === "firewall.token_usage")).toHaveLength(passWithoutEvents.filter(e => e.type === "firewall.token_usage").length);
       expect(passWithEvents.filter(e => e.type === "firewall.model_routing")).toHaveLength(passWithoutEvents.filter(e => e.type === "firewall.model_routing").length);
       expect(passWithEvents.filter(e => e.type === "firewall.steering")).toHaveLength(1);

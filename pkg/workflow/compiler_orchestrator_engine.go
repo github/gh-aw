@@ -304,8 +304,7 @@ func (c *Compiler) applyEngineOverride(engineSetting string, engineConfig *Engin
 		return engineSetting, engineConfig
 	}
 	if engineSetting != "" && engineSetting != c.engineOverride {
-		c.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("Command line --engine %s overrides markdown file engine: %s", c.engineOverride, engineSetting)))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(fmt.Sprintf("Command line --engine %s overrides markdown file engine: %s", c.engineOverride, engineSetting)))
 	}
 	if engineConfig != nil {
 		engineConfig.ID = c.engineOverride

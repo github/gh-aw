@@ -192,7 +192,10 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	if endpoint := resolveBYOKGenAIEndpoint(data); endpoint != "" {
 		writeFormattedYAML(yaml, "          GH_AW_INFO_GENAI_ENDPOINT: %q\n", endpoint)
 	}
-	if modelConfigured {
+	if isModelRoutingEnabled(data) && data.Engine.ModelRouting.SizeAlias != "" {
+		// Routing clears data.Model, but the no-routing baseline still needs the authored alias.
+		writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: %q\n", data.Engine.ModelRouting.SizeAlias)
+	} else if modelConfigured {
 		// data.Model may reference an experiment variant as needs.activation.outputs.<name>
 		// (rewritten from engine.model: ${{ experiments.<name> }} for jobs downstream of
 		// activation), or the activation job's resolved model expression. This step runs
@@ -200,6 +203,9 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 		// rather than via the needs context.
 		infoModel := activationModelExpression(data)
 		writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: \"%s\"\n", infoModel)
+		if isModelRoutingEnabled(data) && (data.Model == "auto" || data.Model == "agent" || containsExpression(data.Model)) {
+			yaml.WriteString("          GH_AW_INFO_MODEL_AUTHORED: \"true\"\n")
+		}
 		// When the model expression resolves empty, the harness uses GH_AW_MODEL_FALLBACK.
 		// Publish the same fallback so activation checks the model the harness will use.
 		if policy.agentVar != "" && containsExpression(data.Model) && !isModelRoutingUnconditional(data) {

@@ -981,11 +981,21 @@ func TestPiEngine_GetExecutionSteps_ModelRouting(t *testing.T) {
 	assert.NotContains(t, step, "GH_AW_PI_MODEL:")
 	assert.NotContains(t, step, "GH_AW_PI_NATIVE_PROVIDER:")
 	assert.NotContains(t, step, "GH_AW_PI_MODEL_ID:")
+	assert.Contains(t, step, "GH_AW_PI_BASELINE_ARGS:")
+	assert.NotContains(t, step, "GH_AW_PI_ARGS:")
 	assert.NotContains(t, step, "--model aw-gateway/gpt-5.6-sol")
 	assert.NotContains(t, step, "--thinking high")
 	assert.NotContains(t, step, "--model fixed-model")
 	assert.Contains(t, step, "--custom-flag kept")
 	assert.Contains(t, step, `--model "aw-gateway/$(cat /tmp/gh-aw/pi-routing-model)"`)
+
+	workflowData.Engine.Driver = "pi_rpc_driver.cjs"
+	workflowData.Engine.Args = []string{"--name", "--model", "--thinking=high", "-m", "fixed-model", "--", "--thinking", "low"}
+	env := make(map[string]string)
+	NewPiEngine().applyPiConfigEnv(env, NewMainEngineRun(workflowData))
+	assert.JSONEq(t, `["--thinking=high","-m","fixed-model"]`, env["GH_AW_PI_BASELINE_ARGS"])
+	assert.NotContains(t, env["GH_AW_PI_ARGS"], "fixed-model")
+	assert.NotContains(t, env["GH_AW_PI_ARGS"], "--thinking=high")
 }
 
 func TestPiEngineUsesAgentErrorDetection(t *testing.T) {
