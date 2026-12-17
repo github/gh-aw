@@ -296,13 +296,16 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, in jobInp
 	if err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
 	}
-	return doc.finalize(markdownPath, func(content string) error {
+	content, secrets, actions, err := doc.finalize(markdownPath, func(content string) error {
 		if err := c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content); err != nil || !c.lint {
 			return err
 		}
 		refs := c.compilerGeneratedActionRefs(workflowData, doc.data.SafeOutputs)
 		return c.lintFinalWorkflow(workflowData, content, markdownPath, refs)
 	})
+	// Safe updates use the same selectors as the manifest, even when the header is omitted.
+	c.compileState.dynamicSecretReferences = doc.inventory.dynamicSecretReferences
+	return content, secrets, actions, err
 }
 
 func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput, requireSelfHostedRunners bool, yamlContent string) error { //nolint:largefunc // Validators share the parsed final document.
