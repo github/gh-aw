@@ -157,13 +157,25 @@ func TestDetectionAuthoredCheckoutAndAgentExpressions(t *testing.T) {
 }
 
 func TestDetectionRejectsAgentOnlyCheckoutCredentials(t *testing.T) {
-	for _, token := range []string{"${{ steps.mint.outputs.token }}", "${{ steps['mint'].outputs.token }}", "${{ env.CHECKOUT_TOKEN }}"} {
-		data := &WorkflowData{
-			Checkout:    checkout.Resolved{Entries: []*CheckoutConfig{{GitHubToken: token}}},
-			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-		}
-		_, err := newJobBuilderCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
-		require.ErrorContains(t, err, "configure checkout.github-token with a secret or checkout.github-app")
+	for _, tt := range []struct {
+		name  string
+		entry *CheckoutConfig
+		want  string
+	}{
+		{"target step token", &CheckoutConfig{Repository: "org/target", Path: "target", GitHubToken: "${{ steps.mint.outputs.token }}"}, `checkout "checkout_0": github-token references the "steps" context`},
+		{"bracket step token", &CheckoutConfig{GitHubToken: "${{ steps['mint'].outputs.token }}"}, `checkout "root": github-token references the "steps" context`},
+		{"root environment token", &CheckoutConfig{GitHubToken: "${{ env.CHECKOUT_TOKEN }}"}, `checkout "root": github-token references the "env" context`},
+		{"root App selector", &CheckoutConfig{GitHubApp: &GitHubAppConfig{AppID: "${{ env.USE_APP && vars.APP_ID || '' }}", PrivateKey: "${{ secrets.APP_KEY }}"}}, `checkout "root": github-app.client-id references the "env" context`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{
+				Checkout:    checkout.Resolved{Entries: []*CheckoutConfig{tt.entry}},
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+			}
+			_, err := newJobBuilderCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
+			require.ErrorContains(t, err, tt.want)
+			require.ErrorContains(t, err, "https://github.github.com/gh-aw/reference/faq/#why-does-threat-detection-reject-my-checkout-credentials")
+		})
 	}
 }
 

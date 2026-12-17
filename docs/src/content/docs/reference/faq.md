@@ -693,6 +693,16 @@ imports:
 
 See [Self-Contained Lock Files](/gh-aw/reference/imports/#self-contained-lock-files-inlined-imports-true).
 
+### Why does threat detection reject my checkout credentials?
+
+When the agent produces a patch, [threat detection](/gh-aw/reference/threat-detection/) runs in a separate job and checks out the same repositories at the recorded commits. The compiler rejects checkout authentication that refers to `steps`, `env`, `job`, `matrix`, or `strategy`: those contexts do not carry the agent job's values into detection.
+
+The error identifies the checkout and credential field. `root` is the default checkout of the workflow repository. For a `github-app` error, check both the checkout entry and any top-level `github-app` it inherits, including from imports. A step-produced token cannot be passed to detection by adding a `github.job` condition around the reference.
+
+When both jobs can use the same authorization policy, use a read-only secret scoped to the checkout repository (for example, `github-token: ${{ secrets.CHECKOUT_READ_TOKEN }}` on that entry), or a repository-scoped `checkout.github-app` with inputs such as `${{ vars.READ_APP_ID }}` and `${{ secrets.READ_APP_PRIVATE_KEY }}`. With the App configuration, each job mints its own token. See [checkout configuration options](/gh-aw/reference/checkout/#configuration-options).
+
+If agent checkout must keep its job-local credential and detection must use different authorization, there is no separate detection checkout credential setting. `safe-outputs-github-app` is for the publishing job, not detection. Do not copy tokens through job outputs, substitute a broader credential, or disable detection to make compilation pass.
+
 ### My workflow checkout is very slow because my repository is a large monorepo. How can I speed it up?
 
 Use **sparse checkout** to fetch only the paths your workflow needs:

@@ -7,6 +7,8 @@ import (
 	yaml "github.com/goccy/go-yaml"
 )
 
+const detectionCheckoutAuthFAQURL = "https://github.github.com/gh-aw/reference/faq/#why-does-threat-detection-reject-my-checkout-credentials"
+
 type detectionCheckout struct {
 	key    string
 	index  int
@@ -55,16 +57,27 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 		}
 	}
 	for _, checkout := range entries {
-		values := []string{checkout.entry.token}
-		if app := checkout.entry.githubApp; app != nil {
-			values = append(values, app.AppID, app.PrivateKey, app.Owner)
-			values = append(values, app.Repositories...)
+		type authField struct{ name, value string }
+		tokenField := "github-token"
+		if checkout.stepID != "" {
+			tokenField = "with.token"
 		}
-		for _, value := range values {
-			for _, reference := range interpolationReferences(value) {
+		fields := []authField{{tokenField, checkout.entry.token}}
+		if app := checkout.entry.githubApp; app != nil {
+			fields = append(fields,
+				authField{"github-app.client-id", app.AppID},
+				authField{"github-app.private-key", app.PrivateKey},
+				authField{"github-app.owner", app.Owner},
+			)
+			for _, repository := range app.Repositories {
+				fields = append(fields, authField{"github-app.repositories", repository})
+			}
+		}
+		for _, field := range fields {
+			for _, reference := range interpolationReferences(field.value) {
 				switch strings.ToLower(reference[0]) {
 				case "steps", "env", "job", "matrix", "strategy":
-					return nil, fmt.Errorf("threat detection cannot replay %s authentication from the agent-only %s context; configure checkout.github-token with a secret or checkout.github-app so detection can obtain its own credentials", checkout.key, reference[0])
+					return nil, fmt.Errorf("threat detection cannot replay checkout %q: %s references the %q context, which is not shared with the detection job. Use a credential the detection job can obtain independently for the same repository without broadening access. See %s", checkout.key, field.name, reference[0], detectionCheckoutAuthFAQURL)
 				}
 			}
 		}
