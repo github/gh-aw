@@ -104,6 +104,32 @@ func TestOutputAssemblyUsesBuildEngineAndSource(t *testing.T) {
 	require.NotContains(t, conclusion, c.markdownPath)
 }
 
+func TestOutputAssemblyCountsOnlyBoundSetupSteps(t *testing.T) {
+	c := NewCompiler()
+	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding()}
+	def := &EngineDefinition{ID: "project-engine", Behaviors: &EngineBehaviorDefinition{
+		Installation: &EngineInstallationDefinition{Version: "3.2.1"},
+	}}
+	engine, err := NewBehaviorDefinedEngine(def)
+	require.NoError(t, err)
+	require.NoError(t, c.engineRegistry.Register(engine))
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: def.ID},
+		SafeOutputs: &SafeOutputsConfig{
+			GitHubApp:          &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}"},
+			CreatePullRequests: &CreatePullRequestsConfig{},
+		},
+	}
+	job, _, err := c.assembleConsolidatedSafeOutputsJob(in, data, "agent")
+	require.NoError(t, err)
+	steps := strings.Join(job.Steps, "")
+	mint := strings.Index(steps, "id: safe-outputs-app-token")
+	checkout := strings.Index(steps, "name: Checkout repository")
+	require.NotEqual(t, -1, mint)
+	require.NotEqual(t, -1, checkout)
+	require.Less(t, mint, checkout)
+}
+
 func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 	stagedFileScript := &SafeScriptConfig{ConnectorInputSchema: map[string]any{
 		"properties": map[string]any{
