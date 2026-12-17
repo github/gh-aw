@@ -439,11 +439,11 @@ func (c *Compiler) augmentPermissionsForAdaptiveRouting(data *WorkflowData, perm
 // It runs after conclusion, which builds the unified session the verdict lives in,
 // and writes through repo-memory's save loop with its own contents: write token.
 // No concurrency group: the save loop converges concurrent writers itself.
-func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
+func (c *Compiler) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowData) error {
 	if !c.adaptiveRoutingActive(data) {
 		return nil
 	}
-	if _, exists := c.jobManager.GetJob(string(constants.ConclusionJobName)); !exists {
+	if _, exists := jobs.GetJob(string(constants.ConclusionJobName)); !exists {
 		return errors.New("model-routing.adaptive requires the conclusion job, which publishes the run's unified session")
 	}
 	permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
@@ -452,7 +452,7 @@ func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
 	if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
 		jobCond = BuildAnd(jobCond, prCond)
 	}
-	return c.jobManager.AddJob(&Job{
+	return jobs.AddJob(&Job{
 		Name:           pushRoutingHistoryJobName,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Needs:          []string{string(constants.ActivationJobName), string(constants.AgentJobName), string(constants.ConclusionJobName)},
