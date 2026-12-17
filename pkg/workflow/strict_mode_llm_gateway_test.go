@@ -351,8 +351,8 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 				t.Errorf("Expected %q only in GitHub bundle: narrow=%v bundle=%v", domain, narrow, bundle)
 			}
 		}
-		if compiler.GetWarningCount() != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.GetWarningCount())
+		if compiler.BatchReport().WarningCount != 0 {
+			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 

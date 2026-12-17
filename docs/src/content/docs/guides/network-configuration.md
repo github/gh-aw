@@ -95,7 +95,7 @@ See [Network Permissions - Protocol-Specific Filtering](/gh-aw/reference/network
 
 ## Strict Mode and Ecosystem Identifiers
 
-Workflows use [strict mode](/gh-aw/reference/frontmatter/#strict-mode-strict) by default. Listing an individual domain that belongs to a known ecosystem (such as `pypi.org`) produces an informational recommendation to use its ecosystem identifier (such as `python`); it does not reject the domain. Custom hostnames are also allowed while strict mode is enabled. Only the catch-all wildcard `*` is rejected; supported wildcard domain patterns are described in [Wildcard Domain Patterns](/gh-aw/reference/network/#wildcard-domain-patterns).
+Workflows use [strict mode](/gh-aw/reference/frontmatter/#strict-mode-strict) by default. Listing an individual domain that belongs to a known ecosystem (such as `pypi.org`) produces informational guidance about its optional ecosystem identifier (such as `python`); it does not reject the domain. Ecosystem identifiers may grant broader access to additional domains and subdomains, so keep individual domains for narrower access. Custom hostnames are also allowed while strict mode is enabled. Only the catch-all wildcard `*` is rejected; supported wildcard domain patterns are described in [Wildcard Domain Patterns](/gh-aw/reference/network/#wildcard-domain-patterns).
 
 See [Strict Mode Validation](/gh-aw/reference/network/#strict-mode-validation) for details.
 
@@ -112,10 +112,10 @@ network:
 
 ## Security Best Practices
 
-1. **Start minimal** - Only add ecosystems you actually use
-2. **Use ecosystem identifiers** - Don't list individual domains (use `python` instead of `pypi.org`, `files.pythonhosted.org`, etc.)
+1. **Start minimal** - Only add network access you actually need
+2. **Choose the narrowest access** - List individual domains for narrower access; use ecosystem identifiers when you need their broader bundles
 3. **Keep strict mode enabled** - Provides enhanced security validation (enabled by default)
-4. **Add incrementally** - Start with `defaults`, add ecosystems as needed based on firewall denials
+4. **Add incrementally** - Start with `defaults`, add domains or ecosystems as needed based on firewall denials
 
 ## Troubleshooting Firewall Blocking
 
