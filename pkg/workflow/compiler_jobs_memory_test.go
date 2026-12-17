@@ -8,8 +8,49 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/stretchr/testify/require"
 )
+
+func TestOptionalJobsUseSuppliedGraphAfterConflict(t *testing.T) {
+	c := NewCompiler()
+	newInputs := func() outputJobInputs {
+		in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding(), markdownPath: "example.md"}
+		for _, name := range []string{"activation", "agent", "safe_outputs", "conclusion"} {
+			require.NoError(t, in.jobs.AddJob(&Job{Name: name}))
+		}
+		return in
+	}
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: "copilot"},
+		Evals:  evals.Config{Questions: []evals.Question{{ID: "q1", Question: "Does it build?"}}},
+		Tools: &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{
+			Memories: []RepoMemoryEntry{{ID: "test-memory", BranchName: "memory-branch"}},
+		}}},
+	}
+	custom := map[string]any{"needs": "agent", "runs-on": "ubuntu-latest", "steps": []any{map[string]any{"run": "echo done"}}}
+	conflict := *data
+	conflict.Jobs = map[string]any{"push_repo_memory": custom, "push_evals_state": custom}
+	failed := newInputs()
+	require.ErrorContains(t, c.assembleOptionalJobs(failed, &conflict, true), "job 'push_repo_memory' already exists")
+	require.Contains(t, failed.jobs.GetAllJobs(), "evals")
+
+	data.Jobs = map[string]any{"report": custom}
+	in := newInputs()
+	require.NoError(t, c.assembleOptionalJobs(in, data, true))
+	jobs := in.jobs.GetAllJobs()
+	require.Equal(t, []string{"agent"}, jobs["report"].Needs)
+	require.Contains(t, jobs["push_repo_memory"].Needs, "safe_outputs")
+	require.Contains(t, jobs["push_repo_memory"].Needs, "evals")
+	require.Equal(t, []string{"push_repo_memory", "push_evals_state"}, jobs["conclusion"].Needs)
+	require.Empty(t, failed.jobs.GetAllJobs()["conclusion"].Needs)
+
+	disabled := newInputs()
+	require.NoError(t, c.assembleOptionalJobs(disabled, &WorkflowData{}, true))
+	require.Len(t, disabled.jobs.GetAllJobs(), 4)
+	require.Nil(t, c.jobManager)
+}
 
 // ========================================
 // Repo Memory and Cache Memory Job Tests
@@ -56,7 +97,7 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 	compiler.jobManager.AddJob(agentJob)
 
 	// Build safe outputs jobs (creates detection job when threat detection is enabled)
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -119,7 +160,7 @@ func TestJobsWithRepoMemoryWithoutConsolidatedSafeOutputs(t *testing.T) {
 	compiler.jobManager.AddJob(activationJob)
 	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -175,7 +216,7 @@ func TestJobsWithCacheMemoryDependencies(t *testing.T) {
 	compiler.jobManager.AddJob(agentJob)
 
 	// Build safe outputs jobs (creates detection job when threat detection is enabled)
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -241,7 +282,7 @@ func TestUpdateCacheMemoryJobHasWorkflowIDEnv(t *testing.T) {
 	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -295,7 +336,7 @@ func TestUpdateCacheMemoryJobConditionRequiresAgentSuccess(t *testing.T) {
 	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -345,7 +386,7 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -392,7 +433,7 @@ func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
 	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -440,7 +481,7 @@ func TestUpdateCacheMemoryJobSkippedForRestoreOnlyCaches(t *testing.T) {
 	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 

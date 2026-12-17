@@ -40,7 +40,7 @@ func (c *Compiler) validatePromptTools(engines engineBinding, data *WorkflowData
 	for _, entry := range data.Prompt.PromptImports {
 		contents = append(contents, entry.Markdown)
 	}
-	contents = append(contents, c.collectRuntimeImportMarkdownForCompilerAnalysis(data))
+	contents = append(contents, c.collectRuntimeImportMarkdownForCompilerAnalysis(c.markdownPath, data))
 	var capabilities EngineCapabilities
 	if engine, err := engines.getAgenticEngine(ResolveEngineID(data)); err == nil {
 		capabilities = engine.GetCapabilities()

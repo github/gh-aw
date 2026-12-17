@@ -26,18 +26,18 @@ func TestStructuralDiffJobEligibility(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 	const message = "structural diff capture requires a workflow with activation and unified-session publication"
-	require.EqualError(t, NewCompiler().addStructuralDiffJob(data, false), message)
+	require.EqualError(t, NewCompiler().addStructuralDiffJob(NewJobManager(), data, false), message)
 
-	compiler := newJobBuilderCompiler()
-	require.NoError(t, compiler.addStructuralDiffJob(data, true))
-	job, ok := compiler.jobManager.GetJob(structuralDiffsJobName)
+	jobs := NewJobManager()
+	require.NoError(t, NewCompiler().addStructuralDiffJob(jobs, data, true))
+	job, ok := jobs.GetJob(structuralDiffsJobName)
 	require.True(t, ok)
 	assert.Equal(t, []string{"activation", "agent"}, job.Needs)
 	assert.Equal(t, "always() && !cancelled() && needs.agent.result != 'skipped' && needs.agent.result != 'cancelled'", job.If)
 
 	data.Tools.WorkQueue.Config.Enabled = true
 	data.Tools.WorkQueue.Config.Worker = true
-	require.EqualError(t, NewCompiler().addStructuralDiffJob(data, true), message)
+	require.EqualError(t, NewCompiler().addStructuralDiffJob(NewJobManager(), data, true), message)
 }
 
 func TestStructuralDiffJobConsumers(t *testing.T) {

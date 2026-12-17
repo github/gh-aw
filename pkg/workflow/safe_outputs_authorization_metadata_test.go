@@ -42,7 +42,7 @@ func TestCustomJobStagingWithoutAuthorization(t *testing.T) {
 			}
 			config := authorizationTestConfig(t, raw)
 			compiler := newJobBuilderCompiler()
-			_, err := compiler.buildSafeJobs(&WorkflowData{SafeOutputs: config}, false)
+			_, err := compiler.buildSafeJobs(compiler.outputInputs(compiler.markdownPath), &WorkflowData{SafeOutputs: config}, false)
 			require.NoError(t, err)
 			job, exists := compiler.jobManager.GetJob("notify")
 			require.True(t, exists)

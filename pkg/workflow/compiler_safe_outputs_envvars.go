@@ -14,11 +14,11 @@ var consolidatedSafeOutputsEnvvarsLog = logger.New("workflow:compiler_safe_outpu
 
 // buildJobLevelSafeOutputEnvVars builds environment variables that should be set at the job level
 // for the consolidated safe_outputs job. These are variables that are common to all safe output steps.
-func (c *Compiler) buildJobLevelSafeOutputEnvVars(data *WorkflowData, workflowID string) map[string]string {
+func (c *Compiler) buildJobLevelSafeOutputEnvVars(data *WorkflowData, markdownPath string) map[string]string {
 	envVars := c.addIssueLabelEnv(make(map[string]string))
 	addObjectPackLimitEnv(envVars)
 	addJobLevelWorkQueueEnvVars(envVars, data)
-	c.addJobLevelWorkflowMetadata(envVars, data, workflowID)
+	c.addJobLevelWorkflowMetadata(envVars, data, markdownPath)
 	addJobLevelEngineMetadata(envVars, data)
 	addJobLevelCommandMetadata(envVars, data)
 	c.addJobLevelSafeOutputConfig(envVars, data)
@@ -65,9 +65,10 @@ func addJobLevelWorkQueueEnvVars(envVars map[string]string, data *WorkflowData) 
 	}
 }
 
-func (c *Compiler) addJobLevelWorkflowMetadata(envVars map[string]string, data *WorkflowData, workflowID string) {
+func (c *Compiler) addJobLevelWorkflowMetadata(envVars map[string]string, data *WorkflowData, markdownPath string) {
 	// Set GH_AW_WORKFLOW_ID to the workflow ID (filename without extension)
 	// This is used for branch naming in create_pull_request and other operations
+	workflowID := GetWorkflowIDFromPath(markdownPath)
 	envVars["GH_AW_WORKFLOW_ID"] = fmt.Sprintf("%q", workflowID)
 
 	// Set GH_AW_CALLER_WORKFLOW_ID to uniquely identify the calling workflow at runtime.
@@ -91,7 +92,7 @@ func (c *Compiler) addJobLevelWorkflowMetadata(envVars map[string]string, data *
 		if sourceURL != "" {
 			envVars["GH_AW_WORKFLOW_SOURCE_URL"] = fmt.Sprintf("%q", sourceURL)
 		}
-	} else if localURL := buildLocalWorkflowSourceURL(c.markdownPath); localURL != "" {
+	} else if localURL := buildLocalWorkflowSourceURL(markdownPath); localURL != "" {
 		// For local workflows (no external source), point to the markdown file in the repo
 		// so that failure issue links resolve to the workflow source rather than "#".
 		envVars["GH_AW_WORKFLOW_SOURCE_URL"] = fmt.Sprintf("%q", localURL)
@@ -185,7 +186,7 @@ func (c *Compiler) addJobLevelSafeOutputConfig(envVars map[string]string, data *
 		}
 	}
 
-	// Note: GH_AW_CI_TRIGGER_TOKEN is added at the step level (in buildHandlerManagerStep)
+	// Note: GH_AW_CI_TRIGGER_TOKEN is added at the step level (in buildBoundHandlerManagerStep)
 	// rather than job level, since only the Process Safe Outputs step needs it,
 	// and only when create-pull-request or push-to-pull-request-branch is configured.
 

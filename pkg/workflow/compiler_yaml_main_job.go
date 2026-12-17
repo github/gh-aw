@@ -44,7 +44,7 @@ type preparedAgent struct {
 }
 
 // generateMainJobSteps returns the post-installation inputs for the rest of the main job.
-func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]stepFragmentPosition) (*WorkflowData, error) {
+func (c *Compiler) generateMainJobSteps(in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]stepFragmentPosition) (*WorkflowData, error) {
 	compilerYamlLog.Printf("Generating main job steps for workflow: %s", data.DisplayName)
 	stepSections, err := prepareDetectionCheckoutStepSections(data)
 	if err != nil {
@@ -66,14 +66,14 @@ func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowDat
 	}
 
 	// Phase 2: Runtime detection, custom steps, and workspace setup
-	effectiveCustomSteps, customStepsContainCheckout, err := c.generateRuntimeAndWorkspaceSetupSteps(yaml, data, stepSections.customSteps, needsCheckout, bindings)
+	effectiveCustomSteps, customStepsContainCheckout, err := c.generateRuntimeAndWorkspaceSetupSteps(in.engineBinding, yaml, data, stepSections.customSteps, needsCheckout, bindings)
 	if err != nil {
 		return nil, err
 	}
 	needsGitConfig := needsCheckout || customStepsContainCheckout
 
 	// Phase 3: Engine installation, MCP setup, and pre-agent preparation
-	agent, err := c.generateEngineInstallAndPreAgentSteps(yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, needsGitConfig, agentJobNeeds)
+	agent, err := c.generateEngineInstallAndPreAgentSteps(in, yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, needsGitConfig, agentJobNeeds)
 	if err != nil {
 		return nil, err
 	}
@@ -89,14 +89,14 @@ func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowDat
 
 	// Phase 4: Agent execution and immediate post-agent steps
 	yaml.WriteString(c.buildCaptureDetectionCheckoutStateStep(data))
-	artifactPaths, logFileFull, err := c.generateAgentRunSteps(yaml, agent, needsGitConfig)
+	artifactPaths, logFileFull, err := c.generateAgentRunSteps(in.engineBinding, order, yaml, agent, needsGitConfig)
 	if err != nil {
 		return nil, err
 	}
 
 	// Phase 5: Artifact collection, log parsing, upload, and cleanup
 	compilerYamlLog.Printf("Main job steps generation complete for workflow: %s", data.DisplayName)
-	if err := c.generatePostAgentCollectionAndUpload(yaml, data, agent.engine, artifactPaths, logFileFull, checkoutMgr); err != nil {
+	if err := c.generatePostAgentCollectionAndUpload(order, yaml, data, agent.engine, artifactPaths, logFileFull, checkoutMgr); err != nil {
 		return nil, err
 	}
 	return data, nil

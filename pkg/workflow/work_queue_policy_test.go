@@ -137,7 +137,7 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	compiler := NewCompiler()
 	require.NoError(t, compiler.validateWorkQueueTargets(observer, "observer.md"))
 	require.Equal(t, "observer", workQueueRuntimeRole(observer))
-	require.Empty(t, compiler.buildWorkQueueFinishStep(observer))
+	require.Empty(t, compiler.buildWorkQueueFinishStep(compiler.engineBinding, observer))
 	controlSteps, err := compiler.buildWorkQueueControlProcessingStep(observer)
 	require.NoError(t, err)
 	require.Empty(t, controlSteps)
@@ -155,7 +155,7 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	worker := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
 	require.Equal(t, `"worker"`, compiler.buildMainJobEnv(worker)["GH_AW_WORK_QUEUE_ROLE"])
 	require.Equal(t, `"worker"`, compiler.buildJobLevelSafeOutputEnvVars(worker, "worker")["GH_AW_WORK_QUEUE_ROLE"])
-	require.NotContains(t, compiler.buildMainJobOutputs(worker), "work_queue_origin")
+	require.NotContains(t, compiler.buildMainJobOutputs(compiler.engineBinding, worker), "work_queue_origin")
 	for _, role := range []*WorkflowData{observer, worker} {
 		permissions, err := compiler.buildMainJobPermissions(role)
 		require.NoError(t, err)
@@ -231,9 +231,9 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.NotContains(t, step, "uses:")
 
 	setup := &Job{}
-	require.NoError(t, compiler.buildSafeOutputsSetupAndDownloadSteps(setup, data, ""))
+	require.NoError(t, compiler.buildSafeOutputsSetupAndDownloadSteps(compiler.engineBinding, setup, data, ""))
 	require.NotContains(t, strings.Join(setup.Steps, ""), "work_queue_finish")
-	handler, outputs, _, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(data, "", "worker.md")
+	handler, outputs, _, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(compiler.outputInputs("worker.md"), data, "")
 	require.NoError(t, err)
 	all := strings.Join(handler, "")
 	require.Less(t, strings.Index(all, "id: process_safe_outputs"), strings.Index(all, "- name: Finish work queue claim"))
@@ -260,7 +260,7 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	// The worker-launch credential is its own variable, never part of the control config.
 	require.Contains(t, step, "GH_AW_WORK_QUEUE_DISPATCH_TOKEN: ${{ secrets.LAUNCH_TOKEN }}\n")
 	require.Equal(t, 1, strings.Count(step, "secrets.LAUNCH_TOKEN"))
-	require.Empty(t, compiler.buildWorkQueueFinishStep(dispatcher))
+	require.Empty(t, compiler.buildWorkQueueFinishStep(compiler.engineBinding, dispatcher))
 }
 
 func TestWorkQueueRejectsUnscopedDelegation(t *testing.T) {

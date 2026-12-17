@@ -86,11 +86,11 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 	return nil
 }
 
-func (c *Compiler) generateStructuralSnapshotUpload(yaml *strings.Builder, data *WorkflowData) {
+func (c *Compiler) generateStructuralSnapshotUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData) {
 	if !data.EffectiveTools().LSP.StructuralDiffs || c.effectiveUseSamples(data) {
 		return
 	}
-	c.stepOrderTracker.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
+	order.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
 	yaml.WriteString(c.structuralSnapshotUploadStep(data))
 }
 
@@ -112,7 +112,7 @@ func (c *Compiler) structuralSnapshotUploadStep(data *WorkflowData) string {
 	return yaml.String()
 }
 
-func (c *Compiler) addStructuralDiffJob(data *WorkflowData, hasActivation bool) error {
+func (c *Compiler) addStructuralDiffJob(jobs *JobManager, data *WorkflowData, hasActivation bool) error {
 	if !data.EffectiveTools().LSP.StructuralDiffs {
 		return nil
 	}
@@ -178,7 +178,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData, hasActivation bool) 
 		env[name] = "''"
 	}
 	env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-	return c.jobManager.AddJob(&Job{
+	return jobs.AddJob(&Job{
 		Name:            structuralDiffsJobName,
 		RunsOn:          "runs-on: ubuntu-24.04",
 		Needs:           []string{string(constants.ActivationJobName), string(constants.AgentJobName)},

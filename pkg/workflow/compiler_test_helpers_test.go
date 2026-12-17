@@ -8,10 +8,83 @@ import (
 )
 
 // Individual builder tests bypass buildJobs, which normally starts tracking.
+func (c *Compiler) startJobTracking() {
+	c.jobManager, c.stepOrderTracker = NewJobManager(), NewStepOrderTracker()
+}
+
 func newJobBuilderCompiler(opts ...CompilerOption) *Compiler {
 	c := NewCompiler(opts...)
 	c.startJobTracking()
 	return c
+}
+
+// Standalone output fixtures supply the graph and adapters they configured.
+func (c *Compiler) outputInputs(path string) outputJobInputs {
+	return outputJobInputs{jobs: c.jobManager, engines: c.engineBinding, markdownPath: path}
+}
+
+func (c *Compiler) buildCustomJobs(data *WorkflowData, hasActivation bool) error {
+	return c.assembleCustomJobs(c.outputInputs(c.markdownPath), data, hasActivation)
+}
+
+func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, detection bool) (*Job, error) {
+	return c.assemblePushRepoMemoryJob(c.jobManager, data, detection)
+}
+
+func (c *Compiler) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
+	return c.generateSetupStepForJob("", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
+}
+
+func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
+	return c.assembleConsolidatedSafeOutputsJob(c.outputInputs(path), data, name)
+}
+
+func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
+	return c.buildBoundHandlerManagerStep(c.engineBinding, data)
+}
+
+func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
+	c.addBoundHandlerManagerConfigEnvVar(c.engineBinding, steps, data)
+}
+
+func (c *Compiler) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name string, config []byte, detection bool) (*Job, error) {
+	return c.assembleWorkQueuePreparedAdapterJob(c.engineBinding, data, name, config, detection)
+}
+
+func (c *Compiler) buildConclusionJob(data *WorkflowData, name string, outputs []string) (*Job, error) {
+	return c.assembleConclusionJob(c.outputInputs(c.markdownPath), data, name, outputs)
+}
+
+func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult) (*Job, error) {
+	return c.assembleDetectionJob(c.engineBinding, data, prompt)
+}
+
+func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
+	return c.assembleDetectionSteps(c.engineBinding, data, prompt, preceding...)
+}
+
+func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
+	return c.installDetectorEngine(c.engineBinding, data, c.getThreatDetectionEngineID(data))
+}
+
+func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
+	return c.executeDetectorEngine(c.engineBinding, data, c.getThreatDetectionEngineID(data))
+}
+
+func (c *Compiler) builderInputs() jobInputs {
+	return jobInputs{c.engineBinding, c.markdownPath}
+}
+
+func (c *Compiler) buildActivationJob(data *WorkflowData, preActivation bool, safety, lock string) (*Job, []*ExpressionMapping, error) {
+	return c.builderInputs().buildActivationJob(c, data, preActivation, safety, lock)
+}
+
+func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
+	return c.builderInputs().buildMainJob(c, c.stepOrderTracker, data, activation)
+}
+
+func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
+	return c.collectBoundPromptSections(c.engineCatalog, data)
 }
 
 // Builder fixtures skip validation and need the generation binding immediately.
@@ -37,7 +110,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if err := c.resetForCompile(data, c.inputsFor(markdownPath)); err != nil {
 		return "", nil, nil, err
 	}
-	doc, err := c.prepareWorkflowYAML(data, markdownPath)
+	doc, err := c.prepareWorkflowYAML(data, jobInputs{c.engineBinding, markdownPath})
 	if err != nil {
 		return "", nil, nil, err
 	}

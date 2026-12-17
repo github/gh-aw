@@ -99,7 +99,7 @@ func TestCompilerHostServices(t *testing.T) {
 		require.Equal(t, ".claude", tc.c.engineConfigBaseDir("host-engine"))
 		require.Contains(t, tc.c.getEngineBaseEnvVarKeys("host-engine"), "ANTHROPIC_API_KEY")
 		var restore strings.Builder
-		tc.c.generateRestoreInlineSubAgentsStep(&restore, alias)
+		tc.c.generateRestoreInlineSubAgentsStep(tc.c.engineBinding, &restore, alias)
 		tc.c.generateRestoreInlineSkillsStep(&restore, alias)
 		require.Contains(t, restore.String(), ".claude/agents")
 		require.Contains(t, restore.String(), ".claude/skills")
@@ -315,6 +315,56 @@ Run the task.
 	require.Contains(t, got, "Execute Harness Engine")
 	require.NotContains(t, got, "Execute Other Engine")
 	require.Equal(t, want, got)
+}
+
+func TestInitialJobsUseSuppliedBuild(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "task.md"
+	c := newHostContractCompiler(t, "string", path)
+	data, err := c.ParseWorkflowString("---\non: workflow_dispatch\nstrict: false\nengine: copilot\n---\nReview the repository.\n", path)
+	require.NoError(t, err)
+	data.Engine = &EngineConfig{ID: "local-alias"}
+	data.EngineDefinitions = EngineDefinitions{ByID: map[string]*EngineDefinition{
+		"local-alias": {ID: "local-alias", RuntimeID: "claude"},
+	}}
+	defer c.finishRun(c.engineCatalog)
+	engines, err := c.startCompile(data, c.inputsFor(path))
+	require.NoError(t, err)
+	in := jobInputs{engines, path}
+	require.Nil(t, c.engineCatalog.Get("local-alias"))
+
+	// Fail after generating the agent, retaining the first graph and its steps.
+	first, firstOrder := NewJobManager(), NewStepOrderTracker()
+	existing := &Job{Name: "agent", RunsOn: "ubuntu-latest", Steps: []string{"      - run: echo existing\n"}}
+	require.NoError(t, first.AddJob(existing))
+	_, _, err = c.buildInitialJobs(in, data, first, firstOrder)
+	require.ErrorContains(t, err, "job 'agent' already exists")
+	activation, ok := first.GetJob("activation")
+	require.True(t, ok)
+	require.True(t, firstOrder.secretRedactionAdded)
+	require.Greater(t, len(firstOrder.steps), firstOrder.secretRedactionOrder+1)
+
+	// A checkpoint uploaded too early cannot rely on the failed build's redaction.
+	early := NewStepOrderTracker()
+	early.MarkAgentExecutionComplete()
+	early.RecordArtifactUpload("Upload durable checkpoint artifact", []string{durableStateDirectory + "/bundle/"})
+	_, _, err = c.buildInitialJobs(in, data, NewJobManager(), early)
+	require.ErrorContains(t, err, "must happen before artifact uploads")
+	require.ErrorContains(t, err, "Upload durable checkpoint artifact")
+
+	next, order := NewJobManager(), NewStepOrderTracker()
+	installed, result, err := c.buildInitialJobs(in, data, next, order)
+	require.NoError(t, err)
+	require.True(t, result.hasActivation)
+	require.Equal(t, "local-alias", installed.Engine.ID)
+	require.Equal(t, firstOrder.steps, order.steps)
+	require.NoError(t, order.ValidateStepOrdering())
+	require.Same(t, existing, first.GetAllJobs()["agent"])
+	require.Same(t, activation, first.GetAllJobs()["activation"])
+	require.NotSame(t, activation, next.GetAllJobs()["activation"])
+	require.Contains(t, next.GetAllJobs()["agent"].Needs, "activation")
+	require.Nil(t, c.jobManager)
+	require.Nil(t, c.stepOrderTracker)
 }
 
 func TestDurableRetryIsolation(t *testing.T) {

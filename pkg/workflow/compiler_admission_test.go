@@ -51,7 +51,7 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				output, err := compiler.compileToYAML(data, filepath.Join(root, "workflow.md"))
 				require.NoError(t, err)
 				var header strings.Builder
-				require.NoError(t, compiler.generateManifestHeader(&header, data, nil, nil))
+				require.NoError(t, compiler.generateManifestHeader(&header, data, headerInventory{}))
 				manifest, err := ExtractGHAWManifestFromLockFile(header.String())
 				require.NoError(t, err)
 				require.NotNil(t, manifest)
@@ -479,7 +479,7 @@ func TestAdmissionJobCannotBeCustomized(t *testing.T) {
 		} {
 			data := &WorkflowData{Jobs: map[string]any{name: config}}
 			compiler := newJobBuilderCompiler()
-			require.ErrorContains(t, compiler.applyBuiltinJobPreSteps(data), "jobs."+name+" is compiler-owned")
+			require.ErrorContains(t, compiler.applyBuiltinJobPreSteps(compiler.jobManager, data), "jobs."+name+" is compiler-owned")
 			require.ErrorContains(t, compiler.applyBuiltinJobAugmentations(data), "jobs."+name+" is compiler-owned")
 		}
 	}

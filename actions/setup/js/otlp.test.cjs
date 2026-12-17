@@ -209,11 +209,18 @@ describe("otlp.cjs", () => {
       expect(mockBuildAttr).toHaveBeenCalledWith("my-scanner.label", "x");
     });
 
-    it("uses statusCode 1 (OK) by default", async () => {
+    it.each([
+      ["", 0],
+      ["gen_ai_compat", 1],
+    ])("exports a successful span for OTEL_SEMCONV_STABILITY_OPT_IN=%j with status code %i", async (optIn, expectedCode) => {
+      vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", optIn);
+      sendOtlpModule.buildAttr = originals.buildAttr;
+      sendOtlpModule.buildOTLPPayload = originals.buildOTLPPayload;
       await otlp.logSpan("my-scanner", {});
 
-      const payloadOpts = mockBuildOTLPPayload.mock.calls[0][0];
-      expect(payloadOpts.statusCode).toBe(1);
+      const exported = mockSendOTLPSpan.mock.calls[0][1];
+      expect(exported.resourceSpans[0].scopeSpans[0].spans[0].status.code).toBe(expectedCode);
+      vi.unstubAllEnvs();
     });
 
     it("uses statusCode 2 (ERROR) when isError is true", async () => {

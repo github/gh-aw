@@ -7,7 +7,11 @@ import (
 	"math"
 	"strings"
 	"time"
+
+	"github.com/github/gh-aw/pkg/logger"
 )
+
+var codexJSONLLog = logger.New("agentlogs:codex_logs_jsonl")
 
 type codexJSONLogMetrics struct {
 	metrics   LogMetrics
@@ -47,6 +51,8 @@ func parseCodexJSONLMetrics(content string) codexJSONLogMetrics {
 	}
 	state.parsed.metrics.Turns = state.turns
 	finalizeToolCallsAndSequence(&state.parsed.metrics, state.tools, state.sequence)
+	codexJSONLLog.Printf("Parsed Codex JSONL metrics: turns=%d, has_tokens=%t, has_turns=%t, tool_calls=%d",
+		state.turns, state.parsed.hasTokens, state.parsed.hasTurns, len(state.parsed.metrics.ToolCalls))
 	return state.parsed
 }
 

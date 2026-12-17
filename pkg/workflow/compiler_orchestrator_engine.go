@@ -48,9 +48,7 @@ func (c *Compiler) newEngineResolution() engineResolution {
 }
 
 func (c engineResolution) enginePins() actionPinServices {
-	pins := c.pinServices()
-	pins.engineRegistry = c.engines.engineRegistry
-	return pins
+	return c.pinServicesFor(c.engines)
 }
 
 // setupEngineAndImports configures the AI engine, processes imports, and validates network/sandbox settings.

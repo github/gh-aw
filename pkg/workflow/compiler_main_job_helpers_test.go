@@ -313,15 +313,16 @@ func TestGetJobsDependingOnAgent(t *testing.T) {
 func TestBuildMainJobOutputs(t *testing.T) {
 	t.Run("PR checkout invalidation is distinct from ordinary checkout failure", func(t *testing.T) {
 		data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Permissions: NewPermissionsContentsRead()}
-		outputs := NewCompiler().buildMainJobOutputs(data)
+		c := NewCompiler()
+		outputs := c.buildMainJobOutputs(c.engineBinding, data)
 		assert.Equal(t, "${{ steps.checkout-pr.outputs.checkout_pr_invalidated || 'false' }}", outputs["checkout_pr_invalidated"])
 		data.Checkout.Disabled = true
-		assert.NotContains(t, NewCompiler().buildMainJobOutputs(data), "checkout_pr_invalidated")
+		assert.NotContains(t, c.buildMainJobOutputs(c.engineBinding, data), "checkout_pr_invalidated")
 	})
 	t.Run("core outputs are always present", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
-		outputs := c.buildMainJobOutputs(data)
+		outputs := c.buildMainJobOutputs(c.engineBinding, data)
 		require.NotNil(t, outputs)
 		assert.Contains(t, outputs, "model")
 		assert.Contains(t, outputs, "aic")
@@ -336,7 +337,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 			Engine:  &EngineConfig{ID: "claude"},
 			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 		}
-		outputs := c.buildMainJobOutputs(data)
+		outputs := c.buildMainJobOutputs(c.engineBinding, data)
 		assert.Equal(t, "${{ steps.parse-mcp-gateway.outputs.aic }}", outputs["aic"])
 		assert.Equal(t, "${{ steps.parse-mcp-gateway.outputs.ambient_context }}", outputs["ambient_context"])
 	})
@@ -347,7 +348,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 			Engine:      &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{},
 		}
-		outputs := c.buildMainJobOutputs(data)
+		outputs := c.buildMainJobOutputs(c.engineBinding, data)
 		assert.Contains(t, outputs, "output")
 		assert.Contains(t, outputs, "output_types")
 		assert.Contains(t, outputs, "has_patch")
@@ -356,7 +357,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 	t.Run("safe-outputs fields absent when SafeOutputs is nil", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
-		outputs := c.buildMainJobOutputs(data)
+		outputs := c.buildMainJobOutputs(c.engineBinding, data)
 		assert.NotContains(t, outputs, "output")
 	})
 
@@ -370,7 +371,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 				}},
 			},
 		}
-		outputs := c.buildMainJobOutputs(data)
+		outputs := c.buildMainJobOutputs(c.engineBinding, data)
 		assert.Contains(t, outputs, "cache_memory_restore_0_matched_key")
 		assert.Contains(t, outputs, "cache_memory_restore_1_matched_key")
 		assert.Contains(t, outputs, "cache_memory_restore_0_cache_hit")

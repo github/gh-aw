@@ -41,8 +41,8 @@ var activationMetadataTriggerFields = map[string]struct{}{
 
 // buildActivationJob creates the activation job that handles timestamp checking, reactions, and locking.
 // This job depends on the pre-activation job if it exists, and runs before the main agent job.
-func (c *Compiler) buildActivationJob(data *WorkflowData, preActivationJobCreated bool, workflowRunRepoSafety string, lockFilename string) (*Job, []*ExpressionMapping, error) {
-	ctx, err := c.newActivationJobBuildContext(data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
+func (in jobInputs) buildActivationJob(c *Compiler, data *WorkflowData, preActivationJobCreated bool, workflowRunRepoSafety string, lockFilename string) (*Job, []*ExpressionMapping, error) {
+	ctx, err := c.newActivationJobBuildContext(in, data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to create activation job build context: %w", err)
 	}
@@ -64,7 +64,7 @@ func (c *Compiler) buildActivationJob(data *WorkflowData, preActivationJobCreate
 
 	c.configureActivationNeedsAndCondition(ctx)
 	compilerActivationJobLog.Print("Generating prompt in activation job")
-	bindings, err := c.generatePromptInActivationJob(&ctx.steps, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
+	bindings, err := c.generatePromptInActivationJob(in, &ctx.steps, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -299,13 +299,13 @@ func buildCentralizedCommandOnSection(commandEvents []string) string {
 // beforeActivationJobs is the list of custom job names that run before (i.e., are dependencies of) activation.
 // Passing nil or an empty slice means no custom jobs run before activation; expressions referencing any
 // custom job will be filtered out of the substitution step to avoid actionlint errors.
-func (c *Compiler) generatePromptInActivationJob(steps *[]string, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string, outputs map[string]string) ([]*ExpressionMapping, error) {
+func (c *Compiler) generatePromptInActivationJob(in jobInputs, steps *[]string, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string, outputs map[string]string) ([]*ExpressionMapping, error) {
 	compilerActivationJobLog.Print("Generating prompt steps in activation job")
 
 	// Use a string builder to collect the YAML
 	var yaml strings.Builder
 
-	bindings, err := c.generatePrompt(&yaml, data, preActivationJobCreated, beforeActivationJobs)
+	bindings, err := c.generatePrompt(in, &yaml, data, preActivationJobCreated, beforeActivationJobs)
 	if err != nil {
 		return nil, fmt.Errorf("generate credential-free prompt steps: %w", err)
 	}
@@ -361,7 +361,7 @@ func (c *Compiler) generateResolveHostRepoStep(data *WorkflowData) string {
 // the checkout when the agent job will have a full repository checkout, because the activation job
 // runs before the agent job and needs independent access to workflow files for runtime imports during
 // prompt generation.
-func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData, fullCheckout bool) []string {
+func (c *Compiler) generateCheckoutGitHubFolderForActivation(registry *EngineRegistry, data *WorkflowData, fullCheckout bool) []string {
 	// Check if action-tag is specified - if so, skip checkout
 	if activationCheckoutDisabledByActionTag(data) {
 		compilerActivationJobLog.Print("Skipping .github checkout in activation: action-tag specified")
@@ -384,7 +384,7 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 	// to stage repository agents from the workflow repository, not the caller.
 	var extraPaths []string
 	if !fullCheckout {
-		extraPaths = c.activationSparseCheckoutExtraPaths(data)
+		extraPaths = c.activationSparseCheckoutExtraPaths(registry, data)
 	}
 
 	cm := NewCheckoutManager(nil)
@@ -438,7 +438,7 @@ func activationCheckoutDisabledByActionTag(data *WorkflowData) bool {
 
 // activationSparseCheckoutExtraPaths returns additional activation-job sparse checkout
 // paths beyond the default .github and .agents directories.
-func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []string {
+func (c *Compiler) activationSparseCheckoutExtraPaths(registry *EngineRegistry, data *WorkflowData) []string {
 	var extraPaths []string
 	if c.GetActionMode().IsDev() {
 		compilerActivationJobLog.Print("Dev mode: adding actions/setup to sparse-checkout to preserve local action post step")
@@ -446,7 +446,7 @@ func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []stri
 	}
 
 	defaultSparseCheckoutDirs := map[string]struct{}{".github": {}, ".agents": {}}
-	for _, folder := range c.engineRegistry.GetAllAgentManifestFolders() {
+	for _, folder := range registry.GetAllAgentManifestFolders() {
 		if !setutil.Contains(defaultSparseCheckoutDirs, folder) {
 			extraPaths = append(extraPaths, folder)
 		}
