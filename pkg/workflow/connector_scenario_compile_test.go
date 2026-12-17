@@ -28,6 +28,7 @@ var azureFoundryIQCompilerScenario = connectorCompilerScenario{
 }
 
 var connectorCompilerScenarios = []connectorCompilerScenario{
+	{"backstage", []string{"get_component"}, "BACKSTAGE_CATALOG_READ_TOKEN", "create-issue"},
 	{"azure-ai-gateway", nil, "", "create-issue"},
 	azureFoundryIQCompilerScenario,
 	{"azure-monitor", []string{"get_activity_count"}, "AZURE_MONITOR_READ_ACCESS_TOKEN", "create-issue"},

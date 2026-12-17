@@ -21,7 +21,7 @@ Each integration includes an example and its credential and resource requirement
 | --- | --- |
 | Issues and tasks | [Linear](#linear), [Jira](#jira), [Azure DevOps](#azure-devops), [GitLab](#gitlab), [Asana](#asana) |
 | Conversations and knowledge | [Slack](#slack), [Microsoft Teams](#microsoft-teams), [Confluence](#confluence), [Notion](#notion) |
-| Incidents and support | [Sentry](#sentry), [ServiceNow](#servicenow), [PagerDuty](#pagerduty), [Datadog](#datadog), [Azure Monitor](#azure-monitor), [Zendesk](#zendesk) |
+| Incidents and support | [Backstage](#backstage), [Sentry](#sentry), [ServiceNow](#servicenow), [PagerDuty](#pagerduty), [Datadog](#datadog), [Azure Monitor](#azure-monitor), [Zendesk](#zendesk) |
 | Research and retrieval | [Microsoft Web IQ](#microsoft-web-iq), [Foundry IQ](#foundry-iq) |
 | Data and analytics | [Azure Databricks](#azure-databricks) |
 | Workflow inference | [Azure AI Gateway](#azure-ai-gateway) |
@@ -38,6 +38,29 @@ and [runtime boundaries](#validation-and-runtime-boundaries).
 > and establishes no hosted compatibility. Connector triggers use the shared
 > webhook gateway and its admission gates; use `workflow_dispatch` until the
 > receiver integration is approved.
+
+## Backstage
+
+The experimental `backstage` connector reads one explicitly approved service
+component's identity, lifecycle, and declared owner using the
+[catalog entity API](https://backstage.io/docs/features/software-catalog/api/get-entity-by-name/).
+Import the bundled declaration with `uses: connector:backstage`, or use a
+reviewed local declaration when the installation needs customization.
+Configure a dedicated [external static token](https://backstage.io/docs/auth/service-to-service-auth/)
+restricted to the catalog plugin and read action, apply the installation's
+permission policy, and store the raw token in `BACKSTAGE_CATALOG_READ_TOKEN`.
+Action restrictions apply only to endpoints with permission checks enabled; the
+token's actual authority may exceed the connector's local grants. Token creation,
+rotation, and provider permissions are external to gh-aw. The declaration
+assumes the standard `/api/catalog` mount and a reviewed HTTPS origin.
+
+Use the [staged handoff example](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/backstage-golden.md),
+replacing its host, namespace, and component consistently. The reader accepts
+one exact lowercase namespace and name; it rejects mismatched response identity
+and exposes only selected metadata. Catalog ownership is not proof of on-call
+coverage or authorization. No provider writes, search, events, or live routing
+are supported. Staging prevents GitHub publication, not the provider read or
+disclosure to the agent.
 
 ## Azure AI Gateway
 
