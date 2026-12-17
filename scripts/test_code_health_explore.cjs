@@ -115,11 +115,57 @@ test("normalizes absolute/relative paths, rejects untracked files, and recovers 
   assert.equal(recovered.picked.length, 2);
 });
 
-test("compiled code-health workflows allow sampling and guarded duplicate searches with a read-only checkout", () => {
+test("architecture rotates one starting lens per run and suggests only repeated co-changes for the selected file", t => {
+  const { git, write, run } = makeFixture(t);
+  const target = "src/[a].ts";
+  write(target, "initial");
+  git("add", "-A");
+  git("commit", "-q", "-m", "initial");
+
+  for (const revision of ["first", "second"]) {
+    for (const file of [target, "src/peer.ts", "src/peer.test.ts", `src/${revision}.ts`]) write(file, revision);
+    write("src/generated.ts", `// @generated ${revision}`);
+    git("add", "-A");
+    git("commit", "-q", "-m", "change shared responsibility");
+
+    // A glob matching the selected file's name would pick this unrelated pair instead.
+    write("src/a.ts", revision);
+    write("src/unrelated.ts", revision);
+    git("add", "-A");
+    git("commit", "-q", "-m", "unrelated");
+
+    write(target, `bulk ${revision}`);
+    for (let i = 0; i < 30; i++) write(`src/bulk-${i}.ts`, revision);
+    git("add", "-A");
+    git("commit", "-q", "-m", "bulk edit");
+  }
+
+  const cycle = [1, 2, 3, 4, 5, 6].map(n => run("focus", String(n), target));
+  assert.deepEqual(
+    cycle.map(item => item.startingLens),
+    ["Encapsulation", "Cohesion", "Coupling", "State ownership", "Abstraction", "Encapsulation"]
+  );
+  assert.deepEqual(cycle[0].changedTogether, [{ path: "src/peer.ts", commits: 2 }]);
+  assert.deepEqual(run("focus", "1", "src/first.ts").changedTogether, []);
+  assert.throws(() => run("focus", "0", target));
+  assert.throws(() => run("focus", "1", "../outside.ts"));
+  assert.throws(() => run("focus", "1", "src/untracked.ts"), /not a tracked repository file/);
+});
+
+test("unavailable history does not prevent sampling or choosing a lens", t => {
+  const { git, write, run } = makeFixture(t);
+  write("src/app.ts", "export const app = true;");
+  git("add", "-A");
+
+  assert.deepEqual(run("pick").picked, [{ target: "src/app.ts", recentCommits: null }]);
+  assert.deepEqual(run("focus", "3", "src/app.ts"), { startingLens: "Coupling", changedTogether: null });
+});
+
+test("only Architecture previews findings; both code-health reviews keep guarded searches and a read-only checkout", () => {
   const lockFiles = readdirSync(WORKFLOWS_DIR)
     .filter(name => /^code-health-.*\.lock\.yml$/.test(name))
     .sort();
-  assert.equal(lockFiles.length, 6, `expected 6 code-health lock files, found ${lockFiles.length}`);
+  assert.deepEqual(lockFiles, ["code-health-architecture.lock.yml", "code-health-contracts.lock.yml"]);
 
   for (const name of lockFiles) {
     const content = readFileSync(join(WORKFLOWS_DIR, name), "utf8");
@@ -143,8 +189,16 @@ test("compiled code-health workflows allow sampling and guarded duplicate search
     assert.ok(content.includes('"blocked-users": ${GH_AW_GUARD_BLOCKED_USERS}'), `${name}: retain configured user filters`);
     assert.ok(!content.includes('"tool-call-limits":'), `${name}: gateway v0.5.21 rejects call limits during guard initialization`);
 
-    const cooldown = name === "code-health-contracts.lock.yml" ? 14 : 30;
+    const preview = name === "code-health-architecture.lock.yml";
+    assert.ok(content.includes(`GH_AW_INFO_STAGED: "${preview}"`), `${name}: incorrect preview mode`);
+    assert.equal(/GH_AW_SAFE_OUTPUTS_STAGED: "true"/.test(content), preview, `${name}: unexpected safe output staging`);
+    assert.equal(/^\s*issues: write/m.test(content), !preview, `${name}: unexpected issue write permission`);
+
+    const cooldown = preview ? 30 : 14;
     const sampler = "node .github/workflows/shared/code-health-explore.cjs";
+    if (preview) {
+      assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} focus 6 'src/module.ts'` }).kind, "approve-once", `${name}: focus must be allowed`);
+    }
     assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} pick --cooldown-days=${cooldown}` }).kind, "approve-once", `${name}: pick must be allowed`);
     assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} record clean 'pkg/workflow/compiler.go' --cooldown-days=${cooldown}` }).kind, "approve-once", `${name}: record must be allowed`);
     assert.equal(handler({ kind: "shell", fullCommandText: "node -e 'process.exit(0)'" }).kind, "reject", `${name}: arbitrary node -e must be rejected`);

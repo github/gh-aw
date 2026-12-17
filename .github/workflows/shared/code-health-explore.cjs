@@ -8,6 +8,8 @@ const TMP_FILE = join(ROOT, "checked.tmp.json");
 const OUTCOMES = new Set(["clean", "known", "proposed"]);
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PICK_COUNT = 2;
+const LENSES = ["Encapsulation", "Cohesion", "Coupling", "State ownership", "Abstraction"];
+const MAX_COCHANGE_PATHS = 25;
 
 const CODE_EXTS = new Set([
   ".go",
@@ -127,25 +129,43 @@ function isSourceCandidate(path) {
   return true;
 }
 
-function recentCommitCounts() {
+function recentCommitCounts(target) {
   const counts = new Map();
   let raw = "";
   try {
-    // -m includes merge commits under --first-parent; -z avoids quoting non-ASCII paths.
-    raw = execFileSync("git", ["log", "--first-parent", "-m", "-z", "--min-parents=1", "-200", "--since=30 days ago", "--name-only", "--format="], {
+    // -m includes merges; the extra NUL separates commits from NUL-delimited filenames.
+    raw = execFileSync("git", ["log", "--first-parent", "-m", "-z", "--min-parents=1", "-200", "--since=30 days ago", "--name-only", "--format=%x00"], {
       cwd: REPO_ROOT,
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
       stdio: ["ignore", "pipe", "ignore"],
     });
-  } catch {
-    return counts;
+  } catch (error) {
+    if (error.status === undefined) throw error;
+    console.error(`Recent history unavailable: ${error.message}`);
+    return null;
   }
-  for (const entry of raw.split("\0")) {
-    const path = entry.replace(/^[\r\n]+|[\r\n]+$/g, "");
-    if (path) counts.set(path, (counts.get(path) || 0) + 1);
+  for (const commit of raw.split("\0\0\n")) {
+    const paths = commit.split("\0").filter(Boolean);
+    // Bulk edits still count for sampling but are weak evidence of a shared responsibility.
+    if (target && (paths.length > MAX_COCHANGE_PATHS || !paths.includes(target))) continue;
+    for (const path of paths) counts.set(path, (counts.get(path) || 0) + 1);
   }
   return counts;
+}
+
+function changedTogether(target, tracked) {
+  const counts = recentCommitCounts(target);
+  if (!counts) return null;
+
+  const peers = [];
+  for (const [path, commits] of [...counts].sort((a, b) => b[1] - a[1])) {
+    if (commits < 2 || peers.length === 3) break;
+    if (path !== target && tracked.has(path) && isSourceCandidate(path) && isReadableNonGenerated(path)) {
+      peers.push({ path, commits });
+    }
+  }
+  return peers;
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -167,9 +187,9 @@ if (cmd === "pick") {
       skippedCooldown++;
       continue;
     }
-    const recentCommits = commits.get(target) || 0;
+    const recentCommits = commits ? commits.get(target) || 0 : null;
     // Efraimidis-Spirakis single-pass weighted shuffle: weight = sqrt(1 + recentCommits).
-    const weight = Math.sqrt(1 + recentCommits);
+    const weight = Math.sqrt(1 + (recentCommits ?? 0));
     const key = Math.pow(Math.random() || Number.MIN_VALUE, 1 / weight);
     eligible.push({ target, recentCommits, key });
   }
@@ -194,6 +214,17 @@ if (cmd === "pick") {
       2
     )
   );
+} else if (cmd === "focus") {
+  const run = Number(positional[0]);
+  const target = normalizeTarget(positional[1]);
+  if (!Number.isSafeInteger(run) || run < 1 || !target || positional.length !== 2) {
+    throw new Error("Usage: code-health-explore.cjs focus <run-number> <path>");
+  }
+  const tracked = new Set(listTrackedFiles());
+  if (!tracked.has(target)) throw new Error(`Target is not a tracked repository file: "${target}"`);
+
+  const startingLens = LENSES[(run - 1) % LENSES.length];
+  console.log(JSON.stringify({ startingLens, changedTogether: changedTogether(target, tracked) }, null, 2));
 } else if (cmd === "record") {
   const [outcome, rawTarget] = positional;
   const target = normalizeTarget(rawTarget);
@@ -215,5 +246,5 @@ if (cmd === "pick") {
   renameSync(TMP_FILE, STATE_FILE);
   console.log(JSON.stringify({ recorded: target, outcome, activeCooldowns: Object.keys(pruned).length }, null, 2));
 } else {
-  throw new Error("Usage: code-health-explore.cjs <pick|record> [options]");
+  throw new Error("Usage: code-health-explore.cjs <pick|focus|record> [options]");
 }
