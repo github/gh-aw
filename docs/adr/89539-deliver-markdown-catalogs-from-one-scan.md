@@ -1,6 +1,6 @@
 # Deliver both Markdown catalogs from one scan
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-17
 - **PR:** [#89539](https://github.com/github/gh-aw/pull/89539)
@@ -28,9 +28,8 @@ secret and action inventories. `generateWorkflowHeader` and
 action slices. The manifest header clones the record list before it replaces
 repeated entries with references, so activation's records are never changed.
 
-The workflow-only catalog remains the only input to activation. The compiler
-field and the rescan fallback are removed. Repository-only records appear only
-in the lock header.
+Activation receives only the workflow catalog. Repository-only records appear
+in the lock header. Neither catalog needs to be saved on the compiler.
 
 ## Alternatives Considered
 
@@ -39,7 +38,10 @@ in the lock header.
   and a nil value silently triggers a rescan.
 - **Recollect the catalog inside the header.** This reads repository agent
   files a second time. The header could then disagree with the activation scan,
-  and the issue requires one scan.
+  even if the workflow itself did not change.
+- **Pass the full catalog as another positional argument.** Grouping the three
+  inventories instead keeps the header inputs together without giving the
+  header access to the whole document.
 
 ## Consequences
 
@@ -55,9 +57,10 @@ in the lock header.
 
 ### Negative
 
-- `generateWorkflowHeader` and `generateManifestHeader` have new signatures,
-  and every test call site changed. A zero-value `headerInventory{}` means no
-  secrets, actions or metadata, so a caller that omits the inventory produces an
-  incomplete header without an error.
-- The full catalog stays in memory on `yamlFinalization` until the header is
-  written.
+- Direct header callers must supply the records they need. An empty inventory
+  means no records, not a request to discover them.
+- The prepared document retains the full catalog until header generation.
+
+---
+
+Reviewed by the PR author.
