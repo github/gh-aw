@@ -83,7 +83,7 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 	_, hasPreStepsField := configMap["pre-steps"]
 	_, hasStepsField := configMap["steps"]
 
-	configMap, hasSandboxedRunSteps, err := c.sandboxedSteps.expandCustomJobSandboxedRunSteps(jobName, configMap, data, c.actionCache)
+	configMap, hasSandboxedRunSteps, err := c.compileState.sandboxedSteps.expandCustomJobSandboxedRunSteps(jobName, configMap, data, c.actionCache)
 	if err != nil {
 		return err
 	}

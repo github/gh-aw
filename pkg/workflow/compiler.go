@@ -708,7 +708,7 @@ func (c *compilation) compileFile(workflowData *WorkflowData, output workflowOut
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
 	strictInputs := c.compilerInputs
-	strictInputs.strictMode = c.policy.Strict
+	strictInputs.strictMode = c.compileState.policy.Strict
 	if err := strictInputs.validateStrictFirewall("", nil, &workflowData.Sandbox); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}

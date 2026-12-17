@@ -289,12 +289,12 @@ func (c *compilation) pinServices() actionPinServices {
 
 func (c *compilation) pinServicesFor(engines engineBinding) actionPinServices {
 	services := c.compilerInputs.pinServicesFor(engines)
-	services.useSamples = c.policy.UseSamples
-	services.recordGeneratedRef = c.pins.recordGeneratedActionRef
-	services.recordResolutionFailure = c.pins.recordActionResolutionFailure
-	services.recordDockerImages = c.pins.recordDockerImages
-	if c.cache != nil {
-		services.allowedDomains = c.cache.agentDomains
+	services.useSamples = c.compileState.policy.UseSamples
+	services.recordGeneratedRef = c.compileState.pins.recordGeneratedActionRef
+	services.recordResolutionFailure = c.compileState.pins.recordActionResolutionFailure
+	services.recordDockerImages = c.compileState.pins.recordDockerImages
+	if cache := c.compileState.cache; cache != nil {
+		services.allowedDomains = cache.agentDomains
 	}
 	return services
 }

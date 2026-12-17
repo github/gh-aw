@@ -140,7 +140,7 @@ type engineBinding struct {
 
 type compilation struct {
 	compilerInputs
-	compileState
+	compileState compileState
 }
 
 // Each source and each build gets independent indexes over the host's adapters.
