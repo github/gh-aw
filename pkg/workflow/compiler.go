@@ -119,7 +119,6 @@ func (c *Compiler) startCompile(workflowData *WorkflowData, file fileInputs) (en
 	c.sandboxedSteps.count = workflowData.SandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
 	c.compileState = compileState{
-		active:          true,
 		cache:           &buildCache{},
 		policy:          compilePolicy{Strict: c.workflowStrict(workflowData), UseSamples: c.effectiveUseSamples(workflowData)},
 		features:        featureBindings{adaptive: c.bindAdaptiveRouting(workflowData)},
