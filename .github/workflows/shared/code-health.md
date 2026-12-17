@@ -21,6 +21,10 @@ concurrency:
 checkout:
   fetch-depth: 128
 max-daily-ai-credits: 10000
+# Copilot SDK enforces multi-word shell(node <script>:*) prefix rules; Copilot CLI matches bare commands only.
+engine:
+  id: copilot
+  copilot-sdk: true
 imports:
   - shared/otlp.md
 tools:
