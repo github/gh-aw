@@ -99,7 +99,10 @@
       { "if": { "properties": { "type": { "const": "firewall.model_routing" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/ModelRoutingData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.routing_learning" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallAdaptiveRoutingData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.steering" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallSteeringData" } } } },
-      { "if": { "properties": { "type": { "const": "firewall.token_usage" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/UsageReportData" } } } },
+      {
+        "if": { "properties": { "type": { "const": "firewall.token_usage" } }, "required": ["type"] },
+        "then": { "properties": { "data": { "anyOf": [{ "$ref": "#/definitions/UsageReportData" }, { "$ref": "#/definitions/PricedBaselineUsageData" }] } } }
+      },
       { "if": { "properties": { "type": { "const": "firewall.upstream_error" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallUpstreamErrorData" } } } },
       { "if": { "properties": { "type": { "const": "github_api.rate_limit" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/GitHubApiRateLimitData" } } } },
       { "if": { "properties": { "type": { "const": "grader.manifest" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/GraderManifestData" } } } },
@@ -1363,7 +1366,7 @@
       },
       "required": ["estimated", "mainRequests", "pricedRequests", "unpricedRequests", "unattributedRequests", "complete"],
       "additionalProperties": false,
-      "description": "Collector-written repricing of main-agent requests at the baseline model; routed runs only."
+      "description": "Sum of AWF's baseline estimates for main-agent requests; routed runs only."
     },
     "ModelConfigData": {
       "type": "object",
@@ -1598,6 +1601,37 @@
       "type": "object",
       "properties": { "plugin": { "type": "string" }, "repository": { "type": "string" }, "ref": { "type": "string" }, "path": { "type": "string" }, "status": { "type": "string", "const": "installed" } },
       "required": ["plugin", "repository", "ref", "path", "status"],
+      "additionalProperties": false
+    },
+    "PricedBaselineUsageData": {
+      "type": "object",
+      "properties": {
+        "sessionId": { "$ref": "#/definitions/JsonValue" },
+        "parentToolUseId": { "$ref": "#/definitions/JsonValue" },
+        "parentToolCallId": { "$ref": "#/definitions/JsonValue" },
+        "agentId": { "$ref": "#/definitions/JsonValue" },
+        "stepIndex": { "$ref": "#/definitions/SessionCount" },
+        "provider": { "$ref": "#/definitions/JsonValue" },
+        "model": { "$ref": "#/definitions/JsonValue" },
+        "purpose": { "$ref": "#/definitions/JsonValue" },
+        "agentName": { "$ref": "#/definitions/JsonValue", "description": "AWF caller declaration: declared sub-agent name for `purpose: subagent`; absent for the main agent and AWF-owned traffic." },
+        "callerSource": { "$ref": "#/definitions/JsonValue", "description": "Origin of `purpose`: `awf` for AWF-owned traffic, `caller_header` for an `x-awf-caller` declaration." },
+        "path": { "$ref": "#/definitions/JsonValue" },
+        "xInitiator": { "$ref": "#/definitions/JsonValue" },
+        "requestId": { "$ref": "#/definitions/JsonValue" },
+        "status": { "$ref": "#/definitions/JsonValue" },
+        "aic": { "$ref": "#/definitions/JsonValue" },
+        "totalAic": { "$ref": "#/definitions/JsonValue" },
+        "premiumRequests": { "$ref": "#/definitions/JsonValue" },
+        "durationMs": { "$ref": "#/definitions/JsonValue" },
+        "steering": { "$ref": "#/definitions/SteeringNotice" },
+        "steeringDelivery": { "$ref": "#/definitions/SteeringDelivery" },
+        "modelFallback": { "$ref": "#/definitions/RequestModelFallback", "description": "Per-request model recovery metadata recorded by AWF when fallback switched the request away from the requested model." },
+        "usage": { "anyOf": [{ "$ref": "#/definitions/UnifiedSessionUsage" }, { "type": "null" }] },
+        "baselineModel": { "type": "string", "description": "Concrete comparison model registered with AWF." },
+        "baselineAic": { "type": "number", "description": "Estimated credits for this response only, never charged.", "minimum": 0 }
+      },
+      "required": ["baselineModel", "baselineAic"],
       "additionalProperties": false
     },
     "Record<StructuralDiffFeature,StructuralDiffFeatureCounts>": {
