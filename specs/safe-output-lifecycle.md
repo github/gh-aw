@@ -141,8 +141,11 @@ measurement semantics. Descriptive batches MUST NOT acquire attributed value.
 Reports retain evaluator identity, declaration digests, resolved Git ref, and
 collected evidence; live API reads are not frozen historical evidence replay.
 The reporting command MUST NOT mutate lifecycle records or historical graders.
-PR attribution additionally requires exact native human adoption, an isolated
-merge, and complete-window Git file survival; other output types retain their
+PR attribution under policy version 1 additionally requires exact native human
+adoption; version 2 accepts verified human or automation adoption, or an exact
+GitHub merge record when no lifecycle record exists and the recipe pins the PR
+producer. Both policies require an isolated merge and complete-window Git file
+survival; delivery fallbacks never count. Other output types retain their
 lifecycle projections without fabricated longitudinal value.
 
 Window policies MUST record version, baseline strategy, pre/post periods,

@@ -55,11 +55,26 @@ func TestOperationalValueAttributionGates(t *testing.T) {
 		{"attained", func(*valueWindow, *[]valueOutput) {}, "attributed", "all_gates_passed", new(5.0)},
 		{"observed zero", func(w *valueWindow, _ *[]valueOutput) { w.Change.Value = new(0.0) }, "attributed", "all_gates_passed", new(0.0)},
 		{"no record or merge metadata", func(w *valueWindow, _ *[]valueOutput) { w.Adoption, w.adoptionRecords, w.mergeVerified = nil, 0, false }, "unavailable", "adoption_missing", nil},
-		{"merge record without lifecycle record", func(w *valueWindow, _ *[]valueOutput) { w.Adoption, w.adoptionRecords = nil, 0 }, "attributed", "all_gates_passed", new(5.0)},
+		{"merge record without lifecycle record", func(w *valueWindow, _ *[]valueOutput) {
+			w.Adoption, w.adoptionRecords, w.producerVerified = nil, 0, true
+		}, "attributed", "all_gates_passed", new(5.0)},
+		{"merge record without verified producer", func(w *valueWindow, _ *[]valueOutput) {
+			w.Adoption, w.adoptionRecords, w.producerVerified = nil, 0, false
+		}, "unavailable", "adoption_missing", nil},
+		{"version one excludes merge record fallback", func(w *valueWindow, _ *[]valueOutput) {
+			w.Policy = defaultValueWindowPolicy()
+			w.Policy.Version, w.Policy.Overlap = 1, "workflow"
+			w.Adoption, w.adoptionRecords, w.producerVerified = nil, 0, true
+		}, "unavailable", "adoption_missing", nil},
 		{"ambiguous records do not fall back to merge record", func(w *valueWindow, _ *[]valueOutput) { w.Adoption, w.adoptionRecords = nil, 2 }, "unavailable", "adoption_missing", nil},
 		{"automation acceptance", func(w *valueWindow, _ *[]valueOutput) {
 			w.Adoption.Adoption.AcceptanceKind, w.Adoption.Adoption.HumanVerified = "automation", false
 		}, "attributed", "all_gates_passed", new(5.0)},
+		{"version one excludes automation acceptance", func(w *valueWindow, _ *[]valueOutput) {
+			w.Policy = defaultValueWindowPolicy()
+			w.Policy.Version, w.Policy.Overlap = 1, "workflow"
+			w.Adoption.Adoption.AcceptanceKind, w.Adoption.Adoption.HumanVerified = "automation", false
+		}, "unavailable", "adoption_missing", nil},
 		{"not merged", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.Signal = "completed" }, "unavailable", "adoption_missing", nil},
 		{"snapshot only", func(w *valueWindow, _ *[]valueOutput) { w.Survival = nil }, "pending", "post_adoption_window_incomplete", nil},
 		{"short survival window", func(w *valueWindow, _ *[]valueOutput) { w.Survival.Through = merged.Add(6 * 24 * time.Hour) }, "pending", "post_adoption_window_incomplete", nil},
@@ -116,7 +131,12 @@ func TestOperationalValueAttributionGates(t *testing.T) {
 		assert.Nil(t, found)
 		assert.Zero(t, matches)
 	}
-	found, matches := findValueAdoption(measurement.definition(), output, map[string]lifecycle.Record{"one": record, "two": record})
+	cased := record
+	cased.Host, cased.Repository = "GitHub.com", "GitHub/Gh-Aw"
+	found, matches := findValueAdoption(measurement.definition(), output, map[string]lifecycle.Record{"cased": cased})
+	require.NotNil(t, found)
+	assert.Equal(t, 1, matches)
+	found, matches = findValueAdoption(measurement.definition(), output, map[string]lifecycle.Record{"one": record, "two": record})
 	assert.Nil(t, found, "ambiguous deliveries cannot establish attribution")
 	assert.Equal(t, 2, matches)
 }
@@ -241,12 +261,13 @@ esac`)
 			for i, sha := range []string{first, second} {
 				pr := i + 1
 				merged := valueTestTime(t, "2026-09-28T12:00:00Z").Add(valueDays(i))
-				output := valueOutput{PR: pr, URL: fmt.Sprintf("https://github.com/github/gh-aw/pull/%d", pr), RunID: int64(pr), Delivered: merged.Add(-time.Hour), Merged: merged}
+				output := valueOutput{PR: pr, URL: fmt.Sprintf("https://github.com/github/gh-aw/pull/%d", pr), RunID: int64(pr),
+					Delivered: merged.Add(-time.Hour), Merged: merged, producerVerified: true}
 				payload, err := json.Marshal(map[string]any{"html_url": output.URL, "merged_at": merged, "merge_commit_sha": sha, "commits": 1})
 				require.NoError(t, err)
 				require.NoError(t, os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.json", pr)), payload, 0o600))
 				outputs = append(outputs, output)
-				if pr == 1 { // PR 2 has no lifecycle record; its verified merge metadata establishes adoption.
+				if pr == 1 { // PR 2 has no lifecycle record; its merge metadata and pinned author establish adoption.
 					record := valueTestRecord(t, output)
 					records[record.ID] = record
 				}
@@ -303,6 +324,7 @@ func TestOperationalValueReportAndSearch(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, outputs, 1)
 	assert.Equal(t, int64(42), outputs[0].RunID)
+	assert.False(t, outputs[0].producerVerified, "an unpinned PR author is not producer identity evidence")
 	record := valueTestRecord(t, outputs[0])
 	writeResponse(map[string]any{"html_url": outputs[0].URL, "merged_at": outputs[0].Merged, "merge_commit_sha": merge, "commits": 1})
 	start, end, err := operationalValueDates(operationalValueConfig{Start: "2026-09-21", End: "2026-10-06"}, valueTestTime(t, "2026-11-17T12:00:00Z"))
@@ -323,7 +345,13 @@ func TestOperationalValueReportAndSearch(t *testing.T) {
 	report, err = buildOperationalValueReport(git, measurement, tip, options, outputs, nil)
 	require.NoError(t, err)
 	require.Len(t, report.Windows, 1)
-	assert.Equal(t, "merge_record", report.Windows[0].AcceptanceKind, "verified merge metadata establishes adoption without a lifecycle record")
+	assert.Equal(t, "adoption_missing", report.Windows[0].Reason, "unverified PR authors cannot establish producer identity")
+	assert.Nil(t, report.AttributedValue)
+	verifiedOutputs := append([]valueOutput(nil), outputs...)
+	verifiedOutputs[0].producerVerified = true
+	report, err = buildOperationalValueReport(git, measurement, tip, options, verifiedOutputs, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "merge_record", report.Windows[0].AcceptanceKind, "pinned producer identity plus verified merge metadata establishes record-less adoption")
 	assert.Equal(t, new(1.0), report.AttributedValue)
 	fallback := record
 	fallback.Adoption.AcceptanceKind = "fallback_delivery"

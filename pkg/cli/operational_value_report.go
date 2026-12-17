@@ -52,6 +52,7 @@ type valueWindow struct {
 	Adoption             *lifecycle.Record `json:"adoption"`
 	AcceptanceKind       string            `json:"acceptance_kind,omitempty"`
 	mergeVerified        bool
+	producerVerified     bool
 	adoptionRecords      int
 	Status               string            `json:"status"`
 	Reason               string            `json:"reason"`
@@ -170,8 +171,10 @@ func newOperationalValueReport(definition valueMeasurementDefinition, start, end
 func buildValueWindow(git valueGit, measurement valueMeasurement, tip string, output valueOutput, cutoff time.Time, outputs []valueOutput, records map[string]lifecycle.Record, policies ...valueWindowPolicy) (valueWindow, error) {
 	window := valueWindow{
 		PR: output.PR, RunID: output.RunID, MergedAt: output.Merged,
-		Samples:      []*valueSnapshot{},
-		ChangedFiles: output.Files, mergeVerified: output.mergeVerified,
+		Samples:          []*valueSnapshot{},
+		ChangedFiles:     output.Files,
+		mergeVerified:    output.mergeVerified,
+		producerVerified: output.producerVerified,
 	}
 	if len(policies) > 0 {
 		window.Policy = policies[0]
@@ -185,6 +188,7 @@ func buildValueWindow(git valueGit, measurement valueMeasurement, tip string, ou
 		return window, errors.New("merge is not on the selected first-parent main history")
 	}
 	window.Adoption, window.adoptionRecords = findValueAdoption(measurement.definition(), output, records)
+	window.AcceptanceKind = valueAcceptanceKind(&window)
 	if output.base != "" {
 		window.Before, err = git.measure(measurement, output.base)
 		if err != nil {
@@ -271,7 +275,7 @@ func findValueAdoption(definition valueMeasurementDefinition, output valueOutput
 	var found *lifecycle.Record
 	matches := 0
 	for _, record := range records {
-		if record.Host != definition.Host || record.Repository != definition.Repository || record.RunID != output.RunID ||
+		if !strings.EqualFold(record.Host, definition.Host) || !strings.EqualFold(record.Repository, definition.Repository) || record.RunID != output.RunID ||
 			record.Workflow != definition.WorkflowPath ||
 			record.Type != "create_pull_request" || record.TargetURL != output.URL {
 			continue
@@ -289,6 +293,7 @@ func findValueAdoption(definition valueMeasurementDefinition, output valueOutput
 // valueAcceptanceKind returns how the PR merge was accepted, or "" when acceptance is unproven.
 // A matching lifecycle record decides; only without any record does verified merge metadata suffice.
 func valueAcceptanceKind(window *valueWindow) string {
+	policyVersion := window.Policy.resolved().Version
 	if record := window.Adoption; record != nil {
 		a := record.Adoption
 		if record.Delivery.State != "delivered" || a.State != "accepted" || a.Coverage != "available" ||
@@ -297,9 +302,13 @@ func valueAcceptanceKind(window *valueWindow) string {
 			a.AcceptanceKind == "explicit_human" && !a.HumanVerified {
 			return ""
 		}
+		if policyVersion == 1 && a.AcceptanceKind != "explicit_human" {
+			return ""
+		}
 		return a.AcceptanceKind
 	}
-	if window.adoptionRecords == 0 && window.mergeVerified && !window.MergedAt.IsZero() {
+	if policyVersion == 2 && window.adoptionRecords == 0 && window.mergeVerified &&
+		window.producerVerified && !window.MergedAt.IsZero() {
 		return "merge_record"
 	}
 	return ""

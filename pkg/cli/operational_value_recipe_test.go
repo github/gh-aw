@@ -48,7 +48,7 @@ func TestOperationalValueRecipeCommand(t *testing.T) {
 		}
 	}
 	valueWriteJSON(t, filepath.Join(fixture, "search.json"), map[string]any{"total_count": len(items), "items": items})
-	recipe := valueRecipe{Version: 1, ID: "synthetic-slides-v1", Repository: "github.com/github/gh-aw",
+	recipe := valueRecipe{Version: 2, ID: "synthetic-slides-v2", Repository: "github.com/github/gh-aw",
 		Workflow: "schema-feature-coverage", Start: "2026-03-22", End: "2026-11-17",
 		Author: "app/github-actions", AuthorLogin: "github-actions[bot]", EarlyBatchesThrough: "2026-06-30", Witnesses: []int{3}}
 	path := filepath.Join(fixture, "recipe.json")
@@ -132,7 +132,7 @@ func TestOperationalValueRecipeValidation(t *testing.T) {
 	base := valueRecipe{Version: 1, ID: "recipe-v1", Repository: "github.com/github/gh-aw",
 		Workflow: definition.Workflow, Start: "2026-03-22", End: "2026-11-17", Witnesses: []int{1}}
 	for _, mutate := range []func(*valueRecipe){
-		func(r *valueRecipe) { r.Version++ },
+		func(r *valueRecipe) { r.Version += 2 },
 		func(r *valueRecipe) { r.Repository = "github.com/other/repo" },
 		func(r *valueRecipe) { r.Workflow = "other" },
 		func(r *valueRecipe) { r.Start = "invalid" },
@@ -148,6 +148,10 @@ func TestOperationalValueRecipeValidation(t *testing.T) {
 		_, err := loadValueRecipe(path, definition)
 		require.Error(t, err)
 	}
+	base.Version = 2
+	valueWriteJSON(t, path, base)
+	_, err := loadValueRecipe(path, definition)
+	require.NoError(t, err)
 	report := operationalValueReport{Measurement: definition}
 	require.ErrorContains(t, inspectValueRecipe(&report, &base), "not a merged output")
 }
@@ -155,6 +159,10 @@ func TestOperationalValueRecipeValidation(t *testing.T) {
 func TestOperationalValueSlidesWindowSelection(t *testing.T) {
 	recipe, err := loadValueRecipe("../../.github/aw/value/schema-feature-coverage.slides.json", schemaCoverageMeasurement{}.definition())
 	require.NoError(t, err)
+	policy, err := resolveValueWindowPolicy(recipe)
+	require.NoError(t, err)
+	assert.Equal(t, 1, policy.Version)
+	assert.Equal(t, "workflow", policy.Overlap)
 	report := operationalValueReport{Measurement: schemaCoverageMeasurement{}.definition()}
 	for day, prs := range map[string][]int{
 		"2026-05-04": {1, 2}, "2026-05-18": {3, 4}, "2026-06-15": {5, 6},
