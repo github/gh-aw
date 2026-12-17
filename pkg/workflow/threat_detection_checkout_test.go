@@ -177,6 +177,25 @@ func TestDetectionRejectsAgentOnlyCheckoutCredentials(t *testing.T) {
 			require.ErrorContains(t, err, "https://github.github.com/gh-aw/reference/faq/#why-does-threat-detection-reject-my-checkout-credentials")
 		})
 	}
+
+	for _, tt := range []struct {
+		name string
+		id   string
+	}{
+		{"without id", ""},
+		{"with id", "    id: checkout\n"},
+	} {
+		t.Run("authored checkout "+tt.name, func(t *testing.T) {
+			data := &WorkflowData{
+				Checkout:    checkout.Resolved{Disabled: true},
+				Steps:       "steps:\n  - uses: actions/checkout@v6\n" + tt.id + "    with:\n      token: ${{ steps.mint.outputs.token }}\n",
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+			}
+			_, err := newJobBuilderCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
+			require.ErrorContains(t, err, `checkout "checkout_0": with.token references the "steps" context`)
+			require.ErrorContains(t, err, detectionCheckoutAuthFAQURL)
+		})
+	}
 }
 
 func TestDetectionWildcardCheckoutAppCompilesStrictly(t *testing.T) {

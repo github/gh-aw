@@ -7,13 +7,15 @@ import (
 	yaml "github.com/goccy/go-yaml"
 )
 
+// detectionCheckoutAuthFAQURL explains credentials unavailable to the detection job.
 const detectionCheckoutAuthFAQURL = "https://github.github.com/gh-aw/reference/faq/#why-does-threat-detection-reject-my-checkout-credentials"
 
 type detectionCheckout struct {
-	key    string
-	index  int
-	entry  *resolvedCheckout
-	stepID string
+	key      string
+	index    int
+	entry    *resolvedCheckout
+	stepID   string
+	authored bool
 }
 
 // Describe the checkouts in agent execution order. Authored checkout actions are
@@ -59,7 +61,7 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 	for _, checkout := range entries {
 		type authField struct{ name, value string }
 		tokenField := "github-token"
-		if checkout.stepID != "" {
+		if checkout.authored {
 			tokenField = "with.token"
 		}
 		fields := []authField{{tokenField, checkout.entry.token}}
@@ -107,7 +109,7 @@ func detectionAuthoredCheckouts(section string, nextIndex int) ([]detectionCheck
 				return nil, fmt.Errorf("authored checkout cannot be replayed for threat detection: %w", err)
 			}
 			stepID, _ := step["id"].(string)
-			entries = append(entries, detectionCheckout{key: fmt.Sprintf("checkout_%d", nextIndex), index: nextIndex, entry: entry, stepID: stepID})
+			entries = append(entries, detectionCheckout{key: fmt.Sprintf("checkout_%d", nextIndex), index: nextIndex, entry: entry, stepID: stepID, authored: true})
 			nextIndex++
 		}
 	}
