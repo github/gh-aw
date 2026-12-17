@@ -198,7 +198,8 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 		t.Cleanup(func() { isReleaseBuild = originalIsRelease })
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
-		ctx := newActivationBuildContext(compiler.builderInputs(), &WorkflowData{Permissions: NewPermissionsContentsRead()}, false, "", "test.lock.yml")
+		ctx := newActivationBuildContext(&WorkflowData{Permissions: NewPermissionsContentsRead()}, false, "", "test.lock.yml")
+		ctx.inputs = compiler.builderInputs()
 
 		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
 
@@ -213,13 +214,14 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 
 	t.Run("returns text output errors", func(t *testing.T) {
 		compiler := newActivationStepsTestCompiler("")
-		ctx := newActivationBuildContext(compiler.builderInputs(), &WorkflowData{
+		ctx := newActivationBuildContext(&WorkflowData{
 			NeedsTextOutput: true,
 			Model:           "/bad-provider",
 			Engine: &EngineConfig{
 				ID: "pi",
 			},
 		}, false, "", "test.lock.yml")
+		ctx.inputs = compiler.builderInputs()
 
 		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
 

@@ -72,7 +72,8 @@ func (c *Compiler) newActivationJobBuildContext(
 		return nil, errors.New("failed to resolve setup action reference; ensure ./actions/setup exists and is accessible")
 	}
 
-	ctx := newActivationBuildContext(in, data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
+	ctx := newActivationBuildContext(data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
+	ctx.inputs = in
 	if err := cacheActivationPreStepPermissions(ctx); err != nil {
 		return nil, err
 	}
@@ -98,9 +99,8 @@ func (c *Compiler) newActivationJobBuildContext(
 	return ctx, nil
 }
 
-func newActivationBuildContext(in jobInputs, data *WorkflowData, preActivationJobCreated bool, workflowRunRepoSafety, lockFilename string) *activationJobBuildContext {
+func newActivationBuildContext(data *WorkflowData, preActivationJobCreated bool, workflowRunRepoSafety, lockFilename string) *activationJobBuildContext {
 	ctx := &activationJobBuildContext{
-		inputs:                 in,
 		data:                   data,
 		preActivationJob:       preActivationJobCreated,
 		workflowRunRepoSafety:  workflowRunRepoSafety,
