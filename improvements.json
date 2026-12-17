@@ -1,6 +1,24 @@
 {
-  "last_updated": "2026-12-16",
+  "last_updated": "2026-12-17",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/guides/measuring-impact.md",
+      "created": "2026-12-17",
+      "status": "pending",
+      "issue": "NOT YET FILED (create_issue was denied in the 2026-12-17 run). Line 14 'the slides' schema-coverage replay' is unresolvable on this page; lines 60-62 and 66 are out of order (conclusion at 64 has no antecedent; overlap paragraph belongs under System Overlap and Waste); line 56 should show 'echo <run-id> | gh aw logs --stdin --repo owner/repo --adoption' (stdin flag confirmed at pkg/cli/logs_command.go:746); headings mix sentence and Title Case. Confirm the Value report replacement wording. Docs-only change"
+    },
+    {
+      "file": ".github/workflows/smoke-pydantic.md",
+      "created": "2026-12-17",
+      "status": "pending",
+      "issue": "NOT YET FILED (see above). Lines 53-55: run-started has ellipses and casual 'initializing... begins'; run-success 'Pydantic AI delivered.' is vague; run-failure '{status}. Pydantic AI encountered unexpected challenges...' has no next step. Proposed: 'started on this {event_type}.', 'completed. See the smoke test issue for per-check results.', '{status}. Review the run logs for the failing check.' Recompile after editing (derived lock)"
+    },
+    {
+      "file": "docs/src/content/docs/specs/model-alias-specification.md",
+      "created": "2026-12-17",
+      "status": "pending",
+      "issue": "Not tasked. Line 137 'AWF workflows must specify the LLM model' misuses AWF (Agent Workflow Firewall elsewhere); section 8.8 rule 2 (line 628) ~170-word paragraph; section 8.4.1 dated sonnet row vague. Only the first 855 of 1234 lines were read. Docs-only change"
+    },
     {
       "file": "docs/src/content/docs/introduction/ai-transparency.mdx",
       "created": "2026-12-16",

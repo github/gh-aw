@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-17",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/guides/measuring-impact.md",
+      "docs/src/content/docs/specs/model-alias-specification.md"
+    ],
+    "cli": ["gh aw compile (help output)"],
+    "messages": [
+      ".github/workflows/smoke-pydantic.md",
+      ".github/workflows/smoke-update-cross-repo-pr.md"
+    ],
+    "validation": [
+      "pkg/workflow/dangerous_permissions_validation_test.go (sampled; test only, so source pkg/workflow/dangerous_permissions_validation.go was reviewed instead)"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "measuring-impact.md: layer table maps each metric to its data source and command",
+    "dangerous_permissions_validation.go: error states the rule, links the reference, lists offending scopes and prints a ready-to-paste read block"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/guides/measuring-impact.md",
+      "priority": "high",
+      "issue": "Line 14 refers to the slides; lines 60-66 out of order (built-in records paragraph and overlap paragraph misplaced); line 56 stdin example not shown; mixed heading case"
+    },
+    {
+      "file": ".github/workflows/smoke-pydantic.md",
+      "priority": "high",
+      "issue": "Lines 53-55: run-started casual with ellipses; run-success vague; run-failure vague with no next step"
+    }
+  ],
+  "other_observations": [
+    "model-alias-specification.md line 137 says 'AWF workflows must specify the LLM model' (AWF is the Agent Workflow Firewall elsewhere); section 8.8 rule 2 (line 628) is a ~170-word paragraph; section 8.4.1 table row for the dated sonnet entry is vague. Only the first 855 of 1234 lines of the pre-loaded content were read",
+    "gh aw compile help has no example for --dry-run, --strict, --zizmor or --actionlint",
+    "Issue NOT filed: bash was denied for safeoutputs create_issue (don't-ask mode); report_incomplete used"
+  ],
+  "issue_filed": null
+}
