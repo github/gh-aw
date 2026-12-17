@@ -16,7 +16,7 @@ const { generateGitPatch } = require("./generate_git_patch.cjs");
 const { getExcludedFiles, WORKFLOW_COMPILATION_NOTICE } = require("./workflow_file_exclusions.cjs");
 const { generateGitBundle } = require("./generate_git_bundle.cjs");
 const { createObjectPack, canRecoverPatch, traceObjectPack } = require("./object_pack_transport.cjs");
-const { isStagedMode } = require("./safe_output_helpers.cjs");
+const { isStagedMode, parseAllowedBranchPatterns } = require("./safe_output_helpers.cjs");
 const { hasMergeCommitsInRange, execLocalGitSync: execGitSync, ensureSafeDirectoryTrust, stageRawGitFiles } = require("./git_helpers.cjs");
 const { enforceCommentLimits, MAX_COMMENT_INPUT_LENGTH } = require("./comment_limit_helpers.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
@@ -323,24 +323,6 @@ function normalizeCombinedTitleBodyArgs(args) {
 }
 
 /**
- * Parse branch pattern configuration from array or comma-separated string.
- * @param {string[]|string|undefined} value
- * @returns {string[]}
- */
-function parseAllowedBranchPatterns(value) {
-  if (Array.isArray(value)) {
-    return value.map(item => String(item).trim()).filter(Boolean);
-  }
-  if (typeof value === "string") {
-    return value
-      .split(",")
-      .map(item => item.trim())
-      .filter(Boolean);
-  }
-  return [];
-}
-
-/**
  * Parse trusted comment IDs supplied by workflow configuration.
  * @param {unknown} value
  * @returns {Set<string>}
@@ -417,10 +399,6 @@ function validateAllowedAddCommentId(entry, addCommentConfig) {
 function isAllowedBranch(branch, allowedPatterns) {
   for (const pattern of allowedPatterns) {
     if (branch === pattern) {
-      return true;
-    }
-    if (pattern === "*") {
-      // Add this fast-path
       return true;
     }
     if (pattern.includes("*") && globPatternToRegex(pattern, { pathMode: true, caseSensitive: true }).test(branch)) {

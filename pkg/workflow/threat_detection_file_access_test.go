@@ -40,7 +40,7 @@ func TestThreatDetectionSteps_UseFilePathReferences(t *testing.T) {
 	compiler := createTestCompiler(t)
 	data := createTestWorkflowData(t, &ThreatDetectionConfig{})
 
-	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
+	steps := compiler.standaloneSteps().buildDetectionJobSteps(data, activationResult{hasActivation: true})
 	stepsString := strings.Join(steps, "")
 
 	tests := []struct {
@@ -155,7 +155,7 @@ func TestBundledThreatDetectionConfiguresContextEnvironment(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := createTestCompiler(t)
-			steps := compiler.buildExternalDetectorExecutionStep(tt.data)
+			steps := compiler.standaloneSteps().buildExternalDetectorExecutionStep(tt.data)
 			stepsString := strings.Join(steps, "")
 
 			tt.checkStep(t, stepsString)

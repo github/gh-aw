@@ -559,7 +559,7 @@ func TestCodexCompatibilityValidation(t *testing.T) {
 }
 
 func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
+	compiler := newJobBuilderCompiler(WithVersion("dev"))
 	data := &WorkflowData{
 		DisplayName: "plugins-order",
 		Engine:      &EngineConfig{ID: "codex"},

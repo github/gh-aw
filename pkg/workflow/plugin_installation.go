@@ -14,7 +14,7 @@ import (
 var pluginInstallationLog = logger.New("workflow:plugin_installation")
 
 // Engine plugin installers still require the resolved workflow and pin services.
-func (c *Compiler) buildPluginAgentSteps(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) agentStepSlots {
+func (c *compilation) buildPluginAgentSteps(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) agentStepSlots {
 	if _, ok := engine.(PluginInstallationProvider); !ok {
 		return agentStepSlots{}
 	}
@@ -167,7 +167,7 @@ func pluginTokenExpression(ref plugins.Reference, index int) string {
 // minted token), regardless of which agentic engine is selected: the checkout of a
 // plugin's pinned commit is engine-agnostic and always happens before any
 // engine-specific installation command runs.
-func (c *Compiler) generatePluginAuthTokenSteps(workflowData *WorkflowData) []GitHubActionStep {
+func (c *compilation) generatePluginAuthTokenSteps(workflowData *WorkflowData) []GitHubActionStep {
 	if !isPluginsEnabled(workflowData) {
 		return nil
 	}

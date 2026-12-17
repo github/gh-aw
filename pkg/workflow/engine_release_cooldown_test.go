@@ -167,7 +167,7 @@ func TestEngineReleaseCooldownIndependentCancellation(t *testing.T) {
 		target := engineReleaseTarget{version: "1.2.3", endpoint: "https://api.github.com/releases/tags/v1.2.3"}
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		leader := &Compiler{ctx: ctx, engineReleaseCache: cache}
+		leader := &Compiler{compilerInputs: compilerInputs{ctx: ctx, engineReleaseCache: cache}}
 		leader.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(req *http.Request) (*http.Response, error) {
 			<-req.Context().Done()
 			return nil, req.Context().Err()
@@ -175,7 +175,7 @@ func TestEngineReleaseCooldownIndependentCancellation(t *testing.T) {
 		go leader.engineReleaseMetadata(target, false)
 		synctest.Wait()
 		waitCtx, stopWaiting := context.WithCancel(t.Context())
-		waiter := &Compiler{ctx: waitCtx, engineReleaseCache: cache}
+		waiter := &Compiler{compilerInputs: compilerInputs{ctx: waitCtx, engineReleaseCache: cache}}
 		waited := make(chan error, 1)
 		go func() { waited <- waiter.engineReleaseMetadata(target, false).err }()
 		synctest.Wait()
@@ -188,7 +188,7 @@ func TestEngineReleaseCooldownIndependentCancellation(t *testing.T) {
 			t.Error("canceled waiter is still blocked on the leader")
 		}
 
-		follower := &Compiler{engineReleaseCache: cache}
+		follower := &Compiler{compilerInputs: compilerInputs{engineReleaseCache: cache}}
 		follower.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(*http.Request) (*http.Response, error) {
 			return engineReleaseResponse(`{"tag_name":"v1.2.3","published_at":"1999-01-01T00:00:00Z"}`, http.StatusOK), nil
 		})}

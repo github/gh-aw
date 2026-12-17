@@ -92,7 +92,7 @@ type currentRepository struct {
 
 // validateRepositoryFeatures validates that required repository features are enabled
 // when safe-outputs are configured that depend on them (discussions, issues)
-func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error {
+func (c *compilerInputs) validateRepositoryFeatures(workflowData *WorkflowData) error {
 	if workflowData.SafeOutputs == nil {
 		return nil
 	}
@@ -173,7 +173,7 @@ func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error 
 	return collector.FormattedError("repository features")
 }
 
-func (c *Compiler) currentRepositoryDetails() (currentRepository, error) {
+func (c *compilerInputs) currentRepositoryDetails() (currentRepository, error) {
 	host := requestGHHost(c.requestContext())
 	if host == "" {
 		return getCurrentRepositoryDetails()

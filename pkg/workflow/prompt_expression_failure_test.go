@@ -55,7 +55,7 @@ func TestPromptExpressionExtractionFailure(t *testing.T) {
 				data := &WorkflowData{
 					Prompt: PromptConfig{InlinedImports: mode == "inlined-imports", MainWorkflowMarkdown: markdown, MarkdownContent: markdown},
 				}
-				compiler := NewCompiler()
+				compiler := newJobBuilderCompiler()
 				compiler.inlinePrompt = mode == "inline"
 				compiler.markdownPath = filepath.Join(workflows, "main.md")
 				var output strings.Builder
@@ -93,7 +93,7 @@ func TestImportedPromptExpressionExtractionFailure(t *testing.T) {
 				} else {
 					data.Prompt.ImportedMarkdown = markdown
 				}
-				compiler := NewCompiler()
+				compiler := newJobBuilderCompiler()
 				compiler.markdownPath = filepath.Join(workflows, "main.md")
 				var output strings.Builder
 				bindings, err := compiler.generatePrompt(compiler.builderInputs(), &output, data, false, nil)
@@ -122,7 +122,7 @@ func TestGeneratedPromptEvaluatesRunMetadata(t *testing.T) {
 						"reasoning_depth": {Variants: []string{"single_pass", "iterative"}},
 					}},
 				}
-				compiler := NewCompiler()
+				compiler := newJobBuilderCompiler()
 				compiler.inlinePrompt = mode == "inline"
 				compiler.markdownPath = source
 				var output strings.Builder

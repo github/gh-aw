@@ -28,8 +28,7 @@ func TestCustomSecretMaskingStepIDs(t *testing.T) {
 	}
 	ids := customSecretMaskingStepIDs(data)
 	require.Equal(t, []string{"redact_secrets_custom_0_", "redact_secrets_custom_0", "explicit-hook"}, ids)
-	compiler := NewCompiler()
-	compiler.stepOrderTracker = NewStepOrderTracker()
+	compiler := newJobBuilderCompiler()
 	var generated strings.Builder
 	compiler.generateTrackedSecretRedactionStep(compiler.stepOrderTracker, &generated, "", data, nil)
 	for _, id := range ids {
@@ -207,9 +206,8 @@ func TestCustomSecretMaskingWorkQueueUploadGates(t *testing.T) {
 			Steps: []map[string]any{{"id": "custom_mask", "run": "exit 1"}},
 		},
 	}
-	compiler := NewCompiler()
-	compiler.stepOrderTracker = NewStepOrderTracker()
-	adapter := strings.Join(compiler.finishWorkQueuePreparedAdapterSteps(data, "test", nil), "")
+	compiler := newJobBuilderCompiler()
+	adapter := strings.Join(compiler.finishWorkQueuePreparedAdapterSteps(NewStepOrderTracker(), data, "test", nil), "")
 	assert.NotContains(t, adapter, "GH_AW_DURABLE_")
 	assert.Contains(t, adapter, "steps.claim_adapter_context.outputs.active == 'true' && steps.redact_secrets.outcome == 'success' && steps.custom_mask.outcome == 'success'")
 	assert.Contains(t, adapter, "id: validate_recovery_envelopes\n")

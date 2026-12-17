@@ -5712,9 +5712,16 @@ describe("create_pull_request - branch-prefix config", () => {
 
   it("should prepend branch-prefix to agent-specified branch name", async () => {
     const { main } = require("./create_pull_request.cjs");
-    const handler = await main({ branch_prefix: "signed/", allow_empty: true });
+    const config = { branch_prefix: "signed/", allow_empty: true, base_branch: "main", allowed_branches: ["*"] };
+    const appendSafeOutput = vi.fn();
+    const { createHandlers } = require("./safe_outputs_handlers.cjs");
+    const handlers = createHandlers({ debug: vi.fn() }, appendSafeOutput, { create_pull_request: config });
+    const response = await handlers.createPullRequestHandler({ title: "Test PR", body: "body", branch: "my-feature" });
 
-    await handler({ title: "Test PR", body: "body", branch: "my-feature" }, {});
+    expect(response.isError).toBeUndefined();
+    expect(appendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ branch: "my-feature" }));
+    const handler = await main(config);
+    await handler(appendSafeOutput.mock.calls[0][0], {});
 
     const branchArg = global.github.rest.pulls.create.mock.calls[0][0].head;
     expect(branchArg).toMatch(/^signed\/my-feature/);

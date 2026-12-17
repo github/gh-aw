@@ -13,7 +13,7 @@ import (
 // expression mappings (same EnvVar) are only emitted once in the env section,
 // preventing runtime errors when import and main workflow reference the same variable.
 func TestGenerateInterpolationAndTemplateStep_DeduplicatesEnvVars(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	data := &WorkflowData{
 		Prompt: PromptConfig{MarkdownContent: "hello"},
 		Tools:  NewTools(map[string]any{}),
@@ -43,7 +43,7 @@ func TestGenerateInterpolationAndTemplateStep_DeduplicatesEnvVars(t *testing.T) 
 // when there are no expression mappings, no template patterns, no GitHub context tool, and
 // no runtime-import macros (i.e. inline/Wasm compilation mode where no self-import is emitted).
 func TestGenerateInterpolationAndTemplateStep_SkipPath(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	data := &WorkflowData{
 		Prompt: PromptConfig{MarkdownContent: "hello world"},
 		Tools:  NewTools(map[string]any{}),
@@ -58,7 +58,7 @@ func TestGenerateInterpolationAndTemplateStep_SkipPath(t *testing.T) {
 // TestGenerateInterpolationAndTemplateStep_GeneratePath tests that the step is generated
 // when the markdown content contains a template pattern.
 func TestGenerateInterpolationAndTemplateStep_GeneratePath(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	data := &WorkflowData{
 		Prompt: PromptConfig{MarkdownContent: "{{#if github.event.issue.number}}do something{{/if}}"},
 		Tools:  NewTools(map[string]any{}),
@@ -79,7 +79,7 @@ func TestGenerateInterpolationAndTemplateStep_GeneratePath(t *testing.T) {
 // The tools config has no GitHub tool, so hasGitHubTool returns false,
 // confirming that the inline sub-agent marker alone is sufficient to trigger the step.
 func TestGenerateInterpolationAndTemplateStep_WithInlineSubAgent(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	data := &WorkflowData{
 		Prompt: PromptConfig{MarkdownContent: "Main prompt\n\n## agent: `planner`\nDo planning."},
 		Tools:  NewTools(map[string]any{}),
@@ -96,7 +96,7 @@ func TestGenerateInterpolationAndTemplateStep_WithInlineSubAgent(t *testing.T) {
 func TestGenerateInterpolationAndTemplateStep_WithPreservedDefinitions(t *testing.T) {
 	for _, kind := range []string{"agent", "skill"} {
 		t.Run(kind, func(t *testing.T) {
-			compiler := &Compiler{}
+			compiler := withTestJobs(&Compiler{})
 			data := &WorkflowData{
 				Prompt: PromptConfig{MarkdownContent: "Main prompt", PromptMarkdown: "Main prompt\n\n## " + kind + ": `helper`\nHelp."},
 				Tools:  NewTools(map[string]any{}),
@@ -109,7 +109,7 @@ func TestGenerateInterpolationAndTemplateStep_WithPreservedDefinitions(t *testin
 }
 
 func TestGenerateInterpolationAndTemplateStep_SystemPromptOptIn(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	var yaml strings.Builder
 	compiler.generateInterpolationAndTemplateStep(compiler.engineBinding, &yaml, nil, data, true)
@@ -130,7 +130,7 @@ func TestGenerateInterpolationAndTemplateStep_SystemPromptOptIn(t *testing.T) {
 // This is the scenario from the bug report: github: false + no expressions = skipped step,
 // but the compiler always emits a self-import macro that requires interpolate_prompt.cjs.
 func TestGenerateInterpolationAndTemplateStep_WithRuntimeImport(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	data := &WorkflowData{
 		// A plain body still needs the step for the compiled runtime-import macro.
 

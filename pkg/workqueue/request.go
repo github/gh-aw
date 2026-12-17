@@ -111,7 +111,7 @@ func validateActorCoordinates(actor object) error {
 	return nil
 }
 
-// validateActor checks a typed actor against the closed v5 actor rules.
+// validateActor checks the wire representation of a typed actor.
 func validateActor(actor Actor) error {
 	value, err := genericValue(actor)
 	if err != nil {

@@ -33,7 +33,7 @@ func workQueueSchedulePool(data *WorkflowData) string {
 // addWorkQueueScheduleJob adds the job that turns a scheduled worker run into a
 // work-queue submission. Its needs, condition, and environment are copied from
 // the finalized activation job by guardWorkQueueScheduleJobs.
-func (c *Compiler) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowData) error {
 	if !isScheduledWorkQueueWorker(data) {
 		return nil
 	}

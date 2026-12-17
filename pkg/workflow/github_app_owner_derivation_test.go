@@ -173,7 +173,7 @@ func TestWorkflowBuildersDeriveGitHubAppOwnerFromCheckoutRepository(t *testing.T
 	}
 
 	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
-	checkoutSteps := strings.Join(checkoutMgr.GenerateCheckoutAppTokenSteps(compiler.Compiler, nil), "")
+	checkoutSteps := strings.Join(checkoutMgr.generateCheckoutAppTokenStepsForJob(compiler.compilation, nil, "agent"), "")
 	assert.Contains(t, checkoutSteps, "id: checkout-app-token-0-owner", "checkout app token should include owner helper step")
 	assert.Contains(t, checkoutSteps, "owner: ${{ steps.checkout-app-token-0-owner.outputs.owner }}", "checkout app token should consume derived owner output")
 	assert.Contains(t, checkoutSteps, "GH_AW_TARGET_REPOSITORY: ${{ github.event.inputs.trigger_ref }}", "checkout owner helper should read target repository expression")

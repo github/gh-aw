@@ -814,7 +814,7 @@ func TestBuildWorkflowMetadataEnvVarsWithTrackerID(t *testing.T) {
 
 // TestBuildGitHubScriptStepWithoutDownload verifies the buildGitHubScriptStepWithoutDownload function
 func TestBuildGitHubScriptStepWithoutDownload(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 
 	tests := []struct {
 		name            string

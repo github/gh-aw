@@ -117,7 +117,7 @@ func TestAddCommentTargetRepoIntegration(t *testing.T) {
 			}
 
 			// Create compiler with trial mode if needed
-			compiler := newJobBuilderCompiler()
+			compiler := NewCompiler()
 			if tt.trialLogicalRepoSlug != "" {
 				compiler.trialMode = true
 				compiler.trialLogicalRepoSlug = tt.trialLogicalRepoSlug
@@ -136,7 +136,7 @@ func TestAddCommentTargetRepoIntegration(t *testing.T) {
 			}
 
 			// Build the consolidated safe outputs job (handler manager)
-			job, _, err := compiler.buildConsolidatedSafeOutputsJob(workflowData, "main", "")
+			job, _, err := withTestJobs(compiler).buildConsolidatedSafeOutputsJob(workflowData, "main", "")
 			if err != nil {
 				t.Fatalf("Failed to build consolidated safe outputs job: %v", err)
 			}

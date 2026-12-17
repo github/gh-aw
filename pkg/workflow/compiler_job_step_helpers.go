@@ -128,7 +128,7 @@ func jobStepStartIndex(steps []string, index int) int {
 	return start
 }
 
-func (c *Compiler) extractPinnedJobSteps(fieldName string, jobName string, configMap map[string]any, data *WorkflowData) ([]string, error) {
+func (c *compilation) extractPinnedJobSteps(fieldName string, jobName string, configMap map[string]any, data *WorkflowData) ([]string, error) {
 	raw, hasField := configMap[fieldName]
 	if !hasField {
 		return nil, nil

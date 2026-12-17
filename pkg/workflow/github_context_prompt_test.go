@@ -54,7 +54,7 @@ func TestGitHubContextPromptIncludesNativeIssueStatusContextWithoutStatusFields(
 }
 
 func TestGitHubContextPrompt_PassesValuesToActionsRenderer(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "context",
 		WorkflowID:  "context",

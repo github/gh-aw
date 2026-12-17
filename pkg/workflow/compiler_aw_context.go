@@ -16,7 +16,7 @@ var awContextLog = logger.New("workflow:compiler_aw_context")
 // It is managed internally by the agentic workflow system and should not be surfaced to users.
 const AwContextInputName = "aw_context"
 
-// WorkQueueAssignmentInputName carries the immutable version-3 Claim array.
+// WorkQueueAssignmentInputName names the dispatch input containing the protocol version and dispatch ID.
 const WorkQueueAssignmentInputName = "work_queue_assignment"
 
 const WorkQueueClaimInputName = WorkQueueAssignmentInputName

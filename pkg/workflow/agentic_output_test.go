@@ -49,7 +49,7 @@ func TestOutputCollectionDoesNotUseMentionCredentials(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var yaml strings.Builder
-			require.NoError(t, NewCompiler().generateOutputCollectionStep(&yaml, &WorkflowData{SafeOutputs: tt.safeOutputs}, false))
+			require.NoError(t, newJobBuilderCompiler().generateOutputCollectionStep(&yaml, &WorkflowData{SafeOutputs: tt.safeOutputs}, false))
 			assert.NotContains(t, yaml.String(), "github-token:")
 			assert.NotContains(t, yaml.String(), "MENTIONS_PAT")
 			assert.NotContains(t, yaml.String(), "safe-outputs-ingestion-app-token")
@@ -78,7 +78,7 @@ func TestOutputCollectionGitHubAppToken(t *testing.T) {
 				GitHubToken: "${{ secrets.WRITE_PAT }}", AddComments: &AddCommentsConfig{},
 				Mentions: &MentionsConfig{GitHubApp: app, GitHubToken: tt.pat, AllowedTeams: []string{"my-org/my-team"}},
 			}}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			output := strings.Join(compiler.addAppTokenMintingSteps(data), "")
 			assert.Contains(t, output, "owner: my-org\n")
 			assert.Contains(t, output, "repositories: |-\n            my-repo\n            another-repo\n")
@@ -114,7 +114,7 @@ func TestOutputCollectionGitHubAppOwnerAndWildcard(t *testing.T) {
 				Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:\n"},
 				SafeOutputs: &SafeOutputsConfig{Mentions: &MentionsConfig{GitHubApp: app}},
 			}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			output := strings.Join(compiler.addAppTokenMintingSteps(data), "")
 			assert.Contains(t, output, "- name: Derive GitHub App owner for mention resolution\n")
 			assert.Contains(t, output, "GH_AW_TARGET_REPOSITORY: ${{ needs.activation.outputs.target_repo || github.repository }}")

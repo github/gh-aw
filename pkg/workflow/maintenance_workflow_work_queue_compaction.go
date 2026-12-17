@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// buildMaintenanceWorkQueueCompactionJobs emits the trusted job that converts a
-// v3 ledger, releases stranded dispatches, checkpoints a long ledger and projects Issues.
+// buildMaintenanceWorkQueueCompactionJobs emits the job that releases stranded
+// dispatches, checkpoints the ledger and updates tracker Issues.
 func buildMaintenanceWorkQueueCompactionJobs(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
 	var b strings.Builder
 	b.WriteString(`

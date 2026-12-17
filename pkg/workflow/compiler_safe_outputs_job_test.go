@@ -25,7 +25,7 @@ import (
 )
 
 func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
 		Jobs:   map[string]any{"prepare": map[string]any{}, "publish": map[string]any{}},
@@ -71,7 +71,7 @@ func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
 }
 
 func TestOutputAssemblyUsesBuildEngineAndSource(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	c.markdownPath = ".github/workflows/other.md"
 	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding(), markdownPath: ".github/workflows/example.md"}
 	def := &EngineDefinition{ID: "project-engine", Behaviors: &EngineBehaviorDefinition{
@@ -105,7 +105,7 @@ func TestOutputAssemblyUsesBuildEngineAndSource(t *testing.T) {
 }
 
 func TestOutputAssemblyCountsOnlyBoundSetupSteps(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding()}
 	def := &EngineDefinition{ID: "project-engine", Behaviors: &EngineBehaviorDefinition{
 		Installation: &EngineInstallationDefinition{Version: "3.2.1"},
@@ -155,7 +155,7 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 	}
 	for _, configuration := range configurations {
 		t.Run(configuration.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			state := &safeOutputsHandlerOutputsAndActionState{}
 			data := &WorkflowData{SafeOutputs: configuration.config}
 			compiler.appendUploadArtifactStagingDownloadStep(data, "fixture-", state)
@@ -205,7 +205,7 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 		})
 	}
 	t.Run("preamble offset includes the conditional staging block", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		before := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}
 		after := &WorkflowData{SafeOutputs: &SafeOutputsConfig{
 			Scripts: map[string]*SafeScriptConfig{"provider.upload-attachment": stagedFileScript},
@@ -216,7 +216,7 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 			compiler.calculatePreambleInsertIndex(compiler.engineBinding, nil, after, "")-compiler.calculatePreambleInsertIndex(compiler.engineBinding, nil, before, ""))
 	})
 	t.Run("no staged-file consumer emits no download", func(t *testing.T) {
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		state := &safeOutputsHandlerOutputsAndActionState{}
 		compiler.appendUploadArtifactStagingDownloadStep(&WorkflowData{SafeOutputs: &SafeOutputsConfig{
 			Scripts: map[string]*SafeScriptConfig{"unrelated": {}},
@@ -1822,7 +1822,7 @@ func TestSafeOutputsPRCheckoutPersistsGlobalGitHubAppToken(t *testing.T) {
 }
 
 func TestBuildSafeOutputJobPreStepsRunBeforeGitHubAppToken(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -2602,7 +2602,11 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 				"        env:\n",
 				"          PRIVATE_TOKEN: ${{ secrets.PRIVATE_TOKEN }}\n",
 			}
-			content := strings.Join(compiler.appendFinalSafeOutputSteps(data, before, ""), "")
+			order := NewStepOrderTracker()
+			order.MarkAgentExecutionComplete()
+			content := strings.Join(compiler.appendFinalSafeOutputSteps(order, data, before, ""), "")
+			require.Equal(t, test.worker, order.secretRedactionAdded)
+			require.Empty(t, compiler.stepOrderTracker.steps)
 			require.NotContains(t, content, "/tmp/gh-aw/claims/*/delivery-receipt.json")
 			if test.worker {
 				require.Contains(t, content, "/tmp/gh-aw/claims/*/safe-output-items.jsonl")
@@ -2656,7 +2660,7 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 		ignoring := *app
 		ignoring.IgnoreIfMissing = true
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubApp: &ignoring, CreatePullRequests: &CreatePullRequestsConfig{}}}
-		steps := strings.Join(NewCompiler().buildSharedPRCheckoutSteps(data), "")
+		steps := strings.Join(newJobBuilderCompiler().buildSharedPRCheckoutSteps(data), "")
 		assert.Contains(t, steps, "token: ${{ steps.safe-outputs-app-token.outputs.token || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}")
 	})
 
@@ -2666,7 +2670,7 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 			CreateIssues:       &CreateIssuesConfig{},
 			CreatePullRequests: &CreatePullRequestsConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{GitHubApp: app}},
 		}}
-		steps := strings.Join(NewCompiler().buildSharedPRCheckoutSteps(data), "")
+		steps := strings.Join(newJobBuilderCompiler().buildSharedPRCheckoutSteps(data), "")
 		assert.NotContains(t, steps, appToken)
 	})
 
@@ -2677,7 +2681,7 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 				{Repository: "org/static", Path: "./static"},
 			}},
 		}
-		steps := strings.Join(NewCompiler().buildSharedPRCheckoutSteps(data), "")
+		steps := strings.Join(newJobBuilderCompiler().buildSharedPRCheckoutSteps(data), "")
 		assert.Equal(t, 1, strings.Count(steps, appToken), "only the default checkout persists the App token")
 	})
 
@@ -2686,7 +2690,7 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 			GitHubApp:          app,
 			CreatePullRequests: &CreatePullRequestsConfig{TargetRepoSlug: "OrgB/target"},
 		}}
-		steps := strings.Join(NewCompiler().buildSharedPRCheckoutSteps(data), "")
+		steps := strings.Join(newJobBuilderCompiler().buildSharedPRCheckoutSteps(data), "")
 		assert.NotContains(t, steps, appToken)
 	})
 }

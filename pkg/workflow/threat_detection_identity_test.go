@@ -63,7 +63,7 @@ func TestBundledDetectionPreservesImportedBuiltinPrefixes(t *testing.T) {
 func TestBundledDetectionKeepsBuiltinPolicyForSameIDImport(t *testing.T) {
 	for _, id := range []string{"codex", "agy"} {
 		t.Run(id, func(t *testing.T) {
-			c := NewCompiler()
+			c := newJobBuilderCompiler()
 			definition := fmt.Sprintf(`{"id":%q,"display-name":"Imported","behaviors":{"execution":{"command-name":"fixture"},"secret-strategy":"universal-llm-consumer","harness-script":"fixture"}}`, id)
 			require.NoError(t, c.registerNamedEngineDefinitionFromJSON(definition))
 			detector := &EngineConfig{ID: id}

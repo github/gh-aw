@@ -39,11 +39,19 @@ type batchState struct {
 	engineReleaseMetadataWarnings int // Missing release metadata warnings, also included in warningCount.
 }
 
-func newBatchState() batchState {
-	return batchState{
+func newBatchState() *batchState {
+	return &batchState{
 		fileContribution: fileContribution{featureUsage: make(map[string]int)},
 		tipsShown:        make(map[string]bool),
 	}
+}
+
+// Standalone helpers also accept a zero-value Compiler.
+func (c *compilerInputs) reporting() *batchState {
+	if c.batchState == nil {
+		c.batchState = newBatchState()
+	}
+	return c.batchState
 }
 
 // BatchReport is a detached snapshot of the accepted workflows, in publication order.
@@ -58,7 +66,10 @@ type BatchReport struct {
 	FeatureUsage                                            map[string]int
 }
 
-func (c *Compiler) BatchReport() BatchReport {
+func (c *compilerInputs) BatchReport() BatchReport {
+	if c.batchState == nil {
+		return BatchReport{}
+	}
 	return BatchReport{
 		WarningCount: c.warningCount, ExperimentalWarnings: c.experimentalWarnings,
 		LowSeverityWarnings: c.lowSeverityWarnings, EngineReleaseMetadataWarnings: c.engineReleaseMetadataWarnings,

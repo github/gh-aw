@@ -16,7 +16,7 @@ var safeOutputsStepsLog = logger.New("workflow:safe_outputs_steps")
 
 // buildCustomActionStep creates a step that uses a custom action reference
 // instead of inline JavaScript via actions/github-script
-func (c *Compiler) buildCustomActionStep(data *WorkflowData, config GitHubScriptStepConfig, scriptName string) []string {
+func (c *compilation) buildCustomActionStep(data *WorkflowData, config GitHubScriptStepConfig, scriptName string) []string {
 	safeOutputsStepsLog.Printf("Building custom action step: %s (scriptName=%s, actionMode=%s)", config.StepName, scriptName, c.GetActionMode())
 
 	var steps []string
@@ -70,7 +70,7 @@ func (c *Compiler) buildCustomActionStep(data *WorkflowData, config GitHubScript
 // - UseCopilotCodingAgentToken: customToken > SafeOutputs.GitHubToken > GH_AW_AGENT_TOKEN || GH_AW_GITHUB_TOKEN || GITHUB_TOKEN
 // - UseCopilotRequestsToken: customToken > SafeOutputs.GitHubToken > COPILOT_GITHUB_TOKEN
 // - Default: customToken > SafeOutputs.GitHubToken > GH_AW_GITHUB_TOKEN || GITHUB_TOKEN
-func (c *Compiler) addCustomActionGitHubToken(steps *[]string, data *WorkflowData, config GitHubScriptStepConfig) {
+func (c *compilerInputs) addCustomActionGitHubToken(steps *[]string, data *WorkflowData, config GitHubScriptStepConfig) {
 	safeOutputsStepsLog.Printf("Selecting GitHub token for step: %s (copilotCodingAgent=%t, copilotRequests=%t)", config.StepName, config.UseCopilotCodingAgentToken, config.UseCopilotRequestsToken)
 	var token string
 
@@ -150,7 +150,7 @@ type GitHubScriptStepConfig struct {
 
 // buildGitHubScriptStep creates a GitHub Script step with common scaffolding
 // This extracts the repeated pattern found across safe output job builders
-func (c *Compiler) buildGitHubScriptStep(data *WorkflowData, config GitHubScriptStepConfig) []string {
+func (c *compilation) buildGitHubScriptStep(data *WorkflowData, config GitHubScriptStepConfig) []string {
 	safeOutputsStepsLog.Printf("Building GitHub Script step: %s (useCopilotRequestsToken=%v, useCopilotCodingAgentToken=%v)", config.StepName, config.UseCopilotRequestsToken, config.UseCopilotCodingAgentToken)
 
 	return c.buildGitHubScriptStepCommon(data, config, true)
@@ -159,7 +159,7 @@ func (c *Compiler) buildGitHubScriptStep(data *WorkflowData, config GitHubScript
 // buildGitHubScriptStepWithoutDownload creates a GitHub Script step without artifact download steps
 // This is useful when multiple script steps are needed in the same job and artifact downloads
 // should only happen once at the beginning
-func (c *Compiler) buildGitHubScriptStepWithoutDownload(data *WorkflowData, config GitHubScriptStepConfig) []string {
+func (c *compilation) buildGitHubScriptStepWithoutDownload(data *WorkflowData, config GitHubScriptStepConfig) []string {
 	safeOutputsStepsLog.Printf("Building GitHub Script step without download: %s", config.StepName)
 
 	return c.buildGitHubScriptStepCommon(data, config, false)
@@ -167,7 +167,7 @@ func (c *Compiler) buildGitHubScriptStepWithoutDownload(data *WorkflowData, conf
 
 // buildGitHubScriptStepCommon renders the shared GitHub Script step scaffold.
 // When includeDownload is true, artifact download steps are emitted before the step.
-func (c *Compiler) buildGitHubScriptStepCommon(data *WorkflowData, config GitHubScriptStepConfig, includeDownload bool) []string {
+func (c *compilation) buildGitHubScriptStepCommon(data *WorkflowData, config GitHubScriptStepConfig, includeDownload bool) []string {
 	var steps []string
 
 	if includeDownload {

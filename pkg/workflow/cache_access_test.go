@@ -193,7 +193,7 @@ func TestCachePublisherRequiresDetectionAcceptance(t *testing.T) {
 	data := &WorkflowData{
 		Tools: &ToolsConfig{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}}}},
 	}
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	job, err := compiler.buildUpdateCacheMemoryJob(data, true)
 	require.NoError(t, err)
 	require.NotNil(t, job)

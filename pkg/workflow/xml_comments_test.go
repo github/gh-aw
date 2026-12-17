@@ -217,7 +217,7 @@ End`,
 }
 
 func TestGeneratePromptRemovesXMLComments(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.markdownPath = ".github/workflows/test.md"
 
 	// Author sources are loaded separately; create_prompt.cjs removes their comments at runtime.

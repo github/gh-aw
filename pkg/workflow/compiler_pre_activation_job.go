@@ -19,7 +19,7 @@ var compilerActivationJobsLog = logger.New("workflow:compiler_activation_jobs")
 
 // buildPreActivationJob creates a unified pre-activation job that combines membership checks and stop-time validation.
 // This job exposes a single "activated" output that indicates whether the workflow should proceed.
-func (c *Compiler) buildPreActivationJob(engines engineBinding, data *WorkflowData, needsPermissionCheck bool) (*Job, error) {
+func (c *compilation) buildPreActivationJob(engines engineBinding, data *WorkflowData, needsPermissionCheck bool) (*Job, error) {
 	compilerActivationJobsLog.Printf("Building pre-activation job: needsPermissionCheck=%v, hasStopTime=%v", needsPermissionCheck, data.Triggers.RunGating.HasStopTime())
 
 	// Extract custom steps and outputs from jobs.pre-activation if present.
@@ -79,7 +79,7 @@ func (c *Compiler) buildPreActivationJob(engines engineBinding, data *WorkflowDa
 	}, nil
 }
 
-func (c *Compiler) buildPreActivationPermissions(engines engineBinding, data *WorkflowData, setupActionRef string) ([]string, *Permissions) {
+func (c *compilation) buildPreActivationPermissions(engines engineBinding, data *WorkflowData, setupActionRef string) ([]string, *Permissions) {
 	// Add setup step to copy activation scripts (required - no inline fallback).
 	// For dev mode (local action path), checkout the actions folder first.
 	// This requires contents: read permission.
@@ -131,7 +131,7 @@ func (c *Compiler) buildPreActivationPermissions(engines engineBinding, data *Wo
 	return steps, perms
 }
 
-func (c *Compiler) buildPreActivationCheckSteps(data *WorkflowData, steps []string, needsPermissionCheck bool) []string {
+func (c *compilation) buildPreActivationCheckSteps(data *WorkflowData, steps []string, needsPermissionCheck bool) []string {
 	// For command workflows, run command position check before the membership check.
 	// check_membership uses an if: condition that requires command_position_ok == 'true',
 	// so the command check must execute first. This prevents a confusing "access denied"
@@ -168,7 +168,7 @@ func (c *Compiler) buildPreActivationCheckSteps(data *WorkflowData, steps []stri
 	return append(steps, generateGitHubScriptWithRequire("check_stop_time.cjs"))
 }
 
-func (c *Compiler) appendPreActivationCommandPositionStep(data *WorkflowData, steps []string) []string {
+func (c *compilation) appendPreActivationCommandPositionStep(data *WorkflowData, steps []string) []string {
 	steps = append(steps, "      - name: Check command position\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckCommandPositionStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
@@ -184,7 +184,7 @@ func (c *Compiler) appendPreActivationCommandPositionStep(data *WorkflowData, st
 	return append(steps, generateGitHubScriptWithRequire("check_command_position.cjs"))
 }
 
-func (c *Compiler) injectPreActivationOnSteps(data *WorkflowData, steps, customSteps []string) ([]string, []string, error) {
+func (c *compilerInputs) injectPreActivationOnSteps(data *WorkflowData, steps, customSteps []string) ([]string, []string, error) {
 	// Append custom steps from jobs.pre-activation if present.
 	if len(customSteps) > 0 {
 		compilerActivationJobsLog.Printf("Adding %d custom steps to pre-activation job", len(customSteps))
@@ -306,7 +306,7 @@ func buildPreActivationJobOutputs(data *WorkflowData, activatedExpression string
 	return outputs
 }
 
-func (c *Compiler) buildPreActivationBaseIfCondition(data *WorkflowData) string {
+func (c *compilerInputs) buildPreActivationBaseIfCondition(data *WorkflowData) string {
 	// Only the independent trigger filter can run before this job produces its outputs.
 	if referencesPreActivationOutputs(data.If) {
 		return data.Triggers.WorkflowRunFilter
@@ -317,7 +317,7 @@ func (c *Compiler) buildPreActivationBaseIfCondition(data *WorkflowData) string 
 	return data.If
 }
 
-func (c *Compiler) applyPreActivationIfConditionGuards(data *WorkflowData, needsPermissionCheck bool, jobIfCondition string) string {
+func (c *compilerInputs) applyPreActivationIfConditionGuards(data *WorkflowData, needsPermissionCheck bool, jobIfCondition string) string {
 	// When labels is specified, add a job-level if: condition to the pre-activation job.
 	// This causes the entire job to be skipped (gray ⊘) rather than failed (red ❌) when
 	// the triggering label does not match, keeping CI dashboards noise-free.
@@ -434,7 +434,7 @@ func botsContainExpression(bots []string) bool {
 // It validates that only steps and outputs fields are present, and errors on any other fields.
 // If both jobs.pre-activation and jobs.pre_activation are defined, imports from both.
 // Returns (customSteps, customOutputs, error).
-func (c *Compiler) extractPreActivationCustomFields(jobs map[string]any) ([]string, map[string]string, error) {
+func (c *compilerInputs) extractPreActivationCustomFields(jobs map[string]any) ([]string, map[string]string, error) {
 	if jobs == nil {
 		return nil, nil, nil
 	}
@@ -564,7 +564,7 @@ func extractPreActivationJobOutputs(jobName string, configMap map[string]any) (m
 // buildPreActivationAppTokenMintStep generates a single GitHub App token mint step for use
 // by all skip-if checks in the pre-activation job. The step ID is "pre-activation-app-token".
 // Auth configuration comes from the top-level on.github-app field.
-func (c *Compiler) buildPreActivationAppTokenMintStep(app *GitHubAppConfig) []string {
+func (c *compilation) buildPreActivationAppTokenMintStep(app *GitHubAppConfig) []string {
 	permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
 		PermissionIssues:       PermissionRead,
 		PermissionPullRequests: PermissionRead,

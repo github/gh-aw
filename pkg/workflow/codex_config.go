@@ -373,7 +373,7 @@ func (e *CodexEngine) renderConfigurationStep(input engineInput, mcpTools []stri
 	return FormatStepWithCommandAndEnv([]string{"      - name: Configure Codex"}, command, env), nil
 }
 
-func (c *Compiler) validateCodexCompatibility(engines engineBinding, workflowData *WorkflowData) error {
+func (c *compilerInputs) validateCodexCompatibility(engines engineBinding, workflowData *WorkflowData) error {
 	if workflowData == nil || workflowData.Engine == nil {
 		return nil
 	}

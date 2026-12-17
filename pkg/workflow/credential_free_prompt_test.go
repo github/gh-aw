@@ -107,7 +107,7 @@ func TestCredentialFreePromptPreservesIndentedChunks(t *testing.T) {
 	require.True(t, strings.HasPrefix(chunks[1], "   Continuation text\n"))
 	chunks = append(chunks, "", "\n\n  - indented: after blank lines\n", "\tTabbed # not a comment\r\n\"quoted\" 'text' \\ backslash\n\n\n")
 
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	var generated strings.Builder
 	_, sourceContent := compiler.generateUnifiedPromptCreationStepWithContent(compiler.engineCatalog, &generated, nil, assembledPrompt{chunks: chunks}, nil, data)

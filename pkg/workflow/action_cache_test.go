@@ -89,7 +89,7 @@ func TestActionCacheFrozenGeneratedPin(t *testing.T) {
 	}
 	for _, version := range []string{"v999.0.0", embedded.Version} {
 		cache := NewActionCache("")
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		compiler.actionCache = cache
 		compiler.actionResolver = NewActionResolver(cache)
 		oldSHA, newSHA := strings.Repeat("a", 40), strings.Repeat("b", 40)

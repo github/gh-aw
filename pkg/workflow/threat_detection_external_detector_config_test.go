@@ -15,7 +15,7 @@ import (
 )
 
 func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	for _, mainEngine := range []string{"claude", "codex", "copilot", "pi"} {
 		for _, detectionEngine := range []string{"claude", "codex", "copilot"} {
 			if mainEngine == detectionEngine {
@@ -151,7 +151,7 @@ func TestDefaultThreatDetectionEngineMatchesMainEngine(t *testing.T) {
 }
 
 func TestBundledDetectionCanonicalizesBuiltinEngineAliases(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{
 			ID:      "codex-experimental",
@@ -205,7 +205,7 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 		},
 	}
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	engineID := compiler.getThreatDetectionEngineID(data)
 	if engineID != "codex" {
 		t.Fatalf("expected Pi/OpenAI to use Codex detection, got %q", engineID)
@@ -274,7 +274,7 @@ func TestMergeThreatDetectionEngineEnvSameEngine(t *testing.T) {
 }
 
 func TestExternalDetectorInheritsOpenAIBaseURL(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{
 			ID: "codex",
@@ -313,7 +313,7 @@ func TestExternalDetectorInheritsOpenAIBaseURL(t *testing.T) {
 // inherits the main workflow model and model mappings, preventing the COPILOT_MODEL env
 // var from falling back to 'auto' when no org variable is configured.
 func TestExternalDetectorPropagatesModel(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("inherits main workflow model", func(t *testing.T) {
 		data := &WorkflowData{
@@ -472,7 +472,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 }
 
 func TestBuildExternalDetectorWorkflowDataMaxAICredits(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("uses detection runtime default expression when threat-detection max-ai-credits is unset", func(t *testing.T) {
 		data := &WorkflowData{
@@ -514,7 +514,7 @@ func TestBuildExternalDetectorWorkflowDataMaxAICredits(t *testing.T) {
 }
 
 func TestBuildExternalDetectorWorkflowDataMaxAICreditsNotInheritedFromMainAgent(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	// When the main agent has an explicit MaxAICredits budget but
 	// safe-outputs.threat-detection.max-ai-credits is not set, the external
@@ -674,7 +674,7 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 // workflow's max-turn-cache-misses guardrail propagates to the external detector so it
 // does not silently run with the compile-time default.
 func TestBuildExternalDetectorWorkflowDataInheritsMaxTurnCacheMisses(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Engine:  &EngineConfig{ID: "copilot"},
@@ -691,8 +691,9 @@ func TestBuildExternalDetectorWorkflowDataInheritsMaxTurnCacheMisses(t *testing.
 }
 
 func TestBuildExternalDetectorWorkflowDataPreservesExplicitEngineMaxTurns(t *testing.T) {
-	compiler := NewCompiler()
-	_, detectorEngineConfig, _ := compiler.ExtractEngineConfig(map[string]any{
+	host := NewCompiler()
+	compiler := withTestJobs(host)
+	_, detectorEngineConfig, _ := host.ExtractEngineConfig(map[string]any{
 		"engine": map[string]any{
 			"id":        "claude",
 			"max-turns": 3,

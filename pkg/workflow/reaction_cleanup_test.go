@@ -162,7 +162,7 @@ func TestReactionCleanupDryRun(t *testing.T) {
 		},
 		SafeOutputs: &SafeOutputsConfig{},
 	}
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	c.dryRun = true
 	dry := c.dryRunWorkflowData(data)
 	assert.False(t, dry.Triggers.ActivationFeedback.Reaction.RemoveOnComplete)
@@ -184,7 +184,7 @@ func TestReactionCleanupDoesNotExpandSafeOutputAppToken(t *testing.T) {
 			},
 		},
 	}
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	assert.Contains(t, computeConclusionJobPermissions(data).RenderToYAML(), "discussions: write")
 	setup := strings.Join(c.buildConclusionSetupSteps(c.engineBinding, data), "")
 	assert.NotContains(t, setup, "permission-discussions:")

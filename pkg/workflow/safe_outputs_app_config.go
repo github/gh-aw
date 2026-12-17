@@ -270,11 +270,11 @@ func (c *Compiler) mergeAppFromIncludedConfigs(topSafeOutputs *SafeOutputsConfig
 // no explicit repositories are configured (e.g. pass needs.activation.outputs.target_repo_name for
 // workflow_call relay workflows so the token is scoped to the platform repo's NAME, not the full
 // owner/repo slug — actions/create-github-app-token expects repo names only when owner is also set).
-func (c *Compiler) buildGitHubAppTokenMintStep(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string) []string {
+func (c *compilerInputs) buildGitHubAppTokenMintStep(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string) []string {
 	return c.buildGitHubAppTokenMintStepWithMeta(app, permissions, fallbackRepoExpr, "", "Generate GitHub App token", "safe-outputs-app-token")
 }
 
-func (c *Compiler) buildGitHubAppTokenMintStepForRepository(jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string) []string {
+func (c *compilation) buildGitHubAppTokenMintStepForRepository(jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string) []string {
 	return c.buildGitHubAppTokenMintStepForJob(jobName, app, permissions, fallbackRepoExpr, ownerSourceRepository, "Generate GitHub App token", "safe-outputs-app-token")
 }
 
@@ -329,7 +329,7 @@ func appendGitHubAppTokenRepositoryInput(steps []string, app *GitHubAppConfig, f
 	return steps
 }
 
-func (c *Compiler) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {
+func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {
 	safeOutputsAppLog.Printf("Building GitHub App token mint step: owner=%s, repos=%d", app.Owner, len(app.Repositories))
 	var steps []string
 
@@ -560,7 +560,7 @@ func convertPermissionsToAppTokenFields(permissions *Permissions) map[string]str
 
 // buildActivationAppTokenMintStep generates the step to mint a GitHub App installation access token
 // for use in the pre-activation (reaction) and activation (status comment) jobs.
-func (c *Compiler) buildActivationAppTokenMintStep(app *GitHubAppConfig, permissions *Permissions) []string {
+func (c *compilerInputs) buildActivationAppTokenMintStep(app *GitHubAppConfig, permissions *Permissions) []string {
 	safeOutputsAppLog.Printf("Building activation GitHub App token mint step: owner=%s", app.Owner)
 	var steps []string
 
