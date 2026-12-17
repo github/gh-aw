@@ -15,3 +15,9 @@ func TestLogsJSONLConflictExplainsAlternatives(t *testing.T) {
 	_, err := loadCommonLogsOptions(cmd)
 	require.EqualError(t, err, "--format jsonl cannot be combined with --json. Use --format jsonl for streaming events or --json for a single JSON document")
 }
+
+func TestValidateLogsOptionsRejectsUnknownFormat(t *testing.T) {
+	err := validateLogsOptions(LogsDownloadOptions{Format: "bogus"})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "invalid --format value")
+}

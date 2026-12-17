@@ -363,6 +363,23 @@ When the conclusion job generates a unified agentic session, it uploads `uas.jso
 
 The same session remains available as `aw_session.jsonl` inside the `usage` ZIP for `gh aw logs`, `gh aw audit`, and GitHub Enterprise Server, where the separate unarchived upload is not supported.
 
+### Download from the command line
+
+`gh run download RUN_ID -n uas.jsonl` fails because GitHub CLI tries to unzip the file ([cli/cli#13012](https://github.com/cli/cli/issues/13012)). To retrieve the session from the `usage` ZIP, run:
+
+```bash
+gh aw sessions download RUN_ID --repo OWNER/REPO -o aw_session.jsonl
+```
+
+To download the unarchived artifact itself, look up its ID with the REST API. For a reusable workflow invocation, replace `uas.jsonl` in the filter with the full `call-<activation-check-run-id>-uas.jsonl` artifact name. Despite the `/zip` suffix, the download endpoint returns raw JSON Lines for this artifact.
+
+```bash
+id=$(gh api --paginate repos/OWNER/REPO/actions/runs/RUN_ID/artifacts \
+  --jq '.artifacts[] | select(.name == "uas.jsonl") | .id') &&
+  test -n "$id" &&
+  gh api "repos/OWNER/REPO/actions/artifacts/$id/zip" > uas.jsonl
+```
+
 ## `evals`
 
 The `evals` artifact is uploaded by the evals job only when the workflow frontmatter declares one or more `evals` entries. It is not present on runs without evals and contains:

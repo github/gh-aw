@@ -328,9 +328,8 @@ func (c *Compiler) buildJobs(data *WorkflowData, in jobInputs) (*WorkflowData, e
 	if err != nil {
 		return nil, err
 	}
-	// Later job families still access this same graph and order through the run.
-	c.jobManager, c.stepOrderTracker = jobs, order
-	if err := c.addWorkQueueScheduleJob(data); err != nil {
+	c.stepOrderTracker = order
+	if err := c.addWorkQueueScheduleJob(jobs, data); err != nil {
 		return nil, err
 	}
 
@@ -338,36 +337,46 @@ func (c *Compiler) buildJobs(data *WorkflowData, in jobInputs) (*WorkflowData, e
 	if err := c.assembleOutputJobs(outputs, data, string(constants.AgentJobName), activation); err != nil {
 		return nil, err
 	}
-	if err := c.buildEvalsJobWrapper(data); err != nil {
+	if err := c.assembleOptionalJobs(outputs, data, activation.hasActivation); err != nil {
 		return nil, err
 	}
 
-	if err := c.applyBuiltinJobPreSteps(data); err != nil {
-		return nil, fmt.Errorf("built-in job pre-steps could not be applied: %w. Check that pre-steps is an array of valid step objects", err)
-	}
-
-	if err := c.buildFrontmatterCustomJobs(data, activation.hasActivation); err != nil {
-		return nil, err
-	}
-
-	if err := c.buildMemoryManagementJobs(data); err != nil {
-		return nil, err
-	}
-
-	if err := c.addReportExperimentsJob(data); err != nil {
-		return nil, err
-	}
-
-	if err := c.addPushRoutingHistoryJob(data); err != nil {
-		return nil, fmt.Errorf("push_routing_history job could not be built: %w", err)
-	}
-
+	// Completion needs the full graph: augment dependencies before closing
+	// conclusion, then add the failure reporter that observes all prior jobs.
+	c.jobManager = jobs
 	if err := c.finalizeBuiltJobs(data); err != nil {
 		return nil, err
 	}
 
 	compilerJobsLog.Print("Successfully built all jobs for workflow")
 	return data, nil
+}
+
+func (c *Compiler) assembleOptionalJobs(in outputJobInputs, data *WorkflowData, hasActivation bool) error {
+	if err := c.buildEvalsJobWrapper(in.jobs, data); err != nil {
+		return err
+	}
+
+	if err := c.applyBuiltinJobPreSteps(in.jobs, data); err != nil {
+		return fmt.Errorf("built-in job pre-steps could not be applied: %w. Check that pre-steps is an array of valid step objects", err)
+	}
+
+	if err := c.assembleCustomJobs(in, data, hasActivation); err != nil {
+		return fmt.Errorf("custom jobs could not be built: %w. Check the jobs section in frontmatter for valid job definitions", err)
+	}
+
+	if err := c.buildMemoryManagementJobs(in.jobs, data); err != nil {
+		return err
+	}
+
+	if err := c.addReportExperimentsJob(in.jobs, data); err != nil {
+		return err
+	}
+
+	if err := c.addPushRoutingHistoryJob(in.jobs, data); err != nil {
+		return fmt.Errorf("push_routing_history job could not be built: %w", err)
+	}
+	return nil
 }
 
 func (c *Compiler) resolveSafeOutputActionSchemas(data *WorkflowData, markdownPath string) error {
@@ -382,7 +391,7 @@ func (c *Compiler) resolveSafeOutputActionSchemas(data *WorkflowData, markdownPa
 }
 
 // buildEvalsJobWrapper builds and adds the BinEval evals job if evals are declared in frontmatter.
-func (c *Compiler) buildEvalsJobWrapper(data *WorkflowData) error {
+func (c *Compiler) buildEvalsJobWrapper(jobs *JobManager, data *WorkflowData) error {
 	evalsJob, err := c.buildEvalsJob(data)
 	if err != nil {
 		return fmt.Errorf("evals job could not be built: %w. Check that the evals frontmatter section is a valid object", err)
@@ -390,19 +399,8 @@ func (c *Compiler) buildEvalsJobWrapper(data *WorkflowData) error {
 	if evalsJob == nil {
 		return nil
 	}
-	if err := c.jobManager.AddJob(evalsJob); err != nil {
+	if err := jobs.AddJob(evalsJob); err != nil {
 		return fmt.Errorf("evals job could not be added: %w. Check that no other job in the workflow reuses its name", err)
-	}
-	return nil
-}
-
-// buildFrontmatterCustomJobs builds additional jobs declared in the workflow frontmatter.
-func (c *Compiler) buildFrontmatterCustomJobs(data *WorkflowData, activationJobCreated bool) error {
-	if len(data.Jobs) > 0 {
-		compilerJobsLog.Printf("Building %d custom jobs from frontmatter", len(data.Jobs))
-	}
-	if err := c.buildCustomJobs(data, activationJobCreated); err != nil {
-		return fmt.Errorf("custom jobs could not be built: %w. Check the jobs section in frontmatter for valid job definitions", err)
 	}
 	return nil
 }
@@ -416,7 +414,7 @@ func (c *Compiler) finalizeBuiltJobs(data *WorkflowData) error {
 	if err := c.ensureConclusionIsLastJob(usesExperimentsBroker(data)); err != nil {
 		return err
 	}
-	if err := c.addCommandFailureStatusJob(data); err != nil {
+	if err := c.addCommandFailureStatusJob(c.jobManager, data); err != nil {
 		return err
 	}
 
@@ -588,50 +586,54 @@ func (c *Compiler) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *JobM
 
 // buildMemoryManagementJobs builds memory management jobs (push_repo_memory and update_cache_memory).
 // These jobs handle artifact-based memory persistence to git branches and GitHub Actions cache.
-func (c *Compiler) buildMemoryManagementJobs(data *WorkflowData) error {
+func (c *Compiler) buildMemoryManagementJobs(jobs *JobManager, data *WorkflowData) error {
 	threatDetectionEnabledForSafeJobs := IsDetectionJobEnabled(data.SafeOutputs)
 
 	// Build push_repo_memory job if repo-memory is configured
-	pushRepoMemoryJobName, err := c.buildPushRepoMemoryJobWrapper(data, threatDetectionEnabledForSafeJobs)
+	pushRepoMemoryJobName, err := c.buildPushRepoMemoryJobWrapper(jobs, data, threatDetectionEnabledForSafeJobs)
 	if err != nil {
 		return err
 	}
-	pushLedgerJobName, err := c.buildPushLedgerChangesJobWrapper(data, threatDetectionEnabledForSafeJobs)
+	pushLedgerJobName, err := c.buildPushLedgerChangesJobWrapper(jobs, data, threatDetectionEnabledForSafeJobs)
 	if err != nil {
 		return err
 	}
 
 	// Build update_cache_memory job if cache-memory is configured and threat detection is enabled
-	updateCacheMemoryJobName, err := c.buildUpdateCacheMemoryJobWrapper(data, threatDetectionEnabledForSafeJobs)
+	updateCacheMemoryJobName, err := c.buildUpdateCacheMemoryJobWrapper(jobs, data, threatDetectionEnabledForSafeJobs)
 	if err != nil {
 		return err
 	}
 
-	if _, err := c.buildUpdateDriveMemoryJobWrapper(data, threatDetectionEnabledForSafeJobs); err != nil {
+	if _, err := c.buildUpdateDriveMemoryJobWrapper(jobs, data, threatDetectionEnabledForSafeJobs); err != nil {
 		return err
 	}
 
 	// Build push_experiments_state job when experiment storage is "repo"
-	pushExperimentsJobName, err := c.buildPushExperimentsStateJobWrapper(data)
+	pushExperimentsJobName, err := c.buildPushExperimentsStateJobWrapper(jobs, data)
 	if err != nil {
 		return err
 	}
 
 	// Build push_evals_state job when evals are configured
-	pushEvalsJobName, err := c.buildPushEvalsStateJobWrapper(data)
+	pushEvalsJobName, err := c.buildPushEvalsStateJobWrapper(jobs, data)
 	if err != nil {
 		return err
 	}
 
-	// Update conclusion job dependencies
-	if err := c.updateConclusionJobDependencies(pushRepoMemoryJobName, pushLedgerJobName, updateCacheMemoryJobName, pushExperimentsJobName, pushEvalsJobName); err != nil {
-		return err
+	// Drive memory joins in the later alphabetical completion pass.
+	if conclusion, ok := jobs.GetJob(string(constants.ConclusionJobName)); ok {
+		for _, name := range []string{pushRepoMemoryJobName, pushLedgerJobName, updateCacheMemoryJobName, pushExperimentsJobName, pushEvalsJobName} {
+			if name != "" {
+				conclusion.Needs = append(conclusion.Needs, name)
+			}
+		}
 	}
 
 	return nil
 }
 
-func (c *Compiler) buildPushLedgerChangesJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
+func (c *Compiler) buildPushLedgerChangesJobWrapper(jobs *JobManager, data *WorkflowData, threatDetectionEnabled bool) (string, error) {
 	if data.EffectiveTools().Memory.Ledger == nil || !data.EffectiveTools().Memory.Ledger.Enabled() {
 		return "", nil
 	}
@@ -639,7 +641,7 @@ func (c *Compiler) buildPushLedgerChangesJobWrapper(data *WorkflowData, threatDe
 	if err != nil {
 		return "", fmt.Errorf("push_ledger_changes job could not be built: %w", err)
 	}
-	if err := c.jobManager.AddJob(job); err != nil {
+	if err := jobs.AddJob(job); err != nil {
 		return "", fmt.Errorf("push_ledger_changes job could not be added: %w", err)
 	}
 	return job.Name, nil
@@ -647,13 +649,13 @@ func (c *Compiler) buildPushLedgerChangesJobWrapper(data *WorkflowData, threatDe
 
 // buildPushRepoMemoryJobWrapper builds the push_repo_memory job if repo-memory is configured.
 // Returns the job name if created, empty string otherwise.
-func (c *Compiler) buildPushRepoMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
+func (c *Compiler) buildPushRepoMemoryJobWrapper(jobs *JobManager, data *WorkflowData, threatDetectionEnabled bool) (string, error) {
 	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return "", nil
 	}
 
 	compilerJobsLog.Print("Building push_repo_memory job")
-	pushRepoMemoryJob, err := c.buildPushRepoMemoryJob(data, threatDetectionEnabled)
+	pushRepoMemoryJob, err := c.assemblePushRepoMemoryJob(jobs, data, threatDetectionEnabled)
 	if err != nil {
 		return "", fmt.Errorf("push_repo_memory job could not be built: %w. Check the repo-memory configuration in frontmatter", err)
 	}
@@ -662,11 +664,7 @@ func (c *Compiler) buildPushRepoMemoryJobWrapper(data *WorkflowData, threatDetec
 		return "", nil
 	}
 
-	// Add detection dependency if threat detection is enabled
-	// The detection job runs after the agent job; push_repo_memory depends on detection
-	// and its condition checks needs.detection.result == 'success'
-
-	if err := c.jobManager.AddJob(pushRepoMemoryJob); err != nil {
+	if err := jobs.AddJob(pushRepoMemoryJob); err != nil {
 		return "", fmt.Errorf("push_repo_memory job could not be added: %w. Check that no other job in the workflow reuses its name", err)
 	}
 
@@ -676,7 +674,7 @@ func (c *Compiler) buildPushRepoMemoryJobWrapper(data *WorkflowData, threatDetec
 
 // buildUpdateCacheMemoryJobWrapper builds the update_cache_memory job if cache-memory is configured.
 // Returns the job name if created, empty string otherwise.
-func (c *Compiler) buildUpdateCacheMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
+func (c *Compiler) buildUpdateCacheMemoryJobWrapper(jobs *JobManager, data *WorkflowData, threatDetectionEnabled bool) (string, error) {
 	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return "", nil
 	}
@@ -695,7 +693,7 @@ func (c *Compiler) buildUpdateCacheMemoryJobWrapper(data *WorkflowData, threatDe
 		return "", nil
 	}
 
-	if err := c.jobManager.AddJob(updateCacheMemoryJob); err != nil {
+	if err := jobs.AddJob(updateCacheMemoryJob); err != nil {
 		return "", fmt.Errorf("update_cache_memory job could not be added: %w. Check that no other job in the workflow reuses its name", err)
 	}
 
@@ -703,7 +701,7 @@ func (c *Compiler) buildUpdateCacheMemoryJobWrapper(data *WorkflowData, threatDe
 	return updateCacheMemoryJob.Name, nil
 }
 
-func (c *Compiler) buildUpdateDriveMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
+func (c *Compiler) buildUpdateDriveMemoryJobWrapper(jobs *JobManager, data *WorkflowData, threatDetectionEnabled bool) (string, error) {
 	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 || !threatDetectionEnabled {
 		return "", nil
 	}
@@ -714,7 +712,7 @@ func (c *Compiler) buildUpdateDriveMemoryJobWrapper(data *WorkflowData, threatDe
 	if job == nil {
 		return "", nil
 	}
-	if err := c.jobManager.AddJob(job); err != nil {
+	if err := jobs.AddJob(job); err != nil {
 		return "", fmt.Errorf("failed to add update_drive_memory job: %w", err)
 	}
 	return job.Name, nil
@@ -722,7 +720,7 @@ func (c *Compiler) buildUpdateDriveMemoryJobWrapper(data *WorkflowData, threatDe
 
 // buildPushExperimentsStateJobWrapper builds the push_experiments_state job when experiments
 // use repo-based storage.  Returns the job name if created, empty string otherwise.
-func (c *Compiler) buildPushExperimentsStateJobWrapper(data *WorkflowData) (string, error) {
+func (c *Compiler) buildPushExperimentsStateJobWrapper(jobs *JobManager, data *WorkflowData) (string, error) {
 	job, err := c.buildPushExperimentsStateJob(data)
 	if err != nil {
 		return "", fmt.Errorf("push_experiments_state job could not be built: %w. Check the experiments configuration in frontmatter", err)
@@ -731,7 +729,7 @@ func (c *Compiler) buildPushExperimentsStateJobWrapper(data *WorkflowData) (stri
 		return "", nil
 	}
 
-	if err := c.jobManager.AddJob(job); err != nil {
+	if err := jobs.AddJob(job); err != nil {
 		return "", fmt.Errorf("push_experiments_state job could not be added: %w. Check that no other job in the workflow reuses its name", err)
 	}
 
@@ -741,7 +739,7 @@ func (c *Compiler) buildPushExperimentsStateJobWrapper(data *WorkflowData) (stri
 
 // buildPushEvalsStateJobWrapper builds the push_evals_state job when evals are configured.
 // Returns the job name if created, empty string otherwise.
-func (c *Compiler) buildPushEvalsStateJobWrapper(data *WorkflowData) (string, error) {
+func (c *Compiler) buildPushEvalsStateJobWrapper(jobs *JobManager, data *WorkflowData) (string, error) {
 	if !data.Evals.HasEvals() {
 		return "", nil
 	}
@@ -755,45 +753,12 @@ func (c *Compiler) buildPushEvalsStateJobWrapper(data *WorkflowData) (string, er
 		return "", nil
 	}
 
-	if err := c.jobManager.AddJob(job); err != nil {
+	if err := jobs.AddJob(job); err != nil {
 		return "", fmt.Errorf("push_evals_state job could not be added: %w. Check that no other job in the workflow reuses its name", err)
 	}
 
 	compilerJobsLog.Printf("Successfully added push_evals_state job: %s", job.Name)
 	return job.Name, nil
-}
-
-// updateConclusionJobDependencies updates the conclusion job to depend on memory management jobs if they exist.
-func (c *Compiler) updateConclusionJobDependencies(pushRepoMemoryJobName, pushLedgerJobName, updateCacheMemoryJobName, pushExperimentsJobName, pushEvalsJobName string) error {
-	conclusionJob, exists := c.jobManager.GetJob("conclusion")
-	if !exists {
-		return nil
-	}
-
-	if pushRepoMemoryJobName != "" {
-		conclusionJob.Needs = append(conclusionJob.Needs, pushRepoMemoryJobName)
-		compilerJobsLog.Printf("Added push_repo_memory dependency to conclusion job")
-	}
-	if pushLedgerJobName != "" {
-		conclusionJob.Needs = append(conclusionJob.Needs, pushLedgerJobName)
-	}
-
-	if updateCacheMemoryJobName != "" {
-		conclusionJob.Needs = append(conclusionJob.Needs, updateCacheMemoryJobName)
-		compilerJobsLog.Printf("Added update_cache_memory dependency to conclusion job")
-	}
-
-	if pushExperimentsJobName != "" {
-		conclusionJob.Needs = append(conclusionJob.Needs, pushExperimentsJobName)
-		compilerJobsLog.Printf("Added push_experiments_state dependency to conclusion job")
-	}
-
-	if pushEvalsJobName != "" {
-		conclusionJob.Needs = append(conclusionJob.Needs, pushEvalsJobName)
-		compilerJobsLog.Printf("Added push_evals_state dependency to conclusion job")
-	}
-
-	return nil
 }
 
 // ensureConclusionIsLastJob ensures the conclusion job depends on ALL other workflow jobs,

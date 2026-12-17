@@ -171,6 +171,13 @@ Remove the flag from workflow sources. The compiler warns whenever it is present
 
 To disable detection, use `safe-outputs.threat-detection: false` or `safe-outputs.threat-detection.enabled: false`. The runtime guard still skips detection when there are no agent outputs or patches to analyze. See [Threat Detection](/gh-aw/reference/threat-detection/) for engine compatibility and artifact migration details.
 
+## Draft Issue Status (`features.draft-issues`)
+
+Enables experimental support for the native `Draft` status in `create-issue`
+and `set-issue-status`. Set `draft-issues: true` under `features` in the main
+workflow; imports do not enable it. Use `draft: true` under `create-issue` to
+enforce Draft at creation. See [Draft issues](/gh-aw/reference/safe-outputs/#draft-issues-experimental).
+
 ## Reaction-based Trust Signals (`features.integrity-reactions`)
 
 Enables maintainers to promote or demote content past the integrity filter using GitHub reactions (👍, ❤️, 👎, 😕), without adding labels or modifying issue state. Available from gh-aw v0.68.2.

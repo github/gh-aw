@@ -101,10 +101,21 @@ test("GHES troubleshooting distinguishes inference availability from repository 
   await expect(errorTable).toContainText("classic PATs are rejected");
   await expect(errorTable).not.toContainText("or classic PAT with");
   const diagnosis = "Possible endpoint, account, model, or policy mismatch; this error alone does not prove a GitHub Connect issue";
-  await expect(content.locator("tr").filter({ hasText: "Error loading models: 400 Bad Request" })).toContainText(diagnosis);
+  const modelError = content.locator("tr").filter({ hasText: "Error loading models: 400 Bad Request" });
+  await expect(modelError).toContainText(diagnosis);
+  await modelError.getByRole("link", { name: "check the run's model list" }).click();
+  await expect(page).toHaveURL(/\/gh-aw\/reference\/auth\/#check-the-runs-model-list$/);
+  await expect(page.locator("#check-the-runs-model-list")).toBeVisible();
+  await expect(page.locator(".sl-markdown-content")).toContainText("sandbox/firewall/awf-reflect.json");
+  await expect(page.locator(".sl-markdown-content")).toContainText("models_fetch_complete");
 
   await page.goto("/gh-aw/reference/auth/");
   const authEntry = page.locator(".sl-markdown-content p").filter({ hasText: "Error loading models: 400 Bad Request" }).locator("+ p");
   await expect(authEntry).toContainText(diagnosis);
   await expect(authEntry.getByRole("link", { name: "Copilot Engine Prerequisites on GHES" })).toHaveAttribute("href", "/gh-aw/troubleshooting/common-issues/#copilot-engine-prerequisites-on-ghes");
+
+  await page.goto("/gh-aw/reference/billing/");
+  await expect(content).toContainText("sandbox/firewall/awf-reflect.json");
+  await expect(content).toContainText("models_fetch_complete");
+  await expect(content.getByRole("link", { name: "Check the run's model list" })).toHaveAttribute("href", "/gh-aw/reference/auth/#check-the-runs-model-list");
 });
