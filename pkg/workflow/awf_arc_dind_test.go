@@ -213,9 +213,13 @@ func TestArcDindEngineCommandRejectsRootIdentity(t *testing.T) {
 }
 
 func TestArcDindEngineCommandExportsPrompt(t *testing.T) {
+	binDir := t.TempDir()
+	idPath := filepath.Join(binDir, "id")
+	require.NoError(t, os.WriteFile(idPath, []byte("#!/bin/sh\necho 1000\n"), 0700))
+
 	command := WrapCommandInShell(rewriteArcDindEngineCommand("printenv GH_AW_PROMPT"))
 	cmd := exec.Command("bash", "-c", command)
-	cmd.Env = append(cmd.Environ(), "RUNNER_TEMP=/runner/shared temp", "GH_AW_PROMPT="+constants.AwPromptsFile)
+	cmd.Env = append(cmd.Environ(), "PATH="+binDir+":"+os.Getenv("PATH"), "RUNNER_TEMP=/runner/shared temp", "GH_AW_PROMPT="+constants.AwPromptsFile)
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, "%s", out)
 	assert.Equal(t, "/runner/shared temp/gh-aw/aw-prompts/prompt.txt\n", string(out))
