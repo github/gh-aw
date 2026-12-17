@@ -23,6 +23,14 @@ func (c *Compiler) resetForCompile(data *WorkflowData, file fileInputs) error {
 	return err
 }
 
+// Direct lint fixtures have no rendered safe outputs.
+func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath string) error {
+	if !c.lint {
+		return nil
+	}
+	return c.lintFinalWorkflow(data, content, sourcePath, c.compilerGeneratedActionRefs(data, nil))
+}
+
 // Generation-only fixtures can omit host validation, unlike production callers.
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) {
 	defer c.finishRun(c.engineCatalog)

@@ -171,20 +171,19 @@ type CompileResult struct {
 // compileState holds per-compile scratch state and caches that exist only during
 // a single compilation and are reset at the start of every compile.
 type compileState struct {
-	features                  featureBindings
-	policy                    compilePolicy // effective host compilation policy bound for this compile run
-	jobEnv                    *workflowEnvView
-	hashes                    *workflowHashes // source fingerprints computed before rendering
-	jobBodyRenderCount        int             // number of times the job body was rendered in this compile
-	pins                      *pinEvidence
-	wildcardAppTokenSteps     appTokenOrigins
-	compiledPromptMarkdown    []string              // compiler-substituted prompt templates for runtime metadata provenance
-	compiledMarkdownMetadata  *GHAWMarkdownMetadata // full markdown metadata catalog built for the current compile
-	dynamicSecretReferences   []string              // computed secret selectors tracked for redaction, manifest, and safe updates
-	resolvedSafeOutputActions map[string]*SafeOutputActionConfig
-	compiledVersion           string // emitted compiler version (GetCompiledVersionForEmission(c.version))
-	cache                     *buildCache
-	pullRequestTargetWarned   bool
+	features                 featureBindings
+	policy                   compilePolicy // effective host compilation policy bound for this compile run
+	jobEnv                   *workflowEnvView
+	hashes                   *workflowHashes // source fingerprints computed before rendering
+	jobBodyRenderCount       int             // number of times the job body was rendered in this compile
+	pins                     *pinEvidence
+	wildcardAppTokenSteps    appTokenOrigins
+	compiledPromptMarkdown   []string              // compiler-substituted prompt templates for runtime metadata provenance
+	compiledMarkdownMetadata *GHAWMarkdownMetadata // full markdown metadata catalog built for the current compile
+	dynamicSecretReferences  []string              // computed secret selectors tracked for redaction, manifest, and safe updates
+	compiledVersion          string                // emitted compiler version (GetCompiledVersionForEmission(c.version))
+	cache                    *buildCache
+	pullRequestTargetWarned  bool
 }
 
 // Pin services can outlive the call that requested them. Bind their writes to

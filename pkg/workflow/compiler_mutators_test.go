@@ -173,7 +173,7 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 	collectDockerImagesWithPins(map[string]any{
 		"custom": map[string]any{"type": "stdio", "container": "example/retry:v1"},
 	}, data, ActionModeRelease, setup.actionPins)
-	require.Equal(t, map[string]struct{}{repo + "@" + sha: {}}, c.compilerGeneratedActionRefs(data))
+	require.Equal(t, map[string]struct{}{repo + "@" + sha: {}}, c.compilerGeneratedActionRefs(data, nil))
 	var header strings.Builder
 	require.NoError(t, c.generateManifestHeader(&header, data, nil, []string{cached}))
 	manifest, err := ExtractGHAWManifestFromLockFile(header.String())
