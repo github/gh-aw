@@ -661,7 +661,7 @@ func buildConclusionCustomPrerequisitesFailedCondition(jobs *JobManager, data *W
 	// Conclusion is built before custom jobs and built-in needs augmentations.
 	// Combine authored edges with the already-built agent/activation dependencies.
 	graph := aw.AuthoredJobDependencies(data.Jobs)
-	for id, job := range jobs.ordered {
+	for id, job := range jobs.GetAllJobs() {
 		graph[id] = mergeJobNeeds(graph[id], job.Needs)
 	}
 	var names []string

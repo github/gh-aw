@@ -141,9 +141,8 @@ func TestBuildJobsAndValidate(t *testing.T) {
 				}
 			}
 
-			// Verify job manager was initialized
-			if !tt.shouldError && len(jobs.GetAllJobs()) == 0 {
-				t.Error("buildJobsAndValidate() should initialize jobManager")
+			if _, ok := jobs.GetJob("agent"); !tt.shouldError && !ok {
+				t.Error("buildJobsAndValidate() did not populate the supplied graph")
 			}
 		})
 	}

@@ -170,8 +170,7 @@ func TestAdmissionOutputGatingCompilesWithLint(t *testing.T) {
 						jobs = append(jobs, "detection", "evals")
 					}
 					for _, name := range jobs {
-						job, exists := emitted[name]
-						require.True(t, exists, name)
+						require.Contains(t, emitted, name)
 						steps := extractJobSection(string(lock), name)
 						assert.Equal(t, admission && !dryRun && name != "evals", strings.Contains(steps, "GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}"), name)
 						assert.Equal(t, admission && !dryRun && name != "evals", strings.Contains(steps, "GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits"), name)
