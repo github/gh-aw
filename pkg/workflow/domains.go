@@ -750,11 +750,18 @@ func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string,
 	if err != nil {
 		return nil, nil, err
 	}
-	engine, err := c.getAgenticEngine(ResolveEngineID(data))
+	engines := c.newEngineBinding()
+	maps.Copy(engines.engineCatalog.definitions, data.EngineDefinitions.ByID)
+	for _, def := range data.EngineDefinitions.DeclaredRuntimes {
+		if err := engines.engineRegistry.registerDeclaredRuntime(def); err != nil {
+			return nil, nil, err
+		}
+	}
+	engine, err := engines.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return nil, nil, err
 	}
-	pins := c.pinServices()
+	pins := c.pinServicesFor(engines)
 	pins.allowedDomains = &base
 	run := newMainEngineRun(data, pins, nil)
 	var allowed string
