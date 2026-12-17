@@ -90,6 +90,16 @@ describe("parseCopilotSDKToolConfig", () => {
     expect(parseCopilotSDKToolConfig(JSON.stringify({ ...validToolConfig(), maxToolCalls: "12" })).maxToolCalls).toBe(12);
   });
 
+  it.each([undefined, false, true])("uses allowAllUrls=%s without exposing native web_fetch", allowAllUrls => {
+    const config = parseCopilotSDKToolConfig(JSON.stringify(validToolConfig({ capabilities: { webFetch: false }, permissions: { allowedTools: ["read", "safeoutputs"], allowAllUrls } })));
+    expect(config.permissions.allowAllUrls).toBe(allowAllUrls);
+    const handler = buildCopilotSDKPermissionHandler(config.permissions, () => ({ kind: "approve-once" }));
+    expect(handler({ kind: "url", url: "https://example.com/" }).kind).toBe(allowAllUrls ? "approve-once" : "reject");
+    const tools = buildCopilotSDKSessionToolConfig(config, fakeSDKTools);
+    expect(tools.definitions).toEqual([]);
+    expect(tools.availableTools.toArray()).not.toContain("builtin:web_fetch");
+  });
+
   it.each([
     ["invalid JSON", "{", "must be valid JSON"],
     ["unsupported version", JSON.stringify({ ...validToolConfig(), version: 2 }), "unsupported"],
@@ -99,6 +109,8 @@ describe("parseCopilotSDKToolConfig", () => {
     ["duplicate trimmed permission", JSON.stringify(validToolConfig({ permissions: { allowedTools: ["read", " read "] } })), "duplicate"],
     ["duplicate disabled tool", JSON.stringify(validToolConfig({ explicitlyDisabledTools: ["bash", " bash "] })), "duplicate"],
     ["empty permissions", JSON.stringify(validToolConfig({ permissions: { allowedTools: [] } })), "must not be empty"],
+    ["string URL opt-in", JSON.stringify(validToolConfig({ permissions: { allowAllUrls: "true" } })), "permissions.allowAllUrls must be a boolean"],
+    ["null URL opt-in", JSON.stringify(validToolConfig({ permissions: { allowAllUrls: null } })), "permissions.allowAllUrls must be a boolean"],
     ["zero tool-call limit", JSON.stringify({ ...validToolConfig(), maxToolCalls: 0 }), "positive safe integer"],
     ["malformed tool-call limit", JSON.stringify({ ...validToolConfig(), maxToolCalls: "1.5" }), "positive safe integer"],
   ])("fails closed for %s", (_name, value, message) => {
