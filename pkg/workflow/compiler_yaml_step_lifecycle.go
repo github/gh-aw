@@ -110,7 +110,7 @@ func writeStepsSection(yaml *strings.Builder, stepsYAML string) {
 
 // Return the start of env entries so activation can reserve a metadata slot
 // without inspecting the rendered step.
-func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) int { //nolint:largefunc // Existing run-info environment assembly keeps related fields together.
+func (c *Compiler) generateCreateAwInfo(registry *EngineRegistry, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) int { //nolint:largefunc // Existing run-info environment assembly keeps related fields together.
 	// Engine ID (prefer EngineConfig.ID, fallback to AI field for backwards compatibility)
 	engineID := engine.GetID()
 	if data.Engine != nil && data.Engine.ID != "" {
@@ -123,7 +123,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	policy := builtinEnginePolicies[engineID]
 
 	// Agent version - use the actual installation version (includes defaults)
-	agentVersion := getInstallationVersion(data, engine, c.engineRegistry)
+	agentVersion := getInstallationVersion(data, engine, registry)
 
 	// Version: prefer explicit engine config version, fall back to the installation version
 	// so the run details always show the version being used rather than "(none)".
@@ -234,7 +234,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	writeFormattedYAML(yaml, "          GH_AW_INFO_EXPERIMENTAL: \"%t\"\n", engine.IsExperimental())
 	writeFormattedYAML(yaml, "          GH_AW_INFO_SUPPORTS_TOOLS_ALLOWLIST: \"%t\"\n", engine.GetCapabilities().ToolsAllowlist)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_STAGED: \"%s\"\n", stagedValue)
-	if c.activePolicy(data).DryRun {
+	if c.dryRun {
 		yaml.WriteString("          GH_AW_INFO_DRY_RUN: \"true\"\n")
 	}
 	writeFormattedYAML(yaml, "          GH_AW_INFO_ALLOWED_DOMAINS: '%s'\n", domainsJSON)

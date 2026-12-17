@@ -16,11 +16,11 @@ func engineConfigBaseDir(engineID string) string {
 	return engineConfigBaseDirForRegistry(GetGlobalEngineRegistry(), engineID)
 }
 
-func (c *Compiler) engineConfigBaseDir(engineID string) string {
+func (c engineBinding) engineConfigBaseDir(engineID string) string {
 	return engineConfigBaseDirForRegistry(c.engineRegistry, c.engineRuntimeID(engineID))
 }
 
-func (c *Compiler) engineRuntimeID(engineID string) string {
+func (c engineBinding) engineRuntimeID(engineID string) string {
 	if c.engineCatalog != nil {
 		if def := c.engineCatalog.Get(engineID); def != nil && def.RuntimeID != "" {
 			return def.RuntimeID

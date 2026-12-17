@@ -51,7 +51,7 @@ func TestAgenticWorkflowsWriteToolsRendering(t *testing.T) {
 					data := workflowDataWithAgenticWorkflows()
 					pins := actionPinServices{actionMode: mode}
 					data.Tools.AgenticWorkflows.AllowWriteTools = allow
-					renderer := buildMCPRendererFactory(data, format, false, false, pins)(true)
+					renderer := buildMCPRendererFactory(data, format, false, false, mcpRenderInputs{pins: pins})(true)
 					var output strings.Builder
 					renderer.RenderAgenticWorkflowsMCP(&output)
 					if allow {
@@ -266,7 +266,8 @@ func TestAgenticWorkflowsInstallStepIncludesGHToken(t *testing.T) {
 	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
-	require.NoError(t, c.generateMCPSetup(&yaml, engine, workflowData, nil))
+	_, setupErr := c.generateMCPSetup(c.builderInputs(), &yaml, engine, workflowData, nil)
+	require.NoError(t, setupErr)
 	result := yaml.String()
 
 	// Verify the install step is present
@@ -304,7 +305,8 @@ func TestAgenticWorkflowsInstallStepPresentWithoutImport(t *testing.T) {
 	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
-	require.NoError(t, c.generateMCPSetup(&yaml, engine, workflowData, nil))
+	_, setupErr := c.generateMCPSetup(c.builderInputs(), &yaml, engine, workflowData, nil)
+	require.NoError(t, setupErr)
 	result := yaml.String()
 
 	// Verify dev install step is present for agentic-workflows tool

@@ -33,6 +33,12 @@ var consolidatedSafeOutputsStepsLog = logger.New("workflow:compiler_safe_outputs
 func (c *Compiler) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) {
 	consolidatedSafeOutputsStepsLog.Print("Building shared PR checkout steps (mirroring agent job layout)")
 	checkoutMgr, prCheckoutToken := prepareSharedPRCheckout(data)
+	c.warnUnsignedCheckoutPushScope(checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs))
+	if len(checkoutMgr.unsignedPushRepositories) > 0 {
+		// The checkouts already retain their own credentials. Do not copy the
+		// destination's write token into the rest of the workspace.
+		prCheckoutToken, _ = resolvePRCheckoutToken(data.SafeOutputs, nil)
+	}
 	condition := buildPRCheckoutCondition(data.SafeOutputs)
 	c.appendSharedPRCheckoutLayout(job, data, checkoutMgr, condition)
 	rootRepo := checkoutMgr.effectiveRootCheckoutRepository()
@@ -73,12 +79,8 @@ func prepareSharedPRCheckout(data *WorkflowData) (*CheckoutManager, string) {
 	// safe_outputs handler code (not the untrusted agent) is the only consumer.
 	checkoutMgr.SetKeepCredentialsForPush(true)
 
-	// Persist the resolved PR push token (not just the default GITHUB_TOKEN) into
-	// .git/config so the retained credential matches the token the handlers use to
-	// fetch/push. This keeps a single, correct Authorization header on the wire and
-	// removes the need for the handlers to inject a separate http.extraheader. The
-	// same token is reused below for the "Configure Git credentials" step so both the
-	// persisted checkout credential and the push remote agree on a single token.
+	// Resolve the shared PR credential. A scoped unsigned-push credential is
+	// retained by the destination checkout itself, not installed workspace-wide.
 	prCheckoutToken, _ := resolvePRCheckoutToken(data.SafeOutputs, checkoutMgr)
 	// Additional checkouts keep their existing static/per-checkout credentials; only the
 	// default workspace checkout adopts the minted App token, and only when the host
@@ -112,7 +114,7 @@ func (c *Compiler) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData, ch
 		job.Steps = append(job.Steps, injectStepCondition(checkoutMgr.generateCheckoutAppTokenStepsForJob(c, c.resolveCheckoutAppTokenPermissions(data), "safe_outputs"), condition)...)
 	}
 	if checkoutMgr.HasSafeOutputAppAuth() {
-		job.Steps = append(job.Steps, checkoutMgr.GenerateSafeOutputCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data))...)
+		job.Steps = append(job.Steps, injectStepCondition(checkoutMgr.GenerateSafeOutputCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data)), condition)...)
 	}
 
 	// Default workspace checkout (identical to the agent job). Skipped when
@@ -138,10 +140,10 @@ func (c *Compiler) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData, ch
 
 }
 
-// buildHandlerManagerStep builds a single step that uses the safe output handler manager
+// buildBoundHandlerManagerStep builds a single step that uses the safe output handler manager
 // to dispatch messages to appropriate handlers. This replaces multiple individual steps
 // with a single dispatcher step that processes all safe output types.
-func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
+func (c *Compiler) buildBoundHandlerManagerStep(engines engineBinding, data *WorkflowData) ([]string, error) {
 	consolidatedSafeOutputsStepsLog.Print("Building handler manager step")
 
 	var steps []string
@@ -171,7 +173,7 @@ func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error)
 			steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 		}
 	}
-	if err := c.addSafeOutputCoreEnvVars(&steps, data); err != nil {
+	if err := c.addSafeOutputCoreEnvVars(engines, &steps, data); err != nil {
 		return nil, err
 	}
 	if data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled() {
@@ -491,7 +493,7 @@ func buildCustomScriptFilesStep(scripts map[string]*SafeScriptConfig) ([]string,
 // manager step: the agent output reference, allowed-domains configuration, URL policy,
 // GitHub server/API URLs, custom handler registration maps, and the delegated per-handler
 // config env vars.
-func (c *Compiler) addSafeOutputCoreEnvVars(steps *[]string, data *WorkflowData) error {
+func (c *Compiler) addSafeOutputCoreEnvVars(engines engineBinding, steps *[]string, data *WorkflowData) error {
 	*steps = append(*steps, "          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n")
 	*steps = append(*steps, "          GH_AW_COMMENT_ID: ${{ needs.activation.outputs.comment_id }}\n")
 	*steps = append(*steps, "          GH_AW_MENTIONS_GITHUB_TOKEN: "+safeOutputMentionsGitHubToken(data)+"\n")
@@ -500,7 +502,7 @@ func (c *Compiler) addSafeOutputCoreEnvVars(steps *[]string, data *WorkflowData)
 	}
 	c.addSafeOutputRegistrationEnvVars(steps, data)
 	c.addCustomSafeOutputEnvVars(steps, data)
-	c.addHandlerManagerConfigEnvVar(steps, data)
+	c.addBoundHandlerManagerConfigEnvVar(engines, steps, data)
 	c.addAllSafeOutputConfigEnvVars(steps, data)
 	return nil
 }
@@ -713,7 +715,14 @@ func (c *Compiler) addSafeOutputCheckoutTokenEnvVars(steps *[]string, data *Work
 	// scenarios (allowed-repos). Without this, the handler falls back to the default
 	// repo-scoped token which lacks access to other repos.
 	if usesPatchesAndCheckouts(data.SafeOutputs) {
-		gitToken, isCustom := resolvePRCheckoutToken(data.SafeOutputs, NewCheckoutManager(data.Checkout.Entries))
+		checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
+		gitToken, isCustom := resolvePRCheckoutToken(data.SafeOutputs, checkoutMgr)
+		checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs)
+		// A checkout-scoped write credential is already persisted in that checkout.
+		// Do not make it the default credential for runtime clones or other handlers.
+		if len(checkoutMgr.unsignedPushRepositories) > 0 {
+			gitToken, isCustom = resolvePRCheckoutToken(data.SafeOutputs, nil)
+		}
 		// Only override GITHUB_TOKEN when a custom token (app or PAT) is explicitly configured.
 		// When no custom token is set, the default repo-scoped GITHUB_TOKEN from GitHub Actions
 		// is already in the environment and overriding it with the same default is unnecessary.

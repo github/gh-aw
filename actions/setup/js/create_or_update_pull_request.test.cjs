@@ -18,9 +18,14 @@ describe("createOrUpdatePullRequest", () => {
   it("updates the preflighted PR with the current title and body", async () => {
     const body = "Fixes #24";
     const update = vi.fn().mockResolvedValue({ data: { number: 7, title: options.title, body } });
-    const githubClient = { rest: { pulls: { update } } };
-    await expect(createOrUpdatePullRequest({ ...options, body, githubClient, existingPullRequest: { number: 7 } })).resolves.toMatchObject({ reused: true, data: { body } });
+    const create = vi.fn();
+    const githubClient = { rest: { pulls: { create, update } } };
+    await expect(createOrUpdatePullRequest({ ...options, body, githubClient, headRepo: "example-org/automation-fork", disableMaintainerEdits: true, existingPullRequest: { number: 7 } })).resolves.toMatchObject({
+      reused: true,
+      data: { body },
+    });
     expect(update).toHaveBeenCalledWith({ ...options.repoParts, pull_number: 7, title: options.title, body });
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("does not claim unconfirmed metadata was published", async () => {

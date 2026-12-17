@@ -187,14 +187,20 @@ func TestValidateFeatureConfig(t *testing.T) {
 				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 			}
 
-			err := compiler.validateFeatureConfig(workflowData, markdownPath)
+			before := compiler.GetActionMode()
+			mode, err := compiler.validateFeatureConfig(workflowData, markdownPath)
+			assert.False(t, compiler.repoConfigLoaded, "checking dry-run features should not load repository strictness")
+			assert.Equal(t, before, compiler.GetActionMode(), "validation must not change the host mode")
 			if tt.shouldError {
+				assert.Empty(t, mode)
 				require.Error(t, err, "Expected validateFeatureConfig to return an error")
 				if tt.errorContains != "" {
 					require.ErrorContains(t, err, tt.errorContains, "Error should contain expected message")
 				}
 			} else {
-				assert.NoError(t, err, "validateFeatureConfig should not return an error")
+				require.NoError(t, err)
+				value, _ := tt.features["action-mode"].(string)
+				assert.Equal(t, ActionMode(value), mode)
 			}
 		})
 	}
@@ -234,7 +240,7 @@ func TestCodexDaybreakBlueAWFVersionWarning(t *testing.T) {
 			}
 
 			compiler := NewCompiler()
-			err := compiler.validateFeatureConfig(data, "test.md")
+			_, err := compiler.validateFeatureConfig(data, "test.md")
 			require.NoError(t, err)
 			if tt.wantWarning {
 				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
@@ -326,7 +332,7 @@ func TestEmitGeneralToolWarningsCloudHypervisorDoesNotWarn(t *testing.T) {
 		_ = r.Close()
 	})
 
-	compiler.emitGeneralToolWarnings(workflowData, "test.md")
+	compiler.emitGeneralToolWarnings(compiler.engineBinding, workflowData, "test.md")
 
 	require.NoError(t, w.Close())
 	os.Stderr = oldStderr
@@ -369,7 +375,7 @@ func TestEmitGeneralToolWarningsIgnoredFilesystemAllowWrite(t *testing.T) {
 			}
 
 			stderrOutput := testutil.CaptureStderr(t, func() {
-				compiler.emitGeneralToolWarnings(workflowData, "test.md")
+				compiler.emitGeneralToolWarnings(compiler.engineBinding, workflowData, "test.md")
 			})
 			assert.Contains(t, stderrOutput, "workflow redirect configured: updates move to "+workflowData.Redirect)
 			assert.Empty(t, compiler.BatchReport().Diagnostics)
@@ -385,7 +391,7 @@ func TestEmitGeneralToolWarningsIgnoredFilesystemAllowWrite(t *testing.T) {
 			require.NoError(t, reader.Close())
 			defer writer.Close()
 			failing := NewCompiler(WithDiagnosticSink(writer))
-			failing.emitGeneralToolWarnings(workflowData, "test.md")
+			failing.emitGeneralToolWarnings(failing.engineBinding, workflowData, "test.md")
 			assert.Equal(t, compiler.BatchReport().WarningCount, failing.BatchReport().WarningCount)
 		})
 	}
@@ -686,7 +692,7 @@ func TestValidateToolConfiguration(t *testing.T) {
 			compiler := NewCompiler()
 			parsedPermissions := NewPermissionsParser(tt.permissions).ToPermissions()
 
-			err := compiler.validateToolConfiguration(tt.workflowData, markdownPath, parsedPermissions)
+			err := compiler.validateToolConfiguration(compiler.engineBinding, tt.workflowData, markdownPath, parsedPermissions)
 			if tt.shouldError {
 				require.Error(t, err, "Expected validateToolConfiguration to return an error")
 				if tt.errorContains != "" {
@@ -882,7 +888,7 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 			tt.data.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": false}
 			compiler := NewCompiler()
 			stderr := testutil.CaptureStderr(t, func() {
-				compiler.emitGeneralToolWarnings(tt.data, "test.md")
+				compiler.emitGeneralToolWarnings(compiler.engineBinding, tt.data, "test.md")
 			})
 
 			const warning = "Threat detection for engine: pi runs on the GitHub Copilot CLI."
@@ -973,7 +979,7 @@ func TestValidateToolConfiguration_DoesNotWarnForDisabledSandbox(t *testing.T) {
 	initialWarnings := compiler.BatchReport().WarningCount
 	var validateErr error
 	stderr := testutil.CaptureStderr(t, func() {
-		validateErr = compiler.validateToolConfiguration(workflowData, markdownPath, &Permissions{})
+		validateErr = compiler.validateToolConfiguration(compiler.engineBinding, workflowData, markdownPath, &Permissions{})
 	})
 
 	require.Error(t, validateErr)
@@ -982,7 +988,7 @@ func TestValidateToolConfiguration_DoesNotWarnForDisabledSandbox(t *testing.T) {
 	assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount)
 
 	samples := NewFileCompiler(CompilerOptions{UseSamples: true})
-	require.NoError(t, samples.validateToolConfiguration(workflowData, markdownPath, &Permissions{}))
+	require.NoError(t, samples.validateToolConfiguration(samples.engineBinding, workflowData, markdownPath, &Permissions{}))
 	require.NotNil(t, workflowData.SafeOutputs.ThreatDetection)
 }
 

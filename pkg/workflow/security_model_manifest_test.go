@@ -30,7 +30,7 @@ func TestSecurityModelDetectionPolicyManifest(t *testing.T) {
 			var header strings.Builder
 			err := compiler.generateWorkflowHeader(&header, &WorkflowData{
 				SafeOutputs: tc.config,
-			}, "hash", "body", nil, nil, nil)
+			}, "hash", "body", headerInventory{}, nil)
 			require.NoError(t, err)
 			manifest, err := ExtractGHAWManifestFromLockFile(header.String())
 			require.NoError(t, err)

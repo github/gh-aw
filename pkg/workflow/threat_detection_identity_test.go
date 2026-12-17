@@ -77,7 +77,7 @@ func TestBundledDetectionKeepsBuiltinPolicyForSameIDImport(t *testing.T) {
 				return
 			}
 			detector.LLMProvider = LLMProviderGitHub
-			require.Contains(t, strings.Join(c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data), ""), "models.json")
+			require.Contains(t, strings.Join(c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data, c.getThreatDetectionEngineID(data)), ""), "models.json")
 			require.Contains(t, strings.Join(c.buildExternalDetectorExecutionStep(data), ""), "--direct-tools")
 		})
 	}

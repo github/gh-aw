@@ -132,7 +132,7 @@ func TestPiInlineActivationTargets(t *testing.T) {
 				Prompt: PromptConfig{MarkdownContent: "## agent: `reader`\nRead."},
 			}
 			var yaml strings.Builder
-			(&Compiler{}).generateInterpolationAndTemplateStep(&yaml, nil, data, false)
+			(&Compiler{}).generateInterpolationAndTemplateStep(engineBinding{engineRegistry: registry}, &yaml, nil, data, false)
 			require.Contains(t, yaml.String(), `GH_AW_SUB_AGENT_DIR: "`+GetEngineSubAgentDir(engine)+`"`)
 			require.Contains(t, yaml.String(), `GH_AW_SKILL_DIR: "`+GetEngineSkillDir(engine)+`"`)
 			require.Contains(t, yaml.String(), `GH_AW_SUB_AGENT_EXT: "`+parser.GetEngineSubAgentExt(engine)+`"`)

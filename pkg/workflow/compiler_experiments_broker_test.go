@@ -271,16 +271,17 @@ func TestExperimentsBrokerNestedImportPrecedence(t *testing.T) {
 
 func TestExperimentsBrokerJobsWithoutAssignments(t *testing.T) {
 	compiler := NewCompiler()
+	jobs := NewJobManager()
 	data := &WorkflowData{Experiments: experiments.Config{Storage: experiments.StorageBroker}}
 	assert.Empty(t, compiler.generateExperimentSteps(data))
-	require.NoError(t, compiler.addReportExperimentsJob(data))
-	_, exists := compiler.jobManager.GetJob(string(constants.ReportExperimentsJobName))
+	require.NoError(t, compiler.addReportExperimentsJob(jobs, data))
+	_, exists := jobs.GetJob(string(constants.ReportExperimentsJobName))
 	assert.False(t, exists)
 	data.Experiments.Experiments = map[string]*ExperimentConfig{"prompt": {Variants: []string{"control", "candidate"}}}
-	require.ErrorContains(t, compiler.addReportExperimentsJob(data), "requires a conclusion job")
-	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "conclusion", Steps: []string{"      - run: echo conclusion\n"}}))
-	require.ErrorContains(t, compiler.addReportExperimentsJob(data), "requires an agent job")
-	name, err := compiler.buildPushExperimentsStateJobWrapper(data)
+	require.ErrorContains(t, compiler.addReportExperimentsJob(jobs, data), "requires a conclusion job")
+	require.NoError(t, jobs.AddJob(&Job{Name: "conclusion", Steps: []string{"      - run: echo conclusion\n"}}))
+	require.ErrorContains(t, compiler.addReportExperimentsJob(jobs, data), "requires an agent job")
+	name, err := compiler.buildPushExperimentsStateJobWrapper(jobs, data)
 	require.NoError(t, err)
 	assert.Empty(t, name, "broker storage must not produce a git persistence job")
 	job, err := compiler.buildPushExperimentsStateJob(data)

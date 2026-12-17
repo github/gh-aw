@@ -4,9 +4,13 @@ package workflow
 
 import (
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/parser"
+	"github.com/stretchr/testify/require"
 )
 
 // TestScheduleWorkflowDispatchAutomatic verifies that workflow_dispatch is automatically
@@ -105,7 +109,7 @@ func TestScheduleWorkflowDispatchAutomatic(t *testing.T) {
 			// Set workflow identifier for fuzzy schedule scattering
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
+			_, err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
 			if err != nil {
 				t.Errorf("unexpected error: %v", err)
 				return
@@ -253,7 +257,7 @@ func TestSchedulePreprocessingShorthandOnString(t *testing.T) {
 			// (required for all schedule tests to avoid fuzzy schedule errors)
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
+			_, err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
 
 			if tt.expectedError {
 				if err == nil {
@@ -517,7 +521,7 @@ func TestSchedulePreprocessing(t *testing.T) {
 			if tt.workflowIdentifier != "" {
 				compiler.SetWorkflowIdentifier(tt.workflowIdentifier)
 			}
-			err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
+			_, err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
 
 			if tt.expectedError {
 				if err == nil {
@@ -590,11 +594,11 @@ func TestScheduleFriendlyComments(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.SetWorkflowIdentifier("test-workflow.md")
 
-	// Preprocess to convert and store friendly formats
-	err := compiler.preprocessScheduleFields(frontmatter, "", "")
-	if err != nil {
-		t.Fatalf("preprocessing failed: %v", err)
-	}
+	schedules, err := compiler.preprocessScheduleFields(frontmatter, "", "")
+	require.NoError(t, err)
+	// Resolving another trigger before rendering must not replace the first comment.
+	_, err = compiler.preprocessScheduleFields(map[string]any{"on": "weekly"}, "", "")
+	require.NoError(t, err)
 
 	// Create test YAML output
 	yamlStr := `"on":
@@ -603,7 +607,7 @@ func TestScheduleFriendlyComments(t *testing.T) {
   workflow_dispatch:`
 
 	// Add friendly comments
-	result := compiler.addFriendlyScheduleComments(yamlStr, frontmatter)
+	result := schedules.addFriendlyScheduleComments(yamlStr)
 
 	// Check that the comment was added
 	if !strings.Contains(result, "# Friendly format: daily around 14:00") {
@@ -665,7 +669,7 @@ func TestFuzzyScheduleScattering(t *testing.T) {
 				compiler.SetWorkflowIdentifier(tt.workflowIdentifier)
 			}
 
-			err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
+			_, err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
 
 			if tt.expectError {
 				if err == nil {
@@ -723,7 +727,7 @@ func TestFuzzyScheduleScatteringDeterministic(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.SetWorkflowIdentifier(wf)
 
-		err := compiler.preprocessScheduleFields(frontmatter, "", "")
+		_, err := compiler.preprocessScheduleFields(frontmatter, "", "")
 		if err != nil {
 			t.Fatalf("unexpected error for workflow %s: %v", wf, err)
 		}
@@ -818,7 +822,7 @@ func TestSchedulePreprocessingWithFuzzyDaily(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
+			_, err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
 
 			if tt.expectError {
 				if err == nil {
@@ -883,7 +887,7 @@ func TestSchedulePreprocessingDailyVariations(t *testing.T) {
 		},
 	}
 
-	err := compiler.preprocessScheduleFields(frontmatter, "", "")
+	_, err := compiler.preprocessScheduleFields(frontmatter, "", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -974,7 +978,7 @@ func TestSlashCommandShorthand(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
+			_, err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
 
 			if tt.expectedError {
 				if err == nil {
@@ -1099,7 +1103,7 @@ func TestFuzzyScheduleScatteringWithRepositorySlug(t *testing.T) {
 				compiler.SetRepositorySlug(tt.repositorySlug)
 			}
 
-			err := compiler.preprocessScheduleFields(testFrontmatter, "", "")
+			_, err := compiler.preprocessScheduleFields(testFrontmatter, "", "")
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -1195,7 +1199,7 @@ func TestFuzzyScheduleScatteringAcrossOrganization(t *testing.T) {
 		compiler.SetRepositorySlug(repo.slug)
 		compiler.SetWorkflowIdentifier(repo.workflowName)
 
-		err := compiler.preprocessScheduleFields(frontmatter, "", "")
+		_, err := compiler.preprocessScheduleFields(frontmatter, "", "")
 		if err != nil {
 			t.Fatalf("unexpected error for %s: %v", repo.slug, err)
 		}
@@ -1271,7 +1275,7 @@ func TestFuzzyScheduleScatteringWarningWithoutRepoSlug(t *testing.T) {
 	// Get initial warning count
 	initialWarnings := compiler.BatchReport().WarningCount
 
-	err := compiler.preprocessScheduleFields(frontmatter, "", "")
+	_, err := compiler.preprocessScheduleFields(frontmatter, "", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1307,111 +1311,50 @@ func TestFuzzyScheduleScatteringWarningWithoutRepoSlug(t *testing.T) {
 	}
 }
 
-// TestFriendlyFormatDeterminism verifies that friendly format comments are generated
-// deterministically and don't carry over between compilations
-func TestFriendlyFormatDeterminism(t *testing.T) {
-	// Create a compiler instance
-	compiler := NewCompiler()
-	compiler.SetWorkflowIdentifier("test-workflow.md")
-
-	// Frontmatter with daily schedule
-	frontmatter1 := map[string]any{
-		"on": map[string]any{
-			"schedule": "daily",
-		},
-	}
-
-	// First compilation - preprocess schedule
-	err := compiler.preprocessScheduleFields(frontmatter1, "test-workflow-1.md", "")
-	if err != nil {
-		t.Fatalf("failed to preprocess schedule: %v", err)
-	}
-
-	// Verify friendly format was stored
-	if len(compiler.scheduleFriendlyFormats) == 0 {
-		t.Fatalf("expected friendly formats to be stored after preprocessing")
-	}
-
-	firstFormat := compiler.scheduleFriendlyFormats[0]
-	if !strings.Contains(firstFormat, "daily") {
-		t.Errorf("expected friendly format to contain 'daily', got: %s", firstFormat)
-	}
-
-	// Generate YAML for first compilation
-	yamlStr1 := `"on":
+func TestScheduleAnnotationsAcrossSources(t *testing.T) {
+	const source = `---
+on:
   schedule:
-  - cron: "30 13 * * *"
-  workflow_dispatch:`
+    - cron: daily
+    - cron: "0 9 * * *"
+    - cron: weekly
+    - cron: "0 11 * * 1"
+---
+Run.
+`
+	dir := t.TempDir()
+	writeWorkflowFile(t, dir, "mixed.md", source)
+	path := filepath.Join(dir, "mixed.md")
+	c := NewCompiler(WithWorkflowIdentifier("mixed.md"))
+	file, err := c.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	const seed = "dev/mixed.md"
+	want := []scheduleSource{{FuzzyCron: "FUZZY:DAILY * * *", Seed: seed}, {}, {FuzzyCron: "FUZZY:WEEKLY * * *", Seed: seed}, {}}
+	require.Equal(t, want, file.Triggers.ScheduleSources)
+	daily, err := parser.ScatterSchedule(want[0].FuzzyCron, seed)
+	require.NoError(t, err)
+	weekly, err := parser.ScatterSchedule(want[2].FuzzyCron, seed)
+	require.NoError(t, err)
+	require.Contains(t, file.Triggers.YAML, fmt.Sprintf(`- cron: "%s"  # Friendly format: daily (scattered)
+    - cron: "0 9 * * *"
+    - cron: "%s"  # Friendly format: weekly (scattered)
+    - cron: "0 11 * * 1"`, daily, weekly))
+	warnings := c.BatchReport().ScheduleWarnings
+	require.Len(t, warnings, 2)
+	require.Contains(t, warnings[0], "09:00 UTC")
+	require.Contains(t, warnings[1], "Monday 11:00 UTC")
 
-	result1 := compiler.addFriendlyScheduleComments(yamlStr1, frontmatter1)
-	if !strings.Contains(result1, "# Friendly format: daily (scattered)") {
-		t.Errorf("expected friendly format comment in first compilation, got:\n%s", result1)
-	}
-
-	// Second compilation with different frontmatter (weekly schedule)
-	// Reset compiler state as would happen in a new compilation
-	compiler.scheduleFriendlyFormats = nil
-
-	frontmatter2 := map[string]any{
-		"on": map[string]any{
-			"schedule": "weekly",
-		},
-	}
-
-	err = compiler.preprocessScheduleFields(frontmatter2, "test-workflow-2.md", "")
-	if err != nil {
-		t.Fatalf("failed to preprocess schedule: %v", err)
-	}
-
-	// Verify friendly format was replaced, not appended
-	if len(compiler.scheduleFriendlyFormats) == 0 {
-		t.Fatalf("expected friendly formats to be stored after second preprocessing")
-	}
-
-	secondFormat := compiler.scheduleFriendlyFormats[0]
-	if !strings.Contains(secondFormat, "weekly") {
-		t.Errorf("expected friendly format to contain 'weekly', got: %s", secondFormat)
-	}
-
-	// Verify the old format doesn't leak into the second compilation
-	yamlStr2 := `"on":
-  schedule:
-  - cron: "15 9 * * 1"
-  workflow_dispatch:`
-
-	result2 := compiler.addFriendlyScheduleComments(yamlStr2, frontmatter2)
-	if !strings.Contains(result2, "# Friendly format: weekly (scattered)") {
-		t.Errorf("expected 'weekly' friendly format comment in second compilation, got:\n%s", result2)
-	}
-	if strings.Contains(result2, "# Friendly format: daily") {
-		t.Errorf("unexpected 'daily' format leaking into second compilation, got:\n%s", result2)
-	}
-
-	// Third compilation - compile the first workflow again
-	// This ensures the format is deterministic across repeated compilations
-	compiler.scheduleFriendlyFormats = nil
-
-	// Create a fresh frontmatter map (important: don't reuse the modified one)
-	frontmatter3 := map[string]any{
-		"on": map[string]any{
-			"schedule": "daily",
-		},
-	}
-
-	err = compiler.preprocessScheduleFields(frontmatter3, "test-workflow-1.md", "")
-	if err != nil {
-		t.Fatalf("failed to preprocess schedule in third compilation: %v", err)
-	}
-
-	result3 := compiler.addFriendlyScheduleComments(yamlStr1, frontmatter3)
-	if !strings.Contains(result3, "# Friendly format: daily (scattered)") {
-		t.Errorf("expected 'daily' friendly format comment in third compilation, got:\n%s", result3)
-	}
-
-	// Verify the results are identical for the same workflow
-	if result1 != result3 {
-		t.Errorf("expected identical results for same workflow, got:\n===First===\n%s\n===Third===\n%s", result1, result3)
-	}
+	_, err = c.ParseWorkflowString(strings.Replace(source, "weekly", "not-a-schedule", 1), "bad.md")
+	require.ErrorContains(t, err, "item 2")
+	plain, err := c.ParseWorkflowString("---\non: push\n---\nRun.\n", "plain.md")
+	require.NoError(t, err)
+	require.Empty(t, plain.Triggers.ScheduleSources)
+	require.NotContains(t, plain.Triggers.YAML, "Friendly format:")
+	memory, err := c.ParseWorkflowString(source, path)
+	require.NoError(t, err)
+	require.Equal(t, want, memory.Triggers.ScheduleSources)
+	require.Equal(t, file.Triggers.YAML, memory.Triggers.YAML)
+	require.Equal(t, []string{warnings[0], warnings[1], warnings[0], warnings[0], warnings[1]}, c.BatchReport().ScheduleWarnings)
 }
 
 // TestFuzzyScheduleDevModeVsReleaseMode tests that fuzzy schedules use different seeds
@@ -1481,7 +1424,7 @@ func TestFuzzyScheduleDevModeVsReleaseMode(t *testing.T) {
 			}
 
 			// Process the schedule
-			err := compiler.preprocessScheduleFields(frontmatter, "", "")
+			_, err := compiler.preprocessScheduleFields(frontmatter, "", "")
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -1521,7 +1464,7 @@ func TestFuzzyScheduleDevModeVsReleaseMode(t *testing.T) {
 				},
 			}
 
-			err = compiler2.preprocessScheduleFields(frontmatter2, "", "")
+			_, err = compiler2.preprocessScheduleFields(frontmatter2, "", "")
 			if err != nil {
 				t.Fatalf("unexpected error on second compilation: %v", err)
 			}
@@ -1561,7 +1504,7 @@ func TestFuzzyScheduleDevModeDifferentFromReleaseMode(t *testing.T) {
 		},
 	}
 
-	err := compilerDev.preprocessScheduleFields(frontmatterDev, "", "")
+	_, err := compilerDev.preprocessScheduleFields(frontmatterDev, "", "")
 	if err != nil {
 		t.Fatalf("unexpected error in dev mode: %v", err)
 	}
@@ -1583,7 +1526,7 @@ func TestFuzzyScheduleDevModeDifferentFromReleaseMode(t *testing.T) {
 		},
 	}
 
-	err = compilerRelease.preprocessScheduleFields(frontmatterRelease, "", "")
+	_, err = compilerRelease.preprocessScheduleFields(frontmatterRelease, "", "")
 	if err != nil {
 		t.Fatalf("unexpected error in release mode: %v", err)
 	}
@@ -1665,7 +1608,7 @@ func TestLabelTriggerShorthandPreprocessing(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			err := compiler.preprocessScheduleFields(frontmatter, "", "")
+			_, err := compiler.preprocessScheduleFields(frontmatter, "", "")
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -1755,7 +1698,7 @@ func TestLabelTriggerShorthandPreprocessingErrors(t *testing.T) {
 		// A comma-only token is parsed as empty labels → error
 		frontmatter := map[string]any{"on": "pull_request labeled ,"}
 		compiler := NewCompiler()
-		err := compiler.preprocessScheduleFields(frontmatter, "", "")
+		_, err := compiler.preprocessScheduleFields(frontmatter, "", "")
 		if err == nil {
 			t.Error("expected an error for label trigger with empty label names, got nil")
 			return
@@ -1772,7 +1715,7 @@ func TestLabelTriggerShorthandPreprocessingErrors(t *testing.T) {
 		// workflow_dispatch (no inputs). HasDispatchItemNumber must return false.
 		frontmatter := map[string]any{"on": "pull_request labeled"}
 		compiler := NewCompiler()
-		err := compiler.preprocessScheduleFields(frontmatter, "", "")
+		_, err := compiler.preprocessScheduleFields(frontmatter, "", "")
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 			return
@@ -1889,7 +1832,7 @@ func TestScheduleTimezoneField(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
+			_, err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
 
 			if tt.expectedError {
 				if err == nil {
@@ -2023,7 +1966,7 @@ func TestTriggerShorthandConditionPropagation(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
+			_, err := compiler.preprocessScheduleFields(tt.frontmatter, "", "")
 			if tt.wantErr {
 				if err == nil {
 					t.Error("expected error but got none")

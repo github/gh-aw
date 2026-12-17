@@ -21,6 +21,7 @@ import (
 func TestDevelopmentPushJobs(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		compiler := NewFileCompiler(CompilerOptions{DryRun: enabled})
+		compiler.startJobTracking()
 		for _, name := range []string{"push_repo_memory", "push_ledger_changes", "push_experiments_state", "push_evals_state", "push_custom", "update_cache_memory", "update_drive_memory", "agent", "conclusion"} {
 			job := &Job{Name: name, If: "${{ always() }}", Needs: []string{"agent"}}
 			require.NoError(t, compiler.jobManager.AddJob(job))
@@ -171,7 +172,7 @@ Test dry-run cache isolation.
 func TestDevelopmentConclusion(t *testing.T) {
 	for _, policy := range []string{"true", "${{ vars.REPORT_FAILURE }}"} {
 		t.Run(policy, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			enabled := true
 			report := TemplatableBool(policy)
 			data := &WorkflowData{
@@ -197,7 +198,7 @@ func TestDevelopmentConclusion(t *testing.T) {
 			require.Contains(t, strings.Join(normal.Steps, ""), "Log detection run")
 			require.Contains(t, strings.Join(normal.Steps, ""), "Report failed jobs")
 			compiler.dryRun = true
-			job, err := compiler.buildConclusionJob(data, "agent", nil)
+			job, err := compiler.buildConclusionJob(compiler.dryRunWorkflowData(data), "agent", nil)
 			require.NoError(t, err)
 			steps := strings.Join(job.Steps, "")
 			for _, flag := range []string{"GH_AW_FAILURE_REPORT_AS_ISSUE", "GH_AW_NOOP_REPORT_AS_ISSUE", "GH_AW_MISSING_TOOL_CREATE_ISSUE", "GH_AW_REPORT_INCOMPLETE_CREATE_ISSUE"} {

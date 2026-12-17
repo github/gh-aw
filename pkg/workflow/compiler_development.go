@@ -24,17 +24,17 @@ func (c *Compiler) disableDryRunPushJobs() {
 }
 
 func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
-	if !c.activePolicy(data).DryRun {
+	if !c.dryRun {
 		return data
 	}
-	result := c.applyDryRunSemanticNarrowing(data)
+	result := applyDryRunSemanticNarrowing(data)
 	logDryRunWorkflowChanges(data, result)
 	return result
 }
 
 // applyDryRunSemanticNarrowing applies all feature-slice dry-run narrowings and
 // value-copy restrictions in one pure pass without mutating data.
-func (c *Compiler) applyDryRunSemanticNarrowing(data *WorkflowData) *WorkflowData {
+func applyDryRunSemanticNarrowing(data *WorkflowData) *WorkflowData {
 	result := *data
 	result.Triggers.TriggerAccess = data.Triggers.TriggerAccess.DryRun()
 	result.Triggers.Commands = data.Triggers.Commands.DryRun()
@@ -45,10 +45,9 @@ func (c *Compiler) applyDryRunSemanticNarrowing(data *WorkflowData) *WorkflowDat
 	result.Tools = &tools
 	result.Experiments = data.Experiments.DryRun()
 	applyDryRunWorkQueue(&result)
-	result.Observability = c.compileState.features.telemetry
-	if !c.compileState.active {
-		result.Observability = data.Observability.DryRun()
-	}
+	// Suppress telemetry generation here; final YAML filtering also covers
+	// environment entries introduced by job builders.
+	result.Observability = data.Observability.DryRun()
 	result.Triggers.ActivationFeedback = data.Triggers.ActivationFeedback.DryRun()
 	result.Triggers.RunGating = data.Triggers.RunGating.DryRun()
 	applyDryRunDailyAICredits(&result, data)

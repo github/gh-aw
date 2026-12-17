@@ -54,10 +54,10 @@ func TestWorkQueueToolOperations(t *testing.T) {
 			require.NoError(t, err)
 			require.False(t, result.IsError)
 			assert.Equal(t, tt.output, extractTextResult(t, result))
-			require.GreaterOrEqual(t, len(captured), 4)
-			assert.Equal(t, []string{"work-queue", tt.operation, "--json", "--storage=git"}, captured[:4])
+			require.GreaterOrEqual(t, len(captured), 3)
+			assert.Equal(t, []string{"work-queue", tt.operation, "--json"}, captured[:3])
 			expected := append([]string{"--repo=owner/repo", "--branch=queue"}, tt.flags...)
-			assert.ElementsMatch(t, expected, captured[4:])
+			assert.ElementsMatch(t, expected, captured[3:])
 		})
 	}
 }
@@ -155,7 +155,7 @@ func TestWorkQueueToolDefaultsAndExplicitEmptyFlags(t *testing.T) {
 		require.NoError(t, json.Unmarshal([]byte(tt.raw), &args))
 		command, err := workQueueMCPCommand(args, json.RawMessage(tt.raw))
 		require.NoError(t, err)
-		expected := append([]string{"work-queue", "state", "--json", "--storage=git"}, tt.flags...)
+		expected := append([]string{"work-queue", "state", "--json"}, tt.flags...)
 		assert.Equal(t, expected, command)
 	}
 }

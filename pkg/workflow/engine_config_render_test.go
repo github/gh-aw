@@ -82,7 +82,7 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 	data.Engine.ID = engine.GetID()
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error with config steps")
 
 	result := yaml.String()
@@ -113,7 +113,7 @@ func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error without config steps")
 
 	result := yaml.String()

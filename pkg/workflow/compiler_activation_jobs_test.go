@@ -27,7 +27,7 @@ func TestBuildPreActivationJob_WithPermissionCheck(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, true)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, true)
 	require.NoError(t, err, "buildPreActivationJob should succeed with permission check")
 	require.NotNil(t, job)
 
@@ -53,7 +53,7 @@ func TestBuildPreActivationJob_WithoutPermissionCheck(t *testing.T) {
 		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, false)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
 	require.NoError(t, err, "buildPreActivationJob should succeed without permission check")
 	require.NotNil(t, job)
 
@@ -75,7 +75,7 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, false)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
 	require.NoError(t, err, "buildPreActivationJob should succeed with stop-time")
 	require.NotNil(t, job)
 
@@ -131,7 +131,7 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 			}
 
 			// Pre-activation job should NOT contain the reaction step any more
-			preJob, err := compiler.buildPreActivationJob(workflowData, false)
+			preJob, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
 			require.NoError(t, err)
 			require.NotNil(t, preJob)
 			preStepsStr := strings.Join(preJob.Steps, "\n")
@@ -187,7 +187,7 @@ func TestBuildPreActivationJob_WithCustomStepsAndOutputs(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, false)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
 	require.NoError(t, err, "buildPreActivationJob should succeed with custom fields")
 	require.NotNil(t, job)
 
@@ -521,7 +521,7 @@ func TestBuildActivationJob_OAuthTokenCheckFailedOutput(t *testing.T) {
 
 // TestBuildMainJob_Basic tests building a basic main job
 func TestBuildMainJob_Basic(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -530,7 +530,7 @@ func TestBuildMainJob_Basic(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
-	job, err := compiler.buildMainJob(workflowData, activationResult{})
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{})
 	require.NoError(t, err, "buildMainJob should succeed")
 	require.NotNil(t, job)
 
@@ -540,7 +540,7 @@ func TestBuildMainJob_Basic(t *testing.T) {
 
 // TestBuildMainJob_WithActivation tests main job when activation job exists
 func TestBuildMainJob_WithActivation(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -549,7 +549,7 @@ func TestBuildMainJob_WithActivation(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
-	job, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	require.NoError(t, err, "buildMainJob should succeed with activation")
 	require.NotNil(t, job)
 
@@ -560,7 +560,7 @@ func TestBuildMainJob_WithActivation(t *testing.T) {
 
 // TestBuildMainJob_WithPermissions tests main job permission handling
 func TestBuildMainJob_WithPermissions(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -570,7 +570,7 @@ func TestBuildMainJob_WithPermissions(t *testing.T) {
 		Permissions: NewPermissionsContentsReadIssuesWrite(),
 	}
 
-	job, err := compiler.buildMainJob(workflowData, activationResult{})
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{})
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -662,7 +662,7 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, true)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, true)
 	require.NoError(t, err, "buildPreActivationJob should succeed with all features")
 	require.NotNil(t, job)
 
@@ -725,7 +725,7 @@ func TestBuildMainJob_EngineSpecific(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
@@ -734,7 +734,7 @@ func TestBuildMainJob_EngineSpecific(t *testing.T) {
 				Engine:      &EngineConfig{ID: tt.engine},
 			}
 
-			job, err := compiler.buildMainJob(workflowData, activationResult{})
+			job, _, err := compiler.buildMainJob(workflowData, activationResult{})
 			require.NoError(t, err, "buildMainJob should succeed for engine %s", tt.engine)
 			require.NotNil(t, job)
 			assert.NotEmpty(t, job.Steps, "Should have steps for engine %s", tt.engine)

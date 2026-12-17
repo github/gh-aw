@@ -4,13 +4,11 @@ on:
   pull_request:
     paths:
       - '.github/workflows/work-queue-integration.yml'
-      - 'actions/setup/js/work_queue*'
-      - 'actions/setup/js/finish_work_queue_claim*'
       - 'actions/setup/js/setup_sh_file_lists.test.cjs'
-      - 'actions/setup/js/write_work_queue_snapshot*'
       - 'actions/setup/setup.sh'
       - 'pkg/constants/**'
       - 'pkg/workflow/**'
+      - 'pkg/workqueue/**'
       - 'specs/work-queue/**'
       - 'go.mod'
       - 'go.sum'
@@ -18,13 +16,11 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/work-queue-integration.yml'
-      - 'actions/setup/js/work_queue*'
-      - 'actions/setup/js/finish_work_queue_claim*'
       - 'actions/setup/js/setup_sh_file_lists.test.cjs'
-      - 'actions/setup/js/write_work_queue_snapshot*'
       - 'actions/setup/setup.sh'
       - 'pkg/constants/**'
       - 'pkg/workflow/**'
+      - 'pkg/workqueue/**'
       - 'specs/work-queue/**'
       - 'go.mod'
       - 'go.sum'

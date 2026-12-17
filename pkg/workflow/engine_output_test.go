@@ -22,14 +22,14 @@ behaviors:
 `), &definition))
 	engine, err := NewBehaviorDefinedEngine(&definition)
 	require.NoError(t, err)
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{Engine: &EngineConfig{ID: definition.ID}, SafeOutputs: &SafeOutputsConfig{}}
 	paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
 	require.Contains(t, paths, "/tmp/gh-aw/agent/native.traj.json")
 	require.True(t, isPathScannedBySecretRedaction("/tmp/gh-aw/agent/native.traj.json"))
 
 	var generated strings.Builder
-	compiler.generateUnifiedArtifactUpload(&generated, paths, "", data, false)
+	compiler.generateUnifiedArtifactUpload(compiler.stepOrderTracker, &generated, paths, "", data, false)
 	var steps []struct {
 		If   string `yaml:"if"`
 		With struct {
@@ -44,7 +44,7 @@ behaviors:
 	require.Empty(t, engine.GetLogParserScriptId(), "diagnostic retention must not enable structured parsing")
 
 	generated.Reset()
-	compiler.generateAgentOutputFallbackUpload(&generated, data, "", false)
+	compiler.generateAgentOutputFallbackUpload(compiler.stepOrderTracker, &generated, data, "", false)
 	require.NoError(t, yaml.Unmarshal([]byte(generated.String()), &steps))
 	require.Len(t, steps, 1)
 	require.Equal(t, "always() && steps.redact_secrets.outcome == 'success' && steps.validate_recovery_envelopes.outcome == 'success' && steps.validate_final_recovery_envelopes.outcome == 'success'", steps[0].If)

@@ -466,6 +466,34 @@ describe("runtime repository checkout", () => {
     await expect(finish({ runGit })).rejects.toThrow("Unable to finalize runtime checkout of org/a");
   });
 
+  it.each(["valid", "fetch-rewrite", "push-url", "no-origin", "no-checkout"])("verifies selected checkout remotes before fetching: %s", async mode => {
+    vi.stubEnv("GH_AW_DYNAMIC_REPOSITORIES", "org/a");
+    vi.stubEnv("GH_AW_DYNAMIC_VERIFY_REMOTE", "true");
+    vi.stubEnv("GH_AW_DYNAMIC_FETCH_COUNT", "1");
+    vi.stubEnv("GH_AW_DYNAMIC_FETCH_0", "main");
+    vi.stubEnv("HOME", temp);
+    const [entry] = await prepare(runtime);
+    const target = path.join(workspace, entry.path);
+    fs.mkdirSync(target, { recursive: true });
+    const actionsDir = path.join(runnerTemp, "gh-aw/actions");
+    fs.mkdirSync(actionsDir, { recursive: true });
+    fs.copyFileSync(path.join(__dirname, "../sh/configure_git_credentials.sh"), path.join(actionsDir, "configure_git_credentials.sh"));
+    if (mode !== "no-checkout") {
+      execFileSync("git", ["init", target], { stdio: "ignore" });
+      if (mode !== "no-origin") execFileSync("git", ["-C", target, "remote", "add", "origin", "https://github.com/org/a.git"]);
+      if (mode === "fetch-rewrite") execFileSync("git", ["-C", target, "config", "url.https://github.com/other/.insteadOf", "https://github.com/org/"]);
+      if (mode === "push-url") execFileSync("git", ["-C", target, "remote", "set-url", "--push", "origin", "https://github.com/other/a.git"]);
+    }
+    const runGit = vi.fn().mockReturnValue("abc\trefs/heads/main\n");
+    if (mode === "valid") {
+      await finish({ runGit });
+      expect(runGit).toHaveBeenCalledTimes(2);
+    } else {
+      await expect(finish({ runGit })).rejects.toThrow("Unable to verify runtime checkout identity");
+      expect(runGit).not.toHaveBeenCalled();
+    }
+  });
+
   it.each(["missing", "missing/*", "refs/pulls/open/*"])("skips zero-match pattern %s while fetching other refs", async missing => {
     await prepare(runtime);
     vi.stubEnv("GH_AW_DYNAMIC_FETCH_COUNT", "3");

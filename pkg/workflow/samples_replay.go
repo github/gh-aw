@@ -294,7 +294,7 @@ func writeSampleReplayPayloadEnv(yaml *strings.Builder, entries []SampleEntry, p
 // flag is used. It spawns the safe-outputs MCP server over stdio and feeds it
 // a `tools/call` for every collected sample, after pre-staging branches/patches
 // for samples that carry them.
-func (c *Compiler) generateSamplesReplayStep(yaml *strings.Builder, data *WorkflowData, logFile string) {
+func generateSamplesReplayStep(yaml *strings.Builder, data *WorkflowData, logFile string, safeOutputInputs map[string]string) {
 	entries := collectSampleEntries(data.SafeOutputs)
 	compilerYamlLog.Printf("Generating samples replay step: entries=%d", len(entries))
 
@@ -330,7 +330,7 @@ func (c *Compiler) generateSamplesReplayStep(yaml *strings.Builder, data *Workfl
 	fmt.Fprintf(yaml, "          GH_AW_AGENT_STDIO_LOG: %s\n", logFile)
 	yaml.WriteString("          GH_AW_SAFE_OUTPUTS_CONFIG_PATH: ${{ runner.temp }}/gh-aw/safeoutputs/config.json\n")
 	yaml.WriteString("          GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl\n")
-	writeSampleReplayInputEnvVars(yaml, c.compileState.safeOutputsInputEnvVars)
+	writeSampleReplayInputEnvVars(yaml, safeOutputInputs)
 	// GITHUB_TOKEN is the fallback used by apply_samples.cjs when resolving a
 	// pull-request head ref via the REST API for issue_comment / slash_command
 	// events. For cross-repo samples whose target repository has its own

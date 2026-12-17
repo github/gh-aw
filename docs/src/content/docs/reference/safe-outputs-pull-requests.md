@@ -59,6 +59,8 @@ safe-outputs:
 
 `target-repo` names the upstream repository that owns the base branch. `head-repo`, when set, names the automation-owned fork that receives the pushed branch. When they differ, the created PR uses an owner-qualified head (`fork-owner:branch`), and both repositories must be allowlisted. See [Cross-Repository Operations](/gh-aw/reference/cross-repository/) for `target-repo`, `allowed-repos`, and authentication.
 
+When a separate fork uses `head-github-token` or `head-github-app` to publish the branch, the upstream credential opens the PR with maintainer edits disabled (`maintainer_can_modify: false`). This avoids asking the upstream credential to grant write access to the fork, but upstream maintainers can no longer push fixes to that fork branch. Existing PRs keep their current maintainer edit setting.
+
 ### Steering issues
 
 Configure steering independently at [`safe-outputs.steer`](/gh-aw/reference/safe-outputs/#steering-issues-steer). Steering does not pre-create or override a branch, so `branch-prefix`, cross-repository targets, branch policies, multiple outputs, and checkout configuration behave as usual.
@@ -169,6 +171,8 @@ The agent's commits are packaged as a **git bundle** and uploaded as an Actions 
 3. Publishes signed commits through GitHub's APIs and creates the PR. By default, a new branch is created at the base commit, then commits are replayed with GraphQL `createCommitOnBranch`.
 
 The default `initial-commit: graphql` restores GraphQL signing compatibility, but briefly publishes the branch at the base SHA. External CI can build that intermediate ref and overwrite the base commit's status with a skipped or cancelled result ([#76888](https://github.com/github/gh-aw/issues/76888)).
+
+GraphQL commits on new PR branches include a `GH-AW-Publication-ID` marker before the original commit body, preserving existing sign-off and co-author trailers. If GitHub does not acknowledge the write, gh-aw uses the marker, expected parent, submitted file changes, and verified signature to check the remote commit. If the check succeeds, PR creation continues without pushing that commit again. Otherwise, publication is reported as unconfirmed and PR creation stops. A configured CI-trigger commit is only added when exactly one new commit was confirmed; after recovery, the branch must still point to the verified tip.
 
 Set `initial-commit: rest` to create and verify the first commit before publishing the branch, so the new branch first appears containing the proposed changes. Remaining commits still use GraphQL. This option applies only to new branches with signed commits enabled; existing branches continue to use GraphQL.
 

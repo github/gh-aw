@@ -146,7 +146,7 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 				},
 			}
 
-			require.NoError(t, compiler.addGatewayAdmissionJob(data))
+			require.NoError(t, compiler.addGatewayAdmissionJob(compiler.engineBinding, compiler.jobManager, data))
 			compiler.ensureOTLPOIDCJobPermissions(data)
 			job, exists := compiler.jobManager.GetJob(gatewayAdmissionJobName)
 			require.True(t, exists)
@@ -166,7 +166,7 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 
 func TestGatewayAdmissionRequiresCompiledFrontmatterHash(t *testing.T) {
 	compiler := newWebhookCompiler()
-	err := compiler.addGatewayAdmissionJob(&WorkflowData{
+	err := compiler.addGatewayAdmissionJob(compiler.engineBinding, compiler.jobManager, &WorkflowData{
 		WorkflowID: "missing-hash",
 		Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
 	})

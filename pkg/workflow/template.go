@@ -99,7 +99,7 @@ func wrapExpressionsInTemplateConditionals(markdown string) string {
 //   - Sets GH_AW_PROMPT environment variable to the prompt file path
 //   - Sets GH_AW_EXPR_* environment variables with the actual GitHub expressions (${{ ... }})
 //   - Runs interpolate_prompt.cjs script to replace placeholders and render template conditionals
-func (c *Compiler) generateInterpolationAndTemplateStep(yaml *strings.Builder, expressionMappings []*ExpressionMapping, data *WorkflowData, hasRuntimeImports bool) {
+func (c *Compiler) generateInterpolationAndTemplateStep(engines engineBinding, yaml *strings.Builder, expressionMappings []*ExpressionMapping, data *WorkflowData, hasRuntimeImports bool) {
 	// Check if we need interpolation
 	hasExpressions := len(expressionMappings) > 0
 
@@ -133,11 +133,11 @@ func (c *Compiler) generateInterpolationAndTemplateStep(yaml *strings.Builder, e
 		fmt.Fprintf(yaml, "          GH_AW_ENGINE_ID: \"%s\"\n", data.Engine.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 	engineID := resolveActivationEngineID(data)
-	baseDir := c.engineConfigBaseDir(engineID)
+	baseDir := engines.engineConfigBaseDir(engineID)
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SUB_AGENT_DIR", path.Join(baseDir, "agents")))
-	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SUB_AGENT_EXT", parser.GetEngineSubAgentExt(c.engineRuntimeID(engineID))))
+	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SUB_AGENT_EXT", parser.GetEngineSubAgentExt(engines.engineRuntimeID(engineID))))
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SKILL_DIR", path.Join(baseDir, "skills")))
-	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SKILL_EXT", engineInlineSkillExt(c.engineRuntimeID(engineID))))
+	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SKILL_EXT", engineInlineSkillExt(engines.engineRuntimeID(engineID))))
 
 	// Add environment variables for extracted expressions (deduplicated by EnvVar)
 	seen := make(map[string]struct{})

@@ -131,9 +131,9 @@ func tryResolveSetupSHA(ctx context.Context, resolver SHAResolver, actionRepo, t
 // For release mode: converts to SHA-pinned remote reference (e.g., "github/gh-aw/actions/create-issue@SHA # tag")
 // For action mode: converts to SHA-pinned reference in external repo if possible (e.g., "github/gh-aw-actions/create-issue@SHA # version")
 func (c *Compiler) resolveActionReference(localActionPath string, data *WorkflowData) (reference string) {
-	defer func() {
-		c.recordGeneratedActionRef(reference)
-	}()
+	if pins := c.compileState.pins; pins != nil {
+		defer func() { pins.recordGeneratedActionRef(reference) }()
+	}
 	hasActionTag, frontmatterActionTag := getFrontmatterActionTag(data)
 
 	// For ./actions/setup, check for compiler-level actionTag override first
@@ -158,15 +158,15 @@ func (c *Compiler) resolveActionReference(localActionPath string, data *Workflow
 	return localActionPath
 }
 
-func (c *Compiler) recordGeneratedActionRef(reference string) {
-	if c == nil || reference == "" {
+func (p *pinEvidence) recordGeneratedActionRef(reference string) {
+	if reference == "" {
 		return
 	}
-	if c.compileState.generatedActionRefs == nil {
-		c.compileState.generatedActionRefs = make(map[string]struct{})
+	if p.generatedActionRefs == nil {
+		p.generatedActionRefs = make(map[string]struct{})
 	}
 	ref, _, _ := strings.Cut(reference, " # ")
-	c.compileState.generatedActionRefs[ref] = struct{}{}
+	p.generatedActionRefs[ref] = struct{}{}
 }
 
 func getFrontmatterActionTag(data *WorkflowData) (bool, string) {
@@ -182,13 +182,14 @@ func (c *Compiler) resolveSetupReference(data *WorkflowData, hasActionTag bool, 
 	if c.actionResolver != nil {
 		resolver = c.actionResolver
 	}
+	ctx := c.currentInputs().ctx
 	if c.actionTag != "" {
-		return resolveSetupActionRef(c.ctx, c.GetActionMode(), c.version, c.actionTag, resolver, c.effectiveActionsRepo())
+		return resolveSetupActionRef(ctx, c.GetActionMode(), c.version, c.actionTag, resolver, c.effectiveActionsRepo())
 	}
 	if !hasActionTag {
-		return resolveSetupActionRef(c.ctx, c.GetActionMode(), c.version, "", resolver, c.effectiveActionsRepo())
+		return resolveSetupActionRef(ctx, c.GetActionMode(), c.version, "", resolver, c.effectiveActionsRepo())
 	}
-	return resolveSetupActionRef(c.ctx, ActionModeAction, c.version, frontmatterActionTag, resolver, c.effectiveActionsRepo())
+	return resolveSetupActionRef(ctx, ActionModeAction, c.version, frontmatterActionTag, resolver, c.effectiveActionsRepo())
 }
 
 func (c *Compiler) resolveReleaseActionReference(localActionPath string, data *WorkflowData) string {

@@ -32,14 +32,6 @@ type GHAWMarkdownMetadata struct {
 	Records []GHAWMarkdownMetadataRecord `json:"records"`
 }
 
-// collectMarkdownMetadata records author syntax before expression substitution.
-// The source is an exact lookup key, so stale repository files cannot acquire
-// metadata by matching only a name or path.
-func (c *Compiler) collectMarkdownMetadata(data *WorkflowData) *GHAWMarkdownMetadata {
-	full, _ := c.collectMarkdownMetadataCatalogs(data)
-	return full
-}
-
 // collectMarkdownMetadataCatalogs scans workflow content once and returns the
 // full catalog and the workflow-only catalog. The workflow-only catalog omits
 // repository agents that the workflow does not reference; they live in the
@@ -66,11 +58,7 @@ func (c *Compiler) collectMarkdownMetadataCatalogs(data *WorkflowData) (full, wo
 	workflow = sortedMarkdownMetadata(records)
 	// Records are keyed by kind and digest and the first entry wins, so adding
 	// repository records afterwards matches a single combined scan.
-	ctx := c.ctx
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	scanRepositoryArtifactMetadata(ctx, &c.workflowReads, root, scan)
+	scanRepositoryArtifactMetadata(c.requestContext(), &c.workflowReads, root, scan)
 	return sortedMarkdownMetadata(records), workflow
 }
 

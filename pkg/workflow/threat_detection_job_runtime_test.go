@@ -75,7 +75,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 			require.Contains(t, main.EngineVisibleTools(), "private")
 			require.Equal(t, data.Tools.LSP, main.Tools().LSP)
 			require.NotContains(t, main.EngineVisibleTools(), "lsp")
-			run := c.newDetectionEngineRun(data, engine)
+			run := c.newDetectionEngineRun(data, engine, c.pinServices())
 			assert.Equal(t, runPhaseDetection, run.Phase())
 			assert.Equal(t, "detector-model", run.Model())
 			assert.Equal(t, "0", run.EngineConfig().HarnessMaxRetries)
@@ -125,10 +125,11 @@ func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
 			primary := collectDockerImages(nil, data, ActionModeRelease)
 			assert.NotContains(t, primary, agent, "Cloud Hypervisor primary boots from its bundle")
 			compiler := NewCompiler()
+			require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor("detection.md")))
 			steps := strings.Join(compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 			assert.Contains(t, steps, agent, "detection runs the configured Docker agent")
-			assert.Contains(t, compiler.compileState.dockerImages, agent)
-			assert.Contains(t, compiler.compileState.dockerImagePins, GHAWManifestContainer{Image: agent})
+			assert.Contains(t, compiler.compileState.pins.dockerImages, agent)
+			assert.Contains(t, compiler.compileState.pins.dockerImagePins, GHAWManifestContainer{Image: agent})
 		})
 	}
 }
@@ -439,7 +440,7 @@ func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildPullAWFContainersStep(data)
+		steps := compiler.buildPullAWFContainersStep(compiler.engineBinding, data)
 		stepsString := strings.Join(steps, "")
 
 		if !strings.Contains(stepsString, "cli-proxy") {
@@ -457,7 +458,7 @@ func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
 			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 		}
 
-		steps := compiler.buildPullAWFContainersStep(data)
+		steps := compiler.buildPullAWFContainersStep(compiler.engineBinding, data)
 		stepsString := strings.Join(steps, "")
 
 		if strings.Contains(stepsString, "cli-proxy") {
@@ -810,7 +811,7 @@ func TestBuildPullAWFContainersStepUsesSandboxAgentImages(t *testing.T) {
 		},
 	}
 
-	steps := strings.Join(compiler.buildPullAWFContainersStep(data), "")
+	steps := strings.Join(compiler.buildPullAWFContainersStep(compiler.engineBinding, data), "")
 
 	if !strings.Contains(steps, mirrorRegistry) {
 		t.Errorf("expected detection pull step to use sandbox.agent.images overrides; got:\n%s", steps)
@@ -838,7 +839,7 @@ func TestBuildPullAWFContainersStepUsesContainerPinMappings(t *testing.T) {
 	}}}
 
 	compiler.repositoryPins = pins.repositoryPins
-	steps := strings.Join(compiler.buildPullAWFContainersStep(data), "")
+	steps := strings.Join(compiler.buildPullAWFContainersStep(compiler.engineBinding, data), "")
 
 	if !strings.Contains(steps, target) {
 		t.Errorf("expected detection pull step to use container_pins mapping %q; got:\n%s", target, steps)
@@ -926,7 +927,7 @@ func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildPullAWFContainersStep(data)
+		steps := compiler.buildPullAWFContainersStep(compiler.engineBinding, data)
 		stepsString := strings.Join(steps, "")
 
 		if !strings.Contains(stepsString, buildToolsImagePrefix) {
@@ -942,7 +943,7 @@ func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildPullAWFContainersStep(data)
+		steps := compiler.buildPullAWFContainersStep(compiler.engineBinding, data)
 		stepsString := strings.Join(steps, "")
 
 		if strings.Contains(stepsString, buildToolsImagePrefix) {
@@ -963,8 +964,8 @@ func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
 			Permissions: NewPermissionsContentsRead(),
 		}
 
-		baseSteps := strings.Join(compiler.buildPullAWFContainersStep(baseData), "")
-		permissionSteps := strings.Join(compiler.buildPullAWFContainersStep(withPermissions), "")
+		baseSteps := strings.Join(compiler.buildPullAWFContainersStep(compiler.engineBinding, baseData), "")
+		permissionSteps := strings.Join(compiler.buildPullAWFContainersStep(compiler.engineBinding, withPermissions), "")
 
 		if permissionSteps != baseSteps {
 			t.Errorf("expected detection pull step to ignore permissions when collecting images;\nwithout permissions:\n%s\nwith permissions:\n%s", baseSteps, permissionSteps)

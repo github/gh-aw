@@ -126,7 +126,7 @@ func TestBuildJobsAndValidate(t *testing.T) {
 			compiler := NewCompiler()
 			data := tt.setupData()
 
-			err := compiler.buildJobsAndValidate(data, "test.md")
+			_, err := compiler.buildJobsAndValidate(data, jobInputs{compiler.engineBinding, "test.md"})
 
 			if tt.shouldError && err == nil {
 				t.Errorf("buildJobsAndValidate() expected error but got none")
@@ -253,7 +253,7 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			if err := compiler.generateWorkflowHeader(&yaml, tt.data, "", "", nil, nil, nil); err != nil {
+			if err := compiler.generateWorkflowHeader(&yaml, tt.data, "", "", headerInventory{}, nil); err != nil {
 				t.Fatalf("generateWorkflowHeader() error = %v", err)
 			}
 			result := yaml.String()
@@ -290,7 +290,7 @@ func TestGenerateWorkflowHeaderIncludesMCPManifest(t *testing.T) {
 		}),
 	}
 
-	if err := compiler.generateWorkflowHeader(&yaml, data, "frontmatter-hash", "", nil, nil, nil); err != nil {
+	if err := compiler.generateWorkflowHeader(&yaml, data, "frontmatter-hash", "", headerInventory{}, nil); err != nil {
 		t.Fatalf("generateWorkflowHeader() error = %v", err)
 	}
 

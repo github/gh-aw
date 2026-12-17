@@ -1,0 +1,10 @@
+{"ok":true,"value":{"file":"{\"intent_id\":\"plan:908392a3e7a3b8496af1cefa534f7ad8d611c36959c95c5b749f3ccbcf4b2094:submit\",\"kind\":\"submit\",\"parameters\":{\"nodes\":[{\"node_key\":\"a\",\"payload\":{\"task\":\"a\"}},{\"depends_on\":[{\"kind\":\"work\",\"work_id\":\"w\"}],\"node_key\":\"b\",\"payload\":{\"task\":\"b\"}}]},\"version\":6}\n","intents":[{"intent_id":"plan:908392a3e7a3b8496af1cefa534f7ad8d611c36959c95c5b749f3ccbcf4b2094:submit","kind":"submit","parameters":{"nodes":[{"node_key":"a","payload":{"task":"a"}},{"depends_on":[{"kind":"work","work_id":"w"}],"node_key":"b","payload":{"task":"b"}}]},"version":6}]}}
+{"ok":true,"value":{"file":"{\"intent_id\":\"plan:908392a3e7a3b8496af1cefa534f7ad8d611c36959c95c5b749f3ccbcf4b2094:submit\",\"kind\":\"submit\",\"parameters\":{\"nodes\":[{\"node_key\":\"a\",\"payload\":{\"task\":\"a\"}},{\"depends_on\":[{\"kind\":\"work\",\"work_id\":\"w\"}],\"node_key\":\"b\",\"payload\":{\"task\":\"b\"}}]},\"version\":6}\n","intents":[{"intent_id":"plan:908392a3e7a3b8496af1cefa534f7ad8d611c36959c95c5b749f3ccbcf4b2094:submit","kind":"submit","parameters":{"nodes":[{"node_key":"a","payload":{"task":"a"}},{"depends_on":[{"kind":"work","work_id":"w"}],"node_key":"b","payload":{"task":"b"}}]},"version":6}]}}
+{"code":"work_queue_plan_intents_conflict","ok":false}
+{"code":"work_queue_plan_intents_conflict","ok":false}
+{"code":"work_queue_intent_invalid","ok":false}
+{"code":"work_queue_plan_invalid","ok":false}
+{"code":"work_queue_plan_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"work_queue_intent_invalid","ok":false}
+{"code":"work_queue_plan_invalid","ok":false}
