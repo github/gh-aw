@@ -168,10 +168,10 @@ func TestAWQueuePruneClaimBranches(t *testing.T) {
 }
 
 func TestAWQueueMaxCount(t *testing.T) {
-	c, path := awQueueCompilerFixture(t, `{"work_queue":{"max_count":50,"pools":{"reports":{"max_count":5},"open":{"max_count":false}}}}`)
+	c, path := awQueueCompilerFixture(t, `{"work_queue":{"max_count":50,"pools":{"reports":{"max_count":20},"open":{"max_count":false}}}}`)
 	policy := compileAWQueuePolicy(t, c, awQueueDispatcherFixture(), path)
 	require.Equal(t, 50, policy.Pools["default"].MaxCount)
-	require.Equal(t, 5, policy.Pools["reports"].MaxCount)
+	require.Equal(t, 20, policy.Pools["reports"].MaxCount)
 	require.Zero(t, policy.Pools["open"].MaxCount)
 }
 
@@ -183,7 +183,7 @@ func TestAWQueueConfigErrorsDoNotFallBackToDefaults(t *testing.T) {
 		`{"work_queue":{"issues":{"orphaned_after_days":0}}}`, `{"work_queue":{"issues":{"orphaned_after_days":3651}}}`,
 		`{"work_queue":{"retry":{"backoff_seconds":30}}}`, `{"work_queue":{"accounting_weights":{"":1}}}`,
 		`{"work_queue":{"mode":"strict-priority"}}`, `{"work_queue":{"pools":{"reports":{"per_account_limit":1}}}}`,
-		`{"work_queue":{"max_count":0}}`, `{"work_queue":{"pools":{"default":{"max_count":"5"}}}}`,
+		`{"work_queue":{"max_count":0}}`, `{"work_queue":{"pools":{"default":{"max_count":"5"}}}}`, `{"work_queue":{"max_count":16}}`,
 	} {
 		t.Run(config, func(t *testing.T) {
 			c, _ := awQueueCompilerFixture(t, config)

@@ -124,7 +124,7 @@
         },
         "max_count": {
           "oneOf": [{ "const": false }, { "type": "integer", "minimum": 1, "maximum": 4096 }],
-          "description": "Maximum available plus claimed Work a pool may hold. When a pool holds more, its dispatcher cancels the excess available Work, lowest priority (5) first, then oldest: an integer from 1 to 4096, or false for none (the default)."
+          "description": "Maximum available plus claimed Work a pool may hold. When a pool holds more, its dispatcher cancels the excess available Work, lowest priority (5) first, then oldest: an integer from 1 to 4096 greater than the pool's concurrency, or false for none (the default)."
         },
         "issues": {
           "description": "Best-effort backing Issue projection: one labelled Issue per pending Work, closed when the Work completes or is cancelled. Omitted or false disables projection; true uses label work and title prefix [WQ]. orphaned_after_days is accepted but unused.",
@@ -169,7 +169,7 @@
               },
               "max_count": {
                 "oneOf": [{ "const": false }, { "type": "integer", "minimum": 1, "maximum": 4096 }],
-                "description": "Maximum available plus claimed Work a pool may hold. When a pool holds more, its dispatcher cancels the excess available Work, lowest priority (5) first, then oldest: an integer from 1 to 4096, or false for none (the default)."
+                "description": "Maximum available plus claimed Work a pool may hold. When a pool holds more, its dispatcher cancels the excess available Work, lowest priority (5) first, then oldest: an integer from 1 to 4096 greater than the pool's concurrency, or false for none (the default)."
               }
             }
           }

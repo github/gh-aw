@@ -212,6 +212,11 @@ func validatePolicyEnvJSON(raw []byte) error {
 			if err := policyInteger(maxCount, 1, maxPendingWork, name+".max_count"); err != nil {
 				return err
 			}
+			count, _ := policySafeInteger(maxCount)
+			concurrency, _ := policySafeInteger(pool["concurrency"])
+			if count <= concurrency {
+				return queueError("policy_invalid", "%s.max_count must exceed %s.concurrency", name, name)
+			}
 		}
 	}
 	return nil

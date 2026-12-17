@@ -37,7 +37,7 @@ Configure the optional `work_queue` object in `.github/workflows/aw.json`. A mis
 | `retry.max_attempts` | 3 | Integer 1–16; Claims per Work, including the first, before `attempts_exhausted`; 1 means no retries |
 | `mode` | `"issue"` | `"issue"` or `"project"`; how pools track their Work, see [Trackers](#trackers) |
 | `deadline` | None (daily pools: `"3 days"`) | `false` or a duration such as `"3 days"`, `"12h"`, or `"2 weeks"` (1 minute to 365 days); repository default Work deadline before `gc` cancels `available` Work |
-| `max_count` | None | `false` or integer 1–4,096; maximum `available` plus `claimed` Work per pool before `gc` cancels the excess `available` Work, lowest priority (5) first, then oldest. Set it above `concurrency`: `claimed` Work counts |
+| `max_count` | None | `false` or integer 1–4,096, greater than the pool's `concurrency` because `claimed` Work counts; maximum `available` plus `claimed` Work per pool before `gc` cancels the excess `available` Work, lowest priority (5) first, then oldest |
 | `pools` | One `default` pool | Up to 64 named objects overriding `concurrency`, `retry.max_attempts`, `frequency`, `mode`, `deadline`, and `max_count` |
 | `pools.<name>.frequency` | `"every 1h"` | [Schedule expression](/gh-aw/reference/schedule-syntax/) such as `"every 10m"`, `"hourly"`, `"daily"`, or a cron expression; when the pool's [scheduled dispatcher](#scheduled-dispatchers) runs |
 | `issues` | Disabled | Boolean or settings object; see [Issue mode](#issue-mode) |

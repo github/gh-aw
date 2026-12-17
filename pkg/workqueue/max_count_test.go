@@ -21,16 +21,28 @@ func TestParseSettingsMaxCount(t *testing.T) {
 		_, err := ParseSettings([]byte(`{"max_count":` + bad + `}`))
 		require.ErrorContains(t, err, "must be false or an integer in 1..4096", bad)
 	}
+	for config, property := range map[string]string{
+		`{"max_count":16}`: "work_queue.max_count",
+		`{"concurrency":4,"max_count":50,"pools":{"wide":{"concurrency":64}}}`: "work_queue.pools.wide.max_count",
+		`{"pools":{"default":{"concurrency":8,"max_count":8}}}`:                "work_queue.pools.default.max_count",
+	} {
+		_, err := ParseSettings([]byte(config))
+		require.ErrorContains(t, err, property+": must be false or greater than the pool's concurrency", config)
+	}
+	for _, config := range []string{`{"concurrency":4,"max_count":5}`, `{"max_count":8,"pools":{"default":{"concurrency":4}}}`} {
+		_, err := ParseSettings([]byte(config))
+		require.NoError(t, err, config)
+	}
 }
 
-const maxCountSettings = `{"max_count":50,"pools":{"small":{"max_count":5},"open":{"max_count":false},"inherited":{}}}`
+const maxCountSettings = `{"max_count":50,"pools":{"small":{"max_count":20},"open":{"max_count":false},"inherited":{}}}`
 
 func TestResolvePoolMaxCount(t *testing.T) {
 	t.Parallel()
 	settings, err := ParseSettings([]byte(maxCountSettings))
 	require.NoError(t, err)
 	pools := settings.ResolvedPools()
-	assert.Equal(t, 5, pools["small"].MaxCount)
+	assert.Equal(t, 20, pools["small"].MaxCount)
 	assert.Zero(t, pools["open"].MaxCount, "an explicit pool false beats the repository default")
 	assert.Equal(t, 50, pools["inherited"].MaxCount)
 	assert.Equal(t, 50, pools["default"].MaxCount)
@@ -45,7 +57,7 @@ func TestPolicyEnvMaxCount(t *testing.T) {
 	require.NoError(t, ValidatePolicyEnv(env))
 	encoded, err := json.Marshal(env)
 	require.NoError(t, err)
-	assert.Contains(t, string(encoded), `"small":{"concurrency":16,"max_attempts":3,"max_count":5}`)
+	assert.Contains(t, string(encoded), `"small":{"concurrency":16,"max_attempts":3,"max_count":20}`)
 	assert.Contains(t, string(encoded), `"open":{"concurrency":16,"max_attempts":3}`)
 	decoded, err := ParsePolicyEnv(encoded)
 	require.NoError(t, err)
@@ -58,8 +70,11 @@ func TestPolicyEnvMaxCount(t *testing.T) {
 		_, err := ParsePolicyEnv(policy(bad))
 		require.ErrorContains(t, err, "policy_invalid: pool default max_count", bad)
 	}
+	_, err = ParsePolicyEnv(policy(`2`))
+	require.ErrorContains(t, err, "policy_invalid: pool default max_count must exceed its concurrency")
 	require.NoError(t, validatePolicyEnvJSON(policy(`3`)))
 	requireCode(t, validatePolicyEnvJSON(policy(`0`)), "policy_invalid")
+	requireCode(t, validatePolicyEnvJSON(policy(`2`)), "policy_invalid")
 }
 
 func TestOverflowWork(t *testing.T) {
@@ -127,7 +142,7 @@ func TestDispatcherTickCollectsOverMaxCount(t *testing.T) {
 		work.DependsOn = []Dependency{{Kind: "work", WorkID: NodeID("graph", "w2")}}
 	})
 	ledger.submit(testProducer, 1000, prioritized("w1", 3), prioritized("w2", 5), prioritized("w3", 1), prioritized("w4", 5), prioritized("w5", 3), child)
-	policy := controlScenarioPolicy(16, 4)
+	policy := controlScenarioPolicy(16, 2)
 	policy["pools"].(map[string]any)["default"].(map[string]any)["max_count"] = 3
 	reports := runGoScenario(t, scenario{Ledger: ledger.text(), Policy: policy, Steps: []scenarioStep{dispatchTick(200000, 2, 2)}, scope: "control"})
 	var report scenarioReport

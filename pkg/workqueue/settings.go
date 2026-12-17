@@ -135,6 +135,9 @@ func ParseSettings(data []byte) (Settings, error) {
 			return Settings{}, err
 		}
 	}
+	if _, declared := settings.Pools["default"]; !declared && settings.MaxCount != 0 && settings.MaxCount <= settings.Concurrency {
+		return Settings{}, maxCountConcurrencyError("work_queue.max_count", settings.Concurrency)
+	}
 	if value, exists := object["issues"]; exists {
 		settings.Issues, err = parseIssuesSettings(value)
 		if err != nil {

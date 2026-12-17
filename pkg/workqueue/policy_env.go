@@ -204,6 +204,9 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 		if pool.MaxCount < 0 || pool.MaxCount > maxPendingWork {
 			return fmt.Errorf("policy_invalid: pool %s max_count must be in 0..%d", name, maxPendingWork)
 		}
+		if pool.MaxCount != 0 && pool.MaxCount <= pool.Concurrency {
+			return fmt.Errorf("policy_invalid: pool %s max_count must exceed its concurrency", name)
+		}
 	}
 	return nil
 }

@@ -181,6 +181,9 @@ func parsePoolSettings(data []byte, property string, defaults PoolSettings, sett
 			return PoolSettings{}, err
 		}
 	}
+	if defaults.MaxCount != 0 && defaults.MaxCount <= defaults.Concurrency {
+		return PoolSettings{}, maxCountConcurrencyError(property+".max_count", defaults.Concurrency)
+	}
 	defaults.Deadline = resolvePoolDeadline(settings, defaults.Frequency, explicitDeadline)
 	return defaults, nil
 }
@@ -192,6 +195,12 @@ func parseSettingsMode(raw json.RawMessage, property string) (string, error) {
 		return "", settingsError(property, `must be "issue" or "project"`)
 	}
 	return mode, nil
+}
+
+// maxCountConcurrencyError rejects a max_count that claimed Work alone can reach:
+// at or below concurrency, every tick of a saturated pool would cancel all its available Work.
+func maxCountConcurrencyError(property string, concurrency int) error {
+	return settingsError(property, fmt.Sprintf("must be false or greater than the pool's concurrency (%d) because claimed Work counts toward it", concurrency))
 }
 
 // parseSettingsDeadline parses false (no deadline, 0) or a duration string in 1..DeadlineMinutesMax minutes.
