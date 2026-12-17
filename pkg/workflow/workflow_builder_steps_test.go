@@ -14,14 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func stepBuildContext(frontmatter map[string]any, data *WorkflowData, imports *parser.ImportsResult) *workflowBuildContext {
-	return &workflowBuildContext{
-		frontmatter:  &parser.FrontmatterResult{Frontmatter: frontmatter},
-		engineSetup:  &engineSetupResult{importsResult: imports},
-		workflowData: data,
-	}
-}
-
 func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
 	c := NewAuthorizationVerificationCompiler(t.TempDir())
 	build := &WorkflowData{}
