@@ -4,8 +4,8 @@ set +o histexpand
 # Safe Outputs Specification Conformance Checker
 # This script implements automated checks for the Safe Outputs specification
 # Specification: docs/src/content/docs/specs/safe-outputs-specification.md
-# Spec Version: 1.36.0 (2026-11-28, plus 2026-11-30 URL redaction revision)
-# Script Version: 1.36.0 (2026-11-30)
+# Spec Version: 1.40.0 (2026-12-09)
+# Script Version: 1.40.0 (2026-12-14)
 
 set -euo pipefail
 
@@ -4650,6 +4650,124 @@ check_caution_review_credentials() {
     fi
 }
 check_caution_review_credentials
+
+# TYPE-029: Opt-In Fresh Review Snapshot (Section 7.0.4 RFS-001..RFS-012, v1.40.0)
+# require-fresh-snapshot MUST default to false, bind head/base SHAs to the triggering
+# pull_request/pull_request_target event, reject conflicting commit-id pins, reread the PR
+# with no-cache semantics before every publication attempt, skip stale/duplicate snapshots
+# with stale_review_snapshot/duplicate_review_snapshot, bound duplicate lookup to ten pages,
+# sanitize lookalike markers, and reject jobs.agent.continue-on-error: true.
+echo "Running TYPE-029: Opt-In Fresh Review Snapshot..."
+check_fresh_review_snapshot() {
+    local snapshot="actions/setup/js/pr_review_snapshot.cjs"
+    local buffer="actions/setup/js/pr_review_buffer.cjs"
+    local augmentation="pkg/workflow/compiler_builtin_job_augmentation.go"
+    local schema="pkg/parser/schemas/main_workflow_schema.json"
+    local failed=0
+
+    if [ ! -f "$snapshot" ]; then
+        log_high "TYPE-029: Fresh review snapshot helper missing: $snapshot"
+        return
+    fi
+
+    # RFS-001: opt-in configuration for both review handlers
+    for cfg in pkg/workflow/create_pr_review_comment.go pkg/workflow/submit_pr_review.go; do
+        if [ ! -f "$cfg" ] || ! grep -q 'require-fresh-snapshot' "$cfg"; then
+            log_medium "TYPE-029: $cfg does not parse require-fresh-snapshot (RFS-001)"
+            failed=1
+        fi
+    done
+    if [ ! -f "$schema" ] || [ "$(grep -c '"require-fresh-snapshot"' "$schema")" -lt 2 ]; then
+        log_medium "TYPE-029: Schema does not declare require-fresh-snapshot for both review handlers (RFS-001)"
+        failed=1
+    fi
+    # RFS-002: event-derived binding
+    if ! grep -q '"pull_request", "pull_request_target"' "$snapshot" || ! grep -q 'base?.sha' "$snapshot"; then
+        log_high "TYPE-029: Snapshot is not bound to triggering pull_request event head/base SHAs (RFS-002)"
+        failed=1
+    fi
+    # RFS-003: commit-id consistency
+    if ! grep -q 'commit-id does not match the triggering head SHA' "$snapshot"; then
+        log_high "TYPE-029: Conflicting commit-id does not fail closed (RFS-003)"
+        failed=1
+    fi
+    # RFS-004: no-cache last read before publication
+    if ! sed -n '/^  async function assertFresh()/,/^  }/p' "$snapshot" | grep -qE 'cache-control.*no-cache'; then
+        log_high "TYPE-029: Pull request is not reread with no-cache semantics before publication (RFS-004)"
+        failed=1
+    fi
+    if ! sed -n '/^  async function assertPublishable()/,/^  }/p' "$snapshot" | grep -qF 'await assertFresh();'; then
+        log_high "TYPE-029: Publication check does not reread snapshot freshness (RFS-004)"
+        failed=1
+    fi
+    if [ ! -f "$buffer" ] || ! sed -n '/^    async function writeReviewWithRetry(/,/^    }/p' "$buffer" | grep -qF 'await snapshot.assertPublishable();'; then
+        log_high "TYPE-029: Review buffer does not verify snapshot freshness before publication (RFS-004)"
+        failed=1
+    fi
+    # RFS-005/RFS-008: stale and duplicate outcomes
+    if ! grep -q 'stale_review_snapshot' "$snapshot" || ! grep -q 'duplicate_review_snapshot' "$snapshot"; then
+        log_high "TYPE-029: Missing stale_review_snapshot or duplicate_review_snapshot outcome (RFS-005/RFS-008)"
+        failed=1
+    fi
+    # RFS-007: bounded duplicate detection with submitted states and authenticated identity
+    if ! grep -qE 'MAX_REVIEW_PAGES = 10\b' "$snapshot" || ! grep -q 'DISMISSED' "$snapshot" || ! grep -q 'submitted_at' "$snapshot" || ! grep -q 'getAuthenticated' "$snapshot"; then
+        log_high "TYPE-029: Duplicate detection is not bounded to ten pages or does not check submitted state/identity (RFS-007)"
+        failed=1
+    fi
+    # RFS-009: lookalike marker sanitization
+    if ! grep -q 'stripReviewSnapshotMarkers' "$snapshot" || [ ! -f "$buffer" ] || ! grep -q 'stripReviewSnapshotMarkers(' "$buffer"; then
+        log_high "TYPE-029: Agent-supplied lookalike snapshot markers are not sanitized (RFS-009)"
+        failed=1
+    fi
+    # RFS-012: continue-on-error incompatibility
+    if [ ! -f "$augmentation" ] || ! grep -q 'incompatible with require-fresh-snapshot' "$augmentation"; then
+        log_high "TYPE-029: Compiler does not reject jobs.agent.continue-on-error with require-fresh-snapshot (RFS-012)"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-029: Fresh review snapshot is opt-in, event-bound, rereads before publish, and reports stale/duplicate outcomes"
+    fi
+}
+check_fresh_review_snapshot
+
+# TYPE-030: comment_memory Code-Fence Marker with Legacy Reader (Section 7.3 comment_memory, v1.40.0)
+# Persisted memory MUST use a code fence with info string gh-aw-comment-memory:<memory_id>;
+# readers MUST also accept the legacy <gh-aw-comment-memory id="..."> wrapper. Only content
+# within the fence or legacy wrapper is editable memory.
+echo "Running TYPE-030: comment_memory Code-Fence Marker..."
+check_comment_memory_code_fence() {
+    local helpers="actions/setup/js/comment_memory_helpers.cjs"
+    local writer="actions/setup/js/comment_memory.cjs"
+    local setup="actions/setup/js/setup_comment_memory_files.cjs"
+    local failed=0
+
+    if [ ! -f "$helpers" ]; then
+        log_high "TYPE-030: comment_memory helpers missing: $helpers"
+        return
+    fi
+    if ! grep -qE 'function buildCodeFenceOpener' "$helpers" || ! grep -qF '${tag}:${memoryId}' "$helpers"; then
+        log_high "TYPE-030: Managed comment memory discovery does not use a gh-aw-comment-memory:<memory_id> code fence"
+        failed=1
+    fi
+    if [ ! -f "$writer" ] || ! sed -n '/^function buildCollapsedMemorySection(/,/^}/p' "$writer" | grep -qF 'type: "code_block", language: `${memoryTag}:${memoryID}`'; then
+        log_high "TYPE-030: Managed comment memory is not written as a gh-aw-comment-memory:<memory_id> code fence"
+        failed=1
+    fi
+    if ! grep -qF '<${tag} id="' "$helpers"; then
+        log_high "TYPE-030: Reader does not accept the legacy <gh-aw-comment-memory id=...> wrapper"
+        failed=1
+    fi
+    if [ ! -f "$setup" ] || ! grep -q 'extractCommentMemoryEntries' "$setup"; then
+        log_medium "TYPE-030: Setup does not extract memory via the shared fence/legacy-aware helper"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-030: comment_memory writes code-fence markers and reads legacy wrappers"
+    fi
+}
+check_comment_memory_code_fence
 
 # Summary
 echo ""
