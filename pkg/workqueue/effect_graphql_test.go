@@ -19,6 +19,8 @@ func TestEffectGraphqlIsGraphMutation(t *testing.T) {
 		{name: "named query with inline fragment and directive", query: `query Q($skip: Boolean = false) { node(id: "x") { ... on Issue @skip(if: $skip) { title } } }`},
 		{name: "mutation", query: `mutation { addComment(input: {subjectId: $id, body: "x"}) { clientMutationId } }`, mutation: true},
 		{name: "mutation word in a comment", query: "# mutation\n{ viewer { login } }"},
+		{name: "bare CR ends a comment", query: "query { viewer { login } }\r# x\rmutation M { closeIssue(input: {issueId: \"x\"}) { clientMutationId } }", mutation: true},
+		{name: "CRLF ends a comment", query: "# x\r\nmutation M { closeIssue(input: {issueId: \"x\"}) { clientMutationId } }", mutation: true},
 		{name: "mutation word in a string", query: `query { search(query: "mutation") { issueCount } }`},
 		{name: "mutation word in a block string", query: `query { search(query: """mutation""") { issueCount } }`},
 		{name: "hash in a string does not hide a mutation", query: `fragment F on Issue { title(x: "#") } mutation { closeIssue(input: {issueId: $id}) { clientMutationId } }`, mutation: true},

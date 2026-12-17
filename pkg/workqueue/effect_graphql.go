@@ -59,7 +59,8 @@ func graphTokens(query string) ([]string, error) {
 			continue
 		}
 		if r == '#' {
-			end := strings.IndexByte(rest, '\n')
+			// A comment ends at any GraphQL line terminator: LF, CR or CRLF.
+			end := strings.IndexAny(rest, "\r\n")
 			if end < 0 {
 				offset = len(query)
 			} else {
