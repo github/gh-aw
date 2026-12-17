@@ -481,8 +481,20 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*yamlF
 		compiler: c, data: renderData, repoConfig: repoConfig,
 		frontmatter: frontmatterYAML, content: jobsBody.String(),
 		checkouts: checkouts,
-		inventory: headerInventory{markdown: *fullMetadata},
+		inventory: c.compileState.headerInventory(renderData, *fullMetadata),
 	}, nil
+}
+
+func (s *compileState) headerInventory(data *WorkflowData, markdown GHAWMarkdownMetadata) headerInventory {
+	pins := s.pinInventory()
+	return headerInventory{
+		markdown:                markdown,
+		dockerImages:            pins.dockerImages,
+		dockerImagePins:         pins.dockerImagePins,
+		resolutionFailures:      pins.allActionResolutionFailures(data),
+		admission:               s.features.admission,
+		dynamicSecretReferences: s.dynamicSecretReferences,
+	}
 }
 
 // yamlFinalization owns the single rendered body, including workflow-level env.
@@ -548,10 +560,10 @@ func (doc *yamlFinalization) collectSecretsAndAssembleTriggers() error {
 	bodyContent := preamble.String() + doc.content
 
 	secrets := CollectSecretReferences(bodyContent)
-	c.compileState.dynamicSecretReferences = append(c.compileState.dynamicSecretReferences, CollectDynamicSecretReferences(bodyContent)...)
-	slices.Sort(c.compileState.dynamicSecretReferences)
-	c.compileState.dynamicSecretReferences = slices.Compact(c.compileState.dynamicSecretReferences)
-	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(renderData.Triggers.YAML) && len(workflowCallSecretNames(renderData.Triggers.YAML)) == 0 {
+	dynamic := slices.Concat(doc.inventory.dynamicSecretReferences, CollectDynamicSecretReferences(bodyContent))
+	slices.Sort(dynamic)
+	doc.inventory.dynamicSecretReferences = slices.Compact(dynamic)
+	if len(doc.inventory.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(renderData.Triggers.YAML) && len(workflowCallSecretNames(renderData.Triggers.YAML)) == 0 {
 		return errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}
 	if hasWorkflowCallTrigger(renderData.Triggers.YAML) {

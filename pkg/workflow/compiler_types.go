@@ -194,7 +194,7 @@ type pinEvidence struct {
 	dockerImagePins          []GHAWManifestContainer
 }
 
-// Standalone header and lint calls have no generated inventory.
+// Standalone lint calls have no generated inventory.
 func (s *compileState) pinInventory() pinEvidence {
 	if s.pins == nil {
 		return pinEvidence{}

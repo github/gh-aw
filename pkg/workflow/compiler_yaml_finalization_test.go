@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,7 +18,11 @@ func TestYAMLFinalizationInventoriesAndVerification(t *testing.T) {
 	mapped := strings.Replace(checkout, "actions/", "mirror/actions-", 1)
 	doc := yamlFinalization{
 		compiler: compiler,
-		data:     &WorkflowData{DisplayName: "Reusable", Triggers: TriggerSummary{YAML: "on:\n  workflow_call:"}},
+		data: &WorkflowData{
+			DisplayName: "Reusable",
+			Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:"},
+			Redirect:    "https://example.org/secrets.HEADER_ONLY",
+		},
 		content: `env:
   KEEP: ${{ secrets.ENV_ONLY }}
 jobs:
@@ -52,5 +57,46 @@ jobs:
 	manifest, err := ExtractGHAWManifestFromLockFile(content)
 	require.NoError(t, err)
 	require.NotNil(t, manifest)
+	require.Contains(t, manifest.Redirect, "secrets.HEADER_ONLY")
 	require.Equal(t, parseActionRefs(refs), manifest.Actions)
+}
+
+func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
+	compiler := NewCompiler()
+	data := &WorkflowData{}
+	data.Document.UnresolvedActions = []actionpins.ResolutionFailure{
+		{Repo: "example/source", Ref: "v1", ErrorType: actionpins.ResolutionErrorTypePinNotFound},
+	}
+	require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor("workflow.md")))
+	const selector = "${{ secrets[inputs.name] }}"
+	compiler.compileState.dynamicSecretReferences = []string{selector, "${{ secrets[inputs.other] }}"}
+	compiler.compileState.features.admission = true
+	pins := compiler.compileState.pins
+	image := GHAWManifestContainer{Image: "example/tool:v1", Digest: "sha256:" + strings.Repeat("a", 64)}
+	image.PinnedImage = image.Image + "@" + image.Digest
+	pins.recordDockerImages([]string{image.Image}, []GHAWManifestContainer{image})
+	failure := GHAWManifestResolutionFailure{Repo: "example/build", Ref: "v2", ErrorType: "pin_not_found"}
+	pins.recordActionResolutionFailure(failure)
+	pins.recordActionResolutionFailure(failure)
+	doc := yamlFinalization{
+		compiler:  compiler,
+		data:      data,
+		inventory: compiler.compileState.headerInventory(data, GHAWMarkdownMetadata{}),
+		content:   "env:\n  FIRST: " + selector + "\n  SECOND: ${{ secrets[vars.name] }}\n",
+	}
+	compiler.finishRun(compiler.engineCatalog)
+	require.NoError(t, doc.collectSecretsAndAssembleTriggers())
+	require.NoError(t, doc.prependHeader())
+	require.Contains(t, doc.content, "# Container images used:\n#   - "+image.Image)
+	manifest, err := ExtractGHAWManifestFromLockFile(doc.content)
+	require.NoError(t, err)
+	require.NotNil(t, manifest)
+	require.True(t, manifest.Admission)
+	require.Equal(t, []GHAWManifestContainer{image}, manifest.Containers)
+	require.Equal(t, []GHAWManifestResolutionFailure{
+		failure, {Repo: "example/source", Ref: "v1", ErrorType: "pin_not_found"},
+	}, manifest.ResolutionFailures)
+	expected := []string{selector, "${{ secrets[inputs.other] }}", "${{ secrets[vars.name] }}"}
+	require.Equal(t, expected, doc.inventory.dynamicSecretReferences)
+	require.Equal(t, normalizeDynamicSecretReferences(expected), manifest.DynamicSecretReferences)
 }
