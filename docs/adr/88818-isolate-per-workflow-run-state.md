@@ -17,7 +17,7 @@ Problems, as described in issue #88799:
 
 Constraints:
 
-- Lock-file output does not change. The PR reports all 381 repository workflows recompiled with zero lock-file changes.
+- Recompiling all repository workflows must leave every lock file unchanged.
 - Compiler option setters, batch getters, and process globals are out of scope (issue non-goals).
 - Batch reporting is unchanged, so long-lived caches and batch accumulators must keep their current behavior.
 
