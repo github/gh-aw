@@ -102,11 +102,14 @@ func TestFormalP5NonValueEligibleTypesAreNotApplicable(t *testing.T) {
 	assert.Equal(t, "not_applicable", record.Adoption.State, "non-value-eligible types must be not_applicable")
 	assert.NotEqual(t, "accepted", record.Adoption.State, "non-value-eligible types must never be accepted")
 
-	_, err := lifecycle.Observe(record, lifecycle.Observation{
+	observation := lifecycle.Observation{
 		State: "accepted", At: formalDeliveredAt.Add(time.Minute), ObservedAt: formalDeliveredAt.Add(time.Minute),
-		AcceptanceKind: "fallback_delivery",
-	})
-	assert.Error(t, err, "acceptance must be rejected for non-value-eligible types")
+		AcceptanceKind: "explicit_human", HumanVerified: true,
+	}
+	_, err := lifecycle.Observe(formalDelivery(t, formalIdentity("create_issue")), observation)
+	require.NoError(t, err, "the same observation must be valid for a value-eligible type")
+	_, err = lifecycle.Observe(record, observation)
+	assert.ErrorContains(t, err, "adoption requires a registered value-eligible output type")
 }
 
 func TestFormalP6FallbackDeliveryOnlyWhereRuleAllowsIt(t *testing.T) {
