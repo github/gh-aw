@@ -884,6 +884,14 @@ func workflowForCompile(data *WorkflowData) *WorkflowData {
 	// Source hashes and direct-caller runner metadata belong to this attempt.
 	// Parsed workflows already distinguish explicit runners from defaults.
 	working := *data
+	// Checkout validation derives missing paths before later checks can fail.
+	working.Checkout.Entries = slices.Clone(data.Checkout.Entries)
+	for i, entry := range working.Checkout.Entries {
+		if entry != nil {
+			local := *entry
+			working.Checkout.Entries[i] = &local
+		}
+	}
 	if working.Document.Source == nil {
 		working.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(working.RunsOn))
 	}
