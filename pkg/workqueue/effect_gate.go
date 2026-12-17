@@ -463,12 +463,17 @@ func optionalNumber(number *int64) any {
 	return *number
 }
 
-// effectRecord is the inventory entry of a gated write before it runs.
+// effectRecord is the inventory entry of a gated write before it runs. A
+// createCommitOnBranch mutation also carries its operation, branch and expected
+// head (see commitOnBranch); the client records its response commit.
 type effectRecord struct {
-	Repository any    `json:"repository"`
-	Number     any    `json:"number"`
-	Kind       string `json:"kind"`
-	Expected   object `json:"expected,omitempty"`
+	Repository      any    `json:"repository"`
+	Number          any    `json:"number"`
+	Kind            string `json:"kind"`
+	Expected        object `json:"expected,omitempty"`
+	Operation       string `json:"operation,omitempty"`
+	BranchName      any    `json:"branch_name,omitempty"`
+	ExpectedHeadOID any    `json:"expected_head_oid,omitempty"`
 }
 
 // effectGate is the decision of the effect gate on one client call.
@@ -477,9 +482,6 @@ type effectGate struct {
 	Kind    string        `json:"kind"`
 	Record  *effectRecord `json:"record,omitempty"`
 	Targets []object      `json:"targets,omitempty"`
-	// CommitOnBranch marks a single createCommitOnBranch mutation, whose
-	// response commit is recorded with the effect.
-	CommitOnBranch bool `json:"commit_on_branch,omitempty"`
 }
 
 // compiledRESTResources are the compiled adapter targets of a REST call, if any.

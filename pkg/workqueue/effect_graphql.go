@@ -793,7 +793,12 @@ func (x *claimExecution) graphCall(ctx context.Context, query string, variables 
 		repository = repositories[0]
 	}
 	claimsLog.Printf("effect.mutate.start graphql=true repositories=%d", len(repositories))
-	attempt := x.record(object{"repository": repository, "number": nil, "kind": "graphql", "outcome": "unknown"})
+	fields := object{"repository": repository, "number": nil, "kind": "graphql", "outcome": "unknown"}
+	commit := commitOnBranchMutation(query, variables)
+	if commit != nil {
+		commit.apply(fields)
+	}
+	attempt := x.record(fields)
 	var response any
 	if err := graphQL(ctx, x.client, query, variables, &response); err != nil {
 		claimsLog.Printf("effect.mutate.failed status=%d", httpStatus(err))
@@ -805,13 +810,43 @@ func (x *claimExecution) graphCall(ctx context.Context, query string, variables 
 	}
 	attempt.fields["id"] = id
 	attempt.fields["outcome"] = "succeeded"
-	if roots, err := mutationArguments(query, variables); err == nil && len(roots) == 1 && roots[0].Field == "createCommitOnBranch" {
+	if commit != nil {
 		data, _ := response.(object)
-		commit, _ := data["createCommitOnBranch"].(object)
-		inner, _ := commit["commit"].(object)
+		result, _ := data["createCommitOnBranch"].(object)
+		inner, _ := result["commit"].(object)
 		if oid, ok := inner["oid"].(string); ok {
 			attempt.fields["commit"] = oid
 		}
 	}
 	return response, nil
+}
+
+// commitOnBranch is the branch and expected head of a single createCommitOnBranch
+// mutation. Its receipt carries them so that a lost acknowledgment, verified by
+// read-only evidence, completes exactly this attempt.
+type commitOnBranch struct {
+	branchName, expectedHeadOID any
+}
+
+// commitOnBranchMutation is the createCommitOnBranch target of a single-root
+// mutation, or nil for any other operation.
+func commitOnBranchMutation(query string, variables object) *commitOnBranch {
+	roots, err := mutationArguments(query, variables)
+	if err != nil || len(roots) != 1 || roots[0].Field != "createCommitOnBranch" {
+		return nil
+	}
+	input, _ := roots[0].Args["input"].(object)
+	branch, _ := input["branch"].(object)
+	return &commitOnBranch{branchName: branch["branchName"], expectedHeadOID: input["expectedHeadOid"]}
+}
+
+// apply adds the receipt fields to an effect record; absent members stay absent.
+func (c *commitOnBranch) apply(fields object) {
+	fields["operation"] = "createCommitOnBranch"
+	if c.branchName != nil {
+		fields["branch_name"] = c.branchName
+	}
+	if c.expectedHeadOID != nil {
+		fields["expected_head_oid"] = c.expectedHeadOID
+	}
 }

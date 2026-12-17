@@ -261,8 +261,8 @@ func rpcEffectGate(ctx context.Context, rt *runtime, request json.RawMessage) (a
 			repository = repositories[0]
 		}
 		gate := effectGate{Kind: "write", Record: &effectRecord{Repository: repository, Kind: "graphql"}, Targets: targets}
-		if roots, err := mutationArguments(input.Query, record); err == nil && len(roots) == 1 && roots[0].Field == "createCommitOnBranch" {
-			gate.CommitOnBranch = true
+		if commit := commitOnBranchMutation(input.Query, record); commit != nil {
+			gate.Record.Operation, gate.Record.BranchName, gate.Record.ExpectedHeadOID = "createCommitOnBranch", commit.branchName, commit.expectedHeadOID
 		}
 		return gate, nil
 	}

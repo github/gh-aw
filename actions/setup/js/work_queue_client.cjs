@@ -55,6 +55,8 @@ const claimOutputType = new AsyncLocalStorage();
 const resourceExecution = new AsyncLocalStorage();
 /** @type {WeakMap<object, {identity: Record<string, string>, options: Record<string, unknown>}>} */
 const claimClients = new WeakMap();
+/** Dispatch state of each Claim GraphQL request: "pre_dispatch" until the gate forwards it. @type {WeakMap<object, {dispatch_state: string}>} */
+const claimGraphqlRequests = new WeakMap();
 /** Validated assignments by canonical text: the frozen assignment and its Claim namespace. */
 const assignments = new Map();
 /** @type {{key: string, scope: any} | undefined} */
@@ -509,6 +511,22 @@ function recordClaimEffect(effect) {
   return inventory({ ...effect, ...(outputType ? { output_type: outputType } : {}), ...claimIdentity(execution.claim_handle) });
 }
 
+/**
+ * Complete the single unknown effect whose remote outcome was verified by read-only evidence.
+ * @param {string} kind
+ * @param {(effect: any) => boolean} matches
+ * @param {Record<string, unknown>} fields
+ * @returns {number | null} The number reconciled, or null outside a Claim execution.
+ */
+function reconcileClaimEffect(kind, matches, fields) {
+  const execution = claimExecution.getStore();
+  if (!execution || !Array.isArray(execution.effects)) return null;
+  const matching = execution.effects.filter(effect => effect.kind === kind && effect.outcome === "unknown" && matches(effect));
+  if (matching.length !== 1) return 0;
+  Object.assign(matching[0], fields);
+  return 1;
+}
+
 function createClaimEffectBatch() {
   const execution = claimExecution.getStore();
   if (!execution || !Array.isArray(execution.effects)) return null;
@@ -687,11 +705,13 @@ function wrapClaimEffectClient(client, options) {
     checkContext();
     return rpcAsync("effect.gate", { ...executionRequest(), ...(options.targetRepository ? { target_repository: options.targetRepository } : {}), ...request }, { client: options.authorizeGithub || executionClient() || client });
   };
-  const forward = async (target, receiver, args, record, complete) => {
+  /** @param {any} target @param {any} receiver @param {any[]} args @param {Record<string, any>} record @param {(effect: Record<string, any>, response: any) => void} complete @param {{dispatch_state: string}} [requestState] */
+  const forward = async (target, receiver, args, record, complete, requestState) => {
     log.debug("effect.mutate.start", { graphql: record.kind === "graphql" });
     const effect = recordClaimEffect({ ...record, outcome: "unknown" });
     let response;
     try {
+      if (requestState) requestState.dispatch_state = "dispatched";
       response = await Reflect.apply(target, receiver, args);
     } catch (error) {
       log.failure("effect.mutate.failed", error);
@@ -752,14 +772,27 @@ function wrapClaimEffectClient(client, options) {
           if (typeof args[0] === "string" && Object.prototype.hasOwnProperty.call(variables, "query")) throw new Error("Claim GraphQL variables cannot override the authorized operation");
           const immutableArgs = structuredClone(args);
           const snapshot = graphRequestSnapshot(target, immutableArgs);
-          return gate({ protocol: "graphql", names, method: "POST", url: "/graphql", query, variables: snapshot.variables }).then(decision => {
-            if (decision.kind !== "write") return read(snapshot.target, receiver, immutableArgs);
-            return forward(snapshot.target, receiver, immutableArgs, decision.record, (effect, response) => {
-              effect.id = digest({ query, variables: snapshot.variables, response });
-              effect.outcome = "succeeded";
-              if (decision.commit_on_branch && typeof response?.createCommitOnBranch?.commit?.oid === "string") effect.commit = response.createCommitOnBranch.commit.oid;
-            });
+          const requestState = { dispatch_state: "pre_dispatch" };
+          const request = gate({ protocol: "graphql", names, method: "POST", url: "/graphql", query, variables: snapshot.variables }).then(decision => {
+            if (decision.kind !== "write") {
+              requestState.dispatch_state = "dispatched";
+              return read(snapshot.target, receiver, immutableArgs);
+            }
+            return forward(
+              snapshot.target,
+              receiver,
+              immutableArgs,
+              decision.record,
+              (effect, response) => {
+                effect.id = digest({ query, variables: snapshot.variables, response });
+                effect.outcome = "succeeded";
+                if (decision.record.operation === "createCommitOnBranch" && typeof response?.createCommitOnBranch?.commit?.oid === "string") effect.commit = response.createCommitOnBranch.commit.oid;
+              },
+              requestState
+            );
           });
+          claimGraphqlRequests.set(request, requestState);
+          return request;
         }
         if (names[0] === "rest" || names[0] === "request") {
           const parameters = typeof args[0] === "string" ? args[1] || {} : args[0] || {};
@@ -820,6 +853,22 @@ async function withClaimEffectClients(options, callback) {
     global.github = github;
     global.getOctokit = getOctokit;
   }
+}
+
+/**
+ * The dispatch state of a GraphQL request a Claim effect client returned, or null
+ * for any other value: `pre_dispatch` while the gate has not forwarded it.
+ * @param {unknown} request
+ * @returns {{dispatch_state: string} | null}
+ */
+function claimGraphqlRequestState(request) {
+  if (!request || (typeof request !== "object" && typeof request !== "function")) return null;
+  return claimGraphqlRequests.get(request) || null;
+}
+
+/** Whether `client` is a Claim effect client (wrapClaimEffectClient). @param {unknown} client */
+function isClaimEffectClient(client) {
+  return client !== null && typeof client === "object" && claimClients.has(client);
 }
 
 /** Effects a Go handler recorded, added to the current inventory. @param {Array<Record<string, any>>} effects */
@@ -975,6 +1024,7 @@ module.exports = {
   assertGitPushAuthorized,
   authorizeWorkerClaim,
   claimArtifactPath,
+  claimGraphqlRequestState,
   claimIdentity,
   continuationCall,
   createClaimAdapterHandler,
@@ -985,12 +1035,14 @@ module.exports = {
   currentClaimResourceEffects,
   discardClaimEffectBatch,
   dispatchQueueIntent,
+  isClaimEffectClient,
   normalizeClaimScope,
   normalizeRuntimeMessage,
   normalizeRuntimeMessages,
   prepareMemorySnapshot,
   preparedAdapterPath,
   readClaimScopeContext,
+  reconcileClaimEffect,
   recordClaimEffect,
   scopedArtifactFilename,
   stageFailureNote,

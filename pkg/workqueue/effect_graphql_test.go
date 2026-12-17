@@ -47,3 +47,38 @@ func TestEffectGraphqlIsGraphMutation(t *testing.T) {
 		})
 	}
 }
+
+// A createCommitOnBranch receipt carries the branch and expected head that a
+// verified lost acknowledgment is reconciled against; other operations carry none.
+func TestEffectGraphqlCommitOnBranchReceipt(t *testing.T) {
+	t.Parallel()
+	commit := `mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }`
+	input := object{"branch": object{"repositoryNameWithOwner": "o/r", "branchName": "feature"}, "expectedHeadOid": "abc", "message": object{"headline": "x"}}
+	tests := []struct {
+		name      string
+		query     string
+		variables object
+		want      object
+	}{
+		{name: "variable input", query: commit, variables: object{"input": input}, want: object{"operation": "createCommitOnBranch", "branch_name": "feature", "expected_head_oid": "abc"}},
+		{name: "inline input", query: `mutation($r: String!) { createCommitOnBranch(input: {branch: {repositoryNameWithOwner: $r, branchName: "main"}, expectedHeadOid: "def"}) { commit { oid } } }`, variables: object{"r": "o/r"}, want: object{"operation": "createCommitOnBranch", "branch_name": "main", "expected_head_oid": "def"}},
+		{name: "branch by ID omits absent members", query: commit, variables: object{"input": object{"branch": object{"id": "B_1"}}}, want: object{"operation": "createCommitOnBranch"}},
+		{name: "other mutation", query: `mutation { addComment(input: {subjectId: "I_1", body: "x"}) { clientMutationId } }`, variables: object{}},
+		{name: "two roots", query: `mutation($input: CreateCommitOnBranchInput!) { a: createCommitOnBranch(input: $input) { commit { oid } } b: createCommitOnBranch(input: $input) { commit { oid } } }`, variables: object{"input": input}},
+		{name: "unsupported syntax", query: `mutation { createCommitOnBranch(input: """x""") { commit { oid } } }`, variables: object{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			receipt := commitOnBranchMutation(tt.query, tt.variables)
+			if tt.want == nil {
+				assert.Nil(t, receipt)
+				return
+			}
+			require.NotNil(t, receipt)
+			fields := object{}
+			receipt.apply(fields)
+			assert.Equal(t, tt.want, fields)
+		})
+	}
+}
