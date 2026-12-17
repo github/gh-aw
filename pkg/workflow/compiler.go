@@ -91,7 +91,6 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 		}
 	}
 	c.ensureSharedActionCacheAndResolver()
-	c.ensureEngineReleaseCache()
 	if c.importCache != nil {
 		c.importCache.SetContext(file.ctx)
 	}
@@ -119,7 +118,12 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 func (c *Compiler) acceptCompilation(build *compilation) {
 	c.workflowReads = build.workflowReads
 	c.collectWorkflowReads()
-	c.importCache = build.importCache
+	if c.engineReleaseCache == nil {
+		c.engineReleaseCache = build.engineReleaseCache
+	}
+	if c.importCache == nil {
+		c.importCache = build.importCache
+	}
 	c.importRequestBound = false
 	if c.importCache != nil {
 		c.importCache.SetContext(c.ctx)
