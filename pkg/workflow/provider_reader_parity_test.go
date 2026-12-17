@@ -177,11 +177,19 @@ func readerParityAppendMismatch(t *testing.T, document any, pointer string, valu
 
 func readerParityFixture(op connectors.ReadTool, args map[string]any, grants map[string][]string) any {
 	var response any = map[string]any{}
+	for _, pointer := range op.ResponseRequired {
+		response = readerParityReplace(response, pointer, "fixture")
+	}
 	for pointer := range op.ResponseLimits {
 		response = readerParityReplace(response, pointer, []any{})
 	}
 	for pointer, input := range op.ResponseInputs {
 		response = readerParityReplace(response, pointer, args[input])
+	}
+	for input, pointers := range op.ResponseAnyInputs {
+		for _, pointer := range pointers {
+			response = readerParityReplace(response, pointer, args[input])
+		}
 	}
 	for pointer, resource := range op.ResponseResources {
 		response = readerParityReplace(response, pointer, grants[resource][0])
@@ -304,6 +312,14 @@ func TestProviderReaderParityDeclarationsAndGoRuntime(t *testing.T) {
 						_, _, err = executeReaderParity(t, plan, name, args, bad)
 						require.Error(t, err, "exact request identity is required at %s", pointer)
 					}
+					for input, pointers := range op.ResponseAnyInputs {
+						bad := readerParityFixture(op, args, grants)
+						for _, pointer := range pointers {
+							bad = readerParityReplace(bad, pointer, "different-request-identity")
+						}
+						_, _, err = executeReaderParity(t, plan, name, args, bad)
+						require.Error(t, err, "exact request identity is required for %s", input)
+					}
 					for pointer := range op.ResponseLimits {
 						empty := readerParityFixture(op, args, grants)
 						empty = readerParityReplace(empty, pointer, []any{})
@@ -395,6 +411,13 @@ func TestProviderReaderParityBundledNode(t *testing.T) {
 						mismatch = readerParityAppendMismatch(t, readerParityFixture(op, args, grants), pointer, value)
 					} else {
 						mismatch = readerParityReplace(readerParityFixture(op, args, grants), pointer, "different-returned-parent")
+					}
+					cases = append(cases, map[string]any{"args": args, "response": mismatch, "success": false, "calls": 1})
+				}
+				for _, pointers := range op.ResponseAnyInputs {
+					mismatch := readerParityFixture(op, args, grants)
+					for _, pointer := range pointers {
+						mismatch = readerParityReplace(mismatch, pointer, "different-request-identity")
 					}
 					cases = append(cases, map[string]any{"args": args, "response": mismatch, "success": false, "calls": 1})
 				}

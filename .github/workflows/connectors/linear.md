@@ -239,7 +239,9 @@ connectors:
             required: true
             maxLength: 36
             pattern: ^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Z][A-Z0-9]{0,15}-[1-9][0-9]{0,14})$
-        resources: *linear-team-page-resources
+        resources:
+          <<: *linear-team-page-resources
+          issue-id: issues
         request:
           endpoint: api
           method: POST
@@ -275,7 +277,9 @@ connectors:
           <<: *linear-team-issue-inputs
           first: *linear-page-size
           after: *linear-page-cursor
-        resources: *linear-team-page-resources
+        resources:
+          <<: *linear-team-page-resources
+          issue-id: issues
         request:
           endpoint: api
           method: POST
@@ -300,9 +304,9 @@ connectors:
           - /data/issue/identifier
         responseTypes: *linear-team-issue-types
         responseInputs: *linear-team-issue-response
-        responseAnyInputs: *linear-team-issue-identity
         responseLimits:
           /data/issue/comments/nodes: 25
+        responseAnyInputs: *linear-team-issue-identity
         project:
           comments: /data/issue/comments
       list-comments:
@@ -1962,15 +1966,17 @@ import-schema:
       Issue.comments returns actual comment id, body and URL. The approved
       issue, exact requested team, and organization are checked before projection.
     </tool>
-    <tool selection="get-team-issue" arguments="organization-id team-id issue-id" credential="reader">
+    <tool selection="get-team-issue" arguments="organization-id team-id issue-id" grants="issues organizations teams" credential="reader">
       Read an issue chosen at runtime by lowercase UUID or uppercase key such as
-      ENG-123. Only organizations and teams grants are required. The returned
-      identity, exact requested team, and organization are checked before projection.
+      ENG-123. The issue, organization, and team must each have an exact grant.
+      The returned identity, exact requested team, and organization are checked
+      before projection.
     </tool>
-    <tool selection="list-team-issue-comments" arguments="organization-id team-id issue-id first after" credential="reader">
+    <tool selection="list-team-issue-comments" arguments="organization-id team-id issue-id first after" grants="issues organizations teams" credential="reader">
       Read one bounded page of comments for an issue selected by UUID or key.
-      The same identity, team, and organization checks apply before projection;
-      inspect pageInfo before treating the discussion as complete.
+      The issue, team, and organization must each have an exact grant. The same
+      identity checks apply before projection; inspect pageInfo before treating
+      the discussion as complete.
     </tool>
     <tool selection="get-issue-status" arguments="organization-id team-id status-id" credential="reader">
       workflowState returns id, name and type with exact status/team/organization
