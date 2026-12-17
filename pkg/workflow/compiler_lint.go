@@ -15,10 +15,7 @@ import (
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 )
 
-func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath string) error {
-	if !c.lint {
-		return nil
-	}
+func (c *Compiler) lintFinalWorkflow(data *WorkflowData, content, sourcePath string, generatedRefs map[string]struct{}) error {
 	defer func() { c.compileState.pullRequestTargetWarned = false }()
 	workflowLog.Print("Linting generated Actions graph and authored AW document")
 	graph, err := actions.Parse([]byte(content))
@@ -34,6 +31,7 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 		return fmt.Errorf("configure compiler workflow linter: %w", err)
 	}
 	input := c.compilerLintInput(data, graph, sourcePath)
+	input.GeneratedActionRefs = generatedRefs
 	input.ActionAdvisories = c.actionAdvisoryIndex(content)
 	checkouts, checkoutErr := c.artipackedCheckoutLintPaths(graph)
 	warned := c.compileState.pullRequestTargetWarned
@@ -149,13 +147,6 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 	if data.EffectiveTools().Memory.Repo != nil && !data.Tools.IsDisabled("repo-memory") {
 		resolvedTools["repo-memory"] = true
 	}
-	generatedActionRefs := c.compilerGeneratedActionRefs(data)
-	// An explicit --action-tag is a caller-selected reference override. Do not
-	// let compiler ownership downgrade mutable fallback refs; callers must opt in
-	// with --allow-action-refs when the override cannot be resolved to a SHA.
-	if c.actionTag != "" {
-		generatedActionRefs = nil
-	}
 	resolvedScripts := make(map[string]string)
 	for name, tool := range data.MCPScripts.Tools {
 		if tool != nil && tool.Run != "" {
@@ -167,7 +158,7 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		Workflow: graph, Document: c.lintPolicyDocument(data), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
 		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Triggers.TriggerAccess.Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: &resolvedAgentSandbox,
-		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data), GeneratedActionRefs: generatedActionRefs,
+		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data),
 		CompiledWorkflow: true,
 	}
 	// Containment checks are github.com-only; never send enterprise pins there.
@@ -180,7 +171,13 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 	return input
 }
 
-func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData) map[string]struct{} {
+// The final YAML tells lint which references are used, not who chose them.
+// Match authored declarations against the references emitted by this build.
+func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData, rendered *SafeOutputsConfig) map[string]struct{} {
+	// An explicit --action-tag is caller-selected, not a compiler fallback.
+	if c.actionTag != "" {
+		return nil
+	}
 	generated := maps.Clone(c.compileState.generatedActionRefs)
 	// Authored pin failures must not inherit a matching compiler-generated fallback.
 	// Authored pre-/post-/agent steps are pinned before rendering; unresolved
@@ -212,9 +209,9 @@ func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData) map[string]st
 	}
 	if data.SafeOutputs != nil {
 		removeAuthoredStepActionRefs(generated, data.SafeOutputs.Steps)
-		actions := c.compileState.resolvedSafeOutputActions
-		if len(actions) == 0 {
-			actions = data.SafeOutputs.Actions
+		actions := data.SafeOutputs.Actions
+		if rendered != nil && len(rendered.Actions) > 0 {
+			actions = rendered.Actions
 		}
 		for _, action := range actions {
 			reference := action.ResolvedRef

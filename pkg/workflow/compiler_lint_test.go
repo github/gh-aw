@@ -956,7 +956,12 @@ Triage new issues.
 			authoredSource = strings.Replace(source, "  add-labels:\n    allowed: [bug]\n",
 				"  actions:\n    setup:\n      uses: "+repo+"@v0.93.5\n      inputs: {}\n", 1)
 			require.NoError(t, os.WriteFile(path, []byte(authoredSource), 0o600))
-			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin]")
+			require.ErrorContains(t, compiler.CompileWorkflow(path), "[action-pin] Remote action or reusable-workflow reference is mutable or abbreviated; pin it to a full 40-character commit SHA")
+			compiler.lint = false
+			require.NoError(t, compiler.CompileWorkflow(path))
+			compiler.lint = true
+			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+			require.NoError(t, compiler.CompileWorkflow(path), "a previous authored collision must not affect generated fallbacks")
 
 			authoredSource = strings.Replace(authoredSource, "safe-outputs:\n", "safe-outputs:\n  upload-artifact:\n", 1)
 			require.NoError(t, os.WriteFile(path, []byte(authoredSource), 0o600))
@@ -1051,11 +1056,32 @@ func TestCompilerGeneratedActionRefsOwnership(t *testing.T) {
 			if tc.failure.Repo != "" {
 				compiler.compileState.actionResolutionFailures = []GHAWManifestResolutionFailure{tc.failure}
 			}
-			_, got := compiler.compilerGeneratedActionRefs(data)[reference]
+			_, got := compiler.compilerGeneratedActionRefs(data, nil)[reference]
 			require.Equal(t, tc.want, got)
 			require.Contains(t, compiler.compileState.generatedActionRefs, reference, "filtering must not mutate rendering state")
 		})
 	}
+}
+
+func TestCompilerLintSafeOutputActionOrigins(t *testing.T) {
+	t.Parallel()
+	const authored = "example/action@v1"
+	const resolved = "internal/action@0123456789012345678901234567890123456789"
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{
+		"custom": {Uses: authored},
+	}}}
+	rendered := cloneRenderSafeOutputs(data, false)
+	rendered.SafeOutputs.Actions["custom"].ResolvedRef = resolved + " # v1"
+	compiler := NewCompiler(WithLint(true))
+	compiler.recordGeneratedActionRef(authored)
+	compiler.recordGeneratedActionRef(resolved)
+
+	require.Equal(t, map[string]struct{}{authored: {}}, compiler.compilerGeneratedActionRefs(data, rendered.SafeOutputs))
+	require.Empty(t, data.SafeOutputs.Actions["custom"].ResolvedRef)
+	require.Equal(t, map[string]struct{}{resolved: {}}, compiler.compilerGeneratedActionRefs(data, nil))
+	require.Len(t, compiler.compilerGeneratedActionRefs(&WorkflowData{}, nil), 2)
+	compiler.actionTag = "v1"
+	require.Empty(t, compiler.compilerGeneratedActionRefs(data, rendered.SafeOutputs))
 }
 
 func TestCompilerLintUnavailableJavaScriptDoesNotCountAsWarning(t *testing.T) {

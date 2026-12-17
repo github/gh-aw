@@ -465,9 +465,6 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, markdownPath string) 
 	if err != nil {
 		return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
 	}
-	if renderData.SafeOutputs != nil && len(renderData.SafeOutputs.Actions) > 0 {
-		c.compileState.resolvedSafeOutputActions = renderData.SafeOutputs.Actions
-	}
 	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(renderData)
 	c.compileState.compiledMarkdownMetadata = fullMetadata
 	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {

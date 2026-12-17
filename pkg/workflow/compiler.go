@@ -317,7 +317,11 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
 	}
 	return doc.finalize(markdownPath, func(content string) error {
-		return c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content)
+		if err := c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content); err != nil || !c.lint {
+			return err
+		}
+		refs := c.compilerGeneratedActionRefs(workflowData, doc.data.SafeOutputs)
+		return c.lintFinalWorkflow(workflowData, content, markdownPath, refs)
 	})
 }
 
@@ -470,7 +474,7 @@ func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, l
 		c.IncrementWarningCount()
 	}
 
-	return c.lintCompiledWorkflow(workflowData, yamlContent, markdownPath)
+	return nil
 }
 
 // A host selects one sink for both successful output and validation failures.
