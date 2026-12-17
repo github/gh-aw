@@ -20,11 +20,11 @@ import (
 
 func publicDiagnosticsWorkflowData() *WorkflowData {
 	data := enclaveWorkflowData(false, true, 0, 180)
-	data.Slices.Sandbox.Agent.Version = enclaveDiagnosticsRelease
-	data.Slices.Network.Firewall.Version = enclaveDiagnosticsRelease
-	data.Slices.Sandbox.Agent.EnclaveDebugPublic = new(true)
-	data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{{Repo: "github/gh-aw-firewall", Sensitivity: "public"}}
-	data.Slices.Enclaves.Entries[0].MaxInvocations = 1
+	data.Sandbox.Agent.Version = enclaveDiagnosticsRelease
+	data.Network.Firewall.Version = enclaveDiagnosticsRelease
+	data.Sandbox.Agent.EnclaveDebugPublic = new(true)
+	data.Enclaves.Entries[0].Repos = []*EnclaveRepository{{Repo: "github/gh-aw-firewall", Sensitivity: "public"}}
+	data.Enclaves.Entries[0].MaxInvocations = 1
 	return data
 }
 
@@ -33,7 +33,7 @@ func TestEnclaveDiagnosticsValidation(t *testing.T) {
 	assert.NoError(t, validateEnclaveDiagnostics(publicDiagnosticsWorkflowData()))
 	t.Run("defers traversal slug error to enclave repo validation", func(t *testing.T) {
 		data := publicDiagnosticsWorkflowData()
-		data.Slices.Enclaves.Entries[0].Repos[0].Repo = "owner/a..b"
+		data.Enclaves.Entries[0].Repos[0].Repo = "owner/a..b"
 		require.NoError(t, validateEnclaveDiagnostics(data))
 		require.ErrorContains(t, validateEnclavesConfig(data), "enclaves[0].repos[0].repo must be a bare owner/repository slug")
 	})
@@ -41,43 +41,43 @@ func TestEnclaveDiagnosticsValidation(t *testing.T) {
 		name string
 		edit func(*WorkflowData)
 	}{
-		{"confidential", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Repos[0].Sensitivity = "confidential" }},
-		{"trusted is not public", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Repos[0].Sensitivity = "trusted" }},
-		{"dynamic", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Dynamic = &DynamicEnclavePolicy{} }},
+		{"confidential", func(d *WorkflowData) { d.Enclaves.Entries[0].Repos[0].Sensitivity = "confidential" }},
+		{"trusted is not public", func(d *WorkflowData) { d.Enclaves.Entries[0].Repos[0].Sensitivity = "trusted" }},
+		{"dynamic", func(d *WorkflowData) { d.Enclaves.Entries[0].Dynamic = &DynamicEnclavePolicy{} }},
 		{"mixed repositories", func(d *WorkflowData) {
-			d.Slices.Enclaves.Entries[0].Repos = append(d.Slices.Enclaves.Entries[0].Repos, enclaveTestRepos()...)
+			d.Enclaves.Entries[0].Repos = append(d.Enclaves.Entries[0].Repos, enclaveTestRepos()...)
 		}},
-		{"noncanonical", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Repos[0].Repo = "*" }},
-		{"empty", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Repos = nil }},
-		{"no enclaves", func(d *WorkflowData) { d.Slices.Enclaves.Entries = nil }},
+		{"noncanonical", func(d *WorkflowData) { d.Enclaves.Entries[0].Repos[0].Repo = "*" }},
+		{"empty", func(d *WorkflowData) { d.Enclaves.Entries[0].Repos = nil }},
+		{"no enclaves", func(d *WorkflowData) { d.Enclaves.Entries = nil }},
 		{"multiple entries", func(d *WorkflowData) {
-			d.Slices.Enclaves.Entries = append(d.Slices.Enclaves.Entries, d.Slices.Enclaves.Entries[0])
+			d.Enclaves.Entries = append(d.Enclaves.Entries, d.Enclaves.Entries[0])
 		}},
-		{"multiple invocations", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].MaxInvocations = 2 }},
-		{"CH enclave", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Runtime = "cloud-hypervisor" }},
-		{"CH primary", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor }},
-		{"privileged primary", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Runtime = AgentRuntimeDockerSudoIptables }},
-		{"disabled", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Disabled = true }},
-		{"image override", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Image = "custom:latest" }},
+		{"multiple invocations", func(d *WorkflowData) { d.Enclaves.Entries[0].MaxInvocations = 2 }},
+		{"CH enclave", func(d *WorkflowData) { d.Enclaves.Entries[0].Runtime = "cloud-hypervisor" }},
+		{"CH primary", func(d *WorkflowData) { d.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor }},
+		{"privileged primary", func(d *WorkflowData) { d.Sandbox.Agent.Runtime = AgentRuntimeDockerSudoIptables }},
+		{"disabled", func(d *WorkflowData) { d.Sandbox.Agent.Disabled = true }},
+		{"image override", func(d *WorkflowData) { d.Enclaves.Entries[0].Image = "custom:latest" }},
 		{"manifest override", func(d *WorkflowData) {
-			d.Slices.Sandbox.Agent.Images = map[string]string{awfImageRoleEnclaveAgent: "custom.example/enclave:v1@sha256:" + strings.Repeat("1", 64)}
+			d.Sandbox.Agent.Images = map[string]string{awfImageRoleEnclaveAgent: "custom.example/enclave:v1@sha256:" + strings.Repeat("1", 64)}
 		}},
 		{"infrastructure-only manifest", func(d *WorkflowData) {
-			d.Slices.Sandbox.Agent.Images = map[string]string{awfImageRoleSquid: "custom.example/squid:v1@sha256:" + strings.Repeat("1", 64)}
+			d.Sandbox.Agent.Images = map[string]string{awfImageRoleSquid: "custom.example/squid:v1@sha256:" + strings.Repeat("1", 64)}
 		}},
 		{"model-routing manifest", func(d *WorkflowData) {
-			d.EngineConfig = &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{}}
+			d.Engine = &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{}}
 		}},
-		{"command override", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Command = "custom-awf" }},
-		{"argument override", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Args = []string{"--image-registry", "custom.example"} }},
-		{"mount override", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Mounts = []string{"/var/lib:/var/lib:ro"} }},
-		{"unreviewed release", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Version = "v0.29.4" }},
+		{"command override", func(d *WorkflowData) { d.Sandbox.Agent.Command = "custom-awf" }},
+		{"argument override", func(d *WorkflowData) { d.Sandbox.Agent.Args = []string{"--image-registry", "custom.example"} }},
+		{"mount override", func(d *WorkflowData) { d.Sandbox.Agent.Mounts = []string{"/var/lib:/var/lib:ro"} }},
+		{"unreviewed release", func(d *WorkflowData) { d.Sandbox.Agent.Version = "v0.29.4" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := publicDiagnosticsWorkflowData()
 			tc.edit(data)
 			require.ErrorContains(t, validateEnclaveDiagnostics(data), "sandbox.agent.enclave-debug-public")
-			data.Slices.Sandbox.Agent.EnclaveDebugPublic = new(false)
+			data.Sandbox.Agent.EnclaveDebugPublic = new(false)
 			require.NoError(t, validateEnclaveDiagnostics(data))
 		})
 	}
@@ -94,9 +94,9 @@ func TestEnclaveDiagnosticsWrapperHelperReleaseBoundary(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := enclaveWorkflowData(false, true, 0, 180)
-			data.Slices.Sandbox.Agent.Version = tc.version
-			data.Slices.Network.Firewall.Version = tc.version
-			step := strings.Join(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), data), "\n")
+			data.Sandbox.Agent.Version = tc.version
+			data.Network.Firewall.Version = tc.version
+			step := strings.Join(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), NewMainEngineRun(data)), "\n")
 			assert.Equal(t, tc.helper, strings.Contains(step, "Install authenticated Docker enclave storage helper"))
 			assert.Contains(t, step, "--rootless")
 			assert.NotContains(t, step, "GH_TOKEN")
@@ -108,21 +108,21 @@ func TestEnclaveDiagnosticsWrapperHelperReleaseBoundary(t *testing.T) {
 func TestEnclaveDiagnosticsConfig(t *testing.T) {
 	for _, enabled := range []*bool{nil, new(false), new(true)} {
 		data := publicDiagnosticsWorkflowData()
-		data.Slices.Sandbox.Agent.EnclaveDebugPublic = enabled
-		config, err := BuildAWFConfigJSON(AWFCommandConfig{WorkflowData: data, EngineName: "copilot"})
+		data.Sandbox.Agent.EnclaveDebugPublic = enabled
+		config, err := BuildAWFConfigJSON(AWFCommandConfig{Run: NewMainEngineRun(data), EngineName: "copilot"})
 		require.NoError(t, err)
 		var decoded map[string]any
 		require.NoError(t, json.Unmarshal([]byte(config), &decoded))
 		require.Equal(t, enabled != nil && *enabled, decoded["enclaveDebugPublic"])
 	}
 	data := publicDiagnosticsWorkflowData()
-	data.Slices.Sandbox.Agent.EnclaveDebugPublic = nil
-	data.Slices.Enclaves.Entries[0].Repos[0].Sensitivity = "confidential"
-	config, err := BuildAWFConfigJSON(AWFCommandConfig{WorkflowData: data, EngineName: "copilot"})
+	data.Sandbox.Agent.EnclaveDebugPublic = nil
+	data.Enclaves.Entries[0].Repos[0].Sensitivity = "confidential"
+	config, err := BuildAWFConfigJSON(AWFCommandConfig{Run: NewMainEngineRun(data), EngineName: "copilot"})
 	require.NoError(t, err)
 	require.Contains(t, config, `"enclaveDebugPublic":false`)
-	data.Slices.Enclaves.Entries = nil
-	config, err = BuildAWFConfigJSON(AWFCommandConfig{WorkflowData: data, EngineName: "copilot"})
+	data.Enclaves.Entries = nil
+	config, err = BuildAWFConfigJSON(AWFCommandConfig{Run: NewMainEngineRun(data), EngineName: "copilot"})
 	require.NoError(t, err)
 	require.NotContains(t, config, "enclaveDebugPublic")
 }
@@ -171,7 +171,7 @@ func TestEnclaveDiagnosticsLifecycleAndRetention(t *testing.T) {
 		assert.NotContains(t, rewritten, "retention-days: 1\n")
 	}
 	yaml.Reset()
-	data.Slices.Sandbox.Agent.EnclaveDebugPublic = nil
+	data.Sandbox.Agent.EnclaveDebugPublic = nil
 	require.NoError(t, generateEnclaveDiagnosticsPrepare(&yaml, data))
 	generateEnclaveDiagnosticsCollect(&yaml, data)
 	assert.Empty(t, yaml.String())

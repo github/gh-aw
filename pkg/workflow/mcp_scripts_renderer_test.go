@@ -28,7 +28,7 @@ func TestMCPScriptsPerToolEnvironmentBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	var setup strings.Builder
-	if err := generateMCPScriptsSetup(&setup, &WorkflowData{Slices: FeatureSlices{MCPScripts: *config}}); err != nil {
+	if err := generateMCPScriptsSetup(&setup, &WorkflowData{MCPScripts: *config}); err != nil {
 		t.Fatal(err)
 	}
 	startup := strings.Split(setup.String(), "      - name: Start MCP Scripts HTTP Server\n")[1]
@@ -46,7 +46,7 @@ func TestMCPScriptsPerToolEnvironmentBindings(t *testing.T) {
 	if strings.Contains(manifestJSON, "secrets.") {
 		t.Fatal("manifest must contain references, not secret expressions")
 	}
-	gatewayEnv := collectMCPEnvironmentVariables(nil, nil, &WorkflowData{Slices: FeatureSlices{MCPScripts: *config}}, false)
+	gatewayEnv := collectMCPEnvironmentVariables(nil, nil, &WorkflowData{MCPScripts: *config}, false)
 	for source := range bindings {
 		if _, exists := gatewayEnv[source]; exists {
 			t.Errorf("gateway must not receive tool binding %s", source)

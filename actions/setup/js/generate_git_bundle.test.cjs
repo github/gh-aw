@@ -41,7 +41,19 @@ describe("generateGitBundle (incremental)", () => {
     }
   });
 
-  it("reduces bundle size by excluding origin/base branch objects already on remote", async () => {
+  it("uses the exchange for generated bundles without changing canonical publication paths", async () => {
+    process.env.GH_AW_PR_TRANSPORT_EXCHANGE = "1";
+    try {
+      const { generateGitBundle, getBundlePathForBranch } = require("./generate_git_bundle.cjs");
+      const result = await generateGitBundle("feature", "");
+      expect(result.bundlePath).toBe("/tmp/gh-aw-safeoutputs-exchange/aw-feature.bundle");
+      expect(getBundlePathForBranch("feature")).toBe("/tmp/gh-aw/aw-feature.bundle");
+    } finally {
+      delete process.env.GH_AW_PR_TRANSPORT_EXCHANGE;
+    }
+  });
+
+  it("reduces bundle size by excluding verified base branch objects", async () => {
     const remoteDir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-bundle-remote-"));
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-bundle-work-"));
     tempDirs.push(remoteDir, workDir);
@@ -65,7 +77,7 @@ describe("generateGitBundle (incremental)", () => {
 
     execGit(["checkout", "main"], { cwd: workDir });
     for (let commitIndex = 0; commitIndex < 4; commitIndex++) {
-      fs.writeFileSync(path.join(workDir, `upstream-${commitIndex}.txt`), `upstream ${commitIndex}\n`);
+      fs.writeFileSync(path.join(workDir, `upstream-${commitIndex}.txt`), `upstream ${commitIndex}\n${commitIndex === 0 ? "u".repeat(50 * 1024) : ""}`);
       execGit(["add", `upstream-${commitIndex}.txt`], { cwd: workDir });
       execGit(["commit", "-m", `upstream ${commitIndex}`], { cwd: workDir });
     }
@@ -78,7 +90,8 @@ describe("generateGitBundle (incremental)", () => {
     execGit(["commit", "-m", "resolution commit"], { cwd: workDir });
 
     const { generateGitBundle } = require("./generate_git_bundle.cjs");
-    const result = await generateGitBundle("pr-branch", "main", { mode: "incremental", cwd: workDir });
+    const verifiedBaseSha = execGit(["rev-parse", "origin/main"], { cwd: workDir }).stdout.trim();
+    const result = await generateGitBundle("pr-branch", "main", { mode: "incremental", cwd: workDir, verifiedBaseSha });
     expect(result.success).toBe(true);
     expect(result.bundlePath).toBeTruthy();
     bundlePaths.push(result.bundlePath);
@@ -99,6 +112,29 @@ describe("generateGitBundle (incremental)", () => {
     expect(optimizedBundleHeads).toContain(prBranchHeadSha);
     expect(generatedBundleHeads).toBe(optimizedBundleHeads);
     expect(generatedSize).toBeLessThan(naiveSize);
+
+    // A forged tracking ref must not hide the agent's commit from either artifact.
+    execGit(["update-ref", "refs/remotes/origin/main", prBranchHeadSha], { cwd: workDir });
+    const { generateGitPatch } = require("./generate_git_patch.cjs");
+    for (const [baseSha, excludesUpstream] of [
+      [verifiedBaseSha, true],
+      [undefined, false],
+      ["f".repeat(40), false],
+    ]) {
+      const options = { mode: "incremental", cwd: workDir, verifiedBaseSha: baseSha };
+      const patch = await generateGitPatch("pr-branch", "main", { ...options, bundlePreview: true });
+      expect(patch.success).toBe(true);
+      const preview = fs.readFileSync(patch.patchPath, "utf8");
+      expect(preview).toContain("resolution.txt");
+      expect(preview.includes("upstream-0.txt")).toBe(!excludesUpstream);
+
+      const bundle = await generateGitBundle("pr-branch", "main", options);
+      expect(bundle.success).toBe(true);
+      expect(execGit(["bundle", "list-heads", bundle.bundlePath], { cwd: workDir }).stdout).toContain(prBranchHeadSha);
+      expect(fs.statSync(bundle.bundlePath).size).toBe(excludesUpstream ? generatedSize : naiveSize);
+      const header = fs.readFileSync(bundle.bundlePath).subarray(0, 512).toString("latin1").split("\n\n")[0];
+      expect(header.includes(`-${verifiedBaseSha} `)).toBe(excludesUpstream);
+    }
   });
 
   it("falls back to non-exclusion bundle generation when origin/base branch is unavailable", async () => {

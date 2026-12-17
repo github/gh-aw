@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/cli/go-gh/v2/pkg/api"
-	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/workqueue"
 	"go.yaml.in/yaml/v3"
 )
@@ -149,9 +148,6 @@ func readHealthWorkQueueStats(repository string, collection *HealthCollection) (
 		return nil, budgetErr
 	}
 	if err != nil {
-		if errors.Is(err, nodejs.ErrUnavailable) {
-			return nil, fmt.Errorf("cannot read work-queue ledger: %w", err)
-		}
 		var protocol *workqueue.ProtocolError
 		if errors.As(err, &protocol) {
 			switch protocol.Code {

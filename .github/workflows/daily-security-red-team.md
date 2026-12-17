@@ -85,8 +85,6 @@ evals:
     question: Were test, fixture, and vendored dependency files excluded before heuristic scanning, with no SECRET_EXFIL or OBFUSCATION findings sourced only from those files?
   - id: repeated_findings_update_tracker
     question: When findings match prior scan signatures, did the agent update the existing stable security-red-team issue instead of creating a new daily issue?
-features:
-  gh-aw-detection: true
 ---
 
 ### Daily Security Red Team Agent

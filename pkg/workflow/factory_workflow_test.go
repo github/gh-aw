@@ -55,13 +55,13 @@ func TestFactorySampleExecution(t *testing.T) {
 	assert.False(t, def.Behaviors.Installation.PostInstallScripts)
 
 	data := &WorkflowData{
-		Name:         "factory-test",
-		Model:        "copilot/gpt-5.2",
-		EngineConfig: &EngineConfig{ID: "factory", Version: def.Version},
-		Slices:       FeatureSlices{ExcludedEnv: excludedenv.Config{Names: factoryExcludedEnv}},
+		DisplayName: "factory-test",
+		Model:       "copilot/gpt-5.2",
+		Engine:      &EngineConfig{ID: "factory", Version: def.Version},
+		ExcludedEnv: excludedenv.Config{Names: factoryExcludedEnv},
 	}
 	var installation strings.Builder
-	for _, step := range engine.GetInstallationSteps(data) {
+	for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 		installation.WriteString(strings.Join(step, "\n"))
 	}
 	assert.Contains(t, installation.String(), "@factory/cli@"+def.Version)
@@ -70,13 +70,13 @@ func TestFactorySampleExecution(t *testing.T) {
 	assert.Contains(t, strings.Join(engine.GetSecretValidationStep(data), "\n"), "COPILOT_GITHUB_TOKEN")
 
 	var execution strings.Builder
-	for _, step := range engine.GetExecutionSteps(data, "/tmp/factory.log") {
+	for _, step := range engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/factory.log") {
 		execution.WriteString(strings.Join(step, "\n"))
 	}
 	assert.Contains(t, execution.String(), "factory_harness.cjs")
 	assert.Contains(t, execution.String(), "FACTORY_MODEL: copilot/gpt-5.2")
 	assert.NotContains(t, execution.String(), "FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}")
-	for _, name := range data.Slices.ExcludedEnv.Names {
+	for _, name := range data.ExcludedEnv.Names {
 		assert.Contains(t, execution.String(), "--exclude-env "+name)
 	}
 	assert.Contains(t, execution.String(), "GH_AW_ENGINE_VERSION: "+def.Version)

@@ -50,8 +50,7 @@ network:
 				t.Fatal(err)
 			}
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 			err := compiler.CompileWorkflow(testFile)
 
 			if tt.expectError && err == nil {

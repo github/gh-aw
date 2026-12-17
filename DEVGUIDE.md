@@ -1050,7 +1050,7 @@ decode errors rather than falling back to the authored document.
 
 ```mermaid
 graph LR
-    A[Workflow] --> D[Immutable SourceDocument]
+    A[Workflow] --> D[Document.Source]
     D --> H[Hashes, diagnostics and scans]
     D --> P[Normalize a copy and validate]
     P --> I[Ordered imports]
@@ -1061,21 +1061,24 @@ graph LR
     B --> L[Lock file]
 ```
 
-- **Core settings:** `WorkflowData.ParsedFrontmatter` holds `FrontmatterConfig`
-  fields such as `name` and `description`. Engine, tools/MCP, safe outputs,
+- **Core settings:** The builder copies core settings such as `name` and
+  `description` from `FrontmatterConfig` directly onto `WorkflowData`.
+  Engine, tools/MCP, safe outputs,
   connectors, triggers and GitHub Actions settings have their own compiler
   code. Normalize connectors before schema validation and expand them after.
   Use `WorkflowData.Triggers` for event facts and `WorkflowData.Slices` for
-  optional features. A builder should read `Slices.Checkout`, not look up
-  `checkout` in the authored YAML.
+  optional features. A builder should read `WorkflowData.Checkout`, not look up
+  `checkout` in the authored YAML. `WorkflowData.Tools` owns effective tool
+  settings. Engine, gateway, and inspection views are derived from those
+  settings and the relevant feature slices.
 - **Imports:** The parser supplies substituted Markdown `Frontmatters` and
   structured `YAMLWorkflowImports`. Owners merge their own sections. Jobs and
   services use the shared breadth-first `Sequence` across both formats.
   Markdown `pre-steps` keep breadth-first order; `steps`, `pre-agent-steps`
   and `post-steps` use `FrontmattersInDependencyOrder()`.
 - **Lifetime:** The compiler retains options, services and shared caches.
-  `resetForParse` clears workflow-specific registrations; `resetForCompile`
-  preserves parse results and starts fresh `compileState`. Return results
+  Parsing resolves one source without installing a run on the host. Only
+  compilation starts a fresh `compileState`. Return results
   such as runtime requirements through `CompileResult`, not `WorkflowData`.
 
 ##### Architecture review
@@ -1085,12 +1088,22 @@ root fields against the original [caps](docs/adr/87484-add-hub-struct-field-coun
 
 | Struct | Original cap | Measured fields / final cap |
 |---|---:|---:|
-| `WorkflowData` | 222 | 105 / 105 |
+| `WorkflowData` | 222 | 100 / 100 |
 | `FrontmatterConfig` | 64 | 20 / 20 |
 | `ImportsResult` | 69 | 18 / 18 |
 | `importAccumulator` | 69 | 15 / 15 |
 
-Lower the matching cap when removing fields. The audit found two engine
+`WorkflowData` now uses `TestWorkflowDataFieldOwnership` instead of a cap.
+Classify each field (including individual `Slices` members) as an authored
+setting, provenance, or a derived value. For each execution key, record whether
+detection inherits, overrides, or excludes it in `TestDetectionExecutionDecisionCoverage`.
+When adding an authored key to an existing group, update the group's manifest
+entry as well. The decision check does not replace detection behavior tests.
+Remove awaiting-eviction entries as their fields leave `WorkflowData`. Keep
+the original baseline fixed so reclassifying a field cannot hide it.
+For the other structs, lower the matching cap when removing fields.
+
+The audit found two engine
 capability checks re-decoding the main settings. Both now use the typed main
 engine, leaving no raw frontmatter fallback for builders. Raw access belongs at
 the boundaries: parsing, normalization, schema checks, import discovery,
@@ -1132,17 +1145,19 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
   | `triggeraccess` | `on.roles`, `on.bots`, `on.allow-bot-authored-trigger-comment`, `user-rate-limit` (top-level) |
   | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
   | `commands` | `on.slash_command`, deprecated `on.command`, `on.label_command` |
-  | `workflowpolicy` | `strict`, `features`, `inlined-imports`, `metadata.docs`, `docker-image-pull-policy`, top-level `github-app` |
+  | `workflowpolicy` | Authored `strict`, `features` |
+  | `sandbox` | `sandbox`, top-level `docker-image-pull-policy` |
   | `memory` | `tools.cache-memory`, `tools.drive-memory`, `tools.comment-memory`, `tools.repo-memory`, `tools.ledger` |
   | `budgets` | `max-turns`, `max-runs`, `max-ai-credits`, `max-turn-cache-misses`, `max-tool-denials`, `max-tool-calls` |
   | `modelpolicy` | `models`, `model-routing`, top-level `model` |
 
+- **Core settings**: Read `metadata.docs` from `WorkflowData.Metadata.Docs`, `inlined-imports` from `WorkflowData.Prompt.InlinedImports`, and the top-level `github-app` fallback from `WorkflowData.GitHubApp`.
 - **Minimal types**: Use one `Config` type by default (zero value means not configured), adding a separate `Resolved` type only when resolution changes the shape. Put import merge rules, defaults, and validation in `Resolve(...)`.
 - **Shared decode helpers**: Reuse `pkg/workflow/slicedecode` (`StringList`, `StringOrList`, `Int`, `OnMap`), `actionslanguageservice.IsWholeExpression`, and `githubapp.Decode` / `(*githubapp.Config).Clone` instead of reimplementing YAML type switches, expression span checks, or GitHub App copying inside slices.
 - **Lean adapters**: Reuse the generic helpers in `pkg/workflow/feature_slices.go` (`decodeSection`, `decodeImportedSections`, `decodeImportedOnMappings`, `resolveImportedSection`, `resolveImportedSectionValue`). Put query and immutable-update methods on `Config`. Skip the adapter file when there is no YAML rendering or cross-feature logic. Avoid deprecated alias re-exports unless external packages import them. See the [slice pattern ADR](docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md).
-- **Single storage and phase wiring**: Add one field to `FeatureSlices` (`pkg/workflow/feature_slices.go`, separated by blank lines) and one resolve call in the matching phase (`resolveSettingsFeatures` for settings-only features).
+- **Single storage and phase wiring**: Follow the authored key path on `WorkflowData`: top-level settings live at the root, `on.*` under `Triggers`, and `tools.*` under `Tools`. Keep `check-for-updates` with activation checks and `user-rate-limit` with trigger access. `Document` records provenance separately from authored `Source`; `Prompt` holds prompt fragments and runtime imports. Update the ownership manifest and add one resolve call in the matching phase (`resolveSettingsFeatures` for settings-only features).
 - **Ordered imports**: Decode each import's section from `ImportsResult.Frontmatters` with `decodeImportedSections` or `resolveImportedSection*` so slices stay decoupled from `pkg/parser`.
-- **No hub growth**: Never add flattened fields to `WorkflowData`, per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
+- **Keep compiler state out of the model**: Do not flatten nested settings or add compile-time scratch fields to `WorkflowData`. Do not add per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
 
 ### File Organization Best Practices
 

@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -61,11 +63,41 @@ func validatePathComponents(owner, repo, path, sha string) error {
 
 // ImportCache manages cached imported workflow files
 type ImportCache struct {
+	ctx                context.Context
+	diagnosticSink     func(string)
 	baseDir            string // Base directory for cache (typically repo root)
 	readOnly           bool
 	requireStablePaths bool
 	localOnlyRoot      string
 	resolvedLocalFiles map[string]struct{}
+	onLocalInclude     func(string)
+}
+
+// SetContext binds remote lookups to the current compilation on this private handle.
+func (c *ImportCache) SetContext(ctx context.Context) {
+	c.ctx = ctx
+}
+
+// Context defaults to background for callers without a cache or request context.
+func (c *ImportCache) Context() context.Context {
+	var ctx context.Context
+	if c != nil {
+		ctx = c.ctx
+	}
+	return ctxutil.OrBackground(ctx)
+}
+
+// SetDiagnosticSink routes formatted include and import messages to the caller.
+func (c *ImportCache) SetDiagnosticSink(emit func(string)) {
+	c.diagnosticSink = emit
+}
+
+func (c *ImportCache) emitDiagnostic(line string) {
+	if c != nil && c.diagnosticSink != nil {
+		c.diagnosticSink(line)
+		return
+	}
+	fmt.Fprintln(os.Stderr, line)
 }
 
 // SetRequireStablePaths rejects remote imports that cannot be stored at a stable cache path.

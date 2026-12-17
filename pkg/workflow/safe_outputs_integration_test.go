@@ -287,7 +287,7 @@ func TestConsolidatedSafeOutputsJobIntegration(t *testing.T) {
 			c := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name:        "test-workflow",
+				DisplayName: "test-workflow",
 				Source:      "test-source",
 				SafeOutputs: tt.configBuilder(),
 			}
@@ -352,8 +352,8 @@ func TestConsolidatedSafeOutputsJobWithCustomEnv(t *testing.T) {
 	c := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:   "test-workflow",
-		Source: "test-source",
+		DisplayName: "test-workflow",
+		Source:      "test-source",
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{

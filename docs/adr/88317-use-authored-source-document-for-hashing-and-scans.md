@@ -31,6 +31,8 @@ Constraints:
 3. **Caller contract.** `WorkflowData` documents that programmatic callers validating authored frontmatter should set `SourceDocument`, including for decoded-only input, or supply `FrontmatterYAML`.
 4. **Tests.** `TestSourceDocumentHashes` compares frontmatter, body, and routing hashes across file, string, dry-run, parsed-text, and disk-fallback compiles. `TestSourceDocumentDiagnostics` checks that the secrets-serialization and CTR-006 diagnostics are identical across file, string, dry-run, and parsed-text compiles.
 
+The hash settings map now reads `Prompt.InlinedImports`; [ADR-89173](89173-split-workflow-policy-into-destination-homes.md) moved the field without changing the map key or hash format.
+
 ## Alternatives Considered
 
 1. **Keep reading `RawFrontmatter`.** This is the smallest diff. It was rejected because the issue identifies the map as mutable state, so hashes and security scans would depend on the state of a shared map rather than on the authored document.

@@ -17,11 +17,8 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
-// disableAICGuardrailSlices returns FeatureSlices with the daily-AIC guardrail
-// disabled. Use this in tests that want to inspect conditions without the
-// guardrail expression being appended.
-func disableAICGuardrailSlices() FeatureSlices {
-	return FeatureSlices{DailyAICredits: dailyaicredits.Resolved{Disabled: true}}
+func disabledDailyAICredits() dailyaicredits.Resolved {
+	return dailyaicredits.Resolved{Disabled: true}
 }
 
 // TestBuildMainJobCondition tests the job condition helper across the key decision branches.
@@ -80,11 +77,9 @@ func TestBuildMainJobCondition(t *testing.T) {
 			data := &WorkflowData{
 				If:   tt.dataIf,
 				Jobs: tt.jobs,
-				Slices: FeatureSlices{
-					DailyAICredits: dailyaicredits.Resolved{
-						Disabled:        tt.disableGuardrail,
-						ContinueOnError: tt.continueOnError,
-					},
+				DailyAICredits: dailyaicredits.Resolved{
+					Disabled:        tt.disableGuardrail,
+					ContinueOnError: tt.continueOnError,
 				},
 			}
 			got := c.buildMainJobCondition(data, tt.activationJobCreated)
@@ -145,15 +140,14 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				"release": map[string]any{"needs": []any{"middle", "prepare"}},
 				"report":  map[string]any{"needs": []string{"release"}},
 			},
-			MarkdownContent: "${{ needs.release.outputs.id }}",
-			CustomSteps:     "run: echo ${{ needs.middle.result }}",
-			EngineConfig: &EngineConfig{
+			Prompt: PromptConfig{MarkdownContent: "${{ needs.release.outputs.id }}"},
+			Steps:  "run: echo ${{ needs.middle.result }}",
+			Engine: &EngineConfig{
 				Env: map[string]string{"REPORT": "${{ needs.report.result }}"},
 			},
 		}
 		depends, _ := c.buildMainJobDependencies(data, true)
 		assert.Equal(t, []string{"activation", "prepare"}, depends)
-		assert.Equal(t, depends, data.AgentJobNeeds)
 	})
 
 	t.Run("maintenance-dependent jobs are excluded even when referenced", func(t *testing.T) {
@@ -167,15 +161,14 @@ func TestBuildMainJobDependencies(t *testing.T) {
 					Jobs: map[string]any{
 						"publish": map[string]any{"needs": []any{job}},
 					},
-					MarkdownContent: "${{ needs.publish.outputs.id }}",
-					CustomSteps:     "run: echo ${{ needs.publish.result }}",
-					EngineConfig: &EngineConfig{
+					Prompt: PromptConfig{MarkdownContent: "${{ needs.publish.outputs.id }}"},
+					Steps:  "run: echo ${{ needs.publish.result }}",
+					Engine: &EngineConfig{
 						Env: map[string]string{"PUBLISH": "${{ needs.publish.result }}"},
 					},
 				}
 				depends, _ := c.buildMainJobDependencies(data, true)
 				assert.Equal(t, []string{"activation"}, depends)
-				assert.Equal(t, depends, data.AgentJobNeeds)
 			})
 		}
 	})
@@ -236,7 +229,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 	t.Run("engine env content is returned for builtin-reference warning use", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID:  "copilot",
 				Env: map[string]string{"FOO": "${{ needs.activation.outputs.model }}"},
 			},
@@ -319,16 +312,17 @@ func TestGetJobsDependingOnAgent(t *testing.T) {
 // TestBuildMainJobOutputs tests that the output map contains expected keys under various config.
 func TestBuildMainJobOutputs(t *testing.T) {
 	t.Run("PR checkout invalidation is distinct from ordinary checkout failure", func(t *testing.T) {
-		data := &WorkflowData{AI: "copilot", Permissions: "permissions:\n  contents: read"}
-		outputs := NewCompiler().buildMainJobOutputs(data)
+		data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Permissions: NewPermissionsContentsRead()}
+		c := NewCompiler()
+		outputs := c.buildMainJobOutputs(c.engineBinding, data)
 		assert.Equal(t, "${{ steps.checkout-pr.outputs.checkout_pr_invalidated || 'false' }}", outputs["checkout_pr_invalidated"])
-		data.Slices.Checkout.Disabled = true
-		assert.NotContains(t, NewCompiler().buildMainJobOutputs(data), "checkout_pr_invalidated")
+		data.Checkout.Disabled = true
+		assert.NotContains(t, c.buildMainJobOutputs(c.engineBinding, data), "checkout_pr_invalidated")
 	})
 	t.Run("core outputs are always present", func(t *testing.T) {
 		c := NewCompiler()
-		data := &WorkflowData{AI: "copilot"}
-		outputs := c.buildMainJobOutputs(data)
+		data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
+		outputs := c.buildMainJobOutputs(c.engineBinding, data)
 		require.NotNil(t, outputs)
 		assert.Contains(t, outputs, "model")
 		assert.Contains(t, outputs, "aic")
@@ -339,8 +333,11 @@ func TestBuildMainJobOutputs(t *testing.T) {
 
 	t.Run("firewall-disabled non-Copilot workflows use MCP gateway outputs", func(t *testing.T) {
 		c := NewCompiler()
-		data := &WorkflowData{AI: "claude", Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}}}
-		outputs := c.buildMainJobOutputs(data)
+		data := &WorkflowData{
+			Engine:  &EngineConfig{ID: "claude"},
+			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
+		}
+		outputs := c.buildMainJobOutputs(c.engineBinding, data)
 		assert.Equal(t, "${{ steps.parse-mcp-gateway.outputs.aic }}", outputs["aic"])
 		assert.Equal(t, "${{ steps.parse-mcp-gateway.outputs.ambient_context }}", outputs["ambient_context"])
 	})
@@ -348,10 +345,10 @@ func TestBuildMainJobOutputs(t *testing.T) {
 	t.Run("safe-outputs fields added when SafeOutputs set", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			AI:          "copilot",
+			Engine:      &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{},
 		}
-		outputs := c.buildMainJobOutputs(data)
+		outputs := c.buildMainJobOutputs(c.engineBinding, data)
 		assert.Contains(t, outputs, "output")
 		assert.Contains(t, outputs, "output_types")
 		assert.Contains(t, outputs, "has_patch")
@@ -359,20 +356,22 @@ func TestBuildMainJobOutputs(t *testing.T) {
 
 	t.Run("safe-outputs fields absent when SafeOutputs is nil", func(t *testing.T) {
 		c := NewCompiler()
-		data := &WorkflowData{AI: "copilot"}
-		outputs := c.buildMainJobOutputs(data)
+		data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
+		outputs := c.buildMainJobOutputs(c.engineBinding, data)
 		assert.NotContains(t, outputs, "output")
 	})
 
 	t.Run("cache memory restore outputs added per cache entry", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			AI: "copilot",
-			Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-				Caches: []CacheMemoryEntry{{Key: "k1"}, {Key: "k2"}},
-			}}},
+			Engine: &EngineConfig{ID: "copilot"},
+			Tools: &ToolsConfig{
+				Memory: memory.Config{Cache: &CacheMemoryConfig{
+					Caches: []CacheMemoryEntry{{Key: "k1"}, {Key: "k2"}},
+				}},
+			},
 		}
-		outputs := c.buildMainJobOutputs(data)
+		outputs := c.buildMainJobOutputs(c.engineBinding, data)
 		assert.Contains(t, outputs, "cache_memory_restore_0_matched_key")
 		assert.Contains(t, outputs, "cache_memory_restore_1_matched_key")
 		assert.Contains(t, outputs, "cache_memory_restore_0_cache_hit")
@@ -436,7 +435,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 	t.Run("engine version is available to all agent job steps", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{Version: "${{ inputs.engine-version }}"},
+			Engine: &EngineConfig{Version: "${{ inputs.engine-version }}"},
 		}
 		env := c.buildMainJobEnv(data)
 		require.NotNil(t, env)
@@ -458,11 +457,11 @@ func TestBuildMainJobEnv(t *testing.T) {
 		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{}
 		data := &WorkflowData{
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"playwright": map[string]any{
 					"mode": "cli",
 				},
-			},
+			}),
 		}
 		env := c.buildMainJobEnv(data)
 		require.NotNil(t, env)
@@ -474,11 +473,11 @@ func TestBuildMainJobEnv(t *testing.T) {
 		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{}
 		data := &WorkflowData{
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"playwright": map[string]any{
 					"mode": "cli",
 				},
-			},
+			}),
 			SafeOutputs: &SafeOutputsConfig{},
 		}
 		env := c.buildMainJobEnv(data)
@@ -490,14 +489,28 @@ func TestBuildMainJobEnv(t *testing.T) {
 
 // TestBuildMainJobPermissions tests that permissions are built correctly.
 func TestBuildMainJobPermissions(t *testing.T) {
+	t.Run("inferred grants are local to the job", func(t *testing.T) {
+		data := &WorkflowData{
+			Permissions: NewPermissionsContentsRead(),
+			PreSteps:    "pre-steps:\n- run: gh issue list",
+		}
+		perms, err := NewCompiler().buildMainJobPermissions(data)
+		require.NoError(t, err)
+		level, ok := perms.Get(PermissionIssues)
+		require.True(t, ok)
+		assert.Equal(t, PermissionRead, level)
+		_, ok = data.Permissions.Get(PermissionIssues)
+		assert.False(t, ok)
+	})
+
 	t.Run("no scripts returns initial filtered permissions unchanged", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			Permissions: "permissions:\n  contents: read",
+			Permissions: NewPermissionsContentsRead(),
 		}
 		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
-		assert.Contains(t, perms, "contents")
+		assert.Contains(t, perms.RenderToYAML(), "contents")
 	})
 
 	t.Run("write gh command returns error", func(t *testing.T) {
@@ -505,7 +518,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		// Use a pre-step containing a gh write command to trigger the guard.
 		// extractRunScriptsFromSectionYAML expects the YAML wrapped in the section key.
 		data := &WorkflowData{
-			Permissions: "permissions:\n  contents: read",
+			Permissions: NewPermissionsContentsRead(),
 			PreSteps:    "pre-steps:\n- name: bad step\n  run: gh issue create --title oops",
 		}
 		_, err := c.buildMainJobPermissions(data)
@@ -517,31 +530,34 @@ func TestBuildMainJobPermissions(t *testing.T) {
 	t.Run("explicit empty permissions block skips inference", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			Permissions: "permissions: {}",
+			Permissions: NewPermissionsEmpty(),
 			PreSteps:    "pre-steps:\n- name: read step\n  run: gh issue list",
 		}
-		_, err := c.buildMainJobPermissions(data)
+		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
+		_, ok := perms.Get(PermissionIssues)
+		assert.False(t, ok)
+		assert.True(t, data.Permissions.IsExplicitEmpty())
 	})
 
 	t.Run("graders preserve declared permissions", func(t *testing.T) {
 		c := NewCompiler()
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
-		data := &WorkflowData{Slices: FeatureSlices{Graders: *graders}}
-		data.Permissions = "permissions:\n  contents: read"
+		data := &WorkflowData{Graders: *graders}
+		data.Permissions = NewPermissionsContentsRead()
 		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
-		assert.NotContains(t, perms, "actions: read")
-		assert.Contains(t, perms, "contents: read")
+		assert.NotContains(t, perms.RenderToYAML(), "actions: read")
+		assert.Contains(t, perms.RenderToYAML(), "contents: read")
 	})
 
 	t.Run("graders allow explicit empty permissions", func(t *testing.T) {
 		c := NewCompiler()
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
-		data := &WorkflowData{Slices: FeatureSlices{Graders: *graders}}
-		data.Permissions = "permissions: {}"
+		data := &WorkflowData{Graders: *graders}
+		data.Permissions = NewPermissionsEmpty()
 		_, err = c.buildMainJobPermissions(data)
 		require.NoError(t, err)
 	})
@@ -551,12 +567,12 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		disabled := false
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
-		data := &WorkflowData{Slices: FeatureSlices{Graders: *graders}}
-		data.Permissions = "permissions:\n  contents: read"
-		data.Slices.Graders.Graders["loops"].Enabled = &disabled
+		data := &WorkflowData{Graders: *graders}
+		data.Permissions = NewPermissionsContentsRead()
+		data.Graders.Graders["loops"].Enabled = &disabled
 		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
-		assert.NotContains(t, perms, "actions: read")
+		assert.NotContains(t, perms.RenderToYAML(), "actions: read")
 	})
 }
 
@@ -564,22 +580,22 @@ func TestBuildMainJobPermissions(t *testing.T) {
 func TestWarnBuiltinJobEnvReferences(t *testing.T) {
 	t.Run("warns when engine.env references a built-in job not in depends", func(t *testing.T) {
 		c := NewCompiler()
-		initial := c.GetWarningCount()
+		initial := c.BatchReport().WarningCount
 		c.warnBuiltinJobEnvReferences([]string{}, "${{ needs.safe_outputs.outputs.foo }}")
-		assert.Equal(t, initial+1, c.GetWarningCount())
+		assert.Equal(t, initial+1, c.BatchReport().WarningCount)
 	})
 
 	t.Run("no warning when built-in is already a direct dependency", func(t *testing.T) {
 		c := NewCompiler()
-		initial := c.GetWarningCount()
+		initial := c.BatchReport().WarningCount
 		c.warnBuiltinJobEnvReferences([]string{string(constants.ActivationJobName)}, "${{ needs.activation.outputs.model }}")
-		assert.Equal(t, initial, c.GetWarningCount())
+		assert.Equal(t, initial, c.BatchReport().WarningCount)
 	})
 
 	t.Run("no warning when engine env content is empty", func(t *testing.T) {
 		c := NewCompiler()
-		initial := c.GetWarningCount()
+		initial := c.BatchReport().WarningCount
 		c.warnBuiltinJobEnvReferences([]string{}, "")
-		assert.Equal(t, initial, c.GetWarningCount())
+		assert.Equal(t, initial, c.BatchReport().WarningCount)
 	})
 }

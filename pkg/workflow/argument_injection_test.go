@@ -192,12 +192,12 @@ func TestExtractPipFromCommands_HyphenPrefixFiltered(t *testing.T) {
 // layer of defense for the structured args format.
 func TestCollectPackagesFromWorkflow_HyphenPrefixInArgs(t *testing.T) {
 	workflowData := &WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"test-tool": map[string]any{
 				"command": "npx",
 				"args":    []any{"-exploit", "safe-package"},
 			},
-		},
+		}),
 	}
 
 	packages := collectPackagesFromWorkflow(workflowData, extractNpxFromCommands, "npx")
@@ -547,7 +547,7 @@ printf "%s\n" "$@" > "$GH_AW_TEST_UV_ARGS_FILE"
 	t.Setenv("PATH", tempDir)
 	t.Setenv("GH_AW_TEST_UV_ARGS_FILE", argsFile)
 
-	if err := NewCompiler().validateUvPackages(&WorkflowData{CustomSteps: "uvx requests"}); err != nil {
+	if err := NewCompiler().validateUvPackages(&WorkflowData{Steps: "uvx requests"}); err != nil {
 		t.Fatalf("validateUvPackages returned an error: %v", err)
 	}
 
@@ -630,7 +630,7 @@ printf "%s\n" "$@" >> "$GH_AW_TEST_UV_ARGS_FILE"
 
 	compiler := NewCompiler()
 	err := compiler.validateUvPackages(&WorkflowData{
-		CustomSteps: "uvx pkg;whoami",
+		Steps: "uvx pkg;whoami",
 	})
 	if err == nil {
 		t.Fatal("expected error for invalid uv package name but got none")
@@ -649,7 +649,7 @@ printf "%s\n" "$@" >> "$GH_AW_TEST_UV_ARGS_FILE"
 func TestValidateUvPackages_AcceptsVersionedUvxSpec(t *testing.T) {
 	compiler := NewCompiler()
 	err := compiler.validateUvPackages(&WorkflowData{
-		CustomSteps: "uvx ruff@0.1.0",
+		Steps: "uvx ruff@0.1.0",
 	})
 	if err != nil && strings.Contains(err.Error(), "invalid pip package name") {
 		t.Errorf("expected versioned uvx spec to be accepted as a valid package name, got: %v", err)

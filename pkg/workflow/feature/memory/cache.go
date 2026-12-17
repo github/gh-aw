@@ -17,6 +17,17 @@ var validCacheScopes = []string{"workflow", "repo"}
 // CacheConfig holds configuration for tools.cache-memory.
 type CacheConfig struct {
 	Caches []CacheEntry `yaml:"caches,omitempty"`
+
+	implicitDefault bool
+}
+
+// DeclaredCacheEntries excludes the default enabled by a bare cache-memory
+// key from authored cache checks.
+func (c *CacheConfig) DeclaredCacheEntries() []CacheEntry {
+	if c == nil || c.implicitDefault {
+		return nil
+	}
+	return c.Caches
 }
 
 // CacheEntry represents a single cache-memory configuration.
@@ -88,6 +99,7 @@ func decodeCache(raw any) (*CacheConfig, error) {
 	cacheLog.Print("Extracting cache-memory configuration")
 	config := &CacheConfig{}
 	if raw == nil {
+		config.implicitDefault = true
 		config.Caches = DefaultCacheEntries()
 		return config, nil
 	}

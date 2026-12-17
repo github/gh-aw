@@ -19,9 +19,9 @@ var toolsLog = logger.New("workflow:tools")
 
 // applyDefaults applies default values for missing workflow sections
 func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error {
-	toolsLog.Printf("Applying defaults to workflow: name=%s, path=%s", data.Name, markdownPath)
+	toolsLog.Printf("Applying defaults to workflow: name=%s, path=%s", data.DisplayName, markdownPath)
 
-	isCommandTrigger := data.Triggers.YAML == "" && data.Slices.Commands.HasAny()
+	isCommandTrigger := data.Triggers.YAML == "" && data.Triggers.Commands.HasAny()
 
 	if data.Triggers.YAML == "" {
 		if err := c.applyDefaultOnSection(data); err != nil {
@@ -31,14 +31,14 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 
 	if c.trialMode && c.hasIssueTrigger(data.Triggers.YAML) {
 		data.Triggers.YAML = c.injectWorkflowDispatchForIssue(data.Triggers.YAML)
-		data.Triggers.addDispatch()
-		data.Triggers.hasDispatchInputs = true
+		data.Triggers.AddDispatch()
+		data.Triggers.HasDispatchInputs = true
 	}
 
 	data.Concurrency = GenerateConcurrencyConfig(data, isCommandTrigger)
 
 	if data.RunName == "" {
-		data.RunName = fmt.Sprintf("run-name: %q", data.Name)
+		data.RunName = fmt.Sprintf("run-name: %q", data.DisplayName)
 	}
 
 	if data.TimeoutMinutes == "" {
@@ -49,35 +49,14 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 	if data.RunsOn == "" {
 		data.RunsOn = "runs-on: ubuntu-latest"
 	}
-	data.ParsedTools = data.effectiveTools()
-	if err := data.ParsedTools.ParseError(); err != nil {
+	data.Tools = data.EffectiveTools()
+	if err := data.Tools.ParseError(); err != nil {
 		return err
 	}
-	data.ParsedTools.applyDefaults(data.SafeOutputs, isSandboxEnabled(&data.Slices.Sandbox, &data.Slices.Network))
-	if data.ExplicitlyDisabledTools == nil {
-		data.ExplicitlyDisabledTools = make(map[string]struct{})
-	}
-	maps.Copy(data.ExplicitlyDisabledTools, data.ParsedTools.disabled)
-	if needsGitCommands(data.SafeOutputs) {
-		delete(data.ExplicitlyDisabledTools, "bash")
-	}
-	_, bashDisabled := data.ExplicitlyDisabledTools["bash"]
-	data.BashDisabled = bashDisabled || data.ParsedTools.bashRefused()
-	data.Tools = data.ParsedTools.ToMap()
+	applyToolsDefaults(data.Tools, data.SafeOutputs, isSandboxEnabled(&data.Sandbox, &data.Network))
 
-	// Explicitly empty permissions ({}) means user wants no permissions — do not apply defaults.
-	if data.Permissions == "permissions: {}" {
-		return nil
-	}
 	applyDefaultPermissions(data)
 	return nil
-}
-
-func (data *WorkflowData) effectiveTools() *Tools {
-	if data.ParsedTools != nil {
-		return data.ParsedTools
-	}
-	return NewTools(data.Tools)
 }
 
 func isToolExplicitlyFalse(value any) bool {
@@ -98,10 +77,10 @@ func collectExplicitlyDisabledTools(tools map[string]any) map[string]struct{} {
 // applyDefaultOnSection sets data.Triggers.YAML when it is empty by dispatching to the appropriate
 // trigger handler (command, label-command, or the catch-all polling schedule).
 func (c *Compiler) applyDefaultOnSection(data *WorkflowData) error {
-	if data.Slices.Commands.Slash.Enabled() {
+	if data.Triggers.Commands.Slash.Enabled() {
 		return c.applyCommandTriggerOnSection(data)
 	}
-	if data.Slices.Commands.Label.Enabled() {
+	if data.Triggers.Commands.Label.Enabled() {
 		return c.applyLabelCommandTriggerOnSection(data)
 	}
 	data.Triggers.Names = []string{"issue_comment", "issues", "pull_request", "push", "schedule", "workflow_dispatch"}
@@ -126,20 +105,9 @@ func (c *Compiler) applyDefaultOnSection(data *WorkflowData) error {
 
 // applyDefaultPermissions sets the default contents:read permission when no permissions are specified.
 func applyDefaultPermissions(data *WorkflowData) {
-	if data.Permissions != "" {
-		return
+	if data.Permissions == nil {
+		data.Permissions = NewPermissionsContentsRead()
 	}
-	perms := NewPermissionsContentsRead()
-	yaml := perms.RenderToYAML()
-	// RenderToYAML uses job-friendly indentation (6 spaces). WorkflowData.Permissions
-	// is stored in workflow-level indentation (2 spaces) and later re-indented for jobs.
-	lines := strings.Split(yaml, "\n")
-	for i := 1; i < len(lines); i++ {
-		if strings.HasPrefix(lines[i], "      ") {
-			lines[i] = "  " + lines[i][6:]
-		}
-	}
-	data.Permissions = strings.Join(lines, "\n")
 }
 
 // applyCommandTriggerOnSection generates the "on:" YAML section and job-level "if" condition
@@ -154,7 +122,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 
 	// Convert merged events to YAML
 	data.Triggers.Names = TriggerNames(commandEventsMap)
-	data.Triggers.labelFilters = decodeLabelFilters(commandEventsMap)
+	data.Triggers.LabelFilters = decodeLabelFilters(commandEventsMap)
 	addDisplayImportedSkipSearchGates(commandEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": commandEventsMap}, yaml.IndentSequence(true))
 	if err != nil {
@@ -166,7 +134,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 	data.Triggers.YAML = yamlStr
 
 	// Add conditional logic for command workflows unless centralized mode is enabled.
-	cmds := data.Slices.Commands
+	cmds := data.Triggers.Commands
 	if !cmds.Slash.Centralized {
 		// Inherited search gates used to be present in the other-events map.
 		hasOtherEvents := len(cmds.Slash.OtherEvents) > 0 || hasSkipConditionsSearchGate(data)
@@ -199,7 +167,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 // In centralized mode it uses workflow_dispatch; in decentralized mode it merges comment events.
 // If label_command is also configured alongside the command trigger, it merges label events too.
 func (c *Compiler) buildCommandTriggerEventsMap(data *WorkflowData) (map[string]any, error) {
-	cmds := data.Slices.Commands
+	cmds := data.Triggers.Commands
 	commandEventsMap := make(map[string]any)
 	if cmds.Slash.Centralized {
 		if len(cmds.Slash.OtherEvents) > 0 {
@@ -256,7 +224,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 
 	// Convert merged events to YAML
 	data.Triggers.Names = TriggerNames(labelEventsMap)
-	data.Triggers.hasDispatchInputs = len(triggerInputs(labelEventsMap["workflow_dispatch"])) > 0
+	data.Triggers.HasDispatchInputs = len(triggerInputs(labelEventsMap["workflow_dispatch"])) > 0
 	addDisplayImportedSkipSearchGates(labelEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": labelEventsMap}, yaml.IndentSequence(true))
 	if err != nil {
@@ -268,7 +236,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 	data.Triggers.YAML = yamlStr
 
 	// Build the label-command condition
-	label := data.Slices.Commands.Label
+	label := data.Triggers.Commands.Label
 	hasOtherEvents := len(label.OtherEvents) > 0 || hasSkipConditionsSearchGate(data)
 	labelConditionTree, err := buildLabelCommandCondition(label.Names, label.Events, hasOtherEvents)
 	if err != nil {
@@ -289,7 +257,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 // The returned bool is true when a workflow_dispatch item-number input was added, requiring
 // the caller to set data.Triggers.HasDispatchItemNumber.
 func (c *Compiler) buildLabelCommandEventsMap(data *WorkflowData) (map[string]any, bool) {
-	label := data.Slices.Commands.Label
+	label := data.Triggers.Commands.Label
 	labelEventsMap := make(map[string]any)
 	if label.Decentralized {
 		if len(label.OtherEvents) > 0 {
@@ -434,56 +402,44 @@ func (c *Compiler) replaceIssueNumberReferences(yamlContent string) string {
 	return strings.ReplaceAll(yamlContent, "github.event.issue.number", "inputs.issue_number")
 }
 
-func (t *ToolsConfig) applyDefaults(outputs *SafeOutputsConfig, sandbox bool) {
-	if t.defaultsApplied {
+func applyToolsDefaults(t *ToolsConfig, outputs *SafeOutputsConfig, sandbox bool) {
+	if t.DefaultsApplied {
 		return
 	}
-	t.defaultsApplied = true
+	t.DefaultsApplied = true
 	steering := isSteeringIssueEnabled(&WorkflowData{SafeOutputs: outputs})
-	if t.GitHub == nil && (!t.isDisabled("github") || steering) {
+	if t.GitHub == nil && (!t.IsDisabled("github") || steering) {
 		t.GitHub = &GitHubToolConfig{ReadOnly: true}
 	}
 	if steering {
-		t.GitHub.ensureIssueRead()
+		t.GitHub.EnsureIssueRead()
 	}
 	git := needsGitCommands(outputs)
-	if (sandbox || git) && t.Edit == nil && !t.isDisabled("edit") {
-		t.Edit = &EditToolConfig{explicitTrue: sandbox}
+	if (sandbox || git) && t.Edit == nil && !t.IsDisabled("edit") {
+		t.Edit = &EditToolConfig{ExplicitTrue: sandbox}
 	}
-	t.applyBashDefaults(sandbox, git)
+	applyBashDefaults(t, sandbox, git)
+	if t.ExplicitlyDisabledTools == nil {
+		t.ExplicitlyDisabledTools = make(map[string]struct{}, len(t.Disabled))
+	}
+	maps.Copy(t.ExplicitlyDisabledTools, t.Disabled)
+	if git {
+		delete(t.ExplicitlyDisabledTools, "bash")
+	}
+	_, bashDisabled := t.ExplicitlyDisabledTools["bash"]
+	t.BashDisabled = bashDisabled || t.BashRefused()
 }
 
-func (g *GitHubToolConfig) ensureIssueRead() {
-	// An omitted list already exposes all read tools.
-	if g.Allowed != nil && !slices.Contains(g.Allowed, "*") && !slices.Contains(g.Allowed, "issue_read") {
-		g.Allowed = append(g.Allowed, "issue_read")
-	}
-	if g.Toolset == nil || g.singularToolset {
-		return
-	}
-	for _, name := range g.Toolset {
-		switch name {
-		case "issues", "all", "default", "action-friendly":
-			return
-		}
-	}
-	g.Toolset = append(g.Toolset, "issues")
-}
-
-func (b *BashToolConfig) restricted() bool {
-	return b != nil && b.AllowedCommands != nil && !slices.Contains(b.AllowedCommands, "*") && !slices.Contains(b.AllowedCommands, ":*")
-}
-
-func (t *ToolsConfig) applyBashDefaults(sandbox, git bool) {
+func applyBashDefaults(t *ToolsConfig, sandbox, git bool) {
 	switch {
-	case t.invalidBash:
+	case t.InvalidBash:
 		// Anonymous bash is rejected by validation before defaults.
 		if !git {
-			t.invalidBash = false
+			t.InvalidBash = false
 			t.Bash = &BashToolConfig{AllowedCommands: slices.Clone(constants.DefaultBashTools)}
 		}
 		return
-	case t.isDisabled("bash") && !git:
+	case t.IsDisabled("bash") && !git:
 		t.Bash = nil
 		return
 	case t.Bash == nil && sandbox:
@@ -499,8 +455,8 @@ func (t *ToolsConfig) applyBashDefaults(sandbox, git bool) {
 
 	commands := t.Bash.AllowedCommands
 	if git {
-		delete(t.disabled, "bash")
-		if t.Bash.restricted() {
+		delete(t.Disabled, "bash")
+		if t.Bash.Restricted() {
 			for _, cmd := range []string{"git checkout:*", "git branch:*", "git switch:*", "git add:*", "git rm:*", "git commit:*", "git merge:*", "git status"} {
 				if !slices.Contains(commands, cmd) {
 					commands = append(commands, cmd)

@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { runInNewContext } from "node:vm";
-import { ensureCracktro, prepareCracktro, stageRelease } from "./prepare_cracktro.mjs";
+import { ensureCracktro, loadCracktroMetadata, prepareCracktro, stageRelease } from "./prepare_cracktro.mjs";
+
+const DECK = new URL("../../docs/public/cracktro/", import.meta.url);
 
 function temporaryDirectory(t) {
   const dir = mkdtempSync(join(tmpdir(), "cracktro-test-"));
@@ -125,4 +127,54 @@ test("the upstream metadata integration builds the host's reading view, captions
   assert.equal(window.CracktroCaptions.reading[first.id].heading, first.heading);
   assert.equal(window.CracktroCaptions.reading[first.id].summary, first.summary);
   assert.deepEqual(Array.from(window.CracktroCaptions.scripts[first.id]), first.captions);
+});
+
+test("the HTML loads exactly one module per authored slide, in story order before deck.js", async () => {
+  const {
+    slides: { loadSlides },
+  } = await loadCracktroMetadata();
+  const authored = loadSlides()
+    .filter(slide => !slide.summary.startsWith("Band header ("))
+    .map(slide => slide.id);
+  const html = readFileSync(new URL("index.html", DECK), "utf8");
+  const scripts = Array.from(html.matchAll(/<script defer src="\.\/(deck\/[\w-]+\.js|deck\.js)"><\/script>/g), match => match[1]);
+  assert.deepEqual(scripts, [...authored.map(id => `deck/${id}.js`), "deck.js"]);
+  assert.deepEqual(readdirSync(new URL("deck/", DECK)).sort(), authored.map(id => `${id}.js`).sort());
+
+  for (const id of authored) {
+    const registrations = [];
+    const window = { CracktroDeck: { slide: slide => registrations.push(slide) } };
+    runInNewContext(readFileSync(new URL(`deck/${id}.js`, DECK), "utf8"), { window });
+    assert.deepEqual(
+      registrations.map(slide => slide.id),
+      [id]
+    );
+    assert.equal(typeof registrations[0].build, "function", id);
+  }
+});
+
+test("the recorded voice track matches the published captions", async () => {
+  const {
+    slides: { captionHash, loadSlides },
+    readVoiceFingerprint,
+  } = await loadCracktroMetadata();
+  const window = {};
+  runInNewContext(readFileSync(new URL("voice/index.js", DECK), "utf8"), { window });
+  const voice = window.CracktroVoice;
+  const slides = loadSlides();
+  // The existing Qwen3-TTS recordings predate the switch to Kokoro in v0.5.5.
+  const legacyQwenFingerprint = "306b19ecd382";
+  assert.ok([legacyQwenFingerprint, readVoiceFingerprint().fingerprint].includes(voice.config), `unrecognized voice config ${voice.config}`);
+  assert.deepEqual(
+    Object.keys(voice.slides),
+    slides.map(slide => slide.id)
+  );
+  assert.deepEqual(readdirSync(new URL("voice/", DECK)).sort(), ["index.js", ...slides.map(slide => `${slide.id}.webm`)].sort());
+  for (const { id, captions } of slides) {
+    const [hash, duration] = voice.slides[id];
+    assert.equal(hash, captionHash(captions), id);
+    assert.ok(Number.isFinite(duration) && duration > 0, id);
+    const { size } = statSync(new URL(`voice/${id}.webm`, DECK));
+    assert.ok(size > 0 && size / (duration / 60) < 400 * 1024, id);
+  }
 });

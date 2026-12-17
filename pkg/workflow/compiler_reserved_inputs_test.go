@@ -63,7 +63,8 @@ func TestValidateReservedWorkflowInputs(t *testing.T) {
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "is reserved and managed by the compiler")
 			assert.Contains(t, err.Error(), "on."+tc.trigger+".inputs."+tc.input)
-			err = NewCompiler().validateWorkflowData(data, "workflow.md")
+			c := NewCompiler()
+			err = c.validateWorkflowData(c.engineBinding, data, "workflow.md")
 			require.ErrorContains(t, err, "on."+tc.trigger+".inputs."+tc.input+" is reserved")
 		})
 	}

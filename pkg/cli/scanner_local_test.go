@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/gitutil"
+	"github.com/stretchr/testify/require"
 )
 
 func installTestScanner(t *testing.T, dir, name, version string) string {
@@ -200,6 +201,44 @@ func TestLocalScannerCommandsAndDockerFallback(t *testing.T) {
 	if err != nil || zizmorCmd.Path != docker || !strings.Contains(strings.Join(zizmorArgs, " "), ZizmorImage) {
 		t.Fatalf("docker zizmor command: %v, %v, %v", zizmorCmd, zizmorArgs, err)
 	}
+}
+
+func TestLocalZizmorPassesUntrustedPathsAsArguments(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test scanner uses a POSIX shell")
+	}
+
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, ".git"), 0o755))
+	t.Chdir(root)
+
+	scannerDir := t.TempDir()
+	argsFile := filepath.Join(scannerDir, "args")
+	scanner := filepath.Join(scannerDir, "zizmor")
+	script := `#!/bin/sh
+if [ "$#" -eq 1 ] && [ "$1" = "--version" ]; then
+  printf '%s\n' 'zizmor 1.33.1'
+  exit 0
+fi
+printf '%s\n' "$@" > "$SCANNER_ARGS_FILE"
+`
+	require.NoError(t, os.WriteFile(scanner, []byte(script), 0o755))
+	t.Setenv("PATH", scannerDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("SCANNER_ARGS_FILE", argsFile)
+	t.Setenv(localScannerTrustEnv, "true")
+
+	scanPath := "--help;touch unexpected.lock.yml"
+	lockFile := filepath.Join(root, scanPath)
+	require.NoError(t, os.WriteFile(lockFile, nil, 0o600))
+
+	cmd, _, _, err := buildZizmorCommand([]string{lockFile})
+	require.NoError(t, err)
+	require.Equal(t, scanner, cmd.Path)
+	require.NoError(t, cmd.Run())
+	require.Equal(t, []string{
+		"--persona", "auditor", "--format", "json", "./" + scanPath,
+	}, readScannerArgs(t, argsFile))
+	require.NoFileExists(t, filepath.Join(root, "unexpected.lock.yml"))
 }
 
 func TestPrepareDockerImagesUsesLocalScanners(t *testing.T) {

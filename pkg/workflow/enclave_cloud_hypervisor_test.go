@@ -18,10 +18,10 @@ import (
 
 func TestEnclaveCloudHypervisorAWFConfig(t *testing.T) {
 	data := enclaveWorkflowData(true, true, 45, 180)
-	for _, enclave := range data.Slices.Enclaves.Entries {
+	for _, enclave := range data.Enclaves.Entries {
 		enclave.Runtime = "cloud-hypervisor"
 	}
-	config := AWFCommandConfig{EngineName: "copilot", WorkflowData: data, UsesTTY: true}
+	config := AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data), UsesTTY: true}
 	configJSON, err := BuildAWFConfigJSON(config)
 	require.NoError(t, err)
 	require.NoError(t, validateAWFConfigJSON(configJSON))
@@ -47,8 +47,8 @@ func TestEnclaveCloudHypervisorAWFConfig(t *testing.T) {
 	assert.NotContains(t, args, "--container-runtime cloud-hypervisor")
 	assert.Contains(t, args, "--tty")
 	assert.Contains(t, args, "--mount")
-	assert.Equal(t, constants.AWFCloudHypervisorCommand, GetAWFCommandPrefix(data))
-	assert.NotContains(t, strings.Join(generateAWFInstallationStepForWorkflow("v0.28.47", data), "\n"), "--rootless")
+	assert.Equal(t, constants.AWFCloudHypervisorCommand, GetAWFCommandPrefix(NewMainEngineRun(data)))
+	assert.NotContains(t, strings.Join(generateAWFInstallationStepForWorkflow("v0.28.47", NewMainEngineRun(data)), "\n"), "--rootless")
 	assert.NotContains(t, strings.Join(generateFirewallLogParsingStep("enclave", data), "\n"), "--rootless")
 	assert.NotContains(t, args, "--legacy-security")
 	assert.NotContains(t, args, "--enable-host-access")
@@ -65,8 +65,8 @@ func TestEnclaveCloudHypervisorAWFConfig(t *testing.T) {
 
 func TestEnclaveCloudHypervisorConfigExpandsBundlePaths(t *testing.T) {
 	data := enclaveWorkflowData(true, false, 45, 0)
-	data.Slices.Enclaves.Entries[0].Runtime = "cloud-hypervisor"
-	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+	data.Enclaves.Entries[0].Runtime = "cloud-hypervisor"
+	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 	require.NoError(t, err)
 	cmd := exec.Command("bash", "-c", "printf '%s' "+buildAWFConfigPrintfArg(configJSON, false))
 	cmd.Env = append(os.Environ(),
@@ -117,7 +117,6 @@ Run exactly one enclave script to build and test the repository.
 `
 			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 			require.NoError(t, compiler.CompileWorkflow(path))
 			lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(path))
 			require.NoError(t, err)
@@ -174,8 +173,7 @@ enclaves:
 Run exactly one enclave script to inspect the repository.
 `
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-	compiler := NewCompiler()
-	compiler.SetStrictMode(false)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 	require.NoError(t, compiler.CompileWorkflow(path))
 	lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(path))
 	require.NoError(t, err)

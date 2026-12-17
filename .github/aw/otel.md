@@ -77,7 +77,7 @@ Choose the owning span first, then the attribute. Missing attributes mean unknow
 
 | Question | Use | Owner and conditions |
 |---|---|---|
-| Agent latency | Span duration of `gh-aw.<job>.agent` | Dedicated agent span, when `agent_cli_start_ms` and `agent_output.json` timing allow it |
+| Agent latency | Span duration of `invoke_agent <workflow>` (`gh-aw.<job>.agent` with `gen_ai_compat`) | Dedicated agent span, when `agent_cli_start_ms` and `agent_output.json` timing allow it |
 | Job wall time | `gh-aw.action_minutes` (minutes) | Conclusion span; computed as `(end - start) / 60000` |
 | Tokens | `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_write.input_tokens` | Dedicated agent span; otherwise the conclusion span of the job that owns usage. Compatibility mode also emits `gen_ai.usage.cache_creation.input_tokens` and `gen_ai.usage.total_tokens` |
 | AI credits | `gh-aw.aic` (double) | Usage-owning span only; explicit zero is measured, absence is unknown |
@@ -103,7 +103,7 @@ Metrics are gated by `GH_AW_OTEL_METRICS === "true"` (`actions/setup/js/otlp_met
 |---|---|---|---|---|
 | `gh_aw.job.duration` (alias `gh_aw.run.duration`) | Histogram | `s` | Every conclusion | `gh-aw.job.name`, `gh-aw.workflow.name`, `cicd.pipeline.task.run.result`, `gh-aw.engine.id`, `gen_ai.request.model` |
 | `gh_aw.job.errors` (alias `gh_aw.run.errors`) | Counter | `{job}` / `{run}` | Result is `failure`, `timed_out`, or `cancelled` | `cicd.pipeline.task.run.result` |
-| `gen_ai.client.token.usage` | Counter | `{token}` | Jobs that own usage; not emitted when `gen_ai_v1` is opted in | `gen_ai.token.type`, `gen_ai.request.model`, `gh-aw.engine.id` |
+| `gen_ai.client.token.usage` | Counter | `{token}` | Jobs that own usage; only emitted with `OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_compat` | `gen_ai.token.type`, `gen_ai.request.model`, `gh-aw.engine.id` |
 | `gh_aw.tokens.input`, `.output`, `.cache_read`, `.cache_write` | Counter | `{token}` | Jobs that own usage | Same as above |
 | `gen_ai.client.inference.usage.{input,output,cache_read.input,cache_write.input}_tokens` | Counter | `{token}` | Jobs that own usage, with a resolved engine provider; zero is omitted | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.token.modality` |
 | `gen_ai.invoke_agent.duration` | Histogram | `s` | Dedicated agent span exists | `gen_ai.operation.name`, `gen_ai.agent.name`, `error.type` on failure |
@@ -127,13 +127,13 @@ Source evidence is limited to implementation and tests; this table lists emitter
 |---|---|---|---|
 | Job setup | `gh-aw.<job>.setup`, `gh-aw.job.setup` | `actions/setup/js/send_otlp_span.cjs` `sendJobSetupSpan` | Signals, Identity |
 | Job conclusion | `gh-aw.<job>.conclusion`, `gh-aw.job.conclusion` | `send_otlp_span.cjs` `sendJobConclusionSpan`; `action_conclusion_otlp.cjs` | Identity, Query recipes |
-| Agent | Compatibility: `gh-aw.<job>.agent` (`CLIENT`); opt-in: `invoke_agent <workflow>` (`INTERNAL`) | `send_otlp_span.cjs` `sendJobConclusionSpan` (`hasDedicatedAgentSpan`) | Identity, Query recipes |
+| Agent | Default: `invoke_agent <workflow>` (`INTERNAL`); `gen_ai_compat`: `gh-aw.<job>.agent` (`CLIENT`) | `send_otlp_span.cjs` `sendJobConclusionSpan` (`hasDedicatedAgentSpan`) | Identity, Query recipes |
 | Exceptions | `exception` events | `send_otlp_span.cjs` `buildSpanEvents` | Signals |
 | Graders | `grader.result` events; `gh-aw.graders.*` on the agent conclusion span | `send_otlp_span.cjs` `buildGraderTelemetry`, `selectGraderOutputForJob` | Signals, Identity |
 | Evals | `eval.result`, `eval.status` events; `gh-aw.evals.*` | `send_otlp_span.cjs` `buildEvalTelemetry` | Signals |
 | Experiments | `gh-aw.experiment.<name>`, `gh-aw.experiments` | `send_otlp_span.cjs` `buildExperimentAttributes` | Identity |
 | Admission | `gh-aw.admission`, `gh-aw.admission.http` (HTTP spans carry `traceparent`) | `actions/setup/js/check_admission.cjs` `main` | Signals |
-| Work queue | `work_queue.read`, `work_queue.publish` (nested operations fold into the outer span) | `actions/setup/js/work_queue_telemetry.cjs` `observeQueueOperation` (via `otlp.cjs` `logSpan`) | Work-queue attributes |
+| Work queue | `work_queue.read`, `work_queue.publish` (nested operations fold into the outer span) | `pkg/workqueue/telemetry.go` `observeQueueOperation` (exported by `pkg/workqueue/otlp.go`) | Work-queue attributes |
 | Custom spans | `<toolName>.run` | `actions/setup/js/otlp.cjs` `logSpan` | Signals |
 | Session logs | `otel.log` records in the `gh-aw.session` scope | `actions/setup/js/send_otlp_session_logs.cjs` `sendSessionLogs` | Signals |
 | Usage and firewall | `gh-aw.aic`, `gen_ai.usage.*`, `gh-aw.firewall.*`, `gh-aw.mcp.*` on the owning span | `send_otlp_span.cjs` `sendJobConclusionSpan` | Measurements |

@@ -83,9 +83,9 @@ func TestCrushSampleProviderExecution(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
 	assert.True(t, engine.GetCapabilities().MCP)
-	assert.Contains(t, strings.Join(flattenSteps(engine.GetInstallationSteps(&WorkflowData{
-		Name: "Crush", EngineConfig: &EngineConfig{Version: def.Version},
-	})), "\n"), "@charmland/crush@0.98.1")
+	assert.Contains(t, strings.Join(flattenSteps(engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
+		DisplayName: "Crush", Engine: &EngineConfig{Version: def.Version},
+	}))), "\n"), "@charmland/crush@0.98.1")
 	var unexpectedSelectorCalls atomic.Int32
 	unexpectedSelector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		unexpectedSelectorCalls.Add(1)
@@ -730,19 +730,19 @@ func TestCrushTierSelectorCompilerIntegration(t *testing.T) {
 	require.NoError(t, err)
 
 	data := &WorkflowData{
-		Name:         "Crush Auto",
-		Model:        "copilot/auto",
-		EngineConfig: &EngineConfig{ID: "crush", Version: def.Version, ModelCatalogDisabled: true},
-		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: map[string][]string{"auto": {"copilot/gpt-5.6-luna"}}}},
+		DisplayName: "Crush Auto",
+		Model:       "copilot/auto",
+		Engine:      &EngineConfig{ID: "crush", Version: def.Version, ModelCatalogDisabled: true},
+		ModelPolicy: modelpolicy.Resolved{Aliases: map[string][]string{"auto": {"copilot/gpt-5.6-luna"}}},
 	}
-	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	require.NotEmpty(t, steps)
 	execution := strings.Join(steps[len(steps)-1], "\n")
 	assert.Contains(t, execution, "GH_AW_MODEL_CATALOG:")
 	assert.Contains(t, execution, "GH_AW_MODEL_ALIASES:")
 
 	compiler := NewCompiler()
-	artifactPaths := compiler.collectArtifactPaths(data, engine, "/tmp/gh-aw/agent-stdio.log", nil)
+	artifactPaths := compiler.collectPostAgentOutputs(data, engine, "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths
 	assert.Contains(t, artifactPaths, "/tmp/gh-aw/agent/model-resolution.json")
 }
 

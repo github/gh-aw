@@ -38,7 +38,7 @@ Say hello to the world!
 	wd, err := compiler.ParseWorkflowString(markdown, "workflow.md")
 	require.NoError(t, err)
 	assert.NotNil(t, wd)
-	assert.Equal(t, "hello-world", wd.Name)
+	assert.Equal(t, "hello-world", wd.DisplayName)
 }
 
 func TestParseWorkflowString_MissingFrontmatter(t *testing.T) {
@@ -504,8 +504,7 @@ steps:
 # GHES string API pins
 `
 
-	compiler := NewCompiler()
-	compiler.SetGHESCompat(true)
+	compiler := NewFileCompiler(CompilerOptions{GHESCompat: true})
 	wd, err := compiler.ParseWorkflowString(markdown, "workflow.md")
 	require.NoError(t, err)
 
@@ -680,7 +679,7 @@ func TestCompilerReuse_StringAndFileModesDoNotLeak(t *testing.T) {
 		WithSkipValidation(true),
 		WithWorkflowIdentifier("batch-workflow-id"),
 	)
-	compiler.SetQuiet(true)
+	compiler.quiet = true
 	compiler.gitRoot = tmpDir
 	compiler.engineReleaseNow = func() time.Time { return now }
 	compiler.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(*http.Request) (*http.Response, error) {
@@ -707,7 +706,7 @@ String-only prompt body.
 	stringData, err := compiler.ParseWorkflowString(stringWorkflow, "editor.md")
 	require.NoError(t, err)
 	assert.False(t, compiler.inlinePrompt, "ParseWorkflowString must not leave inlinePrompt enabled")
-	assert.Equal(t, "String Mission", stringData.Name)
+	assert.Equal(t, "String Mission", stringData.DisplayName)
 
 	for attempt := range 2 {
 		yamlOut, compileErr := compiler.CompileToYAML(stringData, "editor.md")
@@ -806,7 +805,7 @@ engine:
 		WithSkipValidation(true),
 		WithWorkflowIdentifier("shared-batch-id"),
 	)
-	compiler.SetQuiet(true)
+	compiler.quiet = true
 	compiler.gitRoot = tmpDir
 
 	// Initialize shared caches and batch warnings before running mixed parses/compiles.
@@ -834,8 +833,9 @@ imports:
 	inspectedEngine, err := compiler.ResolveEffectiveEngineID("---\nengine: copilot\n---\n", inspectedPath)
 	require.NoError(t, err)
 	assert.Equal(t, "copilot", inspectedEngine)
-	assert.Equal(t, withImportFile, compiler.markdownPath)
-	require.NotNil(t, compiler.engineCatalog.Get("reuse-custom"), "engine inspection must preserve the active workflow's custom engine")
+	assert.Empty(t, compiler.markdownPath, "parsing and inspection must not install a source on the host")
+	require.NotNil(t, fileData.EngineDefinitions.ByID["reuse-custom"], "engine inspection must preserve the parsed workflow's custom engine")
+	require.Nil(t, compiler.engineCatalog.Get("reuse-custom"), "imports must not modify the host's catalog")
 	require.NoError(t, compiler.CompileWorkflowData(fileData, withImportFile))
 
 	// 2. Next string parse resets custom engine registrations so reuse-custom cannot leak.
@@ -876,14 +876,14 @@ engine: copilot
 `
 	plainData, err := compiler.ParseWorkflowString(plainWorkflow, "plain.md")
 	require.NoError(t, err)
-	compiler.wildcardAppTokenSteps = map[appTokenStepKey]bool{
+	compiler.compileState.wildcardAppTokenSteps = appTokenOrigins{
 		{jobName: "previous", id: "stale", clientID: "id", privateKey: "key"}: true,
 	}
 	_, err = compiler.CompileToYAML(plainData, "plain.md")
 	require.NoError(t, err)
-	assert.Empty(t, compiler.wildcardAppTokenSteps, "CompileToYAML must reset wildcardAppTokenSteps")
+	assert.Empty(t, compiler.compileState.wildcardAppTokenSteps, "CompileToYAML must reset wildcardAppTokenSteps")
 
-	// 6. Back-to-back parses without compiling clear scheduleFriendlyFormats.
+	// 6. Back-to-back parses without compiling keep schedule comments separate.
 	friendlyScheduleWorkflow := `---
 name: friendly-schedule
 on:
@@ -907,14 +907,14 @@ engine: copilot
 	require.NoError(t, err)
 	rawCronData, err := compiler.ParseWorkflowString(rawCronWorkflow, "raw-cron.md")
 	require.NoError(t, err)
-	assert.NotContains(t, rawCronData.Triggers.YAML, "Friendly format:", "second parse must not inherit previous scheduleFriendlyFormats")
+	assert.NotContains(t, rawCronData.Triggers.YAML, "Friendly format:", "second parse must not inherit previous schedule comments")
 
 	// 7. Long-lived caches, batch warnings, and workflowIdentifier stay intact.
 	assert.Same(t, actionCache, compiler.GetSharedActionCache(), "shared actionCache must persist across resets")
 	assert.Same(t, actionResolver, compiler.GetSharedActionResolver(), "shared actionResolver must persist across resets")
 	assert.Same(t, importCache, compiler.getSharedImportCache(), "shared importCache must persist across resets")
 	assert.Equal(t, "shared-batch-id", compiler.workflowIdentifier, "workflowIdentifier must persist across resets")
-	assert.Contains(t, compiler.GetSafeUpdateWarnings(), "existing-batch-warning", "batch warning lists must persist across resets")
+	assert.Contains(t, compiler.BatchReport().SafeUpdateWarnings, "existing-batch-warning", "batch warning lists must persist across resets")
 }
 
 func TestCompileScratchState_IsolatedAcrossCompiles(t *testing.T) {
@@ -960,7 +960,7 @@ Assist with release checks.
 	require.NoError(t, os.WriteFile(richPath, []byte(richWorkflow), 0o600))
 
 	compiler := NewCompiler(WithSkipValidation(true))
-	compiler.SetQuiet(true)
+	compiler.quiet = true
 	compiler.gitRoot = tmpDir
 
 	// Compiling the exact same parsed WorkflowData twice produces byte-identical output.
@@ -1003,21 +1003,23 @@ Do a basic task.
 	engine, err := compiler.getAgenticEngine("copilot")
 	require.NoError(t, err)
 	var directExecSteps, freshExecSteps strings.Builder
-	compiler.generateEngineExecutionSteps(&directExecSteps, simpleData, engine, "/tmp/agent.log")
+	agent := &preparedAgent{data: simpleData, engine: engine}
+	compiler.generateEngineExecutionSteps(compiler.engineBinding, &directExecSteps, agent, "/tmp/agent.log")
 	freshCompiler := NewCompiler(WithSkipValidation(true))
-	freshCompiler.SetQuiet(true)
+	freshCompiler.quiet = true
 	freshCompiler.gitRoot = tmpDir
-	freshCompiler.generateEngineExecutionSteps(&freshExecSteps, simpleData, engine, "/tmp/agent.log")
+	freshCompiler.generateEngineExecutionSteps(freshCompiler.engineBinding, &freshExecSteps, agent, "/tmp/agent.log")
 	assert.Equal(t, freshExecSteps.String(), directExecSteps.String(), "direct generateEngineExecutionSteps must not reuse prior durable plan")
 
 	var directHeader, freshHeader strings.Builder
-	require.NoError(t, compiler.generateManifestHeader(&directHeader, simpleData, nil, nil))
-	require.NoError(t, freshCompiler.generateManifestHeader(&freshHeader, simpleData, nil, nil))
+	require.NoError(t, compiler.generateManifestHeader(&directHeader, simpleData, headerInventory{}))
+	require.NoError(t, freshCompiler.generateManifestHeader(&freshHeader, simpleData, headerInventory{}))
 	assert.Equal(t, freshHeader.String(), directHeader.String(), "direct generateManifestHeader must not reuse prior markdown metadata")
 	assert.NotContains(t, directHeader.String(), "Assist with release checks.")
 
-	directDetection := strings.Join(compiler.buildPrepareDetectionFilesStep(simpleData), "")
-	assert.NotContains(t, directDetection, "GH_AW_DEFERRED_", "direct buildPrepareDetectionFilesStep must not reuse prior deferred prompt expressions")
+	var substitution strings.Builder
+	compiler.generateDeferredPromptSubstitutionStep(compiler.engineBinding, &substitution, simpleData, nil)
+	assert.Empty(t, substitution.String(), "no deferred bindings means no substitution step")
 
 	// Reusing the same compiler for a simpler full compile matches a fresh compiler byte-for-byte.
 	reusedOutput, err := compiler.CompileToYAML(simpleData, "simple.md")
@@ -1068,11 +1070,11 @@ Check runtime setup.
 
 	lockPath := filepath.Join(workflowsDir, "dynamic-secret.lock.yml")
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
-	compiler.SetQuiet(true)
+	compiler.quiet = true
 	compiler.gitRoot = tmpDir
-	compiler.SetPriorManifests(map[string]*GHAWManifest{
+	compiler.priorManifests = map[string]*GHAWManifest{
 		filepath.Clean(lockPath): {Version: currentGHAWManifestVersion},
-	})
+	}
 
 	data, err := compiler.ParseWorkflowFile(workflowPath)
 	require.NoError(t, err)
@@ -1093,7 +1095,7 @@ Check runtime setup.
 
 	// Safe update must detect the newly introduced computed secret selector via CompileResult.
 	expectedSelectorHash := normalizeDynamicSecretReferences([]string{"${{ secrets[inputs.secret_name] }}"})[0]
-	warnings := compiler.GetSafeUpdateWarnings()
+	warnings := compiler.BatchReport().SafeUpdateWarnings
 	require.NotEmpty(t, warnings, "safe update should warn on newly introduced computed secret selector")
 	assert.Contains(t, strings.Join(warnings, "\n"), expectedSelectorHash)
 
@@ -1104,31 +1106,31 @@ Check runtime setup.
 
 	// Dry-run compilation also returns computed secret selectors directly without copy-back.
 	dryRunCompiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
-	dryRunCompiler.SetQuiet(true)
-	dryRunCompiler.SetDryRun(true)
+	dryRunCompiler.quiet = true
+	dryRunCompiler.dryRun = true
 	dryRunCompiler.gitRoot = tmpDir
-	dryRunCompiler.SetPriorManifests(map[string]*GHAWManifest{
+	dryRunCompiler.priorManifests = map[string]*GHAWManifest{
 		filepath.Clean(lockPath): {Version: currentGHAWManifestVersion},
-	})
+	}
 
 	dryRunResult, err := dryRunCompiler.CompileWorkflowDataWithResult(data, workflowPath)
 	require.NoError(t, err)
 	require.NotNil(t, dryRunResult)
 	assert.Contains(t, dryRunResult.DynamicSecretReferences, "${{ secrets[inputs.secret_name] }}")
 	assert.Equal(t, GetCompiledVersionForEmission(dryRunCompiler.version), dryRunResult.CompiledVersion)
-	dryRunWarnings := dryRunCompiler.GetSafeUpdateWarnings()
+	dryRunWarnings := dryRunCompiler.BatchReport().SafeUpdateWarnings
 	require.NotEmpty(t, dryRunWarnings, "dry-run safe update should still warn on newly introduced computed secret selector")
 	assert.Contains(t, strings.Join(dryRunWarnings, "\n"), expectedSelectorHash)
 	assert.Empty(t, dryRunResult.RuntimeRequirements, "dry-run removes authored steps so python runtime is not rendered")
 
 	// Toggling schema/package validation must not alter dry-run CompileResult.RuntimeRequirements.
 	dryRunValidatedCompiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false))
-	dryRunValidatedCompiler.SetQuiet(true)
-	dryRunValidatedCompiler.SetDryRun(true)
+	dryRunValidatedCompiler.quiet = true
+	dryRunValidatedCompiler.dryRun = true
 	dryRunValidatedCompiler.gitRoot = tmpDir
-	dryRunValidatedCompiler.SetPriorManifests(map[string]*GHAWManifest{
+	dryRunValidatedCompiler.priorManifests = map[string]*GHAWManifest{
 		filepath.Clean(lockPath): {Version: currentGHAWManifestVersion},
-	})
+	}
 	dryRunValidatedResult, err := dryRunValidatedCompiler.CompileWorkflowDataWithResult(data, workflowPath)
 	require.NoError(t, err)
 	assert.Equal(t, dryRunResult.RuntimeRequirements, dryRunValidatedResult.RuntimeRequirements, "dry-run runtime inventory must not change when validation is enabled")
@@ -1162,7 +1164,7 @@ strict: false
 `), 0o600))
 
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
-	compiler.SetQuiet(true)
+	compiler.quiet = true
 	compiler.gitRoot = tmpDir
 	compiler.actionCache = NewActionCache(tmpDir)
 	compiler.actionResolver = NewActionResolver(compiler.actionCache)
@@ -1207,6 +1209,8 @@ func TestCompileResult_SafeOutputActionFailuresSurviveRecompile(t *testing.T) {
 on: workflow_dispatch
 engine: copilot
 strict: false
+steps:
+  - uses: unknown-org/source-action@v2
 safe-outputs:
   actions:
     custom-output:
@@ -1219,13 +1223,16 @@ safe-outputs:
 `), 0o600))
 
 	compiler := NewCompiler(WithSkipValidation(true))
-	compiler.SetQuiet(true)
+	compiler.quiet = true
 	compiler.gitRoot = dir
 	compiler.actionCache = NewActionCache(dir)
 	compiler.actionResolver = NewActionResolver(compiler.actionCache)
 	compiler.actionResolver.offline = true
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
+	require.Len(t, data.Document.UnresolvedActions, 1)
+	sourceFailure := data.Document.UnresolvedActions[0]
+	require.Equal(t, "unknown-org/source-action", sourceFailure.Repo)
 	require.Len(t, data.SafeOutputs.Actions, 2)
 	for _, action := range data.SafeOutputs.Actions {
 		action.Inputs = map[string]*ActionYAMLInput{}
@@ -1247,20 +1254,31 @@ safe-outputs:
 		}
 		assert.Equal(t, []GHAWManifestResolutionFailure{
 			{Repo: "unknown-org/another-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"},
+			{Repo: "unknown-org/source-action", Ref: "v2", ErrorType: "dynamic_resolution_failed"},
 			{Repo: "unknown-org/unpinned-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"},
 		}, failures)
 		for _, failure := range failures {
 			assert.Contains(t, manifest.ResolutionFailures, failure)
 		}
+		require.Len(t, data.Document.UnresolvedActions, 1)
+		assert.Equal(t, sourceFailure, data.Document.UnresolvedActions[0])
 		for _, action := range data.SafeOutputs.Actions {
 			assert.Empty(t, action.ResolvedRef, "compilation must not store fallback refs on parsed actions")
 		}
 	}
+
+	cleanPath := filepath.Join(dir, "clean.md")
+	require.NoError(t, os.WriteFile(cleanPath, []byte("---\non: workflow_dispatch\nengine: copilot\nstrict: false\n---\n# Clean\n"), 0o600))
+	clean, err := compiler.ParseWorkflowFile(cleanPath)
+	require.NoError(t, err)
+	result, err := compiler.CompileWorkflowDataWithResult(clean, cleanPath)
+	require.NoError(t, err)
+	assert.Empty(t, result.ActionResolutionFailures)
 }
 
 func TestCompileResult_RuntimeSetupPreservesParsedSteps(t *testing.T) {
 	compiler := NewCompiler(WithSkipValidation(true))
-	compiler.SetQuiet(true)
+	compiler.quiet = true
 	const filename = "runtime-setup.md"
 	data, err := compiler.ParseWorkflowString(`---
 on: workflow_dispatch
@@ -1275,18 +1293,18 @@ steps:
 # Runtime setup
 `, filename)
 	require.NoError(t, err)
-	steps := data.CustomSteps
+	steps := data.Steps
 
 	first, err := compiler.CompileToYAML(data, filename)
 	require.NoError(t, err)
 	const npmCacheLine = `(?m)^[ \t]+cache: ['"]?npm['"]?[ \t]*$`
 	assert.Regexp(t, npmCacheLine, first)
-	require.Equal(t, steps, data.CustomSteps)
+	require.Equal(t, steps, data.Steps)
 
 	second, err := compiler.CompileToYAML(data, filename)
 	require.NoError(t, err)
 	assert.Regexp(t, npmCacheLine, second)
-	assert.Equal(t, steps, data.CustomSteps)
+	assert.Equal(t, steps, data.Steps)
 }
 
 func TestCompileCaches_IsolatedAcrossCompiles(t *testing.T) {
@@ -1294,7 +1312,7 @@ func TestCompileCaches_IsolatedAcrossCompiles(t *testing.T) {
 		WithNoEmit(true),
 		WithSkipValidation(true),
 	)
-	compiler.SetQuiet(true)
+	compiler.quiet = true
 
 	// 1. Valid workflow with concurrency, explicit GitHub toolsets, and custom allowed domains:
 	// compiling the exact same parsed WorkflowData twice produces byte-identical output and
@@ -1373,7 +1391,7 @@ tools:
 		WithNoEmit(true),
 		WithSkipValidation(true),
 	)
-	freshCompiler.SetQuiet(true)
+	freshCompiler.quiet = true
 	freshOtherData, err := freshCompiler.ParseWorkflowString(otherWorkflow, "other.md")
 	require.NoError(t, err)
 	freshOtherOutput, err := freshCompiler.CompileToYAML(freshOtherData, "other.md")
@@ -1399,7 +1417,7 @@ network: {}
 	assert.NotContains(t, reusedEmptyOutput, "example.com")
 
 	freshEmptyCompiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
-	freshEmptyCompiler.SetQuiet(true)
+	freshEmptyCompiler.quiet = true
 	freshEmptyData, err := freshEmptyCompiler.ParseWorkflowString(emptyNetworkWorkflow, "empty-network.md")
 	require.NoError(t, err)
 	freshEmptyOutput, err := freshEmptyCompiler.CompileToYAML(freshEmptyData, "empty-network.md")
@@ -1488,12 +1506,12 @@ network:
 	assert.Equal(t, compileState{}, compiler.compileState)
 }
 
-func TestPermissionsCache_PerCompileStateAndErrorPreservation(t *testing.T) {
+func TestResolvedPermissions_RepeatedCompilation(t *testing.T) {
 	compiler := NewCompiler(WithSkipValidation(true))
-	compiler.SetQuiet(true)
+	compiler.quiet = true
 
 	validWorkflow := `---
-name: permissions-cache-parity
+name: permissions-parity
 on: pull_request
 strict: false
 engine: copilot
@@ -1506,47 +1524,36 @@ permissions:
   pull-requests: read
 ---
 
-# Permissions Cache Parity
+# Permissions Parity
 
 Review the pull request.
 `
-	data, err := compiler.ParseWorkflowString(validWorkflow, "permissions-cache-parity.md")
+	data, err := compiler.ParseWorkflowString(validWorkflow, "permissions-parity.md")
 	require.NoError(t, err)
-	assert.Equal(t, compileState{}, compiler.compileState, "parsing must not leave per-compile permissions cache populated")
+	assert.Equal(t, compileState{}, compiler.compileState, "parsing must not leave compile state populated")
 
-	firstOutput, err := compiler.CompileToYAML(data, "permissions-cache-parity.md")
+	firstOutput, err := compiler.CompileToYAML(data, "permissions-parity.md")
 	require.NoError(t, err)
-	assert.Equal(t, compileState{}, compiler.compileState, "permissions cache must be cleared once compilation finishes")
+	assert.Equal(t, compileState{}, compiler.compileState, "compile state must be cleared once compilation finishes")
 
-	secondOutput, err := compiler.CompileToYAML(data, "permissions-cache-parity.md")
+	secondOutput, err := compiler.CompileToYAML(data, "permissions-parity.md")
 	require.NoError(t, err)
 	assert.Equal(t, firstOutput, secondOutput, "compiling the same parsed workflow twice must produce identical output")
 	assert.Equal(t, compileState{}, compiler.compileState)
 
 	// Invalid permission scope name errors must be preserved across repeated compiles
-	// of the same parsed WorkflowData and must not leak cached state after failure.
+	// of the same parsed WorkflowData and must not leak state after failure.
 	invalidScopeData := *data
-	invalidScopeData.Permissions = "permissions:\n  contnts: read\n"
+	invalidScopeData.Permissions = extractPermissions(map[string]any{"permissions": map[string]any{"contnts": "read"}})
 
-	_, err = compiler.CompileToYAML(&invalidScopeData, "permissions-cache-parity.md")
+	_, err = compiler.CompileToYAML(&invalidScopeData, "permissions-parity.md")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "contnts")
-	assert.Equal(t, compileState{}, compiler.compileState, "permissions cache must be cleared when compilation fails")
+	assert.Equal(t, compileState{}, compiler.compileState, "compile state must be cleared when compilation fails")
 
-	_, err = compiler.CompileToYAML(&invalidScopeData, "permissions-cache-parity.md")
+	_, err = compiler.CompileToYAML(&invalidScopeData, "permissions-parity.md")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "contnts")
 	assert.Equal(t, compileState{}, compiler.compileState)
 
-	// Within a compile, cachedPermissions reuses the same parsed *Permissions for identical raw
-	// permissions and invalidates cleanly if called directly with different permissions.
-	firstPerms := compiler.cachedPermissions(data)
-	secondPerms := compiler.cachedPermissions(data)
-	assert.Same(t, firstPerms, secondPerms, "repeated lookups for identical permissions should hit the per-compile cache")
-	assert.True(t, firstPerms.HasContentsReadAccess())
-
-	otherData := &WorkflowData{Permissions: "permissions: {}"}
-	otherPerms := compiler.cachedPermissions(otherData)
-	assert.NotSame(t, firstPerms, otherPerms, "different raw permissions must not return a stale cached value")
-	assert.False(t, otherPerms.HasContentsReadAccess())
 }

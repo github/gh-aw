@@ -52,7 +52,6 @@ imports:
 timeout-minutes: 30
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: sessions_analyzed
     question: Did the agent analyze Copilot sessions from the last 14 days?

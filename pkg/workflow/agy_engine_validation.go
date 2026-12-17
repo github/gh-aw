@@ -36,7 +36,7 @@ func validateAgyEngineConfig(config *EngineConfig, budgetsCfg budgets.Config) er
 		config.HarnessBackoffMultiplier != "" || config.HarnessMaxDelayMs != "" || config.HarnessWatchdogTimeoutMs != "" {
 		return errors.New("experimental agy does not support engine.harness or engine.driver overrides; its verified timeout and authentication profile must not be replaced")
 	}
-	if config.deprecatedMaxTurns != "" || config.MaxContinuations > 0 {
+	if config.DeprecatedMaxTurns != "" || config.MaxContinuations > 0 {
 		return errors.New("experimental agy does not support max-turns or max-continuations; use max-turn-cache-misses, max-ai-credits and timeout-minutes to bound execution")
 	}
 	if config.Version != "" && config.Version != string(constants.DefaultAgyVersion) && config.Version != "1.3.3" && config.Version != "1.3.1" && !strings.Contains(config.Version, "${{") {

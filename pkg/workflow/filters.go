@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var filtersLog = logger.New("workflow:filters")
@@ -195,31 +195,36 @@ func (c *Compiler) applyPullRequestStackFilter(data *WorkflowData, frontmatter m
 		data.If = RenderCondition(conditionTree)
 	} else {
 		// For max-stack: N > 1, GitHub Actions expressions do not support arithmetic
-		// operators (+, -, etc.), so we inject a PreStep that uses bash arithmetic instead.
-		// The step exits 1 if this PR is not in the top N layers, stopping all subsequent
-		// default-condition steps from running (they use if: success() by default).
-		stackGateStep := fmt.Sprintf(
-			"- name: \"Stack position gate (max-stack: %d)\"\n"+
-				"  if: (github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && github.event.pull_request.stack != null\n"+
-				"  env:\n"+
-				"    STACK_POSITION: ${{ github.event.pull_request.stack.position }}\n"+
-				"    STACK_SIZE: ${{ github.event.pull_request.stack.size }}\n"+
-				"  run: |\n"+
-				"    max_stack=%d\n"+
-				"    if (( STACK_POSITION + max_stack <= STACK_SIZE )); then\n"+
-				"      printf '## Stack gate\\n\\nRun skipped: stack position %%s is not in the top %%s of %%s.\\n' \\\n"+
-				"        \"$STACK_POSITION\" \"$max_stack\" \"$STACK_SIZE\" >> \"$GITHUB_STEP_SUMMARY\"\n"+
-				"      exit 1\n"+
-				"    fi\n",
-			maxStack, maxStack,
-		)
-
-		if data.GeneratedPreSteps == "" {
-			data.GeneratedPreSteps = "pre-steps:\n" + stackGateStep
-		} else {
-			data.GeneratedPreSteps = strings.TrimRight(data.GeneratedPreSteps, "\n") + "\n" + stackGateStep
-		}
+		// operators (+, -, etc.), so emission injects a PreStep that uses bash arithmetic
+		// instead. Record the resolved max-stack limit on Triggers so pre-steps are
+		// rendered during job building without storing generated YAML on WorkflowData.
+		data.Triggers.PullRequestMaxStack = maxStack
 	}
+}
+
+// generatedPreSteps builds compiler-owned pre-steps for the current workflow during
+// emission so WorkflowData carries only resolved trigger settings, never generated YAML.
+func generatedPreSteps(data *WorkflowData) string {
+	if data == nil || data.Triggers.PullRequestMaxStack <= 1 {
+		return ""
+	}
+	maxStack := data.Triggers.PullRequestMaxStack
+	stackGateStep := fmt.Sprintf(
+		"- name: \"Stack position gate (max-stack: %d)\"\n"+
+			"  if: (github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && github.event.pull_request.stack != null\n"+
+			"  env:\n"+
+			"    STACK_POSITION: ${{ github.event.pull_request.stack.position }}\n"+
+			"    STACK_SIZE: ${{ github.event.pull_request.stack.size }}\n"+
+			"  run: |\n"+
+			"    max_stack=%d\n"+
+			"    if (( STACK_POSITION + max_stack <= STACK_SIZE )); then\n"+
+			"      printf '## Stack gate\\n\\nRun skipped: stack position %%s is not in the top %%s of %%s.\\n' \\\n"+
+			"        \"$STACK_POSITION\" \"$max_stack\" \"$STACK_SIZE\" >> \"$GITHUB_STEP_SUMMARY\"\n"+
+			"      exit 1\n"+
+			"    fi\n",
+		maxStack, maxStack,
+	)
+	return "pre-steps:\n" + stackGateStep
 }
 
 func hasStackFilterTrigger(onValue any) bool {
@@ -303,11 +308,7 @@ func extractStackMaxStackFromMap(onMap map[string]any) (int, bool) {
 	return 0, false
 }
 
-type labelFilter struct {
-	event              string
-	names              []string
-	labeled, unlabeled bool
-}
+type labelFilter = model.LabelFilter
 
 func decodeLabelFilters(on map[string]any) []labelFilter {
 	var filters []labelFilter
@@ -320,7 +321,7 @@ func decodeLabelFilters(on map[string]any) []labelFilter {
 		types := parseStringSliceAny(config["types"], filtersLog)
 		labeled, unlabeled := slices.Contains(types, "labeled"), slices.Contains(types, "unlabeled")
 		if len(names) > 0 && (labeled || unlabeled) {
-			filters = append(filters, labelFilter{event: event, names: names, labeled: labeled, unlabeled: unlabeled})
+			filters = append(filters, labelFilter{Event: event, Names: names, Labeled: labeled, Unlabeled: unlabeled})
 		}
 	}
 	return filters
@@ -328,7 +329,7 @@ func decodeLabelFilters(on map[string]any) []labelFilter {
 
 func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 	var labelConditions []ConditionNode
-	for _, filter := range data.Triggers.labelFilters {
+	for _, filter := range data.Triggers.LabelFilters {
 		// Build condition for this event section
 		// The condition should be:
 		// (event_name != 'issues' OR action != 'labeled' OR label.name in names) AND
@@ -336,7 +337,7 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 
 		// For each label name, create a condition
 		var labelNameConditions []ConditionNode
-		for _, labelName := range filter.names {
+		for _, labelName := range filter.Names {
 			labelNameConditions = append(labelNameConditions, BuildEquals(
 				BuildPropertyAccess("github.event.label.name"),
 				BuildStringLiteral(labelName),
@@ -354,11 +355,11 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 		// Build conditions for labeled and unlabeled
 		var sectionCondition ConditionNode
 
-		if filter.labeled && filter.unlabeled {
+		if filter.Labeled && filter.Unlabeled {
 			// Both labeled and unlabeled: check for either action
 			notThisEvent := BuildNotEquals(
 				BuildPropertyAccess("github.event_name"),
-				BuildStringLiteral(filter.event),
+				BuildStringLiteral(filter.Event),
 			)
 
 			notLabeledAction := BuildNotEquals(
@@ -380,11 +381,11 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 					Right: labelNameMatch,
 				},
 			}
-		} else if filter.labeled {
+		} else if filter.Labeled {
 			// Only labeled
 			notThisEvent := BuildNotEquals(
 				BuildPropertyAccess("github.event_name"),
-				BuildStringLiteral(filter.event),
+				BuildStringLiteral(filter.Event),
 			)
 
 			notLabeledAction := BuildNotEquals(
@@ -400,11 +401,11 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 					Right: labelNameMatch,
 				},
 			}
-		} else if filter.unlabeled {
+		} else if filter.Unlabeled {
 			// Only unlabeled
 			notThisEvent := BuildNotEquals(
 				BuildPropertyAccess("github.event_name"),
-				BuildStringLiteral(filter.event),
+				BuildStringLiteral(filter.Event),
 			)
 
 			notUnlabeledAction := BuildNotEquals(

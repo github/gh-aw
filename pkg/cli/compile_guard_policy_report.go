@@ -112,21 +112,18 @@ func formatGuardPolicyDryRunReport(report *guardPolicyDryRunReport) string {
 // printGuardPolicyDryRunReport prints a compile-time guard-policy dry-run
 // report to stderr when strict compilation is enabled and the workflow uses GitHub tools.
 func printGuardPolicyDryRunReport(workflowName string, workflowData *workflow.WorkflowData, strict bool) {
-	if !strict || workflowData == nil || workflowData.ParsedTools == nil {
+	if !strict || workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
 		guardPolicyReportLog.Print("Strict mode disabled or tools not parsed, skipping guard-policy dry-run report")
 		return
 	}
-	if workflowData.Tools["github"] == false {
-		return
-	}
 
-	report := buildGuardPolicyDryRunReport(workflowName, workflowData.ParsedTools.GitHub)
+	report := buildGuardPolicyDryRunReport(workflowName, workflowData.Tools.GitHub)
 	if report == nil {
 		return
 	}
 	report.PRContentNote = !report.Lockdown &&
-		workflowData.ParsedTools.GitHub.MinIntegrity != workflow.GitHubIntegrityNone &&
-		workflowData.PRTriggerExposesPullRequestRead()
+		workflowData.Tools.GitHub.MinIntegrity != workflow.GitHubIntegrityNone &&
+		workflow.PRTriggerExposesPullRequestRead(workflowData)
 
 	guardPolicyReportLog.Printf("Printing guard-policy dry-run report for workflow: %s", workflowName)
 	fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(formatGuardPolicyDryRunReport(report)))

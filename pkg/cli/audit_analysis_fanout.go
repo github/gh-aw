@@ -143,7 +143,7 @@ func launchJobDetailsAnalysis(g *errgroup.Group, gctx context.Context, results *
 		if err := gctx.Err(); err != nil {
 			return err
 		}
-		jobDetails, failedJobCount, err := fetchJobDetailsWithCounts(gctx, runID, runOutputDir, verbose)
+		jobDetails, failedJobCount, err := fetchJobDetailsWithCounts(gctx, jobDetailsTarget{runID: runID}, runOutputDir, verbose)
 		if err != nil {
 			if gctx.Err() != nil {
 				return gctx.Err()

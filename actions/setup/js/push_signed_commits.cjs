@@ -8,16 +8,41 @@
  */
 
 const { ERR_API, ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
+const { createHash, randomUUID } = require("node:crypto");
 const { loadTemporaryIdMapFromResolved, replaceTemporaryIdReferencesInPatch, TEMPORARY_ID_CANDIDATE_REFERENCE_PATTERN } = require("./temporary_id.cjs");
 const { checkFileProtectionPostApply } = require("./manifest_file_helpers.cjs");
 const { backfillCommitObjects } = require("./git_helpers.cjs");
 const { overridePersistedExtraheader, restorePersistedExtraheader } = require("./git_auth_helpers.cjs");
-const { getErrorMessage } = require("./error_helpers.cjs");
+const { getErrorMessage, getErrorStatus } = require("./error_helpers.cjs");
+const { isTransientError, isWorkflowsScopeTimeoutError } = require("./error_recovery.cjs");
 const { getPromptPath, renderTemplateFromFile } = require("./messages_core.cjs");
 const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
-const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
-const { createClaimEffectBatch, withClaimEffectBatch, discardClaimEffectBatch } = require("./work_queue_claim_scope.cjs");
+const {
+  withGitClaimEffects,
+  claimGraphqlRequestState,
+  isClaimEffectClient,
+  currentClaimHandle,
+  readClaimScopeContext,
+  createClaimEffectBatch,
+  withClaimEffectBatch,
+  discardClaimEffectBatch,
+  reconcileClaimEffect,
+} = require("./work_queue_client.cjs");
 const ERROR_CODE_PREFIX_RE = /^(?:ERR_[A-Z_]+|E\d{3}):\s*/;
+const AMBIGUOUS_NETWORK_ERROR_CODES = new Set([
+  "ABORT_ERR",
+  "ECONNABORTED",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EAI_AGAIN",
+  "ENOTFOUND",
+  "EPIPE",
+  "ETIMEDOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_SOCKET",
+]);
 
 /**
  * Capture Git output instead of writing it directly to process streams, where
@@ -163,6 +188,107 @@ class PushSignedCommitsBaseMoved extends Error {
     super(`${ERR_API}: branch ${branch} moved from ${baseRefOid || "an unresolved base"} to ${remoteHeadOid || "no readable head"} after this commit was prepared`);
     this.name = "PushSignedCommitsBaseMoved";
   }
+}
+
+class SignedCommitPublicationUnconfirmed extends Error {
+  constructor(branchOrCause, cause, evidenceError) {
+    const branch = typeof branchOrCause === "string" ? branchOrCause : "unknown";
+    const mutationError = typeof branchOrCause === "string" ? cause : branchOrCause;
+    const category = publicationFailureCategory(mutationError);
+    const evidence = evidenceError ? `; remote evidence read failed (${publicationFailureCategory(evidenceError)})` : "";
+    super(`${ERR_API}: Signed commit publication on branch '${diagnosticBranch(branch)}' is indeterminate after ${category}${evidence}; inspect the remote branch before retrying`, { cause: mutationError });
+    this.operation_outcome = "indeterminate";
+    this.branch = diagnosticBranch(branch);
+    this.error_category = category;
+    if (evidenceError) this.evidence_error_category = publicationFailureCategory(evidenceError);
+  }
+}
+
+function diagnosticBranch(branch) {
+  return (
+    String(branch)
+      .replace(/[^A-Za-z0-9._/-]/g, "_")
+      .slice(0, 120) || "unknown"
+  );
+}
+
+function publicationFailureCategory(error) {
+  let current = error;
+  for (let depth = 0; current && depth < 8; depth++) {
+    const status = getErrorStatus(current);
+    if (status !== undefined) return `HTTP ${status}`;
+    if (typeof current === "object" && current !== null && typeof current.code === "string" && AMBIGUOUS_NETWORK_ERROR_CODES.has(current.code)) return `network error ${current.code}`;
+    current = typeof current === "object" && current !== null ? current.cause || current.originalError : undefined;
+  }
+  const message = getErrorMessage(error).toLowerCase();
+  if (/fetch failed|network error|timed?\s*out|timeout|socket hang up|connection reset|connection refused|econnreset|enotfound|etimedout|econnrefused|econnaborted/.test(message)) return "network transport failure";
+  return "unclassified transport error";
+}
+
+function isAmbiguousPublicationError(error) {
+  let current = error;
+  let networkError = false;
+  let status;
+  for (let depth = 0; current && depth < 8; depth++) {
+    if (isWorkflowsScopeTimeoutError(current)) return false;
+    status ??= getErrorStatus(current);
+    if (typeof current === "object" && current !== null && typeof current.code === "string" && AMBIGUOUS_NETWORK_ERROR_CODES.has(current.code)) networkError = true;
+    current = typeof current === "object" && current !== null ? current.cause || current.originalError : undefined;
+  }
+  if (status !== undefined) return status === 408 || status >= 500;
+  return networkError || /fetch failed|network error|timed?\s*out|timeout|socket hang up|connection reset|connection refused|econnreset|enotfound|etimedout|econnrefused|econnaborted/i.test(getErrorMessage(error));
+}
+
+/**
+ * Verify the full tree delta against the actual GraphQL payload, which may
+ * differ from the local tree after temporary ID substitution.
+ * @param {any} git
+ * @param {{owner: string, repo: string}} repository
+ * @param {string} head
+ * @param {string} parent
+ * @param {string} message
+ * @param {{additions: Array<{path: string, contents: string}>, deletions: Array<{path: string}>}} changes
+ */
+async function matchesSignedCommit(git, repository, head, parent, message, changes) {
+  const { data: commit } = await git.getCommit({ ...repository, commit_sha: head });
+  if (commit?.sha !== head || commit.parents?.length !== 1 || commit.parents[0]?.sha !== parent || commit.verification?.verified !== true || commit.message?.trimEnd() !== message) return false;
+  const { data: base } = await git.getCommit({ ...repository, commit_sha: parent });
+  if (base?.sha !== parent) return false;
+
+  const readTree = async treeOid => {
+    if (!OID_PATTERN.test(treeOid)) return;
+    const { data } = await git.getTree({ ...repository, tree_sha: treeOid, recursive: "1" });
+    if (data?.sha !== treeOid || data.truncated !== false || !Array.isArray(data.tree)) return;
+    const leaves = new Map();
+    const paths = new Set();
+    const directories = new Set();
+    for (const { path, sha, mode, type } of data.tree) {
+      if (typeof path !== "string" || paths.has(path) || !OID_PATTERN.test(sha)) return;
+      paths.add(path);
+      if (type === "tree" && mode === "040000") directories.add(path);
+      else leaves.set(path, `${type}:${mode}:${sha}`);
+    }
+    // Nonempty directories are implied by their leaves. Reject empty or
+    // incomplete directory entries rather than ignoring unverified tree changes.
+    const parents = new Set();
+    for (const path of leaves.keys()) {
+      for (let slash = path.lastIndexOf("/"); slash !== -1; slash = path.lastIndexOf("/", slash - 1)) {
+        if (slash === 0) return;
+        parents.add(path.slice(0, slash));
+      }
+    }
+    if (parents.size !== directories.size || [...parents].some(path => !directories.has(path))) return;
+    return leaves;
+  };
+  const [expected, actual] = await Promise.all([readTree(base.tree?.sha), readTree(commit.tree?.sha)]);
+  if (!expected || !actual) return false;
+  for (const { path } of changes.deletions) expected.delete(path);
+  for (const { path, contents } of changes.additions) {
+    const bytes = Buffer.from(contents, "base64");
+    const oid = createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+    expected.set(path, `blob:100644:${oid}`);
+  }
+  return expected.size === actual.size && [...expected].every(([path, entry]) => actual.get(path) === entry);
 }
 
 /**
@@ -350,14 +476,19 @@ async function lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken
  * @param {string} [opts.pushToken]
  * @param {() => void} [opts.assertTransportUnchanged]
  * @param {boolean} [opts.requireExistingBranch]
+ * @param {boolean} [opts.requireAbsentBranch]
+ * @param {() => Promise<void>} [opts.beforeBranchUpdate]
  * @param {string} [opts.expectedRemoteHead] - Push only while the remote branch is exactly this commit
  * @returns {Promise<string>}
  */
-async function pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken, assertTransportUnchanged, requireExistingBranch, expectedRemoteHead }) {
+async function pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken, assertTransportUnchanged, requireExistingBranch, expectedRemoteHead, requireAbsentBranch, beforeBranchUpdate }) {
   const pushOnce = async () => {
     const pushArgs = ["push"];
+    if (requireAbsentBranch) pushArgs.push("--porcelain");
     if (expectedRemoteHead) {
       pushArgs.push(`--force-with-lease=refs/heads/${branch}:${expectedRemoteHead}`);
+    } else if (requireAbsentBranch) {
+      pushArgs.push(`--force-with-lease=refs/heads/${branch}:`);
     } else if (requireExistingBranch) {
       const expectedHead = await lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken);
       if (!expectedHead) throw new Error(`${ERR_API}: Branch ${branch} no longer exists; refusing to recreate it`);
@@ -365,9 +496,10 @@ async function pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl
       if (ancestor.exitCode !== 0) throw new Error(`${ERR_API}: non-fast-forward update to ${branch} refused`);
       pushArgs.push(`--force-with-lease=refs/heads/${branch}:${expectedHead}`);
     }
-    pushArgs.push(pushRemoteUrl || "origin", branch);
-    await require("./work_queue_git_effects.cjs").assertGitPushAuthorized({ remote: pushRemoteUrl || "origin", branch, cwd, gitAuthEnv });
+    pushArgs.push(pushRemoteUrl || "origin", expectedRemoteHead ? `refs/heads/${branch}:refs/heads/${branch}` : branch);
+    await require("./work_queue_client.cjs").assertGitPushAuthorized({ remote: pushRemoteUrl || "origin", branch, cwd, gitAuthEnv });
     assertTransportUnchanged?.();
+    await beforeBranchUpdate?.();
     const result = await getGitExecOutput(pushArgs, {
       cwd,
       env: { ...process.env, ...(gitAuthEnv || {}) },
@@ -379,13 +511,16 @@ async function pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl
       const detail = redactDiagnosticSecrets(output, secrets).content;
       throw new Error(`${ERR_SYSTEM}: git push failed (exit code ${result.exitCode}): ${detail}${getWorkflowPermissionHint(detail)}`);
     }
+    if (requireAbsentBranch && !result.stdout.split("\n").some(line => line.startsWith("*\t") && line.split("\t")[1]?.endsWith(`:refs/heads/${branch}`))) {
+      throw new Error(`${ERR_API}: Branch ${branch} was not created by this push; refusing to reuse it`);
+    }
     return resolveLocalHeadSha(cwd);
   };
   if (!pushRemoteUrl || !pushToken) {
     return pushOnce();
   }
 
-  await require("./work_queue_git_effects.cjs").assertGitPushAuthorized({ remote: pushRemoteUrl, branch, cwd, gitAuthEnv });
+  await require("./work_queue_client.cjs").assertGitPushAuthorized({ remote: pushRemoteUrl, branch, cwd, gitAuthEnv });
   const githubServerUrl = (process.env.GITHUB_SERVER_URL || "https://github.com").replace(/\/+$/, "");
   let previousExtraheaders = [];
   let overrideApplied = false;
@@ -470,11 +605,15 @@ async function resolveLocalHeadSha(cwd) {
  * @param {boolean} [opts.allowGitPushFallback=true] - When false, refuse any fallback path that would use direct git push
  * @param {boolean} [opts.requireBaseRefMatch=false] - Commit only while the remote head is still baseRef; a moved head is reported without rebasing or falling back to git push
  * @param {boolean} [opts.requireExistingBranch=false] - Never recreate a deleted target branch
+ * @param {boolean} [opts.requireAbsentBranch=false] - Create the target only if it remains absent
+ * @param {() => Promise<void>} [opts.beforeBranchUpdate] - Recheck publication policy immediately before updating the target
+ * @param {string} [opts.expectedRemoteHead] - Replace an existing branch only if it still points at this SHA
  * @param {Record<string, any>} [opts.resolvedTemporaryIds] - Resolved temporary IDs map
  * @param {string} [opts.currentRepo] - Repository slug used for same-repo temporary ID resolution
  * @param {Record<string, any>} [opts.validationConfig] - Optional safe-output policy config applied to synthesized GraphQL fileChanges
  * @param {(context: {cwd: string, branch: string, output: string}) => (boolean|Promise<boolean>)} [opts.resolveRebaseConflict]
  * @param {() => void} [opts.assertTransportUnchanged] - Check captured safe-output inputs immediately before remote writes
+ * @param {() => void} [opts.onRecoveredCommit] - Called after verifying a lost mutation acknowledgment
  * @returns {Promise<string | undefined>} SHA of the commit that landed on the target branch
  */
 async function pushSignedCommits({
@@ -492,14 +631,37 @@ async function pushSignedCommits({
   allowGitPushFallback = true,
   requireBaseRefMatch = false,
   requireExistingBranch = false,
+  requireAbsentBranch = false,
+  beforeBranchUpdate,
+  expectedRemoteHead,
   resolvedTemporaryIds,
   currentRepo,
   validationConfig,
   resolveRebaseConflict,
   assertTransportUnchanged,
+  onRecoveredCommit,
 }) {
   if (initialCommit !== "graphql" && initialCommit !== "rest") {
     throw new Error(`${ERR_VALIDATION}: initial-commit must be 'graphql' or 'rest'`);
+  }
+  let repositoryId;
+  if (expectedRemoteHead !== undefined || requireAbsentBranch) {
+    if (requireAbsentBranch && (expectedRemoteHead !== undefined || requireExistingBranch || requireBaseRefMatch)) {
+      throw new Error(`${ERR_VALIDATION}: Conflicting remote branch conditions for '${branch}'`);
+    }
+    if (expectedRemoteHead !== undefined && (!OID_PATTERN.test(expectedRemoteHead) || /^0+$/.test(expectedRemoteHead) || requireBaseRefMatch)) {
+      throw new Error(`${ERR_VALIDATION}: Invalid expected remote head for replacing branch '${branch}'`);
+    }
+    if (expectedRemoteHead !== undefined) {
+      const { data } = await githubClient.rest.repos.get({ owner, repo });
+      if (expectedRemoteHead !== undefined && (!data?.default_branch || data.default_branch === branch)) {
+        throw new Error(`${ERR_VALIDATION}: Refusing to replace branch '${branch}' without confirming it is not the repository's default branch`);
+      }
+      repositoryId = data.node_id;
+      if (signedCommits && !repositoryId) {
+        throw new Error(`${ERR_API}: Could not resolve the repository node ID for replacing branch '${branch}'`);
+      }
+    }
   }
   const effectiveCurrentRepo = currentRepo || `${owner}/${repo}`;
   const temporaryIdMap = loadTemporaryIdMapFromResolved(resolvedTemporaryIds, {
@@ -514,7 +676,7 @@ async function pushSignedCommits({
   if (signedCommits === false) {
     if (requireBaseRefMatch) throw new Error(`${ERR_VALIDATION}: signed commits are required for an atomic ledger transition`);
     core.info(`pushSignedCommits: signed-commits disabled (using direct git push) for branch ${branch}`);
-    const headSha = await pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken, assertTransportUnchanged, requireExistingBranch });
+    const headSha = await pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken, assertTransportUnchanged, requireExistingBranch, expectedRemoteHead, requireAbsentBranch, beforeBranchUpdate });
     core.info(`pushSignedCommits: git push and HEAD resolution completed, HEAD=${headSha}`);
     return headSha;
   }
@@ -524,12 +686,12 @@ async function pushSignedCommits({
   // The GraphQL createCommitOnBranch path cannot handle root commits (no parent to resolve),
   // so skip it entirely and fall directly through to git push.
   if (!baseRef) {
-    if (allowGitPushFallback === false) {
+    if (allowGitPushFallback === false || expectedRemoteHead) {
       throw new Error(`${ERR_VALIDATION}: pushSignedCommits: cannot push branch '${branch}' without a baseRef when git push fallback is disabled. ` + `Seed the branch with a signed commit first, then retry.`);
     }
     core.info(`pushSignedCommits: empty baseRef detected (orphan branch first push), using git push directly for branch ${branch}`);
     try {
-      const headSha = await pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken, assertTransportUnchanged, requireExistingBranch });
+      const headSha = await pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken, assertTransportUnchanged, requireExistingBranch, requireAbsentBranch, beforeBranchUpdate });
       core.info(`pushSignedCommits: git push completed for orphan branch, HEAD=${headSha}`);
       return headSha;
     } catch (pushErr) {
@@ -591,10 +753,12 @@ async function pushSignedCommits({
   }
 
   let remoteHeadOid;
-  try {
-    remoteHeadOid = await lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken);
-  } catch {
-    // Non-fatal. The existing branch-creation logic handles missing remote refs.
+  if (!expectedRemoteHead && !requireAbsentBranch) {
+    try {
+      remoteHeadOid = await lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken);
+    } catch {
+      // Non-fatal. The existing branch-creation logic handles missing remote refs.
+    }
   }
   if (requireBaseRefMatch && remoteHeadOid !== baseRefOid) {
     throw new PushSignedCommitsBaseMoved(branch, baseRefOid, remoteHeadOid);
@@ -735,6 +899,16 @@ async function pushSignedCommits({
 
   core.info(`pushSignedCommits: replaying ${shas.length} commit(s) via GraphQL createCommitOnBranch (branch: ${branch}, repo: ${owner}/${repo})`);
 
+  const stagedReplay = expectedRemoteHead !== undefined;
+  const replayBranch = stagedReplay ? `gh-aw-recreate-${randomUUID()}` : branch;
+  let stagingHead;
+  const updateRefWithLease = (refBranch, beforeOid, afterOid) =>
+    githubClient.graphql(
+      `mutation($input: UpdateRefsInput!) {
+          updateRefs(input: $input) { clientMutationId }
+        }`,
+      { input: { repositoryId, refUpdates: [{ name: `refs/heads/${refBranch}`, beforeOid, afterOid, force: true }] } }
+    );
   try {
     // Pre-flight check: detect merge commits. Each --parents output line is "<sha> <parent1> [<parent2> ...]".
     // A line with 3+ space-separated fields means the commit has 2+ parents (i.e. a merge commit).
@@ -867,6 +1041,13 @@ async function pushSignedCommits({
       deletionsMap.set(sha, deletions);
     }
 
+    if (stagedReplay && (currentClaimHandle() || readClaimScopeContext())) {
+      const replacementPaths = new Set([...additionsMap.values(), ...deletionsMap.values()].flat().map(file => file.path));
+      if (replacementPaths.size > 4096) {
+        throw new PushSignedCommitsPolicyViolation(`${ERR_VALIDATION}: signed replacement exceeds the 4096 distinct Claim resource path bound`);
+      }
+    }
+
     // All commits passed the mode checks. Replay via GraphQL.
     /** @type {string | undefined} */
     let lastOid;
@@ -893,10 +1074,10 @@ async function pushSignedCommits({
         core.info(`pushSignedCommits: using chained OID from previous mutation: ${expectedHeadOid}`);
       } else {
         // First commit: check whether the branch already exists on the remote.
-        const oidResult = await lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken);
+        const oidResult = stagedReplay || requireAbsentBranch ? undefined : await lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken);
         expectedHeadOid = oidResult || "";
         if (!expectedHeadOid) {
-          if (requireExistingBranch) throw new Error(`${ERR_API}: Branch ${branch} no longer exists; refusing to recreate it`);
+          if (requireExistingBranch && !expectedRemoteHead) throw new Error(`${ERR_API}: Branch ${branch} no longer exists; refusing to recreate it`);
           if (requireBaseRefMatch) throw new PushSignedCommitsBaseMoved(branch, baseRefOid, undefined);
           // Branch does not exist on the remote yet.
           // createCommitOnBranch requires the branch to already exist – it does NOT auto-create branches.
@@ -914,12 +1095,14 @@ async function pushSignedCommits({
             throw new Error(`${ERR_API}: Could not resolve OID for new branch ${branch}`);
           }
           if (initialCommit === "graphql") {
-            core.info(`pushSignedCommits: creating remote branch ${branch} at parent OID ${expectedHeadOid}`);
+            core.info(`pushSignedCommits: creating remote branch ${replayBranch} at parent OID ${expectedHeadOid}`);
             try {
               assertTransportUnchanged?.();
-              await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths }, () => githubClient.rest.git.createRef({ owner, repo, ref: `refs/heads/${branch}`, sha: expectedHeadOid }));
+              await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch: replayBranch, paths }, () => githubClient.rest.git.createRef({ owner, repo, ref: `refs/heads/${replayBranch}`, sha: expectedHeadOid }));
+              if (stagedReplay) stagingHead = expectedHeadOid;
             } catch (createRefError) {
               assertTransportUnchanged?.();
+              if (stagedReplay || requireAbsentBranch) throw createRefError;
               /** @type {any} */
               const err = createRefError;
               const status = err && typeof err === "object" ? err.status : undefined;
@@ -941,7 +1124,7 @@ async function pushSignedCommits({
                 const tree = [];
                 for (const addition of additions) {
                   assertTransportUnchanged?.();
-                  const blob = await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths: [addition.path] }, () =>
+                  const blob = await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch: replayBranch, paths: [addition.path] }, () =>
                     githubClient.rest.git.createBlob({ owner, repo, content: addition.contents, encoding: "base64" })
                   );
                   tree.push({ path: addition.path, mode: "100644", type: "blob", sha: blob.data.sha });
@@ -949,10 +1132,12 @@ async function pushSignedCommits({
                 for (const deletion of deletions) tree.push({ path: deletion.path, mode: "100644", type: "blob", sha: null });
                 assertTransportUnchanged?.();
                 const treeOid = tree.length
-                  ? (await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths }, () => githubClient.rest.git.createTree({ owner, repo, base_tree: parent.data.tree.sha, tree }))).data.sha
+                  ? (await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch: replayBranch, paths }, () => githubClient.rest.git.createTree({ owner, repo, base_tree: parent.data.tree.sha, tree }))).data.sha
                   : parent.data.tree.sha;
                 assertTransportUnchanged?.();
-                return withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths }, () => githubClient.rest.git.createCommit({ owner, repo, message, tree: treeOid, parents: [expectedHeadOid] }));
+                return withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch: replayBranch, paths }, () =>
+                  githubClient.rest.git.createCommit({ owner, repo, message, tree: treeOid, parents: [expectedHeadOid] })
+                );
               });
             } catch (error) {
               discardClaimEffectBatch(objectBatch);
@@ -969,18 +1154,19 @@ async function pushSignedCommits({
               core.warning(`pushSignedCommits: initial commit signature check: verified=false reason=${reason}`);
               throw new PushSignedCommitsPolicyViolation(`${ERR_VALIDATION}: ${renderTemplateFromFile(getPromptPath("unverified_initial_commit.md"), { reason, branch }).trimEnd()}`);
             }
-            core.info(`pushSignedCommits: creating remote branch ${branch} at first signed commit ${firstOid}`);
+            core.info(`pushSignedCommits: creating remote branch ${replayBranch} at first signed commit ${firstOid}`);
             try {
               assertTransportUnchanged?.();
-              await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths }, () =>
+              await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch: replayBranch, paths }, () =>
                 githubClient.rest.git.createRef({
                   owner,
                   repo,
-                  ref: `refs/heads/${branch}`,
+                  ref: `refs/heads/${replayBranch}`,
                   sha: firstOid,
                 })
               );
-              core.info(`pushSignedCommits: remote branch ${branch} created successfully`);
+              if (stagedReplay) stagingHead = firstOid;
+              core.info(`pushSignedCommits: remote branch ${replayBranch} created successfully`);
               lastOid = firstOid;
               continue;
             } catch (createRefError) {
@@ -996,7 +1182,7 @@ async function pushSignedCommits({
               const message = err && typeof err === "object" ? String(err.message || "") : "";
               // If the branch was created concurrently between our ls-remote check and this call,
               // GitHub returns 422 "Reference refs/heads/<branch> already exists". Treat that as success and continue.
-              if (status === 422 && /reference.*already exists/i.test(message)) {
+              if (!stagedReplay && !requireAbsentBranch && status === 422 && /reference.*already exists/i.test(message)) {
                 core.info(`pushSignedCommits: remote branch ${branch} was created concurrently (422 Reference already exists); continuing with signed commits`);
                 let refreshedOid;
                 try {
@@ -1031,30 +1217,101 @@ async function pushSignedCommits({
 
       core.info(`pushSignedCommits: file changes: ${additions.length} addition(s), ${deletions.length} deletion(s)`);
 
-      /** @type {any} */
+      const canReconcile = requireAbsentBranch && !stagedReplay;
+      // The tree and parent alone cannot distinguish this write from another
+      // publisher submitting identical files to the same parent.
+      const mutationBody = canReconcile ? [`GH-AW-Publication-ID ${randomUUID()}`, body].filter(Boolean).join("\n\n") : body;
       const input = {
-        branch: { repositoryNameWithOwner: `${owner}/${repo}`, branchName: branch },
-        message: { headline, ...(body ? { body } : {}) },
+        branch: { repositoryNameWithOwner: `${owner}/${repo}`, branchName: replayBranch },
+        message: { headline, ...(mutationBody ? { body: mutationBody } : {}) },
         fileChanges: { additions, deletions },
         expectedHeadOid,
       };
 
       core.info(`pushSignedCommits: calling createCommitOnBranch mutation (expectedHeadOid=${expectedHeadOid})`);
       assertTransportUnchanged?.();
-      const result = await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths }, () =>
-        githubClient.graphql(
-          `mutation($input: CreateCommitOnBranchInput!) {
+      const newOid = await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch: replayBranch, paths }, async () => {
+        assertTransportUnchanged?.();
+        let result;
+        let mutationRequest;
+        try {
+          mutationRequest = githubClient.graphql(
+            `mutation($input: CreateCommitOnBranchInput!) {
               createCommitOnBranch(input: $input) { commit { oid } }
             }`,
-          { input }
-        )
-      );
-      const newOid = result && result.createCommitOnBranch && result.createCommitOnBranch.commit ? result.createCommitOnBranch.commit.oid : undefined;
+            { input }
+          );
+          result = await mutationRequest;
+        } catch (error) {
+          if (isClaimEffectClient(githubClient) && claimGraphqlRequestState(mutationRequest)?.dispatch_state !== "dispatched") throw error;
+          const acknowledgmentLost = isAmbiguousPublicationError(error);
+          if (!canReconcile || !acknowledgmentLost) throw error;
+          const git = githubClient.rest.git;
+          const repository = { owner, repo };
+          const readHead = async () => {
+            const { data } = await git.getRef({ ...repository, ref: `heads/${branch}` });
+            if (data?.ref === `refs/heads/${branch}` && data.object?.type === "commit" && OID_PATTERN.test(data.object.sha)) return data.object.sha;
+          };
+          let recoveredOid;
+          let evidenceError;
+          assertTransportUnchanged?.();
+          try {
+            for (let attempt = 0; attempt < 3; attempt++) {
+              const head = await readHead();
+              if (!head) break;
+              if (head === expectedHeadOid) {
+                if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 50));
+                continue;
+              }
+              if ((await matchesSignedCommit(git, repository, head, expectedHeadOid, `${headline}\n\n${mutationBody}`, input.fileChanges)) && (await readHead()) === head) {
+                recoveredOid = head;
+              }
+              break;
+            }
+          } catch (readError) {
+            evidenceError = readError;
+          }
+          if (recoveredOid) {
+            const reconciledReceipts = reconcileClaimEffect(
+              "graphql",
+              effect =>
+                effect.output_type === "create_pull_request" && effect.repository === `${owner}/${repo}` && effect.operation === "createCommitOnBranch" && effect.branch_name === branch && effect.expected_head_oid === expectedHeadOid,
+              { outcome: "succeeded", commit: recoveredOid }
+            );
+            if (reconciledReceipts === 0) throw new Error(`${ERR_API}: Verified signed commit on branch '${diagnosticBranch(branch)}' has no unique pending Claim effect receipt`);
+          }
+          assertTransportUnchanged?.();
+          if (!recoveredOid) {
+            const unconfirmed = new SignedCommitPublicationUnconfirmed(branch, error, evidenceError);
+            core.error(`pushSignedCommits: ${unconfirmed.message}`);
+            throw unconfirmed;
+          }
+          core.info(`pushSignedCommits: recovered signed commit after lost acknowledgment: ${recoveredOid}`);
+          onRecoveredCommit?.();
+          return recoveredOid;
+        }
+        return result?.createCommitOnBranch?.commit?.oid;
+      });
       if (typeof newOid !== "string" || newOid.length === 0) {
         throw new Error(`${ERR_API}: GraphQL createCommitOnBranch did not return a valid commit OID`);
       }
       lastOid = newOid;
+      if (stagedReplay) stagingHead = newOid;
       core.info(`pushSignedCommits: signed commit created: ${lastOid}`);
+    }
+    if (stagedReplay) {
+      if (!lastOid || !OID_PATTERN.test(lastOid) || /^0+$/.test(lastOid)) {
+        throw new Error(`${ERR_API}: Signed replay did not return a valid replacement tip for branch '${branch}'`);
+      }
+      // Publish only the finished signed tip, without deleting the PR's head or
+      // overwriting a concurrent update. REST updateRef does not support a lease.
+      const paths = [...additionsMap.values(), ...deletionsMap.values()].flat().map(file => file.path);
+      await beforeBranchUpdate?.();
+      await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths }, () => {
+        assertTransportUnchanged?.();
+        if (requireAbsentBranch) return githubClient.rest.git.createRef({ owner, repo, ref: `refs/heads/${branch}`, sha: lastOid });
+        return updateRefWithLease(branch, expectedRemoteHead, lastOid);
+      });
     }
     core.info(`pushSignedCommits: all ${shas.length} commit(s) pushed as signed commits`);
     return lastOid ?? shas[shas.length - 1];
@@ -1073,10 +1330,10 @@ async function pushSignedCommits({
     if (err instanceof PushSignedCommitsPolicyViolation) {
       throw new Error(`${ERR_VALIDATION}: pushSignedCommits: refusing unsigned push for branch '${branch}': ${stripLeadingErrorCode(getErrorMessage(err))}`, { cause: err });
     }
-    if (err instanceof PushSignedCommitsBaseMoved) {
+    if (err instanceof PushSignedCommitsBaseMoved || err instanceof SignedCommitPublicationUnconfirmed) {
       throw err;
     }
-    if (allowGitPushFallback === false) {
+    if (allowGitPushFallback === false || expectedRemoteHead || requireAbsentBranch) {
       const detail = getErrorMessage(err);
       throw new Error(`${ERR_API}: pushSignedCommits: signed commit push failed for branch '${branch}' and git push fallback is disabled: ${detail}${getWorkflowPermissionHint(detail)}`, { cause: err });
     }
@@ -1089,12 +1346,22 @@ async function pushSignedCommits({
       pushToken,
       assertTransportUnchanged,
       requireExistingBranch,
+      requireAbsentBranch,
+      beforeBranchUpdate,
       // The unsigned fallback may only replace the head this commit was prepared on.
       expectedRemoteHead: requireBaseRefMatch ? baseRefOid : undefined,
     });
     core.info(`pushSignedCommits: git push fallback completed, using pushed SHA ${fallbackSha}`);
     return fallbackSha;
+  } finally {
+    if (stagingHead && OID_PATTERN.test(stagingHead) && !/^0+$/.test(stagingHead)) {
+      try {
+        await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch: replayBranch }, () => updateRefWithLease(replayBranch, stagingHead, "0".repeat(40)));
+      } catch (cleanupError) {
+        core.warning(`pushSignedCommits: could not delete temporary branch '${replayBranch}': ${getErrorMessage(cleanupError)}`);
+      }
+    }
   }
 }
 
-module.exports = { pushSignedCommits, unquoteCPath };
+module.exports = { pushSignedCommits, unquoteCPath, SignedCommitPublicationUnconfirmed };

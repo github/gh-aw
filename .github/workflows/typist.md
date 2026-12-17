@@ -71,8 +71,6 @@ safe-outputs:
     labels: [cookie]
     max: 2
     deduplicate-by-title: true
-features:
-  gh-aw-detection: true
 evals:
   - id: tone_style_goal_met
     question: Does the agent output show that the objective for experiment tone_style was successfully completed?

@@ -17,7 +17,7 @@ const { RUNS_FILE, STATE_FILE, hasRetiredUnexplainedUnverified, hasRoutingStateI
 const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
 const { hasValidTerminalOutput, routedRun, summarizeAgentOutput } = require("./routing_observation.cjs");
 const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
-const { stripFrameworkSystemBlock, SYSTEM_BLOCK_REMOVED_MARKER } = require("./setup_threat_detection.cjs");
+const { stripFrameworkSystemBlock, SYSTEM_BLOCK_REMOVED_MARKER } = require("./framework_prompt.cjs");
 const { getApiProxyEventName } = require("./steering_helpers.cjs");
 
 const [QUALITY_ID, ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
@@ -378,14 +378,14 @@ async function main() {
     try {
       const questions = [evalsChoiceQuestion(id, text, fields)];
       const response = preferSystemOne
-        ? await requestEvalsDecisions(questions, input, { model: SYSTEM_ONE_MODEL, protocol: "systemone" }).catch(error => {
+        ? await requestEvalsDecisions(questions, input, { model: SYSTEM_ONE_MODEL, protocol: "systemone", purpose: "routing_judge" }).catch(error => {
             if (!shouldFallbackFromSystemOne(error)) throw error;
             const status = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? ` (HTTP ${error.status})` : "";
             core.warning(`System One routing judge unavailable${status}; falling back to configured Decisions model`);
             model = configuredModel;
-            return requestEvalsDecisions(questions, input);
+            return requestEvalsDecisions(questions, input, { purpose: "routing_judge" });
           })
-        : await requestEvalsDecisions(questions, input);
+        : await requestEvalsDecisions(questions, input, { purpose: "routing_judge" });
       const answer = response.answers[0];
       if (answer.type === "refusal") core.warning(`Decisions refused eval '${id}'; recording UNKNOWN`);
       fs.appendFileSync(

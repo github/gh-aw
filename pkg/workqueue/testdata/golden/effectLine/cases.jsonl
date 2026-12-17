@@ -1,0 +1,7 @@
+{"ok":true,"value":"{\"claim_handle\":\"h1\",\"kind\":\"issue\",\"resource\":{\"id\":\"7\",\"number\":5,\"repository\":\"o/r\"}}"}
+{"ok":true,"value":"{\"claim_handle\":\"h1\",\"kind\":\"git_tree\",\"resource\":{\"claim_ref\":\"refs/heads/x\",\"claim_ref_prefix\":\"x\",\"id\":\"abc\",\"repository\":\"o/r\"}}"}
+{"ok":true,"value":"{\"claim_handle\":\"h1\",\"kind\":\"issue\",\"resource\":{\"commit\":\"c\",\"repository\":\"o/r\",\"status\":\"unverified\"}}"}
+{"ok":true,"value":"{\"claim_handle\":\"h1\",\"kind\":\"graphql\",\"resource\":{\"repository\":null}}"}
+{"ok":true,"value":"{\"claim_handle\":\"h1\",\"kind\":\"issue\",\"resource\":{\"repository\":null}}"}
+{"code":"codec_invalid","ok":false}
+{"code":"codec_invalid","ok":false}

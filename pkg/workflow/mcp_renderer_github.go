@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -38,9 +37,9 @@ func (r *MCPConfigRendererUnified) RenderGitHubMCP(yaml *strings.Builder, github
 	// user configured reactions with the gateway path.
 	if isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, workflowData) {
 		if hasReactionFieldsInToolConfig(githubTool) {
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
-				"integrity-reactions: endorsement/disapproval reactions are ignored in MCP gateway mode because "+
-					"reaction authors cannot be identified from the GitHub MCP server. Reactions are only enforced "+
+			r.options.actionPins.emitDiagnostic(console.FormatWarningMessage(
+				"integrity-reactions: endorsement/disapproval reactions are ignored in MCP gateway mode because " +
+					"reaction authors cannot be identified from the GitHub MCP server. Reactions are only enforced " +
 					"in proxy mode (DIFC proxy / CLI proxy)."))
 		}
 	}
@@ -93,7 +92,7 @@ func (r *MCPConfigRendererUnified) RenderGitHubMCP(yaml *strings.Builder, github
 
 		mcpRendererLog.Printf("GitHub MCP local docker mode: image_version=%s, custom_args=%d", githubDockerImageVersion, len(customArgs))
 
-		RenderGitHubMCPDockerConfig(yaml, GitHubMCPDockerOptions{
+		renderGitHubMCPDockerConfig(yaml, GitHubMCPDockerOptions{
 			ReadOnly:              readOnly,
 			Lockdown:              lockdown,
 			LockdownFromStep:      false,
@@ -108,7 +107,7 @@ func (r *MCPConfigRendererUnified) RenderGitHubMCP(yaml *strings.Builder, github
 			GuardPolicies:         explicitGuardPolicies,
 			EmitRequiredFalse:     emitRequiredFalse,
 			ContainerPinMappings:  r.options.ContainerPinMappings,
-		})
+		}, r.options.actionPins)
 	}
 
 	if r.options.IsLast {
@@ -135,11 +134,11 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 	userAgent := "github-agentic-workflow"
 	if workflowData != nil {
 		// Check if user_agent is configured in engine config first
-		if workflowData.EngineConfig != nil && workflowData.EngineConfig.UserAgent != "" {
-			userAgent = workflowData.EngineConfig.UserAgent
-		} else if workflowData.Name != "" {
+		if workflowData.Engine != nil && workflowData.Engine.UserAgent != "" {
+			userAgent = workflowData.Engine.UserAgent
+		} else if workflowData.DisplayName != "" {
 			// Fall back to sanitizing the workflow name as an artifact/user-agent identifier
-			userAgent = SanitizeArtifactIdentifier(workflowData.Name)
+			userAgent = SanitizeArtifactIdentifier(workflowData.DisplayName)
 		}
 	}
 	yaml.WriteString("          user_agent = \"" + userAgent + "\"\n")
@@ -147,8 +146,8 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 	// Use tools.startup-timeout if specified, otherwise default to DefaultMCPStartupTimeout
 	// For GitHub Actions expressions, fall back to default (TOML format doesn't support expressions)
 	startupTimeout := int(constants.DefaultMCPStartupTimeout / time.Second)
-	if workflowData != nil && workflowData.ToolsStartupTimeout != "" {
-		if n := templatableIntValue(&workflowData.ToolsStartupTimeout); n > 0 {
+	if workflowData != nil && workflowData.EffectiveTools().ResolvedStartupTimeout != "" {
+		if n := templatableIntValue(&workflowData.EffectiveTools().ResolvedStartupTimeout); n > 0 {
 			startupTimeout = n
 		}
 	}
@@ -157,8 +156,8 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 	// Use tools.timeout if specified, otherwise default to DefaultToolTimeout
 	// For GitHub Actions expressions, fall back to default (TOML format doesn't support expressions)
 	toolTimeout := int(constants.DefaultToolTimeout / time.Second)
-	if workflowData != nil && workflowData.ToolsTimeout != "" {
-		if n := templatableIntValue(&workflowData.ToolsTimeout); n > 0 {
+	if workflowData != nil && workflowData.EffectiveTools().ResolvedTimeout != "" {
+		if n := templatableIntValue(&workflowData.EffectiveTools().ResolvedTimeout); n > 0 {
 			toolTimeout = n
 		}
 	}
@@ -184,7 +183,7 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 
 		// MCP Gateway spec fields for containerized stdio servers.
 		// Apply container_pins mapping so private-cloud runners use the configured mirror.
-		githubMCPImage := resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+githubDockerImageVersion, workflowData.getContainerPinMappings())
+		githubMCPImage := r.options.actionPins.resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+githubDockerImageVersion, r.options.ContainerPinMappings)
 		yaml.WriteString("          container = \"" + githubMCPImage + "\"\n")
 
 		// Append custom args if present (these are Docker runtime args, go before container image)
@@ -231,6 +230,10 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 //   - yaml: The string builder for YAML output
 //   - options: GitHub MCP Docker rendering options
 func RenderGitHubMCPDockerConfig(yaml *strings.Builder, options GitHubMCPDockerOptions) {
+	renderGitHubMCPDockerConfig(yaml, options, actionPinServices{})
+}
+
+func renderGitHubMCPDockerConfig(yaml *strings.Builder, options GitHubMCPDockerOptions, pins actionPinServices) {
 	mcpRendererLog.Printf("Rendering GitHub MCP Docker config: image=%s, read_only=%t, lockdown=%t", options.DockerImageVersion, options.ReadOnly, options.Lockdown)
 
 	// Add type field if needed (Copilot requires this, Claude doesn't)
@@ -241,7 +244,7 @@ func RenderGitHubMCPDockerConfig(yaml *strings.Builder, options GitHubMCPDockerO
 
 	// MCP Gateway spec fields for containerized stdio servers.
 	// Apply container_pins mapping so private-cloud runners use the configured mirror.
-	githubMCPImage := resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+options.DockerImageVersion, options.ContainerPinMappings)
+	githubMCPImage := pins.resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+options.DockerImageVersion, options.ContainerPinMappings)
 	yaml.WriteString("                \"container\": \"" + githubMCPImage + "\",\n")
 
 	// Append custom args if present (these are Docker runtime args, go before container image)

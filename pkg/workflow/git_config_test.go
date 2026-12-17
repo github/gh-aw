@@ -39,7 +39,6 @@ This is a test workflow to verify git configuration is included.
 
 	// Compile the workflow
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 
 	workflowData, err := compiler.ParseWorkflowFile(testFile)
 	if err != nil {
@@ -88,7 +87,6 @@ This is a test workflow to verify git credentials cleaner is included.
 
 	// Compile the workflow
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 
 	workflowData, err := compiler.ParseWorkflowFile(testFile)
 	if err != nil {
@@ -213,7 +211,6 @@ This workflow uses API tools only and does not need the repository to be checked
 	}
 
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 
 	workflowData, err := compiler.ParseWorkflowFile(testFile)
 	if err != nil {
@@ -272,9 +269,9 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 
 	t.Run("current: true at workspace root retains repository identity", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "owner/target", Current: true},
-			}}},
+			}},
 		}
 		steps := compiler.generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
@@ -290,9 +287,9 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 
 	t.Run("external workspace root without current retains repository identity", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "owner/target"},
-			}}},
+			}},
 		}
 		fullContent := strings.Join(compiler.generateGitConfigurationStepsForData(data), "")
 		if !strings.Contains(fullContent, `GH_AW_GIT_REPOSITORY: "owner/target"`) {
@@ -302,9 +299,9 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 
 	t.Run("current: true in subdirectory emits working-directory with custom repo", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "owner/public-target", Path: "./target", Current: true},
-			}}},
+			}},
 		}
 		steps := compiler.generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
@@ -332,10 +329,10 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 
 	t.Run("current: true in subdirectory without explicit repository uses default", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				// No Repository set — checkout the workflow repo into a subdirectory
 				{Path: "./subdir", Current: true},
-			}}},
+			}},
 		}
 		steps := compiler.generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
@@ -351,9 +348,9 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 
 	t.Run("current: true in nested subdirectory strips leading ./ from path", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "owner/repo", Path: "./nested/target", Current: true},
-			}}},
+			}},
 		}
 		steps := compiler.generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
@@ -398,7 +395,6 @@ checkout:
 	}
 
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 
 	workflowData, err := compiler.ParseWorkflowFile(testFile)
 	if err != nil {

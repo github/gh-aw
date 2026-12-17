@@ -83,8 +83,7 @@ permissions:
 
 			var compileErr error
 			stderrOutput := testutil.CaptureStderr(t, func() {
-				compiler := NewCompiler()
-				compiler.SetStrictMode(false)
+				compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 				compileErr = compiler.CompileWorkflow(testFile)
 			})
 
@@ -136,9 +135,9 @@ permissions:
 	for _, batch := range []bool{false, true} {
 		t.Run(map[bool]string{false: "verbose", true: "batch"}[batch], func(t *testing.T) {
 			compiler := NewCompiler(WithVerbose(!batch), WithNoEmit(true))
-			compiler.SetStrictMode(false)
-			compiler.SetBatchMode(batch)
-			compiler.SetQuiet(batch)
+			compiler.strictMode = false
+			compiler.batchMode = batch
+			compiler.quiet = batch
 
 			stderr := testutil.CaptureStderr(t, func() {
 				for _, path := range paths {
@@ -157,8 +156,8 @@ permissions:
 			if count := strings.Count(stderr, tip); count != expectedCount {
 				t.Fatalf("expected %d inline tips, got %d:\n%s", expectedCount, count, stderr)
 			}
-			if compiler.CopilotRequestsTipNeeded() != batch {
-				t.Fatalf("batch tip needed = %t, want %t", compiler.CopilotRequestsTipNeeded(), batch)
+			if compiler.BatchReport().CopilotTipNeeded != batch {
+				t.Fatalf("batch tip needed = %t, want %t", compiler.BatchReport().CopilotTipNeeded, batch)
 			}
 		})
 	}

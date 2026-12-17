@@ -8,6 +8,40 @@ const { checkoutHasPersistedExtraheader, gitExecSilent } = require("./git_auth_h
 const { maskSecret } = require("./actions_secret_masking.cjs");
 
 /**
+ * Build per-command authentication that replaces any persisted header for the
+ * target URL without changing the checkout's credentials.
+ *
+ * @param {string} remoteUrl
+ * @param {string} token
+ * @returns {NodeJS.ProcessEnv}
+ */
+function getIndependentGitAuthEnv(remoteUrl, token) {
+  if (!token) throw new Error(`${ERR_VALIDATION}: Independent checkout authentication requires a token`);
+  const countValue = process.env.GIT_CONFIG_COUNT || "0";
+  const count = Number(countValue);
+  if (!/^\d+$/.test(countValue) || !Number.isSafeInteger(count) || !Number.isSafeInteger(count + 3)) {
+    throw new Error(`${ERR_VALIDATION}: Invalid GIT_CONFIG_COUNT`);
+  }
+  maskSecret(token);
+  const tokenBase64 = Buffer.from(`x-access-token:${token}`).toString("base64");
+  maskSecret(tokenBase64);
+  // Reset the URL-specific list to suppress both root and destination credentials.
+  return {
+    ...process.env,
+    GIT_CONFIG_COUNT: String(count + 3),
+    [`GIT_CONFIG_KEY_${count}`]: `http.${remoteUrl}.extraheader`,
+    [`GIT_CONFIG_VALUE_${count}`]: "",
+    [`GIT_CONFIG_KEY_${count + 1}`]: `http.${remoteUrl}.extraheader`,
+    [`GIT_CONFIG_VALUE_${count + 1}`]: `Authorization: basic ${tokenBase64}`,
+    [`GIT_CONFIG_KEY_${count + 2}`]: `http.${remoteUrl}.followRedirects`,
+    [`GIT_CONFIG_VALUE_${count + 2}`]: "false",
+    GIT_TRACE: "0",
+    GIT_TRACE_CURL: "0",
+    GIT_CURL_VERBOSE: "0",
+  };
+}
+
+/**
  * Dynamic repository checkout utilities for multi-repo scenarios
  * Enables switching between different repositories during handler execution
  */
@@ -59,6 +93,7 @@ async function getCurrentCheckoutRepo() {
  * @param {Object} options - Additional options
  * @param {string} [options.baseBranch] - Base branch to checkout (defaults to 'main')
  * @param {string[]|string} [options.allowedRepos] - Allowed repository patterns for allowlist validation
+ * @param {boolean} [options.independentAuth] - Use the supplied token only for the fetch, regardless of persisted credentials
  * @returns {Promise<Object>} Result with success status
  */
 async function checkoutRepo(repoSlug, token, options = {}) {
@@ -82,47 +117,51 @@ async function checkoutRepo(repoSlug, token, options = {}) {
     }
   }
 
-  const [owner, repo] = parts;
-
   core.info(`Switching checkout to repository: ${repoSlug}`);
 
   try {
     // Get GitHub server URL (for GHES support)
     const serverUrl = process.env.GITHUB_SERVER_URL || "https://github.com";
+    const remoteUrl = `${options.independentAuth ? serverUrl.replace(/\/+$/, "") : serverUrl}/${repoSlug}.git`;
 
-    // Configure the new remote URL (no embedded credentials). Authentication is
-    // provided by the http.<serverUrl>/.extraheader credential that the safe_outputs
-    // checkout persisted into .git/config (persist-credentials: true with the resolved
-    // push token). That extraheader applies to every <serverUrl> URL, so it already
-    // authenticates the repository we are switching to.
-    const remoteUrl = `${serverUrl}/${repoSlug}.git`;
+    let env;
+    if (options.independentAuth) {
+      env = getIndependentGitAuthEnv(remoteUrl, token);
+    }
 
-    // Change remote origin to the new repo. Replacing the URL also drops any
-    // embedded-credential URL configure_git_credentials.sh may have set, leaving the
-    // persisted extraheader as the single source of auth.
     core.info(`Configuring remote origin to: ${repoSlug}`);
     await exec.exec("git", ["remote", "set-url", "origin", remoteUrl]);
 
-    // Trust the persisted credential rather than injecting a second one. git treats
-    // http.<url>.extraheader as multi-valued, so adding our own header on top of the
-    // checkout's persisted header would put two Authorization headers on the wire,
-    // which GitHub rejects with "Duplicate header: 'Authorization'" (HTTP 400). Only
-    // configure an extraheader when the checkout did not already persist one (e.g. a
-    // caller that runs without persist-credentials).
-    const hasPersistedAuth = await checkoutHasPersistedExtraheader(serverUrl);
-    if (!hasPersistedAuth) {
-      // Use extraheader to pass the token without embedding it in the URL (more secure).
-      maskSecret(token);
-      const tokenBase64 = Buffer.from(`x-access-token:${token}`).toString("base64");
-      maskSecret(tokenBase64);
-      await gitExecSilent(["config", `http.${serverUrl}/.extraheader`, `Authorization: basic ${tokenBase64}`]);
-    } else {
-      core.info("Reusing persisted git credential for authentication (skipping extraheader injection)");
+    if (env) {
+      let actualUrl;
+      try {
+        const result = await exec.getExecOutput("git", ["remote", "get-url", "origin"], { silent: true });
+        actualUrl = result.stdout.trim();
+      } catch {
+        throw new Error(`${ERR_VALIDATION}: Unable to verify checkout remote URL`);
+      }
+      if (actualUrl !== remoteUrl) throw new Error(`${ERR_VALIDATION}: Checkout remote URL does not match the requested repository`);
+    }
+
+    if (!options.independentAuth) {
+      const hasPersistedAuth = await checkoutHasPersistedExtraheader(serverUrl);
+      if (!hasPersistedAuth) {
+        maskSecret(token);
+        const tokenBase64 = Buffer.from(`x-access-token:${token}`).toString("base64");
+        maskSecret(tokenBase64);
+        await gitExecSilent(["config", `http.${serverUrl}/.extraheader`, `Authorization: basic ${tokenBase64}`]);
+      } else {
+        core.info("Reusing persisted git credential for authentication (skipping extraheader injection)");
+      }
     }
 
     // Fetch the new repo
     core.info(`Fetching repository: ${repoSlug}`);
-    await exec.exec("git", ["fetch", "origin", "--prune"]);
+    if (env) {
+      await exec.exec("git", ["fetch", "origin", "--prune"], { env });
+    } else {
+      await exec.exec("git", ["fetch", "origin", "--prune"]);
+    }
 
     // Reset to the base branch of the new repo
     core.info(`Checking out base branch: ${baseBranch}`);
@@ -159,6 +198,7 @@ async function checkoutRepo(repoSlug, token, options = {}) {
  * @param {string} token - GitHub token for authentication
  * @param {Object} options - Options
  * @param {string} [options.defaultBaseBranch] - Default base branch
+ * @param {boolean} [options.independentAuth] - Use the supplied token independently for dynamic fetches
  * @returns {Object} Checkout manager with switchTo method
  */
 function createCheckoutManager(token, options = {}) {
@@ -202,7 +242,7 @@ function createCheckoutManager(token, options = {}) {
 
       // Need to switch
       core.info(`Switching from ${currentRepo || "unknown"} to ${targetRepo}`);
-      const result = await checkoutRepo(targetRepo, token, { baseBranch });
+      const result = await checkoutRepo(targetRepo, token, { baseBranch, independentAuth: options.independentAuth });
 
       if (result.success) {
         currentRepo = targetLower;
@@ -215,6 +255,7 @@ function createCheckoutManager(token, options = {}) {
 }
 
 module.exports = {
+  getIndependentGitAuthEnv,
   getCurrentCheckoutRepo,
   checkoutRepo,
   createCheckoutManager,

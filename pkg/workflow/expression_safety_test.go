@@ -196,6 +196,11 @@ func TestValidateExpressionSafety(t *testing.T) {
 			expectError: false,
 		},
 		{
+			name:        "allowed_github_event_workflow_run_name",
+			content:     "Workflow: ${{ github.event.workflow_run.name }}",
+			expectError: false,
+		},
+		{
 			name:        "allowed_github_event_workflow_run_conclusion",
 			content:     "Workflow conclusion: ${{ github.event.workflow_run.conclusion }}",
 			expectError: false,

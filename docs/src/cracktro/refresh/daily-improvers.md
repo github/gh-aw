@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-daily-improvers
-description: Recompute the measured data on the cracktro "Daily Improvers" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Daily Improvers" slide and update deck/daily-improvers.js.
 ---
 
 # Refresh: Daily Improvers
 
-Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; use `grep -n` plus `view_range`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck/daily-improvers.js` whole; use `grep -n` plus `view_range`.
 
 ## Workflows mined
 
@@ -16,7 +16,7 @@ Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.j
 
 ## 1. Slide
 
-- Marker: `grep -n "// Daily Improvers (research" docs/public/cracktro/deck.js`. Group `process`, CSS prefix `du-` (styles: `grep -n "\.du-" deck.js`).
+- Marker: `grep -n "// Daily Improvers (research" docs/public/cracktro/deck/daily-improvers.js`. Group `process`, CSS prefix `du-` (styles: `grep -n "\.du-" docs/public/cracktro/deck.js`).
 - Data lives in the SVG builder just before `slides.push`, under the comment `// Measured: gh-aw [duplicate-code] issues ...`:
   - `const DU_MONTHS = [[filed, merged], ...]`: one pair per calendar month, oldest first (13 pairs, Oct 2025 → Oct 2026). Bars are 40 px apart from x=608; more than 13 months overflow the 552 px card.
   - Card header string: `7 Oct 2025 – 26 Oct 2026 (385 days) · snapshot 14 Nov 2026`.
@@ -85,9 +85,9 @@ Run it once on an unchanged window first; if it does not reproduce the baseline 
 
 ## 6. Validation
 
-- `node --check docs/public/cracktro/deck.js`.
+- `node --check docs/public/cracktro/deck/daily-improvers.js`.
 - Preview both steps (Space toggles): `python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public` (async, detached), open `http://127.0.0.1:4329/cracktro/#daily-improvers` in the browser canvas, reload, screenshot. Check the four stats fit their 138 px columns, bars stay inside the card (tallest bar ≤ ~110 px; the current max is 49), the PR squares fit, and both headers fit.
-- Grep that old values are gone: `grep -n "211\|3.8 h\|26 Oct 2026" docs/public/cracktro/deck.js` should only show intended lines.
+- Grep that old values are gone: `grep -n "211\|3.8 h\|26 Oct 2026" docs/public/cracktro/deck/daily-improvers.js` should only show intended lines.
 - Content rules: no people, no `github/<repo>` refs, no 40-hex SHAs, no new URLs. Tests (from `docs/`, after `npm ci`): `npx playwright test tests/talk.spec.ts`; say so if not run.
 
 ## 7. Pitfalls
@@ -96,7 +96,7 @@ Run it once on an unchanged window first; if it does not reproduce the baseline 
 - Counting Copilot only from timeline events gives 143; include current assignees.
 - Use only merged closers; issues closed by unmerged PRs or manually do not count.
 - Bucket merged bars by `mergedAt`, not issue creation; a refresh can move bars in old months.
-- Link the slide by its stable id `#daily-improvers`; locate it in `deck.js` by marker.
+- Link the slide by its stable id `#daily-improvers`; locate it in `deck/daily-improvers.js` by marker.
 - `HOLD`, `nIssue`, `nDev` repeat across slides; make `edit` `old_str` unique with `du-`/`DU_MONTHS` context.
 - Do not commit the JSON output or touch the illustrative flow (`SEQ`, `SEQ_NOW`, `EDGES`, files).
 - Search PRs with `gh search prs`; the issue script's `is:issue` query never sees them.

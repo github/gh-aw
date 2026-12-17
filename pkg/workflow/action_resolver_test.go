@@ -4,10 +4,12 @@ package workflow
 
 import (
 	"context"
+	"errors"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -70,45 +72,147 @@ func TestActionResolverCache(t *testing.T) {
 	}
 }
 
-func TestActionResolverFailedResolutionCache(t *testing.T) {
-	// Create a cache and resolver
-	tmpDir := testutil.TempDir(t, "test-*")
-	cache := NewActionCache(tmpDir)
+func TestActionResolverConcurrentMisses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cache := NewActionCache("")
+		cache.Set("actions/checkout", "v1", "cached")
+		resolver := NewActionResolver(cache)
+		release := make(chan struct{})
+		calls := make(chan string, 32)
+		missing := errors.New("missing version")
+		resolver.lookup = func(_ context.Context, repo, version string) (string, error) {
+			calls <- formatActionCacheKey(repo, version)
+			<-release
+			if version == "missing" {
+				return "", missing
+			}
+			return "resolved-" + version, nil
+		}
+
+		for _, version := range []string{"v1", "v2", "missing"} {
+			for range 8 {
+				go func() {
+					resolver.MarkCompilerGeneratedActionsAsUsed()
+					sha, err := resolver.ResolveSHA(t.Context(), "owner/action", version)
+					if version == "missing" {
+						if !errors.Is(err, missing) {
+							t.Errorf("concurrent lookup: got %v, want %v", err, missing)
+						}
+					} else if err != nil || sha != "resolved-"+version {
+						t.Errorf("resolution of %s: %q, %v", version, sha, err)
+					}
+				}()
+			}
+		}
+		// All callers are blocked. Distinct keys must have reached the
+		// upstream lookup together, with only one leader per key.
+		synctest.Wait()
+		if len(calls) != 3 {
+			t.Errorf("got %d simultaneous lookups, want 3", len(calls))
+		}
+		close(release)
+		synctest.Wait()
+		if _, err := resolver.ResolveSHA(t.Context(), "owner/action", "missing"); !errors.Is(err, missing) {
+			t.Errorf("failure not remembered: %v", err)
+		}
+		close(calls)
+		counts := make(map[string]int)
+		for key := range calls {
+			counts[key]++
+		}
+		used := resolver.GetUsedCacheKeys()
+		for _, key := range []string{"owner/action@v1", "owner/action@v2", "owner/action@missing", "actions/checkout@v1"} {
+			if _, ok := used[key]; !ok {
+				t.Errorf("missing used key %q", key)
+			}
+			if key != "actions/checkout@v1" && counts[key] != 1 {
+				t.Errorf("got %d lookups for %s, want 1", counts[key], key)
+			}
+		}
+	})
+}
+
+func TestActionResolverRetainsUpstreamResolutionAcrossSave(t *testing.T) {
+	const repo, sha = "owner/action", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	cache := NewActionCache(t.TempDir())
 	resolver := NewActionResolver(cache)
-
-	// Attempt to resolve a non-existent action
-	// This will fail since we don't have a valid GitHub API connection in tests
-	repo := "nonexistent/action"
-	version := "v999.999.999"
-
-	// First attempt should try to resolve
-	_, err1 := resolver.ResolveSHA(context.Background(), repo, version)
-	if err1 == nil {
-		t.Error("Expected error for non-existent action on first attempt")
+	calls := 0
+	upstreamSHA := sha
+	resolver.lookup = func(context.Context, string, string) (string, error) {
+		calls++
+		return upstreamSHA, nil
 	}
+	resolve := func(want string) {
+		t.Helper()
+		got, err := resolver.ResolveSHA(t.Context(), repo, "v1")
+		if err != nil || got != want {
+			t.Fatalf("ResolveSHA = %q, %v; want %q", got, err, want)
+		}
+	}
+	resolve(sha)
+	cache.Set(repo, "v1.0.0", sha)
+	if err := cache.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cache.Get(repo, "v1"); ok {
+		t.Fatal("expected Save to remove the floating alias")
+	}
+	resolve(sha)
+	cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys())
+	if got, ok := cache.Get(repo, "v1"); !ok || got != sha {
+		t.Fatalf("pruning lost the restored alias: %q, %t", got, ok)
+	}
+	const newerSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	cache.Set(repo, "v1", newerSHA)
+	resolve(newerSHA)
+	if calls != 1 {
+		t.Fatalf("got %d upstream calls, want 1", calls)
+	}
+	cache.Set(repo, "v1.0.0", newerSHA)
+	if err := cache.Save(); err != nil {
+		t.Fatal(err)
+	}
+	resolver.ResetResolutionMemo()
+	upstreamSHA = newerSHA
+	resolve(newerSHA)
+	if calls != 2 {
+		t.Fatalf("got %d upstream calls across two batches, want 2", calls)
+	}
+}
 
-	// Verify the failed resolution was tracked
-	cacheKey := formatActionCacheKey(repo, version)
-	if _, ok := resolver.failedResolutions[cacheKey]; !ok {
-		t.Errorf("Expected failed resolution to be tracked for %s", cacheKey)
+func TestActionResolverRetriesAfterLookupDeadline(t *testing.T) {
+	resolver := NewActionResolver(NewActionCache(t.TempDir()))
+	resolver.lookup = func(context.Context, string, string) (string, error) {
+		return "", context.DeadlineExceeded
 	}
-	if _, ok := resolver.GetUsedCacheKeys()[cacheKey]; !ok {
-		t.Errorf("Expected used cache keys to track attempted resolution for %s", cacheKey)
+	if _, err := resolver.ResolveSHA(t.Context(), "example/action", "v1"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected lookup deadline, got %v", err)
 	}
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	resolver.lookup = func(context.Context, string, string) (string, error) { return sha, nil }
+	if got, err := resolver.ResolveSHA(t.Context(), "example/action", "v1"); err != nil || got != sha {
+		t.Fatalf("retry after deadline: got %q, %v; want %q, nil", got, err, sha)
+	}
+}
 
-	// Second attempt should be skipped and return error immediately
-	_, err2 := resolver.ResolveSHA(context.Background(), repo, version)
-	if err2 == nil {
-		t.Error("Expected error for non-existent action on second attempt")
+func TestActionResolverFailedResolutionCache(t *testing.T) {
+	resolver := NewActionResolver(NewActionCache(""))
+	const message = "failed to resolve owner/action@missing: ref not found"
+	calls := 0
+	resolver.lookup = func(context.Context, string, string) (string, error) {
+		calls++
+		return "", errors.New(message)
 	}
-
-	// Verify the error message indicates it was skipped
-	expectedErrMsg := "previously failed to resolve"
-	if !strings.Contains(err2.Error(), expectedErrMsg) {
-		t.Errorf("Expected error message to contain %q, got: %v", expectedErrMsg, err2)
+	for range 2 {
+		if _, err := resolver.ResolveSHA(t.Context(), "owner/action", "missing"); err == nil || err.Error() != message {
+			t.Fatalf("got %v, want %q", err, message)
+		}
+		if _, ok := resolver.GetUsedCacheKeys()["owner/action@missing"]; !ok {
+			t.Fatal("failed lookup did not retain the attempted cache key")
+		}
 	}
-	if _, ok := resolver.GetUsedCacheKeys()[cacheKey]; !ok {
-		t.Errorf("Expected used cache keys to retain attempted resolution key %s", cacheKey)
+	if calls != 1 {
+		t.Errorf("got %d lookups, want 1", calls)
 	}
 }
 

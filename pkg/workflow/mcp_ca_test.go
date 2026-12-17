@@ -35,7 +35,6 @@ mcp-servers:
 Use the MCP servers.
 `), 0600))
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 			data, err := compiler.ParseWorkflowFile(file)
 			require.NoError(t, err)
 			output, _, _, err := compiler.generateYAML(data, file)
@@ -91,7 +90,7 @@ func TestMCPCACertFileTypedRoundTrip(t *testing.T) {
 }
 
 func TestMCPCACertFileOldGateway(t *testing.T) {
-	data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{MCP: &sandbox.MCPConfig{Version: "v0.4.34"}}}}
+	data := &WorkflowData{Sandbox: SandboxConfig{MCP: &sandbox.MCPConfig{Version: "v0.4.34"}}}
 	tools := map[string]any{"private": map[string]any{"url": "https://private.example", "ca-cert-file": "ca.pem"}}
 	var output strings.Builder
 	err := generateMCPGatewaySetup(&output, tools, []string{"private"}, NewCopilotEngine(), data, false, nil)

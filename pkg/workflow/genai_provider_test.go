@@ -39,7 +39,7 @@ func TestResolveBYOKGenAIProviderName(t *testing.T) {
 			if tt.network != nil {
 				networkCfg = *tt.network
 			}
-			got := resolveBYOKGenAIProviderName(&WorkflowData{EngineConfig: tt.engine, Slices: FeatureSlices{Network: networkCfg}})
+			got := resolveBYOKGenAIProviderName(&WorkflowData{Engine: tt.engine, Network: networkCfg})
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -48,17 +48,17 @@ func TestResolveBYOKGenAIProviderName(t *testing.T) {
 
 func TestResolveBYOKGenAIEndpoint(t *testing.T) {
 	assert.Empty(t, resolveBYOKGenAIEndpoint(nil))
-	assert.Empty(t, resolveBYOKGenAIEndpoint(&WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", APITarget: "api.githubcopilot.com"}}))
+	assert.Empty(t, resolveBYOKGenAIEndpoint(&WorkflowData{Engine: &EngineConfig{ID: "copilot", APITarget: "api.githubcopilot.com"}}))
 
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot", LLMProvider: LLMProviderOpenAI, APITarget: "copilot-gateway.example.com:8443", Env: map[string]string{"OPENAI_BASE_URL": "https://openai-gateway.example.com/v1"}},
-		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+		Engine:  &EngineConfig{ID: "copilot", LLMProvider: LLMProviderOpenAI, APITarget: "copilot-gateway.example.com:8443", Env: map[string]string{"OPENAI_BASE_URL": "https://openai-gateway.example.com/v1"}},
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
 	assert.Equal(t, "https://openai-gateway.example.com/v1", resolveBYOKGenAIEndpoint(data))
-	data.EngineConfig.Env = map[string]string{"ANTHROPIC_BASE_URL": "${{ vars.ANTHROPIC_URL }}"}
-	data.EngineConfig.LLMProvider = LLMProviderAnthropic
+	data.Engine.Env = map[string]string{"ANTHROPIC_BASE_URL": "${{ vars.ANTHROPIC_URL }}"}
+	data.Engine.LLMProvider = LLMProviderAnthropic
 	assert.Equal(t, "${{ vars.ANTHROPIC_URL }}", resolveBYOKGenAIEndpoint(data))
-	data.EngineConfig.Env = map[string]string{"COPILOT_PROVIDER_BASE_URL": "${{ vars.GATEWAY_URL }}"}
+	data.Engine.Env = map[string]string{"COPILOT_PROVIDER_BASE_URL": "${{ vars.GATEWAY_URL }}"}
 	assert.Equal(t, "${{ vars.GATEWAY_URL }}", resolveBYOKGenAIEndpoint(data))
 }
 

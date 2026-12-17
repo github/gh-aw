@@ -363,8 +363,6 @@ evals:
     question: Did the agent create a remediation pull request or clearly report why no remediation was needed or possible, including a reason for each selected PR left unaddressed?
   - id: repository_dependency_scope
     question: When open Dependabot PRs were provided, did the agent consider every selected PR regardless of manifest path or dependency ecosystem, without excluding source manifests, lockfiles, named Python requirements, Go modules, or Dockerfiles solely for being outside compiler-generated workflow manifests? Return UNKNOWN when no open Dependabot PRs were provided.
-features:
-  gh-aw-detection: true
 ---
 
 # Dependabot Burner

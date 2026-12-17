@@ -514,6 +514,20 @@ const MAX_ROUTING_SUBAGENT_ROLE_LENGTH = 128;
 const ROUTING_SUBAGENT_ROLE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:/-]*$/;
 const ROUTING_SUBAGENT_PROVIDERS = new Set(["copilot", "openai", "anthropic"]);
 
+/** @param {string} model */
+function sizeAliasObjective(model) {
+  switch (model) {
+    case "small":
+      return "economy";
+    case "medium":
+      return "balanced";
+    case "large":
+      return "robust";
+    default:
+      return null;
+  }
+}
+
 /**
  * Report whether `role` is a valid AWF sub-agent role name (1..128 chars, not
  * reserved `main`, matching `^[A-Za-z0-9][A-Za-z0-9_.:/-]*$`).
@@ -1100,8 +1114,13 @@ async function selectSubagentModelFromAWF(options) {
     if (mismatchedProvider) {
       failPreflight(mismatchedProvider, "model_unavailable", `Sub-agent model '${rawConfigured}' names provider '${mismatchedProvider}', but ${options.engine} is provisioned for '${engineProvider}'.`);
     }
-    if (auto && hasAWFRouterBackedSelector(options.reflectData) && env.GH_AW_MODEL_ROUTING_DISABLED !== "1" && ROUTING_SUBAGENT_PROVIDERS.has(engineProvider)) {
-      auto = { ...auto, objective: "auto" };
+    if (hasAWFRouterBackedSelector(options.reflectData) && env.GH_AW_MODEL_ROUTING_DISABLED !== "1" && ROUTING_SUBAGENT_PROVIDERS.has(engineProvider)) {
+      const objective = sizeAliasObjective(rawConfigured);
+      if (auto) {
+        auto = { ...auto, objective: "auto" };
+      } else if (objective && env.GH_AW_ROUTED_SIZE_ALIASES?.split(",").includes(`${options.role}=${rawConfigured}`)) {
+        auto = { configuredModel: rawConfigured, providerPrefix: "", effortOverride: null, objective };
+      }
     }
   }
   if (!auto) {
@@ -1261,8 +1280,8 @@ function resolveDeclarativeModelRouting(engine, reflectData) {
  * Shared non-routed automatic model selection for AWF-backed declarative engines
  * that explicitly opt in via `selector_providers` in `model_routing_engines.json`.
  *
- * Non-opted-in engines, non-opted-in providers, non-agent phases (including threat
- * detection), concrete pins, shadowed `models.auto` overrides, disabled model
+ * Non-opted-in engines, non-opted-in providers, phases other than agent or
+ * detection, concrete pins, shadowed `models.auto` overrides, disabled model
  * catalogues (`GH_AW_MODEL_CATALOG=false`), and older AWF proxies without
  * `/select-model` return `{ status: "skipped" }` without calling AWF or inventing a
  * fallback picker.
@@ -1270,8 +1289,9 @@ function resolveDeclarativeModelRouting(engine, reflectData) {
  * When active, calls `selectModelFromAWF` using the engine's table constraints,
  * validates the answer against its own request, and defers recording a `resolved`
  * `model.resolution` entry until the launcher calls `publish()` after applying the
- * tuple. Failed selections and rejected answers write a `failed` record immediately
- * and throw `ModelAliasResolutionError`.
+ * tuple. Detection uses its own role for diagnostics and never writes main-agent
+ * provenance. Failed selections and rejected answers throw `ModelAliasResolutionError`
+ * and write a `failed` record immediately in the agent phase.
  *
  * @param {{
  *   engine: string,
@@ -1303,9 +1323,6 @@ async function selectDeclarativeModelFromAWF(options) {
   const phase = String(env.GH_AW_PHASE || "")
     .trim()
     .toLowerCase();
-  if (phase && phase !== "agent") {
-    return { status: "skipped" };
-  }
   const policy = getAWFModelRoutingPolicy(options.engine);
   const provider = canonicalProviderName(options.provider);
   if (!provider || !policy.selectorProviders.includes(provider)) {
@@ -1337,7 +1354,7 @@ async function selectDeclarativeModelFromAWF(options) {
   try {
     result = await selectModelFromAWF({
       engine: options.engine,
-      role: RESERVED_SUBAGENT_NAME,
+      role: phase === "detection" ? "detection" : RESERVED_SUBAGENT_NAME,
       provider,
       effortOverride: options.effortOverride || auto.effortOverride || null,
       configuredModel: auto.configuredModel,
@@ -1383,6 +1400,7 @@ module.exports = {
   isReservedRouterModelName,
   isValidRoutingSubagentRole,
   ROUTING_SUBAGENT_PROVIDERS,
+  sizeAliasObjective,
   parseAutomaticModelSelector,
   parseRouterModelSelector,
   getAWFMainModelIntent,

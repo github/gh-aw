@@ -81,14 +81,14 @@ func TestRewriteLocalhostToDockerHost(t *testing.T) {
 func TestHTTPMCPServerLocalhostRewritingWithFirewall(t *testing.T) {
 	t.Run("localhost URL rewritten when firewall enabled (default)", func(t *testing.T) {
 		// WorkflowData with nil SandboxConfig means firewall is enabled
-		workflowData := &WorkflowData{Name: "test-workflow"}
+		workflowData := &WorkflowData{DisplayName: "test-workflow"}
 		toolConfig := map[string]any{
 			"type": "http",
 			"url":  "http://localhost:8765",
 		}
 
 		var yaml strings.Builder
-		err := renderCustomMCPConfigWrapperWithContext(&yaml, "gh-aw", toolConfig, true, workflowData)
+		err := renderCustomMCPConfigWrapperWithContext(&yaml, "gh-aw", toolConfig, true, workflowData, actionPinServices{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -105,12 +105,12 @@ func TestHTTPMCPServerLocalhostRewritingWithFirewall(t *testing.T) {
 	t.Run("localhost URL preserved when firewall disabled", func(t *testing.T) {
 		// WorkflowData with SandboxConfig.Agent.Disabled = true means firewall is disabled
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			DisplayName: "test-workflow",
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Disabled: true,
 				},
-			}},
+			},
 		}
 		toolConfig := map[string]any{
 			"type": "http",
@@ -118,7 +118,7 @@ func TestHTTPMCPServerLocalhostRewritingWithFirewall(t *testing.T) {
 		}
 
 		var yaml strings.Builder
-		err := renderCustomMCPConfigWrapperWithContext(&yaml, "gh-aw", toolConfig, true, workflowData)
+		err := renderCustomMCPConfigWrapperWithContext(&yaml, "gh-aw", toolConfig, true, workflowData, actionPinServices{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -130,14 +130,14 @@ func TestHTTPMCPServerLocalhostRewritingWithFirewall(t *testing.T) {
 	})
 
 	t.Run("external URL not rewritten regardless of firewall", func(t *testing.T) {
-		workflowData := &WorkflowData{Name: "test-workflow"}
+		workflowData := &WorkflowData{DisplayName: "test-workflow"}
 		toolConfig := map[string]any{
 			"type": "http",
 			"url":  "https://api.example.com/mcp",
 		}
 
 		var yaml strings.Builder
-		err := renderCustomMCPConfigWrapperWithContext(&yaml, "api-server", toolConfig, true, workflowData)
+		err := renderCustomMCPConfigWrapperWithContext(&yaml, "api-server", toolConfig, true, workflowData, actionPinServices{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}

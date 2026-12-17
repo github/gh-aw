@@ -52,8 +52,6 @@ network:
 imports:
   - shared/reporting.md
   - shared/otlp.md
-features:
-  gh-aw-detection: true
 evals:
   - id: repos_compiled
     question: Did the agent find popular repositories using gh-aw lock files and attempt to compile or upgrade them?

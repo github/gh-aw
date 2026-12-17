@@ -75,11 +75,11 @@ function configuration(env) {
     if (!endpoint || typeof endpoint !== "object" || Array.isArray(endpoint)) throw failure(`${setting} must be an object`);
     const missing = typeof endpoint.url === "string" && !endpoint.url.trim();
     if (missing && ignoreMissing) {
-      if (Object.hasOwn(endpoint, "metrics_url")) validateEndpoint(endpoint.metrics_url, monitor, `${setting}.metrics_url`);
+      if (Object.hasOwn(endpoint, "metrics_url") && endpoint.metrics_url !== "") validateEndpoint(endpoint.metrics_url, monitor, `${setting}.metrics_url`);
       continue;
     }
     validateEndpoint(endpoint.url, monitor, `${setting}.url`);
-    if (Object.hasOwn(endpoint, "metrics_url")) validateEndpoint(endpoint.metrics_url, monitor, `${setting}.metrics_url`);
+    if (Object.hasOwn(endpoint, "metrics_url") && endpoint.metrics_url !== "") validateEndpoint(endpoint.metrics_url, monitor, `${setting}.metrics_url`);
     configured.push(endpoint);
   }
   /** @type {Array<[string, string[]]>} */

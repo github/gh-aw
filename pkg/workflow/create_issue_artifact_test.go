@@ -51,7 +51,7 @@ Attach a report to an issue.
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
+			assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 			lock, err := os.ReadFile(filepath.Join(dir, "artifact.lock.yml"))
 			require.NoError(t, err)
 

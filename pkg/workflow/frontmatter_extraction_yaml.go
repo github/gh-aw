@@ -116,50 +116,30 @@ func (c *Compiler) extractTopLevelYAMLSection(frontmatter map[string]any, key st
 		yamlStr = c.commentOutProcessedFieldsInOnSection(yamlStr, frontmatter)
 		// Add zizmor ignore comment if workflow_run trigger is present
 		yamlStr = c.addZizmorIgnoreForWorkflowRun(yamlStr)
-		// Add friendly format comments for schedule cron expressions
-		yamlStr = c.addFriendlyScheduleComments(yamlStr, frontmatter)
 	}
 
 	return yamlStr
 }
 
-// extractPermissions extracts permissions from frontmatter using the permission parser
-func (c *Compiler) extractPermissions(frontmatter map[string]any) string {
-	permissionsValue, exists := frontmatter["permissions"]
+func extractPermissions(frontmatter map[string]any) *Permissions {
+	value, exists := frontmatter["permissions"]
 	if !exists {
-		frontmatterLog.Print("No permissions field found in frontmatter")
-		return ""
+		return nil
 	}
-
-	// Check if this is an "all: read" case by using the parser
-	parser := NewPermissionsParserFromValue(permissionsValue)
-
-	// If it's "all: read", use the parser to expand it
-	if parser.hasAll && parser.allLevel == "read" {
-		frontmatterLog.Print("Expanding 'all: read' permissions to individual scopes")
-		permissions := parser.ToPermissions()
-		yaml := permissions.RenderToYAML()
-
-		// Adjust indentation from 6 spaces to 2 spaces for workflow-level permissions
-		// RenderToYAML uses 6 spaces for job-level rendering
-		lines := strings.Split(yaml, "\n")
-		for i := 1; i < len(lines); i++ {
-			if strings.HasPrefix(lines[i], "      ") {
-				lines[i] = "  " + lines[i][6:]
-			}
+	perms := NewPermissionsParserFromValue(value).ToPermissions()
+	if scopes, ok := value.(map[string]any); ok {
+		if scopes["all"] == "read" {
+			// Resolve the same individual scopes that a job would receive.
+			return perms.ForJob()
 		}
-		return strings.Join(lines, "\n")
+		perms.ScopeErr = validatePermissionScopeNames(scopes)
 	}
-
-	// For all other cases, use standard extraction
-	return c.extractTopLevelYAMLSection(frontmatter, "permissions")
+	return perms
 }
 
-// extractIfCondition extracts the if condition from frontmatter, returning just the expression
-// without the "if: " prefix. Also merges any condition derived from on.deployment_status.state
-// and on.workflow_run.conclusion.
-func (c *Compiler) extractIfCondition(frontmatter map[string]any) (string, error) {
-	var ifExpr string
+// Keep the workflow_run filter separate as well: pre-activation cannot
+// evaluate the merged expression when it depends on that job's own outputs.
+func (c *Compiler) extractIfCondition(frontmatter map[string]any) (ifExpr, conclusionCondition string, err error) {
 	if value, exists := frontmatter["if"]; exists {
 		if strValue, ok := value.(string); ok {
 			// Strip "if: " prefix and ${{ }} wrapper to get a bare expression for safe merging
@@ -171,7 +151,7 @@ func (c *Compiler) extractIfCondition(frontmatter map[string]any) (string, error
 	// Merge any condition generated from on.deployment_status.state
 	stateCondition, err := extractDeploymentStatusStateCondition(frontmatter)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if stateCondition != "" {
 		frontmatterLog.Printf("Merging deployment_status state condition: %s", stateCondition)
@@ -183,9 +163,9 @@ func (c *Compiler) extractIfCondition(frontmatter map[string]any) (string, error
 	}
 
 	// Merge any condition generated from on.workflow_run.conclusion
-	conclusionCondition, err := extractWorkflowRunConclusionCondition(frontmatter)
+	conclusionCondition, err = extractWorkflowRunConclusionCondition(frontmatter)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if conclusionCondition != "" {
 		frontmatterLog.Printf("Merging workflow_run conclusion condition: %s", conclusionCondition)
@@ -196,7 +176,7 @@ func (c *Compiler) extractIfCondition(frontmatter map[string]any) (string, error
 		}
 	}
 
-	return ifExpr, nil
+	return ifExpr, conclusionCondition, nil
 }
 
 // extractExpressionFromIfString extracts the expression part from a string that might

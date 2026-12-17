@@ -4,10 +4,10 @@ import (
 	"errors"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-// LSPToolConfig configures language servers and their consumers under tools.lsp.
-type LSPToolConfig = lsp.ToolConfig
+type LSPToolConfig = model.LSPToolConfig
 
 // LSPStructuralDiffConfig enables structural diffs and configures evidence collection.
 type LSPStructuralDiffConfig = lsp.StructuralDiffConfig

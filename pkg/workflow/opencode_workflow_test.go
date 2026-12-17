@@ -48,11 +48,11 @@ func TestOpenCodeSampleInstallationAndCapabilities(t *testing.T) {
 	assert.Contains(t, engine.GetAgentManifestPathPrefixes(), ".opencode/")
 
 	data := &WorkflowData{
-		Name:         "OpenCode",
-		Model:        "copilot/auto",
-		EngineConfig: &EngineConfig{Version: def.Version},
+		DisplayName: "OpenCode",
+		Model:       "copilot/auto",
+		Engine:      &EngineConfig{Version: def.Version},
 	}
-	steps := strings.Join(flattenSteps(engine.GetInstallationSteps(data)), "\n")
+	steps := strings.Join(flattenSteps(engine.GetInstallationSteps(NewMainEngineRun(data))), "\n")
 	assert.Contains(t, steps, "@opencode/cli@"+def.Version)
 	assert.Contains(t, steps, "NPM_CONFIG_MIN_RELEASE_AGE: '3'")
 	assert.Contains(t, steps, "opencode --version")
@@ -85,11 +85,11 @@ func TestOpenCodeSampleProviderExecution(t *testing.T) {
 	} {
 		t.Run(test.provider+"-"+test.model, func(t *testing.T) {
 			data := &WorkflowData{
-				Name:         "OpenCode",
-				Model:        test.model,
-				EngineConfig: &EngineConfig{Version: def.Version},
+				DisplayName: "OpenCode",
+				Model:       test.model,
+				Engine:      &EngineConfig{Version: def.Version},
 			}
-			steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
 			assert.Contains(t, execution, "opencode_harness.cjs")
@@ -116,18 +116,18 @@ func TestOpenCodeTierSelectorCompilerWiring(t *testing.T) {
 	shadowedAuto["auto"] = []string{"copilot/claude-haiku-5.5"}
 
 	data := &WorkflowData{
-		Name:         "OpenCode Tier Selector",
-		Model:        "copilot/auto",
-		EngineConfig: &EngineConfig{ID: "opencode", Version: def.Version, ModelCatalogDisabled: true},
-		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
+		DisplayName: "OpenCode Tier Selector",
+		Model:       "copilot/auto",
+		Engine:      &EngineConfig{ID: "opencode", Version: def.Version, ModelCatalogDisabled: true},
+		ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto},
 	}
-	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	execStep := strings.Join(steps[len(steps)-1], "\n")
 	assert.Contains(t, execStep, "GH_AW_MODEL_CATALOG: false")
 	assert.Contains(t, execStep, `GH_AW_MODEL_ALIASES: '{"auto":["copilot/claude-haiku-5.5"]}'`)
 
 	compiler := NewCompiler()
-	artifacts := compiler.collectArtifactPaths(data, engine, "/tmp/gh-aw/agent-stdio.log", nil)
+	artifacts := compiler.collectPostAgentOutputs(data, engine, "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths
 	assert.Contains(t, artifacts, "/tmp/gh-aw/agent/model-resolution.json")
 }
 

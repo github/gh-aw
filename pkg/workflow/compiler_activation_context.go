@@ -15,11 +15,13 @@ import (
 // It is created once by newActivationJobBuildContext, then incrementally mutated by
 // helper methods in buildActivationJob, and discarded after the final Job is assembled.
 type activationJobBuildContext struct {
+	inputs                 jobInputs
 	data                   *WorkflowData
 	preActivationJob       bool
 	workflowRunRepoSafety  string
 	lockFilename           string
 	steps                  []string
+	runInfoSlot            jobStepSlot
 	outputs                map[string]string
 	engine                 CodingAgentEngine
 	hasReaction            bool
@@ -57,6 +59,7 @@ func resolveActivationEngineID(workflowData *WorkflowData) string {
 
 // newActivationJobBuildContext initializes activation-job state with setup, aw_info, and base outputs.
 func (c *Compiler) newActivationJobBuildContext(
+	in jobInputs,
 	data *WorkflowData,
 	preActivationJobCreated bool,
 	workflowRunRepoSafety string,
@@ -70,6 +73,7 @@ func (c *Compiler) newActivationJobBuildContext(
 	}
 
 	ctx := newActivationBuildContext(data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
+	ctx.inputs = in
 	if err := cacheActivationPreStepPermissions(ctx); err != nil {
 		return nil, err
 	}
@@ -85,7 +89,7 @@ func (c *Compiler) newActivationJobBuildContext(
 	// steps.pick-experiment.outputs.<name> when engine.model references an experiment.
 	c.addActivationExperimentSteps(ctx)
 
-	engine, err := c.getAgenticEngine(data.AI)
+	engine, err := in.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get agentic engine: %w", err)
 	}
@@ -102,16 +106,16 @@ func newActivationBuildContext(data *WorkflowData, preActivationJobCreated bool,
 		workflowRunRepoSafety:  workflowRunRepoSafety,
 		lockFilename:           lockFilename,
 		outputs:                map[string]string{},
-		hasReaction:            data.Slices.ActivationFeedback.Reaction.Active(),
-		reactionIssues:         data.Slices.ActivationFeedback.Reaction.IncludesIssues(),
-		reactionPullRequests:   data.Slices.ActivationFeedback.Reaction.IncludesPullRequests(),
-		reactionDiscussions:    data.Slices.ActivationFeedback.Reaction.IncludesDiscussions(),
-		hasStatusComment:       data.Slices.ActivationFeedback.StatusComment.Started(),
-		hasLabelCommand:        data.Slices.Commands.Label.Enabled(),
-		filteredLabelEvents:    FilterLabelCommandEvents(data.Slices.Commands.Label.Events),
-		needsAppTokenForAccess: data.Slices.ActivationCredentials.GitHubApp != nil && data.Slices.ActivationChecks.StaleCheckEnabled(),
+		hasReaction:            data.Triggers.ActivationFeedback.Reaction.Active(),
+		reactionIssues:         data.Triggers.ActivationFeedback.Reaction.IncludesIssues(),
+		reactionPullRequests:   data.Triggers.ActivationFeedback.Reaction.IncludesPullRequests(),
+		reactionDiscussions:    data.Triggers.ActivationFeedback.Reaction.IncludesDiscussions(),
+		hasStatusComment:       data.Triggers.ActivationFeedback.StatusComment.Started(),
+		hasLabelCommand:        data.Triggers.Commands.Label.Enabled(),
+		filteredLabelEvents:    FilterLabelCommandEvents(data.Triggers.Commands.Label.Events),
+		needsAppTokenForAccess: data.Triggers.ActivationCredentials.GitHubApp != nil && data.Triggers.ActivationChecks.StaleCheckEnabled(),
 	}
-	ctx.shouldRemoveLabel = ctx.hasLabelCommand && data.Slices.Commands.Label.RemoveLabel
+	ctx.shouldRemoveLabel = ctx.hasLabelCommand && data.Triggers.Commands.Label.RemoveLabel
 	return ctx
 }
 
@@ -136,14 +140,15 @@ func cacheActivationPreStepPermissions(ctx *activationJobBuildContext) error {
 }
 
 func (c *Compiler) addActivationSetupAndWorkflowCallSteps(ctx *activationJobBuildContext, setupActionRef string) error {
-	ctx.steps = append(ctx.steps, c.generateCheckoutActionsFolder(ctx.data)...)
+	workQueueCLI := isWorkQueueEnabled(ctx.data)
+	ctx.steps = append(ctx.steps, c.generateCheckoutActionsFolderForJob(ctx.data, workQueueCLI)...)
 	activationSetupTraceID, activationSetupParentSpanID := buildActivationSetupParentSpans(ctx.preActivationJob)
 	enableArtifactClient := hasMaxDailyAICGuardrail(ctx.data)
 	artifactClientCondition := ""
 	if enableArtifactClient {
 		artifactClientCondition = maxDailyAICreditsConfiguredIfExpr
 	}
-	ctx.steps = append(ctx.steps, c.generateSetupStepForJob(
+	ctx.steps = append(ctx.steps, c.generateBoundSetupStep(ctx.inputs.engineBinding,
 		"activation",
 		ctx.data,
 		setupActionRef,
@@ -153,6 +158,9 @@ func (c *Compiler) addActivationSetupAndWorkflowCallSteps(ctx *activationJobBuil
 		activationSetupParentSpanID,
 		artifactClientCondition,
 	)...)
+	if workQueueCLI {
+		ctx.steps = append(ctx.steps, c.generateWorkQueueCLIInstallSteps(ctx.data)...)
+	}
 	ctx.outputs["setup-trace-id"] = "${{ steps.setup.outputs.trace-id }}"
 	ctx.outputs["setup-span-id"] = "${{ steps.setup.outputs.span-id }}"
 	ctx.outputs["setup-parent-span-id"] = "${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}"
@@ -198,7 +206,7 @@ func (c *Compiler) addActivationExperimentSteps(ctx *activationJobBuildContext) 
 	if len(experimentSteps) == 0 {
 		return
 	}
-	compilerActivationJobLog.Printf("Adding %d experiment step(s) for %d experiment(s)", len(experimentSteps), len(ctx.data.Slices.Experiments.Experiments))
+	compilerActivationJobLog.Printf("Adding %d experiment step(s) for %d experiment(s)", len(experimentSteps), len(ctx.data.Experiments.Experiments))
 	ctx.steps = append(ctx.steps, experimentSteps...)
 }
 
@@ -206,7 +214,7 @@ func (c *Compiler) addActivationExperimentSteps(ctx *activationJobBuildContext) 
 // outputs. It is called after addActivationEngineOutputs so that a declared experiment name
 // keeps precedence over a same-named built-in output.
 func addActivationExperimentOutputs(ctx *activationJobBuildContext) {
-	if len(ctx.data.Slices.Experiments.Experiments) == 0 {
+	if len(ctx.data.Experiments.Experiments) == 0 {
 		return
 	}
 	// Expose the combined experiment JSON as a job output so downstream jobs can access
@@ -214,7 +222,7 @@ func addActivationExperimentOutputs(ctx *activationJobBuildContext) {
 	ctx.outputs["experiments"] = "${{ steps.pick-experiment.outputs.experiments }}"
 	// Also expose each experiment variant individually so downstream jobs can reference
 	// needs.activation.outputs.<name> in timeout-minutes or other expressions.
-	for _, name := range sliceutil.SortedKeys(ctx.data.Slices.Experiments.Experiments) {
+	for _, name := range sliceutil.SortedKeys(ctx.data.Experiments.Experiments) {
 		ctx.outputs[name] = "${{ steps.pick-experiment.outputs." + name + " }}"
 	}
 }
@@ -231,17 +239,18 @@ func (c *Compiler) addActivationEngineOutputs(ctx *activationJobBuildContext, en
 		}
 	}
 	var awInfoYAML strings.Builder
-	c.generateCreateAwInfo(&awInfoYAML, ctx.data, engine)
+	envStart := c.generateCreateAwInfo(ctx.inputs.engineRegistry, &awInfoYAML, ctx.data, engine)
+	ctx.runInfoSlot = jobStepSlot{name: activationRunInfoSlot, before: len(ctx.steps), envStart: envStart}
 	ctx.steps = append(ctx.steps, awInfoYAML.String())
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"
 	ctx.outputs["aw_context"] = "${{ steps.generate_aw_info.outputs.aw_context }}"
 	ctx.outputs["lockdown_check_failed"] = "${{ steps.generate_aw_info.outputs.lockdown_check_failed == 'true' }}"
 	ctx.outputs["oauth_token_check_failed"] = "${{ steps.check-oauth-tokens.outputs.oauth_token_check_failed == 'true' }}"
-	if ctx.data.Slices.ActivationChecks.StaleCheckEnabled() {
+	if ctx.data.Triggers.ActivationChecks.StaleCheckEnabled() {
 		ctx.outputs["stale_lock_file_failed"] = "${{ steps.check-lock-file.outputs.stale_lock_file_failed == 'true' }}"
 	}
-	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) && !ctx.data.Slices.WorkflowPolicy.InlinedImports {
+	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) && !ctx.data.Prompt.InlinedImports {
 		ctx.outputs["target_repo"] = "${{ steps.resolve-host-repo.outputs.target_repo }}"
 		ctx.outputs["target_repo_name"] = "${{ steps.resolve-host-repo.outputs.target_repo_name }}"
 		// target_ref: dispatch-compatible branch/tag ref (e.g. refs/heads/main) parsed from

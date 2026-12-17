@@ -25,20 +25,7 @@ const { pushRepoMemoryChangesWithRetry } = require("./push_repo_memory.cjs");
 const { pushSignedCommits } = require("./push_signed_commits.cjs");
 const { sessionEvidence } = require("./routing_evidence.cjs");
 const { BOUNDS, applyRun, emptyState, receiptBound, trimRuns } = require("./routing_history.cjs");
-const {
-  RUNS_FILE,
-  STATE_FILE,
-  isRecord,
-  routingHistoryBranch,
-  routingScope,
-  isConcreteLevel,
-  readRoutingIdentity,
-  hasRoutingStateEnvelope,
-  hasValidGenerationFence,
-  hasValidScopeRecords,
-  hasRetiredUnexplainedUnverified,
-  routingStateReadGuidance,
-} = require("./routing_history_contract.cjs");
+const { RUNS_FILE, STATE_FILE, isRecord, routingHistoryBranch, routingScope, isConcreteLevel, readRoutingIdentity, persistedStateValidationError } = require("./routing_history_contract.cjs");
 const { fetchRecentWorkflowRuns, isDefaultBranchWorkflowRef, isEligibleRun, isSavedConclusion, runCreatedSecond, settledMinRunNumber, verifyPullRequestTrust, workflowRefTarget } = require("./routing_save_guard.cjs");
 
 /** @typedef {import("./routing_history.cjs").HistoryState} HistoryState */
@@ -163,19 +150,8 @@ function readHistory(workspaceDir, workflow) {
   } catch (error) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not readable JSON: ${getErrorMessage(error)}`, { cause: error });
   }
-  const parsed = raw;
-  if (!hasRoutingStateEnvelope(parsed, workflow)) {
-    throw new Error(`${ERR_VALIDATION}: ${routingStateReadGuidance(isRecord(parsed) ? parsed.v : undefined, workflow)}`);
-  }
-  if (!hasValidGenerationFence(parsed.generation)) {
-    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid generation fence`);
-  }
-  if (!hasValidScopeRecords(parsed.scopes)) {
-    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid scope record`);
-  }
-  if (hasRetiredUnexplainedUnverified(parsed.unexplained_window)) {
-    throw new Error(`${ERR_VALIDATION}: retired unexplained_window.unverified; ${routingStateReadGuidance(parsed.v, workflow)}`);
-  }
+  const validationError = persistedStateValidationError(raw, workflow);
+  if (validationError) throw new Error(`${ERR_VALIDATION}: ${validationError}`);
   const runs = fs.existsSync(runsPath) ? [...readJsonlFile(runsPath, { strict: true })] : [];
   return { state: raw, runs };
 }
@@ -848,6 +824,7 @@ async function main(options = {}) {
       prepare: config.prepare,
       quality: evidence.quality ?? null,
       environment: evidence.environment ?? null,
+      threat_detected: Boolean(evidence.threatDetected),
       pre_selection_failure: Boolean(evidence.preSelectionFailure),
       listing,
       reconciliation,

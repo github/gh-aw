@@ -297,7 +297,7 @@ func TestCodexEngineGitHubToolsetsRendering(t *testing.T) {
 				IsLast:               false,
 			})
 			var yaml strings.Builder
-			workflowData := &WorkflowData{Name: "test-workflow"}
+			workflowData := &WorkflowData{DisplayName: "test-workflow"}
 			renderer.RenderGitHubMCP(&yaml, tt.githubTool, workflowData)
 
 			result := yaml.String()

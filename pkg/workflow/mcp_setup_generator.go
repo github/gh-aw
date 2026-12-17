@@ -33,13 +33,17 @@
 //   - playwright: Browser automation with Playwright
 //   - safe-outputs: Controlled output storage for AI agents
 //   - mcp-scripts: Custom tool execution with secret passthrough
-//   - cache-memory: Memory/knowledge base management
 //   - agentic-workflows: Workflow execution via gh-aw
 //   - Custom HTTP/stdio MCP servers
 //
 // Gateway modes:
 //   - Enabled (default): MCP servers run through gateway proxy
 //   - Disabled (sandbox: false): Direct MCP server communication
+//
+// Only inputs referenced by the sanitized safe-outputs config are forwarded.
+// Setup gives the same bindings to the gateway and nested tool renderer, then
+// returns them to the prepared agent for ordinary execution or sample replay.
+// The earlier durable plan and the separate detection run do not receive them.
 //
 // Related files:
 //   - mcp_setup_awf_install.go: Agentic-workflows gh-aw install step generation
@@ -74,86 +78,89 @@ import (
 
 var mcpSetupGeneratorLog = logger.New("workflow:mcp_setup_generator")
 
-// generateMCPSetup generates the MCP server configuration setup
-func (c *Compiler) generateMCPSetup(yaml *strings.Builder, tools map[string]any, engine CodingAgentEngine, workflowData *WorkflowData) error { //nolint:largefunc // Existing setup orchestration preserves step ordering.
+// prepareSafeOutputsConfig resolves dispatch/call workflow targets and builds the
+// sanitized safe-outputs config.
+func (c *Compiler) prepareSafeOutputsConfig(markdownPath string, workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
+	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, markdownPath, c.getSharedImportCache()); err != nil {
+		return "", err
+	}
+	populateCallWorkflowFiles(&c.workflowReads, workflowData, markdownPath)
+	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), agentJobNeeds...)
+	if err != nil {
+		return "", fmt.Errorf("safe outputs setup preparation failed: %w", err)
+	}
+	return safeOutputConfig, nil
+}
+
+func (c *Compiler) generateMCPSetup(in jobInputs, yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData, agentJobNeeds []string) (map[string]string, error) { //nolint:largefunc // Existing setup orchestration preserves step ordering.
 	mcpSetupGeneratorLog.Print("Generating MCP server configuration setup")
 	if workflowData == nil {
-		return nil
+		return nil, nil
 	}
 
-	mcpTools := collectMCPTools(workflowData)
-	tools = toolsWithEnclaveGitHubIssues(tools, workflowData)
+	setup := gatewaySetupServers(workflowData)
+	mcpTools := setup.names
+	tools := toolsWithEnclaveGitHubIssues(setup.tools, workflowData)
 	if err := c.generateLSPMCPSnapshotStep(yaml, workflowData, engine); err != nil {
-		return err
+		return nil, err
 	}
 
-	// Populate dispatch-workflow file mappings before generating config
-	// This ensures workflow_files is available in the config.json
-	if err := populateDispatchWorkflowFiles(workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
-		return err
-	}
-
-	// Populate call-workflow file mappings before generating config
-	// This ensures workflow_files is available in the config.json
-	populateCallWorkflowFiles(workflowData, c.markdownPath)
-
-	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData)
+	safeOutputConfig, err := c.prepareSafeOutputsConfig(in.markdownPath, workflowData, agentJobNeeds)
 	if err != nil {
-		return fmt.Errorf("safe outputs setup preparation failed: %w", err)
+		return nil, err
 	}
-
-	// Sort tools to ensure stable code generation
-	slices.Sort(mcpTools)
 
 	if mcpSetupGeneratorLog.Enabled() {
 		mcpSetupGeneratorLog.Printf("Collected %d MCP tools: %v", len(mcpTools), mcpTools)
 	}
 
-	// Ensure MCP gateway config has defaults set before collecting Docker images
-	ensureDefaultMCPGatewayConfig(workflowData)
+	// Resolve MCP gateway defaults on a local EngineRun before collecting Docker images
+	// without mutating workflowData.Slices.Sandbox.
+	pins := c.pinServicesFor(in.engineBinding)
+	dockerRun := pins.settings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
 
 	// Collect all Docker images that will be used and generate download step
-	dockerImages := collectDockerImagesWithPins(tools, workflowData, c.actionMode, c.pinServices())
+	dockerImages := collectRunDockerImages(tools, dockerRun, workflowData, c.GetActionMode(), pins)
 	generateDownloadDockerImagesStep(yaml, dockerImages, dockerImagePullPolicy(workflowData))
 
 	// If no MCP tools, skip setup unless the engine still needs MCP gateway/config bootstrap.
 	// Codex with AWF firewall enabled requires MCP config generation to set its OpenAI proxy
-	// provider, even when no MCP tools are configured (e.g. threat-detection jobs).
-	needsSetupWithoutMCPTools := len(mcpTools) == 0 && engine.GetID() == "codex" && isFirewallEnabled(workflowData)
+	// provider, even when the main workflow configures no MCP tools.
+	// A cache share still triggers bootstrap, but is never a gateway backend.
+	noServers := len(mcpTools) == 0 && !cacheMemoryNeedsMCPBootstrap(workflowData)
+	needsSetupWithoutMCPTools := noServers && builtinEngineCapabilities(engine.GetID()).MCPBootstrapWithFirewall && isFirewallEnabled(workflowData)
 	if codex, ok := engine.(*CodexEngine); ok {
-		step, err := codex.renderConfigurationStep(workflowData, mcpTools, len(mcpTools) == 0 && !needsSetupWithoutMCPTools)
+		step, err := codex.renderConfigurationStep(workflowData, mcpTools, noServers && !needsSetupWithoutMCPTools)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, line := range step {
 			yaml.WriteString(line)
 			yaml.WriteByte('\n')
 		}
 	}
-	if len(mcpTools) == 0 && !needsSetupWithoutMCPTools && !usesWebFetchMCPForEngine(engine, workflowData) {
+	if noServers && !needsSetupWithoutMCPTools && !usesWebFetchMCPForEngine(engine, workflowData) {
 		mcpSetupGeneratorLog.Print("No MCP tools configured, skipping MCP setup")
-		return nil
+		return nil, nil
 	}
 
 	hasAgenticWorkflows := slices.Contains(mcpTools, "agentic-workflows")
-	generateAgenticWorkflowsInstallStep(c, yaml, hasAgenticWorkflows, workflowData)
+	// A queue agent job that installed the release binary before any user-authored
+	// step installs no second one; a dev-mode queue build installs no extension.
+	queueInstalledCLI := isWorkQueueEnabled(workflowData) && !c.workQueueCLIBuildsFromSource(workflowData)
+	generateAgenticWorkflowsInstallStep(c, yaml, hasAgenticWorkflows && !queueInstalledCLI, workflowData)
 
-	if err := generateSafeOutputsSetup(c, yaml, safeOutputConfig, workflowData); err != nil {
-		return err
+	inputs, err := generateSafeOutputsSetup(c, in.markdownPath, yaml, safeOutputConfig, workflowData)
+	if err != nil {
+		return nil, err
 	}
 	if err := generateMCPScriptsSetup(yaml, workflowData); err != nil {
-		return fmt.Errorf("failed to generate mcp-scripts setup YAML: %w", err)
+		return nil, fmt.Errorf("failed to generate mcp-scripts setup YAML: %w", err)
 	}
-	// Extract GH_AW_INPUT_* env vars from the safe-outputs config so the MCP
-	// gateway container receives them in its -e allowlist and the nested
-	// safe-outputs container inherits them via its env_vars/env allowlist.
-	// Without this, any safe-outputs field that references ${{ inputs.* }} is
-	// written to config.json as a ${GH_AW_INPUT_…} placeholder that the
-	// containerised MCP server cannot resolve, causing failures such as
-	// "No remote refs available for merge-base calculation" when using a
-	// dynamic base-branch.
-	workflowData.SafeOutputsInputEnvVars = extractSafeOutputsInputEnvVars(safeOutputConfig)
-	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, workflowData.SafeOutputsInputEnvVars, c.pinServices())
+	if err := generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, inputs, pins); err != nil {
+		return nil, err
+	}
+	return inputs, nil
 }
 
 func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowData) map[string]any {
@@ -207,30 +214,29 @@ func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowDa
 	return updated
 }
 
-func collectMCPTools(workflowData *WorkflowData) []string {
+type gatewayServers struct {
+	names []string
+	tools map[string]any
+}
+
+// gatewaySetupServers includes CLI-mounted backends. The mount step needs the
+// complete server list before the runtime can filter the agent's MCP config.
+func gatewaySetupServers(workflowData *WorkflowData) gatewayServers {
+	tools := workflowData.EffectiveTools().ToMap()
 	var mcpTools []string
-	if workflowData.Slices.LSP.MCPEnabled() {
+	if workflowData.EffectiveTools().LSP.MCPEnabled() {
 		mcpTools = append(mcpTools, lspMCPServerName)
 	}
-	for toolName, toolValue := range workflowData.Tools {
-		if toolValue == false {
+	for toolName, toolValue := range tools {
+		if toolValue == false || toolName == "cache-memory" || toolName == "work-queue" {
 			continue
 		}
 		if toolName == "github" && isGitHubCLIModeEnabled(workflowData) {
 			mcpSetupGeneratorLog.Print("Skipping GitHub MCP server registration: tools.github.mode is gh-proxy")
 			continue
 		}
-		if toolName == "work-queue" {
-			continue
-		}
-		if toolName == "github" || toolName == "cache-memory" || toolName == "agentic-workflows" {
+		if toolName == "github" || toolName == "agentic-workflows" || isMCPServerConfig(toolValue) {
 			mcpTools = append(mcpTools, toolName)
-			continue
-		}
-		if mcpConfig, ok := toolValue.(map[string]any); ok {
-			if hasMcp, _ := hasMCPConfig(mcpConfig); hasMcp {
-				mcpTools = append(mcpTools, toolName)
-			}
 		}
 	}
 	if isWorkQueueEnabled(workflowData) {
@@ -239,10 +245,10 @@ func collectMCPTools(workflowData *WorkflowData) []string {
 	if HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		mcpTools = append(mcpTools, "safe-outputs")
 	}
-	if workflowData.Slices.Memory.Repo.LedgerEntry() != nil {
+	if workflowData.EffectiveTools().Memory.Repo.LedgerEntry() != nil {
 		mcpTools = append(mcpTools, "ledger")
 	}
-	if workflowData.Slices.MCPScripts.Enabled() {
+	if workflowData.MCPScripts.Enabled() {
 		mcpTools = append(mcpTools, "mcp-scripts")
 	}
 	if enclavesEnabled(workflowData) {
@@ -251,38 +257,17 @@ func collectMCPTools(workflowData *WorkflowData) []string {
 	if enclaveGitHubDelegationEnabled(workflowData) && !slices.Contains(mcpTools, "github") {
 		mcpTools = append(mcpTools, "github")
 	}
-	return mcpTools
+	slices.Sort(mcpTools)
+	return gatewayServers{names: mcpTools, tools: tools}
 }
 
-func generateSafeOutputsConfigIfEnabled(workflowData *WorkflowData) (string, error) {
+func generateSafeOutputsConfigIfEnabled(workflowData *WorkflowData, exclusions []string, agentJobNeeds ...string) (string, error) {
 	if !HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		return "", nil
 	}
-	safeOutputConfig, err := generateSafeOutputsConfig(workflowData)
+	safeOutputConfig, err := generateSafeOutputsConfig(workflowData, exclusions, agentJobNeeds...)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate safe outputs config: %w", err)
 	}
 	return safeOutputConfig, nil
-}
-
-// extractSafeOutputsInputEnvVars returns a map of GH_AW_INPUT_* environment variable names
-// to their GitHub Actions expressions for all ${{ inputs.* }} references in the safe-outputs
-// config. The map is used to populate the MCP gateway step env block AND the docker run -e
-// allowlist, so the containerised safe-outputs MCP server can resolve the ${GH_AW_INPUT_…}
-// shell-style placeholders written into config.json at compile time.
-func extractSafeOutputsInputEnvVars(safeOutputConfig string) map[string]string {
-	if safeOutputConfig == "" {
-		return nil
-	}
-	envKeys, envValues := buildSafeOutputsConfigRuntimeEnvVars(safeOutputConfig)
-	result := make(map[string]string)
-	for _, key := range envKeys {
-		if strings.HasPrefix(key, "GH_AW_INPUT_") {
-			result[key] = envValues[key]
-		}
-	}
-	if len(result) == 0 {
-		return nil
-	}
-	return result
 }

@@ -46,6 +46,10 @@ If your workflow already pins a model under `engine`, remove that pin so the top
 
 These are levels, not model names. Two runs at the same level need not use the same model.
 
+**Size aliases.** On eligible Copilot CLI, Copilot SDK, Claude, Codex and Pi runs with AWF and `apiProxy` v0.29.25 or newer, `small` selects `router/economy`, `medium` selects `router/balanced`, and `large` selects `router/robust`. This applies to both main agents and inline sub-agents. If you used `large` for Sonnet-like costs, switch to `medium`: robust routing can select an Opus-class model.
+
+Unlike explicit router values, sizes keep [alias resolution](/gh-aw/reference/model-tables/#meta-aliases) when routing is unavailable at compile time, the catalogue is disabled, `model-routing: false` or `engine.fallback-models` is set, or the alias has parameters such as `small?effort=low`. A workflow or import defining `models.small` overrides that size only. Once a main agent is routed, the normal router startup requirements apply.
+
 **Deprecated `auto` values.** `model: auto` and `model: copilot/auto` in the main agent are deprecated. On eligible workflows using AWF v0.29.21 or newer, they route like `model: router`. Elsewhere, such as with `model-routing: false`, `engine.fallback-models`, `engine.model-catalog: false`, an incompatible model policy, a custom engine, or an older AWF pin, they emit a deprecation warning. Run `gh aw fix --write` to migrate eligible workflows to `model: router`. For other workflows, omit `model` and set `model-routing: false`, or pin an explicit model or alias. When migrating `copilot/auto` on Claude or Codex, also set `engine.model-provider: github` to keep GitHub Copilot inference.
 
 The retired `engine.model-routing.goal: cost-speed` option is no longer supported. Choose a level explicitly. `cost-speed` is not an alias for `cost`.

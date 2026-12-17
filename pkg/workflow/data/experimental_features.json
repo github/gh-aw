@@ -120,6 +120,12 @@
       "docs": ["/reference/safe-outputs/"]
     },
     {
+      "id": "draft-issues",
+      "name": "Draft issue status",
+      "compiler_warning": "draft-issues",
+      "docs": ["/reference/feature-flags/", "/reference/safe-outputs/"]
+    },
+    {
       "id": "merge-pull-request",
       "name": "merge-pull-request safe output",
       "compiler_warning": "merge-pull-request",

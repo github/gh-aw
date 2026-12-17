@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 )
@@ -60,6 +61,53 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 	}
 	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s", config.Name)
 	return config, nil
+}
+
+func decodePromptConfig(raw any) (PromptConfig, error) {
+	inlined, ok := raw.(bool)
+	if raw != nil && !ok {
+		return PromptConfig{}, &frontmatterConfigError{field: "inlined-imports", cause: fmt.Errorf("inlined-imports must be a boolean, got %T", raw)}
+	}
+	return PromptConfig{InlinedImports: inlined}, nil
+}
+
+func resolveWorkflowMetadata(raw any, imports []parser.ImportedFrontmatter) (WorkflowMetadata, error) {
+	docs, err := decodeMetadataDocs(raw)
+	if err != nil {
+		return WorkflowMetadata{}, err
+	}
+	for _, imp := range imports {
+		if docs != "" {
+			break
+		}
+		// Non-workflow Markdown may use metadata for unrelated content.
+		if imported, err := decodeMetadataDocs(imp.Frontmatter["metadata"]); err == nil {
+			docs = imported
+		}
+	}
+	return WorkflowMetadata{Docs: docs}, nil
+}
+
+func decodeMetadataDocs(raw any) (string, error) {
+	if raw == nil {
+		return "", nil
+	}
+	switch meta := raw.(type) {
+	case map[string]any:
+		rawDocs, exists := meta["docs"]
+		if !exists || rawDocs == nil {
+			return "", nil
+		}
+		docs, ok := rawDocs.(string)
+		if !ok {
+			return "", &frontmatterConfigError{field: "metadata.docs", cause: fmt.Errorf("metadata.docs must be a string, got %T", rawDocs)}
+		}
+		return strings.TrimSpace(docs), nil
+	case map[string]string:
+		return strings.TrimSpace(meta["docs"]), nil
+	default:
+		return "", &frontmatterConfigError{field: "metadata", cause: fmt.Errorf("metadata must be an object, got %T", raw)}
+	}
 }
 
 // decodeFrontmatterRedirect decodes and trims only the redirect field for

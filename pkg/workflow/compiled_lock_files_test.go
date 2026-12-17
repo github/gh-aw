@@ -364,7 +364,7 @@ func TestSmokeClaudeAllowsRequiredChromeServiceDomains(t *testing.T) {
 	compiler.SetWorkflowIdentifier("smoke-claude.md")
 	data, err := compiler.ParseWorkflowFile(filepath.Join(workflowsDir, "smoke-claude.md"))
 	require.NoError(t, err, "should parse smoke-claude workflow")
-	require.True(t, data.Slices.Network.ExplicitlyDefined, "smoke-claude should configure network permissions")
+	require.True(t, data.Network.ExplicitlyDefined, "smoke-claude should configure network permissions")
 
 	for _, domain := range []string{
 		"content-autofill.googleapis.com",
@@ -373,10 +373,10 @@ func TestSmokeClaudeAllowsRequiredChromeServiceDomains(t *testing.T) {
 		"android.clients.google.com",
 		"www.gstatic.com",
 	} {
-		assert.Contains(t, data.Slices.Network.Allowed, domain,
+		assert.Contains(t, data.Network.Allowed, domain,
 			"smoke-claude should allow the Chrome service domain %s", domain)
 	}
-	assert.NotContains(t, data.Slices.Network.Allowed, "chrome",
+	assert.NotContains(t, data.Network.Allowed, "chrome",
 		"smoke-claude should not allow the broad chrome network ecosystem")
 }
 

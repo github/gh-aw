@@ -937,6 +937,115 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
     expect(capturedBody).toContain("Replacement content");
   });
 
+  it("preserves stacked values on one physical table row in a replacement body", async () => {
+    const issue = { number: 100, title: "Test", body: "Old body to replace", html_url: "https://github.com/testowner/testrepo/issues/100" };
+    mockGithub.rest.issues.get.mockResolvedValue({ data: issue });
+    mockGithub.rest.issues.update.mockImplementation(async ({ body }) => ({ data: { ...issue, body } }));
+
+    const table = "| Flag | Last evaluated |\n| --- | --- |\n| `flag-a` | prod:&nbsp;never<br>stg:&nbsp;2&nbsp;days&nbsp;ago |";
+    const { main } = await import("./update_issue.cjs");
+    const handler = await main({ target: "*" });
+    const result = await handler({ issue_number: 100, operation: "replace", body: table }, {});
+
+    expect(result.success).toBe(true);
+    expect(mockGithub.rest.issues.update).toHaveBeenCalledTimes(1);
+    const published = mockGithub.rest.issues.update.mock.calls[0][0].body;
+    expect(published.split("\n\n", 1)[0]).toBe(table);
+  });
+
+  it("preserves literal named entities through consecutive issue updates", async () => {
+    let issue = {
+      number: 100,
+      title: "Test",
+      body: "Existing literals: &amp;nbsp; &amp;mdash; &amp;ndash;",
+      html_url: "https://github.com/testowner/testrepo/issues/100",
+    };
+    mockGithub.rest.issues.get.mockImplementation(async () => ({ data: issue }));
+    mockGithub.rest.issues.update.mockImplementation(async ({ body }) => {
+      issue = { ...issue, body };
+      return { data: issue };
+    });
+
+    const { main } = await import("./update_issue.cjs");
+    const handler = await main({ target: "*" });
+    for (const body of ["First update", "Second update"]) {
+      const result = await handler({ issue_number: 100, operation: "append", body }, {});
+      expect(result.success).toBe(true);
+      expect(issue.body).toContain("Existing literals: &amp;nbsp; &amp;mdash; &amp;ndash;");
+    }
+  });
+
+  it("publishes stable literal entities in code, image alt text, and link destinations", async () => {
+    let issue = { number: 100, title: "Test", body: "Old body", html_url: "https://github.com/testowner/testrepo/issues/100" };
+    mockGithub.rest.issues.get.mockImplementation(async () => ({ data: issue }));
+    mockGithub.rest.issues.update.mockImplementation(async ({ body }) => {
+      issue = { ...issue, body };
+      return { data: issue };
+    });
+
+    const source = "`&amp;nbsp;` ![&amp;mdash;](https://github.com/image) [link](https://github.com/path?x=&amp;ndash;)";
+    const expected = "`&nbsp;` ![&amp;mdash;](https://github.com/image) [link](https://github.com/path?x=&amp;ndash;)";
+    const { main } = await import("./update_issue.cjs");
+    const handler = await main({ target: "*" });
+    for (const body of [source, expected]) {
+      const result = await handler({ issue_number: 100, operation: "replace", body }, {});
+      expect(result.success).toBe(true);
+      expect(issue.body.split("\n\n", 1)[0]).toBe(expected);
+      expect(issue.body).not.toContain("gh-aw-literal-entity-");
+    }
+  });
+
+  it("replaces issue bodies with typed inline formatting and supported block elements", async () => {
+    const issue = { number: 100, title: "Test", body: "Old body to replace", html_url: "https://github.com/testowner/testrepo/issues/100" };
+    mockGithub.rest.issues.get.mockResolvedValue({ data: issue });
+    mockGithub.rest.issues.update.mockImplementation(async ({ body }) => ({ data: { ...issue, body } }));
+
+    const source = [
+      "<p>Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.</p>",
+      "<p><EM>value</EM> and <STRONG>bold</STRONG> with <B>bold</B></p>",
+      "Paragraph\n  # continuation",
+      "<h2>Heading</h2>",
+      "  <h4>Indented heading</h4>",
+      "<blockquote><p>Quote</p></blockquote>",
+      "<ul><li>one</li><li>two</li></ul>",
+      "<ol><li>first</li><li>second</li></ol>",
+      "  <ol><li>third</li><li>fourth</li></ol>",
+      "<hr>",
+      "<pre><code>literal</code></pre>",
+      "<table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>",
+      "<table><tr><td>First<br>line</td><td><code>value</code> &mdash; <kbd>K</kbd></td></tr></table>",
+      "<table><tr><th>Key</th><th>Value</th></tr><tr><td>a</td><td>First\nsecond<br>third</td></tr></table>",
+    ].join("\n\n");
+    const expected = [
+      "Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.",
+      "*value* and **bold** with **bold**",
+      "Paragraph\n \\# continuation",
+      "## Heading",
+      "#### Indented heading",
+      "> Quote",
+      "- one\n- two",
+      "1. first\n2. second",
+      "1. third\n2. fourth",
+      "---",
+      "```\nliteral\n```",
+      "| Key | Value |\n| --- | --- |\n| a | b |",
+      "<table><tr><td>First<br>line</td><td><code>value</code> &mdash; <kbd>K</kbd></td></tr></table>",
+      "| Key | Value |\n| --- | --- |\n| a | First second<br>third |",
+    ].join("\n\n");
+    const { main } = await import("./update_issue.cjs");
+    const handler = await main({ target: "*" });
+    const result = await handler({ issue_number: 100, operation: "replace", body: source }, {});
+
+    expect(result.success).toBe(true);
+    expect(mockGithub.rest.issues.update).toHaveBeenCalledTimes(1);
+    const published = mockGithub.rest.issues.update.mock.calls[0][0].body;
+    expect(published.slice(0, expected.length)).toBe(expected);
+    expect(published).not.toContain("Old body to replace");
+    const repeated = await handler({ issue_number: 100, operation: "replace", body: expected }, {});
+    expect(repeated.success).toBe(true);
+    expect(mockGithub.rest.issues.update.mock.calls[1][0].body.startsWith(`${expected}\n\n`)).toBe(true);
+  });
+
   it("should apply 'prepend' operation: new content placed before existing body", async () => {
     let capturedBody;
 

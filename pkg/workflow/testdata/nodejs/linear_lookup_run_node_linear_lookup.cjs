@@ -29,6 +29,9 @@ runtime
       return new Response(typeof data === "string" ? data : JSON.stringify(data), { status: input.status, headers: { "content-type": "application/json" } });
     },
   })
+  .then(result => {
+    outcome.data = result.data;
+  })
   .catch(error => {
     outcome.error = error.message;
   })

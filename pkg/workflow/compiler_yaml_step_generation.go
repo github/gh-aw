@@ -21,11 +21,13 @@ const scriptModeActionsSourcePathTemplate = "${{ runner.temp }}/gh-aw-actions-so
 // - Not in dev or script mode
 // - action-tag feature is specified (uses remote actions instead)
 func (c *Compiler) generateCheckoutActionsFolder(data *WorkflowData) []string {
-	return c.checkoutActionsFolder(getActionTagFromFeatures(data))
+	return c.checkoutActionsFolder(getActionTagFromFeatures(data), false)
 }
 
-func (c *Compiler) checkoutActionsFolder(actionTagStr string) []string {
-	compilerYamlStepGenerationLog.Printf("Generating checkout actions folder step: actionMode=%s, version=%s", c.actionMode, c.version)
+// checkoutActionsFolder emits the actions-folder checkout. With workQueueCLI, a dev-mode
+// checkout also holds the Go sources writeWorkQueueCLISteps builds the gh-aw CLI from.
+func (c *Compiler) checkoutActionsFolder(actionTagStr string, workQueueCLI bool) []string {
+	compilerYamlStepGenerationLog.Printf("Generating checkout actions folder step: actionMode=%s, version=%s", c.GetActionMode(), c.version)
 	// Check if action-tag is specified - if so, we're using remote actions
 	if actionTagStr != "" {
 		// action-tag is set, use remote actions - no checkout needed
@@ -40,7 +42,7 @@ func (c *Compiler) checkoutActionsFolder(actionTagStr string) []string {
 	ref := versionToGitRef(c.version)
 
 	// Script mode: check out the actions folder to an invocation-private path outside /tmp/gh-aw.
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		return generateScriptModeActionsCheckout(ref)
 	}
 
@@ -48,18 +50,26 @@ func (c *Compiler) checkoutActionsFolder(actionTagStr string) []string {
 	// callers (e.g. event-driven relays) can find the actions/ directory.
 	// Without repository: the runner defaults to the caller's repo, which has
 	// no actions/ directory, causing Setup Scripts to fail immediately.
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		lines := []string{
 			"      - name: Checkout actions folder\n",
 			fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
 			"        with:\n",
 			"          repository: github/gh-aw\n",
 			"          sparse-checkout: |\n",
-			"            actions\n",
+		}
+		directories := []string{"actions"}
+		if workQueueCLI {
+			directories = workQueueCLISourceDirectories
+		}
+		for _, directory := range directories {
+			lines = append(lines, "            "+directory+"\n")
+		}
+		lines = append(lines,
 			"          fetch-depth: 1\n",
 			"          clean: false\n",
 			"          persist-credentials: false\n",
-		}
+		)
 		return lines
 	}
 
@@ -133,14 +143,14 @@ func setupParentSpanNeedsExpr(upstreamJob constants.JobName) string {
 	return fmt.Sprintf("${{ needs.%s.outputs.setup-parent-span-id || needs.%s.outputs.setup-span-id }}", upstreamJob, upstreamJob)
 }
 
-func (c *Compiler) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
-	return c.generateSetupStepForJob("", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
+func (c *Compiler) generateSetupStepForJob(jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
+	return c.generateBoundSetupStep(c.engineBinding, jobName, data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, artifactClientCondition)
 }
 
-func (c *Compiler) generateSetupStepForJob(jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
+func (c *Compiler) generateBoundSetupStep(engines engineBinding, jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
 	lines, otlpAuthTokenStepID := c.generateOTLPOIDCMintStepForJob(jobName, data)
 	setup := setupStep{
-		ref: setupActionRef, destination: destination, env: c.setupJobEnv(data),
+		ref: setupActionRef, destination: destination, env: engines.setupJobEnv(data),
 		traceID: traceID, parentSpanID: parentSpanID,
 		enableArtifactClient: enableArtifactClient, artifactClientCondition: strings.TrimSpace(artifactClientCondition),
 	}
@@ -160,7 +170,7 @@ type setupStep struct {
 
 func (c *Compiler) renderSetupStep(setup setupStep) []string {
 	// Script mode: run the setup.sh script directly
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		lines := []string{
 			"      - name: Setup Node.js for gh-aw setup\n",
 			"        if: runner.environment == 'self-hosted'\n",
@@ -227,11 +237,11 @@ func (c *Compiler) renderSetupStep(setup setupStep) []string {
 	return append(setupLines, setup.env...)
 }
 
-func (c *Compiler) setupJobEnv(data *WorkflowData) []string {
+func (c engineBinding) setupJobEnv(data *WorkflowData) []string {
 	if data == nil {
 		return nil
 	}
-	setupLines := setupWorkflowEnv(data.Name, data.WorkflowID)
+	setupLines := setupWorkflowEnv(data.DisplayName, data.WorkflowID)
 	if v := getVersionForSetup(data, c.engineRegistry); v != "" {
 		setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_VERSION: %q\n", v))
 	}
@@ -250,7 +260,7 @@ func (c *Compiler) setupJobEnv(data *WorkflowData) []string {
 	if endpoint := resolveBYOKGenAIEndpoint(data); endpoint != "" {
 		setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_GENAI_ENDPOINT: %q\n", endpoint))
 	}
-	if data.Triggers.acceptsAwContext() {
+	if data.Triggers.AcceptsAwContext() {
 		setupLines = append(setupLines, "          GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}\n")
 	}
 	return setupLines
@@ -289,7 +299,7 @@ func (c *Compiler) generateSetRuntimePathsStep() []string {
 // Unlike the action-mode post step, this separate step does not inherit the setup step env,
 // so engine and GenAI provider attribution must be passed explicitly for jobs without aw_info.json.
 //
-// Only call this in script mode (c.actionMode.IsScript()).
+// Only call this in script mode (c.GetActionMode().IsScript()).
 func (c *Compiler) generateScriptModeCleanupStep(data *WorkflowData) string {
 	compilerYamlStepGenerationLog.Print("Generating script-mode cleanup step")
 	var step strings.Builder

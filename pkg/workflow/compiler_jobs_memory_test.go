@@ -8,8 +8,49 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/stretchr/testify/require"
 )
+
+func TestOptionalJobsUseSuppliedGraphAfterConflict(t *testing.T) {
+	c := NewCompiler()
+	newInputs := func() outputJobInputs {
+		in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding(), markdownPath: "example.md"}
+		for _, name := range []string{"activation", "agent", "safe_outputs", "conclusion"} {
+			require.NoError(t, in.jobs.AddJob(&Job{Name: name}))
+		}
+		return in
+	}
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: "copilot"},
+		Evals:  evals.Config{Questions: []evals.Question{{ID: "q1", Question: "Does it build?"}}},
+		Tools: &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{
+			Memories: []RepoMemoryEntry{{ID: "test-memory", BranchName: "memory-branch"}},
+		}}},
+	}
+	custom := map[string]any{"needs": "agent", "runs-on": "ubuntu-latest", "steps": []any{map[string]any{"run": "echo done"}}}
+	conflict := *data
+	conflict.Jobs = map[string]any{"push_repo_memory": custom, "push_evals_state": custom}
+	failed := newInputs()
+	require.ErrorContains(t, c.assembleOptionalJobs(failed, &conflict, true), "job 'push_repo_memory' already exists")
+	require.Contains(t, failed.jobs.GetAllJobs(), "evals")
+
+	data.Jobs = map[string]any{"report": custom}
+	in := newInputs()
+	require.NoError(t, c.assembleOptionalJobs(in, data, true))
+	jobs := in.jobs.GetAllJobs()
+	require.Equal(t, []string{"agent"}, jobs["report"].Needs)
+	require.Contains(t, jobs["push_repo_memory"].Needs, "safe_outputs")
+	require.Contains(t, jobs["push_repo_memory"].Needs, "evals")
+	require.Equal(t, []string{"push_repo_memory", "push_evals_state"}, jobs["conclusion"].Needs)
+	require.Empty(t, failed.jobs.GetAllJobs()["conclusion"].Needs)
+
+	disabled := newInputs()
+	require.NoError(t, c.assembleOptionalJobs(disabled, &WorkflowData{}, true))
+	require.Len(t, disabled.jobs.GetAllJobs(), 4)
+	require.Nil(t, c.jobManager)
+}
 
 // ========================================
 // Repo Memory and Cache Memory Job Tests
@@ -23,39 +64,40 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 
 	// Create workflow data with repo-memory config
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		AI:              "copilot",
-		RunsOn:          "runs-on: ubuntu-latest",
-		Permissions:     "permissions:\n  contents: read",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Permissions: NewPermissionsContentsRead(),
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				TitlePrefix: "[bot] ",
 			},
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{
-					ID:         "test-memory",
-					BranchName: "memory-branch",
-					FileGlob:   []string{"data/**"},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{
+						ID:         "test-memory",
+						BranchName: "memory-branch",
+						FileGlob:   []string{"data/**"},
+					},
 				},
-			},
-		}}},
+			}},
+		},
 	}
 
 	// Build activation and agent jobs first
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
 	// Build safe outputs jobs (creates detection job when threat detection is enabled)
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -99,25 +141,26 @@ func TestJobsWithRepoMemoryWithoutConsolidatedSafeOutputs(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.jobManager = NewJobManager()
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		AI:              "copilot",
-		RunsOn:          "runs-on: ubuntu-latest",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			UploadAssets: &UploadAssetsConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{{ID: "test-memory", BranchName: "memory-branch"}},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{{ID: "test-memory", BranchName: "memory-branch"}},
+			}},
+		},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -141,38 +184,39 @@ func TestJobsWithCacheMemoryDependencies(t *testing.T) {
 
 	// Create workflow data with cache-memory config
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		AI:              "copilot",
-		RunsOn:          "runs-on: ubuntu-latest",
-		Permissions:     "permissions:\n  contents: read",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Permissions: NewPermissionsContentsRead(),
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				TitlePrefix: "[bot] ",
 			},
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{
-					ID:  "test-cache",
-					Key: "test-key",
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{
+						ID:  "test-cache",
+						Key: "test-key",
+					},
 				},
-			},
-		}}},
+			}},
+		},
 	}
 
 	// Build activation and agent jobs first
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
 	// Build safe outputs jobs (creates detection job when threat detection is enabled)
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -214,30 +258,31 @@ func TestUpdateCacheMemoryJobHasWorkflowIDEnv(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		WorkflowID:      "daily-repo-status",
-		AI:              "copilot",
-		RunsOn:          "runs-on: ubuntu-latest",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		WorkflowID:  "daily-repo-status",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default"},
+				},
+			}},
+		},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -268,29 +313,30 @@ func TestUpdateCacheMemoryJobConditionRequiresAgentSuccess(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		AI:              "copilot",
-		RunsOn:          "runs-on: ubuntu-latest",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default"},
+				},
+			}},
+		},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -317,29 +363,30 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		AI:              "copilot",
-		RunsOn:          "runs-on: ubuntu-latest",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default"},
+				},
+			}},
+		},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -352,40 +399,41 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 	}
 
 	// Must have actions: write so cache saves are not rejected with "token has no writable scopes".
-	if !strings.Contains(updateCacheMemoryJob.Permissions, "actions: write") {
-		t.Errorf("update_cache_memory job must have 'actions: write' permission for cache saves, got: %q", updateCacheMemoryJob.Permissions)
+	if !strings.Contains(updateCacheMemoryJob.Permissions.RenderToYAML(), "actions: write") {
+		t.Errorf("update_cache_memory job must have 'actions: write' permission for cache saves, got: %q", updateCacheMemoryJob.Permissions.RenderToYAML())
 	}
 }
 
 func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		AI:              "copilot",
-		RunsOn:          "runs-on: ubuntu-latest",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default"},
+				},
+			}},
+		},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -397,11 +445,11 @@ func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
 		t.Fatal("Expected update_cache_memory job to be created")
 	}
 
-	if !strings.Contains(updateCacheMemoryJob.Permissions, "actions: write") {
-		t.Errorf("dev-mode update_cache_memory job must preserve 'actions: write', got: %q", updateCacheMemoryJob.Permissions)
+	if !strings.Contains(updateCacheMemoryJob.Permissions.RenderToYAML(), "actions: write") {
+		t.Errorf("dev-mode update_cache_memory job must preserve 'actions: write', got: %q", updateCacheMemoryJob.Permissions.RenderToYAML())
 	}
-	if !strings.Contains(updateCacheMemoryJob.Permissions, "contents: read") {
-		t.Errorf("dev-mode update_cache_memory job must include 'contents: read', got: %q", updateCacheMemoryJob.Permissions)
+	if !strings.Contains(updateCacheMemoryJob.Permissions.RenderToYAML(), "contents: read") {
+		t.Errorf("dev-mode update_cache_memory job must include 'contents: read', got: %q", updateCacheMemoryJob.Permissions.RenderToYAML())
 	}
 }
 
@@ -410,29 +458,30 @@ func TestUpdateCacheMemoryJobSkippedForRestoreOnlyCaches(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		AI:              "copilot",
-		RunsOn:          "runs-on: ubuntu-latest",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default", RestoreOnly: true},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default", RestoreOnly: true},
+				},
+			}},
+		},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(compiler.outputInputs("test.md"), data, string(constants.AgentJobName), activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -441,6 +490,6 @@ func TestUpdateCacheMemoryJobSkippedForRestoreOnlyCaches(t *testing.T) {
 		t.Fatalf("buildUpdateCacheMemoryJob() error: %v", err)
 	}
 	if updateCacheMemoryJob != nil {
-		t.Fatalf("Expected update_cache_memory job to be omitted for restore-only caches, got permissions: %q", updateCacheMemoryJob.Permissions)
+		t.Fatalf("Expected update_cache_memory job to be omitted for restore-only caches, got permissions: %q", updateCacheMemoryJob.Permissions.RenderToYAML())
 	}
 }

@@ -127,7 +127,7 @@ Body actor: ${{ github.actor }}`), 0644))
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := validateRuntimeImportFiles(tt.markdown, tmpDir)
+			_, err := validateRuntimeImportFiles(new(workflowReadRecorder), tt.markdown, tmpDir)
 
 			if tt.expectError {
 				require.Error(t, err, "Expected an error")
@@ -178,7 +178,7 @@ func TestValidateRuntimeImportFiles_PathNormalization(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := validateRuntimeImportFiles(tt.markdown, tmpDir)
+			_, err := validateRuntimeImportFiles(new(workflowReadRecorder), tt.markdown, tmpDir)
 
 			if tt.expectError {
 				assert.Error(t, err)
@@ -197,7 +197,7 @@ func TestValidateRuntimeImportFilesRejectsSymlinkEscape(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "outside.md"), []byte("Outside secret: ${{ secrets.OUTSIDE_TOKEN }}"), 0644))
 	require.NoError(t, os.Symlink(filepath.Join(tmpDir, "outside.md"), filepath.Join(sharedDir, "outside-link.md")))
 
-	_, err := validateRuntimeImportFiles("{{#runtime-import shared/outside-link.md}}", tmpDir)
+	_, err := validateRuntimeImportFiles(new(workflowReadRecorder), "{{#runtime-import shared/outside-link.md}}", tmpDir)
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "must remain within .github folder after resolving symlinks")
@@ -213,8 +213,7 @@ func TestValidateExpressionsValidatesGeneratedRuntimeImportMacros(t *testing.T) 
 
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		MarkdownContent: "No inline runtime imports.",
-		ImportPaths:     []string{".github/shared/unsafe.md"},
+		Prompt: PromptConfig{MarkdownContent: "No inline runtime imports.", ImportPaths: []string{".github/shared/unsafe.md"}},
 	}
 
 	err := compiler.validateExpressions(data, filepath.Join(workflowsDir, "workflow.md"))
@@ -233,7 +232,7 @@ func TestValidateExpressionsValidatesLegacyRuntimeImportMacros(t *testing.T) {
 
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		MarkdownContent: "{{#import: shared/unsafe.md}}",
+		Prompt: PromptConfig{MarkdownContent: "{{#import: shared/unsafe.md}}"},
 	}
 
 	err := compiler.validateExpressions(data, filepath.Join(workflowsDir, "workflow.md"))

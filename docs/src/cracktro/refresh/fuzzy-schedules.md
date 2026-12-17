@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-fuzzy-schedules
-description: Recompute the measured data on the cracktro "Fuzzy schedules" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Fuzzy schedules" slide and update deck/fuzzy-schedules.js.
 ---
 
 # Refresh: Fuzzy schedules
 
-Recompute with `fuzzy-schedules.sh`, then patch `deck.js`. Reads the local checkout only; edit only the files listed in step 5.
+Recompute with `fuzzy-schedules.sh`, then patch `deck/fuzzy-schedules.js`. Reads the local checkout only; edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -17,7 +17,7 @@ Recompute with `fuzzy-schedules.sh`, then patch `deck.js`. Reads the local check
 ## 1. Slide
 
 - Heading: **Fuzzy schedules** (`group: "engineering"`, right after Don’t Run the Agent). Kicker: "schedule: daily · hashed scatter · skip-if-match · All You Can Eat".
-- Marker: `grep -n "// Fuzzy schedules:" docs/public/cracktro/deck.js`, then `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// Fuzzy schedules:" docs/public/cracktro/deck/fuzzy-schedules.js`, then `view_range`
 - CSS prefix `fzs-`; reuses `.aex-svg`, `.aex-foot`, `.aex-c`, `.aex-d`.
 - Data lives in the slide block:
   - `const HOURS = [24 counts]` (UTC hour 00–23) and `const MINS = [60 counts]` (minute 0–59). `N` is their sum; the label, spike text and caption use `N`.
@@ -90,9 +90,9 @@ A non-zero `at_00_01` or `on_quarter_minutes` means the selection picked up a no
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/fuzzy-schedules.js
 python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public   # async; open http://127.0.0.1:4329/cracktro/#fuzzy-schedules
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|(^|[^.[:alnum:]_])github/[a-z]|https?://|who:' | grep -v 'w3.org/2000/svg'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/fuzzy-schedules.js | grep '^+' | grep -nE '[0-9a-f]{40}|(^|[^.[:alnum:]_])github/[a-z]|https?://|who:' | grep -v 'w3.org/2000/svg'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 

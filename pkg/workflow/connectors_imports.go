@@ -41,6 +41,12 @@ func (c *Compiler) normalizeImportedConnectors(frontmatter map[string]any, path,
 	}
 	registrations, err := importedConnectorRegistrations(c.gitRoot, frontmatter, imported)
 	if err != nil {
+		var configErr *ConnectorTriggerConfigError
+		if errors.As(err, &configErr) {
+			for index := range configErr.Triggers {
+				configErr.Triggers[index].CompilerVersion = c.version
+			}
+		}
 		return err
 	}
 	if len(registrations) != 0 {

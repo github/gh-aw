@@ -73,7 +73,6 @@ timeout-minutes: 20
 strict: true
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: architecture_analyzed
     question: Did the agent analyze repository changes to produce an updated architecture diagram?

@@ -25,8 +25,6 @@
 package workflow
 
 import (
-	"fmt"
-	"os"
 	"regexp"
 	"strings"
 
@@ -55,7 +53,7 @@ func (c *Compiler) validatePlaywrightMode(workflowData *WorkflowData) error {
 		return nil
 	}
 
-	config := workflowData.effectiveTools().Playwright
+	config := workflowData.EffectiveTools().Playwright
 	if config == nil {
 		return nil
 	}
@@ -76,8 +74,8 @@ func (c *Compiler) validatePlaywrightMode(workflowData *WorkflowData) error {
 			"Remove `mode: mcp`, then update prompts to run `playwright-cli <command>` from bash. If MCP is still required, configure Playwright explicitly under `mcp-servers`. See https://github.com/github/gh-aw/blob/main/docs/src/content/docs/reference/playwright.md",
 		)
 	}
-	if config.browserListError != nil {
-		return config.browserListError
+	if config.BrowserListError != nil {
+		return config.BrowserListError
 	}
 	if config.Browsers != nil && len(config.Browsers) == 0 {
 		return NewValidationError(
@@ -105,11 +103,11 @@ func invalidPlaywrightBrowser(value string) error {
 }
 
 func (c *Compiler) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowData, markdownPath string) {
-	if workflowData == nil || !isPlaywrightCLIMode(workflowData.Tools) || !hasPlaywrightBrowserInstallStep(workflowData) {
+	if workflowData == nil || !hasPlaywrightTool(workflowData.Tools) || !hasPlaywrightBrowserInstallStep(workflowData) {
 		return
 	}
 
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
 		"custom steps install Playwright browser engines. Remove those installation commands and use `tools.playwright.browsers` instead; the compiler provisions the selected browsers before the agent starts."))
 	c.IncrementWarningCount()
 }
@@ -117,7 +115,7 @@ func (c *Compiler) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowDat
 func hasPlaywrightBrowserInstallStep(workflowData *WorkflowData) bool {
 	sections := []string{
 		workflowData.PreSteps,
-		workflowData.CustomSteps,
+		workflowData.Steps,
 		workflowData.PreAgentSteps,
 		workflowData.PostSteps,
 	}

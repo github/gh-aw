@@ -125,8 +125,9 @@ func computeGeminiShellTools(bashConfig any) []string {
 //     may have been written by convert_gateway_config_gemini.sh with MCP server
 //     configuration. The merge preserves the MCP server config while adding
 //     the context and tools settings.
-func (e *GeminiEngine) geminiBaseConfigJSON(workflowData *WorkflowData) string {
-	geminiToolsLog.Printf("Generating Gemini settings step for: %s", workflowData.Name)
+func (e *GeminiEngine) geminiBaseConfigJSON(input engineInput) string {
+	workflowData := engineSettings(input)
+	geminiToolsLog.Printf("Generating Gemini settings step for: %s", workflowData.Name())
 
 	tools := withMountedCLIShellCommandsInRestrictedBash(workflowData)
 
@@ -158,7 +159,7 @@ func (e *GeminiEngine) geminiBaseConfigJSON(workflowData *WorkflowData) string {
 	return string(configJSON)
 }
 
-func (e *GeminiEngine) generateGeminiSettingsStep(workflowData *WorkflowData) GitHubActionStep {
+func (e *GeminiEngine) generateGeminiSettingsStep(workflowData *EngineRun) GitHubActionStep {
 	configJSON := e.geminiBaseConfigJSON(workflowData)
 
 	// Generate a shell script that:
@@ -195,12 +196,12 @@ fi`
 // Gemini strictly filters shell environments in GitHub Actions. Preserve
 // explicit literal engine settings after agent overrides, never credentials or
 // runtime expressions.
-func (e *GeminiEngine) geminiShellEnvironment(data *WorkflowData) []string {
+func (e *GeminiEngine) geminiShellEnvironment(data *EngineRun) []string {
 	excluded := ComputeAWFExcludeEnvVarNames(data, e.GetRequiredSecretNames(data))
 	agentConfig := getAgentConfig(data)
 	var allowed []string
-	if data.EngineConfig != nil {
-		for name, value := range data.EngineConfig.Env {
+	if data.EngineConfig() != nil {
+		for name, value := range data.EngineConfig().Env {
 			if agentConfig != nil {
 				if override, ok := agentConfig.Env[name]; ok {
 					value = override

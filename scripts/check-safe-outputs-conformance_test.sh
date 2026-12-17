@@ -221,7 +221,7 @@ if client_anchor not in client:
     raise SystemExit("FAIL: client credential request anchor not found")
 client = client.replace(client_anchor, client_anchor + client_guard.group(), 1)
 gate = gate[:gate_guard.start()] + gate[gate_guard.end():]
-gate_anchor = '  const claim = claimHandle ? options.claimIdentity || require("./work_queue_claim_scope.cjs").claimIdentity(claimHandle) : null;\n'
+gate_anchor = '  const claim = claimHandle ? options.claimIdentity || require("./work_queue_client.cjs").claimIdentity(claimHandle) : null;\n'
 if gate_anchor not in gate:
     raise SystemExit("FAIL: gate Claim loading anchor not found")
 gate = gate.replace(gate_anchor, gate_anchor + gate_guard.group(), 1)

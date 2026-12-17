@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 
-const { digest } = require("./work_queue_codec.cjs");
+const { digest } = require("./strict_json.cjs");
 
 const POOL = "scooby-doo";
 const WORKER = "scooby-doo-worker";

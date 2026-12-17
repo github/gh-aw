@@ -3,12 +3,28 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/stretchr/testify/assert"
 )
+
+func TestGitHubActionsBlobDomainExpansion(t *testing.T) {
+	// Review range changes against domains.actions_inbound.full_domains at https://api.github.com/meta.
+	var expected []string
+	for _, bounds := range [][2]int{{0, 19}, {30, 49}, {100, 199}} {
+		for i := bounds[0]; i <= bounds[1]; i++ {
+			expected = append(expected, "productionresultssa"+strconv.Itoa(i)+".blob.core.windows.net")
+		}
+	}
+
+	// The exact set excludes gaps, wildcards, and unrelated Azure storage accounts.
+	domains := GetAllowedDomains(&NetworkPermissions{Allowed: []string{"github-actions"}})
+	assert.ElementsMatch(t, expected, domains)
+}
 
 func TestDefaultsExcludeThirdPartySources(t *testing.T) {
 	thirdPartySources := []string{

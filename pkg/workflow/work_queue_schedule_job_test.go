@@ -12,12 +12,18 @@ import (
 const scheduledWorkerOn = "on:\n  schedule:\n    - cron: \"17 9 * * *\"\n  workflow_dispatch:\n"
 
 func scheduledWorkerData() *WorkflowData {
-	return &WorkflowData{Triggers: TriggerSummary{YAML: scheduledWorkerOn, Names: []string{"schedule", "workflow_dispatch"}}, Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
+	return &WorkflowData{
+		Triggers: TriggerSummary{YAML: scheduledWorkerOn, Names: []string{"schedule", "workflow_dispatch"}},
+		Tools:    &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+	}
 }
 
 func TestIsScheduledWorkQueueWorker(t *testing.T) {
 	assert.True(t, isScheduledWorkQueueWorker(scheduledWorkerData()))
-	assert.False(t, isScheduledWorkQueueWorker(&WorkflowData{Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:\n"}, Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}))
+	assert.False(t, isScheduledWorkQueueWorker(&WorkflowData{
+		Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:\n"},
+		Tools:    &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+	}))
 	assert.False(t, isScheduledWorkQueueWorker(&WorkflowData{Triggers: TriggerSummary{YAML: scheduledWorkerOn, Names: []string{"schedule", "workflow_dispatch"}}}))
 }
 

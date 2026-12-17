@@ -23,7 +23,7 @@ func TestCreateReportIncompleteIssueTemplatableBool(t *testing.T) {
 
 	extractHandlerConfig := func(t *testing.T, safeOutputs *SafeOutputsConfig) map[string]any {
 		t.Helper()
-		workflowData := &WorkflowData{Name: "Test", SafeOutputs: safeOutputs}
+		workflowData := &WorkflowData{DisplayName: "Test", SafeOutputs: safeOutputs}
 		var steps []string
 		compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
 		for _, step := range steps {
@@ -123,7 +123,7 @@ func TestProtectedFilesPolicyDefaultsAreHyphenated(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
-			workflowData := &WorkflowData{Name: "Test Workflow", SafeOutputs: tt.safeOutputs}
+			workflowData := &WorkflowData{DisplayName: "Test Workflow", SafeOutputs: tt.safeOutputs}
 			var steps []string
 			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
 			require.NotEmpty(t, steps, "should produce config steps")
@@ -198,7 +198,7 @@ func TestPRPolicyFieldsExpressionsPassThrough(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 
@@ -248,7 +248,7 @@ func TestMergePullRequestProtectedFilesExpressionSerialization(t *testing.T) {
 	} {
 		t.Run(expression, func(t *testing.T) {
 			data := &WorkflowData{
-				Name: "Test",
+				DisplayName: "Test",
 				SafeOutputs: &SafeOutputsConfig{MergePullRequest: &MergePullRequestConfig{
 					ProtectedFilesPolicy: expression,
 					RequiredChecks:       []string{"ci"},
@@ -260,7 +260,7 @@ func TestMergePullRequestProtectedFilesExpressionSerialization(t *testing.T) {
 					AllowedBaseBranches:  []string{"agent-work/*"},
 				}},
 			}
-			mcpConfig, err := generateSafeOutputsConfig(data)
+			mcpConfig, err := generateSafeOutputsConfig(data, nil)
 			require.NoError(t, err)
 			var steps []string
 			NewCompiler().addHandlerManagerConfigEnvVar(&steps, data)
@@ -340,7 +340,7 @@ func TestForkBackedPRFieldsPassThrough(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 
@@ -420,7 +420,7 @@ func TestForkBackedPRHeadGitHubAppFieldsPassThrough(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 
@@ -457,7 +457,7 @@ func TestCreatePullRequestProtectedFilesPolicyDefault(t *testing.T) {
 
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -495,7 +495,7 @@ func TestCreatePullRequestProtectedFilesPolicyDefault(t *testing.T) {
 // Sending a SHA to createWorkflowDispatch causes "No ref found for: <sha>" errors.
 func TestDispatchWorkflowRelayInjectsDispatchCompatibleRef(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	safeOutputs := &SafeOutputsConfig{
 		DispatchWorkflow: &DispatchWorkflowConfig{
@@ -505,12 +505,12 @@ func TestDispatchWorkflowRelayInjectsDispatchCompatibleRef(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		Name: "test-relay",
+		DisplayName: "test-relay",
 		Triggers: TriggerSummary{YAML: `"on":
   workflow_call:
   workflow_dispatch:`},
 		SafeOutputs: safeOutputs,
-		AI:          "copilot",
+		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
 	var steps []string

@@ -126,7 +126,7 @@ func TestMergePullRequestExplicitPolicies(t *testing.T) {
 	config := &SafeOutputsConfig{MergePullRequest: cfg}
 	require.NoError(t, validateSafeOutputsMergePullRequest(config))
 	require.NoError(t, validateMergePullRequestPolicies(config, "Test Workflow"))
-	handler := pullRequestHandlerRegistry["merge_pull_request"](config)
+	handler := runtimeSafeOutputBuilder("merge_pull_request")(config)
 	assert.Equal(t, []string{"ci/test", "ci/lint"}, handler["required_checks"])
 	assert.Equal(t, []string{"maintainer"}, handler["required_approvers"])
 	assert.Equal(t, []string{"agent-work/*"}, handler["allowed_base_branches"])
@@ -174,7 +174,7 @@ func TestMergePullRequestProtectedFiles(t *testing.T) {
 			require.NotNil(t, cfg)
 			config := &SafeOutputsConfig{MergePullRequest: cfg}
 			require.NoError(t, validateMergePullRequestPolicies(config, "Test"))
-			handler := pullRequestHandlerRegistry["merge_pull_request"](config)
+			handler := runtimeSafeOutputBuilder("merge_pull_request")(config)
 			if isExpression(tc.policy) {
 				expression, ok := handler["protected_files_policy"].(templatableJSONExpression)
 				require.True(t, ok)
@@ -349,8 +349,7 @@ safe-outputs:
 Evaluate the pull request.
 `, patterns)
 			require.NoError(t, os.WriteFile(path, []byte(content), 0600))
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			err = compiler.CompileWorkflow(path)
 			if !tc.valid {
 				require.ErrorContains(t, err, "allowed-base-branches")

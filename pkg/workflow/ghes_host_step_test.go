@@ -34,13 +34,11 @@ func TestGenerateGHESHostConfigurationStep(t *testing.T) {
 }
 
 func TestGHESHostStepInCustomJobs(t *testing.T) {
-	compiler := &Compiler{
-		jobManager: NewJobManager(),
-		actionMode: ActionModeRelease,
-	}
+	compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
+	compiler.startJobTracking()
 
 	data := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Jobs: map[string]any{
 			"custom-job": map[string]any{
 				"runs-on": "ubuntu-latest",
@@ -71,13 +69,11 @@ func TestGHESHostStepInCustomJobs(t *testing.T) {
 }
 
 func TestGHESHostStepNotInReusableWorkflowJobs(t *testing.T) {
-	compiler := &Compiler{
-		jobManager: NewJobManager(),
-		actionMode: ActionModeRelease,
-	}
+	compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
+	compiler.startJobTracking()
 
 	data := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Jobs: map[string]any{
 			"reusable-job": map[string]any{
 				"uses": "./.github/workflows/reusable.yml",

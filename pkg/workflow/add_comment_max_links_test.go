@@ -20,14 +20,14 @@ func TestAddCommentsMaxLinks(t *testing.T) {
 		})
 		require.NotNil(t, config)
 		assert.Equal(t, maxLinks, config.MaxLinks)
-		handler := commentHandlerRegistry["add_comment"](&SafeOutputsConfig{AddComments: config})
+		handler := runtimeSafeOutputBuilder("add_comment")(&SafeOutputsConfig{AddComments: config})
 		assert.Equal(t, maxLinks, handler["max_links"])
 		assert.Contains(t, addCommentConstraints(config), "Maximum "+strconv.Itoa(maxLinks)+" link(s) in the comment body, excluding generated metadata.")
 	}
 
 	config := NewCompiler().parseCommentsConfig(map[string]any{"add-comment": map[string]any{}})
 	require.NotNil(t, config)
-	handler := commentHandlerRegistry["add_comment"](&SafeOutputsConfig{AddComments: config})
+	handler := runtimeSafeOutputBuilder("add_comment")(&SafeOutputsConfig{AddComments: config})
 	assert.NotContains(t, handler, "max_links", "omitted limits use the runtime default of 50")
 }
 
@@ -39,17 +39,17 @@ func TestAddCommentsCollapseData(t *testing.T) {
 		require.NotNil(t, config)
 		require.NotNil(t, config.CollapseData)
 		assert.Equal(t, enabled, *config.CollapseData)
-		handler := commentHandlerRegistry["add_comment"](&SafeOutputsConfig{AddComments: config})
+		handler := runtimeSafeOutputBuilder("add_comment")(&SafeOutputsConfig{AddComments: config})
 		assert.Equal(t, enabled, handler["collapse_data"])
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{AddComments: config}}
-		generated, err := generateSafeOutputsConfig(data)
+		generated, err := generateSafeOutputsConfig(data, nil)
 		require.NoError(t, err)
 		assert.Contains(t, generated, `"collapse_data":`+strconv.FormatBool(enabled))
 	}
 	config := NewCompiler().parseCommentsConfig(map[string]any{"add-comment": map[string]any{}})
 	require.NotNil(t, config)
 	assert.Nil(t, config.CollapseData)
-	assert.NotContains(t, commentHandlerRegistry["add_comment"](&SafeOutputsConfig{AddComments: config}), "collapse_data")
+	assert.NotContains(t, runtimeSafeOutputBuilder("add_comment")(&SafeOutputsConfig{AddComments: config}), "collapse_data")
 }
 
 func TestAddCommentsCollapseDataSchema(t *testing.T) {

@@ -21,11 +21,11 @@ var firewallValidationLog = logger.New("workflow:firewall_validation")
 
 // validateFirewallConfig validates firewall configuration including log-level
 func (c *Compiler) validateFirewallConfig(workflowData *WorkflowData) error {
-	if workflowData.Slices.Network.Firewall == nil {
+	if workflowData.Network.Firewall == nil {
 		return nil
 	}
 
-	config := workflowData.Slices.Network.Firewall
+	config := workflowData.Network.Firewall
 	firewallValidationLog.Printf("Validating firewall config: enabled=%v, logLevel=%s", config.Enabled, config.LogLevel)
 	if config.LogLevel != "" {
 		if err := ValidateLogLevel(config.LogLevel); err != nil {

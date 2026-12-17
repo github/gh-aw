@@ -42,8 +42,11 @@ func TestGenerateDynamicLedgerTools(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{Memory: memory.Config{Ledger: &LedgerToolConfig{Ledgers: tt.ledgers}}}}
-			tools, err := generateDynamicTools(data, "")
+			data := &WorkflowData{
+				SafeOutputs: &SafeOutputsConfig{},
+				Tools:       &ToolsConfig{Memory: memory.Config{Ledger: &LedgerToolConfig{Ledgers: tt.ledgers}}},
+			}
+			tools, err := generateDynamicTools(new(workflowReadRecorder), data, "")
 			require.NoError(t, err)
 			require.Len(t, tools, 4)
 			for i, expected := range []struct {
@@ -90,7 +93,7 @@ func TestGenerateDynamicLedgerToolsMissingTypes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tools, err := generateDynamicTools(&WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{Memory: memory.Config{Ledger: tt.config}}}, "")
+			tools, err := generateDynamicTools(new(workflowReadRecorder), &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: &ToolsConfig{Memory: memory.Config{Ledger: tt.config}}}, "")
 			require.NoError(t, err)
 			require.Len(t, tools, len(tt.toolNames))
 			for i, name := range tt.toolNames {
@@ -346,13 +349,20 @@ func TestAddRepoParameterIfNeededClosePullRequestWithAllowedRepos(t *testing.T) 
 }
 
 func TestRepoTargetAccessorsMatchHandlerMetadata(t *testing.T) {
-	accessors := getRepoTargetAccessors()
 	for _, handler := range safeOutputHandlers {
-		if !isRepoTargetHandler(handler) {
+		if handler.NewConfig == nil {
+			continue
+		}
+		configType := reflect.TypeOf(handler.NewConfig()).Elem()
+		if _, ok := configType.FieldByName("AllowedRepos"); !ok {
+			continue
+		}
+		if _, ok := configType.FieldByName("TargetRepoSlug"); !ok {
 			continue
 		}
 
 		t.Run(handler.ToolName, func(t *testing.T) {
+			require.NotNil(t, handler.typed.repoTarget, "repo target handler must have an accessor")
 			config := &SafeOutputsConfig{}
 			output := reflect.ValueOf(config).Elem().FieldByName(handler.StructField)
 			require.True(t, output.IsValid(), "handler struct field must exist")
@@ -362,12 +372,10 @@ func TestRepoTargetAccessorsMatchHandlerMetadata(t *testing.T) {
 			output.FieldByName("AllowedRepos").Set(reflect.ValueOf([]string{handler.ToolName + "/allowed"}))
 			output.FieldByName("TargetRepoSlug").SetString(handler.ToolName + "/target")
 
-			accessor, ok := accessors[handler.ToolName]
-			require.True(t, ok, "repo target handler must have an accessor")
-			targetConfig := accessor(config)
+			targetConfig := handler.typed.repoTarget(config)
 			require.NotNil(t, targetConfig)
-			assert.Equal(t, []string{handler.ToolName + "/allowed"}, targetConfig.allowedRepos)
-			assert.Equal(t, handler.ToolName+"/target", targetConfig.targetRepoSlug)
+			assert.Equal(t, []string{handler.ToolName + "/allowed"}, targetConfig.AllowedRepos)
+			assert.Equal(t, handler.ToolName+"/target", targetConfig.TargetRepoSlug)
 		})
 	}
 }
@@ -921,7 +929,7 @@ func TestGenerateDynamicTools_DispatchWorkflow_YAMLExtension(t *testing.T) {
 		},
 	}
 
-	tools, err := generateDynamicTools(data, markdownPath)
+	tools, err := generateDynamicTools(new(workflowReadRecorder), data, markdownPath)
 	require.NoError(t, err)
 
 	// WorkflowFiles must use .yaml, not .yml
@@ -957,7 +965,7 @@ func TestGenerateDynamicTools_CallWorkflow_YAMLExtension(t *testing.T) {
 		},
 	}
 
-	tools, err := generateDynamicTools(data, markdownPath)
+	tools, err := generateDynamicTools(new(workflowReadRecorder), data, markdownPath)
 	require.NoError(t, err)
 
 	// WorkflowFiles relative path must use .yaml, not .yml

@@ -66,8 +66,6 @@ safe-outputs:
     run-success: "🧭 [{workflow_name}]({run_url}) Kiro delivered."
     run-failure: "[{workflow_name}]({run_url}) {status}. Kiro encountered an unexpected error."
 timeout-minutes: 15
-features:
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

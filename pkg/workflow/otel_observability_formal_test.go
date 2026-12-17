@@ -118,9 +118,9 @@ func TestFormal_IfMissingPolicyValidation(t *testing.T) {
 
 func TestFormal_ServiceNameFormation(t *testing.T) {
 	assert.Equal(t, "gh-aw", otelServiceName(nil))
-	assert.Equal(t, "gh-aw.repo-triage-weekly", otelServiceName(&WorkflowData{WorkflowID: "repo-triage-weekly", Name: "Sample Name"}))
-	assert.Equal(t, "gh-aw.repo-triage-weekly", otelServiceName(&WorkflowData{WorkflowID: "Repo Triage/Weekly", Name: "Sample Name"}))
-	assert.Equal(t, "gh-aw.workflow-name", otelServiceName(&WorkflowData{Name: "Workflow Name"}))
+	assert.Equal(t, "gh-aw.repo-triage-weekly", otelServiceName(&WorkflowData{WorkflowID: "repo-triage-weekly", DisplayName: "Sample Name"}))
+	assert.Equal(t, "gh-aw.repo-triage-weekly", otelServiceName(&WorkflowData{WorkflowID: "Repo Triage/Weekly", DisplayName: "Sample Name"}))
+	assert.Equal(t, "gh-aw.workflow-name", otelServiceName(&WorkflowData{DisplayName: "Workflow Name"}))
 }
 
 func TestFormal_StaticDomainExtraction(t *testing.T) {
@@ -230,16 +230,14 @@ func TestFormal_InvalidIfMissingFallsBackToDefault(t *testing.T) {
 	}, &WorkflowData{}, nil))
 
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{
-			Observability: observability.Resolved{
-				State:              observability.StateConfigured,
-				Endpoints:          []observability.ResolvedEndpoint{{URL: "https://traces.example.com:4317"}},
-				EffectiveIfMissing: "fail",
-			},
+		Observability: observability.Resolved{
+			State:              observability.StateConfigured,
+			Endpoints:          []observability.ResolvedEndpoint{{URL: "https://traces.example.com:4317"}},
+			EffectiveIfMissing: "fail",
 		},
 	}
 	(&Compiler{}).injectOTLPConfig(workflowData)
-	assert.NotContains(t, workflowData.Env, "GH_AW_OTLP_IF_MISSING")
+	assert.NotContains(t, workflowData.Env.YAML, "GH_AW_OTLP_IF_MISSING")
 
 	validWorkflowData := resolveTestObservability(t, nil, map[string]any{
 		"observability": map[string]any{
@@ -250,8 +248,8 @@ func TestFormal_InvalidIfMissingFallsBackToDefault(t *testing.T) {
 		},
 	})
 	(&Compiler{}).injectOTLPConfig(validWorkflowData)
-	assert.Contains(t, validWorkflowData.Env, "GH_AW_OTLP_IF_MISSING")
-	assert.Contains(t, validWorkflowData.Env, "warn")
+	assert.Contains(t, validWorkflowData.Env.YAML, "GH_AW_OTLP_IF_MISSING")
+	assert.Contains(t, validWorkflowData.Env.YAML, "warn")
 }
 
 func TestFormal_AbsentObservabilityProducesNoEndpoints(t *testing.T) {
