@@ -258,16 +258,16 @@ Brief content`,
 func TestWorkflowDataStructure(t *testing.T) {
 	// Test the WorkflowData structure
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test Content",
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test Content"},
 	}
 
-	if data.Name != "Test Workflow" {
-		t.Errorf("Expected Name 'Test Workflow', got '%s'", data.Name)
+	if data.DisplayName != "Test Workflow" {
+		t.Errorf("Expected Name 'Test Workflow', got '%s'", data.DisplayName)
 	}
 
-	if data.MarkdownContent != "# Test Content" {
-		t.Errorf("Expected MarkdownContent '# Test Content', got '%s'", data.MarkdownContent)
+	if data.Prompt.MarkdownContent != "# Test Content" {
+		t.Errorf("Expected MarkdownContent '# Test Content', got '%s'", data.Prompt.MarkdownContent)
 	}
 
 }

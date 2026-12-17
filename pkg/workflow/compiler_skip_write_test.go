@@ -43,7 +43,7 @@ This is the initial markdown content.
 
 	// Compile initial workflow
 	compiler := NewCompiler()
-	compiler.SetQuiet(true) // Suppress output for cleaner test logs
+	compiler.quiet = true // Suppress output for cleaner test logs
 	err = compiler.CompileWorkflow(workflowPath)
 	require.NoError(t, err, "Initial compilation failed")
 
@@ -59,8 +59,7 @@ This is the initial markdown content.
 	time.Sleep(timestampDifferentiationDelay)
 
 	// Recompile the SAME workflow content without any changes
-	compiler2 := NewCompiler()
-	compiler2.SetQuiet(true)
+	compiler2 := NewFileCompiler(CompilerOptions{Quiet: true})
 	err = compiler2.CompileWorkflow(workflowPath)
 	require.NoError(t, err, "Recompilation failed")
 
@@ -98,8 +97,7 @@ This is the initial markdown content.
 	require.NoError(t, err, "Failed to create workflow file")
 
 	// Compile initial workflow
-	compiler := NewCompiler()
-	compiler.SetQuiet(true)
+	compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 	err = compiler.CompileWorkflow(workflowPath)
 	require.NoError(t, err, "Initial compilation failed")
 
@@ -127,8 +125,7 @@ This is DIFFERENT markdown content — body hash has changed.
 	require.NoError(t, err, "Failed to update workflow file")
 
 	// Recompile workflow
-	compiler2 := NewCompiler()
-	compiler2.SetQuiet(true)
+	compiler2 := NewFileCompiler(CompilerOptions{Quiet: true})
 	err = compiler2.CompileWorkflow(workflowPath)
 	require.NoError(t, err, "Recompilation failed")
 
@@ -163,8 +160,7 @@ This is the initial markdown content.
 	require.NoError(t, err, "Failed to create workflow file")
 
 	// Compile initial workflow
-	compiler := NewCompiler()
-	compiler.SetQuiet(true)
+	compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 	err = compiler.CompileWorkflow(workflowPath)
 	require.NoError(t, err, "Initial compilation failed")
 
@@ -195,8 +191,7 @@ This is the initial markdown content.
 	require.NoError(t, err, "Failed to update workflow file")
 
 	// Recompile workflow
-	compiler2 := NewCompiler()
-	compiler2.SetQuiet(true)
+	compiler2 := NewFileCompiler(CompilerOptions{Quiet: true})
 	err = compiler2.CompileWorkflow(workflowPath)
 	require.NoError(t, err, "Recompilation failed")
 
@@ -231,8 +226,7 @@ Initial content.
 	require.NoError(t, err, "Failed to create workflow file")
 
 	// Compile workflow (lock file doesn't exist yet)
-	compiler := NewCompiler()
-	compiler.SetQuiet(true)
+	compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 	err = compiler.CompileWorkflow(workflowPath)
 	require.NoError(t, err, "Initial compilation failed")
 

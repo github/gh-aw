@@ -91,6 +91,27 @@ function listEntries(dir) {
   return names.sort();
 }
 
+function listPatchFiles(dir) {
+  const files = [];
+  function collect(relative) {
+    for (const name of listEntries(path.join(dir, relative))) {
+      if (!name.startsWith("aw-") || (!name.endsWith(".patch") && !name.endsWith(".bundle"))) continue;
+      const file = path.join(relative, name);
+      if (!fs.lstatSync(path.join(dir, file)).isDirectory()) files.push(file);
+      if (files.length > entryLimit) throw new Error(`patches exceed ${entryLimit}-entry preparation limit`);
+    }
+  }
+  collect("");
+  const claims = path.join(dir, "claims");
+  if (fs.existsSync(claims) && fs.lstatSync(claims).isDirectory()) {
+    for (const claim of listEntries(claims)) {
+      if (!/^[a-f0-9]{64}$/.test(claim) || !fs.lstatSync(path.join(claims, claim)).isDirectory()) continue;
+      collect(path.join("claims", claim));
+    }
+  }
+  return files;
+}
+
 function readActivation(dir) {
   const input = inspect(dir, "aw_info.json", { limit: 65536 });
   if (!input.path) return null;
@@ -231,7 +252,7 @@ function readPatches(dir, warn, expandBundles) {
   let attempts = 0;
   let files = [];
   try {
-    files = listEntries(dir).filter(name => name.startsWith("aw-") && (name.endsWith(".patch") || name.endsWith(".bundle")) && !fs.lstatSync(path.join(dir, name)).isDirectory());
+    files = listPatchFiles(dir);
   } catch (err) {
     warn("patch", `Unable to list patch/bundle entries: ${err.message}`);
     infos.push(uninspectable("Patch/bundle directory", "its entries could not be listed"));
@@ -241,13 +262,12 @@ function readPatches(dir, warn, expandBundles) {
     if (!file.path || file.error) unreadable.push(`${JSON.stringify(path.join(dir, name))} (could not be read)`);
     else {
       if (expandBundles && name.endsWith(".bundle")) {
-        if (++attempts > 4) {
-          unreadable.push(`${JSON.stringify(name)} (four-bundle preparation limit)`);
-          continue;
-        }
+        if (++attempts > 4) throw new Error("Cannot inspect all Git bundles: four-bundle preparation limit exceeded");
         try {
           bundleDiffs.push({ path: file.path, diff: bundleReader.readBundleDiff(file.path) });
-        } catch {
+        } catch (error) {
+          // Missing replay history must not turn an uninspected bundle into a clean verdict.
+          if (error instanceof bundleReader.MissingBundlePrerequisiteError) throw error;
           unreadable.push(`${JSON.stringify(name)} (offline diff unavailable)`);
           continue;
         }
@@ -322,4 +342,4 @@ function readHostPrompt(file) {
   return input.content;
 }
 
-module.exports = { loadArtifacts, labels, uninspectable, warning, readHostPrompt, inspect, inspectAgentOutput };
+module.exports = { loadArtifacts, labels, uninspectable, warning, readHostPrompt, inspect, inspectAgentOutput, listPatchFiles };

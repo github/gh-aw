@@ -86,17 +86,17 @@ Test workflow content.`,
 			}
 
 			// Check the extracted bots
-			if len(workflowData.Slices.TriggerAccess.Bots) != len(tt.expectedBots) {
-				t.Errorf("Expected %d bots, got %d", len(tt.expectedBots), len(workflowData.Slices.TriggerAccess.Bots))
+			if len(workflowData.Triggers.TriggerAccess.Bots) != len(tt.expectedBots) {
+				t.Errorf("Expected %d bots, got %d", len(tt.expectedBots), len(workflowData.Triggers.TriggerAccess.Bots))
 			}
 
 			for i, expectedBot := range tt.expectedBots {
-				if i >= len(workflowData.Slices.TriggerAccess.Bots) {
-					t.Errorf("Expected bot '%s' at index %d, but only got %d bots", expectedBot, i, len(workflowData.Slices.TriggerAccess.Bots))
+				if i >= len(workflowData.Triggers.TriggerAccess.Bots) {
+					t.Errorf("Expected bot '%s' at index %d, but only got %d bots", expectedBot, i, len(workflowData.Triggers.TriggerAccess.Bots))
 					continue
 				}
-				if workflowData.Slices.TriggerAccess.Bots[i] != expectedBot {
-					t.Errorf("Expected bot '%s' at index %d, got '%s'", expectedBot, i, workflowData.Slices.TriggerAccess.Bots[i])
+				if workflowData.Triggers.TriggerAccess.Bots[i] != expectedBot {
+					t.Errorf("Expected bot '%s' at index %d, got '%s'", expectedBot, i, workflowData.Triggers.TriggerAccess.Bots[i])
 				}
 			}
 		})

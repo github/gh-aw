@@ -12,65 +12,19 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workqueue"
 )
 
-var workQueueAdapterFieldPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z_0-9]*$`)
 var workQueueAdapterVerifierPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`)
-var workQueueAdapterNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z_0-9]*$`)
-var workQueueAdapterProjectionPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z_0-9]*(\.[A-Za-z][A-Za-z_0-9]*){0,7}$`)
-var workQueueAdapterBranchPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$`)
-var workQueueImmutableRevision = regexp.MustCompile(`^[a-f0-9]{40}$|^[a-f0-9]{64}$`)
-var workQueueAdapterRestRoutePattern = regexp.MustCompile(`^/repos/\{owner\}/\{repo\}/[A-Za-z0-9_{}./-]+$`)
-var workQueueAdapterRestFieldPattern = regexp.MustCompile(`\{([A-Za-z_][A-Za-z_0-9]*)\}`)
 
-// WorkQueueClaimAdapter binds custom output semantics to a trusted, independently
-// verified effect. Delegated code prepares data; only the guarded handler applies it.
-type WorkQueueClaimAdapter struct {
-	Mode       string                 `json:"mode" yaml:"mode"`
-	EffectType string                 `json:"effect-type" yaml:"effect-type"`
-	TargetRepo string                 `json:"target-repo" yaml:"target-repo"`
-	VerifierID string                 `json:"verifier-id,omitempty" yaml:"verifier-id,omitempty"`
-	FieldMap   map[string]string      `json:"field-map,omitempty" yaml:"field-map,omitempty"`
-	Expected   map[string]any         `json:"expected,omitempty" yaml:"expected,omitempty"`
-	Request    *WorkQueueRestRequest  `json:"request,omitempty" yaml:"request,omitempty"`
-	Verifier   *WorkQueueRestVerifier `json:"verifier,omitempty" yaml:"verifier,omitempty"`
-	GitTree    *WorkQueueGitTree      `json:"git-tree,omitempty" yaml:"git-tree,omitempty"`
-	GraphQL    *WorkQueueGraphQL      `json:"graphql,omitempty" yaml:"graphql,omitempty"`
-}
-
-type WorkQueueGraphQL struct {
-	Mutation        string            `json:"mutation" yaml:"mutation"`
-	InputType       string            `json:"input-type" yaml:"input-type"`
-	ResponseField   string            `json:"response-field" yaml:"response-field"`
-	ResourceType    string            `json:"resource-type" yaml:"resource-type"`
-	ResourceKind    string            `json:"resource-kind" yaml:"resource-kind"`
-	RepositoryField string            `json:"repository-field" yaml:"repository-field"`
-	RepositoryInput string            `json:"repository-input" yaml:"repository-input"`
-	Permission      string            `json:"permission" yaml:"permission"`
-	Fields          map[string]string `json:"fields" yaml:"fields"`
-	NumberField     string            `json:"number-field,omitempty" yaml:"number-field,omitempty"`
-}
-
-type WorkQueueGitTree struct {
-	BaseRevision     string `json:"base-revision,omitempty" yaml:"base-revision,omitempty"`
-	OrphanMemoryPath string `json:"orphan-memory-path,omitempty" yaml:"-"`
-	BranchPrefix     string `json:"branch-prefix" yaml:"branch-prefix"`
-	PullRequest      bool   `json:"pull-request,omitempty" yaml:"pull-request,omitempty"`
-	BaseBranch       string `json:"base-branch,omitempty" yaml:"base-branch,omitempty"`
-}
-
-type WorkQueueRestRequest struct {
-	Method     string `json:"method" yaml:"method"`
-	Route      string `json:"route" yaml:"route"`
-	Permission string `json:"permission" yaml:"permission"`
-}
-
-type WorkQueueRestVerifier struct {
-	Route        string            `json:"route" yaml:"route"`
-	Fields       map[string]string `json:"fields" yaml:"fields"`
-	ResourceKind string            `json:"resource-kind" yaml:"resource-kind"`
-	NumberField  string            `json:"number-field,omitempty" yaml:"number-field,omitempty"`
-}
+type (
+	WorkQueueClaimAdapter = model.WorkQueueClaimAdapter
+	WorkQueueGraphQL      = model.WorkQueueGraphQL
+	WorkQueueGitTree      = model.WorkQueueGitTree
+	WorkQueueRestRequest  = model.WorkQueueRestRequest
+	WorkQueueRestVerifier = model.WorkQueueRestVerifier
+)
 
 func parseWorkQueueClaimAdapters(value any) (map[string]*WorkQueueClaimAdapter, error) {
 	raw, ok := value.(map[string]any)
@@ -113,15 +67,6 @@ func validateWorkQueueClaimAdapters(data *WorkflowData) error {
 	if data.SafeOutputs == nil {
 		return nil
 	}
-	builtinFields := map[string][]string{
-		"create_issue":  {"title", "body", "labels", "assignees", "milestone"},
-		"update_issue":  {"title", "body", "labels", "assignees", "milestone", "state", "status", "state_reason"},
-		"close_issue":   {"state_reason"},
-		"add_comment":   {"body"},
-		"add_labels":    {"labels"},
-		"remove_labels": {"labels"},
-		"replace_label": {"label_to_add", "label_to_remove"},
-	}
 	nativeVerifiers := map[string]bool{
 		"create_issue":  data.SafeOutputs.CreateIssues != nil,
 		"update_issue":  data.SafeOutputs.UpdateIssues != nil,
@@ -136,7 +81,7 @@ func validateWorkQueueClaimAdapters(data *WorkflowData) error {
 		if err := validateWorkQueueClaimAdapterIdentity(name, adapter, data.SafeOutputs, nativeVerifiers, verifierIDs); err != nil {
 			return err
 		}
-		if err := validateWorkQueueClaimAdapterEffects(name, adapter, builtinFields[adapter.EffectType]); err != nil {
+		if err := validateWorkQueueClaimAdapterEffects(name, adapter); err != nil {
 			return err
 		}
 	}
@@ -144,8 +89,7 @@ func validateWorkQueueClaimAdapters(data *WorkflowData) error {
 }
 
 func validateWorkQueueClaimAdapterIdentity(name string, adapter *WorkQueueClaimAdapter, outputs *SafeOutputsConfig, nativeVerifiers map[string]bool, verifierIDs map[string]string) error {
-	effects := []string{"create_issue", "update_issue", "close_issue", "add_comment", "add_labels", "remove_labels", "replace_label", "github_rest", "git_tree", "github_graphql"}
-	if adapter == nil || !slices.Contains([]string{"prepared", "script"}, adapter.Mode) || !slices.Contains(effects, adapter.EffectType) {
+	if adapter == nil || !slices.Contains([]string{"prepared", "script"}, adapter.Mode) || !slices.Contains(workqueue.AdapterEffects, adapter.EffectType) {
 		return fmt.Errorf("work-queue: claim-adapters.%s requires a supported mode and independently verifiable effect-type", name)
 	}
 	if !repoSlugPattern.MatchString(adapter.TargetRepo) || strings.Contains(adapter.TargetRepo, "${{") {
@@ -168,10 +112,7 @@ func validateWorkQueueClaimAdapterIdentity(name string, adapter *WorkQueueClaimA
 	return nil
 }
 
-func validateWorkQueueClaimAdapterEffects(name string, adapter *WorkQueueClaimAdapter, fields []string) error {
-	if fields != nil && adapter.EffectType != "create_issue" {
-		fields = append(slices.Clone(fields), "item_number", "issue_number", "pull_request_number")
-	}
+func validateWorkQueueClaimAdapterEffects(name string, adapter *WorkQueueClaimAdapter) error {
 	if adapter.EffectType == "github_rest" {
 		if err := validateWorkQueueRestAdapter(name, adapter); err != nil {
 			return err
@@ -193,12 +134,13 @@ func validateWorkQueueClaimAdapterEffects(name string, adapter *WorkQueueClaimAd
 	} else if adapter.GraphQL != nil {
 		return fmt.Errorf("work-queue: claim-adapters.%s GraphQL verifier configuration requires github_graphql effect-type", name)
 	}
-	return validateWorkQueueClaimAdapterFieldMap(name, adapter, fields)
+	return validateWorkQueueClaimAdapterFieldMap(name, adapter)
 }
 
-func validateWorkQueueClaimAdapterFieldMap(name string, adapter *WorkQueueClaimAdapter, fields []string) error {
+func validateWorkQueueClaimAdapterFieldMap(name string, adapter *WorkQueueClaimAdapter) error {
+	fields := workqueue.BuiltinAdapterFields(adapter.EffectType)
 	for destination, source := range adapter.FieldMap {
-		if (!slices.Contains([]string{"github_rest", "git_tree", "github_graphql"}, adapter.EffectType) && !slices.Contains(fields, destination)) || !workQueueAdapterFieldPattern.MatchString(source) {
+		if (fields != nil && !slices.Contains(fields, destination)) || !workqueue.AdapterFieldPattern.MatchString(source) {
 			return fmt.Errorf("work-queue: claim-adapters.%s.field-map contains an undeclared effect field", name)
 		}
 		for field := range adapter.FieldMap {
@@ -208,7 +150,7 @@ func validateWorkQueueClaimAdapterFieldMap(name string, adapter *WorkQueueClaimA
 		}
 	}
 	for field := range adapter.Expected {
-		if !slices.Contains([]string{"github_rest", "git_tree", "github_graphql"}, adapter.EffectType) && !slices.Contains(fields, field) {
+		if fields != nil && !slices.Contains(fields, field) {
 			return fmt.Errorf("work-queue: claim-adapters.%s.expected contains an undeclared effect field", name)
 		}
 	}
@@ -344,14 +286,14 @@ func validateWorkQueueGraphQLAdapter(name string, adapter *WorkQueueClaimAdapter
 	if config == nil {
 		return fail("github_graphql requires a declared native operation and independent verifier")
 	}
-	reserved := []string{"owner", "repo", "repositoryId", "repositoryNameWithOwner", "query", "variables", "method", "url", "baseUrl", "headers", "request", "token", "auth", "data", "mediaType", "constructor", "prototype", "claim_handle", "claim_id", "work_id", "dispatch_id", "receipt_id"}
+	reserved := workqueue.GraphQLReservedFields
 	for _, value := range []string{config.Mutation, config.InputType, config.ResponseField, config.ResourceType} {
-		if len(value) > 128 || !workQueueAdapterNamePattern.MatchString(value) || slices.Contains(reserved, value) {
+		if len(value) > 128 || !workqueue.GraphQLNamePattern.MatchString(value) || slices.Contains(reserved, value) {
 			return fail("GraphQL requires fixed native operation names")
 		}
 	}
-	if !slices.Contains([]string{"none", "repositoryId", "repositoryNameWithOwner"}, config.RepositoryInput) ||
-		!slices.Contains([]string{"checks", "contents", "issues", "pull-requests", "deployments", "discussions"}, config.Permission) ||
+	if !slices.Contains(workqueue.GraphQLRepositoryInputs, config.RepositoryInput) ||
+		!slices.Contains(workqueue.AdapterWritePermissions, config.Permission) ||
 		!slices.Contains([]string{"unknown", "issue", "pull_request", "comment", "discussion", "repository"}, config.ResourceKind) {
 		return fail("GraphQL requires explicit repository binding, native permission and resource kind")
 	}
@@ -360,7 +302,7 @@ func validateWorkQueueGraphQLAdapter(name string, adapter *WorkQueueClaimAdapter
 		return fail("every GraphQL effect field requires independent readback")
 	}
 	for field := range fields {
-		if !workQueueAdapterNamePattern.MatchString(field) || slices.Contains(reserved, field) || config.Fields[field] == "" {
+		if !workqueue.GraphQLNamePattern.MatchString(field) || slices.Contains(reserved, field) || config.Fields[field] == "" {
 			return fail("GraphQL contains an invalid, reserved or unverified effect field")
 		}
 	}
@@ -375,7 +317,7 @@ func validateWorkQueueGraphQLAdapter(name string, adapter *WorkQueueClaimAdapter
 		paths = append(paths, observed)
 	}
 	for _, path := range paths {
-		if len(path) > 256 || !workQueueAdapterProjectionPattern.MatchString(path) {
+		if len(path) > 256 || !workqueue.GraphQLPathPattern.MatchString(path) {
 			return fail("GraphQL verifier requires bounded native field paths")
 		}
 		for component := range strings.SplitSeq(path, ".") {
@@ -395,17 +337,17 @@ func validateWorkQueueGraphQLAdapter(name string, adapter *WorkQueueClaimAdapter
 func validateWorkQueueGitTreeAdapter(name string, adapter *WorkQueueClaimAdapter) error {
 	fail := func(reason string) error { return fmt.Errorf("work-queue: claim-adapters.%s: %s", name, reason) }
 	config := adapter.GitTree
-	if config == nil || len(config.BranchPrefix) > 128 || !workQueueAdapterBranchPattern.MatchString(config.BranchPrefix) {
+	if config == nil || len(config.BranchPrefix) > 128 || !workqueue.GitBranchPattern.MatchString(config.BranchPrefix) {
 		return fail("git_tree requires a fixed branch namespace")
 	}
 	if config.OrphanMemoryPath != "" {
 		if config.BaseRevision != "" || config.PullRequest || config.BaseBranch != "" || adapter.Mode != "script" {
 			return fail("parentless memory snapshots require a branch-only memory script without a base revision")
 		}
-	} else if !workQueueImmutableRevision.MatchString(config.BaseRevision) {
+	} else if !workqueue.GitRevisionPattern.MatchString(config.BaseRevision) {
 		return fail("git_tree requires an immutable base revision and fixed branch namespace")
 	}
-	if config.PullRequest && (len(config.BaseBranch) > 128 || !workQueueAdapterBranchPattern.MatchString(config.BaseBranch)) {
+	if config.PullRequest && (len(config.BaseBranch) > 128 || !workqueue.GitBranchPattern.MatchString(config.BaseBranch)) {
 		return fail("git_tree pull request requires a fixed base branch")
 	}
 	fields := workQueueClaimAdapterFields(adapter)
@@ -424,10 +366,10 @@ func validateWorkQueueGitTreeAdapter(name string, adapter *WorkQueueClaimAdapter
 
 func validateWorkQueueRestAdapter(name string, adapter *WorkQueueClaimAdapter) error {
 	fail := func(reason string) error { return fmt.Errorf("work-queue: claim-adapters.%s: %s", name, reason) }
-	if adapter.Request == nil || adapter.Verifier == nil || !slices.Contains([]string{"POST", "PUT", "PATCH"}, adapter.Request.Method) {
+	if adapter.Request == nil || adapter.Verifier == nil || !slices.Contains(workqueue.RESTAdapterMethods, adapter.Request.Method) {
 		return fail("github_rest requires an explicit mutation request and independent native verifier")
 	}
-	if !slices.Contains([]string{"checks", "contents", "issues", "pull-requests", "deployments", "discussions"}, adapter.Request.Permission) {
+	if !slices.Contains(workqueue.AdapterWritePermissions, adapter.Request.Permission) {
 		return fail("REST adapter requires an explicit native write permission")
 	}
 	requestFields, err := workQueueRestRouteFields(name, adapter.Request.Route)
@@ -444,13 +386,13 @@ func validateWorkQueueRestAdapter(name string, adapter *WorkQueueClaimAdapter) e
 	if !slices.Contains([]string{"unknown", "issue", "pull_request", "comment", "release", "check_run", "deployment", "repository"}, adapter.Verifier.ResourceKind) {
 		return fail("unsupported REST verifier resource-kind")
 	}
-	reserved := []string{"owner", "repo", "method", "url", "baseUrl", "headers", "request", "token", "auth", "data", "mediaType", "__proto__", "constructor", "prototype", "claim_handle", "claim_id", "work_id", "dispatch_id", "receipt_id"}
+	reserved := workqueue.RESTReservedFields
 	fields := workQueueClaimAdapterFields(adapter)
 	if len(fields) == 0 || len(fields) > 64 || len(adapter.Verifier.Fields) == 0 || len(adapter.Verifier.Fields) > 64 {
 		return fail("REST adapter requires bounded declared fields and independent readback")
 	}
 	for field := range fields {
-		if !workQueueAdapterFieldPattern.MatchString(field) || slices.Contains(reserved, field) {
+		if !workqueue.AdapterFieldPattern.MatchString(field) || slices.Contains(reserved, field) {
 			return fail("invalid or reserved REST effect field")
 		}
 		if !slices.Contains(requestFields, field) && adapter.Verifier.Fields[field] == "" {
@@ -458,7 +400,7 @@ func validateWorkQueueRestAdapter(name string, adapter *WorkQueueClaimAdapter) e
 		}
 	}
 	for field, observed := range adapter.Verifier.Fields {
-		if _, exists := fields[field]; !exists || !workQueueAdapterFieldPattern.MatchString(observed) || slices.Contains(reserved, observed) {
+		if _, exists := fields[field]; !exists || !workqueue.AdapterFieldPattern.MatchString(observed) || slices.Contains(reserved, observed) {
 			return fail("invalid or undeclared REST field readback")
 		}
 	}
@@ -467,7 +409,7 @@ func validateWorkQueueRestAdapter(name string, adapter *WorkQueueClaimAdapter) e
 			return fail("REST route has an unbound selector")
 		}
 	}
-	if adapter.Verifier.NumberField != "" && (!workQueueAdapterFieldPattern.MatchString(adapter.Verifier.NumberField) || slices.Contains(reserved, adapter.Verifier.NumberField)) {
+	if adapter.Verifier.NumberField != "" && (!workqueue.AdapterFieldPattern.MatchString(adapter.Verifier.NumberField) || slices.Contains(reserved, adapter.Verifier.NumberField)) {
 		return fail("invalid REST resource number field")
 	}
 	return nil
@@ -475,11 +417,11 @@ func validateWorkQueueRestAdapter(name string, adapter *WorkQueueClaimAdapter) e
 
 func workQueueRestRouteFields(name, route string) ([]string, error) {
 	fail := func(reason string) error { return fmt.Errorf("work-queue: claim-adapters.%s: %s", name, reason) }
-	if !workQueueAdapterRestRoutePattern.MatchString(route) || strings.Contains(route, "..") || strings.Contains(route, "//") || strings.ContainsAny(workQueueAdapterRestFieldPattern.ReplaceAllString(route, ""), "{}") {
+	if !workqueue.RESTRoutePattern.MatchString(route) || strings.Contains(route, "..") || strings.Contains(route, "//") || strings.ContainsAny(workqueue.RouteTemplateField.ReplaceAllString(route, ""), "{}") {
 		return nil, fail("REST routes must be fixed repository-relative paths without origin overrides")
 	}
 	var fields []string
-	for _, match := range workQueueAdapterRestFieldPattern.FindAllStringSubmatch(route, -1) {
+	for _, match := range workqueue.RouteTemplateField.FindAllStringSubmatch(route, -1) {
 		if len(match) != 2 {
 			return nil, fail("REST route placeholder requires exactly one field")
 		}

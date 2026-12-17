@@ -329,7 +329,7 @@ func TestValidateEngineVersion(t *testing.T) {
 			compiler.strictMode = tt.strictMode
 
 			workflowData := &WorkflowData{
-				EngineConfig: tt.engineCfg,
+				Engine: tt.engineCfg,
 			}
 
 			err := compiler.validateEngineVersion(workflowData)
@@ -373,42 +373,42 @@ func TestValidateEngineMCPSessionTimeout(t *testing.T) {
 		{
 			name: "empty session timeout - no error",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Engine: &EngineConfig{ID: "copilot"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid duration 4h",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPSessionTimeout: "4h"},
+				Engine: &EngineConfig{ID: "copilot", MCPSessionTimeout: "4h"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid duration 30m",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPSessionTimeout: "30m"},
+				Engine: &EngineConfig{ID: "copilot", MCPSessionTimeout: "30m"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid duration 12h",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPSessionTimeout: "12h"},
+				Engine: &EngineConfig{ID: "copilot", MCPSessionTimeout: "12h"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid duration 5m (minimum)",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPSessionTimeout: "5m"},
+				Engine: &EngineConfig{ID: "copilot", MCPSessionTimeout: "5m"},
 			},
 			expectError: false,
 		},
 		{
 			name: "invalid duration string",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPSessionTimeout: "2hours"},
+				Engine: &EngineConfig{ID: "copilot", MCPSessionTimeout: "2hours"},
 			},
 			expectError: true,
 			errorSubstr: "invalid duration",
@@ -416,7 +416,7 @@ func TestValidateEngineMCPSessionTimeout(t *testing.T) {
 		{
 			name: "too short - 4m",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPSessionTimeout: "4m"},
+				Engine: &EngineConfig{ID: "copilot", MCPSessionTimeout: "4m"},
 			},
 			expectError: true,
 			errorSubstr: "too short",
@@ -424,14 +424,14 @@ func TestValidateEngineMCPSessionTimeout(t *testing.T) {
 		{
 			name: "valid duration 24h (no upper bound)",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPSessionTimeout: "24h"},
+				Engine: &EngineConfig{ID: "copilot", MCPSessionTimeout: "24h"},
 			},
 			expectError: false,
 		},
 		{
 			name: "plain integer - not valid Go duration",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPSessionTimeout: "3600"},
+				Engine: &EngineConfig{ID: "copilot", MCPSessionTimeout: "3600"},
 			},
 			expectError: true,
 			errorSubstr: "invalid duration",
@@ -477,49 +477,49 @@ func TestValidateEngineMCPToolTimeout(t *testing.T) {
 		{
 			name: "empty tool timeout - no error",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Engine: &EngineConfig{ID: "copilot"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid duration 2m",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPToolTimeout: "2m"},
+				Engine: &EngineConfig{ID: "copilot", MCPToolTimeout: "2m"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid duration 30s",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPToolTimeout: "30s"},
+				Engine: &EngineConfig{ID: "copilot", MCPToolTimeout: "30s"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid duration 10s (minimum)",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPToolTimeout: "10s"},
+				Engine: &EngineConfig{ID: "copilot", MCPToolTimeout: "10s"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid duration 600s (maximum)",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPToolTimeout: "600s"},
+				Engine: &EngineConfig{ID: "copilot", MCPToolTimeout: "600s"},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid duration 10m (maximum)",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPToolTimeout: "10m"},
+				Engine: &EngineConfig{ID: "copilot", MCPToolTimeout: "10m"},
 			},
 			expectError: false,
 		},
 		{
 			name: "invalid duration string",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPToolTimeout: "2hours"},
+				Engine: &EngineConfig{ID: "copilot", MCPToolTimeout: "2hours"},
 			},
 			expectError: true,
 			errorSubstr: "invalid duration",
@@ -527,7 +527,7 @@ func TestValidateEngineMCPToolTimeout(t *testing.T) {
 		{
 			name: "too short - 5s",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPToolTimeout: "5s"},
+				Engine: &EngineConfig{ID: "copilot", MCPToolTimeout: "5s"},
 			},
 			expectError: true,
 			errorSubstr: "too short",
@@ -535,7 +535,7 @@ func TestValidateEngineMCPToolTimeout(t *testing.T) {
 		{
 			name: "too long - 601s",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPToolTimeout: "601s"},
+				Engine: &EngineConfig{ID: "copilot", MCPToolTimeout: "601s"},
 			},
 			expectError: true,
 			errorSubstr: "exceeds the maximum",
@@ -543,7 +543,7 @@ func TestValidateEngineMCPToolTimeout(t *testing.T) {
 		{
 			name: "too long - 11m",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPToolTimeout: "11m"},
+				Engine: &EngineConfig{ID: "copilot", MCPToolTimeout: "11m"},
 			},
 			expectError: true,
 			errorSubstr: "exceeds the maximum",
@@ -551,7 +551,7 @@ func TestValidateEngineMCPToolTimeout(t *testing.T) {
 		{
 			name: "plain integer - not valid Go duration",
 			workflow: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", MCPToolTimeout: "120"},
+				Engine: &EngineConfig{ID: "copilot", MCPToolTimeout: "120"},
 			},
 			expectError: true,
 			errorSubstr: "invalid duration",

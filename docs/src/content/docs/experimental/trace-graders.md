@@ -29,14 +29,17 @@ metrics are:
 | `trajectory-efficiency` | Unique tool names / total calls |
 | `execution-step-count` | Observed model request count |
 | `execution-duration` | Observed duration in milliseconds |
-| `working-set-rebuild-factor` | Cumulative input tokens / peak invocation input tokens |
-| `context-growth` | Total tokens / first-request tokens |
+| `working-set-rebuild-factor` | Cumulative cache-inclusive input tokens / peak cache-inclusive input tokens |
+| `context-growth` | Total input (including cache) and output tokens / first-request tokens on the same basis |
 | `artifact-production` | Number of safe-output results |
 
 Detection and eval usage do not count toward main-agent execution statistics.
 Native tool calls take precedence over duplicate gateway records, and proxy
 token telemetry takes precedence over aggregate usage. Missing required
 evidence yields `unavailable` rather than an invented score.
+Without recorded tool calls, the two tool ratios are `unavailable`; failure
+and loop counts are still zero. The two token ratios are `unavailable` if
+any selected request lacks evidence needed to determine its inclusive input.
 
 The [grader evidence catalog](/gh-aw/experimental/grader-catalog/) gives the formulas,
 populations and evidence requirements for recorded-session diagnostics. It

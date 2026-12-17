@@ -11,8 +11,6 @@ inlined-imports: true
 timeout-minutes: 10
 # Include headroom for the engine's initial context and subsequent tool turns.
 max-ai-credits: 50
-features:
-  gh-aw-detection: false
 model: copilot/claude-haiku-5.5
 engine:
   id: deepseek-harness

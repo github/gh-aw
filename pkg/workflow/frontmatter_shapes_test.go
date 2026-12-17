@@ -335,7 +335,7 @@ Run check.
 				assert.Contains(t, compileErr.Error(), tt.wantSetting)
 				assert.Contains(t, compileErr.Error(), tt.wantLine)
 				assert.Contains(t, compileErr.Error(), tt.wantContains)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 				assert.NotContains(t, stderr, "Failed to parse frontmatter config")
 				assert.NoFileExists(t, lockPath)
 			})
@@ -350,7 +350,7 @@ Run check.
 				assert.Contains(t, parseErr.Error(), tt.wantSetting)
 				assert.Contains(t, parseErr.Error(), tt.wantLine)
 				assert.Contains(t, parseErr.Error(), tt.wantContains)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 				assert.NotContains(t, stderr, "Failed to parse frontmatter config")
 			})
 		})
@@ -393,7 +393,6 @@ Run shorthand check.
 		})
 		require.NoError(t, err)
 		require.NotNil(t, data)
-		require.NotNil(t, data.ParsedFrontmatter)
 		assert.NotContains(t, stderr, "Failed to parse frontmatter config")
 	})
 }
@@ -456,6 +455,12 @@ intent: "  Keep maintainers informed.  "
 source: "  owner/repo/workflows/summary.md@main  "
 redirect: "  owner/repo/workflows/summary-v2.md@main  "
 tracker-id: "core-fields-123"
+labels: [summary]
+resources: [shared/helper.md]
+timeout-minutes: ${{ inputs.timeout }}
+threat-detection-suppress:
+  - rule: CTR-006
+    reason: Reviewed safe
 on: workflow_dispatch
 engine: copilot
 ---
@@ -468,21 +473,21 @@ Run summary.
 	data, err := compiler.ParseWorkflowString(source, "summary.md")
 	require.NoError(t, err)
 	require.NotNil(t, data)
-	require.NotNil(t, data.ParsedFrontmatter)
 
+	assert.Equal(t, "  Custom Name  ", data.DisplayName)
 	assert.Equal(t, "  Custom Name  ", data.Name)
-	assert.Equal(t, "  Custom Name  ", data.FrontmatterName)
-	assert.Equal(t, "  Custom Name  ", data.ParsedFrontmatter.Name)
-	assert.Equal(t, "🚀", data.FrontmatterEmoji)
-	assert.Equal(t, "🚀", data.ParsedFrontmatter.Emoji)
+	assert.Equal(t, "🚀", data.Emoji)
 	assert.Equal(t, "Summarizes repository activity.", data.Description)
-	assert.Equal(t, "Summarizes repository activity.", data.ParsedFrontmatter.Description)
 	assert.Equal(t, "Keep maintainers informed.", data.Intent)
-	assert.Equal(t, "Keep maintainers informed.", data.ParsedFrontmatter.Intent)
 	assert.Equal(t, "owner/repo/workflows/summary.md@main", data.Source)
-	assert.Equal(t, "owner/repo/workflows/summary.md@main", data.ParsedFrontmatter.Source)
 	assert.Equal(t, "owner/repo/workflows/summary-v2.md@main", data.Redirect)
-	assert.Equal(t, "owner/repo/workflows/summary-v2.md@main", data.ParsedFrontmatter.Redirect)
 	assert.Equal(t, "core-fields-123", data.TrackerID)
-	assert.Equal(t, "core-fields-123", data.ParsedFrontmatter.TrackerID)
+
+	compiler.dryRun = true
+	for _, workflow := range []*WorkflowData{data, compiler.dryRunWorkflowData(data)} {
+		assert.Equal(t, []string{"summary"}, workflow.Labels)
+		assert.Equal(t, []string{"shared/helper.md"}, workflow.Resources)
+		assert.Equal(t, "timeout-minutes: ${{ inputs.timeout }}", workflow.TimeoutMinutes)
+		assert.Equal(t, []ThreatDetectionSuppression{{Rule: "CTR-006", Reason: "Reviewed safe"}}, workflow.ThreatDetectionSuppressions)
+	}
 }

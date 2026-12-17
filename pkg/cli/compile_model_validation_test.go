@@ -32,20 +32,18 @@ func TestFindUnknownConfiguredModels(t *testing.T) {
 	require.NotNil(t, inventory)
 
 	data := &workflow.WorkflowData{
-		Slices: workflow.FeatureSlices{
-			ModelPolicy: modelpolicy.Resolved{
-				Aliases: map[string][]string{"custom-alias": {"gpt-5.4"}},
-				Allowed: []string{
-					"gpt-5.4",
-					"copilot/gpt-5.*",
-					"large",
-					"custom-alias",
-					"missing-policy-model",
-				},
-				Blocked: []string{"anthropic/claude-sonnet-4.6"},
+		ModelPolicy: modelpolicy.Resolved{
+			Aliases: map[string][]string{"custom-alias": {"gpt-5.4"}},
+			Allowed: []string{
+				"gpt-5.4",
+				"copilot/gpt-5.*",
+				"large",
+				"custom-alias",
+				"missing-policy-model",
 			},
+			Blocked: []string{"anthropic/claude-sonnet-4.6"},
 		},
-		EngineConfig: &workflow.EngineConfig{
+		Engine: &workflow.EngineConfig{
 			Models: workflow.ModelSelection{
 				Default:   "large",
 				Supported: []string{"gpt-5.4?effort=high", "${{ inputs.model }}", "missing-engine-model"},
@@ -66,10 +64,8 @@ func TestFindUnknownConfiguredModelsSkipsMissingInventory(t *testing.T) {
 	t.Parallel()
 
 	data := &workflow.WorkflowData{
-		Slices: workflow.FeatureSlices{
-			ModelPolicy: modelpolicy.Resolved{
-				Allowed: []string{"unknown"},
-			},
+		ModelPolicy: modelpolicy.Resolved{
+			Allowed: []string{"unknown"},
 		},
 	}
 	assert.Empty(t, findUnknownConfiguredModels(data, nil))

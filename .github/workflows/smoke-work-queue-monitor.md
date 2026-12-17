@@ -36,22 +36,37 @@ safe-outputs:
 steps:
   - name: Inspect latest settled smoke cycle
     uses: actions/github-script@v9.0.0
+    env:
+      GH_TOKEN: ${{ github.token }}
     with:
       script: |
         const fs = require("node:fs");
         const path = require("node:path");
-        const actions = path.join(process.env.RUNNER_TEMP, "gh-aw", "actions");
-        const { loadWorkQueueSnapshot } = require(path.join(actions, "work_queue_mcp_server.cjs"));
-        const { readQueueContentsAtSHA } = require(path.join(actions, "work_queue_store.cjs"));
-        const { replayTransactionLog } = require(path.join(actions, "work_queue_replay.cjs"));
-        const { collectSmokeCycle } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/smoke_work_queue_monitor.cjs`);
+        const { execFileSync } = require("node:child_process");
+        const { collectSmokeCycle, ledgerCommits } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/smoke_queue_monitor.cjs`);
         const { owner, repo } = context.repo;
+        // CLI failures surface as transport errors: the child's exit status is not an HTTP status.
+        const workQueue = args => {
+          try {
+            return JSON.parse(execFileSync(path.join(process.env.RUNNER_TEMP, "gh-aw", "gh-aw"), ["work-queue", ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }));
+          } catch {
+            throw Object.assign(new Error(), { code: "WORK_QUEUE_CLI_FAILED" });
+          }
+        };
         const report = await collectSmokeCycle({
           github,
           context,
           core,
-          loadSnapshot: () => loadWorkQueueSnapshot(),
-          readStateAtSHA: async sha => replayTransactionLog((await readQueueContentsAtSHA({ githubClient: github, owner, repo }, sha)).contents),
+          loadSnapshot: () => {
+            const { sha, projection } = workQueue(["snapshot", "show"]);
+            const envelope = JSON.parse(fs.readFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT || "/tmp/gh-aw/work-queue.snapshot.json", "utf8"));
+            return { sha, projection: { ...projection, transactions: ledgerCommits(envelope.transactionLog) } };
+          },
+          readStateAtSHA: async sha => {
+            const { projection } = workQueue(["replay", "--repo", `${owner}/${repo}`, "--sha", sha, "--json"]);
+            const { data } = await github.rest.repos.getContent({ owner, repo, path: "work-queue.jsonl", ref: sha, mediaType: { format: "raw" } });
+            return { ...projection, transactions: ledgerCommits(String(data)) };
+          },
         });
         fs.mkdirSync("/tmp/gh-aw/agent", { recursive: true });
         fs.writeFileSync("/tmp/gh-aw/agent/smoke-cycle.json", JSON.stringify(report, null, 2));

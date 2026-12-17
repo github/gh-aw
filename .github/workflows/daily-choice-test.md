@@ -75,7 +75,6 @@ imports:
   - shared/otlp.md
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 # Daily Choice Type Test

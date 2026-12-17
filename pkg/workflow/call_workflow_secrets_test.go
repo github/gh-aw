@@ -70,7 +70,7 @@ func TestExtractCallWorkflowSecrets_NoFiles(t *testing.T) {
 	require.NoError(t, os.WriteFile(gatewayMD, []byte("# test"), 0644))
 
 	// Worker doesn't exist at all
-	result, err := extractCallWorkflowSecrets("nonexistent-worker", gatewayMD)
+	result, err := extractCallWorkflowSecrets(new(workflowReadRecorder), "nonexistent-worker", gatewayMD)
 	require.NoError(t, err, "Should not error when no file found")
 	assert.Nil(t, result, "Should return nil when no compiled file found")
 }
@@ -100,7 +100,7 @@ jobs:
 	gatewayMD := filepath.Join(workflowsDir, "gateway.md")
 	require.NoError(t, os.WriteFile(gatewayMD, []byte("# test"), 0644))
 
-	result, err := extractCallWorkflowSecrets("worker", gatewayMD)
+	result, err := extractCallWorkflowSecrets(new(workflowReadRecorder), "worker", gatewayMD)
 	require.NoError(t, err, "Should not error for lock file without secrets")
 	assert.Nil(t, result, "Should return nil when no secrets declared")
 }
@@ -135,7 +135,7 @@ jobs:
 	gatewayMD := filepath.Join(workflowsDir, "gateway.md")
 	require.NoError(t, os.WriteFile(gatewayMD, []byte("# test"), 0644))
 
-	result, err := extractCallWorkflowSecrets("worker", gatewayMD)
+	result, err := extractCallWorkflowSecrets(new(workflowReadRecorder), "worker", gatewayMD)
 	require.NoError(t, err, "Should not error for lock file with secrets")
 	require.Len(t, result, 2, "Should return two secrets")
 	assert.Equal(t, []string{"COPILOT_GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN"}, result,
@@ -176,7 +176,7 @@ jobs:
 	gatewayMD := filepath.Join(workflowsDir, "gateway.md")
 	require.NoError(t, os.WriteFile(gatewayMD, []byte("# test"), 0644))
 
-	result, err := extractCallWorkflowSecrets("worker", gatewayMD)
+	result, err := extractCallWorkflowSecrets(new(workflowReadRecorder), "worker", gatewayMD)
 	require.NoError(t, err)
 	require.Len(t, result, 1)
 	assert.Equal(t, "FROM_LOCK", result[0], "Should use .lock.yml over .yml")

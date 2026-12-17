@@ -26,7 +26,7 @@ func TestRequestContinuationRouteParsing(t *testing.T) {
 		{map[string]any{"route": "dispatch", "workflow": "summarize", "max-depth": float64(16)}, "dispatch", 16},
 	} {
 		config := parse(entry.fields)
-		require.NoError(t, config.parseError, "%v", entry.fields)
+		require.NoError(t, config.ParseError, "%v", entry.fields)
 		require.Equal(t, entry.route, config.Route)
 		require.Equal(t, entry.depth, config.MaxDepth)
 		require.Equal(t, "1", *config.Max)
@@ -55,13 +55,13 @@ func TestRequestContinuationRouteParsing(t *testing.T) {
 		{map[string]any{"max-depth": 2}, "max-depth"},
 	} {
 		config := parse(entry.fields)
-		require.Error(t, config.parseError, "%v", entry.fields)
-		require.Contains(t, config.parseError.Error(), "safe-outputs.request-continuation."+entry.field, "%v", entry.fields)
+		require.Error(t, config.ParseError, "%v", entry.fields)
+		require.Contains(t, config.ParseError.Error(), "safe-outputs.request-continuation."+entry.field, "%v", entry.fields)
 	}
 	// Advisory forms keep PR behavior.
 	for _, fields := range []map[string]any{{}, {"max": 3}, {"max": "${{ inputs.max }}"}} {
 		config := parse(fields)
-		require.NoError(t, config.parseError)
+		require.NoError(t, config.ParseError)
 		require.Empty(t, config.Route)
 	}
 }
@@ -83,16 +83,19 @@ func TestRequestContinuationRouteRoles(t *testing.T) {
 	} {
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": entry.route})}}
 		if entry.worker {
-			data.Slices.WorkQueue = worker
+			data.Tools = &ToolsConfig{WorkQueue: worker}
 		} else if entry.wq {
-			data.Slices.WorkQueue = dispatcher
+			data.Tools = &ToolsConfig{WorkQueue: dispatcher}
 		}
 		err := c.validateRequestContinuationRoute(data, "/repo/.github/workflows/source.md")
 		require.ErrorContains(t, err, entry.message)
 		require.ErrorContains(t, err, "safe-outputs.request-continuation.route")
 	}
 	for _, route := range []string{"workqueue", "issue"} {
-		data := &WorkflowData{Slices: FeatureSlices{WorkQueue: worker}, SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": route}})}}
+		data := &WorkflowData{
+			Tools:       &ToolsConfig{WorkQueue: worker},
+			SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": route}})},
+		}
 		require.NoError(t, c.validateRequestContinuationRoute(data, "/repo/.github/workflows/worker.md"))
 	}
 	authorized := &SafeOutputsConfig{RequestContinuation: &RequestContinuationConfig{Route: "dispatch", BaseSafeOutputConfig: BaseSafeOutputConfig{Authorization: &SafeOutputAuthorization{}}}}
@@ -123,11 +126,11 @@ func TestRequestContinuationDispatchTarget(t *testing.T) {
 	writeContinuationWorkflow(t, dir, "stale.md", "---\non:\n  workflow_dispatch:\n    inputs:\n      gh_aw_continuation:\n        type: string\n---\nstale\n")
 	writeContinuationWorkflow(t, dir, "stale.lock.yml", "on:\n  workflow_dispatch:\n    inputs:\n      aw_context:\n        type: string\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps: [{run: echo}]\n")
 
-	file, awContext, err := resolveRequestContinuationDispatchTarget("summarize", source)
+	file, awContext, err := resolveRequestContinuationDispatchTarget(new(workflowReadRecorder), "summarize", source)
 	require.NoError(t, err)
 	require.Equal(t, "summarize.lock.yml", file)
 	require.True(t, awContext)
-	file, awContext, err = resolveRequestContinuationDispatchTarget("plain", source)
+	file, awContext, err = resolveRequestContinuationDispatchTarget(new(workflowReadRecorder), "plain", source)
 	require.NoError(t, err)
 	require.Equal(t, "plain.yml", file)
 	require.False(t, awContext)
@@ -144,7 +147,7 @@ func TestRequestContinuationDispatchTarget(t *testing.T) {
 		"assignment":    "queue workers cannot be dispatch continuation targets",
 		"stale":         "compiled stale.lock.yml",
 	} {
-		_, _, err := resolveRequestContinuationDispatchTarget(name, source)
+		_, _, err := resolveRequestContinuationDispatchTarget(new(workflowReadRecorder), name, source)
 		require.ErrorContains(t, err, message, name)
 		require.ErrorContains(t, err, "safe-outputs.request-continuation.workflow", name)
 	}
@@ -152,7 +155,7 @@ func TestRequestContinuationDispatchTarget(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": "dispatch", "workflow": "summarize", "max-depth": 2}})}}
 	require.NoError(t, c.validateRequestContinuationRoute(data, source))
-	require.Equal(t, map[string]any{"max": 1, "route": "dispatch", "max_depth": 2, "workflow": "summarize", "workflow_file": "summarize.lock.yml", "aw_context": true}, diagnosticHandlerRegistry["request_continuation"](data.SafeOutputs))
+	require.Equal(t, map[string]any{"max": 1, "route": "dispatch", "max_depth": 2, "workflow": "summarize", "workflow_file": "summarize.lock.yml", "aw_context": true}, runtimeSafeOutputBuilder("request_continuation")(data.SafeOutputs))
 }
 
 func TestRequestContinuationRouteRuntimeConfig(t *testing.T) {
@@ -171,11 +174,11 @@ func TestRequestContinuationRouteRuntimeConfig(t *testing.T) {
 	queue := routed(map[string]any{"route": "workqueue", "max-depth": 3})
 	require.False(t, safeOutputHandlerBuiltin(queue, descriptor))
 	require.True(t, hasNonBuiltinSafeOutputsEnabled(queue))
-	require.Equal(t, map[string]any{"max": 1, "route": "workqueue", "max_depth": 3}, diagnosticHandlerRegistry["request_continuation"](queue))
+	require.Equal(t, map[string]any{"max": 1, "route": "workqueue", "max_depth": 3}, runtimeSafeOutputBuilder("request_continuation")(queue))
 	require.Nil(t, computeRequestContinuationRoutePermissions(queue, false))
 
 	issue := routed(map[string]any{"route": "issue"})
-	require.Equal(t, map[string]any{"max": 1, "route": "issue", "max_depth": 1}, diagnosticHandlerRegistry["request_continuation"](issue))
+	require.Equal(t, map[string]any{"max": 1, "route": "issue", "max_depth": 1}, runtimeSafeOutputBuilder("request_continuation")(issue))
 	level, exists := ComputePermissionsForSafeOutputs(issue).Get(PermissionIssues)
 	require.True(t, exists)
 	require.Equal(t, PermissionWrite, level)
@@ -202,7 +205,7 @@ func TestRequestContinuationRouteRuntimeConfig(t *testing.T) {
 	require.NotContains(t, dispatch.AuthorizationCoverage, requestContinuationAdmitAuthorization)
 
 	// Dispatchers scheduling an issue-routed worker read approval Issues without writes.
-	dispatcher := &SafeOutputsConfig{workQueueApprovalReads: true}
+	dispatcher := &SafeOutputsConfig{WorkQueueApprovalReads: true}
 	level, exists = ComputePermissionsForSafeOutputs(dispatcher).Get(PermissionIssues)
 	require.True(t, exists)
 	require.Equal(t, PermissionRead, level)
@@ -214,11 +217,41 @@ func TestRequestContinuationRouteRuntimeConfig(t *testing.T) {
 func TestRequestContinuationAgentConfigCarriesRouteOnly(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": "dispatch", "workflow": "summarize", "max-depth": 2}})}}
-	data.SafeOutputs.RequestContinuation.workflowFile = "summarize.lock.yml"
-	encoded, err := generateSafeOutputsConfig(data)
+	data.SafeOutputs.RequestContinuation.WorkflowFile = "summarize.lock.yml"
+	encoded, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	require.Contains(t, encoded, `"request_continuation":{"max":1,"route":"dispatch"}`)
 	require.NotContains(t, encoded, "summarize")
+}
+
+func TestWorkQueueDispatcherRebindsApprovalReads(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	path := filepath.Join(dir, "dispatcher.md")
+	writeContinuationWorkflow(t, dir, "dispatcher.md", "---\non: workflow_dispatch\nengine: claude\ntools:\n  work-queue: true\nsafe-outputs:\n  report-incomplete:\n    create-issue: false\n  dispatch-workflow:\n    workflows: [worker]\n---\nDispatch.\n")
+	writeWorker := func(route string) {
+		writeContinuationWorkflow(t, dir, "worker.md", "---\non: workflow_dispatch\ntools:\n  work-queue:\n    worker: true\nsafe-outputs:\n  request-continuation:\n    route: "+route+"\n---\nWork.\n")
+	}
+	writeWorker("issue")
+	c := NewCompiler(WithNoEmit(true))
+	c.gitRoot = root
+	data, err := c.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	first, err := c.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Contains(t, lockJobs(t, first)["safe_outputs"]["permissions"], "issues")
+	require.False(t, data.SafeOutputs.WorkQueueApprovalReads)
+
+	writeWorker("workqueue")
+	reused, err := c.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.NotContains(t, lockJobs(t, reused)["safe_outputs"]["permissions"], "issues")
+	fresh, err := c.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	expected, err := c.CompileToYAML(fresh, path)
+	require.NoError(t, err)
+	require.Equal(t, expected, reused)
 }
 
 func TestWorkQueueWorkerContinuationRoute(t *testing.T) {

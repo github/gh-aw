@@ -101,10 +101,8 @@ func TestArtifactRetentionMatchesOnlyMappedMirrorRef(t *testing.T) {
 	config := &RepoConfig{ActionPins: map[string]string{"actions/upload-artifact@v4": "internal/actions@upload"}}
 	cache := NewActionCache(t.TempDir())
 	cache.Set("internal/actions", "upload", sha)
-	data := &WorkflowData{
-		ActionPinMappings: config.ActionPins,
-	}
-	pins := actionPinServices{
+	data := &WorkflowData{}
+	pins := actionPinServices{repositoryPins: repositoryPins{actions: config.ActionPins},
 		cache:    cache,
 		resolver: NewActionResolver(cache),
 	}
@@ -245,7 +243,7 @@ func TestArtifactRetentionReviewReproductionIsInvalidYAML(t *testing.T) {
 func TestWorkflowDataWithArtifactRetention(t *testing.T) {
 	for _, retention := range []*string{nil, new("14"), new("${{ inputs.retention }}")} {
 		upload := &UploadArtifactConfig{RetentionDays: retention, MaxUploads: 3}
-		data := &WorkflowData{Name: "test", SafeOutputs: &SafeOutputsConfig{UploadArtifact: upload}}
+		data := &WorkflowData{DisplayName: "test", SafeOutputs: &SafeOutputsConfig{UploadArtifact: upload}}
 		for _, days := range []string{"7", "30", "${{ vars.RETENTION }}"} {
 			t.Run(days, func(t *testing.T) {
 				t.Parallel()
@@ -353,7 +351,7 @@ func TestMaintenanceArtifactRetention(t *testing.T) {
 	for _, config := range []*RepoConfig{nil, {ArtifactRetentionDays: new(TemplatableInt32("7"))}} {
 		dir := t.TempDir()
 		require.NoError(t, GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-			WorkflowDataList: []*WorkflowData{{Name: "test", WorkflowID: "test", Slices: FeatureSlices{Memory: memory.Config{Ledger: ledger}}}},
+			WorkflowDataList: []*WorkflowData{{DisplayName: "test", WorkflowID: "test", Tools: &ToolsConfig{Memory: memory.Config{Ledger: ledger}}}},
 			WorkflowDir:      dir,
 			Version:          "v1.0.0",
 			ActionMode:       ActionModeDev,

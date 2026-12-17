@@ -22,6 +22,7 @@ const MAX_TOOL_DENIALS_DEFAULT = 5;
 /**
  * @typedef {{
  *   allowAllTools?: boolean,
+ *   allowAllUrls?: boolean,
  *   allowedTools?: string[],
  * }} CopilotSDKPermissionConfig
  */
@@ -379,7 +380,7 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
         }
         return hasReadGrant || allowedToolEntries.has("shell") || isReadPathAllowedByShellRules(request.path, readablePathPatterns, logOptions?.workspaceRoot);
       case "url":
-        return allowedToolEntries.has("web_fetch");
+        return permissionConfig?.allowAllUrls === true || allowedToolEntries.has("web_fetch");
       case "mcp":
         // Server-only entries (for example: "github") allow all tools from that server.
         // Server+tool entries (for example: "github(get_file_contents)") allow only that tool.

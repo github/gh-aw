@@ -270,11 +270,7 @@
     el.append(...kids.flat().filter(Boolean));
     return el;
   };
-  const oc = name => {
-    const el = s("svg", { class: "oc", viewBox: "0 0 16 16", "aria-hidden": "true" });
-    el.innerHTML = `<path d="${OCTI[name] || OCTI.tools}"/>`;
-    return el;
-  };
+  const oc = name => s("svg", { class: "oc", viewBox: "0 0 16 16", "aria-hidden": "true" }, s("path", { d: OCTI[name] || OCTI.tools }));
   const reduced = () => window.CracktroDeck?.reducedMotion?.() ?? matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Chapters: the original wizard's steps, in its order, as gamebook pages.
@@ -694,11 +690,7 @@
       );
     const title = h("h1", { class: "wz-title", "aria-label": "Choose your own workflow" }, word("Choose"), " ", word("your"), " ", word("own"), h("br"), word("workflow", true));
     const frame = h("div", { class: "wz-frame", "aria-hidden": "true" }, ...["tl", "tr", "bl", "br"].map(c => h("i", { class: c })));
-    const arrow = j => {
-      const a = s("svg", { viewBox: "0 0 18 10", style: `--i:${j}`, "aria-hidden": "true" });
-      a.innerHTML = '<path d="M0 5h15M11 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/>';
-      return a;
-    };
+    const arrow = j => s("svg", { viewBox: "0 0 18 10", style: `--i:${j}`, "aria-hidden": "true" }, s("path", { d: "M0 5h15M11 1l4 4-4 4", fill: "none", stroke: "currentColor", "stroke-width": 1.5 }));
     const chain = h(
       "div",
       { class: "wz-chain", "aria-label": `${L.trigger_label} ${L.trigger_description}, ${L.agent_label}, ${L.outputs_label}` },

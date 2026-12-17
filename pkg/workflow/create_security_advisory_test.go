@@ -50,9 +50,9 @@ func TestCreateSecurityAdvisoryAuthentication(t *testing.T) {
 			}
 			require.NoError(t, err)
 			if tt.wantToken == "" {
-				assert.Empty(t, handlerRegistry["create_security_advisory"](config)["github-token"])
+				assert.Empty(t, runtimeSafeOutputBuilder("create_security_advisory")(config)["github-token"])
 			} else {
-				assert.Equal(t, tt.wantToken, handlerRegistry["create_security_advisory"](config)["github-token"])
+				assert.Equal(t, tt.wantToken, runtimeSafeOutputBuilder("create_security_advisory")(config)["github-token"])
 			}
 		})
 	}
@@ -94,7 +94,7 @@ func TestCreateSecurityAdvisoryCompile(t *testing.T) {
 			assert.Nil(t, data.SafeOutputs.MissingData)
 			assert.Contains(t, computeEnabledToolNames(data), "create_security_advisory")
 			assert.True(t, hasHandlerManagerTypes(data))
-			agentConfig, err := generateSafeOutputsConfig(data)
+			agentConfig, err := generateSafeOutputsConfig(data, nil)
 			require.NoError(t, err)
 			assert.NotContains(t, agentConfig, "github-token")
 			assert.NotContains(t, agentConfig, "outputs.token")
@@ -109,9 +109,9 @@ func TestCreateSecurityAdvisoryCompile(t *testing.T) {
 			}
 			assert.NotContains(t, compiled, "      repository-advisories: write")
 			if tt.wantToken != "" {
-				assert.Equal(t, tt.wantToken, handlerRegistry["create_security_advisory"](data.SafeOutputs)["github-token"])
+				assert.Equal(t, tt.wantToken, runtimeSafeOutputBuilder("create_security_advisory")(data.SafeOutputs)["github-token"])
 			}
-			handlerConfig := handlerRegistry["create_security_advisory"](data.SafeOutputs)
+			handlerConfig := runtimeSafeOutputBuilder("create_security_advisory")(data.SafeOutputs)
 			if tt.name == "global footer disabled" {
 				assert.Equal(t, false, handlerConfig["footer"])
 				assert.Contains(t, compiledLastStepBlockForTest(compiled, "process_safe_outputs"), `\"footer\":false`)

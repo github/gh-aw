@@ -15,7 +15,7 @@ func TestCopilotAssignmentEnvVarIsSet(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -40,7 +40,7 @@ func TestCopilotAssignmentEnvVarNotSetWithoutCopilot(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -64,7 +64,7 @@ func TestCopilotAssignmentEnvVarWithMixedAssignees(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -89,7 +89,7 @@ func TestCopilotAssignmentEnvVarWithNilAssignees(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -113,7 +113,7 @@ func TestCopilotAssignmentEnvVarWithEmptyAssignees(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -137,7 +137,7 @@ func TestCopilotAssignmentEnvVarSetForCreatePullRequestWithCopilotAssignee(t *te
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -161,7 +161,7 @@ func TestCopilotAssignmentEnvVarNotSetForCreatePullRequestWithoutCopilotAssignee
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},

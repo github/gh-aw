@@ -17,25 +17,27 @@ import (
 )
 
 func TestCustomSecretMaskingStepIDs(t *testing.T) {
-	data := &WorkflowData{Slices: FeatureSlices{SecretMasking: secretmasking.Config{
-		Steps: []map[string]any{
-			{"name": "Unnamed", "run": "echo redacted"},
-			{"id": "redact_secrets_custom_0", "run": "echo redacted"},
-			{"id": "explicit-hook", "run": "echo redacted"},
+	data := &WorkflowData{
+		SecretMasking: secretmasking.Config{
+			Steps: []map[string]any{
+				{"name": "Unnamed", "run": "echo redacted"},
+				{"id": "redact_secrets_custom_0", "run": "echo redacted"},
+				{"id": "explicit-hook", "run": "echo redacted"},
+			},
 		},
-	}}}
+	}
 	ids := customSecretMaskingStepIDs(data)
 	require.Equal(t, []string{"redact_secrets_custom_0_", "redact_secrets_custom_0", "explicit-hook"}, ids)
 	compiler := NewCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 	var generated strings.Builder
-	compiler.generateTrackedSecretRedactionStep(&generated, "", data, false)
+	compiler.generateTrackedSecretRedactionStep(compiler.stepOrderTracker, &generated, "", data, nil)
 	for _, id := range ids {
 		assert.Contains(t, generated.String(), "id: "+id+"\n")
 		assert.Contains(t, secretRedactionSuccessCondition(data), "steps."+id+".outcome == 'success'")
 	}
-	assert.NotContains(t, data.Slices.SecretMasking.Steps[0], "id", "generation must not mutate the workflow configuration")
-	assert.Equal(t, "redact_secrets_custom_0", data.Slices.SecretMasking.Steps[1]["id"])
+	assert.NotContains(t, data.SecretMasking.Steps[0], "id", "generation must not mutate the workflow configuration")
+	assert.Equal(t, "redact_secrets_custom_0", data.SecretMasking.Steps[1]["id"])
 }
 
 func TestCustomSecretMaskingUploadGates(t *testing.T) {
@@ -199,12 +201,16 @@ func evaluateRedactionUploadGate(t *testing.T, node ConditionNode, outcomes map[
 }
 
 func TestCustomSecretMaskingWorkQueueUploadGates(t *testing.T) {
-	data := &WorkflowData{Slices: FeatureSlices{SecretMasking: secretmasking.Config{
-		Steps: []map[string]any{{"id": "custom_mask", "run": "exit 1"}},
-	}}}
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: "copilot", Durable: &DurableConfig{RetentionDays: 7}},
+		SecretMasking: secretmasking.Config{
+			Steps: []map[string]any{{"id": "custom_mask", "run": "exit 1"}},
+		},
+	}
 	compiler := NewCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 	adapter := strings.Join(compiler.finishWorkQueuePreparedAdapterSteps(data, "test", nil), "")
+	assert.NotContains(t, adapter, "GH_AW_DURABLE_")
 	assert.Contains(t, adapter, "steps.claim_adapter_context.outputs.active == 'true' && steps.redact_secrets.outcome == 'success' && steps.custom_mask.outcome == 'success'")
 	assert.Contains(t, adapter, "id: validate_recovery_envelopes\n")
 	assert.Contains(t, adapter, "steps.validate_recovery_envelopes.outcome == 'success'")

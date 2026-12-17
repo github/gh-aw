@@ -50,7 +50,9 @@ func TestDetectionDynamicCheckoutRequiresPreparedPlan(t *testing.T) {
 			require.Equal(t, outcome == "success", evaluateDetectionRedactionGate(t, node, values))
 		}
 	}
-	data := &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Disabled: true, Entries: []*CheckoutConfig{{Multi: true, Repository: "${{ inputs.repos }}", Path: "targets", AllowedRepos: []string{"org/*"}}}}}}
+	data := &WorkflowData{
+		Checkout: checkout.Resolved{Disabled: true, Entries: []*CheckoutConfig{{Multi: true, Repository: "${{ inputs.repos }}", Path: "targets", AllowedRepos: []string{"org/*"}}}},
+	}
 	for _, step := range detectionReviewSteps(t, strings.Join(NewCompiler().buildWorkspaceCheckoutForDetectionStep(data), "")) {
 		if step["uses"] == "./.gh-aw/checkouts/0" || step["name"] == "Finalize runtime checkouts (0)" {
 			require.Contains(t, step["if"], "always()")
@@ -160,7 +162,10 @@ Make a change.
 		if id == "capture_checkout_state" {
 			env := step["env"].(map[string]any)
 			require.Equal(t, "${{ steps.initial.outcome }}", env["GH_AW_CHECKOUT_STATE_0_OUTCOME"])
+			require.Equal(t, "0", env["GH_AW_CHECKOUT_STATE_0_FETCH_DEPTH"])
 			require.Equal(t, "${{ steps.gh-aw-captured-checkout-1.outcome }}", env["GH_AW_CHECKOUT_STATE_1_OUTCOME"])
+			_, hasDepth1 := env["GH_AW_CHECKOUT_STATE_1_FETCH_DEPTH"]
+			require.False(t, hasDepth1, "positive-depth checkout must not mark full-history replay")
 		}
 	}
 	require.True(t, ids["initial"])
@@ -171,16 +176,18 @@ Make a change.
 func TestDetectionCheckoutStepIDsAreStableAcrossSections(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		PreSteps:      "pre-steps:\n  - uses: actions/checkout@v7 # checkout version\n",
-		CustomSteps:   "steps:\n  - uses: actions/checkout@v7\n",
+		Steps:         "steps:\n  - uses: actions/checkout@v7\n",
 		PreAgentSteps: "pre-agent-steps:\n  - id: existing\n    uses: actions/checkout@v7\n",
 	}
-	require.NoError(t, prepareDetectionCheckoutStepIDs(data))
-	prepared := []string{data.PreSteps, data.CustomSteps, data.PreAgentSteps}
-	require.Contains(t, prepared[0], "id: gh-aw-captured-checkout-0")
-	require.Contains(t, prepared[0], "# checkout version")
-	require.Contains(t, prepared[1], "id: gh-aw-captured-checkout-1")
-	require.Contains(t, prepared[2], "id: existing")
-	require.NoError(t, prepareDetectionCheckoutStepIDs(data))
-	repeated := []string{data.PreSteps, data.CustomSteps, data.PreAgentSteps}
+	orig := *data
+	prepared, err := prepareDetectionCheckoutStepSections(data)
+	require.NoError(t, err)
+	require.Equal(t, orig, *data, "preparing checkout step IDs must not mutate WorkflowData")
+	require.Contains(t, prepared.preSteps, "id: gh-aw-captured-checkout-0")
+	require.Contains(t, prepared.preSteps, "# checkout version")
+	require.Contains(t, prepared.customSteps, "id: gh-aw-captured-checkout-1")
+	require.Contains(t, prepared.preAgentSteps, "id: existing")
+	repeated, err := prepareDetectionCheckoutStepSections(data)
+	require.NoError(t, err)
 	require.Equal(t, prepared, repeated)
 }

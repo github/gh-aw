@@ -95,8 +95,8 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 		if err != nil {
 			t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
 		}
-		if compiler.GetWarningCount() != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.GetWarningCount())
+		if compiler.BatchReport().WarningCount != 0 {
+			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
@@ -133,8 +133,8 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 		if err != nil {
 			t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
 		}
-		if compiler.GetWarningCount() != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.GetWarningCount())
+		if compiler.BatchReport().WarningCount != 0 {
+			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
@@ -277,8 +277,8 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 				t.Errorf("Expected no error for individual ecosystem domain in strict mode, got: %v", err)
 			}
 		})
-		if compiler.GetWarningCount() != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.GetWarningCount())
+		if compiler.BatchReport().WarningCount != 0 {
+			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
 		}
 		if !strings.Contains(output, "recommend using ecosystem identifiers") ||
 			!strings.Contains(output, "'pypi.org'") ||
@@ -330,8 +330,8 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 		if err != nil {
 			t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
 		}
-		if compiler.GetWarningCount() != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.GetWarningCount())
+		if compiler.BatchReport().WarningCount != 0 {
+			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
@@ -350,8 +350,8 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 		if err != nil {
 			t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
 		}
-		if compiler.GetWarningCount() != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.GetWarningCount())
+		if compiler.BatchReport().WarningCount != 0 {
+			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
@@ -366,14 +366,14 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 			},
 		}
 
-		initialWarnings := compiler.GetWarningCount()
+		initialWarnings := compiler.BatchReport().WarningCount
 		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for truly custom domain in strict mode, got: %v", err)
 		}
 		// Should NOT have emitted a warning
-		if compiler.GetWarningCount() != initialWarnings {
-			t.Errorf("Expected no warnings for truly custom domain, got %d warnings", compiler.GetWarningCount()-initialWarnings)
+		if compiler.BatchReport().WarningCount != initialWarnings {
+			t.Errorf("Expected no warnings for truly custom domain, got %d warnings", compiler.BatchReport().WarningCount-initialWarnings)
 		}
 	})
 
@@ -392,8 +392,8 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 		if err != nil {
 			t.Errorf("Expected no error for mixed domains in strict mode, got: %v", err)
 		}
-		if compiler.GetWarningCount() != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.GetWarningCount())
+		if compiler.BatchReport().WarningCount != 0 {
+			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
@@ -408,14 +408,14 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 			},
 		}
 
-		initialWarnings := compiler.GetWarningCount()
+		initialWarnings := compiler.BatchReport().WarningCount
 		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for ecosystem identifiers in strict mode, got: %v", err)
 		}
 		// Should NOT have emitted any warnings
-		if compiler.GetWarningCount() != initialWarnings {
-			t.Errorf("Expected no warnings for ecosystem identifiers, got %d warnings", compiler.GetWarningCount()-initialWarnings)
+		if compiler.BatchReport().WarningCount != initialWarnings {
+			t.Errorf("Expected no warnings for ecosystem identifiers, got %d warnings", compiler.BatchReport().WarningCount-initialWarnings)
 		}
 	})
 }
@@ -488,8 +488,8 @@ func TestValidateStrictFirewall_CustomDomainBehavior(t *testing.T) {
 		if err != nil {
 			t.Errorf("Expected no error for ecosystem domain with custom domain, got: %v", err)
 		}
-		if compiler.GetWarningCount() != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.GetWarningCount())
+		if compiler.BatchReport().WarningCount != 0 {
+			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
@@ -504,14 +504,14 @@ func TestValidateStrictFirewall_CustomDomainBehavior(t *testing.T) {
 			},
 		}
 
-		initialWarnings := compiler.GetWarningCount()
+		initialWarnings := compiler.BatchReport().WarningCount
 		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for defaults with custom domains, got: %v", err)
 		}
 		// Should NOT have emitted any warnings
-		if compiler.GetWarningCount() != initialWarnings {
-			t.Errorf("Expected no warnings for defaults with custom domains, got %d warnings", compiler.GetWarningCount()-initialWarnings)
+		if compiler.BatchReport().WarningCount != initialWarnings {
+			t.Errorf("Expected no warnings for defaults with custom domains, got %d warnings", compiler.BatchReport().WarningCount-initialWarnings)
 		}
 	})
 }

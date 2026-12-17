@@ -116,16 +116,19 @@ func TestLSPMCPCompilation(t *testing.T) {
 }
 
 func TestLSPMCPFilesystemPolicyDeniesMutations(t *testing.T) {
-	data := &WorkflowData{Slices: FeatureSlices{LSP: lsp.Resolved{MCPRefactor: true}, Sandbox: SandboxConfig{
-		Agent: &AgentSandboxConfig{Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{
-			AllowWrite: []string{"/tmp"}, DenyWrite: []string{"**/protected.ts"},
-		}}},
-	}}}
+	data := &WorkflowData{
+		Tools: &ToolsConfig{LSP: lsp.Resolved{MCPRefactor: true}},
+		Sandbox: SandboxConfig{
+			Agent: &AgentSandboxConfig{Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{
+				AllowWrite: []string{"/tmp"}, DenyWrite: []string{"**/protected.ts"},
+			}}},
+		},
+	}
 	mount, err := lspMCPWorkspaceMount(data)
 	require.NoError(t, err)
 	assert.Equal(t, "${GITHUB_WORKSPACE}:/workspace:ro", mount)
 	assert.False(t, lspMCPMutationsAllowed(data))
-	assert.True(t, lspMCPMutationsAllowed(&WorkflowData{Slices: FeatureSlices{LSP: lsp.Resolved{MCPRefactor: true}}}))
+	assert.True(t, lspMCPMutationsAllowed(&WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{MCPRefactor: true}}}))
 }
 
 func TestLSPMCPRefactorOptIn(t *testing.T) {
@@ -183,7 +186,7 @@ func TestLSPMCPCloudHypervisorKeepsRefactorReadOnly(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiled := compileDefaultRoutingSource(t, source+tt.policy+lsp)
 			require.NoError(t, compiled.err)
-			filesystem := compiled.data.Slices.Sandbox.Agent.Config.Filesystem
+			filesystem := compiled.data.Sandbox.Agent.Config.Filesystem
 			require.Contains(t, filesystem.AllowWrite, cloudHypervisorWorkspaceWritePath)
 			assert.Equal(t, tt.policy != "", slices.Contains(filesystem.DenyWrite, "/workspace/protected.ts"))
 			agent := extractJobSection(compiled.lock, "agent")
@@ -473,26 +476,47 @@ func TestLSPMCPAllowsExplicitCurrentCheckoutWhenDefaultIsSkipped(t *testing.T) {
 func TestLSPMCPWorkspaceMountRejectsUnsafeCheckoutPaths(t *testing.T) {
 	for _, path := range []string{"../outside", "/abs", "repo:rw", "repo,x", "re po", "-repo"} {
 		t.Run(path, func(t *testing.T) {
-			_, err := lspMCPWorkspaceMount(&WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Current: true, Path: path}}}}})
+			_, err := lspMCPWorkspaceMount(&WorkflowData{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Current: true, Path: path}}}})
 			require.Error(t, err)
 		})
 	}
-	mount, err := lspMCPWorkspaceMount(&WorkflowData{Slices: FeatureSlices{
-		LSP:      lsp.Resolved{MCPRefactor: true},
+	mount, err := lspMCPWorkspaceMount(&WorkflowData{
+		Tools:    &ToolsConfig{LSP: lsp.Resolved{MCPRefactor: true}},
 		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Current: true, Path: "./nested/repo/"}}},
-	}})
+	})
 	require.NoError(t, err)
 	assert.Equal(t, "${GITHUB_WORKSPACE}/nested/repo:/workspace:rw", mount)
 }
 
 func TestLSPMCPDisabledDoesNotReserveCustomServer(t *testing.T) {
-	const source = "---\non: workflow_dispatch\nstrict: false\nmcp-servers:\n  lsp:\n    url: https://example.com/mcp\ntools:\n  lsp:\n    languages: [go]\n    agent: false\n    mcp: false\n---\nInspect symbols.\n"
+	const source = `---
+on: workflow_dispatch
+strict: false
+engine: copilot
+mcp-servers:
+  lsp:
+    url: https://example.com/mcp
+    allowed: [search_custom]
+tools:
+  lsp:
+    languages: [go]
+    mcp: false
+---
+Inspect symbols.
+`
 	lock, err := compileLSPMCPFixture(t, source)
 	require.NoError(t, err)
 	agent := extractJobSection(lock, "agent")
+	assert.Contains(t, agent, "Install Go LSP dependencies")
+	assert.Contains(t, agent, `"lspServers":{"go":{"command":"gopls"`)
 	assert.Contains(t, agent, `"lsp": {`)
 	assert.Contains(t, agent, "https://example.com/mcp")
 	assert.NotContains(t, agent, "Snapshot source for LSP MCP")
+
+	manifest, err := ExtractGHAWManifestFromLockFile(lock)
+	require.NoError(t, err)
+	require.NotNil(t, manifest)
+	assert.Contains(t, manifest.MCPServers, GHAWManifestMCPServer{Name: "lsp", Tools: []string{"search_custom"}})
 }
 
 func TestIncludedMCPServersRemainSeparateFromTools(t *testing.T) {

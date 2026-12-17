@@ -32,7 +32,7 @@ func TestCredentialFreePromptEnvironment(t *testing.T) {
       if (global.core.marker !== "core" || global.context.marker !== "context") throw new Error("Prompt globals missing");
       if (process.env.GITHUB_OUTPUT !== "synthetic-output-path") throw new Error("github-script output path removed");
       process.stdout.write(process.env.GH_AW_PUBLIC);
-`, &WorkflowData{Env: "env:\n  ARBITRARY_SECRET: ${{ secrets.PRIVATE }}\n"}, nil))
+`, []string{"ARBITRARY_SECRET"}, nil))
 	var steps []WorkflowStep
 	require.NoError(t, yaml.Unmarshal([]byte(output.String()), &steps))
 	require.Len(t, steps, 1)
@@ -74,13 +74,30 @@ func TestCredentialFreePromptPreservesShellSteps(t *testing.T) {
 	require.NoError(t, writeCredentialFreePromptSteps(&output, `
 - name: Validate prompt
   run: bash "${RUNNER_TEMP}/gh-aw/actions/validate_prompt_placeholders.sh"
-`, &WorkflowData{}, nil))
+`, nil, nil))
 	var steps []WorkflowStep
 	require.NoError(t, yaml.Unmarshal([]byte(output.String()), &steps))
 	require.Len(t, steps, 1)
 	assert.Equal(t, `bash "${RUNNER_TEMP}/gh-aw/actions/validate_prompt_placeholders.sh"`, steps[0].Run)
 	assert.NotContains(t, output.String(), "/usr/bin/env")
 	assert.NotContains(t, output.String(), "GH_AW_PROMPT_SCRIPT")
+}
+
+func TestCredentialFreePromptClearsOnlyInheritedNames(t *testing.T) {
+	var output strings.Builder
+	require.NoError(t, writeCredentialFreePromptSteps(&output, `
+- name: Selected
+  env:
+    REGION: ${{ env.REGION }}
+  run: echo selected
+- name: Unselected
+  run: echo unselected
+`, []string{"REGION", "NOTES"}, nil))
+	var steps []WorkflowStep
+	require.NoError(t, yaml.Unmarshal([]byte(output.String()), &steps))
+	require.Len(t, steps, 2)
+	assert.Equal(t, map[string]string{"REGION": "${{ env.REGION }}", "NOTES": ""}, steps[0].Env)
+	assert.Equal(t, map[string]string{"REGION": "", "NOTES": ""}, steps[1].Env)
 }
 
 func TestCredentialFreePromptPreservesIndentedChunks(t *testing.T) {
@@ -91,15 +108,15 @@ func TestCredentialFreePromptPreservesIndentedChunks(t *testing.T) {
 	chunks = append(chunks, "", "\n\n  - indented: after blank lines\n", "\tTabbed # not a comment\r\n\"quoted\" 'text' \\ backslash\n\n\n")
 
 	compiler := &Compiler{}
-	data := &WorkflowData{ParsedTools: NewTools(map[string]any{})}
+	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	var generated strings.Builder
-	_, sourceContent := compiler.generateUnifiedPromptCreationStepWithContent(&generated, nil, chunks, nil, data)
+	_, sourceContent := compiler.generateUnifiedPromptCreationStepWithContent(compiler.engineCatalog, &generated, nil, assembledPrompt{chunks: chunks}, nil, data)
 	require.Len(t, sourceContent, len(chunks))
 	require.Equal(t, "   Continuation text\n145. Step 145: do the thing\n\n", sourceContent["GH_AW_PROMPT_CONTENT_0001"])
 	require.Equal(t, "\tTabbed # not a comment\r\n\"quoted\" 'text' \\ backslash\n\n\n", sourceContent["GH_AW_PROMPT_CONTENT_0004"])
 
 	var output strings.Builder
-	require.NoError(t, writeCredentialFreePromptSteps(&output, generated.String(), data, sourceContent))
+	require.NoError(t, writeCredentialFreePromptSteps(&output, generated.String(), nil, sourceContent))
 	var actual []WorkflowStep
 	require.NoError(t, yaml.Unmarshal([]byte(output.String()), &actual))
 	promptValues := 0
@@ -143,7 +160,7 @@ func TestValidatePromptContentRoundTrip(t *testing.T) {
 
 	t.Run("first parse differs from source", func(t *testing.T) {
 		generated := "- name: Create prompt\n  env:\n    GH_AW_PROMPT_CONTENT_0000: continuation\n"
-		err := writeCredentialFreePromptSteps(&strings.Builder{}, generated, &WorkflowData{}, intendedContent)
+		err := writeCredentialFreePromptSteps(&strings.Builder{}, generated, nil, intendedContent)
 		require.ErrorContains(t, err, "preserved exactly")
 	})
 }
@@ -151,17 +168,17 @@ func TestValidatePromptContentRoundTrip(t *testing.T) {
 func TestPromptRejectsSecretBackedAuthorBindings(t *testing.T) {
 	for _, value := range []string{"${{ secrets.PRIVATE }}", "${{ secrets['PRIVATE'] || 'fallback' }}", "${{ github.token }}", "${{ github['token'] }}"} {
 		t.Run(value, func(t *testing.T) {
-			data := &WorkflowData{Env: "env:\n  PRIVATE: " + value + "\n"}
-			require.ErrorContains(t, validatePromptSecretBindings(data, "Local: ${{ env.PRIVATE || 'fallback' }}"), "prompt creation has no secrets")
-			require.ErrorContains(t, validatePromptSecretBindings(data, "Local: ${{ env['private'] }}"), "prompt creation has no secrets")
-			data.MarkdownContent = "{{#if env.PRIVATE}}\nAuthor\n{{/if}}"
-			require.ErrorContains(t, validatePromptSecretBindings(data, ""), "prompt creation has no secrets")
+			env := map[string]any{"PRIVATE": value}
+			prompt := &PromptConfig{}
+			require.ErrorContains(t, validatePromptSecretBindings(prompt, "Local: ${{ env.PRIVATE || 'fallback' }}", env), "prompt creation has no secrets")
+			require.ErrorContains(t, validatePromptSecretBindings(prompt, "Local: ${{ env['private'] }}", env), "prompt creation has no secrets")
+			prompt.MarkdownContent = "{{#if env.PRIVATE}}\nAuthor\n{{/if}}"
+			require.ErrorContains(t, validatePromptSecretBindings(prompt, "", env), "prompt creation has no secrets")
 		})
 	}
-	require.NoError(t, validatePromptSecretBindings(&WorkflowData{
-		Env: "env:\n  PUBLIC: public-value\n  PRIVATE: ${{ secrets.PRIVATE }}\n",
-	}, "Local: ${{ env.PUBLIC }}"))
-	require.ErrorContains(t, validatePromptSecretBindings(&WorkflowData{MarkdownContent: "${{ env.GITHUB_TOKEN }}"}, ""), "credential")
+	env := map[string]any{"PUBLIC": "public-value", "PRIVATE": "${{ secrets.PRIVATE }}"}
+	require.NoError(t, validatePromptSecretBindings(&PromptConfig{}, "Local: ${{ env.PUBLIC }}", env))
+	require.ErrorContains(t, validatePromptSecretBindings(&PromptConfig{MarkdownContent: "${{ env.GITHUB_TOKEN }}"}, "", nil), "credential")
 }
 
 func TestPromptValueUsesCredentials(t *testing.T) {
@@ -253,8 +270,7 @@ func TestCompilerPromptConfigurationVariableBoundary(t *testing.T) {
 						filename := filepath.Join(workflows, "test.md")
 						source := "---\non: workflow_dispatch\nstrict: " + strict + "\nengine: copilot\nenv:\n  LOG_LEVEL: " + test.value + "\n---\n" + body
 						require.NoError(t, os.WriteFile(filename, []byte(source), 0600))
-						compiler := NewCompiler()
-						compiler.SetQuiet(true)
+						compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 						err := compiler.CompileWorkflow(filename)
 						if test.errorText != "" {
 							errorText := test.errorText
@@ -294,7 +310,7 @@ func TestCompilerPromptSecretAccess(t *testing.T) {
 			source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\n---\n" + tt.prompt + "\n"
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 			compiler := NewCompiler(WithLint(false), WithNoEmit(true))
-			compiler.SetQuiet(true)
+			compiler.quiet = true
 			err := compiler.CompileWorkflow(path)
 			if tt.rejected == "" {
 				require.NoError(t, err)
@@ -315,7 +331,6 @@ func TestCompilerRejectsSecretBackedLocalAuthorBinding(t *testing.T) {
 	source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\nenv:\n  PRIVATE: ${{ secrets.PRIVATE }}\n---\n{{#runtime-import outer.md}}\n"
 	filename := filepath.Join(workflows, "test.md")
 	require.NoError(t, os.WriteFile(filename, []byte(source), 0600))
-	compiler := NewCompiler()
-	compiler.SetQuiet(true)
+	compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 	require.ErrorContains(t, compiler.CompileWorkflow(filename), "prompt creation has no secrets")
 }

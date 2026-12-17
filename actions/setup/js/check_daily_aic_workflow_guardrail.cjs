@@ -301,6 +301,10 @@ async function inspectLegacyAgentArtifact(artifactClient, artifacts, downloadRoo
  * @returns {Promise<number>}
  */
 async function getRunAIC(artifactClient, runId, token, owner, repo, run, inspection) {
+  if (run?.status === "completed" && run.conclusion === "skipped" && run.run_attempt === 1) {
+    inspection.accountingReason = "confirmed_zero";
+    return 0;
+  }
   const invocations = run ? await loadBillableJobs(inspection, owner, repo, run) : null;
   const executed = invocations?.filter(({ components }) => !allBillableJobsNotStarted(components));
   if (invocations && executed?.length === 0) {

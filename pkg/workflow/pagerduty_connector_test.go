@@ -56,8 +56,8 @@ func TestPagerDutyConnectorLocalImportConsumer(t *testing.T) {
 			require.Equal(t, []string{"PAGERDUTY_WRITE_AUTHORIZATION"}, config.SafeOutputs.Secrets())
 			require.Equal(t, []string{"pagerduty_get_incident"}, config.Agent.ToolNames())
 			require.Equal(t, []string{"add-note"}, config.SafeOutputs.SafeOutputNames())
-			require.Contains(t, data.Tools, "pagerduty")
-			require.NotContains(t, data.Tools, "connector-pagerduty")
+			require.Contains(t, data.Tools.ToMap(), "pagerduty")
+			require.NotContains(t, data.Tools.ToMap(), "connector-pagerduty")
 			require.Contains(t, data.SafeOutputs.Scripts["pagerduty-add-note"].Script, "process.execPath")
 			require.Contains(t, data.SafeOutputs.Scripts["pagerduty-add-note"].Script, "connector_runtime.cjs")
 			output, err := compiler.CompileToYAML(data, path)
@@ -96,7 +96,7 @@ func TestPagerDutyConnectorIndependentSelections(t *testing.T) {
 			require.NoError(t, err)
 			if !test.read && !test.write {
 				require.Empty(t, data.Connectors.Resolved)
-				require.NotContains(t, data.Tools, "connector-pagerduty")
+				require.NotContains(t, data.Tools.ToMap(), "connector-pagerduty")
 				return
 			}
 			config := data.Connectors.Resolved["pagerduty"]

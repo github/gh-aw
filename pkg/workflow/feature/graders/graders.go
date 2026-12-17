@@ -8,13 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/typeutil"
 )
 
 var log = logger.New("workflow:graders")
@@ -500,7 +500,7 @@ func validateResolvedDefinition(def *Definition, isBuiltin bool, fields explicit
 		}
 		if def.ID == "post-compaction-repetition-rate" || def.ID == "post-compaction-recall-rate" {
 			if raw, found := def.Config["action-window"]; found {
-				n, valid := extractIntField(raw)
+				n, valid := typeutil.ParseNonNegativeInt(raw)
 				if !valid || n < 1 || n > 1000 {
 					return fmt.Errorf("graders.%s.config.action-window must be an integer from 1 to 1000", def.ID)
 				}
@@ -578,60 +578,12 @@ func decodeOptionalFloat(m map[string]any, key, graderID string, target **float6
 	if !ok {
 		return nil
 	}
-	n, valid := extractFloat(v)
+	n, valid := typeutil.ParseFiniteFloat(v)
 	if !valid {
 		return fmt.Errorf("graders.%s.%s must be a number, got %T", graderID, key, v)
 	}
 	*target = &n
 	return nil
-}
-
-func extractIntField(val any) (int, bool) {
-	switch n := val.(type) {
-	case int:
-		if n < 0 {
-			return 0, false
-		}
-		return n, true
-	case int64:
-		if n < 0 || n > math.MaxInt {
-			return 0, false
-		}
-		return int(n), true
-	case uint64:
-		if n > uint64(math.MaxInt) {
-			return 0, false
-		}
-		return int(n), true
-	case float64:
-		if n < 0 || n > float64(math.MaxInt) || n != math.Trunc(n) {
-			return 0, false
-		}
-		return int(n), true
-	}
-	return 0, false
-}
-
-func extractFloat(raw any) (float64, bool) {
-	var value float64
-	switch number := raw.(type) {
-	case float64:
-		value = number
-	case float32:
-		value = float64(number)
-	case int:
-		value = float64(number)
-	case int64:
-		value = float64(number)
-	case uint64:
-		value = float64(number)
-	default:
-		return 0, false
-	}
-	if math.IsNaN(value) || math.IsInf(value, 0) {
-		return 0, false
-	}
-	return value, true
 }
 
 func cloneMap(src map[string]any) map[string]any {

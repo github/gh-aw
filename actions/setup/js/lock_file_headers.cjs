@@ -2,7 +2,7 @@
 "use strict";
 
 const { createInterface } = require("node:readline");
-const { parseStrictJSON } = require("./work_queue_codec.cjs");
+const { parseStrictJSON } = require("./strict_json.cjs");
 
 /** @param {string} source */
 function parseMarkdownJSON(source) {

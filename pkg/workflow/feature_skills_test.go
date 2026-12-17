@@ -34,8 +34,8 @@ skills:
 
 	verify := func(t *testing.T, data *WorkflowData) {
 		t.Helper()
-		require.True(t, data.Slices.Skills.Enabled())
-		require.Len(t, data.Slices.Skills.References, 4)
+		require.True(t, data.Skills.Enabled())
+		require.Len(t, data.Skills.References, 4)
 
 		expectedSpecs := []string{
 			"githubnext/skills@main",
@@ -43,10 +43,10 @@ skills:
 			"githubnext/skills/review/security@" + sha,
 			"githubnext/skills/ops@" + sha,
 		}
-		assert.Equal(t, expectedSpecs, data.Slices.Skills.Specs())
-		assert.Equal(t, "${{ secrets.SKILL_PAT }}", data.Slices.Skills.References[2].GitHubToken)
-		require.NotNil(t, data.Slices.Skills.References[3].GitHubApp)
-		assert.Equal(t, "${{ vars.APP_ID }}", data.Slices.Skills.References[3].GitHubApp.AppID)
+		assert.Equal(t, expectedSpecs, data.Skills.Specs())
+		assert.Equal(t, "${{ secrets.SKILL_PAT }}", data.Skills.References[2].GitHubToken)
+		require.NotNil(t, data.Skills.References[3].GitHubApp)
+		assert.Equal(t, "${{ vars.APP_ID }}", data.Skills.References[3].GitHubApp.AppID)
 	}
 
 	newCompiler := func(t *testing.T) *Compiler {
@@ -117,9 +117,9 @@ skills:
 	data, err := compiler.ParseWorkflowString(source, "workflow.md")
 	require.NoError(t, err)
 	const editedSpec = "githubnext/replacement@139465453941988a8337a80fea277cfada933b76"
-	require.Len(t, data.Slices.Skills.References, 1)
-	data.Slices.Skills.References[0].Skill = editedSpec
-	data.Slices.Skills.References[0].GitHubToken = "${{ secrets.REPLACEMENT_SKILL_TOKEN }}"
+	require.Len(t, data.Skills.References, 1)
+	data.Skills.References[0].Skill = editedSpec
+	data.Skills.References[0].GitHubToken = "${{ secrets.REPLACEMENT_SKILL_TOKEN }}"
 
 	yaml, err := compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
@@ -128,7 +128,7 @@ skills:
 	assert.Contains(t, yaml, "GH_TOKEN: ${{ secrets.REPLACEMENT_SKILL_TOKEN }}")
 	assert.NotContains(t, yaml, "githubnext/original")
 
-	data.Slices.Skills = skills.Config{}
+	data.Skills = skills.Config{}
 	yaml, err = compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
 	assert.NotContains(t, yaml, "Install frontmatter skill:")
@@ -183,13 +183,13 @@ func TestResolveFrontmatterSkillRefs_PreservesAuthAndOriginalReferences(t *testi
 	})
 	require.NoError(t, err)
 
-	data := &WorkflowData{Slices: FeatureSlices{Skills: decoded}}
+	data := &WorkflowData{Skills: decoded}
 
 	compiler.resolveFrontmatterSkillRefs(data, "workflow.md")
 
-	assert.Equal(t, []string{"githubnext/skills@" + sha, "skills/rig"}, data.Slices.Skills.Specs())
-	require.Len(t, data.Slices.Skills.References, 2)
-	assert.Equal(t, "${{ secrets.SKILL_PAT }}", data.Slices.Skills.References[0].GitHubToken)
+	assert.Equal(t, []string{"githubnext/skills@" + sha, "skills/rig"}, data.Skills.Specs())
+	require.Len(t, data.Skills.References, 2)
+	assert.Equal(t, "${{ secrets.SKILL_PAT }}", data.Skills.References[0].GitHubToken)
 	// Original decoded slice must remain untouched (clone safety for dry-run shallow copies).
 	assert.Equal(t, "githubnext/skills@main", decoded.References[0].Skill)
 }

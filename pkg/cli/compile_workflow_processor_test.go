@@ -23,9 +23,7 @@ func TestExtractSafeOutputLabels_IncludesLabelCommand(t *testing.T) {
 				},
 			},
 		},
-		Slices: workflow.FeatureSlices{
-			Commands: commands.Config{Label: commands.LabelConfig{Names: []string{"deploy"}}},
-		},
+		Triggers: workflow.TriggerSummary{Commands: commands.Config{Label: commands.LabelConfig{Names: []string{"deploy"}}}},
 	}
 
 	got := extractSafeOutputLabels(data)
@@ -49,9 +47,7 @@ func TestExtractSafeOutputLabels_DeduplicatesAcrossSources(t *testing.T) {
 				Labels: []string{"deploy"},
 			},
 		},
-		Slices: workflow.FeatureSlices{
-			Commands: commands.Config{Label: commands.LabelConfig{Names: []string{"deploy"}}},
-		},
+		Triggers: workflow.TriggerSummary{Commands: commands.Config{Label: commands.LabelConfig{Names: []string{"deploy"}}}},
 	}
 
 	got := extractSafeOutputLabels(data)

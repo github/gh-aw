@@ -68,15 +68,12 @@ func hasSandboxedRunSteps(workflowData *WorkflowData) bool {
 }
 
 func hasSandboxedAgentRunSteps(workflowData *WorkflowData) bool {
-	if workflowData == nil {
-		return false
-	}
-	for _, section := range sandboxedRunStepSectionOrder {
-		if workflowData.sandboxedRunStepSections[section] {
-			return true
-		}
-	}
-	return false
+	return workflowData != nil && workflowData.SandboxedAgentStepCount > 0
+}
+
+type sandboxedStepExpansion struct {
+	count    int
+	sections map[string]bool
 }
 
 // sandboxedRunStepUnsafeChars are characters that cannot be embedded safely in a
@@ -117,7 +114,7 @@ func isSandboxedRunStep(step map[string]any) bool {
 
 // expandSandboxedRunSteps rewrites sandboxed run steps in a raw step list into
 // plain run steps with an AWF custom shell. Other steps are returned unchanged.
-func expandSandboxedRunSteps(steps []any, sectionName string, workflowData *WorkflowData, actionCache *ActionCache) ([]any, error) {
+func (s *sandboxedStepExpansion) expandSandboxedRunSteps(steps []any, sectionName string, workflowData *WorkflowData, actionCache *ActionCache) ([]any, error) {
 	result := make([]any, 0, len(steps))
 	for i, raw := range steps {
 		step, ok := raw.(map[string]any)
@@ -129,15 +126,15 @@ func expandSandboxedRunSteps(steps []any, sectionName string, workflowData *Work
 			result = append(result, raw)
 			continue
 		}
-		workflowData.sandboxedRunStepCounter++
-		expanded, err := expandSandboxedRunStep(step, workflowData, workflowData.sandboxedRunStepCounter, actionCache)
+		s.count++
+		expanded, err := expandSandboxedRunStep(step, workflowData, s.count, actionCache)
 		if err != nil {
 			return nil, fmt.Errorf("%s[%d]: %w", sectionName, i, err)
 		}
-		if workflowData.sandboxedRunStepSections == nil {
-			workflowData.sandboxedRunStepSections = make(map[string]bool)
+		if s.sections == nil {
+			s.sections = make(map[string]bool)
 		}
-		workflowData.sandboxedRunStepSections[sectionName] = true
+		s.sections[sectionName] = true
 		sandboxedRunStepLog.Printf("Expanded sandboxed run step %d in %s", i, sectionName)
 		result = append(result, expanded)
 	}
@@ -643,8 +640,8 @@ func isSandboxedRunStepReservedEnv(name string) bool {
 // injectSandboxedRunAWFInstall prepends a private rootless AWF install step to
 // the earliest step section (in execution order) that contains a sandboxed run
 // step. The dedicated install is not shared with the agent's AWF executable.
-func injectSandboxedRunAWFInstall(workflowData *WorkflowData) error {
-	if len(workflowData.sandboxedRunStepSections) == 0 {
+func (s *sandboxedStepExpansion) injectSandboxedRunAWFInstall(workflowData *WorkflowData) error {
+	if len(s.sections) == 0 {
 		return nil
 	}
 	install, err := sandboxedRunAWFInstallStep(workflowData)
@@ -652,7 +649,7 @@ func injectSandboxedRunAWFInstall(workflowData *WorkflowData) error {
 		return err
 	}
 	for _, section := range sandboxedRunStepSectionOrder {
-		if !workflowData.sandboxedRunStepSections[section] {
+		if !s.sections[section] {
 			continue
 		}
 		target := sandboxedRunStepSectionYAML(workflowData, section)
@@ -695,7 +692,7 @@ func sandboxedRunStepSectionYAML(workflowData *WorkflowData, section string) *st
 	case "pre-steps":
 		return &workflowData.PreSteps
 	case "steps":
-		return &workflowData.CustomSteps
+		return &workflowData.Steps
 	case "pre-agent-steps":
 		return &workflowData.PreAgentSteps
 	default:

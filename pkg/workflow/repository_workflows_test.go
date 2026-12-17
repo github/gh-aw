@@ -14,7 +14,7 @@ import (
 func TestIssueTriageScheduledSafeOutputTargets(t *testing.T) {
 	t.Chdir(filepath.Join("..", ".."))
 	compiler := NewCompiler(WithVersion("integration"), WithWorkflowIdentifier("issue-triage-agent"), WithNoEmit(true))
-	compiler.SetQuiet(true)
+	compiler.quiet = true
 	data, err := compiler.ParseWorkflowFile(filepath.Join(".github", "workflows", "issue-triage-agent.md"))
 	require.NoError(t, err)
 	require.NotNil(t, data.SafeOutputs)
@@ -25,7 +25,7 @@ func TestIssueTriageScheduledSafeOutputTargets(t *testing.T) {
 	require.NotNil(t, data.SafeOutputs.AddComments.PullRequests)
 	require.False(t, *data.SafeOutputs.AddComments.PullRequests)
 
-	configJSON, err := generateSafeOutputsConfig(data)
+	configJSON, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	var config map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
@@ -58,7 +58,7 @@ func TestRepositoryWorkflowsCompileWithoutEmitting(t *testing.T) {
 				WithWorkflowIdentifier(name),
 				WithNoEmit(true),
 			)
-			compiler.SetQuiet(true)
+			compiler.quiet = true
 
 			require.NoError(t, compiler.CompileWorkflow(source), "repository workflow should compile without emitting lock files")
 		})
@@ -74,14 +74,14 @@ func TestWindowsGrowerProbePermissions(t *testing.T) {
 			WithWorkflowIdentifier(name),
 			WithNoEmit(true),
 		)
-		compiler.SetQuiet(true)
-		require.NoError(t, compiler.CompileWorkflow(filepath.Join(".github", "workflows", name+".md")))
+		compiler.quiet = true
+		require.NoError(t, compiler.compileWorkflow(filepath.Join(".github", "workflows", name+".md")))
 		compilers[name] = compiler
 	}
 
 	required := NewPermissions()
 	for _, job := range compilers["windows"].jobManager.GetAllJobs() {
-		required.Merge(NewPermissionsParser(job.Permissions).ToPermissions())
+		required.Merge(job.Permissions)
 	}
 	require.NotEmpty(t, required.RenderToYAML(), "the Windows callee must declare job permissions")
 
@@ -91,7 +91,7 @@ func TestWindowsGrowerProbePermissions(t *testing.T) {
 	require.Equal(t, "./.github/workflows/windows.lock.yml", probe.Uses)
 	require.Equal(t, []string{"activation"}, probe.Needs)
 	require.True(t, probe.SecretsInherit)
-	require.Equal(t, required.RenderToYAML(), probe.Permissions,
+	require.Equal(t, required.RenderToYAML(), probe.Permissions.RenderToYAML(),
 		"the reusable caller must grant exactly the union of the callee's job permissions")
 
 	var rendered strings.Builder
@@ -101,12 +101,12 @@ func TestWindowsGrowerProbePermissions(t *testing.T) {
 
 	agent, exists := grower.GetJob("agent")
 	require.True(t, exists)
-	agentPermissions := NewPermissionsParser(agent.Permissions).ToPermissions()
+	agentPermissions := agent.Permissions
 	require.Equal(t, map[PermissionScope]PermissionLevel{
 		PermissionActions:         PermissionRead,
 		PermissionContents:        PermissionRead,
 		PermissionCopilotRequests: PermissionWrite,
 		PermissionIssues:          PermissionRead,
-	}, agentPermissions.permissions,
+	}, agentPermissions.Permissions,
 		"probe permissions must not broaden the OpenAI-backed grower agent's token")
 }

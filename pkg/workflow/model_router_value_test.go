@@ -267,7 +267,7 @@ func TestCompileRouterOptOut(t *testing.T) {
 			requireNoDefaultRouting(t, old)
 			requireNoDefaultRouting(t, got)
 			require.Equal(t, old.awfConfigs(t), got.awfConfigs(t))
-			require.True(t, got.data.EngineConfig.ModelRoutingDisabled)
+			require.True(t, got.data.Engine.ModelRoutingDisabled)
 			require.Empty(t, got.data.Model)
 			// This is the generated runtime choice, both with and without overrides.
 			require.Contains(t, got.lock, "COPILOT_MODEL: ${{ vars.GH_AW_MODEL_AGENT_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'auto' }}")
@@ -405,11 +405,16 @@ func TestCompileRejectsCostSpeedGoal(t *testing.T) {
 		})
 	}
 
-	t.Run("ResolveEffectiveEngineConfig rejects local cost-speed", func(t *testing.T) {
+	t.Run("only config inspection rejects local cost-speed", func(t *testing.T) {
 		dir := t.TempDir()
 		source := routerValueBase + oldPin + costSpeedEngine + "---\nReport.\n"
-		_, err := NewCompiler().ResolveEffectiveEngineConfig(source, filepath.Join(dir, "main.md"))
-		require.Error(t, err)
+		path := filepath.Join(dir, "main.md")
+		c := NewCompiler()
+		id, err := c.ResolveEffectiveEngineID(source, path)
+		require.NoError(t, err)
+		require.Equal(t, "copilot", id)
+		_, err = c.ResolveEffectiveEngineConfig(source, path)
+		require.EqualError(t, err, validateModelRoutingGoal("cost-speed").Error())
 		require.ErrorContains(t, err, "engine.model-routing.goal")
 		require.ErrorContains(t, err, "cost-speed model routing is no longer supported")
 		require.ErrorContains(t, err, "not an alias for cost")
@@ -522,10 +527,8 @@ func TestValidateRouterModelValuePlacement_ReservedAliasNamespace(t *testing.T) 
 	for _, alias := range []string{"router/economy", "Router/Economy"} {
 		t.Run(alias, func(t *testing.T) {
 			err := validateRouterModelValuePlacement(&WorkflowData{
-				Slices: FeatureSlices{
-					ModelPolicy: modelpolicy.Resolved{
-						Aliases: map[string][]string{alias: {}},
-					},
+				ModelPolicy: modelpolicy.Resolved{
+					Aliases: map[string][]string{alias: {}},
 				},
 			})
 			require.ErrorContains(t, err, "router and the router/* namespace are reserved and cannot be defined as model aliases")

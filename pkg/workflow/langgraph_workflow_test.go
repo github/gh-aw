@@ -36,7 +36,7 @@ func runPipInstallationStep(t *testing.T, engine *BehaviorDefinedEngine) string 
 	t.Helper()
 	install := engine.pipInstallation()
 	require.NotNil(t, install)
-	rendered := engine.buildPipInstallationSteps(install, &WorkflowData{})
+	rendered := engine.buildPipInstallationSteps(install, NewMainEngineRun(&WorkflowData{}))
 	require.NotEmpty(t, rendered)
 	var steps []struct {
 		Run string            `yaml:"run"`
@@ -85,7 +85,7 @@ func TestLangGraphSampleExecution(t *testing.T) {
 	assert.Contains(t, args, "workflow's requested incomplete output instead.")
 	assert.Contains(t, args, "If already complete, do not repeat any safe output")
 	var installation strings.Builder
-	for _, step := range engine.GetInstallationSteps(&WorkflowData{}) {
+	for _, step := range engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{})) {
 		installation.WriteString(strings.Join(step, "\n") + "\n")
 	}
 	assert.Contains(t, installation.String(), "--require-hashes")
@@ -96,8 +96,8 @@ func TestLangGraphSampleExecution(t *testing.T) {
 		{"anthropic/claude-sonnet-4-5", "anthropic"},
 	} {
 		t.Run(test.model, func(t *testing.T) {
-			data := &WorkflowData{Name: "LangGraph", Model: test.model, EngineConfig: &EngineConfig{Version: def.Version}}
-			steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+			data := &WorkflowData{DisplayName: "LangGraph", Model: test.model, Engine: &EngineConfig{Version: def.Version}}
+			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
 			assert.Contains(t, execution, "GH_AW_LANGGRAPH_SELECTED_MODEL: "+test.model)
@@ -119,7 +119,11 @@ func langGraphHarnessCommand(t *testing.T, dir string, args ...string) *exec.Cmd
 	encodedPath, err := json.Marshal(reflectPath)
 	require.NoError(t, err)
 	source := "module.exports = { ...require(" + string(encodedPath) + `),
-fetchAWFReflect: async () => JSON.parse(process.env.LANGGRAPH_TEST_REFLECT) };`
+fetchAWFReflect: async options => {
+  const response = JSON.parse(process.env.LANGGRAPH_TEST_REFLECT);
+  if (options.outputPath) require("node:fs").writeFileSync(options.outputPath, JSON.stringify(response.reflectData));
+  return response;
+} };`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_reflect.cjs"), []byte(source), 0o600))
 	cmd := nodejstest.Command(t, harness, args...)
 	cmd.Env = append(os.Environ(),
@@ -201,6 +205,7 @@ func TestLangGraphHarnessFailures(t *testing.T) {
 func TestLangGraphHarnessEnvironment(t *testing.T) {
 	cmd := langGraphHarnessCommand(t, t.TempDir(), "node", "-e", `console.log(JSON.stringify(process.env))`)
 	cmd.Env = append(cmd.Env,
+		"GH_AW_PHASE=agent", "GH_AW_LANGGRAPH_TRAJECTORY=/tmp/gh-aw/agent/langgraph.traj.json",
 		"AWF_CLI_PROXY_URL=http://cli-proxy:11000",
 		"GH_TOKEN=do-not-inherit", "OPENAI_API_KEY=do-not-inherit", "LANGSMITH_API_KEY=do-not-inherit",
 		"FUTURE_SECRET=do-not-inherit", "PYTHONPATH=do-not-inherit")
@@ -209,6 +214,7 @@ func TestLangGraphHarnessEnvironment(t *testing.T) {
 	var env map[string]string
 	require.NoError(t, json.Unmarshal(output, &env))
 	assert.Equal(t, "http://cli-proxy:11000", env["AWF_CLI_PROXY_URL"])
+	assert.Equal(t, "/tmp/gh-aw/agent/langgraph.traj.json", env["GH_AW_LANGGRAPH_TRAJECTORY"])
 	for _, name := range []string{"GH_TOKEN", "OPENAI_API_KEY", "LANGSMITH_API_KEY", "FUTURE_SECRET", "PYTHONPATH"} {
 		assert.NotContains(t, env, name)
 	}

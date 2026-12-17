@@ -71,7 +71,6 @@ experiments:
     issue: 33280
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: performance_analyzed
     question: Did the agent analyze AI agent performance and quality metrics across the repository?

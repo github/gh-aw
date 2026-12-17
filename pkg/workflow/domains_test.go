@@ -496,24 +496,6 @@ func TestEmbeddedDomainSets(t *testing.T) {
 		"legacy network.allowed threat-detection alias uses the single engine default definition")
 }
 
-func TestGetThreatDetectionAllowedDomains(t *testing.T) {
-	// With empty network permissions the result equals the sorted detection domains
-	result := GetThreatDetectionAllowedDomains(&NetworkPermissions{Allowed: []string{}})
-	assert.NotEmpty(t, result, "GetThreatDetectionAllowedDomains should return non-empty string")
-
-	assert.NotContains(t, result, "api.githubcopilot.com", "Detection model traffic must use the API proxy")
-
-	assert.NotContains(t, result, "registry.npmjs.org", "Detection domains must not include npm registry without opt-in")
-
-	// Must NOT include raw GitHub downloads
-	assert.NotContains(t, result, "raw.githubusercontent.com", "Detection domains must not include raw.githubusercontent.com")
-	assert.NotContains(t, result, "telemetry.enterprise.githubcopilot.com", "Detection domains must not include vendor telemetry by default")
-
-	// Must NOT include ecosystem-expansion domains (no tools/runtimes passed for detection)
-	assert.NotContains(t, result, "pypi.org", "Detection domains must not include Python ecosystem domains")
-	assert.NotContains(t, result, "archive.ubuntu.com", "Detection domains must not include Ubuntu apt domains")
-}
-
 func TestCodexDefaultDomains(t *testing.T) {
 	// Verify that expected Codex domains are present
 	expectedDomains := []string{
@@ -1066,6 +1048,21 @@ func TestGetDomainsFromRuntimes(t *testing.T) {
 	}
 }
 
+func TestFirewallDomainContributions(t *testing.T) {
+	tools := map[string]any{
+		"playwright": nil,
+		"remote":     map[string]any{"type": "http", "url": "https://gateway.example/mcp"},
+	}
+	entries := map[string]runtimes.Entry{"node": {}, "bun": {}, "unknown": {}}
+	network := &NetworkPermissions{Allowed: []string{"cdn.playwright.dev", "example.org"}}
+	got := mergeDomainsWithNetworkToolsAndRuntimes([]string{"example.org", "registry.npmjs.org"}, network, tools, entries)
+	want := append(getEcosystemDomains("node"), getEcosystemDomains("playwright")...)
+	want = append(want, "example.org", "registry.npmjs.org")
+	slices.Sort(want)
+	assert.Equal(t, strings.Join(slices.Compact(want), ","), got)
+	assert.Empty(t, mergeDomainsWithNetworkToolsAndRuntimes(nil, nil, nil, nil))
+}
+
 // TestGetCopilotAllowedDomainsWithToolsAndRuntimes tests explicit Copilot domain-set opt-in with runtimes
 func TestGetCopilotAllowedDomainsWithToolsAndRuntimes(t *testing.T) {
 	t.Run("includes runtime ecosystem domains", func(t *testing.T) {
@@ -1226,10 +1223,10 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 
 	t.Run("unions with explicit engine domain set", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Allowed: []string{"copilot", "example.com"},
-			}},
+			},
 			SafeOutputs: &SafeOutputsConfig{
 				AllowedDomains: []string{"extra-domain.com"},
 			},
@@ -1251,7 +1248,7 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 
 	t.Run("always includes localhost", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
+			Engine: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				AllowedDomains: []string{"extra-domain.com"},
 			},
@@ -1267,7 +1264,7 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 
 	t.Run("always includes github.com", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "codex"},
+			Engine: &EngineConfig{ID: "codex"},
 			SafeOutputs: &SafeOutputsConfig{
 				AllowedDomains: []string{"extra-domain.com"},
 			},
@@ -1283,7 +1280,7 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 
 	t.Run("supports ecosystem identifiers", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
+			Engine: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				AllowedDomains: []string{"python", "dev-tools"},
 			},
@@ -1313,7 +1310,7 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 		} {
 			t.Run(test.name, func(t *testing.T) {
 				data := &WorkflowData{
-					Slices:      FeatureSlices{Network: NetworkPermissions{Allowed: test.network}},
+					Network:     NetworkPermissions{Allowed: test.network},
 					SafeOutputs: &SafeOutputsConfig{AllowedDomains: test.outputs},
 				}
 				result, err := compiler.computeExpandedAllowedDomainsForSanitization(data)

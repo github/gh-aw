@@ -39,7 +39,7 @@ This is a valid main workflow with an 'on' field.
 	require.NotNil(t, workflowData, "WorkflowData should not be nil")
 
 	// Verify parsed data
-	assert.Equal(t, "# Test Main Workflow\n\nThis is a valid main workflow with an 'on' field.\n", workflowData.MarkdownContent)
+	assert.Equal(t, "# Test Main Workflow\n\nThis is a valid main workflow with an 'on' field.\n", workflowData.Prompt.MarkdownContent)
 }
 
 // TestParseWorkflowFile_SharedWorkflow tests parsing a shared/imported workflow (no 'on' field)
@@ -205,9 +205,9 @@ on: push
 			require.NotNil(t, workflowData)
 
 			// Check engine via AI field (backwards compatibility) or EngineConfig
-			actualEngine := workflowData.AI
-			if workflowData.EngineConfig != nil && workflowData.EngineConfig.ID != "" {
-				actualEngine = workflowData.EngineConfig.ID
+			actualEngine := ResolveEngineID(workflowData)
+			if workflowData.Engine != nil && workflowData.Engine.ID != "" {
+				actualEngine = workflowData.Engine.ID
 			}
 			assert.Equal(t, tt.expectedEngine, actualEngine,
 				"Engine should be %s for test %s", tt.expectedEngine, tt.name)
@@ -241,7 +241,7 @@ Content
 	require.NotNil(t, workflowData)
 
 	// Engine should be overridden to 'claude' (stored in AI field for backward compatibility)
-	assert.Equal(t, "claude", workflowData.AI, "Engine should be overridden to claude")
+	assert.Equal(t, "claude", ResolveEngineID(workflowData), "Engine should be overridden to claude")
 }
 
 // TestParseWorkflowFile_NetworkPermissions tests network permissions extraction
@@ -290,12 +290,12 @@ network:
 			require.NotNil(t, workflowData)
 
 			if len(tt.expectedAllowed) > 0 {
-				assert.Equal(t, tt.expectedAllowed, workflowData.Slices.Network.Allowed,
+				assert.Equal(t, tt.expectedAllowed, workflowData.Network.Allowed,
 					"Network allowed list should match expected")
 			}
 
 			if tt.expectedHasAllowed {
-				assert.NotEmpty(t, workflowData.Slices.Network.Allowed,
+				assert.NotEmpty(t, workflowData.Network.Allowed,
 					"Should have allowed domains")
 			}
 		})
@@ -542,11 +542,11 @@ Test content
 	// Verify all YAML sections were extracted
 	assert.NotEmpty(t, workflowData.Triggers.YAML, "On section should be extracted")
 	assert.NotEmpty(t, workflowData.Permissions, "Permissions should be extracted")
-	assert.True(t, workflowData.Slices.Network.ExplicitlyDefined, "Network slice should be resolved")
+	assert.True(t, workflowData.Network.ExplicitlyDefined, "Network slice should be resolved")
 	assert.NotEmpty(t, workflowData.Concurrency, "Concurrency should be extracted")
 	assert.NotEmpty(t, workflowData.RunName, "RunName should be extracted")
-	assert.NotEmpty(t, workflowData.Env, "Env should be extracted")
-	assert.NotEmpty(t, workflowData.Slices.WorkflowPolicy.Features, "Features should be extracted")
+	assert.NotEmpty(t, workflowData.Env.YAML, "Env should be extracted")
+	assert.NotEmpty(t, workflowData.WorkflowPolicy.Features, "Features should be extracted")
 	assert.NotEmpty(t, workflowData.If, "If condition should be extracted")
 	assert.NotEmpty(t, workflowData.TimeoutMinutes, "TimeoutMinutes should be extracted")
 	assert.NotEmpty(t, workflowData.RunsOn, "RunsOn should be extracted")
@@ -621,8 +621,8 @@ engine: copilot
 	require.NotNil(t, workflowData)
 
 	// Verify basic configurations were extracted
-	assert.NotEmpty(t, workflowData.Slices.TriggerAccess.Roles, "Roles should be extracted")
-	assert.NotEmpty(t, workflowData.Slices.TriggerAccess.Bots, "Bots should be extracted")
+	assert.NotEmpty(t, workflowData.Triggers.TriggerAccess.Roles, "Roles should be extracted")
+	assert.NotEmpty(t, workflowData.Triggers.TriggerAccess.Bots, "Bots should be extracted")
 }
 
 // TestProcessOnSectionAndFilters tests the processOnSectionAndFilters helper function
@@ -679,10 +679,10 @@ Test content
 	require.NotNil(t, workflowData)
 
 	// Verify initial workflow data was built correctly
-	assert.Equal(t, "Test Workflow", workflowData.FrontmatterName, "Name should be set")
+	assert.Equal(t, "Test Workflow", workflowData.Name, "Name should be set")
 	assert.Equal(t, "Test description", workflowData.Description, "Description should be set")
 	assert.Equal(t, "test-source", workflowData.Source, "Source should be set")
-	assert.Equal(t, "copilot", workflowData.AI, "AI engine should be set")
-	assert.NotNil(t, workflowData.EngineConfig, "EngineConfig should be set")
-	assert.NotNil(t, workflowData.ParsedTools, "ParsedTools should be initialized")
+	assert.Equal(t, "copilot", ResolveEngineID(workflowData), "AI engine should be set")
+	assert.NotNil(t, workflowData.Engine, "EngineConfig should be set")
+	assert.NotNil(t, workflowData.Tools, "Tools should be initialized")
 }

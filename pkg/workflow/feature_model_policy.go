@@ -2,8 +2,6 @@ package workflow
 
 import (
 	"errors"
-	"fmt"
-	"os"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/parser"
@@ -27,10 +25,10 @@ func modelPolicySection(frontmatter map[string]any) modelpolicy.Section {
 	}
 }
 
-func (c *Compiler) resolveModelPolicy(
+func resolveModelPolicy(
 	mainCfg modelpolicy.Config,
 	importsResult *parser.ImportsResult,
-) (modelpolicy.Resolved, error) {
+) (modelpolicy.Resolved, modelpolicy.Diagnostics, error) {
 	var imported []modelpolicy.ImportEntry
 	if importsResult != nil && len(importsResult.Frontmatters) > 0 {
 		imported = make([]modelpolicy.ImportEntry, 0, len(importsResult.Frontmatters))
@@ -42,19 +40,13 @@ func (c *Compiler) resolveModelPolicy(
 		}
 	}
 
-	repoAdaptive := false
-	if repoConfig, err := c.loadRepoConfig(); err == nil && repoConfig != nil {
-		repoAdaptive = repoConfig.AdaptiveRouting
-	}
-
-	resolved, err := modelpolicy.Resolve(mainCfg, imported, modelpolicy.ResolveOptions{
-		BuiltinAliases:      getBuiltinOnlyAliasMap(),
-		RepoAdaptiveRouting: repoAdaptive,
+	resolved, diagnostics, err := modelpolicy.Resolve(mainCfg, imported, modelpolicy.ResolveOptions{
+		BuiltinAliases: getBuiltinOnlyAliasMap(),
 	})
 	if err != nil {
-		return modelpolicy.Resolved{}, wrapModelPolicyError(err)
+		return modelpolicy.Resolved{}, modelpolicy.Diagnostics{}, wrapModelPolicyError(err)
 	}
-	return resolved, nil
+	return resolved, diagnostics, nil
 }
 
 func wrapModelPolicyError(err error) error {
@@ -67,7 +59,7 @@ func wrapModelPolicyError(err error) error {
 
 func (c *Compiler) emitModelPolicyWarnings(warnings []string) {
 	for _, w := range warnings {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(w))
+		c.emitDiagnostic(console.FormatWarningMessage(w))
 		c.IncrementWarningCount()
 	}
 }

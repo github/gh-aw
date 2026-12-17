@@ -4,7 +4,11 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/github/gh-aw/pkg/logger"
 )
+
+var codexLegacyLog = logger.New("agentlogs:codex_logs_legacy")
 
 type codexLegacyMetricsState struct {
 	metrics         LogMetrics
@@ -24,9 +28,11 @@ func parseCodexLegacyMetrics(content string) codexLegacyMetricsState {
 		tools: make(map[string]*ToolCallInfo), execTools: make(map[string]string),
 	}
 	if json.Valid([]byte(content)) {
+		codexLegacyLog.Print("Content is a single valid JSON document, skipping legacy text parsing")
 		return state
 	}
 	lines := strings.Split(content, "\n")
+	codexLegacyLog.Printf("Parsing legacy Codex log: %d lines", len(lines))
 	skipThrough := -1
 	for index, line := range lines {
 		if index <= skipThrough || strings.TrimSpace(line) == "" || json.Valid([]byte(line)) {
@@ -37,6 +43,7 @@ func parseCodexLegacyMetrics(content string) codexLegacyMetricsState {
 		skipThrough = state.observeResult(line, lines, index)
 		state.observeTokens(line, codexLogLine(lines, index+1))
 	}
+	codexLegacyLog.Printf("Parsed legacy Codex log: turns=%d, tokens=%d, tools=%d", state.turns, state.tokens, len(state.tools))
 	return state
 }
 
@@ -106,6 +113,7 @@ func (state *codexLegacyMetricsState) observeTokens(line, nextLine string) {
 	if count, found := extractCodexLegacyTokenCount(line); found {
 		if codexLegacyTokensPattern.MatchString(codexLegacyPayload(line)) {
 			if float64(state.tokens)+float64(count) > 9007199254740991 {
+				codexLegacyLog.Print("Token usage overflowed safe integer range, discarding accumulated tokens")
 				state.tokens = 0
 				state.usageOverflowed = true
 			} else if !state.usageOverflowed {

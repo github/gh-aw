@@ -6,7 +6,7 @@ import { fileURLToPath } from "url";
 import { useExecutionProvenanceFixture } from "./test_execution_provenance.js";
 
 const require = createRequire(import.meta.url);
-const { withClaimExecution, assertClaimAuthorized } = require("./work_queue_claim_scope.cjs");
+const { withClaimExecution, assertClaimAuthorized } = require("./work_queue_client.cjs");
 const { getFooterMessage, generateFooterWithMessages, generateXMLMarker } = require("./messages_footer.cjs");
 const { setCollectedMissings, getMissingInfoSections } = require("./missing_messages_helper.cjs");
 const { assembleMarkdownBodyParts } = require("./markdown_body_helpers.cjs");

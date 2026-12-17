@@ -115,8 +115,8 @@ Inspect the batch in aw_context.webhook.deliveries and unique aw_context.items.
 	assert.NotContains(t, result.workflowData.Triggers.YAML, "projects-item")
 	assert.NotContains(t, result.workflowData.Triggers.YAML, "workflow_dispatch")
 	assert.NotContains(t, result.workflowData.Triggers.YAML, "gateway-dispatch")
-	assert.Equal(t, []string{"admin", "maintainer", "write"}, result.workflowData.Slices.TriggerAccess.Roles)
-	assert.Equal(t, []string{"cao-gateway"}, result.workflowData.Slices.TriggerAccess.Bots)
+	assert.Equal(t, []string{"admin", "maintainer", "write"}, result.workflowData.Triggers.TriggerAccess.Roles)
+	assert.Equal(t, []string{"cao-gateway"}, result.workflowData.Triggers.TriggerAccess.Bots)
 	lock, err := os.ReadFile(filepath.Join(dir, "webhook-test.lock.yml"))
 	require.NoError(t, err)
 	manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(lock))
@@ -265,7 +265,7 @@ Triage the alert without logging secret values.
 			assert.NotContains(t, result.workflowData.Triggers.YAML, "security-alert")
 			assert.NotContains(t, result.workflowData.Triggers.YAML, tt.kind)
 			assert.NotContains(t, result.workflowData.Triggers.YAML, "gateway")
-			assert.Equal(t, []string{"admin", "maintainer", "write"}, result.workflowData.Slices.TriggerAccess.Roles)
+			assert.Equal(t, []string{"admin", "maintainer", "write"}, result.workflowData.Triggers.TriggerAccess.Roles)
 		})
 	}
 }

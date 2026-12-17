@@ -158,6 +158,7 @@ const ALLOWED_EXPRESSIONS = [
   "github.event.check_suite.number",
   "github.event.workflow_job.run_id",
   "github.event.workflow_run.number",
+  "github.event.workflow_run.name",
   "github.event.label.id",
   "github.event.milestone.id",
   "github.event.organization.id",

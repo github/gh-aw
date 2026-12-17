@@ -45,12 +45,12 @@ func (c *Compiler) resolvePlugins(
 	if err != nil {
 		return err
 	}
-	workflowData.Slices.Plugins = resolved
+	workflowData.Plugins = resolved
 	return nil
 }
 
 // CompileToYAML callers can supply or change plugins after parsing.
-func (c *Compiler) validateResolvedPlugins(workflowData *WorkflowData) error {
+func (c engineBinding) validateResolvedPlugins(workflowData *WorkflowData) error {
 	if !isPluginsEnabled(workflowData) {
 		return nil
 	}
@@ -59,7 +59,7 @@ func (c *Compiler) validateResolvedPlugins(workflowData *WorkflowData) error {
 		return err
 	}
 	resolved, err := plugins.Resolve(
-		workflowData.Slices.Plugins,
+		workflowData.Plugins,
 		nil,
 		plugins.Options{
 			EngineID:       engine.GetID(),
@@ -69,12 +69,13 @@ func (c *Compiler) validateResolvedPlugins(workflowData *WorkflowData) error {
 	if err != nil {
 		return err
 	}
-	workflowData.Slices.Plugins = resolved
+	workflowData.Plugins = resolved
 	return nil
 }
 
-func isPluginsEnabled(workflowData *WorkflowData) bool {
-	return workflowData != nil && workflowData.Slices.Plugins.Enabled()
+func isPluginsEnabled(input engineInput) bool {
+	workflowData := engineSettings(input)
+	return workflowData != nil && workflowData.Plugins().Enabled()
 }
 
 func (c *Compiler) resolveFrontmatterPluginRefs(workflowData *WorkflowData) error {
@@ -83,7 +84,7 @@ func (c *Compiler) resolveFrontmatterPluginRefs(workflowData *WorkflowData) erro
 	}
 
 	// Publish pins only after every reference resolves successfully.
-	refs := workflowData.Slices.Plugins.CloneReferences()
+	refs := workflowData.Plugins.CloneReferences()
 	for i, ref := range refs {
 		parsed := plugins.ParseRef(ref.Plugin)
 		if !parsed.IsRemote || parsed.Ref == "" {
@@ -110,6 +111,6 @@ func (c *Compiler) resolveFrontmatterPluginRefs(workflowData *WorkflowData) erro
 		refs[i].Plugin = parsed.RepoPath + "@" + sha
 	}
 
-	workflowData.Slices.Plugins = plugins.Config{References: refs}
+	workflowData.Plugins = plugins.Config{References: refs}
 	return nil
 }

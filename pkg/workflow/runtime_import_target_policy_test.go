@@ -30,7 +30,7 @@ func TestRuntimeImportRejectsNonLocalTargets(t *testing.T) {
 	} {
 		t.Run(target, func(t *testing.T) {
 			for _, macro := range []string{"runtime-import", "runtime-import?", "import", "import?", "import?:"} {
-				_, err := validateRuntimeImportFiles("{{#"+macro+" "+target+"}}", t.TempDir())
+				_, err := validateRuntimeImportFiles(new(workflowReadRecorder), "{{#"+macro+" "+target+"}}", t.TempDir())
 				require.ErrorContains(t, err, "Runtime imports require local files")
 				require.ErrorContains(t, err, "inside the AWF sandbox")
 				require.NotContains(t, err.Error(), "query-secret")
@@ -50,7 +50,7 @@ func TestRuntimeImportRejectsURLCredentialsWithoutDisclosure(t *testing.T) {
 			"https://example.com/${GH_AW_EXPR_1234ABCD}",
 			"https://example.com/__GH_AW_EXPERIMENTS_STYLE__",
 		} {
-			_, err := validateRuntimeImportFiles("{{#"+macro+" "+target+"}}", t.TempDir())
+			_, err := validateRuntimeImportFiles(new(workflowReadRecorder), "{{#"+macro+" "+target+"}}", t.TempDir())
 			require.ErrorContains(t, err, "Runtime imports require local files")
 			require.NotContains(t, err.Error(), "password-secret")
 		}
@@ -71,8 +71,7 @@ func TestCompilerRejectsURLRuntimeImports(t *testing.T) {
 			if mode == "inlined-imports" {
 				config = "inlined-imports: true\n"
 			}
-			compiler := NewCompiler()
-			compiler.SetQuiet(true)
+			compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 			compiler.inlinePrompt = mode == "inline"
 			for _, body := range []string{
 				"{{#runtime-import http://example.com/direct.md}}",

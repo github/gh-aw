@@ -19,11 +19,9 @@ func TestCompilePipelineStageRecordsFiles(t *testing.T) {
 	require.NoError(t, os.WriteFile(lockFile, []byte("name: test\n"), 0o644))
 	data := &workflow.WorkflowData{
 		WorkflowID: "test",
-		Slices: workflow.FeatureSlices{
-			MCPScripts: workflow.MCPScriptsConfig{Tools: map[string]*workflow.MCPScriptToolConfig{
-				"inspect": {Run: "echo test"},
-			}},
-		},
+		MCPScripts: workflow.MCPScriptsConfig{Tools: map[string]*workflow.MCPScriptToolConfig{
+			"inspect": {Run: "echo test"},
+		}},
 	}
 	results := []ValidationResult{{Workflow: "previous"}}
 	stats := &CompilationStats{}

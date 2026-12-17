@@ -107,16 +107,14 @@ func TestBuildJobsAndValidate(t *testing.T) {
 			name: "successful build and validation",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:        "Test Workflow",
+					DisplayName: "Test Workflow",
 					Triggers:    TriggerSummary{YAML: "on:\n  push:"},
-					Permissions: "permissions:\n  contents: read",
-					AI:          "copilot",
-					EngineConfig: &EngineConfig{
+					Permissions: NewPermissionsContentsRead(),
+					Engine: &EngineConfig{
 						ID: "copilot",
 					},
-					MarkdownContent: "Test content",
-					FrontmatterHash: strings.Repeat("a", 64),
-					BodyHash:        strings.Repeat("b", 64),
+					Prompt:   PromptConfig{MarkdownContent: "Test content"},
+					Document: WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 				}
 			},
 			shouldError: false,
@@ -128,7 +126,7 @@ func TestBuildJobsAndValidate(t *testing.T) {
 			compiler := NewCompiler()
 			data := tt.setupData()
 
-			err := compiler.buildJobsAndValidate(data, "test.md")
+			_, err := compiler.buildJobsAndValidate(data, jobInputs{compiler.engineBinding, "test.md"})
 
 			if tt.shouldError && err == nil {
 				t.Errorf("buildJobsAndValidate() expected error but got none")
@@ -198,8 +196,7 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		{
 			name: "header with imports and includes",
 			data: &WorkflowData{
-				ImportedFiles: []string{"import1.md", "import2.md"},
-				IncludedFiles: []string{"include1.md"},
+				Document: WorkflowDocument{ImportedFiles: []string{"import1.md", "import2.md"}, IncludedFiles: []string{"include1.md"}},
 			},
 			expectInStr: []string{
 				"# Resolved workflow manifest:",
@@ -213,7 +210,7 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		{
 			name: "header with stop-time",
 			data: &WorkflowData{
-				Slices: FeatureSlices{RunGating: rungating.Resolved{StopTime: "2026-12-31T23:59:59Z"}},
+				Triggers: TriggerSummary{RunGating: rungating.Resolved{StopAfter: "2026-12-31T23:59:59Z"}},
 			},
 			expectInStr: []string{
 				"# Effective stop-time: 2026-12-31T23:59:59Z",
@@ -222,7 +219,7 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		{
 			name: "header with manual-approval",
 			data: &WorkflowData{
-				Slices: FeatureSlices{RunGating: rungating.Resolved{ManualApproval: "production"}},
+				Triggers: TriggerSummary{RunGating: rungating.Resolved{ManualApproval: "production"}},
 			},
 			expectInStr: []string{
 				"# Manual approval required: environment 'production'",
@@ -231,9 +228,11 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		{
 			name: "header with env sources from main and import",
 			data: &WorkflowData{
-				EnvSources: map[string]string{
-					"MAIN_VAR":     "(main workflow)",
-					"IMPORTED_VAR": ".github/shared/target.md",
+				Env: WorkflowEnv{
+					Sources: map[string]string{
+						"MAIN_VAR":     "(main workflow)",
+						"IMPORTED_VAR": ".github/shared/target.md",
+					},
 				},
 			},
 			expectInStr: []string{
@@ -253,11 +252,8 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
-			if tt.data.ParsedFrontmatter == nil {
-				tt.data.ParsedFrontmatter = &FrontmatterConfig{}
-			}
 
-			if err := compiler.generateWorkflowHeader(&yaml, tt.data, "", "", nil, nil, nil); err != nil {
+			if err := compiler.generateWorkflowHeader(&yaml, tt.data, "", "", headerInventory{}, nil); err != nil {
 				t.Fatalf("generateWorkflowHeader() error = %v", err)
 			}
 			result := yaml.String()
@@ -282,8 +278,7 @@ func TestGenerateWorkflowHeaderIncludesMCPManifest(t *testing.T) {
 	var yaml strings.Builder
 
 	data := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"allowed": []any{"list_issues"},
 			},
@@ -292,10 +287,10 @@ func TestGenerateWorkflowHeaderIncludesMCPManifest(t *testing.T) {
 				"url":     "https://api.example.test/mcp",
 				"allowed": []any{"search"},
 			},
-		},
+		}),
 	}
 
-	if err := compiler.generateWorkflowHeader(&yaml, data, "frontmatter-hash", "", nil, nil, nil); err != nil {
+	if err := compiler.generateWorkflowHeader(&yaml, data, "frontmatter-hash", "", headerInventory{}, nil); err != nil {
 		t.Fatalf("generateWorkflowHeader() error = %v", err)
 	}
 
@@ -332,7 +327,7 @@ func TestGenerateWorkflowBody(t *testing.T) {
 		{
 			name: "basic workflow body",
 			data: &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				Triggers:    TriggerSummary{YAML: "on:\n  push:"},
 				Concurrency: "concurrency:\n  group: test",
 				RunName:     "run-name: Test Run",
@@ -350,9 +345,9 @@ func TestGenerateWorkflowBody(t *testing.T) {
 		{
 			name: "workflow with env",
 			data: &WorkflowData{
-				Name:     "Test Workflow",
-				Triggers: TriggerSummary{YAML: "on:\n  push:"},
-				Env:      "env:\n  FOO: bar",
+				DisplayName: "Test Workflow",
+				Triggers:    TriggerSummary{YAML: "on:\n  push:"},
+				Env:         WorkflowEnv{YAML: "env:\n  FOO: bar"},
 			},
 			expectInStr: []string{
 				`name: "Test Workflow"`,
@@ -363,9 +358,9 @@ func TestGenerateWorkflowBody(t *testing.T) {
 		{
 			name: "workflow with cache comment",
 			data: &WorkflowData{
-				Name:     "Test Workflow",
-				Triggers: TriggerSummary{YAML: "on:\n  push:"},
-				Cache:    "cache: true",
+				DisplayName: "Test Workflow",
+				Triggers:    TriggerSummary{YAML: "on:\n  push:"},
+				Cache:       "cache: true",
 			},
 			expectInStr: []string{
 				`name: "Test Workflow"`,
@@ -407,19 +402,18 @@ func TestGenerateYAMLRefactored(t *testing.T) {
 		{
 			name: "complete workflow generation",
 			data: &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				Description: "Test description",
 				Source:      "test.md",
 				Triggers:    TriggerSummary{YAML: "on:\n  push:"},
-				Permissions: "permissions:\n  contents: read",
+				Permissions: NewPermissionsContentsRead(),
 				Concurrency: "concurrency:\n  group: test",
 				RunName:     "run-name: Test",
-				AI:          "copilot",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				MarkdownContent: "Test content",
-				RawMarkdown:     "# Test Workflow",
+				Prompt:   PromptConfig{MarkdownContent: "Test content"},
+				Document: WorkflowDocument{RawMarkdown: "# Test Workflow"},
 			},
 			expectInStr: []string{
 				"# Test description",
@@ -436,9 +430,6 @@ func TestGenerateYAMLRefactored(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
-			if tt.data.ParsedFrontmatter == nil {
-				tt.data.ParsedFrontmatter = &FrontmatterConfig{}
-			}
 
 			result, _, _, err := compiler.generateYAML(tt.data, "test.md")
 

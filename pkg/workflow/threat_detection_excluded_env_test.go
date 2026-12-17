@@ -20,9 +20,8 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 			copy(backing, []string{"HOST_ONLY", "COPILOT_GITHUB_TOKEN", "HOST_ONLY", "OTEL_EXPORTER_OTLP_HEADERS"})
 			before := slices.Clone(backing)
 			data := &WorkflowData{
-				AI:     "copilot",
-				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: backing[:4]}},
-				EngineConfig: &EngineConfig{ID: "copilot", Env: map[string]string{
+				ExcludedEnv: excludedenv.Config{Names: backing[:4]},
+				Engine: &EngineConfig{ID: "copilot", Env: map[string]string{
 					"HOST_ONLY":   "static-value",
 					"AUTO_SECRET": "${{ secrets.DETECTOR_SECRET }}",
 					"AUTO_TOKEN":  "${{ needs.token.outputs.token }}",
@@ -30,13 +29,13 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 				}},
 			}
 			if otlp {
-				data.Env = "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n"
+				data.Env.YAML = "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n"
 			}
-			detector := buildExternalDetectorWorkflowData(data, "copilot")
+			detector := bundledDetectorSetup(data, "copilot")
 			policies := make(map[string][]string)
-			for phase, context := range map[string]*WorkflowData{"agent": data, "detection": detector} {
+			for phase, context := range map[string]*EngineRun{"agent": NewMainEngineRun(data), "detection": detector} {
 				excluded := ComputeAWFExcludeEnvVarNames(context, []string{"COPILOT_GITHUB_TOKEN"})
-				args := BuildAWFArgs(AWFCommandConfig{WorkflowData: context, ExcludeEnvVarNames: excluded})
+				args := BuildAWFArgs(AWFCommandConfig{Run: context, ExcludeEnvVarNames: excluded})
 				for i, arg := range args {
 					if arg == "--exclude-env" {
 						policies[phase] = append(policies[phase], args[i+1])
@@ -56,8 +55,9 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 			}
 			require.ElementsMatch(t, policies["agent"], policies["detection"])
 			require.Equal(t, before, backing, "building detection must not modify the source backing array")
-			detector.Slices.ExcludedEnv.Names[0] = "DETECTOR_ONLY"
-			require.Equal(t, before, backing, "the detector must own its exclusion slice")
+			inherited := detector.ExcludedEnv().Names
+			backing[0] = "MAIN_ONLY"
+			require.Equal(t, inherited, detector.ExcludedEnv().Names, "the detector must own its exclusion slice")
 		})
 	}
 }
@@ -102,7 +102,7 @@ safe-outputs:
 	}
 }
 
-func TestCompiledLegacyDetectionExcludedEnvUnchanged(t *testing.T) {
+func TestCompiledDeprecatedDetectionFlagPreservesExcludedEnv(t *testing.T) {
 	for _, otlp := range []bool{false, true} {
 		t.Run(fmt.Sprintf("otlp=%t", otlp), func(t *testing.T) {
 			source := `---
@@ -124,7 +124,7 @@ features:
 			detection := extractJobSection(lock, "detection")
 			require.NotEmpty(t, detection)
 			require.Contains(t, detection, "--exclude-env COPILOT_GITHUB_TOKEN ")
-			require.NotContains(t, detection, "--exclude-env HOST_ONLY ")
+			require.Contains(t, detection, "--exclude-env HOST_ONLY ")
 			for _, name := range otlpSandboxExcludedEnvVarNames {
 				require.Equal(t, otlp, strings.Contains(detection, "--exclude-env "+name+" "), name)
 			}

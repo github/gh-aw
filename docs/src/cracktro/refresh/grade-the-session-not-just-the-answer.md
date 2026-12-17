@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-grade-the-session-not-just-the-answer
-description: Recompute the measured data on the cracktro "Grade the session, not just the answer" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Grade the session, not just the answer" slide and update deck/the-grader-catalog.js.
 ---
 
 # Refresh "Grade the session, not just the answer"
 
-Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck/the-grader-catalog.js` whole; `grep -n`, then `view_range`.
 
 ## Workflows mined
 
@@ -17,7 +17,7 @@ None: the slide counts the built-in grader registry, not workflow runs. Graders 
 
 ## 1. Slide
 
-- Marker: `// The Grader Catalog:` (`grep -n "// The Grader Catalog" docs/public/cracktro/deck.js`). CSS prefix `gcat-`. Group `engineering`, `under: "experiments"`, pinned `id: "the-grader-catalog"` (`#the-grader-catalog` in `slides.md`).
+- Marker: `// The Grader Catalog:` (`grep -n "// The Grader Catalog" docs/public/cracktro/deck/the-grader-catalog.js`). CSS prefix `gcat-`. Group `engineering`, `under: "experiments"`, pinned `id: "the-grader-catalog"` (`#the-grader-catalog` in `slides.md`).
 - Data lives in that block only:
   1. `CATS` (7 categories, one per question in `Q`) and `G` rows `[id, name, category, provenance, default?, measures, unit, computed as, UAS evidence, [paper, locator], relationship]`; `CTX` rows are pushed into `G` as category 6 (Context & memory).
   2. `SAY` and the callouts derive `N`, `defs.length` and `nModel` from `G`; no number is typed by hand.
@@ -60,7 +60,7 @@ Slide snapshot (6 Dec 2026): registry 77, slide 77, defaults 10, opt-in 67, call
 
 ## 6. Validation
 
-- Helper exits 0; `node --check docs/public/cracktro/deck.js`.
+- Helper exits 0; `node --check docs/public/cracktro/deck/the-grader-catalog.js`.
 - Preview `#the-grader-catalog` per SKILL.md Preview loop; `.stage` screenshot at step 2 (peak) and the last step; open one cell and the evidence dialog.
 - `node .github/scripts/prepare_cracktro.mjs --tool evidence` (Show evidence pin) and the content rules.
 

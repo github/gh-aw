@@ -49,7 +49,7 @@ func (c *Compiler) validateDispatchWorkflow(data *WorkflowData, workflowPath str
 			}
 			continue
 		}
-		fileResult, err := findWorkflowFile(workflowName, workflowPath)
+		fileResult, err := findWorkflowFile(&c.workflowReads, workflowName, workflowPath)
 		if err != nil {
 			findErr := fmt.Errorf("dispatch-workflow: error finding workflow '%s': %w", workflowName, err)
 			if returnErr := collector.Add(findErr); returnErr != nil {
@@ -191,7 +191,7 @@ func (c *Compiler) shouldSkipLocalDispatchWorkflowValidation(targetRepoSlug stri
 		return false
 	}
 
-	currentOwner, currentRepo, ok := parseRepoSlugLiteral(strings.TrimSpace(c.GetRepositorySlug()))
+	currentOwner, currentRepo, ok := parseRepoSlugLiteral(strings.TrimSpace(c.currentInputs().repositorySlug))
 	if ok && strings.EqualFold(targetOwner, currentOwner) && strings.EqualFold(targetRepo, currentRepo) {
 		return false
 	}

@@ -54,8 +54,6 @@ safe-outputs:
   allowed-domains: [default-safe-outputs]
   noop:
 timeout-minutes: 5
-features:
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

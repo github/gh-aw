@@ -19,7 +19,7 @@ func generateCloudHypervisorKVMAccessStep() GitHubActionStep {
 	})
 }
 
-func generateCloudHypervisorHostPreflightStep(data *WorkflowData) GitHubActionStep {
+func generateCloudHypervisorHostPreflightStep(data *EngineRun) GitHubActionStep {
 	cloudHypervisorInstallLog.Print("Generating cloud-hypervisor host eligibility preflight step")
 	step := GitHubActionStep{"      - name: Check host eligibility for cloud-hypervisor"}
 	if !canAttemptSelfHostedEnclaves(data) {
@@ -73,7 +73,7 @@ func generateCloudHypervisorEnclaveArtifactsStep() GitHubActionStep {
 	})
 }
 
-func appendCloudHypervisorSetupSteps(steps []GitHubActionStep, workflowData *WorkflowData) []GitHubActionStep {
+func appendCloudHypervisorSetupSteps(steps []GitHubActionStep, workflowData *EngineRun) []GitHubActionStep {
 	if !isCloudHypervisorRuntime(workflowData) && !hasCloudHypervisorEnclaves(workflowData) {
 		return steps
 	}
@@ -82,13 +82,13 @@ func appendCloudHypervisorSetupSteps(steps []GitHubActionStep, workflowData *Wor
 	steps = append(steps, generateCloudHypervisorHostPreflightStep(workflowData))
 	steps = append(steps, generateCloudHypervisorBundleSetupStep(getAWFVersionForSetup(workflowData)))
 	// Server VMs use the primary bundle and the pinned OCI image, not repository executor rootfs images.
-	if hasCloudHypervisorEnclaves(workflowData) && workflowData.Slices.Enclaves.Server() == nil {
+	if hasCloudHypervisorEnclaves(workflowData) && workflowData.Enclaves().Server() == nil {
 		steps = append(steps, generateCloudHypervisorEnclaveArtifactsStep())
 	}
 	return steps
 }
 
-func generateAWFInstallationStepForWorkflow(version string, workflowData *WorkflowData) GitHubActionStep {
+func generateAWFInstallationStepForWorkflow(version string, workflowData *EngineRun) GitHubActionStep {
 	agentConfig := getAgentConfig(workflowData)
 	if len(connectorAzureReaderSecrets(workflowData)) > 0 && agentConfig != nil {
 		privileged := *agentConfig

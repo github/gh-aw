@@ -36,6 +36,39 @@ func TestDisplayBatchCompilationNotices(t *testing.T) {
 			},
 		},
 		{
+			name: "deprecated detection flag aggregates separately from experimental features",
+			featureUsage: map[string]int{
+				workflow.DetectionFlagDeprecationWarning: 230,
+				"Using experimental feature: canvas":     2,
+			},
+			expectedInOutput: []string{
+				workflow.DetectionFlagDeprecationWarning + " (230 workflows)",
+				"Experimental features in use:",
+				"canvas: 2 workflows",
+			},
+		},
+		{
+			name: "deprecation remains visible on stderr in JSON mode",
+			featureUsage: map[string]int{
+				workflow.DetectionFlagDeprecationWarning: 2,
+			},
+			config: CompileConfig{JSONOutput: true},
+			expectedInOutput: []string{
+				workflow.DetectionFlagDeprecationWarning + " (2 workflows)",
+			},
+			notExpectedInOutput: []string{"Experimental features"},
+		},
+		{
+			name: "deprecation alone does not produce an experimental heading",
+			featureUsage: map[string]int{
+				workflow.DetectionFlagDeprecationWarning: 1,
+			},
+			expectedInOutput: []string{
+				workflow.DetectionFlagDeprecationWarning + " (1 workflow)",
+			},
+			notExpectedInOutput: []string{"Experimental features"},
+		},
+		{
 			name: "single experimental feature shows aggregate notice",
 			featureUsage: map[string]int{
 				"Using experimental feature: canvas": 3,
@@ -107,16 +140,12 @@ func TestDisplayBatchCompilationNotices(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := workflow.NewCompiler()
-			compiler.SetBatchMode(true)
-			compiler.SetExperimentalFeatureUsage(tt.featureUsage)
-			compiler.SetCopilotTipNeeded(tt.copilotTipNeeded)
-
+			report := workflow.BatchReport{FeatureUsage: tt.featureUsage, CopilotTipNeeded: tt.copilotTipNeeded}
 			oldStderr := os.Stderr
 			r, w, _ := os.Pipe()
 			os.Stderr = w
 
-			displayBatchCompilationNotices(compiler, tt.config)
+			displayBatchCompilationNotices(report, tt.config)
 
 			w.Close()
 			os.Stderr = oldStderr
@@ -124,6 +153,14 @@ func TestDisplayBatchCompilationNotices(t *testing.T) {
 			var buf bytes.Buffer
 			buf.ReadFrom(r)
 			output := buf.String()
+			if tt.featureUsage[workflow.DetectionFlagDeprecationWarning] > 0 {
+				if count := strings.Count(output, workflow.DetectionFlagDeprecationWarning); count != 1 {
+					t.Errorf("expected one aggregated deprecation warning, got %d: %s", count, output)
+				}
+				if report.FeatureUsage[workflow.DetectionFlagDeprecationWarning] != tt.featureUsage[workflow.DetectionFlagDeprecationWarning] {
+					t.Error("displaying the warning must preserve compiler usage counts")
+				}
+			}
 
 			for _, expected := range tt.expectedInOutput {
 				if !strings.Contains(output, expected) {
@@ -139,37 +176,14 @@ func TestDisplayBatchCompilationNotices(t *testing.T) {
 	}
 }
 
-// TestBatchModeSetOnMultipleSpecificFiles verifies that compileSpecificFiles enables
-// batch mode (quiet, aggregation) when more than one file is provided and verbose is off.
-// It also checks that displayBatchCompilationNotices is called at the end by confirming
-// the per-workflow success message is absent from stderr for multiple-file batches.
-func TestBatchModeSetOnSpecificFilesWhenMultiple(t *testing.T) {
-	compiler := workflow.NewCompiler()
-	compiler.SetBatchMode(false)
-	compiler.SetQuiet(false)
-
-	// Simulating the batch-mode condition directly: when !config.Verbose && len(files) > 1
-	files := []string{"a.md", "b.md", "c.md"}
-	config := CompileConfig{Verbose: false}
-
-	batchMode := !config.Verbose && len(files) > 1
-	if !batchMode {
-		t.Fatal("expected batchMode=true for 3 non-verbose files")
-	}
-
-	compiler.SetBatchMode(batchMode)
-	compiler.SetQuiet(batchMode)
-
-	// Set some feature usage so the notice would appear in batch mode
-	compiler.SetExperimentalFeatureUsage(map[string]int{
-		"Using experimental feature: canvas": 2,
-	})
-
+func TestBatchNoticesAggregateFeatureUsage(t *testing.T) {
+	config := CompileConfig{}
+	report := workflow.BatchReport{FeatureUsage: map[string]int{"Using experimental feature: canvas": 2}}
 	oldStderr := os.Stderr
 	r, w, _ := os.Pipe()
 	os.Stderr = w
 
-	displayBatchCompilationNotices(compiler, config)
+	displayBatchCompilationNotices(report, config)
 
 	w.Close()
 	os.Stderr = oldStderr

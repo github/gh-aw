@@ -270,43 +270,43 @@ func TestAllEnginesEmitTimeoutMinutes(t *testing.T) {
 	}{
 		{
 			name:         "no timeout set — default emitted",
-			workflowData: &WorkflowData{Name: "test-workflow"},
+			workflowData: &WorkflowData{DisplayName: "test-workflow"},
 			wantTimeout:  defaultTimeout,
 			description:  "engine should emit the default timeout when none is specified",
 		},
 		{
 			name:         "explicit timeout-minutes: 0",
-			workflowData: &WorkflowData{Name: "test-workflow", TimeoutMinutes: "timeout-minutes: 0"},
+			workflowData: &WorkflowData{DisplayName: "test-workflow", TimeoutMinutes: "timeout-minutes: 0"},
 			wantTimeout:  "0",
 			description:  "engine should preserve explicit zero timeout-minutes",
 		},
 		{
 			name:         "explicit timeout-minutes: 15",
-			workflowData: &WorkflowData{Name: "test-workflow", TimeoutMinutes: "timeout-minutes: 15"},
+			workflowData: &WorkflowData{DisplayName: "test-workflow", TimeoutMinutes: "timeout-minutes: 15"},
 			wantTimeout:  "15",
 			description:  "engine should forward the explicit timeout value",
 		},
 		{
 			name:         "timeout as expression",
-			workflowData: &WorkflowData{Name: "test-workflow", TimeoutMinutes: "timeout-minutes: ${{ inputs.timeout }}"},
+			workflowData: &WorkflowData{DisplayName: "test-workflow", TimeoutMinutes: "timeout-minutes: ${{ inputs.timeout }}"},
 			wantTimeout:  "${{ inputs.timeout }}",
 			description:  "engine should forward GitHub Actions expressions verbatim",
 		},
 		{
 			name:         "legacy timeout-minutes field (numeric)",
-			workflowData: &WorkflowData{Name: "test-workflow", TimeoutMinutes: "timeout-minutes: 30"},
+			workflowData: &WorkflowData{DisplayName: "test-workflow", TimeoutMinutes: "timeout-minutes: 30"},
 			wantTimeout:  "30",
 			description:  "engine should honor already-extracted timeout-minutes values",
 		},
 		{
 			name:         "legacy timeout-minutes field (expression)",
-			workflowData: &WorkflowData{Name: "test-workflow", TimeoutMinutes: "timeout-minutes: ${{ inputs.timeout }}"},
+			workflowData: &WorkflowData{DisplayName: "test-workflow", TimeoutMinutes: "timeout-minutes: ${{ inputs.timeout }}"},
 			wantTimeout:  "${{ inputs.timeout }}",
 			description:  "engine should honor already-extracted expression timeout values",
 		},
 		{
 			name:         "legacy timeout-minutes field — malformed value falls back to default",
-			workflowData: &WorkflowData{Name: "test-workflow", TimeoutMinutes: "timeout-minutes: not-a-number\ninjected: yaml"},
+			workflowData: &WorkflowData{DisplayName: "test-workflow", TimeoutMinutes: "timeout-minutes: not-a-number\ninjected: yaml"},
 			wantTimeout:  defaultTimeout,
 			description:  "engine must fall back to default for non-integer, non-expression raw values to prevent malformed YAML",
 		},
@@ -322,7 +322,7 @@ func TestAllEnginesEmitTimeoutMinutes(t *testing.T) {
 
 			for _, tt := range tests {
 				t.Run(tt.name, func(t *testing.T) {
-					execSteps := engine.GetExecutionSteps(tt.workflowData, "/tmp/gh-aw/test.log")
+					execSteps := engine.GetExecutionSteps(NewMainEngineRun(tt.workflowData), "/tmp/gh-aw/test.log")
 					require.NotEmpty(t, execSteps, "engine must return at least one execution step")
 
 					// Find the agentic_execution step (it may not be the first step for engines

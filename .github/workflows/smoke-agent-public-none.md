@@ -56,8 +56,6 @@ timeout-minutes: 10
 imports:
   - shared/otlp.md
   - shared/reporting.md
-features:
-  gh-aw-detection: false
 ---
 
 # Guard Policy Smoke Test: public/none

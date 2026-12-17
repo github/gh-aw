@@ -31,10 +31,11 @@ func TestCopilotSDKCompanionCLIPin(t *testing.T) {
 		{"CLI only", EngineConfig{}, string(constants.DefaultCopilotVersion), cliOnlyPin},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{Name: "sdk-companion-cli-pin", AI: "copilot", EngineConfig: &tt.config}
+			tt.config.ID = "copilot"
+			data := &WorkflowData{DisplayName: "sdk-companion-cli-pin", Engine: &tt.config}
 			engine := NewCopilotEngine()
 			var lines []string
-			for _, step := range engine.GetInstallationSteps(data) {
+			for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 				lines = append(lines, step...)
 			}
 			require.Contains(t, strings.Join(lines, "\n"), `install_copilot_cli.sh" `+tt.wantPin+" --")
@@ -63,17 +64,17 @@ func TestCopilotEngineWithVersion(t *testing.T) {
 
 	customVersion := "1.0.0"
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			Version: customVersion,
 		},
 	}
 
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	// EngineConfig.Version must remain as the user-specified value.
-	if workflowData.EngineConfig.Version != customVersion {
-		t.Fatalf("Expected engine config version to remain %q, got: %q", customVersion, workflowData.EngineConfig.Version)
+	if workflowData.Engine.Version != customVersion {
+		t.Fatalf("Expected engine config version to remain %q, got: %q", customVersion, workflowData.Engine.Version)
 	}
 
 	// Find the install step
@@ -112,15 +113,15 @@ func TestCopilotEngineWithoutVersion(t *testing.T) {
 	engine := NewCopilotEngine()
 
 	workflowData := &WorkflowData{
-		Name:         "test-workflow",
-		EngineConfig: &EngineConfig{},
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{},
 	}
 
-	steps := engine.getInstallationSteps(workflowData, actionPinServices{compiledVersion: "v0.99.0"})
+	steps := engine.getInstallationSteps(NewMainEngineRun(workflowData), actionPinServices{compiledVersion: "v0.99.0"})
 
 	// EngineConfig.Version must remain empty — no normalization mutation.
-	if workflowData.EngineConfig.Version != "" {
-		t.Fatalf("Expected engine config version to remain empty (no mutation), got: %q", workflowData.EngineConfig.Version)
+	if workflowData.Engine.Version != "" {
+		t.Fatalf("Expected engine config version to remain empty (no mutation), got: %q", workflowData.Engine.Version)
 	}
 
 	// Find the install step
@@ -154,14 +155,14 @@ func TestCopilotEngineWithoutVersion(t *testing.T) {
 func TestCopilotEngineWithWebSearchWithoutPinnedVersionIncludesMinVersion(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name:         "test-workflow",
-		EngineConfig: &EngineConfig{},
-		Tools: map[string]any{
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{},
+		Tools: NewTools(map[string]any{
 			"web-search": nil,
-		},
+		}),
 	}
 
-	steps := engine.getInstallationSteps(workflowData, actionPinServices{compiledVersion: "v0.99.0"})
+	steps := engine.getInstallationSteps(NewMainEngineRun(workflowData), actionPinServices{compiledVersion: "v0.99.0"})
 
 	var installStep string
 	for _, step := range steps {
@@ -187,16 +188,16 @@ func TestCopilotEngineWithWebSearchExpressionVersionIncludesMinVersion(t *testin
 	engine := NewCopilotEngine()
 	expressionVersion := "${{ inputs.engine-version }}"
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			Version: expressionVersion,
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"web-search": nil,
-		},
+		}),
 	}
 
-	steps := engine.getInstallationSteps(workflowData, actionPinServices{compiledVersion: "v0.99.0"})
+	steps := engine.getInstallationSteps(NewMainEngineRun(workflowData), actionPinServices{compiledVersion: "v0.99.0"})
 
 	var installStep string
 	for _, step := range steps {
@@ -228,17 +229,17 @@ func TestCopilotEngineWithExpressionVersion(t *testing.T) {
 
 	expressionVersion := "${{ inputs.engine-version }}"
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			Version: expressionVersion,
 		},
 	}
 
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	// EngineConfig.Version must remain as the expression value.
-	if workflowData.EngineConfig.Version != expressionVersion {
-		t.Fatalf("Expected engine config version to remain %q, got: %q", expressionVersion, workflowData.EngineConfig.Version)
+	if workflowData.Engine.Version != expressionVersion {
+		t.Fatalf("Expected engine config version to remain %q, got: %q", expressionVersion, workflowData.Engine.Version)
 	}
 
 	// Find the install step
@@ -275,13 +276,13 @@ func TestCopilotEngineWithExpressionVersionAndCompiledVersion(t *testing.T) {
 
 	expressionVersion := "${{ inputs.engine-version }}"
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			Version: expressionVersion,
 		},
 	}
 
-	steps := engine.getInstallationSteps(workflowData, actionPinServices{compiledVersion: "v0.99.0"})
+	steps := engine.getInstallationSteps(NewMainEngineRun(workflowData), actionPinServices{compiledVersion: "v0.99.0"})
 
 	var installStep string
 	for _, step := range steps {
@@ -308,16 +309,16 @@ func TestCopilotEngineWithVersionAndByokFeature(t *testing.T) {
 	// engine.version must be honored even when the BYOK feature flag is enabled.
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			Version: "1.0.0",
 		},
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			string(constants.ByokCopilotFeatureFlag): true,
-		}}},
+		}},
 	}
 
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	var installStep string
 	for _, step := range steps {

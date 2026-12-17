@@ -67,8 +67,6 @@ safe-outputs:
 imports:
   - shared/otlp.md
   - shared/reporting.md
-features:
-  gh-aw-detection: true
 evals:
   - id: verse_posted
     question: Did the agent post a daily poetic verse about the gh-aw project to a discussion thread?

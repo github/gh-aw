@@ -67,7 +67,6 @@ imports:
 timeout-minutes: 45
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: sessions_analyzed
     question: Did the agent analyze GitHub Copilot coding agent sessions?

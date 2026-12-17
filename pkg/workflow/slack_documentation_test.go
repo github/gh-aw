@@ -151,7 +151,7 @@ func slackDocumentationCompiler(t *testing.T, content, relativePath string) (*Co
 	compiler := NewCompiler(WithNoEmit(true))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.version = "v0.0.0-1-gdc0f368c6c"
 	data, err := compiler.ParseWorkflowFile(path)
 	return compiler, data, path, err
@@ -173,8 +173,8 @@ func TestSlackDocumentationConsumerCompilation(t *testing.T) {
 			require.NotNil(t, config.SafeOutputs)
 			require.Nil(t, config.Context)
 			require.Equal(t, []string{"read-thread"}, config.Agent.ToolNames())
-			require.Contains(t, data.Tools, "slack")
-			require.NotContains(t, data.Tools, "connector-slack")
+			require.Contains(t, data.Tools.ToMap(), "slack")
+			require.NotContains(t, data.Tools.ToMap(), "connector-slack")
 			require.Equal(t, []string{"SLACK_READ_TOKEN"}, config.Agent.Secrets())
 			require.Equal(t, []string{"SLACK_WRITE_TOKEN"}, config.SafeOutputs.Secrets())
 			output, err := compiler.CompileToYAML(data, path)

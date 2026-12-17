@@ -2,20 +2,12 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/types"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var inputsLog = logger.New("workflow:inputs")
 
-// InputDefinition defines an input parameter for workflows, safe-jobs, and imported workflows.
-// This is a unified type that consolidates the common input schema used across:
-// - workflow_dispatch inputs (GitHub Actions native)
-// - safe-jobs inputs (safe-outputs.jobs.[name].inputs)
-// - imported workflow inputs (imports with inputs parameter)
-//
-// The structure follows the workflow_dispatch input schema from GitHub Actions:
-// https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#onworkflow_dispatchinputs
-type InputDefinition = types.InputDefinition
+type InputDefinition = model.InputDefinition
 
 // ParseInputDefinition parses an input definition from a map.
 // This is a shared helper function that handles the common parsing logic

@@ -3,31 +3,14 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var dispatchRepositoryLog = logger.New("workflow:dispatch_repository")
 
-// DispatchRepositoryToolConfig defines a single repository dispatch tool within dispatch_repository
-type DispatchRepositoryToolConfig struct {
-	Authorization       *SafeOutputAuthorization `yaml:"authorization,omitempty"`
-	Description         string                   `yaml:"description,omitempty"`          // Human-readable description
-	Workflow            string                   `yaml:"workflow"`                       // Target workflow name (for traceability and payload)
-	EventType           string                   `yaml:"event_type"`                     // repository_dispatch event_type
-	Repository          string                   `yaml:"repository,omitempty"`           // Single target repository (owner/repo)
-	AllowedRepositories []string                 `yaml:"allowed_repositories,omitempty"` // Multiple allowed target repositories
-	Inputs              map[string]any           `yaml:"inputs,omitempty"`               // Input schema (similar to workflow_dispatch inputs)
-	Max                 *string                  `yaml:"max,omitempty"`                  // Max dispatch executions (templatable int)
-	GitHubToken         string                   `yaml:"github-token,omitempty"`         // Optional override token
-	GitHubApp           *GitHubAppConfig         `yaml:"github-app,omitempty"`           // Optional per-tool GitHub App override
-	Staged              *TemplatableBool         `yaml:"staged,omitempty"`               // Templatable preview-only mode
-}
+type DispatchRepositoryToolConfig = model.DispatchRepositoryToolConfig
 
-// DispatchRepositoryConfig holds configuration for dispatching repository_dispatch events
-// Uses a map-of-tools pattern where each key defines a named dispatch tool
-type DispatchRepositoryConfig struct {
-	Authorization *SafeOutputAuthorization                 `yaml:"authorization,omitempty"`
-	Tools         map[string]*DispatchRepositoryToolConfig // Map of tool name to tool config
-}
+type DispatchRepositoryConfig = model.DispatchRepositoryConfig
 
 // parseDispatchRepositoryConfig parses dispatch-repository configuration from the safe-outputs map.
 func (c *Compiler) parseDispatchRepositoryConfig(outputMap map[string]any) *DispatchRepositoryConfig {

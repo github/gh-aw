@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-scan-fix-learn
-description: Recompute the measured data on the cracktro "Scan · Fix · Learn" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Scan · Fix · Learn" slide and update deck/scan-fix-learn.js.
 ---
 
 # Refresh: Scan · Fix · Learn
 
-Plan to recompute the slide's measured panel. Follow the installed Cracktro skill: never read `deck.js` whole; grep the marker, then `view_range`.
+Plan to recompute the slide's measured panel. Follow the installed Cracktro skill: never read `deck/scan-fix-learn.js` whole; grep the marker, then `view_range`.
 
 ## Workflows mined
 
@@ -19,7 +19,7 @@ Plan to recompute the slide's measured panel. Follow the installed Cracktro skil
 ## 1. Slide
 
 - Heading: `Scan · Fix · Learn` (process band). Kicker: "Continuous CI health · as built by the .NET runtime team".
-- Marker: `grep -n "// Scan → Fix → Learn" docs/public/cracktro/deck.js`.
+- Marker: `grep -n "// Scan → Fix → Learn" docs/public/cracktro/deck/scan-fix-learn.js`.
 - CSS prefixes: `sfm-` (measured panel, the only data); `sfl-` (illustrative loop, do not touch).
 - Data holders inside the slide block:
   - `const KBE_MONTHS = [["May", 65], ...]`: scanner issues per month (bars).
@@ -88,7 +88,7 @@ gh api "repos/$R/actions/workflows/ci-failure-scan.lock.yml/runs?per_page=1" --j
 
 ## 6. Validation
 
-- `node --check docs/public/cracktro/deck.js`.
+- `node --check docs/public/cracktro/deck/scan-fix-learn.js`.
 - Preview per SKILL.md (static server on a free port, browser canvas, slide hash). Confirm title and caption each fit on one line (`white-space: nowrap`) and the panel stays above the lane header (y < ~300 px).
 - Content rules: no `dotnet/runtime` or other `org/repo` strings, no 40-hex SHAs, no URLs, no people's names (agents and roles only); `cd docs && npx playwright test tests/talk.spec.ts`.
 

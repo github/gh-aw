@@ -41,7 +41,7 @@ func TestResolveAmbientFolders(t *testing.T) {
 		require.NoError(t, c.resolveAmbientFolders(frontmatter, data, imports))
 		assert.Equal(t, ambientfolders.Config{
 			Folders: []string{".squad", ".github/agents", ".config/agents", "src/context"},
-		}, data.Slices.AmbientFolders)
+		}, data.AmbientFolders)
 	})
 
 	t.Run("wraps wrong-type import error with import path", func(t *testing.T) {

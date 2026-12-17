@@ -7,11 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/slicedecode"
+	queue "github.com/github/gh-aw/pkg/workqueue"
 )
 
 const (
@@ -22,40 +21,20 @@ const (
 	// when tools.work-queue.schedule-pool is omitted.
 	DefaultSchedulePool = "default"
 
-	// MaxBackoff is the upper bound for tools.work-queue.backoff-size and backoff-step.
-	MaxBackoff = 4096
-
 	RoleObserver   = "observer"
 	RoleDispatcher = "dispatcher"
 	RoleWorker     = "worker"
-
-	DefaultIssuesLabel             = "work"
-	DefaultIssuesTitlePrefix       = "[WQ]"
-	DefaultIssuesOrphanedAfterDays = 30
-	MinIssuesOrphanedAfterDays     = 1
-	MaxIssuesOrphanedAfterDays     = 3650
-	MaxIssuesLabelBytes            = 33
-	MaxIssuesTitlePrefixBytes      = 80
 
 	// WorkerRunName is the compiler-reserved run-name for work-queue workers
 	// used to correlate dispatched runs with their Claim dispatch_id.
 	WorkerRunName = `run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.work_queue_assignment != '' && format('gh-aw work-queue {0}', fromJSON(inputs.work_queue_assignment).dispatch_id) || 'gh-aw work-queue unassigned' }}"`
 )
 
-// IssuesConfig holds work-queue Issue projection settings.
-type IssuesConfig struct {
-	Label             string
-	TitlePrefix       string
-	OrphanedAfterDays int
-}
-
 // Backoff holds the compiled producer backoff ladder. Env is its JSON encoding
 // for GH_AW_WORK_QUEUE_BACKOFF.
 type Backoff struct {
-	Size      int      `json:"size"`
-	Step      int      `json:"step,omitempty"`
-	Schedules []string `json:"schedules"`
-	Env       string   `json:"-"`
+	queue.BackoffConfig
+	Env string `json:"-"`
 }
 
 // ParseFacts captures the narrow frontmatter facts needed for work-queue policy
@@ -82,7 +61,7 @@ type Config struct {
 	HasBackoffSize                 bool
 	BackoffStep                    int
 	HasBackoffStep                 bool
-	Issues                         *IssuesConfig
+	Issues                         *queue.IssuesSettings
 	WorkflowIssuesDeclared         bool
 	RawMemory                      any
 	HasMemory                      bool
@@ -123,38 +102,37 @@ type ResolveOptions struct {
 // Resolved holds resolved work-queue state stored on WorkflowData.
 // Its zero value means tools.work-queue is not configured.
 type Resolved struct {
-	Config               Config
-	ParseFacts           ParseFacts
-	PolicyResolved       bool
-	PolicyJSON           string
-	Backoff              *Backoff
-	RepoIssuesConfigured bool
-	DryRunSuppressed     bool
-	decodeErr            error
-	invalidDeclaration   bool
+	Config         Config
+	ParseFacts     ParseFacts
+	PolicyResolved bool
+	Backoff        *Backoff
+	invalidValue   any
 }
 
-// Capture decodes queue settings while retaining any error for policy preparation.
-// This lets callers collect unrelated workflow metadata even if the queue is invalid.
+// Capture preserves only the offending source value when decoding fails.
+// Parse-only callers still get metadata; validation replays that declaration
+// at the policy boundary, even after other workflows have been parsed.
 func Capture(tools map[string]any, facts ParseFacts) Resolved {
 	cfg, err := DecodeFromTools(tools)
 	r := FromConfig(cfg, facts)
-	r.decodeErr = err
 	if err != nil {
-		r.invalidDeclaration, _ = InspectToolsDeclaration(tools)
+		r.invalidValue = tools[ToolName]
 	}
 	return r
 }
 
-// DecodeError reports a queue configuration error retained by Capture.
 func (r Resolved) DecodeError() error {
-	return r.decodeErr
+	if r.invalidValue == nil {
+		return nil
+	}
+	_, err := Decode(r.invalidValue)
+	return err
 }
 
 // RequiresMaintenance keeps queue reconciliation for a declared queue even
 // when its settings cannot be prepared.
 func (r Resolved) RequiresMaintenance() bool {
-	return !r.DryRunSuppressed && (r.Config.Enabled || r.invalidDeclaration)
+	return r.Config.Enabled || r.invalidValue != nil && r.invalidValue != false
 }
 
 // FromConfig builds an initial unresolved Resolved value from decoded config
@@ -168,7 +146,7 @@ func FromConfig(cfg Config, facts ParseFacts) Resolved {
 
 // Enabled reports whether tools.work-queue is active and not suppressed by dry-run.
 func (r Resolved) Enabled() bool {
-	return r.Config.Enabled && !r.DryRunSuppressed
+	return r.Config.Enabled
 }
 
 // IsWorker reports whether this workflow is an active declared work-queue worker.
@@ -210,7 +188,7 @@ func (r Resolved) EffectiveSchedulePool() string {
 
 // EffectiveIssues returns the active Issue projection settings, or nil when
 // Issue projection is disabled or work-queue is inactive.
-func (r Resolved) EffectiveIssues() *IssuesConfig {
+func (r Resolved) EffectiveIssues() *queue.IssuesSettings {
 	if !r.Enabled() {
 		return nil
 	}
@@ -220,7 +198,7 @@ func (r Resolved) EffectiveIssues() *IssuesConfig {
 // HasPolicy reports whether work-queue policy validation has completed and is
 // active (not suppressed by dry-run).
 func (r Resolved) HasPolicy() bool {
-	return r.PolicyResolved && !r.DryRunSuppressed
+	return r.PolicyResolved
 }
 
 // HasBackoff reports whether a compiled producer backoff ladder is active.
@@ -228,36 +206,31 @@ func (r Resolved) HasBackoff() bool {
 	return r.Enabled() && r.Backoff != nil
 }
 
-// ApplyRepoIssues applies repository-level aw.json work_queue.issues onto a
-// copy of r, rejecting conflicts with workflow-level tools.work-queue.issues.
-func (r Resolved) ApplyRepoIssues(raw any, repoConfigName string) (Resolved, error) {
-	if !r.Enabled() || r.RepoIssuesConfigured {
-		return r, nil
-	}
-	if r.Config.WorkflowIssuesDeclared {
-		return Resolved{}, fmt.Errorf("tools.work-queue.issues conflicts with %s work_queue.issues; configure Issues and labels only in aw.json", repoConfigName)
-	}
-	issues, err := DecodeIssues(raw)
-	if err != nil {
-		return Resolved{}, err
-	}
-	r.Config.Issues = issues
-	r.RepoIssuesConfigured = true
-	return r, nil
+// Bound is the repository policy for one workflow. Observers can mirror
+// Issues even when they have no worker policy to publish.
+type Bound struct {
+	Issues        *queue.IssuesSettings
+	PolicyJSON    string
+	ApprovalReads bool
 }
 
-// DryRun returns a copy of r with work-queue execution, compiled policy, and
-// producer backoff suppressed while keeping the original value unchanged.
-func (r Resolved) DryRun() Resolved {
-	if !r.Enabled() && !r.PolicyResolved && r.PolicyJSON == "" && r.Backoff == nil {
-		return r
+// Bind applies only an explicitly configured repository issues section.
+func Bind(r Resolved, issues any, repoConfigName string) (Bound, error) {
+	if !r.Enabled() || issues == nil {
+		return Bound{Issues: r.EffectiveIssues()}, nil
 	}
-	r.DryRunSuppressed = true
-	r.PolicyResolved = false
-	r.PolicyJSON = ""
-	r.Backoff = nil
-	return r
+	if r.Config.WorkflowIssuesDeclared {
+		return Bound{}, fmt.Errorf("tools.work-queue.issues conflicts with %s work_queue.issues; configure Issues and labels only in aw.json", repoConfigName)
+	}
+	cfg, err := queue.DecodeIssues(issues)
+	if err != nil {
+		return Bound{}, err
+	}
+	return Bound{Issues: cfg}, nil
 }
+
+// DryRun removes the queue from the render copy after declaration validation.
+func (Resolved) DryRun() Resolved { return Resolved{} }
 
 // InspectToolsDeclaration reports whether a raw (possibly unmerged) tools map
 // enables work-queue and whether it declares worker: true without enforcing
@@ -325,9 +298,9 @@ func decodeMap(m map[string]any) (Config, error) {
 	}
 	if rawIssues, exists := m["issues"]; exists {
 		cfg.WorkflowIssuesDeclared = true
-		issues, err := DecodeIssues(rawIssues)
+		issues, err := queue.DecodeIssues(rawIssues)
 		if err != nil {
-			return Config{}, err
+			return Config{}, fmt.Errorf("tools.work-queue.issues: %w", err)
 		}
 		cfg.Issues = issues
 	}
@@ -371,7 +344,7 @@ func decodeMap(m map[string]any) (Config, error) {
 func decodeBackoffFields(m map[string]any, cfg *Config) error {
 	if rawSize, hasSize := m["backoff-size"]; hasSize {
 		size, err := slicedecode.Int(rawSize, "tools.work-queue.backoff-size")
-		if err != nil || size < 1 || size > MaxBackoff {
+		if err != nil || size < 1 || size > queue.MaxBackoff {
 			return errors.New("tools.work-queue.backoff-size: must be an integer in 1..4096")
 		}
 		cfg.BackoffSize = size
@@ -379,71 +352,13 @@ func decodeBackoffFields(m map[string]any, cfg *Config) error {
 	}
 	if rawStep, hasStep := m["backoff-step"]; hasStep {
 		step, err := slicedecode.Int(rawStep, "tools.work-queue.backoff-step")
-		if err != nil || step < 1 || step > MaxBackoff {
+		if err != nil || step < 1 || step > queue.MaxBackoff {
 			return errors.New("tools.work-queue.backoff-step: must be an integer in 1..4096")
 		}
 		cfg.BackoffStep = step
 		cfg.HasBackoffStep = true
 	}
 	return nil
-}
-
-// DecodeIssues decodes and validates a tools.work-queue.issues or aw.json
-// work_queue.issues value.
-func DecodeIssues(raw any) (*IssuesConfig, error) {
-	if enabled, ok := raw.(bool); ok {
-		if !enabled {
-			return nil, nil
-		}
-		return &IssuesConfig{
-			Label:             DefaultIssuesLabel,
-			TitlePrefix:       DefaultIssuesTitlePrefix,
-			OrphanedAfterDays: DefaultIssuesOrphanedAfterDays,
-		}, nil
-	}
-	fields, ok := raw.(map[string]any)
-	if !ok || fields == nil {
-		return nil, errors.New("tools.work-queue.issues must be true, false, or an object with optional label, title_prefix, and orphaned_after_days fields")
-	}
-	result := &IssuesConfig{
-		Label:             DefaultIssuesLabel,
-		TitlePrefix:       DefaultIssuesTitlePrefix,
-		OrphanedAfterDays: DefaultIssuesOrphanedAfterDays,
-	}
-	for _, key := range slices.Sorted(maps.Keys(fields)) {
-		value := fields[key]
-		switch key {
-		case "orphaned_after_days":
-			days, err := slicedecode.Int(value, "tools.work-queue.issues.orphaned_after_days")
-			if err != nil || days < MinIssuesOrphanedAfterDays || days > MaxIssuesOrphanedAfterDays {
-				return nil, errors.New("tools.work-queue.issues.orphaned_after_days must be an integer between 1 and 3650")
-			}
-			result.OrphanedAfterDays = days
-		case "label", "title_prefix":
-			maxBytes := MaxIssuesLabelBytes
-			if key == "title_prefix" {
-				maxBytes = MaxIssuesTitlePrefixBytes
-			}
-			text, ok := value.(string)
-			if !ok || strings.TrimSpace(text) == "" || len(text) > maxBytes || strings.Contains(text, "${{") || hasControlChar(text) {
-				return nil, fmt.Errorf("tools.work-queue.issues.%s must be a nonblank literal of at most %d bytes", key, maxBytes)
-			}
-			if key == "label" {
-				result.Label = text
-			} else {
-				result.TitlePrefix = text
-			}
-		default:
-			return nil, fmt.Errorf("tools.work-queue.issues: unsupported field %q; use label, title_prefix, or orphaned_after_days", key)
-		}
-	}
-	return result, nil
-}
-
-func hasControlChar(s string) bool {
-	return strings.IndexFunc(s, func(r rune) bool {
-		return r < 32 || (r >= 127 && r <= 159)
-	}) >= 0
 }
 
 // Resolve validates work-queue policy rules and compiles producer backoff
@@ -527,11 +442,11 @@ func resolveBackoff(cfg Config, opts ResolveOptions, role string, scheduledWorke
 	if len(schedules) == 0 {
 		return nil, errors.New("tools.work-queue.backoff-size: on.schedule interval cannot be doubled")
 	}
-	backoff := &Backoff{
+	backoff := &Backoff{BackoffConfig: queue.BackoffConfig{
 		Size:      cfg.BackoffSize,
 		Step:      cfg.BackoffStep,
 		Schedules: schedules,
-	}
+	}}
 	encoded, err := json.Marshal(backoff)
 	if err != nil {
 		return nil, fmt.Errorf("tools.work-queue.backoff-size: %w", err)

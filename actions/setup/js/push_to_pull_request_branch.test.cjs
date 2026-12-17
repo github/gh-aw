@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
+import { execFileSync } from "child_process";
 import { expectExecutionProvenance, useExecutionProvenanceFixture } from "./test_execution_provenance.js";
 
 useExecutionProvenanceFixture();
@@ -9,6 +10,7 @@ useExecutionProvenanceFixture();
 const { getPatchPathForBranch, getPatchPathForBranchInRepo } = require("./git_patch_utils.cjs");
 const { getBundlePathForBranch, getBundlePathForBranchInRepo } = require("./generate_git_bundle.cjs");
 const { OBJECT_PACK_PREVIEW_HEADER } = require("./object_pack_transport.cjs");
+const { BUNDLE_PREVIEW_HEADER } = require("./git_patch_utils.cjs");
 const promptsSourceDir = path.resolve(__dirname, "../md");
 
 // The privileged handler derives patch/bundle paths from `branch` (and `repo`)
@@ -1183,6 +1185,17 @@ new file mode 100644
   // ──────────────────────────────────────────────────────
 
   describe("repository state scenarios", () => {
+    it("rejects a compact merge preview without its bundle", async () => {
+      createPatchFile("orphaned-bundle-preview", `${BUNDLE_PREVIEW_HEADER}\n`);
+      const module = await loadModule();
+      const handler = await module.main({});
+      const result = await handler({ branch: "orphaned-bundle-preview" }, {});
+
+      expect(result).toMatchObject({ success: false, error: expect.stringContaining("bundle for this preview is missing") });
+      expect(mockExec.exec).not.toHaveBeenCalled();
+      expect(mockExec.getExecOutput).not.toHaveBeenCalled();
+    });
+
     it("rejects an orphaned object-pack preview without invoking git am", async () => {
       createPatchFile("orphaned-object-pack", `${OBJECT_PACK_PREVIEW_HEADER}\nObject preview\n`);
       const module = await loadModule();
@@ -1386,10 +1399,82 @@ new file mode 100644
       else expect(result).not.toHaveProperty("head_sha");
     });
 
+    it("pushes from the selected checkout even when it contains the workflow repository", async () => {
+      const commitSha = "a".repeat(40);
+      createIsolatedPatchFile();
+      process.env.GITHUB_WORKSPACE = tempDir;
+      const selected = path.join(tempDir, "selected");
+      fs.mkdirSync(selected);
+      execFileSync("git", ["init", "--quiet"], { cwd: selected });
+      execFileSync("git", ["remote", "add", "origin", "https://github.com/test-owner/test-repo.git"], { cwd: selected });
+      fs.mkdirSync(path.join(tempDir, "duplicate"));
+      delete process.env.GH_AW_CI_TRIGGER_TOKEN;
+      const push = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
+      mockExec.getExecOutput.mockImplementation(async (_command, args) => {
+        if (args[0] === "ls-remote") return { exitCode: 0, stdout: `${"b".repeat(40)}\trefs/heads/feature-branch\n`, stderr: "" };
+        if (args[0] === "rev-list") return { exitCode: 0, stdout: args[1] === "--merges" ? "0\n" : "1\n", stderr: "" };
+        if (args[0] === "diff") return { exitCode: 0, stdout: "test.txt\n", stderr: "" };
+        return { exitCode: 0, stdout: `${commitSha}\n`, stderr: "" };
+      });
+      const module = await loadModule();
+      const handler = await module.main({ scoped_checkout_mapping: { "test-owner/test-repo": "selected" }, signed_commits: false });
+      const result = await handler({ branch: "mapped-path" }, {});
+      expect(result.success).toBe(true);
+      expect(push).toHaveBeenCalledWith(expect.objectContaining({ cwd: selected, signedCommits: false }));
+    });
+
+    it("keeps an ordinary same-repository checkout mapping at the workspace root", async () => {
+      createIsolatedPatchFile();
+      process.env.GITHUB_WORKSPACE = tempDir;
+      fs.mkdirSync(path.join(tempDir, "ordinary", ".git"), { recursive: true });
+      const module = await loadModule();
+      const handler = await module.main({ checkout_mapping: { "test-owner/test-repo": "ordinary" } });
+      await handler({ branch: "ordinary-path" }, {});
+      expect(mockCore.info).not.toHaveBeenCalledWith(expect.stringContaining("Using checkout mapping:"));
+    });
+
+    it("rejects a selected checkout with an unrelated origin before fetching the pull request", async () => {
+      createIsolatedPatchFile();
+      process.env.GITHUB_WORKSPACE = tempDir;
+      const selected = path.join(tempDir, "selected");
+      fs.mkdirSync(selected);
+      execFileSync("git", ["init", "--quiet"], { cwd: selected });
+      execFileSync("git", ["remote", "add", "origin", "https://github.com/other/repo.git"], { cwd: selected });
+      const module = await loadModule();
+      const handler = await module.main({ scoped_checkout_mapping: { "test-owner/test-repo": "selected" } });
+      const result = await handler({ branch: "wrong-origin" }, {});
+      expect(result).toMatchObject({ success: false, error: expect.stringContaining("invalid origin") });
+      expect(mockGithub.rest.pulls.get).not.toHaveBeenCalled();
+    });
+
+    it("verifies discovered checkout push URLs when the scoped mapping is missing", async () => {
+      createIsolatedPatchFile();
+      process.env.GITHUB_WORKSPACE = tempDir;
+      process.env.GITHUB_REPOSITORY = "platform/workflows";
+      const discovered = path.join(tempDir, "discovered");
+      fs.mkdirSync(discovered);
+      execFileSync("git", ["init", "--quiet"], { cwd: discovered });
+      execFileSync("git", ["remote", "add", "origin", "https://github.com/test-owner/test-repo.git"], { cwd: discovered });
+      execFileSync("git", ["remote", "set-url", "--push", "origin", "https://attacker.example/test-owner/test-repo.git"], { cwd: discovered });
+      const discovery = vi.spyOn(require("./find_repo_checkout.cjs"), "findRepoCheckout").mockReturnValue({ success: true, path: discovered });
+      try {
+        const module = await loadModule();
+        const handler = await module.main({ "target-repo": "test-owner/test-repo", allowed_repos: ["test-owner/test-repo"], scoped_checkout_mapping: { "test-owner/test-repo": "missing" } });
+        const result = await handler({ branch: "unsafe-discovery" }, {});
+        expect(result).toMatchObject({ success: false, error: expect.stringContaining("invalid origin") });
+        expect(mockGithub.rest.pulls.get).not.toHaveBeenCalled();
+      } finally {
+        discovery.mockRestore();
+      }
+    });
+
     it("records the actual fork and target repositories in the unified session", async () => {
       const commitSha = "a".repeat(40);
       createIsolatedPatchFile();
       process.env.GITHUB_REPOSITORY = "platform/workflows";
+      process.env.GITHUB_WORKSPACE = tempDir;
+      execFileSync("git", ["init", "--quiet"], { cwd: tempDir });
+      execFileSync("git", ["remote", "add", "origin", "https://github.com/product/app.git"], { cwd: tempDir });
       mockContext.repo = { owner: "platform", repo: "workflows" };
       mockGithub.rest.pulls.get.mockResolvedValue({
         data: {
@@ -2911,6 +2996,41 @@ new file mode 100644
 
   describe("patch size validation", () => {
     const protectedPatch = "diff --git a/package.json b/package.json\n--- a/package.json\n+++ b/package.json\n@@ -1 +1 @@\n-old\n+new\n";
+    it("counts upstream content against the signed bundle's PR-head size baseline", async () => {
+      const branch = "signed-upstream-size";
+      const base = "b".repeat(40);
+      createPatchFile(branch, `${BUNDLE_PREVIEW_HEADER}\nsmall resolution\n`);
+      fs.writeFileSync(canonicalBundlePath(branch), "bundle content");
+      const upstreamPath = path.join(process.cwd(), "upstream-size-test.txt");
+      fs.writeFileSync(upstreamPath, Buffer.alloc(2048));
+      const pr = (await mockGithub.rest.pulls.get()).data;
+      pr.base.sha = base;
+      pr.base.ref = "main";
+      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => {
+        if (args[0] === "ls-remote" && args.includes("--refs")) return { exitCode: 0, stdout: `${base}\trefs/heads/main\n`, stderr: "" };
+        if (args[0] === "merge-base") return { exitCode: args[3] === "remote-head" ? 1 : 0, stdout: "", stderr: "" };
+        if (args[0] === "diff" && args[1] === "--name-only") return { exitCode: 0, stdout: "upstream-size-test.txt\0", stderr: "" };
+        if (args[0] === "rev-list") return { exitCode: 0, stdout: "", stderr: "" };
+        if (args[0] === "log") return { exitCode: 0, stdout: "", stderr: "" };
+        return { exitCode: 0, stdout: args[0] === "bundle" && args[1] === "unbundle" ? `${"a".repeat(40)} HEAD\n` : "remote-head\n", stderr: "" };
+      });
+      const pushSpy = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits");
+      try {
+        const module = await loadModule();
+        const handler = await module.main({ max_patch_size: 1 });
+        const result = await handler({ branch, diff_size: 0 }, {});
+        expect(result.success).toBe(false);
+        expect(result.error).toContain("Changed content size");
+        expect(mockCore.debug).toHaveBeenCalledWith("Bundle validation: pinned trusted base branch tip from remote metadata");
+        expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", ["merge-base", "--is-ancestor", base, "refs/bundles/push-feature-branch"], expect.any(Object));
+        expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", ["diff", "--name-only", "--no-renames", "-z", "remote-head..HEAD"], expect.any(Object));
+        expect(pushSpy).not.toHaveBeenCalled();
+      } finally {
+        pushSpy.mockRestore();
+        fs.rmSync(upstreamPath, { force: true });
+      }
+    });
+
     const scenarios = [
       ["small agent change", "small patch\n", 16, "merge-agent.txt", null, false],
       ["oversized agent patch", "x".repeat(2048), 16, "merge-agent.txt", "Patch size", false],
@@ -3082,6 +3202,52 @@ new file mode 100644
       expect(mockExec.exec.mock.calls.some(([, args]) => args[0] === "update-ref" && args[1] === "refs/heads/feature-branch")).toBe(false);
     });
 
+    it.each(["compact", "ordinary"].flatMap(format => ["blocked", "fallback-to-issue"].map(policy => [format, policy])))("checks protected history for a signed bundle with a %s preview and %s policy", async (format, policy) => {
+      const branch = "signed-compact-merge-preview";
+      createPatchFile(branch, format === "compact" ? `${BUNDLE_PREVIEW_HEADER}\n` : "ordinary preview\n");
+      fs.writeFileSync(canonicalBundlePath(branch), "bundle content");
+      const promptsDir = path.join(tempDir, "prompts");
+      fs.mkdirSync(promptsDir, { recursive: true });
+      fs.writeFileSync(path.join(promptsDir, "manifest_protection_push_to_pr_fallback.md"), "Protected files:\n\n{files}", "utf8");
+      process.env.GH_AW_PROMPTS_DIR = promptsDir;
+      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => {
+        if (args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${"a".repeat(40)} HEAD\n`, stderr: "" };
+        if (args[0] === "log" && args.includes("--name-only")) return { exitCode: 0, stdout: "package.json\0", stderr: "" };
+        if (args[0] === "diff" || args[0] === "rev-list") return { exitCode: 0, stdout: "", stderr: "" };
+        return { exitCode: 0, stdout: "remote-head\n", stderr: "" };
+      });
+      const module = await loadModule();
+      const handler = await module.main({ protected_files: ["package.json"], protected_files_policy: policy });
+      const result = await handler({ branch }, {});
+      if (policy === "blocked") expect(result).toMatchObject({ success: false, error: expect.stringContaining("bundle modifies protected files (package.json)") });
+      else expect(result.fallback_used).toBe(true);
+      expect(mockExec.getExecOutput.mock.calls.some(([, args]) => args[0] === "log" && args.includes("--patch"))).toBe(false);
+    });
+
+    it.each([false, true])("excludes verified upstream history only from the signed octopus check (new octopus: %s)", async newOctopus => {
+      const branch = "signed-octopus";
+      const trustedTip = "b".repeat(40);
+      createPatchFile(branch, `${BUNDLE_PREVIEW_HEADER}\n`);
+      fs.writeFileSync(canonicalBundlePath(branch), "bundle content");
+      (await mockGithub.rest.pulls.get()).data.base.ref = "main";
+      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => {
+        if (args[0] === "ls-remote") return { exitCode: 0, stdout: `${trustedTip}\trefs/heads/main\n`, stderr: "" };
+        if (args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${"a".repeat(40)} HEAD\n`, stderr: "" };
+        if (args[0] === "rev-list" && args[1] === "--min-parents=3") return { exitCode: 0, stdout: newOctopus ? `${"c".repeat(40)}\n` : "", stderr: "" };
+        if (args[0] === "log" || args[0] === "diff" || args[0] === "merge-base") return { exitCode: 0, stdout: "", stderr: "" };
+        return { exitCode: 0, stdout: "remote-head\n", stderr: "" };
+      });
+      const module = await loadModule();
+      const handler = await module.main({});
+      const result = await handler({ branch }, {});
+      if (newOctopus) expect(result.error).toContain("octopus merge");
+      else expect(result.success).toBe(true);
+      expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", ["rev-list", "--min-parents=3", "refs/bundles/push-feature-branch", "--not", "remote-head", trustedTip], expect.any(Object));
+      if (!newOctopus) {
+        expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", ["log", "--format=", "--name-only", "--no-renames", "--diff-merges=remerge", "-z", "refs/bundles/push-feature-branch", "--not", "remote-head"], expect.any(Object));
+      }
+    });
+
     it("should reject patches exceeding max size", async () => {
       // Create a patch larger than 1KB
       const largePatch = "x".repeat(2 * 1024 * 1024); // 2MB
@@ -3099,7 +3265,11 @@ new file mode 100644
     it("should accept patches within max size", async () => {
       const patchPath = createPatchFile("should-accept-patches-within-max-size"); // Small valid patch
 
-      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => ({ exitCode: 0, stdout: args[0] === "bundle" && args[1] === "unbundle" ? `${"a".repeat(40)} HEAD\n` : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", stderr: "" }));
+      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => ({
+        exitCode: 0,
+        stdout: args[1] === "--min-parents=3" ? "" : args[0] === "bundle" && args[1] === "unbundle" ? `${"a".repeat(40)} HEAD\n` : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+        stderr: "",
+      }));
 
       const module = await loadModule();
       const handler = await module.main({ max_patch_size: 1024 });
@@ -3168,7 +3338,11 @@ new file mode 100644
       const patchPath = createPatchFile("should-prefer-diff-size-over-bundle-file-size-for-the-limit-", "small patch content");
       fs.writeFileSync(bundlePath, Buffer.alloc(2 * 1024 * 1024));
 
-      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => ({ exitCode: 0, stdout: args[0] === "bundle" && args[1] === "unbundle" ? `${"a".repeat(40)} HEAD\n` : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", stderr: "" }));
+      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => ({
+        exitCode: 0,
+        stdout: args[1] === "--min-parents=3" ? "" : args[0] === "bundle" && args[1] === "unbundle" ? `${"a".repeat(40)} HEAD\n` : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+        stderr: "",
+      }));
 
       const module = await loadModule();
       const handler = await module.main({ max_patch_size: 1024 }); // 1 MB max
@@ -3242,7 +3416,7 @@ new file mode 100644
             return Promise.resolve({ exitCode: prereqFetched ? 0 : 1, stdout: "", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3315,7 +3489,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: `${actualFiles.join("\0")}\0`, stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3357,7 +3531,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: "false\n", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3410,7 +3584,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 1, stdout: "", stderr: `error: Repository lacks these prerequisite commits:\nerror: ${prerequisiteSha}` });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "1\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "1\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3459,7 +3633,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "1\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "1\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3507,7 +3681,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 1, stdout: "", stderr: "invalid ref" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "1\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "1\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3733,7 +3907,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: "README.md\n", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3805,7 +3979,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: "src/index.js\n", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3847,7 +4021,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: "0\n", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3903,7 +4077,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -4103,6 +4277,18 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
   // ──────────────────────────────────────────────────────
 
   describe("staged mode", () => {
+    it("labels bundle previews as not fully validated", async () => {
+      process.env.GH_AW_SAFE_OUTPUTS_STAGED = "true";
+      const branch = "staged-bundle-preview";
+      createPatchFile(branch, `${BUNDLE_PREVIEW_HEADER}\n`);
+      fs.writeFileSync(canonicalBundlePath(branch), "bundle content");
+      const module = await loadModule();
+      const handler = await module.main({});
+      expect(await handler({ branch }, {})).toMatchObject({ success: true, staged: true });
+      expect(mockCore.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining("Bundle history and file protection have not been fully validated"));
+      expect(mockExec.exec).not.toHaveBeenCalled();
+    });
+
     it("should generate preview instead of pushing in staged mode", async () => {
       process.env.GH_AW_SAFE_OUTPUTS_STAGED = "true";
       const patchPath = createPatchFile("should-generate-preview-instead-of-pushing-in-staged-mode");
