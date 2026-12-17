@@ -37,9 +37,6 @@ func (c *Compiler) buildConclusionJob(data *WorkflowData, mainJobName string, sa
 	if err := validateConclusionIssueReporting(data); err != nil {
 		return nil, err
 	}
-	if !c.compileState.dryRunNarrowed {
-		data = c.dryRunWorkflowData(data)
-	}
 	conditionData := data
 	data = withoutConclusionIssueReporting(data)
 	job, err := c.buildConclusionContent(data, mainJobName, safeOutputJobNames)
@@ -285,12 +282,13 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 	steps = append(steps, buildUsageArtifactCollectionStep(mainJobName)...)
 	// Admission still runs in dry-run mode; record its decision without applying
 	// its budget to agent, detection, or evals execution.
-	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", c.admissionEnabled(data), hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.EffectiveTools().LSP.StructuralDiffs, data.StructuralDiffCrossRunFingerprints(), c.getActionPin, usageEnv...)...)
+	admission := c.compileState.features.admission
+	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", admission, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.EffectiveTools().LSP.StructuralDiffs, data.StructuralDiffCrossRunFingerprints(), c.getActionPin, usageEnv...)...)
 	steps = append(steps, buildUsageArtifactUploadStep(prefix, usesExperimentsBroker(data), c.getActionPin)...)
 	if !c.ghesArtifactCompat {
 		steps = append(steps, buildUnifiedSessionArtifactUploadStep(prefix, c.getActionPin)...)
 	}
-	if c.admissionEnabled(data) {
+	if admission {
 		if err := validateAdmissionWorkflowHashes(data); err != nil {
 			return nil, err
 		}

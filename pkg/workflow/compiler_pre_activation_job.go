@@ -151,12 +151,13 @@ func (c *Compiler) buildPreActivationCheckSteps(data *WorkflowData, steps []stri
 		return steps
 	}
 
-	compilerActivationJobsLog.Printf("Adding stop-time check step: stop_time=%s", c.stopTime(data))
+	stopTime := data.Triggers.RunGating.StopAfter
+	compilerActivationJobsLog.Printf("Adding stop-time check step: stop_time=%s", stopTime)
 	steps = append(steps, "      - name: Check stop-time limit\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckStopTimeStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_STOP_TIME: %q\n", stringutil.StripANSI(c.stopTime(data))))
+	steps = append(steps, fmt.Sprintf("          GH_AW_STOP_TIME: %q\n", stringutil.StripANSI(stopTime)))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
 	steps = append(steps, "        with:\n")
 	steps = append(steps, "          script: |\n")

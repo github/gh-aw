@@ -2,16 +2,16 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
-	"github.com/github/gh-aw/pkg/workflow/feature/observability"
-	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
+// Only decisions needed across phases survive on the build. Routing is bound
+// at entry for hashing, queue policy during validation for jobs and the result,
+// and admission at render time for activation, conclusion and the manifest.
 type featureBindings struct {
-	gates     rungating.Bound
 	adaptive  modelpolicy.AdaptiveSetting
-	telemetry observability.Resolved
 	queue     workqueueslice.Bound
+	admission bool
 }
 
 // Routing must be bound before computing the generation hash, not just before
@@ -28,18 +28,23 @@ func (c *Compiler) bindAdaptiveRouting(data *WorkflowData) modelpolicy.AdaptiveS
 	return adaptive
 }
 
-// Project the bound features onto a render copy so a later compilation can
-// use a different host.
+func (c *Compiler) needsRoutingHash() bool {
+	return c.compileState.features.adaptive.Enabled && !c.compileState.policy.UseSamples && !c.dryRun
+}
+
+// Bind the deadline against this source's prior lock for pre-activation and
+// the header. Dry-run narrowing later drops engine admission overrides, not
+// the admission checks themselves.
 func (c *Compiler) bindRenderFeatures(data *WorkflowData, path string) (*WorkflowData, error) {
 	gates, _, err := c.bindRunGating(data.Triggers.RunGating, path)
 	if err != nil {
 		return nil, err
 	}
 	features := &c.compileState.features
-	features.gates = gates
-	features.telemetry = observability.Bind(data.Observability, c.dryRun)
+	features.admission = gates.Admission
 	render := *data
-	render.Triggers.RunGating.Admission = features.gates.Admission
+	render.Triggers.RunGating.Admission = gates.Admission
+	render.Triggers.RunGating.StopAfter = gates.StopTime
 	render.ModelPolicy.AdaptiveSetting = features.adaptive
 	if features.queue.Issues != nil {
 		tools := *data.EffectiveTools()

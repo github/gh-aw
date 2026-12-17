@@ -104,7 +104,6 @@ func (c *Compiler) startCompile(workflowData *WorkflowData, file fileInputs) (en
 	c.sandboxedSteps.count = workflowData.SandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
 	c.compileState = compileState{
-		active:          true,
 		cache:           &buildCache{},
 		policy:          compilePolicy{Strict: c.workflowStrict(workflowData), UseSamples: c.effectiveUseSamples(workflowData)},
 		features:        featureBindings{adaptive: c.bindAdaptiveRouting(workflowData)},
@@ -196,6 +195,11 @@ func (c *Compiler) configureGHESCompatibility() {
 //   - validatePermissions: permissions parsing, MCP tool constraints, workflow_run security
 //   - validateToolConfiguration: safe-outputs, GitHub tools, dispatches, and resources
 func (c *Compiler) validateWorkflowData(engines engineBinding, workflowData *WorkflowData, markdownPath string) error {
+	if isCopilotSDKMode(workflowData) && workflowData.Engine.Driver == "" {
+		if err := validateCopilotSDKEngineArgs(workflowData); err != nil {
+			return formatCompilerError(markdownPath, "error", err.Error(), err)
+		}
+	}
 	if err := c.validateWebhookWorkflow(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
