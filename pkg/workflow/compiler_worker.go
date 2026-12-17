@@ -30,8 +30,11 @@ func (c *Compiler) FinishWorkerBatch() {
 func (c *Compiler) CloneForWorker() *Compiler {
 	out := &deferredWorkflowOutput{}
 	w := &Compiler{
+		baseCatalog: c.baseCatalog,
+		configuredModelValidator: c.configuredModelValidator,
+		compilerInputs: compilerInputs{
 		worker: out, diagnosticSink: diagnosticSink{writer: out},
-		compilerBuild: c.compilerBuild, defaultGHHost: c.defaultGHHost, baseCatalog: c.baseCatalog,
+		compilerBuild: c.compilerBuild, defaultGHHost: c.defaultGHHost,
 		stringInput: c.stringInput, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
 		engineOverride: c.engineOverride, customOutput: c.customOutput, environmentOverride: c.environmentOverride,
 		skipValidation: c.skipValidation, lint: c.lint, noEmit: c.noEmit, readOnly: c.readOnly,
@@ -51,7 +54,8 @@ func (c *Compiler) CloneForWorker() *Compiler {
 		actionCache: c.actionCache, actionResolver: c.actionResolver, actionCacheCleared: c.actionCacheCleared,
 		actionAdvisories: c.actionAdvisories, ownerTypeCache: c.ownerTypeCache,
 		engineReleaseCache: c.engineReleaseCache, engineReleaseClient: c.engineReleaseClient,
-		engineReleaseNow: c.engineReleaseNow, configuredModelValidator: c.configuredModelValidator,
+		engineReleaseNow: c.engineReleaseNow,
+		},
 	}
 	w.initLocalState(c.priorManifests)
 	w.SetContext(c.ctx)
@@ -118,7 +122,7 @@ func (out *deferredWorkflowOutput) emitPinWarning(key, message string) {
 
 // Keep diagnostics in order relative to release warnings, whose attribution,
 // diagnostic and count are decided together on the parent.
-func (c *Compiler) recordDiagnostic(d CompilerDiagnostic) {
+func (c *compilerInputs) recordDiagnostic(d CompilerDiagnostic) {
 	if c.worker != nil {
 		c.worker.enqueue(func(parent *Compiler) {
 			parent.recordDiagnostic(d)
@@ -195,7 +199,7 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 		}
 	}
 	if out.postLint != nil {
-		out.postLint.publish(c)
+		out.postLint.publish(&c.compilerInputs)
 	}
 	if out.lockFile == "" {
 		return false, nil

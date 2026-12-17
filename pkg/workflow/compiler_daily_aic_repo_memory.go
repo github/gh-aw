@@ -9,7 +9,7 @@ import (
 // the repo-memory ledger from the trusted push_repo_memory job. It runs after
 // downstream usage artifacts are available and after deleting any agent-supplied
 // ledger files from the downloaded repo-memory artifact.
-func (c *Compiler) generateDailyAICRepoMemoryLedgerSteps(data *WorkflowData, hasEvals bool) []string {
+func (c *compilation) generateDailyAICRepoMemoryLedgerSteps(data *WorkflowData, hasEvals bool) []string {
 	entry, ok := dailyAICRepoMemoryEntry(data)
 	if !ok {
 		return nil
@@ -76,7 +76,7 @@ func buildDailyAICRepoMemoryHydrationSteps(entry RepoMemoryEntry, ledgerDir, hyd
 	}
 }
 
-func (c *Compiler) buildDailyAICRepoMemoryAppendStep(data *WorkflowData, ledgerDir string) string {
+func (c *compilation) buildDailyAICRepoMemoryAppendStep(data *WorkflowData, ledgerDir string) string {
 	var builder strings.Builder
 	builder.WriteString("      - name: Append daily AIC repo-memory ledger\n")
 	builder.WriteString("        if: always()\n")

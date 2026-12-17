@@ -111,7 +111,7 @@ func connectorSecretExpression(config *WorkflowConnector, secret string) string 
 	return "${{ secrets." + secret + " }}"
 }
 
-func (c *Compiler) connectorGitHubAppSteps(data *WorkflowData, phase string) []string {
+func (c *compilation) connectorGitHubAppSteps(data *WorkflowData, phase string) []string {
 	_, mintEnabled := connectorMintCondition(c, data, phase)
 	if !mintEnabled {
 		return nil

@@ -113,7 +113,7 @@ func (c *Compiler) validatePythonPackagesWithPip(packages []string, packageType 
 }
 
 // validatePipPackages validates that pip packages are available on PyPI
-func (c *Compiler) validatePipPackages(workflowData *WorkflowData) error {
+func (c *compilerInputs) validatePipPackages(workflowData *WorkflowData) error {
 	packages := extractPipPackages(workflowData)
 	if len(packages) == 0 {
 		pipValidationLog.Print("No pip packages to validate")
@@ -178,7 +178,7 @@ func validateUvPackageNames(packages []string) error {
 }
 
 // validateUvPackages validates that uv packages are available
-func (c *Compiler) validateUvPackages(workflowData *WorkflowData) error {
+func (c *compilerInputs) validateUvPackages(workflowData *WorkflowData) error {
 	packages := extractUvPackages(workflowData)
 	if len(packages) == 0 {
 		pipValidationLog.Print("No uv packages to validate")

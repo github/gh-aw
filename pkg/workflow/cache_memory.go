@@ -423,7 +423,7 @@ func buildCacheMemoryPromptSection(config *CacheMemoryConfig) *PromptSection {
 
 // buildUpdateCacheMemoryJob builds a job that updates cache-memory after detection passes
 // This job downloads cache-memory artifacts and saves them to GitHub Actions cache
-func (c *Compiler) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
+func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
 	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return nil, nil
 	}

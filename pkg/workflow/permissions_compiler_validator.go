@@ -60,7 +60,7 @@ var permissionsCompilerLog = logger.New("workflow:permissions_compiler_validator
 // permissions, GitHub App-only constraints, MCP app write restrictions, workflow_run
 // branch security, GitHub MCP toolset permissions, and the id-token write reminder.
 // It returns the parsed *Permissions for reuse in subsequent validation steps.
-func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath string) (*Permissions, error) { //nolint:largefunc // Orchestrates the ordered permission validation pipeline.
+func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPath string) (*Permissions, error) { //nolint:largefunc // Orchestrates the ordered permission validation pipeline.
 	workflowPermissions := workflowData.Permissions
 	if workflowPermissions == nil {
 		workflowPermissions = NewPermissions()
@@ -211,7 +211,7 @@ type ownerTypeCache struct {
 }
 
 // Count every occurrence, but only publish a changed fingerprint for each path.
-func (c *Compiler) emitPermissionWarning(path, fingerprint, message string) {
+func (c *compilerInputs) emitPermissionWarning(path, fingerprint, message string) {
 	if fingerprint == "" {
 		fingerprint = message
 	}
@@ -236,7 +236,7 @@ func (c *Compiler) emitPermissionWarning(path, fingerprint, message string) {
 // when the API call fails (e.g. no authentication, network error). This fail-safe
 // default ensures the copilot-requests tip continues to be shown whenever the owner
 // type cannot be determined, preserving prior behavior.
-func (c *Compiler) repositoryOwnerIsIndividualUser() bool {
+func (c *compilerInputs) repositoryOwnerIsIndividualUser() bool {
 	slug := c.currentInputs().repositorySlug
 	owner, repo, ok := strings.Cut(slug, "/")
 	if !ok || owner == "" || repo == "" {

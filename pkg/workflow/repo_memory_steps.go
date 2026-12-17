@@ -231,7 +231,7 @@ func addRepoMemoryBaseCommitOutputs(outputs map[string]string, data *WorkflowDat
 }
 
 // generateRepoMemorySteps generates git steps for the repo-memory configuration
-func (c *Compiler) generateRepoMemorySteps(builder *strings.Builder, data *WorkflowData, jobName string) {
+func (c *compilation) generateRepoMemorySteps(builder *strings.Builder, data *WorkflowData, jobName string) {
 	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return
 	}
@@ -298,7 +298,7 @@ func generateRepoMemoryBaselineValidationSteps(builder *strings.Builder, data *W
 	}
 }
 
-func (c *Compiler) generateRepoMemoryStepsForAgent(builder *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateRepoMemoryStepsForAgent(builder *strings.Builder, data *WorkflowData) {
 	c.generateRepoMemorySteps(builder, data, string(constants.AgentJobName))
 	generateRepoMemoryBaselineValidationSteps(builder, data)
 }

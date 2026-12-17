@@ -15,7 +15,7 @@ func workQueueProjectorPermissions() *Permissions {
 	return permissions
 }
 
-func (c *Compiler) workQueueProjectorTokenSteps(data *WorkflowData, job string) []string {
+func (c *compilation) workQueueProjectorTokenSteps(data *WorkflowData, job string) []string {
 	if data.SafeOutputs == nil || data.SafeOutputs.GitHubApp == nil {
 		return nil
 	}
@@ -30,7 +30,7 @@ func (c *Compiler) workQueueProjectorTokenSteps(data *WorkflowData, job string) 
 }
 
 // workQueueProjectorToken is the credential a job's queue step projects Issues with.
-func (c *Compiler) workQueueProjectorToken(data *WorkflowData, job string) string {
+func (c *compilerInputs) workQueueProjectorToken(data *WorkflowData, job string) string {
 	if usesTokenBrokerSafeOutputs(data) {
 		if job == "activation" {
 			return "${{ steps.work-queue-activation-broker-token.outputs.token }}"

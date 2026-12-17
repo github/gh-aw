@@ -65,7 +65,7 @@ func nestedPublicationAlertLine(source string, afterLine int) int {
 	return 0
 }
 
-func (c *Compiler) warnNestedPublicationAlerts(config *SafeOutputsConfig, path string) {
+func (c *compilerInputs) warnNestedPublicationAlerts(config *SafeOutputsConfig, path string) {
 	if config == nil {
 		return
 	}

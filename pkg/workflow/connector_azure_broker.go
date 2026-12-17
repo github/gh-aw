@@ -38,7 +38,7 @@ func connectorAzurePrivateDirEnv(index int) string {
 
 // Each broker handles one fixed credential. Only its directory (never an
 // assertion, token or OIDC request pair) crosses the runner/adapter boundary.
-func (c *Compiler) connectorAzureBrokerSteps(data *WorkflowData, phase string, teardown bool) []string {
+func (c *compilation) connectorAzureBrokerSteps(data *WorkflowData, phase string, teardown bool) []string {
 	var steps []string
 	var peers []string
 	if !teardown {
@@ -121,7 +121,7 @@ func (c *Compiler) connectorAzureBrokerSteps(data *WorkflowData, phase string, t
 	return steps
 }
 
-func (c *Compiler) connectorAzureBrokerAuditSteps(data *WorkflowData, phase string) ([]string, []string) {
+func (c *compilation) connectorAzureBrokerAuditSteps(data *WorkflowData, phase string) ([]string, []string) {
 	var started, clean, directories []string
 	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
 		config := data.Connectors.Resolved[alias]
@@ -228,7 +228,7 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 
 // connectorAzureTierIdentities returns the raw reader and writer Azure identity
 // values (client and agent IDs) and whether any connector uses Entra Agent ID.
-func (c *Compiler) connectorAzureTierIdentities(data *WorkflowData) (readers, writers []string, agentIdentity bool) {
+func (c *compilation) connectorAzureTierIdentities(data *WorkflowData) (readers, writers []string, agentIdentity bool) {
 	readerSet, writerSet := map[string]string{}, map[string]string{}
 	add := func(set map[string]string, id string) {
 		// Only UUIDs or vars references; never forward other expressions (e.g. secrets) to another job.
@@ -291,7 +291,7 @@ func azureClientKey(id string) string {
 	return strings.ToLower(strings.Join(strings.Fields(id), ""))
 }
 
-func (c *Compiler) validateConnectorAzureBrokerRunners(jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) validateConnectorAzureBrokerRunners(jobs *JobManager, data *WorkflowData) error {
 	for _, phase := range []struct{ name, job string }{
 		{"agent", string(constants.AgentJobName)},
 		{"safe-output", string(constants.SafeOutputsJobName)},

@@ -30,7 +30,7 @@ var consolidatedSafeOutputsStepsLog = logger.New("workflow:compiler_safe_outputs
 // branch per target repository at apply time (it runs `git fetch origin <base>` and
 // branches from `origin/<base>` in the target repo's directory), so a checkout-time base
 // ref is unnecessary. This is the same mechanism the multi-repo path already relied on.
-func (c *Compiler) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) {
+func (c *compilation) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) {
 	consolidatedSafeOutputsStepsLog.Print("Building shared PR checkout steps (mirroring agent job layout)")
 	checkoutMgr, prCheckoutToken := prepareSharedPRCheckout(data)
 	c.warnUnsignedCheckoutPushScope(checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs))
@@ -101,7 +101,7 @@ func prepareSharedPRCheckout(data *WorkflowData) (*CheckoutManager, string) {
 	return checkoutMgr, prCheckoutToken
 }
 
-func (c *Compiler) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData, checkoutMgr *CheckoutManager, condition ConditionNode) {
+func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData, checkoutMgr *CheckoutManager, condition ConditionNode) {
 	// Mint checkout app tokens (identical to the agent job) when any checkout uses app auth.
 	// These must live in the safe_outputs job because the minted token is referenced by the
 	// checkout steps via ${{ steps.checkout-app-token-N.outputs.token }} within the same job.
@@ -114,7 +114,7 @@ func (c *Compiler) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData, ch
 		job.Steps = append(job.Steps, injectStepCondition(checkoutMgr.generateCheckoutAppTokenStepsForJob(c, c.resolveCheckoutAppTokenPermissions(data), "safe_outputs"), condition)...)
 	}
 	if checkoutMgr.HasSafeOutputAppAuth() {
-		job.Steps = append(job.Steps, injectStepCondition(checkoutMgr.GenerateSafeOutputCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data)), condition)...)
+		job.Steps = append(job.Steps, injectStepCondition(checkoutMgr.generateSafeOutputCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data)), condition)...)
 	}
 
 	// Default workspace checkout (identical to the agent job). Skipped when
@@ -143,7 +143,7 @@ func (c *Compiler) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData, ch
 // buildBoundHandlerManagerStep builds a single step that uses the safe output handler manager
 // to dispatch messages to appropriate handlers. This replaces multiple individual steps
 // with a single dispatcher step that processes all safe output types.
-func (c *Compiler) buildBoundHandlerManagerStep(engines engineBinding, data *WorkflowData) ([]string, error) {
+func (c *compilation) buildBoundHandlerManagerStep(engines engineBinding, data *WorkflowData) ([]string, error) {
 	consolidatedSafeOutputsStepsLog.Print("Building handler manager step")
 
 	var steps []string
@@ -209,7 +209,7 @@ func (c *Compiler) buildBoundHandlerManagerStep(engines engineBinding, data *Wor
 // steps that must precede the handler manager step. For each registered handler that has a
 // per-handler github-app configured, a dedicated token step is minted whose permissions are
 // scoped to only that handler's needs (principle of least privilege).
-func (c *Compiler) addAppTokenMintingSteps(data *WorkflowData) []string {
+func (c *compilation) addAppTokenMintingSteps(data *WorkflowData) []string {
 	if data.SafeOutputs == nil {
 		return nil
 	}
@@ -257,7 +257,7 @@ func (c *Compiler) addAppTokenMintingSteps(data *WorkflowData) []string {
 	return steps
 }
 
-func (c *Compiler) buildDispatchRepositoryAppTokenSteps(data *WorkflowData) []string {
+func (c *compilation) buildDispatchRepositoryAppTokenSteps(data *WorkflowData) []string {
 	var steps []string
 	// Dispatch-repository tool tokens: each non-staged tool with a github-app gets a token step.
 	if data.SafeOutputs.DispatchRepository != nil && len(data.SafeOutputs.DispatchRepository.Tools) > 0 {
@@ -493,7 +493,7 @@ func buildCustomScriptFilesStep(scripts map[string]*SafeScriptConfig) ([]string,
 // manager step: the agent output reference, allowed-domains configuration, URL policy,
 // GitHub server/API URLs, custom handler registration maps, and the delegated per-handler
 // config env vars.
-func (c *Compiler) addSafeOutputCoreEnvVars(engines engineBinding, steps *[]string, data *WorkflowData) error {
+func (c *compilation) addSafeOutputCoreEnvVars(engines engineBinding, steps *[]string, data *WorkflowData) error {
 	*steps = append(*steps, "          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n")
 	*steps = append(*steps, "          GH_AW_COMMENT_ID: ${{ needs.activation.outputs.comment_id }}\n")
 	*steps = append(*steps, "          GH_AW_MENTIONS_GITHUB_TOKEN: "+safeOutputMentionsGitHubToken(data)+"\n")
@@ -507,7 +507,7 @@ func (c *Compiler) addSafeOutputCoreEnvVars(engines engineBinding, steps *[]stri
 	return nil
 }
 
-func (c *Compiler) addSafeOutputDomainEnvVars(steps *[]string, data *WorkflowData) error {
+func (c *compilation) addSafeOutputDomainEnvVars(steps *[]string, data *WorkflowData) error {
 	// Add allowed domains configuration for URL sanitization in safe output handlers.
 	// Without this, sanitizeContent() in safe_output_handler_manager.cjs only allows
 	// default GitHub domains, causing user-configured allowed domains to be redacted.
@@ -538,7 +538,7 @@ func (c *Compiler) addSafeOutputDomainEnvVars(steps *[]string, data *WorkflowDat
 	return nil
 }
 
-func (c *Compiler) addSafeOutputRegistrationEnvVars(steps *[]string, data *WorkflowData) {
+func (c *compilerInputs) addSafeOutputRegistrationEnvVars(steps *[]string, data *WorkflowData) {
 	// Note: The project handler manager has been removed.
 	// All project-related operations are now handled by the unified handler.
 
@@ -642,7 +642,7 @@ func isCITriggerTokenDisabled(safeOutputs *SafeOutputsConfig) bool {
 // addSafeOutputTokenEnvVars appends token-related environment variables required by the
 // handler manager step: the CI-trigger token, project URL/token, assign-to-agent token,
 // agent-session token, and the optional GITHUB_TOKEN override for cross-repo PR operations.
-func (c *Compiler) addSafeOutputTokenEnvVars(steps *[]string, data *WorkflowData) {
+func (c *compilerInputs) addSafeOutputTokenEnvVars(steps *[]string, data *WorkflowData) {
 	addCITriggerTokenEnvVar(steps, data)
 
 	// Add GH_AW_PROJECT_URL and GH_AW_PROJECT_GITHUB_TOKEN environment variables for project operations.
@@ -666,7 +666,7 @@ func (c *Compiler) addSafeOutputTokenEnvVars(steps *[]string, data *WorkflowData
 	c.addSafeOutputCheckoutTokenEnvVars(steps, data)
 }
 
-func (c *Compiler) addSafeOutputAgentTokenEnvVars(steps *[]string, data *WorkflowData) {
+func (c *compilerInputs) addSafeOutputAgentTokenEnvVars(steps *[]string, data *WorkflowData) {
 	if usesTokenBrokerTasks(data) {
 		*steps = append(*steps, "          "+tokenBrokerURLEnv+": "+tokenBrokerURLExpression+"\n")
 		return
@@ -707,7 +707,7 @@ func (c *Compiler) addSafeOutputAgentTokenEnvVars(steps *[]string, data *Workflo
 	}
 }
 
-func (c *Compiler) addSafeOutputCheckoutTokenEnvVars(steps *[]string, data *WorkflowData) {
+func (c *compilerInputs) addSafeOutputCheckoutTokenEnvVars(steps *[]string, data *WorkflowData) {
 	// When create-pull-request or push-to-pull-request-branch is configured with a custom token
 	// (including GitHub App), expose that token as GITHUB_TOKEN so that git CLI operations in
 	// the JavaScript handlers can authenticate. The create_pull_request.cjs handler reads

@@ -117,9 +117,11 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 		baseCatalog = NewEngineCatalog(NewEngineRegistry())
 	}
 	c := &Compiler{
+		baseCatalog: baseCatalog, fileTracker: o.FileTracker, configuredModelValidator: o.ConfiguredModelValidator,
+		compilerInputs: compilerInputs{
 		diagnosticSink: diagnosticSink{writer: o.DiagnosticSink},
 		ctx:            context.Background(), gitRoot: findGitRoot(),
-		compilerBuild: build, defaultGHHost: defaultHost, baseCatalog: baseCatalog,
+		compilerBuild: build, defaultGHHost: defaultHost,
 		ownerTypeCache: &ownerTypeCache{entries: make(map[string]string)},
 		verbose:        o.Verbose, quiet: o.Quiet, batchMode: o.BatchMode,
 		engineOverride: o.EngineOverride, workflowIdentifier: o.WorkflowIdentifier,
@@ -131,7 +133,8 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 		forceRefreshActionPins: o.ForceRefreshActionPins, noLogo: o.NoLogo, ghesCompatFromCLI: o.GHESCompat,
 		actionMode: o.ActionMode, actionTag: o.ActionTag, actionsRepo: o.ActionsRepo,
 		repositorySlug: o.RepositorySlug, repositorySlugLocked: o.RepositorySlugLocked,
-		fileTracker: o.FileTracker, actionAdvisories: o.ActionAdvisoryChecker, configuredModelValidator: o.ConfiguredModelValidator,
+		actionAdvisories: o.ActionAdvisoryChecker,
+		},
 	}
 	c.initLocalState(o.PriorManifests)
 	return c

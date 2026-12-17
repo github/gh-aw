@@ -11,7 +11,7 @@ import (
 // tools.github.private-to-public-flows. Strict mode rejects the setting;
 // non-strict mode warns because workflow logs are public and agents may expose
 // private data through public destinations.
-func (c *Compiler) validatePrivateToPublicFlowsPolicy(workflowData *WorkflowData) error {
+func (c *compilerInputs) validatePrivateToPublicFlowsPolicy(workflowData *WorkflowData) error {
 	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
 		return nil
 	}

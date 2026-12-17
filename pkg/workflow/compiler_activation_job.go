@@ -41,7 +41,7 @@ var activationMetadataTriggerFields = map[string]struct{}{
 
 // buildActivationJob creates the activation job that handles timestamp checking, reactions, and locking.
 // This job depends on the pre-activation job if it exists, and runs before the main agent job.
-func (in jobInputs) buildActivationJob(c *Compiler, data *WorkflowData, preActivationJobCreated bool, workflowRunRepoSafety string, lockFilename string) (*Job, []*ExpressionMapping, error) {
+func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preActivationJobCreated bool, workflowRunRepoSafety string, lockFilename string) (*Job, []*ExpressionMapping, error) {
 	ctx, err := c.newActivationJobBuildContext(in, data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to create activation job build context: %w", err)
@@ -299,7 +299,7 @@ func buildCentralizedCommandOnSection(commandEvents []string) string {
 // beforeActivationJobs is the list of custom job names that run before (i.e., are dependencies of) activation.
 // Passing nil or an empty slice means no custom jobs run before activation; expressions referencing any
 // custom job will be filtered out of the substitution step to avoid actionlint errors.
-func (c *Compiler) generatePromptInActivationJob(in jobInputs, steps *[]string, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string, outputs map[string]string) ([]*ExpressionMapping, error) {
+func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *[]string, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string, outputs map[string]string) ([]*ExpressionMapping, error) {
 	compilerActivationJobLog.Print("Generating prompt steps in activation job")
 
 	// Use a string builder to collect the YAML
@@ -340,7 +340,7 @@ func (c *Compiler) generatePromptInActivationJob(in jobInputs, steps *[]string, 
 //   - target_ref: the branch/tag ref parsed from job.workflow_ref (e.g. refs/heads/main),
 //     used by dispatch_workflow safe outputs as the dispatch ref. The GitHub workflow
 //     dispatch API only accepts branch/tag refs, not commit SHAs.
-func (c *Compiler) generateResolveHostRepoStep(data *WorkflowData) string {
+func (c *compilation) generateResolveHostRepoStep(data *WorkflowData) string {
 	var step strings.Builder
 	step.WriteString("      - name: Resolve host repo for activation checkout\n")
 	step.WriteString("        id: resolve-host-repo\n")
@@ -361,7 +361,7 @@ func (c *Compiler) generateResolveHostRepoStep(data *WorkflowData) string {
 // the checkout when the agent job will have a full repository checkout, because the activation job
 // runs before the agent job and needs independent access to workflow files for runtime imports during
 // prompt generation.
-func (c *Compiler) generateCheckoutGitHubFolderForActivation(registry *EngineRegistry, data *WorkflowData, fullCheckout bool) []string {
+func (c *compilerInputs) generateCheckoutGitHubFolderForActivation(registry *EngineRegistry, data *WorkflowData, fullCheckout bool) []string {
 	// Check if action-tag is specified - if so, skip checkout
 	if activationCheckoutDisabledByActionTag(data) {
 		compilerActivationJobLog.Print("Skipping .github checkout in activation: action-tag specified")
@@ -438,7 +438,7 @@ func activationCheckoutDisabledByActionTag(data *WorkflowData) bool {
 
 // activationSparseCheckoutExtraPaths returns additional activation-job sparse checkout
 // paths beyond the default .github and .agents directories.
-func (c *Compiler) activationSparseCheckoutExtraPaths(registry *EngineRegistry, data *WorkflowData) []string {
+func (c *compilerInputs) activationSparseCheckoutExtraPaths(registry *EngineRegistry, data *WorkflowData) []string {
 	var extraPaths []string
 	if c.GetActionMode().IsDev() {
 		compilerActivationJobLog.Print("Dev mode: adding actions/setup to sparse-checkout to preserve local action post step")
@@ -485,7 +485,7 @@ func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string
 
 // warnActivationContextCurrentPullRequest warns once per compile when on.activation-context: current
 // disables the pull request base SHA activation pin, so PR authors can change the agent's instructions.
-func (c *Compiler) warnActivationContextCurrentPullRequest(data *WorkflowData, markdownPath string) {
+func (c *compilerInputs) warnActivationContextCurrentPullRequest(data *WorkflowData, markdownPath string) {
 	if data == nil || !data.Triggers.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return
 	}

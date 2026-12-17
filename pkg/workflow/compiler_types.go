@@ -36,17 +36,26 @@ type EngineReleaseMetadataWarning struct {
 	Reason      string `json:"reason"`
 }
 
-// Compiler handles converting markdown workflows to GitHub Actions YAML
+// Compiler owns the reusable settings, base registrations and reporting services.
 type Compiler struct {
+	compilerInputs
+	baseCatalog              *EngineCatalog
+	importRequestBound       bool
+	fileTracker              FileCreationTracker
+	configuredModelValidator func(data *WorkflowData) []string
+}
+
+// Operations snapshot settings by value. Lookup services and the reporting
+// destination stay shared, but no operation points back to the host.
+type compilerInputs struct {
 	diagnosticSink
 	repositoryPins repositoryPins
-	batchState
+	*batchState
 	stringInput bool
-	workflowRun
+	sandboxedSteps sandboxedStepExpansion
 	engineBinding
 	compilerBuild
 	defaultGHHost            string
-	baseCatalog              *EngineCatalog  // Immutable registration snapshot shared by workers.
 	ctx                      context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
 	verbose                  bool
 	quiet                    bool // If true, suppress success messages (for interactive mode)
@@ -76,12 +85,10 @@ type Compiler struct {
 	actionMode               ActionMode               // Mode for generating JavaScript steps (inline vs custom actions)
 	actionTag                string                   // Override action SHA or tag for actions/setup (when set, overrides actionMode to release)
 	actionsRepo              string                   // Override the external actions repository (default: github/gh-aw-actions)
-	fileTracker              FileCreationTracker      // Optional file tracker for tracking created files
 	actionCache              *ActionCache             // Shared cache for action pin resolutions across all workflows
 	actionResolver           *ActionResolver          // Shared resolver for action pins across all workflows
 	actionPinWarnings        map[string]bool          // Shared cache of already-warned action pin failures (key: "repo@version")
 	importCache              *parser.ImportCache      // Shared cache for imported workflow files
-	importRequestBound       bool                     // Nested engine inspection uses the current import request.
 	workflowIdentifier       string                   // Identifier for the current workflow being compiled (for schedule scattering)
 	repositorySlug           string                   // Repository slug (owner/repo) used as seed for scattering
 	repositorySlugLocked     bool                     // If true, repositorySlug was set via --schedule-seed and must not be overridden by per-file detection
@@ -101,7 +108,6 @@ type Compiler struct {
 	ownerTypeCache           *ownerTypeCache          // Shared across compilers in a batch
 	permissionWarningShown   map[string]string        // Tracks markdown paths and last warning fingerprint (frontmatter hash when available, otherwise formatted warning text)
 	allowedDomainsCache      map[string]allowedDomain // Cached allowed-domains per markdown path with the frontmatter hash that produced it
-	configuredModelValidator func(data *WorkflowData) []string
 	engineReleaseCache       *engineReleaseCache
 	engineReleaseClient      *http.Client
 	engineReleaseNow         func() time.Time
@@ -118,15 +124,11 @@ type fileInputs struct {
 	ctx            context.Context
 }
 
-func (c *Compiler) inputsFor(path string) fileInputs {
+func (c *compilerInputs) inputsFor(path string) fileInputs {
 	return fileInputs{path: path, identifier: c.workflowIdentifier, repositorySlug: c.repositorySlug, ctx: c.ctx}
 }
 
-// Standalone checks outside a parse or build use the current host defaults.
-func (c *Compiler) currentInputs() fileInputs {
-	if c.file != nil {
-		return *c.file
-	}
+func (c *compilerInputs) currentInputs() fileInputs {
 	return c.inputsFor(c.markdownPath)
 }
 
@@ -137,14 +139,9 @@ type engineBinding struct {
 	engineCatalog  *EngineCatalog
 }
 
-type workflowRun struct {
-	file             *fileInputs
-	stringRun        bool
-	yamlOutput       bool
-	strictOverride   *bool
-	stepOrderTracker *StepOrderTracker
-	sandboxedSteps   sandboxedStepExpansion
-	compileState     compileState
+type compilation struct {
+	compilerInputs
+	compileState
 }
 
 // Each source and each build gets independent indexes over the host's adapters.
@@ -168,8 +165,7 @@ type CompileResult struct {
 	BodyHash                 string
 }
 
-// compileState holds per-compile scratch state and caches that exist only during
-// a single compilation and are reset at the start of every compile.
+// compileState belongs to one use of a resolved workflow.
 type compileState struct {
 	features                featureBindings
 	policy                  compilePolicy // effective host compilation policy bound for this compile run
@@ -180,7 +176,6 @@ type compileState struct {
 	wildcardAppTokenSteps   appTokenOrigins
 	compiledPromptMarkdown  []string // compiler-substituted prompt templates for runtime metadata provenance
 	dynamicSecretReferences []string // computed secret selectors tracked for redaction, manifest, and safe updates
-	compiledVersion         string   // emitted compiler version (GetCompiledVersionForEmission(c.version))
 	cache                   *buildCache
 	pullRequestTargetWarned bool
 }

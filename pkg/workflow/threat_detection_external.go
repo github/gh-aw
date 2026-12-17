@@ -18,7 +18,7 @@ import (
 	yamlparser "github.com/goccy/go-yaml"
 )
 
-func (c *Compiler) buildPrepareDetectionEngineConfigForExternalDetectorStep(data *WorkflowData, engineID string) []string {
+func (c *compilerInputs) buildPrepareDetectionEngineConfigForExternalDetectorStep(data *WorkflowData, engineID string) []string {
 	codexEngine, ok := builtinEngine(engineID).(*CodexEngine)
 	if !ok {
 		if threatLog.Enabled() {
@@ -233,7 +233,7 @@ func buildThreatDetectionContainerImagesWithPins(input engineInput, pins actionP
 // the firewall stack containers needed for the selected topology (squid, agent, api-proxy,
 // plus build-tools on arc-dind). Pre-pulling avoids on-demand pulls at runtime. Only AWF
 // images are pulled here; MCP server images are not needed for detection.
-func (c *Compiler) buildPullAWFContainersStep(engines engineBinding, data *WorkflowData) []string {
+func (c *compilation) buildPullAWFContainersStep(engines engineBinding, data *WorkflowData) []string {
 	// The inventory needs the read-only CLI proxy, not the agent's MCP tools.
 	pins := c.pinServicesFor(engines)
 	opts := detectionBaseOptions(data, "", pins)
@@ -342,7 +342,7 @@ type externalDetectorPathSetup struct {
 // PATH in the container command. Non-ARC topologies also need a host-side copy
 // into that mounted directory; ARC/DinD already stages Copilot there during install.
 // Every ARC detection engine needs its prepared inputs staged on the shared volume.
-func (c *Compiler) buildExternalDetectorPathSetup(data *EngineRun, engineID string) externalDetectorPathSetup {
+func (c *compilerInputs) buildExternalDetectorPathSetup(data *EngineRun, engineID string) externalDetectorPathSetup {
 	setup := externalDetectorPathSetup{}
 	threatLog.Printf("Building external detector path setup: engine=%s", engineID)
 	if isArcDindTopology(data) {
@@ -369,7 +369,7 @@ func (c *Compiler) buildExternalDetectorPathSetup(data *EngineRun, engineID stri
 
 // buildInstallAWFForExternalDetectorStep creates the AWF installation step required
 // by the external detector execution path, which invokes `awf` directly.
-func (c *Compiler) buildInstallAWFForExternalDetectorStep(data *WorkflowData) []string {
+func (c *compilerInputs) buildInstallAWFForExternalDetectorStep(data *WorkflowData) []string {
 	version := string(constants.DefaultFirewallVersion)
 	if firewallConfig := getFirewallConfig(data); firewallConfig != nil && firewallConfig.Version != "" {
 		version = firewallConfig.Version
@@ -403,7 +403,7 @@ const detectionAWFInstallStepID = "detection_awf_install"
 
 // hasExternalDetectorAWFInstallStep reports whether the external detector path emits
 // an AWF installation step whose outcome can gate execution and conclusion.
-func (c *Compiler) hasExternalDetectorAWFInstallStep(data *WorkflowData) bool {
+func (c *compilerInputs) hasExternalDetectorAWFInstallStep(data *WorkflowData) bool {
 	return len(c.buildInstallAWFForExternalDetectorStep(data)) > 0
 }
 
@@ -418,7 +418,7 @@ func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, 
 
 // installDetectorEngine installs the selected detection
 // engine in the external detector path so threat-detect can invoke the engine binary.
-func (c *Compiler) installDetectorEngine(engines engineBinding, data *WorkflowData, engineID string) []string {
+func (c *compilation) installDetectorEngine(engines engineBinding, data *WorkflowData, engineID string) []string {
 	engine, err := engines.getAgenticEngine(engineID)
 	if err != nil {
 		threatLog.Printf("Failed to resolve detection engine %q for external detector installation: %v (compilation will continue without engine install steps; threat-detect will only succeed if the engine binary is already available at runtime)", engineID, err)
@@ -476,7 +476,7 @@ func (c engineBinding) resolveDetectorVersion(data *WorkflowData, config *Engine
 	}
 }
 
-func (c *Compiler) buildImportedDetectorInstallation(data *WorkflowData, detectionData *EngineRun, engine *BehaviorDefinedEngine, pins actionPinServices) []string {
+func (c *compilerInputs) buildImportedDetectorInstallation(data *WorkflowData, detectionData *EngineRun, engine *BehaviorDefinedEngine, pins actionPinServices) []string {
 	prereqs, ok := data.EnginePrerequisites[engine.GetID()]
 	if !ok {
 		return nil
@@ -584,7 +584,7 @@ func isAWFBinaryInstallStep(step GitHubActionStep) bool {
 // detector. Imported harnesses and AWF-confined Codex submit candidates for host publication.
 //
 //nolint:largefunc // Existing external detector assembly is intentionally kept together.
-func (c *Compiler) executeDetectorEngine(engines engineBinding, data *WorkflowData, engineID string) []string {
+func (c *compilation) executeDetectorEngine(engines engineBinding, data *WorkflowData, engineID string) []string {
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil &&
 		data.SafeOutputs.ThreatDetection.EngineDisabled {
 		return []string{
@@ -915,7 +915,7 @@ func extractStepEnvLines(step GitHubActionStep) []string {
 // detection engine (including secrets the agent may have echoed), and persisting it to a
 // downloadable workflow artifact would create a secret-exfiltration path. It stays on the
 // runner's filesystem and is only ever inspected in-job (e.g. by the conclude step).
-func (c *Compiler) buildUploadDetectionArtifactStep(data *WorkflowData) []string {
+func (c *compilerInputs) buildUploadDetectionArtifactStep(data *WorkflowData) []string {
 	detectionArtifactName := artifactPrefixExprForAgentDownstreamJob(data) + constants.DetectionArtifactName.String()
 	steps := []string{
 		"      - name: Upload threat detection artifact\n",
@@ -947,7 +947,7 @@ func (c *Compiler) buildUploadDetectionArtifactStep(data *WorkflowData) []string
 
 // buildExternalDetectorConcludeStep reads the external detector's recorded
 // verdict on the host. Downstream jobs consume its outputs via needs.detection.
-func (c *Compiler) buildExternalDetectorConcludeStep(data *WorkflowData) []string {
+func (c *compilerInputs) buildExternalDetectorConcludeStep(data *WorkflowData) []string {
 	// Determine continue-on-error mode (same logic as buildDetectionConclusionStep).
 	continueOnError := true
 	var continueOnErrorExpr *string

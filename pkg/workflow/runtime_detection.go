@@ -26,7 +26,7 @@ func cloneRuntimeRequirements(requirements []RuntimeRequirement) []RuntimeRequir
 	return cloned
 }
 
-func (c *Compiler) detectRuntimeRequirementsCached(workflowData *WorkflowData) []RuntimeRequirement {
+func (c *compilation) detectRuntimeRequirementsCached(workflowData *WorkflowData) []RuntimeRequirement {
 	if workflowData == nil {
 		return nil
 	}

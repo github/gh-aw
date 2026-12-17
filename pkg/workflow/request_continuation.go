@@ -210,7 +210,7 @@ func validateRequestContinuationAuthorization(config *SafeOutputsConfig) error {
 
 // validateRequestContinuationRoute checks the effective (imported) route against the
 // workflow's role and resolves the dispatch target. Advisory forms are unchanged.
-func (c *Compiler) validateRequestContinuationRoute(data *WorkflowData, markdownPath string) error {
+func (c *compilerInputs) validateRequestContinuationRoute(data *WorkflowData, markdownPath string) error {
 	if data == nil || data.SafeOutputs == nil || data.SafeOutputs.RequestContinuation == nil {
 		return nil
 	}
@@ -402,7 +402,7 @@ func validateRequestContinuationReceiverInputs(inputs map[string]any) error {
 
 // workQueueWorkerContinuationRoute returns the effective request-continuation route of
 // a worker source, resolving imported and included safe outputs as worker compilation does.
-func (c *Compiler) workQueueWorkerContinuationRoute(mdPath string) (string, error) {
+func (c *compilerInputs) workQueueWorkerContinuationRoute(mdPath string) (string, error) {
 	c.workflowReads.recordPath(mdPath)
 	content, err := os.ReadFile(mdPath) // #nosec G304 -- discovered in the compiled workflow's own directory
 	if err != nil {
@@ -475,7 +475,7 @@ func continuationEvidenceExpression() string {
 // generateContinuationEvidenceStep hashes the final agent_output.json bytes right before
 // the agent output uploads, under the same redaction, envelope and protected-session
 // guards, so a later publisher can only route the attempt that produced the request.
-func (c *Compiler) generateContinuationEvidenceStep(yaml *strings.Builder, data *WorkflowData, protectedSessionCapture bool) {
+func (c *compilerInputs) generateContinuationEvidenceStep(yaml *strings.Builder, data *WorkflowData, protectedSessionCapture bool) {
 	if data.SafeOutputs == nil || !isRoutedRequestContinuation(data.SafeOutputs) {
 		return
 	}
@@ -503,7 +503,7 @@ func (c *Compiler) generateContinuationEvidenceStep(yaml *strings.Builder, data 
 
 // workQueueContinuationFinishEnv passes the manager's accepted-request receipts, the
 // bound evidence and the compiled route policy to the worker finalizer.
-func (c *Compiler) workQueueContinuationFinishEnv(engines engineBinding, data *WorkflowData) []string {
+func (c *compilerInputs) workQueueContinuationFinishEnv(engines engineBinding, data *WorkflowData) []string {
 	config := data.SafeOutputs.RequestContinuation
 	env := []string{
 		"          GH_AW_WORK_QUEUE_CONTINUATIONS: ${{ steps.process_safe_outputs.outputs.work_queue_continuations }}\n",

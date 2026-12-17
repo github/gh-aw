@@ -92,7 +92,7 @@ type currentRepository struct {
 
 // validateRepositoryFeatures validates that required repository features are enabled
 // when safe-outputs are configured that depend on them (discussions, issues)
-func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error {
+func (c *compilerInputs) validateRepositoryFeatures(workflowData *WorkflowData) error {
 	if workflowData.SafeOutputs == nil {
 		return nil
 	}

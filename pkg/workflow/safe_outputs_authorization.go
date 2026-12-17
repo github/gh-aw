@@ -710,7 +710,7 @@ type authorizationGateOptions struct {
 	ArtifactRoot string
 }
 
-func (c *Compiler) buildAuthorizationGateStep(data *WorkflowData, name, executor string, implementation any, staged *TemplatableBool, options authorizationGateOptions) ([]string, error) {
+func (c *compilerInputs) buildAuthorizationGateStep(data *WorkflowData, name, executor string, implementation any, staged *TemplatableBool, options authorizationGateOptions) ([]string, error) {
 	normalized := stringutil.NormalizeSafeOutputIdentifier(name)
 	configuration, err := authorizationGateConfig(data.SafeOutputs, name, executor, implementation, staged, options.Phase)
 	if err != nil {
@@ -760,7 +760,7 @@ func (c *Compiler) buildAuthorizationGateStep(data *WorkflowData, name, executor
 	return step, nil
 }
 
-func (c *Compiler) buildAuthorizationEvidenceUploadStep(data *WorkflowData, name string) []string {
+func (c *compilerInputs) buildAuthorizationEvidenceUploadStep(data *WorkflowData, name string) []string {
 	return []string{
 		"      - name: Upload safe-output authorization evidence\n",
 		"        if: always()\n",

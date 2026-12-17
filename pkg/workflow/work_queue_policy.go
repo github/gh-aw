@@ -141,7 +141,7 @@ func validateWorkQueueSafeOutputs(data *WorkflowData) error {
 	return nil
 }
 
-func (c *Compiler) validateWorkQueueTargets(data *WorkflowData, markdownPath string) error {
+func (c *compilerInputs) validateWorkQueueTargets(data *WorkflowData, markdownPath string) error {
 	if !data.EffectiveTools().WorkQueue.HasPolicy() || !isWorkQueueParticipant(data) || data.SafeOutputs == nil || data.SafeOutputs.DispatchWorkflow == nil {
 		return nil
 	}
@@ -179,7 +179,7 @@ func resolveWorkQueueWorkerSource(reads *workflowReadRecorder, name, markdownPat
 
 // workQueuePolicyEnvironment renders the env block shared by every queue step:
 // the runtime role and, for participants, the compiled v5 policy.
-func (c *Compiler) workQueuePolicyEnvironment(data *WorkflowData) []string {
+func (c *compilation) workQueuePolicyEnvironment(data *WorkflowData) []string {
 	if data == nil || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return nil
 	}

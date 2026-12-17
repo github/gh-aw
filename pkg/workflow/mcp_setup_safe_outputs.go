@@ -30,7 +30,7 @@ type fileRenderConfig struct {
 	Files []fileRenderItem `json:"files"`
 }
 
-func generateSafeOutputsSetup(c *Compiler, markdownPath string, yaml *strings.Builder, safeOutputConfig string, workflowData *WorkflowData) (map[string]string, error) {
+func generateSafeOutputsSetup(c *compilation, markdownPath string, yaml *strings.Builder, safeOutputConfig string, workflowData *WorkflowData) (map[string]string, error) {
 	if !HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		return nil, nil
 	}

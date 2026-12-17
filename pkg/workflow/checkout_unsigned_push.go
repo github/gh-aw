@@ -223,7 +223,7 @@ func (cm *CheckoutManager) unsignedPushCleanupSteps() []string {
 	}
 }
 
-func (c *Compiler) warnUnsignedCheckoutPushScope(limitedDynamicScope, nestedCheckoutAuth bool) {
+func (c *compilerInputs) warnUnsignedCheckoutPushScope(limitedDynamicScope, nestedCheckoutAuth bool) {
 	if limitedDynamicScope {
 		c.emitCountedWarning(console.FormatWarningMessageStderr(
 			"Unsigned PR pushes require a known, unambiguous checkout path and an App scope that includes the destination. Multi checkouts also require checkout.allowed-repos to identify only that repository. No contents: write grant was added for unresolved or overwritten checkouts; use a separate checkout path and a literal singleton allowlist (for example, allowed-repos: [org/repo]).",

@@ -45,7 +45,7 @@ func logResolvedTriggerAccess(cfg triggeraccess.Config) {
 }
 
 // generateMembershipCheck generates steps for the check_membership job that only sets outputs.
-func (c *Compiler) generateMembershipCheck(data *WorkflowData, steps []string) []string {
+func (c *compilation) generateMembershipCheck(data *WorkflowData, steps []string) []string {
 	access := data.Triggers.TriggerAccess
 	hasCommand := data.Triggers.Commands.Slash.Enabled()
 	if hasCommand {
@@ -86,7 +86,7 @@ func (c *Compiler) generateMembershipCheck(data *WorkflowData, steps []string) [
 }
 
 // generateRateLimitCheck generates steps for rate limiting check.
-func (c *Compiler) generateRateLimitCheck(data *WorkflowData, steps []string) []string {
+func (c *compilation) generateRateLimitCheck(data *WorkflowData, steps []string) []string {
 	rateLimit := data.Triggers.TriggerAccess.RateLimit
 	steps = append(steps, "      - name: Check user rate limit\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckRateLimitStepID))

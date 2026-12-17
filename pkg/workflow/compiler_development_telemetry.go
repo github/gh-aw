@@ -15,7 +15,7 @@ type dryRunEnvEdit struct {
 	content    string
 }
 
-func (c *Compiler) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData, error) {
+func (c *compilerInputs) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData, error) {
 	if !c.dryRun {
 		return data, nil
 	}

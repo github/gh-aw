@@ -13,7 +13,7 @@ import (
 
 // compiler_activation_steps contains activation job step generation helpers.
 
-func (c *Compiler) addActivationSecretValidationStep(ctx *activationJobBuildContext) {
+func (c *compilerInputs) addActivationSecretValidationStep(ctx *activationJobBuildContext) {
 	var stepIDs []string
 	if secretValidationStep := ctx.engine.GetSecretValidationStep(ctx.data); len(secretValidationStep) > 0 {
 		for _, line := range secretValidationStep {
@@ -57,7 +57,7 @@ func (c *Compiler) addActivationSecretValidationStep(ctx *activationJobBuildCont
 // COPILOT_GITHUB_TOKEN, GH_AW_GITHUB_TOKEN, and GH_AW_GITHUB_MCP_SERVER_TOKEN are not
 // OAuth tokens. OAuth tokens (gho_...) are not suitable for automation as they are
 // typically over-provisioned.
-func (c *Compiler) addActivationOAuthTokenCheckStep(ctx *activationJobBuildContext) {
+func (c *compilerInputs) addActivationOAuthTokenCheckStep(ctx *activationJobBuildContext) {
 	var envLines []string
 
 	// Skip COPILOT_GITHUB_TOKEN when permissions.copilot-requests is write: in that
@@ -94,7 +94,7 @@ func (c *Compiler) addActivationOAuthTokenCheckStep(ctx *activationJobBuildConte
 	}
 }
 
-func (c *Compiler) addActivationCrossRepoGuidanceStep(ctx *activationJobBuildContext) {
+func (c *compilerInputs) addActivationCrossRepoGuidanceStep(ctx *activationJobBuildContext) {
 	if !needsActivationHostRepoCheckout(ctx.data) {
 		return
 	}
@@ -126,7 +126,7 @@ func buildPolicyStrictEnforcementStep() []string {
 }
 
 // addActivationRepositoryAndOutputSteps appends checkout, validation, sanitization, comment, and lock steps.
-func (c *Compiler) addActivationRepositoryAndOutputSteps(ctx *activationJobBuildContext) error {
+func (c *compilation) addActivationRepositoryAndOutputSteps(ctx *activationJobBuildContext) error {
 	data := ctx.data
 	compilerActivationJobLog.Printf("Adding activation repository/output steps: stale_check_disabled=%t, needs_text_output=%t, lock_for_agent=%t",
 		!data.Triggers.ActivationChecks.StaleCheckEnabled(), data.NeedsTextOutput, data.Triggers.ActivationFeedback.LockForAgent)
@@ -145,7 +145,7 @@ func (c *Compiler) addActivationRepositoryAndOutputSteps(ctx *activationJobBuild
 	return nil
 }
 
-func (c *Compiler) addActivationCheckoutAndBaseRestoreStep(ctx *activationJobBuildContext) {
+func (c *compilerInputs) addActivationCheckoutAndBaseRestoreStep(ctx *activationJobBuildContext) {
 	data := ctx.data
 	stageCopilotSDKAgents := data.Engine != nil && data.Engine.CopilotSDK
 	saveBase := c.shouldRestoreAgentConfigFolders(data, ctx.engine) || stageCopilotSDKAgents
@@ -164,7 +164,7 @@ func (c *Compiler) addActivationCheckoutAndBaseRestoreStep(ctx *activationJobBui
 	}
 }
 
-func (c *Compiler) addActivationLockFileStep(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationLockFileStep(ctx *activationJobBuildContext) {
 	if !ctx.data.Triggers.ActivationChecks.StaleCheckEnabled() {
 		return
 	}
@@ -187,7 +187,7 @@ func (c *Compiler) addActivationLockFileStep(ctx *activationJobBuildContext) {
 	ctx.steps = append(ctx.steps, generateGitHubScriptWithRequire("check_workflow_timestamp_api.cjs"))
 }
 
-func (c *Compiler) addActivationVersionCheckStep(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationVersionCheckStep(ctx *activationJobBuildContext) {
 	if !ctx.data.Triggers.ActivationChecks.UpdateCheckEnabled() || !c.release {
 		return
 	}
@@ -220,7 +220,7 @@ func frontmatterSkillStepName(skill string, stepNumber int) string {
 	return fmt.Sprintf("%q", "Install frontmatter skill: "+identifier)
 }
 
-func (c *Compiler) addActivationSkillInstallSteps(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationSkillInstallSteps(ctx *activationJobBuildContext) {
 	skillRefs := ctx.data.Skills.References
 	if len(skillRefs) == 0 {
 		return
@@ -242,12 +242,12 @@ func (c *Compiler) addActivationSkillInstallSteps(ctx *activationJobBuildContext
 	c.addActivationSkillFailureCollectionStep(ctx)
 }
 
-func (c *Compiler) addActivationSkillUpgradeStep(ctx *activationJobBuildContext) {
+func (c *compilerInputs) addActivationSkillUpgradeStep(ctx *activationJobBuildContext) {
 	ctx.steps = append(ctx.steps, "      - name: Upgrade gh CLI for frontmatter skills\n")
 	ctx.steps = append(ctx.steps, fmt.Sprintf("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/ensure_gh_cli_min_version.sh\" \"%s\"\n", constants.GhSkillsMinVersion))
 }
 
-func (c *Compiler) addActivationSingleSkillInstallStep(ctx *activationJobBuildContext, skillRef skills.Reference, stepNumber int, engineID, skillInstallAgentName, skillDir string) {
+func (c *compilation) addActivationSingleSkillInstallStep(ctx *activationJobBuildContext, skillRef skills.Reference, stepNumber int, engineID, skillInstallAgentName, skillDir string) {
 	tokenExpr := c.resolveFrontmatterSkillToken(ctx, skillRef, stepNumber)
 	ctx.steps = append(ctx.steps, fmt.Sprintf("      - name: %s\n", frontmatterSkillStepName(skillRef.Skill, stepNumber)))
 	ctx.steps = append(ctx.steps, "        env:\n")
@@ -263,7 +263,7 @@ func (c *Compiler) addActivationSingleSkillInstallStep(ctx *activationJobBuildCo
 	ctx.steps = append(ctx.steps, generateGitHubScriptWithRequire("install_frontmatter_skills.cjs"))
 }
 
-func (c *Compiler) resolveFrontmatterSkillToken(ctx *activationJobBuildContext, skillRef skills.Reference, stepNumber int) string {
+func (c *compilation) resolveFrontmatterSkillToken(ctx *activationJobBuildContext, skillRef skills.Reference, stepNumber int) string {
 	tokenExpr := c.resolveActivationToken(ctx.data)
 	if skillRef.GitHubToken != "" {
 		tokenExpr = skillRef.GitHubToken
@@ -288,7 +288,7 @@ func (c *Compiler) resolveFrontmatterSkillToken(ctx *activationJobBuildContext, 
 	return stepTokenExpr
 }
 
-func (c *Compiler) addActivationSkillFailureCollectionStep(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationSkillFailureCollectionStep(ctx *activationJobBuildContext) {
 	// Collect skill install failures written by each install step into a shared file.
 	// Runs with if: always() so failures are captured even if a prior step was unexpectedly hard-failed.
 	ctx.steps = append(ctx.steps, "      - name: Collect skill install failures\n")
@@ -303,7 +303,7 @@ func (c *Compiler) addActivationSkillFailureCollectionStep(ctx *activationJobBui
 	ctx.outputs["skill_install_errors"] = "${{ steps.collect-skill-install-failures.outputs.errors || '' }}"
 }
 
-func (c *Compiler) addActivationTextOutputStep(ctx *activationJobBuildContext) error {
+func (c *compilation) addActivationTextOutputStep(ctx *activationJobBuildContext) error {
 	if !ctx.data.NeedsTextOutput {
 		return nil
 	}
@@ -329,7 +329,7 @@ func (c *Compiler) addActivationTextOutputStep(ctx *activationJobBuildContext) e
 	return nil
 }
 
-func (c *Compiler) computeActivationSanitizationDomains(data *WorkflowData) (string, error) {
+func (c *compilation) computeActivationSanitizationDomains(data *WorkflowData) (string, error) {
 	if data.SafeOutputs != nil && len(data.SafeOutputs.AllowedDomains) > 0 {
 		return c.computeExpandedAllowedDomainsForSanitization(data)
 	}

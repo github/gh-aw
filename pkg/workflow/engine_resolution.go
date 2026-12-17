@@ -55,11 +55,14 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 // the host's working registrations, strictness overrides or build state.
 func (c *Compiler) sourceResolver(path string, cache *parser.ImportCache) *Compiler {
 	return &Compiler{
-		baseCatalog: c.baseCatalog, verifyAuthorization: c.verifyAuthorization, compilerBuild: c.compilerBuild,
+		baseCatalog: c.baseCatalog,
+		compilerInputs: compilerInputs{
+		batchState: newBatchState(), verifyAuthorization: c.verifyAuthorization, compilerBuild: c.compilerBuild,
 		importCache: cache, readOnly: c.readOnly, ctx: cache.Context(), markdownPath: path,
 		gitRoot: c.gitRoot, repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
 		engineOverride: c.engineOverride, strictMode: c.strictMode, failFast: c.failFast,
 		diagnosticSink: c.diagnosticSink, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
+		},
 	}
 }
 

@@ -148,7 +148,7 @@ func tokenBrokerSelfHostedWarning(jobs []string) string {
 }
 
 // The broker derives installation authority from backend policy, never caller permissions.
-func (c *Compiler) buildGitHubBrokerTokenStep(data *WorkflowData, stepID string) []string {
+func (c *compilation) buildGitHubBrokerTokenStep(data *WorkflowData, stepID string) []string {
 	return []string{
 		"      - name: Request brokered GitHub App credential\n",
 		"        id: " + stepID + "\n",
@@ -162,7 +162,7 @@ func (c *Compiler) buildGitHubBrokerTokenStep(data *WorkflowData, stepID string)
 	}
 }
 
-func (c *Compiler) validateTokenBrokerInference(data *WorkflowData) error {
+func (c *compilerInputs) validateTokenBrokerInference(data *WorkflowData) error {
 	if !tokenBrokerRequestEnabled(data) {
 		return nil
 	}
@@ -182,7 +182,7 @@ func validateTokenBrokerRequestPermissions(data *WorkflowData, permissions *Perm
 	return nil
 }
 
-func (c *Compiler) buildTokenBrokerRequestStep(input engineInput, condition string) []string {
+func (c *compilation) buildTokenBrokerRequestStep(input engineInput, condition string) []string {
 	data := engineSettings(input)
 	if !usesTokenBrokerInference(data) {
 		return nil
@@ -211,7 +211,7 @@ func renderTokenBrokerRequestStep(scriptPin, condition string) []string {
 	return step
 }
 
-func (c *Compiler) buildTokenBrokerInvalidationStep(input engineInput) []string {
+func (c *compilation) buildTokenBrokerInvalidationStep(input engineInput) []string {
 	data := engineSettings(input)
 	if data == nil || (!usesTokenBrokerInference(data) && !data.BrokerTasks()) {
 		return nil
@@ -219,7 +219,7 @@ func (c *Compiler) buildTokenBrokerInvalidationStep(input engineInput) []string 
 	return c.buildBrokerInvalidationStep(data)
 }
 
-func (c *Compiler) buildBrokerInvalidationStep(input engineInput) []string {
+func (c *compilation) buildBrokerInvalidationStep(input engineInput) []string {
 	data := engineSettings(input)
 	return renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script", data), usesTokenBrokerGitHubTool(data) || data.BrokerSafeOutputs())
 }

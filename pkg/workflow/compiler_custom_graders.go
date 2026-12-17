@@ -11,7 +11,7 @@ import (
 
 type GraderJobInput = agentrun.GraderJobInput
 
-func (c *Compiler) newGraderJobInput(data *WorkflowData) (*GraderJobInput, error) {
+func (c *compilation) newGraderJobInput(data *WorkflowData) (*GraderJobInput, error) {
 	if len(data.Graders.CustomGraderIDs()) == 0 {
 		return nil, nil
 	}
@@ -26,7 +26,7 @@ func (c *Compiler) newGraderJobInput(data *WorkflowData) (*GraderJobInput, error
 		c.resolveActionReference("./actions/setup", data), artifactPrefixExprForDownstreamJob(data), env), nil
 }
 
-func (c *Compiler) buildCustomGradersJob(input *GraderJobInput) *Job {
+func (c *compilerInputs) buildCustomGradersJob(input *GraderJobInput) *Job {
 	steps := c.checkoutActionsFolder(input.ActionTag(), false)
 	steps = append(steps, c.renderSetupStep(setupStep{
 		ref: input.SetupRef(), destination: SetupActionDestination,

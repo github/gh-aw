@@ -14,7 +14,7 @@ import (
 // compiler_activation_outputs contains activation outputs, artifact upload wiring, and environment assembly.
 
 // addActivationFeedbackAndValidationSteps appends token minting, reactions, secret validation, and guidance.
-func (c *Compiler) addActivationFeedbackAndValidationSteps(ctx *activationJobBuildContext) error {
+func (c *compilation) addActivationFeedbackAndValidationSteps(ctx *activationJobBuildContext) error {
 	data := ctx.data
 	compilerActivationJobLog.Printf("Adding activation feedback/validation steps: reaction=%t, status_comment=%t, remove_label=%t, app_token_for_access=%t",
 		ctx.hasReaction, ctx.hasStatusComment, ctx.shouldRemoveLabel, ctx.needsAppTokenForAccess)
@@ -36,7 +36,7 @@ func (c *Compiler) addActivationFeedbackAndValidationSteps(ctx *activationJobBui
 }
 
 // addActivationCommandAndLabelOutputs appends slash-command and label-command output steps.
-func (c *Compiler) addActivationCommandAndLabelOutputs(ctx *activationJobBuildContext) error {
+func (c *compilation) addActivationCommandAndLabelOutputs(ctx *activationJobBuildContext) error {
 	data := ctx.data
 
 	if data.Triggers.Commands.Slash.Enabled() {
@@ -92,7 +92,7 @@ func (c *Compiler) addActivationCommandAndLabelOutputs(ctx *activationJobBuildCo
 
 // configureActivationNeedsAndCondition computes and sets activation dependencies and final job condition.
 // This helper mutates the context but only derives values from workflow data and has no error paths.
-func (c *Compiler) configureActivationNeedsAndCondition(ctx *activationJobBuildContext) {
+func (c *compilerInputs) configureActivationNeedsAndCondition(ctx *activationJobBuildContext) {
 	data := ctx.data
 	compilerActivationJobLog.Printf("Configuring activation needs and condition: pre_activation=%t, has_if=%t", ctx.preActivationJob, data.If != "")
 	customJobsBeforeActivation := c.getCustomJobsDependingOnPreActivation(data.Jobs)
@@ -156,7 +156,7 @@ func (c *Compiler) configureActivationNeedsAndCondition(ctx *activationJobBuildC
 }
 
 // addActivationArtifactUploadStep appends the activation artifact upload step for downstream jobs.
-func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationArtifactUploadStep(ctx *activationJobBuildContext) {
 	compilerActivationJobLog.Print("Adding activation artifact upload step")
 	engineID := resolveActivationEngineID(ctx.data)
 	skillInventoryEnabled := hasSkillInventory(ctx.data, c.effectiveUseSamples(ctx.data))
@@ -221,7 +221,7 @@ func hasSkillInventory(data *WorkflowData, useSamples ...bool) bool {
 		(systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples...)))
 }
 
-func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContext, engineID string) {
+func (c *compilation) addActivationSkillInventoryStep(ctx *activationJobBuildContext, engineID string) {
 	skillDir := path.Join(ctx.inputs.engineConfigBaseDir(engineID), "skills")
 	ctx.steps = append(ctx.steps,
 		"      - name: Inventory installed skills\n",
@@ -243,7 +243,7 @@ func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContex
 	)
 }
 
-func (c *Compiler) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
+func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 	if !isWorkQueueEnabled(ctx.data) {
 		return
 	}
@@ -315,7 +315,7 @@ func workQueueRequiresAssignment(data *WorkflowData) bool {
 }
 
 // addActivationInfoArtifactUploadStep appends an archived upload of aw_info.json.
-func (c *Compiler) addActivationInfoArtifactUploadStep(ctx *activationJobBuildContext) {
+func (c *compilerInputs) addActivationInfoArtifactUploadStep(ctx *activationJobBuildContext) {
 	compilerActivationJobLog.Print("Adding info artifact upload step")
 	infoArtifactName := artifactPrefixExprForActivationJob(ctx.data) + constants.InfoArtifactName.String()
 	ctx.steps = append(ctx.steps,
@@ -331,7 +331,7 @@ func (c *Compiler) addActivationInfoArtifactUploadStep(ctx *activationJobBuildCo
 
 // buildActivationEnvironment prefers the manual-approval environment and otherwise
 // inherits the workflow environment so activation uses the configured protection rules.
-func (c *Compiler) buildActivationEnvironment(ctx *activationJobBuildContext) string {
+func (c *compilerInputs) buildActivationEnvironment(ctx *activationJobBuildContext) string {
 	if ctx.data.Triggers.RunGating.HasManualApproval() {
 		compilerActivationJobLog.Print("Activation job uses manual-approval environment gate")
 		manualApproval := stringutil.StripANSI(ctx.data.Triggers.RunGating.ManualApproval)

@@ -39,8 +39,8 @@ type batchState struct {
 	engineReleaseMetadataWarnings int // Missing release metadata warnings, also included in warningCount.
 }
 
-func newBatchState() batchState {
-	return batchState{
+func newBatchState() *batchState {
+	return &batchState{
 		fileContribution: fileContribution{featureUsage: make(map[string]int)},
 		tipsShown:        make(map[string]bool),
 	}

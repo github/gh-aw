@@ -140,7 +140,7 @@ func (c *Compiler) generateOTLPOIDCMintStep(data *WorkflowData) []string {
 	return lines
 }
 
-func (c *Compiler) generateOTLPOIDCMintStepForJob(jobName string, data *WorkflowData) ([]string, string) { //nolint:largefunc // Step assembly for OTLP auth forms is centralized in the slice adapter.
+func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *WorkflowData) ([]string, string) { //nolint:largefunc // Step assembly for OTLP auth forms is centralized in the slice adapter.
 	resolved := resolvedObservability(data)
 
 	if app := resolved.GitHubAppCredentials(); app != nil {
