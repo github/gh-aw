@@ -487,7 +487,9 @@ func TestJobCompletionRetry(t *testing.T) {
 	const path = "completion.md"
 	const source = `---
 on: workflow_dispatch
-engine: copilot
+engine:
+  id: copilot
+  cooldown: 0
 permissions:
   contents: read
 jobs:

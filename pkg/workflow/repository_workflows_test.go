@@ -99,9 +99,6 @@ func TestWindowsGrowerProbePermissions(t *testing.T) {
 	require.Equal(t, required.RenderToYAML(), NewPermissionsParserFromValue(probe["permissions"]).ToPermissions().RenderToYAML(),
 		"the reusable caller must grant exactly the union of the callee's job permissions")
 
-	require.Contains(t, extractJobSection(locks["windows-grower"], "windows_probe"), "    "+required.RenderToYAML(),
-		"reusable calls must retain their job-scoped permissions in the emitted workflow")
-
 	agent, exists := grower["agent"]
 	require.True(t, exists)
 	agentPermissions := NewPermissionsParserFromValue(agent["permissions"]).ToPermissions()

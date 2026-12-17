@@ -84,7 +84,7 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				assert.NotEqual(t, "write", agent["permissions"].(map[string]any)["id-token"])
 				_, admissionOutput := activation["outputs"].(map[string]any)["admission-result"]
 				assert.Equal(t, enabled, admissionOutput)
-				assert.NotContains(t, conclusion["outputs"], "admission_compact_session")
+				assert.NotContains(t, ExtractMapField(conclusion, "outputs"), "admission_compact_session")
 				assert.Equal(t, enabled, strings.Contains(extractJobSection(output, "conclusion"), "Report admission conclusion"))
 				assert.Equal(t, "write", activation["permissions"].(map[string]any)["id-token"])
 				assert.Equal(t, "write", conclusion["permissions"].(map[string]any)["id-token"])
@@ -163,7 +163,7 @@ func TestAdmissionOutputGatingCompilesWithLint(t *testing.T) {
 						assert.Equal(t, admission, strings.Contains(conclusionSteps, env+": ${{ needs.activation.outputs."+output+" }}"), env)
 					}
 					assert.Equal(t, admission, strings.Contains(conclusionSteps, "Report admission conclusion"))
-					assert.NotContains(t, conclusion["outputs"], "admission_compact_session")
+					assert.NotContains(t, ExtractMapField(conclusion, "outputs"), "admission_compact_session")
 
 					jobs := []string{"agent"}
 					if variant != "admission-only" {
@@ -351,7 +351,8 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 	assert.NotContains(t, activation["if"], "GH_AW_DEFAULT_ADMISSION_URL")
 	assert.Equal(t, "write", activation["permissions"].(map[string]any)["id-token"])
 	assert.NotContains(t, activation["env"], "GH_AW_ADMISSION_RESULT")
-	activationSteps := extractJobSection(yaml, "activation")
+	_, activationSteps, found := strings.Cut(extractJobSection(yaml, "activation"), "\n    steps:\n")
+	require.True(t, found)
 	assert.Contains(t, activationSteps, "id: admission\n        if: vars.GH_AW_DEFAULT_ADMISSION_URL != ''")
 	assert.Contains(t, activationSteps, "activation_admission.cjs")
 	assert.Contains(t, activationSteps, "daily-ai-credits-workflow-guardrail")

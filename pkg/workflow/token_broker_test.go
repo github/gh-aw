@@ -432,7 +432,7 @@ func TestTokenBrokerDoesNotGrantOIDCToCustomJobs(t *testing.T) {
 	require.NoError(t, err)
 	job, exists := lockJobs(t, output)["custom"]
 	require.True(t, exists)
-	assert.NotContains(t, job["permissions"], "id-token")
+	assert.NotContains(t, ExtractMapField(job, "permissions"), "id-token")
 }
 
 func TestTokenBrokerSupportsDetectionInference(t *testing.T) {
