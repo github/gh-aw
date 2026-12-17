@@ -153,6 +153,7 @@ Use the task routes above first. This inventory is not required startup context.
 - `.github/aw/github-mcp-server.md`
 - `.github/aw/harbor.md`
 - `.github/aw/index-search.md`
+- `.github/aw/install.md`
 - `.github/aw/instructions.md`
 - `.github/aw/intent.md`
 - `.github/aw/jobs.md`
