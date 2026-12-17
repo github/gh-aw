@@ -232,6 +232,46 @@ func TestCompileWorkflowDataValidationFailureLeavesInputAndRetryIntact(t *testin
 	assert.Equal(t, freshDiagnostics, retryDiagnostics)
 }
 
+func TestCompileCheckoutPathIsPrivateOnFailureAndRetry(t *testing.T) {
+	for _, host := range []string{"file", "string"} {
+		t.Run(host, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			const path = "workflow.md"
+			c := newHostContractCompiler(t, host, path)
+			data, err := c.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nReview the repository.\n", path)
+			require.NoError(t, err)
+			entry := &CheckoutConfig{Repository: "owner/side-repo"}
+			data.Checkout.Entries = []*CheckoutConfig{entry}
+			var diagnostics strings.Builder
+			c.writer = &diagnostics
+			for _, fail := range []bool{true, false} {
+				c.requireSelfHosted = fail
+				diagnostics.Reset()
+				var output string
+				if host == "string" {
+					output, err = c.CompileToYAML(data, path)
+				} else {
+					err = c.CompileWorkflowData(data, path)
+				}
+				assert.Same(t, entry, data.Checkout.Entries[0])
+				assert.Empty(t, entry.Path)
+				assert.Contains(t, diagnostics.String(), `auto-derived path: "side-repo"`)
+				if fail {
+					require.ErrorContains(t, err, "self-hosted")
+					continue
+				}
+				require.NoError(t, err)
+				if host == "file" {
+					lock, err := os.ReadFile("workflow.lock.yml")
+					require.NoError(t, err)
+					output = string(lock)
+				}
+				require.Contains(t, output, "path: side-repo")
+			}
+		})
+	}
+}
+
 func TestCompileWorkQueuePreparedEnvironmentEdits(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const path = "worker.md"
