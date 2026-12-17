@@ -72,8 +72,7 @@ func (c *compilerInputs) warnLegacyWorkQueueIssues(data *WorkflowData) {
 	if data == nil || !data.EffectiveTools().WorkQueue.Config.WorkflowIssuesDeclared {
 		return
 	}
-	c.emitDiagnostic(formatCompilerMessage(RepoConfigFileName, "warning", "tools.work-queue.issues is deprecated; move global Issue projection and label settings to aw.json work_queue.issues"))
-	c.IncrementWarningCount()
+	c.emitCountedWarning(formatCompilerMessage(RepoConfigFileName, "warning", "tools.work-queue.issues is deprecated; move global Issue projection and label settings to aw.json work_queue.issues"))
 }
 
 func renderWorkQueuePolicy(data *WorkflowData, settings workqueue.Settings, workers []string, issues *workqueue.IssuesSettings) (string, error) {

@@ -861,6 +861,8 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 
 For example, a retry starts with fresh step history but can reuse action lookups. Previously published warnings still count. See the [ownership decision](../../docs/adr/88818-isolate-per-workflow-run-state.md).
 
+During resolution, validation and compilation, use `emitCountedWarning` for ordinary warnings. It counts each occurrence once even if writing the message fails. Use `emitDiagnostic` for uncounted notices and `emitCheckedWarning` when only a successful write should count. Keep deduplication and special subtotals in their dedicated helpers.
+
 ## Thread Safety
 
 `Compiler` instances are NOT safe for concurrent use. Use a separate compiler for each concurrent compilation. Construction captures the CLI build and default host. Each workflow starts with its own copy of the compiler's base registrations, including in worker clones. The `GetGlobalEngineRegistry()` singleton remains available for standalone callers and is not used by the compiler.
