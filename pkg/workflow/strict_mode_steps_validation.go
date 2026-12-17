@@ -113,8 +113,7 @@ func (c *Compiler) validateStepsSectionSecrets(frontmatter map[string]any, secti
 			"Consider moving operations requiring secrets to a separate job outside the agent job.",
 		sectionName, strings.Join(allSecretRefs, ", "),
 	)
-	c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
-	c.IncrementWarningCount()
+	c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
 
 	return nil
 }

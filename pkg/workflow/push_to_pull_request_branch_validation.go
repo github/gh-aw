@@ -115,8 +115,7 @@ func (c *compilerInputs) validatePushToPullRequestBranchWarnings(safeOutputs *Sa
 				"    fetch: [\"*\"]      # fetch all remote branches",
 				"    fetch-depth: 0   # fetch full history",
 			}, "\n")
-			c.emitDiagnostic(console.FormatWarningMessageStderr(msg))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(console.FormatWarningMessageStderr(msg))
 		}
 	}
 
@@ -134,8 +133,7 @@ func (c *compilerInputs) validatePushToPullRequestBranchWarnings(safeOutputs *Sa
 			"    required-title-prefix: \"[bot] \"  # only PRs whose title starts with this prefix",
 			"    required-labels: [automated]      # only PRs that carry all of these labels",
 		}, "\n")
-		c.emitDiagnostic(console.FormatWarningMessageStderr(msg))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessageStderr(msg))
 	}
 }
 

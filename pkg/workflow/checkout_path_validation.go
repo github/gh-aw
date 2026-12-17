@@ -70,7 +70,6 @@ func (c *compilerInputs) deriveAndWarnCrossRepoCheckoutPaths(checkoutConfigs []*
 			"    - repository: " + cfg.Repository,
 			"      path: " + repoName,
 		}, "\n")
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", msg))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
 	}
 }

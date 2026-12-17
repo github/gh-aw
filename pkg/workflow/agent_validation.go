@@ -448,8 +448,7 @@ func (c *compilerInputs) emitWorkflowRunMissingBranches(markdownPath string) err
 		return formatCompilerError(markdownPath, "error", message, nil)
 	}
 	formattedWarning := formatCompilerMessage(markdownPath, "warning", message)
-	c.emitDiagnostic(formattedWarning)
-	c.IncrementWarningCount()
+	c.emitCountedWarning(formattedWarning)
 	return nil
 }
 

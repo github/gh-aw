@@ -196,7 +196,7 @@ jobs:
           TOKEN: ${{ secrets.`+key+` }}
         run: echo "ok"
 ---
-Run the task.
+Save the report to /tmp/report.txt.
 `)
 		}
 		c := newHostContractCompiler(t, "file", paths[0], options...)
@@ -269,6 +269,7 @@ Run the task.
 	require.Equal(t, 2, strings.Count(got, "'tools.lsp.agent: true' is deprecated"))
 	require.Equal(t, 2, strings.Count(got, "sandbox.agent.config.filesystem.allow-write is ignored"))
 	require.Equal(t, 2, strings.Count(got, "workflow redirect configured"))
+	require.Equal(t, 2, strings.Count(got, "Prompt references /tmp/ directly"))
 	require.NotContains(t, got, "discard")
 	for _, once := range []string{"shared tip", "is outdated", "Action pin mapping applied", "Could not validate engine.cooldown"} {
 		require.Equal(t, 1, strings.Count(got, once), once)
