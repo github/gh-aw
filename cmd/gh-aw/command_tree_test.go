@@ -54,16 +54,13 @@ func TestCommandTreeCommandWritesPathsToStdout(t *testing.T) {
 }
 
 func TestWorkQueueOperatorCommandsWriteToStdout(t *testing.T) {
-	for _, name := range []string{"replay", "stats"} {
-		cmd, _, err := rootCmd.Find([]string{"work-queue", name})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if cmd.Name() != name {
-			t.Fatalf("work-queue %s resolved to %s", name, cmd.Name())
-		}
+	queue, _, err := rootCmd.Find([]string{"work-queue"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range queue.Commands() {
 		if cmd.OutOrStdout() != os.Stdout {
-			t.Fatalf("work-queue %s output must not inherit the root command's stderr output", name)
+			t.Errorf("%s output must not inherit the root command's stderr output", cmd.CommandPath())
 		}
 	}
 }

@@ -48,9 +48,6 @@ func NewWorkCommand() *cobra.Command {
 	root.PersistentFlags().StringP("repo", "r", "", repoNoHostUsage+". Defaults to current repository")
 	root.PersistentFlags().String("branch", workqueue.DefaultBranch, workQueueBranchDescription)
 	root.PersistentFlags().BoolP("json", "j", false, "Output results in JSON format")
-	// Operator commands print data (listings and --json); do not inherit the gh-aw
-	// root's stderr routing. Runtime commands set their own stdout.
-	root.SetOut(os.Stdout)
 	root.AddCommand(workReplayCommand(), workStatsCommand(), workStateCommand(), workInspectCommand(), workTUICommand(),
 		workSubmitCommand(), workSubmitGraphCommand(), workCancelCommand(), workReleaseCommand(), workClearCommand(),
 		workCompactCommand(), workDispatchCommand(), workGraphCommand())

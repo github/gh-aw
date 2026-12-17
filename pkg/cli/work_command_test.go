@@ -157,7 +157,7 @@ func TestWorkCommandRootHelpDoesNotInferRepository(t *testing.T) {
 			args = append(args, "work")
 		}
 		var output bytes.Buffer
-		command.SetOut(&output)
+		executor.SetOut(&output)
 		executor.SetArgs(args)
 		require.NoError(t, executor.Execute())
 		require.Contains(t, output.String(), command.Long)
@@ -394,7 +394,7 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 		require.Equal(t, false, run(`{"task":"review"}`, "submit-work", "--file", "-", "--worker-profile", "worker")["created"])
 	})
 
-	// A v3 ledger is refused until a dispatcher or maintenance run converts it.
+	// Operator commands reject legacy ledgers without publishing.
 	queue.write(t, `{"previous":null,"version":3}`+"\n")
 	for _, args := range [][]string{{"replay"}, {"compact"}, {"cancel-work", "--work-id", id}} {
 		reject(`{"task":"review"}`, "unsupported_protocol", args...)
