@@ -96,7 +96,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "batchState":
 			require.Equal(t, newBatchState(), worker.batchState)
 			require.NotEqual(t, reflect.ValueOf(parent.featureUsage).Pointer(), reflect.ValueOf(worker.featureUsage).Pointer())
-		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "workflowRun":
+		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "workflowRun", "importRequestBound":
 			require.True(t, b.IsZero(), "inherited scratch %s", name)
 		default:
 			t.Errorf("classify Compiler.%s as copied, synchronized or isolated", name)
@@ -626,6 +626,29 @@ func TestCompilerWorkerAliasedLocalInputs(t *testing.T) {
 			require.True(t, changed.RequiresReplay(worker.WorkerOutcome()))
 		})
 	}
+}
+
+func TestCompilerWorkerInspectionReadsDuringParse(t *testing.T) {
+	dir := makeTestWorkflowsDir(t)
+	path := filepath.Join(dir, "reader.md")
+	writeWorkflowFile(t, dir, "reader.md", "---\non: workflow_dispatch\n---\nRun.\n")
+	parent := NewCompiler()
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	worker := parent.CloneForWorker()
+	worker.configuredModelValidator = func(*WorkflowData) []string {
+		_, err := worker.ResolveEffectiveEngineID("---\nengine: copilot\n---\n@include earlier.lock.yml\n", path)
+		require.ErrorContains(t, err, "earlier.lock.yml")
+		return nil
+	}
+	_, err := worker.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	require.True(t, worker.ReadOtherWorkflow())
+	outcome := worker.WorkerOutcome()
+	writeWorkflowFile(t, dir, "earlier.lock.yml", "Instructions.\n")
+	var changed LockChanges
+	changed.Record(filepath.Join(dir, "earlier.lock.yml"))
+	require.True(t, changed.RequiresReplay(outcome))
 }
 
 func TestCompilerWorkerCompletedReads(t *testing.T) {

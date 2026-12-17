@@ -501,8 +501,6 @@ func TestCompilerJobTrackingLifetime(t *testing.T) {
 		require.Nil(t, c.stepOrderTracker)
 	}
 	requireIdle()
-	c.resetForParse(c.inputsFor(path))
-	requireIdle()
 	id, err := c.ResolveEffectiveEngineID("---\nengine: copilot\n---\n", "inspect.md")
 	require.NoError(t, err)
 	require.Equal(t, "copilot", id)

@@ -81,6 +81,7 @@ type Compiler struct {
 	actionResolver           *ActionResolver          // Shared resolver for action pins across all workflows
 	actionPinWarnings        map[string]bool          // Shared cache of already-warned action pin failures (key: "repo@version")
 	importCache              *parser.ImportCache      // Shared cache for imported workflow files
+	importRequestBound       bool                     // Nested engine inspection uses the current import request.
 	workflowIdentifier       string                   // Identifier for the current workflow being compiled (for schedule scattering)
 	repositorySlug           string                   // Repository slug (owner/repo) used as seed for scattering
 	repositorySlugLocked     bool                     // If true, repositorySlug was set via --schedule-seed and must not be overridden by per-file detection
