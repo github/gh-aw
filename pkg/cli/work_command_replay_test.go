@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
 
@@ -162,10 +163,15 @@ func TestWorkCommandFileReplayDoesNotRequireRepository(t *testing.T) {
 	t.Chdir(t.TempDir())
 	file := filepath.Join(".", workQueueSnapshotFile)
 	require.NoError(t, os.WriteFile(file, data, 0o600))
-	command := NewWorkCommand()
-	command.SetOut(io.Discard)
-	command.SetArgs([]string{"replay", "--file", file})
-	require.NoError(t, command.Execute())
+	root := &cobra.Command{Use: "aw"}
+	root.AddCommand(NewWorkCommand())
+	var stdout bytes.Buffer
+	root.SetOut(&stdout)
+	root.SetArgs([]string{"work-queue", "replay", "--file", file, "--json"})
+	require.NoError(t, root.Execute())
+	var result struct{ Stats workqueue.Stats }
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &result))
+	require.Equal(t, 2, result.Stats.Work)
 }
 
 func TestWorkQueueArtifactReplayDownloadsOnlyExactRunAndActivationSnapshot(t *testing.T) {
