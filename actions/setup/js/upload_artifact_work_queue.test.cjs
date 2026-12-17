@@ -126,13 +126,13 @@ describe("upload_artifact actual disabled/single-Claim entrypoints", () => {
     expect(f.effects.get("d1")).toMatchObject([{ outcome: "succeeded", id: "101", claim_handle: "h1" }]);
   });
 
-  it.each([".rai-spec-review.md", ".tlc-test-expert-evidence/report.txt"])("copies workspace path %s into claim-scoped staging", async file => {
+  it.each(["rai-spec-review.md", "tlc-test-expert-evidence/report.txt"])("copies workspace path %s into claim-scoped staging", async file => {
     const workspace = path.join(root, "workspace");
     process.env.GITHUB_WORKSPACE = workspace;
     const source = path.join(workspace, file);
     fs.mkdirSync(path.dirname(source), { recursive: true });
     fs.writeFileSync(source, "evidence");
-    const requested = file.startsWith(".tlc") ? ".tlc-test-expert-evidence" : file;
+    const requested = file.startsWith("tlc") ? "tlc-test-expert-evidence" : file;
     const f = setup();
     await f.complete();
     const handler = await f.execute("d1", () => runtime.main({}));
