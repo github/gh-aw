@@ -38,11 +38,12 @@ tools:
     allowed-extensions: [".json"]
   github:
     toolsets: [issues, pull_requests]
-    allowed:
-      - name: search_issues
-        max-calls: 2
-      - name: search_pull_requests
-        max-calls: 2
+    # Preserve this public repository's defaults and its configured user and label filters.
+    allowed-repos: public
+    min-integrity: approved
+    # MCP gateway v0.5.21 rejects max-calls during guard initialization.
+    # Keep the two-search budget in the review instructions until the gateway supports it.
+    allowed: [search_issues, search_pull_requests]
   bash:
     - "node .github/workflows/shared/code-health-explore.cjs:*"
 safe-outputs:
