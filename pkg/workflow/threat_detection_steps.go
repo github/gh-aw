@@ -27,8 +27,9 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationR
 
 	// Comment separator
 	steps = append(steps, "      # --- Threat Detection ---\n")
+	hasSetup := slices.Contains(precedingSteps, "        id: setup\n")
 	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
-	steps = append(steps, buildResetDetectionResultsStep(data)...)
+	steps = append(steps, buildResetDetectionResultsStep(data, hasSetup)...)
 	steps = append(steps, generateComponentExecutionEvidenceStep("detection", "not_started", detectionExecutionEvidencePath, "")...)
 
 	// Step 0: Remove agent state that must not be attributed to detection.
@@ -47,7 +48,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationR
 	}
 
 	// Step 2: Detection guard - determines whether detection should run
-	steps = append(steps, c.buildDetectionGuardStep()...)
+	steps = append(steps, c.buildDetectionGuardStep(hasSetup)...)
 
 	// Step 3: Clear MCP configuration files so the detection engine runs without MCP servers
 	if engineEnabled {
@@ -190,14 +191,21 @@ func (c *Compiler) buildDetectionSecretRedactionStep(data *WorkflowData, secretC
 	return []string{step.String()}
 }
 
-// buildDetectionGuardStep creates a guard step that checks if detection should run.
-// Uses always() to run even if the agent job failed (detection still analyzes whatever output exists).
-// In the separate detection job, output metadata is read from the agent job's outputs.
-func (c *Compiler) buildDetectionGuardStep() []string {
+// Continue after failures other than setup, when the runtime scripts are available.
+func detectionSetupCondition(hasSetup bool) string {
+	if hasSetup {
+		return "always() && steps.setup.outcome == 'success'"
+	}
+	return "always()"
+}
+
+// buildDetectionGuardStep checks the agent job's outputs even after failures.
+// Skipping the guard leaves run_detection unset, disabling both downstream branches.
+func (c *Compiler) buildDetectionGuardStep(hasSetup bool) []string {
 	return []string{
 		"      - name: Check if detection needed\n",
 		"        id: detection_guard\n",
-		"        if: always()\n",
+		"        if: " + detectionSetupCondition(hasSetup) + "\n",
 		"        env:\n",
 		"          OUTPUT_TYPES: ${{ needs.agent.outputs.output_types }}\n",
 		"          HAS_PATCH: ${{ needs.agent.outputs.has_patch }}\n",

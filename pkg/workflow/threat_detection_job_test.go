@@ -432,11 +432,12 @@ func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 	}
 	restoreStep := stepsString[restoreIdx:prepareIdx]
 	for _, want := range []string{
-		"if: always()\n",
+		"name: Restore activation metadata\n        if: always() && steps.setup.outcome == 'success'\n",
+		"id: detection_guard\n        if: always() && steps.setup.outcome == 'success'\n",
 		`bash "${RUNNER_TEMP}/gh-aw/actions/restore_detection_activation_metadata.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"`,
 	} {
 		if !strings.Contains(restoreStep, want) {
-			t.Errorf("Restore activation metadata step missing %q:\n%s", want, restoreStep)
+			t.Errorf("Detection steps before preparation missing %q:\n%s", want, restoreStep)
 		}
 		if strings.Contains(restoreStep, "for metadata_file") {
 			t.Error("Activation metadata restoration must not inline runtime logic")

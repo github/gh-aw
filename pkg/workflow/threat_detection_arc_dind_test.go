@@ -81,9 +81,14 @@ func TestCompileArcDindThreatDetectionStaging(t *testing.T) {
 					reset, resetStep := find("Reset threat detection staging")
 					prepare, preparation := find("Prepare threat detection files")
 					_, metadataRestore := find("Restore activation metadata")
+					_, setup := find("Setup Scripts")
+					_, guard := find("Check if detection needed")
+					require.Equal(t, "setup", setup["id"])
+					require.Equal(t, "detection_guard", guard["id"])
 					require.Contains(t, preparation["run"], `prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"`)
 					require.Contains(t, metadataRestore["run"], `restore_detection_activation_metadata.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"`)
-					require.Equal(t, "always()", metadataRestore["if"])
+					require.Equal(t, "always() && steps.setup.outcome == 'success'", metadataRestore["if"])
+					require.Equal(t, metadataRestore["if"], guard["if"])
 					install, _ := find("Install threat-detect binary")
 					require.Equal(t, -1, install)
 					execute, execution := find("Execute threat detection with AWF")
@@ -91,6 +96,14 @@ func TestCompileArcDindThreatDetectionStaging(t *testing.T) {
 					upload, _ := find("Upload threat detection artifact")
 					_, conclusion := find("Conclude threat detection")
 					require.NotNil(t, conclusion)
+					_, skipped := find("Upload skipped detection execution evidence")
+					_, redaction := find("Redact secrets in detection logs")
+					skippedGuard := map[string]string{"steps.detection_guard.outputs.run_detection": ""}
+					for _, step := range []map[string]any{redaction, skipped, conclusion} {
+						condition, err := ParseExpression(step["if"].(string))
+						require.NoError(t, err)
+						require.False(t, evaluateDetectionRedactionGate(t, condition, skippedGuard), "%s must skip when detection_guard emits no output", step["name"])
+					}
 					executionEnv := execution["env"].(map[string]any)
 					if engine == "copilot" {
 						inputDir := "/tmp/gh-aw/threat-detection-inputs"
@@ -148,7 +161,7 @@ func TestCompileArcDindThreatDetectionStaging(t *testing.T) {
 					require.Contains(t, conclusion["env"], "DETECTION_COLLECTION_OUTCOME")
 					require.GreaterOrEqual(t, reset, 0)
 					require.Less(t, reset, prepare)
-					require.Equal(t, "always()", resetStep["if"], "cleanup must not depend on installation or detection being enabled")
+					require.Equal(t, metadataRestore["if"], resetStep["if"], "ARC reset uses a script installed by setup")
 					require.Contains(t, resetStep["run"], "stage_threat_detection_arc_dind.sh\" reset")
 					require.Greater(t, execute, prepare)
 					require.Greater(t, collect, execute)

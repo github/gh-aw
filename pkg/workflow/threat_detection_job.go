@@ -84,7 +84,8 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult
 
 	// Add setup action steps (same as agent job - installs the agentic engine)
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.GetActionMode().IsScript() {
+	hasSetup := setupActionRef != "" || c.GetActionMode().IsScript()
+	if hasSetup {
 		// For dev mode (local action path), checkout the actions folder first
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		// Detection job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
@@ -114,7 +115,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult
 		"        run: rm -f /tmp/gh-aw/agent_usage.json\n",
 	)
 	if prompt.hasActivation {
-		steps = append(steps, buildDetectionActivationMetadataRestoreStep()...)
+		steps = append(steps, buildDetectionActivationMetadataRestoreStep(hasSetup)...)
 		// Download experiment artifact so the detection agent can read the current variant assignments.
 		// The experiment artifact is uploaded by the activation job.
 		steps = append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
@@ -329,10 +330,10 @@ func buildDetectionActivationArtifactDownloadSteps(data *WorkflowData, pinAction
 
 // Restore activation metadata after the agent download so agent-artifact copies never win.
 // Runs even when detection is skipped because later steps read these paths.
-func buildDetectionActivationMetadataRestoreStep() []string {
+func buildDetectionActivationMetadataRestoreStep(hasSetup bool) []string {
 	return []string{
 		"      - name: Restore activation metadata\n",
-		"        if: always()\n",
+		"        if: " + detectionSetupCondition(hasSetup) + "\n",
 		"        run: |\n",
 		"          bash \"${RUNNER_TEMP}/gh-aw/actions/restore_detection_activation_metadata.sh\" \"${RUNNER_TEMP}" + detectionActivationArtifactDir + "\" \"/tmp/gh-aw\"\n",
 	}
