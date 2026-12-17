@@ -1,0 +1,16 @@
+{"ok":true,"value":{"claim_handle":"h1","type":"noop"}}
+{"ok":true,"value":{"claim_handle":"h1","type":"noop"}}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"invalid_unicode","ok":false}
+{"ok":true,"value":{"claim_handle":"h1","claim_id":"c1","type":"noop","work_id":"w1"}}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"ok":true,"value":{"claim_handle":"h1","run_id":"1","type":"approve_workflow_run"}}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}

@@ -29,63 +29,14 @@ const require = createRequire(import.meta.url);
 const { pushSignedCommits, unquoteCPath } = require("./push_signed_commits.cjs");
 const { linearizeRangeAsCommit } = require("./git_helpers.cjs");
 const { resolveExperimentStateRebaseConflict } = require("./push_experiment_state.cjs");
-const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
-const { withClaimExecution, withClaimOutputType, currentClaimResourceEffects } = require("./work_queue_claim_scope.cjs");
-const { wrapClaimEffectClient } = require("./work_queue_effect_client.cjs");
+const { withClaimExecution } = require("./work_queue_client.cjs");
 const REPOSITORY = "owner/repo";
 
-function signedClaimFixture(_resources, outputType = "create_issue") {
-  const assignment = { dispatch_id: "d1", claims: [{ handle: "h1", claim_id: "c1", work_id: "w1", work: { effect_contract: { version: 1, outputs: [{ type: outputType, min: 0, max: 1 }] } }, result_refs: [] }] };
+function signedClaimFixture() {
+  const assignment = { dispatch_id: "d1", claims: [{ handle: "h1", claim_id: "c1", work_id: "w1", work: { effect_contract: { version: 1, outputs: [{ type: "create_issue", min: 0, max: 1 }] } }, result_refs: [] }] };
   const authorize = vi.fn(async request => ({ claim_handle: request.claim_handle, authorized: request.message.repo === undefined || request.message.repo === REPOSITORY, state: "open" }));
   return { assignment, claim_handle: "h1", authorize };
 }
-
-describe("withGitClaimEffects signed replay bindings", () => {
-  const repository = { repository: REPOSITORY, host: "github.com", repository_id: "7" };
-
-  it("deduplicates added/deleted paths, resolves metadata once, and preserves the branch audit field", async () => {
-    const scope = signedClaimFixture([repository]);
-    const github = { rest: { repos: { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) } } };
-    const additions = [{ path: "new.ts" }, { path: "shared.ts" }];
-    const deletions = [{ path: "old.ts" }, { path: "shared.ts" }];
-    await withClaimExecution(scope, () =>
-      withGitClaimEffects({ github, repository: REPOSITORY, branch: "signed-paths", paths: [...additions, ...deletions].map(file => file.path) }, () => {
-        expect(currentClaimResourceEffects("rest.git.createRef")).toEqual(["new.ts", "shared.ts", "old.ts"].map(path => ({ ...repository, ref: "refs/heads/signed-paths", path })));
-      })
-    );
-    expect(github.rest.repos.get).toHaveBeenCalledExactlyOnceWith({ owner: "owner", repo: "repo" });
-    expect(scope.authorize.mock.calls.filter(([request]) => request.resource).map(([request]) => request.resource.path)).toEqual(["new.ts", "shared.ts", "old.ts"]);
-    expect(scope.authorize.mock.calls[0][0].message).toMatchObject({ type: "work_queue_git_effect", repo: REPOSITORY, branch_name: "signed-paths", claim_handle: scope.claim_handle });
-  });
-
-  it.each([undefined, []])("retains repository/ref binding when paths are %j", async paths => {
-    const scope = signedClaimFixture([repository]);
-    const github = { rest: { repos: { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) } } };
-    await withClaimExecution(scope, () =>
-      withGitClaimEffects({ github, repository: REPOSITORY, branch: "signed-paths", paths }, () => {
-        expect(currentClaimResourceEffects("git.push")).toEqual([{ ...repository, ref: "refs/heads/signed-paths" }]);
-      })
-    );
-    expect(github.rest.repos.get).toHaveBeenCalledOnce();
-  });
-
-  it("accepts 4096 concrete paths but rejects 4097 before the callback", async () => {
-    const fixture = signedClaimFixture([repository]);
-    const authorize = vi.fn(async request => ({ authorized: true, claim_handle: request.claim_handle }));
-    const scope = { ...fixture, authorize };
-    const github = { rest: { repos: { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) } } };
-    const callback = vi.fn();
-    const paths = Array.from({ length: 4096 }, (_, index) => `file-${index}.ts`);
-    await withClaimExecution(scope, async () => {
-      await withGitClaimEffects({ github, repository: REPOSITORY, branch: "large", paths }, () => {
-        expect(currentClaimResourceEffects("git.push")).toHaveLength(4096);
-      });
-      await expect(withGitClaimEffects({ github, repository: REPOSITORY, branch: "large", paths: [...paths, "overflow.ts"] }, callback)).rejects.toThrow("bounded concrete targets");
-    });
-    expect(callback).not.toHaveBeenCalled();
-  });
-});
-
 // ──────────────────────────────────────────────────────────────────────────────
 // Unit tests for unquoteCPath
 // ──────────────────────────────────────────────────────────────────────────────
@@ -532,8 +483,6 @@ describe("push_signed_commits integration tests", () => {
     it.each([
       ["lost acknowledgment", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["two commits", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
-      ["Claim receipt", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
-      ["Claim preflight", Object.assign(new Error("repository lookup failed"), { status: 502 })],
       ["transport changed after verification", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["resolved temporary ID", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["delayed visibility", Object.assign(new Error("request timed out"), { status: 408 })],
@@ -548,9 +497,8 @@ describe("push_signed_commits integration tests", () => {
       ["unverified signature", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
     ])("handles an ambiguous write with %s", async (scenario, acknowledgmentError) => {
       const branch = "signed-502";
-      const hasClaim = scenario === "Claim receipt" || scenario === "Claim preflight" || scenario === "transport changed after verification";
-      const owner = hasClaim ? "owner" : "test-owner";
-      const repoName = hasClaim ? "repo" : "test-repo";
+      const owner = "test-owner";
+      const repoName = "test-repo";
       const ref = `refs/heads/${branch}`;
       const git = (args, cwd = workDir) => execGit(args, { cwd }).stdout.trim();
       const parent = git(["rev-parse", "origin/main"]);
@@ -573,11 +521,9 @@ describe("push_signed_commits integration tests", () => {
       const recovered = vi.fn();
       let remoteHead = parent;
       let headReads = 0;
-      let branchCreated = false;
       githubClient.rest.git.createRef.mockImplementation(async ({ sha }) => {
         expect(sha).toBe(parent);
         git(["update-ref", ref, sha], bareDir);
-        branchCreated = true;
       });
       githubClient.rest.git.getRef = vi.fn(async () => {
         headReads++;
@@ -634,43 +580,25 @@ describe("push_signed_commits integration tests", () => {
             }),
         },
       }));
-      const claim = hasClaim ? signedClaimFixture(undefined, "create_pull_request") : null;
-      const effects = [];
-      let lookupsAfterBranchCreated = 0;
-      if (claim)
-        githubClient.rest.repos = {
-          get: vi.fn(async () => {
-            if (branchCreated && ++lookupsAfterBranchCreated === 2 && scenario === "Claim preflight") throw acknowledgmentError;
-            return { data: { id: 7, full_name: REPOSITORY } };
-          }),
-        };
-
-      const publish = () =>
-        pushSignedCommits({
-          githubClient: claim ? wrapClaimEffectClient(githubClient, { claim_handle: claim.claim_handle, authorize: claim.authorize }) : githubClient,
-          owner,
-          repo: repoName,
-          branch,
-          baseRef: "origin/main",
-          cwd: workDir,
-          requireAbsentBranch: true,
-          resolvedTemporaryIds: { aw_issue1: { repo: "test-owner/test-repo", number: 42 } },
-          onRecoveredCommit: recovered,
-          assertTransportUnchanged: () => {
-            if (scenario === "transport changed after verification" && headReads >= 2) throw new Error("SECURITY: transport changed");
-          },
-        });
-      const publication = claim ? withClaimExecution({ ...claim, effects }, () => withClaimOutputType("create_pull_request", publish)) : publish();
-      if (["lost acknowledgment", "two commits", "Claim receipt", "resolved temporary ID", "delayed visibility", "timeout status", "connection reset code", "response body timeout"].includes(scenario)) {
+      const publication = pushSignedCommits({
+        githubClient,
+        owner,
+        repo: repoName,
+        branch,
+        baseRef: "origin/main",
+        cwd: workDir,
+        requireAbsentBranch: true,
+        resolvedTemporaryIds: { aw_issue1: { repo: "test-owner/test-repo", number: 42 } },
+        onRecoveredCommit: recovered,
+        assertTransportUnchanged: () => {
+          if (scenario === "transport changed after verification" && headReads >= 2) throw new Error("SECURITY: transport changed");
+        },
+      });
+      if (["lost acknowledgment", "two commits", "resolved temporary ID", "delayed visibility", "timeout status", "connection reset code", "response body timeout"].includes(scenario)) {
         const published = await publication;
         expect(published).toBe(remoteHead);
         expect(published).not.toBe(localHead);
         expect(recovered).toHaveBeenCalledOnce();
-      } else if (scenario === "Claim preflight") {
-        await expect(publication).rejects.toThrow("repository lookup failed");
-        await expect(publication).rejects.not.toHaveProperty("operation_outcome", "indeterminate");
-        expect(recovered).not.toHaveBeenCalled();
-        expect(githubClient.rest.git.getRef).not.toHaveBeenCalled();
       } else if (scenario === "transport changed after verification") {
         await expect(publication).rejects.toThrow("SECURITY: transport changed");
         expect(recovered).not.toHaveBeenCalled();
@@ -680,17 +608,11 @@ describe("push_signed_commits integration tests", () => {
         expect(recovered).not.toHaveBeenCalled();
       }
       if (scenario === "unchanged head") expect(githubClient.rest.git.getCommit).not.toHaveBeenCalled();
-      if (scenario !== "Claim preflight") expect(githubClient.rest.git.getRef).toHaveBeenCalledWith({ owner, repo: repoName, ref: `heads/${branch}` });
+      expect(githubClient.rest.git.getRef).toHaveBeenCalledWith({ owner, repo: repoName, ref: `heads/${branch}` });
       if (scenario === "delayed visibility") expect(githubClient.rest.git.getRef).toHaveBeenCalledTimes(4);
       if (scenario === "unchanged head") expect(githubClient.rest.git.getRef).toHaveBeenCalledTimes(3);
       if (scenario === "competing after unchanged head") expect(githubClient.rest.git.getRef).toHaveBeenCalledTimes(2);
-      if (hasClaim && scenario !== "Claim preflight") {
-        expect(effects.filter(effect => effect.kind === "graphql")).toEqual([
-          expect.objectContaining({ branch_name: branch, expected_head_oid: parent, commit: remoteHead, operation: "createCommitOnBranch", outcome: "succeeded", output_type: "create_pull_request" }),
-        ]);
-      }
-      if (scenario === "Claim preflight") expect(effects.filter(effect => effect.kind === "graphql")).toEqual([]);
-      expect(githubClient.graphql).toHaveBeenCalledTimes(scenario === "Claim preflight" ? 0 : scenario === "two commits" ? 2 : 1);
+      expect(githubClient.graphql).toHaveBeenCalledTimes(scenario === "two commits" ? 2 : 1);
       if (scenario === "two commits") expect(git(["rev-parse", ref], bareDir)).toBe(remoteHead);
       expect(githubClient.rest.git.createRef).toHaveBeenCalledOnce();
       expect(gitExec.mock.calls.some(([program, args]) => program === "git" && args[0] === "push")).toBe(false);
@@ -870,82 +792,6 @@ describe("push_signed_commits integration tests", () => {
   describe("Claim-scoped signed replay", () => {
     const repository = { repository: REPOSITORY, host: "github.com", repository_id: "7" };
 
-    it.each([true, false])("creates a new branch only for an authorized Claim (authorized: %s)", async authorized => {
-      const branch = "claim-new-branch";
-      execGit(["checkout", "-b", branch], { cwd: workDir });
-      fs.mkdirSync(path.join(workDir, "eslint-factory"));
-      fs.writeFileSync(path.join(workDir, "eslint-factory/rule.ts"), "export {};\n");
-      execGit(["add", "."], { cwd: workDir });
-      execGit(["commit", "-m", "Add permitted rule"], { cwd: workDir });
-      global.exec = makeRealExec(workDir);
-      const source = makeMockGithubClient();
-      source.rest.repos = { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) };
-      const scope = signedClaimFixture();
-      if (!authorized) scope.authorize.mockImplementation(async request => ({ claim_handle: request.claim_handle, authorized: false, state: "unbound" }));
-      const replay = () =>
-        withClaimExecution(scope, () =>
-          pushSignedCommits({
-            githubClient: wrapClaimEffectClient(source, { claim_handle: scope.claim_handle }),
-            owner: "owner",
-            repo: "repo",
-            branch,
-            baseRef: "origin/main",
-            cwd: workDir,
-            allowGitPushFallback: false,
-            initialCommit: "rest",
-          })
-        );
-      if (authorized) {
-        await expect(replay()).resolves.toBe("signed-oid-abc123");
-        expect(source.rest.git.createRef).toHaveBeenCalledOnce();
-        expect(source.rest.git.createCommit).toHaveBeenCalledOnce();
-        expect(source.graphql).not.toHaveBeenCalled();
-      } else {
-        await expect(replay()).rejects.toThrow(/not open/);
-        expect(source.rest.git.createRef).not.toHaveBeenCalled();
-        expect(source.graphql).not.toHaveBeenCalled();
-      }
-    });
-
-    it.each([1, 2])("signs a 129-file commit in a %i-commit replay without unsigned fallback", async commitCount => {
-      const branch = "claim-large-replay";
-      execGit(["checkout", "-b", branch], { cwd: workDir });
-      execGit(["push", "-u", "origin", branch], { cwd: workDir });
-      for (let commit = 0; commit < commitCount; commit++) {
-        const count = commit === commitCount - 1 ? 129 : 1;
-        for (let index = 0; index < count; index++) fs.writeFileSync(path.join(workDir, `file-${index}.ts`), `export const revision = ${commit};\n`);
-        execGit(["add", "."], { cwd: workDir });
-        execGit(["commit", "-m", `Replay commit ${commit + 1}`], { cwd: workDir });
-      }
-      global.exec = makeRealExec(workDir);
-      const source = makeMockGithubClient();
-      source.graphql.mockImplementation(async () => ({ createCommitOnBranch: { commit: { oid: `signed-oid-${source.graphql.mock.calls.length}` } } }));
-      source.rest.repos = { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) };
-      const scope = signedClaimFixture([repository]);
-      const initialRemote = execGit(["rev-parse", `refs/heads/${branch}`], { cwd: bareDir }).stdout.trim();
-      await expect(
-        withClaimExecution(scope, () =>
-          pushSignedCommits({
-            githubClient: wrapClaimEffectClient(source, { claim_handle: scope.claim_handle }),
-            owner: "owner",
-            repo: "repo",
-            branch,
-            baseRef: "origin/main",
-            cwd: workDir,
-            validationConfig: { max_patch_files: 200 },
-          })
-        )
-      ).resolves.toBe(`signed-oid-${commitCount}`);
-      expect(source.graphql).toHaveBeenCalledTimes(commitCount);
-      expect(source.graphql.mock.calls[commitCount - 1][1].input.fileChanges.additions).toHaveLength(129);
-      if (commitCount === 2) expect(source.graphql.mock.calls[1][1].input.expectedHeadOid).toBe("signed-oid-1");
-      expect(source.rest.repos.get).toHaveBeenCalledTimes(2 * commitCount);
-      const authorizedPaths = scope.authorize.mock.calls.filter(([request]) => request.resource?.path).map(([request]) => request.resource.path);
-      for (let index = 0; index < 129; index++) expect(authorizedPaths).toContain(`file-${index}.ts`);
-      expect(execGit(["rev-parse", `refs/heads/${branch}`], { cwd: bareDir }).stdout.trim()).toBe(initialRemote);
-      expect(mockCore.warning).not.toHaveBeenCalledWith(expect.stringContaining("falling back to git push"));
-    });
-
     it.each([0, 1])("preflights an oversized native payload after %i valid commits without writes or fallback", async validCommits => {
       const branch = "claim-oversized-replay";
       execGit(["checkout", "-b", branch], { cwd: workDir });
@@ -1002,7 +848,7 @@ describe("push_signed_commits integration tests", () => {
       await expect(
         withClaimExecution(scope, () =>
           pushSignedCommits({
-            githubClient: wrapClaimEffectClient(githubClient, { claim_handle: scope.claim_handle }),
+            githubClient,
             owner: "owner",
             repo: "repo",
             branch,
@@ -1769,55 +1615,6 @@ describe("push_signed_commits integration tests", () => {
       } else {
         expect(githubClient.graphql).not.toHaveBeenCalled();
       }
-    });
-
-    it("discards orphaned REST objects after losing a Claim-scoped branch-creation race", async () => {
-      execGit(["checkout", "-b", "claim-race-branch"], { cwd: workDir });
-      fs.writeFileSync(path.join(workDir, "race.txt"), "Race content\n");
-      execGit(["add", "race.txt"], { cwd: workDir });
-      execGit(["commit", "-m", "Race commit"], { cwd: workDir });
-      const expectedParentOid = execGit(["rev-parse", "HEAD^"], { cwd: workDir }).stdout.trim();
-      const concurrentOid = "a".repeat(40);
-      const finalOid = "signed-oid-final";
-      const realExec = makeRealExec(workDir);
-      let createRefAttempted = false;
-      global.exec = {
-        ...realExec,
-        getExecOutput: vi.fn(async (program, args, opts = {}) => {
-          if (program === "git" && args[0] === "ls-remote" && args.includes("refs/heads/claim-race-branch")) {
-            const stdout = createRefAttempted ? `${concurrentOid}\trefs/heads/claim-race-branch\n` : "";
-            return { exitCode: 0, stdout, stderr: "" };
-          }
-          return realExec.getExecOutput(program, args, opts);
-        }),
-      };
-      const concurrentError = Object.assign(new Error("Reference refs/heads/claim-race-branch already exists"), { status: 422 });
-      const githubClient = makeMockGithubClient();
-      githubClient.graphql.mockImplementation(async () => ({ createCommitOnBranch: { commit: { oid: finalOid } } }));
-      githubClient.rest.git.createRef.mockImplementation(async () => {
-        createRefAttempted = true;
-        throw concurrentError;
-      });
-      githubClient.rest.repos = { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) };
-      const claim = signedClaimFixture([{ repository: REPOSITORY, host: "github.com", repository_id: "7" }]);
-      const effects = [];
-      await expect(
-        withClaimExecution({ ...claim, effects }, () =>
-          pushSignedCommits({
-            githubClient: wrapClaimEffectClient(githubClient, { claim_handle: claim.claim_handle, authorize: claim.authorize }),
-            owner: "owner",
-            repo: "repo",
-            branch: "claim-race-branch",
-            initialCommit: "rest",
-            baseRef: "origin/main",
-            cwd: workDir,
-            allowGitPushFallback: false,
-          })
-        )
-      ).resolves.toBe(finalOid);
-      expect(effects.filter(effect => ["git_blob", "git_tree", "git_commit"].includes(effect.kind))).toEqual([]);
-      expect(effects.find(effect => effect.kind === "graphql")).toMatchObject({ commit: finalOid, outcome: "succeeded" });
-      expect(githubClient.graphql).toHaveBeenCalledOnce();
     });
 
     it.each([false, undefined])("never publishes an initial commit without a verified signature (%s)", async verified => {

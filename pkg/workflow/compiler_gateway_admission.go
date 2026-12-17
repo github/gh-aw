@@ -9,7 +9,7 @@ import (
 
 const gatewayAdmissionJobName = "gateway_admission"
 
-func (c *Compiler) addGatewayAdmissionJob(data *WorkflowData) error {
+func (c *Compiler) addGatewayAdmissionJob(engines engineBinding, jobs *JobManager, data *WorkflowData) error {
 	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
@@ -25,7 +25,7 @@ func (c *Compiler) addGatewayAdmissionJob(data *WorkflowData) error {
 	}
 	setupData := &WorkflowData{DisplayName: data.DisplayName, WorkflowID: data.WorkflowID}
 	steps := c.generateCheckoutActionsFolder(data)
-	steps = append(steps, c.generateSetupStepForJob(gatewayAdmissionJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	steps = append(steps, c.generateBoundSetupStep(engines, gatewayAdmissionJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")...)
 	steps = append(steps,
 		"      - name: Verify gateway workflow version\n",
 		"        id: verify-gateway-admission\n",
@@ -56,7 +56,7 @@ func (c *Compiler) addGatewayAdmissionJob(data *WorkflowData) error {
 	}
 	permissions := NewPermissionsContentsRead()
 	permissions.Set(PermissionIdToken, PermissionWrite)
-	return c.jobManager.AddJob(&Job{
+	return jobs.AddJob(&Job{
 		Name:           gatewayAdmissionJobName,
 		DisplayName:    "Verify gateway workflow version",
 		RunsOn:         c.formatFrameworkJobRunsOn(data),

@@ -1,0 +1,324 @@
+// @ts-check
+"use strict";
+
+// Test builders for JavaScript tests that need a work queue: ledgers, worker
+// assignments and activation snapshots built by the Go engine (rpc
+// testing.build-ledger) and projections replayed by it (`snapshot show`).
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { spawnSync } = require("child_process");
+const { digest } = require("./strict_json.cjs");
+const { iterateJsonl } = require("./jsonl_helpers.cjs");
+
+const repository = "owner/repo";
+const WORKER_WORKFLOW = ".github/workflows/worker.lock.yml";
+/** The head_sha of every launched test worker run. */
+const WORKER_REVISION = "c".repeat(40);
+const PROFILES = { worker: { workflow: WORKER_WORKFLOW } };
+// Tests clear GH_AW_* variables; the binary is the one the global setup exposed at load.
+const BINARY = process.env.GH_AW_WORK_QUEUE_CLI;
+const producer = { role: "producer", repository, workflow: ".github/workflows/producer.lock.yml", run_id: "10", run_attempt: 1 };
+const dispatcher = { role: "dispatcher", repository, workflow: ".github/workflows/dispatcher.lock.yml", run_id: "100", run_attempt: 1 };
+const administrator = { role: "administrator", repository };
+const reconciler = { role: "reconciler", repository, workflow: ".github/workflows/agentics-maintenance.yml", run_id: "300", run_attempt: 1 };
+
+/** A temporary directory under the real temporary root (trusted path guards resolve symlinks). @param {string} prefix */
+function temporaryDirectory(prefix) {
+  return fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), `gh-aw-${prefix}-`));
+}
+
+/** A worker actor for one run attempt. */
+function workerActor(runId = "200", runAttempt = 1, workflow = WORKER_WORKFLOW) {
+  return { role: "worker", repository, workflow, run_id: runId, run_attempt: runAttempt };
+}
+
+/** A Work operation in graph "graph", pool "default", profile "worker". @param {string} key @param {Record<string, unknown>} [overrides] */
+function work(key, overrides = {}) {
+  const graphId = typeof overrides.graph_id === "string" ? overrides.graph_id : "graph";
+  return { kind: "Work", work_id: digest({ graph_id: graphId, node_key: key }), graph_id: graphId, node_key: key, pool: "default", priority: 3, worker_profile: "worker", payload: { task: key }, depends_on: [], ...overrides };
+}
+
+/** The gh-aw binary the Vitest global setup built or CI downloaded. */
+function binary() {
+  const file = BINARY || process.env.GH_AW_WORK_QUEUE_CLI;
+  if (!file) throw new Error("work queue tests require GH_AW_WORK_QUEUE_CLI (set by the Vitest global setup)");
+  return file;
+}
+
+/**
+ * Run `gh aw <args>` and return its stdout; a nonzero exit throws with its stderr.
+ * @param {string[]} args @param {Record<string, string>} [env]
+ */
+function runCli(args, env = {}) {
+  const child = spawnSync(binary(), args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env } });
+  if (child.status !== 0) throw new Error(`gh aw ${args.join(" ")} failed: ${child.stderr}`);
+  return child.stdout;
+}
+
+/**
+ * Build a ledger with the Go engine: each step is `{actor, kind, parameters, operations?, plan?}`.
+ * @param {{ledger?: string, steps: Array<Record<string, unknown>>, snapshot?: {dispatch_id: string}}} request
+ * @returns {{ledger: string, ids: Array<{commit_id: string, request_id: string, dispatches: string[]}>, snapshot?: Record<string, any>}}
+ */
+function buildLedger(request) {
+  const child = spawnSync(binary(), ["work-queue", "rpc", "testing.build-ledger"], { input: JSON.stringify(request), encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (child.status !== 0) throw new Error(`testing.build-ledger failed: ${child.stderr}`);
+  const response = JSON.parse(child.stdout);
+  if (!response.ok) throw Object.assign(new Error(response.error.message), { code: response.error.code });
+  return response.result;
+}
+
+/** The worker job's Actions context for one run attempt of a Dispatch. */
+function workerContext(dispatchId, runId = "200", runAttempt = 1) {
+  return { repo: { owner: "owner", repo: "repo" }, runId: Number(runId), runAttempt, sha: WORKER_REVISION, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 6, dispatch_id: dispatchId }) } } };
+}
+
+/**
+ * A ledger with one Dispatch holding one Claim of `works[0]`, launched as run `runId`
+ * and (by default) bound to `runId`/`runAttempt`, with the worker's activation snapshot.
+ * @param {{bound?: boolean, runId?: string, runAttempt?: number, works?: any[]}} [options]
+ */
+function workerQueue({ bound = true, runId = "200", runAttempt = 1, works = [work("n1")] } = {}) {
+  const planned = buildLedger({
+    steps: [
+      { actor: producer, kind: "submit", parameters: { work_ids: works.map(node => node.work_id) }, operations: works },
+      { actor: dispatcher, kind: "dispatch_next", plan: true, parameters: { pool: "default", max_claims: 1, max_dispatches: 1, concurrency: 16, profiles: PROFILES } },
+    ],
+  });
+  const [dispatchId] = planned.ids[1].dispatches;
+  const actor = workerActor(runId, runAttempt);
+  const built = buildLedger({
+    ledger: planned.ledger,
+    snapshot: { dispatch_id: dispatchId },
+    steps: [
+      { actor: dispatcher, kind: "launch", parameters: { dispatch_id: dispatchId }, operations: [{ kind: "Dispatch", dispatch_id: dispatchId, state: "started", run_id: runId, revision: WORKER_REVISION }] },
+      ...(bound ? [{ actor, kind: "bind", parameters: { dispatch_id: dispatchId }, operations: [{ kind: "Bound", dispatch_id: dispatchId, run_id: runId, run_attempt: runAttempt }] }] : []),
+    ],
+  });
+  const { snapshot } = built;
+  if (!snapshot) throw new Error("testing.build-ledger returned no worker snapshot");
+  return { ledger: built.ledger, dispatchId, snapshot, assignment: snapshot.worker, context: workerContext(dispatchId, runId, runAttempt) };
+}
+
+/** The commits of a ledger text, one parsed JSON line each. @param {string} text */
+function ledgerCommits(text) {
+  return [...iterateJsonl(text, { strict: true })];
+}
+
+/**
+ * The engine's replayed projection of a ledger (records keyed by ID, as `gh aw work-queue
+ * snapshot show` and `replay --json` print it), plus `transactions`: the ledger's commits.
+ * @param {string} text
+ * @returns {Record<string, any>}
+ */
+function projectLedger(text) {
+  const commits = ledgerCommits(text);
+  const directory = temporaryDirectory("projection");
+  try {
+    const file = path.join(directory, "work-queue.snapshot.json");
+    const origin = { role: "observer", repository: commits[0]?.actor?.repository ?? repository };
+    fs.writeFileSync(file, JSON.stringify({ version: 6, sha: commits.at(-1)?.id ?? null, transactionLog: text, origin, role: "observer", worker: null }));
+    const { projection } = JSON.parse(runCli(["work-queue", "snapshot", "show", "--path", file]));
+    return { ...projection, transactions: commits };
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Stage a `{version: 1, nodes}` plan with `gh aw work-queue plan stage` into
+ * `${runnerTemp}/gh-aw/safeoutputs/work-queue/work-queue.intents.jsonl`; returns the CLI's receipt.
+ * @param {string} runnerTemp @param {string} planText
+ */
+function stagePlan(runnerTemp, planText) {
+  const file = path.join(runnerTemp, `plan-${process.hrtime.bigint()}.json`);
+  fs.writeFileSync(file, planText);
+  try {
+    return runCli(["work-queue", "plan", "stage", "--file", file], { RUNNER_TEMP: runnerTemp });
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+}
+
+/** The intents staged under `runnerTemp` (empty when none were staged). @param {string} runnerTemp */
+function stagedIntents(runnerTemp) {
+  const file = path.join(runnerTemp, "gh-aw/safeoutputs/work-queue/work-queue.intents.jsonl");
+  return fs.existsSync(file) ? ledgerCommits(fs.readFileSync(file, "utf8")) : [];
+}
+
+/** The compiled lock file of a worker profile. @param {string} id */
+function workerWorkflow(id) {
+  return `.github/workflows/${id}.lock.yml`;
+}
+
+/** Whether a compiled policy routes `pool` to worker `id`. @param {any} policy @param {string} pool @param {string} id */
+function policyAllowsWorker(policy, pool, id) {
+  return !!policy && Object.hasOwn(policy.pools, pool) && policy.workers.includes(id);
+}
+
+/** The policy of a step environment: GH_AW_WORK_QUEUE_POLICY or its chunked transport. @param {Record<string, string>} env */
+function policyFromEnv(env) {
+  if (env.GH_AW_WORK_QUEUE_POLICY !== undefined) return JSON.parse(env.GH_AW_WORK_QUEUE_POLICY);
+  const parts = Number(env.GH_AW_WORK_QUEUE_POLICY_PARTS);
+  return JSON.parse(Array.from({ length: parts }, (_, index) => env[`GH_AW_WORK_QUEUE_POLICY_${index}`]).join(""));
+}
+
+/**
+ * The work queue policy compiled into the trusted controls step of `.github/workflows/<name>.lock.yml`,
+ * with `${{ github.repository }}` bound to `target`.
+ * @param {string} name @param {string} [target]
+ */
+function compiledDispatcherPolicy(name, target = repository) {
+  const root = path.join(__dirname, "../../..");
+  // Loaded here, not at import: the repository-level adapter provisions a Go tool.
+  const { readDocumentMetadata } = require(path.join(root, "scripts/markdown_metadata_test_adapter.cjs"));
+  const source = fs.readFileSync(path.join(root, `.github/workflows/${name}.lock.yml`), "utf8");
+  const steps = readDocumentMetadata(source).value?.jobs?.safe_outputs?.steps ?? [];
+  const controls = steps.find(step => step?.id === "work_queue_controls");
+  if (!controls?.env) throw new Error(`${name}.lock.yml has no work_queue_controls step`);
+  const env = Object.fromEntries(Object.entries(controls.env).map(([key, value]) => [key, typeof value === "string" ? value.replaceAll("${{ github.repository }}", target) : value]));
+  return policyFromEnv(env);
+}
+
+/**
+ * The Work operation a trusted submit admits for one staged plan node that names its
+ * graph, node key, pool and worker profile; the pool's compiled deadline applies.
+ * @param {Record<string, any>} node @param {any} [policy]
+ */
+function planWork(node, policy) {
+  const deadline = policy?.pools?.[node.pool]?.deadline;
+  return { kind: "Work", work_id: digest({ graph_id: node.graph_id, node_key: node.node_key }), priority: 3, depends_on: [], ...node, ...(deadline ? { deadline } : {}) };
+}
+
+/**
+ * A ledger built step by step by the Go engine. Steps are batched until a read or a
+ * planned dispatch needs them; `onCommit(text)` sees the ledger after every commit,
+ * as a store publishing one Git commit per append would.
+ * @param {{onCommit?: (text: string) => void}} [options]
+ */
+function testLedger({ onCommit = () => {} } = {}) {
+  /** @type {string[]} */
+  let lines = [];
+  /** @type {Array<Record<string, unknown>>} */
+  const pending = [];
+  /** @type {Record<string, any> | null} */
+  let projected = null;
+  /** Claim operations per Dispatch, as their dispatch_next committed them. */
+  const claimsOf = new Map();
+  let requests = 0;
+  const run = steps => {
+    const built = buildLedger({ ledger: lines.map(line => `${line}\n`).join(""), steps });
+    const next = built.ledger.split("\n").filter(line => line !== "");
+    // A checkpoint runs alone and replaces the ledger; other steps each append one line.
+    const commits = steps[0].kind === "checkpoint" ? [next] : steps.map((_, index) => next.slice(0, lines.length + index + 1));
+    for (const commit of commits) onCommit(commit.map(line => `${line}\n`).join(""));
+    lines = next;
+    projected = null;
+  };
+  const flush = () => {
+    if (pending.length) run(pending.splice(0));
+  };
+  const ledger = {
+    /** The ledger text with every step committed. */
+    text: () => (flush(), lines.map(line => `${line}\n`).join("")),
+    /** The engine's projection of the ledger. */
+    state: () => {
+      const text = ledger.text();
+      const state = projected ?? projectLedger(text);
+      projected = state;
+      return state;
+    },
+    /** The projection's Work in admission order. */
+    works: () => Object.values(ledger.state().works).sort((left, right) => left.position.commit - right.position.commit || left.position.operation - right.position.operation),
+    /** Queue one commit. */
+    commit(actor, kind, parameters, operations) {
+      pending.push({ actor, kind, parameters, operations, at: 1 });
+    },
+    /** Submit Work operations (a fresh producer run each time). @param {any[]} works */
+    submit(works, actor = { ...producer, run_id: String(10 + requests++) }) {
+      ledger.commit(actor, "submit", { work_ids: works.map(entry => entry.work_id) }, works);
+    },
+    /** Admit the staged plan nodes the ledger does not hold yet; returns their Work. */
+    admit(nodes, policy) {
+      const known = ledger.state().works;
+      const fresh = nodes.map(node => planWork(node, policy)).filter(entry => !Object.hasOwn(known, entry.work_id));
+      if (fresh.length) ledger.submit(fresh);
+      return fresh;
+    },
+    /** Plan and commit one dispatch_next; returns the Claim operations it committed (none: no commit). */
+    dispatchNext(parameters, actor = dispatcher) {
+      flush();
+      try {
+        run([{ actor, kind: "dispatch_next", plan: true, parameters, at: 1 }]);
+      } catch (error) {
+        // Nothing to claim: the engine refuses an empty commit, as the dispatcher skips it.
+        if (error instanceof Error && error.message.includes("QueueCommit requires 1..256 operations")) return [];
+        throw error;
+      }
+      const claims = JSON.parse(lines[lines.length - 1]).operations.filter(operation => operation.kind === "Claim");
+      for (const claim of claims) claimsOf.set(claim.dispatch_id, [...(claimsOf.get(claim.dispatch_id) ?? []), claim]);
+      return claims;
+    },
+    /** Record a launch: the Dispatch started as run `runId`. */
+    launch(dispatchId, actor, runId, revision = WORKER_REVISION) {
+      ledger.commit(actor, "launch", { dispatch_id: dispatchId }, [{ kind: "Dispatch", dispatch_id: dispatchId, state: "started", run_id: runId, revision }]);
+    },
+    bind(dispatchId, actor) {
+      ledger.commit(actor, "bind", { dispatch_id: dispatchId }, [{ kind: "Bound", dispatch_id: dispatchId, run_id: actor.run_id, run_attempt: actor.run_attempt }]);
+    },
+    /**
+     * Finish every Claim of a Dispatch: `outcome` is "completed" or "failed" for all of them,
+     * or per handle (default completed).
+     * @param {string} dispatchId @param {any} actor @param {string | Record<string, string>} [outcome]
+     */
+    finish(dispatchId, actor, outcome = {}) {
+      const outcomeOf = claim => (typeof outcome === "string" ? outcome : (outcome[claim.handle] ?? "completed"));
+      const operations = (claimsOf.get(dispatchId) ?? []).map(claim =>
+        outcomeOf(claim) === "completed"
+          ? { kind: "Completion", work_id: claim.work_id, claim_id: claim.claim_id, dispatch_id: dispatchId, claim_handle: claim.handle, effects: [] }
+          : { kind: "ClaimCancellation", work_id: claim.work_id, claim_id: claim.claim_id, reason: "worker_failed" }
+      );
+      ledger.commit(actor, "finish", { dispatch_id: dispatchId }, operations);
+    },
+    release(dispatchId, reason = "run_missing", actor = reconciler) {
+      ledger.commit(actor, "release", { dispatch_id: dispatchId, reason }, [{ kind: "Release", dispatch_id: dispatchId, reason }]);
+    },
+    cancel(workId, reason = "attempts_exhausted", actor = administrator) {
+      ledger.commit(actor, "cancel_work", { work_ids: [workId], reason }, [{ kind: "WorkCancellation", work_id: workId, reason }]);
+    },
+    /** Replace the ledger with one checkpoint commit. */
+    checkpoint(actor = reconciler) {
+      flush();
+      run([{ actor, kind: "checkpoint", at: 1 }]);
+    },
+    /** The worker assignment of one Dispatch, as its activation snapshot carries it. */
+    assignment(dispatchId) {
+      const built = buildLedger({ ledger: ledger.text(), steps: [], snapshot: { dispatch_id: dispatchId } });
+      if (!built.snapshot) throw new Error("testing.build-ledger returned no worker snapshot");
+      return built.snapshot.worker;
+    },
+  };
+  return ledger;
+}
+
+module.exports = {
+  buildLedger,
+  compiledDispatcherPolicy,
+  dispatcher,
+  ledgerCommits,
+  policyAllowsWorker,
+  policyFromEnv,
+  producer,
+  projectLedger,
+  repository,
+  stagePlan,
+  stagedIntents,
+  temporaryDirectory,
+  testLedger,
+  work,
+  workerActor,
+  workerQueue,
+  workerWorkflow,
+};

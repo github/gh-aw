@@ -6,18 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"strings"
 )
 
 // PolicyEnvVersion is the protocol version of the compiled policy environment.
 const PolicyEnvVersion = 6
-
-var (
-	policyEnvRepository = regexp.MustCompile(`^[^/\s]+/[^/\s]+$`)
-	policyEnvWorkerID   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-)
 
 // PolicyEnv is the compiled per-invocation queue policy carried in
 // GH_AW_WORK_QUEUE_POLICY. It replaces any installed ledger Policy: pool limits
@@ -113,8 +107,8 @@ func ParsePolicyEnv(data []byte) (PolicyEnv, error) {
 	for name, pool := range wire.Pools {
 		decoded := PoolEnv{Concurrency: pool.Concurrency, MaxAttempts: pool.MaxAttempts, Mode: pool.Mode}
 		if len(pool.Deadline) > 0 {
-			if err := json.Unmarshal(pool.Deadline, &decoded.Deadline); err != nil || decoded.Deadline < 1 || decoded.Deadline > DeadlineMinutesMax {
-				return PolicyEnv{}, fmt.Errorf("policy_invalid: pool %s deadline must be an integer in 1..%d", name, DeadlineMinutesMax)
+			if err := json.Unmarshal(pool.Deadline, &decoded.Deadline); err != nil || decoded.Deadline < 1 || decoded.Deadline > deadlineMinutesMax {
+				return PolicyEnv{}, fmt.Errorf("policy_invalid: pool %s deadline must be an integer in 1..%d", name, deadlineMinutesMax)
 			}
 		}
 		pools[name] = decoded
@@ -160,7 +154,7 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 			return errors.New("policy_invalid: orphaned_after_days must be an integer in 1..3650")
 		}
 	}
-	if !policyEnvRepository.MatchString(env.EffectScope) {
+	if !repositoryPattern.MatchString(env.EffectScope) {
 		return errors.New("policy_invalid: effect_scope must be owner/name")
 	}
 	if len(env.Workers) == 0 || len(env.Workers) > 256 {
@@ -168,7 +162,7 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 	}
 	previous := ""
 	for _, worker := range env.Workers {
-		if !policyEnvWorkerID.MatchString(worker) || strings.Contains(worker, "..") || !validIdentity(worker, false, 256) {
+		if !workerIDPattern.MatchString(worker) || strings.Contains(worker, "..") || !validIdentity(worker, false, 256) {
 			return fmt.Errorf("policy_invalid: invalid worker %q", worker)
 		}
 		// Worker IDs are nonempty, so the first always sorts after "".
@@ -190,8 +184,8 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 		if pool.Mode != "" && pool.Mode != ModeProject {
 			return fmt.Errorf("policy_invalid: pool %s mode must be project when set", name)
 		}
-		if pool.Deadline < 0 || pool.Deadline > DeadlineMinutesMax {
-			return fmt.Errorf("policy_invalid: pool %s deadline must be in 0..%d", name, DeadlineMinutesMax)
+		if pool.Deadline < 0 || pool.Deadline > deadlineMinutesMax {
+			return fmt.Errorf("policy_invalid: pool %s deadline must be in 0..%d", name, deadlineMinutesMax)
 		}
 	}
 	return nil
@@ -209,7 +203,7 @@ func BuildPolicyEnv(settings Settings, repository string, workflows []string) (P
 		return PolicyEnv{}, errors.New("work_queue.pools: AW must approve 1..256 worker workflows; update .github/workflows/aw.json")
 	}
 	for _, name := range names {
-		if !policyEnvWorkerID.MatchString(name) || strings.Contains(name, "..") {
+		if !workerIDPattern.MatchString(name) || strings.Contains(name, "..") {
 			return PolicyEnv{}, fmt.Errorf("work_queue.pools: AW worker target %q must be a workflow ID, not a path", name)
 		}
 	}
@@ -228,4 +222,25 @@ func BuildPolicyEnv(settings Settings, repository string, workflows []string) (P
 		env.Issues = &IssuesEnv{Label: settings.Issues.Label, TitlePrefix: settings.Issues.TitlePrefix, OrphanedAfterDays: settings.Issues.OrphanedAfterDays}
 	}
 	return env, nil
+}
+
+// poolEnvOf returns the configured pool of policy.
+func poolEnvOf(policy *PolicyEnv, name string) (PoolEnv, error) {
+	if policy != nil {
+		if pool, ok := policy.Pools[name]; ok {
+			return pool, nil
+		}
+	}
+	return PoolEnv{}, queueError("pool_invalid", "pool %s is not configured", name)
+}
+
+// policyAllowsWorker reports whether policy still routes pool to worker id.
+func policyAllowsWorker(policy *PolicyEnv, pool, id string) bool {
+	if policy == nil {
+		return false
+	}
+	if _, ok := policy.Pools[pool]; !ok {
+		return false
+	}
+	return slices.Contains(policy.Workers, id)
 }

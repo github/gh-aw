@@ -19,7 +19,7 @@ func isBuiltinJobName(jobName string) bool {
 // This job depends on the activation job if it exists, and handles the main workflow logic.
 // Later jobs, final checks and lock metadata use the returned post-installation
 // settings. Activation and the caller's resolved workflow retain the declaration.
-func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
+func (in jobInputs) buildMainJob(c *Compiler, order *StepOrderTracker, data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
 	workflowLog.Printf("Building main job for workflow: %s", data.DisplayName)
 	hasDependencyCaches := false
 	if data.Cache != "" {
@@ -34,10 +34,16 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult)
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		compilerMainJobLog.Printf("Adding actions-folder checkout and setup steps (ref=%q, scriptMode=%v)", setupActionRef, c.GetActionMode().IsScript())
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
+		// A queue agent job installs (dev mode: builds from the gh-aw sources of the
+		// actions-folder checkout) the CLI right here, before the workspace checkout.
+		workQueueCLI := isWorkQueueEnabled(data)
+		steps = append(steps, c.generateCheckoutActionsFolderForJob(data, workQueueCLI)...)
 		agentTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		agentParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		steps = append(steps, c.generateSetupStepForJob("agent", data, setupActionRef, SetupActionDestination, false, agentTraceID, agentParentSpanID, "")...)
+		steps = append(steps, c.generateBoundSetupStep(in.engineBinding, "agent", data, setupActionRef, SetupActionDestination, false, agentTraceID, agentParentSpanID, "")...)
+		if workQueueCLI {
+			steps = append(steps, c.generateAgentWorkQueueCLIInstallSteps(data)...)
+		}
 	}
 	// Set runtime paths that depend on RUNNER_TEMP via $GITHUB_ENV.
 	// These cannot be set in job-level env: because the runner context is not
@@ -53,7 +59,7 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult)
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
 	var checkoutStarts []stepFragmentPosition
-	data, err := c.generateMainJobSteps(&stepBuilder, data, depends, activation.bindings, &checkoutStarts)
+	data, err := c.generateMainJobSteps(in, order, &stepBuilder, data, depends, activation.bindings, &checkoutStarts)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
@@ -64,7 +70,7 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult)
 		steps = append(steps, stepsContent)
 	}
 
-	outputs := c.buildMainJobOutputs(data)
+	outputs := c.buildMainJobOutputs(in.engineBinding, data)
 	env := c.buildMainJobEnv(data)
 	agentConcurrency := GenerateJobConcurrencyConfig(data)
 	permissions, err := c.buildMainJobPermissions(data)

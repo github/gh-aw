@@ -27,7 +27,7 @@ func TestBuildPreActivationJob_WithPermissionCheck(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, true)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, true)
 	require.NoError(t, err, "buildPreActivationJob should succeed with permission check")
 	require.NotNil(t, job)
 
@@ -53,7 +53,7 @@ func TestBuildPreActivationJob_WithoutPermissionCheck(t *testing.T) {
 		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, false)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
 	require.NoError(t, err, "buildPreActivationJob should succeed without permission check")
 	require.NotNil(t, job)
 
@@ -75,7 +75,7 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, false)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
 	require.NoError(t, err, "buildPreActivationJob should succeed with stop-time")
 	require.NotNil(t, job)
 
@@ -131,7 +131,7 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 			}
 
 			// Pre-activation job should NOT contain the reaction step any more
-			preJob, err := compiler.buildPreActivationJob(workflowData, false)
+			preJob, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
 			require.NoError(t, err)
 			require.NotNil(t, preJob)
 			preStepsStr := strings.Join(preJob.Steps, "\n")
@@ -187,7 +187,7 @@ func TestBuildPreActivationJob_WithCustomStepsAndOutputs(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, false)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
 	require.NoError(t, err, "buildPreActivationJob should succeed with custom fields")
 	require.NotNil(t, job)
 
@@ -662,7 +662,7 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, true)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, true)
 	require.NoError(t, err, "buildPreActivationJob should succeed with all features")
 	require.NotNil(t, job)
 

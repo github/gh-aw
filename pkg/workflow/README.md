@@ -42,9 +42,13 @@ For engine inspection, use `ResolveEffectiveEngineID` for upgrade setup or `Reso
 
 Only the agent job stages durable session files and passes its plan to redaction. Redaction uses the staged files only for Copilot. Safe-output and work-queue jobs pass no plan, even when the agent is durable, because they redact their own logs.
 
+One Markdown scan covers the workflow, its imports and the assembled prompt fragments. Activation receives self-contained records for that workflow only. The lock header also includes repository agents the workflow did not reference. It deduplicates a copy of the records without reading the sources again.
+
 During activation, prompt construction leaves placeholders for values that arrive later, such as a release ID from a custom job. It returns the bindings with the activation result. The agent and detection receive the same bindings: the agent substitutes the values into its copy of the prompt, while detection waits for the producer jobs and stages their values separately as untrusted evidence.
 
 Only the activation artifact supplies instructions and restores metadata. If activation exists, a failed download stops preparation. Without activation, detection skips that download and rejects any staged prompt. The assessment records "No prompt file found" rather than using the agent's copy, so workflow intent remains unavailable. Structural analysis requires activation and unified-session publication and excludes work-queue participants.
+
+Structural analysis, detection and safe outputs add jobs to the graph supplied by the build. Detection resolves its own engine from the build's adapters. A custom handler can require a job the agent did not need. Conclusion combines authored dependencies with jobs already in this graph to identify agent prerequisites, not handler-only dependencies. Generated checkout positions stay with the job that emitted them for final validation.
 
 ### Experimental Feature Catalog
 

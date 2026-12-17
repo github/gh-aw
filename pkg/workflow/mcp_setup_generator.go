@@ -80,11 +80,11 @@ var mcpSetupGeneratorLog = logger.New("workflow:mcp_setup_generator")
 
 // prepareSafeOutputsConfig resolves dispatch/call workflow targets and builds the
 // sanitized safe-outputs config.
-func (c *Compiler) prepareSafeOutputsConfig(workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
-	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
+func (c *Compiler) prepareSafeOutputsConfig(markdownPath string, workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
+	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, markdownPath, c.getSharedImportCache()); err != nil {
 		return "", err
 	}
-	populateCallWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath)
+	populateCallWorkflowFiles(&c.workflowReads, workflowData, markdownPath)
 	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), agentJobNeeds...)
 	if err != nil {
 		return "", fmt.Errorf("safe outputs setup preparation failed: %w", err)
@@ -92,7 +92,7 @@ func (c *Compiler) prepareSafeOutputsConfig(workflowData *WorkflowData, agentJob
 	return safeOutputConfig, nil
 }
 
-func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData, agentJobNeeds []string) (map[string]string, error) { //nolint:largefunc // Existing setup orchestration preserves step ordering.
+func (c *Compiler) generateMCPSetup(in jobInputs, yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData, agentJobNeeds []string) (map[string]string, error) { //nolint:largefunc // Existing setup orchestration preserves step ordering.
 	mcpSetupGeneratorLog.Print("Generating MCP server configuration setup")
 	if workflowData == nil {
 		return nil, nil
@@ -105,7 +105,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 		return nil, err
 	}
 
-	safeOutputConfig, err := c.prepareSafeOutputsConfig(workflowData, agentJobNeeds)
+	safeOutputConfig, err := c.prepareSafeOutputsConfig(in.markdownPath, workflowData, agentJobNeeds)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 
 	// Resolve MCP gateway defaults on a local EngineRun before collecting Docker images
 	// without mutating workflowData.Slices.Sandbox.
-	pins := c.pinServices()
+	pins := c.pinServicesFor(in.engineBinding)
 	dockerRun := pins.settings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
 
 	// Collect all Docker images that will be used and generate download step
@@ -145,9 +145,12 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	}
 
 	hasAgenticWorkflows := slices.Contains(mcpTools, "agentic-workflows")
-	generateAgenticWorkflowsInstallStep(c, yaml, hasAgenticWorkflows, workflowData)
+	// A queue agent job that installed the release binary before any user-authored
+	// step installs no second one; a dev-mode queue build installs no extension.
+	queueInstalledCLI := isWorkQueueEnabled(workflowData) && !c.workQueueCLIBuildsFromSource(workflowData)
+	generateAgenticWorkflowsInstallStep(c, yaml, hasAgenticWorkflows && !queueInstalledCLI, workflowData)
 
-	inputs, err := generateSafeOutputsSetup(c, yaml, safeOutputConfig, workflowData)
+	inputs, err := generateSafeOutputsSetup(c, in.markdownPath, yaml, safeOutputConfig, workflowData)
 	if err != nil {
 		return nil, err
 	}

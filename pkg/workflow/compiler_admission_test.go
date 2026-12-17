@@ -51,7 +51,7 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				output, err := compiler.compileToYAML(data, filepath.Join(root, "workflow.md"))
 				require.NoError(t, err)
 				var header strings.Builder
-				require.NoError(t, compiler.generateManifestHeader(&header, data, nil, nil))
+				require.NoError(t, compiler.generateManifestHeader(&header, data, headerInventory{}))
 				manifest, err := ExtractGHAWManifestFromLockFile(header.String())
 				require.NoError(t, err)
 				require.NotNil(t, manifest)
@@ -414,7 +414,7 @@ func TestAdmissionConclusionWorkQueueParticipant(t *testing.T) {
 	for _, name := range []string{"Generate usage activity summary and unified session", "Report admission conclusion", "Upload usage artifact"} {
 		assert.Equal(t, 1, strings.Count(steps, "name: "+name+"\n"))
 	}
-	assert.Less(t, strings.Index(steps, "reconcile_work_queue_run.cjs"), strings.Index(steps, "Generate usage activity summary and unified session"))
+	assert.Less(t, strings.Index(steps, "work-queue step terminate"), strings.Index(steps, "Generate usage activity summary and unified session"))
 	assert.Less(t, strings.Index(steps, "Generate usage activity summary and unified session"), strings.Index(steps, "Upload usage artifact"))
 	assert.Greater(t, strings.Index(steps, "Retry upload usage artifact"), strings.Index(steps, "Upload usage artifact"))
 	assert.Less(t, strings.Index(steps, "Retry upload usage artifact"), strings.Index(steps, "Report admission conclusion"))

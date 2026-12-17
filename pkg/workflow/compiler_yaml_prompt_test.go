@@ -42,7 +42,7 @@ func TestInlinePromptImportsStripConstantReferences(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "shared.md"), []byte("---\nimports: [defaults.md]\nenv: {MODEL: *model}\n---\nShared prompt.\n"), 0600))
 	compiler := NewCompiler()
 	compiler.markdownPath = filepath.Join(root, "agent.md")
-	chunks, _, err := compiler.processOrderedPromptImports(&WorkflowData{
+	chunks, _, err := compiler.processOrderedPromptImports(compiler.markdownPath, &WorkflowData{
 		Prompt: PromptConfig{
 			InlinedImports: true,
 			PromptImports:  []parser.PromptImportEntry{{ImportPath: ".github/workflows/shared.md"}},
@@ -105,7 +105,7 @@ func TestPromptImportRereadsRetainResolvedBase(t *testing.T) {
 				} else {
 					data.Prompt.ImportPaths = []string{importPath}
 				}
-				chunks, _, err := c.processPromptImportEntries(data)
+				chunks, _, err := c.processPromptImportEntries(c.markdownPath, data)
 				require.NoError(t, err)
 				require.Contains(t, strings.Join(chunks, "\n"), "safe content")
 				if layout == "fallback" || layout == "leaf" {
@@ -115,11 +115,11 @@ func TestPromptImportRereadsRetainResolvedBase(t *testing.T) {
 					require.NoError(t, os.Rename(link, link+"-original"))
 					require.NoError(t, os.Symlink(outside, link))
 				}
-				chunks, _, err = c.processPromptImportEntries(data)
+				chunks, _, err = c.processPromptImportEntries(c.markdownPath, data)
 				require.NoError(t, err)
 				require.NotContains(t, strings.Join(chunks, "\n"), "external secret")
 				require.Equal(t, []string{"{{#runtime-import " + importPath + "}}"}, chunks)
-				require.Empty(t, c.collectRuntimeImportMarkdownForCompilerAnalysis(data))
+				require.Empty(t, c.collectRuntimeImportMarkdownForCompilerAnalysis(c.markdownPath, data))
 			})
 		}
 	}
@@ -212,7 +212,7 @@ func TestProcessOrderedPromptImports(t *testing.T) {
 				c.markdownPath = tt.markdownPath
 			}
 
-			chunks, _, err := c.processOrderedPromptImports(data)
+			chunks, _, err := c.processOrderedPromptImports(c.markdownPath, data)
 			require.NoError(t, err)
 
 			if tt.wantChunkCount > 0 && len(chunks) != tt.wantChunkCount {
@@ -271,7 +271,7 @@ func TestProcessOrderedPromptImportsFileReadFallback(t *testing.T) {
 		},
 	}
 
-	chunks, _, err := c.processOrderedPromptImports(data)
+	chunks, _, err := c.processOrderedPromptImports(c.markdownPath, data)
 	require.NoError(t, err)
 	if len(chunks) != 1 {
 		t.Fatalf("expected 1 chunk, got %d", len(chunks))
@@ -334,7 +334,7 @@ func TestProcessLegacyPromptImports(t *testing.T) {
 				Document: WorkflowDocument{ImportInputs: tt.importInputs},
 			}
 
-			chunks, _, err := c.processLegacyPromptImports(data)
+			chunks, _, err := c.processLegacyPromptImports(c.markdownPath, data)
 			require.NoError(t, err)
 
 			for _, sub := range tt.wantChunkContain {
@@ -388,7 +388,7 @@ func TestProcessLegacyPromptImportsInlinedFromDisk(t *testing.T) {
 		Prompt: PromptConfig{InlinedImports: true, ImportPaths: []string{".github/workflows/shared.md"}},
 	}
 
-	chunks, _, err := c.processLegacyPromptImports(data)
+	chunks, _, err := c.processLegacyPromptImports(c.markdownPath, data)
 	require.NoError(t, err)
 	if len(chunks) == 0 {
 		t.Fatal("expected at least one chunk after inlining from disk")
@@ -415,7 +415,7 @@ func TestProcessLegacyPromptImportsInlinedFallback(t *testing.T) {
 		Prompt: PromptConfig{InlinedImports: true, ImportPaths: []string{".github/workflows/nonexistent.md"}},
 	}
 
-	chunks, _, err := c.processLegacyPromptImports(data)
+	chunks, _, err := c.processLegacyPromptImports(c.markdownPath, data)
 	require.NoError(t, err)
 	if len(chunks) != 1 {
 		t.Fatalf("expected 1 chunk (runtime-import fallback), got %d", len(chunks))
@@ -496,7 +496,7 @@ func TestEnrichExpressionMappings(t *testing.T) {
 				Experiments: tt.experiments,
 			}
 
-			result, err := c.enrichExpressionMappings(data, tt.initialMappings, tt.beforeActivationJobs)
+			result, err := c.enrichExpressionMappings(c.markdownPath, data, tt.initialMappings, tt.beforeActivationJobs)
 			require.NoError(t, err)
 
 			if len(result) != tt.wantMappingCount {
@@ -593,7 +593,7 @@ func TestBuildMainWorkflowPromptChunks(t *testing.T) {
 				Prompt: PromptConfig{InlinedImports: tt.inlinedImports, MainWorkflowMarkdown: tt.mainWorkflowMarkdown},
 			}
 
-			prompt, _, err := c.buildMainWorkflowPromptChunks(data, nil, nil)
+			prompt, _, err := c.buildMainWorkflowPromptChunks(c.markdownPath, data, nil, nil)
 			require.NoError(t, err)
 			chunks := prompt.chunks
 
@@ -632,21 +632,21 @@ func TestAssembledPromptKeepsAuthorSource(t *testing.T) {
 	c := NewCompiler()
 	c.markdownPath = ".github/workflows/team/main.md"
 	data := &WorkflowData{}
-	file, _, err := c.buildMainWorkflowPromptChunks(data, []string{main, other}, nil)
+	file, _, err := c.buildMainWorkflowPromptChunks(c.markdownPath, data, []string{main, other}, nil)
 	require.NoError(t, err)
 
 	// Assemble the same reference inline before rendering either prompt.
 	c.inlinePrompt = true
 	data.Prompt.MainWorkflowMarkdown = main
-	inline, _, err := c.buildMainWorkflowPromptChunks(data, nil, nil)
+	inline, _, err := c.buildMainWorkflowPromptChunks(c.markdownPath, data, nil, nil)
 	require.NoError(t, err)
 
 	var output strings.Builder
-	c.generateUnifiedPromptCreationStepWithContent(&output, nil, file, nil, data)
+	c.generateUnifiedPromptCreationStepWithContent(c.engineCatalog, &output, nil, file, nil, data)
 	const author = "{{#author-prompt .github/workflows/team/main.md}}"
 	require.Equal(t, author+"\n"+other+"\n"+author+"\n", promptRenderPlan(t, output.String()))
 	output.Reset()
-	c.generateUnifiedPromptCreationStepWithContent(&output, nil, inline, nil, data)
+	c.generateUnifiedPromptCreationStepWithContent(c.engineCatalog, &output, nil, inline, nil, data)
 	require.Equal(t, main+"\n", promptRenderPlan(t, output.String()))
 }
 
@@ -680,7 +680,7 @@ func TestBuildMainWorkflowPromptChunksExpressionExtraction(t *testing.T) {
 		Prompt: PromptConfig{InlinedImports: false, MainWorkflowMarkdown: "Issue number: ${{ github.event.issue.number }}"},
 	}
 
-	_, mappings, err := c.buildMainWorkflowPromptChunks(data, nil, nil)
+	_, mappings, err := c.buildMainWorkflowPromptChunks(c.markdownPath, data, nil, nil)
 	require.NoError(t, err)
 	if len(mappings) == 0 {
 		t.Error("buildMainWorkflowPromptChunks() expected expression mappings to be extracted in inline mode")
@@ -699,7 +699,7 @@ func TestProcessPromptImportEntriesDispatch(t *testing.T) {
 				},
 			},
 		}
-		chunks, _, err := c.processPromptImportEntries(data)
+		chunks, _, err := c.processPromptImportEntries(c.markdownPath, data)
 		require.NoError(t, err)
 		if len(chunks) == 0 {
 			t.Error("processPromptImportEntries() expected chunks from ordered path")
@@ -714,7 +714,7 @@ func TestProcessPromptImportEntriesDispatch(t *testing.T) {
 		data := &WorkflowData{
 			Prompt: PromptConfig{ImportPaths: []string{".github/workflows/shared.md"}},
 		}
-		chunks, _, err := c.processPromptImportEntries(data)
+		chunks, _, err := c.processPromptImportEntries(c.markdownPath, data)
 		require.NoError(t, err)
 		if len(chunks) == 0 {
 			t.Error("processPromptImportEntries() expected chunks from legacy path")
@@ -878,7 +878,7 @@ func TestCollectRuntimeImportMarkdownForCompilerAnalysisTopologies(t *testing.T)
 		},
 	}
 
-	runtimeImportMarkdown := compiler.collectRuntimeImportMarkdownForCompilerAnalysis(data)
+	runtimeImportMarkdown := compiler.collectRuntimeImportMarkdownForCompilerAnalysis(compiler.markdownPath, data)
 
 	for _, want := range []string{
 		"needs.direct.outputs.value",
@@ -905,7 +905,7 @@ func TestCollectRuntimeImportMarkdownForCompilerAnalysisLegacyImportOnly(t *test
 	compiler.markdownPath = filepath.Join(workflowsDir, "legacy-only.md")
 	data := &WorkflowData{Prompt: PromptConfig{MarkdownContent: "{{#import: prompts/legacy.md}}"}}
 
-	runtimeImportMarkdown := compiler.collectRuntimeImportMarkdownForCompilerAnalysis(data)
+	runtimeImportMarkdown := compiler.collectRuntimeImportMarkdownForCompilerAnalysis(compiler.markdownPath, data)
 
 	assert.Contains(t, runtimeImportMarkdown, "needs.legacy.outputs.value")
 }
@@ -920,7 +920,7 @@ func TestCollectRuntimeImportMarkdownForCompilerAnalysisRejectsTraversal(t *test
 	compiler.markdownPath = filepath.Join(workflowsDir, "traversal.md")
 	data := &WorkflowData{Prompt: PromptConfig{MarkdownContent: "{{#runtime-import ../outside.md}}"}}
 
-	runtimeImportMarkdown := compiler.collectRuntimeImportMarkdownForCompilerAnalysis(data)
+	runtimeImportMarkdown := compiler.collectRuntimeImportMarkdownForCompilerAnalysis(compiler.markdownPath, data)
 
 	assert.Empty(t, runtimeImportMarkdown)
 }
@@ -937,7 +937,7 @@ func TestCollectRuntimeImportMarkdownForCompilerAnalysisSkipsUnsafeExpressions(t
 	compiler.markdownPath = filepath.Join(workflowsDir, "unsafe.md")
 	data := &WorkflowData{Prompt: PromptConfig{MarkdownContent: "{{#runtime-import shared/unsafe.md}}"}}
 
-	runtimeImportMarkdown := compiler.collectRuntimeImportMarkdownForCompilerAnalysis(data)
+	runtimeImportMarkdown := compiler.collectRuntimeImportMarkdownForCompilerAnalysis(compiler.markdownPath, data)
 
 	assert.Empty(t, runtimeImportMarkdown)
 }
@@ -956,7 +956,7 @@ func TestCollectRuntimeImportMarkdownForCompilerAnalysisStopsOnUnsafeCandidate(t
 	compiler.markdownPath = filepath.Join(workflowsDir, "ambiguous.md")
 	data := &WorkflowData{Prompt: PromptConfig{MarkdownContent: "{{#runtime-import prompts/ambiguous.md}}"}}
 
-	runtimeImportMarkdown := compiler.collectRuntimeImportMarkdownForCompilerAnalysis(data)
+	runtimeImportMarkdown := compiler.collectRuntimeImportMarkdownForCompilerAnalysis(compiler.markdownPath, data)
 
 	assert.Empty(t, runtimeImportMarkdown)
 }
@@ -972,7 +972,7 @@ func TestCollectRuntimeImportMarkdownForCompilerAnalysisRejectsSymlinkEscape(t *
 	compiler.markdownPath = filepath.Join(workflowsDir, "symlink.md")
 	data := &WorkflowData{Prompt: PromptConfig{MarkdownContent: "{{#runtime-import outside-link.md}}"}}
 
-	runtimeImportMarkdown := compiler.collectRuntimeImportMarkdownForCompilerAnalysis(data)
+	runtimeImportMarkdown := compiler.collectRuntimeImportMarkdownForCompilerAnalysis(compiler.markdownPath, data)
 
 	assert.Empty(t, runtimeImportMarkdown)
 }

@@ -31,6 +31,7 @@ func newActivationStepsTestContext(data *WorkflowData) *activationJobBuildContex
 		data = &WorkflowData{}
 	}
 	return &activationJobBuildContext{
+		inputs:       NewCompiler().builderInputs(),
 		data:         data,
 		lockFilename: "test.lock.yml",
 		outputs:      map[string]string{},
@@ -198,6 +199,7 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
 		ctx := newActivationBuildContext(&WorkflowData{Permissions: NewPermissionsContentsRead()}, false, "", "test.lock.yml")
+		ctx.inputs = compiler.builderInputs()
 
 		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
 
@@ -219,6 +221,7 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 				ID: "pi",
 			},
 		}, false, "", "test.lock.yml")
+		ctx.inputs = compiler.builderInputs()
 
 		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
 

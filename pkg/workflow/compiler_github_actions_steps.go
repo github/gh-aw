@@ -118,7 +118,7 @@ func promptDeferredBindingsJSON(mappings []*ExpressionMapping) string {
 	return "{" + strings.Join(bindings, ",") + "}"
 }
 
-func (c *Compiler) generateDeferredPromptSubstitutionStep(yaml *strings.Builder, data *WorkflowData, bindings []*ExpressionMapping) {
+func (c *Compiler) generateDeferredPromptSubstitutionStep(engines engineBinding, yaml *strings.Builder, data *WorkflowData, bindings []*ExpressionMapping) {
 	if len(bindings) == 0 {
 		return
 	}
@@ -132,10 +132,10 @@ func (c *Compiler) generateDeferredPromptSubstitutionStep(yaml *strings.Builder,
 	if data.Engine != nil {
 		engineID = data.Engine.ID
 	}
-	baseDir := c.engineConfigBaseDir(engineID)
+	baseDir := engines.engineConfigBaseDir(engineID)
 	generatePlaceholderSubstitutionScript(yaml, bindings, "      ",
-		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "agents"), Extension: parser.GetEngineSubAgentExt(c.engineRuntimeID(engineID))},
-		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "skills"), Extension: engineInlineSkillExt(c.engineRuntimeID(engineID))},
+		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "agents"), Extension: parser.GetEngineSubAgentExt(engines.engineRuntimeID(engineID))},
+		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "skills"), Extension: engineInlineSkillExt(engines.engineRuntimeID(engineID))},
 	)
 }
 

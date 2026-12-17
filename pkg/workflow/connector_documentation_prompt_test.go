@@ -115,7 +115,7 @@ Visible approved instruction.
 					if mode.legacy {
 						data.Prompt.PromptImports = nil
 					}
-					chunks, mappings, err := compiler.processPromptImportEntries(data)
+					chunks, mappings, err := compiler.processPromptImportEntries(compiler.markdownPath, data)
 					require.NoError(t, err)
 					require.Empty(t, mappings, "omitted documentation must not create expression bindings")
 					if mode.payload != "" {

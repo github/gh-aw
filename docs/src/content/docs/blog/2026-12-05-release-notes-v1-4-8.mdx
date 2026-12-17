@@ -395,7 +395,7 @@ Worker and dispatcher summaries also link back to the runs that produced queue e
 
 Set global settings under `work_queue` in `.github/workflows/aw.json`. The defaults are concurrency **1**, a pending limit of **4,096**, and **one attempt** per work item (no retries). There is no separate policy installation step: after recompilation, the next run using the new locks carries the new pool settings.
 
-Version 4 ledgers fail with `unsupported_protocol` until reset. Let workers finish, archive the old queue branch, and follow the [v4 recovery steps](/gh-aw/reference/work-queue/#version-4-ledgers) before producers submit pending work again. If you enable retries, make worker effects idempotent: effects are applied before the ledger records completion, so an interrupted attempt can repeat an effect. Use `gh aw work-queue replay` to inspect the dispatch a captured activation snapshot would predict without starting a worker.
+Version 4 ledgers fail with `unsupported_protocol` until reset. Let workers finish, archive the old queue branch, and follow the [v4 recovery steps](/gh-aw/reference/work-queue/#older-ledgers) before producers submit pending work again. If you enable retries, make worker effects idempotent: effects are applied before the ledger records completion, so an interrupted attempt can repeat an effect. Use `gh aw work-queue replay` to inspect the dispatch a captured activation snapshot would predict without starting a worker.
 
 [Work queue reference](/gh-aw/reference/work-queue/) · [Protocol v5](https://github.com/github/gh-aw/pull/84123) · [Task Issues](https://github.com/github/gh-aw/pull/84205) · [Run provenance](https://github.com/github/gh-aw/pull/84491)
 

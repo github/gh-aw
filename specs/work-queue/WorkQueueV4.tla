@@ -5,7 +5,7 @@
 (* One pool, one worker profile. Every action is one ledger commit, so the  *)
 (* serialized append-only log (compare-and-swap on refs/heads/work-queue)  *)
 (* is the interleaving itself. The model mirrors the replay transitions of *)
-(* actions/setup/js/work_queue_replay.cjs and pkg/workqueue:               *)
+(* pkg/workqueue (replay.go):                                              *)
 (*                                                                         *)
 (*   Work      available -> claimed -> completed | available | cancelled  *)
 (*             (submit, or a finish admitting a continuation successor)   *)

@@ -52,7 +52,7 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 	}
 
 	var output memoryWorkflowOutput
-	yamlContent, _, _, err := c.generateAndValidateYAML(workflowData, markdownPath, lockFile, &output)
+	yamlContent, _, _, err := c.generateAndValidateYAML(workflowData, jobInputs{engines, markdownPath}, lockFile, &output)
 	if err != nil {
 		return "", err
 	}

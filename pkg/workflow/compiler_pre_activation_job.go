@@ -19,7 +19,7 @@ var compilerActivationJobsLog = logger.New("workflow:compiler_activation_jobs")
 
 // buildPreActivationJob creates a unified pre-activation job that combines membership checks and stop-time validation.
 // This job exposes a single "activated" output that indicates whether the workflow should proceed.
-func (c *Compiler) buildPreActivationJob(data *WorkflowData, needsPermissionCheck bool) (*Job, error) {
+func (c *Compiler) buildPreActivationJob(engines engineBinding, data *WorkflowData, needsPermissionCheck bool) (*Job, error) {
 	compilerActivationJobsLog.Printf("Building pre-activation job: needsPermissionCheck=%v, hasStopTime=%v", needsPermissionCheck, data.Triggers.RunGating.HasStopTime())
 
 	// Extract custom steps and outputs from jobs.pre-activation if present.
@@ -33,7 +33,7 @@ func (c *Compiler) buildPreActivationJob(data *WorkflowData, needsPermissionChec
 		return nil, errors.New("setup action reference is required but could not be resolved")
 	}
 
-	steps, permissions := c.buildPreActivationPermissions(data, setupActionRef)
+	steps, permissions := c.buildPreActivationPermissions(engines, data, setupActionRef)
 	steps = c.appendIssueStatusFilterStep(data, steps)
 	steps = c.buildPreActivationCheckSteps(data, steps, needsPermissionCheck)
 
@@ -79,16 +79,20 @@ func (c *Compiler) buildPreActivationJob(data *WorkflowData, needsPermissionChec
 	}, nil
 }
 
-func (c *Compiler) buildPreActivationPermissions(data *WorkflowData, setupActionRef string) ([]string, *Permissions) {
+func (c *Compiler) buildPreActivationPermissions(engines engineBinding, data *WorkflowData, setupActionRef string) ([]string, *Permissions) {
 	// Add setup step to copy activation scripts (required - no inline fallback).
 	// For dev mode (local action path), checkout the actions folder first.
 	// This requires contents: read permission.
-	steps := c.generateCheckoutActionsFolder(data)
+	workQueueCLI := preActivationRunsWorkQueueCLI(data)
+	steps := c.generateCheckoutActionsFolderForJob(data, workQueueCLI)
 	needsContentsRead := (c.GetActionMode().IsDev() || c.GetActionMode().IsScript()) && len(steps) > 0
 
 	// Pre-activation job doesn't need project support (no safe outputs processed here).
 	// Pre-activation generates the root trace ID; activation will reuse it via setup-trace-id output.
-	steps = append(steps, c.generateSetupStepForJob("pre_activation", data, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	steps = append(steps, c.generateBoundSetupStep(engines, "pre_activation", data, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	if workQueueCLI {
+		steps = append(steps, c.generateWorkQueueCLIInstallSteps(data)...)
+	}
 
 	var perms *Permissions
 	if needsContentsRead {

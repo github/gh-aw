@@ -19,7 +19,7 @@ const { spawnSync } = require("child_process");
 
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { execLocalGitSync: execGitSync } = require("./git_helpers.cjs");
-const { scopedArtifactFilename } = require("./work_queue_claim_scope.cjs");
+const { scopedArtifactFilename } = require("./work_queue_client.cjs");
 const { normalizeCommitSHA } = require("./commit_sha_helpers.cjs");
 
 /** @param {unknown} value @param {string} cwd */

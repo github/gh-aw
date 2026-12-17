@@ -25,7 +25,7 @@ func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
-	steps := strings.Join(compiler.buildConclusionSetupSteps(data), "")
+	steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data), "")
 	for _, want := range []string{
 		"Warn if threat detection produced no verdict",
 		"if: always() && needs.detection.result != 'skipped'",
@@ -51,7 +51,7 @@ func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
 		}
 	}
 	data.SafeOutputs.ThreatDetection = nil
-	steps = strings.Join(compiler.buildConclusionSetupSteps(data), "")
+	steps = strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data), "")
 	if strings.Contains(steps, "Warn if threat detection produced no verdict") {
 		t.Error("disabled detection must not produce a missing-verdict warning")
 	}
@@ -70,7 +70,7 @@ func TestConclusionReportsQuotaBlockedDetection(t *testing.T) {
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
-	steps := strings.Join(compiler.buildConclusionSetupSteps(data), "")
+	steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data), "")
 	for _, want := range []string{
 		"- name: Report quota-blocked threat detection",
 		"if: always() && needs.detection.outputs.detection_reason == 'github_api_quota_exhausted'",

@@ -87,7 +87,7 @@ function mapReviewInlineLinks(nodes, resolvedUrls, onReference, onResolved) {
       }
       return { ...node, url, children: mapReviewInlineLinks(node.children, resolvedUrls, onReference, onResolved) };
     }
-    if (node.type === "strong" || node.type === "emphasis" || node.type === "strike" || node.type === "subscript") {
+    if (node.type === "strong" || node.type === "emphasis" || node.type === "strike" || node.type === "subscript" || node.type === "superscript" || node.type === "keyboard") {
       return { ...node, children: mapReviewInlineLinks(node.children, resolvedUrls, onReference, onResolved) };
     }
     return node;

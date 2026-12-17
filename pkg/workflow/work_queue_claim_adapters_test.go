@@ -45,7 +45,7 @@ func TestWorkQueuePreparedAdapterChunkedPolicy(t *testing.T) {
 	data.Tools.WorkQueue.PolicyResolved = true
 	compiler := NewCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"workers":[` + strings.Repeat(`"worker",`, 2000) + `"worker"]}`
-	steps := compiler.buildWorkQueuePreparedAdapterSetup(data, "custom", []byte("{}"))
+	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engineBinding, data, "custom", []byte("{}"))
 	var compiled struct {
 		Steps []struct {
 			ID  string
@@ -137,11 +137,13 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	data.Tools.WorkQueue.PolicyResolved = true
 	compiler := newJobBuilderCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"version":5}`
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
+	jobs := NewJobManager()
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(outputJobInputs{jobs: jobs, engines: compiler.engineBinding}, data, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"work_queue_prepare_custom_0"}, names)
-	require.Len(t, compiler.jobManager.jobs, 1)
-	job := compiler.jobManager.jobs[names[0]]
+	require.Empty(t, compiler.jobManager.GetAllJobs())
+	require.Len(t, jobs.GetAllJobs(), 1)
+	job := jobs.jobs[names[0]]
 	require.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
 	require.NotContains(t, job.Permissions.RenderToYAML(), "write")
 	require.Equal(t, `""`, job.Env["PRIVATE_TOKEN"])
@@ -151,7 +153,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	require.Equal(t, strconv.Quote(constants.WorkQueueSnapshotPath), job.Env["GH_AW_WORK_QUEUE_SNAPSHOT"])
 	require.Empty(t, job.Strategy)
 	steps := strings.Join(job.Steps, "")
-	require.Contains(t, steps, "work_queue_prepare_claim_adapter.cjs")
+	require.Contains(t, steps, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step prepare-claim-adapter`)
 	require.Contains(t, steps, "steps.claim_adapter_context.outputs.active == 'true'")
 	require.Contains(t, steps, "work-queue-claim-adapter-custom-0")
 	require.Contains(t, steps, `GH_AW_CLAIM_ADAPTER_INDEX: "0"`)
@@ -166,7 +168,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	require.Contains(t, download, "/claim-adapters/custom/0/claims/")
 	require.Equal(t, "${{ steps.claim_adapter_artifact.outputs.artifact-id }}", job.Outputs["artifact_id"])
 	for _, name := range names {
-		isolated := compiler.jobManager.jobs[name]
+		isolated := jobs.jobs[name]
 		require.Len(t, isolated.Outputs, 1)
 		require.Empty(t, isolated.Strategy)
 		require.Contains(t, strings.Join(isolated.Steps, ""), `GH_AW_CLAIM_ADAPTER_INDEX: "0"`)
@@ -257,7 +259,7 @@ func TestWorkQueuePreparedAdapterStagingWithoutAuthorization(t *testing.T) {
 				SafeOutputs: outputs,
 			}
 			compiler := newJobBuilderCompiler()
-			names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
+			names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 			require.NoError(t, err)
 			require.Len(t, names, 1)
 			job := compiler.jobManager.jobs[names[0]]
@@ -289,7 +291,7 @@ func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *test
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	compiler := newJobBuilderCompiler()
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	first := strings.Join(compiler.jobManager.jobs[names[0]].Steps, "")
@@ -330,7 +332,7 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 	require.Equal(t, PermissionWrite, level)
 	level, _ = permissions.Get(PermissionIssues)
 	require.NotEqual(t, PermissionWrite, level)
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	require.NotContains(t, compiler.jobManager.jobs[names[0]].Permissions.RenderToYAML(), "write")
@@ -387,7 +389,7 @@ func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testin
 	require.Equal(t, PermissionWrite, level)
 	level, _ = permissions.Get(PermissionIssues)
 	require.NotEqual(t, PermissionWrite, level)
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].Steps, ""), "github_graphql")
@@ -423,9 +425,9 @@ func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
 	require.Contains(t, strings.Join(runtime, ""), "claim_adapters")
 	require.Contains(t, strings.Join(runtime, ""), "effect-type")
 	require.Equal(t, []string{"custom"}, workQueuePreparedAdapterNames(data))
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
-	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].Steps, ""), "work_queue_prepare_claim_script.cjs")
+	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].Steps, ""), "claim_script_runner.cjs")
 	ordinary := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: config.Scripts}}
 	require.NoError(t, validateWorkQueueConfiguration(ordinary))
 	require.Empty(t, workQueuePreparedAdapterNames(ordinary))
@@ -447,7 +449,7 @@ func TestWorkQueueActionAdapterIsPreparedAndHasNoCredentialedFallback(t *testing
 	}})
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
 	require.NoError(t, validateWorkQueueConfiguration(data))
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	job := compiler.jobManager.jobs[names[0]]
