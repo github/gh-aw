@@ -453,7 +453,7 @@ jobs:
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
       - name: Inventory installed skills
-        if: success() || failure()
+        if: (success() || failure()) && steps.setup.outcome == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_SKILL_DIR: ".github/skills"
@@ -609,7 +609,7 @@ jobs:
           python-version: '3.12'
       - name: Setup uv
         # zizmor: ignore[github_action_from_unverified_creator_used]
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           version: '0.13.14'
           enable-cache: false
@@ -654,7 +654,7 @@ jobs:
         run: "mkdir -p /tmp/gh-aw/agent\nmkdir -p /tmp/gh-aw/agent/candidates\nfind .github/workflows -name '*.md' -type f ! -name 'daily-*.md' ! -name '*-test.md' \\\n  | shuf -n 5 \\\n  > /tmp/gh-aw/agent/candidates.txt\nwhile IFS= read -r workflow; do\n  cp \"$workflow\" /tmp/gh-aw/agent/candidates/\ndone < /tmp/gh-aw/agent/candidates.txt\necho \"Pre-selected $(wc -l < /tmp/gh-aw/agent/candidates.txt) candidate workflows\"\n"
         shell: "/bin/bash -pc \"set -- \\\"$1\\\" \\\"GITHUB_WORKSPACE=$GITHUB_WORKSPACE\\\"; PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH; umask 077; start=$(date +%s%3N); d=; trap 'status=$?; if [[ -d \\\"$RUNNER_TEMP/gh-aw-sandboxed-run-events\\\" && ! -L \\\"$RUNNER_TEMP/gh-aw-sandboxed-run-events\\\" ]]; then end=$(date +%s%3N); if [[ $start =~ ^[0-9]+$ && $end =~ ^[0-9]+$ ]]; then printf \\\"%s\\\\t%s\\\\n\\\" \\\"$status\\\" \\\"$((end-start))\\\" > \\\"$RUNNER_TEMP/gh-aw-sandboxed-run-events/step-$GH_AW_AWF_STEP_INDEX.tsv\\\"; else echo \\\"::warning::Could not record sandboxed run step timing\\\" >&2; fi; fi; [ -z \\\"$d\\\" ] || rm -rf \\\"$d\\\"; exit \\\"$status\\\"' EXIT; d=$(mktemp -d \\\"$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX\\\") && mkdir \\\"$d/home\\\" \\\"$d/docker\\\" \\\"$d/input\\\" \\\"$d/tmp\\\" && cp \\\"$1\\\" \\\"$d/input/step\\\" && shift && printf '%s\\000' \\\"$@\\\" > \\\"$d/input/env\\\" && printf '%s' \\\"$GH_AW_AWF_CONFIG\\\" > \\\"$d/config.json\\\" && set -f && /usr/bin/env -i \\\"PATH=$PATH\\\" \\\"HOME=$HOME\\\" \\\"GITHUB_WORKSPACE=$GITHUB_WORKSPACE\\\" \\\"RUNNER_TEMP=$RUNNER_TEMP\\\" \\\"TMPDIR=$d/tmp\\\" \\\"DOCKER_CONFIG=$d/docker\\\" \\\"$RUNNER_TEMP/gh-aw-sandboxed-run-awf/bin/awf\\\" --config \\\"$d/config.json\\\" --home \\\"$d/home\\\" --mount \\\"$d/input:/tmp/gh-aw-sandboxed-run:ro\\\" $GH_AW_AWF_MOUNTS -- \\\"$GH_AW_AWF_RUN\\\"\" awf {0}"
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           cache: true
           go-version-file: go.mod
@@ -2303,7 +2303,7 @@ jobs:
         if: always()
         run: rm -f /tmp/gh-aw/agent_usage.json
       - name: Restore activation metadata
-        if: always()
+        if: always() && steps.setup.outcome == 'success'
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/restore_detection_activation_metadata.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"
       - name: Validate agent checkout state
@@ -2374,7 +2374,7 @@ jobs:
         run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-firewall/agent:0.29.32@sha256:da2f522a5e47d6cd63aef689b97b013022606038a665db6ec41ab39e576dee19 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.32@sha256:e24023a29f23b19c2a119335ee8072ceb9cbffad0c385014916c5247efcc3423 ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.32@sha256:ddd0c8f4ba77f68483e65fbd7d6838f19def7ece45b26bfda7e1a57100058304 ghcr.io/github/gh-aw-firewall/squid:0.29.32@sha256:076faf2d967ac85ac33f8e1d7e39151b83692862cfdb1bcacde1834ac8d654ba
       - name: Check if detection needed
         id: detection_guard
-        if: always()
+        if: always() && steps.setup.outcome == 'success'
         env:
           OUTPUT_TYPES: ${{ needs.agent.outputs.output_types }}
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
@@ -2416,7 +2416,7 @@ jobs:
       - name: Setup uv
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
         # zizmor: ignore[github_action_from_unverified_creator_used]
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           version: '0.13.14'
           enable-cache: false

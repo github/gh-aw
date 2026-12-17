@@ -18,9 +18,9 @@ For issue-backed WorkQueueOps: [deployment](../../docs/src/content/docs/patterns
   (`{"version":6,"dispatch_id":…}`); never override that input or caller context.
 
 Absent branches are empty; reject malformed/unsupported logs.
-A v3 or settled v5 head converts on a dispatcher/producer/maintenance run;
-workers/observers fail with `unsupported_protocol` until then.
-A v4 head is never converted: archive and delete the queue branch.
+No role converts v3/v4/v5 ledgers (`unsupported_protocol`). Pause every writer;
+wait for in-flight runs to finish before archiving and deleting the branch
+([Older ledgers](../../docs/src/content/docs/reference/work-queue.md#older-ledgers)). Recompile workflows with outdated policies.
 
 ## Configure deployment
 

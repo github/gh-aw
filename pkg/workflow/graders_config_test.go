@@ -292,9 +292,7 @@ func TestCustomGradersRunAfterConclusionWithoutCredentials(t *testing.T) {
 	}
 
 	assert.NotContains(t, conclusion, "needs: [graders")
-	job, ok := compiler.jobManager.GetJob("conclusion")
-	require.True(t, ok)
-	assert.NotContains(t, job.Needs, "graders")
+	assert.NotContains(t, parseNeedsField(lockJobs(t, string(content))["conclusion"]["needs"]), "graders")
 	assert.Contains(t, conclusion, "environment: \"debug\"")
 }
 

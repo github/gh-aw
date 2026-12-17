@@ -225,7 +225,7 @@ func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContex
 	skillDir := path.Join(ctx.inputs.engineConfigBaseDir(engineID), "skills")
 	ctx.steps = append(ctx.steps,
 		"      - name: Inventory installed skills\n",
-		"        if: success() || failure()\n",
+		"        if: (success() || failure()) && steps.setup.outcome == 'success'\n",
 		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_SKILL_DIR", skillDir),

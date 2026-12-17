@@ -297,18 +297,18 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, in jobInp
 		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
 	}
 	content, secrets, actions, err := doc.finalize(markdownPath, func(content string) error {
-		if err := c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content); err != nil || !c.lint {
+		if err := c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content, c.compileState.wildcardAppTokenSteps); err != nil || !c.lint {
 			return err
 		}
 		refs := c.compilerGeneratedActionRefs(workflowData, doc.data.SafeOutputs)
-		return c.lintFinalWorkflow(workflowData, content, markdownPath, refs)
+		return c.lintFinalWorkflow(workflowData, content, markdownPath, lintOrigins{actions: refs, checkouts: doc.checkouts})
 	})
 	// Safe updates use the same selectors as the manifest, even when the header is omitted.
 	c.compileState.dynamicSecretReferences = doc.inventory.dynamicSecretReferences
 	return content, secrets, actions, err
 }
 
-func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput, requireSelfHostedRunners bool, yamlContent string) error { //nolint:largefunc // Validators share the parsed final document.
+func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput, requireSelfHostedRunners bool, yamlContent string, appSteps appTokenOrigins) error { //nolint:largefunc // Validators share the parsed final document.
 	// Always validate expression sizes - this is a hard limit from GitHub Actions (21KB)
 	// that cannot be bypassed, so we validate it unconditionally
 	workflowLog.Print("Validating expression sizes")
@@ -366,7 +366,7 @@ func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, l
 	}
 
 	if needsAppTokenCheck {
-		if err := c.validateAppTokenPermissions(parsedWorkflow, c.compileState.policy.Strict, len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
+		if err := c.validateAppTokenPermissions(parsedWorkflow, c.compileState.policy.Strict, len(workflowData.Connectors.WebhookSubscriptions) > 0, appSteps); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}

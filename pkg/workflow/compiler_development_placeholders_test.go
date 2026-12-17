@@ -20,8 +20,8 @@ import (
 func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 	for _, dryRun := range []bool{false, true} {
 		t.Run(map[bool]string{false: "normal", true: "dry-run"}[dryRun], func(t *testing.T) {
-			c := NewFileCompiler(CompilerOptions{DryRun: dryRun})
-			c.startJobTracking()
+			c := withTestJobs(NewFileCompiler(CompilerOptions{DryRun: dryRun}))
+
 			c.repoConfigLoaded = true
 			producer := &Job{
 				Name: "prepare", Uses: "owner/repo/.github/workflows/prepare.yml@main",
@@ -46,7 +46,7 @@ func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 				Triggers: TriggerSummary{YAML: "workflow_call:\n  outputs:\n    result:\n      value: ${{ jobs.prepare.outputs.workflow_result }}\n"},
 				Jobs:     map[string]any{"prepare": nil},
 			}
-			c.disableDryRunCustomJobs(data)
+			c.disableDryRunCustomJobs(c.jobManager, data)
 			if !dryRun {
 				assert.NotEmpty(t, producer.Uses)
 				assert.Nil(t, producer.Outputs)
@@ -195,8 +195,8 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 	for _, policy := range []string{"flag", "env", "repo"} {
 		t.Run(policy, func(t *testing.T) {
 			t.Setenv(compilerenv.RequireSelfHostedRunners, "")
-			c := NewFileCompiler(CompilerOptions{DryRun: true})
-			c.startJobTracking()
+			c := withTestJobs(NewFileCompiler(CompilerOptions{DryRun: true}))
+
 			c.repoConfigLoaded = true
 			switch policy {
 			case "flag":
@@ -220,7 +220,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, map[string]string{"result": "''"}, managed.Outputs)
 			require.NoError(t, c.jobManager.AddJob(managed))
-			c.disableDryRunCustomJobs(data)
+			c.disableDryRunCustomJobs(c.jobManager, data)
 			for _, name := range []string{"prepare", "call-worker"} {
 				job, ok := c.jobManager.GetJob(name)
 				require.True(t, ok)

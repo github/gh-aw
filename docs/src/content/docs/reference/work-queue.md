@@ -362,7 +362,7 @@ Events go to stderr with sanitized counts, flags, and error categories, not payl
 
 | Code | Meaning and recovery |
 | --- | --- |
-| `unsupported_protocol` | The ledger is an older protocol version. See [Older ledgers](#older-ledgers). |
+| `unsupported_protocol` | Check both versions. Recompile and publish workflows with an outdated policy; do not reset a v6 ledger. For an older ledger, follow [Older ledgers](#older-ledgers). |
 | `cas_exhausted` | The branch head changed on all 8 publication attempts. Rerun the job; publication is idempotent by request ID. |
 | `work_queue_pending_limit` | A submission would exceed the pool's `pending_limit`. |
 | `work_queue_profile_not_approved` | The Work names a worker profile that is not configured for its pool. Declare the worker with `tools.work-queue.worker: true` and recompile. |

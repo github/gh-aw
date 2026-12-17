@@ -1086,8 +1086,7 @@ func TestDetectionJobConditionWithExpression(t *testing.T) {
 // TestSafeOutputsJobConditionWithConditionalDetection verifies that the safe_outputs job
 // condition uses always() + buildDetectionPassedCondition() when detection is expression-based.
 func TestSafeOutputsJobConditionWithConditionalDetection(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	expr := "${{ inputs.enable-threat-detection }}"
 	workflowData := &WorkflowData{

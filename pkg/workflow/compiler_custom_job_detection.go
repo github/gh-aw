@@ -11,16 +11,16 @@ import (
 )
 
 // Run after all job augmentation and typed output-derived dependency lowering.
-func (c *Compiler) guardCustomJobDetection(data *WorkflowData) error {
+func (jm *JobManager) guardCustomJobDetection(data *WorkflowData) error {
 	detection := string(constants.DetectionJobName)
-	if _, enabled := c.jobManager.GetJob(detection); !enabled {
+	if _, enabled := jm.GetJob(detection); !enabled {
 		return nil
 	}
 	graph := make(aw.JobDependencyGraph)
-	for id, job := range c.jobManager.GetAllJobs() {
+	for id, job := range jm.ordered {
 		graph[id] = job.Needs
 	}
-	allJobs := c.jobManager.GetAllJobs()
+	allJobs := jm.GetAllJobs()
 	allowedOutputJobs := make(map[string]struct{})
 	preAgentOutputJobs := make(map[string]struct{})
 	for id, job := range allJobs {
@@ -36,7 +36,7 @@ func (c *Compiler) guardCustomJobDetection(data *WorkflowData) error {
 		if isBuiltinJobName(id) {
 			continue
 		}
-		job, exists := c.jobManager.GetJob(id)
+		job, exists := jm.GetJob(id)
 		if !exists {
 			continue
 		}

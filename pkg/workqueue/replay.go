@@ -178,10 +178,11 @@ func validateCommitRecord(value any) (commitRecord, error) {
 	return commitRecord{commit: commit, operations: operations}, nil
 }
 
-// unsupportedProtocol rejects a ledger of another protocol version. v6 converts
-// no older ledger; the queue branch must be reset.
+const olderLedgerRecovery = "If the ledger is older, no conversion is available. Pause all queue writers and wait for in-flight runs to finish. Follow the work-queue reference (Older ledgers) to record pending Work, archive and delete the queue branch, then restage the Work you need."
+
+// unsupportedProtocol rejects a ledger of another protocol version.
 func unsupportedProtocol() error {
-	return queueError("unsupported_protocol", "work queue protocol v6 required: archive and delete the queue branch, then let producers resubmit")
+	return queueError("unsupported_protocol", "work queue protocol v6 required. "+olderLedgerRecovery)
 }
 
 // validateCommitHeader checks the protocol version, the closed commit fields, the

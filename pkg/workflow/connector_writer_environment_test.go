@@ -61,7 +61,7 @@ func TestReserveConnectorWriterEnvironment(t *testing.T) {
 				}
 			}
 
-			err := c.reserveConnectorWriterEnvironment(data)
+			err := c.reserveConnectorWriterEnvironment(c.jobManager, data)
 			if len(tt.wantErr) != 0 {
 				if err == nil {
 					t.Fatal("expected an error")

@@ -110,7 +110,7 @@ func TestBuildCallWorkflowJobs_FallbackPath(t *testing.T) {
 // TestSafeOutputsJobOutputs_CallWorkflow tests that safe_outputs job includes
 // call_workflow_name and call_workflow_payload outputs when call-workflow is configured
 func TestSafeOutputsJobOutputs_CallWorkflow(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
