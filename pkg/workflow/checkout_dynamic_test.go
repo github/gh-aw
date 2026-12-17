@@ -258,8 +258,8 @@ func TestRuntimeCheckoutFailureOutputs(t *testing.T) {
 	}
 	expected := "${{ steps.checkout-validate-1.outputs.checkout_error || steps.checkout-validate-2.outputs.checkout_error }}"
 	assert.Equal(t, expected, dynamicCheckoutFailureOutput(configs))
-	builder1 := NewCompiler()
-	assert.Equal(t, expected, builder1.buildMainJobOutputs(builder1.engineBinding, &WorkflowData{Checkout: checkout.Resolved{Entries: configs}})["checkout_error"])
+	builder := NewCompiler()
+	assert.Equal(t, expected, builder.buildMainJobOutputs(builder.engineBinding, &WorkflowData{Checkout: checkout.Resolved{Entries: configs}})["checkout_error"])
 	assert.Empty(t, dynamicCheckoutFailureOutput(nil))
 	assert.Empty(t, dynamicCheckoutFailureOutput(configs[:1]))
 	assert.Equal(t, []string{"          GH_AW_CHECKOUT_ERROR: ${{ needs.worker.outputs.checkout_error }}\n"},

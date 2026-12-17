@@ -1226,8 +1226,8 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	var setup, fresh strings.Builder
 	agent, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &setup, data, "", "", false, nil)
 	require.NoError(t, err)
-	builder1 := NewCompiler()
-	other, err := builder1.generateEngineInstallAndPreAgentSteps(builder1.builderInputs(), &fresh, data, "", "", false, nil)
+	builder := NewCompiler()
+	other, err := builder.generateEngineInstallAndPreAgentSteps(builder.builderInputs(), &fresh, data, "", "", false, nil)
 	require.NoError(t, err)
 	require.Equal(t, fresh.String(), setup.String())
 	require.Equal(t, other.durablePlan.ExecutionSteps, agent.durablePlan.ExecutionSteps)
@@ -1298,8 +1298,8 @@ func TestAgentRuntimeStepSlots(t *testing.T) {
 				data.Sandbox.Agent.Runtime = AgentRuntimeDocker
 			}
 			var yaml strings.Builder
-			builder2 := NewCompiler()
-			agent, err := builder2.generateEngineInstallAndPreAgentSteps(builder2.builderInputs(), &yaml, data, "", "", false, nil)
+			builder := NewCompiler()
+			agent, err := builder.generateEngineInstallAndPreAgentSteps(builder.builderInputs(), &yaml, data, "", "", false, nil)
 			require.NoError(t, err)
 			assert.Equal(t, !tc.docker, strings.Contains(yaml.String(), "Verify and stage trusted NVX artifacts"))
 			yaml.Reset()

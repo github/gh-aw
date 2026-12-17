@@ -45,8 +45,8 @@ func TestActivationPromptOutputRewritePreservesOtherReferences(t *testing.T) {
 		},
 	}
 	var steps []string
-	builder1 := NewCompiler()
-	bindings, err := builder1.generatePromptInActivationJob(builder1.builderInputs(), &steps, data, true, []string{"prepare"}, map[string]string{
+	builder := NewCompiler()
+	bindings, err := builder.generatePromptInActivationJob(builder.builderInputs(), &steps, data, true, []string{"prepare"}, map[string]string{
 		"label_command": "${{ steps.get_trigger_label.outputs.label_name || 'fallback' }}",
 	})
 	require.NoError(t, err)

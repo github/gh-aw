@@ -380,8 +380,8 @@ func TestDeferredPromptStepInputs(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	var agent strings.Builder
-	builder1 := NewCompiler()
-	builder1.generateDeferredPromptSubstitutionStep(builder1.engineBinding, &agent, data, bindings)
+	builder := NewCompiler()
+	builder.generateDeferredPromptSubstitutionStep(builder.engineBinding, &agent, data, bindings)
 	assert.Contains(t, agent.String(), env)
 	assert.Contains(t, agent.String(), "GH_AW_DEFERRED_BB: process.env.GH_AW_DEFERRED_BB,")
 	assert.Contains(t, agent.String(), "GH_AW_DEFERRED_AA: process.env.GH_AW_DEFERRED_AA\n")
