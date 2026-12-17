@@ -216,6 +216,20 @@ describe("safe_outputs_append", () => {
       expect(fs.readFileSync(testOutputFile, "utf8")).toBe(before);
     });
 
+    it.each(["artifact-first", "artifact-last"])("rejects malformed queued records with artifacts: %s", order => {
+      const artifact = { type: "create_pull_request_artifact", content: "ok" };
+      if (order === "artifact-first") appendFn(artifact);
+      fs.appendFileSync(testOutputFile, " \nnot-json\n");
+      const before = fs.readFileSync(testOutputFile, "utf8");
+      expect(() => appendFn(order === "artifact-first" ? { type: "noop" } : artifact)).toThrow("64 KiB");
+      expect(fs.readFileSync(testOutputFile, "utf8")).toBe(before);
+    });
+
+    it("allows blank queued lines with artifacts", () => {
+      fs.writeFileSync(testOutputFile, " \n\t\n");
+      expect(() => appendFn({ type: "create_pull_request_artifact", content: "ok" })).not.toThrow();
+    });
+
     it("includes the collector-added continuation timestamp", () => {
       const artifact = { type: "create_pull_request_artifact", content: "ok" };
       const continuation = { type: "request_continuation", message: "" };

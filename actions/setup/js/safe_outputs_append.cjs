@@ -7,6 +7,7 @@ const { ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
 const { normalizeRuntimeMessage } = require("./work_queue_client.cjs");
 const { MAX_MESSAGE_BYTES } = require("./pull_request_artifact_limits.cjs");
 const { normalizeSafeOutputConfig, normalizeSafeOutputName } = require("./safe_output_names.cjs");
+const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 
 const ARTIFACT_TYPE = "create_pull_request_artifact";
 
@@ -93,13 +94,9 @@ function createAppendFunction(outputFile) {
         const content = fs.readFileSync(fd, "utf8");
         const items = [];
         let invalid = false;
-        for (const line of content.split("\n")) {
-          if (!line.trim()) continue;
-          try {
-            items.push(JSON.parse(line));
-          } catch {
-            invalid = true;
-          }
+        for (const event of iterateJsonlEvents(content)) {
+          if (event.type === "json") items.push(event.value);
+          else if (event.reason !== "blank") invalid = true;
         }
         if (isArtifact(entry) || items.some(isArtifact)) {
           if (invalid || projectedOutputBytes([...items, entry], collectorConfig()) > MAX_MESSAGE_BYTES) {
