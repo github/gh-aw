@@ -187,20 +187,18 @@ Do work.
 			require.Empty(t, stderr2)
 
 			// Verify the rewritten workflow compiles to equivalent routing as the original.
-			origCompiler := workflow.NewCompiler()
-			origCompiler.SetQuiet(true)
+			origCompiler := workflow.NewFileCompiler(workflow.CompilerOptions{Quiet: true})
 			origData, err := origCompiler.ParseWorkflowString(tc.input, "orig.md")
 			require.NoError(t, err)
-			fixedCompiler := workflow.NewCompiler()
-			fixedCompiler.SetQuiet(true)
+			fixedCompiler := workflow.NewFileCompiler(workflow.CompilerOptions{Quiet: true})
 			fixedData, err := fixedCompiler.ParseWorkflowString(updated, "fixed.md")
 			require.NoError(t, err)
-			require.Equal(t, origData.EngineConfig.ID, fixedData.EngineConfig.ID)
-			require.Equal(t, origData.EngineConfig.LLMProvider, fixedData.EngineConfig.LLMProvider)
-			require.NotNil(t, origData.EngineConfig.ModelRouting)
-			require.NotNil(t, fixedData.EngineConfig.ModelRouting)
-			require.Equal(t, origData.EngineConfig.ModelRouting.Goal, fixedData.EngineConfig.ModelRouting.Goal)
-			require.Equal(t, origData.EngineConfig.ModelRouting.Mode, fixedData.EngineConfig.ModelRouting.Mode)
+			require.Equal(t, origData.Engine.ID, fixedData.Engine.ID)
+			require.Equal(t, origData.Engine.LLMProvider, fixedData.Engine.LLMProvider)
+			require.NotNil(t, origData.Engine.ModelRouting)
+			require.NotNil(t, fixedData.Engine.ModelRouting)
+			require.Equal(t, origData.Engine.ModelRouting.Goal, fixedData.Engine.ModelRouting.Goal)
+			require.Equal(t, origData.Engine.ModelRouting.Mode, fixedData.Engine.ModelRouting.Mode)
 		})
 	}
 }

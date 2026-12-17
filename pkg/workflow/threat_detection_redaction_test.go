@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,23 +23,25 @@ import (
 func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		for _, topology := range []runner.Topology{"", runner.TopologyArcDind} {
-			t.Run(map[bool]string{false: "inline", true: "external"}[external]+"/"+string(topology), func(t *testing.T) {
+			t.Run(map[bool]string{false: "flag=false", true: "flag=true"}[external]+"/"+string(topology), func(t *testing.T) {
 				data := &WorkflowData{
-					AI:               "copilot",
-					Features:         map[string]any{string(constants.GHAWDetectionFeatureFlag): external},
-					Env:              "env:\n  PRIVATE: ${{ secrets.ARBITRARY_SECRET }}",
-					FrontmatterYAML:  "${{ secrets.FRONTMATTER_ONLY_SECRET }}",
-					MarkdownContent:  "${{ secrets.PROMPT_SECRET }}",
-					ImportedMarkdown: "${{ secrets.IMPORTED_PROMPT_SECRET }}",
+					Engine:   &EngineConfig{ID: "copilot"},
+					Env:      WorkflowEnv{YAML: "env:\n  PRIVATE: ${{ secrets.ARBITRARY_SECRET }}"},
+					Document: WorkflowDocument{FrontmatterYAML: "${{ secrets.FRONTMATTER_ONLY_SECRET }}"},
+					Prompt: PromptConfig{
+						MarkdownContent:  "${{ secrets.PROMPT_SECRET }}",
+						ImportedMarkdown: "${{ secrets.IMPORTED_PROMPT_SECRET }}",
+					},
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 						PostSteps: []any{map[string]any{"name": "Late detection output", "run": "echo output"}},
 					}},
-					SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}},
+					Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 				}
 				if topology != "" {
-					data.Slices.Runner = runner.Config{Topology: topology}
+					data.Runner = runner.Config{Topology: topology}
 				}
-				content := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+				content := strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 				var parsed struct {
 					Steps []struct {
 						Name            string            `yaml:"name"`
@@ -58,11 +61,9 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 					"steps.detection_prepare.outcome":              "success",
 					"steps.detection_checkout_credentials.outcome": "success",
 				}
-				if external {
-					outcomes["steps.detection_staging_reset.outcome"] = "success"
-					outcomes["steps.validate_detection_results.outcome"] = "success"
-					outcomes["steps.validate_detection_results.outputs.valid"] = "true"
-				}
+				outcomes["steps.detection_staging_reset.outcome"] = "success"
+				outcomes["steps.validate_detection_results.outcome"] = "success"
+				outcomes["steps.validate_detection_results.outputs.valid"] = "true"
 				consumers := 0
 				for i, step := range parsed.Steps {
 					positions[step.Name] = i
@@ -127,14 +128,10 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 				}
 				assert.GreaterOrEqual(t, consumers, 4)
 				order := []string{"Copy detection firewall logs", "Late detection output", "Redact secrets in detection logs", "Parse threat detection token usage for step summary", "Redact secrets in detection artifacts"}
-				if external {
-					assert.NotContains(t, positions, "Render detection log")
-					assert.Contains(t, content, "--stream-only")
-					assert.Contains(t, content, "--stream-transcript")
-				} else {
-					order = append(order, "Render detection log")
-				}
-				if external && topology == "arc-dind" {
+				assert.NotContains(t, positions, "Render detection log")
+				assert.Contains(t, content, "--stream-only")
+				assert.Contains(t, content, "--stream-transcript")
+				if topology == "arc-dind" {
 					order = append([]string{"Collect ARC/DinD threat detection results"}, order...)
 				}
 				for i, name := range order {
@@ -233,15 +230,14 @@ Review documentation.
 func TestDetectionRedactionSameEngineInheritedSecret(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		data := &WorkflowData{
-			AI: "copilot",
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID:  "copilot",
 				Env: map[string]string{"COPILOT_GITHUB_TOKEN": "${{ secrets.INHERITED_ENGINE_SECRET }}"},
 			},
-			Features:    map[string]any{string(constants.GHAWDetectionFeatureFlag): external},
-			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}},
+			SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
-		steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+		steps := strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 		for _, name := range []string{"Redact secrets in detection logs", "Redact secrets in detection artifacts"} {
 			step := extractWorkflowStepByName(t, steps, name)
 			assert.Contains(t, step, "SECRET_INHERITED_ENGINE_SECRET: ${{ secrets.INHERITED_ENGINE_SECRET }}")

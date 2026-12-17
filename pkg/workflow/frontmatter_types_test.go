@@ -11,18 +11,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestFrontmatterConfigGitHubAppJSON(t *testing.T) {
-	var config FrontmatterConfig
-	err := json.Unmarshal([]byte(`{"github-app":{"client-id":"client","private-key":"key","ignore-if-missing":true}}`), &config)
+func TestParseFrontmatterConfigIgnoresWorkflowPolicyFields(t *testing.T) {
+	frontmatter := map[string]any{
+		"name":                     "policy-slice-workflow",
+		"labels":                   []any{"automation", "ci"},
+		"strict":                   "not-a-bool",
+		"features":                 "not-a-map",
+		"inlined-imports":          "not-a-bool",
+		"docker-image-pull-policy": "invalid-policy",
+		"github-app":               "invalid",
+	}
+	config, err := ParseFrontmatterConfig(frontmatter)
 	require.NoError(t, err)
-	require.NotNil(t, config.GitHubApp)
-	assert.Equal(t, "client", config.GitHubApp.AppID)
-	assert.Equal(t, "key", config.GitHubApp.PrivateKey)
-	assert.True(t, config.GitHubApp.IgnoreIfMissing)
-
-	data, err := json.Marshal(config)
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"github-app":{"client-id":"client","private-key":"key","ignore-if-missing":true}}`, string(data))
+	assert.Equal(t, "policy-slice-workflow", config.Name)
+	assert.Equal(t, []string{"automation", "ci"}, config.Labels)
+	reconstructed := config.ToMap()
+	for _, field := range []string{"strict", "features", "inlined-imports", "docker-image-pull-policy", "github-app"} {
+		assert.NotContains(t, reconstructed, field)
+	}
 }
 
 func TestParseFrontmatterConfigIgnoresBudgetLimits(t *testing.T) {
@@ -56,7 +62,8 @@ func TestParseFrontmatterConfigShorthands(t *testing.T) {
 		config, err := ParseFrontmatterConfig(frontmatter)
 		require.NoError(t, err)
 		assert.Equal(t, "shorthand-workflow", config.Name)
-		assert.Equal(t, map[string]any{"workflow_dispatch": nil}, config.On)
+		assert.NotContains(t, config.ToMap(), "on")
+		assert.Equal(t, []string{"workflow_dispatch"}, TriggerNames(trigger))
 		assert.NotContains(t, config.ToMap(), "excluded-env")
 
 		after, err := json.Marshal(frontmatter)
@@ -67,8 +74,10 @@ func TestParseFrontmatterConfigShorthands(t *testing.T) {
 
 func TestParseFrontmatterConfigIgnoresUnreadSections(t *testing.T) {
 	frontmatter := map[string]any{
-		"name": "test-workflow",
-		"on":   "workflow_dispatch",
+		"name":      "test-workflow",
+		"on":        "workflow_dispatch",
+		"imports":   []any{"shared.md"},
+		"resources": []any{"helper.md"},
 		"sandbox": map[string]any{
 			"agent": false,
 		},
@@ -98,8 +107,10 @@ func TestParseFrontmatterConfigIgnoresUnreadSections(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, config)
 	assert.Equal(t, "test-workflow", config.Name)
+	assert.Equal(t, []string{"helper.md"}, config.Resources)
 
 	reconstructed := config.ToMap()
+	assert.NotContains(t, reconstructed, "imports")
 	assert.NotContains(t, reconstructed, "safe-outputs")
 	assert.NotContains(t, reconstructed, "sandbox")
 	assert.NotContains(t, reconstructed, "runner")
@@ -229,10 +240,6 @@ func TestParseFrontmatterConfigSchemaShorthands(t *testing.T) {
 			config, err := ParseFrontmatterConfig(tt.frontmatter)
 			require.NoError(t, err)
 			require.NotNil(t, config)
-			if _, ok := tt.frontmatter["network"]; ok {
-				require.NotNil(t, config.Network)
-				assert.Equal(t, []string{"defaults"}, config.Network.Allowed)
-			}
 			if _, ok := tt.frontmatter["environment"]; ok {
 				assert.Equal(t, "production", config.Environment["name"])
 			}
@@ -241,6 +248,7 @@ func TestParseFrontmatterConfigSchemaShorthands(t *testing.T) {
 			}
 			reconstructed := config.ToMap()
 			assert.NotContains(t, reconstructed, "permissions")
+			assert.NotContains(t, reconstructed, "network")
 			assert.NotContains(t, reconstructed, "concurrency")
 			after, err := json.Marshal(tt.frontmatter)
 			require.NoError(t, err)
@@ -263,10 +271,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 
 		if config.Name != "test-workflow" {
 			t.Errorf("Name = %q, want %q", config.Name, "test-workflow")
-		}
-
-		if config.Engine != "claude" {
-			t.Errorf("Engine = %q, want %q", config.Engine, "claude")
 		}
 	})
 
@@ -292,146 +296,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 				t.Errorf("Labels[%d] = %q, want %q", i, config.Labels[i], expected)
 			}
 		}
-	})
-
-	t.Run("parses skills array", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"skills": []any{
-				"githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6",
-				"githubnext/skills/review/security@1f181b37d3fe5862ab590648f25a292e345b5de6",
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		require.Equal(t, []any{
-			"githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6",
-			"githubnext/skills/review/security@1f181b37d3fe5862ab590648f25a292e345b5de6",
-		}, config.Skills)
-		require.Equal(t, []SkillReference{
-			{Skill: "githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6"},
-			{Skill: "githubnext/skills/review/security@1f181b37d3fe5862ab590648f25a292e345b5de6"},
-		}, config.SkillReferences)
-	})
-
-	t.Run("parses object-form skill entries", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"skills": []any{
-				map[string]any{
-					"skill":        "githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6",
-					"github-token": "${{ secrets.SOME_TOKEN }}",
-				},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		require.Len(t, config.SkillReferences, 1)
-		require.Equal(t, "githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6", config.SkillReferences[0].Skill)
-		require.Equal(t, "${{ secrets.SOME_TOKEN }}", config.SkillReferences[0].GitHubToken)
-	})
-
-	t.Run("parses top-level github-app", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"github-app": map[string]any{
-				"client-id":         "${{ vars.APP_ID }}",
-				"private-key":       "${{ secrets.APP_PRIVATE_KEY }}",
-				"ignore-if-missing": true,
-				"owner":             "github",
-				"repositories":      []any{"gh-aw"},
-				"permissions": map[string]any{
-					"members": "read",
-				},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.NoError(t, err)
-		require.NotNil(t, config.GitHubApp)
-
-		assert.Equal(t, "${{ vars.APP_ID }}", config.GitHubApp.AppID)
-		assert.Equal(t, "${{ secrets.APP_PRIVATE_KEY }}", config.GitHubApp.PrivateKey)
-		assert.True(t, config.GitHubApp.IgnoreIfMissing)
-		assert.Equal(t, "github", config.GitHubApp.Owner)
-		assert.Equal(t, []string{"gh-aw"}, config.GitHubApp.Repositories)
-		assert.Equal(t, map[string]string{"members": "read"}, config.GitHubApp.Permissions)
-
-		reconstructedApp, ok := config.ToMap()["github-app"].(map[string]any)
-		require.True(t, ok, "github-app should round-trip as a map")
-		assert.Equal(t, "${{ vars.APP_ID }}", reconstructedApp["client-id"])
-		assert.Equal(t, "${{ secrets.APP_PRIVATE_KEY }}", reconstructedApp["private-key"])
-		assert.Equal(t, true, reconstructedApp["ignore-if-missing"])
-		assert.Equal(t, "github", reconstructedApp["owner"])
-		assert.Equal(t, []any{"gh-aw"}, reconstructedApp["repositories"])
-		assert.Equal(t, map[string]any{"members": "read"}, reconstructedApp["permissions"])
-
-		roundTripped, err := ParseFrontmatterConfig(config.ToMap())
-		require.NoError(t, err)
-		require.NotNil(t, roundTripped.GitHubApp)
-		assert.Equal(t, config.GitHubApp, roundTripped.GitHubApp)
-
-		roundTripped.GitHubApp.Repositories[0] = "other"
-		roundTripped.GitHubApp.Permissions["members"] = "write"
-		assert.Equal(t, []string{"gh-aw"}, config.GitHubApp.Repositories)
-		assert.Equal(t, map[string]string{"members": "read"}, config.GitHubApp.Permissions)
-	})
-
-	t.Run("drops incomplete top-level github-app like compiler fallback", func(t *testing.T) {
-		config, err := ParseFrontmatterConfig(map[string]any{
-			"github-app": map[string]any{
-				"client-id":         "${{ vars.APP_ID }}",
-				"ignore-if-missing": true,
-			},
-		})
-
-		require.NoError(t, err)
-		assert.Nil(t, config.GitHubApp)
-		assert.NotContains(t, config.ToMap(), "github-app")
-	})
-
-	t.Run("parses string map top-level github-app", func(t *testing.T) {
-		config, err := ParseFrontmatterConfig(map[string]any{
-			"github-app": map[string]string{
-				"client-id":   "client-id",
-				"private-key": "private-key",
-			},
-		})
-
-		require.NoError(t, err)
-		require.NotNil(t, config.GitHubApp)
-		assert.Equal(t, "client-id", config.GitHubApp.AppID)
-		assert.Equal(t, "private-key", config.GitHubApp.PrivateKey)
-	})
-
-	t.Run("rejects unsupported top-level github-app type", func(t *testing.T) {
-		config, err := ParseFrontmatterConfig(map[string]any{"github-app": "invalid"})
-
-		require.ErrorContains(t, err, "github-app has an unsupported type")
-		assert.Nil(t, config)
-	})
-
-	t.Run("parses top-level github-app app-id alias", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"github-app": map[string]any{
-				"app-id":      "${{ vars.APP_ID }}",
-				"private-key": "${{ secrets.APP_PRIVATE_KEY }}",
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.NoError(t, err)
-		require.NotNil(t, config.GitHubApp)
-		assert.Equal(t, "${{ vars.APP_ID }}", config.GitHubApp.AppID)
-
-		reconstructedApp, ok := config.ToMap()["github-app"].(map[string]any)
-		require.True(t, ok, "github-app should round-trip as a map")
-		assert.Equal(t, "${{ vars.APP_ID }}", reconstructedApp["client-id"])
-		assert.NotContains(t, reconstructedApp, "app-id")
 	})
 
 	t.Run("parses complete workflow config", func(t *testing.T) {
@@ -467,10 +331,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		}
 		if config.Metadata["docs"] != "https://docs.example.com/full-workflow" {
 			t.Errorf("Metadata docs = %q, want documentation URL", config.Metadata["docs"])
-		}
-
-		if config.Engine != "copilot" {
-			t.Errorf("Engine = %q, want %q", config.Engine, "copilot")
 		}
 
 		if config.Source != "owner/repo/path@main" {
@@ -567,8 +427,9 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("handles network configuration", func(t *testing.T) {
+	t.Run("ignores network configuration owned by the network slice", func(t *testing.T) {
 		frontmatter := map[string]any{
+			"name": "network-workflow",
 			"network": map[string]any{
 				"allowed": []any{"github.com", "api.github.com"},
 				"firewall": map[string]any{
@@ -581,15 +442,8 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-
-		if config.Network == nil {
-			t.Fatal("Network should not be nil")
-		}
-
-		// Check that allowed domains are present
-		if len(config.Network.Allowed) != 2 {
-			t.Errorf("expected 2 allowed domains, got %d", len(config.Network.Allowed))
-		}
+		assert.Equal(t, "network-workflow", config.Name)
+		assert.NotContains(t, config.ToMap(), "network")
 	})
 
 	t.Run("ignores jobs and services without duplicating in FrontmatterConfig", func(t *testing.T) {
@@ -675,67 +529,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 	})
 }
 
-func TestFrontmatterConfigFieldExtraction(t *testing.T) {
-	t.Run("extracts runtimes using struct", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"runtimes": map[string]any{
-				"node": map[string]any{
-					"version": "24",
-				},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if len(config.Runtimes) != 1 {
-			t.Errorf("expected 1 runtime, got %d", len(config.Runtimes))
-		}
-
-		if _, ok := config.Runtimes["node"]; !ok {
-			t.Error("node runtime should exist")
-		}
-	})
-
-	t.Run("parses object-form experiments without unmarshal error", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"experiments": map[string]any{
-				// Object form: must not cause json.Unmarshal to fail.
-				"prompt_style": map[string]any{
-					"variants": []any{"concise", "verbose"},
-					"weight":   []any{70.0, 30.0},
-				},
-				// Bare-array form: must still work alongside the object form.
-				"caveman": []any{"yes", "no"},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("ParseFrontmatterConfig should not fail on object-form experiments: %v", err)
-		}
-
-		if config.ExperimentConfigs == nil {
-			t.Fatal("ExperimentConfigs should be populated")
-		}
-		if len(config.ExperimentConfigs) != 2 {
-			t.Errorf("expected 2 experiment configs, got %d", len(config.ExperimentConfigs))
-		}
-		ps := config.ExperimentConfigs["prompt_style"]
-		if ps == nil {
-			t.Fatal("prompt_style config should exist")
-		}
-		if len(ps.Variants) != 2 || ps.Variants[0] != "concise" {
-			t.Errorf("unexpected variants: %v", ps.Variants)
-		}
-		if len(ps.Weight) != 2 || ps.Weight[0] != 70 {
-			t.Errorf("unexpected weight: %v", ps.Weight)
-		}
-	})
-}
-
 func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 	// This test ensures that the new structured types work with existing
 	// frontmatter extraction patterns used throughout the codebase
@@ -763,12 +556,12 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 		// Convert back to map
 		reconstructed := config.ToMap()
 
-		// Verify key fields are preserved
+		// Verify key fields are preserved and engine and triggers are owned outside FrontmatterConfig.
 		if reconstructed["name"] != "test-workflow" {
 			t.Errorf("name mismatch: got %v", reconstructed["name"])
 		}
-		if reconstructed["engine"] != "copilot" {
-			t.Errorf("engine mismatch: got %v", reconstructed["engine"])
+		if _, hasEngine := reconstructed["engine"]; hasEngine {
+			t.Errorf("expected engine to be omitted from FrontmatterConfig.ToMap(), got %v", reconstructed["engine"])
 		}
 		if reconstructed["description"] != "A test workflow" {
 			t.Errorf("description mismatch: got %v", reconstructed["description"])
@@ -780,9 +573,8 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 			t.Errorf("timeout-minutes mismatch: got %v", reconstructed["timeout-minutes"])
 		}
 
-		// Verify nested structures
-		if reconstructed["on"] == nil {
-			t.Error("on should not be nil")
+		if _, hasOn := reconstructed["on"]; hasOn {
+			t.Errorf("expected on to be omitted from FrontmatterConfig.ToMap(), got %v", reconstructed["on"])
 		}
 	})
 
@@ -841,9 +633,8 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 
 	t.Run("preserves strongly-typed fields", func(t *testing.T) {
 		frontmatter := map[string]any{
-			"network": map[string]any{
-				"allowed": []any{"github.com", "api.github.com"},
-			},
+			"name":   "typed-workflow",
+			"labels": []any{"ci", "security"},
 		}
 
 		config, err := ParseFrontmatterConfig(frontmatter)
@@ -851,47 +642,11 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 			t.Fatalf("parse error: %v", err)
 		}
 
-		// Verify strongly-typed fields are populated
-		if config.Network == nil {
-			t.Error("Network should be strongly typed")
-		}
+		assert.Equal(t, []string{"ci", "security"}, config.Labels)
 
 		// Convert back and verify they're preserved
 		reconstructed := config.ToMap()
-		if reconstructed["network"] == nil {
-			t.Error("network should be preserved in ToMap")
-		}
-	})
-}
-
-// TestFrontmatterConfigTypeSafety demonstrates compile-time type safety benefits
-func TestFrontmatterConfigTypeSafety(t *testing.T) {
-	t.Run("strongly-typed Network field eliminates type assertions", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"network": map[string]any{
-				"allowed": []any{"github.com", "api.github.com"},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		// Old pattern required: networkMap, ok := config["network"].(map[string]any)
-		// New pattern: direct access to strongly-typed field
-		if config.Network == nil {
-			t.Fatal("Network should not be nil")
-		}
-
-		// Access allowed domains directly without type assertion
-		if len(config.Network.Allowed) != 2 {
-			t.Errorf("expected 2 allowed domains, got %d", len(config.Network.Allowed))
-		}
-
-		if config.Network.Allowed[0] != "github.com" {
-			t.Errorf("first domain should be github.com, got %s", config.Network.Allowed[0])
-		}
+		assert.Equal(t, []string{"ci", "security"}, reconstructed["labels"])
 	})
 }
 
@@ -911,11 +666,6 @@ func TestFrontmatterConfigEdgeCases(t *testing.T) {
 		if config.Name != "test" {
 			t.Errorf("name should be 'test', got %s", config.Name)
 		}
-
-		// Nil network should result in nil Network field
-		if config.Network != nil {
-			t.Error("Network should be nil when frontmatter has nil network")
-		}
 	})
 
 	t.Run("handles missing optional fields", func(t *testing.T) {
@@ -928,54 +678,8 @@ func TestFrontmatterConfigEdgeCases(t *testing.T) {
 			t.Fatalf("parse error: %v", err)
 		}
 
-		// All optional fields should be nil/empty
-		if config.Network != nil {
-			t.Error("Network should be nil for minimal config")
-		}
-	})
-
-	t.Run("handles Strict pointer correctly", func(t *testing.T) {
-		// Test with explicit false
-		frontmatter1 := map[string]any{
-			"strict": false,
-		}
-		config1, err := ParseFrontmatterConfig(frontmatter1)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-		if config1.Strict == nil {
-			t.Error("Strict should not be nil when explicitly set to false")
-		}
-		if *config1.Strict != false {
-			t.Error("Strict should be false")
-		}
-
-		// Test with explicit true
-		frontmatter2 := map[string]any{
-			"strict": true,
-		}
-		config2, err := ParseFrontmatterConfig(frontmatter2)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-		if config2.Strict == nil {
-			t.Error("Strict should not be nil when explicitly set to true")
-		}
-		if *config2.Strict != true {
-			t.Error("Strict should be true")
-		}
-
-		// Test with missing field (should be nil)
-		frontmatter3 := map[string]any{
-			"name": "test",
-		}
-		config3, err := ParseFrontmatterConfig(frontmatter3)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-		if config3.Strict != nil {
-			t.Error("Strict should be nil when not specified")
-		}
+		assert.Equal(t, "minimal-workflow", config.Name)
+		assert.Nil(t, config.Private)
 	})
 }
 
@@ -1003,476 +707,8 @@ func TestFrontmatterConfigIntegration(t *testing.T) {
 		if name, ok := reconstructed["name"].(string); !ok || name != "test-workflow" {
 			t.Errorf("name should be reconstructed correctly")
 		}
-
-		if network := reconstructed["network"]; network == nil {
-			t.Error("network should be reconstructed")
-		}
+		assert.NotContains(t, reconstructed, "network", "network is owned by the network slice and omitted from FrontmatterConfig.ToMap")
 	})
-
-	t.Run("ToMap preserves network allowed-input with defaults shorthand", func(t *testing.T) {
-		config := &FrontmatterConfig{
-			Network: &NetworkPermissions{
-				Allowed:      []string{"defaults"},
-				AllowedInput: true,
-			},
-		}
-
-		reconstructed := config.ToMap()
-		networkMap, ok := reconstructed["network"].(map[string]any)
-		require.True(t, ok, "network should remain a map when allowed-input is enabled")
-		assert.Equal(t, true, networkMap["allowed-input"], "allowed-input should be preserved")
-		assert.Equal(t, []string{"defaults"}, networkMap["allowed"], "allowed list should be preserved")
-	})
-}
-
-// TestRuntimesConfigTyping tests the new typed RuntimesConfig field
-func TestRuntimesConfigTyping(t *testing.T) {
-	t.Run("parses node runtime with string version", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"runtimes": map[string]any{
-				"node": map[string]any{
-					"version": "24",
-				},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		// Check that RuntimesTyped is populated
-		if config.RuntimesTyped == nil {
-			t.Fatal("RuntimesTyped should not be nil")
-		}
-
-		if config.RuntimesTyped.Node == nil {
-			t.Fatal("RuntimesTyped.Node should not be nil")
-		}
-
-		if config.RuntimesTyped.Node.Version != "24" {
-			t.Errorf("Node version = %s, want 24", config.RuntimesTyped.Node.Version)
-		}
-
-		// Legacy field should still be populated
-		if config.Runtimes == nil {
-			t.Error("Legacy Runtimes field should still be populated")
-		}
-	})
-
-	t.Run("parses python runtime with numeric version", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"runtimes": map[string]any{
-				"python": map[string]any{
-					"version": 3.11,
-				},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		if config.RuntimesTyped == nil {
-			t.Fatal("RuntimesTyped should not be nil")
-		}
-
-		if config.RuntimesTyped.Python == nil {
-			t.Fatal("RuntimesTyped.Python should not be nil")
-		}
-
-		if config.RuntimesTyped.Python.Version != "3.11" {
-			t.Errorf("Python version = %s, want 3.11", config.RuntimesTyped.Python.Version)
-		}
-	})
-
-	t.Run("parses multiple runtimes", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"runtimes": map[string]any{
-				"node": map[string]any{
-					"version": "24",
-				},
-				"python": map[string]any{
-					"version": "3.11",
-				},
-				"go": map[string]any{
-					"version": "1.21",
-				},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		if config.RuntimesTyped == nil {
-			t.Fatal("RuntimesTyped should not be nil")
-		}
-
-		if config.RuntimesTyped.Node == nil {
-			t.Error("Node runtime should be set")
-		}
-		if config.RuntimesTyped.Python == nil {
-			t.Error("Python runtime should be set")
-		}
-		if config.RuntimesTyped.Go == nil {
-			t.Error("Go runtime should be set")
-		}
-	})
-
-	t.Run("converts RuntimesTyped back to map", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"name": "test-workflow",
-			"runtimes": map[string]any{
-				"node": map[string]any{
-					"version": "24",
-				},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		// Convert back to map
-		reconstructed := config.ToMap()
-
-		// Check that runtimes is preserved
-		runtimes, ok := reconstructed["runtimes"].(map[string]any)
-		if !ok {
-			t.Fatal("runtimes should be in reconstructed map")
-		}
-
-		node, ok := runtimes["node"].(map[string]any)
-		if !ok {
-			t.Fatal("node runtime should be in runtimes map")
-		}
-
-		if node["version"] != "24" {
-			t.Errorf("node version = %v, want 24", node["version"])
-		}
-	})
-
-	t.Run("handles all runtime types", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"runtimes": map[string]any{
-				"node":   map[string]any{"version": "24"},
-				"python": map[string]any{"version": "3.11"},
-				"go":     map[string]any{"version": "1.21"},
-				"uv":     map[string]any{"version": "0.1.0"},
-				"bun":    map[string]any{"version": "1.0.0"},
-				"deno":   map[string]any{"version": "1.40"},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		if config.RuntimesTyped == nil {
-			t.Fatal("RuntimesTyped should not be nil")
-		}
-
-		// Check all runtimes are parsed
-		if config.RuntimesTyped.Node == nil {
-			t.Error("Node should be set")
-		}
-		if config.RuntimesTyped.Python == nil {
-			t.Error("Python should be set")
-		}
-		if config.RuntimesTyped.Go == nil {
-			t.Error("Go should be set")
-		}
-		if config.RuntimesTyped.UV == nil {
-			t.Error("UV should be set")
-		}
-		if config.RuntimesTyped.Bun == nil {
-			t.Error("Bun should be set")
-		}
-		if config.RuntimesTyped.Deno == nil {
-			t.Error("Deno should be set")
-		}
-	})
-}
-
-// TestTypedConfigsBackwardCompatibility tests backward compatibility of typed configs
-func TestTypedConfigsBackwardCompatibility(t *testing.T) {
-	t.Run("legacy Runtimes field still accessible", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"runtimes": map[string]any{
-				"node": map[string]any{
-					"version": "24",
-				},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		// Both typed and legacy fields should be accessible
-		if config.RuntimesTyped == nil {
-			t.Error("RuntimesTyped should be set")
-		}
-		if config.Runtimes == nil {
-			t.Error("Legacy Runtimes should still be set")
-		}
-
-		// Legacy field should have the same data
-		if node, ok := config.Runtimes["node"].(map[string]any); ok {
-			if node["version"] != "24" {
-				t.Error("Legacy Runtimes field should have version 24")
-			}
-		} else {
-			t.Error("Legacy Runtimes should have node entry")
-		}
-	})
-
-	t.Run("ToMap prefers typed fields over legacy", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"runtimes": map[string]any{
-				"node": map[string]any{
-					"version": "24",
-				},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		// Convert to map
-		reconstructed := config.ToMap()
-
-		// Check that runtimes is present
-		if reconstructed["runtimes"] == nil {
-			t.Error("runtimes should be in reconstructed map")
-		}
-	})
-}
-
-func TestParseRuntimesConfigWithIfCondition(t *testing.T) {
-	tests := []struct {
-		name     string
-		runtimes map[string]any
-		expected map[string]RuntimeConfig
-	}{
-		{
-			name: "runtime with if condition",
-			runtimes: map[string]any{
-				"go": map[string]any{
-					"version": "1.25",
-					"if":      "hashFiles('go.mod') != ''",
-				},
-			},
-			expected: map[string]RuntimeConfig{
-				"go": {
-					Version: "1.25",
-					If:      "hashFiles('go.mod') != ''",
-				},
-			},
-		},
-		{
-			name: "runtime with only if condition",
-			runtimes: map[string]any{
-				"uv": map[string]any{
-					"if": "hashFiles('uv.lock') != ''",
-				},
-			},
-			expected: map[string]RuntimeConfig{
-				"uv": {
-					Version: "",
-					If:      "hashFiles('uv.lock') != ''",
-				},
-			},
-		},
-		{
-			name: "multiple runtimes with if conditions",
-			runtimes: map[string]any{
-				"go": map[string]any{
-					"version": "1.25",
-					"if":      "hashFiles('go.mod') != ''",
-				},
-				"python": map[string]any{
-					"version": "3.11",
-					"if":      "hashFiles('requirements.txt') != ''",
-				},
-				"node": map[string]any{
-					"version": "24",
-					"if":      "hashFiles('package.json') != ''",
-				},
-			},
-			expected: map[string]RuntimeConfig{
-				"go": {
-					Version: "1.25",
-					If:      "hashFiles('go.mod') != ''",
-				},
-				"python": {
-					Version: "3.11",
-					If:      "hashFiles('requirements.txt') != ''",
-				},
-				"node": {
-					Version: "24",
-					If:      "hashFiles('package.json') != ''",
-				},
-			},
-		},
-		{
-			name: "runtime without if condition",
-			runtimes: map[string]any{
-				"node": map[string]any{
-					"version": "24",
-				},
-			},
-			expected: map[string]RuntimeConfig{
-				"node": {
-					Version: "24",
-					If:      "",
-				},
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			config, err := parseRuntimesConfig(tt.runtimes)
-			if err != nil {
-				t.Fatalf("parseRuntimesConfig failed: %v", err)
-			}
-
-			for runtimeID, expectedConfig := range tt.expected {
-				var actualConfig *RuntimeConfig
-				switch runtimeID {
-				case "node":
-					actualConfig = config.Node
-				case "python":
-					actualConfig = config.Python
-				case "go":
-					actualConfig = config.Go
-				case "uv":
-					actualConfig = config.UV
-				case "bun":
-					actualConfig = config.Bun
-				case "deno":
-					actualConfig = config.Deno
-				}
-
-				if actualConfig == nil {
-					t.Errorf("Runtime %s not found in config", runtimeID)
-					continue
-				}
-
-				if actualConfig.Version != expectedConfig.Version {
-					t.Errorf("Runtime %s version: got %q, want %q", runtimeID, actualConfig.Version, expectedConfig.Version)
-				}
-
-				if actualConfig.If != expectedConfig.If {
-					t.Errorf("Runtime %s if condition: got %q, want %q", runtimeID, actualConfig.If, expectedConfig.If)
-				}
-			}
-		})
-	}
-}
-
-func TestRuntimesConfigToMapWithIfCondition(t *testing.T) {
-	config := &RuntimesConfig{
-		Go: &RuntimeConfig{
-			Version: "1.25",
-			If:      "hashFiles('go.mod') != ''",
-		},
-		Python: &RuntimeConfig{
-			Version: "3.11",
-			If:      "hashFiles('requirements.txt') != ''",
-		},
-		Node: &RuntimeConfig{
-			Version: "24",
-		},
-	}
-
-	result := runtimesConfigToMap(config)
-
-	// Check Go runtime
-	goMap, ok := result["go"].(map[string]any)
-	if !ok {
-		t.Fatal("go runtime not found in result")
-	}
-	if goMap["version"] != "1.25" {
-		t.Errorf("go version: got %v, want 1.25", goMap["version"])
-	}
-	if goMap["if"] != "hashFiles('go.mod') != ''" {
-		t.Errorf("go if condition: got %v, want hashFiles('go.mod') != ''", goMap["if"])
-	}
-
-	// Check Python runtime
-	pythonMap, ok := result["python"].(map[string]any)
-	if !ok {
-		t.Fatal("python runtime not found in result")
-	}
-	if pythonMap["version"] != "3.11" {
-		t.Errorf("python version: got %v, want 3.11", pythonMap["version"])
-	}
-	if pythonMap["if"] != "hashFiles('requirements.txt') != ''" {
-		t.Errorf("python if condition: got %v, want hashFiles('requirements.txt') != ''", pythonMap["if"])
-	}
-
-	// Check Node runtime (no if condition)
-	nodeMap, ok := result["node"].(map[string]any)
-	if !ok {
-		t.Fatal("node runtime not found in result")
-	}
-	if nodeMap["version"] != "24" {
-		t.Errorf("node version: got %v, want 24", nodeMap["version"])
-	}
-	if _, hasIf := nodeMap["if"]; hasIf {
-		t.Error("node should not have if condition in map")
-	}
-}
-
-func TestParseRuntimesConfig_Cooldown(t *testing.T) {
-	runtimes := map[string]any{
-		"node": map[string]any{
-			"version":  "24",
-			"cooldown": false,
-		},
-	}
-
-	config, err := parseRuntimesConfig(runtimes)
-	if err != nil {
-		t.Fatalf("parseRuntimesConfig failed: %v", err)
-	}
-	if config.Node == nil {
-		t.Fatal("node runtime not found in config")
-	}
-	if config.Node.Cooldown == nil {
-		t.Fatal("node cooldown should be parsed")
-	}
-	if *config.Node.Cooldown {
-		t.Fatal("expected node cooldown to be false")
-	}
-}
-
-func TestRuntimesConfigToMap_Cooldown(t *testing.T) {
-	disabled := false
-	result := runtimesConfigToMap(&RuntimesConfig{
-		Node: &RuntimeConfig{
-			Version:  "24",
-			Cooldown: &disabled,
-		},
-	})
-
-	nodeMap, ok := result["node"].(map[string]any)
-	if !ok {
-		t.Fatal("node runtime not found in result")
-	}
-	if nodeMap["cooldown"] != false {
-		t.Fatalf("expected cooldown=false in serialized runtime map, got %v", nodeMap["cooldown"])
-	}
 }
 
 func TestParseFrontmatterConfigIgnoresCheckoutSection(t *testing.T) {

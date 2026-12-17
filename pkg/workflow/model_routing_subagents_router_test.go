@@ -12,6 +12,91 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSizeAliasRouting(t *testing.T) {
+	const child = "\n## agent: `helper`\n---\ndescription: Helps\nmodel: %s\n---\nReview the diff.\n"
+	for _, tc := range []struct{ engine, alias, mode, provider string }{
+		{"copilot", "small", "economy", "copilot"},
+		{"\n  id: copilot\n  copilot-sdk: true", "medium", "balanced", "copilot"},
+		{"claude", "large", "robust", "anthropic"},
+		{"codex", "medium", "balanced", "openai"},
+		{"pi", "small", "economy", "copilot"},
+	} {
+		t.Run(tc.engine, func(t *testing.T) {
+			source := routerValueBase + "engine: " + tc.engine + "\nmodel: " + tc.alias + "\n---\nMain.\n" + fmt.Sprintf(child, tc.alias)
+			compiled := compileDefaultRoutingSource(t, source)
+			objective, _ := routedObjective(t, compiled)
+			require.Equal(t, tc.mode, objective["mode"])
+			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_PROVIDER: "`+tc.provider+`"`)
+			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "helper"`)
+		})
+	}
+
+	for name, config := range map[string]string{
+		"opt-out":                    "engine: copilot\nmodel-routing: false\n",
+		"shadowed even if identical": "engine: copilot\nmodels:\n  small: [mini]\n",
+		"old pin":                    "engine: copilot\nsandbox:\n  agent:\n    id: awf\n    version: v0.29.24\n",
+		"no catalogue":               "engine:\n  id: copilot\n  model-catalog: false\n",
+		"fallback chain":             "engine:\n  id: copilot\n  fallback-models: [copilot/gpt-5.6-luna]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			compiled := compileDefaultRoutingSource(t, routerValueBase+config+"model: small\n---\nMain.\n"+fmt.Sprintf(child, "small"))
+			requireNoDefaultRouting(t, compiled)
+			require.Equal(t, "small", compiled.data.Model)
+			require.NotContains(t, compiled.lock, "GH_AW_ROUTING_SUBAGENTS_FILE")
+		})
+	}
+
+	t.Run("Pi default alias cannot change the size provider", func(t *testing.T) {
+		source := routerValueBase + "engine: pi\nmodel: small\nmodels:\n  \"\": [openai/gpt-5.4]\n---\nMain.\n" + fmt.Sprintf(child, "medium")
+		compiled := compileDefaultRoutingSource(t, source)
+		routedObjective(t, compiled)
+		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_PROVIDER: "copilot"`)
+		require.NotContains(t, compiled.lock, "secrets.OPENAI_API_KEY")
+	})
+
+	t.Run("Windows forwards staged roles to the WSL launcher", func(t *testing.T) {
+		source := routerValueBase + "runs-on: windows-latest\nengine: copilot\nmodel: gpt-5.4\n---\nMain.\n" + fmt.Sprintf(child, "medium")
+		compiled := compileDefaultRoutingSource(t, source)
+		require.NoError(t, compiled.err)
+		steps := lockJobs(t, compiled.lock)["agent"]["steps"].([]any)
+		for _, raw := range steps {
+			step := raw.(map[string]any)
+			if step["name"] == copilotExecutionStepName {
+				require.Equal(t, "pwsh", step["shell"])
+				require.Contains(t, step["run"], "'GH_AW_ROUTED_SIZE_ALIASES'")
+				return
+			}
+		}
+		t.Fatal("no Copilot CLI launch step")
+	})
+
+	t.Run("same-engine detection inherits the original size only", func(t *testing.T) {
+		compiled := compileDefaultRoutingSource(t, routerValueBase+"engine: copilot\nmodel: large\n---\nReport.\n")
+		objective, _ := routedObjective(t, compiled)
+		require.Equal(t, "robust", objective["mode"])
+		require.Equal(t, "large", resolveThreatDetectionModel(compiled.data, "copilot", nil))
+		require.Empty(t, inheritedDetectionModel(compiled.data, "claude"))
+	})
+
+	t.Run("explicit child does not override opt-out", func(t *testing.T) {
+		source := routerValueBase + "engine: copilot\nmodel-routing: false\nmodel: gpt-5.4\n---\nMain.\n" + fmt.Sprintf(child, "small") +
+			"\n## agent: `other`\n---\nmodel: router/economy\n---\nCheck.\n"
+		compiled := compileDefaultRoutingSource(t, source)
+		require.NoError(t, compiled.err)
+		require.Contains(t, compiled.lock, "subagentsFile")
+		require.NotContains(t, compiled.lock, "GH_AW_ROUTING_SUBAGENTS_AUTO")
+	})
+
+	t.Run("only direct bare unshadowed sizes", func(t *testing.T) {
+		source := routerValueBase + "engine: copilot\nmodels:\n  auto: [mini]\n  custom: [small]\nmodel: large?effort=high\n---\nMain.\n" + fmt.Sprintf(child, "medium") +
+			"\n## agent: `custom`\n---\nmodel: custom\n---\nCheck.\n\n## agent: `fixed`\n---\nmodel: small?effort=low\n---\nCheck.\n"
+		compiled := compileDefaultRoutingSource(t, source)
+		require.NoError(t, compiled.err)
+		require.Equal(t, "large?effort=high", compiled.data.Model)
+		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "helper"`)
+	})
+}
+
 func TestInlineSubAgentRouterValues_CompiledEngines(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -286,11 +371,9 @@ func TestInlineSubAgentRouterValues_EligibilityRejections(t *testing.T) {
 
 	t.Run("copilot token-broker rejected", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-			Slices: FeatureSlices{
-				TokenBroker: tokenbroker.Resolved{CopilotRequest: true},
-			},
+			Engine:      &EngineConfig{ID: "copilot"},
+			TokenBroker: tokenbroker.Resolved{CopilotRequest: true},
+			Network:     NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 			SubAgents: []parser.InlineSubAgent{
 				{Name: "helper", Content: "---\nmodel: router/economy\n---\nClassify.\n"},
 			},
@@ -309,8 +392,8 @@ func TestInlineSubAgentRouterValues_EligibilityRejections(t *testing.T) {
 
 	t.Run("subagentsFile-only AWF config satisfies embedded schema", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			Engine:  &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 			SubAgents: []parser.InlineSubAgent{
 				{Name: "helper", Content: "---\nmodel: router/economy\n---\nClassify.\n"},
 			},
@@ -318,7 +401,7 @@ func TestInlineSubAgentRouterValues_EligibilityRejections(t *testing.T) {
 		configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData:   data,
+			Run:            NewMainEngineRun(data),
 		})
 		require.NoError(t, err)
 		require.NoError(t, validateAWFConfigJSON(configJSON))
@@ -511,6 +594,7 @@ func TestInlineSubAgentAutoModel_CleanRollbackWithoutErrors(t *testing.T) {
 
 	t.Run("17 shuffled auto sub-agents admit first 16 by filename stem matching host stager", func(t *testing.T) {
 		var blocks strings.Builder
+		blocks.WriteString("\n## agent: `a-first`\n---\nmodel: small\n---\nDo not displace auto roles.\n")
 		for i := 16; i >= 0; i-- {
 			fmt.Fprintf(&blocks, "\n## agent: `agent-%02d`\n---\nname: role-%02d\nmodel: auto\n---\nWork %d.\n", i, i, i)
 		}

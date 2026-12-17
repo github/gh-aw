@@ -20,7 +20,7 @@ var (
 var mcpScriptsDepsValidationLog = logger.New("workflow:mcp_scripts_dependencies_validation")
 
 func (c *Compiler) validateMCPScriptDependencies(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.MCPScripts == nil {
+	if workflowData == nil || !workflowData.MCPScripts.Enabled() {
 		return nil
 	}
 

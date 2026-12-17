@@ -34,8 +34,11 @@ var routingLog = logger.New("cli:routing_command")
 const (
 	routingStateVersion          = 3
 	routingRecentRuns            = 20
-	routingUnexplainedWindowSize = 50
-	routingObserveOnlyNote       = "Last recorded run used legacy observe mode and did not change model selection. Set adaptive: true under model-routing to enable adaptive routing."
+	routingUnexplainedWindowSize = 10
+	// v3 branches written before the window shrank hold up to 50 entries; status still reads them
+	// and evaluates only the newest routingUnexplainedWindowSize, matching the JS readers.
+	routingUnexplainedWindowReadLimit = 50
+	routingObserveOnlyNote            = "Last recorded run used legacy observe mode and did not change model selection. Set adaptive: true under model-routing to enable adaptive routing."
 
 	RoutingVerdictWin                = "win"
 	RoutingVerdictLoss               = "loss"
@@ -58,7 +61,7 @@ type routingHistoryState struct {
 	Updated           *routingUpdated                 `json:"updated"`
 }
 
-// Runs tracks the newest 50 eligible first-attempt runs above reset_after_run.
+// Runs tracks the newest 10 eligible first-attempt runs above reset_after_run.
 type routingUnexplainedWindow struct {
 	Runs    []int64 `json:"runs"`
 	Charged []int64 `json:"charged"`
@@ -411,14 +414,19 @@ func readRoutingState(ctx context.Context, api routingAPI, head, workflowID stri
 		if !validRoutingUnexplainedWindow(window, state.ResetAfterRun) {
 			return nil, fmt.Errorf("state.json contains invalid unexplained_window for %s; inspect the routing history branch or restore a known-good state", workflowID)
 		}
-		state.Unexplained = int64(len(window.Charged))
+		if len(window.Runs) > routingUnexplainedWindowSize {
+			runs := window.Runs[len(window.Runs)-routingUnexplainedWindowSize:]
+			start, _ := slices.BinarySearch(window.Charged, runs[0])
+			state.UnexplainedWindow = &routingUnexplainedWindow{Runs: runs, Charged: window.Charged[start:]}
+		}
+		state.Unexplained = int64(len(state.UnexplainedWindow.Charged))
 	}
 	return &state, nil
 }
 
 func validRoutingUnexplainedWindow(window *routingUnexplainedWindow, resetAfterRun int64) bool {
 	validRunNumbers := func(numbers []int64) bool {
-		if numbers == nil || len(numbers) > routingUnexplainedWindowSize {
+		if numbers == nil || len(numbers) > routingUnexplainedWindowReadLimit {
 			return false
 		}
 		prev := max(0, resetAfterRun)
@@ -474,7 +482,7 @@ func routingScopeNextAction(scope *routingHistoryScope, currentMode string, unex
 	case currentMode == "observe":
 		return "historical observe mode (ordinary pick ran)"
 	case unexplained >= 2:
-		return "unexplained-run pause (2+ unexplained runs in the last 50; clears automatically once fewer than 2 remain; exploration also requires verified save coverage, or run gh aw routing reset)"
+		return fmt.Sprintf("unexplained-run pause (2+ unexplained runs in the last %d; clears automatically once fewer than 2 remain; exploration also requires verified save coverage, or run gh aw routing reset)", routingUnexplainedWindowSize)
 	case incumbent != "":
 		return "serve incumbent " + incumbent + " (test eligible rivals within capacity)"
 	default:
@@ -766,7 +774,7 @@ func latestRecordedModeAndReason(state *routingHistoryState, lines []RoutingRunL
 
 func liveRoutingStatusNote(unexplained int64) string {
 	if unexplained >= 2 {
-		return "The unexplained-run count pauses exploration. With the 50-run sliding window, the pause clears automatically once fewer than 2 remain. Exploration also requires verified save coverage; run gh aw routing reset to clear both guards."
+		return fmt.Sprintf("The unexplained-run count pauses exploration. With the %d-run sliding window, the pause clears automatically once fewer than 2 remain. Exploration also requires verified save coverage; run gh aw routing reset to clear both guards.", routingUnexplainedWindowSize)
 	}
 	return "Last recorded run used adaptive routing; each scope shows its incumbent and next action if adaptive routing remains enabled."
 }

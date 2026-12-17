@@ -45,8 +45,8 @@ func assertInvalidAWJSONWarning(t *testing.T, content string) {
 	if !strings.Contains(stderr, strconv.Itoa(DefaultActionFailureIssueExpiresHours)) {
 		t.Fatalf("Expected warning to mention fallback %d, got: %s", DefaultActionFailureIssueExpiresHours, stderr)
 	}
-	if compiler.GetWarningCount() != 1 {
-		t.Fatalf("Expected warning count 1, got %d", compiler.GetWarningCount())
+	if compiler.BatchReport().WarningCount != 1 {
+		t.Fatalf("Expected warning count 1, got %d", compiler.BatchReport().WarningCount)
 	}
 }
 
@@ -106,7 +106,7 @@ func TestCompilerRepoConfigStrictOverridesFrontmatter(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.gitRoot = gitRoot
 
-	if !compiler.effectiveStrictMode(map[string]any{"strict": false}) {
+	if !compiler.resolveMainStrictMode(map[string]any{"strict": false}) {
 		t.Fatal("Expected repository strict mode to override workflow frontmatter")
 	}
 }

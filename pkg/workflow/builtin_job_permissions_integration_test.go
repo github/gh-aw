@@ -259,8 +259,7 @@ Conclusion permissions integration fixture
 
 	require.NoError(t, os.WriteFile(workflowFile, []byte(workflowContent), 0644))
 
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(false)
+	compiler := NewFileCompiler(CompilerOptions{Validate: true})
 	require.NoError(t, compiler.CompileWorkflow(workflowFile))
 
 	lockBytes, err := os.ReadFile(lockFile)

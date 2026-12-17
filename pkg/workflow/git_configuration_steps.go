@@ -20,11 +20,11 @@ var gitConfigStepsLog = logger.New("workflow:git_configuration_steps")
 func (c *Compiler) generateGitConfigurationStepsForData(data *WorkflowData) []string {
 	token := "${{ github.token }}"
 
-	if data == nil || len(data.CheckoutConfigs) == 0 {
+	if data == nil || len(data.Checkout.Entries) == 0 {
 		return c.generateGitConfigurationStepsWithToken(token, "")
 	}
 
-	checkoutMgr := NewCheckoutManager(data.CheckoutConfigs)
+	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 	currentPath := checkoutMgr.GetCurrentCheckoutPath()
 	currentRepo := checkoutMgr.GetCurrentRepository()
 

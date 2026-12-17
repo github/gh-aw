@@ -13,7 +13,7 @@ for (const [key, value] of Object.entries(constants)) {
 }
 const routes = require("./request_continuation_routes.cjs");
 const protocol = require("./safe_output_authorization.cjs");
-const scope = require("./work_queue_claim_scope.cjs");
+const scope = require("./work_queue_client.cjs");
 const manager = require("./safe_output_handler_manager.cjs");
 const { main: handlerFactory } = require("./request_continuation_handler.cjs");
 const { renderContinuationRequest } = require("./create_prompt.cjs");
@@ -512,10 +512,10 @@ describe("worker manager receipts", () => {
     process.env.GH_AW_WORK_QUEUE_SNAPSHOT = path.join(root, "snapshot.json");
     process.env.GH_AW_WORK_QUEUE_EFFECTS = path.join(root, "effects.jsonl");
     fs.rmSync(process.env.GH_AW_WORK_QUEUE_EFFECTS, { force: true });
-    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 5, sha: "head", transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, worker: assignment, role: "worker" }));
+    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 6, sha: "head", transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, worker: assignment, role: "worker" }));
     process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG = JSON.stringify({ request_continuation: { max: 1, route, ...(route === "issue" ? {} : { max_depth: maxDepth }) } });
     process.env.GITHUB_RUN_ID = runId;
-    global.context = { ...sourceContext({ runId: Number(runId), inputs: { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: "dispatch" }) } }), eventName: "workflow_dispatch" };
+    global.context = { ...sourceContext({ runId: Number(runId), inputs: { work_queue_assignment: JSON.stringify({ version: 6, dispatch_id: "dispatch" }) } }), eventName: "workflow_dispatch" };
     bindOutput(items, { runId });
     return assignment;
   }
@@ -616,22 +616,6 @@ describe("worker manager receipts", () => {
     expect(result).toMatchObject({ success: false, errorCode: "continuation_issue_invalid" });
     expect(result).not.toHaveProperty("receipt");
     expect(global.github.rest.issues.create).toHaveBeenCalledTimes(1);
-  });
-
-  it("emits the issue receipt from the Claim-scoped manager pass", async () => {
-    activate({ claims: [{ work: { task: "audit pages" } }], items: [request("Audit page 2")], route: "issue" });
-    const result = await manager.main({ authorize: vi.fn(authorized) });
-    expect(result.settlements[0], JSON.stringify(global.core.error.mock.calls)).toMatchObject({ claim_handle: "h1", success: true });
-    expect(global.github.rest.issues.create).toHaveBeenCalledTimes(1);
-    expect(output("work_queue_continuations")).toEqual([
-      {
-        claim_handle: "h1",
-        claim_id: "c1",
-        message_sha256: sha256("Audit page 2"),
-        status: "ready",
-        issue: { kind: "issue", host: expect.any(String), repository: "owner/repo", repository_id: "77", resource_id: "55", number: "5" },
-      },
-    ]);
   });
 
   it("creates no approval issue when the effect contract forbids writes", async () => {

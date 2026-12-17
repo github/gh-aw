@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -144,7 +145,7 @@ func TestDetectRuntimeFromCommand(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			requirements := make(map[string]*RuntimeRequirement)
-			detectRuntimeFromCommand(tt.command, requirements)
+			detectRuntimeFromCommand(tt.command, requirements, "dev")
 
 			if len(requirements) != len(tt.expected) {
 				t.Errorf("Expected %d runtime(s), got %d: %v", len(tt.expected), len(requirements), getRequirementIDs(requirements))
@@ -203,7 +204,7 @@ func TestDetectFromCustomSteps(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			requirements := make(map[string]*RuntimeRequirement)
-			detectFromCustomSteps(tt.customSteps, requirements)
+			detectFromCustomSteps(tt.customSteps, requirements, "dev")
 
 			if len(requirements) != len(tt.expected) {
 				t.Errorf("Expected %d requirements, got %d: %v", len(tt.expected), len(requirements), getRequirementIDs(requirements))
@@ -224,6 +225,13 @@ func TestDetectFromMCPConfigs(t *testing.T) {
 		tools    map[string]any
 		expected []string
 	}{
+		{
+			name: "server shadowing built-in Playwright does not add host runtimes",
+			tools: map[string]any{
+				"playwright": map[string]any{"command": "uvx", "args": []any{"custom-playwright"}},
+			},
+			expected: []string{},
+		},
 		{
 			name: "detects node from MCP command",
 			tools: map[string]any{
@@ -541,14 +549,14 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 			resolver := NewActionResolver(cache)
 			if tt.failResolve {
 				t.Setenv("GH_HOST", "github.example.com")
-				resolver.failedResolutions[formatActionCacheKey(runtime.ActionRepo, tt.cacheVersion)] = struct{}{}
+				resolver.markFailed(formatActionCacheKey(runtime.ActionRepo, tt.cacheVersion), errors.New("missing version"))
 			}
-			data := &WorkflowData{AllowActionRefs: tt.allowRefs}
+			data := &WorkflowData{}
 			if tt.nilData {
 				data = nil
 			}
 			var failures []GHAWManifestResolutionFailure
-			pins := actionPinServices{
+			pins := actionPinServices{allowRefs: tt.allowRefs,
 				cache:    cache,
 				resolver: resolver,
 				recordResolutionFailure: func(f GHAWManifestResolutionFailure) {
@@ -593,6 +601,25 @@ func TestCompilerGenerateRuntimeSetupStepsUsesCachedCustomAction(t *testing.T) {
 	require.Contains(t, steps[0], "        uses: "+formatActionReference(repo, sha, "v9"))
 }
 
+func TestNodeSetupSteps_RepositoryRedirect(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	writeAWJSON(t, c.gitRoot, `{"action_pins":{"actions/setup-node@v7":"mirror/setup-node@v7.2.0"}}`)
+	c.configureGHESCompatibility()
+	require.True(t, c.GetSharedActionCache().Set("mirror/setup-node", "v7.2.0", sha))
+	c.GetSharedActionResolver().offline = true
+	data := &WorkflowData{}
+	data.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: "actions/setup-node", ActionVersion: "v7"}}
+	requirements := map[string]*RuntimeRequirement{"node": {Runtime: findRuntimeByID("node"), Version: "22"}}
+	applyRuntimeOverrides(data.Runtimes.Merged, requirements)
+	steps := c.GenerateRuntimeSetupSteps([]RuntimeRequirement{*requirements["node"]}, data)
+	require.NotEmpty(t, steps)
+	for _, step := range []GitHubActionStep{steps[0], generateNodeJsSetupStepForWorkflowWithPins(data, c.pinServices())} {
+		require.Contains(t, strings.Join(step, "\n"), "uses: mirror/setup-node@"+sha)
+	}
+}
+
 func TestNodeSetupSteps_ActionPins(t *testing.T) {
 	const repo = "actions/setup-node"
 	const version = "v999.0.0"
@@ -601,10 +628,14 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 		name     string
 		generate func(*WorkflowData, actionPinServices) GitHubActionStep
 	}{
-		{name: "workflow setup for detection and evals", generate: generateNodeJsSetupStepForWorkflowWithPins},
-		{name: "default setup", generate: generateNodeJsSetupStepWithPins},
+		{name: "workflow setup for detection and evals", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
+			return generateNodeJsSetupStepForWorkflowWithPins(data, pins)
+		}},
+		{name: "default setup", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
+			return generateNodeJsSetupStepWithPins(data, pins)
+		}},
 		{name: "npm engine installation", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
-			data.Runtimes = map[string]any{"node": map[string]any{"version": "22"}}
+			data.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "22"}}
 			steps := buildStandardNpmEngineInstallSteps("test-cli", "1.0.0", "Install CLI", "test-cli", data, true, pins)
 			require.NotEmpty(t, steps)
 			assert.Contains(t, steps[0], "          node-version: '22'")
@@ -614,18 +645,18 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 			return applyNodeSetupOverridesWithPins([]GitHubActionStep{GenerateNodeJsSetupStep()}, data, pins)[0]
 		}},
 		{name: "runtime action override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
-			data.Runtimes = map[string]any{"node": map[string]any{"action-repo": repo}}
+			data.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: repo}}
 			return generateNodeJsSetupStepForWorkflowWithPins(data, pins)
 		}},
 		{name: "runtime action-version override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
-			data.Runtimes = map[string]any{"node": map[string]any{"action-repo": repo, "action-version": version}}
+			data.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: repo, ActionVersion: version}}
 			return generateNodeJsSetupStepForWorkflowWithPins(data, pins)
 		}},
 		{name: "runtime setup action-version override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
 			requirements := map[string]*RuntimeRequirement{
 				"node": {Runtime: findRuntimeByID("node"), Version: "22"},
 			}
-			applyRuntimeOverrides(map[string]any{"node": map[string]any{"action-repo": repo, "action-version": version}}, requirements)
+			applyRuntimeOverrides(map[string]runtimes.Entry{"node": {ActionRepo: repo, ActionVersion: version}}, requirements)
 			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{*requirements["node"]}, data, pins)
 			require.NotEmpty(t, steps)
 			return steps[0]
@@ -758,14 +789,13 @@ func TestRuntimeFilteringWithExistingSetupActions(t *testing.T) {
 		},
 	}
 	workflowData := &WorkflowData{
-		CustomSteps: `steps:
+		Steps: `steps:
   - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c
     with:
       go-version-file: go.mod
   - run: go build
   - run: uv pip install package`,
-		Tools:       tools,
-		ParsedTools: NewTools(tools),
+		Tools: NewTools(tools),
 	}
 
 	requirements := DetectRuntimeRequirements(workflowData)
@@ -1327,8 +1357,8 @@ func TestDetectRuntimeRequirements_CustomImageRunner(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				RunsOn:      tt.runsOn,
-				CustomSteps: tt.customSteps,
+				RunsOn: tt.runsOn,
+				Steps:  tt.customSteps,
 			}
 
 			requirements := DetectRuntimeRequirements(data)
@@ -1360,7 +1390,7 @@ func TestDetectRuntimeRequirements_CustomImageRunner(t *testing.T) {
 func TestDetectRuntimeRequirements_CustomDriverAddsNode24(t *testing.T) {
 	data := &WorkflowData{
 		RunsOn: "runs-on: ubuntu-latest",
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID:            "copilot",
 			HarnessScript: "custom_harness.cjs",
 		},
@@ -1384,7 +1414,7 @@ func TestDetectRuntimeRequirements_CustomDriverAddsNode24(t *testing.T) {
 func TestDetectRuntimeRequirements_CustomDriverDoesNotAddNodeForNonCopilotEngine(t *testing.T) {
 	data := &WorkflowData{
 		RunsOn: "runs-on: ubuntu-latest",
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID:            "claude",
 			HarnessScript: "custom_harness.cjs",
 		},
@@ -1414,7 +1444,7 @@ func TestDetectRuntimeRequirements_TypeScriptSDKDriverAddsNode24(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
 				RunsOn: "runs-on: ubuntu-latest",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					CopilotSDK: true,
 					Driver:     tt.driver,
 				},
@@ -1443,7 +1473,7 @@ func TestDetectRuntimeRequirements_TypeScriptSDKDriverAddsNode24(t *testing.T) {
 func TestDetectRuntimeRequirements_TypeScriptSDKCommandDoesNotAddNode24(t *testing.T) {
 	data := &WorkflowData{
 		RunsOn: "runs-on: ubuntu-latest",
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			CopilotSDK: true,
 			Command:    "ts-node driver.ts",
 		},

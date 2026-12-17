@@ -217,7 +217,7 @@ func TestBuildAuditData(t *testing.T) {
 	metrics := LogMetrics{
 		TokenUsage: 1500,
 		Turns:      5,
-		ToolCalls: []workflow.ToolCallInfo{
+		ToolCalls: []ToolCallInfo{
 			{
 				Name:          "github_issue_read",
 				CallCount:     3,

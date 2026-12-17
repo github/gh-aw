@@ -27,6 +27,41 @@ func getCodemodByID(id string) *Codemod {
 	return nil
 }
 
+func TestFixCommandDryRunFlag(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		flags []string
+		write bool
+	}{
+		{name: "default"},
+		{name: "dry-run", flags: []string{"--dry-run"}},
+		{name: "dry-run false", flags: []string{"--dry-run=false"}},
+		{name: "write", flags: []string{"--write"}, write: true},
+		{name: "write and dry-run", flags: []string{"--write", "--dry-run"}},
+		{name: "dry-run and write", flags: []string{"--dry-run", "--write"}},
+		{name: "write and dry-run false", flags: []string{"--write", "--dry-run=false"}, write: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			chdirForTest(t, dir)
+			workflow := filepath.Join(dir, "test.md")
+			const original = "---\non: workflow_dispatch\ntimeout_minutes: 30\n---\n"
+			require.NoError(t, os.WriteFile(workflow, []byte(original), 0o600))
+
+			cmd := NewFixCommand()
+			cmd.SetArgs(append([]string{"--dir", dir}, tc.flags...))
+			require.NoError(t, cmd.Execute())
+			content, err := os.ReadFile(workflow)
+			require.NoError(t, err)
+			if tc.write {
+				assert.Contains(t, string(content), "timeout-minutes: 30")
+			} else {
+				assert.Equal(t, original, string(content))
+			}
+		})
+	}
+}
+
 func TestProcessWorkflowFileWithInfo_WriteOutputUsesSingleCheckmark(t *testing.T) {
 	tmpDir := t.TempDir()
 	workflowFile := filepath.Join(tmpDir, "test-workflow.md")

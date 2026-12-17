@@ -41,12 +41,12 @@ func TestClaudeEngineWithToolsTimeout(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				ToolsTimeout: tt.toolsTimeout,
-				Tools:        map[string]any{},
+				Tools: NewTools(map[string]any{}),
 			}
+			workflowData.Tools.ResolvedTimeout = tt.toolsTimeout
 
 			// Get execution steps
-			executionSteps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+			executionSteps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 			if len(executionSteps) == 0 {
 				t.Fatal("Expected at least one execution step")
 			}
@@ -138,17 +138,17 @@ func TestCodexEngineWithToolsTimeout(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				ToolsTimeout: tt.toolsTimeout,
-				Name:         "test-workflow",
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"github": map[string]any{},
-				},
+				}),
+				DisplayName: "test-workflow",
 			}
+			workflowData.Tools.ResolvedTimeout = tt.toolsTimeout
 
 			// Render MCP config
 			var configBuilder strings.Builder
 			mcpTools := []string{"github"}
-			if err := renderCodexMCPConfigForTest(t, engine, &configBuilder, workflowData.Tools, mcpTools, workflowData); err != nil {
+			if err := renderCodexMCPConfigForTest(t, engine, &configBuilder, workflowData.Tools.ToMap(), mcpTools, workflowData); err != nil {
 				t.Fatalf("RenderMCPConfig returned unexpected error: %v", err)
 			}
 			configContent := configBuilder.String()
@@ -161,7 +161,7 @@ func TestCodexEngineWithToolsTimeout(t *testing.T) {
 			}
 
 			// Check for GH_AW_TOOL_TIMEOUT in execution steps
-			executionSteps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+			executionSteps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 			if len(executionSteps) == 0 {
 				t.Fatal("Expected at least one execution step")
 			}
@@ -337,12 +337,12 @@ func TestCopilotEngineWithToolsTimeout(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				ToolsTimeout: tt.toolsTimeout,
-				Tools:        map[string]any{},
+				Tools: NewTools(map[string]any{}),
 			}
+			workflowData.Tools.ResolvedTimeout = tt.toolsTimeout
 
 			// Get execution steps
-			executionSteps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+			executionSteps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 			if len(executionSteps) < 1 {
 				t.Fatal("Expected at least 1 execution step")
 			}

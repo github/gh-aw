@@ -42,8 +42,12 @@ The compiler adapter passes the slice's resolved values into engine config and k
 
 **Negative**
 
-- Compatibility fields remain populated until the follow-up PR, so the old and new paths coexist temporarily.
+- The old and new paths coexisted until the follow-up PR below.
 - Import and engine precedence rules moved, so subtle regressions are possible. The slice's unit tests and updated import tests are the main safeguard.
+
+## Migration completion (2026-12-14)
+
+[PR #88265](https://github.com/github/gh-aw/pull/88265) completes the reader migration under the [shared feature-slice pattern](87097-introduce-feature-slices-with-pre-activation-skip-conditions.md). Compiler readers and engine capability validators consume the resolved budgets slice. The engine compatibility copies and raw-frontmatter writes for dry-run budgets are gone. The private deprecated `engine.max-turns` value remains a resolution input. Bundled threat detection honors its own explicit engine turn limit without inheriting the main agent's limit.
 
 ---
 

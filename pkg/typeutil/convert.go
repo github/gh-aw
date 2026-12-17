@@ -137,3 +137,62 @@ func ConvertToFloat(val any) float64 {
 	}
 	return 0
 }
+
+// ParseNonNegativeInt strictly parses a non-negative whole number from an
+// already-typed numeric value (int, int64, uint64, or float64) to int.
+//
+// It returns (value, true) on success and (0, false) for negative numbers,
+// values above the maximum int, fractional or non-finite floats, and any
+// other type.
+func ParseNonNegativeInt(raw any) (int, bool) {
+	switch n := raw.(type) {
+	case int:
+		if n < 0 {
+			return 0, false
+		}
+		return n, true
+	case int64:
+		if n < 0 || n > math.MaxInt {
+			return 0, false
+		}
+		return int(n), true
+	case uint64:
+		if n > uint64(math.MaxInt) {
+			return 0, false
+		}
+		return int(n), true
+	case float64:
+		if n < 0 || n > float64(math.MaxInt) || n != math.Trunc(n) {
+			return 0, false
+		}
+		return int(n), true
+	}
+	return 0, false
+}
+
+// ParseFiniteFloat strictly parses a finite float64 from an already-typed
+// numeric value (float64, float32, int, int64, or uint64).
+//
+// It returns (value, true) on success and (0, false) for NaN, infinities, and
+// any other type (including strings).
+func ParseFiniteFloat(raw any) (float64, bool) {
+	var value float64
+	switch number := raw.(type) {
+	case float64:
+		value = number
+	case float32:
+		value = float64(number)
+	case int:
+		value = float64(number)
+	case int64:
+		value = float64(number)
+	case uint64:
+		value = float64(number)
+	default:
+		return 0, false
+	}
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return 0, false
+	}
+	return value, true
+}

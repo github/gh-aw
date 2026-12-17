@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -67,7 +68,7 @@ esac
 }
 
 func TestJavaLSPMCPBackendProvisioning(t *testing.T) {
-	step := javaLSPMCPInstallSteps(&WorkflowData{lspPins: LSPInstallPins{Java: &lspReleasePin{Version: "1.64.0-202612060730", SHA256: "abc"}}})
+	step := javaLSPMCPInstallSteps(&WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{Pins: LSPInstallPins{Java: &lspReleasePin{Version: "1.64.0-202612060730", SHA256: "abc"}}}}})
 	require.Len(t, step, 1)
 	require.Contains(t, step[0], `        run: bash "`+SetupActionDestinationShell+`/install_java_lsp.sh" --mcp 1.64.0-202612060730 abc`)
 	require.Equal(t, []string{"${RUNNER_TEMP}/gh-aw/lsp-mcp/java:/java:ro"}, javaLSPMCPMounts(nil))

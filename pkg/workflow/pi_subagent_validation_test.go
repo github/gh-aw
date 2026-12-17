@@ -38,9 +38,9 @@ func TestPiSubagentValidation(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Model:        "copilot/gpt-5.6-luna",
-				EngineConfig: &EngineConfig{ID: "pi", Driver: test.driver},
-				SubAgents:    []parser.InlineSubAgent{{Name: "reader", Content: "---\n" + test.frontmatter + "\n---\nRead."}},
+				Model:     "copilot/gpt-5.6-luna",
+				Engine:    &EngineConfig{ID: "pi", Driver: test.driver},
+				SubAgents: []parser.InlineSubAgent{{Name: "reader", Content: "---\n" + test.frontmatter + "\n---\nRead."}},
 			}
 			err := validatePiSubagents(data)
 			if test.wantError == "" {
@@ -75,12 +75,12 @@ func TestPiSubagentsFromImports(t *testing.T) {
 
 func TestPiSubagentArgumentsAreIsolated(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "pi", Bare: true, Config: `{"session":{"enabled":true,"id":"parent"}}`,
+		Engine: &EngineConfig{ID: "pi", Bare: true, Config: `{"session":{"enabled":true,"id":"parent"}}`,
 			Args: []string{"--session", "parent.jsonl", "--mode", "rpc", "--extension", "custom.cjs"}},
-		Tools: map[string]any{"bash": false, "edit": false},
+		Tools: NewTools(map[string]any{"bash": false, "edit": false}),
 	}
 	env := make(map[string]string)
-	NewPiEngine().applyPiConfigEnv(env, data)
+	NewPiEngine().applyPiConfigEnv(env, NewMainEngineRun(data))
 	args := env["GH_AW_PI_SUBAGENT_ARGS"]
 	require.Contains(t, args, `"--no-session"`)
 	require.Contains(t, args, `"--no-context-files"`)
@@ -93,14 +93,14 @@ func TestPiSubagentArgumentsAreIsolated(t *testing.T) {
 
 func TestPiDurableSubagentsRemainEphemeral(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
-		Tools:        map[string]any{},
+		Engine: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
+		Tools:  NewTools(map[string]any{}),
 	}
 	env := make(map[string]string)
-	NewPiEngine().applyPiConfigEnv(env, data)
+	NewPiEngine().applyPiConfigEnv(env, NewMainEngineRun(data))
 	require.Contains(t, env["GH_AW_PI_SUBAGENT_ARGS"], `"--no-session"`)
 	require.NotContains(t, env["GH_AW_PI_SUBAGENT_ARGS"], "durable-sessions")
-	require.NotNil(t, data.EngineConfig.Durable, "child isolation must not disable parent continuation")
+	require.NotNil(t, data.Engine.Durable, "child isolation must not disable parent continuation")
 }
 
 func TestPiCompiledDisabledBash(t *testing.T) {
@@ -111,15 +111,15 @@ func TestPiCompiledDisabledBash(t *testing.T) {
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(source)
 	require.NoError(t, err)
-	require.True(t, data.BashDisabled)
-	require.NotContains(t, data.Tools, "bash", "normalization removes the disabled tool")
+	require.True(t, data.Tools.BashDisabled)
+	require.NotContains(t, data.Tools.ToMap(), "bash", "normalization removes the disabled tool")
 	generated, err := compiler.CompileToYAML(data, source)
 	require.NoError(t, err)
 	require.Contains(t, generated, `GH_AW_PI_TOOL_POLICY: '{"bash":false,"edit":false}'`)
 	require.Contains(t, generated, `"--exclude-tools","bash"`)
 	require.Contains(t, generated, "--exclude-tools bash")
-	data.EngineConfig.Driver = "custom.cjs"
-	delete(data.Tools, "edit")
+	data.Engine.Driver = "custom.cjs"
+	data.Tools.Edit = nil
 	require.ErrorContains(t, compiler.validatePiEngineConfig(data), "tool restrictions require")
 }
 
@@ -127,9 +127,12 @@ func TestPiInlineActivationTargets(t *testing.T) {
 	registry := GetGlobalEngineRegistry()
 	for _, engine := range registry.GetSupportedEngines() {
 		t.Run(engine, func(t *testing.T) {
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: engine}, MarkdownContent: "## agent: `reader`\nRead."}
+			data := &WorkflowData{
+				Engine: &EngineConfig{ID: engine},
+				Prompt: PromptConfig{MarkdownContent: "## agent: `reader`\nRead."},
+			}
 			var yaml strings.Builder
-			(&Compiler{}).generateInterpolationAndTemplateStep(&yaml, nil, data, false)
+			(&Compiler{}).generateInterpolationAndTemplateStep(engineBinding{engineRegistry: registry}, &yaml, nil, data, false)
 			require.Contains(t, yaml.String(), `GH_AW_SUB_AGENT_DIR: "`+GetEngineSubAgentDir(engine)+`"`)
 			require.Contains(t, yaml.String(), `GH_AW_SKILL_DIR: "`+GetEngineSkillDir(engine)+`"`)
 			require.Contains(t, yaml.String(), `GH_AW_SUB_AGENT_EXT: "`+parser.GetEngineSubAgentExt(engine)+`"`)

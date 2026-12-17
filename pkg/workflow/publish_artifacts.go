@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var publishArtifactsLog = logger.New("workflow:publish_artifacts")
@@ -27,29 +28,11 @@ const artifactStagingDirExpr = "${{ runner.temp }}/gh-aw/safeoutputs/upload-arti
 // from the main agent job to the upload_artifact job.
 const SafeOutputsUploadArtifactStagingArtifactName = "safe-outputs-upload-artifacts"
 
-// ArtifactFiltersConfig holds include/exclude glob patterns for artifact file selection.
-type ArtifactFiltersConfig struct {
-	Include []string `yaml:"include,omitempty"` // Glob patterns for files to include
-	Exclude []string `yaml:"exclude,omitempty"` // Glob patterns for files to exclude
-}
-
-// ArtifactDefaultsConfig holds default request settings applied when the model does not
-// specify a value explicitly.
-type ArtifactDefaultsConfig struct {
-	IfNoFiles string `yaml:"if-no-files,omitempty"` // Behavior when no files match: "error" or "ignore"
-}
-
-// UploadArtifactConfig holds configuration for the upload-artifact safe output type.
-type UploadArtifactConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-	MaxUploads           int                     `yaml:"max-uploads,omitempty"`    // Max upload_artifact tool calls allowed (default: 1)
-	RetentionDays        *string                 `yaml:"retention-days,omitempty"` // Fixed retention period in days (templatable int; agent cannot override)
-	SkipArchive          *string                 `yaml:"skip-archive,omitempty"`   // Fixed skip-archive flag (templatable bool; agent cannot override)
-	MaxSizeBytes         int64                   `yaml:"max-size-bytes,omitempty"` // Max total bytes per upload (default: 100 MB)
-	AllowedPaths         []string                `yaml:"allowed-paths,omitempty"`  // Glob patterns restricting which paths the model may upload
-	Filters              *ArtifactFiltersConfig  `yaml:"filters,omitempty"`        // Default include/exclude filters applied on top of allowed-paths
-	Defaults             *ArtifactDefaultsConfig `yaml:"defaults,omitempty"`       // Default values injected when the model omits a field
-}
+type (
+	ArtifactFiltersConfig  = model.ArtifactFiltersConfig
+	ArtifactDefaultsConfig = model.ArtifactDefaultsConfig
+	UploadArtifactConfig   = model.UploadArtifactConfig
+)
 
 // parseUploadArtifactConfig parses the upload-artifact key from the safe-outputs map.
 func (c *Compiler) parseUploadArtifactConfig(outputMap map[string]any) *UploadArtifactConfig { //nolint:largefunc // Existing upload-artifact parsing remains centralized; Azure attachment staging only reuses its artifact channel.
@@ -204,7 +187,7 @@ func safeOutputsArtifactStagingTypes(config *SafeOutputsConfig) []string {
 		types = append(types, "upload_artifact")
 	}
 	for name, script := range config.Scripts {
-		if script != nil && len(connectorStagedFilePolicies(script.connectorInputSchema)) != 0 {
+		if script != nil && len(connectorStagedFilePolicies(script.ConnectorInputSchema)) != 0 {
 			types = append(types, stringutil.NormalizeSafeOutputIdentifier(name))
 		}
 	}

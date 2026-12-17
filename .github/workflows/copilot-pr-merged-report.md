@@ -46,7 +46,6 @@ imports:
 timeout-minutes: 10
 features:
   system-prompt: eager # Pi lazy mode does not support the imported PR data setup steps.
-  gh-aw-detection: true
 evals:
   - id: merged_prs_analyzed
     question: Did the agent analyze Copilot pull requests merged in the last 24 hours?

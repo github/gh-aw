@@ -8,12 +8,12 @@ sidebar:
 
 # Bundled Detection Engine Specification
 
-**Version**: 1.0.0\
+**Version**: 2.0.2\
 **Status**: Working Draft
 
 ## Scope
 
-This contract applies when `features.gh-aw-detection` is enabled (the default). The legacy inline path retains its previous selection and definition-level fallback behavior. Detection keeps its own prompt, fresh session, tool policy, and result-validation lifecycle. Engine parity does not require sharing main-agent task state.
+This contract applies to all newly compiled detection jobs. The deprecated `features.gh-aw-detection` flag is ignored: omitted, `true`, and `false` MUST select the same bundled path, with a compiler warning whenever the flag is present. Disabling detection through `safe-outputs.threat-detection: false` or `enabled: false`, and skipping through the runtime guard, MUST retain their existing behavior. Existing locks pinned to older actions are not retroactively migrated. Detection keeps its own prompt, fresh session, tool policy, and result-validation lifecycle. Engine parity does not require sharing main-agent task state.
 
 ## Selection and validation
 
@@ -39,7 +39,9 @@ An imported detector MUST provide:
 
 The harness receives its executable and declared arguments, reads the assessment file from `GH_AW_PROMPT`, and invokes `threat_detection_result` from `PATH`. Configuration files and the working directory are private to detection. Setup must not replay the consuming main workflow's arbitrary pre-agent steps. The existing host publication step validates the candidate report.
 
-`engine.detection-engine` is a legacy inline field. Bundled capability is determined by the requirements above, not an opt-in marker.
+Imported harnesses that opt into the shared automatic model selector MUST apply it during detection for an explicit or inherited, unshadowed `auto`, subject to their declared provider, endpoint, and effort constraints. Disabling main-agent task routing does not disable this tier selection. Selection MUST use the detector's effective provider and configuration, identify `role=detection` in diagnostics, and leave main-agent model-resolution records unchanged. Terminal selector failures MUST stop launch; the proxy's model-policy enforcement remains in place. Concrete pins, shadowed aliases, disabled catalogues, and older proxies without a selector retain their existing compatibility behavior.
+
+The definition-level `detection-engine` field is accepted for compatibility and ignored. Detector capability is determined by the requirements above. No inline fallback is generated.
 
 ## Adding an engine
 
@@ -58,3 +60,17 @@ The compiler tests are in `threat_detection_parity_test.go`, `threat_detection_c
 ## Migration
 
 Recompile workflows to adopt same-engine detection. To keep a previous replacement, set `safe-outputs.threat-detection.engine` explicitly and supply that engine's credentials/provider settings. Move bundled selection out of imported definitions' `detection-engine` fields. Direct-auth imported engines must select a compatible detector explicitly or disable AI detection. A compile failure must not be bypassed by silently choosing Copilot.
+
+## Change Log
+
+### Version 2.0.2 — 2026-12-15
+
+Clarified automatic model selection for opted-in imported detector harnesses, including detector provider constraints and separation from main-agent routing and model-resolution records.
+
+### Version 2.0.1 — 2026-12-14
+
+Removed the unreachable inline AI implementation without changing compiled detector selection. Custom-only scanners retain structured/log verdict support, bundled detection retains local failure-status diagnostics, and audit readers retain historical artifact compatibility.
+
+### Version 2.0.0 — 2026-12-11
+
+Deprecated `features.gh-aw-detection` and made bundled detection mandatory for newly compiled detection jobs, including workflows that previously selected inline detection with `false`. The compiler warns whenever the flag is present. Recompile to migrate, then remove the flag; removing it does not change the generated detection job. Existing locks pinned to older actions retain their previous behavior until recompiled. Explicit detection disablement, custom-only detection, and the runtime skip guard retain their existing behavior. Workflows formerly using inline detection must now satisfy the bundled engine requirements above.

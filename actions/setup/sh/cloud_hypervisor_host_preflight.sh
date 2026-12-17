@@ -5,7 +5,7 @@ set +o histexpand
 # preview cloud-hypervisor runtime.
 #
 # Supported scope is intentionally narrow:
-# - GitHub-hosted runners only
+# - GitHub-hosted or dedicated self-hosted Actions runners
 # - Ubuntu Linux x86_64 only
 # - /dev/kvm must be present
 # - gh, rsync, and docker host tools must be present, with a usable Docker Engine
@@ -16,8 +16,8 @@ set -euo pipefail
 
 echo "::group::cloud-hypervisor host preflight"
 
-if [[ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" ]]; then
-  echo "::error::cloud-hypervisor preview is supported only on GitHub-hosted runners."
+if [[ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" && "${RUNNER_ENVIRONMENT:-}" != "self-hosted" ]]; then
+  echo "::error::cloud-hypervisor requires a known Actions runner environment."
   exit 1
 fi
 
@@ -31,13 +31,13 @@ if [[ "${RUNNER_ARCH:-}" != "X64" ]]; then
   exit 1
 fi
 
-if [[ "${ImageOS:-}" != ubuntu* ]]; then
+if [[ "$RUNNER_ENVIRONMENT" == "github-hosted" && "${ImageOS:-}" != ubuntu* ]]; then
   echo "::error::cloud-hypervisor preview requires GitHub-hosted Ubuntu images (ImageOS starts with 'ubuntu')."
   exit 1
 fi
 
 if ! test -e /dev/kvm; then
-  echo "::error::/dev/kvm is missing. cloud-hypervisor preview requires KVM-capable GitHub-hosted Ubuntu x86_64 runners."
+  echo "::error::/dev/kvm is missing. cloud-hypervisor preview requires KVM-capable Ubuntu x86_64 runners."
   exit 1
 fi
 
@@ -63,7 +63,22 @@ if [[ ! -r /sys/fs/cgroup/cgroup.controllers ]]; then
   exit 1
 fi
 
-if [[ -r /sys/kernel/security/lsm ]]; then
+if [[ "$RUNNER_ENVIRONMENT" == "self-hosted" ]]; then
+  if [[ "${GITHUB_ACTIONS:-}" != true || -e /.dockerenv || -e /run/.containerenv || -n "${KUBERNETES_SERVICE_HOST:-}" ]]; then
+    echo "::error::Run the Actions runner directly on the host, not in a container or ARC/DinD."
+    exit 1
+  fi
+  if ! sudo -n true || ! docker compose version >/dev/null; then
+    echo "::error::Self-hosted Cloud Hypervisor requires non-interactive sudo and Docker Compose."
+    exit 1
+  fi
+  # Privileged AWF verifies device opens, controllers, Ubuntu version and
+  # local rootful Docker with a shared filesystem before startup.
+  if ! test -c /dev/net/tun || ! sudo -n test -w /sys/fs/cgroup || ! sudo -n grep -Fwq landlock /sys/kernel/security/lsm; then
+    echo "::error::Self-hosted Cloud Hypervisor requires TUN, writable cgroup v2 and Landlock."
+    exit 1
+  fi
+elif [[ -r /sys/kernel/security/lsm ]]; then
   if ! grep -Fq landlock /sys/kernel/security/lsm; then
     echo "::error::the running kernel does not report Landlock in /sys/kernel/security/lsm, which the cloud-hypervisor launcher requires for filesystem confinement."
     exit 1

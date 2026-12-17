@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -195,120 +196,25 @@ func TestResolveRuntimeCooldown_NilWorkflowData(t *testing.T) {
 	assert.True(t, resolveRuntimeCooldown(nil, "node"))
 }
 
-// TestResolveRuntimeCooldown_TypedRuntimeConfig covers the RuntimesTyped path for
-// every supported runtime ID, both when Cooldown is explicitly set and when it is nil.
-func TestResolveRuntimeCooldown_TypedRuntimeConfig(t *testing.T) {
-	tests := []struct {
-		name      string
-		runtimeID string
-		configure func(rt *RuntimesConfig, cfg *RuntimeConfig)
+func TestResolveRuntimeCooldownPrecedence(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		main, merged *bool
+		want         bool
 	}{
-		{"node", "node", func(rt *RuntimesConfig, cfg *RuntimeConfig) { rt.Node = cfg }},
-		{"python", "python", func(rt *RuntimesConfig, cfg *RuntimeConfig) { rt.Python = cfg }},
-		{"go", "go", func(rt *RuntimesConfig, cfg *RuntimeConfig) { rt.Go = cfg }},
-		{"uv", "uv", func(rt *RuntimesConfig, cfg *RuntimeConfig) { rt.UV = cfg }},
-		{"bun", "bun", func(rt *RuntimesConfig, cfg *RuntimeConfig) { rt.Bun = cfg }},
-		{"deno", "deno", func(rt *RuntimesConfig, cfg *RuntimeConfig) { rt.Deno = cfg }},
-		{"dotnet", "dotnet", func(rt *RuntimesConfig, cfg *RuntimeConfig) { rt.Dotnet = cfg }},
-		{"elixir", "elixir", func(rt *RuntimesConfig, cfg *RuntimeConfig) { rt.Elixir = cfg }},
-		{"gh-aw", "gh-aw", func(rt *RuntimesConfig, cfg *RuntimeConfig) { rt.GhAw = cfg }},
-		{"haskell", "haskell", func(rt *RuntimesConfig, cfg *RuntimeConfig) { rt.Haskell = cfg }},
-		{"java", "java", func(rt *RuntimesConfig, cfg *RuntimeConfig) { rt.Java = cfg }},
-		{"ruby", "ruby", func(rt *RuntimesConfig, cfg *RuntimeConfig) { rt.Ruby = cfg }},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name+"/cooldown-false", func(t *testing.T) {
-			runtimeConfig := &RuntimeConfig{Cooldown: boolPtr(false)}
-			runtimesTyped := &RuntimesConfig{}
-			tt.configure(runtimesTyped, runtimeConfig)
-			wd := &WorkflowData{
-				ParsedFrontmatter: &FrontmatterConfig{RuntimesTyped: runtimesTyped},
+		{"default enabled", nil, nil, true},
+		{"import disables", nil, new(false), false},
+		{"main disables despite import", new(false), new(true), false},
+		{"main enables despite import", new(true), new(false), true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{
+				Runtimes: runtimes.Resolved{
+					Main:   map[string]runtimes.Entry{"node": {Cooldown: tt.main}},
+					Merged: map[string]runtimes.Entry{"node": {Cooldown: tt.merged}},
+				},
 			}
-			assert.False(t, resolveRuntimeCooldown(wd, tt.runtimeID))
-		})
-
-		t.Run(tt.name+"/cooldown-true", func(t *testing.T) {
-			runtimeConfig := &RuntimeConfig{Cooldown: boolPtr(true)}
-			runtimesTyped := &RuntimesConfig{}
-			tt.configure(runtimesTyped, runtimeConfig)
-			wd := &WorkflowData{
-				ParsedFrontmatter: &FrontmatterConfig{RuntimesTyped: runtimesTyped},
-			}
-			assert.True(t, resolveRuntimeCooldown(wd, tt.runtimeID))
-		})
-
-		t.Run(tt.name+"/cooldown-nil-falls-through", func(t *testing.T) {
-			runtimeConfig := &RuntimeConfig{Cooldown: nil}
-			runtimesTyped := &RuntimesConfig{}
-			tt.configure(runtimesTyped, runtimeConfig)
-			wd := &WorkflowData{
-				ParsedFrontmatter: &FrontmatterConfig{RuntimesTyped: runtimesTyped},
-				Runtimes:          map[string]any{},
-			}
-			// Cooldown nil on typed config => falls through to legacy Runtimes map,
-			// which is empty here, so it should default to true.
-			assert.True(t, resolveRuntimeCooldown(wd, tt.runtimeID))
+			assert.Equal(t, tt.want, resolveRuntimeCooldown(data, "node"))
 		})
 	}
-}
-
-// TestResolveRuntimeCooldown_UnknownRuntimeID verifies an unrecognized runtime ID
-// leaves runtimeConfig nil in the typed switch and falls through to the legacy path.
-func TestResolveRuntimeCooldown_UnknownRuntimeID(t *testing.T) {
-	wd := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{RuntimesTyped: &RuntimesConfig{}},
-		Runtimes:          map[string]any{},
-	}
-	assert.True(t, resolveRuntimeCooldown(wd, "unknown-runtime"))
-}
-
-// TestResolveRuntimeCooldown_NoParsedFrontmatter verifies the function falls
-// through to the legacy Runtimes map when ParsedFrontmatter or RuntimesTyped is nil.
-func TestResolveRuntimeCooldown_NoParsedFrontmatter(t *testing.T) {
-	wd := &WorkflowData{
-		Runtimes: map[string]any{},
-	}
-	assert.True(t, resolveRuntimeCooldown(wd, "node"))
-
-	wd2 := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{RuntimesTyped: nil},
-		Runtimes:          map[string]any{},
-	}
-	assert.True(t, resolveRuntimeCooldown(wd2, "node"))
-}
-
-// TestResolveRuntimeCooldown_LegacyRuntimesMap covers the legacy map[string]any
-// path: missing runtime key, wrong type entry, missing cooldown key, non-bool
-// cooldown value, and valid bool cooldown values.
-func TestResolveRuntimeCooldown_LegacyRuntimesMap(t *testing.T) {
-	t.Run("missing runtime key defaults true", func(t *testing.T) {
-		wd := &WorkflowData{Runtimes: map[string]any{}}
-		assert.True(t, resolveRuntimeCooldown(wd, "node"))
-	})
-
-	t.Run("runtime entry not a map defaults true", func(t *testing.T) {
-		wd := &WorkflowData{Runtimes: map[string]any{"node": "not-a-map"}}
-		assert.True(t, resolveRuntimeCooldown(wd, "node"))
-	})
-
-	t.Run("cooldown key missing defaults true", func(t *testing.T) {
-		wd := &WorkflowData{Runtimes: map[string]any{"node": map[string]any{}}}
-		assert.True(t, resolveRuntimeCooldown(wd, "node"))
-	})
-
-	t.Run("cooldown value not a bool defaults true", func(t *testing.T) {
-		wd := &WorkflowData{Runtimes: map[string]any{"node": map[string]any{"cooldown": "false"}}}
-		assert.True(t, resolveRuntimeCooldown(wd, "node"))
-	})
-
-	t.Run("cooldown explicitly false", func(t *testing.T) {
-		wd := &WorkflowData{Runtimes: map[string]any{"node": map[string]any{"cooldown": false}}}
-		assert.False(t, resolveRuntimeCooldown(wd, "node"))
-	})
-
-	t.Run("cooldown explicitly true", func(t *testing.T) {
-		wd := &WorkflowData{Runtimes: map[string]any{"node": map[string]any{"cooldown": true}}}
-		assert.True(t, resolveRuntimeCooldown(wd, "node"))
-	})
 }

@@ -9,14 +9,14 @@ import (
 func TestShellScriptResources(t *testing.T) {
 	data := &WorkflowData{
 		WorkflowID: "my-workflow",
-		MCPScripts: &MCPScriptsConfig{
+		MCPScripts: MCPScriptsConfig{
 			Tools: map[string]*MCPScriptToolConfig{
 				"zulu":  {Run: "echo zulu"},
 				"alpha": {Run: "echo alpha"},
 				"node":  {Script: "return {}"},
 			},
 		},
-		Graders: &GradersConfig{
+		Graders: GradersConfig{
 			Graders: map[string]*GraderDefinition{
 				"loops": {ID: "loops"},
 			},

@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -336,13 +337,10 @@ func TestFetchAndParseActionYAMLUsesMappedTargetMetadata(t *testing.T) {
 	cache.SetInputs("internal/script", "v1", targetInputs)
 	cache.SetActionDescription("internal/script", "v1", "Mapped action")
 
-	data := &WorkflowData{
-		ActionPinMappings: map[string]string{
-			"actions/source@v1": "internal/script@v1",
-		},
-	}
-	config := &SafeOutputActionConfig{Uses: "actions/source@v1"}
+	data := &WorkflowData{}
 	compiler := NewCompiler()
+	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "internal/script@v1"}
+	config := &SafeOutputActionConfig{Uses: "actions/source@v1"}
 	compiler.actionCache = cache
 	compiler.actionResolver = NewActionResolver(cache)
 
@@ -351,6 +349,75 @@ func TestFetchAndParseActionYAMLUsesMappedTargetMetadata(t *testing.T) {
 	assert.Equal(t, "internal/script@"+targetSHA+" # v1 "+exactPinMappingMarker, config.ResolvedRef)
 	assert.Equal(t, targetInputs, config.Inputs)
 	assert.Equal(t, "Mapped action", config.ActionDescription)
+}
+
+func TestFetchAndParseActionYAMLIsolatesMetadata(t *testing.T) {
+	contents := base64.StdEncoding.EncodeToString([]byte("description: Fetched action\ninputs:\n  title:\n    required: true\n"))
+	fakeGHBin(t, "echo "+contents)
+	cache := NewActionCache(t.TempDir())
+	compiler := NewCompiler()
+	compiler.actionCache = cache
+	compiler.actionResolver = NewActionResolver(cache)
+
+	compiler.ghesArtifactCompat = true
+	config := &SafeOutputActionConfig{Uses: "actions/upload-artifact@v7.0.2"}
+	require.NoError(t, compiler.fetchAndParseActionYAML("upload", config, "workflow.md", &WorkflowData{}))
+	require.Equal(t, "Fetched action", config.ActionDescription)
+	_, found := cache.Get("actions/upload-artifact", "v7.0.2")
+	assert.False(t, found, "GHES override must not seed the explicit version")
+	overrideSHA := extractSHAFromPinnedRef(config.ResolvedRef)
+	require.NotEmpty(t, overrideSHA)
+	version, _ := resolveAdvisoryActionVersion("actions/upload-artifact", overrideSHA, "v3.2.2", cache)
+	assert.Equal(t, "v3.2.2", version, "GHES metadata must not mask its trusted advisory version")
+	assert.Contains(t, compiler.actionResolver.GetUsedCacheKeys(), "actions/upload-artifact@"+overrideSHA)
+
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	cache.setActionMetadata("internal/tools", "v1", sha, &actionYAMLFile{
+		Inputs: map[string]*ActionYAMLInput{"other": {}}, Description: "Root action",
+	})
+	cache.Set("internal/tools/nested", "v1", sha)
+	data := &WorkflowData{}
+	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "internal/tools/nested@v1"}
+	config = &SafeOutputActionConfig{Uses: "actions/source@v1"}
+	require.NoError(t, compiler.fetchAndParseActionYAML("nested", config, "workflow.md", data))
+	assert.Contains(t, config.Inputs, "title")
+	assert.Equal(t, "Fetched action", config.ActionDescription)
+	nested, _ := cache.getEntry("internal/tools/nested@v1")
+	assert.Equal(t, "Fetched action", nested.ActionDescription)
+	root, _ := cache.getEntry("internal/tools@v1")
+	assert.Equal(t, "Root action", root.ActionDescription)
+}
+
+func TestFetchAndParseActionYAMLRefreshesUsedNestedMetadata(t *testing.T) {
+	contents := base64.StdEncoding.EncodeToString([]byte("description: New schema\ninputs:\n  title:\n    required: true\n"))
+	fakeGHBin(t, "echo "+contents)
+	const repo, nested, version = "actions/upload-artifact", "actions/upload-artifact/test-subdir", "v7.0.2"
+	const oldSHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	newSHA, found := lookupEmbeddedActionPin(repo, version)
+	require.True(t, found)
+	require.NotEqual(t, oldSHA, newSHA)
+	cache := NewActionCache(t.TempDir())
+	require.True(t, cache.setActionMetadata(nested, oldSHA, oldSHA, &actionYAMLFile{Description: "Old schema"}))
+	compiler := NewCompiler()
+	compiler.actionCache = cache
+	for attempt := range 2 {
+		if attempt == 1 {
+			fakeGHBin(t, "exit 1")
+		}
+		compiler.actionResolver = NewActionResolver(cache)
+		config := &SafeOutputActionConfig{Uses: nested + "@" + version}
+		require.NoError(t, compiler.fetchAndParseActionYAML("nested", config, "workflow.md", &WorkflowData{}))
+		assert.Equal(t, "New schema", config.ActionDescription)
+		assert.Equal(t, 1-attempt, cache.PruneOrphanedEntries(compiler.actionResolver.GetUsedCacheKeys()))
+	}
+	assert.Contains(t, compiler.actionResolver.GetUsedCacheKeys(), nested+"@"+newSHA)
+	entry, _ := cache.getEntry(nested + "@" + newSHA)
+	assert.Equal(t, "New schema", entry.ActionDescription)
+	_, found = cache.Get(nested, version)
+	assert.False(t, found, "a metadata record must not become a nested tag pin")
+	assert.Empty(t, cache.findEntriesBySHA(nested, newSHA), "commit metadata does not verify a tag")
+	_, _, found = cache.FindAnyEntryForRepo(nested)
+	assert.False(t, found, "a metadata record must not become an implicit pin")
 }
 
 // TestBuildActionStepsEmpty verifies no steps when no actions

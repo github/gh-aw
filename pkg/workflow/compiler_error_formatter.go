@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -133,11 +134,62 @@ func formatCompilerMessage(filePath string, msgType string, message string) stri
 	})
 }
 
+type diagnosticSink struct{ writer io.Writer }
+
+func (s diagnosticSink) destination() io.Writer {
+	if s.writer == nil {
+		return os.Stderr
+	}
+	return s.writer
+}
+
+func (s diagnosticSink) emitDiagnostic(line string) {
+	if _, err := fmt.Fprintln(s.destination(), line); err != nil {
+		workflowLog.Printf("Failed to write compiler diagnostic: %v", err)
+	}
+}
+
+// emitCountedWarning is for ordinary warnings that count once per occurrence,
+// even if delivery fails. Use emitDiagnostic for notices and emitCheckedWarning
+// when the warning only counts after successful delivery.
+func (c *Compiler) emitCountedWarning(line string) {
+	c.emitDiagnostic(line)
+	c.IncrementWarningCount()
+}
+
+// Keep the count with the checked write, not in the worker's unconditional totals.
+func (c *Compiler) emitCheckedWarning(operation, line string) error {
+	if c.worker != nil {
+		c.worker.beforeLint = append(c.worker.beforeLint, func(parent *Compiler) error {
+			return parent.emitCheckedWarning(operation, line)
+		})
+		return nil
+	}
+	if err := c.writeCheckedDiagnostic(operation, line); err != nil {
+		return err
+	}
+	c.IncrementWarningCount()
+	return nil
+}
+
+func (c *Compiler) writeCheckedDiagnostic(operation, line string) error {
+	if _, err := fmt.Fprintln(c.destination(), line); err != nil {
+		return fmt.Errorf("%s: %w", operation, err)
+	}
+	return nil
+}
+
 // emitTipOnce prints each distinct tip only once across workflows compiled by c.
 func (c *Compiler) emitTipOnce(filePath, message string) {
 	if c.quiet || c.tipsShown[message] {
 		return
 	}
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(filePath, "info", message))
 	c.tipsShown[message] = true
+	if c.worker != nil {
+		c.worker.enqueue(func(parent *Compiler) {
+			parent.emitTipOnce(filePath, message)
+		})
+		return
+	}
+	c.emitDiagnostic(formatCompilerMessage(filePath, "info", message))
 }

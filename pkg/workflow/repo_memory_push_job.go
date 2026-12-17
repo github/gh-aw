@@ -12,39 +12,39 @@ import (
 // capped jittered backoff) plus git/network overhead.
 const pushRepoMemoryTimeoutMinutes = 10
 
-// buildPushRepoMemoryJob creates a job that downloads repo-memory artifacts and pushes them to git branches
+// assemblePushRepoMemoryJob creates a job that downloads repo-memory artifacts and pushes them to git branches
 // This job runs after the agent job completes, unless agent success is required and it fails.
 // If threat detection is enabled, only runs if no threats were detected
-func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
-	if data.RepoMemoryConfig == nil || len(data.RepoMemoryConfig.Memories) == 0 {
+func (c *Compiler) assemblePushRepoMemoryJob(jobs *JobManager, data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
+	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return nil, nil
 	}
 
-	repoMemoryLog.Printf("Building push_repo_memory job for %d memories (threatDetectionEnabled=%v)", len(data.RepoMemoryConfig.Memories), threatDetectionEnabled)
+	repoMemoryLog.Printf("Building push_repo_memory job for %d memories (threatDetectionEnabled=%v)", len(data.EffectiveTools().Memory.Repo.Memories), threatDetectionEnabled)
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	steps := c.buildPushRepoMemorySetupAndCheckoutSteps(data, setupActionRef)
-	_, hasConsolidatedSafeOutputsJob := c.jobManager.GetJob(string(constants.SafeOutputsJobName))
+	_, hasConsolidatedSafeOutputsJob := jobs.GetJob(string(constants.SafeOutputsJobName))
 	steps = append(steps, c.buildPushRepoMemoryDownloadSteps(data, hasConsolidatedSafeOutputsJob)...)
-	hasEvals := data.Slices.Evals.HasEvals()
+	hasEvals := data.Evals.HasEvals()
 	steps = append(steps, c.generateDailyAICRepoMemoryLedgerSteps(data, hasEvals)...)
 
-	contentsPermission := "read"
+	permissions := NewPermissionsContentsRead()
 	environment := ""
-	for _, memory := range data.RepoMemoryConfig.Memories {
-		if memory.githubApp(PermissionRead) != nil || memory.githubApp(PermissionWrite) != nil {
+	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
+		if memory.GitHubAppForRead() != nil || memory.GitHubAppForWrite() != nil {
 			environment = c.indentYAMLLines(data.Environment, "    ")
 		}
-		app := memory.githubApp(PermissionWrite)
+		app := memory.GitHubAppForWrite()
 		if app != nil {
 			steps = append(steps, c.buildRepoMemoryAppTokenMintStep(memory, PermissionWrite, pushRepoMemoryJobName)...)
 		}
 		if app == nil || app.IgnoreIfMissing {
-			contentsPermission = "write"
+			permissions = NewPermissionsContentsWrite()
 		}
 		steps = append(steps, c.buildSinglePushRepoMemoryStep(data, memory, setupActionRef != "", hasConsolidatedSafeOutputsJob))
 	}
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
 
@@ -70,18 +70,18 @@ func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEna
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Environment:    environment,
 		If:             jobCondition,
-		Permissions:    "permissions:\n      contents: " + contentsPermission,
+		Permissions:    permissions,
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          jobNeeds,
 		Steps:          steps,
-		Outputs:        buildPushRepoMemoryOutputs(data.RepoMemoryConfig.Memories),
+		Outputs:        buildPushRepoMemoryOutputs(data.EffectiveTools().Memory.Repo.Memories),
 	}, nil
 }
 
 // buildPushRepoMemorySetupAndCheckoutSteps builds setup, checkout, and git configuration steps.
 func (c *Compiler) buildPushRepoMemorySetupAndCheckoutSteps(data *WorkflowData, setupActionRef string) []string {
 	var steps []string
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		repoMemoryTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		repoMemoryParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
@@ -111,7 +111,7 @@ func (c *Compiler) buildPushRepoMemoryDownloadSteps(data *WorkflowData, hasConso
 			"          path: /tmp/gh-aw/safe-outputs-items\n",
 		)
 	}
-	for _, memory := range data.RepoMemoryConfig.Memories {
+	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		sanitizedID := SanitizeWorkflowIDForCacheKey(memory.ID)
 		var step strings.Builder
 		if memory.Wiki {
@@ -159,7 +159,7 @@ func (c *Compiler) buildSinglePushRepoMemoryStep(data *WorkflowData, memory Repo
 	if ledgerMemory, ok := dailyAICRepoMemoryEntry(data); ok && ledgerMemory.ID == memory.ID {
 		step.WriteString("          GH_AW_DAILY_AIC_REPO_MEMORY_WRITER: ${{ steps.daily-aic-repo-memory-reset.outcome == 'success' }}\n")
 	}
-	if memory.Wiki || (memory.githubApp(PermissionWrite) != nil && memory.TargetRepo != "") {
+	if memory.Wiki || (memory.GitHubAppForWrite() != nil && memory.TargetRepo != "") {
 		fmt.Fprintf(&step, "          REPO_MEMORY_ALLOWED_REPOS: %s\n", targetRepo) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 	fmt.Fprintf(&step, "          MAX_FILE_SIZE: %d\n", memory.MaxFileSize)     //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
@@ -176,7 +176,7 @@ func (c *Compiler) buildSinglePushRepoMemoryStep(data *WorkflowData, memory Repo
 	appendMemoryValidationEnvironment(&step, memory.Validation)
 	appendRepoMemoryLedgerLimitsEnv(&step, memory.Ledger)
 	step.WriteString("        with:\n")
-	if memory.githubApp(PermissionWrite) != nil {
+	if memory.GitHubAppForWrite() != nil {
 		fmt.Fprintf(&step, "          github-token: %s\n", repoMemoryAppToken(memory, PermissionWrite)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 	step.WriteString("          script: |\n")
@@ -209,7 +209,7 @@ func appendRepoMemoryLedgerLimitsEnv(step *strings.Builder, ledger *RepoMemoryLe
 
 func buildRepoMemoryGitHubEnv(data *WorkflowData, hasConsolidatedSafeOutputsJob bool, memory RepoMemoryEntry) string {
 	token := "${{ github.token }}"
-	if memory.githubApp(PermissionWrite) != nil {
+	if memory.GitHubAppForWrite() != nil {
 		token = repoMemoryAppToken(memory, PermissionWrite)
 	}
 	env := fmt.Sprintf("          GH_TOKEN: %s\n", token) +

@@ -13,6 +13,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -151,7 +152,7 @@ func TestMCPAzureOIDCExpressionRoundTrip(t *testing.T) {
 }
 
 func TestMCPAzureOIDCUnsupportedCompilation(t *testing.T) {
-	for _, sandbox := range []string{"sandbox:\n  mcp:\n    version: v0.5.11\n", "sandbox:\n  mcp:\n    container: ghcr.io/example/mcpg\n"} {
+	for _, sandboxYAML := range []string{"sandbox:\n  mcp:\n    version: v0.5.11\n", "sandbox:\n  mcp:\n    container: ghcr.io/example/mcpg\n"} {
 		file := filepath.Join(t.TempDir(), "azure-mcp.md")
 		require.NoError(t, os.WriteFile(file, []byte(`---
 on: workflow_dispatch
@@ -160,7 +161,7 @@ engine: copilot
 permissions:
   contents: read
   id-token: write
-`+sandbox+`mcp-servers:
+`+sandboxYAML+`mcp-servers:
   azure:
     type: http
     url: https://example.com/mcp
@@ -179,28 +180,28 @@ Use the gateway.
 func TestMCPAzureOIDCGatewayGate(t *testing.T) {
 	for _, test := range []struct {
 		name    string
-		gateway *MCPGatewayRuntimeConfig
+		gateway *sandbox.MCPConfig
 		wantErr bool
 	}{
 		{name: "default gateway"},
-		{name: "stock release", gateway: &MCPGatewayRuntimeConfig{Container: constants.DefaultMCPGatewayContainer, Version: string(constants.MCPGAzureOIDCMinVersion)}},
-		{name: "newer stock release", gateway: &MCPGatewayRuntimeConfig{Version: "v999.0.0"}},
-		{name: "older stock release", gateway: &MCPGatewayRuntimeConfig{Version: "v0.5.11"}, wantErr: true},
-		{name: "unverified stock tag", gateway: &MCPGatewayRuntimeConfig{Version: "latest"}, wantErr: true},
-		{name: "custom without version", gateway: &MCPGatewayRuntimeConfig{Container: "ghcr.io/example/mcpg"}, wantErr: true},
-		{name: "custom mutable tag", gateway: &MCPGatewayRuntimeConfig{Container: "ghcr.io/example/mcpg", Version: "latest"}, wantErr: true},
-		{name: "custom reviewed build", gateway: &MCPGatewayRuntimeConfig{Container: "ghcr.io/example/mcpg", Version: "v0.5.12"}},
+		{name: "stock release", gateway: &sandbox.MCPConfig{Container: constants.DefaultMCPGatewayContainer, Version: string(constants.MCPGAzureOIDCMinVersion)}},
+		{name: "newer stock release", gateway: &sandbox.MCPConfig{Version: "v999.0.0"}},
+		{name: "older stock release", gateway: &sandbox.MCPConfig{Version: "v0.5.11"}, wantErr: true},
+		{name: "unverified stock tag", gateway: &sandbox.MCPConfig{Version: "latest"}, wantErr: true},
+		{name: "custom without version", gateway: &sandbox.MCPConfig{Container: "ghcr.io/example/mcpg"}, wantErr: true},
+		{name: "custom mutable tag", gateway: &sandbox.MCPConfig{Container: "ghcr.io/example/mcpg", Version: "latest"}, wantErr: true},
+		{name: "custom reviewed build", gateway: &sandbox.MCPConfig{Container: "ghcr.io/example/mcpg", Version: "v0.5.12"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
-				SandboxConfig: &SandboxConfig{MCP: test.gateway},
-				Tools: map[string]any{"azure": map[string]any{
+				Sandbox: SandboxConfig{MCP: test.gateway},
+				Tools: NewTools(map[string]any{"azure": map[string]any{
 					"type": "http", "url": "https://example.com/mcp",
 					"auth": map[string]any{
 						"type": "github-oidc", "provider": "azure",
 						"azure-tenant-id": "tenant", "azure-client-id": "client",
 					},
-				}},
+				}}),
 			}
 			err := validateHTTPMCPAzureOIDCGateway(data)
 			if test.wantErr {
@@ -209,9 +210,12 @@ func TestMCPAzureOIDCGatewayGate(t *testing.T) {
 				require.NoError(t, err)
 			}
 			require.ErrorContains(t, validateOIDCPermissions(data, nil), "permissions.id-token: write")
-			data.NetworkPermissions = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.25.2"}}
+			data.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.25.2"}}
 			require.ErrorContains(t, validateHTTPMCPOIDCAwfVersion(data), "requires AWF")
-			data.Tools["azure"].(map[string]any)["auth"] = map[string]any{"type": "github-oidc"}
+			data.Tools = NewTools(map[string]any{"azure": map[string]any{
+				"type": "http", "url": "https://example.com/mcp",
+				"auth": map[string]any{"type": "github-oidc"},
+			}})
 			require.NoError(t, validateHTTPMCPAzureOIDCGateway(data), "direct GitHub OIDC must remain supported")
 		})
 	}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,11 +22,7 @@ func TestValidateToolConfigurationSparseInteractionWarning(t *testing.T) {
 		{
 			name: "warns for multiple experiments with weighted traffic",
 			workflowData: &WorkflowData{
-				Experiments: map[string][]string{
-					"prompt_style": {"concise", "verbose"},
-					"emoji":        {"none", "heavy"},
-				},
-				ExperimentConfigs: map[string]*ExperimentConfig{
+				Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
 					"prompt_style": {
 						Variants: []string{"concise", "verbose"},
 						Weight:   []int{80, 20},
@@ -33,40 +30,33 @@ func TestValidateToolConfigurationSparseInteractionWarning(t *testing.T) {
 					"emoji": {
 						Variants: []string{"none", "heavy"},
 					},
-				},
+				}},
 			},
 			expectWarning: true,
 		},
 		{
 			name: "does not warn for single experiment even when weighted",
 			workflowData: &WorkflowData{
-				Experiments: map[string][]string{
-					"prompt_style": {"concise", "verbose"},
-				},
-				ExperimentConfigs: map[string]*ExperimentConfig{
+				Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
 					"prompt_style": {
 						Variants: []string{"concise", "verbose"},
 						Weight:   []int{70, 30},
 					},
-				},
+				}},
 			},
 			expectWarning: false,
 		},
 		{
 			name: "does not warn for multiple experiments without weighted traffic",
 			workflowData: &WorkflowData{
-				Experiments: map[string][]string{
-					"prompt_style": {"concise", "verbose"},
-					"emoji":        {"none", "heavy"},
-				},
-				ExperimentConfigs: map[string]*ExperimentConfig{
+				Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
 					"prompt_style": {
 						Variants: []string{"concise", "verbose"},
 					},
 					"emoji": {
 						Variants: []string{"none", "heavy"},
 					},
-				},
+				}},
 			},
 			expectWarning: false,
 		},
@@ -74,18 +64,14 @@ func TestValidateToolConfigurationSparseInteractionWarning(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
-			if tt.workflowData.ParsedFrontmatter == nil {
-				tt.workflowData.ParsedFrontmatter = &FrontmatterConfig{}
-			}
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 
 			oldStderr := os.Stderr
 			r, w, err := os.Pipe()
 			require.NoError(t, err, "should create stderr capture pipe")
 			os.Stderr = w
 
-			validateErr := compiler.validateToolConfiguration(tt.workflowData, "test.md", &Permissions{})
+			validateErr := compiler.validateToolConfiguration(compiler.engineBinding, tt.workflowData, "test.md", &Permissions{})
 
 			require.NoError(t, w.Close(), "should close stderr capture writer")
 			os.Stderr = oldStderr

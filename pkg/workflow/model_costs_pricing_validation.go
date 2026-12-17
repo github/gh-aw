@@ -21,7 +21,7 @@ var modelCostsPricingValidationLog = logger.New("workflow:model_costs_pricing_va
 // The AWF api-proxy rejects zero rates as "not configured", so requiring
 // positive values here prevents silent runtime failures for self-hosted models.
 func validateDefaultAiCreditsPricing(workflowData *WorkflowData) error {
-	p := workflowData.DefaultAiCreditsPricing
+	p := workflowData.ModelPolicy.DefaultPricing
 	if p == nil {
 		return nil
 	}

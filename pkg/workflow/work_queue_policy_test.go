@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/stretchr/testify/require"
 )
@@ -16,7 +17,7 @@ func workQueueObserverSlice() workqueueslice.Resolved {
 }
 
 func decodeWorkQueue(frontmatter, tools map[string]any) (workqueueslice.Resolved, error) {
-	resolved := captureWorkQueue(frontmatter, tools)
+	resolved := captureWorkQueue(frontmatter, tools, summarizeTriggers(frontmatter))
 	return resolved, resolved.DecodeError()
 }
 
@@ -24,19 +25,17 @@ func workQueueWorkerSlice() workqueueslice.Resolved {
 	return workqueueslice.FromConfig(workqueueslice.Config{Enabled: true, Worker: true}, workqueueslice.ParseFacts{})
 }
 
-func workQueuePolicySlice(policyJSON string) workqueueslice.Resolved {
+func workQueuePolicySlice() workqueueslice.Resolved {
 	return workqueueslice.Resolved{
 		Config:         workqueueslice.Config{Enabled: true},
 		PolicyResolved: true,
-		PolicyJSON:     policyJSON,
 	}
 }
 
-func workQueueWorkerPolicySlice(policyJSON string) workqueueslice.Resolved {
+func workQueueWorkerPolicySlice() workqueueslice.Resolved {
 	return workqueueslice.Resolved{
 		Config:         workqueueslice.Config{Enabled: true, Worker: true},
 		PolicyResolved: true,
-		PolicyJSON:     policyJSON,
 	}
 }
 
@@ -59,19 +58,19 @@ func TestResolveWorkQueueWorkerSource(t *testing.T) {
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "generated.lock.yml"), nil, 0o600))
 
-	sourcePath, err := resolveWorkQueueWorkerSource("worker", markdownPath)
+	sourcePath, err := resolveWorkQueueWorkerSource(new(workflowReadRecorder), "worker", markdownPath)
 	require.NoError(t, err)
 	require.Equal(t, filepath.Join(dir, "worker.md"), sourcePath)
 
-	sourcePath, err = resolveWorkQueueWorkerSource("ordinary", markdownPath)
+	sourcePath, err = resolveWorkQueueWorkerSource(new(workflowReadRecorder), "ordinary", markdownPath)
 	require.NoError(t, err)
 	require.Equal(t, filepath.Join(dir, "ordinary.md"), sourcePath)
 
-	sourcePath, err = resolveWorkQueueWorkerSource("generated", markdownPath)
+	sourcePath, err = resolveWorkQueueWorkerSource(new(workflowReadRecorder), "generated", markdownPath)
 	require.ErrorIs(t, err, errNotCompilerManagedWorkQueueTarget)
 	require.Empty(t, sourcePath)
 
-	sourcePath, err = resolveWorkQueueWorkerSource("../outside", markdownPath)
+	sourcePath, err = resolveWorkQueueWorkerSource(new(workflowReadRecorder), "../outside", markdownPath)
 	require.ErrorContains(t, err, "path traversal not allowed")
 	require.Empty(t, sourcePath)
 }
@@ -85,12 +84,13 @@ func TestWorkQueueDispatchTargetsMustBeCompilerManagedWorkers(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "generated.lock.yml"), nil, 0o600))
 	dispatcher := func(target string) *WorkflowData {
 		return &WorkflowData{
-			Slices:      FeatureSlices{WorkQueue: workQueuePolicySlice("")},
+			Tools:       &ToolsConfig{WorkQueue: workQueuePolicySlice()},
 			SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{target}}},
 		}
 	}
 	compiler := NewCompiler()
 	require.NoError(t, compiler.validateWorkQueueTargets(dispatcher("worker"), markdownPath))
+	require.True(t, compiler.ReadOtherWorkflow())
 	require.EqualError(t, compiler.validateWorkQueueTargets(dispatcher("ordinary"), markdownPath),
 		"work-queue: approved target \"ordinary\" must declare tools.work-queue.worker: true; ordinary delegated workflows have no Claim-scoped delivery adapter")
 	require.EqualError(t, compiler.validateWorkQueueTargets(dispatcher("../outside"), markdownPath),
@@ -102,19 +102,21 @@ func TestWorkQueueDispatchTargetsMustBeCompilerManagedWorkers(t *testing.T) {
 func TestWorkQueueConfigurationIsMandatoryAndCannotBeDisabled(t *testing.T) {
 	ordinary := &WorkflowData{}
 	require.NoError(t, validateWorkQueueConfiguration(ordinary))
-	require.False(t, ordinary.Slices.WorkQueue.HasPolicy())
-	worker := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
+	require.False(t, ordinary.EffectiveTools().WorkQueue.HasPolicy())
+	worker := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
 	require.NoError(t, validateWorkQueueConfiguration(worker))
 	require.True(t, workQueueRequiresAssignment(worker))
-	require.True(t, worker.Slices.WorkQueue.HasPolicy())
+	require.True(t, worker.EffectiveTools().WorkQueue.HasPolicy())
 	_, err := decodeWorkQueue(nil, map[string]any{"work-queue": false})
 	require.Error(t, err)
 	require.Error(t, validateWorkQueueConfiguration(&WorkflowData{
-		Slices: FeatureSlices{WorkQueue: workqueueslice.FromConfig(workqueueslice.Config{
-			Enabled:                        true,
-			Worker:                         true,
-			RequireAssignmentExplicitFalse: true,
-		}, workqueueslice.ParseFacts{})},
+		Tools: &ToolsConfig{
+			WorkQueue: workqueueslice.FromConfig(workqueueslice.Config{
+				Enabled:                        true,
+				Worker:                         true,
+				RequireAssignmentExplicitFalse: true,
+			}, workqueueslice.ParseFacts{}),
+		},
 	}))
 	missingDispatch, err := decodeWorkQueue(
 		map[string]any{"on": map[string]any{"push": map[string]any{}}},
@@ -122,20 +124,20 @@ func TestWorkQueueConfigurationIsMandatoryAndCannotBeDisabled(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.ErrorContains(t, validateWorkQueueConfiguration(&WorkflowData{
-		Slices: FeatureSlices{WorkQueue: missingDispatch},
+		Tools: &ToolsConfig{WorkQueue: missingDispatch},
 	}), "workers require workflow_dispatch")
 }
 
 func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *testing.T) {
 	observer := &WorkflowData{
-		Slices:      FeatureSlices{WorkQueue: workQueueObserverSlice()},
+		Tools:       &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 		SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}, Steps: []any{map[string]any{"run": "echo ordinary"}}},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(observer))
 	compiler := NewCompiler()
 	require.NoError(t, compiler.validateWorkQueueTargets(observer, "observer.md"))
 	require.Equal(t, "observer", workQueueRuntimeRole(observer))
-	require.Empty(t, compiler.buildWorkQueueFinishStep(observer))
+	require.Empty(t, compiler.buildWorkQueueFinishStep(compiler.engineBinding, observer))
 	controlSteps, err := compiler.buildWorkQueueControlProcessingStep(observer)
 	require.NoError(t, err)
 	require.Empty(t, controlSteps)
@@ -145,32 +147,32 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	steps, err := compiler.buildSafeOutputsUserProvidedSteps(observer)
 	require.NoError(t, err)
 	require.Contains(t, strings.Join(steps, ""), "echo ordinary")
-	require.Contains(t, strings.Join(workQueuePolicyEnvironment(observer), ""), `GH_AW_WORK_QUEUE_ROLE: "observer"`)
-	require.NotContains(t, strings.Join(workQueuePolicyEnvironment(observer), ""), "GH_AW_WORK_QUEUE_POLICY")
+	require.Contains(t, strings.Join(compiler.workQueuePolicyEnvironment(observer), ""), `GH_AW_WORK_QUEUE_ROLE: "observer"`)
+	require.NotContains(t, strings.Join(compiler.workQueuePolicyEnvironment(observer), ""), "GH_AW_WORK_QUEUE_POLICY")
 	for _, env := range []map[string]string{compiler.buildMainJobEnv(observer), compiler.buildJobLevelSafeOutputEnvVars(observer, "observer")} {
 		require.Equal(t, `"observer"`, env["GH_AW_WORK_QUEUE_ROLE"])
 	}
-	worker := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
+	worker := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
 	require.Equal(t, `"worker"`, compiler.buildMainJobEnv(worker)["GH_AW_WORK_QUEUE_ROLE"])
 	require.Equal(t, `"worker"`, compiler.buildJobLevelSafeOutputEnvVars(worker, "worker")["GH_AW_WORK_QUEUE_ROLE"])
-	require.NotContains(t, compiler.buildMainJobOutputs(worker), "work_queue_origin")
+	require.NotContains(t, compiler.buildMainJobOutputs(compiler.engineBinding, worker), "work_queue_origin")
 	for _, role := range []*WorkflowData{observer, worker} {
 		permissions, err := compiler.buildMainJobPermissions(role)
 		require.NoError(t, err)
 		if role == worker {
-			require.Contains(t, permissions, "actions: read")
+			require.Contains(t, permissions.RenderToYAML(), "actions: read")
 		} else {
-			require.NotContains(t, permissions, "actions: read")
+			require.NotContains(t, permissions.RenderToYAML(), "actions: read")
 		}
 	}
 }
 
 func TestWorkQueueWorkerAllowSubmit(t *testing.T) {
 	config := map[string]any{"allow-submit": false}
-	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: mustDecodeWorkQueueTest(t, config)}}
+	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: mustDecodeWorkQueueTest(t, config)}}
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "worker: true")
 	config["worker"] = true
-	data.Slices.WorkQueue = mustDecodeWorkQueueTest(t, config)
+	data.Tools.WorkQueue = mustDecodeWorkQueueTest(t, config)
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	require.Equal(t, []string{"work_queue_read", "work_queue_claim_finish"}, workQueueMCPToolNames(data))
 	steps, err := NewCompiler().buildWorkQueueControlProcessingStep(data)
@@ -184,10 +186,10 @@ func TestWorkQueueWorkerAllowSubmit(t *testing.T) {
 		require.NotContains(t, output.String(), "work_queue_submit")
 	}
 	config["allow-submit"] = true
-	data.Slices.WorkQueue = mustDecodeWorkQueueTest(t, config)
+	data.Tools.WorkQueue = mustDecodeWorkQueueTest(t, config)
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	require.Contains(t, workQueueMCPToolNames(data), "work_queue_submit")
-	require.NotContains(t, strings.Join(workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_ALLOW_SUBMIT")
+	require.NotContains(t, strings.Join(NewCompiler().workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_ALLOW_SUBMIT")
 }
 
 func TestWorkQueueWorkerRunNameUsesDispatchCorrelation(t *testing.T) {
@@ -197,46 +199,46 @@ func TestWorkQueueWorkerRunNameUsesDispatchCorrelation(t *testing.T) {
 	)
 	require.NoError(t, err)
 	data := &WorkflowData{
-		Slices:  FeatureSlices{WorkQueue: wq},
+		Tools:   &ToolsConfig{WorkQueue: wq},
 		RunName: `run-name: "Existing generated default"`,
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	require.Equal(t, workQueueWorkerRunName, data.RunName)
 	require.Contains(t, data.RunName, "github.event_name == 'workflow_dispatch' && inputs.work_queue_assignment != ''")
 	require.Contains(t, data.RunName, "format('gh-aw work-queue {0}', fromJSON(inputs.work_queue_assignment).dispatch_id)")
-	data.Slices.WorkQueue.ParseFacts.HasRunName = true
+	data.Tools.WorkQueue.ParseFacts.HasRunName = true
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "worker run-name is reserved")
 	ordinary := &WorkflowData{RunName: `run-name: "Ordinary"`}
 	require.NoError(t, validateWorkQueueConfiguration(ordinary))
 	require.Equal(t, `run-name: "Ordinary"`, ordinary.RunName)
-	dispatcher := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}, RunName: `run-name: "Dispatcher"`}
+	dispatcher := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()}, RunName: `run-name: "Dispatcher"`}
 	require.NoError(t, validateWorkQueueConfiguration(dispatcher))
 	require.Equal(t, `run-name: "Dispatcher"`, dispatcher.RunName)
 }
 
 func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
-	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: &SafeOutputsConfig{}}
+	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: &SafeOutputsConfig{}}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	compiler := NewCompiler()
 	controlSteps, err := compiler.buildWorkQueueControlProcessingStep(data)
 	require.NoError(t, err)
 	step := strings.Join(controlSteps, "")
 	require.Contains(t, step, "GH_AW_WORK_QUEUE_CONTROL_CONFIG")
-	require.Contains(t, step, "JSON.parse(process.env.GH_AW_WORK_QUEUE_CONTROL_CONFIG)")
-	require.Contains(t, step, "work_queue_control_adapter.cjs")
-	require.Contains(t, step, "requireAssignment: true")
+	require.Contains(t, step, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step controls --require-assignment`)
+	require.Contains(t, step, "GH_AW_WORK_QUEUE_TOKEN: ")
 	require.NotContains(t, step, "work_queue_dispatch_credential")
-	require.Equal(t, 1, strings.Count(step, "setupGlobals(core, github, context, exec, io, getOctokit, process.env.GH_AW_GITHUB_TOKEN_SOURCE);"))
+	require.NotContains(t, step, "GH_AW_WORK_QUEUE_DISPATCH_TOKEN")
+	require.NotContains(t, step, "uses:")
 
-	setup, err := compiler.buildSafeOutputsSetupAndDownloadSteps(data, "")
-	require.NoError(t, err)
-	require.NotContains(t, strings.Join(setup, ""), "work_queue_finish")
-	handler, outputs, _, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(data, "", "worker.md")
+	setup := &Job{}
+	require.NoError(t, compiler.buildSafeOutputsSetupAndDownloadSteps(compiler.engineBinding, setup, data, ""))
+	require.NotContains(t, strings.Join(setup.Steps, ""), "work_queue_finish")
+	handler, outputs, _, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(compiler.outputInputs("worker.md"), data, "")
 	require.NoError(t, err)
 	all := strings.Join(handler, "")
 	require.Less(t, strings.Index(all, "id: process_safe_outputs"), strings.Index(all, "- name: Finish work queue claim"))
 	require.Contains(t, all, "id: work_queue_finish")
-	require.Contains(t, all, "finish_work_queue_claim.cjs")
+	require.Contains(t, all, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step finish --require-assignment`)
 	intentEnv := "GH_AW_WORK_QUEUE_FINISH_INTENT: /tmp/gh-aw/work-queue.finish.jsonl"
 	require.Equal(t, 2, strings.Count(all, intentEnv))
 	manager := all[strings.Index(all, "id: process_safe_outputs"):strings.Index(all, "- name: Finish work queue claim")]
@@ -244,12 +246,21 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.Equal(t, 2, strings.Count(all, "GH_AW_WORK_QUEUE_EFFECTS: /tmp/gh-aw/work-queue.effects.jsonl"))
 	require.Equal(t, "${{ steps.work_queue_finish.outputs.work_queue_outcome }}", outputs["work_queue_outcome"])
 
-	dispatcher := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}}
+	dispatcher := &WorkflowData{
+		Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()},
+		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{
+			BaseSafeOutputConfig: BaseSafeOutputConfig{GitHubToken: "${{ secrets.LAUNCH_TOKEN }}"}, Workflows: []string{"worker"},
+		}},
+	}
 	require.NoError(t, validateWorkQueueConfiguration(dispatcher))
 	controlSteps, err = compiler.buildWorkQueueControlProcessingStep(dispatcher)
 	require.NoError(t, err)
-	require.NotContains(t, strings.Join(controlSteps, ""), "requireAssignment:")
-	require.Empty(t, compiler.buildWorkQueueFinishStep(dispatcher))
+	step = strings.Join(controlSteps, "")
+	require.Contains(t, step, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step controls`+"\n")
+	// The worker-launch credential is its own variable, never part of the control config.
+	require.Contains(t, step, "GH_AW_WORK_QUEUE_DISPATCH_TOKEN: ${{ secrets.LAUNCH_TOKEN }}\n")
+	require.Equal(t, 1, strings.Count(step, "secrets.LAUNCH_TOKEN"))
+	require.Empty(t, compiler.buildWorkQueueFinishStep(compiler.engineBinding, dispatcher))
 }
 
 func TestWorkQueueRejectsUnscopedDelegation(t *testing.T) {
@@ -263,30 +274,30 @@ func TestWorkQueueRejectsUnscopedDelegation(t *testing.T) {
 		{UploadCodeCoverage: &UploadCodeCoverageConfig{}},
 		{CreateCodeScanningAlerts: &CreateCodeScanningAlertsConfig{}},
 	} {
-		data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: safe}
+		data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: safe}
 		require.ErrorContains(t, validateWorkQueueConfiguration(data), "trusted per-Claim delivery adapter")
 	}
 }
 
 func TestWorkQueueDispatcherAllowsOnlyRepoMemory(t *testing.T) {
 	data := awQueueDispatcherFixture()
-	data.RepoMemoryConfig = &RepoMemoryConfig{}
+	data.Tools.Memory.Repo = &RepoMemoryConfig{}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 
-	data.LedgerConfig = &LedgerToolConfig{}
+	data.Tools.Memory.Ledger = &LedgerToolConfig{}
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "trusted per-Claim delivery adapter")
-	data.LedgerConfig = nil
-	data.DriveMemoryConfig = &DriveMemoryConfig{}
+	data.Tools.Memory.Ledger = nil
+	data.Tools.Memory.Drive = &DriveMemoryConfig{}
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "trusted per-Claim delivery adapter")
 }
 
 func TestWorkQueueRejectsPersistentStandaloneWrites(t *testing.T) {
 	for _, data := range []*WorkflowData{
-		{LedgerConfig: &LedgerToolConfig{}},
-		{RepoMemoryConfig: &RepoMemoryConfig{}},
-		{DriveMemoryConfig: &DriveMemoryConfig{}},
+		{Tools: &ToolsConfig{Memory: memory.Config{Ledger: &LedgerToolConfig{}}}},
+		{Tools: &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{}}}},
+		{Tools: &ToolsConfig{Memory: memory.Config{Drive: &DriveMemoryConfig{}}}},
 	} {
-		data.Slices.WorkQueue = workQueueWorkerSlice()
+		data.Tools.WorkQueue = workQueueWorkerSlice()
 		require.ErrorContains(t, validateWorkQueueConfiguration(data), "trusted per-Claim delivery adapter")
 	}
 }
@@ -297,8 +308,8 @@ func TestWorkQueueRejectsStatusCommentModes(t *testing.T) {
 		activationfeedback.StatusCommentFailureOnly,
 	} {
 		data := &WorkflowData{
-			Slices: FeatureSlices{
-				WorkQueue: workQueueWorkerSlice(),
+			Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+			Triggers: TriggerSummary{
 				ActivationFeedback: activationfeedback.Config{
 					StatusComment: activationfeedback.StatusCommentConfig{Mode: mode},
 				},
@@ -308,8 +319,8 @@ func TestWorkQueueRejectsStatusCommentModes(t *testing.T) {
 	}
 
 	disabled := &WorkflowData{
-		Slices: FeatureSlices{
-			WorkQueue: workQueueWorkerSlice(),
+		Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+		Triggers: TriggerSummary{
 			ActivationFeedback: activationfeedback.Config{
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentDisabled},
 			},
@@ -318,7 +329,7 @@ func TestWorkQueueRejectsStatusCommentModes(t *testing.T) {
 	require.NoError(t, validateWorkQueueConfiguration(disabled))
 }
 
-func TestWorkQueueParseBoundaryFactsIndependentOfRawFrontmatter(t *testing.T) {
+func TestWorkQueueParseBoundaryFactsIndependentOfSourceDocument(t *testing.T) {
 	tests := []struct {
 		name      string
 		source    string
@@ -352,13 +363,11 @@ func TestWorkQueueParseBoundaryFactsIndependentOfRawFrontmatter(t *testing.T) {
 			require.NoError(t, os.WriteFile(path, []byte(tc.source), 0o600))
 
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 			compiler.SetWorkflowIdentifier("worker.md")
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
 
-			// Clear RawFrontmatter to verify policy validation relies only on parse-time facts.
-			data.RawFrontmatter = nil
+			data.Document.Source = nil
 
 			err = validateWorkQueueConfiguration(data)
 			if tc.wantError != "" {
@@ -374,12 +383,12 @@ func TestWorkQueueParseBoundaryFactsIndependentOfRawFrontmatter(t *testing.T) {
 	absentOn, err := decodeWorkQueue(map[string]any{}, map[string]any{"work-queue": map[string]any{"worker": true}})
 	require.NoError(t, err)
 	require.False(t, absentOn.ParseFacts.HasOnWithoutDispatch)
-	require.NoError(t, validateWorkQueueConfiguration(&WorkflowData{Slices: FeatureSlices{WorkQueue: absentOn}}))
+	require.NoError(t, validateWorkQueueConfiguration(&WorkflowData{Tools: &ToolsConfig{WorkQueue: absentOn}}))
 
 	presentWithoutDispatch, err := decodeWorkQueue(map[string]any{"on": "push"}, map[string]any{"work-queue": map[string]any{"worker": true}})
 	require.NoError(t, err)
 	require.True(t, presentWithoutDispatch.ParseFacts.HasOnWithoutDispatch)
-	require.ErrorContains(t, validateWorkQueueConfiguration(&WorkflowData{Slices: FeatureSlices{WorkQueue: presentWithoutDispatch}}), "workers require workflow_dispatch")
+	require.ErrorContains(t, validateWorkQueueConfiguration(&WorkflowData{Tools: &ToolsConfig{WorkQueue: presentWithoutDispatch}}), "workers require workflow_dispatch")
 }
 
 func TestWorkQueueFalseRejectedBySliceDecoder(t *testing.T) {
@@ -387,28 +396,27 @@ func TestWorkQueueFalseRejectedBySliceDecoder(t *testing.T) {
 	require.ErrorContains(t, err, "tools.work-queue: scheduling cannot be disabled")
 }
 
-func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingToolsMap(t *testing.T) {
+func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingSource(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "claude-observer.md")
 	source := "---\non: workflow_dispatch\nengine: claude\ntools:\n  work-queue: true\n---\nInspect queue.\n"
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetApprove(true)
+	compiler := NewFileCompiler(CompilerOptions{Approve: true})
 	compiler.gitRoot = dir
 
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.Equal(t, true, data.Tools["work-queue"])
+	require.True(t, isWorkQueueEnabled(data))
+	require.NotContains(t, data.Tools.ToMap(), "work-queue")
 
-	compiler.SetDryRun(true)
+	compiler.dryRun = true
 	dryData := compiler.dryRunWorkflowData(data)
 	require.False(t, isWorkQueueEnabled(dryData))
-	require.Equal(t, true, dryData.Tools["work-queue"], "dry-run must suppress via slice rather than mutating Tools[\"work-queue\"]")
-	require.NotContains(t, collectMCPTools(dryData), "work-queue")
+	require.True(t, isWorkQueueEnabled(data), "dry-run must not mutate the source queue")
+	require.NotContains(t, gatewaySetupServers(dryData).names, "work-queue")
 
-	_, _, allowedTools := NewClaudeEngine().buildClaudeCliArgs(dryData, dryData.Tools, "/tmp/claude.log")
+	_, _, allowedTools := NewClaudeEngine().buildClaudeCliArgs(NewMainEngineRun(dryData), "/tmp/claude.log")
 	require.NotContains(t, allowedTools, "mcp__work-queue")
 }
 
@@ -420,16 +428,32 @@ func TestWorkQueueWorkerDiscoveryWithSplitImportedBackoff(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "worker.md"), []byte(workerSource), 0o600))
 
 	dispatcherPath := filepath.Join(dir, "dispatcher.md")
-	workers, err := discoverWorkQueueWorkers(dispatcherPath, false)
+	workers, err := discoverWorkQueueWorkers(new(workflowReadRecorder), dispatcherPath, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"worker"}, workers)
 
 	compiler := NewCompiler()
 	dispatcher := &WorkflowData{
-		Slices:      FeatureSlices{WorkQueue: workQueuePolicySlice("")},
+		Tools:       &ToolsConfig{WorkQueue: workQueuePolicySlice()},
 		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}},
 	}
 	require.NoError(t, compiler.validateWorkQueueTargets(dispatcher, dispatcherPath))
+}
+
+func TestWorkQueueDecodeErrorSurvivesInterleavedParse(t *testing.T) {
+	compiler := NewCompiler(WithNoEmit(true))
+	path := filepath.Join(t.TempDir(), "worker.md")
+	source := "---\non: workflow_dispatch\ntools:\n  work-queue:\n    issues:\n      label: " + strings.Repeat("é", 17) + "\n---\nRun.\n"
+	data, err := compiler.ParseWorkflowString(source, path)
+	require.NoError(t, err)
+	require.True(t, data.EffectiveTools().WorkQueue.RequiresMaintenance())
+	_, err = compiler.ParseWorkflowString("---\non: workflow_dispatch\n---\nOther.\n", "other.md")
+	require.NoError(t, err)
+
+	_, err = compiler.PrepareWorkQueuePolicy(data, path)
+	require.ErrorContains(t, err, "tools.work-queue.issues: work_queue.issues.label")
+	_, err = compiler.CompileToYAML(data, path)
+	require.ErrorContains(t, err, "tools.work-queue.issues: work_queue.issues.label")
 }
 
 func TestWorkQueueCrossFieldBackoffErrorDeferredToPreparePolicy(t *testing.T) {
@@ -439,28 +463,28 @@ func TestWorkQueueCrossFieldBackoffErrorDeferredToPreparePolicy(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	compiler.SetWorkflowIdentifier("worker.md")
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err, "cross-field backoff validation must not block ParseWorkflowFile so init retains maintenance metadata")
 	require.NotNil(t, data.SafeOutputs)
 	require.NotNil(t, data.SafeOutputs.CreateIssues)
-	require.EqualError(t, compiler.PrepareWorkQueuePolicy(data, path), "tools.work-queue.backoff-step: requires backoff-size")
+	_, err = compiler.PrepareWorkQueuePolicy(data, path)
+	require.EqualError(t, err, "tools.work-queue.backoff-step: requires backoff-size")
 }
 
 func TestDurableValidationAllowsUnresolvedWorkQueueObserver(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI:           "copilot",
-		EngineConfig: &EngineConfig{ID: "copilot", Durable: &DurableConfig{RetentionDays: 7}},
-		Slices:       FeatureSlices{WorkQueue: workQueueObserverSlice()},
+		Engine: &EngineConfig{ID: "copilot", Durable: &DurableConfig{RetentionDays: 7}},
+		Tools:  &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 	}
 	// Should not fail with the work-queue worker rejection while policy is unresolved.
-	err := compiler.validateEngineDurable(data)
+	resolution := compiler.newEngineResolution()
+	err := resolution.validateEngineDurable(data)
 	if err != nil {
 		require.NotContains(t, err.Error(), "does not support workflow_call or work-queue workers")
 	}
 
-	data.Slices.WorkQueue.PolicyResolved = true
-	require.EqualError(t, compiler.validateEngineDurable(data), "engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
+	data.Tools.WorkQueue.PolicyResolved = true
+	require.EqualError(t, resolution.validateEngineDurable(data), "engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 }

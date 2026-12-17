@@ -179,8 +179,6 @@ imports:
   - shared/pr-safe-output-defaults.md
   - shared/otlp.md
   - shared/graders.md
-features:
-  gh-aw-detection: true
 evals:
   - id: ci_state_assessed
     question: Did the agent assess the current CI state and determine if intervention was needed?

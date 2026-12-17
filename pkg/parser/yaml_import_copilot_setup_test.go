@@ -5,7 +5,6 @@ package parser
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -218,23 +217,16 @@ jobs:
 	assert.Empty(t, imported.Services, "Should not extract services from copilot-setup-steps.yml")
 	require.Len(t, imported.SetupSteps, 3, "Should strip checkout step and keep remaining 3 setup steps")
 
-	stepsYAML, err := marshalCopilotSetupStepsYAML(imported.SetupSteps)
-	require.NoError(t, err, "Should marshal setup steps to YAML")
-
-	// Verify the steps YAML contains expected content (as a YAML array)
-	assert.NotContains(t, stepsYAML, "steps:", "Should NOT contain steps field wrapper")
-	assert.Contains(t, stepsYAML, "Install gh-aw extension", "Should contain install step")
-	assert.NotContains(t, stepsYAML, "Checkout code", "Should NOT contain checkout step (stripped)")
-	assert.Contains(t, stepsYAML, "Set up Node.js", "Should contain Node.js setup step")
-	assert.Contains(t, stepsYAML, "Set up Go", "Should contain Go setup step")
-
-	// Verify it's formatted as a YAML array
-	assert.True(t, strings.HasPrefix(stepsYAML, "- "), "Should start with YAML array format")
-
-	// Verify it doesn't contain job-level fields
-	assert.NotContains(t, stepsYAML, "runs-on:", "Should not contain runs-on")
-	assert.NotContains(t, stepsYAML, "permissions:", "Should not contain permissions")
-	assert.NotContains(t, stepsYAML, "jobs:", "Should not contain jobs field")
+	assert.Equal(t, "Install gh-aw extension", imported.SetupSteps[0].(map[string]any)["name"], "Should contain install step")
+	assert.Equal(t, "Set up Node.js", imported.SetupSteps[1].(map[string]any)["name"], "Should contain Node.js setup step")
+	assert.Equal(t, "Set up Go", imported.SetupSteps[2].(map[string]any)["name"], "Should contain Go setup step")
+	for _, raw := range imported.SetupSteps {
+		stepMap, ok := raw.(map[string]any)
+		require.True(t, ok, "each setup step should be a map")
+		assert.NotContains(t, stepMap, "runs-on", "Should not contain runs-on")
+		assert.NotContains(t, stepMap, "permissions", "Should not contain permissions")
+		assert.NotContains(t, stepMap, "jobs", "Should not contain jobs field")
+	}
 }
 
 func TestProcessYAMLWorkflowImport_RegularWorkflow(t *testing.T) {
@@ -332,20 +324,20 @@ This workflow imports copilot-setup-steps.yml.
 	importsResult, err := ProcessImportsFromFrontmatterWithSource(result.Frontmatter, workflowsDir, nil, "", "")
 	require.NoError(t, err, "Failed to process imports")
 
-	// Verify that steps were extracted to CopilotSetupSteps and structured YAMLWorkflowImports (without jobs)
-	assert.NotEmpty(t, importsResult.CopilotSetupSteps, "Should have copilot-setup steps from copilot-setup-steps.yml")
-	assert.Empty(t, importsResult.MergedSteps, "Should not have regular merged steps (copilot-setup goes to separate field)")
+	// Verify that steps were extracted to structured YAMLWorkflowImports (without jobs or Markdown frontmatters)
+	assert.Empty(t, importsResult.Frontmatters, "Should not record Markdown frontmatters for YAML-only import")
 	require.Len(t, importsResult.YAMLWorkflowImports, 1, "Should record structured copilot-setup-steps YAML import")
 	assert.True(t, importsResult.YAMLWorkflowImports[0].IsCopilotSetupSteps)
 	assert.Empty(t, importsResult.YAMLWorkflowImports[0].Jobs, "Should not have jobs from copilot-setup-steps.yml")
-	assert.Len(t, importsResult.YAMLWorkflowImports[0].SetupSteps, 2)
+	require.Len(t, importsResult.YAMLWorkflowImports[0].SetupSteps, 2)
 
-	// Verify the copilot-setup steps contain expected content
-	assert.Contains(t, importsResult.CopilotSetupSteps, "Install gh-aw extension", "Should contain install step")
-	assert.Contains(t, importsResult.CopilotSetupSteps, "Set up Node.js", "Should contain Node.js setup step")
-
-	// Verify it doesn't contain job-level fields
-	stepsLower := strings.ToLower(importsResult.CopilotSetupSteps)
-	assert.NotContains(t, stepsLower, "runs-on", "Should not contain runs-on in steps")
-	assert.NotContains(t, stepsLower, "permissions", "Should not contain permissions in steps")
+	// Verify the copilot-setup steps contain expected content and no job-level fields
+	assert.Equal(t, "Install gh-aw extension", importsResult.YAMLWorkflowImports[0].SetupSteps[0].(map[string]any)["name"], "Should contain install step")
+	assert.Equal(t, "Set up Node.js", importsResult.YAMLWorkflowImports[0].SetupSteps[1].(map[string]any)["name"], "Should contain Node.js setup step")
+	for _, raw := range importsResult.YAMLWorkflowImports[0].SetupSteps {
+		stepMap, ok := raw.(map[string]any)
+		require.True(t, ok, "each setup step should be a map")
+		assert.NotContains(t, stepMap, "runs-on", "Should not contain runs-on in steps")
+		assert.NotContains(t, stepMap, "permissions", "Should not contain permissions in steps")
+	}
 }

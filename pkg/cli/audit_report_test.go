@@ -15,7 +15,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/scanfindings"
 	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -786,10 +785,10 @@ func TestBuildAuditDataComplete(t *testing.T) {
 		},
 	}
 
-	metrics := workflow.LogMetrics{
+	metrics := LogMetrics{
 		TokenUsage: 25000,
 		Turns:      8,
-		ToolCalls: []workflow.ToolCallInfo{
+		ToolCalls: []ToolCallInfo{
 			{Name: "bash", CallCount: 15, MaxInputSize: 500, MaxOutputSize: 2000, MaxDuration: 5 * time.Second},
 			{Name: "github_issue_read", CallCount: 8, MaxInputSize: 100, MaxOutputSize: 5000, MaxDuration: 2 * time.Second},
 		},
@@ -908,7 +907,7 @@ func TestBuildAuditDataMinimal(t *testing.T) {
 		},
 	}
 
-	metrics := workflow.LogMetrics{}
+	metrics := LogMetrics{}
 
 	auditData := buildAuditData(context.Background(), processedRun, metrics, nil)
 
@@ -945,7 +944,7 @@ func TestBuildAuditDataFallbackMetricsWithoutAwInfo(t *testing.T) {
 		},
 	}
 
-	auditData := buildAuditData(context.Background(), processedRun, workflow.LogMetrics{}, nil)
+	auditData := buildAuditData(context.Background(), processedRun, LogMetrics{}, nil)
 	assert.Equal(t, 14642, auditData.Metrics.TokenUsage, "token usage should fall back to input+output from agent usage summary")
 	assert.Equal(t, 7, auditData.Metrics.Turns, "turns should fall back to inferred value from agent log")
 }
@@ -1085,8 +1084,8 @@ func TestToolUsageAggregation(t *testing.T) {
 	}
 
 	// Simulate multiple calls to the same tool with different raw names
-	metrics := workflow.LogMetrics{
-		ToolCalls: []workflow.ToolCallInfo{
+	metrics := LogMetrics{
+		ToolCalls: []ToolCallInfo{
 			{Name: "github_mcp_server_issue_read", CallCount: 5, MaxInputSize: 100, MaxOutputSize: 500, MaxDuration: 2 * time.Second},
 			{Name: "github_mcp_server_issue_read", CallCount: 3, MaxInputSize: 200, MaxOutputSize: 800, MaxDuration: 3 * time.Second},
 			{Name: "bash", CallCount: 10, MaxInputSize: 50, MaxOutputSize: 100, MaxDuration: 1 * time.Second},
@@ -1096,7 +1095,7 @@ func TestToolUsageAggregation(t *testing.T) {
 	auditData := buildAuditData(context.Background(), processedRun, metrics, nil)
 
 	// Tool usage should be aggregated
-	// The exact aggregation depends on workflow.PrettifyToolName behavior
+	// The exact aggregation depends on agentlogs.PrettifyToolName behavior
 	assert.NotEmpty(t, auditData.ToolUsage,
 		"Should have tool usage data")
 
@@ -1772,7 +1771,7 @@ func TestBuildAuditDataActionMinutes(t *testing.T) {
 			},
 		}
 
-		metrics := workflow.LogMetrics{}
+		metrics := LogMetrics{}
 		auditData := buildAuditData(context.Background(), processedRun, metrics, nil)
 
 		assert.InDelta(t, 7.0, auditData.Metrics.ActionMinutes, 0.01,
@@ -1795,7 +1794,7 @@ func TestBuildAuditDataActionMinutes(t *testing.T) {
 			},
 		}
 
-		metrics := workflow.LogMetrics{}
+		metrics := LogMetrics{}
 		auditData := buildAuditData(context.Background(), processedRun, metrics, nil)
 
 		assert.InDelta(t, 8.0, auditData.Metrics.ActionMinutes, 0.01,

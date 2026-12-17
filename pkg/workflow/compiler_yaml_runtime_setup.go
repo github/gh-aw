@@ -19,15 +19,16 @@ import (
 // Memory restore steps (comment-memory, cache-memory, repo-memory) intentionally run before
 // custom steps so that deterministic steps: code can read prior state without requiring an LLM
 // turn.
-// It mutates data.CustomSteps (via deduplication) and returns whether the custom steps
-// themselves contain a checkout action (used by the caller to compute needsGitConfig).
-func (c *Compiler) generateRuntimeAndWorkspaceSetupSteps(yaml *strings.Builder, data *WorkflowData, needsCheckout bool) (bool, error) {
-	runtimeSetupSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(data)
+// It deduplicates runtime setup steps locally without mutating data.CustomSteps,
+// returning the effective custom steps and whether they contain a checkout action
+// (used by the caller to compute needsGitConfig).
+func (c *Compiler) generateRuntimeAndWorkspaceSetupSteps(engines engineBinding, yaml *strings.Builder, data *WorkflowData, customSteps string, needsCheckout bool, bindings []*ExpressionMapping) (string, bool, error) {
+	runtimeSetupSteps, effectiveCustomSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(engines, data, customSteps)
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
 
-	compilerYamlLog.Printf("Custom steps contain checkout: %t (len(customSteps)=%d)", customStepsContainCheckout, len(data.CustomSteps))
+	compilerYamlLog.Printf("Custom steps contain checkout: %t (len(customSteps)=%d)", customStepsContainCheckout, len(effectiveCustomSteps))
 	c.emitRuntimeSetupPrelude(yaml, data, needsCheckout, customStepsContainCheckout, runtimeSetupSteps)
 
 	// Create /tmp/gh-aw/ base directory for all temporary files
@@ -50,13 +51,13 @@ func (c *Compiler) generateRuntimeAndWorkspaceSetupSteps(yaml *strings.Builder, 
 	// Start DIFC proxy for pre-agent gh CLI calls (only when guard policies are configured
 	// and pre-agent steps with GH_TOKEN are present). The proxy routes gh CLI calls through
 	// integrity filtering before the agent runs. Must start before custom steps.
-	c.generateStartDIFCProxyStep(yaml, data)
+	c.generateStartDIFCProxyStep(yaml, data, effectiveCustomSteps)
 
 	// Download the activation artifact and prepare comment-memory files BEFORE user steps
 	// so that deterministic steps: blocks can read prior comment-memory state without an LLM
 	// turn. Unlike cache-memory/repo-memory (pure restores), comment-memory fetches comment
 	// content via the GitHub API, which is available at this point in the job.
-	c.generateActivationArtifactAndCommentMemorySteps(yaml, data)
+	c.generateActivationArtifactAndCommentMemorySteps(engines, yaml, data, bindings)
 
 	// Add cache-memory steps before custom steps so that user steps: code can read
 	// /tmp/gh-aw/cache-memory/<key>/ without an LLM turn.
@@ -72,17 +73,17 @@ func (c *Compiler) generateRuntimeAndWorkspaceSetupSteps(yaml *strings.Builder, 
 	compilerYamlLog.Printf("Generating repo-memory steps for workflow")
 	c.generateRepoMemoryStepsForAgent(yaml, data)
 
-	c.emitCustomSteps(yaml, data, customStepsContainCheckout, runtimeSetupSteps)
+	c.emitCustomSteps(yaml, data, effectiveCustomSteps, customStepsContainCheckout, runtimeSetupSteps)
 
 	// Add cache steps if cache configuration is present. Keep workspace caches after user
 	// steps so a user-provided checkout step cannot wipe restored repository paths.
 	compilerYamlLog.Printf("Generating cache steps for workflow")
-	generateCacheSteps(yaml, data, c.verbose)
+	generateCacheSteps(c.diagnosticSink, yaml, data, c.verbose, c.dryRunEffects().ReadOnlyCacheMode)
 
-	return customStepsContainCheckout, c.generateAgentConnectorSteps(yaml, data)
+	return effectiveCustomSteps, customStepsContainCheckout, c.generateAgentConnectorSteps(yaml, data)
 }
 
-func (c *Compiler) prepareRuntimeSetupAndCheckoutInfo(data *WorkflowData) ([]GitHubActionStep, bool, error) {
+func (c *Compiler) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, data *WorkflowData, customSteps string) ([]GitHubActionStep, string, bool, error) {
 	// Add automatic runtime setup steps if needed
 	// This detects runtimes from custom steps and MCP configs
 	runtimeRequirements := c.detectRuntimeRequirementsCached(data)
@@ -91,22 +92,22 @@ func (c *Compiler) prepareRuntimeSetupAndCheckoutInfo(data *WorkflowData) ([]Git
 	// This removes any runtime setup action steps (like actions/setup-go) from custom steps
 	// since we're adding them. It also preserves user-customized setup actions and
 	// filters those runtimes from requirements so we don't generate duplicates.
-	if len(runtimeRequirements) > 0 && data.CustomSteps != "" {
-		deduplicatedCustomSteps, filteredRequirements, err := DeduplicateRuntimeSetupStepsFromCustomSteps(data.CustomSteps, runtimeRequirements)
+	if len(runtimeRequirements) > 0 && customSteps != "" {
+		deduplicatedCustomSteps, filteredRequirements, err := DeduplicateRuntimeSetupStepsFromCustomSteps(customSteps, runtimeRequirements)
 		if err != nil {
 			compilerYamlLog.Printf("Warning: failed to deduplicate runtime setup steps: %v", err)
 		} else {
-			data.CustomSteps = deduplicatedCustomSteps
+			customSteps = deduplicatedCustomSteps
 			runtimeRequirements = filteredRequirements
 		}
 	}
 
-	if err := c.validateCustomSetupUVCache(data.CustomSteps); err != nil {
-		return nil, false, err
+	if err := c.validateCustomSetupUVCache(customSteps); err != nil {
+		return nil, "", false, err
 	}
 
 	// Prefer the repository's Go version unless the workflow specifies one.
-	checkoutMgr := NewCheckoutManager(data.CheckoutConfigs)
+	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 	var checkoutSteps strings.Builder
 	if c.shouldAddCheckoutStep(data) {
 		for _, step := range checkoutMgr.GenerateDefaultCheckoutStep(c.trialMode, c.trialLogicalRepoSlug, c.getActionPin) {
@@ -117,8 +118,8 @@ func (c *Compiler) prepareRuntimeSetupAndCheckoutInfo(data *WorkflowData) ([]Git
 		checkoutSteps.WriteString(step)
 	}
 	hasCheckout := checkoutStepsHaveRootGoMod(checkoutSteps.String(), false)
-	if ContainsCheckout(data.CustomSteps) && !c.shouldAddCheckoutStep(data) {
-		hasCheckout = customCheckoutHasRootGoMod(data.CustomSteps)
+	if ContainsCheckout(customSteps) && !c.shouldAddCheckoutStep(data) {
+		hasCheckout = customCheckoutHasRootGoMod(customSteps)
 	}
 	for i := range runtimeRequirements {
 		req := &runtimeRequirements[i]
@@ -130,7 +131,7 @@ func (c *Compiler) prepareRuntimeSetupAndCheckoutInfo(data *WorkflowData) ([]Git
 	}
 
 	// Generate runtime setup steps (after filtering out user-customized ones)
-	runtimeSetupSteps := generateRuntimeSetupStepsWithPins(runtimeRequirements, data, c.pinServices())
+	runtimeSetupSteps := generateRuntimeSetupStepsWithPins(runtimeRequirements, data, c.pinServicesFor(engines))
 	compilerYamlLog.Printf("Detected runtime requirements: %d runtimes, %d setup steps", len(runtimeRequirements), len(runtimeSetupSteps))
 
 	// Determine whether the (post-deduplication) custom steps contain a checkout
@@ -139,9 +140,9 @@ func (c *Compiler) prepareRuntimeSetupAndCheckoutInfo(data *WorkflowData) ([]Git
 	// rewrites ${{ }} expressions inside `run:` fields and never touches `uses:`
 	// values, so the checkout-detection result is identical before and after
 	// sanitization.
-	customStepsContainCheckout := data.CustomSteps != "" && ContainsCheckout(data.CustomSteps)
+	customStepsContainCheckout := customSteps != "" && ContainsCheckout(customSteps)
 
-	return runtimeSetupSteps, customStepsContainCheckout, nil
+	return runtimeSetupSteps, customSteps, customStepsContainCheckout, nil
 }
 
 func (c *Compiler) validateCustomSetupUVCache(customSteps string) error {
@@ -150,12 +151,12 @@ func (c *Compiler) validateCustomSetupUVCache(customSteps string) error {
 		return nil
 	}
 
-	if c.strictMode {
+	if c.effectiveStrictMode() {
 		return errors.New("strict mode: " + strings.Join(warnings, "; "))
 	}
 
 	for _, warning := range warnings {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warning))
+		c.emitDiagnostic(console.FormatWarningMessage(warning))
 		c.IncrementWarningCount()
 	}
 	return nil
@@ -234,17 +235,17 @@ func extractStepIfCondition(step GitHubActionStep) string {
 	return ""
 }
 
-func (c *Compiler) emitCustomSteps(yaml *strings.Builder, data *WorkflowData, customStepsContainCheckout bool, runtimeSetupSteps []GitHubActionStep) {
+func (c *Compiler) emitCustomSteps(yaml *strings.Builder, data *WorkflowData, customSteps string, customStepsContainCheckout bool, runtimeSetupSteps []GitHubActionStep) {
 	// Add custom steps if present
-	if data.CustomSteps == "" {
+	if customSteps == "" {
 		return
 	}
 
 	// When the DIFC proxy is active, inject proxy routing env vars as step-level env
 	// on each custom step. Step-level env takes precedence over $GITHUB_ENV without
 	// mutating it, so GHE host values are preserved for non-proxied steps.
-	customStepsToEmit := data.CustomSteps
-	if hasDIFCProxyNeeded(data) {
+	customStepsToEmit := customSteps
+	if hasDIFCProxyNeeded(data, customSteps) {
 		customStepsToEmit = injectProxyEnvIntoCustomSteps(customStepsToEmit)
 	}
 	var postLastCheckoutSteps []GitHubActionStep
@@ -258,7 +259,7 @@ func (c *Compiler) emitCustomSteps(yaml *strings.Builder, data *WorkflowData, cu
 		// checkout would wipe .github/aw/logs or ambient folders) leaves restored content in
 		// place for later custom steps and the agent.
 		compilerYamlLog.Printf("Calling addCustomStepsWithRuntimeInsertion: %d runtime steps after first checkout, %d post-checkout steps after last checkout", len(runtimeSetupSteps), len(postLastCheckoutSteps))
-		c.addCustomStepsWithRuntimeInsertion(yaml, customStepsToEmit, runtimeSetupSteps, postLastCheckoutSteps, data.ParsedTools, isArcDindTopology(data))
+		c.addCustomStepsWithRuntimeInsertion(yaml, customStepsToEmit, runtimeSetupSteps, postLastCheckoutSteps, data.Tools, isArcDindTopology(data))
 	} else {
 		// No checkout in custom steps or no steps to insert, just add custom steps as-is
 		compilerYamlLog.Printf("Calling addCustomStepsAsIs (customStepsContainCheckout=%t, runtimeStepsCount=%d)", customStepsContainCheckout, len(runtimeSetupSteps))
@@ -274,7 +275,7 @@ func (c *Compiler) emitCustomSteps(yaml *strings.Builder, data *WorkflowData, cu
 // The activation artifact (aw-prompts/prompt.txt, base/ snapshot, etc.) is downloaded here so
 // the comment-memory setup can inject prompt guidance into prompt.txt. The rest of the agent
 // setup (git config, engine install, MCP) still runs in generateEngineInstallAndPreAgentSteps.
-func (c *Compiler) generateActivationArtifactAndCommentMemorySteps(yaml *strings.Builder, data *WorkflowData) {
+func (c *Compiler) generateActivationArtifactAndCommentMemorySteps(engines engineBinding, yaml *strings.Builder, data *WorkflowData, bindings []*ExpressionMapping) {
 	// Download activation artifact from activation job (contains aw_info.json, prompt.txt,
 	// base/ snapshot and engine-specific sub-agent/skill dirs).
 	// In workflow_call context, apply the per-invocation prefix to avoid name clashes.
@@ -290,20 +291,20 @@ func (c *Compiler) generateActivationArtifactAndCommentMemorySteps(yaml *strings
 	generateRestoreAmbientFoldersStep(yaml, data)
 	// Resolve staged instructions before their later workspace restore, and split prompts
 	// before comment-memory appends guidance only to the combined prompt.
-	c.generateDeferredPromptSubstitutionStep(yaml, data)
+	c.generateDeferredPromptSubstitutionStep(engines, yaml, data, bindings)
 
 	// Materialize tools.comment-memory state as editable markdown files BEFORE user steps.
 	// This prepares /tmp/gh-aw/comment-memory/*.md from prior comment history and injects
 	// prompt guidance so the agent can update files directly and persist them via the
 	// comment_memory safe output.
-	if data.CommentMemoryConfig == nil {
+	if data.EffectiveTools().Memory.Comment == nil {
 		return
 	}
 
 	// Write a minimal comment-memory config so setup_comment_memory_files.cjs can locate the
 	// comment_memory section. The full safeoutputs config (generated in MCP setup) is written
 	// later; comment-backed ledger projections already wrote this shared config.
-	if !data.LedgerConfig.hasCommentStorage() && !c.generateCommentMemoryEarlyConfigStep(yaml, data) {
+	if !data.EffectiveTools().Memory.Ledger.HasCommentStorage() && !c.generateCommentMemoryEarlyConfigStep(yaml, data) {
 		return
 	}
 
@@ -314,7 +315,7 @@ func (c *Compiler) generateActivationArtifactAndCommentMemorySteps(yaml *strings
 		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
 	}
 	yaml.WriteString("        with:\n")
-	fmt.Fprintf(yaml, "          github-token: %s\n", resolveSafeOutputGitHubToken(data.CommentMemoryConfig.GitHubToken)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "          github-token: %s\n", resolveSafeOutputGitHubToken(data.EffectiveTools().Memory.Comment.GitHubToken)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
 	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
@@ -350,7 +351,7 @@ func (c *Compiler) generateCommentMemoryEarlyConfigLines(data *WorkflowData) ([]
 		globalFooter = data.SafeOutputs.Footer
 		globalBodyFooter = data.SafeOutputs.BodyFooter
 	}
-	cfg := buildCommentMemoryHandlerConfig(data.CommentMemoryConfig, globalFooter, globalBodyFooter)
+	cfg := buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, globalFooter, globalBodyFooter)
 	if cfg == nil {
 		return nil, false
 	}
@@ -526,7 +527,7 @@ func (c *Compiler) sanitizeAndWarnCustomSteps(customSteps string) string {
 		return customSteps
 	}
 	for _, w := range warnings {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(w))
+		c.emitDiagnostic(console.FormatWarningMessage(w))
 		c.IncrementWarningCount()
 	}
 	return sanitized

@@ -91,6 +91,28 @@ describe("Safe Output Handler Manager", () => {
     fs.rmSync("/tmp/gh-aw/actions", { recursive: true, force: true });
   });
 
+  it.each(["prepared", "script"])("previews a staged %s Claim adapter without authorization or effects", async mode => {
+    const config = {
+      custom: { staged: true },
+      claim_adapters: { custom: { mode } },
+    };
+    const handlers = await loadHandlers(config);
+    const effect = vi.fn().mockResolvedValue({ success: true });
+    handlers.set("custom", effect);
+    const result = await processMessages(handlers, [{ type: "custom" }]);
+    expect(result.results[0]).toMatchObject({ type: "custom", success: true, staged: true });
+    expect(effect).not.toHaveBeenCalled();
+  });
+
+  it("executes a non-staged prepared Claim adapter", async () => {
+    const handlers = await loadHandlers({ custom: { staged: false }, claim_adapters: { custom: { mode: "prepared" } } });
+    const effect = vi.fn().mockResolvedValue({ success: true });
+    handlers.set("custom", effect);
+    const result = await processMessages(handlers, [{ type: "custom" }]);
+    expect(result.results[0]).toMatchObject({ type: "custom", success: true });
+    expect(effect).toHaveBeenCalledOnce();
+  });
+
   describe("main with no safe-output messages", () => {
     it("writes an empty ledger transaction artifact when ledger appends are enabled", async () => {
       const runnerTemp = fs.mkdtempSync(path.join("/tmp", "gh-aw-empty-ledger-"));
@@ -2812,10 +2834,22 @@ describe("Safe Output Handler Manager", () => {
       expect(issueHandler).toHaveBeenCalledTimes(1);
     });
 
-    it("should allow add_comment through when create_pull_request fails via exception", async () => {
+    it.each([
+      ["pre-write failure", { success: false, error: "Local validation failed" }, false],
+      ["post-creation summary failure", { success: false, error: "summary unavailable" }, false],
+      [
+        "indeterminate failure",
+        {
+          success: false,
+          operation_outcome: "indeterminate",
+          errorCode: "signed_commit_publication_indeterminate",
+          error: "Signed commit publication on branch 'feature/test' is indeterminate after HTTP 502",
+        },
+        true,
+      ],
+    ])("distinguishes %s for create_pull_request", async (_scenario, failure, indeterminate) => {
       const messages = [{ type: "create_pull_request" }, { type: "add_comment", body: "PR created!" }];
-
-      const codePushHandler = vi.fn().mockRejectedValue(new Error("API error"));
+      const codePushHandler = vi.fn().mockResolvedValue(failure);
       const commentHandler = vi.fn().mockResolvedValue([{ _tracking: null }]);
 
       const handlers = new Map([
@@ -2828,13 +2862,29 @@ describe("Safe Output Handler Manager", () => {
       expect(result.success).toBe(true);
       expect(result.codePushFailures).toHaveLength(1);
       expect(result.codePushFailures[0].type).toBe("create_pull_request");
-      expect(result.codePushFailures[0].error).toBe("API error");
+      expect(result.codePushFailures[0].error).toBe(failure.error);
+      if (indeterminate) expect(result.codePushFailures[0].operation_outcome).toBe("indeterminate");
+      else expect(result.codePushFailures[0]).not.toHaveProperty("operation_outcome");
       // add_comment is NOT cancelled — handler is called with failure note
       expect(result.results[1].cancelled).toBeUndefined();
       expect(commentHandler).toHaveBeenCalledTimes(1);
       const calledMessage = renderedCommentMessage(commentHandler.mock.calls[0][0]);
       expect(calledMessage.body).toContain("create_pull_request");
-      expect(calledMessage.body).toContain("API error");
+      expect(calledMessage.body).toContain(failure.error);
+      if (indeterminate) {
+        expect(calledMessage.body).toContain("Publication of the code changes is unconfirmed; inspect the remote branch before retrying.");
+        expect(result.results[0].result).toEqual({ operation_outcome: "indeterminate" });
+        expect(buildSafeOutputExecutions(result.results).find(execution => execution.type === "create_pull_request")).toMatchObject({
+          status: "failed",
+          operation_outcome: "indeterminate",
+          errorCode: "signed_commit_publication_indeterminate",
+        });
+      } else {
+        expect(calledMessage.body).toContain("Check for an existing pull request before retrying.");
+        expect(calledMessage.body).not.toContain("Publication of the code changes is unconfirmed.");
+        expect(result.results[0]).not.toHaveProperty("result");
+        expect(buildSafeOutputExecutions(result.results).find(execution => execution.type === "create_pull_request")).toMatchObject({ status: "failed" });
+      }
       expect(calledMessage.body).toContain("PR created\\!");
     });
 
@@ -2961,7 +3011,7 @@ describe("Safe Output Handler Manager", () => {
       const body = renderedCommentMessage(message).body;
       expect(body).toContain(`${type}\` operation was skipped:`);
       expect(body).toContain(reason);
-      expect(body).toContain("The code changes were not applied.");
+      expect(body).toContain(type === "create_pull_request" ? "Check for an existing pull request before retrying." : "The code changes were not applied.");
       expect(body.indexOf("operation was skipped")).toBeLessThan(body.indexOf("Pushed a fix"));
     });
 

@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/parser"
@@ -32,23 +31,17 @@ func (c *Compiler) resolveCheckout(
 
 	resolved := checkout.Resolve(mainCfg, importedCfgs, checkout.Options{
 		ContentsIsNone:        checkoutSkipDefaultFromPermissions(frontmatter["permissions"]),
-		PullRequestTargetOnly: workflowData.IsPullRequestTarget,
+		PullRequestTargetOnly: workflowData.Triggers.PullRequestTargetOnly(),
 	})
 
 	if resolved.WarnSkipDefaultWithoutCheckouts {
 		warningMsg := "permissions.contents: none skips the default workflow-repository checkout, " +
 			"but no other checkout: entries are configured; the agent job will have no repository " +
 			"checked out. Add a target checkout: entry, or set checkout: false to make the intent explicit."
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+		c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 		c.IncrementWarningCount()
 	}
 
-	workflowData.Slices.Checkout = resolved
-	// Keep WorkflowData checkout compatibility fields populated until 02b
-	// switches downstream readers onto workflowData.Slices.Checkout.
-	workflowData.CheckoutConfigs = resolved.Entries
-	workflowData.CheckoutDisabled = resolved.Disabled
-	workflowData.CheckoutExplicitlyDisabled = resolved.ExplicitlyDisabled
-	workflowData.CheckoutSkipDefault = resolved.SkipDefault
+	workflowData.Checkout = resolved
 	return nil
 }

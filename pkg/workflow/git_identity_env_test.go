@@ -37,8 +37,8 @@ func TestGetGitIdentityEnvVars(t *testing.T) {
 // sandboxWorkflowData builds a WorkflowData with AWF firewall enabled.
 func sandboxWorkflowData(name string) *WorkflowData {
 	return &WorkflowData{
-		Name: name,
-		NetworkPermissions: &NetworkPermissions{
+		DisplayName: name,
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
 		},
 	}
@@ -58,7 +58,7 @@ func TestCopilotEngineGitIdentityEnvSandbox(t *testing.T) {
 	engine := NewCopilotEngine()
 
 	t.Run("sandbox mode includes git identity env vars", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(sandboxWorkflowData("test-copilot"), "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(sandboxWorkflowData("test-copilot")), "test.log")
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
@@ -69,7 +69,7 @@ func TestCopilotEngineGitIdentityEnvSandbox(t *testing.T) {
 	})
 
 	t.Run("non-sandbox mode does not include git identity env vars", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(&WorkflowData{Name: "test-copilot-no-fw"}, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "test-copilot-no-fw"}), "test.log")
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
@@ -86,7 +86,7 @@ func TestClaudeEngineGitIdentityEnvSandbox(t *testing.T) {
 	engine := NewClaudeEngine()
 
 	t.Run("sandbox mode includes git identity env vars", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(sandboxWorkflowData("test-claude"), "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(sandboxWorkflowData("test-claude")), "test.log")
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
@@ -97,7 +97,7 @@ func TestClaudeEngineGitIdentityEnvSandbox(t *testing.T) {
 	})
 
 	t.Run("non-sandbox mode does not include git identity env vars", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(&WorkflowData{Name: "test-claude-no-fw"}, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "test-claude-no-fw"}), "test.log")
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
@@ -114,7 +114,7 @@ func TestCodexEngineGitIdentityEnvSandbox(t *testing.T) {
 	engine := NewCodexEngine()
 
 	t.Run("sandbox mode includes git identity env vars", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(sandboxWorkflowData("test-codex"), "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(sandboxWorkflowData("test-codex")), "test.log")
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
@@ -125,7 +125,7 @@ func TestCodexEngineGitIdentityEnvSandbox(t *testing.T) {
 	})
 
 	t.Run("non-sandbox mode does not include git identity env vars", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(&WorkflowData{Name: "test-codex-no-fw"}, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "test-codex-no-fw"}), "test.log")
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
@@ -142,7 +142,7 @@ func TestGeminiEngineGitIdentityEnvSandbox(t *testing.T) {
 	engine := NewGeminiEngine()
 
 	t.Run("sandbox mode includes git identity env vars", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(sandboxWorkflowData("test-gemini"), "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(sandboxWorkflowData("test-gemini")), "test.log")
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
@@ -153,7 +153,7 @@ func TestGeminiEngineGitIdentityEnvSandbox(t *testing.T) {
 	})
 
 	t.Run("non-sandbox mode does not include git identity env vars", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(&WorkflowData{Name: "test-gemini-no-fw"}, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "test-gemini-no-fw"}), "test.log")
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {

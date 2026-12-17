@@ -4,102 +4,12 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
-	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
-	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
-	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
-	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
-	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
-	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
-	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
-	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
-	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
-	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/graders"
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
-	"github.com/github/gh-aw/pkg/workflow/feature/memory"
-	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
-	"github.com/github/gh-aw/pkg/workflow/feature/network"
-	"github.com/github/gh-aw/pkg/workflow/feature/observability"
-	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
-	"github.com/github/gh-aw/pkg/workflow/feature/runner"
-	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
-	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
-	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
-	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
-	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
-	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
-	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
-
-// FeatureSlices holds resolved per-feature slice state on WorkflowData.
-// Each field is a plain value whose zero value means not configured.
-// Separate exported fields with blank lines to avoid gofmt rebase conflicts.
-type FeatureSlices struct {
-	SkipConditions skipconditions.Config
-
-	Observability observability.Resolved
-
-	ExcludedEnv excludedenv.Config
-
-	AmbientFolders ambientfolders.Config
-
-	ActivationFeedback activationfeedback.Config
-
-	SecretMasking secretmasking.Config
-
-	DailyAICredits dailyaicredits.Resolved
-
-	Evals evals.Config
-
-	SkipIfDecision skipifdecision.Config
-
-	ActivationChecks activationchecks.Config
-
-	ActivationCredentials activationcredentials.Config
-
-	ActivationHooks activationhooks.Config
-
-	RunGating rungating.Resolved
-
-	TokenBroker tokenbroker.Resolved
-
-	TriggerAccess triggeraccess.Config
-
-	Checkout checkout.Resolved
-
-	WorkflowPolicy workflowpolicy.Resolved
-
-	Sandbox sandbox.Config
-
-	MCPScripts mcpscripts.Config
-
-	Network network.Config
-
-	Runner runner.Config
-
-	LSP lsp.Resolved
-
-	Commands commands.Config
-
-	Enclaves enclaves.Config
-
-	ModelPolicy modelpolicy.Resolved
-
-	Budgets budgets.Config
-
-	Memory memory.Config
-
-	WorkQueue workqueueslice.Resolved
-
-	Experiments experiments.Config
-
-	Runtimes runtimes.Resolved
-}
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
 // workflow and ordered imports before environment merging and trigger lowering.
@@ -132,16 +42,24 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err != nil {
 		return err
 	}
-	ctx.workflowData.Slices.ExcludedEnv = excludedEnv
+	ctx.workflowData.ExcludedEnv = excludedEnv
 	if err := c.resolveAmbientFolders(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
 	if err := c.resolveSecretMasking(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
-	if err := c.resolveDailyAICredits(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+	dailyAICredits, err := resolveImportedSectionValue(
+		ctx.frontmatter.Frontmatter,
+		ctx.engineSetup.importsResult,
+		dailyaicredits.FieldName,
+		dailyaicredits.Decode,
+		dailyaicredits.Resolve,
+	)
+	if err != nil {
 		return err
 	}
+	ctx.workflowData.DailyAICredits = dailyAICredits
 	if err := c.resolveSkipIfDecision(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.agenticEngine); err != nil {
 		return err
 	}
@@ -152,11 +70,7 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err := validateProtectedSessionCaptureEvals(ctx.engineSetup.agenticEngine, evalsCfg); err != nil {
 		return err
 	}
-	ctx.workflowData.Slices.Evals = evalsCfg
-	// Populate the compatibility Features map during populateWorkflowBuildContext
-	// (matching the previous extractYAMLSections/mergeImportedWorkflowConfiguration
-	// lifecycle boundary, after validateWorkflowBuildContext).
-	ctx.workflowData.Features = ctx.workflowData.Slices.WorkflowPolicy.Features
+	ctx.workflowData.Evals = evalsCfg
 	mcpScriptsCfg, err := resolveImportedSectionValue(
 		ctx.frontmatter.Frontmatter,
 		ctx.engineSetup.importsResult,
@@ -167,26 +81,25 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err != nil {
 		return err
 	}
-	ctx.workflowData.Slices.MCPScripts = mcpScriptsCfg
-	if mcpScriptsCfg.Enabled() {
-		cfg := mcpScriptsCfg
-		ctx.workflowData.MCPScripts = &cfg
-	} else {
-		ctx.workflowData.MCPScripts = nil
-	}
+	ctx.workflowData.MCPScripts = mcpScriptsCfg
 	if err := c.resolveExperiments(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
+	gradersCfg, err := resolveImportedSection(
+		ctx.frontmatter.Frontmatter,
+		ctx.engineSetup.importsResult,
+		graders.FieldName,
+		graders.Decode,
+		graders.Resolve,
+	)
+	if err != nil {
+		return fmt.Errorf("invalid graders configuration: %w", err)
+	}
+	ctx.workflowData.Graders = gradersCfg
+	if err := c.resolvePlugins(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult, ctx.engineSetup.agenticEngine); err != nil {
+		return err
+	}
 	return nil
-}
-
-// resolveTriggerFeatures resolves trigger-dependent feature slices after
-// command trigger parsing establishes cross-feature facts.
-func (c *Compiler) resolveTriggerFeatures(
-	workflowData *WorkflowData,
-	hasCommandTrigger bool,
-) error {
-	return c.resolveActivationFeedback(workflowData, hasCommandTrigger)
 }
 
 // decodeSection looks up sectionKey in frontmatter (passing nil when

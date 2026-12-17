@@ -11,8 +11,7 @@ import (
 
 var checkoutManagerLog = logger.New("workflow:checkout_manager")
 
-// CheckoutConfig is an alias for checkout.Entry kept for compatibility across
-// downstream compiler builders until readers migrate to workflowData.Slices.Checkout.
+// CheckoutConfig is an alias for checkout.Entry used across checkout builders and helpers.
 type CheckoutConfig = checkout.Entry
 
 // checkoutKey uniquely identifies a checkout target used for grouping/deduplication.
@@ -103,6 +102,9 @@ type CheckoutManager struct {
 	// dynamicPushToken may reference same-job app-token outputs. Runtime checkouts
 	// retain it directly instead of relying on the static git-credential setup step.
 	dynamicPushToken string
+	// unsignedPushRepositories binds each elevated safe-output checkout token to one repository.
+	unsignedPushRepositories map[int]string
+	unsignedPushWorkflows    map[int]bool
 	// defaultRefOverride forces the workspace-root checkout to a compiler-generated
 	// ref, such as a branch allocated before agent execution.
 	defaultRefOverride string
@@ -395,7 +397,7 @@ func (cm *CheckoutManager) ResolveSafeOutputCheckoutTokenExpression(targetRepo s
 // access, even when permissions.contents is set to none to suppress the default
 // workflow-repository checkout, so contents is raised to read for token minting only.
 func (c *Compiler) resolveCheckoutAppTokenPermissions(data *WorkflowData) *Permissions {
-	perms := c.cachedPermissions(data)
+	perms := data.Permissions
 	if level, exists := perms.Get(PermissionContents); exists && level != PermissionNone {
 		return perms
 	}

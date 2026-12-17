@@ -18,43 +18,22 @@ func (c *Compiler) resolveSkipConditions(
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
 ) error {
-	mainCfg, err := skipconditions.Decode(lookupSkipConditionsOnSection(workflowData, frontmatter))
+	on, present := frontmatter["on"]
+	mainCfg, err := skipconditions.Decode(on)
 	if err != nil {
 		return err
 	}
-	// Non-workflow Markdown imports may declare arbitrary non-mapping `on:` metadata
-	// (such as `on: true`); ignore non-mapping values on imports while still decoding
-	// every imported `on:` mapping through skipconditions.Decode.
-	importedCfgs, err := decodeImportedSections(importsResult, "on", func(section any) (skipconditions.Config, error) {
-		if _, ok := section.(map[string]any); !ok {
-			return skipconditions.Config{}, nil
-		}
-		return skipconditions.Decode(section)
+	importedCfgs, err := decodeImportedOnMappings(importsResult, func(onMap map[string]any) (skipconditions.Config, error) {
+		return skipconditions.Decode(onMap)
 	})
 	if err != nil {
 		return err
 	}
-	resolved := skipconditions.Resolve(mainCfg, importedCfgs, acceptsImportedSkipSearchGates(frontmatter, workflowData))
-	workflowData.Slices.SkipConditions = resolved
+	_, mapping := on.(map[string]any)
+	resolved := skipconditions.Resolve(mainCfg, importedCfgs, !present || mapping)
+	workflowData.Triggers.SkipConditions = resolved
 	logResolvedSkipConditions(resolved)
 	return nil
-}
-
-// acceptsImportedSkipSearchGates reports whether the main workflow's on:
-// section inherits imported skip-if-match and skip-if-no-match gates.
-// Absent on: and mapping on: inherit them; scalar, list, and explicit null
-// on: (such as `on: push`) ignore imported search gates while still unioning
-// skip-roles and skip-bots.
-func acceptsImportedSkipSearchGates(frontmatter map[string]any, data *WorkflowData) bool {
-	if frontmatter != nil {
-		onVal, exists := frontmatter["on"]
-		if !exists {
-			return true
-		}
-		_, isMap := onVal.(map[string]any)
-		return isMap
-	}
-	return data != nil && data.ParsedFrontmatter != nil && data.ParsedFrontmatter.On != nil
 }
 
 // addDisplayImportedSkipSearchGates populates a caller-owned trigger render map
@@ -65,7 +44,7 @@ func addDisplayImportedSkipSearchGates(onMap map[string]any, data *WorkflowData)
 	if data == nil || onMap == nil {
 		return
 	}
-	s := data.Slices.SkipConditions
+	s := data.Triggers.SkipConditions
 	if _, exists := onMap["skip-if-match"]; !exists && s.IfMatch != nil {
 		onMap["skip-if-match"] = formatDisplaySkipSearchGate(s.IfMatch.Query, "max", s.IfMatch.Max, s.IfMatch.Scope)
 	}
@@ -86,19 +65,6 @@ func formatDisplaySkipSearchGate(query, boundField string, bound int, scope stri
 		entry["scope"] = scope
 	}
 	return entry
-}
-
-func lookupSkipConditionsOnSection(data *WorkflowData, frontmatter map[string]any) any {
-	if data != nil && data.ParsedFrontmatter != nil {
-		if data.ParsedFrontmatter.On == nil {
-			return nil
-		}
-		return data.ParsedFrontmatter.On
-	}
-	if frontmatter == nil {
-		return nil
-	}
-	return frontmatter["on"]
 }
 
 func logResolvedSkipConditions(cfg skipconditions.Config) {
@@ -126,19 +92,19 @@ func logResolvedSkipConditions(cfg skipconditions.Config) {
 }
 
 func skipConditionsRequirePreActivationJob(data *WorkflowData) bool {
-	s := data.Slices.SkipConditions
+	s := data.Triggers.SkipConditions
 	// IfCheckFailing is omitted here to preserve existing behavior where it
 	// runs only when pre-activation is otherwise created.
 	return s.IfMatch != nil || s.IfNoMatch != nil || len(s.Roles) > 0 || len(s.Bots) > 0 || len(s.AuthorAssociations) > 0
 }
 
 func hasSkipConditionsSearchGate(data *WorkflowData) bool {
-	s := data.Slices.SkipConditions
+	s := data.Triggers.SkipConditions
 	return s.IfMatch != nil || s.IfNoMatch != nil
 }
 
 func hasSkipAuthorAssociations(data *WorkflowData) bool {
-	return len(data.Slices.SkipConditions.AuthorAssociations) > 0
+	return len(data.Triggers.SkipConditions.AuthorAssociations) > 0
 }
 
 func applySkipConditionsPreActivationPermissions(data *WorkflowData, perms *Permissions) *Permissions {
@@ -154,17 +120,17 @@ func applySkipConditionsPreActivationPermissions(data *WorkflowData, perms *Perm
 }
 
 func applySkipConditionsIfGuard(data *WorkflowData, jobIfCondition string) string {
-	if len(data.Slices.SkipConditions.AuthorAssociations) == 0 {
+	if len(data.Triggers.SkipConditions.AuthorAssociations) == 0 {
 		return jobIfCondition
 	}
 	return combinePreActivationIfCondition(
-		RenderCondition(buildSkipAuthorAssociationsCondition(data.Slices.SkipConditions.AuthorAssociations)),
+		RenderCondition(buildSkipAuthorAssociationsCondition(data.Triggers.SkipConditions.AuthorAssociations)),
 		jobIfCondition,
 	)
 }
 
 func appendSkipConditionsActivatedConditions(conditions []ConditionNode, data *WorkflowData) []ConditionNode {
-	s := data.Slices.SkipConditions
+	s := data.Triggers.SkipConditions
 	conditions = appendPreActivationCondition(conditions, s.IfMatch != nil, constants.CheckSkipIfMatchStepID, constants.SkipCheckOkOutput)
 	conditions = appendPreActivationCondition(conditions, s.IfNoMatch != nil, constants.CheckSkipIfNoMatchStepID, constants.SkipNoMatchCheckOkOutput)
 	conditions = appendPreActivationCondition(conditions, s.IfCheckFailing != nil, constants.CheckSkipIfCheckFailingStepID, constants.SkipIfCheckFailingOkOutput)
@@ -173,7 +139,7 @@ func appendSkipConditionsActivatedConditions(conditions []ConditionNode, data *W
 }
 
 func (c *Compiler) appendSkipConditionsPreActivationSteps(data *WorkflowData, steps []string, skipIfToken string) []string {
-	s := data.Slices.SkipConditions
+	s := data.Triggers.SkipConditions
 	if s.IfMatch != nil {
 		compilerActivationJobsLog.Printf("Adding skip-if-match check step: query=%s, max=%d", s.IfMatch.Query, s.IfMatch.Max)
 		steps = c.appendSkipIfMatchStep(data, s.IfMatch, steps, skipIfToken)
@@ -200,7 +166,7 @@ func (c *Compiler) appendSkipIfMatchStep(data *WorkflowData, cfg *skipconditions
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_QUERY: %q\n", cfg.Query))
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
+	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_MAX_MATCHES: \"%d\"\n", cfg.Max))
 	if cfg.Scope != "" {
 		steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_SCOPE: %q\n", cfg.Scope))
@@ -219,7 +185,7 @@ func (c *Compiler) appendSkipIfNoMatchStep(data *WorkflowData, cfg *skipconditio
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_QUERY: %q\n", cfg.Query))
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
+	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_MIN_MATCHES: \"%d\"\n", cfg.Min))
 	if cfg.Scope != "" {
 		steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_SCOPE: %q\n", cfg.Scope))
@@ -265,7 +231,7 @@ func (c *Compiler) appendSkipRolesStep(data *WorkflowData, roles []string, steps
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_ROLES: %q\n", strings.Join(roles, ",")))
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
+	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
 	steps = append(steps, "        with:\n")
 	steps = append(steps, "          github-token: ${{ secrets.GITHUB_TOKEN }}\n")
 	steps = append(steps, "          script: |\n")
@@ -278,8 +244,8 @@ func (c *Compiler) appendSkipBotsStep(data *WorkflowData, bots []string, steps [
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_BOTS: %q\n", strings.Join(bots, ",")))
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
-	if data.Slices.TriggerAccess.AllowBotAuthoredTriggerComment {
+	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
+	if data.Triggers.TriggerAccess.AllowBotAuthoredTriggerComment {
 		steps = append(steps, "          GH_AW_ALLOW_BOT_AUTHORED_TRIGGER_COMMENT: \"true\"\n")
 	}
 	steps = append(steps, "        with:\n")

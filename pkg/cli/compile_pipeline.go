@@ -43,19 +43,16 @@ const fallbackCompilationErrorMessage = "compilation failed (no detailed error m
 // compileSpecificFiles compiles a specific list of workflow files
 func compileSpecificFiles(
 	ctx context.Context,
-	compiler *workflow.Compiler,
 	config CompileConfig,
 	stats *CompilationStats,
 	validationResults *[]ValidationResult,
 ) ([]*workflow.WorkflowData, error) {
 	compileOrchestrationLog.Printf("Compiling %d specific workflow files", len(config.MarkdownFiles))
+	compiler := createAndConfigureCompiler(config, len(config.MarkdownFiles))
+	compiler.SetContext(ctx)
 	if err := prepareDryRunScannerBaseline(ctx, &config, config.MarkdownFiles, "", compiler); err != nil {
 		return nil, err
 	}
-
-	batchMode := !config.Verbose && len(config.MarkdownFiles) > 1
-	compiler.SetBatchMode(batchMode)
-	compiler.SetQuiet(batchMode)
 
 	stage := compilePipelineStage{compiler: compiler, config: config, stats: stats, results: validationResults}
 	if err := stage.compile(ctx, config.MarkdownFiles, true); err != nil {
@@ -76,16 +73,17 @@ func (stage *compilePipelineStage) finishSpecific(ctx context.Context, strictGra
 	workflowDataList := stage.workflows
 
 	// Get warning count from compiler
-	stats.Warnings = compiler.GetWarningCount()
+	report := compiler.BatchReport()
+	stats.Warnings = report.WarningCount
 
 	// Aggregate and display batch-mode notices (experimental features, Copilot tip)
-	displayBatchCompilationNotices(compiler, config)
+	displayBatchCompilationNotices(report, config)
 
 	// Display schedule warnings
-	displayScheduleWarnings(compiler, config.JSONOutput)
+	displayScheduleWarnings(report, config.JSONOutput)
 
 	// Display safe update warnings (emitted as prompts for the calling agent)
-	displaySafeUpdateWarnings(compiler, config.JSONOutput)
+	displaySafeUpdateWarnings(report, config.JSONOutput)
 
 	// Post-processing
 	if !config.NoEmit {
@@ -94,7 +92,7 @@ func (stage *compilePipelineStage) finishSpecific(ctx context.Context, strictGra
 		}
 	}
 
-	developmentErr := enforceDevelopmentDiagnostics(config, compiler, stats, validationResults, strictGrantErr, batchToolErr)
+	developmentErr := enforceDevelopmentDiagnostics(config, report, stats, validationResults, strictGrantErr, batchToolErr)
 
 	// Output results
 	if err := outputResults(stats, validationResults, config); err != nil {
@@ -107,7 +105,6 @@ func (stage *compilePipelineStage) finishSpecific(ctx context.Context, strictGra
 // compileAllFilesInDirectory compiles all workflow files in a directory
 func compileAllFilesInDirectory(
 	ctx context.Context,
-	compiler *workflow.Compiler,
 	config CompileConfig,
 	workflowDir string,
 	stats *CompilationStats,
@@ -117,6 +114,8 @@ func compileAllFilesInDirectory(
 	if err != nil {
 		return nil, err
 	}
+	compiler := createAndConfigureCompiler(config, len(mdFiles))
+	compiler.SetContext(ctx)
 	if err := prepareDryRunScannerBaseline(ctx, &config, mdFiles, workflowsDir, compiler); err != nil {
 		return nil, err
 	}
@@ -125,10 +124,6 @@ func compileAllFilesInDirectory(
 	if config.Verbose {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(fmt.Sprintf("Found %d markdown files to compile", len(mdFiles))))
 	}
-
-	batchMode := !config.Verbose && len(mdFiles) > 1
-	compiler.SetBatchMode(batchMode)
-	compiler.SetQuiet(batchMode)
 
 	var purgeData *purgeTrackingData
 	if config.Purge {
@@ -195,7 +190,8 @@ func (stage *compilePipelineStage) finishDirectory(ctx context.Context, gitRoot,
 		errorCount++
 	}
 
-	if err := stage.reportDirectoryNotices(); err != nil {
+	report, err := stage.reportDirectoryNotices()
+	if err != nil {
 		return workflowDataList, err
 	}
 
@@ -210,12 +206,12 @@ func (stage *compilePipelineStage) finishDirectory(ctx context.Context, gitRoot,
 
 	// Post-processing
 	if !config.NoEmit {
-		if err := runPostProcessingForDirectory(ctx, compiler, workflowDataList, config, workflowsDir, gitRoot, successCount, errorCount); err != nil {
+		if err := runPostProcessingForDirectory(ctx, compiler, workflowDataList, stage.policies, config, workflowsDir, gitRoot, successCount, errorCount); err != nil {
 			return workflowDataList, err
 		}
 	}
 
-	developmentErr := enforceDevelopmentDiagnostics(config, compiler, stats, validationResults, strictGrantErr, batchToolErr)
+	developmentErr := enforceDevelopmentDiagnostics(config, report, stats, validationResults, strictGrantErr, batchToolErr)
 
 	// Output results.
 	// Populate MarkdownFiles so that outputResults can collect per-workflow stats

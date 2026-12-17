@@ -14,8 +14,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
 )
 
 func TestDurableEngineConfiguration(t *testing.T) {
@@ -29,7 +30,7 @@ func TestDurableEngineConfiguration(t *testing.T) {
 			require.Equal(t, "pi", config.ID)
 			require.Equal(t, "openai/gpt-5", model)
 			require.Equal(t, &DurableConfig{RetentionDays: 7}, config.Durable)
-			require.NoError(t, config.durableError)
+			require.NoError(t, config.DurableError)
 		})
 	}
 	for _, source := range []string{
@@ -45,7 +46,7 @@ func TestDurableEngineConfiguration(t *testing.T) {
 		t.Run(source, func(t *testing.T) {
 			config, _, err := NewCompiler().extractEngineConfigFromJSON(source)
 			require.NoError(t, err)
-			require.Error(t, config.durableError)
+			require.Error(t, config.DurableError)
 		})
 	}
 }
@@ -84,13 +85,13 @@ func TestDurableEngineSchema(t *testing.T) {
 }
 
 func TestDurableArtifactEnvironment(t *testing.T) {
-	data := &WorkflowData{WorkflowID: "continuable", EngineConfig: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}}}
+	data := &WorkflowData{WorkflowID: "continuable", Engine: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}}}
 	env, err := durableExecutionEnv(data)
 	require.NoError(t, err)
 	require.Equal(t, "artifact", env["GH_AW_DURABLE_STORAGE"])
 	require.Equal(t, "/tmp/gh-aw/agent/durable/pi-durable-continuable.json", env["GH_AW_DURABLE_CHECKPOINT"])
-	require.Nil(t, data.RepoMemoryConfig)
-	require.Nil(t, data.CacheMemoryConfig)
+	require.Nil(t, data.EffectiveTools().Memory.Repo)
+	require.Nil(t, data.EffectiveTools().Memory.Cache)
 }
 
 func TestCompileDurableRejectsUnsupportedEngineOrDriver(t *testing.T) {
@@ -127,10 +128,10 @@ func TestDurableWorkflowConcurrency(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
-				WorkflowID:   "continuable",
-				On:           "on:\n  issues:\n  workflow_dispatch:\n",
-				EngineConfig: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
-				Features:     test.features,
+				WorkflowID:     "continuable",
+				Triggers:       TriggerSummary{YAML: "on:\n  issues:\n  workflow_dispatch:\n"},
+				Engine:         &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: test.features},
 			}
 			concurrency := GenerateConcurrencyConfig(data, false)
 			require.Contains(t, concurrency, `group: "gh-aw-durable-continuable"`)
@@ -150,10 +151,10 @@ func TestDurableWorkflowID(t *testing.T) {
 		{name: "existing separators", workflowID: "workflow_test-1", want: "workflow_test-1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			data := &WorkflowData{WorkflowID: test.workflowID, Name: test.workflowName}
+			data := &WorkflowData{WorkflowID: test.workflowID, DisplayName: test.workflowName}
 			require.Equal(t, test.want, durableWorkflowID(data))
 			require.Regexp(t, `^[a-zA-Z0-9_-]+$`, durableWorkflowID(data))
-			require.Equal(t, "pi-durable-"+test.want+".json", durableCheckpointName(data))
+			require.Equal(t, "pi-durable-"+test.want+".json", durableCheckpointName(NewMainEngineRun(data)))
 		})
 	}
 }
@@ -195,8 +196,8 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(definition)
 	require.NoError(t, err)
 	data := &WorkflowData{
-		WorkflowID:   "custom",
-		EngineConfig: &EngineConfig{ID: definition.ID, Durable: &DurableConfig{RetentionDays: 7}},
+		WorkflowID: "custom",
+		Engine:     &EngineConfig{ID: definition.ID, Durable: &DurableConfig{RetentionDays: 7}},
 	}
 	plan, err := engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
 	require.NoError(t, err)
@@ -219,22 +220,20 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		c.gitRoot = t.TempDir()
 		require.NoError(t, c.engineRegistry.Register(engine))
 		data := *data
-		data.AI = engine.GetID()
-		data.Runtimes = map[string]any{"node": map[string]any{
-			"action-repo": "octo-org/custom-setup-node", "action-version": "v9",
-		}}
-		c.attachSharedActionResolver(&data)
+		data.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: "octo-org/custom-setup-node", ActionVersion: "v9"}}
+		c.ensureSharedActionCacheAndResolver()
 
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		c.SetContext(ctx)
-		require.NoError(t, c.validateEngineDurable(&data))
+		resolution := engineResolution{c, c.engineBinding}
+		require.NoError(t, resolution.validateEngineDurable(&data))
 		_, err := os.Stat(logFile)
 		require.ErrorIs(t, err, os.ErrNotExist, "canceled validation must not invoke gh")
 
 		c.SetContext(t.Context())
 		c.actionResolver = NewActionResolver(c.GetSharedActionCache())
-		require.NoError(t, c.validateEngineDurable(&data))
+		require.NoError(t, resolution.validateEngineDurable(&data))
 		calls, err := os.ReadFile(logFile)
 		require.NoError(t, err)
 		require.Contains(t, string(calls), "octo-org/custom-setup-node")
@@ -259,7 +258,7 @@ func TestBehaviorDefinedDurableSessionFilesWithoutLibrary(t *testing.T) {
 	}}
 	engine, err := NewBehaviorDefinedEngine(definition)
 	require.NoError(t, err)
-	data := &WorkflowData{WorkflowID: "custom", EngineConfig: &EngineConfig{ID: definition.ID, Durable: &DurableConfig{RetentionDays: 7}}}
+	data := &WorkflowData{WorkflowID: "custom", Engine: &EngineConfig{ID: definition.ID, Durable: &DurableConfig{RetentionDays: 7}}}
 	plan, err := engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
 	require.NoError(t, err)
 	require.Empty(t, plan.InstallationSteps)
@@ -293,7 +292,7 @@ func TestBehaviorDefinedDurableRejectsCaptureModeChanges(t *testing.T) {
 			}}
 			engine, err := NewBehaviorDefinedEngine(definition)
 			require.NoError(t, err)
-			data := &WorkflowData{WorkflowID: "custom", EngineConfig: &EngineConfig{ID: definition.ID, Durable: &DurableConfig{RetentionDays: 7}}}
+			data := &WorkflowData{WorkflowID: "custom", Engine: &EngineConfig{ID: definition.ID, Durable: &DurableConfig{RetentionDays: 7}}}
 			_, err = engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
 			require.ErrorContains(t, err, "protected-session-capture")
 		})
@@ -353,6 +352,24 @@ func durableStepsText(steps []GitHubActionStep) string {
 	return text.String()
 }
 
+func TestSecretRedactionUsesStagedPlan(t *testing.T) {
+	render := func(engine string, plan *DurableExecutionPlan) string {
+		var step strings.Builder
+		data := &WorkflowData{Engine: &EngineConfig{ID: engine}}
+		newJobBuilderCompiler().generateTrackedSecretRedactionStep(NewStepOrderTracker(), &step, "", data, plan)
+		return step.String()
+	}
+
+	plan := &DurableExecutionPlan{Files: []string{"/tmp/gh-aw/agent/example/sessions"}}
+	staged := render("copilot", plan)
+	require.Contains(t, staged, `GH_AW_DURABLE_FILES: "[\"/tmp/gh-aw/agent/example/sessions\"]"`)
+	require.Contains(t, staged, "redactDurableCopilot:")
+	ordinary := render("copilot", nil)
+	require.NotContains(t, ordinary, "GH_AW_DURABLE_")
+	require.NotContains(t, ordinary, "redactDurableCopilot")
+	require.Equal(t, ordinary, render("pi", plan))
+}
+
 func TestCompileCopilotDurableArtifactRedaction(t *testing.T) {
 	dir := t.TempDir()
 	source := filepath.Join(dir, "continuable.md")
@@ -361,37 +378,33 @@ func TestCompileCopilotDurableArtifactRedaction(t *testing.T) {
 	require.NoError(t, NewCompiler(WithVersion("dev")).CompileWorkflow(source))
 	lock, err := os.ReadFile(filepath.Join(dir, "continuable.lock.yml"))
 	require.NoError(t, err)
-	text := string(lock)
+	text := extractJobSection(string(lock), "agent")
 	redaction := extractWorkflowStepByName(t, text, "Redact secrets in logs")
 	require.Contains(t, redaction, "redactDurableCopilot: process.env.GH_AW_DURABLE_STAGED === 'true'")
 	require.Contains(t, redaction, "GH_AW_DURABLE_STAGED: ${{ steps.stage_durable_files.outputs.present }}")
 	require.Contains(t, redaction, "GH_AW_DURABLE_FILES:")
 	validation := extractWorkflowStepByName(t, text, "Validate durable checkpoint artifact")
-	require.Contains(t, validation, "steps.redact_secrets.outcome == 'success'")
 	require.Contains(t, validation, "steps.redact_secrets.outputs.durable_checkpoint_safe != 'false'")
+	condition := parseGeneratedSteps(t, validation)[0]["if"].(string)
+	guard := strings.TrimPrefix(condition, "always() && ")
+	outcomes := map[string]string{
+		"steps.stage_durable_files.outcome":         "success",
+		"steps.stage_durable_files.outputs.present": "true",
+		"steps.redact_secrets.outcome":              "success",
+		"steps.validate_recovery_envelopes.outcome": "success",
+	}
+	require.True(t, evaluateTestCondition(t, guard, outcomes))
+	outcomes["steps.redact_secrets.outcome"] = "failure"
+	require.False(t, evaluateTestCondition(t, guard, outcomes))
+	upload := extractWorkflowStepByName(t, text, "Upload durable checkpoint artifact")
+	require.Contains(t, upload, "if: always() && steps.validate_durable_checkpoint.outputs.present == 'true' && steps.validate_durable_checkpoint.outcome == 'success'")
 	require.Less(t, strings.Index(text, "Stage durable session files"), strings.Index(text, "Redact secrets in logs"))
 	require.Less(t, strings.Index(text, "Redact secrets in logs"), strings.Index(text, "Validate durable checkpoint artifact"))
 
-	var workflow struct {
-		Jobs map[string]struct {
-			Steps []struct {
-				Name string         `yaml:"name"`
-				Env  map[string]any `yaml:"env"`
-				With map[string]any `yaml:"with"`
-			} `yaml:"steps"`
-		} `yaml:"jobs"`
-	}
-	require.NoError(t, yaml.Unmarshal(lock, &workflow))
-	safeOutputs, ok := workflow.Jobs["safe_outputs"]
-	require.True(t, ok)
-	for _, step := range safeOutputs.Steps {
-		if step.Name != "Redact secrets in logs" {
-			continue
-		}
-		require.NotContains(t, step.Env, "GH_AW_DURABLE_STAGED")
-		require.NotContains(t, step.Env, "GH_AW_DURABLE_FILES")
-		require.NotContains(t, step.With["script"], "stage_durable_files")
-	}
+	safeRedaction := extractWorkflowStepByName(t, extractJobSection(string(lock), "safe_outputs"), "Redact secrets in logs")
+	require.NotContains(t, safeRedaction, "GH_AW_DURABLE_")
+	require.NotContains(t, safeRedaction, "redactDurableCopilot")
+	require.NotContains(t, safeRedaction, "stage_durable_files")
 }
 
 func TestCompilePiDurableArtifactLifecycle(t *testing.T) {

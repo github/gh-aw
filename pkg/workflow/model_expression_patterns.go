@@ -20,7 +20,7 @@ func expandSubagentModelPatterns(request string, data *WorkflowData, provider st
 func expandSubagentModelPatternsWith(request string, data *WorkflowData, provider string, normalize func(string) string) []string {
 	model, _, _ := strings.Cut(request, "?")
 	if !isExpression(model) {
-		return expandModelPatterns(normalize(request), data.ModelMappings, provider)
+		return expandModelPatterns(normalize(request), data.ModelPolicy.Aliases, provider)
 	}
 	expression, _ := actionslanguageservice.WrappedExpression(model)
 	path, _ := actionslanguageservice.Reference(expression)
@@ -28,8 +28,12 @@ func expandSubagentModelPatternsWith(request string, data *WorkflowData, provide
 	for _, prefix := range [][]string{experimentReferencePrefix, activationOutputReferencePrefix, {"steps", "pick-experiment", "outputs"}} {
 		if len(path) == len(prefix)+1 && referenceHasPrefix(path, prefix) {
 			name := path[len(prefix)]
-			for _, candidate := range data.Experiments[name] {
-				for _, pattern := range expandModelPatterns(normalize(candidate), data.ModelMappings, provider) {
+			exp := data.Experiments.Experiments[name]
+			if exp == nil {
+				continue
+			}
+			for _, candidate := range exp.Variants {
+				for _, pattern := range expandModelPatterns(normalize(candidate), data.ModelPolicy.Aliases, provider) {
 					if !slices.Contains(patterns, pattern) {
 						patterns = append(patterns, pattern)
 					}
@@ -56,7 +60,7 @@ func validateExperimentalSubagentModels(data *WorkflowData) error {
 			if len(modelPath) != 2 || !referenceHasPrefix(modelPath, experimentReferencePrefix) || modelPath[1] != name {
 				return fmt.Errorf("sub-agent %q model uses a compound experiment expression; use ${{ experiments.%s }} and put the complete model or alias in each experiment variant", agent.Name, name)
 			}
-			if _, declared := data.Experiments[name]; !declared {
+			if _, declared := data.Experiments.Experiments[name]; !declared {
 				return fmt.Errorf("sub-agent %q model references undeclared experiment %q; declare it in experiments", agent.Name, name)
 			}
 		}

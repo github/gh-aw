@@ -77,6 +77,7 @@ func generateMaintenanceWorkflowWrapper(
 	ctx context.Context,
 	compiler *workflow.Compiler,
 	workflowDataList []*workflow.WorkflowData,
+	policies workflow.WorkQueuePolicies,
 	workflowsDir string,
 	gitRoot string,
 	verbose bool,
@@ -96,16 +97,17 @@ func generateMaintenanceWorkflowWrapper(
 	}
 
 	if err := workflow.GenerateMaintenanceWorkflow(ctx, workflow.GenerateMaintenanceWorkflowOptions{
-		WorkflowDataList: workflowDataList,
-		WorkflowDir:      workflowsDir,
-		Version:          compiler.GetVersion(),
-		ActionMode:       compiler.GetActionMode(),
-		ActionTag:        compiler.GetActionTag(),
-		RepoConfig:       repoConfig,
-		RepoSlug:         compiler.GetRepositorySlug(),
-		Resolver:         compiler.GetSharedActionResolver(),
-		PinWarnings:      compiler.GetSharedActionPinWarnings(),
-		NoLogo:           noLogo,
+		WorkQueuePolicies: policies,
+		WorkflowDataList:  workflowDataList,
+		WorkflowDir:       workflowsDir,
+		Version:           compiler.GetVersion(),
+		ActionMode:        compiler.GetActionMode(),
+		ActionTag:         compiler.GetActionTag(),
+		RepoConfig:        repoConfig,
+		RepoSlug:          compiler.GetRepositorySlug(),
+		Resolver:          compiler.GetSharedActionResolver(),
+		PinWarnings:       compiler.GetSharedActionPinWarnings(),
+		NoLogo:            noLogo,
 	}); err != nil {
 		if strict {
 			return fmt.Errorf("failed to generate maintenance workflow: %w", err)
@@ -121,7 +123,7 @@ func generateMaintenanceWorkflowWrapper(
 // per work queue pool. Its failures are fatal even when non-strict, since a pool would
 // otherwise silently stop dispatching. An unreadable aw.json leaves existing dispatcher
 // workflows untouched rather than regenerating them from defaults.
-func generateWorkQueueDispatcherWorkflowsWrapper(ctx context.Context, compiler *workflow.Compiler, workflowDataList []*workflow.WorkflowData, workflowsDir string, gitRoot string, strict bool, noLogo bool, requireSelfHosted bool) error {
+func generateWorkQueueDispatcherWorkflowsWrapper(ctx context.Context, compiler *workflow.Compiler, policies workflow.WorkQueuePolicies, workflowsDir string, gitRoot string, strict bool, noLogo bool, requireSelfHosted bool) error {
 	compilePostProcessingLog.Print("Generating work queue dispatcher workflows")
 	repoConfig, err := workflow.LoadRepoConfig(gitRoot)
 	if err != nil {
@@ -132,7 +134,7 @@ func generateWorkQueueDispatcherWorkflowsWrapper(ctx context.Context, compiler *
 		return nil
 	}
 	return workflow.GenerateWorkQueueDispatcherWorkflows(ctx, workflow.GenerateWorkQueueDispatcherWorkflowsOptions{
-		WorkflowDataList:         workflowDataList,
+		WorkQueuePolicies:        policies,
 		WorkflowDir:              workflowsDir,
 		Version:                  compiler.GetVersion(),
 		ActionMode:               compiler.GetActionMode(),
@@ -146,12 +148,12 @@ func generateWorkQueueDispatcherWorkflowsWrapper(ctx context.Context, compiler *
 	})
 }
 
-func generateWorkQueueEventWorkflowWrapper(ctx context.Context, compiler *workflow.Compiler, workflowDataList []*workflow.WorkflowData, workflowsDir string, gitRoot string, strict bool, noLogo bool) error {
+func generateWorkQueueEventWorkflowWrapper(ctx context.Context, compiler *workflow.Compiler, policies workflow.WorkQueuePolicies, workflowsDir string, gitRoot string, strict bool, noLogo bool) error {
 	compilePostProcessingLog.Print("Generating work queue event workflow")
-	if !workflow.WorkQueueIssueMirroringEnabled(workflowDataList) {
+	if !policies.IssueMirroringEnabled() {
 		return workflow.GenerateWorkQueueEventWorkflow(ctx, workflow.GenerateWorkQueueEventWorkflowOptions{
-			WorkflowDataList: workflowDataList,
-			WorkflowDir:      workflowsDir,
+			WorkQueuePolicies: policies,
+			WorkflowDir:       workflowsDir,
 		})
 	}
 
@@ -170,12 +172,12 @@ func generateWorkQueueEventWorkflowWrapper(ctx context.Context, compiler *workfl
 		pinWarnings = compiler.GetSharedActionPinWarnings()
 	}
 	if err := workflow.GenerateWorkQueueEventWorkflow(ctx, workflow.GenerateWorkQueueEventWorkflowOptions{
-		WorkflowDataList: workflowDataList,
-		WorkflowDir:      workflowsDir,
-		RepoConfig:       repoConfig,
-		Resolver:         resolver,
-		PinWarnings:      pinWarnings,
-		NoLogo:           noLogo,
+		WorkQueuePolicies: policies,
+		WorkflowDir:       workflowsDir,
+		RepoConfig:        repoConfig,
+		Resolver:          resolver,
+		PinWarnings:       pinWarnings,
+		NoLogo:            noLogo,
 	}); err != nil {
 		if strict {
 			return fmt.Errorf("failed to generate work queue event workflow: %w", err)
@@ -327,8 +329,8 @@ func purgeInvalidFiles(workflowsDir string, verbose bool) error {
 }
 
 // displayScheduleWarnings displays any schedule warnings from the compiler
-func displayScheduleWarnings(compiler *workflow.Compiler, jsonOutput bool) {
-	scheduleWarnings := compiler.GetScheduleWarnings()
+func displayScheduleWarnings(report workflow.BatchReport, jsonOutput bool) {
+	scheduleWarnings := report.ScheduleWarnings
 	if len(scheduleWarnings) > 0 && !jsonOutput {
 		for _, warning := range scheduleWarnings {
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
@@ -340,8 +342,8 @@ func displayScheduleWarnings(compiler *workflow.Compiler, jsonOutput bool) {
 // compiler.  Each entry is a structured message that instructs the calling agent to:
 //   - Review new secrets/actions for malicious use
 //   - Add a security review note to the pull request description
-func displaySafeUpdateWarnings(compiler *workflow.Compiler, jsonOutput bool) {
-	warnings := compiler.GetSafeUpdateWarnings()
+func displaySafeUpdateWarnings(report workflow.BatchReport, jsonOutput bool) {
+	warnings := report.SafeUpdateWarnings
 	if len(warnings) == 0 || jsonOutput {
 		return
 	}
@@ -360,12 +362,12 @@ func displayCentralizedSlashCommandRecommendation(compiler *workflow.Compiler, w
 	totalSlashCommands := 0
 	nonCentralizedSlashCommands := 0
 	for _, wd := range workflowDataList {
-		if wd == nil || len(wd.Command) == 0 {
+		if wd == nil || !wd.Triggers.Commands.Slash.Enabled() {
 			continue
 		}
-		totalSlashCommands += len(wd.Command)
-		if !wd.CommandCentralized {
-			nonCentralizedSlashCommands += len(wd.Command)
+		totalSlashCommands += len(wd.Triggers.Commands.Slash.Names)
+		if !wd.Triggers.Commands.Slash.Centralized {
+			nonCentralizedSlashCommands += len(wd.Triggers.Commands.Slash.Names)
 		}
 	}
 

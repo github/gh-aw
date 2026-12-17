@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/require"
 )
 
@@ -116,7 +117,7 @@ func TestFormal_CTR001_WritePermissionsRejected(t *testing.T) {
 		t.Run(string(scope), func(t *testing.T) {
 			perms := NewPermissions()
 			perms.Set(scope, PermissionWrite)
-			err := validateDangerousPermissions(&WorkflowData{Permissions: "permissions: {}"}, perms)
+			err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
 			require.Error(t, err)
 			require.ErrorContains(t, err, "write permissions")
 		})
@@ -126,11 +127,10 @@ func TestFormal_CTR001_WritePermissionsRejected(t *testing.T) {
 func TestFormal_CTR001_IDTokenWriteIsInformational(t *testing.T) {
 	for name, strict := range map[string]bool{"strict": true, "non-strict": false} {
 		t.Run(name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.SetStrictMode(strict)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: strict})
 			stderr := testutil.CaptureStderr(t, func() {
 				perms, err := compiler.validatePermissions(&WorkflowData{
-					Permissions: "permissions:\n  contents: read\n  id-token: write\n",
+					Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				}, "workflow.md")
 				require.NoError(t, err)
 				level, exists := perms.Get(PermissionIdToken)
@@ -140,7 +140,7 @@ func TestFormal_CTR001_IDTokenWriteIsInformational(t *testing.T) {
 			require.Contains(t, stderr, "info: This workflow grants id-token: write permission")
 			require.Contains(t, stderr, "Ensure proper audience validation and trust policies are configured.")
 			require.NotContains(t, stderr, "warning: This workflow grants id-token: write permission")
-			require.Zero(t, compiler.GetWarningCount())
+			require.Zero(t, compiler.BatchReport().WarningCount)
 		})
 	}
 }
@@ -154,12 +154,12 @@ func TestFormal_CTR001_ReadOnlyPermissionsAllowed(t *testing.T) {
 		}
 		perms.Set(scope, PermissionRead)
 	}
-	err := validateDangerousPermissions(&WorkflowData{Permissions: "permissions: {}"}, perms)
+	err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
 	require.NoError(t, err)
 }
 
 func TestFormal_CTR001_EmptyPermissionsAllowed(t *testing.T) {
-	err := validateDangerousPermissions(&WorkflowData{Permissions: ""}, NewPermissions())
+	err := validateDangerousPermissions(&WorkflowData{Permissions: nil}, NewPermissions())
 	require.NoError(t, err)
 }
 
@@ -224,24 +224,22 @@ func TestFormal_CTR015_NilConfigAllowed(t *testing.T) {
 }
 
 func TestFormal_CTR014_StrictModeEnabledRejected(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetStrictMode(true)
-	err := compiler.validateRunInstallScripts(&WorkflowData{RunInstallScripts: true})
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
+	err := compiler.validateRunInstallScripts(&WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}})
 	require.Error(t, err)
 	require.ErrorContains(t, err, "strict mode")
 }
 
 func TestFormal_CTR014_DisabledAlwaysAllowed(t *testing.T) {
 	t.Run("strict mode", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(true)
-		err := compiler.validateRunInstallScripts(&WorkflowData{RunInstallScripts: false})
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
+		err := compiler.validateRunInstallScripts(&WorkflowData{})
 		require.NoError(t, err)
 	})
 
 	t.Run("non-strict mode", func(t *testing.T) {
 		compiler := NewCompiler()
-		err := compiler.validateRunInstallScripts(&WorkflowData{RunInstallScripts: false})
+		err := compiler.validateRunInstallScripts(&WorkflowData{})
 		require.NoError(t, err)
 	})
 }

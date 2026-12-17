@@ -67,7 +67,7 @@ Say hello.
 	}
 }
 
-func TestImportedRunsOn_DoesNotPatchRawFrontmatterAndPopulatesMetadata(t *testing.T) {
+func TestImportedRunsOn_PreservesSourceAndPopulatesMetadata(t *testing.T) {
 	tests := []struct {
 		name            string
 		sharedRunsOn    string
@@ -121,8 +121,8 @@ Say hello.
 			compiler := NewCompiler()
 			data, err := compiler.ParseWorkflowFile(mainPath)
 			require.NoError(t, err)
-			_, hasRawRunsOn := data.RawFrontmatter["runs-on"]
-			assert.Equal(t, tt.wantRawHasKey, hasRawRunsOn, "imported runs-on must not patch RawFrontmatter")
+			_, hasRawRunsOn := data.Document.Source.Frontmatter()["runs-on"]
+			assert.Equal(t, tt.wantRawHasKey, hasRawRunsOn, "imported runs-on must not patch the authored source")
 			assert.Equal(t, tt.wantImageRunner, data.AgentImageRunner)
 
 			require.NoError(t, NewCompiler().CompileWorkflow(mainPath))

@@ -184,7 +184,20 @@ async function runHarness({ launch, prompt, artifactsDir, sink, eligibility, max
       provisionTool(dir, sink, eligibility, env);
       if (launch.convention !== "imported") env.THREAT_DETECTION_RESULT_FILE = sink;
       prompt = `Host-provided reasons file (literal path, JSON-encoded): ${JSON.stringify(env.THREAT_DETECTION_REASONS_FILE)}\n\n${prompt}`;
-      if (launch.convention === "pi") {
+      if (launch.convention === "claude") {
+        prompt = [
+          "Claude detector tool rules:",
+          artifactsDir
+            ? `- Use Read to inspect the provided artifacts under this absolute directory (JSON-encoded): ${JSON.stringify(artifactsDir)}. Do not use Bash to inspect files, list directories, or discover paths.`
+            : "- No artifact directory was provided. Do not use Bash to inspect files, list directories, or discover paths.",
+          "- Skip the Codebase Context section and do not explore the repository or workspace; analyze only the provided artifacts and evidence.",
+          "- Use Write with the literal host-provided reasons path when reasons are required.",
+          "- Use Bash only to run `threat_detection_result` directly with its arguments: no `cd`, environment assignment, command chaining, pipes, or redirection.",
+          "- If another Bash call was denied, still submit the verdict with the bare command. A permission denial for another command does not mean verdict submission is unavailable.",
+          "",
+          prompt,
+        ].join("\n");
+      } else if (launch.convention === "pi") {
         prompt = `For --reasons-file, use this literal shell argument: ${quote(env.THREAT_DETECTION_REASONS_FILE)}\n\n${prompt}`;
       }
       if (["claude", "codex", "pi"].includes(launch.convention)) {

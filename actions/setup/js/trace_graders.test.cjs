@@ -34,8 +34,8 @@ function fixture() {
     event("tool.execution_start", { toolCallId: "b", toolName: "view", input: { path: "a" } }),
     event("tool.execution_complete", { toolCallId: "b", success: false }),
     event("tool.execution_start", { toolCallId: "c", toolName: "edit" }),
-    event("firewall.token_usage", { requestId: "r1", usage: { inputTokens: 10, outputTokens: 5 }, durationMs: 100 }),
-    event("firewall.token_usage", { requestId: "r2", usage: { inputTokens: 30, outputTokens: 5 }, durationMs: 200 }),
+    event("firewall.token_usage", { requestId: "r1", usage: { inputTokens: 10, outputTokens: 5, inputTokensIncludeCache: true }, durationMs: 100 }),
+    event("firewall.token_usage", { requestId: "r2", usage: { inputTokens: 30, outputTokens: 5, inputTokensIncludeCache: true }, durationMs: 200 }),
     event("usage.report", { usage: { inputTokens: 999, outputTokens: 999 } }),
     event("firewall.token_usage", { usage: { inputTokens: 10000 }, durationMs: 9999 }, "detection"),
     event("mcp.event", { event: "retry" }),
@@ -328,15 +328,42 @@ describe("pure unified-session graders", () => {
     expect(runBuiltinGrader("loops", session, BUILTIN_META.loops).value).toBe(1);
   });
 
+  it("does not score tool-free sessions as perfect", () => {
+    const { output } = computeGraders([event("usage.report", { durationMs: 1 })]);
+    for (const id of ["tool-success-rate", "trajectory-efficiency"]) {
+      expect(output.results.find(result => result.id === id)).toMatchObject({ value: null, passed: null, status: "unavailable", message: "no tool calls recorded" });
+    }
+    for (const id of ["tool-failure-count", "loops"]) {
+      expect(output.results.find(result => result.id === id)?.value).toBe(0);
+    }
+  });
+
+  it("requires complete cache evidence unless input already includes cache", () => {
+    const measured = event("usage.report", { usage: { inputTokens: 20, outputTokens: 2, inputTokensIncludeCache: true } });
+    for (const usage of [
+      { inputTokens: 3, outputTokens: 1, inputTokensIncludeCache: false, cacheCreationInputTokens: 0 },
+      { inputTokens: 3, outputTokens: 1, inputTokensIncludeCache: false, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, overflowedTokens: ["cacheReadInputTokens"] },
+      { inputTokens: Number.MAX_SAFE_INTEGER, outputTokens: 1, inputTokensIncludeCache: false, cacheCreationInputTokens: 0, cacheReadInputTokens: 1 },
+    ]) {
+      const { output } = computeGraders([measured, event("usage.report", { usage })]);
+      for (const id of ["context-growth", "working-set-rebuild-factor"]) {
+        expect(output.results.find(result => result.id === id)).toMatchObject({ value: null, status: "unavailable" });
+      }
+    }
+  });
+
   it("does not fabricate complete statistics from partial or overflowing measurements", () => {
-    const partial = [event("firewall.token_usage", { usage: { inputTokens: 2, outputTokens: 1 }, durationMs: 0.5 }), event("firewall.token_usage", { usage: { outputTokens: 1 } })];
+    const partial = [event("firewall.token_usage", { usage: { inputTokens: 2, outputTokens: 1, inputTokensIncludeCache: true }, durationMs: 0.5 }), event("firewall.token_usage", { usage: { outputTokens: 1 } })];
     const stats = createSessionLookups(partial).stats;
     expect(stats).toMatchObject({ totalInputTokens: null, totalOutputTokens: 2, totalDurationMs: null });
     for (const id of ["context-growth", "working-set-rebuild-factor", "execution-duration"]) {
       expect(runBuiltinGrader(id, partial, BUILTIN_META[id]).status).toBe("unavailable");
     }
     expect(createSessionLookups(partial.slice(0, 1)).stats.totalDurationMs).toBe(0.5);
-    const overflow = [event("usage.report", { usage: { inputTokens: Number.MAX_SAFE_INTEGER, outputTokens: 1 } }), event("usage.report", { usage: { inputTokens: 1, outputTokens: 1 } })];
+    const overflow = [
+      event("usage.report", { usage: { inputTokens: Number.MAX_SAFE_INTEGER, outputTokens: 1, inputTokensIncludeCache: true } }),
+      event("usage.report", { usage: { inputTokens: 1, outputTokens: 1, inputTokensIncludeCache: true } }),
+    ];
     expect(createSessionLookups(overflow).stats.totalInputTokens).toBeNull();
     expect(runBuiltinGrader("context-growth", overflow, BUILTIN_META["context-growth"]).status).toBe("unavailable");
   });

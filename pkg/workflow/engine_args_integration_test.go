@@ -386,7 +386,7 @@ engine:
 				"should compile without error (bare mode unsupported is a warning, not an error)")
 
 			// A warning should have been counted
-			assert.Greater(t, compiler.GetWarningCount(), 0,
+			assert.Greater(t, compiler.BatchReport().WarningCount, 0,
 				"should emit a warning when bare mode is specified for unsupported engine")
 
 			content, err := os.ReadFile(filepath.Join(tmpDir, "test-workflow.lock.yml"))

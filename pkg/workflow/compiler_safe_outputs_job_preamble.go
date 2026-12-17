@@ -36,7 +36,7 @@ func (c *Compiler) buildPreambleTokenSteps(data *WorkflowData, outputs map[strin
 			addPRLifecycleReadPermission(data, appPermissions)
 			outputs["app_token_minting_failed"] = "${{ steps.safe-outputs-app-token.outcome == 'failure' }}"
 			var appTokenFallbackRepo string
-			if hasWorkflowCallTrigger(data.On) {
+			if hasWorkflowCallTrigger(data.Triggers.YAML) {
 				appTokenFallbackRepo = activationTargetRepoNameExpr
 			}
 			preambleTokenSteps = append(preambleTokenSteps, c.buildGitHubAppTokenMintStepForRepository(
@@ -83,10 +83,10 @@ func (c *Compiler) buildPreambleTokenSteps(data *WorkflowData, outputs map[strin
 	return preambleTokenSteps
 }
 
-// insertPreambleTokenStepsIntoSteps inserts preambleTokenSteps at the correct position
-// within steps: after setup/download steps but before checkout and safe-output handler steps.
-func (c *Compiler) insertPreambleTokenStepsIntoSteps(steps []string, preambleTokenSteps []string, data *WorkflowData, agentArtifactPrefix string) []string {
-	insertIndex := c.calculatePreambleInsertIndex(steps, data, agentArtifactPrefix)
+// preambleTokenStepBoundary locates the complete-step boundary after setup and
+// downloads but before checkout and safe-output handlers.
+func (c *Compiler) preambleTokenStepBoundary(engines engineBinding, steps []string, data *WorkflowData, agentArtifactPrefix string) int {
+	insertIndex := c.calculatePreambleInsertIndex(engines, steps, data, agentArtifactPrefix)
 
 	// The insertion index is line-oriented; if it lands in the middle of a
 	// multi-line run/with block, move it to the next step boundary.
@@ -100,16 +100,12 @@ func (c *Compiler) insertPreambleTokenStepsIntoSteps(steps []string, preambleTok
 		)
 	}
 
-	var newSteps []string
-	newSteps = append(newSteps, steps[:insertIndex]...)
-	newSteps = append(newSteps, preambleTokenSteps...)
-	newSteps = append(newSteps, steps[insertIndex:]...)
-	return newSteps
+	return insertIndex
 }
 
 // calculatePreambleInsertIndex computes the line-offset index at which preamble token steps
 // should be inserted: after setup, OTLP mask, artifact download, and patch download steps.
-func (c *Compiler) calculatePreambleInsertIndex(steps []string, data *WorkflowData, agentArtifactPrefix string) int {
+func (c *Compiler) calculatePreambleInsertIndex(engines engineBinding, steps []string, data *WorkflowData, agentArtifactPrefix string) int {
 	if isWorkQueueEnabled(data) {
 		// Queue workflows mint preamble tokens right before the trusted control step.
 		for i, line := range steps {
@@ -124,18 +120,24 @@ func (c *Compiler) calculatePreambleInsertIndex(steps []string, data *WorkflowDa
 	}
 
 	insertIndex := 0
+	workQueueCLI := false
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" {
-		insertIndex += len(c.generateCheckoutActionsFolder(data))
+		workQueueCLI = isWorkQueueEnabled(data)
+		insertIndex += len(c.generateCheckoutActionsFolderForJob(data, workQueueCLI))
 		countTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		countParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		insertIndex += len(c.generateSetupStep(data, setupActionRef, SetupActionDestination, data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil, countTraceID, countParentSpanID))
+		insertIndex += len(c.generateBoundSetupStep(engines, "", data, setupActionRef, SetupActionDestination, data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil, countTraceID, countParentSpanID, ""))
 	}
 	if isOTLPHeadersPresent(data) {
 		insertIndex += strings.Count(generateOTLPHeadersMaskStep(), stepNameLinePrefix)
 	}
 	if isOTLPAttributesPresent(data) {
 		insertIndex += strings.Count(generateOTLPAttributesMaskStep(), stepNameLinePrefix)
+	}
+	if workQueueCLI {
+		// generateWorkQueueCLIInstallSteps returns its steps as one entry.
+		insertIndex++
 	}
 	insertIndex += len(buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin))
 	if usesSafeOutputsArtifactStaging(data.SafeOutputs) {
@@ -163,7 +165,7 @@ func (c *Compiler) appendFinalSafeOutputSteps(data *WorkflowData, steps []string
 		claimArtifacts := isWorkQueueWorker(data)
 		if claimArtifacts || hasMergeDecisions {
 			var redaction strings.Builder
-			c.generateTrackedSecretRedactionStep(&redaction, strings.Join(steps, ""), data, false)
+			c.generateTrackedSecretRedactionStep(c.stepOrderTracker, &redaction, strings.Join(steps, ""), data, nil)
 			steps = append(steps, redaction.String())
 		}
 		steps = append(steps, buildSafeOutputManifestUploadStep(agentArtifactPrefix, c.getActionPin, claimArtifacts, data, !isStaged)...)
@@ -173,11 +175,11 @@ func (c *Compiler) appendFinalSafeOutputSteps(data *WorkflowData, steps []string
 	} else {
 		steps = append(steps, c.buildTokenBrokerInvalidationStep(data)...)
 	}
-	if c.actionMode.IsDev() && usesPatchesAndCheckouts(data.SafeOutputs) {
+	if c.GetActionMode().IsDev() && usesPatchesAndCheckouts(data.SafeOutputs) {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 		consolidatedSafeOutputsJobLog.Print("Added restore actions folder step to safe_outputs job (dev mode with checkout)")
 	}
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 	return steps

@@ -61,7 +61,6 @@ imports:
   - shared/graders.md
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: audit-completed
     question: Did the workflow complete the blog availability audit, including page access and content validation checks?

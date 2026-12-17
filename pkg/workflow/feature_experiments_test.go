@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestResolveExperimentsDoesNotMutateRawFrontmatter(t *testing.T) {
+func TestResolveExperimentsDoesNotMutateParserInput(t *testing.T) {
 	t.Parallel()
 
 	localExperiments := map[string]any{
@@ -39,13 +39,9 @@ func TestResolveExperimentsDoesNotMutateRawFrontmatter(t *testing.T) {
 	data := &WorkflowData{}
 	require.NoError(t, NewCompiler().resolveExperiments(frontmatter, data, importsResult))
 
-	assert.Equal(t, experiments.StorageBroker, data.Slices.Experiments.Storage)
-	assert.Equal(t, "https://shared.example/assign", data.Slices.Experiments.BrokerURL)
-	assert.Equal(t, map[string][]string{"prompt_style": {"concise", "detailed"}}, data.Slices.Experiments.Variants())
-	assert.Equal(t, ExperimentsStorageBroker, data.ExperimentsStorage)
-	assert.Equal(t, "https://shared.example/assign", data.ExperimentsBrokerURL)
-	assert.Equal(t, map[string][]string{"prompt_style": {"concise", "detailed"}}, data.Experiments)
-	assert.Equal(t, data.Slices.Experiments.Experiments, data.ExperimentConfigs)
+	assert.Equal(t, experiments.StorageBroker, data.Experiments.Storage)
+	assert.Equal(t, "https://shared.example/assign", data.Experiments.BrokerURL)
+	assert.Equal(t, map[string][]string{"prompt_style": {"concise", "detailed"}}, data.Experiments.Variants())
 
 	// Confirm the raw frontmatter map was not patched with imported broker settings.
 	assert.NotContains(t, localExperiments, "storage")
@@ -53,7 +49,7 @@ func TestResolveExperimentsDoesNotMutateRawFrontmatter(t *testing.T) {
 	assert.Equal(t, map[string]any{"prompt_style": []any{"concise", "detailed"}}, frontmatter["experiments"])
 }
 
-func TestParseWorkflowExperimentsSlicePopulatesCompatibilityFields(t *testing.T) {
+func TestParseWorkflowExperimentsResolvesImportedBroker(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -66,31 +62,11 @@ func TestParseWorkflowExperimentsSlicePopulatesCompatibilityFields(t *testing.T)
 	data, err := compiler.ParseWorkflowString(source, file)
 	require.NoError(t, err)
 
-	assert.Equal(t, experiments.StorageBroker, data.Slices.Experiments.Storage)
-	assert.Equal(t, "https://broker.example/assign", data.Slices.Experiments.BrokerURL)
-	assert.Equal(t, map[string][]string{"prompt_style": {"concise", "detailed"}}, data.Slices.Experiments.Variants())
-	assert.Equal(t, ExperimentsStorageBroker, data.ExperimentsStorage)
-	assert.Equal(t, "https://broker.example/assign", data.ExperimentsBrokerURL)
-	assert.Equal(t, data.Slices.Experiments.Experiments, data.ExperimentConfigs)
-	assert.NotContains(t, data.RawFrontmatter["experiments"], "storage")
-	assert.NotContains(t, data.RawFrontmatter["experiments"], "broker-url")
-}
-
-func TestParseFrontmatterConfigPreservesExperimentMetadataForCLIValidation(t *testing.T) {
-	t.Parallel()
-
-	cfg, err := ParseFrontmatterConfig(map[string]any{
-		"experiments": map[string]any{
-			"quality": map[string]any{
-				"variants":        []any{"control", "candidate"},
-				"metric":          "adoption:accepted",
-				"adoption_window": "3d",
-			},
-		},
-	})
-	require.NoError(t, err)
-	require.NotNil(t, cfg.ExperimentConfigs["quality"])
-	assert.Equal(t, "3d", cfg.ExperimentConfigs["quality"].OutcomeWindow)
+	assert.Equal(t, experiments.StorageBroker, data.Experiments.Storage)
+	assert.Equal(t, "https://broker.example/assign", data.Experiments.BrokerURL)
+	assert.Equal(t, map[string][]string{"prompt_style": {"concise", "detailed"}}, data.Experiments.Variants())
+	assert.NotContains(t, data.Document.Source.Frontmatter()["experiments"], "storage")
+	assert.NotContains(t, data.Document.Source.Frontmatter()["experiments"], "broker-url")
 }
 
 func TestExperimentsLargeWholeFloatWeightPreservedInSpec(t *testing.T) {
@@ -103,6 +79,6 @@ func TestExperimentsLargeWholeFloatWeightPreservedInSpec(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	spec := buildExperimentSpecJSON(decoded.Variants(), decoded.Experiments, []string{"prompt"})
+	spec := buildExperimentSpecJSON(decoded.Experiments)
 	assert.JSONEq(t, `{"prompt":{"variants":["control","candidate"],"weight":[10000000000000000,0]}}`, spec)
 }

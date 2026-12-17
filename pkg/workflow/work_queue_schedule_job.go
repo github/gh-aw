@@ -18,11 +18,7 @@ const workQueueScheduleJobName = string(constants.WorkQueueScheduleJobName)
 // isScheduledWorkQueueWorker reports whether a queue worker declares on.schedule.
 // Its scheduled runs submit Work for the worker instead of running the agent.
 func isScheduledWorkQueueWorker(data *WorkflowData) bool {
-	if !isWorkQueueWorker(data) {
-		return false
-	}
-	events, parsed := activationEventSet(data.On)
-	return parsed && setutil.Contains(events, "schedule")
+	return isWorkQueueWorker(data) && hasWorkQueueScheduleTrigger(data)
 }
 
 // workQueueSchedulePool returns the pool a scheduled worker run submits to:
@@ -31,13 +27,13 @@ func workQueueSchedulePool(data *WorkflowData) string {
 	if data == nil {
 		return "default"
 	}
-	return data.Slices.WorkQueue.EffectiveSchedulePool()
+	return data.EffectiveTools().WorkQueue.EffectiveSchedulePool()
 }
 
 // addWorkQueueScheduleJob adds the job that turns a scheduled worker run into a
 // work-queue submission. Its needs, condition, and environment are copied from
 // the finalized activation job by guardWorkQueueScheduleJobs.
-func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
+func (c *Compiler) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowData) error {
 	if !isScheduledWorkQueueWorker(data) {
 		return nil
 	}
@@ -47,25 +43,26 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	workQueueScheduleJobLog.Print("Adding scheduled work submission job")
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.actionMode.IsScript() {
+	if setupActionRef == "" && !c.GetActionMode().IsScript() {
 		return errors.New("setup action reference is required but could not be resolved")
 	}
 
-	steps := c.generateCheckoutActionsFolder(data)
+	steps := c.generateCheckoutActionsFolderForJob(data, true)
 	steps = append(steps, c.generateSetupStepForJob(workQueueScheduleJobName, data, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	steps = append(steps, c.generateWorkQueueCLIInstallSteps(data)...)
 	steps = append(steps,
 		"      - name: Submit scheduled work\n",
 		"        id: work_queue_schedule\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
+		"          GH_AW_WORK_QUEUE_TOKEN: "+workQueueCLIDefaultToken+"\n",
 		formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID),
 		formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", workQueueSchedulePool(data)),
 	)
-	if data.Slices.WorkQueue.HasBackoff() {
-		steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.Slices.WorkQueue.Backoff.Env))
+	if data.EffectiveTools().WorkQueue.HasBackoff() {
+		steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.EffectiveTools().WorkQueue.Backoff.Env))
 	}
-	if data.Slices.WorkQueue.HasPolicy() && data.Slices.WorkQueue.PolicyJSON != "" {
-		steps = append(steps, workQueuePolicyJSONEnvironment(data.Slices.WorkQueue.PolicyJSON)...)
+	if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
+		steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 	}
 	var staged *TemplatableBool
 	if data.SafeOutputs != nil {
@@ -74,12 +71,8 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	if value := resolveSafeOutputsStagedValue(c.trialMode, staged); value != nil {
 		steps = append(steps, "          GH_AW_SAFE_OUTPUTS_STAGED: "+fmt.Sprintf("%q", *value)+"\n")
 	}
-	steps = append(steps,
-		"        with:\n",
-		"          script: |\n",
-		generateGitHubScriptWithRequire("work_queue_schedule.cjs"),
-	)
-	if c.actionMode.IsScript() {
+	steps = append(steps, workQueueStepRun("schedule")...)
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
@@ -88,10 +81,10 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	// A rerun reads earlier attempts' jobs so a submitted run is not submitted again.
 	permissions.Set(PermissionActions, PermissionRead)
 
-	return c.jobManager.AddJob(&Job{
+	return jobs.AddJob(&Job{
 		Name:           workQueueScheduleJobName,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
-		Permissions:    permissions.RenderToYAML(),
+		Permissions:    permissions,
 		Steps:          steps,
 		TimeoutMinutes: 5,
 	})

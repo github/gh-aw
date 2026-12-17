@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 var customJobMemoryLog = logger.New("workflow:compiler_custom_job_memory")
@@ -39,10 +40,10 @@ func extractRestoreMemoryConfig(configMap map[string]any, jobName string, data *
 	}
 
 	cfg := &restoreMemoryConfig{
-		CacheMemory:   data.CacheMemoryConfig != nil && len(data.CacheMemoryConfig.Caches) > 0,
-		DriveMemory:   data.DriveMemoryConfig != nil && len(data.DriveMemoryConfig.Drives) > 0,
-		RepoMemory:    data.RepoMemoryConfig != nil && len(data.RepoMemoryConfig.Memories) > 0,
-		CommentMemory: data.CommentMemoryConfig != nil,
+		CacheMemory:   data.EffectiveTools().Memory.Cache != nil && len(data.EffectiveTools().Memory.Cache.Caches) > 0,
+		DriveMemory:   data.EffectiveTools().Memory.Drive != nil && len(data.EffectiveTools().Memory.Drive.Drives) > 0,
+		RepoMemory:    data.EffectiveTools().Memory.Repo != nil && len(data.EffectiveTools().Memory.Repo.Memories) > 0,
+		CommentMemory: data.EffectiveTools().Memory.Comment != nil,
 	}
 
 	if !cfg.CacheMemory && !cfg.DriveMemory && !cfg.RepoMemory && !cfg.CommentMemory {
@@ -69,7 +70,7 @@ func (c *Compiler) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName str
 	// Inject the setup step before any memory steps so those scripts are available.
 	if cfg.DriveMemory || cfg.RepoMemory || cfg.CommentMemory {
 		setupActionRef := c.resolveActionReference("./actions/setup", data)
-		if setupActionRef == "" && !c.actionMode.IsScript() {
+		if setupActionRef == "" && !c.GetActionMode().IsScript() {
 			return nil, nil, fmt.Errorf("jobs.%s.restore-memory: drive-memory/repo-memory/comment-memory require the setup action but no action ref was found", jobName)
 		}
 		setupLines = append(setupLines, c.generateCheckoutActionsFolder(data)...)
@@ -98,7 +99,7 @@ func (c *Compiler) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName str
 }
 
 func (c *Compiler) generateDriveMemoryRestoreLines(data *WorkflowData) []string {
-	if data.DriveMemoryConfig == nil {
+	if data.EffectiveTools().Memory.Drive == nil {
 		return nil
 	}
 	var builder strings.Builder
@@ -107,15 +108,9 @@ func (c *Compiler) generateDriveMemoryRestoreLines(data *WorkflowData) []string 
 }
 
 func driveMemoryRestoreOnlyData(data *WorkflowData) *WorkflowData {
-	restoreData := &WorkflowData{
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: make([]DriveMemoryEntry, len(data.DriveMemoryConfig.Drives))},
-		ParsedTools:       data.ParsedTools,
-	}
-	for i, drive := range data.DriveMemoryConfig.Drives {
-		drive.RestoreOnly = true
-		restoreData.DriveMemoryConfig.Drives[i] = drive
-	}
-	return restoreData
+	tools := *data.EffectiveTools()
+	tools.Memory = memory.Config{Drive: tools.Memory.Drive}.DryRun()
+	return &WorkflowData{Tools: &tools}
 }
 
 func splitGeneratedStepLines(raw string) []string {
@@ -135,7 +130,7 @@ func splitGeneratedStepLines(raw string) []string {
 //   - create the cache directory inline with mkdir -p (no script needed)
 //   - omit the git integrity setup step (only relevant for the write path)
 func generateCacheMemoryRestoreLines(data *WorkflowData) []string {
-	if data.CacheMemoryConfig == nil || len(data.CacheMemoryConfig.Caches) == 0 {
+	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return nil
 	}
 
@@ -143,11 +138,11 @@ func generateCacheMemoryRestoreLines(data *WorkflowData) []string {
 	lines = append(lines, "      # restore-memory: cache-memory (read-only restore)\n")
 
 	var githubConfig *GitHubToolConfig
-	if data.ParsedTools != nil {
-		githubConfig = data.ParsedTools.GitHub
+	if data.Tools != nil {
+		githubConfig = data.Tools.GitHub
 	}
 
-	for i, cache := range data.CacheMemoryConfig.Caches {
+	for i, cache := range data.EffectiveTools().Memory.Cache.Caches {
 		cacheDir := cacheMemoryDirFor(cache.ID)
 		restoreStepID := fmt.Sprintf("restore_cache_memory_%d", i)
 
@@ -185,7 +180,7 @@ func generateCacheMemoryRestoreLines(data *WorkflowData) []string {
 // custom job by reusing the existing generateRepoMemorySteps builder and converting
 // its output to the []string line format expected by job.Steps.
 func (c *Compiler) generateRepoMemoryRestoreLines(data *WorkflowData, jobName string) []string {
-	if data.RepoMemoryConfig == nil || len(data.RepoMemoryConfig.Memories) == 0 {
+	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return nil
 	}
 
@@ -206,7 +201,7 @@ func (c *Compiler) generateRepoMemoryRestoreLines(data *WorkflowData, jobName st
 // for a custom job. The step fetches the comment-memory content from GitHub and
 // materialises it as local files — the same operation performed in the agent job.
 func generateCommentMemoryRestoreLines(data *WorkflowData, pins ...actionPinServices) []string {
-	if data.CommentMemoryConfig == nil {
+	if data.EffectiveTools().Memory.Comment == nil {
 		return nil
 	}
 	var activePins actionPinServices
@@ -219,7 +214,7 @@ func generateCommentMemoryRestoreLines(data *WorkflowData, pins ...actionPinServ
 	lines = append(lines, "      - name: Prepare comment memory files\n")
 	lines = append(lines, fmt.Sprintf("        uses: %s\n", getCachedActionPinWithPins("actions/github-script", data, activePins)))
 	lines = append(lines, "        with:\n")
-	lines = append(lines, fmt.Sprintf("          github-token: %s\n", resolveSafeOutputGitHubToken(data.CommentMemoryConfig.GitHubToken)))
+	lines = append(lines, fmt.Sprintf("          github-token: %s\n", resolveSafeOutputGitHubToken(data.EffectiveTools().Memory.Comment.GitHubToken)))
 	lines = append(lines, "          script: |\n")
 	lines = append(lines, "            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
 	lines = append(lines, "            setupGlobals(core, github, context, exec, io, getOctokit);\n")

@@ -29,9 +29,9 @@ func TestCompileBundledDetectionFeature(t *testing.T) {
 			require.NotEmpty(t, detection)
 			require.NotContains(t, detection, "install_threat_detect_binary")
 			require.NotContains(t, detection, "threat_detect_install")
-			require.Equal(t, flag != "false", strings.Contains(detection, "/actions/detect_threats.cjs"))
-			require.Equal(t, flag != "false", strings.Contains(detection, "conclude_threat_detection.sh"))
-			require.Equal(t, flag == "false", strings.Contains(detection, "parse_threat_detection_results.cjs"))
+			require.Contains(t, detection, "/actions/detect_threats.cjs")
+			require.Contains(t, detection, "conclude_threat_detection.sh")
+			require.NotContains(t, detection, "parse_threat_detection_results.cjs")
 		})
 	}
 }

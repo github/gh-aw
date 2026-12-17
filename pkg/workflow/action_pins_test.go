@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/require"
 )
 
@@ -674,11 +675,10 @@ func TestGetActionPinWithData_SemverPreference(t *testing.T) {
 				t.Fatalf("invalid test case %q: expectedVer must be set when shouldFallback is false", tt.name)
 			}
 
-			data := &WorkflowData{
-				StrictMode: tt.strictMode,
-			}
+			data := &WorkflowData{}
+			pins := actionPinServices{strict: tt.strictMode}
 
-			result, err := getActionPinWithData(tt.repo, tt.requestedVer, data)
+			result, err := resolveActionPinWithPins(tt.repo, tt.requestedVer, data, false, pins)
 
 			if err != nil {
 				t.Fatalf("getActionPinWithData(%s, %s) returned error: %v", tt.repo, tt.requestedVer, err)
@@ -745,9 +745,7 @@ func TestGetActionPinWithData_AlreadySHA(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{
-				StrictMode: false,
-			}
+			data := &WorkflowData{}
 
 			// Capture stderr to verify no warnings are issued
 			oldStderr := os.Stderr
@@ -796,9 +794,7 @@ func TestGetActionPinWithData_AlreadySHA(t *testing.T) {
 
 func TestApplyActionPinsToTypedSteps(t *testing.T) {
 	// Create a minimal WorkflowData for testing
-	data := &WorkflowData{
-		StrictMode: false,
-	}
+	data := &WorkflowData{}
 
 	tests := []struct {
 		name    string
@@ -961,9 +957,7 @@ func TestApplyActionPinsToTypedSteps(t *testing.T) {
 
 // TestGetActionPinWithData_V7Fallback verifies fallback uses the resolved version.
 func TestGetActionPinWithData_V7Fallback(t *testing.T) {
-	data := &WorkflowData{
-		StrictMode: false,
-	}
+	data := &WorkflowData{}
 
 	result, err := getActionPinWithData("actions/upload-artifact", "v7", data)
 
@@ -1036,9 +1030,7 @@ func TestGetActionPinWithData_ExactVersionResolution(t *testing.T) {
 				cache.Set(tt.repo, "v5", "330a01c490aca151604b8cf639adc76d48f6c5d4")
 			}
 
-			data := &WorkflowData{
-				StrictMode: false,
-			}
+			data := &WorkflowData{}
 			pins := actionPinServices{
 				cache:    cache,
 				resolver: resolver,
@@ -1097,9 +1089,7 @@ func TestFallbackVersionUsesResolvedVersionInComment(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{
-				StrictMode: false,
-			}
+			data := &WorkflowData{}
 
 			result, err := getActionPinWithData(tt.repo, tt.requestedVer, data)
 			if err != nil {
@@ -1155,11 +1145,8 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Create a compiler with the shared warning cache
-			c := NewCompiler()
-			data := &WorkflowData{
-				StrictMode:      false,
-				AllowActionRefs: true,
-			}
+			c := NewFileCompiler(CompilerOptions{AllowActionRefs: true})
+			data := &WorkflowData{}
 
 			// Capture stderr to count warnings
 			oldStderr := os.Stderr
@@ -1199,11 +1186,8 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 // for different versions of the same action are NOT deduplicated (each version warns once)
 func TestActionPinWarningDeduplicationAcrossDifferentVersions(t *testing.T) {
 	// Create a compiler with the shared warning cache
-	c := NewCompiler()
-	data := &WorkflowData{
-		StrictMode:      false,
-		AllowActionRefs: true,
-	}
+	c := NewFileCompiler(CompilerOptions{AllowActionRefs: true})
+	data := &WorkflowData{}
 
 	// Capture stderr
 	oldStderr := os.Stderr
@@ -1697,9 +1681,9 @@ func TestGHESArtifactCompatPinsExist(t *testing.T) {
 }
 
 func TestGeneratedArtifactStepsHonorGHESCompat(t *testing.T) {
-	t.Run("firewall log upload uses workflow data", func(t *testing.T) {
-		data := &WorkflowData{Name: "GHES Firewall", GHES: true}
-		step := strings.Join([]string(generateSquidLogsUploadStep(data.Name, data)), "\n")
+	t.Run("firewall log upload uses host compatibility", func(t *testing.T) {
+		data := &WorkflowData{DisplayName: "GHES Firewall"}
+		step := strings.Join([]string(generateSquidLogsUploadStep(data.DisplayName, data, actionPinServices{ghes: true})), "\n")
 		if !strings.Contains(step, "actions/upload-artifact@c6a366c94c3e0affe28c06c8df20a878f24da3cf # v3.2.2") {
 			t.Fatalf("expected GHES upload-artifact pin in firewall step, got:\n%s", step)
 		}
@@ -1709,12 +1693,13 @@ func TestGeneratedArtifactStepsHonorGHESCompat(t *testing.T) {
 	})
 
 	t.Run("repo memory download uses compiler compatibility", func(t *testing.T) {
-		c := NewCompiler()
-		c.SetGHESCompat(true)
+		c := NewFileCompiler(CompilerOptions{GHESCompat: true})
 		c.configureGHESCompatibility()
 		data := &WorkflowData{
-			RepoMemoryConfig: &RepoMemoryConfig{
-				Memories: []RepoMemoryEntry{{ID: "default"}},
+			Tools: &ToolsConfig{
+				Memory: memory.Config{Repo: &RepoMemoryConfig{
+					Memories: []RepoMemoryEntry{{ID: "default"}},
+				}},
 			},
 		}
 		step := strings.Join(c.buildPushRepoMemoryDownloadSteps(data, false), "\n")
@@ -2205,14 +2190,9 @@ func TestMapPinnedUsesPreservesExactMappingPerStepThroughSanitization(t *testing
 }
 
 func TestApplyActionPinToTypedStepRejectsUnresolvedExactMapping(t *testing.T) {
-	data := &WorkflowData{
-		ActionPinMappings: map[string]string{
-			"actions/github-script@v9": "internal/missing@v1",
-		},
-	}
+	pins := actionPinServices{repositoryPins: repositoryPins{actions: map[string]string{"actions/github-script@v9": "internal/missing@v1"}}}
 	step := &WorkflowStep{Uses: "actions/github-script@v9"}
-
-	_, err := applyActionPinToTypedStep(step, data)
+	_, err := applyActionPinToTypedStepWithPins(step, &WorkflowData{}, pins)
 	if err == nil {
 		t.Fatal("expected unresolved exact mapping to fail")
 	}

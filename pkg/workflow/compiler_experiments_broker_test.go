@@ -59,13 +59,13 @@ func TestExperimentsBrokerCompiledWorkflow(t *testing.T) {
 			if tc.mode != "" {
 				compiler.actionMode = tc.mode
 			}
-			compiler.SetDryRun(tc.dryRun)
+			compiler.dryRun = tc.dryRun
 			file := filepath.Join(t.TempDir(), "broker-test.md")
 			compiler.gitRoot = filepath.Dir(file)
 			data, err := compiler.ParseWorkflowString(source, file)
 			require.NoError(t, err)
-			assert.Equal(t, ExperimentStorageMode(tc.storage), data.ExperimentsStorage)
-			assert.NotContains(t, data.Experiments, "storage")
+			assert.Equal(t, experiments.StorageMode(tc.storage), data.Experiments.Storage)
+			assert.NotContains(t, data.Experiments.Experiments, "storage")
 			generated, err := compiler.CompileToYAML(data, file)
 			require.NoError(t, err)
 			var workflow struct {
@@ -152,7 +152,7 @@ func TestExperimentsBrokerCompiledWorkflow(t *testing.T) {
 				assert.NotContains(t, generated, "GH_AW_EXPERIMENTS_BROKER_URL")
 				assert.NotContains(t, extractJobSection(generated, "conclusion"), "/tmp/gh-aw/usage/activity/experiment-results.json")
 				if tc.storage == "broker" {
-					assert.NotContains(t, activation.Permissions, "id-token", "admission=%v dryRun=%v safeOutputBroker=%v", data.Slices.RunGating.Admission, data.DryRun, usesTokenBrokerSafeOutputs(data))
+					assert.NotContains(t, activation.Permissions, "id-token", "admission=%v dryRun=%v safeOutputBroker=%v", data.Triggers.RunGating.Admission, tc.dryRun, usesTokenBrokerSafeOutputs(data))
 				}
 			}
 			if tc.storage == "broker" {
@@ -271,16 +271,17 @@ func TestExperimentsBrokerNestedImportPrecedence(t *testing.T) {
 
 func TestExperimentsBrokerJobsWithoutAssignments(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{ExperimentsStorage: ExperimentsStorageBroker}
+	jobs := NewJobManager()
+	data := &WorkflowData{Experiments: experiments.Config{Storage: experiments.StorageBroker}}
 	assert.Empty(t, compiler.generateExperimentSteps(data))
-	require.NoError(t, compiler.addReportExperimentsJob(data))
-	_, exists := compiler.jobManager.GetJob(string(constants.ReportExperimentsJobName))
+	require.NoError(t, compiler.addReportExperimentsJob(jobs, data))
+	_, exists := jobs.GetJob(string(constants.ReportExperimentsJobName))
 	assert.False(t, exists)
-	data.Experiments = map[string][]string{"prompt": {"control", "candidate"}}
-	require.ErrorContains(t, compiler.addReportExperimentsJob(data), "requires a conclusion job")
-	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "conclusion", Steps: []string{"      - run: echo conclusion\n"}}))
-	require.ErrorContains(t, compiler.addReportExperimentsJob(data), "requires an agent job")
-	name, err := compiler.buildPushExperimentsStateJobWrapper(data)
+	data.Experiments.Experiments = map[string]*ExperimentConfig{"prompt": {Variants: []string{"control", "candidate"}}}
+	require.ErrorContains(t, compiler.addReportExperimentsJob(jobs, data), "requires a conclusion job")
+	require.NoError(t, jobs.AddJob(&Job{Name: "conclusion", Steps: []string{"      - run: echo conclusion\n"}}))
+	require.ErrorContains(t, compiler.addReportExperimentsJob(jobs, data), "requires an agent job")
+	name, err := compiler.buildPushExperimentsStateJobWrapper(jobs, data)
 	require.NoError(t, err)
 	assert.Empty(t, name, "broker storage must not produce a git persistence job")
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -315,7 +316,7 @@ func TestExperimentsReportNameAvailableWithoutLiveBroker(t *testing.T) {
 	}{{"repo", false}, {"cache", false}, {"broker", true}} {
 		t.Run(fmt.Sprintf("%s/dry-run=%t", tc.storage, tc.dryRun), func(t *testing.T) {
 			compiler := NewCompiler(WithNoEmit(true))
-			compiler.SetDryRun(tc.dryRun)
+			compiler.dryRun = tc.dryRun
 			source := fmt.Sprintf("---\non: workflow_dispatch\nstrict: false\nexperiments:\n  storage: %s\n  prompt: [control, candidate]\njobs:\n  report_experiments:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo custom-report\n---\nTest.\n", tc.storage)
 			file := filepath.Join(t.TempDir(), "workflow.md")
 			data, err := compiler.ParseWorkflowString(source, file)
@@ -338,7 +339,7 @@ func TestExperimentsBrokerUsesFrameworkRunner(t *testing.T) {
 		t.Run(policy, func(t *testing.T) {
 			compiler := NewCompiler(WithNoEmit(true))
 			if policy == "cli" {
-				compiler.SetRequireSelfHostedRunners(true)
+				compiler.requireSelfHosted = true
 			} else {
 				compiler.repoConfig = &RepoConfig{RequireSelfHostedRunners: true}
 			}
@@ -375,7 +376,7 @@ func TestExperimentsBrokerReportEnvironmentIsolation(t *testing.T) {
 					source += env.String()
 				}
 				compiler := NewCompiler(WithNoEmit(true), WithVersion("v1.0.0"))
-				compiler.SetActionMode(mode)
+				compiler.actionMode = mode
 				compiler.gitRoot = dir
 				data, err := compiler.ParseWorkflowString(source+"---\nTest.\n", file)
 				require.NoError(t, err)
@@ -416,10 +417,11 @@ func TestExperimentsBrokerReportEnvironmentIsolation(t *testing.T) {
 func TestExperimentsBrokerDryRunPickerIsEphemeral(t *testing.T) {
 	compiler := NewCompiler()
 	steps := strings.Join(compiler.generateExperimentSteps(&WorkflowData{
-		WorkflowID:         "broker-test",
-		ExperimentsStorage: ExperimentsStorageBroker,
-		Experiments:        map[string][]string{"prompt": {"control", "candidate"}},
-		DryRun:             true,
+		WorkflowID: "broker-test",
+		Experiments: experiments.Config{
+			Storage:     experiments.StorageBroker,
+			Experiments: map[string]*ExperimentConfig{"prompt": {Variants: []string{"control", "candidate"}}},
+		}.DryRun(),
 	}), "")
 	assert.Contains(t, steps, "pick_experiment.cjs")
 	assert.Contains(t, steps, "Upload experiment artifact")

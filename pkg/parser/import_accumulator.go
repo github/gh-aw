@@ -1,54 +1,26 @@
-// import_accumulator.go defines importAccumulator, which centralizes result-building
-// state for imported workflow files.
 package parser
 
-import (
-	"strings"
-)
+import "strings"
 
-// importAccumulator centralizes the builder/slice/set variables used during
-// BFS import traversal. It accumulates results from all imported files and provides
-// a method to convert the accumulated state into the final ImportsResult.
+// importAccumulator collects import artifacts in breadth-first order.
+// Feature owners merge their own settings from the ordered imports.
 type importAccumulator struct {
-	frontmatters             []ImportedFrontmatter
-	yamlWorkflowImports      []ImportedYAMLWorkflow
-	connectors               []ConnectorImport
-	markdownBuilder          strings.Builder // imports with substituted inputs or schema defaults (compile-time substitution)
-	importPaths              []string        // Import paths for runtime-import macro generation
-	promptImports            []PromptImportEntry
-	stepsBuilder             strings.Builder
-	copilotSetupStepsBuilder strings.Builder // Steps from copilot-setup-steps.yml (inserted at start)
-	actionPinSourceVersions  map[string]string
-	preStepsBuilder          strings.Builder
-	preAgentStepsBuilder     strings.Builder
-	postStepsBuilder         strings.Builder
-	engines                  []string
-	enginePrerequisites      map[string]EnginePrerequisites
-	plugins                  []string
-	pluginObjects            []map[string]any
-	gradersBuilder           strings.Builder
-	agentFile                string
-	agentImportSpec          string
-	repositoryImports        []string
-	importInputs             map[string]any
-	// First engine.mcp.tool-timeout / engine.mcp.session-timeout found across all imported files (first-wins strategy)
-	mergedEngineMCPToolTimeout    string // Go duration string (e.g. "10m", "30s")
-	mergedEngineMCPSessionTimeout string // Go duration string (e.g. "4h", "30m")
-	// First engine.model found in imports that have no engine.id (first-wins strategy).
-	// These express a model preference without selecting a specific engine.
-	mergedEngineModel string
-	// engineModelChoiceDeclared records that an import declares a top-level model
-	// or a preference-only engine model choice, including empty values.
-	engineModelChoiceDeclared bool
+	frontmatters            []ImportedFrontmatter
+	yamlWorkflowImports     []ImportedYAMLWorkflow
+	connectors              []ConnectorImport
+	promptImports           []PromptImportEntry
+	actionPinSourceVersions map[string]string
+	enginePrerequisites     map[string]EnginePrerequisites
+	agentFile               string
+	agentImportSpec         string
+	repositoryImports       []string
+	importInputs            map[string]any
 	// Best-effort sub-agent frontmatter warnings collected during BFS traversal.
 	warnings       []string
 	subAgentModels []SubAgentModel
 	subAgents      []InlineSubAgent
 }
 
-// newImportAccumulator creates and initializes a new importAccumulator.
-// Maps (labelsSet, etc.) are explicitly initialized to prevent nil map panics
-// during deduplication. Slices are left as nil, which is valid for append operations.
 func newImportAccumulator() *importAccumulator {
 	return &importAccumulator{
 		importInputs:            make(map[string]any),
@@ -62,37 +34,29 @@ func (acc *importAccumulator) nextImportSequence() int {
 	return len(acc.frontmatters) + len(acc.yamlWorkflowImports) + 1
 }
 
-// toImportsResult converts the accumulated state to a final ImportsResult.
-// topologicalOrder is the result from topologicalSortImports.
 func (acc *importAccumulator) toImportsResult(topologicalOrder []string) *ImportsResult {
-	parserLog.Printf("Building ImportsResult: importedFiles=%d, importPaths=%d, engines=%d",
-		len(topologicalOrder), len(acc.importPaths), len(acc.engines))
-	result := acc.buildImportsResult()
-	result.ImportedFiles = topologicalOrder
-	return result
-}
+	var importPaths []string
+	var markdownBuilder strings.Builder
+	for _, entry := range acc.promptImports {
+		if entry.ImportPath != "" {
+			importPaths = append(importPaths, entry.ImportPath)
+		} else {
+			appendMarkdownWithSeparator(&markdownBuilder, entry.Markdown)
+		}
+	}
 
-// buildImportsResult constructs the ImportsResult from accumulated state, excluding
-// ImportedFiles which is populated separately from the topological sort order.
-func (acc *importAccumulator) buildImportsResult() *ImportsResult {
-	result := &ImportsResult{
+	parserLog.Printf("Building ImportsResult: importedFiles=%d, importPaths=%d",
+		len(topologicalOrder), len(importPaths))
+	return &ImportsResult{
+		ImportedFiles:           topologicalOrder,
 		Frontmatters:            acc.frontmatters,
 		YAMLWorkflowImports:     acc.yamlWorkflowImports,
 		Connectors:              acc.connectors,
-		MergedEngines:           acc.engines,
 		EnginePrerequisites:     acc.enginePrerequisites,
-		MergedPlugins:           acc.plugins,
-		MergedPluginObjects:     acc.pluginObjects,
-		MergedGraders:           acc.gradersBuilder.String(),
-		MergedMarkdown:          acc.markdownBuilder.String(),
-		ImportPaths:             acc.importPaths,
+		MergedMarkdown:          markdownBuilder.String(),
+		ImportPaths:             importPaths,
 		PromptImports:           acc.promptImports,
-		MergedSteps:             acc.stepsBuilder.String(),
-		CopilotSetupSteps:       acc.copilotSetupStepsBuilder.String(),
 		ActionPinSourceVersions: acc.actionPinSourceVersions,
-		MergedPreSteps:          acc.preStepsBuilder.String(),
-		MergedPreAgentSteps:     acc.preAgentStepsBuilder.String(),
-		MergedPostSteps:         acc.postStepsBuilder.String(),
 		AgentFile:               acc.agentFile,
 		SubAgentModels:          acc.subAgentModels,
 		SubAgents:               acc.subAgents,
@@ -101,12 +65,19 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		ImportInputs:            acc.importInputs,
 		Warnings:                acc.warnings,
 	}
-	acc.populateImportsResultScalars(result)
-	return result
 }
-func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult) {
-	result.MergedEngineMCPToolTimeout = acc.mergedEngineMCPToolTimeout
-	result.MergedEngineMCPSessionTimeout = acc.mergedEngineMCPSessionTimeout
-	result.MergedEngineModel = acc.mergedEngineModel
-	result.EngineModelChoiceDeclared = acc.engineModelChoiceDeclared
+
+func appendMarkdownWithSeparator(builder *strings.Builder, markdownContent string) {
+	if markdownContent == "" {
+		return
+	}
+	builder.WriteString(markdownContent)
+	if strings.HasSuffix(markdownContent, "\n\n") {
+		return
+	}
+	if strings.HasSuffix(markdownContent, "\n") {
+		builder.WriteString("\n")
+		return
+	}
+	builder.WriteString("\n\n")
 }

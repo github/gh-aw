@@ -7,29 +7,16 @@ func generateAgenticWorkflowsInstallStep(c *Compiler, yaml *strings.Builder, has
 		return
 	}
 
-	cliVersion := resolveAgenticWorkflowsCLIVersion(c, workflowData)
-	resolvedToken := resolveGitHubToken("")
-	actionRepo := GitHubActionsOrgRepo + "/setup-cli"
-	installStep, err := generateGhAwSetupStep(ghAwSetupStepConfig{
-		actionMode:           c.actionMode,
-		cliVersion:           cliVersion,
-		actionRepo:           actionRepo,
-		fallbackActionRefTag: cliVersion,
-		workflowData:         workflowData,
-		withFields: map[string]string{
-			"github-token": resolvedToken,
-		},
-		actionPins: c.pinServices(),
-	})
+	config := c.ghAwCLISetupConfig(workflowData, resolveGitHubToken(""))
+	config.actionMode = c.GetActionMode()
+	installStep, err := generateGhAwSetupStep(config)
 	if err != nil {
-		mcpSetupGeneratorLog.Printf("Failed to resolve pinned setup-cli action reference for %s@%s: %v", actionRepo, cliVersion, err)
+		mcpSetupGeneratorLog.Printf("Failed to resolve pinned setup-cli action reference for %s@%s: %v", config.actionRepo, config.cliVersion, err)
 	}
 	for _, line := range installStep {
 		yaml.WriteString(line + "\n")
 	}
-	yaml.WriteString("      - name: Copy gh-aw binary for MCP Server\n")
-	yaml.WriteString("        run: |\n")
-	yaml.WriteString("          bash \"${RUNNER_TEMP}/gh-aw/actions/copy_gh_aw_binary_for_mcp.sh\"\n")
+	writeCopyGhAwBinaryStep(yaml)
 }
 
 func resolveAgenticWorkflowsCLIVersion(c *Compiler, workflowData *WorkflowData) string {
@@ -44,16 +31,16 @@ func resolveAgenticWorkflowsCLIVersion(c *Compiler, workflowData *WorkflowData) 
 	// current compiler runtime version so setup-cli always receives a concrete
 	// pinned release tag in non-dev modes.
 	if cliVersion == "" || cliVersion == "dev" {
-		cliVersion = getDefaultGhAWRuntimeVersion()
+		cliVersion = getDefaultGhAWRuntimeVersion(c.version)
 	}
 	return cliVersion
 }
 
 func getActionTagFromFeatures(workflowData *WorkflowData) string {
-	if workflowData == nil || workflowData.Features == nil {
+	if workflowData == nil || workflowData.WorkflowPolicy.Features == nil {
 		return ""
 	}
-	actionTagVal, exists := workflowData.Features["action-tag"]
+	actionTagVal, exists := workflowData.WorkflowPolicy.Features["action-tag"]
 	if !exists {
 		return ""
 	}

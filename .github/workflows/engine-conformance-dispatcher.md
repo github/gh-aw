@@ -50,7 +50,7 @@ steps:
         const fs = require("node:fs");
         const path = require("node:path");
         const { buildEngineConformancePlan, ENGINES } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/engine_conformance_portfolio.cjs"));
-        const { stagePlanIntents } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/work_queue_intents.cjs"));
+        const { execFileSync } = require("node:child_process");
         const { data: run } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: context.runId });
         const { data: repository } = await github.rest.repos.get(context.repo);
         const date = new Date(run.created_at).toISOString().slice(0, 10);
@@ -70,7 +70,7 @@ steps:
         });
         fs.mkdirSync("/tmp/gh-aw/agent", { recursive: true });
         fs.writeFileSync("/tmp/gh-aw/agent/engine-conformance-plan.json", JSON.stringify(plan));
-        stagePlanIntents(path.join(process.env.RUNNER_TEMP, "gh-aw/safeoutputs/work-queue/work-queue.intents.jsonl"), plan);
+        execFileSync(path.join(process.env.RUNNER_TEMP, "gh-aw/gh-aw"), ["work-queue", "plan", "stage", "--file", "/tmp/gh-aw/agent/engine-conformance-plan.json"], { encoding: "utf8" });
         core.info(`Engine conformance cohort ${date}: ${plan.selected.join(", ")}`);
 timeout-minutes: 15
 strict: true

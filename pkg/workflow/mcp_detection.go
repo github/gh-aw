@@ -1,58 +1,30 @@
 package workflow
 
-import (
-	"github.com/github/gh-aw/pkg/logger"
-)
+import "github.com/github/gh-aw/pkg/workflow/model"
 
-var mcpDetectionLog = logger.New("workflow:mcp_detection")
+func isMCPServerConfig(value any) bool { return model.IsMCPServerConfig(value) }
 
-// HasMCPServers checks if the workflow has any MCP servers configured
-func HasMCPServers(workflowData *WorkflowData) bool {
+// HasMCPServers reports whether engines need the MCP config path. This includes
+// cache-only bootstrap and GitHub CLI mode, unlike the gateway backend list.
+func HasMCPServers(input engineInput) bool {
+	workflowData := engineSettings(input)
 	if workflowData == nil {
 		return false
 	}
-	if usesWebFetchMCP(workflowData) || len(workflowData.lspMCPExtensions) > 0 {
+	if usesWebFetchMCP(workflowData) || workflowData.EffectiveTools().LSP.MCPEnabled() || cacheMemoryNeedsMCPBootstrap(workflowData) ||
+		workflowData.SafeOutputsEnabled() || workflowData.MCPScripts().Enabled() {
 		return true
 	}
 
-	if mcpDetectionLog.Enabled() {
-		mcpDetectionLog.Printf("Checking for MCP servers in workflow '%s': tools=%d", workflowData.Name, len(workflowData.Tools))
-	}
-	// Check for standard MCP tools
-	for toolName, toolValue := range workflowData.Tools {
-		// Skip if the tool is explicitly disabled (set to false)
-		if toolValue == false {
-			continue
-		}
-		if toolName == "github" || toolName == "cache-memory" || toolName == "agentic-workflows" {
-			if mcpDetectionLog.Enabled() {
-				mcpDetectionLog.Printf("MCP server detected via built-in tool: %s", toolName)
-			}
+	for name, value := range workflowData.EffectiveTools().ToMap() {
+		if value != false && (name == "github" || name == "agentic-workflows" || isMCPServerConfig(value)) {
 			return true
 		}
-		// Check for custom MCP tools
-		if mcpConfig, ok := toolValue.(map[string]any); ok {
-			if hasMcp, _ := hasMCPConfig(mcpConfig); hasMcp {
-				if mcpDetectionLog.Enabled() {
-					mcpDetectionLog.Printf("MCP server detected via custom tool config: %s", toolName)
-				}
-				return true
-			}
-		}
 	}
-
-	// Check if safe-outputs is enabled (adds safe-outputs MCP server)
-	if HasSafeOutputsEnabled(workflowData.SafeOutputs) {
-		mcpDetectionLog.Print("MCP server detected via safe-outputs configuration")
-		return true
-	}
-
-	// Check if mcp-scripts is configured and feature flag is enabled (adds mcp-scripts MCP server)
-	if IsMCPScriptsEnabled(workflowData.MCPScripts) {
-		mcpDetectionLog.Print("MCP server detected via mcp-scripts configuration")
-		return true
-	}
-
-	mcpDetectionLog.Print("No MCP servers detected in workflow configuration")
 	return false
+}
+
+func cacheMemoryNeedsMCPBootstrap(input engineInput) bool {
+	data := engineSettings(input)
+	return data != nil && data.Memory().Cache != nil && !data.Tools().IsDisabled("cache-memory")
 }

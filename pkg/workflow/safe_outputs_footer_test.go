@@ -50,13 +50,13 @@ func TestBodyFooterConfiguration(t *testing.T) {
 	assert.Equal(t, "Issue footer from {workflow_name}", config.CreateIssues.BodyFooter)
 	assert.Equal(t, "Pull request footer from {workflow_name}", config.CreatePullRequests.BodyFooter)
 
-	issueConfig := issueHandlerRegistry["create_issue"](config)
+	issueConfig := runtimeSafeOutputBuilder("create_issue")(config)
 	assert.Equal(t, "Issue footer from {workflow_name}", issueConfig["body_footer"])
 
-	pullRequestConfig := pullRequestHandlerRegistry["create_pull_request"](config)
+	pullRequestConfig := runtimeSafeOutputBuilder("create_pull_request")(config)
 	assert.Equal(t, "Pull request footer from {workflow_name}", pullRequestConfig["body_footer"])
 
-	workflowData := &WorkflowData{Name: "Test", SafeOutputs: config}
+	workflowData := &WorkflowData{DisplayName: "Test", SafeOutputs: config}
 	var steps []string
 	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
 	require.Len(t, steps, 1)
@@ -111,7 +111,7 @@ func TestAddCommentFooterConfiguration(t *testing.T) {
 		assert.False(t, *config.Footer, "Global footer should be false")
 
 		workflowData := &WorkflowData{
-			Name:        "Test",
+			DisplayName: "Test",
 			SafeOutputs: config,
 		}
 		var steps []string
@@ -161,7 +161,7 @@ func TestGlobalFooterConfiguration(t *testing.T) {
 
 		// Verify global footer is propagated to handlers
 		workflowData := &WorkflowData{
-			Name:        "Test",
+			DisplayName: "Test",
 			SafeOutputs: config,
 		}
 		var steps []string
@@ -229,7 +229,7 @@ func TestGlobalFooterConfiguration(t *testing.T) {
 
 		// Verify in handler config
 		workflowData := &WorkflowData{
-			Name:        "Test",
+			DisplayName: "Test",
 			SafeOutputs: config,
 		}
 		var steps []string
@@ -262,7 +262,7 @@ func TestGlobalFooterConfiguration(t *testing.T) {
 func TestFooterInHandlerConfig(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{

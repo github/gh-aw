@@ -13,7 +13,7 @@ import (
 // scanner in order, without short-circuiting, and without depending on the
 // underlying external tool binaries/Docker images being available.
 var (
-	runBatchActionlintOnFiles   = RunActionlintOnFiles
+	runBatchActionlintOnFiles   = runActionlintBatch
 	runBatchZizmorOnFiles       = RunZizmorOnFiles
 	runBatchDryRunZizmorOnFiles = func(files []string, verbose, strict bool) error {
 		return runZizmorOnFilesWithOptions(files, verbose, strict, zizmorResultOptions{dryRun: true})
@@ -62,7 +62,7 @@ func runBatchLinters(ctx context.Context, config CompileConfig, opts batchToolsO
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		err := runBatchActionlintOnFiles(ctx, opts.lockFilesForActionlint, config.Verbose && !config.JSONOutput, config.Strict)
+		err := runBatchActionlintOnFiles(ctx, opts.lockFilesForActionlint, config.Verbose && !config.JSONOutput, config.Strict, config.actionlintStats)
 		err = opts.recordResult("actionlint", len(opts.lockFilesForActionlint), err)
 		if err != nil {
 			if config.Strict && firstErr == nil {

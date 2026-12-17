@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/gitutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 func TestIsValidFullSHA(t *testing.T) {
@@ -168,24 +169,24 @@ func TestValidateFeatures(t *testing.T) {
 		},
 		{
 			name:        "nil features",
-			data:        &WorkflowData{Features: nil},
+			data:        &WorkflowData{WorkflowPolicy: workflowpolicy.Resolved{Features: nil}},
 			expectError: false,
 		},
 		{
 			name: "valid action-tag",
 			data: &WorkflowData{
-				Features: map[string]any{
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"action-tag": "2d4c6ce24c55704d72ec674d1f5c357831435180",
-				},
+				}},
 			},
 			expectError: false,
 		},
 		{
 			name: "invalid action-tag - short SHA",
 			data: &WorkflowData{
-				Features: map[string]any{
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"action-tag": "5c3428a",
-				},
+				}},
 			},
 			expectError: true,
 			errorMsg:    "action-tag must be a full 40-character commit SHA or a version tag",
@@ -193,48 +194,58 @@ func TestValidateFeatures(t *testing.T) {
 		{
 			name: "valid action-tag - version tag",
 			data: &WorkflowData{
-				Features: map[string]any{
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"action-tag": "v2.0.0",
-				},
+				}},
 			},
 			expectError: false,
 		},
 		{
 			name: "empty action-tag is allowed",
 			data: &WorkflowData{
-				Features: map[string]any{
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"action-tag": "",
-				},
+				}},
 			},
 			expectError: false,
 		},
 		{
 			name: "other features should not cause errors",
 			data: &WorkflowData{
-				Features: map[string]any{
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"some-other-feature": "any-value",
 					"firewall":           true,
-				},
+				}},
 			},
 			expectError: false,
 		},
 		{
 			name: "valid action-tag with other features",
 			data: &WorkflowData{
-				Features: map[string]any{
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"action-tag": "2d4c6ce24c55704d72ec674d1f5c357831435180",
 					"firewall":   true,
-				},
+				}},
 			},
 			expectError: false,
 		},
 		{
+			name: "top-level codex features are rejected",
+			data: &WorkflowData{
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+					"codex-daybreak-blue": true,
+				}},
+			},
+			expectError: true,
+			errorMsg:    "must be configured under engine.features",
+		},
+		{
 			name: "disable-xpia-prompt with bash tool - allowed in non-strict mode",
 			data: &WorkflowData{
-				Features: map[string]any{
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"disable-xpia-prompt": true,
-				},
-				ParsedTools: NewTools(map[string]any{
+				}},
+				Tools: NewTools(map[string]any{
 					"bash": true,
 				}),
 			},

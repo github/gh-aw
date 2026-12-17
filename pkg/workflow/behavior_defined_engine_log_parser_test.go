@@ -69,8 +69,8 @@ func TestBehaviorDefinedEngineLogParser_WriteStep(t *testing.T) {
 		engine, err := NewBehaviorDefinedEngine(def)
 		require.NoError(t, err)
 
-		workflowData := &WorkflowData{Name: "test"}
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		workflowData := &WorkflowData{DisplayName: "test"}
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 		// Steps: [log-parser write, execution]
 		require.GreaterOrEqual(t, len(steps), 2, "should generate log-parser write step and execution step")
@@ -87,8 +87,8 @@ func TestBehaviorDefinedEngineLogParser_WriteStep(t *testing.T) {
 		engine, err := NewBehaviorDefinedEngine(def)
 		require.NoError(t, err)
 
-		workflowData := &WorkflowData{Name: "test"}
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		workflowData := &WorkflowData{DisplayName: "test"}
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.GreaterOrEqual(t, len(steps), 2)
 
 		logParserStepContent := strings.Join(steps[0], "\n")
@@ -111,8 +111,8 @@ func TestBehaviorDefinedEngineLogParser_WriteStep(t *testing.T) {
 		engine, err := NewBehaviorDefinedEngine(def)
 		require.NoError(t, err)
 
-		workflowData := &WorkflowData{Name: "test"}
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		workflowData := &WorkflowData{DisplayName: "test"}
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 		// Only execution step, no log-parser write step
 		require.Len(t, steps, 1)
@@ -135,8 +135,8 @@ func TestBehaviorDefinedEngineLogParser_WithHarnessAndLogParser(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
 
-	workflowData := &WorkflowData{Name: "test"}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+	workflowData := &WorkflowData{DisplayName: "test"}
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 	// Steps: [harness write, log-parser write, execution]
 	require.Len(t, steps, 3, "should generate harness write, log-parser write, and execution steps")

@@ -12,17 +12,9 @@ var toolsValidationLog = logger.New("workflow:tools_validation")
 
 // validateBashToolConfig validates that bash tool configuration is explicit (not nil/anonymous)
 func validateBashToolConfig(tools *Tools, workflowName string) error {
-	if tools == nil {
-		return nil
-	}
-
-	// Check if bash is present in the raw map but Bash field is nil
-	// This indicates the anonymous syntax (bash:) was used
-	if rawMap := tools.ToMap(); rawMap != nil {
-		if _, hasBash := rawMap["bash"]; hasBash && tools.Bash == nil {
-			toolsValidationLog.Printf("Invalid bash tool configuration in workflow: %s", workflowName)
-			return errors.New("invalid bash tool configuration: anonymous syntax 'bash:' is not supported. Use 'bash: true' (enable all commands), 'bash: false' (disable), or 'bash: [\"cmd1\", \"cmd2\"]' (specific commands). Run 'gh aw fix' to automatically migrate")
-		}
+	if tools != nil && tools.InvalidBash {
+		toolsValidationLog.Printf("Invalid bash tool configuration in workflow: %s", workflowName)
+		return errors.New("invalid bash tool configuration: anonymous syntax 'bash:' is not supported. Use 'bash: true' (enable all commands), 'bash: false' (disable), or 'bash: [\"cmd1\", \"cmd2\"]' (specific commands). Run 'gh aw fix' to automatically migrate")
 	}
 
 	return nil
@@ -34,15 +26,11 @@ func validateBashToolConfig(tools *Tools, workflowName string) error {
 // cli-proxy mounts MCP servers as CLI executables on PATH, and tools.github.mode: gh-proxy
 // routes GitHub reads through the gh CLI. Without bash the agent cannot call either path, so the
 // generated prompt would point at unusable tools.
-//
-// tools is the merged tools map before default-tool resolution, so an explicit "bash: false"
-// is still visible.
-func validateCLIProxyBashCompatibility(tools map[string]any, workflowName string) error {
-	if !isBashExplicitlyRefused(tools) {
+func validateCLIProxyBashCompatibility(tools *Tools, workflowName string) error {
+	if !tools.BashRefused() {
 		return nil
 	}
-	cliProxy, hasCLIProxy := tools["cli-proxy"]
-	if enabled, ok := cliProxy.(bool); hasCLIProxy && ok && enabled {
+	if tools.CLIProxy {
 		toolsValidationLog.Printf("cli-proxy enabled with bash disabled in workflow: %s", workflowName)
 		return NewValidationError(
 			"tools.cli-proxy",
@@ -51,11 +39,11 @@ func validateCLIProxyBashCompatibility(tools map[string]any, workflowName string
 			"Set 'tools.cli-proxy: false' (MCP servers stay reachable as MCP tools), or enable bash:\n\ntools:\n  bash: [\"cat\", \"ls\", \"grep\"]\n  cli-proxy: true\n\nRun 'gh aw fix' to apply this change automatically.",
 		)
 	}
-	if mode, enabled := IsGitHubCLIProxyMode(tools); enabled {
+	if tools.GitHub != nil && isCLIProxyMode(string(tools.GitHub.Mode)) {
 		toolsValidationLog.Printf("github gh-proxy mode enabled with bash disabled in workflow: %s", workflowName)
 		return NewValidationError(
 			"tools.github.mode",
-			mode,
+			string(tools.GitHub.Mode),
 			"'tools.github.mode: gh-proxy' requires shell access, but 'tools.bash' is disabled: GitHub gh-proxy reads can only be invoked from a shell",
 			"Set 'tools.github.mode: local' (GitHub reads stay reachable through MCP), or enable bash:\n\ntools:\n  bash: [\"cat\", \"ls\", \"grep\"]\n  github:\n    mode: gh-proxy\n\nRun 'gh aw fix' to apply this change automatically.",
 		)
@@ -97,6 +85,10 @@ func IsGitHubCLIProxyMode(tools map[string]any) (string, bool) {
 	if !ok {
 		return fmt.Sprintf("%v", modeValue), false
 	}
+	return mode, isCLIProxyMode(mode)
+}
+
+func isCLIProxyMode(mode string) bool {
 	normalized := strings.ToLower(strings.TrimSpace(mode))
-	return mode, normalized == string(GitHubMCPModeGHProxy) || normalized == string(GitHubMCPModeCLI)
+	return normalized == string(GitHubMCPModeGHProxy) || normalized == string(GitHubMCPModeCLI)
 }

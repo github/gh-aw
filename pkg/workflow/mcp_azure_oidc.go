@@ -12,8 +12,9 @@ func validateHTTPMCPAzureOIDCGateway(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}
-	for _, name := range sliceutil.SortedKeys(data.Tools) {
-		tool, ok := data.Tools[name].(map[string]any)
+	tools := data.Tools.MCPConnectionTools()
+	for _, name := range sliceutil.SortedKeys(tools) {
+		tool, ok := tools[name].(map[string]any)
 		if !ok {
 			continue
 		}
@@ -27,8 +28,7 @@ func validateHTTPMCPAzureOIDCGateway(data *WorkflowData) error {
 		if config.Type != "http" || config.Auth == nil || config.Auth.Provider != "azure" {
 			continue
 		}
-		if data.SandboxConfig != nil && data.SandboxConfig.MCP != nil {
-			gateway := data.SandboxConfig.MCP
+		if gateway := data.Sandbox.MCP; gateway != nil {
 			if gateway.Container != "" && gateway.Container != constants.DefaultMCPGatewayContainer {
 				if !isFullSemanticVersion(gateway.Version) {
 					return fmt.Errorf("mcp-servers.%s.auth.provider: azure requires an explicit sandbox.mcp.version with a full semantic version for a custom gateway build supporting Azure federation", name)

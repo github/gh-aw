@@ -37,7 +37,7 @@ func sessionDurableFiles(engine string) []string {
 }
 
 func sessionDurableExecutionPlan(engine CodingAgentEngine, data *WorkflowData, logFile string, pins actionPinServices) (*DurableExecutionPlan, error) {
-	config := data.EngineConfig
+	config := data.Engine
 	if config == nil || config.Durable == nil {
 		return nil, fmt.Errorf("engine %q durable execution requires engine.durable", engine.GetID())
 	}
@@ -54,7 +54,7 @@ func sessionDurableExecutionPlan(engine CodingAgentEngine, data *WorkflowData, l
 			return nil, errors.New("copilot durable execution cannot override COPILOT_HOME because it collects the native session directory")
 		}
 	}
-	steps := getEngineExecutionStepsWithPins(engine, data, logFile, pins)
+	steps := getEngineExecutionStepsWithPins(engine, newMainEngineRun(data, pins, nil), logFile, pins)
 	if engine.GetID() == "copilot" {
 		steps = append(steps, durableSessionStep(data, "capture-copilot"))
 	}
@@ -86,7 +86,7 @@ func validateDurableSessionArgs(engine string, args []string) error {
 }
 
 func durableSessionStep(data *WorkflowData, operation string) GitHubActionStep {
-	files, err := json.Marshal(sessionDurableFiles(data.EngineConfig.ID))
+	files, err := json.Marshal(sessionDurableFiles(data.Engine.ID))
 	if err != nil {
 		panic(fmt.Sprintf("BUG: cannot encode durable session files: %v", err))
 	}
@@ -105,9 +105,9 @@ func durableSessionStep(data *WorkflowData, operation string) GitHubActionStep {
 		"        if: " + condition,
 		`        run: node "${RUNNER_TEMP}/gh-aw/actions/durable_session.cjs" ` + operation,
 		"        env:",
-		"          GH_AW_DURABLE_ENGINE: " + data.EngineConfig.ID,
+		"          GH_AW_DURABLE_ENGINE: " + data.Engine.ID,
 		"          GH_AW_DURABLE_FILES: " + strconv.Quote(string(files)),
-		"          GH_AW_DURABLE_SESSION_DIR: " + durableSessionDirectory(data.EngineConfig.ID),
+		"          GH_AW_DURABLE_SESSION_DIR: " + durableSessionDirectory(data.Engine.ID),
 		"          GH_AW_DURABLE_RESUMED: ${{ steps.durable_checkpoint.outputs.restored == 'true' && 'true' || 'false' }}",
 	}
 	if operation == "capture-copilot" {
@@ -167,8 +167,8 @@ func (e *PiEngine) getDurableExecutionPlan(data *WorkflowData, logFile string, p
 	return sessionDurableExecutionPlan(e, data, logFile, pins)
 }
 
-func applyDurableSessionEnv(env map[string]string, data *WorkflowData) {
-	engine := data.EngineConfig.ID
+func applyDurableSessionEnv(env map[string]string, data *EngineRun) {
+	engine := data.EngineConfig().ID
 	root := durableSessionDirectory(engine)
 	env["GH_AW_DURABLE_ENGINE"] = engine
 	env["GH_AW_DURABLE_SESSION_DIR"] = root

@@ -98,22 +98,24 @@ Visible approved instruction.
 					result, err := parser.ProcessImportsFromFrontmatterWithSource(
 						map[string]any{"imports": []any{entry}}, workflows, cache, "", "")
 					require.NoError(t, err)
-					require.NoError(t, scanImportedMarkdownFiles(result.ImportedFiles, workflows, cache))
+					require.NoError(t, scanImportedMarkdownFiles(diagnosticSink{}, result.ImportedFiles, workflows, cache))
 					require.NotContains(t, result.MergedMarkdown, "HIDDEN_DOCUMENTATION_PAYLOAD")
 					require.NotContains(t, result.MergedMarkdown, "ESCAPED_")
 					compiler := NewCompiler()
 					compiler.markdownPath = filepath.Join(workflows, "main.md")
 					data := &WorkflowData{
-						PromptImports:    result.PromptImports,
-						ImportedMarkdown: result.MergedMarkdown,
-						ImportPaths:      result.ImportPaths,
-						ImportInputs:     result.ImportInputs,
-						InlinedImports:   mode.inline,
+						Prompt: PromptConfig{
+							InlinedImports:   mode.inline,
+							PromptImports:    result.PromptImports,
+							ImportedMarkdown: result.MergedMarkdown,
+							ImportPaths:      result.ImportPaths,
+						},
+						Document: WorkflowDocument{ImportInputs: result.ImportInputs},
 					}
 					if mode.legacy {
-						data.PromptImports = nil
+						data.Prompt.PromptImports = nil
 					}
-					chunks, mappings, err := compiler.processPromptImportEntries(data)
+					chunks, mappings, err := compiler.processPromptImportEntries(compiler.markdownPath, data)
 					require.NoError(t, err)
 					require.Empty(t, mappings, "omitted documentation must not create expression bindings")
 					if mode.payload != "" {

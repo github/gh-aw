@@ -1,22 +1,15 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
+)
 
 var createCheckRunLog = logger.New("workflow:create_check_run")
 
-// CreateCheckRunOutputConfig holds optional static defaults for the check run output fields
-type CreateCheckRunOutputConfig struct {
-	Title   string `yaml:"title,omitempty"`   // Optional fallback title (max 256 chars)
-	Summary string `yaml:"summary,omitempty"` // Optional fallback summary (max 65535 chars)
-}
+type CreateCheckRunOutputConfig = model.CreateCheckRunOutputConfig
 
-// CreateCheckRunConfig holds configuration for creating GitHub Check Runs from agent output
-type CreateCheckRunConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-	Target               string                      `yaml:"target,omitempty"` // Target pull request for check run attachment: "triggering", "*", or explicit PR number
-	Name                 string                      `yaml:"name,omitempty"`   // Check run name shown in the GitHub Checks UI
-	Output               *CreateCheckRunOutputConfig `yaml:"output,omitempty"` // Optional static output defaults
-}
+type CreateCheckRunConfig = model.CreateCheckRunConfig
 
 // parseCreateCheckRunConfig handles create-check-run configuration
 func (c *Compiler) parseCreateCheckRunConfig(outputMap map[string]any) *CreateCheckRunConfig {

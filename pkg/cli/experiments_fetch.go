@@ -18,6 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 )
 
 type evalResultRecord struct {
@@ -196,19 +197,7 @@ func loadLocalExperimentConfigs(experimentName string) experimentFrontmatterResu
 		return experimentFrontmatterResult{}
 	}
 
-	cfg, err := workflow.ParseFrontmatterConfig(result.Frontmatter)
-	if err != nil {
-		experimentsLog.Printf("Failed to parse frontmatter config from %s: %v", filePath, err)
-		return experimentFrontmatterResult{}
-	}
-
-	evals, graders := parseExperimentMetricConfigs(result.Frontmatter, filePath)
-
-	return experimentFrontmatterResult{
-		ExperimentConfigs: cfg.ExperimentConfigs,
-		Evals:             evals,
-		Graders:           graders,
-	}
+	return parseExperimentFrontmatter(result.Frontmatter, filePath)
 }
 
 // loadRemoteExperimentConfigs fetches the workflow .md file from the repository default branch
@@ -255,20 +244,10 @@ func loadRemoteExperimentConfigs(repoOverride, experimentName string) experiment
 			continue
 		}
 
-		cfg, err := workflow.ParseFrontmatterConfig(result.Frontmatter)
-		if err != nil {
-			continue
-		}
-
-		evals, graders := parseExperimentMetricConfigs(result.Frontmatter, apiPath)
-
+		cfg := parseExperimentFrontmatter(result.Frontmatter, apiPath)
 		if len(cfg.ExperimentConfigs) > 0 {
 			experimentsLog.Printf("Loaded remote configs from %s", apiPath)
-			return experimentFrontmatterResult{
-				ExperimentConfigs: cfg.ExperimentConfigs,
-				Evals:             evals,
-				Graders:           graders,
-			}
+			return cfg
 		}
 	}
 
@@ -284,10 +263,17 @@ func isSafeRemoteExperimentName(experimentName string) bool {
 	return true
 }
 
-func parseExperimentMetricConfigs(
-	frontmatter map[string]any,
-	source string,
-) (evals.Config, *workflow.GradersConfig) {
+func parseExperimentFrontmatter(frontmatter map[string]any, source string) experimentFrontmatterResult {
+	// Invalid workflows must not filter historical counts against current variants.
+	if _, err := workflow.ParseFrontmatterConfig(frontmatter); err != nil {
+		experimentsLog.Printf("Failed to parse frontmatter config from %s: %v", source, err)
+		return experimentFrontmatterResult{}
+	}
+	cfg, err := experiments.Decode(frontmatter[experiments.FieldName])
+	if err != nil {
+		experimentsLog.Printf("Failed to parse experiments from %s: %v", source, err)
+		return experimentFrontmatterResult{}
+	}
 	evalsCfg, err := evals.Decode(frontmatter[evals.FieldName])
 	if err != nil {
 		experimentsLog.Printf("Failed to parse evals config from %s: %v", source, err)
@@ -296,7 +282,7 @@ func parseExperimentMetricConfigs(
 	if err != nil {
 		experimentsLog.Printf("Failed to parse graders config from %s: %v", source, err)
 	}
-	return evalsCfg, graders
+	return experimentFrontmatterResult{ExperimentConfigs: cfg.Experiments, Evals: evalsCfg, Graders: graders}
 }
 
 // findRemoteWorkflowFilenameForExperiment lists .md files in .github/workflows/ via the

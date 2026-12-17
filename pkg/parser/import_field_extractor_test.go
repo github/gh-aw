@@ -279,9 +279,13 @@ imports:
 	importsResult, err := ProcessImportsFromFrontmatterWithSource(result.Frontmatter, tmpDir, nil, "", "")
 	require.NoError(t, err, "ProcessImportsFromFrontmatterWithSource should succeed")
 
-	assert.NotEmpty(t, importsResult.MergedGraders, "MergedGraders should be populated from shared .md import")
-	assert.Contains(t, importsResult.MergedGraders, "custom-score", "MergedGraders should contain the imported grader")
-	assert.Contains(t, importsResult.MergedGraders, "lower_is_better", "MergedGraders should contain grader metadata")
+	require.Len(t, importsResult.Frontmatters, 1, "Frontmatters should contain the shared .md import")
+	assert.Equal(t, "shared/grader.md", importsResult.Frontmatters[0].Path, "Frontmatter entry should track the import path")
+	gradersMap, ok := importsResult.Frontmatters[0].Frontmatter["graders"].(map[string]any)
+	require.True(t, ok, "Frontmatter graders should be a map")
+	customScore, ok := gradersMap["custom-score"].(map[string]any)
+	require.True(t, ok, "Imported graders should contain custom-score")
+	assert.Equal(t, "lower_is_better", customScore["direction"], "Imported grader should preserve metadata")
 }
 
 // TestEnvFieldConflictBetweenImports verifies that defining the same env var in two different
@@ -364,12 +368,12 @@ engine: claude
 		sectionName: "",
 		inputs:      nil,
 	}
-	err = state.extractImportFields(content, item, true)
+	err = state.extractImportFields(content, item, nil)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file without inputs")
 
-	// Verify engine was extracted from the cached frontmatter
-	assert.NotEmpty(t, state.acc.engines, "engines should be populated from cached builtin file")
-	assert.Contains(t, state.acc.engines[0], "claude", "engine should be 'claude' from the builtin file")
+	// Verify engine was preserved on the ordered frontmatter from the cached builtin file
+	require.Len(t, state.acc.frontmatters, 1, "frontmatters should be populated from cached builtin file")
+	assert.Equal(t, "claude", state.acc.frontmatters[0].Frontmatter["engine"], "engine should be 'claude' from the builtin file")
 }
 
 // TestExtractAllImportFields_BuiltinWithInputsBypassesCache verifies that builtin files
@@ -400,12 +404,12 @@ engine: copilot
 		sectionName: "",
 		inputs:      map[string]any{"key": "value"},
 	}
-	err = state.extractImportFields(content, item, true)
+	err = state.extractImportFields(content, item, nil)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file with inputs")
 
-	// Verify engine was still extracted (from direct parse, not cache)
-	assert.NotEmpty(t, state.acc.engines, "engines should be populated even when bypassing cache")
-	assert.Contains(t, state.acc.engines[0], "copilot", "engine should be 'copilot' from the builtin file")
+	// Verify engine was still preserved on the ordered frontmatter (from direct parse, not cache)
+	require.Len(t, state.acc.frontmatters, 1, "frontmatters should be populated even when bypassing cache")
+	assert.Equal(t, "copilot", state.acc.frontmatters[0].Frontmatter["engine"], "engine should be 'copilot' from the builtin file")
 }
 
 func TestValidateImportInputType_Number(t *testing.T) {

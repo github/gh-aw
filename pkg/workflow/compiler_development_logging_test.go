@@ -24,17 +24,11 @@ import (
 func TestDryRunMutationLogging(t *testing.T) {
 	if os.Getenv("GH_AW_TEST_DRY_RUN_LOGGING") == "1" {
 		data := &WorkflowData{
-			On:                      "on: push\n",
-			LabelCommandRemoveLabel: true,
-			AdaptiveRouting:         true,
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
+				YAML: "on: push\n",
 				TriggerAccess: triggeraccess.Config{
 					Roles: []string{"all"},
 					Bots:  []string{"trusted-bot"},
-				},
-				Observability: observability.Resolved{
-					State:     observability.StateConfigured,
-					Endpoints: []observability.ResolvedEndpoint{{URL: "private-endpoint-canary"}},
 				},
 				ActivationFeedback: activationfeedback.Config{
 					Reaction: activationfeedback.ReactionConfig{
@@ -44,42 +38,47 @@ func TestDryRunMutationLogging(t *testing.T) {
 					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 					LockForAgent:  true,
 				},
-				DailyAICredits: dailyaicredits.Resolved{
-					Limit:    "25",
-					Explicit: true,
-				},
 				Commands: commands.Config{
 					Label: commands.LabelConfig{
 						Names:       []string{"triage"},
 						RemoveLabel: true,
 					},
 				},
+			},
+			Observability: observability.Resolved{
+				State:     observability.StateConfigured,
+				Endpoints: []observability.ResolvedEndpoint{{URL: "private-endpoint-canary"}},
+			},
+			DailyAICredits: dailyaicredits.Resolved{
+				Limit:    "25",
+				Explicit: true,
+			},
+			Tools: &Tools{
+				GitHub:    &GitHubToolConfig{ReadOnly: false},
 				WorkQueue: workQueueObserverSlice(),
 				Memory: memory.Config{
 					Cache: &memory.CacheConfig{Caches: []memory.CacheEntry{{ID: "test"}}},
 					Drive: &memory.DriveConfig{Drives: []memory.DriveEntry{{ID: "test"}}},
 				},
-				ModelPolicy: modelpolicy.Resolved{
-					AdaptiveRouting: true,
-				},
 			},
-			Env:               "env:\n  OTEL_SERVICE_NAME: private-env-canary\n  KEEP: unchanged\n",
-			EnvSources:        map[string]string{"OTEL_SERVICE_NAME": "private-source-canary"},
-			ParsedFrontmatter: &FrontmatterConfig{},
-			RawFrontmatter: map[string]any{
-				"observability":        map[string]any{"endpoint": "private-config-canary"},
-				"max-daily-ai-credits": 25,
+			ModelPolicy: modelpolicy.Resolved{
+				AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true},
 			},
-			EngineConfig:      &EngineConfig{},
-			Tools:             map[string]any{"github": true},
-			SafeOutputs:       &SafeOutputsConfig{NoOp: &NoOpConfig{}},
-			CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "test"}}},
-			DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "test"}}},
+			Env: WorkflowEnv{
+				YAML:    "env:\n  OTEL_SERVICE_NAME: private-env-canary\n  KEEP: unchanged\n",
+				Sources: map[string]string{"OTEL_SERVICE_NAME": "private-source-canary"},
+			},
+			Labels:      []string{"private-config-canary"},
+			Engine:      &EngineConfig{},
+			SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 		}
-		compiler := NewCompiler()
-		compiler.SetDryRun(true)
+		compiler := NewFileCompiler(CompilerOptions{DryRun: true})
+		compiler.startJobTracking()
 		prepared, err := compiler.prepareDryRunWorkflowData(data)
 		require.NoError(t, err)
+		assert.True(t, data.Tools.WorkQueue.Enabled())
+		assert.False(t, data.Tools.Memory.Cache.Caches[0].RestoreOnly)
+		assert.False(t, data.Tools.Memory.Drive.Drives[0].RestoreOnly)
 		repeated, err := compiler.prepareDryRunWorkflowData(prepared)
 		require.NoError(t, err)
 		assert.Equal(t, prepared, repeated)
@@ -94,22 +93,22 @@ func TestDryRunMutationLogging(t *testing.T) {
 	command.Env = append(os.Environ(), "DEBUG=workflow:compiler_development", "DEBUG_COLORS=0", "GH_AW_TEST_DRY_RUN_LOGGING=1")
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, string(output))
+	assert.NotContains(t, string(output), "Slices.")
 	for _, path := range []string{
-		"DryRun", "Slices.TriggerAccess.Roles", "Slices.TriggerAccess.Bots", "Slices.ActivationFeedback.Reaction.Type", "Slices.ActivationFeedback.Reaction.RemoveOnComplete",
-		"Slices.ActivationFeedback.StatusComment.Mode", "Slices.ActivationFeedback.LockForAgent", "Slices.Commands.Label.RemoveLabel", "LabelCommandRemoveLabel",
-		"Slices.ModelPolicy.AdaptiveRouting", "AdaptiveRouting", "Slices.Observability.Endpoints", "Slices.Observability.Suppressed", "RawFrontmatter.max-daily-ai-credits",
-		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "EngineConfig.MaxAICredits", "Tools.github", "Slices.WorkQueue.DryRunSuppressed",
-		"SafeOutputs.Staged", "SafeOutputs.NoOp.ReportAsIssue", "EnvSources.OTEL_SERVICE_NAME",
-		"Slices.Memory.Cache.Caches[0].RestoreOnly", "Slices.Memory.Drive.Drives[0].RestoreOnly",
-		"CacheMemoryConfig.Caches[0].RestoreOnly", "DriveMemoryConfig.Drives[0].RestoreOnly",
-		"OTEL_SERVICE_NAME", "RawFrontmatter.on", "push_custom",
+		"Triggers.TriggerAccess.Roles", "Triggers.TriggerAccess.Bots", "Triggers.ActivationFeedback.Reaction.Type", "Triggers.ActivationFeedback.Reaction.RemoveOnComplete",
+		"Triggers.ActivationFeedback.StatusComment.Mode", "Triggers.ActivationFeedback.LockForAgent", "Triggers.Commands.Label.RemoveLabel",
+		"ModelPolicy.AdaptiveSetting.Enabled", "Observability.Endpoints", "Observability.State",
+		"DailyAICredits.Limit", "DailyAICredits.Disabled", "Budgets.MaxAICredits.Numeric", "Tools.GitHub.ReadOnly", "Tools.WorkQueue.Config.Enabled",
+		"SafeOutputs.Staged", "SafeOutputs.NoOp.ReportAsIssue", "Env.Sources.OTEL_SERVICE_NAME",
+		"Tools.Memory.Cache.Caches[0].RestoreOnly", "Tools.Memory.Drive.Drives[0].RestoreOnly",
+		"OTEL_SERVICE_NAME", "Triggers.YAML", "push_custom",
 	} {
 		assert.Contains(t, string(output), path)
 	}
 	for _, secret := range []string{"private-endpoint-canary", "private-env-canary", "private-source-canary", "private-config-canary"} {
 		assert.NotContains(t, string(output), secret)
 	}
-	for _, mutation := range []string{`Dry-run mutation: "Slices.TriggerAccess.Roles"`, `removed env key "OTEL_SERVICE_NAME"`, `disable job "push_custom"`} {
+	for _, mutation := range []string{`Dry-run mutation: "Triggers.TriggerAccess.Roles"`, `removed env key "OTEL_SERVICE_NAME"`, `disable job "push_custom"`} {
 		assert.Equal(t, 1, strings.Count(string(output), mutation), "repeated preparation must not duplicate mutation logs")
 	}
 }

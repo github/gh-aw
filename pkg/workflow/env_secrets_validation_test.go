@@ -160,6 +160,54 @@ Say hello.
 	})
 }
 
+func TestCompileEngineEmptyIDFallbackModelsDoesNotPanic(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "empty-id-fallback.md")
+	content := `---
+on: workflow_dispatch
+permissions:
+  contents: read
+strict: false
+engine:
+  id: ""
+  fallback-models: [gpt-5.2]
+  env:
+    PLAIN_FLAG: "1"
+---
+Say hello.
+`
+	require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+	_, err := NewCompiler().ParseWorkflowString(content, path)
+	require.NoError(t, err)
+}
+
+func TestCompileEngineAuthSecretAllowedInStrictMode(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "auth-secret-strict.md")
+	content := `---
+on: workflow_dispatch
+permissions:
+  contents: read
+  id-token: write
+strict: true
+engine:
+  id: copilot
+  auth:
+    type: github-oidc
+    provider: azure
+    azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+    azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+    azure-scope: https://ai.gateway.azure.com/.default
+---
+Say hello.
+`
+	require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+	data, err := NewCompiler().ParseWorkflowString(content, path)
+	require.NoError(t, err)
+	require.NotNil(t, data.Engine)
+	assert.Equal(t, "${{ secrets.AZURE_TENANT_ID }}", data.Engine.Env["AWF_AUTH_AZURE_TENANT_ID"])
+}
+
 func TestCompileEnvCredentialReferences(t *testing.T) {
 	tests := []struct {
 		name         string

@@ -40,12 +40,23 @@ timeout-minutes: 45
 steps:
   - name: Restore legacy and immutable Claim memory read-only
     uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+    env:
+      GH_AW_WORK_QUEUE_TOKEN: ${{ github.token }}
     with:
       script: |
         const fs = require("node:fs");
         const path = require("node:path");
-        const { restoreESLintMemory } = require(`${process.env.RUNNER_TEMP}/gh-aw/actions/work_queue_restore_memory.cjs`);
-        const history = await restoreESLintMemory(github);
+        const { execFileSync } = require("node:child_process");
+        const restored = execFileSync(path.join(process.env.RUNNER_TEMP, "gh-aw/gh-aw"), [
+          "work-queue", "memory", "restore",
+          "--repository", "github/gh-aw",
+          "--repository-id", "1036865607",
+          "--legacy-ref", "heads/memory/eslint-refiner",
+          "--legacy-base", "46b68a61c366a01d86dc319b8e689d09a48bad04",
+          "--snapshot-prefix", "heads/memory/eslint-refiner-runs/claims/",
+          "--file", "eslint-refiner.json",
+        ], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+        const history = JSON.parse(restored);
         const directory = "/tmp/gh-aw/agent/eslint-refiner-memory";
         fs.mkdirSync(directory, { recursive: true });
         fs.writeFileSync(path.join(directory, "history.json"), JSON.stringify(history) + "\n", { mode: 0o400 });

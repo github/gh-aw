@@ -4,6 +4,8 @@ package workflow
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -12,20 +14,47 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
+	c := NewAuthorizationVerificationCompiler(t.TempDir())
+	build := &WorkflowData{}
+	require.NoError(t, c.resetForCompile(build, c.inputsFor("build.md")))
+	registry := c.engineRegistry
+	_, err := c.ResolveEffectiveEngineConfig("---\nengine: copilot\n---\n", "inspect.md")
+	require.NoError(t, err)
+	require.Same(t, registry, c.engineRegistry)
+
+	source := &WorkflowData{}
+	frontmatter := map[string]any{
+		"pre-steps": []any{map[string]any{"uses": "unknown-org/source-action@v1"}},
+	}
+	require.NoError(t, c.processAndMergePreSteps(frontmatter, source, nil))
+	require.Len(t, source.Document.UnresolvedActions, 1)
+	assert.Equal(t, "unknown-org/source-action", source.Document.UnresolvedActions[0].Repo)
+	assert.Empty(t, c.buildCompileResult(build).ActionResolutionFailures)
+}
+
 func TestProcessAndMergePreStepSections(t *testing.T) {
 	for _, section := range []string{"pre-steps", "pre-agent-steps"} {
 		t.Run(section, func(t *testing.T) {
-			process := func(frontmatter map[string]any, data *WorkflowData, imported string) error {
+			process := func(frontmatter map[string]any, data *WorkflowData, imported any) error {
 				compiler := NewCompiler()
+				importedFM := map[string]any{
+					"pre-steps":       []any{map[string]any{"run": "echo wrong import"}},
+					"pre-agent-steps": []any{map[string]any{"run": "echo wrong import"}},
+				}
+				if imported == nil {
+					delete(importedFM, section)
+				} else {
+					importedFM[section] = imported
+				}
 				imports := &parser.ImportsResult{
-					MergedPreSteps:      "- run: echo wrong import\n",
-					MergedPreAgentSteps: "- run: echo wrong import\n",
+					Frontmatters: []parser.ImportedFrontmatter{
+						{Path: "shared.md", Frontmatter: importedFM},
+					},
 				}
 				if section == "pre-steps" {
-					imports.MergedPreSteps = imported
 					return compiler.processAndMergePreSteps(frontmatter, data, imports)
 				}
-				imports.MergedPreAgentSteps = imported
 				return compiler.processAndMergePreAgentSteps(frontmatter, data, imports)
 			}
 			output := func(data *WorkflowData) string {
@@ -63,7 +92,7 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 						map[string]any{"id": "script", "run": "echo first\necho second\n", "shell": "bash"},
 					},
 				}
-				require.NoError(t, process(frontmatter, data, "- id: imported\n  uses: "+action+"\n"))
+				require.NoError(t, process(frontmatter, data, []any{map[string]any{"id": "imported", "uses": action}}))
 				result := output(data)
 				pin, err := getActionPinWithData("actions/checkout", latest.Version, data)
 				require.NoError(t, err)
@@ -92,13 +121,13 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 			for _, tc := range []struct {
 				name     string
 				main     any
-				imported string
+				imported any
 				want     string
 			}{
 				{name: "absent"},
-				{name: "empty lists", main: []any{}, imported: "[]"},
+				{name: "empty lists", main: []any{}, imported: []any{}},
 				{name: "non-list main", main: "not a list"},
-				{name: "import only", imported: "- run: echo imported\n", want: "echo imported"},
+				{name: "import only", imported: []any{map[string]any{"run": "echo imported"}}, want: "echo imported"},
 				{name: "main only", main: []any{map[string]any{"run": "echo main"}}, want: "echo main"},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
@@ -119,14 +148,14 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 			for _, tc := range []struct {
 				name     string
 				main     []any
-				imported string
+				imported any
 				prefix   string
 			}{
-				{name: "malformed import", imported: "invalid: [yaml", prefix: "imported " + section + " YAML is not recognized"},
-				{name: "non-list import", imported: "run: echo test", prefix: "imported " + section + " YAML is not recognized"},
-				{name: "invalid imported step", imported: "- not a step", prefix: "imported " + section + " could not be converted to typed steps"},
+				{name: "non-list string import", imported: "invalid: [yaml", prefix: "imported " + section + " YAML is not recognized"},
+				{name: "non-list map import", imported: map[string]any{"run": "echo test"}, prefix: "imported " + section + " YAML is not recognized"},
+				{name: "invalid imported step", imported: []any{"not a step"}, prefix: "imported " + section + " could not be converted to typed steps"},
 				{name: "invalid main step", main: []any{"not a step"}, prefix: section + " could not be converted to typed steps"},
-				{name: "import pin error", imported: "- uses: gh-aw-test/unversioned-action", prefix: "imported " + section + ": unversioned action"},
+				{name: "import pin error", imported: []any{map[string]any{"uses": "gh-aw-test/unversioned-action"}}, prefix: "imported " + section + ": unversioned action"},
 				{name: "main pin error", main: []any{map[string]any{"uses": "gh-aw-test/unversioned-action"}}, prefix: section + ": unversioned action"},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
@@ -143,28 +172,183 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 func TestSandboxedCopilotSetupStepsAreExpanded(t *testing.T) {
 	data := &WorkflowData{}
 	imports := &parser.ImportsResult{
-		CopilotSetupSteps: "- run: echo setup\n  network:\n    allowed: []\n",
+		YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+			{
+				Path:                "copilot-setup-steps.yml",
+				IsCopilotSetupSteps: true,
+				SetupSteps: []any{
+					map[string]any{
+						"run":     "echo setup",
+						"network": map[string]any{"allowed": []any{}},
+					},
+				},
+			},
+		},
 	}
-	require.NoError(t, NewCompiler().processAndMergeSteps(nil, data, imports))
-	require.True(t, data.sandboxedRunStepSections["steps"])
+	c := NewCompiler()
+	require.NoError(t, c.processAndMergeSteps(nil, data, imports))
+	require.True(t, c.sandboxedSteps.sections["steps"])
 	var wrapper map[string][]map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte(data.CustomSteps), &wrapper))
+	require.NoError(t, yaml.Unmarshal([]byte(data.Steps), &wrapper))
 	require.Len(t, wrapper["steps"], 1)
 	assert.Equal(t, sandboxedRunStepShell(), wrapper["steps"][0]["shell"])
 	assert.NotContains(t, wrapper["steps"][0], "network")
-	require.NoError(t, injectSandboxedRunAWFInstall(data))
-	assert.Contains(t, data.CustomSteps, "Install AWF binary for sandboxed run steps")
+	require.NoError(t, c.sandboxedSteps.injectSandboxedRunAWFInstall(data))
+	assert.Contains(t, data.Steps, "Install AWF binary for sandboxed run steps")
 }
 
 func TestSandboxedEnginePrerequisitesFailClosed(t *testing.T) {
-	data := &WorkflowData{}
-	imports := &parser.ImportsResult{
-		MergedPreAgentSteps: "- run: echo ordinary\n",
-		EnginePrerequisites: map[string]parser.EnginePrerequisites{
+	data := &WorkflowData{
+		EnginePrerequisites: map[string]enginePrerequisites{
 			"detector": {PreAgentSteps: "- run: echo isolated\n  network:\n    allowed: []\n"},
+		},
+	}
+	imports := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared.md",
+				Frontmatter: map[string]any{
+					"pre-agent-steps": []any{map[string]any{"run": "echo ordinary"}},
+				},
+			},
 		},
 	}
 	err := NewCompiler().processAndMergePreAgentSteps(nil, data, imports)
 	require.ErrorContains(t, err, "engine detector prerequisites pre-agent-steps")
 	require.ErrorContains(t, err, "would run without AWF")
+}
+
+func TestProcessAndMergeStepOrderings_BFSPreStepsVsDependencyOrderedSteps(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"copilot-setup-steps.yml": `name: Copilot Setup Steps
+on: workflow_dispatch
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    steps:
+      - name: STEP-COPILOT
+        run: echo copilot
+`,
+		"base.md": `---
+pre-steps:
+  - name: PRESTEP-BASE
+    run: echo prestep-base
+steps:
+  - name: STEP-BASE
+    run: echo step-base
+pre-agent-steps:
+  - name: PREAGENT-BASE
+    run: echo preagent-base
+post-steps:
+  - name: POST-BASE
+    run: echo post-base
+---
+`,
+		"child.md": `---
+imports:
+  - base.md
+pre-steps:
+  - name: PRESTEP-CHILD
+    run: echo prestep-child
+steps:
+  - name: STEP-CHILD
+    run: echo step-child
+pre-agent-steps:
+  - name: PREAGENT-CHILD
+    run: echo preagent-child
+post-steps:
+  - name: POST-CHILD
+    run: echo post-child
+---
+`,
+	}
+	for name, content := range files {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600))
+	}
+
+	frontmatter := map[string]any{
+		"imports": []any{"child.md", "copilot-setup-steps.yml"},
+		"pre-steps": []any{
+			map[string]any{"name": "PRESTEP-MAIN", "run": "echo prestep-main"},
+		},
+		"steps": []any{
+			map[string]any{"name": "STEP-MAIN", "run": "echo step-main"},
+		},
+		"pre-agent-steps": []any{
+			map[string]any{"name": "PREAGENT-MAIN", "run": "echo preagent-main"},
+		},
+		"post-steps": []any{
+			map[string]any{"name": "POST-MAIN", "run": "echo post-main"},
+		},
+	}
+
+	importsResult, err := parser.ProcessImportsFromFrontmatterWithSource(frontmatter, dir, nil, "", "")
+	require.NoError(t, err)
+
+	compiler := NewCompiler()
+	data := &WorkflowData{}
+	require.NoError(t, compiler.processAndMergePreSteps(frontmatter, data, importsResult))
+	require.NoError(t, compiler.processAndMergeSteps(frontmatter, data, importsResult))
+	require.NoError(t, compiler.processAndMergePreAgentSteps(frontmatter, data, importsResult))
+	require.NoError(t, compiler.processAndMergePostSteps(frontmatter, data, importsResult))
+
+	stepNames := func(rawYAML, key string) []string {
+		var wrapper map[string][]map[string]any
+		require.NoError(t, yaml.Unmarshal([]byte(rawYAML), &wrapper))
+		names := make([]string, 0, len(wrapper[key]))
+		for _, step := range wrapper[key] {
+			names = append(names, fmt.Sprint(step["name"]))
+		}
+		return names
+	}
+
+	// pre-steps preserve breadth-first import order (child before base), then main.
+	assert.Equal(t, []string{"PRESTEP-CHILD", "PRESTEP-BASE", "PRESTEP-MAIN"}, stepNames(data.PreSteps, "pre-steps"))
+	// steps prepend copilot-setup-steps, then dependency-ordered Markdown imports (base before child), then main.
+	assert.Equal(t, []string{"STEP-COPILOT", "STEP-BASE", "STEP-CHILD", "STEP-MAIN"}, stepNames(data.Steps, "steps"))
+	// pre-agent-steps preserve dependency order (base before child), then main.
+	assert.Equal(t, []string{"PREAGENT-BASE", "PREAGENT-CHILD", "PREAGENT-MAIN"}, stepNames(data.PreAgentSteps, "pre-agent-steps"))
+	// post-steps put main first, then dependency-ordered Markdown imports (base before child).
+	assert.Equal(t, []string{"POST-MAIN", "POST-BASE", "POST-CHILD"}, stepNames(data.PostSteps, "post-steps"))
+}
+
+func TestProcessAndMergeSteps_AliasResolvedImportPreservesQuotedCondition(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "constants.md"), []byte(`---
+constants:
+  cmd: &step_cmd "echo aliased"
+---
+`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte(`---
+imports:
+  - constants.md
+steps:
+  - name: Gated step
+    if: "${{ github.aw.import-inputs.enabled }}"
+    run: *step_cmd
+---
+`), 0o600))
+
+	frontmatter := map[string]any{
+		"imports": []any{
+			map[string]any{
+				"uses": "shared.md",
+				"with": map[string]any{"enabled": "false"},
+			},
+		},
+	}
+
+	importsResult, err := parser.ProcessImportsFromFrontmatterWithSource(frontmatter, dir, nil, "", "")
+	require.NoError(t, err)
+
+	data := &WorkflowData{}
+	require.NoError(t, NewCompiler().processAndMergeSteps(frontmatter, data, importsResult))
+
+	var wrapper map[string][]map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(data.Steps), &wrapper))
+	require.Len(t, wrapper["steps"], 1)
+	assert.Equal(t, "Gated step", wrapper["steps"][0]["name"])
+	assert.Equal(t, "echo aliased", wrapper["steps"][0]["run"])
+	assert.Equal(t, "false", wrapper["steps"][0]["if"], "quoted step condition must remain a string after alias resolution")
 }

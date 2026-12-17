@@ -178,57 +178,47 @@ func TestExtractOTLPEndpointDomain(t *testing.T) {
 
 func TestHasOTLPGitHubOIDCAuth(t *testing.T) {
 	assert.True(t, hasOTLPGitHubOIDCAuth(&WorkflowData{
-		Slices: FeatureSlices{
-			Observability: observability.Resolved{
-				State: observability.StateConfigured,
-				WorkloadIdentity: &observability.WorkloadIdentity{
-					Provider: "google",
-					Audience: "//iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/pool/providers/github",
-				},
+		Observability: observability.Resolved{
+			State: observability.StateConfigured,
+			WorkloadIdentity: &observability.WorkloadIdentity{
+				Provider: "google",
+				Audience: "//iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/pool/providers/github",
 			},
 		},
 	}))
 
 	assert.True(t, hasOTLPGitHubOIDCAuth(&WorkflowData{
-		Slices: FeatureSlices{
-			Observability: observability.Resolved{
-				State:     observability.StateConfigured,
-				Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
-				GitHubApp: &observability.GitHubAppAuth{},
-			},
+		Observability: observability.Resolved{
+			State:     observability.StateConfigured,
+			Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
+			GitHubApp: &observability.GitHubAppAuth{},
 		},
 	}))
 
 	assert.False(t, hasOTLPGitHubOIDCAuth(&WorkflowData{
-		Slices: FeatureSlices{
-			Observability: observability.Resolved{
-				State: observability.StateConfigured,
-			},
+		Observability: observability.Resolved{
+			State: observability.StateConfigured,
 		},
 	}))
 
 	assert.False(t, hasOTLPGitHubOIDCAuth(&WorkflowData{
-		Slices: FeatureSlices{
-			Observability: observability.Resolved{
-				State: observability.StateConfigured,
-				GitHubApp: &observability.GitHubAppAuth{
-					Credentials: &GitHubAppConfig{
-						AppID:      "${{ vars.APP_ID }}",
-						PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
-					},
+		Observability: observability.Resolved{
+			State: observability.StateConfigured,
+			GitHubApp: &observability.GitHubAppAuth{
+				Credentials: &GitHubAppConfig{
+					AppID:      "${{ vars.APP_ID }}",
+					PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
 				},
 			},
 		},
 	}))
 
 	assert.False(t, hasOTLPGitHubOIDCAuth(&WorkflowData{
-		Slices: FeatureSlices{
-			Observability: (observability.Resolved{
-				State:     observability.StateConfigured,
-				Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
-				GitHubApp: &observability.GitHubAppAuth{Audience: "collector"},
-			}).DryRun(),
-		},
+		Observability: (observability.Resolved{
+			State:     observability.StateConfigured,
+			Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
+			GitHubApp: &observability.GitHubAppAuth{Audience: "collector"},
+		}).DryRun(),
 	}))
 }
 
@@ -254,14 +244,14 @@ func TestInjectOTLPConfig_Protocol(t *testing.T) {
 	for _, configuredEnv := range []string{"", "env:\n  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf"} {
 		t.Run(configuredEnv, func(t *testing.T) {
 			compiler := NewCompiler()
-			data := resolveTestObservability(t, &WorkflowData{Env: configuredEnv}, nil)
+			data := resolveTestObservability(t, &WorkflowData{Env: WorkflowEnv{YAML: configuredEnv}}, nil)
 			compiler.injectOTLPConfig(data)
-			assert.Equal(t, 1, strings.Count(data.Env, "OTEL_EXPORTER_OTLP_PROTOCOL:"))
+			assert.Equal(t, 1, strings.Count(data.Env.YAML, "OTEL_EXPORTER_OTLP_PROTOCOL:"))
 			if configuredEnv == "" {
-				assert.Contains(t, data.Env, "OTEL_EXPORTER_OTLP_PROTOCOL: ${{ vars.OTEL_EXPORTER_OTLP_PROTOCOL }}")
+				assert.Contains(t, data.Env.YAML, "OTEL_EXPORTER_OTLP_PROTOCOL: ${{ vars.OTEL_EXPORTER_OTLP_PROTOCOL }}")
 			} else {
-				assert.Contains(t, data.Env, "OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf")
-				assert.NotContains(t, data.Env, "vars.OTEL_EXPORTER_OTLP_PROTOCOL")
+				assert.Contains(t, data.Env.YAML, "OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf")
+				assert.NotContains(t, data.Env.YAML, "vars.OTEL_EXPORTER_OTLP_PROTOCOL")
 			}
 		})
 	}
@@ -279,15 +269,71 @@ func TestInjectOTLPConfig_MetricsDefaultsOnAndAllowsOverrides(t *testing.T) {
 		{name: "explicit opt out", env: "env:\n  GH_AW_OTEL_METRICS: 'false'", wantValue: "GH_AW_OTEL_METRICS: 'false'"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			data := resolveTestObservability(t, &WorkflowData{Env: test.env}, nil)
+			data := resolveTestObservability(t, &WorkflowData{Env: WorkflowEnv{YAML: test.env}}, nil)
 			NewCompiler().injectOTLPConfig(data)
-			assert.Equal(t, 1, strings.Count(data.Env, "GH_AW_OTEL_METRICS:"))
-			assert.Contains(t, data.Env, test.wantValue)
+			assert.Equal(t, 1, strings.Count(data.Env.YAML, "GH_AW_OTEL_METRICS:"))
+			assert.Contains(t, data.Env.YAML, test.wantValue)
 			if test.wantDefault {
-				assert.NotContains(t, data.Env, "GH_AW_OTEL_METRICS: 'false'")
+				assert.NotContains(t, data.Env.YAML, "GH_AW_OTEL_METRICS: 'false'")
 			}
 		})
 	}
+}
+
+func TestInjectOTLPConfig_OrderedDefaults(t *testing.T) {
+	compiler := NewCompiler()
+	local := &WorkflowData{Observability: observability.Resolved{State: observability.StateDisabled}}
+	compiler.injectOTLPConfig(local)
+	require.Equal(t, WorkflowEnv{YAML: "env:\n  GH_AW_OTEL_METRICS: ${{ vars.GH_AW_OTEL_METRICS || 'true' }}"}, local.Env)
+	local.Env.YAML = "env:\n  GH_AW_OTEL_METRICS: 'false'\n"
+	compiler.injectOTLPConfig(local)
+	require.Equal(t, "env:\n  GH_AW_OTEL_METRICS: 'false'\n", local.Env.YAML)
+
+	const authored = `env:
+  OTEL_SERVICE_NAME: 'shared: service'
+  OTEL_EXPORTER_OTLP_ENDPOINT: https://authored.example.com
+  OTEL_RESOURCE_ATTRIBUTES: 'key=value'`
+	sources := map[string]string{
+		"OTEL_SERVICE_NAME":           "shared.md",
+		"OTEL_EXPORTER_OTLP_ENDPOINT": "(main workflow)",
+		"OTEL_RESOURCE_ATTRIBUTES":    "(main workflow)",
+	}
+	data := &WorkflowData{
+		Env: WorkflowEnv{YAML: authored, Sources: maps.Clone(sources)},
+		Observability: observability.Resolved{
+			State: observability.StateConfigured,
+			Endpoints: []observability.ResolvedEndpoint{
+				{URL: "https://a.example.com", Headers: "x=a"},
+				{URL: "https://b.example.com", Headers: "x=b"},
+			},
+			EffectiveIfMissing: "warn",
+			Attributes:         map[string]string{"team": "O'Brien"},
+		},
+	}
+	const expected = authored + `
+  OTEL_EXPORTER_OTLP_PROTOCOL: ${{ vars.OTEL_EXPORTER_OTLP_PROTOCOL }}
+  GH_AW_OTEL_METRICS: ${{ vars.GH_AW_OTEL_METRICS || 'true' }}
+  OTEL_EXPORTER_OTLP_HEADERS: x=a
+  GH_AW_OTLP_ALL_HEADERS: x=a,x=b
+  GH_AW_OTLP_LOGS_ENABLED: ${{ vars.GH_AW_OTLP_LOGS_ENABLED }}
+  GH_AW_OTLP_LOGS_MAX_BYTES: ${{ vars.GH_AW_OTLP_LOGS_MAX_BYTES }}
+  GH_AW_OTLP_ENDPOINTS: '[{"url":"https://a.example.com","headers":"x=a"},{"url":"https://b.example.com","headers":"x=b"}]'
+  GH_AW_OTLP_IF_MISSING: warn
+  GH_AW_OTLP_ATTRIBUTES: '{"team":"O''Brien"}'`
+	for range 2 {
+		compiler.injectOTLPConfig(data)
+		require.Equal(t, WorkflowEnv{YAML: expected, Sources: sources}, data.Env)
+	}
+	view := readWorkflowEnv(data.Env)
+	assert.Equal(t, "shared: service", view.values["OTEL_SERVICE_NAME"])
+	attributes, ok := view.values["GH_AW_OTLP_ATTRIBUTES"].(string)
+	require.True(t, ok)
+	assert.JSONEq(t, `{"team":"O'Brien"}`, attributes)
+	assert.Contains(t, view.names, "GH_AW_OTLP_ALL_HEADERS")
+	data.Observability = data.Observability.DryRun()
+	data.Env = WorkflowEnv{}
+	compiler.injectOTLPConfig(data)
+	assert.Empty(t, data.Env)
 }
 
 // TestInjectOTLPConfig verifies that injectOTLPConfig correctly modifies WorkflowData.
@@ -296,36 +342,27 @@ func TestInjectOTLPConfig(t *testing.T) {
 
 	t.Run("falls back to enterprise defaults when OTLP is not configured", func(t *testing.T) {
 		c := newCompiler()
-		wd := resolveTestObservability(t, &WorkflowData{
-			ParsedFrontmatter: &FrontmatterConfig{},
-		}, nil)
+		wd := resolveTestObservability(t, &WorkflowData{}, nil)
 		c.injectOTLPConfig(wd)
-		assert.Nil(t, wd.NetworkPermissions, "NetworkPermissions should remain nil for expression endpoints")
+		assert.Empty(t, wd.Network.Allowed, "Allowed should remain empty for expression endpoints")
 		assert.True(t, isOTLPDefaultCredentialsCheckNeeded(wd), "enterprise defaults should be flagged")
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}")
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}")
-		assert.Contains(t, wd.Env, "GH_AW_OTLP_IF_MISSING: ignore", "unset enterprise defaults must be a no-op")
-		assert.Contains(t, wd.Env, "GH_AW_OTLP_LOGS_ENABLED: ${{ vars.GH_AW_OTLP_LOGS_ENABLED }}")
-		assert.Contains(t, wd.Env, "GH_AW_OTLP_LOGS_MAX_BYTES: ${{ vars.GH_AW_OTLP_LOGS_MAX_BYTES }}")
-		assert.Contains(t, wd.Env, "GH_AW_OTEL_METRICS: ${{ vars.GH_AW_OTEL_METRICS || 'true' }}")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}")
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTLP_IF_MISSING: ignore", "unset enterprise defaults must be a no-op")
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTLP_LOGS_ENABLED: ${{ vars.GH_AW_OTLP_LOGS_ENABLED }}")
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTLP_LOGS_MAX_BYTES: ${{ vars.GH_AW_OTLP_LOGS_MAX_BYTES }}")
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTEL_METRICS: ${{ vars.GH_AW_OTEL_METRICS || 'true' }}")
 	})
 
 	t.Run("preserves explicit session log opt out without duplicate keys", func(t *testing.T) {
-		wd := resolveTestObservability(t, &WorkflowData{Env: "env:\n  GH_AW_OTLP_LOGS_ENABLED: 'false'\n  GH_AW_OTLP_LOGS_MAX_BYTES: '4096'"}, nil)
+		wd := resolveTestObservability(t, &WorkflowData{
+			Env: WorkflowEnv{YAML: "env:\n  GH_AW_OTLP_LOGS_ENABLED: 'false'\n  GH_AW_OTLP_LOGS_MAX_BYTES: '4096'"},
+		}, nil)
 		newCompiler().injectOTLPConfig(wd)
-		assert.Equal(t, 1, strings.Count(wd.Env, "GH_AW_OTLP_LOGS_ENABLED:"))
-		assert.Contains(t, wd.Env, "GH_AW_OTLP_LOGS_ENABLED: 'false'")
-		assert.Equal(t, 1, strings.Count(wd.Env, "GH_AW_OTLP_LOGS_MAX_BYTES:"))
-		assert.Contains(t, wd.Env, "GH_AW_OTLP_LOGS_MAX_BYTES: '4096'")
-	})
-
-	t.Run("falls back to enterprise defaults when ParsedFrontmatter is nil", func(t *testing.T) {
-		c := newCompiler()
-		wd := resolveTestObservability(t, &WorkflowData{}, nil)
-		c.injectOTLPConfig(wd)
-		assert.Nil(t, wd.NetworkPermissions, "NetworkPermissions should remain nil for expression endpoints")
-		assert.True(t, isOTLPDefaultCredentialsCheckNeeded(wd), "enterprise defaults should be flagged")
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}")
+		assert.Equal(t, 1, strings.Count(wd.Env.YAML, "GH_AW_OTLP_LOGS_ENABLED:"))
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTLP_LOGS_ENABLED: 'false'")
+		assert.Equal(t, 1, strings.Count(wd.Env.YAML, "GH_AW_OTLP_LOGS_MAX_BYTES:"))
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTLP_LOGS_MAX_BYTES: '4096'")
 	})
 
 	t.Run("injects env vars when endpoint is a secret expression", func(t *testing.T) {
@@ -337,15 +374,13 @@ func TestInjectOTLPConfig(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		// NetworkPermissions.Allowed should NOT be populated (can't resolve expression)
-		if wd.NetworkPermissions != nil {
-			assert.Empty(t, wd.NetworkPermissions.Allowed, "Allowed should be empty for expression endpoints")
-		}
+		// Slices.Network.Allowed should NOT be populated (can't resolve expression)
+		assert.Empty(t, wd.Network.Allowed, "Allowed should be empty for expression endpoints")
 
 		// Env should contain the OTEL vars
-		require.NotEmpty(t, wd.Env, "Env should be set")
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.OTLP_ENDPOINT }}", "should contain endpoint var")
-		assert.Contains(t, wd.Env, "OTEL_SERVICE_NAME: gh-aw", "should contain service name")
+		require.NotEmpty(t, wd.Env.YAML, "Env should be set")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.OTLP_ENDPOINT }}", "should contain endpoint var")
+		assert.Contains(t, wd.Env.YAML, "OTEL_SERVICE_NAME: gh-aw", "should contain service name")
 	})
 
 	t.Run("injects if-missing env var when if-missing is set to ignore", func(t *testing.T) {
@@ -359,8 +394,8 @@ func TestInjectOTLPConfig(t *testing.T) {
 			},
 		})
 		c.injectOTLPConfig(wd)
-		require.NotEmpty(t, wd.Env)
-		assert.Contains(t, wd.Env, "GH_AW_OTLP_IF_MISSING: ignore")
+		require.NotEmpty(t, wd.Env.YAML)
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTLP_IF_MISSING: ignore")
 	})
 
 	t.Run("injects if-missing env var when if-missing is set to warn", func(t *testing.T) {
@@ -374,8 +409,8 @@ func TestInjectOTLPConfig(t *testing.T) {
 			},
 		})
 		c.injectOTLPConfig(wd)
-		require.NotEmpty(t, wd.Env)
-		assert.Contains(t, wd.Env, "GH_AW_OTLP_IF_MISSING: warn")
+		require.NotEmpty(t, wd.Env.YAML)
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTLP_IF_MISSING: warn")
 	})
 
 	t.Run("allows Google workload identity hosts even for expression endpoints", func(t *testing.T) {
@@ -393,9 +428,8 @@ func TestInjectOTLPConfig(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		require.NotNil(t, wd.NetworkPermissions, "NetworkPermissions should be created")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "sts.googleapis.com")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "iamcredentials.googleapis.com")
+		assert.Contains(t, wd.Network.Allowed, "sts.googleapis.com")
+		assert.Contains(t, wd.Network.Allowed, "iamcredentials.googleapis.com")
 	})
 
 	t.Run("adds domain to new NetworkPermissions and injects env vars for static URL", func(t *testing.T) {
@@ -407,18 +441,17 @@ func TestInjectOTLPConfig(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		require.NotNil(t, wd.NetworkPermissions, "NetworkPermissions should be created")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "traces.example.com", "should contain OTLP domain")
+		assert.Contains(t, wd.Network.Allowed, "traces.example.com", "should contain OTLP domain")
 
-		require.NotEmpty(t, wd.Env, "Env should be set")
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com:4317")
-		assert.Contains(t, wd.Env, "OTEL_SERVICE_NAME: gh-aw")
-		assert.True(t, strings.HasPrefix(wd.Env, "env:"), "Env should start with 'env:'")
+		require.NotEmpty(t, wd.Env.YAML, "Env should be set")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com:4317")
+		assert.Contains(t, wd.Env.YAML, "OTEL_SERVICE_NAME: gh-aw")
+		assert.True(t, strings.HasPrefix(wd.Env.YAML, "env:"), "Env should start with 'env:'")
 	})
 
 	t.Run("injects OTEL_RESOURCE_ATTRIBUTES with gh-aw context and engine id", func(t *testing.T) {
 		c := newCompiler()
-		wd := resolveTestObservability(t, &WorkflowData{AI: "copilot"}, map[string]any{
+		wd := resolveTestObservability(t, &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{"endpoint": "https://traces.example.com:4317"},
 			},
@@ -427,7 +460,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 
 		assert.Contains(
 			t,
-			wd.Env,
+			wd.Env.YAML,
 			"OTEL_RESOURCE_ATTRIBUTES: 'gh-aw.workflow.name=unknown,gh-aw.repository=${{ github.repository }},gh-aw.run.id=${{ github.run_id }},github.run_id=${{ github.run_id }},gh-aw.engine.id=copilot'",
 		)
 	})
@@ -443,15 +476,15 @@ func TestInjectOTLPConfig(t *testing.T) {
 
 		assert.Contains(
 			t,
-			wd.Env,
+			wd.Env.YAML,
 			"OTEL_RESOURCE_ATTRIBUTES: 'gh-aw.workflow.name=unknown,gh-aw.repository=${{ github.repository }},gh-aw.run.id=${{ github.run_id }},github.run_id=${{ github.run_id }}'",
 		)
-		assert.NotContains(t, wd.Env, "gh-aw.engine.id=")
+		assert.NotContains(t, wd.Env.YAML, "gh-aw.engine.id=")
 	})
 
 	t.Run("percent-encodes OTEL_RESOURCE_ATTRIBUTES engine id value", func(t *testing.T) {
 		c := newCompiler()
-		wd := resolveTestObservability(t, &WorkflowData{AI: `copilot,eq=uals\slash`}, map[string]any{
+		wd := resolveTestObservability(t, &WorkflowData{Engine: &EngineConfig{ID: `copilot,eq=uals\slash`}}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{"endpoint": "https://traces.example.com:4317"},
 			},
@@ -460,36 +493,36 @@ func TestInjectOTLPConfig(t *testing.T) {
 
 		assert.Contains(
 			t,
-			wd.Env,
+			wd.Env.YAML,
 			`gh-aw.engine.id=copilot%2Ceq%3Duals%5Cslash`,
 		)
 	})
 
 	t.Run("percent-encodes OTEL_RESOURCE_ATTRIBUTES workflow name value", func(t *testing.T) {
 		c := newCompiler()
-		wd := resolveTestObservability(t, &WorkflowData{Name: "triage weekly,run\\v2"}, map[string]any{
+		wd := resolveTestObservability(t, &WorkflowData{DisplayName: "triage weekly,run\\v2"}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{"endpoint": "https://traces.example.com:4317"},
 			},
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.Contains(t, wd.Env, `gh-aw.workflow.name=triage%20weekly%2Crun%5Cv2`)
+		assert.Contains(t, wd.Env.YAML, `gh-aw.workflow.name=triage%20weekly%2Crun%5Cv2`)
 	})
 
 	t.Run("percent-encodes apostrophes in OTEL_RESOURCE_ATTRIBUTES values", func(t *testing.T) {
 		c := newCompiler()
-		wd := resolveTestObservability(t, &WorkflowData{Name: "owner's workflow"}, map[string]any{
+		wd := resolveTestObservability(t, &WorkflowData{DisplayName: "owner's workflow"}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{"endpoint": "https://traces.example.com:4317"},
 			},
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.Contains(t, wd.Env, "OTEL_RESOURCE_ATTRIBUTES:", "resource attributes should be injected")
+		assert.Contains(t, wd.Env.YAML, "OTEL_RESOURCE_ATTRIBUTES:", "resource attributes should be injected")
 		assert.Contains(
 			t,
-			wd.Env,
+			wd.Env.YAML,
 			"OTEL_RESOURCE_ATTRIBUTES: 'gh-aw.workflow.name=owner%27s%20workflow,gh-aw.repository=${{ github.repository }},gh-aw.run.id=${{ github.run_id }},github.run_id=${{ github.run_id }}'",
 			"resource attributes should remain fully single-quoted after percent-encoding",
 		)
@@ -498,8 +531,8 @@ func TestInjectOTLPConfig(t *testing.T) {
 	t.Run("appends custom OTLP resource attributes", func(t *testing.T) {
 		c := newCompiler()
 		wd := resolveTestObservability(t, &WorkflowData{
-			AI:   "copilot",
-			Name: "triage weekly",
+			Engine:      &EngineConfig{ID: "copilot"},
+			DisplayName: "triage weekly",
 		}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{
@@ -515,7 +548,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 
 		assert.Contains(
 			t,
-			wd.Env,
+			wd.Env.YAML,
 			"OTEL_RESOURCE_ATTRIBUTES: 'gh-aw.workflow.name=triage%20weekly,gh-aw.repository=${{ github.repository }},gh-aw.run.id=${{ github.run_id }},github.run_id=${{ github.run_id }},gh-aw.engine.id=copilot,my.actor=${{ github.actor }},my.target%20repo=owner%2Frepo%2Cweekly'",
 		)
 	})
@@ -523,7 +556,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 	t.Run("appends domain to existing NetworkPermissions.Allowed", func(t *testing.T) {
 		c := newCompiler()
 		wd := resolveTestObservability(t, &WorkflowData{
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Allowed: []string{"api.github.com", "pypi.org"},
 			},
 		}, map[string]any{
@@ -533,15 +566,15 @@ func TestInjectOTLPConfig(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "api.github.com", "existing domains should remain")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "pypi.org", "existing domains should remain")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "traces.example.com", "OTLP domain should be appended")
+		assert.Contains(t, wd.Network.Allowed, "api.github.com", "existing domains should remain")
+		assert.Contains(t, wd.Network.Allowed, "pypi.org", "existing domains should remain")
+		assert.Contains(t, wd.Network.Allowed, "traces.example.com", "OTLP domain should be appended")
 	})
 
 	t.Run("appends OTEL vars to existing Env block", func(t *testing.T) {
 		c := newCompiler()
 		wd := resolveTestObservability(t, &WorkflowData{
-			Env: "env:\n  MY_VAR: hello",
+			Env: WorkflowEnv{YAML: "env:\n  MY_VAR: hello"},
 		}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{"endpoint": "https://traces.example.com"},
@@ -549,17 +582,17 @@ func TestInjectOTLPConfig(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.Contains(t, wd.Env, "MY_VAR: hello", "existing env var should remain")
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com")
-		assert.Contains(t, wd.Env, "OTEL_SERVICE_NAME: gh-aw")
+		assert.Contains(t, wd.Env.YAML, "MY_VAR: hello", "existing env var should remain")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com")
+		assert.Contains(t, wd.Env.YAML, "OTEL_SERVICE_NAME: gh-aw")
 		// Should still be a single env: block
-		assert.Equal(t, 1, strings.Count(wd.Env, "env:"), "should have exactly one env: key")
+		assert.Equal(t, 1, strings.Count(wd.Env.YAML, "env:"), "should have exactly one env: key")
 	})
 
 	t.Run("preserves user-defined OTEL_SERVICE_NAME and does not inject duplicate", func(t *testing.T) {
 		c := newCompiler()
 		wd := resolveTestObservability(t, &WorkflowData{
-			Env: "env:\n  OTEL_SERVICE_NAME: my-service",
+			Env: WorkflowEnv{YAML: "env:\n  OTEL_SERVICE_NAME: my-service"},
 		}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{"endpoint": "https://traces.example.com"},
@@ -567,15 +600,15 @@ func TestInjectOTLPConfig(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.Contains(t, wd.Env, "OTEL_SERVICE_NAME: my-service", "user-defined service name should be preserved")
-		assert.Equal(t, 1, strings.Count(wd.Env, "OTEL_SERVICE_NAME:"), "OTEL_SERVICE_NAME should appear exactly once")
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com", "endpoint should still be injected")
+		assert.Contains(t, wd.Env.YAML, "OTEL_SERVICE_NAME: my-service", "user-defined service name should be preserved")
+		assert.Equal(t, 1, strings.Count(wd.Env.YAML, "OTEL_SERVICE_NAME:"), "OTEL_SERVICE_NAME should appear exactly once")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com", "endpoint should still be injected")
 	})
 
 	t.Run("preserves user-defined OTEL_EXPORTER_OTLP_ENDPOINT and does not inject duplicate", func(t *testing.T) {
 		c := newCompiler()
 		wd := resolveTestObservability(t, &WorkflowData{
-			Env: "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://user-collector.example.com",
+			Env: WorkflowEnv{YAML: "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://user-collector.example.com"},
 		}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{"endpoint": "https://traces.example.com"},
@@ -583,14 +616,14 @@ func TestInjectOTLPConfig(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: https://user-collector.example.com", "user-defined endpoint should be preserved")
-		assert.Equal(t, 1, strings.Count(wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT:"), "OTEL_EXPORTER_OTLP_ENDPOINT should appear exactly once")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT: https://user-collector.example.com", "user-defined endpoint should be preserved")
+		assert.Equal(t, 1, strings.Count(wd.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT:"), "OTEL_EXPORTER_OTLP_ENDPOINT should appear exactly once")
 	})
 
 	t.Run("preserves user-defined GH_AW_OTLP_ENDPOINTS and does not inject duplicate", func(t *testing.T) {
 		c := newCompiler()
 		wd := resolveTestObservability(t, &WorkflowData{
-			Env: "env:\n  GH_AW_OTLP_ENDPOINTS: '[]'",
+			Env: WorkflowEnv{YAML: "env:\n  GH_AW_OTLP_ENDPOINTS: '[]'"},
 		}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{"endpoint": "https://traces.example.com"},
@@ -598,7 +631,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.Equal(t, 1, strings.Count(wd.Env, "GH_AW_OTLP_ENDPOINTS:"), "GH_AW_OTLP_ENDPOINTS should appear exactly once")
+		assert.Equal(t, 1, strings.Count(wd.Env.YAML, "GH_AW_OTLP_ENDPOINTS:"), "GH_AW_OTLP_ENDPOINTS should appear exactly once")
 	})
 
 	t.Run("OTEL_SERVICE_NAME includes sanitized workflow ID when available", func(t *testing.T) {
@@ -611,7 +644,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 			},
 		})
 		c.injectOTLPConfig(wd)
-		assert.Contains(t, wd.Env, "OTEL_SERVICE_NAME: gh-aw.repo-triage-weekly", "service name should include sanitized workflow ID")
+		assert.Contains(t, wd.Env.YAML, "OTEL_SERVICE_NAME: gh-aw.repo-triage-weekly", "service name should include sanitized workflow ID")
 	})
 
 	t.Run("injects OTEL_EXPORTER_OTLP_HEADERS when headers are configured", func(t *testing.T) {
@@ -625,7 +658,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 			},
 		})
 		c.injectOTLPConfig(wd)
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_HEADERS: Authorization=Bearer tok,X-Tenant=acme", "headers var should be injected")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_HEADERS: Authorization=Bearer tok,X-Tenant=acme", "headers var should be injected")
 	})
 
 	t.Run("injects OTEL_EXPORTER_OTLP_HEADERS for secret expression", func(t *testing.T) {
@@ -639,7 +672,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 			},
 		})
 		c.injectOTLPConfig(wd)
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}", "headers var should support secret expressions")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}", "headers var should support secret expressions")
 	})
 
 	t.Run("does not inject OTEL_EXPORTER_OTLP_HEADERS when headers not configured", func(t *testing.T) {
@@ -650,7 +683,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 			},
 		})
 		c.injectOTLPConfig(wd)
-		assert.NotContains(t, wd.Env, "OTEL_EXPORTER_OTLP_HEADERS", "headers var should not appear when unconfigured")
+		assert.NotContains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_HEADERS", "headers var should not appear when unconfigured")
 	})
 }
 
@@ -675,21 +708,25 @@ func TestIsOTLPHeadersPresent(t *testing.T) {
 		{
 			name: "Env without OTEL_EXPORTER_OTLP_HEADERS returns false",
 			data: &WorkflowData{
-				Env: "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n  OTEL_SERVICE_NAME: gh-aw",
+				Env: WorkflowEnv{YAML: "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n  OTEL_SERVICE_NAME: gh-aw"},
 			},
 			expected: false,
 		},
 		{
 			name: "Env with OTEL_EXPORTER_OTLP_HEADERS returns true",
 			data: &WorkflowData{
-				Env: "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n  OTEL_SERVICE_NAME: gh-aw\n  OTEL_EXPORTER_OTLP_HEADERS: Authorization=Bearer tok",
+				Env: WorkflowEnv{
+					YAML: "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n  OTEL_SERVICE_NAME: gh-aw\n  OTEL_EXPORTER_OTLP_HEADERS: Authorization=Bearer tok",
+				},
 			},
 			expected: true,
 		},
 		{
 			name: "Env with secret expression headers returns true",
 			data: &WorkflowData{
-				Env: "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.OTLP_ENDPOINT }}\n  OTEL_SERVICE_NAME: gh-aw\n  OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}",
+				Env: WorkflowEnv{
+					YAML: "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.OTLP_ENDPOINT }}\n  OTEL_SERVICE_NAME: gh-aw\n  OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}",
+				},
 			},
 			expected: true,
 		},
@@ -765,17 +802,19 @@ func TestIsOTLPAttributesPresent(t *testing.T) {
 		{
 			name: "Env without GH_AW_OTLP_ATTRIBUTES returns false",
 			data: &WorkflowData{
-				Env: "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n  OTEL_SERVICE_NAME: gh-aw",
+				Env: WorkflowEnv{YAML: "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n  OTEL_SERVICE_NAME: gh-aw"},
 			},
 			expected: false,
 		},
 		{
 			name: "Env with GH_AW_OTLP_ATTRIBUTES returns true",
 			data: &WorkflowData{
-				Env: `env:
+				Env: WorkflowEnv{
+					YAML: `env:
   OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com
   OTEL_SERVICE_NAME: gh-aw
   GH_AW_OTLP_ATTRIBUTES: '{"langfuse.session.id":"abc"}'`,
+				},
 			},
 			expected: true,
 		},
@@ -839,14 +878,14 @@ func TestOTELServiceName(t *testing.T) {
 	})
 
 	t.Run("falls back to workflow name when workflow ID is empty", func(t *testing.T) {
-		got := otelServiceName(&WorkflowData{Name: "Repo Triage/Weekly"})
+		got := otelServiceName(&WorkflowData{DisplayName: "Repo Triage/Weekly"})
 		assert.Equal(t, "gh-aw.repo-triage-weekly", got, "should fall back to workflow name when WorkflowID is empty")
 	})
 
 	t.Run("workflow ID takes precedence over workflow name", func(t *testing.T) {
 		got := otelServiceName(&WorkflowData{
-			WorkflowID: "Unique Workflow ID",
-			Name:       "Shared Display Name",
+			WorkflowID:  "Unique Workflow ID",
+			DisplayName: "Shared Display Name",
 		})
 		assert.Equal(t, "gh-aw.unique-workflow-id", got, "should prefer WorkflowID over workflow name when both are present")
 	})
@@ -906,7 +945,7 @@ func TestInjectOTLPConfig_OTLPEndpointField(t *testing.T) {
 		require.NoError(t, c.resolveObservability(nil, wd, imports))
 		c.injectOTLPConfig(wd)
 		assert.Equal(t, "${{ secrets.GH_AW_OTEL_ENDPOINT }}", observabilityPrimaryEndpoint(wd).URL, "primary endpoint should be set from imported observability")
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT:", "env var should be injected")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT:", "env var should be injected")
 	})
 }
 
@@ -1019,7 +1058,7 @@ func TestInjectOTLPConfig_MapHeaders(t *testing.T) {
 			},
 		})
 		c.injectOTLPConfig(wd)
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_HEADERS: Authorization=Bearer ${{ secrets.TOKEN }},X-Tenant=acme",
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_HEADERS: Authorization=Bearer ${{ secrets.TOKEN }},X-Tenant=acme",
 			"headers should be serialised as sorted key=value pairs")
 	})
 
@@ -1036,7 +1075,7 @@ func TestInjectOTLPConfig_MapHeaders(t *testing.T) {
 			},
 		})
 		c.injectOTLPConfig(wd)
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_HEADERS: api-key=${{ secrets.API_KEY }}")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_HEADERS: api-key=${{ secrets.API_KEY }}")
 	})
 }
 
@@ -1304,13 +1343,13 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		require.NotEmpty(t, wd.Env, "Env should be set")
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: https://primary.example.com:4317", "first endpoint should be set as primary")
+		require.NotEmpty(t, wd.Env.YAML, "Env should be set")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT: https://primary.example.com:4317", "first endpoint should be set as primary")
 		// GH_AW_OTLP_ENDPOINTS must be single-quoted so YAML parsers treat the
 		// leading '[' as a string, not a sequence node.
-		assert.Contains(t, wd.Env, "GH_AW_OTLP_ENDPOINTS: '[", "multi-endpoint env var should be single-quoted")
-		assert.Contains(t, wd.Env, "primary.example.com", "primary endpoint should appear in GH_AW_OTLP_ENDPOINTS")
-		assert.Contains(t, wd.Env, "secondary.example.com", "secondary endpoint should appear in GH_AW_OTLP_ENDPOINTS")
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTLP_ENDPOINTS: '[", "multi-endpoint env var should be single-quoted")
+		assert.Contains(t, wd.Env.YAML, "primary.example.com", "primary endpoint should appear in GH_AW_OTLP_ENDPOINTS")
+		assert.Contains(t, wd.Env.YAML, "secondary.example.com", "secondary endpoint should appear in GH_AW_OTLP_ENDPOINTS")
 	})
 
 	t.Run("escapes single quotes in GH_AW_OTLP_ENDPOINTS", func(t *testing.T) {
@@ -1329,10 +1368,10 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.Contains(t, wd.Env, "GH_AW_OTLP_ENDPOINTS:", "multi-endpoint env var should be injected")
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTLP_ENDPOINTS:", "multi-endpoint env var should be injected")
 		assert.Contains(
 			t,
-			wd.Env,
+			wd.Env.YAML,
 			"GH_AW_OTLP_ENDPOINTS: '[{\"url\":\"https://primary.example.com:4317\",\"headers\":\"Authorization=Bearer O''Reilly\"}",
 			"single quotes must be escaped inside GH_AW_OTLP_ENDPOINTS YAML single-quoted scalar",
 		)
@@ -1351,9 +1390,8 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		require.NotNil(t, wd.NetworkPermissions, "NetworkPermissions should be created")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "primary.example.com")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "secondary.example.com")
+		assert.Contains(t, wd.Network.Allowed, "primary.example.com")
+		assert.Contains(t, wd.Network.Allowed, "secondary.example.com")
 	})
 
 	t.Run("sets GH_AW_OTLP_ALL_HEADERS when multiple endpoints have headers", func(t *testing.T) {
@@ -1369,7 +1407,7 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.Contains(t, wd.Env, "GH_AW_OTLP_ALL_HEADERS:", "all-headers env var should be injected for multiple endpoints")
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTLP_ALL_HEADERS:", "all-headers env var should be injected for multiple endpoints")
 		assert.True(t, isOTLPHeadersPresent(wd), "isOTLPHeadersPresent should detect GH_AW_OTLP_ALL_HEADERS")
 	})
 
@@ -1392,8 +1430,8 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_HEADERS: x-sentry-auth=${{ secrets.GH_AW_OTEL_SENTRY_AUTHORIZATION }}", "primary Sentry endpoint should use x-sentry-auth with the configured header value")
-		assert.Contains(t, wd.Env, `GH_AW_OTLP_ENDPOINTS: '[{"url":"${{ secrets.GH_AW_OTEL_SENTRY_ENDPOINT }}","headers":"x-sentry-auth=${{ secrets.GH_AW_OTEL_SENTRY_AUTHORIZATION }}"},{"url":"${{ secrets.GH_AW_OTEL_GRAFANA_ENDPOINT }}","headers":"Authorization=${{ secrets.GH_AW_OTEL_GRAFANA_AUTHORIZATION }}"}]'`, "fan-out endpoints should preserve per-vendor auth headers")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_HEADERS: x-sentry-auth=${{ secrets.GH_AW_OTEL_SENTRY_AUTHORIZATION }}", "primary Sentry endpoint should use x-sentry-auth with the configured header value")
+		assert.Contains(t, wd.Env.YAML, `GH_AW_OTLP_ENDPOINTS: '[{"url":"${{ secrets.GH_AW_OTEL_SENTRY_ENDPOINT }}","headers":"x-sentry-auth=${{ secrets.GH_AW_OTEL_SENTRY_AUTHORIZATION }}"},{"url":"${{ secrets.GH_AW_OTEL_GRAFANA_ENDPOINT }}","headers":"Authorization=${{ secrets.GH_AW_OTEL_GRAFANA_AUTHORIZATION }}"}]'`, "fan-out endpoints should preserve per-vendor auth headers")
 	})
 
 	t.Run("does not set GH_AW_OTLP_ALL_HEADERS for single endpoint (string form)", func(t *testing.T) {
@@ -1407,8 +1445,8 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.NotContains(t, wd.Env, "GH_AW_OTLP_ALL_HEADERS", "all-headers var should not be set for single endpoint")
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_HEADERS:", "standard headers var should still be set")
+		assert.NotContains(t, wd.Env.YAML, "GH_AW_OTLP_ALL_HEADERS", "all-headers var should not be set for single endpoint")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_HEADERS:", "standard headers var should still be set")
 	})
 
 	t.Run("does not set GH_AW_OTLP_ALL_HEADERS for single endpoint (object form)", func(t *testing.T) {
@@ -1424,8 +1462,8 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.NotContains(t, wd.Env, "GH_AW_OTLP_ALL_HEADERS", "all-headers var should not be set for single endpoint")
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_HEADERS:", "standard headers var should still be set")
+		assert.NotContains(t, wd.Env.YAML, "GH_AW_OTLP_ALL_HEADERS", "all-headers var should not be set for single endpoint")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_HEADERS:", "standard headers var should still be set")
 	})
 
 	t.Run("expression-only endpoints do not add to firewall allowlist", func(t *testing.T) {
@@ -1441,7 +1479,7 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.Nil(t, wd.NetworkPermissions, "expression endpoints should not add to firewall (NetworkPermissions should be nil)")
+		assert.Empty(t, wd.Network.Allowed, "expression endpoints should not add to firewall allowlist")
 	})
 
 	t.Run("object form: injects single endpoint with per-endpoint headers", func(t *testing.T) {
@@ -1457,12 +1495,11 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		require.NotEmpty(t, wd.Env)
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com:4317")
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_HEADERS: Authorization=Bearer tok")
-		assert.Contains(t, wd.Env, "GH_AW_OTLP_ENDPOINTS:")
-		require.NotNil(t, wd.NetworkPermissions)
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "traces.example.com")
+		require.NotEmpty(t, wd.Env.YAML)
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com:4317")
+		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_HEADERS: Authorization=Bearer tok")
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTLP_ENDPOINTS:")
+		assert.Contains(t, wd.Network.Allowed, "traces.example.com")
 	})
 }
 
@@ -1471,7 +1508,9 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 func TestIsOTLPHeadersPresent_AllHeaders(t *testing.T) {
 	t.Run("detects GH_AW_OTLP_ALL_HEADERS", func(t *testing.T) {
 		wd := &WorkflowData{
-			Env: "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n  GH_AW_OTLP_ALL_HEADERS: Authorization=Bearer tok1,Authorization=Bearer tok2",
+			Env: WorkflowEnv{
+				YAML: "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n  GH_AW_OTLP_ALL_HEADERS: Authorization=Bearer tok1,Authorization=Bearer tok2",
+			},
 		}
 		assert.True(t, isOTLPHeadersPresent(wd), "should detect GH_AW_OTLP_ALL_HEADERS")
 	})
@@ -1486,13 +1525,11 @@ func TestValidateOTLPResourceAttributes(t *testing.T) {
 		{
 			name: "allows safe expressions",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{
-					Observability: observability.Resolved{
-						State:     observability.StateConfigured,
-						Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
-						ResourceAttributes: map[string]string{
-							"my.actor": "${{ github.actor }}",
-						},
+				Observability: observability.Resolved{
+					State:     observability.StateConfigured,
+					Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
+					ResourceAttributes: map[string]string{
+						"my.actor": "${{ github.actor }}",
 					},
 				},
 			},
@@ -1500,13 +1537,11 @@ func TestValidateOTLPResourceAttributes(t *testing.T) {
 		{
 			name: "rejects secrets expressions",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{
-					Observability: observability.Resolved{
-						State:     observability.StateConfigured,
-						Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
-						ResourceAttributes: map[string]string{
-							"api.key": "${{ secrets.OTLP_KEY }}",
-						},
+				Observability: observability.Resolved{
+					State:     observability.StateConfigured,
+					Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
+					ResourceAttributes: map[string]string{
+						"api.key": "${{ secrets.OTLP_KEY }}",
 					},
 				},
 			},
@@ -1515,13 +1550,11 @@ func TestValidateOTLPResourceAttributes(t *testing.T) {
 		{
 			name: "rejects vars expressions",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{
-					Observability: observability.Resolved{
-						State:     observability.StateConfigured,
-						Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
-						ResourceAttributes: map[string]string{
-							"tenant": "${{ vars.OTLP_TENANT }}",
-						},
+				Observability: observability.Resolved{
+					State:     observability.StateConfigured,
+					Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
+					ResourceAttributes: map[string]string{
+						"tenant": "${{ vars.OTLP_TENANT }}",
 					},
 				},
 			},
@@ -1549,27 +1582,23 @@ func TestInjectOTLPConfig_CustomAttributes(t *testing.T) {
 
 	t.Run("injects GH_AW_OTLP_ATTRIBUTES when attributes are configured via slice", func(t *testing.T) {
 		wd := &WorkflowData{
-			Slices: FeatureSlices{
-				Observability: observability.Resolved{
-					State:     observability.StateConfigured,
-					Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
-					Attributes: map[string]string{
-						"langfuse.session.id": "{{ gh-aw.episode.id }}",
-						"langfuse.user.id":    "{{ github.actor }}",
-					},
+			Observability: observability.Resolved{
+				State:     observability.StateConfigured,
+				Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
+				Attributes: map[string]string{
+					"langfuse.session.id": "{{ gh-aw.episode.id }}",
+					"langfuse.user.id":    "{{ github.actor }}",
 				},
 			},
 		}
 		c.injectOTLPConfig(wd)
-		assert.Contains(t, wd.Env, "GH_AW_OTLP_ATTRIBUTES", "should inject GH_AW_OTLP_ATTRIBUTES env var")
-		assert.Contains(t, wd.Env, "langfuse.session.id", "should include the attribute key")
-		assert.Contains(t, wd.Env, "gh-aw.episode.id", "should include the template value")
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTLP_ATTRIBUTES", "should inject GH_AW_OTLP_ATTRIBUTES env var")
+		assert.Contains(t, wd.Env.YAML, "langfuse.session.id", "should include the attribute key")
+		assert.Contains(t, wd.Env.YAML, "gh-aw.episode.id", "should include the template value")
 	})
 
 	t.Run("injects GH_AW_OTLP_ATTRIBUTES after resolving frontmatter", func(t *testing.T) {
-		wd := resolveTestObservability(t, &WorkflowData{
-			ParsedFrontmatter: &FrontmatterConfig{},
-		}, map[string]any{
+		wd := resolveTestObservability(t, &WorkflowData{}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{
 					"endpoint": "https://traces.example.com",
@@ -1581,8 +1610,8 @@ func TestInjectOTLPConfig_CustomAttributes(t *testing.T) {
 			},
 		})
 		c.injectOTLPConfig(wd)
-		assert.Contains(t, wd.Env, "GH_AW_OTLP_ATTRIBUTES", "should inject GH_AW_OTLP_ATTRIBUTES env var")
-		assert.Contains(t, wd.Env, "session.id", "should include the attribute key")
+		assert.Contains(t, wd.Env.YAML, "GH_AW_OTLP_ATTRIBUTES", "should inject GH_AW_OTLP_ATTRIBUTES env var")
+		assert.Contains(t, wd.Env.YAML, "session.id", "should include the attribute key")
 	})
 
 	t.Run("does not inject GH_AW_OTLP_ATTRIBUTES when no attributes are configured", func(t *testing.T) {
@@ -1594,7 +1623,7 @@ func TestInjectOTLPConfig_CustomAttributes(t *testing.T) {
 			},
 		})
 		c.injectOTLPConfig(wd)
-		assert.NotContains(t, wd.Env, "GH_AW_OTLP_ATTRIBUTES", "should not inject GH_AW_OTLP_ATTRIBUTES when no attributes are set")
+		assert.NotContains(t, wd.Env.YAML, "GH_AW_OTLP_ATTRIBUTES", "should not inject GH_AW_OTLP_ATTRIBUTES when no attributes are set")
 	})
 }
 

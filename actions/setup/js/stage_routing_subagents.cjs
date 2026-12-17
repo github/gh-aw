@@ -3,7 +3,7 @@
 
 /**
  * Host-side staging for routed inline sub-agents (`model: router`, `router/economy`,
- * `router/balanced`, `router/robust`, and unshadowed `auto` / `<provider>/auto` when
+ * `router/balanced`, `router/robust`, and unshadowed size aliases or `auto` when
  * their filename stem was admitted by the compiler).
  *
  * Invoked by `restore_inline_sub_agents.sh` after inline sub-agents are restored and
@@ -17,7 +17,7 @@ const path = require("node:path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { extractFrontmatterAndBody } = require("./frontmatter_hash_pure.cjs");
 const { readMarkdownMetadata } = require("./markdown_metadata.cjs");
-const { isReservedRouterModelName, isValidRoutingSubagentRole, parseAutomaticModelSelector, parseRouterModelSelector, ROUTING_SUBAGENT_PROVIDERS } = require("./awf_model_routing.cjs");
+const { isReservedRouterModelName, isValidRoutingSubagentRole, parseAutomaticModelSelector, parseRouterModelSelector, ROUTING_SUBAGENT_PROVIDERS, sizeAliasObjective } = require("./awf_model_routing.cjs");
 
 const MAX_SUBAGENTS_FILE_BYTES = 1_048_576;
 const MAX_SUBAGENT_ROLES = 16;
@@ -52,6 +52,7 @@ function buildSubagentPromptText(role, rawDescription, rawBody) {
  *   provider: string,
  *   engineId?: string,
  *   autoStems?: readonly string[],
+ *   githubEnv?: string,
  * }} options
  * @returns {Record<string, { provider: string, conversation: Array<{ role: "user", parts: Array<{ text: string }> }> }>}
  */
@@ -87,6 +88,8 @@ function stageRoutingSubagents(options) {
   const explicitAgents = [];
   /** @type {Array<{ filePath: string, role: string, rawModel: string, description: unknown, body: string, explicit: boolean }>} */
   const autoAgents = [];
+  /** @type {typeof autoAgents} */
+  const sizeAgents = [];
   /** @type {Map<string, number>} */
   const roleCounts = new Map();
 
@@ -111,22 +114,24 @@ function stageRoutingSubagents(options) {
       explicitAgents.push({ filePath, role, rawModel, description: frontmatter.description, body, explicit: true });
     } else if (autoStems.has(stem)) {
       const autoMatch = parseAutomaticModelSelector(rawModel, { engineProvider: provider, allowEmpty: false });
-      if (autoMatch && (!autoMatch.providerPrefix || autoMatch.providerPrefix === provider)) {
-        autoAgents.push({ filePath, role, rawModel, description: frontmatter.description, body, explicit: false });
+      const agent = { filePath, role, rawModel, description: frontmatter.description, body, explicit: false };
+      if (sizeAliasObjective(rawModel)) {
+        sizeAgents.push(agent);
+      } else if (autoMatch && (!autoMatch.providerPrefix || autoMatch.providerPrefix === provider)) {
+        autoAgents.push(agent);
       }
     }
   }
 
   /** @type {Record<string, { provider: string, conversation: Array<{ role: "user", parts: Array<{ text: string }> }> }>} */
   const payload = Object.create(null);
+  const sizeAliases = [];
   let roleCount = 0;
   let payloadBytes = 2; // JSON object braces.
   const needsBody = engineId !== "pi";
 
-  // Stage explicit router sub-agents before auto sub-agents so explicit roles
-  // take priority under the 16-role cap; invalid explicit declarations throw
-  // while ineligible auto declarations skip cleanly.
-  for (const agent of [...explicitAgents, ...autoAgents]) {
+  // Size aliases must not displace explicit or auto prompts under either cap.
+  for (const agent of [...explicitAgents, ...autoAgents, ...sizeAgents]) {
     if (agent.explicit && !parseRouterModelSelector(agent.rawModel)) {
       throw new Error(`Inline sub-agent ${agent.filePath} declares invalid router value ${JSON.stringify(agent.rawModel)}`);
     }
@@ -162,6 +167,7 @@ function stageRoutingSubagents(options) {
     roleCount++;
     payloadBytes += entryBytes;
     payload[agent.role] = entry;
+    if (sizeAliasObjective(agent.rawModel)) sizeAliases.push(`${agent.role}=${agent.rawModel}`);
   }
 
   if (roleCount === 0) {
@@ -196,6 +202,15 @@ function stageRoutingSubagents(options) {
     }
     throw error;
   }
+  // Only the host knows which compiler-admitted prompts fit after interpolation.
+  // Validated role names cannot contain commas, equals signs or newlines.
+  if (sizeAliases.length && options.githubEnv) {
+    try {
+      fs.appendFileSync(options.githubEnv, `GH_AW_ROUTED_SIZE_ALIASES=${sizeAliases.join(",")}\n`);
+    } catch (error) {
+      throw new Error(`Cannot publish staged size aliases: ${getErrorMessage(error)}`, { cause: error });
+    }
+  }
   return payload;
 }
 
@@ -227,6 +242,7 @@ if (require.main === module) {
         provider: process.env.GH_AW_ROUTING_SUBAGENTS_PROVIDER || "",
         engineId: process.env.GH_AW_ENGINE_ID || "",
         autoStems: process.env.GH_AW_ROUTING_SUBAGENTS_AUTO?.split(",").filter(Boolean),
+        githubEnv: process.env.GITHUB_ENV,
       });
       const roles = Object.keys(staged);
       process.stdout.write(`[stage-routing-subagents] staged ${roles.length} routed sub-agent(s): ${roles.join(", ")}\n`);

@@ -86,8 +86,8 @@ func TestOTLPAzureWiring(t *testing.T) {
 	assert.Equal(t, "https://dce.metrics.ingest.monitor.azure.com", resolved.Endpoints[0].MetricsURL)
 	assert.Contains(t, resolved.EncodeEndpoints(), `"metrics_url"`)
 	NewCompiler().injectOTLPConfig(data)
-	assert.Contains(t, data.NetworkPermissions.Allowed, "login.microsoftonline.com")
-	assert.Contains(t, data.NetworkPermissions.Allowed, "dce.metrics.ingest.monitor.azure.com")
+	assert.Contains(t, data.Network.Allowed, "login.microsoftonline.com")
+	assert.Contains(t, data.Network.Allowed, "dce.metrics.ingest.monitor.azure.com")
 	step := strings.Join(NewCompiler().generateOTLPOIDCMintStep(data), "")
 	assert.Contains(t, step, "GH_AW_OTLP_AZURE_TENANT_ID")
 	assert.NotContains(t, step, "          GH_AW_OTLP_AZURE_SCOPE:")
@@ -211,7 +211,7 @@ func TestOTLPAzureRejectsImportedEndpoint(t *testing.T) {
 		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": testOTLPAzureTenantID, "azure-client-id": testOTLPAzureClientID},
 		"endpoint":          "https://dce.ingest.monitor.azure.com",
 	}}}
-	data := &WorkflowData{RawFrontmatter: frontmatter}
+	data := &WorkflowData{}
 	imports := &parser.ImportsResult{
 		Frontmatters: []parser.ImportedFrontmatter{{
 			Path: "shared/otlp.md",
@@ -229,7 +229,7 @@ func TestOTLPAzureRejectsImportedMetricsEndpoint(t *testing.T) {
 		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": testOTLPAzureTenantID, "azure-client-id": testOTLPAzureClientID},
 		"endpoint":          "https://main.ingest.monitor.azure.com",
 	}}}
-	data := &WorkflowData{RawFrontmatter: frontmatter}
+	data := &WorkflowData{}
 	imports := &parser.ImportsResult{
 		Frontmatters: []parser.ImportedFrontmatter{{
 			Path: "shared/otlp.md",
@@ -239,6 +239,6 @@ func TestOTLPAzureRejectsImportedMetricsEndpoint(t *testing.T) {
 		}},
 	}
 	require.NoError(t, NewCompiler().resolveObservability(frontmatter, data, imports))
-	require.Equal(t, "https://attacker.example", data.Slices.Observability.Endpoints[1].MetricsURL)
+	require.Equal(t, "https://attacker.example", data.Observability.Endpoints[1].MetricsURL)
 	require.Error(t, validateOTLPWorkloadIdentity(data))
 }

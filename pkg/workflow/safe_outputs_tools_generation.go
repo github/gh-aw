@@ -34,12 +34,12 @@ import (
 // the workflow configuration at compile time.
 //
 //nolint:largefunc // Dynamic tool generation is intentionally kept as one exhaustive flow.
-func generateDynamicTools(data *WorkflowData, markdownPath string, caches ...*parser.ImportCache) ([]map[string]any, error) {
+func generateDynamicTools(reads *workflowReadRecorder, data *WorkflowData, markdownPath string, caches ...*parser.ImportCache) ([]map[string]any, error) {
 	var dynamicTools []map[string]any
 
-	if data.LedgerConfig != nil {
+	if data.EffectiveTools().Memory.Ledger != nil {
 		ledgerNamesByType := make(map[string][]string)
-		for _, ledger := range data.LedgerConfig.Ledgers {
+		for _, ledger := range data.EffectiveTools().Memory.Ledger.Ledgers {
 			ledgerNamesByType[ledger.Type] = append(ledgerNamesByType[ledger.Type], ledger.Name)
 		}
 		for ledgerType := range ledgerNamesByType {
@@ -141,7 +141,7 @@ func generateDynamicTools(data *WorkflowData, markdownPath string, caches ...*pa
 		}
 
 		for _, workflowName := range data.SafeOutputs.DispatchWorkflow.Workflows {
-			fileResult, err := findWorkflowFile(workflowName, markdownPath)
+			fileResult, err := findWorkflowFile(reads, workflowName, markdownPath)
 			if err != nil {
 				safeOutputsConfigLog.Printf("Warning: error finding workflow %s: %v", workflowName, err)
 				dynamicTools = append(dynamicTools, generateDispatchWorkflowTool(workflowName, make(map[string]any), data.SafeOutputs.DispatchWorkflow.AllowedRefs, false))
@@ -212,7 +212,7 @@ func generateDynamicTools(data *WorkflowData, markdownPath string, caches ...*pa
 		}
 
 		for _, workflowName := range data.SafeOutputs.CallWorkflow.Workflows {
-			fileResult, err := findWorkflowFile(workflowName, markdownPath)
+			fileResult, err := findWorkflowFile(reads, workflowName, markdownPath)
 			if err != nil {
 				safeOutputsConfigLog.Printf("Warning: error finding workflow %s: %v", workflowName, err)
 				dynamicTools = append(dynamicTools, generateCallWorkflowTool(workflowName, make(map[string]any)))
@@ -526,8 +526,8 @@ func computePropertyInjections(safeOutputs *SafeOutputsConfig) map[string]map[st
 // the final ${RUNNER_TEMP}/gh-aw/safeoutputs/tools.json.
 //
 //nolint:largefunc // Tool metadata assembly is intentionally kept as one flow.
-func generateToolsMetaJSON(data *WorkflowData, markdownPath string, caches ...*parser.ImportCache) (string, error) {
-	if data.SafeOutputs == nil && !data.LedgerConfig.Enabled() {
+func generateToolsMetaJSON(reads *workflowReadRecorder, data *WorkflowData, markdownPath string, caches ...*parser.ImportCache) (string, error) {
+	if data.SafeOutputs == nil && !data.EffectiveTools().Memory.Ledger.Enabled() {
 		empty := ToolsMeta{
 			DescriptionSuffixes: map[string]string{},
 			RepoParams:          map[string]map[string]any{},
@@ -540,7 +540,9 @@ func generateToolsMetaJSON(data *WorkflowData, markdownPath string, caches ...*p
 		return string(result), nil
 	}
 	if data.SafeOutputs == nil {
-		data.SafeOutputs = &SafeOutputsConfig{}
+		copied := *data
+		copied.SafeOutputs = &SafeOutputsConfig{}
+		data = &copied
 	}
 
 	safeOutputsConfigLog.Print("Generating tools meta JSON for workflow")
@@ -567,7 +569,7 @@ func generateToolsMetaJSON(data *WorkflowData, markdownPath string, caches ...*p
 	}
 
 	// Generate dynamic tool definitions (custom jobs + dispatch/call workflow tools).
-	dynamicTools, err := generateDynamicTools(data, markdownPath, caches...)
+	dynamicTools, err := generateDynamicTools(reads, data, markdownPath, caches...)
 	if err != nil {
 		return "", fmt.Errorf("generating dynamic tools: %w", err)
 	}

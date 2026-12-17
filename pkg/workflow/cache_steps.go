@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -12,22 +11,23 @@ import (
 )
 
 // generateCacheSteps generates cache steps for the workflow based on cache configuration
-func generateCacheSteps(builder *strings.Builder, data *WorkflowData, verbose bool) {
+func generateCacheSteps(sink diagnosticSink, builder *strings.Builder, data *WorkflowData, verbose bool, readOnly ...bool) {
 	if data.Cache == "" {
 		return
 	}
+	forceRestoreOnly := len(readOnly) > 0 && readOnly[0]
 
 	cacheLog.Print("Generating cache steps from frontmatter cache configuration")
 	builder.WriteString("      # Cache configuration from frontmatter processed below\n")
 	caches, err := parseCacheStepConfigs(data.Cache)
 	if err != nil {
 		if verbose {
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to parse cache configuration: %v", err)))
+			sink.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("Failed to parse cache configuration: %v", err)))
 		}
 		return
 	}
 	for i, cache := range caches {
-		if data.DryRun {
+		if forceRestoreOnly {
 			writeCacheStepWithAction(builder, cache, i, len(caches), "actions/cache/restore")
 		} else if IsDetectionJobEnabled(data.SafeOutputs) {
 			// Match the runner's trigger-scoped cache-write boundary, including

@@ -1,11 +1,91 @@
 package workflow
 
 import (
+	"encoding/json"
 	"errors"
-	"slices"
+	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
+
+func buildMemoryPromptSections(config memory.Config) []PromptSection {
+	var sections []PromptSection
+	if section := buildCacheMemoryPromptSection(config.Cache); section != nil {
+		sections = append(sections, *section)
+	}
+	if section := buildDriveMemoryPromptSection(config.Drive); section != nil {
+		sections = append(sections, *section)
+	}
+	if section := buildLedgerPromptSection(config.Ledger); section != nil {
+		sections = append(sections, *section)
+	}
+	if section := buildRepoMemoryPromptSection(config.Repo); section != nil {
+		sections = append(sections, *section)
+	}
+	if config.Repo.LedgerEntry() != nil {
+		sections = append(sections, PromptSection{
+			Content: "Use `ledger_append`, `ledger_query`, `ledger_get`, and `ledger_status` to record and inspect structured events. " +
+				"Do not edit ledger storage directly.",
+		})
+	}
+	return sections
+}
+
+type conclusionMemory struct {
+	jobEnv                          map[string]string
+	repoFailureEnv, cacheFailureEnv []string
+}
+
+func memoryConclusion(config memory.Config, mainJobName string) conclusionMemory {
+	jobEnv, repoEnv := repoMemoryConclusion(config.Repo)
+	result := conclusionMemory{jobEnv: jobEnv, repoFailureEnv: repoEnv}
+	if config.Cache == nil || len(config.Cache.Caches) == 0 {
+		return result
+	}
+	result.cacheFailureEnv = append(result.cacheFailureEnv, "          GH_AW_CACHE_MEMORY_ENABLED: \"true\"\n")
+	for i := range config.Cache.Caches {
+		result.cacheFailureEnv = append(result.cacheFailureEnv, fmt.Sprintf("          GH_AW_CACHE_MEMORY_RESTORE_%d_MATCHED_KEY: ${{ needs.%s.outputs.cache_memory_restore_%d_matched_key || '' }}\n", i, mainJobName, i))
+		result.cacheFailureEnv = append(result.cacheFailureEnv, fmt.Sprintf("          GH_AW_CACHE_MEMORY_RESTORE_%d_CACHE_HIT: ${{ needs.%s.outputs.cache_memory_restore_%d_cache_hit || 'false' }}\n", i, mainJobName, i))
+	}
+	return result
+}
+
+// Only trusted persistence metadata belongs in the job environment. Validation errors stay on the failure step.
+func repoMemoryConclusion(config *RepoMemoryConfig) (map[string]string, []string) {
+	if config == nil || len(config.Memories) == 0 {
+		return nil, nil
+	}
+	envVars := []string{"          GH_AW_PUSH_REPO_MEMORY_RESULT: ${{ needs.push_repo_memory.result }}\n"}
+	results := make(map[string]map[string]string, len(config.Memories))
+	var jsonExpressions []string
+	for _, memory := range config.Memories {
+		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_VALIDATION_FAILED_%s: ${{ needs.push_repo_memory.outputs.validation_failed_%s }}\n", memory.ID, memory.ID))
+		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_VALIDATION_ERROR_%s: ${{ needs.push_repo_memory.outputs.validation_error_%s }}\n", memory.ID, memory.ID))
+		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_PATCH_SIZE_EXCEEDED_%s: ${{ needs.push_repo_memory.outputs.patch_size_exceeded_%s }}\n", memory.ID, memory.ID))
+		results[memory.ID] = map[string]string{
+			"jobResult": "${{ needs.push_repo_memory.result }}",
+			"outcome":   fmt.Sprintf("${{ needs.push_repo_memory.outputs.save_outcome_%s }}", memory.ID),
+			"status":    fmt.Sprintf("${{ needs.push_repo_memory.outputs.save_status_%s }}", memory.ID),
+		}
+		for _, field := range []string{"branch", "commit"} {
+			expression := fmt.Sprintf("${{ toJSON(needs.push_repo_memory.outputs.save_%s_%s) }}", field, memory.ID)
+			results[memory.ID][field] = expression
+			jsonExpressions = append(jsonExpressions, expression)
+		}
+	}
+	value, err := json.Marshal(results)
+	if err != nil {
+		panic(fmt.Sprintf("BUG: failed to marshal memory save results: %v", err))
+	}
+	// Free-text metadata must be JSON-encoded by Actions, not interpolated into JSON strings.
+	metadata := string(value)
+	for _, expression := range jsonExpressions {
+		metadata = strings.ReplaceAll(metadata, strconv.Quote(expression), expression)
+	}
+	return map[string]string{"GH_AW_MEMORY_SAVE_RESULTS": fmt.Sprintf("%q", metadata)}, envVars
+}
 
 func extractMemorySection(tools map[string]any) memory.Section {
 	if tools == nil {
@@ -37,14 +117,14 @@ func (c *Compiler) resolveMemory(tools map[string]any, markdownDir string, workf
 	}
 
 	// File I/O for external ledger schema files stays in the compiler adapter.
-	if err := resolveLedgerSchemas(decoded.Ledger, markdownDir); err != nil {
+	if err := c.resolveLedgerSchemas(decoded.Ledger, markdownDir); err != nil {
 		return err
 	}
 
 	// Cross-feature checkout/permissions validation stays in the compiler adapter
 	// and runs before comment-backed ledger resolution to preserve error precedence.
 	if decoded.Ledger.Enabled() {
-		if workflowData.CheckoutDisabled || workflowData.CheckoutSkipDefault || workflowData.Permissions == "permissions: {}" {
+		if workflowData.Checkout.Disabled || workflowData.Checkout.SkipDefault || workflowData.Permissions.IsExplicitEmpty() {
 			return errors.New("tools.ledger requires the workflow repository checkout and contents: read permission")
 		}
 	}
@@ -56,36 +136,13 @@ func (c *Compiler) resolveMemory(tools map[string]any, markdownDir string, workf
 		return wrapMemoryValidationError(err)
 	}
 
-	workflowData.Slices.Memory = resolved
-	syncMemoryCompatFields(workflowData, resolved)
+	workflowData.Tools = workflowData.EffectiveTools()
+	workflowData.Tools.Memory = resolved
 
 	// Cross-feature sandbox allowWrite path additions stay in the compiler adapter.
-	applySandboxCacheMemoryWritePaths(workflowData, workflowData.CacheMemoryConfig)
-	applySandboxRepoMemoryWritePaths(workflowData, workflowData.RepoMemoryConfig)
+	applySandboxCacheMemoryWritePaths(workflowData, resolved.Cache)
+	applySandboxRepoMemoryWritePaths(workflowData, resolved.Repo)
 	return nil
-}
-
-// syncMemoryCompatFields populates the five legacy WorkflowData storage fields
-// so downstream builders keep working untouched until 02i switches them onto
-// workflowData.Slices.Memory.
-func syncMemoryCompatFields(workflowData *WorkflowData, resolved memory.Config) {
-	workflowData.CacheMemoryConfig = resolved.Cache
-	workflowData.DriveMemoryConfig = resolved.Drive
-	workflowData.CommentMemoryConfig = commentMemoryConfigFromSlice(resolved.Comment)
-	workflowData.RepoMemoryConfig = repoMemoryConfigFromSlice(resolved.Repo)
-	workflowData.LedgerConfig = ledgerToolConfigFromSlice(resolved.Ledger)
-}
-
-func applyDryRunMemory(result *WorkflowData) {
-	if result.Slices.Memory.Cache == nil && result.CacheMemoryConfig != nil {
-		result.Slices.Memory.Cache = result.CacheMemoryConfig
-	}
-	if result.Slices.Memory.Drive == nil && result.DriveMemoryConfig != nil {
-		result.Slices.Memory.Drive = result.DriveMemoryConfig
-	}
-	result.Slices.Memory = result.Slices.Memory.DryRun()
-	result.CacheMemoryConfig = result.Slices.Memory.Cache
-	result.DriveMemoryConfig = result.Slices.Memory.Drive
 }
 
 func wrapMemoryValidationError(err error) error {
@@ -97,76 +154,4 @@ func wrapMemoryValidationError(err error) error {
 		return NewValidationError(ve.Field, ve.Value, ve.Reason, ve.Suggestion)
 	}
 	return err
-}
-
-func commentMemoryConfigFromSlice(cfg *memory.CommentConfig) *CommentMemoryConfig {
-	if cfg == nil {
-		return nil
-	}
-	cloned := cfg.Clone()
-	var staged *TemplatableBool
-	if cloned.Staged != nil {
-		v := TemplatableBool(*cloned.Staged)
-		staged = &v
-	}
-	return &CommentMemoryConfig{
-		BaseSafeOutputConfig: BaseSafeOutputConfig{
-			Max:                      cloned.Max,
-			GitHubToken:              cloned.GitHubToken,
-			GitHubApp:                cloned.GitHubApp,
-			Staged:                   staged,
-			Footer:                   cloned.Footer,
-			BodyFooter:               cloned.BodyFooter,
-			IssueIntent:              cloned.IssueIntent,
-			NormalizeClosingKeywords: cloned.NormalizeClosingKeywords,
-			Samples:                  cloned.Samples,
-		},
-		Target:         cloned.Target,
-		TargetRepoSlug: cloned.TargetRepoSlug,
-		AllowedRepos:   cloned.AllowedRepos,
-		MemoryID:       cloned.MemoryID,
-	}
-}
-
-func repoMemoryConfigFromSlice(cfg *memory.RepoConfig) *RepoMemoryConfig {
-	if cfg == nil {
-		return nil
-	}
-	out := &RepoMemoryConfig{
-		BranchPrefix: cfg.BranchPrefix,
-	}
-	if len(cfg.Memories) > 0 {
-		out.Memories = make([]RepoMemoryEntry, len(cfg.Memories))
-		for i, entry := range cfg.Memories {
-			out.Memories[i] = RepoMemoryEntry{
-				ID:                entry.ID,
-				TargetRepo:        entry.TargetRepo,
-				GitHubApp:         entry.GitHubApp,
-				GitHubAppRead:     entry.GitHubAppRead,
-				GitHubAppWrite:    entry.GitHubAppWrite,
-				BranchName:        entry.BranchName,
-				FileGlob:          slices.Clone(entry.FileGlob),
-				MaxFileSize:       entry.MaxFileSize,
-				MaxFileCount:      entry.MaxFileCount,
-				MaxPatchSize:      entry.MaxPatchSize,
-				Description:       entry.Description,
-				CreateOrphan:      entry.CreateOrphan,
-				AllowedExtensions: slices.Clone(entry.AllowedExtensions),
-				Wiki:              entry.Wiki,
-				FormatJSON:        entry.FormatJSON,
-				Validation:        entry.Validation,
-				Ledger:            entry.Ledger,
-			}
-		}
-	}
-	return out
-}
-
-func ledgerToolConfigFromSlice(cfg *memory.LedgerToolConfig) *LedgerToolConfig {
-	if cfg == nil {
-		return nil
-	}
-	return &LedgerToolConfig{
-		Ledgers: slices.Clone(cfg.Ledgers),
-	}
 }

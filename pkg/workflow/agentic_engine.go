@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var agenticEngineLog = logger.New("workflow:agentic_engine")
@@ -51,8 +52,7 @@ type GitHubActionStep []string
 //   MCPConfigProvider (MCP servers - optional)
 //   └── RenderMCPConfig()
 //
-//   LogParser (log analysis - optional)
-//   ├── ParseLogMetrics()
+//   LogParser (workflow script metadata)
 //   ├── GetLogParserScriptId()
 //   └── GetLogFileForParsing()
 //
@@ -108,70 +108,7 @@ type Engine interface {
 	GetGHSkillAgentName() string
 }
 
-// EngineCapabilities captures optional engine features.
-// New capabilities should be added here so existing engines inherit the zero-value default.
-type EngineCapabilities struct {
-	// ToolsAllowlist reports whether the engine supports MCP tool allow-listing.
-	ToolsAllowlist bool
-
-	// MCP reports whether the engine supports MCP servers directly.
-	MCP bool
-
-	// GitHubCLIProxy includes GitHub in explicit tools.cli-proxy mounts.
-	GitHubCLIProxy bool
-
-	// AutoMCPCLI augments active CLI mounts with GitHub, work-queue and custom servers.
-	AutoMCPCLI bool
-
-	// MaxTurns reports whether the engine supports the max-turns feature.
-	MaxTurns bool
-
-	// ContextWindow reports whether the engine supports the context-window feature.
-	ContextWindow bool
-
-	// WebSearch reports whether the engine has built-in support for the web-search tool.
-	WebSearch bool
-
-	// WebFetchFallback opts the engine into the built-in stdio web-fetch MCP server.
-	WebFetchFallback bool
-
-	// MaxContinuations reports whether the engine supports the max-continuations feature.
-	// When true, max-continuations > 1 enables autopilot/multi-run mode for the engine.
-	MaxContinuations bool
-
-	// NativeAgentFile reports whether the engine handles agent-file imports natively
-	// in its own execution steps (reading the file, stripping frontmatter, and prepending the
-	// content to the prompt at runtime). When false, the compiler is responsible for including
-	// the agent file content in prompt.txt during the activation job so that the engine just
-	// reads the standard /tmp/gh-aw/aw-prompts/prompt.txt as usual.
-	NativeAgentFile bool
-
-	// BareMode reports whether the engine supports the bare mode feature (engine.bare: true),
-	// which suppresses automatic loading of context and custom instructions. When false,
-	// specifying bare: true emits a warning and has no effect.
-	BareMode bool
-
-	// BashCommandAllowlist reports whether the engine enforces a bash command allowlist
-	// derived from tools.bash: [cmd1, cmd2, ...]. When true, the engine maps the
-	// allowlist to its own CLI syntax (e.g. --allowed-tools Bash(cmd), run_shell_command(cmd)).
-	// When false, a restricted tools.bash allowlist is silently ignored at runtime,
-	// so the compiler emits an error to prevent the allowlist illusion.
-	BashCommandAllowlist bool
-
-	// BashDisable reports whether the engine can fully refuse all bash/shell tool calls
-	// when tools.bash is completely disabled (tools.bash: false, or tools.bash: []).
-	// This is a coarser capability than BashCommandAllowlist: an engine may be unable to
-	// enforce a partial per-command allowlist yet still be able to turn shell execution
-	// off entirely (e.g. Codex's `features.shell_tool=false` config flag). When true, the
-	// compiler allows a fully-disabled tools.bash even if BashCommandAllowlist is false.
-	BashDisable bool
-
-	// Plugins reports whether the engine can install Agent Plugins.
-	Plugins bool
-
-	// DynamicWorkflows reports whether the engine supports loading saved dynamic workflows.
-	DynamicWorkflows bool
-}
+type EngineCapabilities = model.EngineCapabilities
 
 // PluginInstallationProvider generates installation steps for Agent Plugins.
 type PluginInstallationProvider interface {
@@ -190,7 +127,7 @@ type CapabilityProvider interface {
 
 	// UsesWebFetchFallback reports whether the engine needs the MCP fallback for this
 	// workflow configuration, independently of whether tools.web-fetch is enabled.
-	UsesWebFetchFallback(data *WorkflowData) bool
+	UsesWebFetchFallback(data *EngineRun) bool
 }
 
 // HostedWebCapabilities describes hosted-web support that can depend on the
@@ -226,7 +163,7 @@ type WorkflowExecutor interface {
 	GetDeclaredOutputFiles() []string
 
 	// GetInstallationSteps returns the GitHub Actions steps needed to install this engine
-	GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep
+	GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep
 
 	// GetSecretValidationStep returns the step that validates required secrets are available.
 	// This step is added to the activation job before context variable validation.
@@ -239,7 +176,7 @@ type WorkflowExecutor interface {
 	GetSecretFailureMessage(workflowData *WorkflowData) string
 
 	// GetExecutionSteps returns the GitHub Actions steps for executing this engine
-	GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep
+	GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep
 
 	// GetFirewallLogsCollectionStep returns steps that collect firewall-related log files
 	// before secret redaction runs. Engines that copy session or firewall state files should
@@ -272,12 +209,8 @@ type MCPConfigProvider interface {
 	RenderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error
 }
 
-// LogParser handles parsing and analyzing engine logs
-// Engines can optionally implement this to provide detailed log parsing
+// LogParser supplies script metadata for workflow log processing and error detection.
 type LogParser interface {
-	// ParseLogMetrics extracts metrics from engine-specific log content
-	ParseLogMetrics(logContent string, verbose bool) LogMetrics
-
 	// GetLogParserScriptId returns the name of the JavaScript script to parse logs for this engine
 	GetLogParserScriptId() string
 
@@ -310,7 +243,7 @@ type SecurityProvider interface {
 	// GetRequiredSecretNames returns the list of secret names that this engine needs for execution
 	// This includes engine-specific auth tokens and the MCP gateway agent ID when MCP servers are present
 	// Returns: slice of secret names (e.g., ["COPILOT_GITHUB_TOKEN", "MCP_GATEWAY_AGENT_ID"])
-	GetRequiredSecretNames(workflowData *WorkflowData) []string
+	GetRequiredSecretNames(workflowData *EngineRun) []string
 
 	// GetSupportedEnvVarKeys returns the list of engine.env variable names that this engine
 	// explicitly supports as documented in the AWF specification. These keys are allowed to carry
@@ -337,7 +270,7 @@ type ModelEnvVarProvider interface {
 type InferenceProviderResolver interface {
 	// ResolveLLMProvider returns the effective provider for the workflow
 	// (for example "github", "anthropic", or "openai").
-	ResolveLLMProvider(workflowData *WorkflowData) LLMProvider
+	ResolveLLMProvider(workflowData *EngineRun) LLMProvider
 }
 
 // LLMProviderResolver is kept as a backward-compatible alias.
@@ -465,7 +398,7 @@ func (e *BaseEngine) GetCapabilities() EngineCapabilities {
 	return e.capabilities
 }
 
-func (e *BaseEngine) UsesWebFetchFallback(_ *WorkflowData) bool {
+func (e *BaseEngine) UsesWebFetchFallback(_ *EngineRun) bool {
 	return e.capabilities.WebFetchFallback
 }
 
@@ -504,7 +437,7 @@ func (e *BaseEngine) GetLogFileForParsing() string {
 
 // GetRequiredSecretNames returns an empty list by default
 // Engines must override this to specify their required secrets
-func (e *BaseEngine) GetRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *BaseEngine) GetRequiredSecretNames(_ *EngineRun) []string {
 	return []string{}
 }
 
@@ -547,12 +480,6 @@ func (e *BaseEngine) GetAPMTarget() string {
 // upload should override this method.
 func (e *BaseEngine) GetPreBundleSteps(workflowData *WorkflowData) []GitHubActionStep {
 	return []GitHubActionStep{}
-}
-
-// ParseLogMetrics provides a default no-op implementation for log parsing
-// Engines can override this to provide detailed log parsing and metrics extraction
-func (e *BaseEngine) ParseLogMetrics(logContent string, verbose bool) LogMetrics {
-	return LogMetrics{}
 }
 
 // GetLogParserScriptId returns empty string by default (no JavaScript parser)
@@ -604,15 +531,15 @@ func (e *BaseEngine) RenderConfig(_ *ResolvedEngineTarget) ([]map[string]any, er
 // pin services explicitly without storing runtime services on WorkflowData or mutating
 // engine instances.
 type actionPinInstallEngine interface {
-	getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep
+	getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep
 }
 
 type actionPinExecEngine interface {
-	getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep
+	getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep
 }
 
-type actionPinMCPEngine interface {
-	renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, pins actionPinServices) error
+type mcpConfigEngine interface {
+	renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error
 }
 
 type actionPinPluginEngine interface {
@@ -623,23 +550,23 @@ type actionPinDurableEngine interface {
 	getDurableExecutionPlan(data *WorkflowData, logFile string, pins actionPinServices) (*DurableExecutionPlan, error)
 }
 
-func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	if p, ok := engine.(actionPinInstallEngine); ok {
 		return p.getInstallationSteps(workflowData, pins)
 	}
 	return engine.GetInstallationSteps(workflowData)
 }
 
-func getEngineExecutionStepsWithPins(engine CodingAgentEngine, workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep {
+func getEngineExecutionStepsWithPins(engine CodingAgentEngine, workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
 	if p, ok := engine.(actionPinExecEngine); ok {
 		return p.getExecutionSteps(workflowData, logFile, pins)
 	}
 	return engine.GetExecutionSteps(workflowData, logFile)
 }
 
-func renderEngineMCPConfigWithPins(engine CodingAgentEngine, yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, pins actionPinServices) error {
-	if p, ok := engine.(actionPinMCPEngine); ok {
-		return p.renderMCPConfig(yaml, tools, mcpTools, workflowData, pins)
+func renderEngineMCPConfig(engine CodingAgentEngine, yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
+	if p, ok := engine.(mcpConfigEngine); ok {
+		return p.renderMCPConfig(yaml, tools, mcpTools, workflowData, inputs)
 	}
 	return engine.RenderMCPConfig(yaml, tools, mcpTools, workflowData)
 }
@@ -674,6 +601,8 @@ type EngineRegistry struct {
 var (
 	globalRegistry   *EngineRegistry
 	registryInitOnce sync.Once
+	// Fixed built-in policies must not see registrations made through the public singleton.
+	builtinRegistry = sync.OnceValue(NewEngineRegistry)
 )
 
 // NewEngineRegistry creates a new engine registry with built-in engines.
@@ -905,17 +834,13 @@ func (r *EngineRegistry) GetEngineByPrefix(prefix string) (CodingAgentEngine, er
 // resolveStepTimeoutValue returns the timeout value string to emit on an
 // agentic_execution step.  It never resolves job-level overrides: the agent job
 // timeout is bounded independently by resolveAgentJobTimeoutValue.
-func resolveStepTimeoutValue(workflowData *WorkflowData) string {
+func resolveStepTimeoutValue(input engineInput) string {
+	workflowData := engineSettings(input)
 	defaultValue := strconv.Itoa(int(constants.DefaultAgenticWorkflowTimeout / time.Minute))
 	if workflowData == nil {
 		return defaultValue
 	}
-	// The detection step is the only step of the detection job, so it shares that
-	// job's budget instead of the top-level agentic step timeout.
-	if workflowData.IsDetectionRun {
-		return resolveDetectionJobTimeoutValue(workflowData)
-	}
-	if raw := strings.TrimSpace(workflowData.TimeoutMinutes); raw != "" {
+	if raw := strings.TrimSpace(workflowData.TimeoutMinutes()); raw != "" {
 		if after, ok := strings.CutPrefix(raw, "timeout-minutes:"); ok {
 			raw = strings.TrimSpace(after)
 		}

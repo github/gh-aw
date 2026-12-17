@@ -45,6 +45,56 @@ func isPathWithinDir(path, dir string) bool {
 	return !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != ".."
 }
 
+// Keep this outside compileState so even a failed compile can be replayed
+// when an earlier workflow changes a lock file that was stale or missing.
+type workflowReadRecorder struct {
+	paths      map[string]struct{}
+	namedLock  bool
+	unresolved bool
+}
+
+// ReadOtherWorkflow reports explicit lock lookups, including missing targets.
+// Plain source files can still alias a written lock by identity during replay.
+func (c *Compiler) ReadOtherWorkflow() bool {
+	return c.workflowReads.namedLock || c.workflowReads.unresolved
+}
+
+func (reads *workflowReadRecorder) recordPath(path string) {
+	if reads.paths == nil {
+		reads.paths = make(map[string]struct{})
+	}
+	// Stat must follow directory symlinks before resolving any subsequent "..".
+	reads.paths[path] = struct{}{}
+}
+
+func (reads *workflowReadRecorder) recordRuntimeImport(path string) {
+	// Check each alias before following it: a lock may be missing or itself be a symlink.
+	const maxSymlinkHops = 255 // Match filepath.EvalSymlinks' limit.
+	for range maxSymlinkHops {
+		reads.recordPath(path)
+		if strings.HasSuffix(strings.ToLower(path), ".lock.yml") {
+			reads.namedLock = true
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return
+		}
+		if !filepath.IsAbs(target) {
+			dir, _ := filepath.Split(path)
+			target = dir + target
+		}
+		path = target
+	}
+	// An unresolved chain (including a cycle) must not rule out replay.
+	reads.unresolved = true
+}
+
+// Hashing scans raw Markdown, including imports skipped by prompt validation.
+func (reads *workflowReadRecorder) readHashFile(path string) ([]byte, error) {
+	reads.recordRuntimeImport(path)
+	return parser.DefaultFileReader(path)
+}
+
 // findWorkflowFileResult holds the result of finding a workflow file
 type findWorkflowFileResult struct {
 	mdPath     string
@@ -57,7 +107,7 @@ type findWorkflowFileResult struct {
 
 // findWorkflowFile searches for a workflow file in the configured workflows directory only.
 // Returns paths and existence flags for .md, .lock.yml, and .yml files
-func findWorkflowFile(workflowName string, currentWorkflowPath string) (*findWorkflowFileResult, error) {
+func findWorkflowFile(reads *workflowReadRecorder, workflowName string, currentWorkflowPath string) (*findWorkflowFileResult, error) {
 	dispatchWorkflowValidationLog.Printf("Finding workflow file: name=%s, current_path=%s", workflowName, currentWorkflowPath)
 	result := &findWorkflowFileResult{}
 
@@ -86,22 +136,24 @@ func findWorkflowFile(workflowName string, currentWorkflowPath string) (*findWor
 	}
 
 	// Check which files exist
+	reads.recordRuntimeImport(lockPath)
+	reads.recordPath(mdPath)
 	result.mdPath = mdPath
 	result.lockPath = lockPath
 	result.mdExists = fileutil.FileExists(mdPath)
 	result.lockExists = fileutil.FileExists(lockPath)
 
-	// Prefer .yml over .yaml; fall back to .yaml when only that exists.
-	// Both extensions are valid GitHub Actions workflow file extensions.
-	if fileutil.FileExists(ymlPath) {
-		result.ymlPath = ymlPath
-		result.ymlExists = true
-	} else if fileutil.FileExists(yamlPath) {
-		result.ymlPath = yamlPath
-		result.ymlExists = true
-	} else {
-		result.ymlPath = ymlPath // default to .yml path when neither exists
-		result.ymlExists = false
+	result.ymlPath = ymlPath
+	for _, candidate := range []string{ymlPath, yamlPath} {
+		if !result.lockExists {
+			// A fallback YAML workflow can itself be an alias of another lock.
+			reads.recordPath(candidate)
+		}
+		if fileutil.FileExists(candidate) {
+			result.ymlPath = candidate
+			result.ymlExists = true
+			break
+		}
 	}
 
 	dispatchWorkflowValidationLog.Printf("Workflow file search results: md_exists=%v, lock_exists=%v, yml_exists=%v (path=%s)", result.mdExists, result.lockExists, result.ymlExists, result.ymlPath)

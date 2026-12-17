@@ -188,7 +188,7 @@ func TestDatadogConnectorXMLDocumentation(t *testing.T) {
 	require.Equal(t, datadogFixture(t, "workflow.md"), consumer)
 	compiler, dataParsed, path, err := parseDatadogConsumer(t, consumer)
 	require.NoError(t, err)
-	require.Contains(t, GetAllowedDomains(dataParsed.NetworkPermissions),
+	require.Contains(t, GetAllowedDomains(&dataParsed.Network),
 		strings.TrimPrefix(dataParsed.Connectors.Resolved["datadog"].Agent.Origins()[0], "https://"),
 		"documented consumer must approve its selected API host")
 	output, err := compiler.CompileToYAML(dataParsed, path)

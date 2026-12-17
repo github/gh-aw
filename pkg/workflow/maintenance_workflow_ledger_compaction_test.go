@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,7 +24,7 @@ func TestLedgerCompactionConfigParsing(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, config.Ledgers, 1)
 		assert.Equal(t, &LedgerCompactionConfig{Schedule: "daily", MinSegments: 32, MaxSegments: 128}, config.Ledgers[0].Compaction)
-		assert.Len(t, config.compactionEnabledLedgers(), 1)
+		assert.Len(t, config.CompactionEnabledLedgers(), 1)
 	})
 
 	t.Run("supports per-ledger policies and opt-out", func(t *testing.T) {
@@ -33,7 +36,7 @@ func TestLedgerCompactionConfigParsing(t *testing.T) {
 		require.Len(t, config.Ledgers, 2)
 		assert.Equal(t, &LedgerCompactionConfig{Schedule: "weekly", MinSegments: 4, MaxSegments: 128}, config.Ledgers[0].Compaction)
 		assert.Nil(t, config.Ledgers[1].Compaction)
-		enabled := config.compactionEnabledLedgers()
+		enabled := config.CompactionEnabledLedgers()
 		require.Len(t, enabled, 1)
 		assert.Equal(t, "findings", enabled[0].Name)
 	})
@@ -121,8 +124,8 @@ func TestGenerateMaintenanceWorkflow_LedgerCompaction(t *testing.T) {
 	tmpDir := t.TempDir()
 	err = GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 		WorkflowDataList: []*WorkflowData{
-			{Name: "wf1", WorkflowID: "wf1", LedgerConfig: findings},
-			{Name: "wf2", WorkflowID: "wf2", LedgerConfig: audit},
+			{DisplayName: "wf1", WorkflowID: "wf1", Tools: &ToolsConfig{Memory: memory.Config{Ledger: findings}}},
+			{DisplayName: "wf2", WorkflowID: "wf2", Tools: &ToolsConfig{Memory: memory.Config{Ledger: audit}}},
 		},
 		WorkflowDir: tmpDir,
 		Version:     "v1.0.0",
@@ -189,12 +192,21 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 	enabled := true
 	warnings := make(map[string]bool)
 	data := &WorkflowData{
-		Name: "test", WorkflowID: "test",
-		Command: []string{"test"}, CommandEvents: []string{"issue_comment"}, CommandCentralized: true,
-		CheckoutConfigs: []*CheckoutConfig{
+		DisplayName: "test",
+		WorkflowID:  "test",
+		Triggers: TriggerSummary{
+			Commands: commands.Config{
+				Slash: commands.SlashConfig{
+					Names:       []string{"test"},
+					Events:      []string{"issue_comment"},
+					Centralized: true,
+				},
+			},
+		},
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{Repository: "org/side-a", Current: true},
 			{Repository: "org/side-b", Current: true},
-		},
+		}},
 		SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
 	}
 	script := getActionPin("actions/github-script")
@@ -232,7 +244,7 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 func TestMaintenanceActionPinPrefixes(t *testing.T) {
 	dir := t.TempDir()
 	data := &WorkflowData{
-		Name: "test",
+		DisplayName: "test",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{Expires: 48},
 		},
@@ -254,7 +266,7 @@ func TestMaintenanceActionPinPrefixes(t *testing.T) {
 func TestGenerateMaintenanceWorkflow_NoLedgerCompactionInputsWithoutLedgers(t *testing.T) {
 	tmpDir := t.TempDir()
 	err := GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-		WorkflowDataList: []*WorkflowData{{Name: "wf1", SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}}}},
+		WorkflowDataList: []*WorkflowData{{DisplayName: "wf1", SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}}}},
 		WorkflowDir:      tmpDir,
 		Version:          "v1.0.0",
 		ActionMode:       ActionModeDev,
@@ -275,8 +287,12 @@ func TestGenerateMaintenanceWorkflow_LedgerCompaction_CaseSensitivity(t *testing
 	tmpDir := t.TempDir()
 	err = GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 		WorkflowDataList: []*WorkflowData{
-			{Name: "wf1", WorkflowID: "wf1", LedgerConfig: fooLedger},
-			{Name: "wf2", WorkflowID: "wf2", LedgerConfig: upperFooLedger},
+			{DisplayName: "wf1", WorkflowID: "wf1", Tools: &ToolsConfig{Memory: memory.Config{Ledger: fooLedger}}},
+			{
+				DisplayName: "wf2",
+				WorkflowID:  "wf2",
+				Tools:       &ToolsConfig{Memory: memory.Config{Ledger: upperFooLedger}},
+			},
 		},
 		WorkflowDir: tmpDir,
 		Version:     "v1.0.0",
@@ -304,19 +320,19 @@ func TestGenerateMaintenanceWorkflow_LedgerCompaction_CaseSensitivity(t *testing
 
 func TestComputeEnabledToolNames_LedgerNilSafety(t *testing.T) {
 	t.Run("nil SafeOutputs and nil LedgerConfig does not panic", func(t *testing.T) {
-		names := computeEnabledToolNames(&WorkflowData{SafeOutputs: nil, LedgerConfig: nil})
+		names := computeEnabledToolNames(&WorkflowData{SafeOutputs: nil, Tools: &ToolsConfig{Memory: memory.Config{Ledger: nil}}})
 		assert.Empty(t, names)
 	})
 
 	t.Run("nil SafeOutputs and disabled LedgerConfig does not panic", func(t *testing.T) {
-		names := computeEnabledToolNames(&WorkflowData{SafeOutputs: nil, LedgerConfig: &LedgerToolConfig{}})
+		names := computeEnabledToolNames(&WorkflowData{SafeOutputs: nil, Tools: &ToolsConfig{Memory: memory.Config{Ledger: &LedgerToolConfig{}}}})
 		assert.Empty(t, names)
 	})
 
 	t.Run("nil SafeOutputs and enabled LedgerConfig with compaction enables request tool", func(t *testing.T) {
 		config, err := testDecodeLedger(map[string]any{"findings": map[string]any{}})
 		require.NoError(t, err)
-		names := computeEnabledToolNames(&WorkflowData{SafeOutputs: nil, LedgerConfig: config})
+		names := computeEnabledToolNames(&WorkflowData{SafeOutputs: nil, Tools: &ToolsConfig{Memory: memory.Config{Ledger: config}}})
 		assert.Contains(t, names, "ledger_append")
 		assert.Contains(t, names, "ledger_request_compaction")
 	})

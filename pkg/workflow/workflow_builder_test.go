@@ -10,15 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMergeFrontmatterPlugins(t *testing.T) {
-	got := pluginRefsToStrings(mergeFrontmatterPluginReferences(
-		&FrontmatterConfig{PluginReferences: []PluginReference{{Plugin: "main-a"}}},
-		[]string{"import-a", "import-b"},
-		nil,
-	))
-	assert.Equal(t, []string{"main-a", "import-a", "import-b"}, got)
-}
-
 func TestWorkflowBuilderExtractConcurrencySection(t *testing.T) {
 	compiler := NewCompiler()
 
@@ -74,7 +65,7 @@ func TestMergeModelCostOverlayPair(t *testing.T) {
 	}))
 	require.NoError(t, overlayCfg.Validate())
 
-	resolved, err := modelpolicy.Resolve(overlayCfg, []modelpolicy.ImportEntry{{Path: "base.md", Config: baseCfg}}, modelpolicy.ResolveOptions{})
+	resolved, _, err := modelpolicy.Resolve(overlayCfg, []modelpolicy.ImportEntry{{Path: "base.md", Config: baseCfg}}, modelpolicy.ResolveOptions{})
 	require.NoError(t, err)
 	providers, ok := resolved.Costs["providers"].(map[string]any)
 	require.True(t, ok)

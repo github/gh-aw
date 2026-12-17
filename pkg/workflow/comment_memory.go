@@ -1,13 +1,9 @@
 package workflow
 
+import "github.com/github/gh-aw/pkg/workflow/feature/memory"
+
 // CommentMemoryConfig holds parsed tools.comment-memory configuration.
-type CommentMemoryConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-	Target               string   `yaml:"target,omitempty"`        // Target: "triggering" (default), "*" or explicit issue/PR number
-	TargetRepoSlug       string   `yaml:"target-repo,omitempty"`   // Target repository in owner/repo format
-	AllowedRepos         []string `yaml:"allowed-repos,omitempty"` // Additional allowed repositories
-	MemoryID             string   `yaml:"memory-id,omitempty"`     // Default memory identifier when item does not provide memory_id
-}
+type CommentMemoryConfig = memory.CommentConfig
 
 const commentMemoryHandlerKey = "comment_memory"
 
@@ -24,6 +20,6 @@ func buildCommentMemoryHandlerConfig(config *CommentMemoryConfig, globalFooter *
 		AddIfNotEmpty("body_footer", appendBodyFooters(config.BodyFooter, globalBodyFooter)).
 		AddTemplatableBool("footer", getEffectiveFooterForTemplatable(config.Footer, globalFooter)).
 		AddIfNotEmpty("github-token", resolveHandlerGitHubTokenWithStepID(config.GitHubApp, "comment-memory-app-token", config.GitHubToken)).
-		AddTemplatableBool("staged", templatableBoolPtrToStringPtr(config.Staged)).
+		AddTemplatableBool("staged", config.Staged).
 		Build()
 }

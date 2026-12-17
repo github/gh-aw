@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -134,10 +135,10 @@ Inspect the repository.
 				assert.Contains(t, output, "repository")
 				assert.Contains(t, output, tt.ref)
 				assert.Contains(t, output, "execute outside the sandbox")
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			} else {
 				assert.NotContains(t, output, warning)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
 		})
 	}
@@ -291,10 +292,12 @@ func TestCheckoutRefWithStepsWarningMergedCheckouts(t *testing.T) {
 			compiler := NewCompiler()
 			output := captureStderrOutput(t, func() {
 				compiler.warnCheckoutRefWithSteps(&WorkflowData{
-					CheckoutConfigs: tt.configs, CustomSteps: steps, PreAgentSteps: tt.preAgentSteps, CheckoutSkipDefault: tt.skipDefault,
+					Checkout:      checkoutslice.Resolved{Entries: tt.configs, SkipDefault: tt.skipDefault},
+					Steps:         steps,
+					PreAgentSteps: tt.preAgentSteps,
 				}, "workflow.md")
 			})
-			assert.Equal(t, tt.warn, compiler.GetWarningCount() > 0)
+			assert.Equal(t, tt.warn, compiler.BatchReport().WarningCount > 0)
 			assert.Equal(t, tt.warn, strings.Contains(output, "uses checkout.ref"))
 			if tt.wantName != "" {
 				assert.Contains(t, output, tt.wantName)

@@ -12,18 +12,18 @@ import (
 // This runs at the end of the agent job (always condition) to save the state.
 // pinAction resolves the upload-artifact action reference; pass c.getActionPin from Compiler methods.
 func generateRepoMemoryArtifactUpload(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
-	if data.RepoMemoryConfig == nil || len(data.RepoMemoryConfig.Memories) == 0 {
+	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return
 	}
 
-	repoMemoryLog.Printf("Generating repo-memory artifact upload steps for %d memories", len(data.RepoMemoryConfig.Memories))
+	repoMemoryLog.Printf("Generating repo-memory artifact upload steps for %d memories", len(data.EffectiveTools().Memory.Repo.Memories))
 
 	// In workflow_call context, apply the per-invocation prefix to avoid artifact name clashes.
 	prefix := artifactPrefixExprForDownstreamJob(data)
 
 	builder.WriteString("      # Upload repo memory as artifacts for push job\n")
 
-	for _, memory := range data.RepoMemoryConfig.Memories {
+	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		memoryDir := constants.TmpRepoMemoryDir + memory.ID
 		sanitizedID := SanitizeWorkflowIDForCacheKey(memory.ID)
 		memoryLabel := "repo-memory"
@@ -222,31 +222,31 @@ func repoMemoryBaseCommitOutput(memoryID string) string {
 
 // addRepoMemoryBaseCommitOutputs exposes each memory's cloned commit from the agent job.
 func addRepoMemoryBaseCommitOutputs(outputs map[string]string, data *WorkflowData) {
-	if data.RepoMemoryConfig == nil {
+	if data.EffectiveTools().Memory.Repo == nil {
 		return
 	}
-	for _, memory := range data.RepoMemoryConfig.Memories {
+	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		outputs[repoMemoryBaseCommitOutput(memory.ID)] = fmt.Sprintf("${{ steps.%s.outputs.head }}", repoMemoryCloneStepID(memory.ID))
 	}
 }
 
 // generateRepoMemorySteps generates git steps for the repo-memory configuration
 func (c *Compiler) generateRepoMemorySteps(builder *strings.Builder, data *WorkflowData, jobName string) {
-	if data.RepoMemoryConfig == nil || len(data.RepoMemoryConfig.Memories) == 0 {
+	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return
 	}
 
-	repoMemoryLog.Printf("Generating repo-memory steps for %d memories", len(data.RepoMemoryConfig.Memories))
+	repoMemoryLog.Printf("Generating repo-memory steps for %d memories", len(data.EffectiveTools().Memory.Repo.Memories))
 
 	builder.WriteString("      # Repo memory git-based storage configuration from frontmatter processed below\n")
 
-	for _, memory := range data.RepoMemoryConfig.Memories {
+	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		targetRepo := repoMemoryTargetRepo(memory, PermissionRead)
 
 		// Determine the memory directory
 		memoryDir := constants.TmpRepoMemoryDir + memory.ID
 		token := "${{ github.token }}"
-		if memory.githubApp(PermissionRead) != nil && (memory.TargetRepo != "" || memory.GitHubAppRead != nil) {
+		if memory.GitHubAppForRead() != nil && (memory.TargetRepo != "" || memory.GitHubAppRead != nil) {
 			builder.WriteString(strings.Join(c.buildRepoMemoryAppTokenMintStep(memory, PermissionRead, jobName), ""))
 			token = repoMemoryAppToken(memory, PermissionRead)
 		}
@@ -275,11 +275,11 @@ func (c *Compiler) generateRepoMemorySteps(builder *strings.Builder, data *Workf
 }
 
 func generateRepoMemoryBaselineValidationSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.RepoMemoryConfig == nil || len(data.RepoMemoryConfig.Memories) == 0 {
+	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return
 	}
 
-	for _, memory := range data.RepoMemoryConfig.Memories {
+	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		if memory.Validation == nil {
 			continue
 		}

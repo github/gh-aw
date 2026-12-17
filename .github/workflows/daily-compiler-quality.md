@@ -108,8 +108,6 @@ tools:
     toolsets:
     - discussions
 tracker-id: daily-compiler-quality
-features:
-  gh-aw-detection: true
 sandbox:
   agent:
     id: awf

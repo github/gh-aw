@@ -50,7 +50,6 @@ imports:
   - shared/reporting.md
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: scanner-faithful-findings
     question: In a proposed findings report, do reported broken local links match the complete audit_spec_coverage.cjs scan results? Return UNKNOWN when no report is proposed or complete scanner evidence is unavailable.

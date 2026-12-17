@@ -104,7 +104,7 @@ func TestAddCommentsConfigReplaceOlderComments(t *testing.T) {
 	if config == nil || config.ReplaceOlderComments == nil || *config.ReplaceOlderComments != "true" {
 		t.Fatalf("expected replacement to be enabled, got %+v", config)
 	}
-	handler := commentHandlerRegistry["add_comment"](&SafeOutputsConfig{AddComments: config})
+	handler := runtimeSafeOutputBuilder("add_comment")(&SafeOutputsConfig{AddComments: config})
 	if handler["replace_older_comments"] != true {
 		t.Fatalf("expected replacement in handler config, got %v", handler["replace_older_comments"])
 	}
@@ -386,7 +386,7 @@ func TestAddCommentMentionsInHandlerConfig(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:        "Test",
+				DisplayName: "Test",
 				SafeOutputs: tt.safeOutputs,
 			}
 

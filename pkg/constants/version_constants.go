@@ -35,7 +35,7 @@ func (v Version) IsValid() bool {
 type ModelName string
 
 // DefaultClaudeCodeVersion is the default version of the Claude Code CLI.
-const DefaultClaudeCodeVersion Version = "2.1.333"
+const DefaultClaudeCodeVersion Version = "2.1.340"
 
 // DefaultCopilotVersion is the default version of the GitHub Copilot CLI.
 //
@@ -69,7 +69,7 @@ const DefaultCopilotSDKNPMCLIVersion Version = "1.0.113"
 const DefaultCopilotSDKNPMCLIChecksumsSHA256 = "854036b59b745d4f4b44a169327ffc0eab007f39e74b3dc3670f4d609a6c1072"
 
 // DefaultCodexVersion is the default version of the OpenAI Codex CLI
-const DefaultCodexVersion Version = "0.172.0"
+const DefaultCodexVersion Version = "0.175.0"
 
 // DefaultGeminiVersion is the default version of the Google Gemini CLI
 const DefaultGeminiVersion Version = "0.64.0"
@@ -92,11 +92,15 @@ const DefaultGitHubMCPServerVersion Version = "v2.3.0"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultFirewallVersion Version = "v0.29.28"
+const DefaultFirewallVersion Version = "v0.29.32"
 
 // AWFOpenAIWIFMinVersion is the first AWF release whose API proxy reports
 // OIDC auth_type in /reflect and correctly refreshes short-lived OpenAI WIF tokens.
 const AWFOpenAIWIFMinVersion Version = "v0.29.21"
+
+// AWFCodexDaybreakBlueUnsupportedThroughVersion is the latest known AWF
+// release that does not apply the Daybreak Blue proxy opt-in.
+const AWFCodexDaybreakBlueUnsupportedThroughVersion Version = "v0.29.29"
 
 // AWFDatabricksOIDCMinVersion is the first AWF release supporting Databricks OIDC and static auth schemes.
 const AWFDatabricksOIDCMinVersion Version = "v0.29.21"
@@ -226,6 +230,9 @@ const AWFEnclaveCloudHypervisorMinVersion Version = "v0.28.47"
 // AWFServerEnclaveMinVersion supports the HTTP server contract including binary bodies and raw paths.
 const AWFServerEnclaveMinVersion Version = "v0.29.28"
 
+// AWFEnclaveBackendMatchMinVersion requires matching backends and supports a VM primary with a server enclave.
+const AWFEnclaveBackendMatchMinVersion Version = "v0.29.29"
+
 // AWFCloudHypervisorPrimaryEnclaveMinVersion is the minimum AWF version supporting
 // the unified Cloud Hypervisor primary and static script enclave lifecycle.
 const AWFCloudHypervisorPrimaryEnclaveMinVersion Version = "v0.28.51"
@@ -332,7 +339,7 @@ const CopilotNoAskUserMinVersion Version = "1.0.19"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultMCPGatewayVersion Version = "v0.5.20"
+const DefaultMCPGatewayVersion Version = "v0.5.21"
 
 // MCPGServerEnclaveMinVersion is the gateway baseline for standalone HTTP servers.
 const MCPGServerEnclaveMinVersion Version = "v0.5.20"

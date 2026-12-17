@@ -54,23 +54,23 @@ Fetch a page.
 func TestWebFetchMCPDisabled(t *testing.T) {
 	for _, engine := range []CapabilityProvider{NewCopilotEngine(), NewClaudeEngine(), NewCodexEngine(), NewGeminiEngine(), NewPiEngine(), NewAgyEngine()} {
 		for _, tools := range []map[string]any{nil, {"web-fetch": false}} {
-			require.False(t, usesWebFetchMCPForEngine(engine, &WorkflowData{Tools: tools}))
+			require.False(t, usesWebFetchMCPForEngine(engine, &WorkflowData{Tools: NewTools(tools)}))
 		}
 	}
 }
 
 func TestGeminiWebFetchProxyEnvironment(t *testing.T) {
 	data := &WorkflowData{
-		Tools:         map[string]any{"web-fetch": nil},
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
-		Slices:        FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"http_proxy"}}},
+		Tools:       NewTools(map[string]any{"web-fetch": nil}),
+		ExcludedEnv: excludedenv.Config{Names: []string{"http_proxy"}},
+		Sandbox:     SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
 	}
-	allowed := NewGeminiEngine().geminiShellEnvironment(data)
+	allowed := NewGeminiEngine().geminiShellEnvironment(NewMainEngineRun(data))
 	require.NotContains(t, allowed, "HTTP_PROXY")
 	require.Contains(t, allowed, "HTTPS_PROXY")
 	require.Contains(t, allowed, "SSL_CERT_FILE")
 	data.Tools = nil
-	require.Empty(t, NewGeminiEngine().geminiShellEnvironment(data))
+	require.Empty(t, NewGeminiEngine().geminiShellEnvironment(NewMainEngineRun(data)))
 }
 
 func TestWebFetchMCPCompilation(t *testing.T) {
@@ -252,8 +252,8 @@ Use imported fetch configuration.
 
 				require.NoError(t, err)
 				require.True(t, usesWebFetchMCP(data))
-				require.Equal(t, sdk, data.EngineConfig.CopilotSDK)
-				require.False(t, buildCopilotSDKToolConfig(data, nil).Capabilities.WebFetch)
+				require.Equal(t, sdk, data.Engine.CopilotSDK)
+				require.False(t, buildCopilotSDKToolConfig(NewMainEngineRun(data), nil).Capabilities.WebFetch)
 			}
 		})
 	}

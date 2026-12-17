@@ -7,6 +7,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,8 +33,8 @@ func TestNativePeripheralCredentialPolicies(t *testing.T) {
 	} {
 		t.Run(test.value, func(t *testing.T) {
 			assert.Equal(t, test.secrets, secretsExpressionPattern.MatchString(test.value))
-			assert.Equal(t, test.skills, skillsGitHubTokenExpressionRegexp.MatchString(test.value))
-			assert.Equal(t, test.plugins, pluginGitHubTokenExpressionRegexp.MatchString(test.value))
+			assert.Equal(t, test.skills, skills.IsValidGitHubTokenExpression(test.value))
+			assert.Equal(t, test.plugins, plugins.GitHubTokenExpressionPattern.MatchString(test.value))
 		})
 	}
 }
@@ -54,11 +56,11 @@ func TestNativePeripheralReferencesIgnoreLiterals(t *testing.T) {
 
 func TestNativePeripheralPromptStepReferences(t *testing.T) {
 	data := &WorkflowData{
-		CustomSteps:     "steps:\n  - id: build\n    run: echo ok\n",
-		MarkdownContent: "${{ format('}} steps.fake.outputs.value', steps['build'].outputs['value']) }}",
+		Steps:  "steps:\n  - id: build\n    run: echo ok\n",
+		Prompt: PromptConfig{MarkdownContent: "${{ format('}} steps.fake.outputs.value', steps['build'].outputs['value']) }}"},
 	}
 	require.ErrorContains(t, validateStepsOutputsNotInPrompt(data), "build")
-	data.MarkdownContent = "${{ 'steps.build.outputs.value' }}"
+	data.Prompt.MarkdownContent = "${{ 'steps.build.outputs.value' }}"
 	require.NoError(t, validateStepsOutputsNotInPrompt(data))
 }
 

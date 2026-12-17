@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 type frontmatterConfigError struct {
@@ -35,33 +35,11 @@ func (e *frontmatterConfigError) Unwrap() error {
 // This provides a single entry point for converting untyped frontmatter into
 // a structured configuration with better error handling.
 func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, error) {
-	config, _, err := parseFrontmatterConfig(frontmatter)
-	return config, err
-}
-
-func parseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, runtimes.Config, error) {
 	frontmatterTypesLog.Printf("Parsing frontmatter config with %d fields", len(frontmatter))
-	policyCfg, err := workflowpolicy.Decode(workflowpolicy.Section{GitHubApp: frontmatter["github-app"]})
-	if err != nil {
-		return nil, runtimes.Config{}, &frontmatterConfigError{field: "github-app", cause: err}
-	}
-	githubApp := policyCfg.GitHubApp
-	networkCfg, err := decodeMainNetwork(frontmatter)
-	if err != nil {
-		return nil, runtimes.Config{}, err
-	}
-	runtimesCfg, err := decodeMainRuntimes(frontmatter)
-	if err != nil {
-		return nil, runtimes.Config{}, err
-	}
-	experimentsCfg, err := decodeMainExperiments(frontmatter)
-	if err != nil {
-		return nil, runtimes.Config{}, err
-	}
 	if value, exists := frontmatter["tracker-id"]; exists {
 		if _, ok := value.(string); !ok {
 			frontmatterTypesLog.Printf("Invalid tracker-id type: %T", value)
-			return nil, runtimes.Config{}, &frontmatterConfigError{
+			return nil, &frontmatterConfigError{
 				field: "tracker-id",
 				cause: fmt.Errorf("tracker-id must be a string, got %T. Example: tracker-id: \"my-tracker-123\"", value),
 			}
@@ -72,29 +50,64 @@ func parseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, run
 	delete(normalized, runtimes.FieldName)
 	config, err := decodeFrontmatterConfig(normalized)
 	if err != nil {
-		return nil, runtimes.Config{}, err
-	}
-	if networkCfg.ExplicitlyDefined {
-		cfg := networkCfg
-		config.Network = &cfg
-	}
-	if runtimesCfg.Enabled() {
-		config.RuntimesTyped = runtimesConfigFromSlice(runtimesCfg)
-		config.Runtimes = runtimesMapFromEntries(runtimesCfg.Entries)
-		frontmatterTypesLog.Printf("Parsed typed runtimes config with %d runtimes", countRuntimes(config.RuntimesTyped))
+		return nil, err
 	}
 	config.Description = strings.TrimSpace(config.Description)
 	config.Intent = strings.TrimSpace(config.Intent)
 	config.Source = strings.TrimSpace(config.Source)
 	config.Redirect = strings.TrimSpace(config.Redirect)
 	if err := validateParsedFrontmatterConfig(config, frontmatter); err != nil {
-		return nil, runtimes.Config{}, err
+		return nil, err
 	}
-	parseFrontmatterReferences(config, frontmatter)
-	config.ExperimentConfigs = experimentsCfg.Experiments
-	config.GitHubApp = githubApp
-	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s, engine=%v", config.Name, config.Engine)
-	return config, runtimesCfg, nil
+	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s", config.Name)
+	return config, nil
+}
+
+func decodePromptConfig(raw any) (PromptConfig, error) {
+	inlined, ok := raw.(bool)
+	if raw != nil && !ok {
+		return PromptConfig{}, &frontmatterConfigError{field: "inlined-imports", cause: fmt.Errorf("inlined-imports must be a boolean, got %T", raw)}
+	}
+	return PromptConfig{InlinedImports: inlined}, nil
+}
+
+func resolveWorkflowMetadata(raw any, imports []parser.ImportedFrontmatter) (WorkflowMetadata, error) {
+	docs, err := decodeMetadataDocs(raw)
+	if err != nil {
+		return WorkflowMetadata{}, err
+	}
+	for _, imp := range imports {
+		if docs != "" {
+			break
+		}
+		// Non-workflow Markdown may use metadata for unrelated content.
+		if imported, err := decodeMetadataDocs(imp.Frontmatter["metadata"]); err == nil {
+			docs = imported
+		}
+	}
+	return WorkflowMetadata{Docs: docs}, nil
+}
+
+func decodeMetadataDocs(raw any) (string, error) {
+	if raw == nil {
+		return "", nil
+	}
+	switch meta := raw.(type) {
+	case map[string]any:
+		rawDocs, exists := meta["docs"]
+		if !exists || rawDocs == nil {
+			return "", nil
+		}
+		docs, ok := rawDocs.(string)
+		if !ok {
+			return "", &frontmatterConfigError{field: "metadata.docs", cause: fmt.Errorf("metadata.docs must be a string, got %T", rawDocs)}
+		}
+		return strings.TrimSpace(docs), nil
+	case map[string]string:
+		return strings.TrimSpace(meta["docs"]), nil
+	default:
+		return "", &frontmatterConfigError{field: "metadata", cause: fmt.Errorf("metadata must be an object, got %T", raw)}
+	}
 }
 
 // decodeFrontmatterRedirect decodes and trims only the redirect field for
@@ -338,31 +351,4 @@ func validateSafeOutputRunsOn(value any) error {
 		}
 	}
 	return nil
-}
-
-func parseFrontmatterReferences(config *FrontmatterConfig, frontmatter map[string]any) {
-	if rawSkills, ok := frontmatter["skills"].([]any); ok {
-		config.SkillReferences = parseRawSkillReferences(rawSkills)
-	}
-	if rawPlugins, ok := frontmatter["plugins"].([]any); ok {
-		config.PluginReferences = parseRawPluginReferences(rawPlugins)
-	}
-}
-
-// parseRuntimesConfig redirects legacy typed runtimes parsing through the
-// runtimes feature slice until 02m removes RuntimesConfig.
-func parseRuntimesConfig(raw map[string]any) (*RuntimesConfig, error) {
-	cfg, err := runtimes.Decode(raw)
-	if err != nil {
-		return nil, err
-	}
-	return runtimesConfigFromSlice(cfg), nil
-}
-
-func parseRuntimeVersion(value any) (string, bool) {
-	version, err := runtimes.DecodeVersion(value)
-	if err != nil {
-		return "", false
-	}
-	return version, true
 }

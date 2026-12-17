@@ -62,7 +62,7 @@ func driveHasValidationStep(drive DriveMemoryEntry) bool {
 }
 
 func validateDriveMemoryRuntime(data *WorkflowData) error {
-	if data == nil || data.DriveMemoryConfig == nil || len(data.DriveMemoryConfig.Drives) == 0 {
+	if data == nil || data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return nil
 	}
 	if data.Container != "" {

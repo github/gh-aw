@@ -103,13 +103,13 @@ func TestCopilotExecutionStep_ContainsExitCodeAnnotation(t *testing.T) {
 	}{
 		{
 			name: "direct command",
-			wd:   &WorkflowData{Name: "direct"},
+			wd:   &WorkflowData{DisplayName: "direct"},
 		},
 		{
 			name: "firewall command",
 			wd: &WorkflowData{
-				Name: "firewall",
-				NetworkPermissions: &NetworkPermissions{
+				DisplayName: "firewall",
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
 			},
@@ -119,7 +119,7 @@ func TestCopilotExecutionStep_ContainsExitCodeAnnotation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			engine := NewCopilotEngine()
-			steps := engine.GetExecutionSteps(tt.wd, "/tmp/gh-aw/test.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(tt.wd), "/tmp/gh-aw/test.log")
 			stepContent := requireCopilotExecutionStep(t, steps)
 
 			assert.Contains(t, stepContent, "::error::Agent execution exited with code",
@@ -130,10 +130,10 @@ func TestCopilotExecutionStep_ContainsExitCodeAnnotation(t *testing.T) {
 
 func TestCompiledDirectExecution_RegistersExitTrapBeforeEvidenceWrites(t *testing.T) {
 	var compiled strings.Builder
-	NewCompiler().generateEngineExecutionSteps(
+	builder := NewCompiler()
+	builder.generateEngineExecutionSteps(builder.engineBinding,
 		&compiled,
-		&WorkflowData{Name: "direct"},
-		NewClaudeEngine(),
+		&preparedAgent{data: &WorkflowData{DisplayName: "direct"}, engine: NewClaudeEngine()},
 		"/tmp/gh-aw/test.log",
 	)
 
@@ -149,19 +149,19 @@ func TestCompiledDirectExecution_RegistersExitTrapBeforeEvidenceWrites(t *testin
 }
 
 func TestAllAgentExecutionSteps_ContainExitCodeAnnotation(t *testing.T) {
-	workflowData := &WorkflowData{Name: "agent"}
+	workflowData := &WorkflowData{DisplayName: "agent"}
 	tests := []struct {
 		name  string
 		steps []GitHubActionStep
 	}{
-		{name: "Claude", steps: NewClaudeEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")},
-		{name: "Codex", steps: NewCodexEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")},
-		{name: "Gemini", steps: NewGeminiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")},
-		{name: "Pi", steps: NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")},
+		{name: "Claude", steps: NewClaudeEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")},
+		{name: "Codex", steps: NewCodexEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")},
+		{name: "Gemini", steps: NewGeminiEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")},
+		{name: "Pi", steps: NewPiEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")},
 		{
 			name: "universal CLI",
 			steps: (&UniversalLLMConsumerEngine{}).BuildCLIEngineExecutionSteps(
-				workflowData,
+				NewMainEngineRun(workflowData),
 				"/tmp/gh-aw/test.log",
 				UniversalCLIEngineExecutionConfig{
 					DefaultCommandName: "test-cli",
@@ -179,7 +179,7 @@ func TestAllAgentExecutionSteps_ContainExitCodeAnnotation(t *testing.T) {
 		steps []GitHubActionStep
 	}{
 		name:  "behavior-defined",
-		steps: behaviorEngine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log"),
+		steps: behaviorEngine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log"),
 	})
 
 	for _, tt := range tests {

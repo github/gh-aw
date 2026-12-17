@@ -58,18 +58,18 @@ This is a test workflow with network permissions.`
 			t.Fatalf("Failed to parse workflow: %v", err)
 		}
 
-		if workflowData.NetworkPermissions == nil {
+		if !workflowData.Network.ExplicitlyDefined {
 			t.Fatal("Expected network permissions to be extracted")
 		}
 
 		expectedDomains := []string{"github.com", "*.example.com", "api.trusted.com"}
-		if len(workflowData.NetworkPermissions.Allowed) != len(expectedDomains) {
-			t.Fatalf("Expected %d allowed domains, got %d", len(expectedDomains), len(workflowData.NetworkPermissions.Allowed))
+		if len(workflowData.Network.Allowed) != len(expectedDomains) {
+			t.Fatalf("Expected %d allowed domains, got %d", len(expectedDomains), len(workflowData.Network.Allowed))
 		}
 
 		for i, expected := range expectedDomains {
-			if workflowData.NetworkPermissions.Allowed[i] != expected {
-				t.Errorf("Expected domain %d to be '%s', got '%s'", i, expected, workflowData.NetworkPermissions.Allowed[i])
+			if workflowData.Network.Allowed[i] != expected {
+				t.Errorf("Expected domain %d to be '%s', got '%s'", i, expected, workflowData.Network.Allowed[i])
 			}
 		}
 	})
@@ -96,7 +96,7 @@ strict: false
 			t.Fatalf("Failed to parse workflow: %v", err)
 		}
 
-		policy := workflowData.NetworkPermissions.HostedWeb
+		policy := workflowData.Network.HostedWeb
 		if policy == nil || !policy.Enabled {
 			t.Fatal("Expected hosted web policy to be enabled")
 		}
@@ -124,28 +124,15 @@ strict: false
 			t.Fatalf("Failed to parse workflow: %v", err)
 		}
 
-		policy := workflowData.NetworkPermissions.HostedWeb
+		policy := workflowData.Network.HostedWeb
 		if policy == nil || policy.Enabled {
 			t.Fatalf("Expected hosted web policy to be disabled, got %#v", policy)
 		}
 	})
 
-	t.Run("Round trip disabled hosted web policy", func(t *testing.T) {
+	t.Run("ParseFrontmatterConfig ignores network section", func(t *testing.T) {
 		config, err := ParseFrontmatterConfig(map[string]any{
-			"network": map[string]any{"hosted-web": false},
-		})
-		if err != nil {
-			t.Fatalf("Failed to parse frontmatter config: %v", err)
-		}
-
-		networkMap := config.ToMap()["network"].(map[string]any)
-		if hostedWeb, ok := networkMap["hosted-web"].(bool); !ok || hostedWeb {
-			t.Fatalf("Expected disabled hosted web policy to serialize as false, got %#v", hostedWeb)
-		}
-	})
-
-	t.Run("Round trip enabled hosted web policy through ToMap", func(t *testing.T) {
-		config, err := ParseFrontmatterConfig(map[string]any{
+			"name": "network-ignored",
 			"network": map[string]any{
 				"allowed": []any{"defaults"},
 				"hosted-web": map[string]any{
@@ -157,16 +144,8 @@ strict: false
 		if err != nil {
 			t.Fatalf("Failed to parse frontmatter config: %v", err)
 		}
-
-		reparsed, err := ParseFrontmatterConfig(config.ToMap())
-		if err != nil {
-			t.Fatalf("Failed to re-parse ToMap output: %v", err)
-		}
-		if reparsed.Network == nil || reparsed.Network.HostedWeb == nil || !reparsed.Network.HostedWeb.Enabled {
-			t.Fatalf("Expected enabled hosted web policy after ToMap round-trip, got %#v", reparsed.Network)
-		}
-		if len(reparsed.Network.HostedWeb.Allowed) != 1 || reparsed.Network.HostedWeb.Allowed[0] != "docs.github.com" || reparsed.Network.HostedWeb.MaxUses != 4 {
-			t.Fatalf("Unexpected round-tripped hosted web policy: %#v", reparsed.Network.HostedWeb)
+		if _, exists := config.ToMap()["network"]; exists {
+			t.Fatalf("Expected central FrontmatterConfig.ToMap() to omit network, got %#v", config.ToMap()["network"])
 		}
 	})
 
@@ -244,10 +223,8 @@ This workflow has no network permissions.`
 		}
 
 		// When no network field is specified, should default to Allowed: ["defaults"]
-		if workflowData.NetworkPermissions == nil {
-			t.Error("Expected network permissions to default to 'defaults' ecosystem when not specified")
-		} else if len(workflowData.NetworkPermissions.Allowed) != 1 || workflowData.NetworkPermissions.Allowed[0] != "defaults" {
-			t.Errorf("Expected default allowed to be ['defaults'], got %v", workflowData.NetworkPermissions.Allowed)
+		if len(workflowData.Network.Allowed) != 1 || workflowData.Network.Allowed[0] != "defaults" {
+			t.Errorf("Expected default allowed to be ['defaults'], got %v", workflowData.Network.Allowed)
 		}
 	})
 
@@ -273,12 +250,12 @@ This workflow has empty network permissions (deny all).`
 			t.Fatalf("Failed to parse workflow: %v", err)
 		}
 
-		if workflowData.NetworkPermissions == nil {
+		if !workflowData.Network.ExplicitlyDefined {
 			t.Fatal("Expected network permissions to be present even when empty")
 		}
 
-		if len(workflowData.NetworkPermissions.Allowed) != 0 {
-			t.Errorf("Expected 0 allowed domains, got %d", len(workflowData.NetworkPermissions.Allowed))
+		if len(workflowData.Network.Allowed) != 0 {
+			t.Errorf("Expected 0 allowed domains, got %d", len(workflowData.Network.Allowed))
 		}
 	})
 
@@ -305,16 +282,16 @@ This workflow has a single allowed domain.`
 			t.Fatalf("Failed to parse workflow: %v", err)
 		}
 
-		if workflowData.NetworkPermissions == nil {
+		if !workflowData.Network.ExplicitlyDefined {
 			t.Fatal("Expected network permissions to be extracted")
 		}
 
-		if len(workflowData.NetworkPermissions.Allowed) != 1 {
-			t.Fatalf("Expected 1 allowed domain, got %d", len(workflowData.NetworkPermissions.Allowed))
+		if len(workflowData.Network.Allowed) != 1 {
+			t.Fatalf("Expected 1 allowed domain, got %d", len(workflowData.Network.Allowed))
 		}
 
-		if workflowData.NetworkPermissions.Allowed[0] != "single.domain.com" {
-			t.Errorf("Expected domain 'single.domain.com', got '%s'", workflowData.NetworkPermissions.Allowed[0])
+		if workflowData.Network.Allowed[0] != "single.domain.com" {
+			t.Errorf("Expected domain 'single.domain.com', got '%s'", workflowData.Network.Allowed[0])
 		}
 	})
 
@@ -342,12 +319,12 @@ Test that network permissions are passed to engine during compilation.`
 		}
 
 		// Test that network permissions are present in the parsed data
-		if workflowData.NetworkPermissions == nil {
+		if !workflowData.Network.ExplicitlyDefined {
 			t.Fatal("Expected network permissions to be present")
 		}
 
-		if len(workflowData.NetworkPermissions.Allowed) != 1 ||
-			workflowData.NetworkPermissions.Allowed[0] != "compilation.test.com" {
+		if len(workflowData.Network.Allowed) != 1 ||
+			workflowData.Network.Allowed[0] != "compilation.test.com" {
 			t.Error("Network permissions not correctly extracted")
 		}
 	})
@@ -396,21 +373,21 @@ strict: false
 		}
 
 		// Verify first workflow
-		if len(workflowData1.NetworkPermissions.Allowed) != 1 {
-			t.Errorf("First workflow should have 1 domain, got %d", len(workflowData1.NetworkPermissions.Allowed))
+		if len(workflowData1.Network.Allowed) != 1 {
+			t.Errorf("First workflow should have 1 domain, got %d", len(workflowData1.Network.Allowed))
 		}
-		if workflowData1.NetworkPermissions.Allowed[0] != "first.domain.com" {
-			t.Errorf("First workflow domain should be 'first.domain.com', got '%s'", workflowData1.NetworkPermissions.Allowed[0])
+		if workflowData1.Network.Allowed[0] != "first.domain.com" {
+			t.Errorf("First workflow domain should be 'first.domain.com', got '%s'", workflowData1.Network.Allowed[0])
 		}
 
 		// Verify second workflow
-		if len(workflowData2.NetworkPermissions.Allowed) != 2 {
-			t.Errorf("Second workflow should have 2 domains, got %d", len(workflowData2.NetworkPermissions.Allowed))
+		if len(workflowData2.Network.Allowed) != 2 {
+			t.Errorf("Second workflow should have 2 domains, got %d", len(workflowData2.Network.Allowed))
 		}
 		expectedDomains := []string{"second.domain.com", "third.domain.com"}
 		for i, expected := range expectedDomains {
-			if workflowData2.NetworkPermissions.Allowed[i] != expected {
-				t.Errorf("Second workflow domain %d should be '%s', got '%s'", i, expected, workflowData2.NetworkPermissions.Allowed[i])
+			if workflowData2.Network.Allowed[i] != expected {
+				t.Errorf("Second workflow domain %d should be '%s', got '%s'", i, expected, workflowData2.Network.Allowed[i])
 			}
 		}
 	})

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"testing"
 
+	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -29,7 +30,7 @@ func TestRuntimeCheckoutAllowedRepoPolicyProvenance(t *testing.T) {
 				})
 				require.NoError(t, err)
 				assert.Contains(t, cfg.AllowedRepos, value)
-				data.CheckoutConfigs = []*CheckoutConfig{cfg}
+				data.Checkout.Entries = []*CheckoutConfig{cfg}
 				_, err = NewCompiler().CompileToYAML(data, file)
 				require.NoError(t, err)
 			}
@@ -52,10 +53,12 @@ func TestRuntimeCheckoutAllowedRepoPolicyProvenance(t *testing.T) {
 				})
 				require.ErrorContains(t, err, "direct repository or organization variable reference")
 			}
-			_, err := NewCompiler().CompileToYAML(&WorkflowData{CheckoutConfigs: []*CheckoutConfig{{
-				Repository: "${{ inputs.repos }}", Path: "targets", PathExplicit: true,
-				Multi: true, AllowedRepos: []string{"org/*", value},
-			}}}, filepath.Join(t.TempDir(), "worker.md"))
+			_, err := NewCompiler().CompileToYAML(&WorkflowData{
+				Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{
+					Repository: "${{ inputs.repos }}", Path: "targets", PathExplicit: true,
+					Multi: true, AllowedRepos: []string{"org/*", value},
+				}}},
+			}, filepath.Join(t.TempDir(), "worker.md"))
 			require.ErrorContains(t, err, "direct repository or organization variable reference")
 		})
 	}

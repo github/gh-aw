@@ -69,6 +69,7 @@ func processSingleRunDownload(
 	perRunParams := resolveRunRepoContext(run, params)
 
 	result, ok, err := prepareRunDownload(ctx, run, runOutputDir, perRunParams, params.storageLimit)
+	result.repoTarget = buildRepoFlag(perRunParams.dlOwner, perRunParams.dlRepo, perRunParams.dlHost)
 	applyKnownWorkflowPath(result, run)
 	if err != nil {
 		handleArtifactDownloadError(result, err, params.verbose)

@@ -239,7 +239,6 @@ func TestUnsupportedSandboxedRunStepsCompileWithoutSchema(t *testing.T) {
 			content := "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: claude\n" + section.yaml + "\n---\n\n# Test\n"
 			require.NoError(t, os.WriteFile(file, []byte(content), 0644))
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 			require.Error(t, compiler.CompileWorkflow(file))
 		})
 	}
@@ -250,7 +249,6 @@ func TestUnsupportedSandboxedRunStepsRejectedBeforeExtraction(t *testing.T) {
 		"test": map[string]any{"steps": []any{map[string]any{"run": "echo hi", "network": map[string]any{}}}},
 	}}}
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	_, err := compiler.resolveToolsAndConfig(&parser.FrontmatterResult{Frontmatter: raw}, "", nil, "", &parser.ImportsResult{})
+	_, err := compiler.resolveToolsAndConfig(&parser.FrontmatterResult{Frontmatter: raw}, "", &engineSetupResult{importsResult: &parser.ImportsResult{}})
 	require.ErrorContains(t, err, "safe-outputs.jobs.test.steps[0]")
 }

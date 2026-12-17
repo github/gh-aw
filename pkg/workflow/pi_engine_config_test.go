@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -41,7 +42,7 @@ func TestPiEngineConfigValidation(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			err := NewCompiler().validatePiEngineConfig(&WorkflowData{EngineConfig: &EngineConfig{ID: "pi", Config: test.config}})
+			err := NewCompiler().validatePiEngineConfig(&WorkflowData{Engine: &EngineConfig{ID: "pi", Config: test.config}})
 			if test.wantError {
 				require.Error(t, err)
 			} else {
@@ -68,17 +69,17 @@ func TestPiEngineDefaultMCPExposure(t *testing.T) {
 		{"explicit hidden", `{"mcp":{"exposure":"hidden"}}`, `{"mcp":{"exposure":"hidden"}}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "pi", Config: test.config}}
+			data := &WorkflowData{Engine: &EngineConfig{ID: "pi", Config: test.config}}
 			require.NoError(t, validatePiJSONConfig(test.config))
 			env := make(map[string]string)
-			NewPiEngine().applyPiConfigEnv(env, data)
+			NewPiEngine().applyPiConfigEnv(env, NewMainEngineRun(data))
 			assert.JSONEq(t, test.want, env["GH_AW_PI_CONFIG"])
-			assert.Equal(t, test.config, data.EngineConfig.Config, "defaulting must not mutate authored configuration")
+			assert.Equal(t, test.config, data.Engine.Config, "defaulting must not mutate authored configuration")
 		})
 	}
 	t.Run("no engine config", func(t *testing.T) {
 		env := make(map[string]string)
-		NewPiEngine().applyPiConfigEnv(env, &WorkflowData{})
+		NewPiEngine().applyPiConfigEnv(env, NewMainEngineRun(&WorkflowData{}))
 		assert.JSONEq(t, `{"mcp":{"exposure":"direct"}}`, env["GH_AW_PI_CONFIG"])
 	})
 }
@@ -86,8 +87,8 @@ func TestPiEngineDefaultMCPExposure(t *testing.T) {
 func TestPiEngineMCPExposureAcrossDrivers(t *testing.T) {
 	for _, driver := range []string{"", "pi_agent_core_driver.cjs", "pi_rpc_driver.cjs"} {
 		t.Run(driver, func(t *testing.T) {
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "pi", Driver: driver}}
-			steps := NewPiEngine().GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+			data := &WorkflowData{Engine: &EngineConfig{ID: "pi", Driver: driver}}
+			steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			assert.Contains(t, strings.Join(steps[0], "\n"), `GH_AW_PI_CONFIG: '{"mcp":{"exposure":"direct"}}'`)
 		})
 	}
@@ -95,9 +96,9 @@ func TestPiEngineMCPExposureAcrossDrivers(t *testing.T) {
 
 func TestPiEngineNativeProvidersAndFederation(t *testing.T) {
 	engine := NewPiEngine()
-	google := &WorkflowData{Model: "google/gemini-2.5-pro", EngineConfig: &EngineConfig{ID: "pi"}}
-	assert.Contains(t, engine.GetRequiredSecretNames(google), "GEMINI_API_KEY")
-	assert.Equal(t, "google", engine.ResolveLLMProvider(google).String())
+	google := &WorkflowData{Model: "google/gemini-2.5-pro", Engine: &EngineConfig{ID: "pi"}}
+	assert.Contains(t, engine.GetRequiredSecretNames(NewMainEngineRun(google)), "GEMINI_API_KEY")
+	assert.Equal(t, "google", engine.ResolveLLMProvider(NewMainEngineRun(google)).String())
 	assert.Equal(t, "google", piConfiguredProvider(google))
 	domains, err := GetDefaultDomainsForEngine(constants.PiEngine, google.Model)
 	require.NoError(t, err)
@@ -130,15 +131,15 @@ func TestPiEngineNativeProvidersAndFederation(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, directDomains, tt.domain)
 	}
-	google.EngineConfig.Auth = &EngineAuthConfig{Type: "github-oidc", Provider: "gcp"}
-	google.NetworkPermissions = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
-	assert.NotContains(t, engine.GetRequiredSecretNames(google), "GEMINI_API_KEY")
+	google.Engine.Auth = &EngineAuthConfig{Type: "github-oidc", Provider: "gcp"}
+	google.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
+	assert.NotContains(t, engine.GetRequiredSecretNames(NewMainEngineRun(google)), "GEMINI_API_KEY")
 }
 
 func TestPiEngineSessionAndBareArguments(t *testing.T) {
 	engine := NewPiEngine()
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "pi", Bare: true, Config: `{"session":{"enabled":true,"id":"run-1"}}`}}
-	args := engine.buildPiArgs(data)
+	data := &WorkflowData{Engine: &EngineConfig{ID: "pi", Bare: true, Config: `{"session":{"enabled":true,"id":"run-1"}}`}}
+	args := engine.buildPiArgs(NewMainEngineRun(data))
 	assert.NotContains(t, args, "--no-session")
 	assert.Contains(t, args, "--session-id")
 	assert.Contains(t, args, "--no-context-files")
@@ -147,41 +148,41 @@ func TestPiEngineSessionAndBareArguments(t *testing.T) {
 
 func TestPiEngineRejectsUnroutableProvider(t *testing.T) {
 	data := &WorkflowData{
-		Model:              "openrouter/anthropic/claude-sonnet-4",
-		EngineConfig:       &EngineConfig{ID: "pi"},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Model:   "openrouter/anthropic/claude-sonnet-4",
+		Engine:  &EngineConfig{ID: "pi"},
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
 	require.ErrorContains(t, NewCompiler().validatePiEngineConfig(data), "credential-isolated AWF route")
-	data.EngineConfig.LLMProvider = LLMProviderOpenAI
+	data.Engine.LLMProvider = LLMProviderOpenAI
 	require.NoError(t, NewCompiler().validatePiEngineConfig(data))
 }
 
 func TestPiEngineToolPolicyAndRPC(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "pi", Driver: "pi_rpc_driver.cjs", MaxToolCalls: "20"},
-		Tools:        map[string]any{"bash": []any{"echo"}, "edit": false},
+		Engine:  &EngineConfig{ID: "pi", Driver: "pi_rpc_driver.cjs"},
+		Budgets: budgets.Config{MaxToolCalls: "20"},
+		Tools:   NewTools(map[string]any{"bash": []any{"echo"}, "edit": false}),
 	}
-	require.NoError(t, validateMaxToolCallsConfig(data.EngineConfig, NewPiEngine()))
-	steps := NewPiEngine().GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+	require.NoError(t, validateMaxToolCallsConfig(data.Engine, data.Budgets, NewPiEngine()))
+	steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	rendered := strings.Join(steps[0], "\n")
 	assert.Contains(t, rendered, "pi_rpc_driver.cjs")
 	assert.Contains(t, rendered, "GH_AW_MAX_TOOL_CALLS: 20")
 	assert.Contains(t, rendered, "GH_AW_PI_TOOL_POLICY")
-	assert.Contains(t, piToolPolicyJSON(data), `"bash":["echo"]`)
+	assert.Contains(t, piToolPolicyJSON(NewMainEngineRun(data)), `"bash":["echo"]`)
 }
 
 func TestPiEngineToolPolicyAllowsMountedCLIs(t *testing.T) {
 	tools := map[string]any{"bash": []any{"echo"}}
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "pi"},
-		Tools:        tools,
-		ParsedTools:  NewTools(tools),
-		SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}},
+		Engine:      &EngineConfig{ID: "pi"},
+		Tools:       NewTools(tools),
+		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 	}
-	policy := piToolPolicyJSON(data)
+	policy := piToolPolicyJSON(NewMainEngineRun(data))
 	assert.Contains(t, policy, `"safeoutputs:*"`)
-	assert.Equal(t, []any{"echo"}, data.Tools["bash"], "the workflow allowlist must not be mutated")
+	assert.Equal(t, []string{"echo"}, data.Tools.Bash.AllowedCommands, "the workflow allowlist must not be mutated")
 
-	tools["bash"] = []any{"*"}
-	assert.NotContains(t, piToolPolicyJSON(data), "safeoutputs:*", "unrestricted bash needs no mounted CLI entries")
+	data.Tools.Bash.AllowedCommands = []string{"*"}
+	assert.NotContains(t, piToolPolicyJSON(NewMainEngineRun(data)), "safeoutputs:*", "unrestricted bash needs no mounted CLI entries")
 }

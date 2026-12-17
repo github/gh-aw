@@ -14,6 +14,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestStripImportInlineComment(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		expected string
+	}{
+		{"section reference", `shared/tool.md#setup # Load only the setup section`, `shared/tool.md#setup`},
+		{"double quoted with escapes", `"shared/tool.md#a \"quoted\" # heading" # comment`, `"shared/tool.md#a \"quoted\" # heading"`},
+		{"single quoted with escapes", `'shared/tool.md#it''s a # heading' # comment`, `'shared/tool.md#it''s a # heading'`},
+		{"apostrophe in plain value", `shared/a'b.md # apostrophe in a plain value`, `shared/a'b.md`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, stripImportInlineComment(tt.input))
+		})
+	}
+}
+
 func TestFrontmatterHashInlinedFlagWithUnresolvedAlias(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(strconv.FormatBool(enabled), func(t *testing.T) {

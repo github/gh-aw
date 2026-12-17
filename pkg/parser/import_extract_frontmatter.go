@@ -5,15 +5,19 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
-func (state *importBFSState) extractImportFields(content []byte, item importQueueItem, includeOrderedSteps bool) error {
+func (state *importBFSState) extractImportFields(content []byte, item importQueueItem, cache *ImportCache) error {
 	acc := state.acc
 	parserLog.Printf("Extracting all import fields: path=%s, section=%s, inputs=%d, content_size=%d bytes", item.fullPath, item.sectionName, len(item.inputs), len(content))
 
 	// Phase 1: Parse, apply defaults, substitute inputs, validate frontmatter, and extract markdown.
-	origFm, imported, err := acc.prepareFrontmatter(content, item)
+	origFm, imported, err := acc.prepareFrontmatter(content, item, cache)
 	if err != nil {
 		return err
 	}
@@ -42,31 +46,33 @@ func (state *importBFSState) extractImportFields(content []byte, item importQueu
 	imported.Sequence = acc.nextImportSequence()
 	acc.frontmatters = append(acc.frontmatters, imported)
 
-	// Phase 3: Extract engine configuration (id, runtime, mcp timeouts, model preference).
+	// Phase 3: Validate legacy model-routing warnings and capture declarative engine prerequisites.
 	if warning := LegacyModelRoutingWarning(fm); warning != "" {
 		if disabled, ok := fm["model-routing"].(bool); ok && !disabled {
 			return fmt.Errorf("import %q: use top-level model-routing: false or nested engine.model-routing, not both", item.importPath)
 		}
 		acc.warnings = append(acc.warnings, fmt.Sprintf("import %q: %s", item.importPath, warning))
 	}
-	acc.extractEngineConfig(fm, item.fullPath)
-	if err := acc.extractDetectionPrerequisites(fm); err != nil {
+	if err := acc.extractDetectionPrerequisites(len(acc.frontmatters) - 1); err != nil {
 		return fmt.Errorf("import %q: %w", item.importPath, err)
 	}
 
-	// Phase 4: Extract scalar and builder-based configuration fields.
-	acc.extractConfigFields(fm, item.fullPath)
+	return validateImportedEnvConflicts(state.envConflictIndex, fm, item.importPath)
+}
 
-	// Phase 5: Extract pre-steps in BFS order and validate imported env conflicts.
-	acc.appendYAMLBuilderField(fm, "pre-steps", &acc.preStepsBuilder)
-	if err := validateImportedEnvConflicts(state.envConflictIndex, fm, item.importPath); err != nil {
-		return err
+// validateImportedEnvConflicts rejects duplicate top-level env keys across two
+// imported Markdown workflows; only the main workflow may override imported values.
+func validateImportedEnvConflicts(seen map[string]string, fm map[string]any, importPath string) error {
+	envMap, ok := fm["env"].(map[string]any)
+	if !ok || len(envMap) == 0 {
+		return nil
 	}
-
-	if includeOrderedSteps {
-		acc.extractOrderedStepFields(fm)
+	for _, key := range sliceutil.SortedKeys(envMap) {
+		if prevPath, exists := seen[key]; exists {
+			return fmt.Errorf("env variable %q is defined in multiple imports: %q and %q; remove the duplicate definition from one of the imports, or move it to the main workflow to override imported values", key, prevPath, importPath)
+		}
+		seen[key] = importPath
 	}
-
 	return nil
 }
 
@@ -93,12 +99,12 @@ func validateImportedRouting(fm map[string]any, fullPath string) error {
 // frontmatter, extracts markdown, and re-parses the possibly-modified frontmatter for
 // use in subsequent field extractions.
 //
-// Side effects: acc.markdownBuilder, acc.importPaths, acc.warnings, acc.importInputs.
+// Side effects: acc.promptImports, acc.warnings, acc.importInputs.
 //
 // Returns: origFm (parsed from unsubstituted content, used for schema validation),
 // the prepared import (parsed from possibly-substituted content), and
 // any error that should abort processing for this import.
-func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueueItem) (map[string]any, ImportedFrontmatter, error) {
+func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueueItem, cache *ImportCache) (map[string]any, ImportedFrontmatter, error) {
 	origContent := RemoveConnectorDocumentation(string(content))
 	documentationRemoved := origContent != string(content)
 	origParsed, origParseErr := parseOriginalFrontmatter([]byte(origContent), item.fullPath, origContent)
@@ -120,7 +126,7 @@ func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueu
 	imported := ImportedFrontmatter{Path: item.importPath}
 	referencesResolved := len(item.content) > 0 && !bytes.Equal(content, item.content)
 	if !wasSubstituted && !documentationRemoved && !referencesResolved {
-		relaxed, err := validateImportedFrontmatter(item.fullPath, origFm, origParseErr)
+		relaxed, err := validateImportedFrontmatter(item.fullPath, origFm, origParseErr, cache)
 		if err != nil {
 			return nil, ImportedFrontmatter{}, err
 		}
@@ -142,6 +148,18 @@ func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueu
 	}
 	return origFm, imported, nil
 }
+
+func computeImportRelPath(fullPath, importPath string) string {
+	normalizedFullPath := filepath.ToSlash(fullPath)
+	if idx := strings.LastIndex(normalizedFullPath, "/.github/"); idx >= 0 {
+		return normalizedFullPath[idx+1:] // +1 to skip the leading slash
+	}
+	if strings.HasPrefix(normalizedFullPath, constants.GithubDir) {
+		return normalizedFullPath
+	}
+	return importPath
+}
+
 func (acc *importAccumulator) collectActionPinSourceVersions(content []byte) {
 	acc.addActionPinSourceVersions(ActionPinSourceVersions(content))
 }
@@ -204,7 +222,7 @@ func (acc *importAccumulator) collectInlineSubAgentWarnings(importPath, sectionN
 	}
 	return nil
 }
-func validateImportedFrontmatter(fullPath string, origFm map[string]any, origParseErr error) (bool, error) {
+func validateImportedFrontmatter(fullPath string, origFm map[string]any, origParseErr error, cache *ImportCache) (bool, error) {
 	if origParseErr != nil {
 		return false, fmt.Errorf("imported file '%s' could not be processed, expected a readable markdown file with valid frontmatter: %w",
 			fullPath, fmt.Errorf("failed to extract frontmatter from included file %s: %w", fullPath, origParseErr))
@@ -215,7 +233,7 @@ func validateImportedFrontmatter(fullPath string, origFm map[string]any, origPar
 	}
 	isWorkflowFile := isUnderWorkflowsDirectory(fullPath)
 	isAgentFile := isCustomAgentFile(fullPath)
-	validationErr := validateIncludedFrontmatterWithFallback(fullPath, origFm, isWorkflowFile, isAgentFile)
+	validationErr := validateIncludedFrontmatterWithFallback(fullPath, origFm, isWorkflowFile, isAgentFile, cache)
 	if validationErr != nil && isWorkflowFile {
 		return false, fmt.Errorf("imported file '%s' could not be processed, expected a readable markdown file with valid frontmatter: %w",
 			fullPath, fmt.Errorf("invalid frontmatter in included file %s: %w", fullPath, validationErr))
@@ -224,7 +242,6 @@ func validateImportedFrontmatter(fullPath string, origFm map[string]any, origPar
 }
 func (acc *importAccumulator) trackRuntimeOrInlineImport(fullPath, importRelPath, rawContent string, wasSubstituted bool) error {
 	if !wasSubstituted && !strings.HasPrefix(importRelPath, BuiltinPathPrefix) {
-		acc.importPaths = append(acc.importPaths, importRelPath)
 		acc.promptImports = append(acc.promptImports, PromptImportEntry{ImportPath: importRelPath})
 		parserLog.Printf("Added import path for runtime-import: %s", importRelPath)
 		return nil
@@ -237,21 +254,6 @@ func (acc *importAccumulator) trackRuntimeOrInlineImport(fullPath, importRelPath
 	if err != nil {
 		return fmt.Errorf("markdown content in imported file '%s' is not recognized, expected content after the frontmatter delimiters: %w", fullPath, err)
 	}
-	appendMarkdownWithSeparator(&acc.markdownBuilder, markdownContent)
 	acc.promptImports = append(acc.promptImports, PromptImportEntry{Markdown: markdownContent})
 	return nil
-}
-func appendMarkdownWithSeparator(builder *strings.Builder, markdownContent string) {
-	if markdownContent == "" {
-		return
-	}
-	builder.WriteString(markdownContent)
-	if strings.HasSuffix(markdownContent, "\n\n") {
-		return
-	}
-	if strings.HasSuffix(markdownContent, "\n") {
-		builder.WriteString("\n")
-		return
-	}
-	builder.WriteString("\n\n")
 }

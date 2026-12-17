@@ -65,7 +65,7 @@ func TestMCPServerEntrypointField(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg, err := sandbox.Decode(map[string]any{"mcp": tt.mcpConfig})
 			require.NoError(t, err)
-			extracted := sandboxConfigFromSlice(cfg).MCP
+			extracted := cfg.MCP
 
 			if tt.expectError {
 				// For now, we don't expect errors, but this is for future validation
@@ -126,7 +126,7 @@ func TestMCPServerMountsInServerConfig(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg, err := sandbox.Decode(map[string]any{"mcp": tt.mcpConfig})
 			require.NoError(t, err)
-			extracted := sandboxConfigFromSlice(cfg).MCP
+			extracted := cfg.MCP
 
 			if tt.expectError {
 				// For now, we don't expect errors, but this is for future validation
@@ -155,7 +155,7 @@ func TestMCPServerEntrypointAndMountsCombinedExtraction(t *testing.T) {
 
 	cfg, err := sandbox.Decode(map[string]any{"mcp": mcpConfig})
 	require.NoError(t, err)
-	extracted := sandboxConfigFromSlice(cfg).MCP
+	extracted := cfg.MCP
 
 	require.NotNil(t, extracted, "Extraction should not return nil")
 

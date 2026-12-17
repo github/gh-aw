@@ -11,13 +11,15 @@ describe("review snapshot verification", () => {
   let pulls;
   let freshRead;
   let reviewHistory;
-  let getAuthenticated;
+  let graphql;
+  let publisher;
+  let defaultCreateReview;
 
   function publish(trigger = pr) {
     vi.stubGlobal("context", { eventName: "pull_request", repo: target, payload: { pull_request: trigger } });
     const buffer = createReviewBuffer(true);
     buffer.setReviewContext({ repo: "owner/repo", repoParts: target, pullRequestNumber: pr.number, pullRequest: trigger });
-    buffer.setReviewMetadata("Reviewed the snapshot", "COMMENT");
+    buffer.setReviewMetadata("Reviewed the snapshot", "COMMENT", publisher);
     return buffer.submitReview();
   }
 
@@ -27,13 +29,21 @@ describe("review snapshot verification", () => {
     vi.stubGlobal("core", { debug: vi.fn(), info: vi.fn(), warning: vi.fn(), error: vi.fn() });
     freshRead = vi.fn().mockResolvedValue({ data: pr });
     reviewHistory = vi.fn().mockResolvedValue({ data: [] });
-    getAuthenticated = vi.fn().mockResolvedValue({ data: { login: "reviewer" } });
+    graphql = vi.fn().mockResolvedValue({ viewer: { login: "publisher[bot]" } });
     pulls = {
       get: vi.fn(async params => (params.headers ? freshRead() : { data: pr })),
       listReviews: vi.fn(async params => (params.page ? reviewHistory() : { data: [] })),
       createReview: vi.fn().mockResolvedValue({ data: review }),
     };
-    vi.stubGlobal("github", { rest: { pulls, users: { getAuthenticated } } });
+    publisher = {
+      rest: {
+        pulls,
+        users: { getAuthenticated: vi.fn().mockRejectedValue(new Error("Installation tokens cannot call /user")) },
+      },
+      graphql,
+    };
+    defaultCreateReview = vi.fn();
+    vi.stubGlobal("github", { rest: { pulls: { ...pulls, createReview: defaultCreateReview } } });
   });
 
   afterEach(() => {
@@ -84,28 +94,54 @@ describe("review snapshot verification", () => {
     expect(pulls.createReview).not.toHaveBeenCalled();
   });
 
-  it("fails closed on a matching human review if the publishing login cannot be verified", async () => {
+  it.each(["unavailable", "missing", "blank"])("fails closed when the App publishing identity is %s", async identity => {
     expect(await publish()).toMatchObject({ success: true, review_id: review.id });
     const { body } = pulls.createReview.mock.lastCall[0];
     reviewHistory.mockResolvedValue({
       data: [{ body, commit_id: head, state: "COMMENTED", submitted_at: "2026-01-01T00:00:00Z", user: { type: "User", login: "reviewer" } }],
     });
-    getAuthenticated.mockRejectedValueOnce(Object.assign(new Error("Unauthorized"), { status: 401 }));
+    if (identity === "unavailable") graphql.mockRejectedValueOnce(Object.assign(new Error("Unauthorized"), { status: 401 }));
+    else graphql.mockResolvedValueOnce({ viewer: { login: identity === "blank" ? " " : undefined } });
 
     expect(await publish()).toMatchObject({ success: false, error: expect.stringContaining("Could not verify review snapshot") });
     expect(pulls.createReview).toHaveBeenCalledOnce();
+    expect(defaultCreateReview).not.toHaveBeenCalled();
   });
 
-  it("does not treat a matching review by another bot as a duplicate", async () => {
+  it.each([
+    ["Publisher[bot]", true],
+    ["other[bot]", false],
+  ])("checks a matching marker by %s against the publishing App (duplicate: %s)", async (login, duplicate) => {
     expect(await publish()).toMatchObject({ success: true, review_id: review.id });
     const { body } = pulls.createReview.mock.lastCall[0];
     reviewHistory.mockResolvedValue({
-      data: [{ body, commit_id: head, state: "COMMENTED", submitted_at: "2026-01-01T00:00:00Z", user: { type: "Bot", login: "other[bot]" } }],
+      data: [{ body, commit_id: head, state: "COMMENTED", submitted_at: "2026-01-01T00:00:00Z", user: { type: "Bot", login } }],
     });
-    getAuthenticated.mockResolvedValue({ data: { login: "publisher[bot]" } });
 
-    expect(await publish()).toMatchObject({ success: true, review_id: review.id });
-    expect(pulls.createReview).toHaveBeenCalledTimes(2);
+    expect(await publish()).toMatchObject(duplicate ? { success: true, skipped: true, skipCode: "duplicate_review_snapshot" } : { success: true, review_id: review.id });
+    expect(pulls.createReview).toHaveBeenCalledTimes(duplicate ? 1 : 2);
+    expect(graphql).toHaveBeenCalledExactlyOnceWith("query { viewer { login } }");
+    expect(publisher.rest.users.getAuthenticated).not.toHaveBeenCalled();
+    expect(defaultCreateReview).not.toHaveBeenCalled();
+  });
+
+  it("retries a transient App identity lookup before detecting a duplicate", async () => {
+    vi.useFakeTimers();
+    expect(await publish()).toMatchObject({ success: true });
+    const { body } = pulls.createReview.mock.lastCall[0];
+    reviewHistory.mockResolvedValue({
+      data: [{ body, commit_id: head, state: "COMMENTED", submitted_at: "2026-01-01T00:00:00Z", user: { login: "publisher[bot]" } }],
+    });
+    graphql.mockRejectedValueOnce(Object.assign(new Error("Request failed"), { status: 502 }));
+
+    const result = publish();
+    await vi.runAllTimersAsync();
+
+    expect(await result).toMatchObject({ skipped: true, skipCode: "duplicate_review_snapshot" });
+    expect(graphql).toHaveBeenCalledTimes(2);
+    expect(freshRead).toHaveBeenCalledTimes(2);
+    expect(pulls.createReview).toHaveBeenCalledOnce();
+    expect(defaultCreateReview).not.toHaveBeenCalled();
   });
 
   it.each([

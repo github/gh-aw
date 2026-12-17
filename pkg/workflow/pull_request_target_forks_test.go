@@ -11,7 +11,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -96,8 +98,7 @@ Review the contribution.
 `
 	file := filepath.Join(testutil.TempDir(t, "bounded-target-cli"), "workflow.md")
 	require.NoError(t, os.WriteFile(file, []byte(source), 0600))
-	compiler := NewCompiler()
-	compiler.SetStrictMode(true)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 	require.ErrorContains(t, compiler.CompileWorkflow(file), "requires supported fork patterns")
 }
 
@@ -129,11 +130,7 @@ func TestPullRequestTargetBoundedForkAdmissionShorthand(t *testing.T) {
 
 func TestHasSupportedPullRequestTargetForksRejectsMalformedValues(t *testing.T) {
 	for _, forks := range []any{nil, true, 1, []any{nil}, []any{true}, []any{"*", "trusted/repo*"}, map[string]any{"author-association": []any{"OWNER"}}} {
-		assert.False(t, hasSupportedPullRequestTargetForks(map[string]any{
-			"on": map[string]any{
-				"pull_request_target": map[string]any{"forks": forks},
-			},
-		}), "forks: %#v", forks)
+		assert.False(t, hasSupportedPullRequestTargetForks(map[string]any{"forks": forks}), "forks: %#v", forks)
 	}
 }
 
@@ -146,8 +143,6 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				features[string(constants.DangerouslyAllowPullRequestTargetForksAllFeatureFlag)] = true
 			}
 			frontmatter := map[string]any{
-				"strict":   strict,
-				"features": features,
 				"on": map[string]any{
 					"pull_request_target": map[string]any{
 						"forks":            forks,
@@ -156,35 +151,38 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				},
 			}
 			data := &WorkflowData{
-				On:                         "on:\n  pull_request_target:\n    types: [labeled]",
-				RawFrontmatter:             frontmatter,
-				Features:                   features,
-				CheckoutExplicitlyDisabled: true,
-				Slices:                     FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}}},
+				Triggers: summarizeTriggers(frontmatter),
+				Checkout: checkout.Resolved{ExplicitlyDisabled: true},
+				WorkflowPolicy: workflowpolicy.Resolved{
+					StrictDisabled: !strict,
+					MainFeatures:   features,
+					Features:       features,
+				},
 			}
+			data.Triggers.TriggerAccess = triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}}
 			output := testutil.CaptureStderr(t, func() {
 				require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "workflow.md"))
 			})
 			if strict {
-				assert.Equal(t, 1, compiler.GetWarningCount(), "forks: %#v", forks)
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount, "forks: %#v", forks)
 				assert.Contains(t, output, "Prefer restricting forks")
 				assert.Contains(t, output, "acknowledge-risk does not suppress")
 				assert.Contains(t, output, "dangerously-allow-pull-request-target-forks-all")
 			} else {
-				assert.Equal(t, 1, compiler.GetWarningCount(), "forks: %#v", forks)
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount, "forks: %#v", forks)
 				assert.Contains(t, output, "Prefer restricting forks")
 				assert.Contains(t, output, "acknowledge-risk does not suppress")
 			}
 			compiler.ResetWarningCount()
-			data.CheckoutExplicitlyDisabled = false
+			data.Checkout.ExplicitlyDisabled = false
 			err := compiler.validatePullRequestTargetTrigger(data, "workflow.md")
 			if strict {
 				require.ErrorContains(t, err, "checkout enabled is extremely insecure")
 			} else {
 				require.NoError(t, err)
 			}
-			data.CheckoutExplicitlyDisabled = true
-			data.Slices.TriggerAccess.Roles = []string{"all"}
+			data.Checkout.ExplicitlyDisabled = true
+			data.Triggers.TriggerAccess.Roles = []string{"all"}
 			err = compiler.validatePullRequestTargetTrigger(data, "workflow.md")
 			if strict {
 				require.ErrorContains(t, err, "on.roles containing 'all' or 'read'")
@@ -214,15 +212,14 @@ Review the contribution.
 `, featureValue)
 			file := filepath.Join(testutil.TempDir(t, "prt-forks-feature-opt-in"), "workflow.md")
 			require.NoError(t, os.WriteFile(file, []byte(source), 0600))
-			compiler := NewCompiler()
-			compiler.SetNoEmit(true)
+			compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 			err := compiler.CompileWorkflow(file)
 			if featureValue == "true" {
 				require.NoError(t, err)
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			} else {
 				require.ErrorContains(t, err, "Strict mode requires")
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
 		})
 	}

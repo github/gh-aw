@@ -16,11 +16,11 @@ import (
 
 func validNVXWorkflowData() *WorkflowData {
 	return &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		NetworkPermissions: &NetworkPermissions{
+		Engine: &EngineConfig{ID: "copilot"},
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Version: "v0.28.49"},
 		},
-		SandboxConfig: &SandboxConfig{
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				ID:      "awf",
 				Runtime: AgentRuntimeNVX,
@@ -44,11 +44,11 @@ func validNVXWorkflowData() *WorkflowData {
 func TestValidateNVXRuntimeConfig(t *testing.T) {
 	t.Run("accepts expression-valued paths and defaults", func(t *testing.T) {
 		data := validNVXWorkflowData()
-		require.NoError(t, validateNVXRuntimeConfig(data, data.SandboxConfig.Agent))
+		require.NoError(t, validateNVXRuntimeConfig(data, data.Sandbox.Agent))
 
-		effective := effectiveNVXConfig(data.SandboxConfig.Agent.NVX)
+		effective := effectiveNVXConfig(data.Sandbox.Agent.NVX)
 		assert.Equal(t, defaultNVXMountPolicy, effective.MountPolicy)
-		assert.Equal(t, "musl", getNVXGuestLibc(data))
+		assert.Equal(t, "musl", getNVXGuestLibc(NewMainEngineRun(data)))
 		assert.Equal(t, defaultNVXSignerWorkflow, effective.SignerWorkflow)
 		assert.Equal(t, 512, effective.MemoryMiB)
 		assert.Equal(t, int64(536870912), effective.MemoryMaxBytes)
@@ -58,55 +58,55 @@ func TestValidateNVXRuntimeConfig(t *testing.T) {
 
 	t.Run("rejects a relative path containing an expression", func(t *testing.T) {
 		data := validNVXWorkflowData()
-		data.SandboxConfig.Agent.NVX.LayerPath = "relative/${{ runner.temp }}/layer"
+		data.Sandbox.Agent.NVX.LayerPath = "relative/${{ runner.temp }}/layer"
 
-		err := validateNVXRuntimeConfig(data, data.SandboxConfig.Agent)
+		err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "absolute or expression-valued")
 	})
 
 	t.Run("rejects unknown signer workflows", func(t *testing.T) {
 		data := validNVXWorkflowData()
-		data.SandboxConfig.Agent.NVX.SignerWorkflow = "attacker/repo/.github/workflows/release.yml"
+		data.Sandbox.Agent.NVX.SignerWorkflow = "attacker/repo/.github/workflows/release.yml"
 
-		err := validateNVXRuntimeConfig(data, data.SandboxConfig.Agent)
+		err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "not trusted")
 	})
 
 	t.Run("rejects invalid mount policies", func(t *testing.T) {
 		data := validNVXWorkflowData()
-		data.SandboxConfig.Agent.NVX.MountPolicy = "workspace-and-home"
+		data.Sandbox.Agent.NVX.MountPolicy = "workspace-and-home"
 
-		err := validateNVXRuntimeConfig(data, data.SandboxConfig.Agent)
+		err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "mount policy")
 	})
 
 	t.Run("rejects memory ceilings below guest memory", func(t *testing.T) {
 		data := validNVXWorkflowData()
-		data.SandboxConfig.Agent.NVX.MemoryMiB = 1024
-		data.SandboxConfig.Agent.NVX.MemoryMaxBytes = 536870912
+		data.Sandbox.Agent.NVX.MemoryMiB = 1024
+		data.Sandbox.Agent.NVX.MemoryMaxBytes = 536870912
 
-		err := validateNVXRuntimeConfig(data, data.SandboxConfig.Agent)
+		err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "memory ceiling")
 	})
 
 	t.Run("rejects working directories outside workspace", func(t *testing.T) {
 		data := validNVXWorkflowData()
-		data.SandboxConfig.Agent.NVX.ContainerWorkDir = "/tmp"
+		data.Sandbox.Agent.NVX.ContainerWorkDir = "/tmp"
 
-		err := validateNVXRuntimeConfig(data, data.SandboxConfig.Agent)
+		err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "inside /workspace")
 	})
 
 	t.Run("rejects unsupported AWF versions", func(t *testing.T) {
 		data := validNVXWorkflowData()
-		data.NetworkPermissions.Firewall.Version = "v0.28.48"
+		data.Network.Firewall.Version = "v0.28.48"
 
-		err := validateNVXRuntimeConfig(data, data.SandboxConfig.Agent)
+		err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "v0.28.49")
 	})
@@ -114,11 +114,11 @@ func TestValidateNVXRuntimeConfig(t *testing.T) {
 
 func TestNVXRuntimeDefaultsWithoutConfiguration(t *testing.T) {
 	data := validNVXWorkflowData()
-	data.SandboxConfig.Agent.NVX = nil
+	data.Sandbox.Agent.NVX = nil
 
-	require.NoError(t, validateNVXRuntimeConfig(data, data.SandboxConfig.Agent))
+	require.NoError(t, validateNVXRuntimeConfig(data, data.Sandbox.Agent))
 
-	effective := effectiveNVXConfig(data.SandboxConfig.Agent.NVX)
+	effective := effectiveNVXConfig(data.Sandbox.Agent.NVX)
 	assert.True(t, effective.PreviewEnabled)
 	assert.True(t, effective.NetworkIsolation)
 	assert.True(t, effective.APIProxy)
@@ -128,20 +128,22 @@ func TestNVXRuntimeDefaultsWithoutConfiguration(t *testing.T) {
 	assert.Equal(t, "${{ runner.temp }}/nvx/initramfs.cpio.gz", effective.InitramfsPath)
 	assert.Equal(t, "${{ runner.temp }}/nvx/nvx-test-x86_64.manifest.json", effective.ArtifactManifestPath)
 	assert.Equal(t, "${{ runner.temp }}/nvx/nvx-test-x86_64.manifest.sigstore.jsonl", effective.ArtifactManifestBundlePath)
-	assert.Equal(t, "musl", getNVXGuestLibc(data))
+	assert.Equal(t, "musl", getNVXGuestLibc(NewMainEngineRun(data)))
 
-	config := AWFCommandConfig{EngineName: "copilot", WorkflowData: data}
+	config := AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}
 	command := BuildAWFCommand(config)
 	assert.Contains(t, command, "--container-runtime nvx")
 	assert.Contains(t, command, "--nvx-artifact-manifest-bundle")
 
-	steps := generateNVXRuntimeSetupSteps(data)
+	slots := buildNVXAgentSteps(nil, getAWFVersionForSetup(data), false)
+	steps := slots.beforeMCPSetup
 	require.Len(t, steps, 1)
 	step := strings.Join(steps[0], "\n")
 	assert.Contains(t, step, `${{ runner.temp }}/nvx/guest-layer`)
 	assert.Contains(t, step, `${{ runner.temp }}/nvx/nvx-test-x86_64.manifest.json`)
 
-	cleanupStep := strings.Join(generateNVXRuntimeCleanupStep(data), "\n")
+	require.Len(t, slots.afterAgent, 2)
+	cleanupStep := strings.Join(slots.afterAgent[1], "\n")
 	assert.Contains(t, cleanupStep, "if: always()")
 	assert.Contains(t, cleanupStep, `sudo -n "$sudo_bin" "$setfacl_bin" -m "u:${acl_uid}:${acl_permissions}" /dev/kvm`)
 	assert.Contains(t, cleanupStep, `sudo -n "$sudo_bin" "$setfacl_bin" -x "u:${acl_uid}" /dev/kvm`)
@@ -149,7 +151,7 @@ func TestNVXRuntimeDefaultsWithoutConfiguration(t *testing.T) {
 	assert.Contains(t, cleanupStep, `^/tmp/gh-aw-nvx\.[[:alnum:]]{10}$`)
 
 	var cleanupScript strings.Builder
-	for _, line := range generateNVXRuntimeCleanupStep(data)[3:] {
+	for _, line := range slots.afterAgent[1][3:] {
 		cleanupScript.WriteString(strings.TrimPrefix(line, "          "))
 		cleanupScript.WriteByte('\n')
 	}
@@ -161,21 +163,21 @@ func TestValidateNVXRuntimeIncompatibleFeatures(t *testing.T) {
 		name   string
 		config func(*WorkflowData)
 	}{
-		{"ARC DinD", func(d *WorkflowData) { d.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind} }},
+		{"ARC DinD", func(d *WorkflowData) { d.Runner = runner.Config{Topology: runner.TopologyArcDind} }},
 		{"containerized job", func(d *WorkflowData) { d.Container = "ubuntu:latest" }},
-		{"interactive Claude", func(d *WorkflowData) { d.EngineConfig.ID = "claude" }},
-		{"custom command", func(d *WorkflowData) { d.SandboxConfig.Agent.Command = "sh" }},
-		{"custom arguments", func(d *WorkflowData) { d.SandboxConfig.Agent.Args = []string{"--unsafe"} }},
-		{"custom environment", func(d *WorkflowData) { d.SandboxConfig.Agent.Env = map[string]string{"TOKEN": "secret"} }},
-		{"extra host mounts", func(d *WorkflowData) { d.SandboxConfig.Agent.Mounts = []string{"/host:/guest:ro"} }},
-		{"Docker memory limit", func(d *WorkflowData) { d.SandboxConfig.Agent.Memory = "1g" }},
+		{"interactive Claude", func(d *WorkflowData) { d.Engine.ID = "claude" }},
+		{"custom command", func(d *WorkflowData) { d.Sandbox.Agent.Command = "sh" }},
+		{"custom arguments", func(d *WorkflowData) { d.Sandbox.Agent.Args = []string{"--unsafe"} }},
+		{"custom environment", func(d *WorkflowData) { d.Sandbox.Agent.Env = map[string]string{"TOKEN": "secret"} }},
+		{"extra host mounts", func(d *WorkflowData) { d.Sandbox.Agent.Mounts = []string{"/host:/guest:ro"} }},
+		{"Docker memory limit", func(d *WorkflowData) { d.Sandbox.Agent.Memory = "1g" }},
 		{"weaker nested sandbox", func(d *WorkflowData) {
-			d.SandboxConfig.Agent.Config = &SandboxRuntimeConfig{EnableWeakerNestedSandbox: true}
+			d.Sandbox.Agent.Config = &SandboxRuntimeConfig{EnableWeakerNestedSandbox: true}
 		}},
-		{"host ports", func(d *WorkflowData) { d.SandboxConfig.Agent.AllowHostPorts = []int{8080} }},
+		{"host ports", func(d *WorkflowData) { d.Sandbox.Agent.AllowHostPorts = []int{8080} }},
 		{"service ports", func(d *WorkflowData) { d.ServicePortExpressions = "SERVICE_PORT: ${{ job.services.api.ports['80'] }}" }},
-		{"primary-agent enclaves", func(d *WorkflowData) { d.Slices.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{}}} }},
-		{"custom AWF arguments", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Args = []string{"--enable-host-access"} }},
+		{"primary-agent enclaves", func(d *WorkflowData) { d.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{}}} }},
+		{"custom AWF arguments", func(d *WorkflowData) { d.Network.Firewall.Args = []string{"--enable-host-access"} }},
 	}
 
 	for _, tt := range tests {
@@ -183,7 +185,7 @@ func TestValidateNVXRuntimeIncompatibleFeatures(t *testing.T) {
 			data := validNVXWorkflowData()
 			tt.config(data)
 
-			err := validateNVXRuntimeConfig(data, data.SandboxConfig.Agent)
+			err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
 			require.Error(t, err)
 		})
 	}
@@ -191,7 +193,7 @@ func TestValidateNVXRuntimeIncompatibleFeatures(t *testing.T) {
 
 func TestNVXAWFConfigAndCommand(t *testing.T) {
 	data := validNVXWorkflowData()
-	config := AWFCommandConfig{EngineName: "copilot", WorkflowData: data}
+	config := AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}
 
 	configJSON, err := BuildAWFConfigJSON(config)
 	require.NoError(t, err)
@@ -233,7 +235,7 @@ func TestNVXAWFConfigAndCommand(t *testing.T) {
 
 func TestNVXSetupStepUsesConfiguredExpressionPaths(t *testing.T) {
 	data := validNVXWorkflowData()
-	steps := generateNVXRuntimeSetupSteps(data)
+	steps := buildNVXAgentSteps(data.Sandbox.Agent.NVX, getAWFVersionForSetup(data), false).beforeMCPSetup
 	require.Len(t, steps, 1)
 
 	step := strings.Join(steps[0], "\n")

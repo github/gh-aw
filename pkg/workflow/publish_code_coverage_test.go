@@ -121,7 +121,7 @@ func TestUploadCodeCoverageNoExperimentalWarning(t *testing.T) {
 	if strings.Contains(buf.String(), unexpectedMessage) {
 		t.Fatalf("did not expect warning %q, got stderr:\n%s", unexpectedMessage, buf.String())
 	}
-	if c.GetExperimentalWarningCount() != 0 {
+	if c.BatchReport().ExperimentalWarnings != 0 {
 		t.Fatal("expected no experimental warnings")
 	}
 }
@@ -129,7 +129,7 @@ func TestUploadCodeCoverageNoExperimentalWarning(t *testing.T) {
 func TestBuildUploadCodeCoverageJob(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			UploadCodeCoverage: &UploadCodeCoverageConfig{
 				FailOnError:              boolPtr(true),
@@ -138,7 +138,7 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildUploadCodeCoverageJob(data, "agent")
+	job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
@@ -198,7 +198,7 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 
 	foundContents := false
 	foundCodeQuality := false
-	for line := range strings.SplitSeq(job.Permissions, "\n") {
+	for line := range strings.SplitSeq(job.Permissions.RenderToYAML(), "\n") {
 		if strings.Contains(line, "contents:") && strings.Contains(line, "read") {
 			foundContents = true
 		}
@@ -207,10 +207,10 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 		}
 	}
 	if !foundContents {
-		t.Errorf("Expected contents: read permission, got: %s", job.Permissions)
+		t.Errorf("Expected contents: read permission, got: %s", job.Permissions.RenderToYAML())
 	}
 	if !foundCodeQuality {
-		t.Errorf("Expected code-quality: write permission, got: %s", job.Permissions)
+		t.Errorf("Expected code-quality: write permission, got: %s", job.Permissions.RenderToYAML())
 	}
 
 	if len(job.Needs) != 2 || job.Needs[0] != "agent" || job.Needs[1] != "safe_outputs" {
@@ -221,7 +221,7 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 func TestBuildUploadCodeCoverageJobRespectsZeroWaitTimeout(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			UploadCodeCoverage: &UploadCodeCoverageConfig{
 				FailOnError:              boolPtr(true),
@@ -230,7 +230,7 @@ func TestBuildUploadCodeCoverageJobRespectsZeroWaitTimeout(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildUploadCodeCoverageJob(data, "agent")
+	job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
@@ -247,7 +247,7 @@ func TestBuildUploadCodeCoverageJobRespectsZeroWaitTimeout(t *testing.T) {
 func TestBuildUploadCodeCoverageJobUsesSafeOutputsGitHubTokenFallback(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubToken: "${{ secrets.SAFE_OUTPUTS_TOKEN }}",
 			UploadCodeCoverage: &UploadCodeCoverageConfig{
@@ -257,7 +257,7 @@ func TestBuildUploadCodeCoverageJobUsesSafeOutputsGitHubTokenFallback(t *testing
 		},
 	}
 
-	job, err := c.buildUploadCodeCoverageJob(data, "agent")
+	job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
@@ -274,7 +274,7 @@ func TestBuildUploadCodeCoverageJobUsesSafeOutputsGitHubTokenFallback(t *testing
 func TestBuildUploadCodeCoverageJobMintsGitHubAppToken(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			UploadCodeCoverage: &UploadCodeCoverageConfig{
 				FailOnError:              boolPtr(true),
@@ -289,7 +289,7 @@ func TestBuildUploadCodeCoverageJobMintsGitHubAppToken(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildUploadCodeCoverageJob(data, "agent")
+	job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
@@ -313,11 +313,11 @@ func TestBuildUploadCodeCoverageJobMintsGitHubAppToken(t *testing.T) {
 func TestBuildUploadCodeCoverageJobMissingConfig(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	_, err := c.buildUploadCodeCoverageJob(data, "agent")
+	_, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err == nil {
 		t.Fatal("Expected error when upload-code-coverage configuration is missing")
 	}
@@ -326,7 +326,7 @@ func TestBuildUploadCodeCoverageJobMissingConfig(t *testing.T) {
 func TestGenerateSafeOutputsCodeCoverageStagingUpload(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			UploadCodeCoverage: &UploadCodeCoverageConfig{
 				FailOnError: boolPtr(true),
@@ -348,7 +348,7 @@ func TestGenerateSafeOutputsCodeCoverageStagingUpload(t *testing.T) {
 
 func TestGenerateSafeOutputsCodeCoverageStagingUploadNoConfig(t *testing.T) {
 	data := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 

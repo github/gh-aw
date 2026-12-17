@@ -191,7 +191,7 @@ func TestWebhookMinimumRoles(t *testing.T) {
 					assert.NotContains(t, preActivation, "check_membership.cjs")
 					assert.Contains(t, preActivation, "needs.gateway_provenance.outputs.verified == 'true'")
 					assert.Contains(t, extractJobSection(output, "gateway_provenance"), "check_gateway_provenance.cjs")
-					assert.True(t, compiler.needsRoleCheck(data, map[string]any{"on": map[string]any{"workflow_dispatch": nil}}))
+					assert.True(t, compiler.needsRoleCheck(data))
 				})
 			}
 		}
@@ -203,7 +203,7 @@ func TestWebhookMinimumRolesCannotBeBypassedByPreparsedData(t *testing.T) {
 		t.Run(fmt.Sprint(roles), func(t *testing.T) {
 			data, err := newWebhookCompiler().ParseWorkflowString(webhookWorkflow("strict: false\non:\n  gateway-dispatch:\n    projects-items: {project_id: PVT_example}\n"), "preparsed-roles.md")
 			require.NoError(t, err)
-			data.Slices.TriggerAccess.Roles = roles
+			data.Triggers.TriggerAccess.Roles = roles
 			_, err = newWebhookCompiler().CompileToYAML(data, "preparsed-roles.md")
 			require.ErrorContains(t, err, "require on.roles with write access or higher")
 			path := filepath.Join(t.TempDir(), "preparsed-roles.md")
@@ -255,11 +255,11 @@ func TestGatewayDispatchSettingsSchemaParity(t *testing.T) {
 
 func TestGatewayExclusiveRouteCannotBeBypassedByPreparsedData(t *testing.T) {
 	for _, mutate := range []func(*WorkflowData){
-		func(data *WorkflowData) { data.On += "\n  push: {}\n" },
-		func(data *WorkflowData) { data.On = "on:\n  workflow_call:\n" },
-		func(data *WorkflowData) { data.On = "on:\n  repository_dispatch: {}\n" },
-		func(data *WorkflowData) { data.Command = []string{"review"} },
-		func(data *WorkflowData) { data.LabelCommand = []string{"review"} },
+		func(data *WorkflowData) { data.Triggers.YAML += "\n  push: {}\n" },
+		func(data *WorkflowData) { data.Triggers.YAML = "on:\n  workflow_call:\n" },
+		func(data *WorkflowData) { data.Triggers.YAML = "on:\n  repository_dispatch: {}\n" },
+		func(data *WorkflowData) { data.Triggers.Commands.Slash.Names = []string{"review"} },
+		func(data *WorkflowData) { data.Triggers.Commands.Label.Names = []string{"review"} },
 	} {
 		data, err := newWebhookCompiler().ParseWorkflowString(webhookWorkflow("strict: false\non:\n  gateway-dispatch:\n    slash-command: review\n"), "exclusive.md")
 		require.NoError(t, err)
@@ -321,7 +321,7 @@ func TestWebhookExperimentalNotices(t *testing.T) {
 			if len(events) > 0 {
 				expected++
 			}
-			assert.Equal(t, expected, compiler.GetExperimentalWarningCount())
+			assert.Equal(t, expected, compiler.BatchReport().ExperimentalWarnings)
 			if expected > 0 {
 				assert.Contains(t, output.String(), "Using experimental feature: on.gateway-dispatch (approved webhook bridge required)")
 				assert.Contains(t, output.String(), "approved webhook bridge required")

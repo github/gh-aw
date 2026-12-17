@@ -4,8 +4,53 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
+
+// Only explicitly mapped runtimes contribute an ecosystem to agent egress.
+var runtimeToEcosystem = map[string]string{
+	"node":    "node",
+	"python":  "python",
+	"go":      "go",
+	"java":    "java",
+	"ruby":    "ruby",
+	"dotnet":  "dotnet",
+	"haskell": "haskell",
+	"gh-aw":   "gh-aw",
+	"bun":     "node",
+	"deno":    "node",
+	"uv":      "python",
+	"clojure": "clojure",
+	"dart":    "dart",
+	"elixir":  "elixir",
+	"kotlin":  "kotlin",
+	"php":     "php",
+	"scala":   "scala",
+	"swift":   "swift",
+	"zig":     "zig",
+}
+
+func getDomainsFromRuntimes(entries map[string]runtimes.Entry) firewallDomains {
+	if len(entries) == 0 {
+		return firewallDomains{}
+	}
+	domainMap := make(map[string]struct{})
+	for runtimeID := range entries {
+		ecosystem, exists := runtimeToEcosystem[runtimeID]
+		if !exists {
+			domainsLog.Printf("No ecosystem mapping for runtime '%s'", runtimeID)
+			continue
+		}
+		domains := getEcosystemDomains(ecosystem)
+		domainsLog.Printf("Runtime '%s' mapped to ecosystem '%s' with %d domains", runtimeID, ecosystem, len(domains))
+		for _, d := range domains {
+			domainMap[d] = struct{}{}
+		}
+	}
+	return sliceutil.SortedKeys(domainMap)
+}
 
 func decodeMainRuntimes(frontmatter map[string]any) (runtimes.Config, error) {
 	cfg, err := decodeSection(frontmatter, runtimes.FieldName, runtimes.Decode)
@@ -18,117 +63,39 @@ func decodeMainRuntimes(frontmatter map[string]any) (runtimes.Config, error) {
 	return cfg, nil
 }
 
-func (c *Compiler) resolveRuntimes(
+type enginePrerequisites = model.EnginePrerequisites
+
+func resolveRuntimes(
 	mainCfg runtimes.Config,
 	importsResult *parser.ImportsResult,
-) (runtimes.Resolved, error) {
-	var importedCfgs []runtimes.Config
-	if importsResult != nil {
-		for _, imp := range importsResult.Frontmatters {
-			section, exists := imp.Frontmatter[runtimes.FieldName]
-			if !exists {
-				continue
+) (runtimes.Resolved, map[string]enginePrerequisites, error) {
+	if importsResult == nil {
+		return runtimes.Resolve(mainCfg, nil), nil, nil
+	}
+
+	// Keep the import positions so an isolated detector uses only its definition's settings.
+	imported := make([]runtimes.Config, len(importsResult.Frontmatters))
+	for i, imp := range importsResult.Frontmatters {
+		section := imp.Frontmatter[runtimes.FieldName]
+		if imp.RelaxedRuntimeValidation {
+			imported[i] = runtimes.DecodeRelaxed(section)
+			continue
+		}
+		cfg, err := runtimes.Decode(section)
+		if err != nil {
+			return runtimes.Resolved{}, nil, fmt.Errorf("failed to merge runtimes: import %q: %w", imp.Path, err)
+		}
+		imported[i] = cfg
+	}
+	var prerequisites map[string]enginePrerequisites
+	if len(importsResult.EnginePrerequisites) > 0 {
+		prerequisites = make(map[string]enginePrerequisites, len(importsResult.EnginePrerequisites))
+		for id, source := range importsResult.EnginePrerequisites {
+			prerequisites[id] = enginePrerequisites{
+				PreAgentSteps: source.PreAgentSteps,
+				Runtimes:      imported[source.FrontmatterIndex].Entries,
 			}
-			if imp.RelaxedRuntimeValidation {
-				importedCfgs = append(importedCfgs, runtimes.DecodeRelaxed(section))
-				continue
-			}
-			cfg, err := runtimes.Decode(section)
-			if err != nil {
-				orchestratorToolsLog.Printf("Runtimes decode failed: %v", err)
-				return runtimes.Resolved{}, fmt.Errorf("failed to merge runtimes: import %q: %w", imp.Path, err)
-			}
-			importedCfgs = append(importedCfgs, cfg)
 		}
 	}
-	return runtimes.Resolve(mainCfg, importedCfgs), nil
-}
-
-// runtimesMapFromEntries converts resolved slice entries into the legacy
-// map[string]any shape expected by WorkflowData.Runtimes and
-// FrontmatterConfig.Runtimes until the follow-up reader migration deletes them.
-// Always returns a non-nil map.
-func runtimesMapFromEntries(entries map[string]runtimes.Entry) map[string]any {
-	result := make(map[string]any, len(entries))
-	for id, entry := range entries {
-		result[id] = runtimeEntryToMap(entry)
-	}
-	return result
-}
-
-func runtimeEntryToMap(entry runtimes.Entry) map[string]any {
-	m := make(map[string]any)
-	if entry.Version != "" {
-		m["version"] = entry.Version
-	}
-	if entry.If != "" {
-		m["if"] = entry.If
-	}
-	if entry.ActionRepo != "" {
-		m["action-repo"] = entry.ActionRepo
-	}
-	if entry.ActionVersion != "" {
-		m["action-version"] = entry.ActionVersion
-	}
-	if entry.Cooldown != nil {
-		m["cooldown"] = *entry.Cooldown
-	}
-	if entry.RunInstallScripts != nil {
-		m["run-install-scripts"] = *entry.RunInstallScripts
-	}
-	return m
-}
-
-// runtimesConfigFromSlice projects a decoded runtimes.Config into the legacy
-// central typed RuntimesConfig compatibility view until 02m removes it.
-func runtimesConfigFromSlice(cfg runtimes.Config) *RuntimesConfig {
-	out := &RuntimesConfig{}
-	for id, entry := range cfg.Entries {
-		rc := runtimeConfigFromEntry(entry)
-		switch id {
-		case "node":
-			out.Node = rc
-		case "python":
-			out.Python = rc
-		case "go":
-			out.Go = rc
-		case "uv":
-			out.UV = rc
-		case "bun":
-			out.Bun = rc
-		case "deno":
-			out.Deno = rc
-		case "dotnet":
-			out.Dotnet = rc
-		case "elixir":
-			out.Elixir = rc
-		case "gh-aw":
-			out.GhAw = rc
-		case "haskell":
-			out.Haskell = rc
-		case "java":
-			out.Java = rc
-		case "ruby":
-			out.Ruby = rc
-		}
-	}
-	return out
-}
-
-func runtimeConfigFromEntry(entry runtimes.Entry) *RuntimeConfig {
-	rc := &RuntimeConfig{
-		Version:       entry.Version,
-		If:            entry.If,
-		ActionRepo:    entry.ActionRepo,
-		ActionVersion: entry.ActionVersion,
-	}
-	if entry.Cooldown != nil {
-		v := *entry.Cooldown
-		rc.Cooldown = &v
-	}
-	if entry.RunInstallScripts != nil {
-		v := *entry.RunInstallScripts
-		rc.RunInstallScripts = &v
-	}
-	return rc
+	return runtimes.Resolve(mainCfg, imported), prerequisites, nil
 }

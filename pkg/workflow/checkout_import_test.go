@@ -59,8 +59,8 @@ This workflow inherits the checkout configuration from the shared workflow.
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.Len(t, data.CheckoutConfigs, 1, "Should have one checkout config from the shared workflow")
-	cfg := data.CheckoutConfigs[0]
+	require.Len(t, data.Checkout.Entries, 1, "Should have one checkout config from the shared workflow")
+	cfg := data.Checkout.Entries[0]
 	assert.Equal(t, "org/target-repo", cfg.Repository, "Repository should come from the shared workflow")
 	assert.Equal(t, "master", cfg.Ref, "Ref should come from the shared workflow")
 	assert.Equal(t, "target-repo", cfg.Path, "Path should come from the shared workflow")
@@ -115,11 +115,11 @@ This workflow overrides the checkout from the shared workflow.
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	// data.CheckoutConfigs holds the raw (pre-dedup) slice: main entry first, then imported.
+	// data.Slices.Checkout.Entries holds the raw (pre-dedup) slice: main entry first, then imported.
 	// Deduplication and merge-precedence are enforced by NewCheckoutManager.
-	require.NotEmpty(t, data.CheckoutConfigs, "Should have checkout configs")
+	require.NotEmpty(t, data.Checkout.Entries, "Should have checkout configs")
 
-	cm := NewCheckoutManager(data.CheckoutConfigs)
+	cm := NewCheckoutManager(data.Checkout.Entries)
 	// After deduplication there should be exactly one resolved entry for (org/target-repo, target-repo).
 	require.Len(t, cm.ordered, 1, "Duplicate (repository, path) entries should be merged into one")
 	entry := cm.ordered[0]
@@ -172,8 +172,8 @@ This workflow disables checkout entirely.
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	assert.True(t, data.CheckoutDisabled, "Checkout should be disabled")
-	assert.Empty(t, data.CheckoutConfigs, "No checkout configs should be merged when checkout is disabled")
+	assert.True(t, data.Checkout.Disabled, "Checkout should be disabled")
+	assert.Empty(t, data.Checkout.Entries, "No checkout configs should be merged when checkout is disabled")
 }
 
 // TestCheckoutImportMultipleImports tests that checkout configs from multiple shared
@@ -226,10 +226,10 @@ imports:
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.Len(t, data.CheckoutConfigs, 2, "Should have checkout configs from both shared workflows")
+	require.Len(t, data.Checkout.Entries, 2, "Should have checkout configs from both shared workflows")
 
 	repos := make(map[string]bool)
-	for _, cfg := range data.CheckoutConfigs {
+	for _, cfg := range data.Checkout.Entries {
 		repos[cfg.Repository] = true
 	}
 	assert.True(t, repos["org/repo-a"], "Should include checkout for org/repo-a")
@@ -288,7 +288,7 @@ checkout:
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	cm := NewCheckoutManager(data.CheckoutConfigs)
+	cm := NewCheckoutManager(data.Checkout.Entries)
 	require.Len(t, cm.ordered, 1, "Should have one merged entry for the duplicate (repository, path)")
 	entry := cm.ordered[0]
 	assert.Equal(t, "${{ secrets.MY_PAT }}", entry.token, "Main workflow's github-token must be preserved")
@@ -341,10 +341,8 @@ imports:
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	assert.True(t, data.IsPullRequestTarget)
-	assert.False(t, data.CheckoutDisabled, "Imported checkout should prevent pull_request_target auto-disable")
-	assert.False(t, data.Slices.Checkout.Disabled)
-	require.Len(t, data.CheckoutConfigs, 1)
-	require.Len(t, data.Slices.Checkout.Entries, 1)
-	assert.Equal(t, "org/target-repo", data.Slices.Checkout.Entries[0].Repository)
+	assert.True(t, data.Triggers.PullRequestTargetOnly())
+	assert.False(t, data.Checkout.Disabled, "Imported checkout should prevent pull_request_target auto-disable")
+	require.Len(t, data.Checkout.Entries, 1)
+	assert.Equal(t, "org/target-repo", data.Checkout.Entries[0].Repository)
 }

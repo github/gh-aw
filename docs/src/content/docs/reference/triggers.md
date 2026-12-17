@@ -371,6 +371,8 @@ Workflows with `workflow_run` triggers include automatic security protections: `
 
 Use `conclusion:` to restrict the trigger to specific workflow run outcomes. Accepts a single value or a list. Compiles into a guarded `if:` condition — other events in the same `on:` block are unaffected.
 
+When a top-level `if:` depends on an `on.steps` result, the conclusion filter still runs before pre-activation. A nonmatching upstream run skips the job. For a matching run, activation checks the step result after the steps finish.
+
 ```yaml wrap
 on:
   workflow_run:

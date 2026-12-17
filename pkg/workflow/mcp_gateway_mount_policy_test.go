@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -26,9 +27,9 @@ func TestBuildMCPGatewayAllowedMountRoots(t *testing.T) {
 	})
 
 	t.Run("default gateway mounts are merged in", func(t *testing.T) {
-		gatewayConfig := &MCPGatewayRuntimeConfig{}
-		ensureDefaultMCPGatewayConfig(&WorkflowData{SandboxConfig: &SandboxConfig{MCP: gatewayConfig}})
-		roots := buildMCPGatewayAllowedMountRoots(nil, gatewayConfig)
+		wd := &WorkflowData{Sandbox: SandboxConfig{MCP: &sandbox.MCPConfig{}}}
+		ensureDefaultMCPGatewayConfig(wd)
+		roots := buildMCPGatewayAllowedMountRoots(nil, wd.Sandbox.MCP)
 
 		assert.Contains(t, roots, "${GITHUB_WORKSPACE}:rw")
 		assert.Contains(t, roots, "${RUNNER_TEMP}/gh-aw:ro")
@@ -39,7 +40,7 @@ func TestBuildMCPGatewayAllowedMountRoots(t *testing.T) {
 	})
 
 	t.Run("custom rw mount widens an existing ro root", func(t *testing.T) {
-		gatewayConfig := &MCPGatewayRuntimeConfig{
+		gatewayConfig := &sandbox.MCPConfig{
 			Mounts: []string{"/usr/bin/gh:/usr/bin/gh:rw"},
 		}
 		roots := buildMCPGatewayAllowedMountRoots(nil, gatewayConfig)
@@ -48,7 +49,7 @@ func TestBuildMCPGatewayAllowedMountRoots(t *testing.T) {
 	})
 
 	t.Run("existing rw root is not downgraded by a later ro mount", func(t *testing.T) {
-		gatewayConfig := &MCPGatewayRuntimeConfig{
+		gatewayConfig := &sandbox.MCPConfig{
 			Mounts: []string{"/data:/data:rw", "/data:/data:ro"},
 		}
 		roots := buildMCPGatewayAllowedMountRoots(nil, gatewayConfig)
@@ -57,7 +58,7 @@ func TestBuildMCPGatewayAllowedMountRoots(t *testing.T) {
 	})
 
 	t.Run("mode-less gateway mount defaults to rw per Docker semantics", func(t *testing.T) {
-		gatewayConfig := &MCPGatewayRuntimeConfig{
+		gatewayConfig := &sandbox.MCPConfig{
 			Mounts: []string{"/data:/data"},
 		}
 		roots := buildMCPGatewayAllowedMountRoots(nil, gatewayConfig)
@@ -66,7 +67,7 @@ func TestBuildMCPGatewayAllowedMountRoots(t *testing.T) {
 	})
 
 	t.Run("output is deterministic", func(t *testing.T) {
-		gatewayConfig := &MCPGatewayRuntimeConfig{
+		gatewayConfig := &sandbox.MCPConfig{
 			Mounts: []string{"/opt:/opt:ro", "/data:/data:rw"},
 		}
 		first := buildMCPGatewayAllowedMountRoots(nil, gatewayConfig)
@@ -154,7 +155,7 @@ func TestWriteMCPGatewayExportsIncludesAllowedMountRoots(t *testing.T) {
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
 		workflowData:  &WorkflowData{},
-		gatewayConfig: &MCPGatewayRuntimeConfig{},
+		gatewayConfig: &sandbox.MCPConfig{},
 		port:          8080,
 		domain:        "localhost",
 		payloadDir:    "/tmp/payloads",
@@ -173,7 +174,7 @@ func TestWriteMCPGatewayExportsIncludesCustomServerMounts(t *testing.T) {
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
 		workflowData:  &WorkflowData{},
-		gatewayConfig: &MCPGatewayRuntimeConfig{},
+		gatewayConfig: &sandbox.MCPConfig{},
 		tools: map[string]any{
 			"my-custom-server": map[string]any{
 				"container": "ghcr.io/example/my-tool:latest",

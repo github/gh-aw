@@ -67,9 +67,11 @@ func TestValidateUpdateCheck(t *testing.T) {
 			compiler.strictMode = tt.strictMode
 			compiler.gitRoot = t.TempDir()
 
-			initialWarnings := compiler.GetWarningCount()
-			data := &WorkflowData{}
-			err := compiler.resolveActivationChecks(tt.frontmatter, data)
+			initialWarnings := compiler.BatchReport().WarningCount
+			policy, err := resolveWorkflowPolicy(tt.frontmatter, nil)
+			require.NoError(t, err)
+			data := &WorkflowData{WorkflowPolicy: policy}
+			err = compiler.resolveActivationChecks(tt.frontmatter, data)
 
 			if tt.wantErr {
 				require.Error(t, err, "Expected an error but got none")
@@ -82,12 +84,12 @@ func TestValidateUpdateCheck(t *testing.T) {
 			}
 
 			if tt.wantWarning {
-				assert.Greater(t, compiler.GetWarningCount(), initialWarnings,
+				assert.Greater(t, compiler.BatchReport().WarningCount, initialWarnings,
 					"Expected a warning to be emitted")
-				assert.False(t, data.Slices.ActivationChecks.UpdateCheckEnabled(),
+				assert.False(t, data.Triggers.ActivationChecks.UpdateCheckEnabled(),
 					"Expected check-for-updates to be resolved as disabled")
 			} else if !tt.wantErr {
-				assert.Equal(t, initialWarnings, compiler.GetWarningCount(),
+				assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount,
 					"Expected no warnings to be emitted")
 			}
 		})
@@ -109,6 +111,15 @@ Test workflow rejecting check-for-updates: false in strict mode.
 	require.NoError(t, os.WriteFile(testFile, []byte(workflowMD), 0644))
 
 	err := NewCompiler().CompileWorkflow(testFile)
+	require.ErrorContains(t, err, "strict mode: 'check-for-updates: false' is not allowed")
+}
+
+func TestUpdateCheckDisabledRejectedWhenReusingDataInStrictCompile(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nstrict: false\ncheck-for-updates: false\n---\nReuse parsed data.\n"
+	data, err := NewCompiler().ParseWorkflowString(source, "check.md")
+	require.NoError(t, err)
+	strict := NewFileCompiler(CompilerOptions{StrictMode: true, NoEmit: true})
+	_, err = strict.CompileToYAML(data, "check.md")
 	require.ErrorContains(t, err, "strict mode: 'check-for-updates: false' is not allowed")
 }
 

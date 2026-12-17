@@ -178,7 +178,7 @@ func TestIsMCPScriptsEnabledWithEnv(t *testing.T) {
 	})
 }
 
-func TestMCPScriptsSliceImportResolutionAndCompatibilityField(t *testing.T) {
+func TestMCPScriptsSliceImportResolution(t *testing.T) {
 	dir := t.TempDir()
 	sharedDir := filepath.Join(dir, "shared")
 	require.NoError(t, os.MkdirAll(sharedDir, 0o755))
@@ -229,20 +229,43 @@ Run custom MCP tools.
 	workflowPath := filepath.Join(dir, "workflow.md")
 	require.NoError(t, os.WriteFile(workflowPath, []byte(mainWorkflow), 0o600))
 
-	data, err := NewCompiler().ParseWorkflowFile(workflowPath)
+	compiler := NewCompiler()
+	data, err := compiler.ParseWorkflowFile(workflowPath)
 	require.NoError(t, err)
 
-	require.True(t, data.Slices.MCPScripts.Enabled())
-	require.NotNil(t, data.MCPScripts)
-	assert.Equal(t, data.Slices.MCPScripts, *data.MCPScripts)
+	require.True(t, data.MCPScripts.Enabled())
 
-	require.Len(t, data.Slices.MCPScripts.Tools, 4)
-	assert.Equal(t, "From main workflow", data.Slices.MCPScripts.Tools["shared-tool"].Description)
-	assert.Equal(t, 120, data.Slices.MCPScripts.Tools["shared-tool"].Timeout)
-	assert.Equal(t, "Only in main", data.Slices.MCPScripts.Tools["main-only"].Description)
-	assert.Equal(t, 60, data.Slices.MCPScripts.Tools["main-only"].Timeout)
-	assert.Equal(t, "Import A wins conflict with B", data.Slices.MCPScripts.Tools["first-only"].Description)
-	assert.Equal(t, 45, data.Slices.MCPScripts.Tools["first-only"].Timeout)
-	assert.Equal(t, "Only in import B", data.Slices.MCPScripts.Tools["second-only"].Description)
-	assert.Equal(t, 60, data.Slices.MCPScripts.Tools["second-only"].Timeout)
+	require.Len(t, data.MCPScripts.Tools, 4)
+	assert.Equal(t, "From main workflow", data.MCPScripts.Tools["shared-tool"].Description)
+	assert.Equal(t, 120, data.MCPScripts.Tools["shared-tool"].Timeout)
+	assert.Equal(t, "Only in main", data.MCPScripts.Tools["main-only"].Description)
+	assert.Equal(t, 60, data.MCPScripts.Tools["main-only"].Timeout)
+	assert.Equal(t, "Import A wins conflict with B", data.MCPScripts.Tools["first-only"].Description)
+	assert.Equal(t, 45, data.MCPScripts.Tools["first-only"].Timeout)
+	assert.Equal(t, "Only in import B", data.MCPScripts.Tools["second-only"].Description)
+	assert.Equal(t, 60, data.MCPScripts.Tools["second-only"].Timeout)
+
+	// Only the imported tool uses Python.
+	assert.Condition(t, func() bool {
+		for _, requirement := range DetectRuntimeRequirements(data) {
+			if requirement.Runtime.ID == "python" {
+				return true
+			}
+		}
+		return false
+	}, "the imported Python tool should require the Python runtime")
+
+	require.NoError(t, compiler.CompileWorkflowData(data, workflowPath))
+	lockBytes, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
+	require.NoError(t, err)
+	lockYAML := string(lockBytes)
+	assert.Contains(t, lockYAML, "Write MCP Scripts Config")
+	assert.Contains(t, lockYAML, "Start MCP Scripts HTTP Server")
+	assert.Contains(t, lockYAML, `"shared-tool"`)
+	assert.Contains(t, lockYAML, `"main-only"`)
+	assert.Contains(t, lockYAML, `"first-only"`)
+	assert.Contains(t, lockYAML, `"second-only"`)
+	assert.Contains(t, lockYAML, "From main workflow")
+	assert.Contains(t, lockYAML, "Import A wins conflict with B")
+	assert.NotContains(t, lockYAML, "Import B loses conflict with A")
 }

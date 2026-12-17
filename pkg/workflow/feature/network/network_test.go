@@ -396,3 +396,36 @@ func TestDecodeImportPreservesLegacyNullSemantics(t *testing.T) {
 	_, err = network.Decode(raw)
 	require.ErrorContains(t, err, "network.hosted-web")
 }
+
+func TestWithFirewallReturnsIndependentDeepCopy(t *testing.T) {
+	orig := network.Config{
+		Allowed: []string{"github.com"},
+		Blocked: []string{"bad.example.com"},
+		Firewall: &network.FirewallConfig{
+			Enabled:   true,
+			Args:      []string{"--original"},
+			AllowURLs: []string{"https://github.com/org/*"},
+		},
+	}
+	fw := &network.FirewallConfig{
+		Enabled:   true,
+		Version:   "v0.26.0",
+		Args:      []string{"--custom"},
+		SSLBump:   true,
+		AllowURLs: []string{"https://example.com/*"},
+	}
+
+	updated := orig.WithFirewall(fw)
+	fw.Args[0] = "--mutated"
+	fw.AllowURLs[0] = "https://mutated.example.com/*"
+	updated.Allowed[0] = "mutated.example.com"
+
+	assert.Equal(t, []string{"github.com"}, orig.Allowed)
+	assert.Equal(t, []string{"--original"}, orig.Firewall.Args)
+	assert.Equal(t, []string{"--custom"}, updated.Firewall.Args)
+	assert.Equal(t, []string{"https://example.com/*"}, updated.Firewall.AllowURLs)
+
+	cleared := updated.WithFirewall(nil)
+	assert.Nil(t, cleared.Firewall)
+	assert.NotNil(t, updated.Firewall)
+}

@@ -2,8 +2,6 @@ package workflow
 
 import (
 	"errors"
-	"fmt"
-	"os"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/parser"
@@ -27,10 +25,10 @@ func modelPolicySection(frontmatter map[string]any) modelpolicy.Section {
 	}
 }
 
-func (c *Compiler) resolveModelPolicy(
+func resolveModelPolicy(
 	mainCfg modelpolicy.Config,
 	importsResult *parser.ImportsResult,
-) (modelpolicy.Resolved, error) {
+) (modelpolicy.Resolved, modelpolicy.Diagnostics, error) {
 	var imported []modelpolicy.ImportEntry
 	if importsResult != nil && len(importsResult.Frontmatters) > 0 {
 		imported = make([]modelpolicy.ImportEntry, 0, len(importsResult.Frontmatters))
@@ -42,19 +40,13 @@ func (c *Compiler) resolveModelPolicy(
 		}
 	}
 
-	repoAdaptive := false
-	if repoConfig, err := c.loadRepoConfig(); err == nil && repoConfig != nil {
-		repoAdaptive = repoConfig.AdaptiveRouting
-	}
-
-	resolved, err := modelpolicy.Resolve(mainCfg, imported, modelpolicy.ResolveOptions{
-		BuiltinAliases:      getBuiltinOnlyAliasMap(),
-		RepoAdaptiveRouting: repoAdaptive,
+	resolved, diagnostics, err := modelpolicy.Resolve(mainCfg, imported, modelpolicy.ResolveOptions{
+		BuiltinAliases: getBuiltinOnlyAliasMap(),
 	})
 	if err != nil {
-		return modelpolicy.Resolved{}, wrapModelPolicyError(err)
+		return modelpolicy.Resolved{}, modelpolicy.Diagnostics{}, wrapModelPolicyError(err)
 	}
-	return resolved, nil
+	return resolved, diagnostics, nil
 }
 
 func wrapModelPolicyError(err error) error {
@@ -65,33 +57,9 @@ func wrapModelPolicyError(err error) error {
 	return err
 }
 
-// Keep the legacy WorkflowData model policy, pricing, and routing fields
-// populated until 02h switches downstream readers onto workflowData.Slices.ModelPolicy.
-func syncModelPolicyCompatFields(workflowData *WorkflowData, resolved modelpolicy.Resolved) {
-	workflowData.ModelMappings = resolved.Aliases
-	if len(resolved.Costs) > 0 {
-		workflowData.ModelCostOverrides = resolved.Costs
-		workflowData.ModelCosts = resolved.Costs
-	}
-	if len(resolved.Allowed) > 0 {
-		workflowData.ModelPolicyAllowed = resolved.Allowed
-	}
-	if len(resolved.Blocked) > 0 {
-		workflowData.ModelPolicyBlocked = resolved.Blocked
-	}
-	if resolved.DefaultPricing != nil {
-		workflowData.DefaultAiCreditsPricing = resolved.DefaultPricing
-	}
-}
-
 func (c *Compiler) emitModelPolicyWarnings(warnings []string) {
 	for _, w := range warnings {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(w))
+		c.emitDiagnostic(console.FormatWarningMessage(w))
 		c.IncrementWarningCount()
 	}
-}
-
-func applyDryRunModelPolicy(result *WorkflowData) {
-	result.Slices.ModelPolicy = result.Slices.ModelPolicy.DryRun()
-	result.AdaptiveRouting = result.Slices.ModelPolicy.AdaptiveRouting
 }

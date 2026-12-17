@@ -103,7 +103,7 @@ func TestExperimentOutcomeWindow(t *testing.T) {
 			switch window {
 			case "", "auto", "72h", "1h30m", "0.5h", "1ns":
 				require.NoError(t, err)
-				spec := buildExperimentSpecJSON(nil, decoded.Experiments, []string{"quality"})
+				spec := buildExperimentSpecJSON(decoded.Experiments)
 				if window == "" {
 					assert.NotContains(t, spec, "adoption_window", "omission preserves the analysis default of auto")
 				} else {
@@ -143,7 +143,7 @@ func TestParseWorkflowExperimentOutcomes(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			cfg := data.ExperimentConfigs["quality"]
+			cfg := data.Experiments.Experiments["quality"]
 			require.NotNil(t, cfg)
 			if strings.Contains(tt.fields, "metric: adoption:accepted") {
 				assert.Equal(t, "adoption:accepted", cfg.Metric)

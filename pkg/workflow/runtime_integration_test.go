@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestCompileWorkflowWithRuntimes(t *testing.T) {
@@ -51,36 +52,8 @@ Test workflow with runtime overrides.
 		t.Fatalf("Failed to parse workflow: %v", err)
 	}
 
-	// Verify runtimes were extracted
-	if workflowData.Runtimes == nil {
-		t.Fatal("Expected Runtimes to be non-nil")
-	}
-
-	// Check node runtime
-	nodeRuntime, ok := workflowData.Runtimes["node"]
-	if !ok {
-		t.Fatal("Expected 'node' runtime to be present")
-	}
-	nodeConfig, ok := nodeRuntime.(map[string]any)
-	if !ok {
-		t.Fatal("Expected node runtime to be a map")
-	}
-	if nodeConfig["version"] != "22" {
-		t.Errorf("Expected node version '22', got '%v'", nodeConfig["version"])
-	}
-
-	// Check python runtime
-	pythonRuntime, ok := workflowData.Runtimes["python"]
-	if !ok {
-		t.Fatal("Expected 'python' runtime to be present")
-	}
-	pythonConfig, ok := pythonRuntime.(map[string]any)
-	if !ok {
-		t.Fatal("Expected python runtime to be a map")
-	}
-	if pythonConfig["version"] != "3.12" {
-		t.Errorf("Expected python version '3.12', got '%v'", pythonConfig["version"])
-	}
+	assert.Equal(t, "22", workflowData.Runtimes.Merged["node"].Version)
+	assert.Equal(t, "3.12", workflowData.Runtimes.Merged["python"].Version)
 }
 
 func TestCompileWorkflowWithRuntimesFromImports(t *testing.T) {
@@ -146,49 +119,9 @@ Test workflow with imported runtimes.
 		t.Fatalf("Failed to parse workflow: %v", err)
 	}
 
-	// Verify runtimes were merged
-	if workflowData.Runtimes == nil {
-		t.Fatal("Expected Runtimes to be non-nil")
-	}
-
-	// Check node runtime (from main workflow)
-	nodeRuntime, ok := workflowData.Runtimes["node"]
-	if !ok {
-		t.Fatal("Expected 'node' runtime to be present")
-	}
-	nodeConfig, ok := nodeRuntime.(map[string]any)
-	if !ok {
-		t.Fatal("Expected node runtime to be a map")
-	}
-	if nodeConfig["version"] != "22" {
-		t.Errorf("Expected node version '22', got '%v'", nodeConfig["version"])
-	}
-
-	// Check ruby runtime (from imported workflow)
-	rubyRuntime, ok := workflowData.Runtimes["ruby"]
-	if !ok {
-		t.Fatal("Expected 'ruby' runtime to be present (from import)")
-	}
-	rubyConfig, ok := rubyRuntime.(map[string]any)
-	if !ok {
-		t.Fatal("Expected ruby runtime to be a map")
-	}
-	if rubyConfig["version"] != "3.2" {
-		t.Errorf("Expected ruby version '3.2', got '%v'", rubyConfig["version"])
-	}
-
-	// Check go runtime (from imported workflow)
-	goRuntime, ok := workflowData.Runtimes["go"]
-	if !ok {
-		t.Fatal("Expected 'go' runtime to be present (from import)")
-	}
-	goConfig, ok := goRuntime.(map[string]any)
-	if !ok {
-		t.Fatal("Expected go runtime to be a map")
-	}
-	if goConfig["version"] != "1.22" {
-		t.Errorf("Expected go version '1.22', got '%v'", goConfig["version"])
-	}
+	assert.Equal(t, "22", workflowData.Runtimes.Merged["node"].Version)
+	assert.Equal(t, "3.2", workflowData.Runtimes.Merged["ruby"].Version)
+	assert.Equal(t, "1.22", workflowData.Runtimes.Merged["go"].Version)
 }
 
 func TestCompileWorkflowWithRuntimesAppliedToSteps(t *testing.T) {
@@ -440,35 +373,13 @@ func TestRuntimeIfConditionIntegration(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config, err := ParseFrontmatterConfig(tt.frontmatter)
+			config, err := decodeMainRuntimes(tt.frontmatter)
 			if err != nil {
 				t.Fatalf("Failed to parse frontmatter: %v", err)
 			}
 
-			// Verify typed runtimes are parsed with if conditions
-			if tt.expectedIfGo && config.RuntimesTyped != nil && config.RuntimesTyped.Go != nil {
-				if config.RuntimesTyped.Go.If != tt.expectedGoIf {
-					t.Errorf("Go if condition: got %q, want %q", config.RuntimesTyped.Go.If, tt.expectedGoIf)
-				}
-			}
-
-			if tt.expectedIfPy && config.RuntimesTyped != nil && config.RuntimesTyped.Python != nil {
-				if config.RuntimesTyped.Python.If != tt.expectedPyIf {
-					t.Errorf("Python if condition: got %q, want %q", config.RuntimesTyped.Python.If, tt.expectedPyIf)
-				}
-			}
-
-			if tt.expectedIfNode && config.RuntimesTyped != nil && config.RuntimesTyped.Node != nil {
-				if config.RuntimesTyped.Node.If != tt.expectedNodeIf {
-					t.Errorf("Node if condition: got %q, want %q", config.RuntimesTyped.Node.If, tt.expectedNodeIf)
-				}
-			}
-
-			// Apply runtime overrides to simulate the workflow compilation process
 			requirements := make(map[string]*RuntimeRequirement)
-			if config.Runtimes != nil {
-				applyRuntimeOverrides(config.Runtimes, requirements)
-			}
+			applyRuntimeOverrides(config.Entries, requirements)
 
 			// Verify requirements have if conditions
 			if tt.expectedIfGo {

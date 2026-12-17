@@ -9,8 +9,8 @@ const require = createRequire(import.meta.url);
 function queueFixture({ count }) {
   return { assignment: { dispatch_id: "d1", claims: Array.from({ length: count }, (_, index) => ({ handle: `h${index + 1}`, claim_id: `c${index + 1}`, work_id: `w${index + 1}`, work: {}, result_refs: [] })) } };
 }
-const { temporaryDirectory } = require("./work_queue_effect_test_helpers.cjs");
-const claimScope = require("./work_queue_claim_scope.cjs");
+const { temporaryDirectory } = require("./work_queue_client.test_helpers.cjs");
+const claimScope = require("./work_queue_client.cjs");
 const constants = require("./constants.cjs");
 const ENV_KEYS = ["RUNNER_TEMP", "GH_AW_AGENT_OUTPUT", "GH_AW_SAFE_OUTPUTS", "GH_AW_SAFE_OUTPUTS_CONFIG_PATH", "GH_AW_VALIDATION_CONFIG_PATH", "GH_AW_VALIDATION_CONFIG", "GH_AW_WORK_QUEUE_ENABLED", "GH_AW_WORK_QUEUE_ROLE"];
 const validation = {
@@ -23,16 +23,20 @@ async function fixture(options, callback) {
   const savedEnv = ENV_KEYS.map(key => process.env[key]);
   const savedCore = global.core;
   const savedContext = global.context;
-  const modules = ["./constants.cjs", "./work_queue_claim_scope.cjs", "./collect_ndjson_output.cjs", "./load_agent_output.cjs"].map(name => require.resolve(name));
+  const modules = ["./constants.cjs", "./work_queue_client.cjs", "./collect_ndjson_output.cjs", "./load_agent_output.cjs"].map(name => require.resolve(name));
   const savedModules = modules.map(name => require.cache[name]);
-  const exists = fs.existsSync;
-  const readdir = fs.readdirSync;
   const outputs = new Map();
   const warnings = [];
   const errors = [];
   const failures = [];
   const queue = options.claims ? queueFixture({ count: options.claims }) : null;
   let normalizationCalls = 0;
+  const normalize = item => {
+    normalizationCalls++;
+    assert.ok(queue, "Disabled ingestion must not invoke queue normalization");
+    if (options.privateExecution) return claimScope.normalizeRuntimeMessage(item);
+    return claimScope.normalizeClaimScope(item, queue.assignment);
+  };
   try {
     const constantsModule = require.cache[modules[0]];
     const scopeModule = require.cache[modules[1]];
@@ -49,12 +53,15 @@ async function fixture(options, callback) {
         },
         currentClaimHandle: () => (options.privateExecution ? claimScope.currentClaimHandle() : options.handle || null),
         currentClaimAssignment: () => (options.privateExecution ? claimScope.currentClaimAssignment() : options.handle ? queue?.assignment : undefined),
-        normalizeRuntimeMessage: item => {
-          normalizationCalls++;
-          assert.ok(queue, "Disabled ingestion must not invoke queue normalization");
-          if (options.privateExecution) return claimScope.normalizeRuntimeMessage(item);
-          return claimScope.normalizeClaimScope(item, queue.assignment);
-        },
+        normalizeRuntimeMessage: item => normalize(item),
+        normalizeRuntimeMessages: items =>
+          items.map(item => {
+            try {
+              return { ok: true, message: normalize(item) };
+            } catch (error) {
+              return { ok: false, error };
+            }
+          }),
       },
     };
     delete require.cache[modules[2]];
@@ -77,10 +84,11 @@ async function fixture(options, callback) {
       repo: { owner: "owner", repo: "repo" },
       payload: { repository: { full_name: "owner/repo", name: "repo", owner: { login: "owner" } } },
     };
-    fs.existsSync = filename => (filename === "/tmp/gh-aw" ? Boolean(options.patches?.length) : exists(filename));
-    fs.readdirSync = new Proxy(readdir, {
-      apply: (target, receiver, args) => (args[0] === "/tmp/gh-aw" ? options.patches || [] : Reflect.apply(target, receiver, args)),
-    });
+    for (const patch of options.patches || []) {
+      const file = path.join(root, patch);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "patch");
+    }
     process.env.RUNNER_TEMP = root;
     process.env.GH_AW_SAFE_OUTPUTS = path.join(root, "source.jsonl");
     process.env.GH_AW_AGENT_OUTPUT = path.join(root, constants.AGENT_OUTPUT_FILENAME);
@@ -119,8 +127,6 @@ async function fixture(options, callback) {
       await callback(test);
     }
   } finally {
-    fs.existsSync = exists;
-    fs.readdirSync = readdir;
     modules.forEach((name, index) => {
       if (savedModules[index]) require.cache[name] = savedModules[index];
       else delete require.cache[name];
@@ -219,6 +225,13 @@ describe("safe-output ingestion queue compatibility", () => {
   });
 
   describe("Claim ingestion", () => {
+    it("detects a claim-only transport with nonempty queue output", async () => {
+      await fixture({ claims: 1, patches: [`claims/${"a".repeat(64)}/aw-existing.bundle`] }, async test => {
+        await test.collect([{ type: "noop", claim_handle: "h1", message: "task completed without changes" }]);
+        assert.equal(test.outputs.get("has_patch"), "true");
+      });
+    });
+
     it("attributes an empty-output minimum failure to the sole Claim", async () => {
       await fixture({ claims: 1, config: { noop: { min: 1, max: 2 } } }, async test => {
         const output = await test.collect("");

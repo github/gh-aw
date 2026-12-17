@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
-
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
-	"github.com/stretchr/testify/assert"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 func TestBuildDetectionEngineExecutionStepWithThreatDetectionEngine(t *testing.T) {
@@ -25,7 +25,7 @@ func TestBuildDetectionEngineExecutionStepWithThreatDetectionEngine(t *testing.T
 		{
 			name: "uses main engine when no threat detection engine specified",
 			data: &WorkflowData{
-				AI: "claude",
+				Engine: &EngineConfig{ID: "claude"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -35,7 +35,7 @@ func TestBuildDetectionEngineExecutionStepWithThreatDetectionEngine(t *testing.T
 		{
 			name: "uses threat detection engine when specified as string",
 			data: &WorkflowData{
-				AI: "claude",
+				Engine: &EngineConfig{ID: "claude"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -49,8 +49,7 @@ func TestBuildDetectionEngineExecutionStepWithThreatDetectionEngine(t *testing.T
 		{
 			name: "uses threat detection engine config when specified",
 			data: &WorkflowData{
-				AI: "claude",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "claude",
 				},
 				SafeOutputs: &SafeOutputsConfig{
@@ -71,7 +70,7 @@ func TestBuildDetectionEngineExecutionStepWithThreatDetectionEngine(t *testing.T
 			for key, value := range tt.env {
 				t.Setenv(key, value)
 			}
-			steps := compiler.buildDetectionEngineExecutionStep(tt.data)
+			steps := compiler.buildExternalDetectorExecutionStep(tt.data)
 
 			if len(steps) == 0 {
 				t.Fatal("Expected non-empty steps")
@@ -96,13 +95,13 @@ func TestBuildDetectionEngineExecutionStepMaxAICredits(t *testing.T) {
 
 	t.Run("uses detection runtime default expression when threat-detection max-ai-credits is unset", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "claude",
+			Engine: &EngineConfig{ID: "claude"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
 		}
 
-		steps := compiler.buildDetectionEngineExecutionStep(data)
+		steps := compiler.buildExternalDetectorExecutionStep(data)
 		allSteps := strings.Join(steps, "")
 		if !strings.Contains(allSteps, "vars."+compilerenv.DefaultDetectionMaxAICredits) {
 			t.Fatalf("expected detection steps to reference vars.%s, got:\n%s", compilerenv.DefaultDetectionMaxAICredits, allSteps)
@@ -114,7 +113,7 @@ func TestBuildDetectionEngineExecutionStepMaxAICredits(t *testing.T) {
 
 	t.Run("uses explicit threat-detection max-ai-credits when provided", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "claude",
+			Engine: &EngineConfig{ID: "claude"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					MaxAICredits: 777,
@@ -122,7 +121,7 @@ func TestBuildDetectionEngineExecutionStepMaxAICredits(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildDetectionEngineExecutionStep(data)
+		steps := compiler.buildExternalDetectorExecutionStep(data)
 		allSteps := strings.Join(steps, "")
 		if strings.Contains(allSteps, "vars."+compilerenv.DefaultDetectionMaxAICredits) {
 			t.Fatalf("expected detection steps not to reference vars.%s when explicit max-ai-credits is set, got:\n%s", compilerenv.DefaultDetectionMaxAICredits, allSteps)
@@ -141,10 +140,10 @@ func TestBuildDetectionEngineExecutionStepMaxAICreditsNotInheritedFromMainAgent(
 	// must use its own runtime default expression rather than silently inheriting
 	// the agent budget.
 	data := &WorkflowData{
-		AI: "claude",
-		EngineConfig: &EngineConfig{
-			MaxAICredits: 500, // explicit agent budget
-		},
+		// explicit agent budget
+
+		Engine:  &EngineConfig{ID: "claude"},
+		Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 500}},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
 				// max-ai-credits intentionally omitted
@@ -152,7 +151,7 @@ func TestBuildDetectionEngineExecutionStepMaxAICreditsNotInheritedFromMainAgent(
 		},
 	}
 
-	steps := compiler.buildDetectionEngineExecutionStep(data)
+	steps := compiler.buildExternalDetectorExecutionStep(data)
 	allSteps := strings.Join(steps, "")
 
 	if !strings.Contains(allSteps, "vars."+compilerenv.DefaultDetectionMaxAICredits) {
@@ -169,16 +168,14 @@ func TestBuildDetectionEngineExecutionStepInheritsMaxTurnCacheMisses(t *testing.
 
 	t.Run("inherits max-turn-cache-misses from the workflow", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "claude",
-			EngineConfig: &EngineConfig{
-				MaxTurnCacheMisses: 500,
-			},
+			Engine:  &EngineConfig{ID: "claude"},
+			Budgets: budgets.Config{MaxTurnCacheMisses: 500},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
 		}
 
-		allSteps := strings.Join(compiler.buildDetectionEngineExecutionStep(data), "")
+		allSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
 		if !strings.Contains(allSteps, `maxCacheMisses\":500`) {
 			t.Fatalf("expected detection steps to inherit maxCacheMisses 500, got:\n%s", allSteps)
 		}
@@ -188,13 +185,13 @@ func TestBuildDetectionEngineExecutionStepInheritsMaxTurnCacheMisses(t *testing.
 		t.Setenv(compilerenv.DefaultMaxTurnCacheMisses, "")
 
 		data := &WorkflowData{
-			AI: "claude",
+			Engine: &EngineConfig{ID: "claude"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
 		}
 
-		allSteps := strings.Join(compiler.buildDetectionEngineExecutionStep(data), "")
+		allSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
 		if !strings.Contains(allSteps, fmt.Sprintf(`maxCacheMisses\":%d`, constants.DefaultMaxTurnCacheMisses)) {
 			t.Fatalf("expected detection steps to use default maxCacheMisses, got:\n%s", allSteps)
 		}
@@ -202,43 +199,18 @@ func TestBuildDetectionEngineExecutionStepInheritsMaxTurnCacheMisses(t *testing.
 
 	t.Run("does not inherit the agent max-turns cap", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "claude",
-			EngineConfig: &EngineConfig{
-				MaxRuns: 3,
-			},
+			Engine:  &EngineConfig{ID: "claude"},
+			Budgets: budgets.Config{MaxRuns: 3},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
 		}
 
-		allSteps := strings.Join(compiler.buildDetectionEngineExecutionStep(data), "")
+		allSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
 		if !strings.Contains(allSteps, fmt.Sprintf(`maxRuns\":%d`, constants.DefaultMaxRuns)) {
 			t.Fatalf("expected detection steps to keep default maxRuns, got:\n%s", allSteps)
 		}
 	})
-}
-
-func TestBuildDetectionEngineExecutionStepCodexIncludesMCPSetup(t *testing.T) {
-	compiler := NewCompiler()
-
-	data := &WorkflowData{
-		AI: "codex",
-		SafeOutputs: &SafeOutputsConfig{
-			ThreatDetection: &ThreatDetectionConfig{},
-		},
-	}
-
-	steps := compiler.buildDetectionEngineExecutionStep(data)
-	if len(steps) == 0 {
-		t.Fatal("Expected non-empty detection engine steps")
-	}
-
-	stepsString := strings.Join(steps, "")
-	if !strings.Contains(stepsString, "Start MCP Gateway") {
-		t.Errorf("Expected Codex detection steps to include MCP setup, got:\n%s", stepsString)
-	}
-	config := decodeCodexBootstrap(t, stepsString)
-	assert.Equal(t, "openai-proxy", config["model_provider"])
 }
 
 func TestBuildDetectionEngineExecutionStepDefaultsHarnessMaxRetriesToZero(t *testing.T) {
@@ -250,13 +222,13 @@ func TestBuildDetectionEngineExecutionStepDefaultsHarnessMaxRetriesToZero(t *tes
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "codex",
+		Engine: &EngineConfig{ID: "codex"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
 
-	steps := compiler.buildDetectionEngineExecutionStep(data)
+	steps := compiler.buildExternalDetectorExecutionStep(data)
 	allSteps := strings.Join(steps, "")
 
 	if !strings.Contains(allSteps, "GH_AW_HARNESS_MAX_RETRIES: 0") {
@@ -271,8 +243,7 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitHarnessMaxRetries(t *t
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "codex",
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID:                "codex",
 			HarnessMaxRetries: "5",
 		},
@@ -281,7 +252,7 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitHarnessMaxRetries(t *t
 		},
 	}
 
-	steps := compiler.buildDetectionEngineExecutionStep(data)
+	steps := compiler.buildExternalDetectorExecutionStep(data)
 	allSteps := strings.Join(steps, "")
 
 	if !strings.Contains(allSteps, "GH_AW_HARNESS_MAX_RETRIES: 5") {
@@ -293,7 +264,7 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitThreatDetectionHarness
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "codex",
+		Engine: &EngineConfig{ID: "codex"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
 				EngineConfig: &EngineConfig{
@@ -304,7 +275,7 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitThreatDetectionHarness
 		},
 	}
 
-	steps := compiler.buildDetectionEngineExecutionStep(data)
+	steps := compiler.buildExternalDetectorExecutionStep(data)
 	allSteps := strings.Join(steps, "")
 
 	if !strings.Contains(allSteps, "GH_AW_HARNESS_MAX_RETRIES: 2") {
@@ -324,9 +295,8 @@ func TestBuildDetectionEngineExecutionStepStripsAgentField(t *testing.T) {
 		{
 			name: "agent field stripped when model is explicitly configured",
 			data: &WorkflowData{
-				AI:    "copilot",
 				Model: "claude-opus-4.6",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:    "copilot",
 					Agent: "my-agent",
 				},
@@ -338,8 +308,7 @@ func TestBuildDetectionEngineExecutionStepStripsAgentField(t *testing.T) {
 		{
 			name: "agent field stripped when no model configured",
 			data: &WorkflowData{
-				AI: "copilot",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:    "copilot",
 					Agent: "my-agent",
 				},
@@ -352,7 +321,7 @@ func TestBuildDetectionEngineExecutionStepStripsAgentField(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			steps := compiler.buildDetectionEngineExecutionStep(tt.data)
+			steps := compiler.buildExternalDetectorExecutionStep(tt.data)
 
 			if len(steps) == 0 {
 				t.Fatal("Expected non-empty steps")
@@ -366,8 +335,8 @@ func TestBuildDetectionEngineExecutionStepStripsAgentField(t *testing.T) {
 			}
 
 			// Ensure the original engine config is not mutated
-			if tt.data.EngineConfig != nil && tt.data.EngineConfig.Agent != "my-agent" {
-				t.Errorf("Original EngineConfig.Agent was mutated; expected %q, got %q", "my-agent", tt.data.EngineConfig.Agent)
+			if tt.data.Engine != nil && tt.data.Engine.Agent != "my-agent" {
+				t.Errorf("Original EngineConfig.Agent was mutated; expected %q, got %q", "my-agent", tt.data.Engine.Agent)
 			}
 		})
 	}
@@ -388,7 +357,7 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "copilot engine without model uses detection alias default",
 			data: &WorkflowData{
-				AI: "copilot",
+				Engine: &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -399,7 +368,7 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "detection model uses enterprise default override when configured",
 			data: &WorkflowData{
-				AI: "copilot",
+				Engine: &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -413,9 +382,8 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "copilot engine with custom model uses specified model",
 			data: &WorkflowData{
-				AI:    "copilot",
 				Model: "gpt-4",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
 				SafeOutputs: &SafeOutputsConfig{
@@ -426,25 +394,24 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 			expectedModel:      "gpt-4",
 		},
 		{
-			name: "legacy pi detection normalizes provider-scoped model for copilot fallback",
+			name: "explicit Copilot detector preserves its explicit model",
 			data: &WorkflowData{
-				AI:       "pi",
-				Features: map[string]any{"gh-aw-detection": false},
-				Model:    "copilot/gpt-5.4",
-				EngineConfig: &EngineConfig{
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}},
+				Model:          "copilot/gpt-5.4",
+				Engine: &EngineConfig{
 					ID: "pi",
 				},
 				SafeOutputs: &SafeOutputsConfig{
-					ThreatDetection: &ThreatDetectionConfig{},
+					ThreatDetection: &ThreatDetectionConfig{Model: "copilot/gpt-5.4", EngineConfig: &EngineConfig{ID: "copilot"}},
 				},
 			},
 			shouldContainModel: true,
-			expectedModel:      "gpt-5.4",
+			expectedModel:      "copilot/gpt-5.4",
 		},
 		{
 			name: "copilot engine with threat detection engine config with custom model",
 			data: &WorkflowData{
-				AI: "claude",
+				Engine: &EngineConfig{ID: "claude"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						Model: "gpt-4o",
@@ -460,7 +427,7 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "copilot engine with threat detection engine config without model uses detection alias default",
 			data: &WorkflowData{
-				AI: "claude",
+				Engine: &EngineConfig{ID: "claude"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -475,7 +442,7 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "claude engine does not add model parameter",
 			data: &WorkflowData{
-				AI: "claude",
+				Engine: &EngineConfig{ID: "claude"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -490,7 +457,7 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 			for key, value := range tt.env {
 				t.Setenv(key, value)
 			}
-			steps := compiler.buildDetectionEngineExecutionStep(tt.data)
+			steps := compiler.buildExternalDetectorExecutionStep(tt.data)
 
 			if len(steps) == 0 {
 				t.Fatal("Expected non-empty steps")

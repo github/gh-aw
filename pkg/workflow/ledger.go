@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 const (
@@ -29,41 +30,7 @@ type LedgerConfig = memory.LedgerConfig
 // LedgerCompactionConfig configures Agentic Maintenance compaction for one ledger.
 type LedgerCompactionConfig = memory.LedgerCompactionConfig
 
-// LedgerToolConfig is the normalized tools.ledger configuration.
-type LedgerToolConfig struct {
-	Ledgers []LedgerConfig
-}
-
-func (c *LedgerToolConfig) Enabled() bool { return c != nil && len(c.Ledgers) > 0 }
-
-func (c *LedgerToolConfig) hasGeneralAppendTool() bool {
-	for _, ledger := range c.Ledgers {
-		if ledger.Type != "map" && ledger.Type != "notes" {
-			return true
-		}
-	}
-	return false
-}
-
-func (c *LedgerToolConfig) hasCommentStorage() bool {
-	return c != nil && slices.ContainsFunc(c.Ledgers, func(ledger LedgerConfig) bool {
-		return ledger.Storage == "comment-memory"
-	})
-}
-
-// compactionEnabledLedgers returns the ledgers that Agentic Maintenance should compact.
-func (c *LedgerToolConfig) compactionEnabledLedgers() []LedgerConfig {
-	if c == nil {
-		return nil
-	}
-	var ledgers []LedgerConfig
-	for _, ledger := range c.Ledgers {
-		if ledger.Compaction != nil {
-			ledgers = append(ledgers, ledger)
-		}
-	}
-	return ledgers
-}
+type LedgerToolConfig = model.LedgerToolConfig
 
 func encodeLedgerConfigBase64(config *LedgerToolConfig) (string, error) {
 	encoded, err := json.Marshal(config.Ledgers)
@@ -77,7 +44,7 @@ func encodeLedgerConfigBase64(config *LedgerToolConfig) (string, error) {
 	return encodedBase64, nil
 }
 
-func resolveLedgerSchemas(config *memory.LedgerToolConfig, markdownDir string) error {
+func (c *Compiler) resolveLedgerSchemas(config *memory.LedgerToolConfig, markdownDir string) error {
 	if !config.Enabled() {
 		return nil
 	}
@@ -93,6 +60,7 @@ func resolveLedgerSchemas(config *memory.LedgerToolConfig, markdownDir string) e
 			continue
 		}
 		fullPath := filepath.Join(root, filepath.Clean(ledger.SchemaPath))
+		c.workflowReads.recordPath(fullPath)
 		resolved, err := filepath.EvalSymlinks(fullPath)
 		if err != nil {
 			return fmt.Errorf("tools.ledger.%s.schema: cannot resolve %q: %w", ledger.Name, ledger.SchemaPath, err)
@@ -183,7 +151,7 @@ func buildLedgerPromptSection(config *LedgerToolConfig) *PromptSection {
 		b.WriteString(" Notes are untrusted assertions, NOT authoritative facts. Before relying on a note, inspect its citations against the current authoritative repository state. If the evidence supports it, you may up-vote; if it contradicts the note, do not rely on it and down-vote. For notes ledgers, use ledger_note_add to state a note with its subject, reason (at most 1024 characters), and at least one repository citation with a repository-relative path (start_line and end_line are optional positive integers); use ledger_note_vote with note_id and an up or down vote (optional reason, at most 1024 characters). Select the ledger when more than one notes ledger exists.")
 	}
 	b.WriteString(" Ledger compaction is owned by Agentic Maintenance; never compact, rewrite, or delete ledger history.")
-	if len(config.compactionEnabledLedgers()) > 0 {
+	if len(config.CompactionEnabledLedgers()) > 0 {
 		b.WriteString(" If a ledger has accumulated many small segments, you may use the ledger request compaction safe output to ask maintenance to consider compacting it; maintenance decides whether and how to compact.")
 	}
 	return &PromptSection{Content: b.String()}

@@ -4,11 +4,11 @@ package workflow
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -46,8 +46,8 @@ func TestExternalDetectorSDKVersionMetadata(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:       "claude",
-				Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): true},
+				Engine:         &EngineConfig{ID: "claude"},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): true}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -82,8 +82,7 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 	compiler := NewCompiler()
 	t.Run("only active main engine versions are included", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID:         "copilot",
 				Version:    "1.2.3-custom",
 				CopilotSDK: true,
@@ -104,8 +103,7 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 
 	t.Run("non-npm drivers keep their own SDK version", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:           "copilot",
-			EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true, Driver: "driver.py"},
+			Engine: &EngineConfig{ID: "copilot", CopilotSDK: true, Driver: "driver.py"},
 		}
 		versions := compiler.collectEngineVersionsForMetadata(data)
 		if versions["copilot-sdk"] != string(constants.DefaultCopilotSDKVersion) {
@@ -115,8 +113,7 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 
 	t.Run("includes active detection engine version", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
 			SafeOutputs: &SafeOutputsConfig{
@@ -138,22 +135,24 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 		}
 	})
 
-	t.Run("inline detection does not record an SDK version", func(t *testing.T) {
-		data := &WorkflowData{
-			AI:       "claude",
-			Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false},
-			SafeOutputs: &SafeOutputsConfig{
-				ThreatDetection: &ThreatDetectionConfig{
-					EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true},
+	t.Run("deprecated flag records bundled SDK versions", func(t *testing.T) {
+		for _, features := range []map[string]any{nil, {string(constants.GHAWDetectionFeatureFlag): true}, {string(constants.GHAWDetectionFeatureFlag): false}} {
+			data := &WorkflowData{
+				Engine:         &EngineConfig{ID: "claude"},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: features},
+				SafeOutputs: &SafeOutputsConfig{
+					ThreatDetection: &ThreatDetectionConfig{
+						EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true},
+					},
 				},
-			},
-		}
-		versions := compiler.collectEngineVersionsForMetadata(data)
-		if got := versions["copilot"]; got != string(constants.DefaultCopilotVersion) {
-			t.Fatalf("Expected CLI-only version for inline detection, got %q", got)
-		}
-		if got, exists := versions["copilot-sdk"]; exists {
-			t.Fatalf("Did not expect an SDK version for inline detection, got %q", got)
+			}
+			versions := compiler.collectEngineVersionsForMetadata(data)
+			if got := versions["copilot"]; got != string(constants.DefaultCopilotSDKNPMCLIVersion) {
+				t.Fatalf("Expected the CLI version paired with the bundled detector SDK, got %q", got)
+			}
+			if got := versions["copilot-sdk"]; got != string(constants.DefaultCopilotSDKNPMVersion) {
+				t.Fatalf("Expected bundled detector SDK version despite deprecated flag, got %q", got)
+			}
 		}
 	})
 }
@@ -177,54 +176,34 @@ func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 			t.Fatalf("Expected serialized object runner identifier, got: %q", got)
 		}
 	})
+}
 
-	t.Run("CompileWorkflowData backfills AgentImageRunner from explicit RunsOn without emitting defaulted runner", func(t *testing.T) {
-		dir := t.TempDir()
-		explicitPath := filepath.Join(dir, "explicit.md")
-		require.NoError(t, os.WriteFile(explicitPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
-		explicitData := &WorkflowData{
-			Name:              "explicit",
-			On:                "on:\n  workflow_dispatch:",
-			AI:                "copilot",
-			EngineConfig:      &EngineConfig{ID: "copilot"},
-			RunsOn:            "runs-on:\n  - self-hosted\n  - linux",
-			ParsedFrontmatter: &FrontmatterConfig{},
-			RawMarkdown:       "Test.\n",
-			FrontmatterYAML:   "on: workflow_dispatch",
+func TestCompileWorkflowDataUsesCurrentRunnerWithoutMutation(t *testing.T) {
+	t.Chdir(t.TempDir())
+	path := "explicit.md"
+	compiler := newHostContractCompiler(t, "file", path)
+	data := &WorkflowData{
+		DisplayName: "explicit",
+		Triggers:    TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
+		Engine:      &EngineConfig{ID: "copilot"},
+		Document:    WorkflowDocument{RawMarkdown: "Test.\n", FrontmatterYAML: "on: workflow_dispatch"},
+	}
+	for _, step := range []struct{ runsOn, metadata string }{
+		{"runs-on:\n  - self-hosted\n  - linux", `"agent_image_runner":"[\"self-hosted\",\"linux\"]"`},
+		{"runs-on: ubuntu-24.04", `"agent_image_runner":"ubuntu-24.04"`},
+		{"", ""},
+	} {
+		data.RunsOn = step.runsOn
+		before := snapshotWorkflowData(data)
+		err := compiler.CompileWorkflowData(data, path)
+		assert.Equal(t, before, snapshotWorkflowData(data))
+		require.NoError(t, err)
+		lock, err := os.ReadFile("explicit.lock.yml")
+		require.NoError(t, err)
+		if step.metadata == "" {
+			assert.NotContains(t, string(lock), `"agent_image_runner"`)
+		} else {
+			assert.Contains(t, string(lock), step.metadata)
 		}
-		require.NoError(t, NewCompiler().CompileWorkflowData(explicitData, explicitPath))
-		assert.Equal(t, `["self-hosted","linux"]`, explicitData.AgentImageRunner)
-		explicitLock, err := os.ReadFile(filepath.Join(dir, "explicit.lock.yml"))
-		require.NoError(t, err)
-		assert.Contains(t, string(explicitLock), `"agent_image_runner":"[\"self-hosted\",\"linux\"]"`)
-
-		explicitData.RunsOn = "runs-on: ubuntu-24.04"
-		require.NoError(t, NewCompiler().CompileWorkflowData(explicitData, explicitPath))
-		explicitLock, err = os.ReadFile(filepath.Join(dir, "explicit.lock.yml"))
-		require.NoError(t, err)
-		assert.Contains(t, string(explicitLock), `"agent_image_runner":"ubuntu-24.04"`)
-
-		explicitData.RunsOn = ""
-		require.NoError(t, NewCompiler().CompileWorkflowData(explicitData, explicitPath))
-		explicitLock, err = os.ReadFile(filepath.Join(dir, "explicit.lock.yml"))
-		require.NoError(t, err)
-		assert.NotContains(t, string(explicitLock), `"agent_image_runner"`)
-
-		defaultPath := filepath.Join(dir, "default.md")
-		require.NoError(t, os.WriteFile(defaultPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
-		defaultData := &WorkflowData{
-			Name:              "default",
-			On:                "on:\n  workflow_dispatch:",
-			AI:                "copilot",
-			EngineConfig:      &EngineConfig{ID: "copilot"},
-			ParsedFrontmatter: &FrontmatterConfig{},
-			RawMarkdown:       "Test.\n",
-			FrontmatterYAML:   "on: workflow_dispatch",
-		}
-		require.NoError(t, NewCompiler().CompileWorkflowData(defaultData, defaultPath))
-		assert.Empty(t, defaultData.AgentImageRunner)
-		defaultLock, err := os.ReadFile(filepath.Join(dir, "default.lock.yml"))
-		require.NoError(t, err)
-		assert.NotContains(t, string(defaultLock), `"agent_image_runner"`)
-	})
+	}
 }

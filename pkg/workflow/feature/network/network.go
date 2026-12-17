@@ -156,6 +156,21 @@ func (c Config) WithAddedAllowedDomains(domains ...string) Config {
 	return c
 }
 
+// WithFirewall returns a deep copy of c with Firewall replaced by a deep copy
+// of firewall without mutating the caller's slices or nested structs.
+func (c Config) WithFirewall(firewall *FirewallConfig) Config {
+	result := c.Clone()
+	if firewall == nil {
+		result.Firewall = nil
+		return result
+	}
+	fw := *firewall
+	fw.Args = slices.Clone(firewall.Args)
+	fw.AllowURLs = slices.Clone(firewall.AllowURLs)
+	result.Firewall = &fw
+	return result
+}
+
 // ApplyDefault returns a deep copy of cfg when it was explicitly defined, or
 // the implicit default policy (Allowed: ["defaults"]) otherwise.
 func ApplyDefault(cfg Config) Config {

@@ -19,30 +19,16 @@ func (c *Compiler) resolveTriggerAccess(
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
 ) error {
-	var onSection, userRateLimit any
-	if frontmatter != nil {
-		onSection = frontmatter["on"]
-		userRateLimit = frontmatter["user-rate-limit"]
-	}
-	mainCfg, err := triggeraccess.Decode(onSection, userRateLimit)
+	mainCfg, err := triggeraccess.Decode(frontmatter["on"], frontmatter["user-rate-limit"])
 	if err != nil {
 		return err
 	}
-	// Non-workflow Markdown imports may declare arbitrary non-mapping `on:` metadata
-	// (such as `on: true`); ignore non-mapping values on imports while still decoding
-	// every imported `on.bots` through triggeraccess.DecodeBots.
-	importedBots, err := decodeImportedSections(importsResult, "on", func(section any) ([]string, error) {
-		onMap, ok := section.(map[string]any)
-		if !ok {
-			return nil, nil
-		}
-		return triggeraccess.DecodeBots(onMap)
-	})
+	importedBots, err := decodeImportedOnMappings(importsResult, triggeraccess.DecodeBots)
 	if err != nil {
 		return err
 	}
 	resolved := triggeraccess.Resolve(mainCfg, importedBots)
-	workflowData.Slices.TriggerAccess = resolved
+	workflowData.Triggers.TriggerAccess = resolved
 	logResolvedTriggerAccess(resolved)
 	return nil
 }
@@ -60,8 +46,9 @@ func logResolvedTriggerAccess(cfg triggeraccess.Config) {
 
 // generateMembershipCheck generates steps for the check_membership job that only sets outputs.
 func (c *Compiler) generateMembershipCheck(data *WorkflowData, steps []string) []string {
-	access := data.Slices.TriggerAccess
-	if len(data.Command) > 0 {
+	access := data.Triggers.TriggerAccess
+	hasCommand := data.Triggers.Commands.Slash.Enabled()
+	if hasCommand {
 		steps = append(steps, "      - name: Check team membership for command workflow\n")
 	} else {
 		steps = append(steps, "      - name: Check team membership for workflow\n")
@@ -70,7 +57,7 @@ func (c *Compiler) generateMembershipCheck(data *WorkflowData, steps []string) [
 	// For command workflows the command position check runs first (before this step).
 	// Only run the membership check when the command was actually triggered to avoid
 	// a confusing "access denied" warning on every non-slash-command activation.
-	if len(data.Command) > 0 {
+	if hasCommand {
 		steps = append(steps, fmt.Sprintf("        if: steps.%s.outputs.%s == 'true'\n", constants.CheckCommandPositionStepID, constants.CommandPositionOkOutput))
 	}
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
@@ -100,7 +87,7 @@ func (c *Compiler) generateMembershipCheck(data *WorkflowData, steps []string) [
 
 // generateRateLimitCheck generates steps for rate limiting check.
 func (c *Compiler) generateRateLimitCheck(data *WorkflowData, steps []string) []string {
-	rateLimit := data.Slices.TriggerAccess.RateLimit
+	rateLimit := data.Triggers.TriggerAccess.RateLimit
 	steps = append(steps, "      - name: Check user rate limit\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckRateLimitStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))

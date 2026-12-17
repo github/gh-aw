@@ -18,7 +18,7 @@ func TestNVXGuestCommandAssets(t *testing.T) {
 	for _, policy := range []string{"workspace-only", "workspace-and-tool-cache"} {
 		t.Run(policy, func(t *testing.T) {
 			data := validNVXWorkflowData()
-			data.SandboxConfig.Agent.NVX.MountPolicy = policy
+			data.Sandbox.Agent.NVX.MountPolicy = policy
 			command := GetMCPCLIPathSetup(&WorkflowData{SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}}}) +
 				" && " + GetNpmBinPathSetup() + " && " + nodeRuntimeResolutionCommand +
 				` "${RUNNER_TEMP}/gh-aw/actions/copilot_harness.cjs" "${RUNNER_TEMP}/gh-aw/bin/copilot" --prompt-file /tmp/gh-aw/aw-prompts/prompt.txt`
@@ -33,7 +33,7 @@ func TestNVXGuestCommandAssets(t *testing.T) {
 			require.NoError(t, exec.Command("bash", "-n", "-c", guestCommand).Run())
 
 			hostCommand := BuildAWFCommand(AWFCommandConfig{
-				EngineName: "copilot", EngineCommand: command, WorkflowData: data,
+				EngineName: "copilot", EngineCommand: command, Run: NewMainEngineRun(data),
 			})
 			assert.Contains(t, hostCommand, `nvx_assets.cjs" stage || exit $?`)
 			assert.Contains(t, hostCommand, `if [ ! -x /usr/bin/patchelf ]; then`)
@@ -42,7 +42,7 @@ func TestNVXGuestCommandAssets(t *testing.T) {
 			require.NoError(t, exec.Command("bash", "-n", "-c", hostCommand).Run())
 
 			var installation strings.Builder
-			for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
+			for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 				installation.WriteString(strings.Join(step, "\n"))
 			}
 			assert.Contains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC: musl")
@@ -53,15 +53,15 @@ func TestNVXGuestCommandAssets(t *testing.T) {
 func TestNVXCopilotGuestAssetSelectionIsCompilerControlled(t *testing.T) {
 	data := validNVXWorkflowData()
 	var installation strings.Builder
-	for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
+	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		installation.WriteString(strings.Join(step, "\n"))
 	}
 	assert.Contains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC: musl")
 
 	data = validNVXWorkflowData()
-	data.SandboxConfig.Agent.Runtime = AgentRuntimeDocker
+	data.Sandbox.Agent.Runtime = AgentRuntimeDocker
 	installation.Reset()
-	for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
+	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		installation.WriteString(strings.Join(step, "\n"))
 	}
 	assert.NotContains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC")
@@ -76,44 +76,44 @@ func TestNVXGuestCommandPreservesShellArguments(t *testing.T) {
 
 func TestNVXDefaultGuestWorkDir(t *testing.T) {
 	data := validNVXWorkflowData()
-	data.SandboxConfig.Agent.NVX = nil
-	command := BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+	data.Sandbox.Agent.NVX = nil
+	command := BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 	assert.Contains(t, command, "--container-workdir /workspace")
 	assert.NotContains(t, command, `--container-workdir "${GITHUB_WORKSPACE}"`)
 }
 
 func TestNVXAssetCollectionStep(t *testing.T) {
-	data := validNVXWorkflowData()
-	step := strings.Join(generateNVXAssetCollectionStep(data), "\n")
+	slots := buildNVXAgentSteps(nil, "", false)
+	require.Len(t, slots.afterAgent, 2)
+	step := strings.Join(slots.afterAgent[0], "\n")
 	assert.Contains(t, step, "if: always()")
 	assert.Contains(t, step, `nvx_assets.cjs" collect`)
-	data.UseSamples = true
-	assert.Nil(t, generateNVXAssetCollectionStep(data))
-	data.UseSamples = false
-	data.SandboxConfig.Agent.Runtime = AgentRuntimeDocker
-	assert.Nil(t, generateNVXAssetCollectionStep(data))
+	assert.Contains(t, slots.afterAgent[1][0], "Remove staged NVX artifacts")
+	samples := buildNVXAgentSteps(nil, "", true)
+	assert.Equal(t, slots.beforeMCPSetup, samples.beforeMCPSetup)
+	assert.Equal(t, slots.afterAgent[1:], samples.afterAgent)
 }
 
 func TestNVXNpmEngineAssets(t *testing.T) {
 	for _, engine := range []CodingAgentEngine{NewCodexEngine(), NewGeminiEngine(), NewPiEngine()} {
 		t.Run(engine.GetID(), func(t *testing.T) {
 			data := validNVXWorkflowData()
-			data.EngineConfig.ID = engine.GetID()
+			data.Engine.ID = engine.GetID()
 			var installation strings.Builder
-			for _, step := range engine.GetInstallationSteps(data) {
+			for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 				installation.WriteString(strings.Join(step, "\n"))
 			}
 			assert.Contains(t, installation.String(), `--prefix "${RUNNER_TEMP}/gh-aw/engine-cli"`)
-			assert.Contains(t, GetMicroVMNpmCLIPathSetup(data), "/gh-aw/engine-cli/bin")
+			assert.Contains(t, GetMicroVMNpmCLIPathSetup(NewMainEngineRun(data)), "/gh-aw/engine-cli/bin")
 		})
 	}
 }
 
 func TestDockerEngineCommandIsNotRewrittenForNVX(t *testing.T) {
 	data := validNVXWorkflowData()
-	data.SandboxConfig.Agent.Runtime = AgentRuntimeDocker
+	data.Sandbox.Agent.Runtime = AgentRuntimeDocker
 	command := BuildAWFCommand(AWFCommandConfig{
-		EngineName: "copilot", EngineCommand: GetNpmBinPathSetup(), WorkflowData: data,
+		EngineName: "copilot", EngineCommand: GetNpmBinPathSetup(), Run: NewMainEngineRun(data),
 	})
 	assert.Contains(t, command, "RUNNER_TOOL_CACHE must be set")
 	assert.NotContains(t, command, "nvx_assets.cjs")
@@ -134,17 +134,17 @@ func TestNVXBehaviorDefinedNpmEngineAssets(t *testing.T) {
 			engine, err := NewBehaviorDefinedEngine(definition)
 			require.NoError(t, err)
 			data := validNVXWorkflowData()
-			data.EngineConfig.ID = definition.ID
-			data.EngineConfig.Version = "2.3.4"
+			data.Engine.ID = definition.ID
+			data.Engine.Version = "2.3.4"
 			var installation strings.Builder
-			for _, step := range engine.GetInstallationSteps(data) {
+			for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 				installation.WriteString(strings.Join(step, "\n"))
 			}
 			assert.Contains(t, installation.String(), `--prefix "${RUNNER_TEMP}/gh-aw/engine-cli"`)
 			assert.Contains(t, installation.String(), `npm install --ignore-scripts --prefix "${RUNNER_TEMP}/gh-aw/engine-cli" @example/testharness@2.3.4`)
 			assert.Contains(t, installation.String(), `/bin/testharness-cli`)
 			var execution strings.Builder
-			for _, step := range engine.GetExecutionSteps(data, "agent.log") {
+			for _, step := range engine.GetExecutionSteps(NewMainEngineRun(data), "agent.log") {
 				execution.WriteString(strings.Join(step, "\n"))
 			}
 			assert.Contains(t, execution.String(), nvxGuestRuntimeDir+"/engine-cli/bin")
@@ -153,8 +153,16 @@ func TestNVXBehaviorDefinedNpmEngineAssets(t *testing.T) {
 }
 
 func TestNVXCompiledAssetHandoff(t *testing.T) {
-	for _, policy := range []string{"workspace-only", "workspace-and-tool-cache"} {
-		t.Run(policy, func(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		policy     string
+		useSamples bool
+	}{
+		{name: "workspace-only", policy: "workspace-only"},
+		{name: "workspace-and-tool-cache", policy: "workspace-and-tool-cache"},
+		{name: "sample replay", policy: "workspace-only", useSamples: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			source := filepath.Join(dir, "nvx.md")
 			require.NoError(t, os.WriteFile(source, []byte(`---
@@ -175,21 +183,28 @@ sandbox:
       initramfs-path: /tmp/nvx/initramfs.cpio.gz
       artifact-manifest-path: /tmp/nvx/nvx-test-x86_64.manifest.json
       artifact-manifest-bundle-path: /tmp/nvx/nvx-test-x86_64.manifest.sigstore.jsonl
-      mount-policy: `+policy+`
+      mount-policy: `+tt.policy+`
 safe-outputs:
   noop:
 ---
 Read the workspace and report completion.
 `), 0600))
-			require.NoError(t, NewCompiler().CompileWorkflow(source))
+			require.NoError(t, NewFileCompiler(CompilerOptions{UseSamples: tt.useSamples}).CompileWorkflow(source))
 			lock, err := os.ReadFile(filepath.Join(dir, "nvx.lock.yml"))
 			require.NoError(t, err)
 			content := string(lock)
+			cleanupIndex := strings.Index(content, "name: Remove staged NVX artifacts")
+			if tt.useSamples {
+				replayIndex := strings.Index(content, "name: Replay safe-outputs samples (deterministic)")
+				require.NotEqual(t, -1, replayIndex, "expected the compiled sample replay step")
+				assert.Greater(t, cleanupIndex, replayIndex, "NVX cleanup must follow sample replay")
+				assert.NotContains(t, content, "name: Collect NVX guest outputs")
+				return
+			}
 			assert.Contains(t, content, nvxGuestRuntimeDir+"/actions/copilot_harness.cjs")
 			assert.Contains(t, content, "GH_AW_COPILOT_GUEST_LIBC: musl")
 			stageIndex := strings.Index(content, `nvx_assets.cjs" stage`)
 			collectIndex := strings.Index(content, "Collect NVX guest outputs")
-			cleanupIndex := strings.Index(content, "name: Remove staged NVX artifacts")
 			require.NotEqual(t, -1, stageIndex)
 			require.Greater(t, collectIndex, stageIndex)
 			require.Greater(t, cleanupIndex, collectIndex)

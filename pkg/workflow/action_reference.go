@@ -131,9 +131,9 @@ func tryResolveSetupSHA(ctx context.Context, resolver SHAResolver, actionRepo, t
 // For release mode: converts to SHA-pinned remote reference (e.g., "github/gh-aw/actions/create-issue@SHA # tag")
 // For action mode: converts to SHA-pinned reference in external repo if possible (e.g., "github/gh-aw-actions/create-issue@SHA # version")
 func (c *Compiler) resolveActionReference(localActionPath string, data *WorkflowData) (reference string) {
-	defer func() {
-		c.recordGeneratedActionRef(reference)
-	}()
+	if pins := c.compileState.pins; pins != nil {
+		defer func() { pins.recordGeneratedActionRef(reference) }()
+	}
 	hasActionTag, frontmatterActionTag := getFrontmatterActionTag(data)
 
 	// For ./actions/setup, check for compiler-level actionTag override first
@@ -141,48 +141,40 @@ func (c *Compiler) resolveActionReference(localActionPath string, data *Workflow
 		return c.resolveSetupReference(data, hasActionTag, frontmatterActionTag)
 	}
 
-	if c.actionMode == ActionModeAction || hasActionTag {
+	if c.GetActionMode() == ActionModeAction || hasActionTag {
 		return c.convertToExternalActionsRef(localActionPath, data)
 	}
 
-	if c.actionMode == ActionModeRelease {
+	if c.GetActionMode() == ActionModeRelease {
 		return c.resolveReleaseActionReference(localActionPath, data)
 	}
-	if c.actionMode == ActionModeDev {
+	if c.GetActionMode() == ActionModeDev {
 		actionRefLog.Printf("Dev mode: using local action path: %s", localActionPath)
 		return localActionPath
 	}
 
 	// Default to dev mode for unknown modes
-	actionRefLog.Printf("WARNING: Unknown action mode %s, defaulting to dev mode", c.actionMode)
+	actionRefLog.Printf("WARNING: Unknown action mode %s, defaulting to dev mode", c.GetActionMode())
 	return localActionPath
 }
 
-func (c *Compiler) recordGeneratedActionRef(reference string) {
-	if c == nil || reference == "" {
+func (p *pinEvidence) recordGeneratedActionRef(reference string) {
+	if reference == "" {
 		return
 	}
-	if c.compileState.generatedActionRefs == nil {
-		c.compileState.generatedActionRefs = make(map[string]struct{})
+	if p.generatedActionRefs == nil {
+		p.generatedActionRefs = make(map[string]struct{})
 	}
 	ref, _, _ := strings.Cut(reference, " # ")
-	c.compileState.generatedActionRefs[ref] = struct{}{}
+	p.generatedActionRefs[ref] = struct{}{}
 }
 
 func getFrontmatterActionTag(data *WorkflowData) (bool, string) {
-	if data == nil || data.Features == nil {
-		return false, ""
+	if tag := getActionTagFromFeatures(data); tag != "" {
+		actionRefLog.Printf("action-tag feature detected: %s - using action mode behavior", tag)
+		return true, tag
 	}
-	actionTagVal, exists := data.Features["action-tag"]
-	if !exists {
-		return false, ""
-	}
-	actionTagStr, ok := actionTagVal.(string)
-	if !ok || actionTagStr == "" {
-		return false, ""
-	}
-	actionRefLog.Printf("action-tag feature detected: %s - using action mode behavior", actionTagStr)
-	return true, actionTagStr
+	return false, ""
 }
 
 func (c *Compiler) resolveSetupReference(data *WorkflowData, hasActionTag bool, frontmatterActionTag string) string {
@@ -190,13 +182,14 @@ func (c *Compiler) resolveSetupReference(data *WorkflowData, hasActionTag bool, 
 	if c.actionResolver != nil {
 		resolver = c.actionResolver
 	}
+	ctx := c.currentInputs().ctx
 	if c.actionTag != "" {
-		return resolveSetupActionRef(c.ctx, c.actionMode, c.version, c.actionTag, resolver, c.effectiveActionsRepo())
+		return resolveSetupActionRef(ctx, c.GetActionMode(), c.version, c.actionTag, resolver, c.effectiveActionsRepo())
 	}
 	if !hasActionTag {
-		return resolveSetupActionRef(c.ctx, c.actionMode, c.version, "", resolver, c.effectiveActionsRepo())
+		return resolveSetupActionRef(ctx, c.GetActionMode(), c.version, "", resolver, c.effectiveActionsRepo())
 	}
-	return resolveSetupActionRef(c.ctx, ActionModeAction, c.version, frontmatterActionTag, resolver, c.effectiveActionsRepo())
+	return resolveSetupActionRef(ctx, ActionModeAction, c.version, frontmatterActionTag, resolver, c.effectiveActionsRepo())
 }
 
 func (c *Compiler) resolveReleaseActionReference(localActionPath string, data *WorkflowData) string {
@@ -243,14 +236,9 @@ func (c *Compiler) convertToRemoteActionRef(localPath string, data *WorkflowData
 	if c.actionTag != "" {
 		tag = c.actionTag
 		actionRefLog.Printf("Using action-tag from compiler: %s", tag)
-	} else if data != nil && data.Features != nil {
-		// Check WorkflowData.Features for action-tag
-		if actionTagVal, exists := data.Features["action-tag"]; exists {
-			if actionTagStr, ok := actionTagVal.(string); ok && actionTagStr != "" {
-				tag = actionTagStr
-				actionRefLog.Printf("Using action-tag from features: %s", tag)
-			}
-		}
+	} else if featureTag := getActionTagFromFeatures(data); featureTag != "" {
+		tag = featureTag
+		actionRefLog.Printf("Using action-tag from features: %s", tag)
 	}
 
 	// Fall back to compiler version if no tag specified
@@ -288,13 +276,7 @@ func (c *Compiler) convertToExternalActionsRef(localPath string, data *WorkflowD
 	// Determine tag: use compiler actionTag or version
 	tag := c.actionTag
 	if tag == "" {
-		if data != nil && data.Features != nil {
-			if actionTagVal, exists := data.Features["action-tag"]; exists {
-				if actionTagStr, ok := actionTagVal.(string); ok && actionTagStr != "" {
-					tag = actionTagStr
-				}
-			}
-		}
+		tag = getActionTagFromFeatures(data)
 	}
 	if tag == "" {
 		tag = c.version
@@ -312,7 +294,7 @@ func (c *Compiler) convertToExternalActionsRef(localPath string, data *WorkflowD
 	if data != nil {
 		pinnedRef, err := c.getGeneratedActionPinWithData(actionRepo, tag, data)
 		if err != nil {
-			if hasExactActionPinMapping(actionRepo, tag, data) {
+			if c.pinServices().hasExactActionPinMapping(actionRepo, tag, data) {
 				actionRefLog.Printf("Failed to resolve exact action pin mapping for %s@%s: %v", actionRepo, tag, err)
 				return ""
 			}
@@ -321,7 +303,7 @@ func (c *Compiler) convertToExternalActionsRef(localPath string, data *WorkflowD
 		} else if pinnedRef != "" {
 			actionRefLog.Printf("Action mode: resolved %s to SHA-pinned reference: %s", remoteRef, pinnedRef)
 			return pinnedRef
-		} else if hasExactActionPinMapping(actionRepo, tag, data) {
+		} else if c.pinServices().hasExactActionPinMapping(actionRepo, tag, data) {
 			return ""
 		}
 	}

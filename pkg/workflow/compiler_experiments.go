@@ -21,22 +21,6 @@ const experimentsCacheDir = "/tmp/gh-aw/experiments"
 // experimentStateFile is the path to the experiment run-ledger JSONL file written by pick_experiment.cjs.
 const experimentStateFile = experimentsCacheDir + "/state.jsonl"
 
-// ExperimentStorageMode controls how experiment state is persisted across runs.
-// Aliased to pkg/workflow/feature/experiments.StorageMode until 02n switches readers onto the slice.
-type ExperimentStorageMode = experiments.StorageMode
-
-const (
-	// ExperimentsStorageCache uses GitHub Actions cache to persist experiment state.
-	ExperimentsStorageCache = experiments.StorageCache
-
-	// ExperimentsStorageRepo uses a git branch (repo-memory) to persist experiment state.
-	// This is the default because experiment data is valuable and repo storage is more durable.
-	ExperimentsStorageRepo = experiments.StorageRepo
-
-	// ExperimentsStorageBroker delegates assignment and reporting to an OIDC-authenticated broker.
-	ExperimentsStorageBroker = experiments.StorageBroker
-)
-
 // experimentsBranchPrefix is the git branch prefix used when storage: repo is selected.
 // Branches are named "experiments/{sanitizedWorkflowID}".
 const experimentsBranchPrefix = "experiments"
@@ -91,30 +75,31 @@ func ParseExperimentMetricOutcomeReference(metric string) (string, bool) {
 //  2. Pick variants              – same as cache mode
 //  3. Upload experiment artifact – same as cache mode (NO cache save; a separate push job commits state)
 func (c *Compiler) generateExperimentSteps(data *WorkflowData) []string {
-	if len(data.Experiments) == 0 {
+	if len(data.Experiments.Experiments) == 0 {
 		return nil
 	}
 
-	experimentNames := sortedExperimentNames(data.Experiments)
-	experimentsLog.Printf("Generating experiment steps for %d experiment(s): %v (storage=%s)", len(experimentNames), experimentNames, data.ExperimentsStorage)
+	storage := data.Experiments.EffectiveStorage()
+	experimentNames := sliceutil.SortedKeys(data.Experiments.Experiments)
+	experimentsLog.Printf("Generating experiment steps for %d experiment(s): %v (storage=%s)", len(experimentNames), experimentNames, storage)
 
-	if data.ExperimentsStorage == ExperimentsStorageBroker {
-		if data.DryRun {
+	if storage == experiments.StorageBroker {
+		if data.Experiments.DryRunSuppressed {
 			steps := []string{initializeBrokerExperimentStateStep()}
-			steps = append(steps, c.generatePickExperimentStep(data, experimentNames)...)
+			steps = append(steps, c.generatePickExperimentStep(data)...)
 			return append(steps, c.generateExperimentArtifactUploadStep(data, SanitizeWorkflowIDForCacheKey(data.WorkflowID))...)
 		}
-		return c.generateBrokerExperimentSteps(data, experimentNames)
+		return c.generateBrokerExperimentSteps(data)
 	}
-	if data.ExperimentsStorage == ExperimentsStorageCache {
-		return c.generateExperimentCacheSteps(data, experimentNames)
+	if storage == experiments.StorageCache {
+		return c.generateExperimentCacheSteps(data)
 	}
 	// Default: repo storage.
-	return c.generateExperimentRepoSteps(data, experimentNames)
+	return c.generateExperimentRepoSteps(data)
 }
 
 // generateExperimentCacheSteps generates the experiment steps using GitHub Actions cache for persistence.
-func (c *Compiler) generateExperimentCacheSteps(data *WorkflowData, experimentNames []string) []string {
+func (c *Compiler) generateExperimentCacheSteps(data *WorkflowData) []string {
 	// Use the literal sanitized workflow ID in the cache key so it is correct in the
 	// activation job, which does not have GH_AW_WORKFLOW_ID_SANITIZED in its environment.
 	sanitizedID := SanitizeWorkflowIDForCacheKey(data.WorkflowID)
@@ -134,10 +119,10 @@ func (c *Compiler) generateExperimentCacheSteps(data *WorkflowData, experimentNa
 		fmt.Sprintf("          path: %s\n", experimentsCacheDir),
 	)
 
-	steps = append(steps, c.generatePickExperimentStep(data, experimentNames)...)
+	steps = append(steps, c.generatePickExperimentStep(data)...)
 
 	// ── Step 3: Save experiment cache ─────────────────────────────────────────
-	if !data.DryRun {
+	if !data.Experiments.DryRunSuppressed {
 		steps = append(steps,
 			"      - name: Save experiment state\n",
 			"        if: always()\n",
@@ -155,7 +140,7 @@ func (c *Compiler) generateExperimentCacheSteps(data *WorkflowData, experimentNa
 // generateExperimentRepoSteps generates the experiment steps using a git branch for durable persistence.
 // The activation job restores state via the GitHub API (read-only); a separate push_experiments_state
 // job commits and pushes the updated state after the activation job succeeds.
-func (c *Compiler) generateExperimentRepoSteps(data *WorkflowData, experimentNames []string) []string {
+func (c *Compiler) generateExperimentRepoSteps(data *WorkflowData) []string {
 	sanitizedID := SanitizeWorkflowIDForCacheKey(data.WorkflowID)
 	branchName := experimentsBranchName(data.WorkflowID)
 
@@ -178,14 +163,14 @@ func (c *Compiler) generateExperimentRepoSteps(data *WorkflowData, experimentNam
 		"            await main();\n",
 	)
 
-	steps = append(steps, c.generatePickExperimentStep(data, experimentNames)...)
+	steps = append(steps, c.generatePickExperimentStep(data)...)
 	steps = append(steps, c.generateExperimentArtifactUploadStep(data, sanitizedID)...)
 	return steps
 }
 
 // generatePickExperimentStep generates the "Pick experiment variants" step shared by both storage modes.
-func (c *Compiler) generatePickExperimentStep(data *WorkflowData, experimentNames []string) []string {
-	specJSON := buildExperimentSpecJSON(data.Experiments, data.ExperimentConfigs, experimentNames)
+func (c *Compiler) generatePickExperimentStep(data *WorkflowData) []string {
+	specJSON := buildExperimentSpecJSON(data.Experiments.Experiments)
 	harnessVersion := experimentHarnessVersion(data)
 	return []string{
 		"      - name: Pick experiment variants\n",
@@ -207,14 +192,14 @@ func (c *Compiler) generatePickExperimentStep(data *WorkflowData, experimentName
 
 func experimentHarnessVersion(data *WorkflowData) string {
 	switch {
-	case data.FrontmatterHash == "" && data.BodyHash == "":
+	case data.Document.FrontmatterHash == "" && data.Document.BodyHash == "":
 		return "unknown"
-	case data.FrontmatterHash == "":
-		return data.BodyHash
-	case data.BodyHash == "":
-		return data.FrontmatterHash
+	case data.Document.FrontmatterHash == "":
+		return data.Document.BodyHash
+	case data.Document.BodyHash == "":
+		return data.Document.FrontmatterHash
 	default:
-		return data.FrontmatterHash + ":" + data.BodyHash
+		return data.Document.FrontmatterHash + ":" + data.Document.BodyHash
 	}
 }
 
@@ -236,37 +221,11 @@ func (c *Compiler) generateExperimentArtifactUploadStep(data *WorkflowData, sani
 	}
 }
 
-// buildExperimentSpecJSON builds a compact JSON object from the experiments map.
-// When configs is non-nil and contains an entry for a name, the full ExperimentConfig
-// (variants + metadata) is embedded so that pick_experiment.cjs can use weighted
-// selection, date-range gating, and other metadata.
-// When no config is available a bare variants array is emitted for backward compatibility.
-// Uses encoding/json for proper escaping of all special characters.
-// Caller is responsible for escaping single quotes when embedding the result in a YAML
-// single-quoted scalar (each ' must be doubled to ” per YAML spec §7.3.3).
-func buildExperimentSpecJSON(experiments map[string][]string, configs map[string]*ExperimentConfig, names []string) string {
-	var sb strings.Builder
-	sb.WriteString("{")
-	for i, name := range names {
-		if i > 0 {
-			sb.WriteString(",")
-		}
-		keyBytes, _ := json.Marshal(name) //nolint:jsonmarshalignoredeerror // marshaling a string cannot fail
-		sb.Write(keyBytes)
-		sb.WriteString(":")
-
-		// Use the full config when available so the JS can consume metadata.
-		if cfg, ok := configs[name]; ok && cfg != nil {
-			cfgBytes, _ := json.Marshal(cfg) //nolint:jsonmarshalignoredeerror // ExperimentConfig contains only JSON-safe types (strings, ints, []string)
-			sb.Write(cfgBytes)
-		} else {
-			// Fallback: bare variants array (legacy behaviour).
-			varBytes, _ := json.Marshal(experiments[name]) //nolint:jsonmarshalignoredeerror // marshaling a string slice cannot fail
-			sb.Write(varBytes)
-		}
-	}
-	sb.WriteString("}")
-	return sb.String()
+// Both shorthand and object declarations resolve to full configs. encoding/json
+// sorts the experiment names for deterministic output.
+func buildExperimentSpecJSON(configs map[string]*ExperimentConfig) string {
+	spec, _ := json.Marshal(configs) //nolint:jsonmarshalignoredeerror // Decoded experiments contain only JSON-safe values, including finite numbers.
+	return string(spec)
 }
 
 // ExperimentExpressionMappings generates ExpressionMapping entries for all declared experiments.
@@ -282,7 +241,7 @@ func buildExperimentSpecJSON(experiments map[string][]string, configs map[string
 //   - The "Substitute placeholders" step can replace any remaining __GH_AW_EXPERIMENTS_NAME__
 //     occurrences that were produced by the runtime-import mechanism.
 func ExperimentExpressionMappings(experiments map[string][]string) []*ExpressionMapping {
-	names := sortedExperimentNames(experiments)
+	names := sliceutil.SortedKeys(experiments)
 	mappings := make([]*ExpressionMapping, 0, len(names))
 	for _, name := range names {
 		envVar := ExperimentEnvVarName(name) // e.g. GH_AW_EXPERIMENTS_CAVEMAN
@@ -299,12 +258,6 @@ func ExperimentExpressionMappings(experiments map[string][]string) []*Expression
 		})
 	}
 	return mappings
-}
-
-// sortedExperimentNames returns the experiment names in sorted order for deterministic output.
-func sortedExperimentNames(experiments map[string][]string) []string {
-	names := sliceutil.SortedKeys(experiments)
-	return names
 }
 
 var experimentReferencePrefix = []string{"experiments"}
@@ -395,7 +348,7 @@ func RewriteActivationOutputsToLocalStepOutputs(s string, experiments map[string
 // An empty sanitizedID falls back to the base name for defensive compatibility; in practice
 // the compiler always sets a non-empty WorkflowID before this function is called.
 func experimentArtifactUploadName(data *WorkflowData, sanitizedID string) string {
-	if hasWorkflowCallTrigger(data.On) {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) {
 		return artifactPrefixExprForActivationJob(data) + constants.ExperimentArtifactName.String()
 	}
 	if sanitizedID == "" {
@@ -412,7 +365,7 @@ func experimentArtifactUploadName(data *WorkflowData, sanitizedID string) string
 // An empty sanitizedID falls back to the base name for defensive compatibility; in practice
 // the compiler always sets a non-empty WorkflowID before this function is called.
 func experimentArtifactDownloadName(data *WorkflowData) string {
-	if hasWorkflowCallTrigger(data.On) {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) {
 		return artifactPrefixExprForDownstreamJob(data) + constants.ExperimentArtifactName.String()
 	}
 	sanitizedID := SanitizeWorkflowIDForCacheKey(data.WorkflowID)
@@ -426,7 +379,7 @@ func experimentArtifactDownloadName(data *WorkflowData) string {
 // so experiment state and assignments can be staged into the usage artifact. It returns an
 // empty string when no experiments are declared.
 func usageExperimentArtifactName(data *WorkflowData) string {
-	if len(data.Experiments) == 0 {
+	if len(data.Experiments.Experiments) == 0 {
 		return ""
 	}
 	return experimentArtifactDownloadName(data)
@@ -438,7 +391,7 @@ func usageExperimentArtifactName(data *WorkflowData) string {
 // The step is a no-op when no experiments are declared.
 // pinAction resolves the download-artifact action reference; pass c.getActionPin from Compiler methods.
 func buildExperimentArtifactDownloadSteps(data *WorkflowData, pinAction func(string) string) []string {
-	if len(data.Experiments) == 0 {
+	if len(data.Experiments.Experiments) == 0 {
 		return nil
 	}
 	artifactName := experimentArtifactDownloadName(data)
@@ -453,7 +406,7 @@ func buildExperimentArtifactDownloadSteps(data *WorkflowData, pinAction func(str
 // commits it to a git branch ("experiments/{sanitizedID}") for durable storage across runs.
 // Returns nil when there are no experiments or the storage mode is not "repo".
 func (c *Compiler) buildPushExperimentsStateJob(data *WorkflowData) (*Job, error) {
-	if len(data.Experiments) == 0 || data.ExperimentsStorage != ExperimentsStorageRepo {
+	if len(data.Experiments.Experiments) == 0 || data.Experiments.EffectiveStorage() != experiments.StorageRepo {
 		return nil, nil
 	}
 
@@ -462,7 +415,7 @@ func (c *Compiler) buildPushExperimentsStateJob(data *WorkflowData) (*Job, error
 		Name:        pushExperimentsStateJobName,
 		RunsOn:      c.formatFrameworkJobRunsOn(data),
 		If:          pushExperimentsStateJobCondition(),
-		Permissions: "permissions:\n      contents: write",
+		Permissions: NewPermissionsContentsWrite(),
 		Needs:       []string{string(constants.ActivationJobName)},
 		Steps:       c.buildPushExperimentsStateSteps(data),
 	}, nil
@@ -475,7 +428,7 @@ func (c *Compiler) buildPushExperimentsStateSteps(data *WorkflowData) []string {
 	steps = append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...)
 	steps = append(steps, c.buildPushExperimentsStateDownloadStep(data))
 	steps = append(steps, c.buildPushExperimentsStateScriptStep(data))
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
 	return steps
@@ -483,7 +436,7 @@ func (c *Compiler) buildPushExperimentsStateSteps(data *WorkflowData) []string {
 
 func (c *Compiler) buildPushExperimentsStateSetupSteps(data *WorkflowData) []string {
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.actionMode.IsScript() {
+	if setupActionRef == "" && !c.GetActionMode().IsScript() {
 		return nil
 	}
 	traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)

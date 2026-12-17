@@ -1,84 +1,51 @@
 package workflow
 
 import (
-	"fmt"
-
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
-func workflowPolicySection(frontmatter map[string]any) workflowpolicy.Section {
-	if frontmatter == nil {
-		return workflowpolicy.Section{}
-	}
-	return workflowpolicy.Section{
-		Strict:                frontmatter["strict"],
-		Features:              frontmatter["features"],
-		InlinedImports:        frontmatter["inlined-imports"],
-		Metadata:              frontmatter["metadata"],
-		DockerImagePullPolicy: frontmatter["docker-image-pull-policy"],
-		GitHubApp:             frontmatter["github-app"],
-	}
-}
-
-// importedWorkflowPolicySection extracts workflow-shaped importable policy
-// sections from an imported Markdown document. Non-workflow Markdown imports
-// (outside .github/workflows) may carry unrelated frontmatter under generic
-// keys like metadata or features; ignore non-matching shapes just like the
-// legacy import extractors did.
-func importedWorkflowPolicySection(frontmatter map[string]any) workflowpolicy.Section {
-	if frontmatter == nil {
-		return workflowpolicy.Section{}
-	}
-	var section workflowpolicy.Section
-	if features, ok := frontmatter["features"].(map[string]any); ok {
-		section.Features = features
-	}
-	switch meta := frontmatter["metadata"].(type) {
-	case map[string]any:
-		if docs, ok := meta["docs"].(string); ok {
-			section.Metadata = map[string]any{"docs": docs}
-		}
-	case map[string]string:
-		if docs, ok := meta["docs"]; ok {
-			section.Metadata = map[string]string{"docs": docs}
-		}
-	}
-	switch app := frontmatter["github-app"].(type) {
-	case map[string]any, map[string]string:
-		section.GitHubApp = app
-	}
-	return section
-}
-
-func (c *Compiler) resolveWorkflowPolicy(
-	frontmatter map[string]any,
-	importsResult *parser.ImportsResult,
-) (workflowpolicy.Resolved, error) {
-	mainCfg, err := workflowpolicy.Decode(workflowPolicySection(frontmatter))
+func resolveWorkflowPolicy(frontmatter map[string]any, imports []parser.ImportedFrontmatter) (workflowpolicy.Resolved, error) {
+	strict, err := workflowpolicy.DecodeStrict(frontmatter["strict"])
 	if err != nil {
-		return workflowpolicy.Resolved{}, err
+		return workflowpolicy.Resolved{}, &frontmatterConfigError{field: "strict", cause: err}
 	}
-
-	var importedCfgs []workflowpolicy.Config
-	if importsResult != nil {
-		for _, imp := range importsResult.Frontmatters {
-			cfg, err := workflowpolicy.Decode(importedWorkflowPolicySection(imp.Frontmatter))
-			if err != nil {
-				return workflowpolicy.Resolved{}, fmt.Errorf("import %q: %w", imp.Path, err)
-			}
-			importedCfgs = append(importedCfgs, cfg)
+	features, err := workflowpolicy.DecodeFeatures(frontmatter["features"])
+	if err != nil {
+		return workflowpolicy.Resolved{}, &frontmatterConfigError{field: "features", cause: err}
+	}
+	var imported []workflowpolicy.Config
+	for _, imp := range imports {
+		// Relaxed Markdown imports may use features for unrelated content.
+		if features, ok := imp.Frontmatter["features"].(map[string]any); ok {
+			imported = append(imported, workflowpolicy.Config{Features: features})
 		}
 	}
+	return workflowpolicy.Resolve(workflowpolicy.Config{Strict: strict, Features: features}, imported), nil
+}
 
-	repoStrict := false
-	if repoConfig, err := c.loadRepoConfig(); err == nil && repoConfig != nil && repoConfig.Strict {
-		repoStrict = true
+// resolveEngineStagePolicy decodes only the policy fields needed by engine setup
+// and strict frontmatter validations (strict and features), so engine-only
+// inspection (ResolveEffectiveEngineConfig / ResolveEffectiveEngineID) is not
+// blocked by unrelated malformed policy fields such as docker-image-pull-policy.
+func (c *Compiler) resolveEngineStagePolicy(frontmatter map[string]any) (strict bool, features map[string]any) {
+	strict = c.resolveMainStrictMode(frontmatter)
+	if decoded, err := workflowpolicy.DecodeFeatures(frontmatter["features"]); err == nil {
+		features = decoded
 	}
+	return strict, features
+}
 
-	return workflowpolicy.Resolve(mainCfg, importedCfgs, workflowpolicy.Options{
-		CLIStrict:     c.strictMode,
-		RepoStrict:    repoStrict,
-		CLIUseSamples: c.useSamples,
-	}), nil
+// resolveMainStrictMode resolves effective strict mode for early pre-import
+// frontmatter validation by binding host strictness over the pure workflowpolicy slice.
+func (c *Compiler) resolveMainStrictMode(frontmatter map[string]any) bool {
+	strict, err := workflowpolicy.DecodeStrict(frontmatter["strict"])
+	if err != nil {
+		return true
+	}
+	return c.bindStrictMode(workflowpolicy.Resolve(workflowpolicy.Config{Strict: strict}, nil).Strict())
+}
+
+func (c *Compiler) workflowStrict(data *WorkflowData) bool {
+	return c != nil && c.bindStrictMode(data == nil || data.WorkflowPolicy.Strict())
 }

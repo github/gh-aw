@@ -3,18 +3,25 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // TestBuildCommandTriggerEventsMap_SlashCommandOnly_NoLabeledEvent is a regression test for the
-// bug where a slash_command-only workflow (no LabelCommand) would emit spurious "labeled" event
+// bug where a slash_command-only workflow (no label command) would emit spurious "labeled" event
 // types in the generated on: section.
 func TestBuildCommandTriggerEventsMap_SlashCommandOnly_NoLabeledEvent(t *testing.T) {
 	data := &WorkflowData{
-		Command:            []string{"deploy"},
-		CommandCentralized: false,
-		// LabelCommand is intentionally empty — this is the regression path.
+		Triggers: TriggerSummary{
+			Commands: commands.Config{
+				Slash: commands.SlashConfig{
+					Names:       []string{"deploy"},
+					Centralized: false,
+				},
+				// Label is intentionally empty — this is the regression path.
+			},
+		},
 	}
 	c := NewCompiler()
 	eventsMap, err := c.buildCommandTriggerEventsMap(data)
@@ -35,9 +42,17 @@ func TestBuildCommandTriggerEventsMap_SlashCommandOnly_NoLabeledEvent(t *testing
 // label_command is configured alongside slash_command, the "labeled" type IS included.
 func TestBuildCommandTriggerEventsMap_WithLabelCommand_IncludesLabeledEvent(t *testing.T) {
 	data := &WorkflowData{
-		Command:            []string{"deploy"},
-		CommandCentralized: false,
-		LabelCommand:       []string{"bug"},
+		Triggers: TriggerSummary{
+			Commands: commands.Config{
+				Slash: commands.SlashConfig{
+					Names:       []string{"deploy"},
+					Centralized: false,
+				},
+				Label: commands.LabelConfig{
+					Names: []string{"bug"},
+				},
+			},
+		},
 	}
 	c := NewCompiler()
 	eventsMap, err := c.buildCommandTriggerEventsMap(data)

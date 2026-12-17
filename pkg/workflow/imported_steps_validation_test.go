@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -149,7 +150,7 @@ func TestValidateCheckoutPersistCredentials_FrontmatterSteps(t *testing.T) {
 	tests := []struct {
 		name        string
 		frontmatter map[string]any
-		mergedSteps string
+		imports     *parser.ImportsResult
 		strictMode  bool
 		expectError bool
 		errorMsg    string
@@ -248,7 +249,7 @@ func TestValidateCheckoutPersistCredentials_FrontmatterSteps(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.strictMode = tt.strictMode
 
-			err := compiler.validateCheckoutPersistCredentials(tt.frontmatter, tt.mergedSteps)
+			err := compiler.validateCheckoutPersistCredentials(tt.frontmatter, tt.imports)
 
 			if tt.expectError {
 				require.Error(t, err, "Expected an error but got none")
@@ -260,66 +261,152 @@ func TestValidateCheckoutPersistCredentials_FrontmatterSteps(t *testing.T) {
 	}
 }
 
-// TestValidateCheckoutPersistCredentials_MergedSteps tests imported (merged) steps validation
-func TestValidateCheckoutPersistCredentials_MergedSteps(t *testing.T) {
+// TestValidateCheckoutPersistCredentials_ImportedSteps tests imported steps validation
+func TestValidateCheckoutPersistCredentials_ImportedSteps(t *testing.T) {
 	tests := []struct {
 		name        string
-		mergedSteps string
+		imports     *parser.ImportsResult
 		strictMode  bool
 		expectError bool
 		errorMsg    string
 	}{
 		{
-			name:        "empty merged steps - no error",
-			mergedSteps: "",
+			name:        "empty imported steps - no error",
+			imports:     &parser.ImportsResult{},
 			strictMode:  true,
 			expectError: false,
 		},
 		{
 			name: "imported checkout with persist-credentials false - no error",
-			mergedSteps: `- name: Checkout
-  uses: actions/checkout@v4
-  with:
-    persist-credentials: false
-`,
+			imports: &parser.ImportsResult{
+				Frontmatters: []parser.ImportedFrontmatter{
+					{
+						Path: "shared.md",
+						Frontmatter: map[string]any{
+							"steps": []any{
+								map[string]any{
+									"name": "Checkout",
+									"uses": "actions/checkout@v4",
+									"with": map[string]any{"persist-credentials": false},
+								},
+							},
+						},
+					},
+				},
+			},
 			strictMode:  true,
 			expectError: false,
 		},
 		{
 			name: "imported checkout without persist-credentials in strict mode - error",
-			mergedSteps: `- name: Imported Checkout
-  uses: actions/checkout@v4
-`,
+			imports: &parser.ImportsResult{
+				Frontmatters: []parser.ImportedFrontmatter{
+					{
+						Path: "shared.md",
+						Frontmatter: map[string]any{
+							"steps": []any{
+								map[string]any{
+									"name": "Imported Checkout",
+									"uses": "actions/checkout@v4",
+								},
+							},
+						},
+					},
+				},
+			},
 			strictMode:  true,
 			expectError: true,
 			errorMsg:    "strict mode: actions/checkout step(s) without 'persist-credentials: false'",
 		},
 		{
 			name: "imported checkout without persist-credentials in non-strict mode - warning only",
-			mergedSteps: `- name: Imported Checkout
-  uses: actions/checkout@v4
-`,
+			imports: &parser.ImportsResult{
+				Frontmatters: []parser.ImportedFrontmatter{
+					{
+						Path: "shared.md",
+						Frontmatter: map[string]any{
+							"steps": []any{
+								map[string]any{
+									"name": "Imported Checkout",
+									"uses": "actions/checkout@v4",
+								},
+							},
+						},
+					},
+				},
+			},
 			strictMode:  false,
 			expectError: false,
 		},
 		{
 			name: "imported non-checkout step - no error",
-			mergedSteps: `- name: Setup node
-  uses: actions/setup-node@v4
-  with:
-    node-version: '24'
-`,
+			imports: &parser.ImportsResult{
+				Frontmatters: []parser.ImportedFrontmatter{
+					{
+						Path: "shared.md",
+						Frontmatter: map[string]any{
+							"steps": []any{
+								map[string]any{
+									"name": "Setup node",
+									"uses": "actions/setup-node@v4",
+									"with": map[string]any{"node-version": "24"},
+								},
+							},
+						},
+					},
+				},
+			},
 			strictMode:  true,
 			expectError: false,
 		},
 		{
 			name: "error message includes imported step name",
-			mergedSteps: `- name: My Imported Checkout
-  uses: actions/checkout@v4
-`,
+			imports: &parser.ImportsResult{
+				Frontmatters: []parser.ImportedFrontmatter{
+					{
+						Path: "shared.md",
+						Frontmatter: map[string]any{
+							"steps": []any{
+								map[string]any{
+									"name": "My Imported Checkout",
+									"uses": "actions/checkout@v4",
+								},
+							},
+						},
+					},
+				},
+			},
 			strictMode:  true,
 			expectError: true,
 			errorMsg:    "'My Imported Checkout'",
+		},
+		{
+			name: "offending imported checkouts reported in dependency order",
+			imports: &parser.ImportsResult{
+				Frontmatters: []parser.ImportedFrontmatter{
+					{
+						Path:            "child.md",
+						DependencyOrder: 2,
+						Frontmatter: map[string]any{
+							"steps": []any{
+								map[string]any{"name": "Child Checkout", "uses": "actions/checkout@v4"},
+							},
+						},
+					},
+					{
+						Path:            "base.md",
+						DependencyOrder: 1,
+						Frontmatter: map[string]any{
+							"steps": []any{
+								map[string]any{"name": "Base Checkout", "uses": "actions/checkout@v4"},
+							},
+						},
+					},
+				},
+			},
+			strictMode:  true,
+			expectError: true,
+			errorMsg:    "'Base Checkout', 'Child Checkout'",
 		},
 	}
 
@@ -328,7 +415,7 @@ func TestValidateCheckoutPersistCredentials_MergedSteps(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.strictMode = tt.strictMode
 
-			err := compiler.validateCheckoutPersistCredentials(map[string]any{}, tt.mergedSteps)
+			err := compiler.validateCheckoutPersistCredentials(map[string]any{}, tt.imports)
 
 			if tt.expectError {
 				require.Error(t, err, "Expected an error but got none")
@@ -354,10 +441,10 @@ func TestValidateCheckoutPersistCredentials_WarningEmitted(t *testing.T) {
 		},
 	}
 
-	initialWarnings := compiler.GetWarningCount()
-	err := compiler.validateCheckoutPersistCredentials(frontmatter, "")
+	initialWarnings := compiler.BatchReport().WarningCount
+	err := compiler.validateCheckoutPersistCredentials(frontmatter, nil)
 	require.NoError(t, err, "Should not return an error in non-strict mode")
-	assert.Greater(t, compiler.GetWarningCount(), initialWarnings, "Warning count should be incremented")
+	assert.Greater(t, compiler.BatchReport().WarningCount, initialWarnings, "Warning count should be incremented")
 }
 
 // TestValidateCheckoutPersistCredentials_BothSourcesChecked tests that both frontmatter and
@@ -380,11 +467,23 @@ func TestValidateCheckoutPersistCredentials_BothSourcesChecked(t *testing.T) {
 	}
 
 	// Imported steps have insecure checkout
-	mergedSteps := `- name: Insecure Imported Checkout
-  uses: actions/checkout@v4
-`
+	imports := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared.md",
+				Frontmatter: map[string]any{
+					"steps": []any{
+						map[string]any{
+							"name": "Insecure Imported Checkout",
+							"uses": "actions/checkout@v4",
+						},
+					},
+				},
+			},
+		},
+	}
 
-	err := compiler.validateCheckoutPersistCredentials(frontmatter, mergedSteps)
+	err := compiler.validateCheckoutPersistCredentials(frontmatter, imports)
 	require.Error(t, err, "Should error when imported step has insecure checkout")
 	require.ErrorContains(t, err, "'Insecure Imported Checkout'", "Error should reference the insecure imported step")
 	assert.NotContains(t, err.Error(), "'Safe Checkout'", "Error should not reference the safe step")
@@ -408,7 +507,7 @@ func TestValidateCheckoutPersistCredentials_MultipleOffenders(t *testing.T) {
 		},
 	}
 
-	err := compiler.validateCheckoutPersistCredentials(frontmatter, "")
+	err := compiler.validateCheckoutPersistCredentials(frontmatter, nil)
 	require.Error(t, err, "Should error when multiple steps have insecure checkout")
 	require.ErrorContains(t, err, "'First Checkout'", "Error should mention first step")
 	require.ErrorContains(t, err, "'Second Checkout'", "Error should mention second step")
@@ -484,7 +583,7 @@ func TestValidateCheckoutPersistCredentials_GitLeakErrorMessage(t *testing.T) {
 		},
 	}
 
-	err := compiler.validateCheckoutPersistCredentials(frontmatter, "")
+	err := compiler.validateCheckoutPersistCredentials(frontmatter, nil)
 	require.Error(t, err)
 	assert.True(t,
 		strings.Contains(err.Error(), "git token") || strings.Contains(err.Error(), ".git/config"),

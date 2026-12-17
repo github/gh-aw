@@ -5,6 +5,7 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -692,11 +693,11 @@ func TestEffectiveSafeUpdate(t *testing.T) {
 	tests := []struct {
 		name           string
 		approveFlag    bool
-		rawFrontmatter map[string]any
+		strictDisabled bool
 		want           bool
 	}{
 		{
-			name:        "approve off, no frontmatter => true (strict default)",
+			name:        "approve off, default policy => true (strict default)",
 			approveFlag: false,
 			want:        true, // strict mode defaults to true, so safe update is enabled
 		},
@@ -706,27 +707,27 @@ func TestEffectiveSafeUpdate(t *testing.T) {
 			want:        false,
 		},
 		{
-			name:           "frontmatter strict: false, approve off => false",
+			name:           "strict disabled, approve off => false",
 			approveFlag:    false,
-			rawFrontmatter: map[string]any{"strict": false},
+			strictDisabled: true,
 			want:           false,
 		},
 		{
-			name:           "frontmatter strict: false, approve on => false",
+			name:           "strict disabled, approve on => false",
 			approveFlag:    true,
-			rawFrontmatter: map[string]any{"strict": false},
+			strictDisabled: true,
 			want:           false,
 		},
 		{
-			name:           "frontmatter strict: true, approve off => true",
+			name:           "strict enabled, approve off => true",
 			approveFlag:    false,
-			rawFrontmatter: map[string]any{"strict": true},
+			strictDisabled: false,
 			want:           true,
 		},
 		{
-			name:           "frontmatter strict: true, approve on => false (flag overrides)",
+			name:           "strict enabled, approve on => false (flag overrides)",
 			approveFlag:    true,
-			rawFrontmatter: map[string]any{"strict": true},
+			strictDisabled: false,
 			want:           false, // --approve overrides strict mode
 		},
 	}
@@ -734,7 +735,9 @@ func TestEffectiveSafeUpdate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &Compiler{approve: tt.approveFlag}
-			data := &WorkflowData{RawFrontmatter: tt.rawFrontmatter}
+			data := &WorkflowData{
+				WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: tt.strictDisabled},
+			}
 			got := c.effectiveSafeUpdate(data)
 			assert.Equal(t, tt.want, got, "effectiveSafeUpdate result")
 		})

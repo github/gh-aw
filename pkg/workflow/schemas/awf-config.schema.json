@@ -1376,7 +1376,12 @@
                 "pattern": "^/[!-~]*$",
                 "not": { "pattern": "^//|[#\\\\\"`]|\\$\\{" }
               },
-              "runtime": { "type": "string", "enum": ["cloud-hypervisor", "docker"] },
+              "runtime": {
+                "type": "string",
+                "enum": ["cloud-hypervisor", "docker"],
+                "default": "cloud-hypervisor",
+                "description": "Must match the primary sandbox backend. Cloud Hypervisor runs the server and primary in separate microVMs. For a Docker primary, explicitly select docker."
+              },
               "readiness_timeout": { "type": "integer", "minimum": 1, "maximum": 300 },
               "writable_paths": {
                 "type": "array",
@@ -1744,7 +1749,7 @@
             "type": "string",
             "enum": ["docker", "cloud-hypervisor"],
             "default": "docker",
-            "description": "Trusted enclave executor runtime. cloud-hypervisor is reserved behind the ADR 0002 implementation gates and currently fails closed before execution."
+            "description": "Trusted enclave executor runtime. Omission inherits the primary sandbox backend (Docker when container.containerRuntime is absent). Explicit selections must match the primary backend; mixed-backend runs are rejected without fallback. Cloud Hypervisor repository executors remain gated, and NVX enclaves are not implemented."
           },
           "image": {
             "type": "string",

@@ -44,7 +44,7 @@ func testDecodeCommentMemory(raw any) *CommentMemoryConfig {
 	if err != nil {
 		return nil
 	}
-	return commentMemoryConfigFromSlice(cfg.Comment)
+	return cfg.Comment
 }
 
 func testDecodeRepoMemory(toolsConfig *ToolsConfig, workflowID string) (*RepoMemoryConfig, error) {
@@ -55,15 +55,11 @@ func testDecodeRepoMemory(toolsConfig *ToolsConfig, workflowID string) (*RepoMem
 	if err != nil {
 		return nil, wrapMemoryValidationError(err)
 	}
-	return repoMemoryConfigFromSlice(repoCfg), nil
+	return repoCfg, nil
 }
 
 func testDecodeLedger(raw any) (*LedgerToolConfig, error) {
-	ledgerCfg, err := memory.DecodeLedger(raw)
-	if err != nil {
-		return nil, err
-	}
-	return ledgerToolConfigFromSlice(ledgerCfg), nil
+	return memory.DecodeLedger(raw)
 }
 
 func testParseRepoMemoryEntry(raw map[string]any, workflowID string) (RepoMemoryEntry, error) {
@@ -71,11 +67,10 @@ func testParseRepoMemoryEntry(raw map[string]any, workflowID string) (RepoMemory
 	if err != nil {
 		return RepoMemoryEntry{}, wrapMemoryValidationError(err)
 	}
-	compat := repoMemoryConfigFromSlice(cfg)
-	if compat == nil || len(compat.Memories) == 0 {
+	if cfg == nil || len(cfg.Memories) == 0 {
 		return RepoMemoryEntry{}, nil
 	}
-	return compat.Memories[0], nil
+	return cfg.Memories[0], nil
 }
 
 func testDefaultRepoMemoryEntry(workflowID string) RepoMemoryEntry {

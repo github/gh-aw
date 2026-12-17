@@ -79,8 +79,6 @@ safe-outputs:
   report-incomplete:
     create-issue: false
 tracker-id: daily-testify-uber-super-expert
-features:
-  gh-aw-detection: true
 sandbox:
   agent:
     id: awf

@@ -34,8 +34,6 @@ safe-outputs:
     close-older-issues: true
     expires: 7d
     max: 1
-features:
-  gh-aw-detection: false
 evals:
   - id: seo_opportunities_analyzed
     question: Did the agent analyze GitHub Docs for opportunities to improve Agentic Workflows recommendations in Copilot CLI?

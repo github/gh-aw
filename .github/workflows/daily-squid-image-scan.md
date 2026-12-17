@@ -210,8 +210,6 @@ evals:
     question: Does every reported CVE identify a fixed package/image version or a documented exception with its reason and review details?
   - id: upstream_vendored_triaged
     question: Did the agent classify each finding as vendored (fixable in this repo) or upstream (owned by another repository), and avoid requesting a local code-fix PR for upstream-owned findings?
-features:
-  gh-aw-detection: true
 imports:
   - shared/reporting.md
 ---

@@ -39,7 +39,7 @@ func (c *Compiler) addActivationFeedbackAndValidationSteps(ctx *activationJobBui
 func (c *Compiler) addActivationCommandAndLabelOutputs(ctx *activationJobBuildContext) error {
 	data := ctx.data
 
-	if len(data.Command) > 0 {
+	if data.Triggers.Commands.Slash.Enabled() {
 		if ctx.preActivationJob {
 			ctx.outputs["slash_command"] = fmt.Sprintf("${{ needs.%s.outputs.%s }}", string(constants.PreActivationJobName), constants.MatchedCommandOutput)
 		} else {
@@ -54,7 +54,7 @@ func (c *Compiler) addActivationCommandAndLabelOutputs(ctx *activationJobBuildCo
 		ctx.steps = appendDailyAICQuotaStepIf(ctx.steps, data)
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 		ctx.steps = append(ctx.steps, "        env:\n")
-		labelNamesJSON, err := json.Marshal(data.LabelCommand)
+		labelNamesJSON, err := json.Marshal(data.Triggers.Commands.Label.Names)
 		if err != nil {
 			return fmt.Errorf("failed to marshal label-command names: %w", err)
 		}
@@ -72,7 +72,7 @@ func (c *Compiler) addActivationCommandAndLabelOutputs(ctx *activationJobBuildCo
 		ctx.steps = append(ctx.steps, "      - name: Get trigger label name\n")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        id: %s\n", constants.GetTriggerLabelStepID))
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
-		if len(data.Command) > 0 {
+		if data.Triggers.Commands.Slash.Enabled() {
 			ctx.steps = append(ctx.steps, "        env:\n")
 			if ctx.preActivationJob {
 				ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_MATCHED_COMMAND: ${{ needs.%s.outputs.%s }}\n", string(constants.PreActivationJobName), constants.MatchedCommandOutput))
@@ -96,12 +96,12 @@ func (c *Compiler) configureActivationNeedsAndCondition(ctx *activationJobBuildC
 	data := ctx.data
 	compilerActivationJobLog.Printf("Configuring activation needs and condition: pre_activation=%t, has_if=%t", ctx.preActivationJob, data.If != "")
 	customJobsBeforeActivation := c.getCustomJobsDependingOnPreActivation(data.Jobs)
-	for _, jobName := range data.Slices.ActivationHooks.Needs {
+	for _, jobName := range data.Triggers.ActivationHooks.Needs {
 		if !slices.Contains(customJobsBeforeActivation, jobName) {
 			customJobsBeforeActivation = append(customJobsBeforeActivation, jobName)
 		}
 	}
-	promptReferencedJobs := c.getCustomJobsReferencedInPromptWithNoActivationDep(data)
+	promptReferencedJobs := c.getCustomJobsReferencedInPromptWithNoActivationDep(ctx.inputs.markdownPath, data)
 	for _, jobName := range promptReferencedJobs {
 		if !slices.Contains(customJobsBeforeActivation, jobName) {
 			customJobsBeforeActivation = append(customJobsBeforeActivation, jobName)
@@ -114,7 +114,7 @@ func (c *Compiler) configureActivationNeedsAndCondition(ctx *activationJobBuildC
 	// are added as activation job dependencies so their outputs are available at activation time.
 	// Only jobs with NO explicit needs are added here; jobs with explicit needs that depend on
 	// pre_activation are already captured by getCustomJobsDependingOnPreActivation above.
-	engineEnvJobs := c.getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data)
+	engineEnvJobs := ctx.inputs.getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data)
 	for _, jobName := range engineEnvJobs {
 		if !slices.Contains(customJobsBeforeActivation, jobName) {
 			customJobsBeforeActivation = append(customJobsBeforeActivation, jobName)
@@ -159,7 +159,7 @@ func (c *Compiler) configureActivationNeedsAndCondition(ctx *activationJobBuildC
 func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContext) {
 	compilerActivationJobLog.Print("Adding activation artifact upload step")
 	engineID := resolveActivationEngineID(ctx.data)
-	skillInventoryEnabled := hasSkillInventory(ctx.data)
+	skillInventoryEnabled := hasSkillInventory(ctx.data, c.effectiveUseSamples(ctx.data))
 	if skillInventoryEnabled {
 		c.addActivationSkillInventoryStep(ctx, engineID)
 	}
@@ -193,7 +193,7 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-template.txt\n")
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-import-tree.json\n")
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-literal-values.json\n")
-	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data) {
+	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data, c.effectiveUseSamples(ctx.data)) {
 		ctx.steps = append(ctx.steps, "            /tmp/gh-aw/system-prompt-handoff\n")
 	}
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/"+constants.GithubRateLimitsFilename.String()+"\n")
@@ -203,30 +203,26 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 	}
 	// Include the engine-specific sub-agent staging directory only when inline agents are enabled.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), ctx.data) {
-		subAgentDir := path.Join(engineConfigBaseDirForRegistry(c.engineRegistry, engineID), "agents")
+		subAgentDir := path.Join(ctx.inputs.engineConfigBaseDir(engineID), "agents")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("            /tmp/gh-aw/%s\n", subAgentDir))
 	}
-	// Always include the engine-specific skill directory when either inline skills are enabled
-	// or frontmatter skills are configured (via Skills or SkillReferences).
 	if skillInventoryEnabled {
-		skillDir := path.Join(engineConfigBaseDirForRegistry(c.engineRegistry, engineID), "skills")
+		skillDir := path.Join(ctx.inputs.engineConfigBaseDir(engineID), "skills")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("            /tmp/gh-aw/%s\n", skillDir))
-	}
-	if skillInventoryEnabled {
 		ctx.steps = append(ctx.steps, "            /tmp/gh-aw/skill_inventory.json\n")
 	}
 	ctx.steps = append(ctx.steps, "          if-no-files-found: ignore\n")
 	ctx.steps = append(ctx.steps, "          retention-days: 1\n")
 }
 
-func hasSkillInventory(data *WorkflowData) bool {
-	return data != nil && (len(data.Skills) > 0 || len(data.SkillReferences) > 0 ||
+func hasSkillInventory(data *WorkflowData, useSamples ...bool) bool {
+	return data != nil && (data.Skills.Enabled() ||
 		isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) ||
-		(systemPromptMode(data) != "" && lazySystemPromptSupported(data)))
+		(systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples...)))
 }
 
 func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContext, engineID string) {
-	skillDir := path.Join(engineConfigBaseDirForRegistry(c.engineRegistry, engineID), "skills")
+	skillDir := path.Join(ctx.inputs.engineConfigBaseDir(engineID), "skills")
 	ctx.steps = append(ctx.steps,
 		"      - name: Inventory installed skills\n",
 		"        if: success() || failure()\n",
@@ -234,7 +230,7 @@ func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContex
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_SKILL_DIR", skillDir),
 	)
-	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data) {
+	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data, c.effectiveUseSamples(ctx.data)) {
 		ctx.steps = append(ctx.steps,
 			formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MODE", "${{ steps.create-system-prompt.outputs.mode }}"),
 			formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"),
@@ -260,9 +256,12 @@ func (c *Compiler) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 	ctx.steps = append(ctx.steps,
 		"      - name: Snapshot work queue state\n",
 		"        id: work_queue_snapshot\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
 	)
-	ctx.steps = append(ctx.steps, workQueuePolicyEnvironment(ctx.data)...)
+	token := workQueueCLIDefaultToken
+	if broker {
+		token = c.workQueueProjectorToken(ctx.data, "activation")
+	}
+	ctx.steps = append(ctx.steps, workQueueStepEnv(token, c.workQueuePolicyEnvironment(ctx.data))...)
 	if workQueueRequiresAssignment(ctx.data) {
 		var staged *TemplatableBool
 		if ctx.data.SafeOutputs != nil {
@@ -272,16 +271,7 @@ func (c *Compiler) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 			ctx.steps = append(ctx.steps, "          GH_AW_SAFE_OUTPUTS_STAGED: "+fmt.Sprintf("%q", *value)+"\n")
 		}
 	}
-	ctx.steps = append(ctx.steps,
-		"        with:\n",
-	)
-	if broker {
-		c.addWorkQueueProjectorToken(&ctx.steps, ctx.data, "activation")
-	}
-	ctx.steps = append(ctx.steps,
-		"          script: |\n",
-		generateGitHubScriptWithRequire("write_work_queue_snapshot.cjs"),
-	)
+	ctx.steps = append(ctx.steps, workQueueStepRun("snapshot")...)
 	if broker {
 		ctx.steps = append(ctx.steps, c.buildBrokerInvalidationStep(ctx.data)...)
 	}
@@ -299,27 +289,29 @@ func workQueueAssignmentOpenCondition() ConditionNode {
 	return BuildNotEquals(BuildPropertyAccess("needs."+string(constants.ActivationJobName)+".outputs."+workQueueAssignmentSettledOutput), BuildStringLiteral("true"))
 }
 
-func isWorkQueueEnabled(data *WorkflowData) bool {
-	return data != nil && data.Slices.WorkQueue.Enabled()
+func isWorkQueueEnabled(input engineInput) bool {
+	data := engineSettings(input)
+	return data != nil && data.WorkQueue().Enabled()
 }
 
-func isWorkQueueWorker(data *WorkflowData) bool {
-	return data != nil && data.Slices.WorkQueue.IsWorker()
+func isWorkQueueWorker(input engineInput) bool {
+	data := engineSettings(input)
+	return data != nil && data.WorkQueue().IsWorker()
 }
 
 func workQueueRuntimeRole(data *WorkflowData) string {
 	if data == nil {
 		return "observer"
 	}
-	return data.Slices.WorkQueue.RuntimeRole(hasWorkQueueDispatchTargets(data))
+	return data.EffectiveTools().WorkQueue.RuntimeRole(hasWorkQueueDispatchTargets(data))
 }
 
 func isWorkQueueParticipant(data *WorkflowData) bool {
-	return data != nil && data.Slices.WorkQueue.IsParticipant(hasWorkQueueDispatchTargets(data))
+	return data != nil && data.EffectiveTools().WorkQueue.IsParticipant(hasWorkQueueDispatchTargets(data))
 }
 
 func workQueueRequiresAssignment(data *WorkflowData) bool {
-	return data != nil && data.Slices.WorkQueue.RequiresAssignment()
+	return data != nil && data.EffectiveTools().WorkQueue.RequiresAssignment()
 }
 
 // addActivationInfoArtifactUploadStep appends an archived upload of aw_info.json.
@@ -340,9 +332,9 @@ func (c *Compiler) addActivationInfoArtifactUploadStep(ctx *activationJobBuildCo
 // buildActivationEnvironment prefers the manual-approval environment and otherwise
 // inherits the workflow environment so activation uses the configured protection rules.
 func (c *Compiler) buildActivationEnvironment(ctx *activationJobBuildContext) string {
-	if ctx.data.Slices.RunGating.HasManualApproval() {
+	if ctx.data.Triggers.RunGating.HasManualApproval() {
 		compilerActivationJobLog.Print("Activation job uses manual-approval environment gate")
-		manualApproval := stringutil.StripANSI(ctx.data.Slices.RunGating.ManualApproval)
+		manualApproval := stringutil.StripANSI(ctx.data.Triggers.RunGating.ManualApproval)
 		var environmentConfig map[string]any
 		if err := yaml.Unmarshal([]byte(ctx.data.Environment), &environmentConfig); err == nil {
 			if environment, ok := environmentConfig["environment"].(map[string]any); ok {

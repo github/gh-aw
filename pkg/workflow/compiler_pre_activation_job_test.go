@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/goccy/go-yaml"
@@ -22,9 +23,13 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 		name string
 		data WorkflowData
 	}{
-		{"custom steps", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Steps: []map[string]any{{"run": "echo gate"}}}}}},
-		{"custom needs", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"prepare"}}}}},
-		{"author associations", WorkflowData{Slices: FeatureSlices{SkipConditions: skipconditions.Config{AuthorAssociations: map[string][]string{"issues": {"BOT"}}}}}},
+		{"custom steps", WorkflowData{
+			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Steps: []map[string]any{{"run": "echo gate"}}}},
+		}},
+		{"custom needs", WorkflowData{Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Needs: []string{"prepare"}}}}},
+		{"author associations", WorkflowData{
+			Triggers: TriggerSummary{SkipConditions: skipconditions.Config{AuthorAssociations: map[string][]string{"issues": {"BOT"}}}},
+		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			value, err := buildPreActivationActivatedExpression(&tt.data, nil)
@@ -57,10 +62,9 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 
 func TestBuildPreActivationPermissions(t *testing.T) {
 	t.Run("release mode without optional checks keeps permissions empty", func(t *testing.T) {
-		c := NewCompiler()
-		c.SetActionMode(ActionModeRelease)
+		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 
-		steps, permissions := c.buildPreActivationPermissions(&WorkflowData{Name: "wf"}, "./actions/setup")
+		steps, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{DisplayName: "wf"}, "./actions/setup")
 		stepsStr := strings.Join(steps, "\n")
 
 		require.NotEmpty(t, steps)
@@ -70,37 +74,44 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	})
 
 	t.Run("centralized command grants pull request read", func(t *testing.T) {
-		c := NewCompiler()
-		c.SetActionMode(ActionModeRelease)
+		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 
-		_, permissions := c.buildPreActivationPermissions(&WorkflowData{
-			Name:               "wf",
-			Command:            []string{"triage"},
-			CommandCentralized: true,
+		_, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{
+			DisplayName: "wf",
+			Triggers: TriggerSummary{
+				Commands: commands.Config{
+					Slash: commands.SlashConfig{
+						Names:       []string{"triage"},
+						Centralized: true,
+					},
+				},
+			},
 		}, "./actions/setup")
 
-		assert.Contains(t, permissions, "pull-requests: read")
+		assert.Contains(t, permissions.RenderToYAML(), "pull-requests: read")
 	})
 
 	t.Run("non-centralized command keeps permissions empty", func(t *testing.T) {
-		c := NewCompiler()
-		c.SetActionMode(ActionModeRelease)
+		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 
-		_, permissions := c.buildPreActivationPermissions(&WorkflowData{
-			Name:    "wf",
-			Command: []string{"triage"},
+		_, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{
+			DisplayName: "wf",
+			Triggers: TriggerSummary{
+				Commands: commands.Config{
+					Slash: commands.SlashConfig{Names: []string{"triage"}},
+				},
+			},
 		}, "./actions/setup")
 
 		assert.Empty(t, permissions)
 	})
 
 	t.Run("script mode merges inferred and explicit permissions", func(t *testing.T) {
-		c := NewCompiler()
-		c.SetActionMode(ActionModeScript)
+		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeScript})
 
 		data := &WorkflowData{
-			Name: "wf",
-			Slices: FeatureSlices{
+			DisplayName: "wf",
+			Triggers: TriggerSummary{
 				TriggerAccess: triggeraccess.Config{
 					RateLimit: &triggeraccess.RateLimitConfig{},
 				},
@@ -112,20 +123,24 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 						Scopes: map[string]string{"issues": "write"},
 					},
 				},
+				Commands: commands.Config{
+					Label: commands.LabelConfig{
+						Decentralized: true,
+						Events:        []string{"pull_request"},
+					},
+				},
 			},
-			LabelCommandDecentralized: true,
-			LabelCommandEvents:        []string{"pull_request"},
 		}
 
-		steps, permissions := c.buildPreActivationPermissions(data, "./actions/setup")
+		steps, permissions := c.buildPreActivationPermissions(c.engineBinding, data, "./actions/setup")
 		stepsStr := strings.Join(steps, "\n")
 
 		require.NotEmpty(t, steps)
 		assert.Contains(t, stepsStr, "Checkout actions folder")
-		assert.Contains(t, permissions, "actions: read")
-		assert.Contains(t, permissions, "contents: read")
-		assert.Contains(t, permissions, "issues: write")
-		assert.Contains(t, permissions, "pull-requests: read")
+		assert.Contains(t, permissions.RenderToYAML(), "actions: read")
+		assert.Contains(t, permissions.RenderToYAML(), "contents: read")
+		assert.Contains(t, permissions.RenderToYAML(), "issues: write")
+		assert.Contains(t, permissions.RenderToYAML(), "pull-requests: read")
 	})
 }
 
@@ -143,8 +158,7 @@ func TestPreActivationSearchPermissions(t *testing.T) {
 			content := "---\non:\n  pull_request:\n    types: [opened]\n  " + tc.gate + "\nengine: claude\n---\n\nSearch gate workflow.\n"
 			require.NoError(t, os.WriteFile(workflowFile, []byte(content), 0600))
 
-			compiler := NewCompiler()
-			compiler.SetActionMode(ActionModeRelease)
+			compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 			require.NoError(t, compiler.CompileWorkflow(workflowFile))
 
 			lockContent, err := os.ReadFile(strings.TrimSuffix(workflowFile, ".md") + ".lock.yml")
@@ -173,9 +187,10 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	t.Run("combines label and comment-author guards when eligible", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			LabelNames: []string{"bug"},
-			On:         "issue_comment:\n  types: [created]\n",
-			Slices:     FeatureSlices{TriggerAccess: triggeraccess.Config{Bots: []string{"dependabot[bot]"}}},
+			Triggers: TriggerSummary{
+				LabelNames: []string{"bug"}, YAML: "issue_comment:\n  types: [created]\n",
+				TriggerAccess: triggeraccess.Config{Bots: []string{"dependabot[bot]"}},
+			},
 		}
 
 		result := c.applyPreActivationIfConditionGuards(data, true, baseIf)
@@ -189,8 +204,10 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	t.Run("does not add comment-author guard for expression-based bot list", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			On:     "issue_comment:\n  types: [created]\n",
-			Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Bots: []string{"${{ vars.ALLOWED_BOT }}"}}},
+			Triggers: TriggerSummary{
+				YAML:          "issue_comment:\n  types: [created]\n",
+				TriggerAccess: triggeraccess.Config{Bots: []string{"${{ vars.ALLOWED_BOT }}"}},
+			},
 		}
 
 		result := c.applyPreActivationIfConditionGuards(data, true, baseIf)
@@ -202,7 +219,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	t.Run("adds skip-author-associations guard", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			Slices: FeatureSlices{
+			Triggers: TriggerSummary{
 				SkipConditions: skipconditions.Config{
 					AuthorAssociations: map[string][]string{
 						"issue_comment": {"OWNER", "MEMBER"},
@@ -219,15 +236,13 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 }
 
 func TestBuildPreActivationJob(t *testing.T) {
-	c := NewCompiler()
-	c.SetActionMode(ActionModeDev)
+	c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeDev})
 
 	data := &WorkflowData{
-		Name:       "pre-activation unit test",
-		If:         "github.ref == 'refs/heads/main'",
-		LabelNames: []string{"bug"},
-		On:         "issue_comment:\n  types: [created]\n",
-		Slices: FeatureSlices{
+		DisplayName: "pre-activation unit test",
+		If:          "github.ref == 'refs/heads/main'",
+		Triggers: TriggerSummary{
+			LabelNames: []string{"bug"}, YAML: "issue_comment:\n  types: [created]\n",
 			TriggerAccess: triggeraccess.Config{
 				Bots: []string{"dependabot[bot]"},
 			},
@@ -244,7 +259,7 @@ func TestBuildPreActivationJob(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildPreActivationJob(data, true)
+	job, err := c.buildPreActivationJob(c.engineBinding, data, true)
 	require.NoError(t, err)
 	require.NotNil(t, job)
 

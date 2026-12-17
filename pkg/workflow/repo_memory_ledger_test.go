@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	featurememory "github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,13 +31,15 @@ func TestRepoMemoryLedgerBareYAMLKey(t *testing.T) {
 
 func TestRepoMemoryLedgerMCPSetup(t *testing.T) {
 	data := &WorkflowData{
-		Tools: map[string]any{"repo-memory": map[string]any{"ledger": map[string]any{}}},
-		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
-			ID: "default", Ledger: &RepoMemoryLedgerConfig{},
-		}}},
+		Tools: NewTools(map[string]any{"repo-memory": map[string]any{"ledger": map[string]any{}}}),
 	}
+	data.Tools.Memory = featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
+		ID: "default", Ledger: &RepoMemoryLedgerConfig{},
+	}}}}
 	var yaml strings.Builder
-	require.NoError(t, NewCompiler().generateMCPSetup(&yaml, data.Tools, NewClaudeEngine(), data))
+	builder := NewCompiler()
+	_, setupErr := builder.generateMCPSetup(builder.builderInputs(), &yaml, NewClaudeEngine(), data, nil)
+	require.NoError(t, setupErr)
 	assert.Contains(t, yaml.String(), `"ledger": {`)
 	assert.Contains(t, yaml.String(), `GH_AW_MEMORY_DIR: /tmp/gh-aw/repo-memory/default`)
 	assert.Contains(t, yaml.String(), `ledger_mcp_server.cjs`)
@@ -96,16 +99,16 @@ func TestRepoMemoryLedgerSchema(t *testing.T) {
 
 func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	data := &WorkflowData{
-		Tools: map[string]any{"repo-memory": map[string]any{}},
-		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
-			ID: "events", Ledger: &RepoMemoryLedgerConfig{
-				Schema: "schemas/events.json", MaxSegmentKB: 1024, MaxRecordKB: 16, MaxPatchKB: 512,
-				Compaction: &RepoMemoryLedgerCompactionConfig{MinSegments: 8, MaxSegments: 16},
-			},
-		}}},
+		Tools: NewTools(map[string]any{"repo-memory": map[string]any{}}),
 	}
-	assert.Contains(t, collectMCPTools(data), "ledger")
-	env := collectMCPEnvironmentVariables(data.Tools, collectMCPTools(data), data, false)
+	data.Tools.Memory = featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
+		ID: "events", Ledger: &RepoMemoryLedgerConfig{
+			Schema: "schemas/events.json", MaxSegmentKB: 1024, MaxRecordKB: 16, MaxPatchKB: 512,
+			Compaction: &RepoMemoryLedgerCompactionConfig{MinSegments: 8, MaxSegments: 16},
+		},
+	}}}}
+	assert.Contains(t, gatewaySetupServers(data).names, "ledger")
+	env := collectMCPEnvironmentVariables(data.Tools.ToMap(), gatewaySetupServers(data).names, data, false)
 	assert.Equal(t, "/tmp/gh-aw/repo-memory/events", env["GH_AW_MEMORY_DIR"])
 	assert.Equal(t, "schemas/events.json", env["GH_AW_LEDGER_SCHEMA"])
 	assert.Equal(t, "1024", env["GH_AW_LEDGER_MAX_SEGMENT_KB"])
@@ -113,7 +116,7 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	assert.Equal(t, "512", env["GH_AW_LEDGER_MAX_PATCH_KB"])
 	assert.NotContains(t, env, "GH_AW_LEDGER_SCHEMA_ROOT")
 
-	pushStep := NewCompiler().buildSinglePushRepoMemoryStep(data, data.RepoMemoryConfig.Memories[0], true, false)
+	pushStep := NewCompiler().buildSinglePushRepoMemoryStep(data, data.EffectiveTools().Memory.Repo.Memories[0], true, false)
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_SEGMENT_KB: 1024")
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_RECORD_KB: 16")
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_PATCH_KB: 512")
@@ -121,7 +124,9 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	assert.NotContains(t, pushStep, "LEDGER_COMPACTOR_SCRIPT_B64")
 
 	var setup strings.Builder
-	require.NoError(t, NewCompiler().generateMCPSetup(&setup, data.Tools, NewClaudeEngine(), data))
+	builder := NewCompiler()
+	_, setupErr := builder.generateMCPSetup(builder.builderInputs(), &setup, NewClaudeEngine(), data, nil)
+	require.NoError(t, setupErr)
 	assert.NotContains(t, setup.String(), "npm ci")
 
 	var restore strings.Builder
@@ -207,27 +212,27 @@ func TestRepoMemoryLedgerConfiguration(t *testing.T) {
 
 func TestRepoMemoryLedgerRequiresAWFWriteIsolation(t *testing.T) {
 	memory := &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}
-	require.ErrorContains(t, validateRepoMemoryLedgerIsolation(&WorkflowData{RepoMemoryConfig: memory}), "cloud-hypervisor")
+	require.ErrorContains(t, validateRepoMemoryLedgerIsolation(&WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: memory}}}), "cloud-hypervisor")
 	for _, allowWrite := range []string{"/tmp/gh-aw/repo-memory", "/tmp/gh-aw/repo-memory/events", "/tmp/gh-aw/repo-memory/events/ledger/shards"} {
 		t.Run(allowWrite, func(t *testing.T) {
 			workflow := &WorkflowData{
-				RepoMemoryConfig: memory,
-				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
 					ID: "awf", Runtime: AgentRuntimeCloudHypervisor,
 					Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{AllowWrite: []string{allowWrite}}},
 				}},
+				Tools: &ToolsConfig{Memory: featurememory.Config{Repo: memory}},
 			}
 			require.ErrorContains(t, validateRepoMemoryLedgerIsolation(workflow), "overlaps repo-memory ledger storage")
 		})
 	}
 	workflow := &WorkflowData{
-		RepoMemoryConfig: memory,
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
 			ID: "awf", Runtime: AgentRuntimeCloudHypervisor,
 			Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{AllowWrite: []string{
 				"/workspace", "/tmp/gh-aw/agent", "/tmp/gh-aw/repo-memory/events/centralization-baseline.json",
 			}}},
 		}},
+		Tools: &ToolsConfig{Memory: featurememory.Config{Repo: memory}},
 	}
 	require.NoError(t, validateRepoMemoryLedgerIsolation(workflow))
 }

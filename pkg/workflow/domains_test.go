@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -495,24 +496,6 @@ func TestEmbeddedDomainSets(t *testing.T) {
 		"legacy network.allowed threat-detection alias uses the single engine default definition")
 }
 
-func TestGetThreatDetectionAllowedDomains(t *testing.T) {
-	// With empty network permissions the result equals the sorted detection domains
-	result := GetThreatDetectionAllowedDomains(&NetworkPermissions{Allowed: []string{}})
-	assert.NotEmpty(t, result, "GetThreatDetectionAllowedDomains should return non-empty string")
-
-	assert.NotContains(t, result, "api.githubcopilot.com", "Detection model traffic must use the API proxy")
-
-	assert.NotContains(t, result, "registry.npmjs.org", "Detection domains must not include npm registry without opt-in")
-
-	// Must NOT include raw GitHub downloads
-	assert.NotContains(t, result, "raw.githubusercontent.com", "Detection domains must not include raw.githubusercontent.com")
-	assert.NotContains(t, result, "telemetry.enterprise.githubcopilot.com", "Detection domains must not include vendor telemetry by default")
-
-	// Must NOT include ecosystem-expansion domains (no tools/runtimes passed for detection)
-	assert.NotContains(t, result, "pypi.org", "Detection domains must not include Python ecosystem domains")
-	assert.NotContains(t, result, "archive.ubuntu.com", "Detection domains must not include Ubuntu apt domains")
-}
-
 func TestCodexDefaultDomains(t *testing.T) {
 	// Verify that expected Codex domains are present
 	expectedDomains := []string{
@@ -958,7 +941,7 @@ func TestNetworkPermissions_EdgeCases(t *testing.T) {
 func TestGetDomainsFromRuntimes(t *testing.T) {
 	tests := []struct {
 		name           string
-		runtimes       map[string]any
+		runtimes       map[string]runtimes.Entry
 		expectContains []string // Domains that must be in the result
 		expectEmpty    bool
 	}{
@@ -969,99 +952,75 @@ func TestGetDomainsFromRuntimes(t *testing.T) {
 		},
 		{
 			name:        "empty runtimes returns empty",
-			runtimes:    map[string]any{},
+			runtimes:    map[string]runtimes.Entry{},
 			expectEmpty: true,
 		},
 		{
-			name: "go runtime adds go ecosystem domains",
-			runtimes: map[string]any{
-				"go": map[string]any{"version": "1.22"},
-			},
+			name:           "go runtime adds go ecosystem domains",
+			runtimes:       map[string]runtimes.Entry{"go": {Version: "1.22"}},
 			expectContains: []string{"proxy.golang.org", "sum.golang.org", "go.dev"},
 		},
 		{
-			name: "node runtime adds node ecosystem domains",
-			runtimes: map[string]any{
-				"node": map[string]any{"version": "24"},
-			},
+			name:           "node runtime adds node ecosystem domains",
+			runtimes:       map[string]runtimes.Entry{"node": {Version: "24"}},
 			expectContains: []string{"registry.npmjs.org", "nodejs.org", "yarnpkg.com"},
 		},
 		{
-			name: "python runtime adds python ecosystem domains",
-			runtimes: map[string]any{
-				"python": map[string]any{"version": "3.11"},
-			},
+			name:           "python runtime adds python ecosystem domains",
+			runtimes:       map[string]runtimes.Entry{"python": {Version: "3.11"}},
 			expectContains: []string{"pypi.org", "files.pythonhosted.org"},
 		},
 		{
 			name: "multiple runtimes add all ecosystem domains",
-			runtimes: map[string]any{
-				"go":   map[string]any{"version": "1.22"},
-				"node": map[string]any{"version": "24"},
+			runtimes: map[string]runtimes.Entry{
+				"go":   {Version: "1.22"},
+				"node": {Version: "24"},
 			},
 			expectContains: []string{"proxy.golang.org", "registry.npmjs.org"},
 		},
 		{
-			name: "bun maps to node ecosystem",
-			runtimes: map[string]any{
-				"bun": map[string]any{"version": "1.0"},
-			},
+			name:           "bun maps to node ecosystem",
+			runtimes:       map[string]runtimes.Entry{"bun": {Version: "1.0"}},
 			expectContains: []string{"bun.sh", "registry.npmjs.org"},
 		},
 		{
-			name: "deno maps to node ecosystem",
-			runtimes: map[string]any{
-				"deno": map[string]any{"version": "1.40"},
-			},
+			name:           "deno maps to node ecosystem",
+			runtimes:       map[string]runtimes.Entry{"deno": {Version: "1.40"}},
 			expectContains: []string{"deno.land", "registry.npmjs.org"},
 		},
 		{
-			name: "uv maps to python ecosystem",
-			runtimes: map[string]any{
-				"uv": map[string]any{},
-			},
+			name:           "uv maps to python ecosystem",
+			runtimes:       map[string]runtimes.Entry{"uv": {}},
 			expectContains: []string{"pypi.org", "files.pythonhosted.org"},
 		},
 		{
-			name: "java runtime adds java ecosystem domains",
-			runtimes: map[string]any{
-				"java": map[string]any{"version": "21"},
-			},
+			name:           "java runtime adds java ecosystem domains",
+			runtimes:       map[string]runtimes.Entry{"java": {Version: "21"}},
 			expectContains: []string{"repo.maven.apache.org", "gradle.org"},
 		},
 		{
-			name: "ruby runtime adds ruby ecosystem domains",
-			runtimes: map[string]any{
-				"ruby": map[string]any{"version": "3.2"},
-			},
+			name:           "ruby runtime adds ruby ecosystem domains",
+			runtimes:       map[string]runtimes.Entry{"ruby": {Version: "3.2"}},
 			expectContains: []string{"rubygems.org", "api.rubygems.org"},
 		},
 		{
-			name: "dotnet runtime adds dotnet ecosystem domains",
-			runtimes: map[string]any{
-				"dotnet": map[string]any{"version": "8.0"},
-			},
+			name:           "dotnet runtime adds dotnet ecosystem domains",
+			runtimes:       map[string]runtimes.Entry{"dotnet": {Version: "8.0"}},
 			expectContains: []string{"nuget.org", "api.nuget.org"},
 		},
 		{
-			name: "haskell runtime adds haskell ecosystem domains",
-			runtimes: map[string]any{
-				"haskell": map[string]any{"version": "9.4"},
-			},
+			name:           "haskell runtime adds haskell ecosystem domains",
+			runtimes:       map[string]runtimes.Entry{"haskell": {Version: "9.4"}},
 			expectContains: []string{"haskell.org", "downloads.haskell.org"},
 		},
 		{
-			name: "unknown runtime is ignored",
-			runtimes: map[string]any{
-				"unknown": map[string]any{"version": "1.0"},
-			},
+			name:        "unknown runtime is ignored",
+			runtimes:    map[string]runtimes.Entry{"unknown": {Version: "1.0"}},
 			expectEmpty: true,
 		},
 		{
-			name: "elixir runtime adds elixir ecosystem domains",
-			runtimes: map[string]any{
-				"elixir": map[string]any{"version": "1.15"},
-			},
+			name:           "elixir runtime adds elixir ecosystem domains",
+			runtimes:       map[string]runtimes.Entry{"elixir": {Version: "1.15"}},
 			expectContains: []string{"hex.pm", "repo.hex.pm"},
 		},
 	}
@@ -1089,15 +1048,28 @@ func TestGetDomainsFromRuntimes(t *testing.T) {
 	}
 }
 
+func TestFirewallDomainContributions(t *testing.T) {
+	tools := map[string]any{
+		"playwright": nil,
+		"remote":     map[string]any{"type": "http", "url": "https://gateway.example/mcp"},
+	}
+	entries := map[string]runtimes.Entry{"node": {}, "bun": {}, "unknown": {}}
+	network := &NetworkPermissions{Allowed: []string{"cdn.playwright.dev", "example.org"}}
+	got := mergeDomainsWithNetworkToolsAndRuntimes([]string{"example.org", "registry.npmjs.org"}, network, tools, entries)
+	want := append(getEcosystemDomains("node"), getEcosystemDomains("playwright")...)
+	want = append(want, "example.org", "registry.npmjs.org")
+	slices.Sort(want)
+	assert.Equal(t, strings.Join(slices.Compact(want), ","), got)
+	assert.Empty(t, mergeDomainsWithNetworkToolsAndRuntimes(nil, nil, nil, nil))
+}
+
 // TestGetCopilotAllowedDomainsWithToolsAndRuntimes tests explicit Copilot domain-set opt-in with runtimes
 func TestGetCopilotAllowedDomainsWithToolsAndRuntimes(t *testing.T) {
 	t.Run("includes runtime ecosystem domains", func(t *testing.T) {
 		network := &NetworkPermissions{
 			Allowed: []string{"defaults", "copilot"},
 		}
-		runtimes := map[string]any{
-			"go": map[string]any{"version": "1.22"},
-		}
+		runtimes := map[string]runtimes.Entry{"go": {Version: "1.22"}}
 
 		result := GetAllowedDomainsForEngine(constants.CopilotEngine, network, nil, runtimes)
 
@@ -1121,9 +1093,7 @@ func TestGetCopilotAllowedDomainsWithToolsAndRuntimes(t *testing.T) {
 				"url":  "https://mcp.tavily.com/mcp/",
 			},
 		}
-		runtimes := map[string]any{
-			"node": map[string]any{"version": "24"},
-		}
+		runtimes := map[string]runtimes.Entry{"node": {Version: "24"}}
 
 		result := GetAllowedDomainsForEngine(constants.CopilotEngine, network, tools, runtimes)
 
@@ -1160,9 +1130,7 @@ func TestGetClaudeAllowedDomainsWithToolsAndRuntimes(t *testing.T) {
 		network := &NetworkPermissions{
 			Allowed: []string{"claude"},
 		}
-		runtimes := map[string]any{
-			"python": map[string]any{"version": "3.11"},
-		}
+		runtimes := map[string]runtimes.Entry{"python": {Version: "3.11"}}
 
 		result := GetAllowedDomainsForEngine(constants.ClaudeEngine, network, nil, runtimes)
 
@@ -1183,9 +1151,7 @@ func TestGetCodexAllowedDomainsWithToolsAndRuntimes(t *testing.T) {
 		network := &NetworkPermissions{
 			Allowed: []string{"codex"},
 		}
-		runtimes := map[string]any{
-			"java": map[string]any{"version": "21"},
-		}
+		runtimes := map[string]runtimes.Entry{"java": {Version: "21"}}
 
 		result := GetAllowedDomainsForEngine(constants.CodexEngine, network, nil, runtimes)
 
@@ -1257,8 +1223,8 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 
 	t.Run("unions with explicit engine domain set", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Allowed: []string{"copilot", "example.com"},
 			},
 			SafeOutputs: &SafeOutputsConfig{
@@ -1282,7 +1248,7 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 
 	t.Run("always includes localhost", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
+			Engine: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				AllowedDomains: []string{"extra-domain.com"},
 			},
@@ -1298,7 +1264,7 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 
 	t.Run("always includes github.com", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "codex"},
+			Engine: &EngineConfig{ID: "codex"},
 			SafeOutputs: &SafeOutputsConfig{
 				AllowedDomains: []string{"extra-domain.com"},
 			},
@@ -1314,7 +1280,7 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 
 	t.Run("supports ecosystem identifiers", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
+			Engine: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				AllowedDomains: []string{"python", "dev-tools"},
 			},
@@ -1344,8 +1310,8 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 		} {
 			t.Run(test.name, func(t *testing.T) {
 				data := &WorkflowData{
-					NetworkPermissions: &NetworkPermissions{Allowed: test.network},
-					SafeOutputs:        &SafeOutputsConfig{AllowedDomains: test.outputs},
+					Network:     NetworkPermissions{Allowed: test.network},
+					SafeOutputs: &SafeOutputsConfig{AllowedDomains: test.outputs},
 				}
 				result, err := compiler.computeExpandedAllowedDomainsForSanitization(data)
 				require.NoError(t, err)

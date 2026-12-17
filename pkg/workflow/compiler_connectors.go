@@ -30,7 +30,7 @@ func connectorEnv(plan *connectors.Plan, config *WorkflowConnector) (map[string]
 	}
 	env := map[string]any{"GH_AW_CONNECTOR_PLAN": encoded}
 	for _, secret := range plan.Secrets() {
-		if config.azureRoute(secret) != nil {
+		if config.AzureRoute(secret) != nil {
 			env[connectorAzureSocketPrefix+secret] = path.Join(connectorAzureMount(secret), "token.sock")
 			continue
 		}
@@ -46,7 +46,7 @@ func connectorAgentAdapter(config *WorkflowConnector) (map[string]any, error) {
 	}
 	mounts := []string{constants.DefaultGhAwMount}
 	for _, secret := range config.Agent.Secrets() {
-		if config.azureRoute(secret) != nil {
+		if config.AzureRoute(secret) != nil {
 			mounts = append(mounts, "${{ "+connectorAzureDirectory(secret)+" }}:"+connectorAzureMount(secret)+":ro")
 		}
 	}
@@ -63,11 +63,6 @@ func (c *Compiler) expandWorkflowConnectors(frontmatter map[string]any, configs 
 	delete(frontmatter, "connectors")
 	for _, alias := range sliceutil.SortedKeys(configs) {
 		config := configs[alias]
-		if config.Inference != nil {
-			if err := expandConnectorInference(frontmatter, config.Inference); err != nil {
-				return err
-			}
-		}
 		if config.Agent != nil {
 			tools := connectorMap(frontmatter, "mcp-servers")
 			name := alias
@@ -176,11 +171,11 @@ func (c *Compiler) attachConnectorInputSchemas(data *WorkflowData) error {
 			if err != nil {
 				return err
 			}
-			data.SafeOutputs.Scripts[name].connectorInputSchema = schema
-			data.SafeOutputs.Scripts[name].connectorDryRun = c.dryRun
-			options := config.operationOptions(operation)
+			data.SafeOutputs.Scripts[name].ConnectorInputSchema = schema
+			data.SafeOutputs.Scripts[name].ConnectorDryRun = c.dryRun
+			options := config.OperationOptions(operation)
 			data.SafeOutputs.Scripts[name].Max = options.Max
-			data.SafeOutputs.Scripts[name].connectorOptions = &options
+			data.SafeOutputs.Scripts[name].ConnectorOptions = &options
 			contentConfig := map[string]any{}
 			if data.SafeOutputs.Footer != nil {
 				contentConfig["footer"] = *data.SafeOutputs.Footer
@@ -269,7 +264,7 @@ func connectorSafeOutputScript(planEnvName, operation, prefix string, secrets []
 	script.WriteString("if (!staged) Object.assign(env, bindings.env);\n")
 	for _, secret := range secrets {
 		childPrefix := "GH_AW_CONNECTOR_SECRET_"
-		if config != nil && config.azureRoute(secret) != nil {
+		if config != nil && config.AzureRoute(secret) != nil {
 			childPrefix = connectorAzureSocketPrefix
 		}
 		fmt.Fprintf(&script, "if (!staged) env[%q] = process.env[%q];\n", childPrefix+secret, prefix+secret) //nolint:fprintferrorunchecked // strings.Builder cannot fail.

@@ -5,7 +5,7 @@ description: Configure AWF script, agent, and isolated HTTP server enclaves thro
 
 The top-level `enclaves` array selects one isolated HTTP server or finite-disclosure access to approved repositories. Omit the array to disable enclaves.
 
-Enclaves require AWF network isolation, which every supported `sandbox.agent.runtime` profile provides, so the compiler launches mcpg in bridge mode and AWF can attach it to the isolated topology.
+Enclaves require the AWF firewall, AWF `v0.25.3` or newer, and network isolation, which every supported `sandbox.agent.runtime` profile provides. The compiler launches mcpg in bridge mode so AWF can attach it to the isolated topology.
 
 ## Standalone HTTP server
 
@@ -17,7 +17,7 @@ network:
   allowed: [defaults]
 sandbox:
   agent:
-    runtime: docker
+    runtime: cloud-hypervisor
 enclaves:
   - server:
       runtime: cloud-hypervisor
@@ -34,9 +34,19 @@ enclaves:
 
 To check connectivity, call `enclave_http_request` with `{"path":"/health"}`. This is the only tool on the `awf-enclave` route. AWF fixes the destination; the agent receives no direct URL or published port. Use an origin-relative path, not a full URL. The broker defaults to GET, accepts `bodyEncoding: "base64"` for binary request bodies, and supports `rawPath: true` to preserve the original path without changing the origin.
 
-AWF `v0.29.28` and MCPG `v0.5.20` or newer are required. The primary agent must use Docker. The default `server.runtime` is `cloud-hypervisor`; the compiler provisions the release-attested VM bundle on a GitHub-hosted Ubuntu x86_64 KVM runner. Set `server.runtime: docker` for shared-kernel isolation. Docker server enclaves require executable static BusyBox at `/usr/bin/busybox` on the Docker daemon host (for example, install `busybox-static`). The runner checks this prerequisite using `readelf` when not using ARC DinD; for a separate Docker daemon, verify it on the daemon host as well. Both runtimes provide a read-only root and no external network. Up to eight unique, normalized, absolute non-system `writable_paths` receive private `rw,nosuid,nodev,noexec` tmpfs mounts.
+Server enclaves require AWF `v0.29.28` or newer and MCPG `v0.5.20` or newer. AWF `v0.29.28` requires a Docker primary. Starting with AWF `v0.29.29`, the primary and enclave runtimes must match. The default `server.runtime` is `cloud-hypervisor`; set `sandbox.agent.runtime: cloud-hypervisor` to run the primary and server in separate microVMs on a GitHub-hosted Ubuntu x86_64 KVM runner.
 
-`timeout` sets the lifetime including startup (1–4740 seconds, default 600). `readiness_timeout` allows 1–300 seconds for the health check (default 30, capped by the lifetime). `receipts` defaults to `false`. Under `limits`, set `memory_limit`, `cpu_limit`, `pids_limit`, `tmpfs_limit`, `max_requests`, `max_request_bytes`, `max_response_bytes`, `requests_per_second`, or `request_timeout_ms`. For VM sizing, the unpacked image and each tmpfs must individually fit within half the VM memory. See the [AWF configuration reference, §14.1b](https://github.com/github/gh-aw-firewall/blob/v0.29.28/docs/awf-config-spec.md).
+Allow memory for both VMs and free disk space for two sparse `rootfs.ext4` copies. A standard `ubuntu-24.04` runner can fail with `sparse artifact copy failed (ENOSPC)`. Free disk space before startup or select a larger KVM runner with `runs-on`, such as `ubuntu-latest-8-cores` or `githubnext-ace-ubuntu-24.04-xl` if available to your organization. If actionlint rejects a custom label, list it under `self-hosted-runner.labels` in `.github/actionlint.yaml`. This lint setting does not establish runner eligibility.
+
+AWF through `v0.29.30` rejects self-hosted Cloud Hypervisor enclaves, including servers. The primary-agent minimum (`v0.29.26`) is insufficient. Only attempt this with a newer verified `sandbox.agent.version` that supports self-hosted enclaves, not `latest` or a custom `sandbox.agent.command`. The compiler requests the self-hosted profile explicitly. If AWF rejects it or host validation fails, the job stops without Docker fallback.
+
+Meet the [self-hosted microVM requirements](/gh-aw/reference/agent-runtimes/#self-hosted-microvm-requirements) and install `gh` and `rsync`. Run directly on a dedicated Ubuntu 24.04 x86_64 host, not in a container or ARC/DinD. Provision KVM and TUN access yourself. Setup skips the hosted image and KVM ACL steps and preserves `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT` across sudo.
+
+For a Docker primary, set `server.runtime: docker` for shared-kernel isolation. Docker server enclaves require executable static BusyBox at `/usr/bin/busybox` on the Docker daemon host (for example, install `busybox-static`). The runner checks this prerequisite using `readelf` when not using ARC DinD; for a separate Docker daemon, verify it on the daemon host as well. Both runtimes provide a read-only root and no external network. Up to eight unique, normalized, absolute non-system `writable_paths` receive private `rw,nosuid,nodev,noexec` tmpfs mounts.
+
+For example, a Juice Shop image that writes data and uploads can use `writable_paths: [/juice-shop/data, /juice-shop/ftp]`. Include any asset directories the application modifies. A tmpfs mount hides existing files at that path and loses its contents on shutdown. If the service needs those files, publish a wrapper image that copies seed files from a read-only location into the mounts at startup. Set `server.image` to the published image's literal `@sha256:` digest reference at compile time, not a tag alone or a runtime expression.
+
+`timeout` sets the lifetime including startup (1–4740 seconds, default 600). `readiness_timeout` allows 1–300 seconds for the health check (default 30, capped by the lifetime). `receipts` defaults to `false`. Under `limits`, set `memory_limit`, `cpu_limit`, `pids_limit`, `tmpfs_limit`, `max_requests`, `max_request_bytes`, `max_response_bytes`, `requests_per_second`, or `request_timeout_ms`. For VM sizing, the unpacked image and each tmpfs must individually fit within half the VM memory. See the [AWF configuration reference, §14.1b](https://github.com/github/gh-aw-firewall/blob/v0.29.29/docs/awf-config-spec.md).
 
 > [!CAUTION]
 > HTTP responses do not use repository disclosure budgets. Use only services whose responses may be returned in full to the agent. `server.sensitivity` is a required gh-aw compile-time policy, not an AWF field. Specify `public` or `trusted` to allow the HTTP tool. The compiler rejects `internal`, `confidential`, and `sealed` because the broker cannot enforce those restrictions. `trusted` does not grant credentials or additional network access.
@@ -97,7 +107,7 @@ Diagnostic artifacts have a fixed one-day retention ceiling, unaffected by repos
 > [!WARNING]
 > `enclaves[].runtime: cloud-hypervisor` is an experimental preview. Configuration and behavior may change without deprecation. Unsupported hosts, artifacts, and configurations fail closed; execution never falls back to Docker or another runtime.
 
-Set `runtime: cloud-hypervisor` on a static script or agent entry to select AWF's trusted host enclave microVM executor. Omitting `runtime`, or setting it to `docker`, retains Docker execution. Cloud Hypervisor enclaves require AWF `v0.28.47` or newer, GitHub-hosted Ubuntu x86_64 KVM runners, and release-attested enclave artifacts. The compiler provisions the primary and enclave artifacts from the same AWF release tag so their identities stay coordinated.
+Set `runtime: cloud-hypervisor` on a static script or agent entry to select AWF's trusted host enclave microVM executor. Starting with AWF `v0.29.29`, also set `sandbox.agent.runtime: cloud-hypervisor`. Omitting `runtime`, or setting it to `docker`, retains Docker execution. Cloud Hypervisor enclaves require release-attested enclave artifacts and AWF `v0.28.47` or newer on GitHub-hosted Ubuntu x86_64 KVM runners. The same self-hosted restrictions as for [HTTP servers](#standalone-http-server) apply. The compiler provisions the primary and enclave artifacts from the same AWF release tag so their identities stay coordinated.
 
 ```aw wrap
 on: workflow_dispatch

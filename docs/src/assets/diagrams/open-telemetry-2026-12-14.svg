@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 260" width="720" height="260" role="img" aria-labelledby="otel-title otel-desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="otel-title">OpenTelemetry write and read paths for a workflow</title>
+  <desc id="otel-desc">A workflow run exports spans through OTLP to a telemetry backend. The same workflow can later read existing traces back through the MCP server.</desc>
+  <rect x="0" y="0" width="720" height="260" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#59636e"/>
+    </marker>
+    <marker id="arrow-focal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+    </marker>
+  </defs>
+  <g stroke="#d0d7de" stroke-width="1" fill="#f6f8fa">
+    <rect x="20" y="90" width="170" height="80" rx="4"/>
+    <rect x="275" y="90" width="170" height="80" rx="4"/>
+    <rect x="530" y="90" width="170" height="80" rx="4"/>
+  </g>
+  <g fill="#1f2328" font-size="15" font-weight="600" text-anchor="middle">
+    <text x="105" y="124">Workflow run</text>
+    <text x="360" y="124">OTLP exporter</text>
+    <text x="615" y="124">Telemetry backend</text>
+  </g>
+  <g fill="#59636e" font-size="12" text-anchor="middle">
+    <text x="105" y="146">Setup and conclusion spans</text>
+    <text x="360" y="146">observability.otlp</text>
+    <text x="615" y="146">Sentry or Azure Monitor</text>
+  </g>
+  <path d="M190 130 L272 130" stroke="#0969da" stroke-width="2" fill="none" marker-end="url(#arrow-focal)"/>
+  <text x="231" y="118" fill="#0969da" font-size="12" text-anchor="middle">write spans</text>
+  <path d="M445 130 L527 130" stroke="#59636e" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+  <text x="486" y="118" fill="#59636e" font-size="12" text-anchor="middle">OTLP/HTTP</text>
+  <path d="M615 172 L615 214 L105 214 L105 176" stroke="#59636e" stroke-width="1.5" fill="none" stroke-dasharray="4 4" marker-end="url(#arrow)"/>
+  <rect x="290" y="202" width="140" height="24" fill="#ffffff"/>
+  <text x="360" y="219" fill="#59636e" font-size="12" text-anchor="middle">read traces through MCP</text>
+</svg>

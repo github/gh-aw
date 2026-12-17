@@ -3,6 +3,8 @@
 package cli
 
 import (
+	"bytes"
+	"io"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -23,6 +25,7 @@ func TestNewCompletionCommand(t *testing.T) {
 func TestCompletionCommand_Bash(t *testing.T) {
 	t.Parallel()
 	rootCmd := &cobra.Command{Use: "gh"}
+	rootCmd.SetOut(io.Discard)
 	completionCmd := NewCompletionCommand()
 	rootCmd.AddCommand(completionCmd)
 
@@ -36,6 +39,7 @@ func TestCompletionCommand_Bash(t *testing.T) {
 func TestCompletionCommand_Zsh(t *testing.T) {
 	t.Parallel()
 	rootCmd := &cobra.Command{Use: "gh"}
+	rootCmd.SetOut(io.Discard)
 	completionCmd := NewCompletionCommand()
 	rootCmd.AddCommand(completionCmd)
 
@@ -49,6 +53,7 @@ func TestCompletionCommand_Zsh(t *testing.T) {
 func TestCompletionCommand_Fish(t *testing.T) {
 	t.Parallel()
 	rootCmd := &cobra.Command{Use: "gh"}
+	rootCmd.SetOut(io.Discard)
 	completionCmd := NewCompletionCommand()
 	rootCmd.AddCommand(completionCmd)
 
@@ -62,6 +67,7 @@ func TestCompletionCommand_Fish(t *testing.T) {
 func TestCompletionCommand_PowerShell(t *testing.T) {
 	t.Parallel()
 	rootCmd := &cobra.Command{Use: "gh"}
+	rootCmd.SetOut(io.Discard)
 	completionCmd := NewCompletionCommand()
 	rootCmd.AddCommand(completionCmd)
 
@@ -169,6 +175,8 @@ func findSubcommand(cmd *cobra.Command, name string) *cobra.Command {
 func TestCompletionCommand_BashScriptFormat(t *testing.T) {
 	t.Parallel()
 	rootCmd := &cobra.Command{Use: "gh"}
+	var output bytes.Buffer
+	rootCmd.SetOut(&output)
 	completionCmd := NewCompletionCommand()
 	rootCmd.AddCommand(completionCmd)
 
@@ -177,12 +185,14 @@ func TestCompletionCommand_BashScriptFormat(t *testing.T) {
 
 	// Just verify no error - the actual script format is tested by Cobra
 	require.NoError(t, err, "Bash completion generation should not error")
+	assert.Contains(t, output.String(), "bash completion")
 }
 
 // TestCompletionCommand_ZshScriptFormat verifies zsh completion can be generated
 func TestCompletionCommand_ZshScriptFormat(t *testing.T) {
 	t.Parallel()
 	rootCmd := &cobra.Command{Use: "gh"}
+	rootCmd.SetOut(io.Discard)
 	completionCmd := NewCompletionCommand()
 	rootCmd.AddCommand(completionCmd)
 
@@ -197,6 +207,7 @@ func TestCompletionCommand_ZshScriptFormat(t *testing.T) {
 func TestCompletionCommand_FishScriptFormat(t *testing.T) {
 	t.Parallel()
 	rootCmd := &cobra.Command{Use: "gh"}
+	rootCmd.SetOut(io.Discard)
 	completionCmd := NewCompletionCommand()
 	rootCmd.AddCommand(completionCmd)
 
@@ -211,6 +222,7 @@ func TestCompletionCommand_FishScriptFormat(t *testing.T) {
 func TestCompletionCommand_PowerShellScriptFormat(t *testing.T) {
 	t.Parallel()
 	rootCmd := &cobra.Command{Use: "gh"}
+	rootCmd.SetOut(io.Discard)
 	completionCmd := NewCompletionCommand()
 	rootCmd.AddCommand(completionCmd)
 

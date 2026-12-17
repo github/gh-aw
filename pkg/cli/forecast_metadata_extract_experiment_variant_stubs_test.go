@@ -5,21 +5,21 @@ package cli
 import (
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestExtractExperimentVariantStubs_NoExperiments(t *testing.T) {
 	t.Parallel()
-	cfg := &workflow.FrontmatterConfig{}
+	cfg := experiments.Config{}
 	stubs := extractExperimentVariantStubs(cfg)
 	assert.Empty(t, stubs)
 }
 
 func TestExtractExperimentVariantStubs_NilExperimentConfig(t *testing.T) {
 	t.Parallel()
-	cfg := &workflow.FrontmatterConfig{
-		ExperimentConfigs: map[string]*workflow.ExperimentConfig{
+	cfg := experiments.Config{
+		Experiments: map[string]*experiments.Experiment{
 			"exp1": nil,
 		},
 	}
@@ -29,8 +29,8 @@ func TestExtractExperimentVariantStubs_NilExperimentConfig(t *testing.T) {
 
 func TestExtractExperimentVariantStubs_SingleExperiment(t *testing.T) {
 	t.Parallel()
-	cfg := &workflow.FrontmatterConfig{
-		ExperimentConfigs: map[string]*workflow.ExperimentConfig{
+	cfg := experiments.Config{
+		Experiments: map[string]*experiments.Experiment{
 			"prompt_style": {Variants: []string{"concise", "verbose"}},
 		},
 	}
@@ -44,8 +44,8 @@ func TestExtractExperimentVariantStubs_SingleExperiment(t *testing.T) {
 
 func TestExtractExperimentVariantStubs_SortsByExperimentNameThenVariant(t *testing.T) {
 	t.Parallel()
-	cfg := &workflow.FrontmatterConfig{
-		ExperimentConfigs: map[string]*workflow.ExperimentConfig{
+	cfg := experiments.Config{
+		Experiments: map[string]*experiments.Experiment{
 			"zeta":  {Variants: []string{"b", "a"}},
 			"alpha": {Variants: []string{"y", "x"}},
 		},
@@ -65,8 +65,8 @@ func TestExtractExperimentVariantStubs_SortsByExperimentNameThenVariant(t *testi
 
 func TestExtractExperimentVariantStubs_MultipleExperimentsMixedNil(t *testing.T) {
 	t.Parallel()
-	cfg := &workflow.FrontmatterConfig{
-		ExperimentConfigs: map[string]*workflow.ExperimentConfig{
+	cfg := experiments.Config{
+		Experiments: map[string]*experiments.Experiment{
 			"exp1": {Variants: []string{"v1"}},
 			"exp2": nil,
 			"exp3": {Variants: []string{}},
@@ -80,8 +80,8 @@ func TestExtractExperimentVariantStubs_MultipleExperimentsMixedNil(t *testing.T)
 
 func TestExtractExperimentVariantStubs_EmptyVariants(t *testing.T) {
 	t.Parallel()
-	cfg := &workflow.FrontmatterConfig{
-		ExperimentConfigs: map[string]*workflow.ExperimentConfig{
+	cfg := experiments.Config{
+		Experiments: map[string]*experiments.Experiment{
 			"exp1": {Variants: []string{}},
 		},
 	}
@@ -90,8 +90,8 @@ func TestExtractExperimentVariantStubs_EmptyVariants(t *testing.T) {
 
 func TestExtractExperimentVariantStubs_RunCountAndFractionDefaultZero(t *testing.T) {
 	t.Parallel()
-	cfg := &workflow.FrontmatterConfig{
-		ExperimentConfigs: map[string]*workflow.ExperimentConfig{
+	cfg := experiments.Config{
+		Experiments: map[string]*experiments.Experiment{
 			"exp1": {Variants: []string{"a"}},
 		},
 	}
@@ -103,13 +103,13 @@ func TestExtractExperimentVariantStubs_RunCountAndFractionDefaultZero(t *testing
 
 func TestExtractExperimentVariantStubs_Pure(t *testing.T) {
 	t.Parallel()
-	cfg := &workflow.FrontmatterConfig{
-		ExperimentConfigs: map[string]*workflow.ExperimentConfig{
+	cfg := experiments.Config{
+		Experiments: map[string]*experiments.Experiment{
 			"exp1": {Variants: []string{"b", "a"}},
 		},
 	}
-	wantCfg := &workflow.FrontmatterConfig{
-		ExperimentConfigs: map[string]*workflow.ExperimentConfig{
+	wantCfg := experiments.Config{
+		Experiments: map[string]*experiments.Experiment{
 			"exp1": {Variants: []string{"b", "a"}},
 		},
 	}

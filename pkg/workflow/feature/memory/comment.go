@@ -70,6 +70,11 @@ func (c *CommentConfig) Clone() *CommentConfig {
 	return &cp
 }
 
+// IsStaged reports whether comment-memory has literal staged: true.
+func (c *CommentConfig) IsStaged() bool {
+	return c != nil && c.Staged != nil && *c.Staged == "true"
+}
+
 func defaultCommentConfig() *CommentConfig {
 	one := "1"
 	return &CommentConfig{

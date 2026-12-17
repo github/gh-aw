@@ -147,6 +147,7 @@ func TestParseFrontmatterConfigIgnoresRemovedSmallerSections(t *testing.T) {
 		"ambient-folders":        []any{"../outside-repo"},
 		"observability":          map[string]any{"otlp": map[string]any{"if-missing": 123}},
 		"checkout":               true,
+		"skills":                 "non-array-shape",
 		dailyaicredits.FieldName: map[string]any{"backend": "repo-memory"},
 	}
 	before, err := json.Marshal(frontmatter)
@@ -159,6 +160,7 @@ func TestParseFrontmatterConfigIgnoresRemovedSmallerSections(t *testing.T) {
 	assert.NotContains(t, config.ToMap(), budgets.FieldMaxAICredits)
 	assert.NotContains(t, config.ToMap(), "ambient-folders")
 	assert.NotContains(t, config.ToMap(), "secret-masking")
+	assert.NotContains(t, config.ToMap(), "skills")
 
 	after, err := json.Marshal(frontmatter)
 	require.NoError(t, err)
@@ -234,10 +236,6 @@ func TestParseFrontmatterConfigInvalidShapes(t *testing.T) {
 		{"cache", []any{42}, []string{"cache", "expected"}, nil},
 		{"timeout-minutes", "20K", []string{"timeout-minutes", "integer"}, []string{"<field>"}},
 		{"labels", "not-an-array", []string{"'labels'", "expected array of strings", "got string"}, []string{"alias."}},
-		{"strict", "yes", []string{"'strict'", "expected boolean", "got string"}, []string{"alias."}},
-		{"network", map[string]any{"hosted-web": true}, []string{"network.hosted-web"}, nil},
-		{"network", map[string]any{"hosted-web": map[string]any{"max-uses": "bad"}}, []string{"network.hosted-web.max-uses", "expected integer", "got string"}, []string{"network.network"}},
-		{"github-app", "invalid", []string{"github-app", "expected an object"}, nil},
 	} {
 		t.Run(fmt.Sprintf("%s/%v", tc.field, tc.value), func(t *testing.T) {
 			config, err := ParseFrontmatterConfig(map[string]any{tc.field: tc.value})
@@ -254,8 +252,8 @@ func TestParseFrontmatterConfigInvalidShapes(t *testing.T) {
 
 	t.Run("normalizes case-mismatched decoder field names without duplicating key", func(t *testing.T) {
 		assert.Equal(t, "labels", normalizeDecodeErrorFieldPath(map[string]any{"labels": "bad"}, "Labels"))
-		assert.Equal(t, "network.Allowed", normalizeDecodeErrorFieldPath(map[string]any{"network": "bad"}, "Network.Allowed"))
-		assert.Equal(t, "network.max-uses", normalizeDecodeErrorFieldPath(map[string]any{"network": map[string]any{"hosted-web": map[string]any{"max-uses": "bad"}}}, "max-uses"))
+		assert.Equal(t, "metadata.Key", normalizeDecodeErrorFieldPath(map[string]any{"metadata": "bad"}, "Metadata.Key"))
+		assert.Equal(t, "metadata.version", normalizeDecodeErrorFieldPath(map[string]any{"metadata": map[string]any{"version": 123}}, "version"))
 	})
 }
 
@@ -337,7 +335,7 @@ Run check.
 				assert.Contains(t, compileErr.Error(), tt.wantSetting)
 				assert.Contains(t, compileErr.Error(), tt.wantLine)
 				assert.Contains(t, compileErr.Error(), tt.wantContains)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 				assert.NotContains(t, stderr, "Failed to parse frontmatter config")
 				assert.NoFileExists(t, lockPath)
 			})
@@ -352,7 +350,7 @@ Run check.
 				assert.Contains(t, parseErr.Error(), tt.wantSetting)
 				assert.Contains(t, parseErr.Error(), tt.wantLine)
 				assert.Contains(t, parseErr.Error(), tt.wantContains)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 				assert.NotContains(t, stderr, "Failed to parse frontmatter config")
 			})
 		})
@@ -395,7 +393,6 @@ Run shorthand check.
 		})
 		require.NoError(t, err)
 		require.NotNil(t, data)
-		require.NotNil(t, data.ParsedFrontmatter)
 		assert.NotContains(t, stderr, "Failed to parse frontmatter config")
 	})
 }
@@ -458,6 +455,12 @@ intent: "  Keep maintainers informed.  "
 source: "  owner/repo/workflows/summary.md@main  "
 redirect: "  owner/repo/workflows/summary-v2.md@main  "
 tracker-id: "core-fields-123"
+labels: [summary]
+resources: [shared/helper.md]
+timeout-minutes: ${{ inputs.timeout }}
+threat-detection-suppress:
+  - rule: CTR-006
+    reason: Reviewed safe
 on: workflow_dispatch
 engine: copilot
 ---
@@ -470,21 +473,21 @@ Run summary.
 	data, err := compiler.ParseWorkflowString(source, "summary.md")
 	require.NoError(t, err)
 	require.NotNil(t, data)
-	require.NotNil(t, data.ParsedFrontmatter)
 
+	assert.Equal(t, "  Custom Name  ", data.DisplayName)
 	assert.Equal(t, "  Custom Name  ", data.Name)
-	assert.Equal(t, "  Custom Name  ", data.FrontmatterName)
-	assert.Equal(t, "  Custom Name  ", data.ParsedFrontmatter.Name)
-	assert.Equal(t, "🚀", data.FrontmatterEmoji)
-	assert.Equal(t, "🚀", data.ParsedFrontmatter.Emoji)
+	assert.Equal(t, "🚀", data.Emoji)
 	assert.Equal(t, "Summarizes repository activity.", data.Description)
-	assert.Equal(t, "Summarizes repository activity.", data.ParsedFrontmatter.Description)
 	assert.Equal(t, "Keep maintainers informed.", data.Intent)
-	assert.Equal(t, "Keep maintainers informed.", data.ParsedFrontmatter.Intent)
 	assert.Equal(t, "owner/repo/workflows/summary.md@main", data.Source)
-	assert.Equal(t, "owner/repo/workflows/summary.md@main", data.ParsedFrontmatter.Source)
 	assert.Equal(t, "owner/repo/workflows/summary-v2.md@main", data.Redirect)
-	assert.Equal(t, "owner/repo/workflows/summary-v2.md@main", data.ParsedFrontmatter.Redirect)
 	assert.Equal(t, "core-fields-123", data.TrackerID)
-	assert.Equal(t, "core-fields-123", data.ParsedFrontmatter.TrackerID)
+
+	compiler.dryRun = true
+	for _, workflow := range []*WorkflowData{data, compiler.dryRunWorkflowData(data)} {
+		assert.Equal(t, []string{"summary"}, workflow.Labels)
+		assert.Equal(t, []string{"shared/helper.md"}, workflow.Resources)
+		assert.Equal(t, "timeout-minutes: ${{ inputs.timeout }}", workflow.TimeoutMinutes)
+		assert.Equal(t, []ThreatDetectionSuppression{{Rule: "CTR-006", Reason: "Reviewed safe"}}, workflow.ThreatDetectionSuppressions)
+	}
 }

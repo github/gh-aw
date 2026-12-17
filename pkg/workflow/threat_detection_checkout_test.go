@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	yaml "github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -11,10 +12,10 @@ import (
 func TestDetectionReusesConfiguredCheckouts(t *testing.T) {
 	depth := 12
 	data := &WorkflowData{
-		CheckoutConfigs: []*CheckoutConfig{
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{Ref: "development", FetchDepth: &depth, SparseCheckout: "src", GitHubToken: "${{ secrets.READ_TOKEN }}", Fetch: []string{"refs/heads/base:refs/remotes/origin/base"}},
 			{Repository: "org/side", Path: "side", Ref: "release", FetchDepth: &depth, GitHubToken: "${{ secrets.SIDE_TOKEN }}"},
-		},
+		}},
 	}
 	c := NewCompiler()
 	steps := strings.Join(c.buildWorkspaceCheckoutForDetectionStep(data), "")
@@ -45,7 +46,7 @@ func TestDetectionReusesConfiguredCheckouts(t *testing.T) {
 	}
 	require.NotContains(t, steps, "ref: development")
 	require.NotContains(t, steps, "ref: release")
-	require.Equal(t, "development", data.CheckoutConfigs[0].Ref, "detector generation must not mutate agent configuration")
+	require.Equal(t, "development", data.Checkout.Entries[0].Ref, "detector generation must not mutate agent configuration")
 }
 
 func TestDetectionCheckoutStateAndCleanupOrdering(t *testing.T) {
@@ -91,9 +92,9 @@ func TestDetectionCheckoutStateAndCleanupOrdering(t *testing.T) {
 
 func TestDetectionCheckoutDisabledAndRuntimeSelection(t *testing.T) {
 	c := NewCompiler()
-	data := &WorkflowData{CheckoutDisabled: true}
+	data := &WorkflowData{Checkout: checkout.Resolved{Disabled: true}}
 	require.NotContains(t, strings.Join(c.buildWorkspaceCheckoutForDetectionStep(data), ""), "uses: actions/checkout@")
-	data.CheckoutConfigs = []*CheckoutConfig{{Repository: "${{ needs.select.outputs.repos }}", Multi: true, Path: "targets", AllowedRepos: []string{"org/*"}}}
+	data.Checkout.Entries = []*CheckoutConfig{{Repository: "${{ needs.select.outputs.repos }}", Multi: true, Path: "targets", AllowedRepos: []string{"org/*"}}}
 	steps := strings.Join(c.buildWorkspaceCheckoutForDetectionStep(data), "")
 	require.Contains(t, steps, "GH_AW_DYNAMIC_CHECKOUT_STATE:")
 	require.Contains(t, steps, "GH_AW_DYNAMIC_PERSIST: \"false\"")
@@ -104,13 +105,15 @@ func TestDetectionCheckoutDisabledAndRuntimeSelection(t *testing.T) {
 func TestDetectionCheckoutAppCredentialsAndDependencies(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		AI:                  "copilot",
-		CheckoutSkipDefault: true,
-		CheckoutConfigs:     []*CheckoutConfig{{Repository: "${{ needs.select.outputs.repo }}", Path: "target", GitHubApp: &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}}},
-		SafeOutputs:         &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-		Jobs:                map[string]any{"select": map[string]any{"runs-on": "ubuntu-latest"}},
+		Engine: &EngineConfig{ID: "copilot"},
+		Checkout: checkout.Resolved{
+			SkipDefault: true,
+			Entries:     []*CheckoutConfig{{Repository: "${{ needs.select.outputs.repo }}", Path: "target", GitHubApp: &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}}},
+		},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		Jobs:        map[string]any{"select": map[string]any{"runs-on": "ubuntu-latest"}},
 	}
-	job, err := c.buildDetectionJob(data)
+	job, err := c.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "select", "repository selection is captured by agent; detection must not re-evaluate it")
 	steps := strings.Join(job.Steps, "")
@@ -129,9 +132,9 @@ func TestDetectionCheckoutAppCredentialsAndDependencies(t *testing.T) {
 func TestDetectionAuthoredCheckoutAndAgentExpressions(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		CheckoutDisabled: true,
-		CustomSteps:      "steps:\n  - uses: actions/checkout@v6\n    with:\n      repository: ${{ steps.select.outputs.repo }}\n      path: ${{ steps.select.outputs.path }}\n      token: ${{ secrets.READ_TOKEN }}\n      fetch-depth: 7\n",
-		SafeOutputs:      &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		Checkout:    checkout.Resolved{Disabled: true},
+		Steps:       "steps:\n  - uses: actions/checkout@v6\n    with:\n      repository: ${{ steps.select.outputs.repo }}\n      path: ${{ steps.select.outputs.path }}\n      token: ${{ secrets.READ_TOKEN }}\n      fetch-depth: 7\n",
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	checkouts, err := c.detectionCheckouts(data)
 	require.NoError(t, err)
@@ -147,7 +150,7 @@ func TestDetectionAuthoredCheckoutAndAgentExpressions(t *testing.T) {
 	require.Contains(t, replay, "secrets.READ_TOKEN")
 
 	// Custom checkout actions suppress the implicit root even without checkout:false.
-	data.CheckoutDisabled = false
+	data.Checkout.Disabled = false
 	checkouts, err = c.detectionCheckouts(data)
 	require.NoError(t, err)
 	require.Len(t, checkouts, 1)
@@ -155,8 +158,11 @@ func TestDetectionAuthoredCheckoutAndAgentExpressions(t *testing.T) {
 
 func TestDetectionRejectsAgentOnlyCheckoutCredentials(t *testing.T) {
 	for _, token := range []string{"${{ steps.mint.outputs.token }}", "${{ steps['mint'].outputs.token }}", "${{ env.CHECKOUT_TOKEN }}"} {
-		data := &WorkflowData{CheckoutConfigs: []*CheckoutConfig{{GitHubToken: token}}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
-		_, err := NewCompiler().buildDetectionJob(data)
+		data := &WorkflowData{
+			Checkout:    checkout.Resolved{Entries: []*CheckoutConfig{{GitHubToken: token}}},
+			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		}
+		_, err := NewCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
 		require.ErrorContains(t, err, "configure checkout.github-token with a secret or checkout.github-app")
 	}
 }

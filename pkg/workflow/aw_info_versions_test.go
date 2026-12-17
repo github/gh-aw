@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 func TestCLIVersionInAwInfo(t *testing.T) {
@@ -133,11 +135,11 @@ func TestCLIVersionInAwInfo(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 			}
 
 			var yaml strings.Builder
-			compiler.generateCreateAwInfo(&yaml, workflowData, engine)
+			compiler.generateCreateAwInfo(compiler.engineRegistry, &yaml, workflowData, engine)
 			output := yaml.String()
 
 			expectedLine := `GH_AW_INFO_CLI_VERSION: "` + tt.cliVersion + `"`
@@ -210,11 +212,11 @@ func TestAwfVersionInAwInfo(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 			}
 
 			if tt.firewallEnabled {
-				workflowData.NetworkPermissions = &NetworkPermissions{
+				workflowData.Network = NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: tt.firewallVersion,
@@ -222,7 +224,7 @@ func TestAwfVersionInAwInfo(t *testing.T) {
 				}
 			}
 			if tt.agentVersion != "" {
-				workflowData.SandboxConfig = &SandboxConfig{
+				workflowData.Sandbox = SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Type:    SandboxTypeAWF,
 						Version: tt.agentVersion,
@@ -231,7 +233,7 @@ func TestAwfVersionInAwInfo(t *testing.T) {
 			}
 
 			var yaml strings.Builder
-			compiler.generateCreateAwInfo(&yaml, workflowData, engine)
+			compiler.generateCreateAwInfo(compiler.engineRegistry, &yaml, workflowData, engine)
 			output := yaml.String()
 
 			expectedLine := `GH_AW_INFO_AWF_VERSION: "` + tt.expectedAwfVersion + `"`
@@ -260,8 +262,8 @@ func TestBothVersionsInAwInfo(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		NetworkPermissions: &NetworkPermissions{
+		DisplayName: "Test Workflow",
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 				Version: "v0.5.0",
@@ -270,7 +272,7 @@ func TestBothVersionsInAwInfo(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	compiler.generateCreateAwInfo(&yaml, workflowData, engine)
+	compiler.generateCreateAwInfo(compiler.engineRegistry, &yaml, workflowData, engine)
 	output := yaml.String()
 
 	// Check for cli_version
@@ -329,23 +331,23 @@ func TestAwmgVersionInAwInfo(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 			}
 			if tt.name == "Dynamic enclave without explicit MCP Gateway version" {
 				workflowData = dynamicEnclaveWorkflowData()
-				workflowData.SandboxConfig.MCP.Version = ""
+				workflowData.Sandbox.MCP.Version = ""
 			}
 
 			if tt.mcpGatewayVersion != "" {
-				workflowData.SandboxConfig = &SandboxConfig{
-					MCP: &MCPGatewayRuntimeConfig{
+				workflowData.Sandbox = SandboxConfig{
+					MCP: &sandbox.MCPConfig{
 						Version: tt.mcpGatewayVersion,
 					},
 				}
 			}
 
 			var yaml strings.Builder
-			compiler.generateCreateAwInfo(&yaml, workflowData, engine)
+			compiler.generateCreateAwInfo(compiler.engineRegistry, &yaml, workflowData, engine)
 			output := yaml.String()
 
 			expectedLine := `GH_AW_INFO_AWMG_VERSION: "` + tt.expectedAwmgVersion + `"`
@@ -374,22 +376,22 @@ func TestAllVersionsInAwInfo(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		NetworkPermissions: &NetworkPermissions{
+		DisplayName: "Test Workflow",
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 				Version: "v0.5.0",
 			},
 		},
-		SandboxConfig: &SandboxConfig{
-			MCP: &MCPGatewayRuntimeConfig{
+		Sandbox: SandboxConfig{
+			MCP: &sandbox.MCPConfig{
 				Version: "v0.0.12",
 			},
 		},
 	}
 
 	var yaml strings.Builder
-	compiler.generateCreateAwInfo(&yaml, workflowData, engine)
+	compiler.generateCreateAwInfo(compiler.engineRegistry, &yaml, workflowData, engine)
 	output := yaml.String()
 
 	// Check for cli_version
@@ -444,12 +446,12 @@ func TestFeaturesInAwInfo(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name:     "Test Workflow",
-				Features: tt.features,
+				DisplayName:    "Test Workflow",
+				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 			}
 
 			var yaml strings.Builder
-			compiler.generateCreateAwInfo(&yaml, workflowData, engine)
+			compiler.generateCreateAwInfo(compiler.engineRegistry, &yaml, workflowData, engine)
 			output := yaml.String()
 
 			if tt.shouldInclude {

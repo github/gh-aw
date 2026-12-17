@@ -17,10 +17,10 @@ func copilotMCPToolFilter(toolName string) bool {
 
 // RenderMCPConfig generates MCP server configuration for Copilot CLI
 func (e *CopilotEngine) RenderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
-	return e.renderMCPConfig(yaml, tools, mcpTools, workflowData, actionPinServices{})
+	return e.renderMCPConfig(yaml, tools, mcpTools, workflowData, mcpRenderInputs{})
 }
 
-func (e *CopilotEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, pins actionPinServices) error {
+func (e *CopilotEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
 	copilotMCPLog.Printf("Rendering MCP config for Copilot engine: mcpTools=%d", len(mcpTools))
 
 	// For ARC/DinD topology with firewall enabled, override HOME to the daemon-visible
@@ -56,9 +56,9 @@ func (e *CopilotEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]
 		configPath:           "$HOME/.copilot/mcp-config.json",
 		includeCopilotFields: true,
 		inlineArgs:           true,
-		actionPins:           pins,
+		inputs:               inputs,
 		renderCustom: func(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error {
-			return e.renderCopilotMCPConfigWithContext(yaml, toolName, toolConfig, isLast, workflowData)
+			return e.renderCopilotMCPConfigWithContext(yaml, toolName, toolConfig, isLast, workflowData, inputs.pins)
 		},
 		filterTool: copilotMCPToolFilter,
 	})
@@ -66,7 +66,7 @@ func (e *CopilotEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]
 
 // renderCopilotMCPConfigWithContext generates custom MCP server configuration for Copilot CLI
 // This version includes workflowData to determine if localhost URLs should be rewritten
-func (e *CopilotEngine) renderCopilotMCPConfigWithContext(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool, workflowData *WorkflowData) error {
+func (e *CopilotEngine) renderCopilotMCPConfigWithContext(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool, workflowData *WorkflowData, pins actionPinServices) error {
 	copilotMCPLog.Printf("Rendering custom MCP config for tool: %s", toolName)
 
 	// Determine if localhost URLs should be rewritten to host.docker.internal
@@ -81,7 +81,8 @@ func (e *CopilotEngine) renderCopilotMCPConfigWithContext(yaml *strings.Builder,
 		RequiresCopilotFields:    true,
 		RewriteLocalhostToDocker: rewriteLocalhost,
 		GuardPolicies:            deriveWriteSinkGuardPolicyFromWorkflow(workflowData),
-		ContainerPinMappings:     workflowData.getContainerPinMappings(),
+		ContainerPinMappings:     pins.containers,
+		actionPins:               pins,
 	}
 
 	yaml.WriteString("              \"" + toolName + "\": {\n")

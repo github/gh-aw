@@ -1,5 +1,5 @@
 // Package sandbox owns decoding, import mount merging, defaults, validation,
-// and immutable write-path helpers for the top-level sandbox setting.
+// and immutable write-path helpers for the sandbox and Docker image pull settings.
 package sandbox
 
 import (
@@ -20,6 +20,32 @@ var log = logger.New("workflow:sandbox")
 
 // FieldName is the top-level frontmatter key for sandbox configuration.
 const FieldName = "sandbox"
+
+// DockerImagePullPolicy controls how pre-start Docker images are pulled or
+// validated in agent and detection jobs. The zero value uses the default policy.
+type DockerImagePullPolicy string
+
+const (
+	DockerImagePullPolicyDefault DockerImagePullPolicy = ""
+	DockerImagePullPolicyAlways  DockerImagePullPolicy = "always"
+	DockerImagePullPolicyNever   DockerImagePullPolicy = "never"
+)
+
+func DecodeDockerImagePullPolicy(raw any) (DockerImagePullPolicy, error) {
+	if raw == nil {
+		return DockerImagePullPolicyDefault, nil
+	}
+	policy, ok := raw.(string)
+	if !ok {
+		return "", fmt.Errorf("docker-image-pull-policy must be a string, got %T", raw)
+	}
+	switch DockerImagePullPolicy(policy) {
+	case DockerImagePullPolicyDefault, DockerImagePullPolicyAlways, DockerImagePullPolicyNever:
+		return DockerImagePullPolicy(policy), nil
+	default:
+		return "", fmt.Errorf("docker-image-pull-policy must be %q or %q, got %q", DockerImagePullPolicyAlways, DockerImagePullPolicyNever, policy)
+	}
+}
 
 // Type represents the type of sandbox to use.
 type Type string
@@ -68,6 +94,8 @@ var supportedAgentRuntimes = []AgentRuntime{
 // Config holds the decoded or resolved top-level sandbox configuration.
 // Its zero value means no sandbox configuration was declared.
 type Config struct {
+	DockerImagePullPolicy DockerImagePullPolicy `yaml:"-"` // Top-level key, not nested under sandbox.
+
 	// Current format: { agent: ..., mcp: ... }
 	Agent *AgentConfig `yaml:"agent,omitempty"`
 	MCP   *MCPConfig   `yaml:"mcp,omitempty"`
@@ -429,6 +457,57 @@ func (c Config) WithAllowWritePaths(paths ...string) Config {
 	return out
 }
 
+// WithAgentMounts returns a copy of c with any non-empty, not-yet-present
+// mounts appended to sandbox.agent.mounts without mutating c.
+func (c Config) WithAgentMounts(mounts ...string) Config {
+	if len(mounts) == 0 {
+		return c
+	}
+	out := c.Clone()
+	if out.Agent == nil {
+		out.Agent = &AgentConfig{}
+	}
+	for _, mount := range mounts {
+		if mount == "" || slices.Contains(out.Agent.Mounts, mount) {
+			continue
+		}
+		out.Agent.Mounts = append(out.Agent.Mounts, mount)
+	}
+	return out
+}
+
+// WithMCPDefaults returns a copy of c with missing MCP gateway fields populated
+// from defaults and any non-empty extraMounts appended (deduplicated) without
+// mutating c or defaults.
+func (c Config) WithMCPDefaults(defaults MCPConfig, extraMounts ...string) Config {
+	out := c.Clone()
+	if out.MCP == nil {
+		out.MCP = &MCPConfig{}
+	}
+	if out.MCP.Container == "" {
+		out.MCP.Container = defaults.Container
+	}
+	if out.MCP.Version == "" {
+		out.MCP.Version = defaults.Version
+	}
+	if out.MCP.Port == 0 {
+		out.MCP.Port = defaults.Port
+	}
+	if len(out.MCP.Mounts) == 0 && len(defaults.Mounts) > 0 {
+		out.MCP.Mounts = slices.Clone(defaults.Mounts)
+	}
+	for _, mount := range extraMounts {
+		if mount == "" || slices.Contains(out.MCP.Mounts, mount) {
+			continue
+		}
+		out.MCP.Mounts = append(out.MCP.Mounts, mount)
+	}
+	if out.MCP.PayloadDir == "" {
+		out.MCP.PayloadDir = defaults.PayloadDir
+	}
+	return out
+}
+
 func (c Config) withDefaultAgentWritePaths(engineID string) Config {
 	if c.Agent == nil || c.Agent.Runtime != AgentRuntimeCloudHypervisor {
 		return c
@@ -468,10 +547,11 @@ func migrateSRTToAWF(cfg *Config) {
 // Clone returns a deep copy of c so callers can safely apply immutable updates.
 func (c Config) Clone() Config {
 	return Config{
-		Agent:  cloneAgentConfig(c.Agent),
-		MCP:    cloneMCPConfig(c.MCP),
-		Type:   c.Type,
-		Config: cloneRuntimeConfig(c.Config),
+		Agent:                 cloneAgentConfig(c.Agent),
+		MCP:                   cloneMCPConfig(c.MCP),
+		Type:                  c.Type,
+		DockerImagePullPolicy: c.DockerImagePullPolicy,
+		Config:                cloneRuntimeConfig(c.Config),
 	}
 }
 

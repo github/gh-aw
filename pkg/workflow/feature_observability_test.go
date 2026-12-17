@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -69,6 +72,43 @@ Check authored env precedence over compiler-injected OTLP keys.
 	assert.Contains(t, compiled.Env["GH_AW_OTLP_ENDPOINTS"], "https://imported-metrics.example.com/v1/metrics")
 }
 
+func TestCompileObservability_EmptyMetricsURLParity(t *testing.T) {
+	const workflow = `---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+`
+	const endpoint = `observability:
+  otlp:
+    endpoint:
+      url: https://trace.example.com/v1/traces
+      metrics-url: ''
+`
+	for _, source := range []string{"main", "imported"} {
+		t.Run(source, func(t *testing.T) {
+			dir := t.TempDir()
+			frontmatter := endpoint
+			if source == "imported" {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\n"+endpoint+"---\n"), 0600))
+				frontmatter = "imports:\n  - ./shared.md\n"
+			}
+			workflowPath := filepath.Join(dir, "workflow.md")
+			require.NoError(t, os.WriteFile(workflowPath, []byte(workflow+frontmatter+"---\n\nRecord telemetry.\n"), 0600))
+
+			require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+			lockBytes, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
+			require.NoError(t, err)
+
+			var compiled struct {
+				Env map[string]string `yaml:"env"`
+			}
+			require.NoError(t, yaml.Unmarshal(lockBytes, &compiled))
+			assert.JSONEq(t, `[{"url":"https://trace.example.com/v1/traces","metrics_url":""}]`, compiled.Env["GH_AW_OTLP_ENDPOINTS"])
+		})
+	}
+}
+
 func TestCompileObservability_ImportedGitHubAppAuth(t *testing.T) {
 	t.Run("credential-based github-app imported from shared workflow and suppressed in dry run", func(t *testing.T) {
 		dir := t.TempDir()
@@ -107,8 +147,7 @@ imports:
 Verify imported OTLP GitHub App credential minting and dry-run suppression.
 `), 0600))
 
-		compiler := NewCompiler()
-		compiler.SetApprove(true)
+		compiler := NewFileCompiler(CompilerOptions{Approve: true})
 		require.NoError(t, compiler.CompileWorkflow(workflowPath))
 
 		lockBytes, err := os.ReadFile(filepath.Join(dir, "imported-app.lock.yml"))
@@ -122,7 +161,7 @@ Verify imported OTLP GitHub App credential minting and dry-run suppression.
 		assert.Contains(t, compiled, "Generate observability summary")
 		assert.Contains(t, compiled, "OTEL_CUSTOM: authored-workflow-telemetry")
 
-		compiler.SetDryRun(true)
+		compiler.dryRun = true
 		require.NoError(t, compiler.CompileWorkflow(workflowPath))
 		dryBytes, err := os.ReadFile(filepath.Join(dir, "imported-app.lock.yml"))
 		require.NoError(t, err)
@@ -194,7 +233,7 @@ func TestResolveObservability_MainDisabledSkipsMalformedImport(t *testing.T) {
 	frontmatter := map[string]any{
 		"observability": map[string]any{"otlp": false},
 	}
-	workflowData := &WorkflowData{RawFrontmatter: frontmatter}
+	workflowData := &WorkflowData{}
 	imports := &parser.ImportsResult{
 		Frontmatters: []parser.ImportedFrontmatter{{
 			Path:        "shared/non-workflow.md",
@@ -203,8 +242,8 @@ func TestResolveObservability_MainDisabledSkipsMalformedImport(t *testing.T) {
 	}
 
 	require.NoError(t, NewCompiler().resolveObservability(frontmatter, workflowData, imports))
-	assert.True(t, workflowData.Slices.Observability.IsDisabled())
-	assert.Empty(t, workflowData.Slices.Observability.Endpoints)
+	assert.True(t, workflowData.Observability.IsDisabled())
+	assert.Empty(t, workflowData.Observability.Endpoints)
 }
 
 func TestResolveObservability_IgnoresUnrelatedAndLocalOnlyImportSettings(t *testing.T) {
@@ -220,26 +259,28 @@ func TestResolveObservability_IgnoresUnrelatedAndLocalOnlyImportSettings(t *test
 	}
 	data := &WorkflowData{}
 	require.NoError(t, NewCompiler().resolveObservability(nil, data, imports))
-	require.Len(t, data.Slices.Observability.Endpoints, 1)
-	assert.Equal(t, otlp["endpoint"], data.Slices.Observability.Endpoints[0].URL)
-	assert.Nil(t, data.Slices.Observability.WorkloadIdentity)
+	require.Len(t, data.Observability.Endpoints, 1)
+	assert.Equal(t, otlp["endpoint"], data.Observability.Endpoints[0].URL)
+	assert.Nil(t, data.Observability.WorkloadIdentity)
 	assert.Equal(t, "not-an-object", otlp["workload-identity"])
 }
 
-func TestObservabilityReadersIgnoreRawFrontmatterWhenSliceUnset(t *testing.T) {
+func TestObservabilityReadersIgnoreAuthoredSourceWhenSliceUnset(t *testing.T) {
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	data, err := compiler.ParseWorkflowString("---\nname: Telemetry\non: workflow_dispatch\nengine: copilot\n---\n\nRecord telemetry.\n", "workflow.md")
 	require.NoError(t, err)
-	data.Slices = FeatureSlices{}
-	data.Env = ""
-	data.NetworkPermissions = nil
-	data.RawFrontmatter["metadata"] = map[string]any{"version": "v1"}
-	data.RawFrontmatter["observability"] = map[string]any{"otlp": map[string]any{
-		"endpoint":            "https://collector.example.com/v1/traces",
-		"attributes":          map[string]any{"build": "${{ github.aw.metadata.version }}"},
-		"resource-attributes": map[string]any{"env": "prod"},
-		"github-app":          map[string]any{"audience": "https://collector.example.com"},
-	}}
+	data.Observability = observability.Resolved{}
+	data.Env.YAML = ""
+	data.Network = NetworkPermissions{}
+	// The missing metadata reference would fail if compilation decoded the source again.
+	data.Document.Source = model.NewSourceDocument(&aw.Document{Frontmatter: map[string]any{
+		"observability": map[string]any{"otlp": map[string]any{
+			"endpoint":            "https://collector.example.com/v1/traces",
+			"attributes":          map[string]any{"build": "${{ github.aw.metadata.missing }}"},
+			"resource-attributes": map[string]any{"env": "prod"},
+			"github-app":          map[string]any{"audience": "https://collector.example.com"},
+		}},
+	}})
 
 	resolved := resolvedObservability(data)
 	assert.False(t, resolved.IsResolved())
@@ -250,15 +291,10 @@ func TestObservabilityReadersIgnoreRawFrontmatterWhenSliceUnset(t *testing.T) {
 	assert.Empty(t, compiler.generateOTLPOIDCMintStep(data))
 
 	compiler.injectOTLPConfig(data)
-	assert.Empty(t, data.Env)
-	assert.Nil(t, data.NetworkPermissions)
-	assert.False(t, data.Slices.Observability.IsResolved())
+	assert.Empty(t, data.Env.YAML)
+	assert.Empty(t, data.Network.Allowed)
+	assert.False(t, data.Observability.IsResolved())
 
-	// Also ensure CompileToYAML does not lazily re-decode invalid raw observability frontmatter.
-	data.RawFrontmatter["observability"] = map[string]any{"otlp": map[string]any{
-		"endpoint":   "https://collector.example.com/v1/traces",
-		"attributes": map[string]any{"build": "${{ github.aw.metadata.missing }}"},
-	}}
 	compiled, err := compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
 	assert.NotContains(t, compiled, "collector.example.com")
@@ -426,8 +462,8 @@ func TestCompileToYAML_UnwiredCallerDataSkipsDefaultCheckAndGatewayTelemetry(t *
 			compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 			data, err := compiler.ParseWorkflowString("---\nname: Caller Provided\non: workflow_dispatch\nengine: copilot\n---\n\nRun task.\n", "workflow.md")
 			require.NoError(t, err)
-			data.Slices = FeatureSlices{}
-			data.Env = tt.env
+			data.Observability = observability.Resolved{}
+			data.Env.YAML = tt.env
 
 			compiled, err := compiler.CompileToYAML(data, "workflow.md")
 			require.NoError(t, err)
@@ -453,8 +489,8 @@ Run task.
 `, "workflow.md")
 	require.NoError(t, err)
 	compiler.injectOTLPConfig(data)
-	require.NotEmpty(t, data.Slices.Observability.PrimaryEndpoint().URL)
-	data.Env = "env:\n  GH_AW_OTLP_ENDPOINTS: '[]'"
+	require.NotEmpty(t, data.Observability.PrimaryEndpoint().URL)
+	data.Env.YAML = "env:\n  GH_AW_OTLP_ENDPOINTS: '[]'"
 
 	compiled, err := compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
@@ -542,9 +578,7 @@ observability:
 Verify workload identity is suppressed in dry run.
 `), 0600))
 
-		compiler := NewCompiler()
-		compiler.SetApprove(true)
-		compiler.SetDryRun(true)
+		compiler := NewFileCompiler(CompilerOptions{Approve: true, DryRun: true})
 		require.NoError(t, compiler.CompileWorkflow(workflowPath))
 		dryBytes, err := os.ReadFile(filepath.Join(dir, "wif-dry-run.lock.yml"))
 		require.NoError(t, err)
@@ -618,11 +652,10 @@ safe-outputs:
 Verify imported OTLP auth is emitted in normal jobs and omitted in claim preparation.
 `), 0600))
 
-				compiler := NewCompiler()
-				compiler.SetNoEmit(true)
+				compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 				data, err := compiler.ParseWorkflowFile(workflowPath)
 				require.NoError(t, err)
-				assert.NotContains(t, data.RawFrontmatter, "observability", "imported observability must not project into RawFrontmatter")
+				assert.NotContains(t, data.Document.Source.Frontmatter(), "observability")
 
 				compiled, err := compiler.CompileToYAML(data, workflowPath)
 				require.NoError(t, err)
@@ -660,6 +693,7 @@ Verify imported OTLP auth is emitted in normal jobs and omitted in claim prepara
 
 				prepJob, ok := doc.Jobs["work_queue_prepare_custom_0"]
 				require.True(t, ok, "work_queue_prepare_custom_0 job should exist")
+				assert.Contains(t, extractJobSection(compiled, "work_queue_prepare_custom_0"), `OTEL_EXPORTER_OTLP_ENDPOINT: ""`)
 				for _, step := range prepJob.Steps {
 					assert.NotEqual(t, otlpOIDCMintStepID, step.ID, "claim prep must omit OTLP token mint step")
 					assert.NotEqual(t, otlpWIFExchangeStepID, step.ID, "claim prep must omit OTLP WIF step")

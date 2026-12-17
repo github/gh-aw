@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -9,79 +8,25 @@ import (
 
 // Frontmatter extraction helpers for workflow builder.
 
-func skillRefsToStrings(refs []SkillReference) []string {
-	if len(refs) == 0 {
-		return nil
-	}
-
-	skills := make([]string, 0, len(refs))
-	for _, ref := range refs {
-		if ref.Skill == "" {
-			continue
-		}
-		skills = append(skills, ref.Skill)
-	}
-	if len(skills) == 0 {
-		return nil
-	}
-	return skills
-}
-
-func extractFrontmatterPluginReferences(parsedFrontmatter *FrontmatterConfig) []PluginReference {
-	if len(parsedFrontmatter.PluginReferences) == 0 {
-		return nil
-	}
-	return append([]PluginReference(nil), parsedFrontmatter.PluginReferences...)
-}
-
-// mergeFrontmatterPluginReferences merges the main workflow's structured plugin references
-// with plugin specs imported from shared workflows.
-func mergeFrontmatterPluginReferences(parsedFrontmatter *FrontmatterConfig, importedPlugins []string, importedPluginObjects []map[string]any) []PluginReference {
-	refs := extractFrontmatterPluginReferences(parsedFrontmatter)
-	for _, imported := range importedPlugins {
-		refs = append(refs, PluginReference{Plugin: imported})
-	}
-	for _, imported := range importedPluginObjects {
-		refs = append(refs, parseRawPluginReferences([]any{imported})...)
-	}
-	return refs
-}
-
-func extractFrontmatterSkillReferences(parsedFrontmatter *FrontmatterConfig) []SkillReference {
-	if len(parsedFrontmatter.SkillReferences) == 0 {
-		return nil
-	}
-	return append([]SkillReference(nil), parsedFrontmatter.SkillReferences...)
-}
-
 // extractYAMLSections extracts YAML configuration sections from frontmatter
 func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData *WorkflowData) error {
 	workflowBuilderLog.Print("Extracting YAML sections from frontmatter")
 
-	workflowData.On = c.extractTopLevelYAMLSection(frontmatter, "on")
-	workflowData.scheduleSources = slices.Clone(c.scheduleSources)
-	workflowData.HasDispatchItemNumber = extractDispatchItemNumber(frontmatter)
-	workflowData.Permissions = c.extractPermissions(frontmatter)
-	workflowData.Network = c.extractTopLevelYAMLSection(frontmatter, "network")
+	workflowData.Triggers.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
+	workflowData.Permissions = extractPermissions(frontmatter)
 	workflowData.ConcurrencyJobDiscriminator = extractConcurrencyJobDiscriminator(frontmatter)
 	if workflowData.Concurrency == "" {
 		workflowData.Concurrency = c.extractConcurrencySection(frontmatter)
 	}
 	workflowData.RunName = c.extractTopLevelYAMLSection(frontmatter, "run-name")
-	workflowData.Env = c.extractTopLevelYAMLSection(frontmatter, "env")
+	workflowData.Env.YAML = c.extractTopLevelYAMLSection(frontmatter, "env")
 
-	ifCondition, err := c.extractIfCondition(frontmatter)
+	ifCondition, conclusionCondition, err := c.extractIfCondition(frontmatter)
 	if err != nil {
 		return err
 	}
 	workflowData.If = ifCondition
-
-	// Populate timeout-minutes from typed frontmatter.
-	if workflowData.ParsedFrontmatter.TimeoutMinutes != nil {
-		if v := workflowData.ParsedFrontmatter.TimeoutMinutes.String(); v != "" {
-			workflowData.TimeoutMinutes = "timeout-minutes: " + v
-		}
-	}
+	workflowData.Triggers.WorkflowRunFilter = conclusionCondition
 
 	workflowData.RunsOn = c.extractTopLevelYAMLSection(frontmatter, "runs-on")
 	if runsOn, ok := frontmatter["runs-on"]; ok {
@@ -203,37 +148,4 @@ func (c *Compiler) extractConcurrencySection(frontmatter map[string]any) string 
 	// Use a minimal temporary frontmatter containing only the concurrency key to avoid
 	// copying the entire (potentially large) frontmatter map.
 	return c.extractTopLevelYAMLSection(map[string]any{"concurrency": cleanMap}, "concurrency")
-}
-
-// extractDispatchItemNumber reports whether the frontmatter's on.workflow_dispatch
-// trigger exposes an item_number input. This is the signature produced by the label
-// trigger shorthand (e.g. "on: pull_request labeled my-label"). Reading the
-// structured map avoids re-parsing the rendered YAML string later.
-func extractDispatchItemNumber(frontmatter map[string]any) bool {
-	onVal, ok := frontmatter["on"]
-	if !ok {
-		return false
-	}
-	onMap, ok := onVal.(map[string]any)
-	if !ok {
-		return false
-	}
-	wdVal, ok := onMap["workflow_dispatch"]
-	if !ok {
-		return false
-	}
-	wdMap, ok := wdVal.(map[string]any)
-	if !ok {
-		return false
-	}
-	inputsVal, ok := wdMap["inputs"]
-	if !ok {
-		return false
-	}
-	inputsMap, ok := inputsVal.(map[string]any)
-	if !ok {
-		return false
-	}
-	_, ok = inputsMap["item_number"]
-	return ok
 }

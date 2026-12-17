@@ -487,9 +487,9 @@ func TestValidateStrictMode(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.SetStrictMode(tt.strictMode)
-			err := compiler.validateStrictMode(tt.frontmatter, tt.networkPermissions)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: tt.strictMode})
+			features, _ := tt.frontmatter["features"].(map[string]any)
+			err := compiler.validateStrictMode(tt.frontmatter, tt.networkPermissions, features)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -555,9 +555,9 @@ func TestValidateStrictModeEdgeCases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.SetStrictMode(true)
-			err := compiler.validateStrictMode(tt.frontmatter, tt.networkPermissions)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
+			features, _ := tt.frontmatter["features"].(map[string]any)
+			err := compiler.validateStrictMode(tt.frontmatter, tt.networkPermissions, features)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -884,7 +884,8 @@ func TestValidateStrictDisableXPIA(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
-			err := compiler.validateStrictDisableXPIA(tt.frontmatter)
+			features, _ := tt.frontmatter["features"].(map[string]any)
+			err := compiler.validateStrictDisableXPIA(features)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")

@@ -72,22 +72,16 @@ models:
 	data, err := compiler.ParseWorkflowFile(workflowPath)
 	require.NoError(t, err)
 
-	mp := data.Slices.ModelPolicy
+	mp := data.ModelPolicy
 	assert.Equal(t, []string{"copilot/gpt-5.6*"}, mp.Aliases["team"], "first import alias should win")
-	assert.Equal(t, mp.Aliases, data.ModelMappings)
 	// copilot/gpt-5* conflicts with blocked copilot/gpt-5-pro, so only copilot/claude-sonnet* remains.
 	assert.Equal(t, []string{"copilot/claude-sonnet*"}, mp.Allowed)
-	assert.Equal(t, mp.Allowed, data.ModelPolicyAllowed)
 	assert.Equal(t, []string{"copilot/gpt-5-pro"}, mp.Blocked)
-	assert.Equal(t, mp.Blocked, data.ModelPolicyBlocked)
 	require.NotNil(t, mp.DefaultPricing)
 	assert.InDelta(t, 2.0, mp.DefaultPricing.Input, 1e-9)
-	assert.Equal(t, mp.DefaultPricing, data.DefaultAiCreditsPricing)
 	require.NotNil(t, mp.Costs)
-	assert.Equal(t, mp.Costs, data.ModelCosts)
-	assert.Equal(t, mp.Costs, data.ModelCostOverrides)
 	assert.True(t, mp.ImportedRouterDisabled)
-	assert.True(t, data.EngineConfig.ModelRoutingDisabled)
+	assert.True(t, data.Engine.ModelRoutingDisabled)
 	require.Len(t, mp.ImportFacts, 3)
 	assert.Equal(t, []modelpolicy.ImportFact{
 		{Path: "shared/first.md", ModelDeclared: true, Model: "", RouterDisabled: false},
@@ -123,28 +117,7 @@ imports:
 		require.NoError(t, err)
 	})
 	assert.Contains(t, stderr, "models.allowed must be an array")
-	assert.Positive(t, compiler.GetWarningCount())
-}
-
-func TestModelPolicySlice_DryRunSuppressesAdaptiveRouting(t *testing.T) {
-	data := &WorkflowData{
-		AdaptiveRouting:   true,
-		ParsedFrontmatter: &FrontmatterConfig{},
-		Slices: FeatureSlices{
-			ModelPolicy: modelpolicy.Resolved{
-				AdaptiveRouting: true,
-			},
-		},
-	}
-
-	compiler := NewCompiler()
-	compiler.SetDryRun(true)
-	dry := compiler.dryRunWorkflowData(data)
-
-	assert.False(t, dry.Slices.ModelPolicy.AdaptiveRouting)
-	assert.False(t, dry.AdaptiveRouting)
-	assert.True(t, data.Slices.ModelPolicy.AdaptiveRouting, "dry-run must not mutate original slice")
-	assert.True(t, data.AdaptiveRouting, "dry-run must not mutate original WorkflowData")
+	assert.Positive(t, compiler.BatchReport().WarningCount)
 }
 
 func TestParseFrontmatterConfig_IgnoresRetiredModelSections(t *testing.T) {
@@ -194,6 +167,20 @@ models: "invalid"
 			assert.Equal(t, "copilot", engineID)
 		})
 	}
+}
+
+func TestModelPolicySlice_PolicyErrorPrecedesAdaptive(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nengine: copilot\n---\nRun.\n"
+	compiler := NewCompiler()
+	path := filepath.Join(t.TempDir(), "workflow.md")
+	parsed, err := compiler.parseStringFrontmatter(source, path)
+	require.NoError(t, err)
+	// Exercise semantic validation independently of the frontmatter schema.
+	ctx := newWorkflowBuildContext(parsed)
+	ctx.frontmatter.Frontmatter["models"] = "invalid"
+	ctx.frontmatter.Frontmatter["model-routing"] = map[string]any{"adaptive": "invalid"}
+	err = compiler.setupWorkflowBuildContext(ctx)
+	require.ErrorContains(t, err, "models must be an object")
 }
 
 func TestModelPolicySlice_EmittedLockContainsNormalizedProviderPricing(t *testing.T) {

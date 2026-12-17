@@ -31,10 +31,7 @@ export GH_AW_NVX_HOST_WORKSPACE="${GITHUB_WORKSPACE}"
 export GH_AW_NVX_HOST_HOME="${HOME}"`
 }
 
-func generateNVXAssetCollectionStep(data *WorkflowData) GitHubActionStep {
-	if !isNVXRuntime(data) || data.UseSamples {
-		return nil
-	}
+func generateNVXAssetCollectionStep() GitHubActionStep {
 	return GitHubActionStep{
 		"      - name: Collect NVX guest outputs and remove runtime assets",
 		"        if: always()",

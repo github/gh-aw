@@ -11,7 +11,7 @@ import (
 
 const gatewayProvenanceJobName = "gateway_provenance"
 
-func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
+func (c *Compiler) addGatewayProvenanceJob(engines engineBinding, jobs *JobManager, data *WorkflowData) error {
 	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
@@ -23,9 +23,9 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 		return errors.New("setup action reference is required for gateway provenance verification")
 	}
 	// Identity verification must not mint user-configured App or OTLP credentials.
-	setupData := &WorkflowData{Name: data.Name, WorkflowID: data.WorkflowID, ParsedFrontmatter: &FrontmatterConfig{}}
+	setupData := &WorkflowData{DisplayName: data.DisplayName, WorkflowID: data.WorkflowID}
 	steps := c.generateCheckoutActionsFolder(data)
-	steps = append(steps, c.generateSetupStepForJob(gatewayProvenanceJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	steps = append(steps, c.generateBoundSetupStep(engines, gatewayProvenanceJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")...)
 	steps = append(steps,
 		"      - name: Verify CAO App provenance\n",
 		"        id: verify-gateway-provenance\n",
@@ -43,14 +43,14 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 		"          script: |\n",
 		generateGitHubScriptWithRequire("check_gateway_provenance.cjs"),
 	)
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
 	}
-	return c.jobManager.AddJob(&Job{
+	return jobs.AddJob(&Job{
 		Name:           gatewayProvenanceJobName,
 		DisplayName:    "Verify CAO App provenance",
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
-		Permissions:    NewPermissionsContentsRead().RenderToYAML(),
+		Permissions:    NewPermissionsContentsRead(),
 		TimeoutMinutes: 5,
 		Steps:          steps,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-provenance.outputs.verified }}"},

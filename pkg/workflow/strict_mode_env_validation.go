@@ -8,7 +8,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -16,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
 // Keep credential classification separate from named-secret extraction, which
@@ -61,17 +61,24 @@ func (c *Compiler) validateEnvSecrets(frontmatter map[string]any) error {
 }
 
 func (c *Compiler) validateEarlyEnvSecrets(frontmatter map[string]any) error {
+	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+	return engineResolution{c, c.engineBinding}.validateEarlyEnvSecretsForEngine(frontmatter, mainEngine)
+}
+
+func (c engineResolution) validateEarlyEnvSecretsForEngine(frontmatter map[string]any, mainEngine decodedMainEngine) error {
 	if frontmatterDeclaresImports(frontmatter) {
 		// Validate the full top-level env after imported values have been merged.
 		return nil
 	}
-	_, config, _ := c.ExtractEngineConfig(frontmatter)
-	if config != nil && len(config.FallbackModels) > 0 {
-		strictModeValidationLog.Printf("Fallback models configured (%d); deferring engine.env secret validation until imports are merged", len(config.FallbackModels))
+	if mainEngine.config != nil && len(mainEngine.config.FallbackModels) > 0 {
+		strictModeValidationLog.Printf("Fallback models configured (%d); deferring engine.env secret validation until imports are merged", len(mainEngine.config.FallbackModels))
 		// Provider aliases are not available until imports have been merged.
 		return c.validateEnvSecretsSection(frontmatter, "env", nil)
 	}
-	return c.validateEnvSecrets(frontmatter)
+	if err := c.validateEnvSecretsSection(frontmatter, "env", nil); err != nil {
+		return err
+	}
+	return c.validateEngineEnvSecrets(mainEngine, BuiltinModelAliases())
 }
 
 func (c *Compiler) validateEnvSecretsWithModels(frontmatter map[string]any, models map[string][]string) error {
@@ -79,41 +86,45 @@ func (c *Compiler) validateEnvSecretsWithModels(frontmatter map[string]any, mode
 	if err := c.validateEnvSecretsSection(frontmatter, "env", nil); err != nil {
 		return err
 	}
-	return c.validateEngineEnvSecretsWithModels(frontmatter, models)
+	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+	return engineResolution{c, c.engineBinding}.validateEngineEnvSecrets(mainEngine, models)
 }
 
-func (c *Compiler) validateEngineEnvSecretsWithModels(frontmatter map[string]any, models map[string][]string) error {
-	// Check engine.env section when engine is in object format
-	if engineValue, exists := frontmatter["engine"]; exists {
-		if engineObj, ok := engineValue.(map[string]any); ok {
-			// Determine which env var keys may carry secrets: those that the engine itself
-			// requires (e.g. COPILOT_GITHUB_TOKEN for the copilot engine).
-			// The second return value is *EngineConfig (not an error); we only need the engine ID.
-			engineSetting, engineConfig, model := c.ExtractEngineConfig(frontmatter)
-			allowedEnvVarKeys := c.getEngineBaseEnvVarKeys(engineSetting)
-			if engineConfig != nil && len(engineConfig.FallbackModels) > 0 {
-				data := &WorkflowData{EngineConfig: engineConfig, Model: model, ModelMappings: models}
-				strictModeValidationLog.Printf("Adding fallback provider secret keys to engine.env allowlist for engine=%s", engineSetting)
-				for _, name := range fallbackProviderSecretNames(data) {
-					allowedEnvVarKeys[name] = struct{}{}
-				}
+func (c engineResolution) validateEngineEnvSecrets(mainEngine decodedMainEngine, models map[string][]string) error {
+	if len(mainEngine.authoredEnv) == 0 {
+		return nil
+	}
+	// Determine which env var keys may carry secrets: those that the engine itself
+	// requires (e.g. COPILOT_GITHUB_TOKEN for the copilot engine).
+	allowedEnvVarKeys := c.engines.getEngineBaseEnvVarKeys(mainEngine.setting)
+	if mainEngine.config != nil && len(mainEngine.config.FallbackModels) > 0 {
+		// Snapshot EngineConfig with the authored engine setting so post-resolution
+		// defaulting of engineConfig.ID does not alter the authored allowlist lookup.
+		authoredConfig := *mainEngine.config
+		authoredConfig.ID = mainEngine.setting
+		data := &WorkflowData{
+			Engine:            &authoredConfig,
+			Model:             mainEngine.model,
+			EngineDefinitions: EngineDefinitions{ByID: c.engines.engineCatalog.definitions},
+			ModelPolicy:       modelpolicy.Resolved{Aliases: models},
+		}
+		strictModeValidationLog.Printf("Adding fallback provider secret keys to engine.env allowlist for engine=%s", mainEngine.setting)
+		for _, name := range fallbackProviderSecretNames(c.enginePins().settings(data)) {
+			if allowedEnvVarKeys == nil {
+				allowedEnvVarKeys = make(map[string]struct{})
 			}
-
-			if err := c.validateEnvSecretsSection(engineObj, "engine.env", allowedEnvVarKeys); err != nil {
-				return err
-			}
+			allowedEnvVarKeys[name] = struct{}{}
 		}
 	}
-
-	return nil
+	return c.validateEnvSecretsMap(mainEngine.authoredEnv, "engine.env", allowedEnvVarKeys)
 }
 
-func (c *Compiler) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) error {
-	return c.withEffectiveStrictMode(ctx.frontmatter.Frontmatter, func() error {
-		cfg := ctx.workflowData.EngineConfig
+func (c engineResolution) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) error {
+	return c.withStrictMode(c.workflowStrict(ctx.workflowData), func() error {
+		cfg := ctx.workflowData.Engine
 		if frontmatterDeclaresImports(ctx.frontmatter.Frontmatter) || (cfg != nil && len(cfg.FallbackModels) > 0) {
 			// Top-level env was already checked before imports were merged.
-			if err := c.validateEngineEnvSecretsWithModels(ctx.frontmatter.Frontmatter, ctx.workflowData.ModelMappings); err != nil {
+			if err := c.validateEngineEnvSecrets(ctx.engineSetup.mainEngine, ctx.workflowData.ModelPolicy.Aliases); err != nil {
 				return err
 			}
 		}
@@ -122,7 +133,7 @@ func (c *Compiler) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) e
 			if err != nil {
 				return fmt.Errorf("invalid expression in 'engine.env' section: %w", err)
 			}
-			if c.strictMode && len(credentialRefs) > 0 && !awfSupportsExcludeEnv(getFirewallConfig(ctx.workflowData)) {
+			if c.effectiveStrictMode() && len(credentialRefs) > 0 && !awfSupportsExcludeEnv(getFirewallConfig(ctx.workflowData)) {
 				return fmt.Errorf("strict mode: secret configuration in 'engine.env' requires AWF %s or newer to keep secrets out of the agent container. Set sandbox.agent.version to %s or newer", constants.AWFExcludeEnvMinVersion, constants.AWFExcludeEnvMinVersion)
 			}
 		}
@@ -133,12 +144,12 @@ func (c *Compiler) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) e
 // getEngineBaseEnvVarKeys returns the set of env var key names that the named engine
 // supports as defined in the AWF specification. These keys are allowed to carry secrets
 // in engine.env overrides.
-func (c *Compiler) getEngineBaseEnvVarKeys(engineID string) map[string]struct {
+func (c engineBinding) getEngineBaseEnvVarKeys(engineID string) map[string]struct {
 } {
 	if engineID == "" {
 		return nil
 	}
-	engine, err := c.engineRegistry.GetEngine(engineID)
+	engine, err := c.engineRegistry.GetEngine(c.engineRuntimeID(engineID))
 	if err != nil {
 		strictModeValidationLog.Printf("Could not look up engine '%s' for env-key allowlist: %v", engineID, err)
 		return nil
@@ -183,20 +194,28 @@ func (c *Compiler) validateEnvSecretsSection(config map[string]any, sectionName 
 		return nil
 	}
 
-	// Convert to map[string]string for secret extraction, skipping keys whose secrets
-	// are explicitly allowed (e.g. engine env var overrides in engine.env).
+	// Convert to map[string]string for secret extraction.
 	envStrings := make(map[string]string)
 	for key, value := range envMap {
-		if allowedEnvVarKeys != nil && setutil.Contains(allowedEnvVarKeys, key) {
-			strictModeValidationLog.Printf("Skipping allowed engine env var key in %s: %s", sectionName, key)
-			continue
-		}
 		if strValue, ok := value.(string); ok {
 			envStrings[key] = strValue
 		}
 	}
+	return c.validateEnvSecretsMap(envStrings, sectionName, allowedEnvVarKeys)
+}
 
-	secretRefs, err := credentialExpressionsFromMap(envStrings)
+func (c *Compiler) validateEnvSecretsMap(envStrings map[string]string, sectionName string, allowedEnvVarKeys map[string]struct {
+}) error {
+	filtered := make(map[string]string, len(envStrings))
+	for key, value := range envStrings {
+		if allowedEnvVarKeys != nil && setutil.Contains(allowedEnvVarKeys, key) {
+			strictModeValidationLog.Printf("Skipping allowed engine env var key in %s: %s", sectionName, key)
+			continue
+		}
+		filtered[key] = value
+	}
+
+	secretRefs, err := credentialExpressionsFromMap(filtered)
 	if err != nil {
 		return fmt.Errorf("invalid expression in '%s' section: %w", sectionName, err)
 	}
@@ -208,7 +227,7 @@ func (c *Compiler) validateEnvSecretsSection(config map[string]any, sectionName 
 	strictModeValidationLog.Printf("Found %d credential expression(s) in %s section: %v", len(secretRefs), sectionName, secretRefs)
 
 	// In strict mode, this is an error
-	if c.strictMode {
+	if c.effectiveStrictMode() {
 		if sectionName == "engine.env" {
 			// engine.env secrets are excluded from the agent sandbox via awf --exclude-env
 			// (requires AWF v0.25.3+), so they are not leaked, but strict mode still requires
@@ -232,6 +251,6 @@ func (c *Compiler) warnEnvSecrets(sectionName string, secretRefs []string) {
 	} else {
 		warningMsg = fmt.Sprintf("secrets detected in '%s' section will be leaked to the agent container. Found: %s. Consider using engine-specific secret configuration instead.", sectionName, strings.Join(secretRefs, ", "))
 	}
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+	c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 	c.IncrementWarningCount()
 }

@@ -14,8 +14,6 @@ import (
 )
 
 func TestResolveRuntimes_ImportsAndMainOnlySeparation(t *testing.T) {
-	c := NewCompiler()
-
 	mainCfg, err := decodeMainRuntimes(map[string]any{
 		"runtimes": map[string]any{
 			"python": map[string]any{"version": "3.12"},
@@ -24,7 +22,9 @@ func TestResolveRuntimes_ImportsAndMainOnlySeparation(t *testing.T) {
 	require.NoError(t, err)
 
 	imports := &parser.ImportsResult{
+		EnginePrerequisites: map[string]parser.EnginePrerequisites{"detector": {FrontmatterIndex: 1}},
 		Frontmatters: []parser.ImportedFrontmatter{
+			{Path: "shared/empty.md"},
 			{
 				Path: "shared/node.md",
 				Frontmatter: map[string]any{
@@ -49,8 +49,10 @@ func TestResolveRuntimes_ImportsAndMainOnlySeparation(t *testing.T) {
 		},
 	}
 
-	resolved, err := c.resolveRuntimes(mainCfg, imports)
+	resolved, prerequisites, err := resolveRuntimes(mainCfg, imports)
 	require.NoError(t, err)
+	assert.Equal(t, "22", prerequisites["detector"].Runtimes["node"].Version)
+	assert.NotContains(t, prerequisites["detector"].Runtimes, "python")
 	assert.True(t, resolved.RunInstallScripts)
 	assert.Equal(t, "24", resolved.Merged["node"].Version)
 	assert.Equal(t, "3.12", resolved.Merged["python"].Version)
@@ -60,7 +62,6 @@ func TestResolveRuntimes_ImportsAndMainOnlySeparation(t *testing.T) {
 }
 
 func TestResolveRuntimes_WrapsImportDecodeError(t *testing.T) {
-	c := NewCompiler()
 	imports := &parser.ImportsResult{
 		Frontmatters: []parser.ImportedFrontmatter{
 			{
@@ -74,15 +75,15 @@ func TestResolveRuntimes_WrapsImportDecodeError(t *testing.T) {
 		},
 	}
 
-	_, err := c.resolveRuntimes(runtimes.Config{}, imports)
+	_, _, err := resolveRuntimes(runtimes.Config{}, imports)
 	require.Error(t, err)
 	require.ErrorContains(t, err, `import "shared/bad-runtimes.md"`)
 	require.ErrorContains(t, err, "runtimes.node.version")
 }
 
-func TestParseFrontmatterConfig_RuntimesRedirectsThroughSlice(t *testing.T) {
+func TestDecodeMainRuntimes(t *testing.T) {
 	t.Run("rejects malformed runtimes with frontmatterConfigError", func(t *testing.T) {
-		_, err := ParseFrontmatterConfig(map[string]any{
+		_, err := decodeMainRuntimes(map[string]any{
 			"runtimes": map[string]any{
 				"node": map[string]any{"version": true},
 			},
@@ -100,16 +101,17 @@ func TestParseFrontmatterConfig_RuntimesRedirectsThroughSlice(t *testing.T) {
 				"node": map[string]any{"version": 22},
 			},
 		}
-		cfg, err := ParseFrontmatterConfig(fm)
+		cfg, err := decodeMainRuntimes(fm)
 		require.NoError(t, err)
-		require.NotNil(t, cfg.RuntimesTyped)
-		require.NotNil(t, cfg.RuntimesTyped.Node)
-		assert.Equal(t, "22", cfg.RuntimesTyped.Node.Version)
+		assert.Equal(t, "22", cfg.Entries["node"].Version)
 		assert.Equal(t, 22, fm["runtimes"].(map[string]any)["node"].(map[string]any)["version"])
+		core, err := ParseFrontmatterConfig(fm)
+		require.NoError(t, err)
+		assert.NotContains(t, core.ToMap(), runtimes.FieldName)
 	})
 }
 
-func TestParseWorkflowFile_RuntimesSliceAndCompatViews(t *testing.T) {
+func TestParseWorkflowFile_RuntimesSlice(t *testing.T) {
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
 	sharedDir := filepath.Join(workflowsDir, "shared")
@@ -145,23 +147,14 @@ Test workflow body.
 	require.NoError(t, err)
 
 	// Slice holds merged, main-only, and install-scripts views.
-	assert.True(t, data.Slices.Runtimes.RunInstallScripts)
-	assert.Equal(t, "22", data.Slices.Runtimes.Merged["node"].Version)
-	assert.Equal(t, "3.12", data.Slices.Runtimes.Merged["python"].Version)
-	assert.Len(t, data.Slices.Runtimes.Main, 1)
-	assert.Equal(t, "3.12", data.Slices.Runtimes.Main["python"].Version)
-	assert.NotContains(t, data.Slices.Runtimes.Main, "node")
+	assert.True(t, data.Runtimes.RunInstallScripts)
+	assert.Equal(t, "22", data.Runtimes.Merged["node"].Version)
+	assert.Equal(t, "3.12", data.Runtimes.Merged["python"].Version)
+	assert.Len(t, data.Runtimes.Main, 1)
+	assert.Equal(t, "3.12", data.Runtimes.Main["python"].Version)
+	assert.NotContains(t, data.Runtimes.Main, "node")
 
-	// Compatibility views on WorkflowData and ParsedFrontmatter match legacy expectations.
-	assert.True(t, data.RunInstallScripts)
-	assert.Equal(t, map[string]any{"version": "22", "run-install-scripts": true}, data.Runtimes["node"])
-	assert.Equal(t, map[string]any{"version": "3.12"}, data.Runtimes["python"])
-
-	require.NotNil(t, data.ParsedFrontmatter)
-	require.NotNil(t, data.ParsedFrontmatter.RuntimesTyped)
-	require.NotNil(t, data.ParsedFrontmatter.RuntimesTyped.Python)
-	assert.Equal(t, "3.12", data.ParsedFrontmatter.RuntimesTyped.Python.Version)
-	assert.Nil(t, data.ParsedFrontmatter.RuntimesTyped.Node, "main-only typed view must not inherit imported node runtime")
+	assert.Equal(t, "22", resolveNodeSetupVersion(data))
 }
 
 func TestParseWorkflowFile_RuntimesRelaxedExternalMarkdownImport(t *testing.T) {
@@ -229,8 +222,7 @@ Test workflow body.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
-	assert.Equal(t, "22", data.Slices.Runtimes.Merged["node"].Version)
-	assert.Equal(t, map[string]any{"version": "22"}, data.Runtimes["node"])
-	assert.NotContains(t, data.Runtimes, "python")
-	assert.True(t, data.RunInstallScripts)
+	assert.Equal(t, "22", data.Runtimes.Merged["node"].Version)
+	assert.NotContains(t, data.Runtimes.Merged, "python")
+	assert.True(t, data.Runtimes.RunInstallScripts)
 }

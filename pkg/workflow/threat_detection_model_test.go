@@ -62,15 +62,14 @@ func TestDetectionModelOverridePrecedence(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					t.Setenv(compilerenv.DefaultDetectionModel, tc.compilerModel)
 					data := &WorkflowData{
-						AI:           engineID,
-						Model:        tc.mainModel,
-						EngineConfig: &EngineConfig{ID: engineID},
+						Model:  tc.mainModel,
+						Engine: &EngineConfig{ID: engineID},
 						SafeOutputs: &SafeOutputsConfig{
 							ThreatDetection: &ThreatDetectionConfig{Model: tc.detectionModel},
 						},
 					}
 					for name, build := range map[string]func(*WorkflowData) []string{
-						"inline":   compiler.buildDetectionEngineExecutionStep,
+
 						"external": compiler.buildExternalDetectorExecutionStep,
 					} {
 						t.Run(name, func(t *testing.T) {
@@ -194,7 +193,7 @@ safe-outputs:
 				lock := compileWorkflowAndReadLock(t, source)
 				detection := extractJobSection(lock, "detection")
 				wants := tc.wantContains
-				if external && tc.wantBundledContains != nil {
+				if tc.wantBundledContains != nil {
 					wants = tc.wantBundledContains
 				}
 				for _, want := range wants {

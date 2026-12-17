@@ -6,56 +6,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestParseRuntimesConfig_GhAw(t *testing.T) {
-	config, err := parseRuntimesConfig(map[string]any{
-		"gh-aw": map[string]any{
-			"version": "v9.9.9",
-		},
-	})
-	require.NoError(t, err)
-	require.NotNil(t, config)
-	require.NotNil(t, config.GhAw)
-	assert.Equal(t, "v9.9.9", config.GhAw.Version)
-}
-
-func TestRuntimesConfigToMap_GhAw(t *testing.T) {
-	result := runtimesConfigToMap(&RuntimesConfig{
-		GhAw: &RuntimeConfig{
-			Version:       "v1.2.3",
-			If:            "github.event_name == 'push'",
-			ActionRepo:    "github/gh-aw-actions/setup-cli",
-			ActionVersion: "v0.72.1",
-		},
-	})
-
-	ghAwRaw, ok := result["gh-aw"]
-	require.True(t, ok)
-	ghAw, ok := ghAwRaw.(map[string]any)
-	require.True(t, ok)
-	assert.Equal(t, "v1.2.3", ghAw["version"])
-	assert.Equal(t, "github.event_name == 'push'", ghAw["if"])
-	assert.Equal(t, "github/gh-aw-actions/setup-cli", ghAw["action-repo"])
-	assert.Equal(t, "v0.72.1", ghAw["action-version"])
-}
-
 func TestDetectRuntimeFromCommand_GhAw(t *testing.T) {
-	originalVersion := GetVersion()
-	originalRelease := IsRelease()
-	t.Cleanup(func() {
-		SetVersion(originalVersion)
-		SetIsRelease(originalRelease)
-	})
-
 	t.Run("release build uses compiler version", func(t *testing.T) {
-		SetVersion("v9.9.9")
-		SetIsRelease(true)
-
 		requirements := make(map[string]*RuntimeRequirement)
-		detectRuntimeFromCommand("gh aw add https://github.com/githubnext/agentics/blob/main/workflows/ci-doctor.md", requirements)
+		detectRuntimeFromCommand("gh aw add https://github.com/githubnext/agentics/blob/main/workflows/ci-doctor.md", requirements, "v9.9.9")
 
 		req, ok := requirements["gh-aw"]
 		require.True(t, ok)
@@ -63,11 +22,8 @@ func TestDetectRuntimeFromCommand_GhAw(t *testing.T) {
 	})
 
 	t.Run("dev build uses current build version", func(t *testing.T) {
-		SetVersion("dev-build-sha")
-		SetIsRelease(false)
-
 		requirements := make(map[string]*RuntimeRequirement)
-		detectRuntimeFromCommand("gh aw add https://github.com/githubnext/agentics/blob/main/workflows/ci-doctor.md", requirements)
+		detectRuntimeFromCommand("gh aw add https://github.com/githubnext/agentics/blob/main/workflows/ci-doctor.md", requirements, "dev-build-sha")
 
 		req, ok := requirements["gh-aw"]
 		require.True(t, ok)
@@ -76,11 +32,7 @@ func TestDetectRuntimeFromCommand_GhAw(t *testing.T) {
 }
 
 func TestGetDomainsFromRuntimes_GhAw(t *testing.T) {
-	domains := getDomainsFromRuntimes(map[string]any{
-		"gh-aw": map[string]any{
-			"version": "v0.72.1",
-		},
-	})
+	domains := getDomainsFromRuntimes(map[string]runtimes.Entry{"gh-aw": {Version: "v0.72.1"}})
 
 	assert.Contains(t, domains, "github.com")
 	assert.Contains(t, domains, "github.github.com")
@@ -215,7 +167,7 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseUsesWorkflowDataPin(t *testing.T)
 func TestGenerateAgenticWorkflowsInstallStepUsesCompilerActionCache(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	compiler := NewCompiler(WithVersion("v1.2.3"))
-	compiler.SetActionMode(ActionModeRelease)
+	compiler.actionMode = ActionModeRelease
 	require.True(t, compiler.GetSharedActionCache().Set("github/gh-aw-actions/setup-cli", "v1.2.3", sha))
 
 	var yaml strings.Builder

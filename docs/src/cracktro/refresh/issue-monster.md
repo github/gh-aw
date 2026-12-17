@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-issue-monster
-description: Recompute the measured data on the cracktro "Issue Monster" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Issue Monster" slide and update deck/issue-monster.js.
 ---
 
 # Refresh: Issue Monster
 
-Recompute with `issue-monster.sh`, then patch `deck.js`. Read-only on GitHub; edit only the files listed in step 5.
+Recompute with `issue-monster.sh`, then patch `deck/issue-monster.js`. Read-only on GitHub; edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -16,7 +16,7 @@ Recompute with `issue-monster.sh`, then patch `deck.js`. Read-only on GitHub; ed
 ## 1. Slide
 
 - Heading: **Issue Monster** (`group: "data"`, right before Research · Assign · Observe). Kicker: "Issue Monster loves cookie issues".
-- Marker: `grep -n "// Issue Monster:" docs/public/cracktro/deck.js`, then use `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// Issue Monster:" docs/public/cracktro/deck/issue-monster.js`, then use `view_range`.
 - CSS prefix `qga-` (source pills, queue fates, gates, skip stamp, score rows, strip, month bars, token bracket). It reuses `.hff-sl`, `.sdd-panel`/`.sdd-ln` and the `.dhm`, `.dhm-k`, `.dhm-tl` and `.dhm-cap` strip from Docs that heal.
 - Data lives in the slide block:
   - `const MONTHS = [["Apr", picked, copilotMerged], ...]`; `BH` scales by the largest `picked` (`755`).
@@ -87,9 +87,9 @@ If the new numbers are lower than the baseline, suspect the query first: the com
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/issue-monster.js
 python3 -m http.server 4339 --bind 127.0.0.1 --directory docs/public   # async; open http://127.0.0.1:4339/cracktro/#issue-monster
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:' | grep -v 'w3.org/2000/svg'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/issue-monster.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:' | grep -v 'w3.org/2000/svg'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 

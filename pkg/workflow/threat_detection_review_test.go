@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -20,12 +20,12 @@ func TestBundledDetectionPartialEngineOverrides(t *testing.T) {
 			source := "---\non: push\nengine:\n  id: claude\n  version: '2.1.333'\n  model-provider: github\n  model-catalog: false\n  env:\n    SHARED: main\nsafe-outputs:\n  noop:\n  threat-detection:\n    engine:\n" + id + catalog + "      env:\n        SHARED: detection\n---\nInspect.\n"
 			data, err := NewCompiler().ParseWorkflowString(source, "partial.md")
 			require.NoError(t, err)
-			detector := buildExternalDetectorWorkflowData(data, "claude")
-			require.Equal(t, LLMProviderGitHub, detector.EngineConfig.LLMProvider)
-			require.Equal(t, "2.1.333", detector.EngineConfig.Version)
-			require.Equal(t, catalog == "", detector.EngineConfig.ModelCatalogDisabled)
-			require.Equal(t, "detection", detector.EngineConfig.Env["SHARED"])
-			require.Equal(t, "main", data.EngineConfig.Env["SHARED"])
+			detector := bundledDetectorSetup(data, "claude")
+			require.Equal(t, LLMProviderGitHub, detector.EngineConfig().LLMProvider)
+			require.Equal(t, "2.1.333", detector.EngineConfig().Version)
+			require.Equal(t, catalog == "", detector.EngineConfig().ModelCatalogDisabled)
+			require.Equal(t, "detection", detector.EngineConfig().Env["SHARED"])
+			require.Equal(t, "main", data.Engine.Env["SHARED"])
 			lock := compileWorkflowAndReadLock(t, source)
 			require.Contains(t, extractJobSection(lock, "detection"), "GH_AW_LLM_PROVIDER: github")
 		}
@@ -34,7 +34,7 @@ func TestBundledDetectionPartialEngineOverrides(t *testing.T) {
 
 func TestBundledDetectionGoogleReplacementModelIsolation(t *testing.T) {
 	for _, main := range []string{"gemini", "agy"} {
-		data := &WorkflowData{AI: main, Model: "gemini-native-model"}
+		data := &WorkflowData{Engine: &EngineConfig{ID: main}, Model: "gemini-native-model"}
 		require.Equal(t, data.Model, inheritedDetectionModel(data, main))
 		for _, replacement := range []string{"copilot", "claude", "codex"} {
 			require.Empty(t, inheritedDetectionModel(data, replacement))
@@ -48,14 +48,14 @@ func TestBundledDetectionGoogleReplacementModelIsolation(t *testing.T) {
 
 func TestBundledDetectionDisabledGoogleOIDCPermissions(t *testing.T) {
 	for _, telemetry := range []bool{false, true} {
-		data := &WorkflowData{AI: "gemini", EngineConfig: &EngineConfig{ID: "gemini", Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "gcp"}},
+		data := &WorkflowData{Engine: &EngineConfig{ID: "gemini", Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "gcp"}},
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true, Steps: []any{map[string]any{"run": "echo custom-scan"}}}}}
 		if telemetry {
-			data.Slices.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{}}
+			data.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{}}
 		}
-		job, err := NewCompiler().buildDetectionJob(data)
+		job, err := NewCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
 		require.NoError(t, err)
-		require.Equal(t, telemetry, strings.Contains(job.Permissions, "id-token: write"))
+		require.Equal(t, telemetry, strings.Contains(job.Permissions.RenderToYAML(), "id-token: write"))
 		require.Contains(t, strings.Join(job.Steps, ""), "custom-scan")
 		require.NotContains(t, strings.Join(job.Steps, ""), "Install Gemini CLI")
 	}
@@ -68,10 +68,10 @@ func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
 	require.NoError(t, err)
 	compiler.engineCatalog.Register(def)
 	require.NoError(t, compiler.engineRegistry.Register(engine))
-	data := &WorkflowData{AI: def.ID, EngineConfig: &EngineConfig{ID: def.ID}, Jobs: map[string]any{"prepare": nil},
+	data := &WorkflowData{Engine: &EngineConfig{ID: def.ID}, Jobs: map[string]any{"prepare": nil},
 		SafeOutputs:         &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true, Steps: []any{map[string]any{"run": "echo custom-scan"}}}},
-		enginePrerequisites: map[string]parser.EnginePrerequisites{def.ID: {PreAgentSteps: "pre-agent-steps:\n  - name: Engine prerequisite\n    run: echo ${{ needs.prepare.outputs.value }}\n    env:\n      KEY: ${{ secrets.SETUP_SECRET }}\n"}}}
-	job, err := compiler.buildDetectionJob(data)
+		EnginePrerequisites: map[string]enginePrerequisites{def.ID: {PreAgentSteps: "pre-agent-steps:\n  - name: Engine prerequisite\n    run: echo ${{ needs.prepare.outputs.value }}\n    env:\n      KEY: ${{ secrets.SETUP_SECRET }}\n"}}}
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "prepare")
 	content := strings.Join(job.Steps, "")
@@ -204,33 +204,31 @@ func TestBundledDetectionInheritsIndependentRuntimeSettings(t *testing.T) {
 
 func TestBundledDetectionPreservesExplicitlyClearedAPITarget(t *testing.T) {
 	data := &WorkflowData{
-		AI: "copilot",
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID:        "copilot",
 			APITarget: "api.example.com",
 		},
-		Features: map[string]any{"gh-aw-detection": true},
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			engineFields: map[string]any{"api-target": ""},
+			EngineFields: map[string]any{"api-target": ""},
 		}},
 	}
-	detector := buildExternalDetectorWorkflowData(data, "copilot")
-	require.Empty(t, detector.EngineConfig.APITarget)
-	require.Equal(t, "api.example.com", data.EngineConfig.APITarget)
+	detector := bundledDetectorSetup(data, "copilot")
+	require.Empty(t, detector.EngineConfig().APITarget)
+	require.Equal(t, "api.example.com", data.Engine.APITarget)
 }
 
 func TestBundledGeminiDetectionRejectsCustomCommand(t *testing.T) {
 	for _, location := range []string{"main", "detector"} {
 		t.Run(location, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:           "gemini",
-				EngineConfig: &EngineConfig{ID: "gemini"},
-				Features:     map[string]any{"gh-aw-detection": true},
-				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				Engine:         &EngineConfig{ID: "gemini"},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}},
+				SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			}
 			if location == "main" {
-				data.EngineConfig.Command = "/opt/gemini"
+				data.Engine.Command = "/opt/gemini"
 			} else {
 				data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "gemini", Command: "/opt/gemini"}
 			}

@@ -14,11 +14,11 @@ import (
 func TestFirewallArgsInCopilotEngine(t *testing.T) {
 	t.Run("no custom args uses only default flags", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Allowed: []string{"copilot"},
 				Firewall: &FirewallConfig{
 					Enabled: true,
@@ -27,7 +27,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -73,11 +73,11 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 
 	t.Run("custom args are included in AWF command", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Allowed: []string{"copilot"},
 				Firewall: &FirewallConfig{
 					Enabled: true,
@@ -87,7 +87,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -112,11 +112,11 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 
 	t.Run("custom args with spaces are properly escaped", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Args:    []string{"--message", "hello world", "--path", "/some/path with spaces"},
@@ -125,7 +125,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -142,11 +142,11 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 
 	t.Run("AWF uses chroot mode instead of individual binary mounts", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
@@ -154,7 +154,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -172,11 +172,11 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 
 	t.Run("AWF command includes image-tag with default version", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
@@ -184,7 +184,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -204,11 +204,11 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 	t.Run("AWF command includes image-tag with custom version", func(t *testing.T) {
 		customVersion := "v0.5.0"
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: customVersion,
@@ -217,7 +217,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -235,11 +235,11 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 
 	t.Run("skips docker-host-path-prefix probe and arg ref when AWF version is too old", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: "v0.25.42",
@@ -248,7 +248,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 		stepContent := requireCopilotExecutionStep(t, steps)
 
 		if strings.Contains(stepContent, `GH_AW_DOCKER_HOST_PATH_PREFIX_ARGS=""`) {
@@ -264,11 +264,11 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 
 	t.Run("AWF command includes ssl-bump flag when enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					SSLBump: true,
@@ -277,7 +277,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -289,21 +289,21 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 
 	t.Run("arc-dind uses daemon-visible paths and overlay mounts", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-			Tools:  map[string]any{"github": map[string]any{}},
-			NetworkPermissions: &NetworkPermissions{
+			Runner: runner.Config{Topology: runner.TopologyArcDind},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
 			},
+			Tools: NewTools(map[string]any{"github": map[string]any{}}),
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 		stepContent := requireCopilotExecutionStep(t, steps)
 
 		// docker-host-path-prefix must NOT be emitted — sysroot makes it unnecessary and it
@@ -383,11 +383,11 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 
 	t.Run("AWF command includes allow-urls with ssl-bump enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled:   true,
 					SSLBump:   true,
@@ -397,7 +397,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -418,11 +418,11 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 
 	t.Run("AWF command does not include allow-urls without ssl-bump", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled:   true,
 					SSLBump:   false, // SSL Bump disabled
@@ -432,7 +432,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 

@@ -399,9 +399,9 @@ func TestCacheMemoryStepsIncludeGitSetup(t *testing.T) {
 	parsedTools := NewTools(toolsMap)
 
 	data := &WorkflowData{
-		CacheMemoryConfig: cacheMemoryConfig,
-		ParsedTools:       parsedTools,
+		Tools: parsedTools,
 	}
+	data.Tools.Memory = memory.Config{Cache: cacheMemoryConfig}
 
 	var builder strings.Builder
 	generateCacheMemorySteps(&builder, data)
@@ -438,9 +438,9 @@ func TestCacheMemoryStepsIntegrityAwareKey(t *testing.T) {
 	parsedTools := NewTools(toolsMap)
 
 	data := &WorkflowData{
-		CacheMemoryConfig: cacheMemoryConfig,
-		ParsedTools:       parsedTools,
+		Tools: parsedTools,
 	}
+	data.Tools.Memory = memory.Config{Cache: cacheMemoryConfig}
 
 	var builder strings.Builder
 	generateCacheMemorySteps(&builder, data)
@@ -473,9 +473,9 @@ func TestCacheMemoryStepsNoPolicy(t *testing.T) {
 	parsedTools := NewTools(toolsMap)
 
 	data := &WorkflowData{
-		CacheMemoryConfig: cacheMemoryConfig,
-		ParsedTools:       parsedTools,
+		Tools: parsedTools,
 	}
+	data.Tools.Memory = memory.Config{Cache: cacheMemoryConfig}
 
 	var builder strings.Builder
 	generateCacheMemorySteps(&builder, data)
@@ -498,7 +498,7 @@ func TestCacheMemoryGitCommitSteps(t *testing.T) {
 	require.NoError(t, err, "Should extract cache-memory config")
 
 	data := &WorkflowData{
-		CacheMemoryConfig: cacheMemoryConfig,
+		Tools: &ToolsConfig{Memory: memory.Config{Cache: cacheMemoryConfig}},
 	}
 
 	var builder strings.Builder
@@ -519,10 +519,12 @@ func TestCacheMemoryGitCommitSteps(t *testing.T) {
 // do not get a git commit step.
 func TestCacheMemoryGitCommitSteps_RestoreOnlySkipped(t *testing.T) {
 	data := &WorkflowData{
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default", RestoreOnly: true},
-			},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default", RestoreOnly: true},
+				},
+			}},
 		},
 	}
 
@@ -535,13 +537,15 @@ func TestCacheMemoryGitCommitSteps_RestoreOnlySkipped(t *testing.T) {
 
 func TestCacheMemoryGitCommitSteps_ValidationGating(t *testing.T) {
 	data := &WorkflowData{
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "filtered", AllowedExtensions: []string{".json"}},
-				{ID: "unrestricted"},
-				{ID: "custom", Validation: &MemoryValidationConfig{}},
-				{ID: "read-only", RestoreOnly: true, AllowedExtensions: []string{".json"}},
-			},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "filtered", AllowedExtensions: []string{".json"}},
+					{ID: "unrestricted"},
+					{ID: "custom", Validation: &MemoryValidationConfig{}},
+					{ID: "read-only", RestoreOnly: true, AllowedExtensions: []string{".json"}},
+				},
+			}},
 		},
 	}
 
@@ -558,13 +562,15 @@ func TestCacheMemoryGitCommitSteps_ValidationGating(t *testing.T) {
 // run a best-effort git fsck/reseed step before upload to avoid ENOENT failures from corrupt .git stores.
 func TestCacheMemoryArtifactUploadAddsGitIntegrityCheck(t *testing.T) {
 	data := &WorkflowData{
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
+		},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default"},
+				},
+			}},
 		},
 	}
 
@@ -659,7 +665,7 @@ func TestCacheMemorySteps_PreAgentSanitizationEnvVar(t *testing.T) {
 	require.NoError(t, err, "Should extract cache-memory config")
 
 	data := &WorkflowData{
-		CacheMemoryConfig: cacheMemoryConfig,
+		Tools: &ToolsConfig{Memory: memory.Config{Cache: cacheMemoryConfig}},
 	}
 
 	var builder strings.Builder
@@ -706,7 +712,7 @@ func TestCacheMemorySteps_NoExtensionsNoSanitizationEnvVar(t *testing.T) {
 				"Default and explicit empty lists should allow all extensions")
 
 			data := &WorkflowData{
-				CacheMemoryConfig: cacheMemoryConfig,
+				Tools: &ToolsConfig{Memory: memory.Config{Cache: cacheMemoryConfig}},
 			}
 
 			var builder strings.Builder

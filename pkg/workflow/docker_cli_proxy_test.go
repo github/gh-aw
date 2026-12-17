@@ -17,16 +17,16 @@ func TestCollectDockerImages_CliProxy(t *testing.T) {
 
 	t.Run("includes cli-proxy image when gh-proxy mode is enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			AI: "claude",
-			NetworkPermissions: &NetworkPermissions{
+			Engine: &EngineConfig{ID: "claude"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: awfImageTag,
 				},
 			},
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"github": map[string]any{"mode": "gh-proxy"},
-			},
+			}),
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)
@@ -38,8 +38,8 @@ func TestCollectDockerImages_CliProxy(t *testing.T) {
 
 	t.Run("excludes cli-proxy image when gh-proxy mode is absent", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			AI: "claude",
-			NetworkPermissions: &NetworkPermissions{
+			Engine: &EngineConfig{ID: "claude"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: awfImageTag,
@@ -56,16 +56,16 @@ func TestCollectDockerImages_CliProxy(t *testing.T) {
 
 	t.Run("excludes cli-proxy image when AWF version is too old", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			AI: "claude",
-			NetworkPermissions: &NetworkPermissions{
+			Engine: &EngineConfig{ID: "claude"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: "v0.25.16", // older than AWFCliProxyMinVersion
 				},
 			},
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"github": map[string]any{"mode": "gh-proxy"},
-			},
+			}),
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)
@@ -80,16 +80,16 @@ func TestCollectDockerImages_CliProxy(t *testing.T) {
 	t.Run("cli-proxy image uses correct AWF image tag", func(t *testing.T) {
 		customTag := "0.26.0"
 		workflowData := &WorkflowData{
-			AI: "copilot",
-			NetworkPermissions: &NetworkPermissions{
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: customTag,
 				},
 			},
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"github": map[string]any{"mode": "gh-proxy"},
-			},
+			}),
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)

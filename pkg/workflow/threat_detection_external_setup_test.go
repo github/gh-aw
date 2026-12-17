@@ -4,7 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	yamlparser "github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -35,14 +36,17 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 	}}
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
-	c.engineCatalog.Register(def)
-	require.NoError(t, c.engineRegistry.Register(engine))
+	engines := c.newEngineBinding()
+	engines.engineCatalog.Register(def)
+	require.NoError(t, engines.engineRegistry.Register(engine))
 	td := &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: id}, Model: "copilot/gpt-5.2"}
-	data := &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", Version: "unrelated"},
-		Features: map[string]any{"gh-aw-detection": true}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: td},
-		Jobs: map[string]any{"prepare": nil, "Runtime": nil, "unused": nil},
-		enginePrerequisites: map[string]parser.EnginePrerequisites{id: {
-			Runtimes: map[string]any{"node": map[string]any{"version": "${{ needs.RUNTIME.outputs.node }}"}},
+	data := &WorkflowData{
+		Engine:         &EngineConfig{ID: "copilot", Version: "unrelated"},
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}},
+		SafeOutputs:    &SafeOutputsConfig{ThreatDetection: td},
+		Jobs:           map[string]any{"prepare": nil, "Runtime": nil, "unused": nil},
+		EnginePrerequisites: map[string]enginePrerequisites{id: {
+			Runtimes: map[string]runtimes.Entry{"node": {Version: "${{ needs.RUNTIME.outputs.node }}"}},
 			PreAgentSteps: `pre-agent-steps:
   - name: Prepare detector
     if: false
@@ -58,7 +62,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		if want == "" {
 			want = def.Version
 		}
-		job, err := c.buildDetectionJob(data)
+		job, err := c.assembleDetectionJob(engines, data, activationResult{hasActivation: true})
 		require.NoError(t, err)
 		require.ElementsMatch(t, []string{"agent", "activation", "prepare", "Runtime"}, job.Needs)
 		var steps []struct {
@@ -69,7 +73,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		}
 		// Read just the two renderer outputs; the job also includes comments
 		// and unrelated setup steps which aren't part of this contract.
-		setup := c.buildInstallDetectionEngineForExternalDetectorStep(data)
+		setup := c.installDetectorEngine(engines, data, id)
 		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(setup, "")), &steps))
 		found := false
 		for _, step := range steps {
@@ -82,7 +86,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		}
 		require.True(t, found)
 		steps = nil
-		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(c.buildExternalDetectorExecutionStep(data), "")), &steps))
+		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(c.executeDetectorEngine(engines, data, id), "")), &steps))
 		found = false
 		for _, step := range steps {
 			if step.ID == "detection_agentic_execution" {
@@ -93,10 +97,10 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		require.True(t, found)
 	}
 	delete(data.Jobs, "prepare")
-	_, err = c.buildDetectionJob(data)
+	_, err = c.assembleDetectionJob(engines, data, activationResult{hasActivation: true})
 	require.ErrorContains(t, err, `unknown job "prepare"`)
 
 	def.Behaviors.Execution = nil
-	_, err = c.buildDetectionJob(data)
+	_, err = c.assembleDetectionJob(engines, data, activationResult{hasActivation: true})
 	require.ErrorContains(t, err, "requires behaviors.execution.command-name")
 }

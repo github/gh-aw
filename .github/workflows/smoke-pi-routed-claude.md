@@ -41,8 +41,6 @@ safe-outputs:
     close-older-key: "smoke-pi-routed-claude"
     labels: [automation, testing, "backlog:smoke-tests"]
 timeout-minutes: 10
-features:
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

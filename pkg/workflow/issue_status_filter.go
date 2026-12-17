@@ -5,13 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-// IssueStatusFilterConfig matches the captured transition, not the issue snapshot.
-type IssueStatusFilterConfig struct {
-	StatusIDs        []int64  `json:"status-ids,omitempty"`
-	StatusCategories []string `json:"status-categories,omitempty"`
-}
+type IssueStatusFilterConfig = model.IssueStatusFilterConfig
 
 func extractIssueStatusFilter(frontmatter map[string]any) (*IssueStatusFilterConfig, error) {
 	on, ok := frontmatter["on"].(map[string]any)
@@ -63,10 +61,10 @@ func extractIssueStatusFilter(frontmatter map[string]any) (*IssueStatusFilterCon
 }
 
 func (c *Compiler) appendIssueStatusFilterStep(data *WorkflowData, steps []string) []string {
-	if data.IssueStatusFilter == nil {
+	if data.Triggers.IssueStatusFilter == nil {
 		return steps
 	}
-	configJSON, _ := json.Marshal(data.IssueStatusFilter) //nolint:jsonmarshalignoredeerror // Only integer and string slices.
+	configJSON, _ := json.Marshal(data.Triggers.IssueStatusFilter) //nolint:jsonmarshalignoredeerror // Only integer and string slices.
 	steps = append(steps,
 		"      - name: Check issue status filters\n",
 		"        id: check_issue_status\n",

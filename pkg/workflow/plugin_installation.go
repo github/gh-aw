@@ -8,9 +8,20 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 )
 
 var pluginInstallationLog = logger.New("workflow:plugin_installation")
+
+// Engine plugin installers still require the resolved workflow and pin services.
+func (c *Compiler) buildPluginAgentSteps(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) agentStepSlots {
+	if _, ok := engine.(PluginInstallationProvider); !ok {
+		return agentStepSlots{}
+	}
+	auth := c.generatePluginAuthTokenSteps(data)
+	install := getEnginePluginInstallationStepsWithPins(engine, data, pins)
+	return agentStepSlots{afterEngineInstall: append(auth, install...)}
+}
 
 // pluginDiagnosticsLogPath is the path where per-plugin filesystem diagnostics are appended
 // during plugin installation. It lives inside the Copilot engine's declared logs folder so it
@@ -69,15 +80,15 @@ func resolvePluginDirectory(directory string) (string, bool) {
 }
 
 // pluginLocalPaths returns the workspace-relative directory of each checked-out plugin,
-// in the same order as workflowData.Plugins. Invalid entries are skipped because they are
-// rejected earlier by validatePlugins.
-func pluginLocalPaths(workflowData *WorkflowData) []string {
+// in resolved plugin order. Invalid entries are rejected earlier by the plugins slice.
+func pluginLocalPaths(workflowData *EngineRun) []string {
 	if workflowData == nil {
 		return nil
 	}
-	paths := make([]string, 0, len(workflowData.Plugins))
-	for i, plugin := range workflowData.Plugins {
-		parsed := parseSkillRefSpec(plugin)
+	refs := workflowData.Plugins().References
+	paths := make([]string, 0, len(refs))
+	for i, ref := range refs {
+		parsed := parseSkillRefSpec(ref.Plugin)
 		if !parsed.isRemote || parsed.ref == "" {
 			continue
 		}
@@ -96,7 +107,7 @@ func pluginCheckoutPath(index int) string {
 func pluginCheckoutSubpath(parsed parsedSkillRefSpec, index int) string {
 	repoParts := strings.Split(parsed.repoPath, "/")
 	if len(repoParts) < 2 {
-		// Guarded by validatePlugins, which requires an owner/repo path; this
+		// Guarded by the plugins slice, which requires an owner/repo path; this
 		// is a defensive fallback in case that invariant ever changes.
 		return pluginCheckoutPath(index)
 	}
@@ -139,17 +150,7 @@ func pluginAppTokenStepID(index int) string {
 // based on its optional per-plugin github-token/github-app credential. Returns an empty
 // string when no credential is configured, in which case the checkout step omits the
 // "token" input entirely and actions/checkout falls back to the workflow's default token.
-func pluginTokenExpression(workflowData *WorkflowData, index int) string {
-	if workflowData == nil || index < 0 || index >= len(workflowData.PluginReferences) {
-		return ""
-	}
-	var ref PluginReference
-	for i, candidate := range workflowData.PluginReferences {
-		if i == index {
-			ref = candidate
-			break
-		}
-	}
+func pluginTokenExpression(ref plugins.Reference, index int) string {
 	if ref.GitHubApp != nil {
 		token := fmt.Sprintf("${{ steps.%s.outputs.token }}", pluginAppTokenStepID(index))
 		if ref.GitHubApp.ShouldIgnoreMissingKey() {
@@ -167,12 +168,12 @@ func pluginTokenExpression(workflowData *WorkflowData, index int) string {
 // plugin's pinned commit is engine-agnostic and always happens before any
 // engine-specific installation command runs.
 func (c *Compiler) generatePluginAuthTokenSteps(workflowData *WorkflowData) []GitHubActionStep {
-	if workflowData == nil || len(workflowData.PluginReferences) == 0 {
+	if !isPluginsEnabled(workflowData) {
 		return nil
 	}
 
 	var steps []GitHubActionStep
-	for i, ref := range workflowData.PluginReferences {
+	for i, ref := range workflowData.Plugins.References {
 		if ref.GitHubApp == nil {
 			continue
 		}
@@ -185,7 +186,8 @@ func (c *Compiler) generatePluginAuthTokenSteps(workflowData *WorkflowData) []Gi
 			continue
 		}
 		repository := path.Join(owner, repoName)
-		lines := c.buildGitHubAppTokenMintStepWithMeta(
+		lines := c.buildGitHubAppTokenMintStepForJob(
+			"agent",
 			ref.GitHubApp,
 			nil,
 			repoName,
@@ -199,7 +201,7 @@ func (c *Compiler) generatePluginAuthTokenSteps(workflowData *WorkflowData) []Gi
 }
 
 func generatePluginInstallationSteps(workflowData *WorkflowData, spec pluginInstallSpec, pins ...actionPinServices) []GitHubActionStep {
-	if workflowData == nil || len(workflowData.Plugins) == 0 {
+	if !isPluginsEnabled(workflowData) {
 		return nil
 	}
 	var activePins actionPinServices
@@ -207,12 +209,13 @@ func generatePluginInstallationSteps(workflowData *WorkflowData, spec pluginInst
 		activePins = pins[0]
 	}
 
-	steps := make([]GitHubActionStep, 0, pluginInstallationStepCapacity(len(workflowData.Plugins)))
+	refs := workflowData.Plugins.References
+	steps := make([]GitHubActionStep, 0, pluginInstallationStepCapacity(len(refs)))
 	checkoutAction := getActionPinForDataWithPins("actions/checkout", workflowData, activePins)
-	for i, plugin := range workflowData.Plugins {
-		parsed := parseSkillRefSpec(plugin)
+	for i, ref := range refs {
+		parsed := parseSkillRefSpec(ref.Plugin)
 		if !parsed.isRemote || parsed.ref == "" {
-			pluginInstallationLog.Printf("Skipping invalid plugin reference after validation: %q", plugin)
+			pluginInstallationLog.Printf("Skipping invalid plugin reference after validation: %q", ref.Plugin)
 			continue
 		}
 
@@ -225,7 +228,7 @@ func generatePluginInstallationSteps(workflowData *WorkflowData, spec pluginInst
 		checkoutPath := pluginCheckoutPath(i)
 		installPath := pluginCheckoutSubpath(parsed, i)
 
-		steps = append(steps, newPluginCheckoutStep(workflowData, checkoutAction, parsed, repository, checkoutPath, i))
+		steps = append(steps, newPluginCheckoutStep(checkoutAction, parsed, repository, checkoutPath, pluginTokenExpression(ref, i)))
 
 		if spec.CustomInstall != nil {
 			steps = append(steps, spec.CustomInstall(parsed, checkoutPath, installPath, i)...)
@@ -350,7 +353,7 @@ func pluginInstallationStepCapacity(pluginCount int) int {
 	return pluginCount
 }
 
-func newPluginCheckoutStep(workflowData *WorkflowData, checkoutAction string, parsed parsedSkillRefSpec, repository, checkoutPath string, index int) GitHubActionStep {
+func newPluginCheckoutStep(checkoutAction string, parsed parsedSkillRefSpec, repository, checkoutPath, tokenExpr string) GitHubActionStep {
 	step := GitHubActionStep{
 		"      - name: Checkout agent plugin " + parsed.repoPath,
 		"        uses: " + checkoutAction,
@@ -360,7 +363,7 @@ func newPluginCheckoutStep(workflowData *WorkflowData, checkoutAction string, pa
 		"          path: " + checkoutPath,
 		"          persist-credentials: false",
 	}
-	if tokenExpr := pluginTokenExpression(workflowData, index); tokenExpr != "" {
+	if tokenExpr != "" {
 		step = append(step, "          token: "+tokenExpr)
 	}
 	return step

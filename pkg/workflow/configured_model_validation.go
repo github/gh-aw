@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -11,9 +10,9 @@ import (
 )
 
 func (c *Compiler) warnCopilotIntegrationModelAvailability(data *WorkflowData, markdownPath string) {
-	if data == nil || data.EngineConfig == nil || data.EngineConfig.ID != "copilot" ||
-		NewCopilotEngine().ResolveLLMProvider(data) != LLMProviderGitHub ||
-		data.EngineConfig.Env[constants.CopilotProviderBaseURL] != "" {
+	if data == nil || data.Engine == nil || data.Engine.ID != "copilot" ||
+		NewCopilotEngine().ResolveLLMProvider(workflowEngineSettings(data)) != LLMProviderGitHub ||
+		data.Engine.Env[constants.CopilotProviderBaseURL] != "" {
 		return
 	}
 	model := strings.ToLower(strings.TrimSpace(data.Model))
@@ -26,14 +25,14 @@ func (c *Compiler) warnCopilotIntegrationModelAvailability(data *WorkflowData, m
 		return
 	}
 	message := fmt.Sprintf("Copilot model %q may not be available to the agentic-workflows integration, even when enabled by organization policy and available in the standalone Copilot CLI. Select a model in the workflow's live catalog; enabling missing Gemini models for agentic-workflows requires Copilot API support", data.Model)
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+	c.emitDiagnostic(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
 	c.IncrementWarningCount()
 }
 
 func (c *Compiler) warnCodexCopilotModelCompatibility(data *WorkflowData, markdownPath string) {
-	if data == nil || data.EngineConfig == nil ||
-		data.EngineConfig.ID != string(constants.CodexEngine) {
+	if data == nil || data.Engine == nil ||
+		data.Engine.ID != string(constants.CodexEngine) {
 		return
 	}
 
@@ -44,12 +43,12 @@ func (c *Compiler) warnCodexCopilotModelCompatibility(data *WorkflowData, markdo
 	model = strings.ToLower(model)
 	baseModel, _, _ := strings.Cut(model, "?")
 	usesGitHubInference := strings.HasPrefix(baseModel, "copilot/") ||
-		NewCodexEngine().ResolveLLMProvider(data) == LLMProviderGitHub
+		NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(data)) == LLMProviderGitHub
 	if !usesGitHubInference || codexModelID(baseModel) == "auto" || isCodexCompatibleModel(baseModel) {
 		return
 	}
 	// An alias is resolved at runtime by the Codex harness; its result cannot be judged here.
-	if configuredModelAliasKey(data.Model, data.ModelMappings) != "" {
+	if configuredModelAliasKey(data.Model, data.ModelPolicy.Aliases) != "" {
 		return
 	}
 
@@ -57,7 +56,7 @@ func (c *Compiler) warnCodexCopilotModelCompatibility(data *WorkflowData, markdo
 		"Codex with model %q may fail because Codex relies on capabilities that general-purpose Copilot models do not provide. Select a supported Codex model such as copilot/gpt-6.1-sol",
 		data.Model,
 	)
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+	c.emitDiagnostic(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
 	c.IncrementWarningCount()
 }
@@ -84,13 +83,13 @@ func configuredModelAliasKey(model string, aliases map[string][]string) string {
 // declarative engine's unshadowed automatic tier selector on an enabled provider.
 func engineHandlesDeclarativeAutoSelector(data *WorkflowData, engineID string) bool {
 	cap, ok := getModelRoutingEngineCapability(engineID)
-	if !ok || len(cap.SelectorProviders) == 0 || data == nil || data.EngineConfig == nil || data.EngineConfig.ModelCatalogDisabled {
+	if !ok || len(cap.SelectorProviders) == 0 || data == nil || data.Engine == nil || data.Engine.ModelCatalogDisabled {
 		return false
 	}
 	if isFirewallDisabledBySandboxAgent(data) || !apiProxySupportsModelSelector(data) {
 		return false
 	}
-	if overrides := workflowModelAliasOverrides(data.ModelMappings); overrides != nil {
+	if overrides := workflowModelAliasOverrides(data.ModelPolicy.Aliases); overrides != nil {
 		if _, shadowed := overrides["auto"]; shadowed {
 			return false
 		}
@@ -112,14 +111,14 @@ func engineHandlesDeclarativeAutoSelector(data *WorkflowData, engineID string) b
 // "resolve configured model" step (Gemini and declarative engines) is given a gh-aw
 // alias: the alias would reach the engine's CLI unchanged.
 func (c *Compiler) warnEngineCannotResolveModelAlias(data *WorkflowData, markdownPath string) {
-	if data == nil || data.EngineConfig == nil {
+	if data == nil || data.Engine == nil {
 		return
 	}
 	engineID := ResolveEngineID(data)
 	if engineID == "" || engineRunsSharedModelResolution(engineID) {
 		return
 	}
-	alias := configuredModelAliasKey(data.Model, data.ModelMappings)
+	alias := configuredModelAliasKey(data.Model, data.ModelPolicy.Aliases)
 	if alias == "" {
 		return
 	}
@@ -127,7 +126,7 @@ func (c *Compiler) warnEngineCannotResolveModelAlias(data *WorkflowData, markdow
 		return
 	}
 	message := fmt.Sprintf("engine %q does not resolve gh-aw model aliases yet: model %q uses alias %q, which is passed to the engine unchanged. Use an exact model id with this engine", engineID, data.Model, alias)
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+	c.emitDiagnostic(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
 	c.IncrementWarningCount()
 }
@@ -150,7 +149,7 @@ func (c *Compiler) warnUnknownConfiguredModels(data *WorkflowData, markdownPath 
 		return
 	}
 	for _, warning := range c.configuredModelValidator(data) {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+		c.emitDiagnostic(console.FormatWarningMessage(
 			formatCompilerMessage(markdownPath, "warning", warning)))
 		c.IncrementWarningCount()
 	}
@@ -180,17 +179,17 @@ func (c *Compiler) warnClaudeCopilotDetectionSettingsOverride(data *WorkflowData
 	if td == nil || td.ID != string(constants.ClaudeEngine) {
 		return
 	}
-	detectionData := &WorkflowData{EngineConfig: td, Model: resolveThreatDetectionModel(data, td.ID, NewClaudeEngine())}
+	detectionData := &WorkflowData{Engine: td, Model: resolveThreatDetectionModel(data, td.ID, NewClaudeEngine())}
 	c.warnClaudeCopilotSettingsArgs("safe-outputs.threat-detection.engine.args", detectionData, markdownPath)
 }
 
 func (c *Compiler) warnClaudeCopilotSettingsArgs(field string, data *WorkflowData, markdownPath string) {
-	if data.EngineConfig == nil || !claudeArgsHaveSettings(data.EngineConfig.Args) || !claudeUsesCopilotInference(data) {
+	if data.Engine == nil || !claudeArgsHaveSettings(data.Engine.Args) || !claudeUsesCopilotInference(data) {
 		return
 	}
 	message := field + " passes --settings, so the Copilot model-id map (modelOverrides) for Claude Code was not added. " +
 		"Add a modelOverrides entry that maps each Anthropic model id to its Copilot id (for example \"claude-haiku-4-5\": \"claude-haiku-4.5\") to your --settings value"
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+	c.emitDiagnostic(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
 	c.IncrementWarningCount()
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 )
 
@@ -639,20 +640,20 @@ func TestDailyAICRepoMemorySelectionAndValidation(t *testing.T) {
 	t.Parallel()
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{
-			DailyAICredits: dailyaicredits.Resolved{Backend: dailyaicredits.BackendRepoMemory},
+		DailyAICredits: dailyaicredits.Resolved{Backend: dailyaicredits.BackendRepoMemory},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
+				{ID: "first"},
+				{ID: "second"},
+			}}},
 		},
-		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
-			{ID: "first"},
-			{ID: "second"},
-		}},
 	}
 	entry, ok := dailyAICRepoMemoryEntry(data)
 	if !ok || entry.ID != "first" {
 		t.Fatalf("expected first configured repo-memory entry, got %+v", entry)
 	}
 
-	data.RepoMemoryConfig = nil
+	data.Tools.Memory.Repo = nil
 	if err := validateDailyAICredits(data); err == nil || !strings.Contains(err.Error(), "requires tools.repo-memory") {
 		t.Fatalf("expected imported repo-memory backend to require repo-memory, got %v", err)
 	}
@@ -773,8 +774,8 @@ func TestDailyAICQuotaBlockedGatesActivationAPISteps(t *testing.T) {
 					t.Fatalf("step %q quota gate = %t, want %t (if line: %q)", stepID, hasGuard, tc.gated, ifLine)
 				}
 			}
-			if strings.Contains(activation, "Publish daily AIC scan observations\n        if: always() && env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != ''\n") == false {
-				t.Fatal("expected daily AIC scan publication to stay unconditional on the quota status")
+			if !strings.Contains(activation, "Publish daily AIC scan observations\n        if: always() && github.event_name != 'pull_request' && env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != ''\n") {
+				t.Fatal("expected daily AIC scan publication to exclude pull_request without depending on quota status")
 			}
 		})
 	}

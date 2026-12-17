@@ -33,7 +33,7 @@ func (c *Compiler) generateOTLPTelemetrySteps(yaml *strings.Builder, data *Workf
 	}
 }
 
-func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *WorkflowData) (*CheckoutManager, bool, error) {
+func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *WorkflowData, preSteps string, origins *[]stepFragmentPosition) (*CheckoutManager, bool, error) {
 	c.generateOTLPTelemetrySteps(yaml, data)
 
 	// Add pre-steps before checkout and the subsequent built-in steps in this agent job.
@@ -43,33 +43,27 @@ func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *
 	// Step outputs are available as ${{ steps.<id>.outputs.<name> }} and can be
 	// referenced directly in checkout.token. Some compiler-injected setup steps may
 	// still be emitted earlier than these pre-steps.
-	c.generatePreSteps(yaml, data)
+	c.generatePreStepsSection(yaml, preSteps, data)
 
 	// Determine if we need to add a checkout step
 	needsCheckout := c.shouldAddCheckoutStep(data)
 	compilerYamlLog.Printf("Checkout step needed: %t", needsCheckout)
 
 	// Build a CheckoutManager with any user-configured checkouts
-	checkoutMgr := NewCheckoutManager(data.CheckoutConfigs)
+	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 
 	// Propagate the platform (host) repo resolved by the activation job so that
 	// checkout steps in this job and in safe_outputs can use the correct repository
 	// for .github/.agents sparse checkouts when called cross-repo.
 	// The activation job exposes this as needs.activation.outputs.target_repo.
-	if hasWorkflowCallTrigger(data.On) && !data.InlinedImports {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) && !data.Prompt.InlinedImports {
 		checkoutMgr.SetCrossRepoTargetRepo("${{ needs.activation.outputs.target_repo }}")
 	}
 
-	c.generateAppTokenAndDefaultCheckoutSteps(yaml, data, checkoutMgr, needsCheckout)
+	c.generateAppTokenAndDefaultCheckoutSteps(yaml, data, checkoutMgr, needsCheckout, origins)
 
 	// Emit additional (non-default) user-configured checkouts
-	additionalLines := checkoutMgr.GenerateAdditionalCheckoutSteps(c.getActionPin)
-	if len(additionalLines) > 0 {
-		c.agentCheckoutLintBlocks = append(c.agentCheckoutLintBlocks, strings.Join(additionalLines, ""))
-	}
-	for _, line := range additionalLines {
-		yaml.WriteString(line)
-	}
+	writeOwnedCheckoutSteps(yaml, checkoutMgr.GenerateAdditionalCheckoutSteps(c.getActionPin), origins)
 
 	// Emit a manifest step that records the path and resolved default branch for each
 	// non-default cross-repo checkout. The safe-outputs MCP server reads this file to
@@ -94,7 +88,7 @@ func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *
 // as job outputs (runner v2.308+). Minting here makes the token available as
 // steps.checkout-app-token-{index}.outputs.token within the same job, just like the
 // github-mcp-app-token pattern.
-func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder, data *WorkflowData, checkoutMgr *CheckoutManager, needsCheckout bool) {
+func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder, data *WorkflowData, checkoutMgr *CheckoutManager, needsCheckout bool, origins *[]stepFragmentPosition) {
 	// When the default workspace checkout is not emitted, its app-token minting step
 	// must be skipped too: nothing references the token, so minting it would grant an
 	// unused token despite the user's explicit opt-out.
@@ -117,16 +111,13 @@ func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder
 		c.trialLogicalRepoSlug,
 		c.getActionPin,
 	)
-	c.agentCheckoutLintBlocks = append(c.agentCheckoutLintBlocks, strings.Join(defaultLines, ""))
-	for _, line := range defaultLines {
-		yaml.WriteString(line)
-	}
+	writeOwnedCheckoutSteps(yaml, defaultLines, origins)
 
-	// Add CLI build steps in dev mode (after automatic checkout, before other steps)
-	// This builds the gh-aw CLI and Docker image for use by the agentic-workflows MCP server
-	// Only generate build steps if agentic-workflows tool is enabled
-	if c.actionMode.IsDev() {
-		if _, hasAgenticWorkflows := data.Tools["agentic-workflows"]; hasAgenticWorkflows {
+	// Build the CLI and Docker image for the agentic-workflows MCP server in dev mode
+	// (after automatic checkout, before other steps). A queue agent job's CLI was
+	// already built from the gh-aw sources of its actions-folder checkout.
+	if c.GetActionMode().IsDev() {
+		if data.Tools.HasTool("agentic-workflows") {
 			compilerYamlLog.Printf("Generating CLI build steps for dev mode (agentic-workflows tool enabled)")
 			c.generateDevModeCLIBuildSteps(yaml)
 		} else {
@@ -140,26 +131,26 @@ func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder
 // folder into the workspace. Each repository import is checked out into a temporary
 // folder so the merge script can copy files from it.
 func (c *Compiler) generateImportCheckoutAndMergeSteps(yaml *strings.Builder, data *WorkflowData) error {
-	hasLegacyAgentImport := data.AgentFile != "" && data.AgentImportSpec != ""
-	hasRepositoryImports := len(data.RepositoryImports) > 0
+	hasLegacyAgentImport := data.AgentFile != "" && data.Document.AgentImportSpec != ""
+	hasRepositoryImports := len(data.Document.RepositoryImports) > 0
 	if (hasRepositoryImports || hasLegacyAgentImport) && strings.Contains(strings.ToLower(data.RunsOn), "windows") {
 		return errors.New("remote .github imports require a Linux runner for symlink-safe merging; Windows runners are unsupported")
 	}
 
-	if len(data.RepositoryImports) > 0 {
-		compilerYamlLog.Printf("Adding checkout steps for %d repository imports", len(data.RepositoryImports))
-		c.generateRepositoryImportCheckouts(yaml, data.RepositoryImports)
+	if len(data.Document.RepositoryImports) > 0 {
+		compilerYamlLog.Printf("Adding checkout steps for %d repository imports", len(data.Document.RepositoryImports))
+		c.generateRepositoryImportCheckouts(yaml, data.Document.RepositoryImports)
 	}
 
 	// Add checkout step for legacy agent import (if present)
 	// This handles the older import format where a specific agent file is imported
 	if hasLegacyAgentImport {
-		compilerYamlLog.Printf("Adding checkout step for legacy agent import: %s", data.AgentImportSpec)
-		c.generateLegacyAgentImportCheckout(yaml, data.AgentImportSpec)
+		compilerYamlLog.Printf("Adding checkout step for legacy agent import: %s", data.Document.AgentImportSpec)
+		c.generateLegacyAgentImportCheckout(yaml, data.Document.AgentImportSpec)
 	}
 
 	// Add merge remote .github folder step for repository imports or agent imports
-	if len(data.RepositoryImports) == 0 && !hasLegacyAgentImport {
+	if len(data.Document.RepositoryImports) == 0 && !hasLegacyAgentImport {
 		return nil
 	}
 
@@ -169,9 +160,9 @@ func (c *Compiler) generateImportCheckoutAndMergeSteps(yaml *strings.Builder, da
 	yaml.WriteString("        env:\n")
 
 	// Set repository imports if present
-	if len(data.RepositoryImports) > 0 {
+	if len(data.Document.RepositoryImports) > 0 {
 		// Convert to JSON array for the script
-		repoImportsJSON, err := json.Marshal(data.RepositoryImports)
+		repoImportsJSON, err := json.Marshal(data.Document.RepositoryImports)
 		if err != nil {
 			return fmt.Errorf("failed to marshal repository imports for merge step: %w", err)
 		}
@@ -181,7 +172,7 @@ func (c *Compiler) generateImportCheckoutAndMergeSteps(yaml *strings.Builder, da
 	// Set agent import spec if present (legacy path)
 	if hasLegacyAgentImport {
 		writeYAMLEnv(yaml, "          ", "GH_AW_AGENT_FILE", data.AgentFile)
-		writeYAMLEnv(yaml, "          ", "GH_AW_AGENT_IMPORT_SPEC", data.AgentImportSpec)
+		writeYAMLEnv(yaml, "          ", "GH_AW_AGENT_IMPORT_SPEC", data.Document.AgentImportSpec)
 	}
 
 	yaml.WriteString("        with:\n")

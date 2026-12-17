@@ -28,33 +28,35 @@ func (c *Compiler) resolveRunGating(
 		return err
 	}
 
-	var existingStopTime string
-	if cfg.NeedsLockStopTime() && !c.refreshStopTime {
-		existingStopTime = ExtractStopTimeFromLockFile(stringutil.MarkdownToLockFile(markdownPath))
-	}
-
-	var repoAdmission *bool
-	if repoConfig, err := c.loadRepoConfig(); err == nil && repoConfig != nil {
-		repoAdmission = repoConfig.Admission
-	}
-
-	resolved, infoMsg, err := rungating.Resolve(cfg, rungating.ResolveOptions{
-		Now:                   time.Now().UTC(),
-		ExistingLockStopTime:  existingStopTime,
-		RefreshStopTime:       c.refreshStopTime,
-		RepoAdmissionOverride: repoAdmission,
-	})
-	if err != nil {
-		return err
-	}
-	if infoMsg != "" {
-		runGatingLog.Print(infoMsg)
-		if c.verbose {
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessage(infoMsg))
+	workflowData.Triggers.RunGating = cfg
+	// Keep parse-only validation and verbose diagnostics at their original
+	// boundary. Rebind at compilation, since the host or lock may have changed.
+	if cfg.HasStopTime() {
+		_, info, err := c.bindRunGating(cfg, markdownPath)
+		if err != nil {
+			return err
+		}
+		if info != "" {
+			runGatingLog.Print(info)
+			if c.verbose {
+				c.emitDiagnostic(console.FormatInfoMessage(info))
+			}
 		}
 	}
-	workflowData.Slices.RunGating = resolved
 	return nil
+}
+
+func (c *Compiler) bindRunGating(cfg rungating.Resolved, markdownPath string) (rungating.Bound, string, error) {
+	inputs := rungating.BindInputs{Now: time.Now().UTC(), RefreshStopTime: c.refreshStopTime}
+	if cfg.NeedsLockStopTime() && !c.refreshStopTime {
+		lockFile := stringutil.MarkdownToLockFile(markdownPath)
+		c.workflowReads.recordPath(lockFile)
+		inputs.ExistingLockStopTime = ExtractStopTimeFromLockFile(lockFile)
+	}
+	if repo, err := c.loadRepoConfig(); err == nil && repo != nil {
+		inputs.RepoAdmissionOverride = repo.Admission
+	}
+	return rungating.Bind(cfg, inputs)
 }
 
 // ExtractStopTimeFromLockFile extracts the STOP_TIME value from a compiled workflow lock file.
@@ -93,22 +95,16 @@ func ExtractStopTimeFromLockFile(lockFilePath string) string {
 }
 
 func (c *Compiler) generateCooldownCheck(data *WorkflowData, steps []string) []string {
-	compilerActivationJobsLog.Printf("Adding cooldown check step: cooldown=%s", data.Slices.RunGating.Cooldown)
+	compilerActivationJobsLog.Printf("Adding cooldown check step: cooldown=%s", data.Triggers.RunGating.Cooldown)
 	steps = append(steps, "      - name: Check workflow cooldown\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckCooldownStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_COOLDOWN_SECONDS: \"%d\"\n", data.Slices.RunGating.CooldownSeconds()))
+	steps = append(steps, fmt.Sprintf("          GH_AW_COOLDOWN_SECONDS: \"%d\"\n", data.Triggers.RunGating.CooldownSeconds()))
 	steps = append(steps, "        with:\n")
 	steps = append(steps, "          github-token: ${{ secrets.GITHUB_TOKEN }}\n")
 	steps = append(steps, "          script: |\n")
 	return append(steps, generateGitHubScriptWithRequire("check_cooldown.cjs"))
-}
-
-// Dry-run execution keeps its own credit limits, but conclusion still records
-// metadata from the admission step, which remains in the dry-run graph.
-func admissionBudgetOutputsEnabled(data *WorkflowData) bool {
-	return data != nil && !data.DryRun && data.Slices.RunGating.AdmissionBudgetOutputsEnabled()
 }
 
 func (c *Compiler) buildConclusionAdmissionStep(data *WorkflowData) []string {
@@ -122,8 +118,8 @@ func (c *Compiler) buildConclusionAdmissionStep(data *WorkflowData) []string {
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionURL, compilerenv.DefaultAdmissionURL),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionAudience, compilerenv.DefaultAdmissionAudience),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionOnOutage, compilerenv.DefaultAdmissionOnOutage),
-		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.FrontmatterHash+":"+data.BodyHash),
-		"          GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}\n",
+		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.Document.FrontmatterHash+":"+data.Document.BodyHash),
+		fmt.Sprintf("          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", c.executingWorkflowContext(data)),
 		"          GITHUB_ACTOR: ${{ github.actor }}\n",
 		"          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
 		"          GH_AW_USAGE_ARTIFACT_ID: ${{ steps.upload-usage-artifact.outputs.artifact-id }}\n",
@@ -137,7 +133,7 @@ func (c *Compiler) buildConclusionAdmissionStep(data *WorkflowData) []string {
 }
 
 func validateAdmissionWorkflowHashes(data *WorkflowData) error {
-	if data == nil || !isSHA256Hex(data.FrontmatterHash) || !isSHA256Hex(data.BodyHash) {
+	if data == nil || !isSHA256Hex(data.Document.FrontmatterHash) || !isSHA256Hex(data.Document.BodyHash) {
 		return errors.New("admission requires 64-character lowercase SHA-256 workflow hashes")
 	}
 	return nil
@@ -156,7 +152,7 @@ func isSHA256Hex(value string) bool {
 }
 
 func (c *Compiler) addActivationAdmissionStep(ctx *activationJobBuildContext) error {
-	if !ctx.data.Slices.RunGating.Admission {
+	if !c.compileState.features.admission {
 		return nil
 	}
 	data := ctx.data
@@ -175,8 +171,8 @@ func (c *Compiler) addActivationAdmissionStep(ctx *activationJobBuildContext) er
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionURL, compilerenv.DefaultAdmissionURL),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionAudience, compilerenv.DefaultAdmissionAudience),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionOnOutage, compilerenv.DefaultAdmissionOnOutage),
-		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.FrontmatterHash+":"+data.BodyHash),
-		"          GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}\n",
+		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.Document.FrontmatterHash+":"+data.Document.BodyHash),
+		fmt.Sprintf("          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", c.executingWorkflowContext(data)),
 		"          GITHUB_ACTOR: ${{ github.actor }}\n",
 		"          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
 		"        with:\n",

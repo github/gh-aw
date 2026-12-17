@@ -25,7 +25,7 @@ func validateDangerousPermissions(workflowData *WorkflowData, permissions *Permi
 	dangerousPermissionsLog.Print("Starting dangerous permissions validation")
 
 	// Parse the top-level workflow permissions
-	if workflowData.Permissions == "" {
+	if workflowData.Permissions == nil {
 		dangerousPermissionsLog.Print("No permissions defined, validation passed")
 		return nil
 	}

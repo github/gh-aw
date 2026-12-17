@@ -43,15 +43,15 @@ func TestCompilePiDurableNativeModes(t *testing.T) {
 }
 
 func TestPiDurablePlanUsesNativeSessionsWithoutExtraDependencies(t *testing.T) {
-	for _, sandbox := range []*SandboxConfig{
-		nil,
+	for _, cfg := range []SandboxConfig{
+		{},
 		{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeDocker}},
 	} {
 		data := &WorkflowData{
-			WorkflowID:         "durable",
-			EngineConfig:       &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
-			SandboxConfig:      sandbox,
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: false}},
+			WorkflowID: "durable",
+			Engine:     &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
+			Network:    NetworkPermissions{Firewall: &FirewallConfig{Enabled: false}},
+			Sandbox:    cfg,
 		}
 		require.False(t, isFirewallDisabledBySandboxAgent(data))
 		require.False(t, isFirewallEnabled(data))
@@ -59,8 +59,8 @@ func TestPiDurablePlanUsesNativeSessionsWithoutExtraDependencies(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, []string{"/tmp/gh-aw/agent/durable-sessions/pi/session.jsonl"}, plan.Files)
 		require.Empty(t, plan.InstallationSteps)
-		data.EngineConfig.Extensions = []string{"npm:@example/workflow"}
-		data.EngineConfig.Args = []string{"--thinking", "high"}
+		data.Engine.Extensions = []string{"npm:@example/workflow"}
+		data.Engine.Args = []string{"--thinking", "high"}
 		plan, err = NewPiEngine().GetDurableExecutionPlan(data, "")
 		require.NoError(t, err)
 		require.Empty(t, plan.InstallationSteps)
@@ -69,7 +69,7 @@ func TestPiDurablePlanUsesNativeSessionsWithoutExtraDependencies(t *testing.T) {
 }
 
 func TestPiDurableRejectsConflictingNativeSessionSelection(t *testing.T) {
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}, Config: `{"session":{"enabled":true}}`}}
+	data := &WorkflowData{Engine: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}, Config: `{"session":{"enabled":true}}`}}
 	_, err := NewPiEngine().GetDurableExecutionPlan(data, "")
 	require.ErrorContains(t, err, "remove engine.config.session")
 }

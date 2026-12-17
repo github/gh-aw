@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -125,7 +127,7 @@ func TestLSPManagerGenerateInstallSteps_RunInstallScripts(t *testing.T) {
 		},
 	})
 	workflowData := &WorkflowData{
-		RunInstallScripts: true,
+		Runtimes: runtimes.Resolved{RunInstallScripts: true},
 	}
 	steps := manager.GenerateInstallSteps(workflowData)
 	require.Len(t, steps, 1)
@@ -148,11 +150,7 @@ func TestLSPManagerGenerateInstallSteps_CooldownDisabled(t *testing.T) {
 	})
 	falseVal := false
 	workflowData := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{
-			RuntimesTyped: &RuntimesConfig{
-				Node: &RuntimeConfig{Cooldown: &falseVal},
-			},
-		},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: &falseVal}}},
 	}
 	steps := manager.GenerateInstallSteps(workflowData)
 	require.Len(t, steps, 1)
@@ -171,12 +169,7 @@ func TestLSPManagerGenerateInstallSteps_RunInstallScriptsAndCooldownDisabled(t *
 	})
 	falseVal := false
 	workflowData := &WorkflowData{
-		RunInstallScripts: true,
-		ParsedFrontmatter: &FrontmatterConfig{
-			RuntimesTyped: &RuntimesConfig{
-				Node: &RuntimeConfig{Cooldown: &falseVal},
-			},
-		},
+		Runtimes: runtimes.Resolved{RunInstallScripts: true, Merged: map[string]runtimes.Entry{"node": {Cooldown: &falseVal}}},
 	}
 	steps := manager.GenerateInstallSteps(workflowData)
 	require.Len(t, steps, 1)
@@ -310,9 +303,9 @@ func TestLSPManagerRuntimeRequirements_MultipleRuntimes(t *testing.T) {
 func TestDetectRuntimeRequirements_LSPServers(t *testing.T) {
 	// DetectRuntimeRequirements should pick up runtime requirements from LSP config.
 	data := &WorkflowData{
-		LSP: map[string]LSPServerConfig{
+		Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"go": {Command: "gopls", FileExtensions: map[string]string{".go": "go"}},
-		},
+		}}},
 	}
 	reqs := DetectRuntimeRequirements(data)
 	found := false

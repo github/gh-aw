@@ -1,4 +1,4 @@
-// Package workflow - step builders for the standard (inline) threat detection flow.
+// Package workflow - step builders for the bundled and custom-only threat detection flows.
 package workflow
 
 import (
@@ -10,13 +10,11 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 )
 
-// buildDetectionJobSteps builds the threat detection steps to be run in the separate detection job.
-// These steps run after the agent job completes and analyze agent output for threats using the
-// same agentic engine with sandbox.agent and fully blocked network.
-// The detection job downloads the agent artifact to access the output files.
-func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
+// assembleDetectionSteps uses the build's engine binding, including any separate detector.
+func (c *Compiler) assembleDetectionSteps(engines engineBinding, data *WorkflowData, prompt activationResult, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
 	threatLog.Print("Building threat detection steps for detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		return nil
@@ -26,11 +24,9 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 
 	// Comment separator
 	steps = append(steps, "      # --- Threat Detection ---\n")
-	usingExternalDetector := isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data)
 	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
-	if usingExternalDetector {
-		steps = append(steps, buildResetDetectionResultsStep(data)...)
-	}
+	engineID := engines.getThreatDetectionEngineID(data)
+	steps = append(steps, buildResetDetectionResultsStep(data)...)
 	steps = append(steps, generateComponentExecutionEvidenceStep("detection", "not_started", detectionExecutionEvidencePath, "")...)
 
 	// Step 0: Remove agent state that must not be attributed to detection.
@@ -43,13 +39,9 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 	// Step 2: Pull AWF container images - the detection engine runs inside AWF (firewall),
 	// so pre-pulling the containers speeds up execution and avoids on-demand pulls.
 	//
-	// For the inline Codex detection path (gh-aw-detection feature disabled), MCP setup
-	// generation already emits this step via generateDownloadDockerImagesStep, so skip here
-	// to avoid duplicate step names in the detection job.
-	// For the external detector path (gh-aw-detection: true), MCP setup is not called for
-	// the detection job, so the download step must be emitted here unconditionally.
-	if engineEnabled && (c.getThreatDetectionEngineID(data) != "codex" || usingExternalDetector) {
-		steps = append(steps, c.buildPullAWFContainersStep(data)...)
+	// Bundled detection does not call MCP setup, so emit the download step here.
+	if engineEnabled {
+		steps = append(steps, c.buildPullAWFContainersStep(engines, data)...)
 	}
 
 	// Step 2: Detection guard - determines whether detection should run
@@ -61,8 +53,8 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 	}
 
 	// Step 4: Prepare files - copies agent output files to expected paths
-	steps = append(steps, c.buildPrepareDetectionFilesStep(data)...)
-	if usingExternalDetector && !data.SafeOutputs.ThreatDetection.EngineDisabled && len(data.SafeOutputs.ThreatDetection.NpmLockfilePackages) > 0 {
+	steps = append(steps, buildPrepareDetectionFilesStep(prompt)...)
+	if engineEnabled && len(data.SafeOutputs.ThreatDetection.NpmLockfilePackages) > 0 {
 		steps = append(steps, buildNpmLockfileMetadataStep(data))
 	}
 
@@ -71,49 +63,44 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 		steps = append(steps, c.buildCustomThreatDetectionSteps(data.SafeOutputs.ThreatDetection.Steps)...)
 	}
 
-	if usingExternalDetector && engineEnabled {
-		// External detector path (features: gh-aw-detection: true)
+	if engineEnabled {
+		// Bundled detector execution
 
 		// Step 7: Install AWF binary (required for the detection AWF invocation)
 		steps = append(steps, c.buildInstallAWFForExternalDetectorStep(data)...)
 
 		// Step 8: Install the selected agentic engine binary for threat-detect execution
-		steps = append(steps, c.buildInstallDetectionEngineForExternalDetectorStep(data)...)
+		steps = append(steps, c.installDetectorEngine(engines, data, engineID)...)
 
 		// Step 9: Prepare any engine-specific config files needed by threat-detect.
-		steps = append(steps, c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data)...)
+		steps = append(steps, c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data, engineID)...)
 
 		// Step 11: Run threat-detect under AWF with a read-write mount for the result file
-		steps = append(steps, c.buildExternalDetectorExecutionStep(data)...)
+		steps = append(steps, c.executeDetectorEngine(engines, data, engineID)...)
 
 		// Collect staged results before post-steps, accounting, upload, and conclusion.
-		engineID := c.getExternalThreatDetectionEngineID(data)
 		if detectorUsesHostPublication(engineID) || useCodexDetectorAWFSandbox(data, engineID) {
 			steps = append(steps, buildPublishDetectionCandidateStep()...)
 		} else {
 			steps = append(steps, buildCollectArcDindDetectionResultsStep(data)...)
 		}
-	} else if engineEnabled {
-		// The legacy inline engine consumes a host-generated prompt.
-		steps = append(steps, c.buildThreatDetectionAnalysisStep(data)...)
-
-		// Step 7: Engine execution (AWF, no network)
-		steps = append(steps, c.buildDetectionEngineExecutionStep(data)...)
 	}
 
-	logData := buildThreatDetectionWorkflowData(data, "")
-	logData.codexDetectorAWFSandbox = usingExternalDetector && useCodexDetectorAWFSandbox(data, c.getExternalThreatDetectionEngineID(data))
-	steps = append(steps, c.buildCopyDetectionFirewallLogsStep(logData)...)
+	logData := detectionBaseOptions(data, "", c.detectorSetupPins())
+	logData.CodexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, engineID)
+	steps = append(steps, c.buildCopyDetectionFirewallLogsStep(agentrun.NewDetection(data, logData))...)
 	if len(data.SafeOutputs.ThreatDetection.PostSteps) > 0 {
 		steps = append(steps, c.buildCustomThreatDetectionSteps(data.SafeOutputs.ThreatDetection.PostSteps)...)
 	}
 
 	var publicationSteps []string
-	if !usingExternalDetector {
-		publicationSteps = append(publicationSteps, c.buildDetectionStepSummaryEchoStep()...)
-		publicationSteps = append(publicationSteps, c.buildRenderDetectionLogStep(data)...)
-	}
-	if usingExternalDetector {
+
+	if !engineEnabled {
+		// Custom-only scanners retain their structured-result/log verdict contract.
+		// They do not produce the paired reports required by an AI detector, and
+		// their raw logs must not be uploaded as detection artifacts.
+		publicationSteps = append(publicationSteps, c.buildDetectionConclusionStep(data)...)
+	} else {
 		publicationSteps = append(publicationSteps,
 			"      - name: Validate threat detection verdict files\n",
 			"        id: validate_detection_results\n",
@@ -124,16 +111,13 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 		)
 		publicationSteps = append(publicationSteps, c.buildUploadDetectionArtifactStep(data)...)
 		publicationSteps = append(publicationSteps, c.buildExternalDetectorConcludeStep(data)...)
-	} else {
-		publicationSteps = append(publicationSteps, c.buildUploadDetectionLogStep(data)...)
-		publicationSteps = append(publicationSteps, c.buildDetectionConclusionStep(data)...)
 	}
 	publicationSteps = append(publicationSteps, c.buildUploadSkippedDetectionEvidenceStep(data)...)
 
 	// Only forward secrets actually available to this job, including inherited
 	// workflow env and setup steps, never unrelated agent or safe-output inputs.
 	accountingSteps := c.buildDetectionTokenUsageSummaryStep(data)
-	secretContext := data.Env + "\n" + strings.Join(precedingSteps, "") + strings.Join(steps, "") + strings.Join(accountingSteps, "") + strings.Join(publicationSteps, "")
+	secretContext := data.Env.YAML + "\n" + strings.Join(precedingSteps, "") + strings.Join(steps, "") + strings.Join(accountingSteps, "") + strings.Join(publicationSteps, "")
 	// Accounting renders log-derived fields, so sanitize its inputs first. Its new
 	// result files then need their own redaction pass before publication.
 	steps = append(steps, c.buildDetectionSecretRedactionStep(data, secretContext, "redact_detection_logs")...)
@@ -149,15 +133,15 @@ const detectionSkippedCondition = "always() && steps.detection_guard.outputs.run
 
 func buildNpmLockfileMetadataStep(data *WorkflowData) string {
 	const registry = "registry.npmjs.org"
-	network := data.NetworkPermissions
-	allowed := network != nil && (slices.Contains(network.Allowed, registry) || slices.Contains(network.Allowed, "node"))
+	netCfg := data.Network
+	allowed := slices.Contains(netCfg.Allowed, registry) || slices.Contains(netCfg.Allowed, "node")
 	if len(customAWFArgs(data)) > 0 {
 		allowed = false
 	}
 	if firewall := getFirewallConfig(data); firewall != nil && (firewall.SSLBump || len(firewall.AllowURLs) > 0) {
 		allowed = false
 	}
-	for _, rule := range GetBlockedDomains(network) {
+	for _, rule := range GetBlockedDomains(&netCfg) {
 		suffix := strings.TrimPrefix(strings.ToLower(rule), "*.")
 		// Treat unfamiliar rules as a denial rather than bypassing runner policy.
 		if strings.ContainsAny(suffix, "*:/?$[]") || registry == suffix || strings.HasSuffix(registry, "."+suffix) {
@@ -273,7 +257,7 @@ const detectionFirewallLogsDir = constants.ThreatDetectionDir + "/sandbox/firewa
 // detection job's firewall/api-proxy token-usage data never leaves its ephemeral runner:
 // it is not part of any uploaded artifact, so the usage artifact and the AI-credits budget
 // cap have nothing to observe for the detection phase (see gh-aw#54047/#54046).
-func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *WorkflowData) []string {
+func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *EngineRun) []string {
 	if !isFirewallEnabled(data) {
 		threatLog.Print("Firewall disabled, skipping detection firewall log copy step")
 		return nil
@@ -297,7 +281,7 @@ func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *WorkflowData) []stri
 		fmt.Sprintf("          bash %q tree %s %s/logs\n", safeCopyScriptPath, proxyLogsDir, detectionFirewallLogsDir),
 		fmt.Sprintf("          bash %q tree %s %s/audit\n", safeCopyScriptPath, auditDir, detectionFirewallLogsDir),
 	}
-	if data.codexDetectorAWFSandbox {
+	if data.CodexDetectorAWFSandbox() {
 		steps = append(steps, fmt.Sprintf("          bash %q file \"%s/detection_harness_retry.json\" /tmp/gh-aw/threat-detection/detection_harness_retry.json\n", safeCopyScriptPath, detectorCandidateDir))
 	} else if isArcDindTopology(data) {
 		steps = append(steps, fmt.Sprintf("          bash %q file \"${RUNNER_TEMP}/gh-aw/sandbox/agent/detection_harness_retry.json\" /tmp/gh-aw/threat-detection/detection_harness_retry.json\n", safeCopyScriptPath))
@@ -309,30 +293,24 @@ func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *WorkflowData) []stri
 // It then verifies the staging contract, so a setup action that does not honour it
 // (for example an older pinned revision) fails this step instead of passing silently.
 // Deferred prompt values are staged from job outputs as separate untrusted evidence.
-func (c *Compiler) buildPrepareDetectionFilesStep(data *WorkflowData) []string {
+func buildPrepareDetectionFilesStep(prompt activationResult) []string {
 	steps := []string{
 		"      - name: Prepare threat detection files\n",
 		"        id: detection_prepare\n",
 		fmt.Sprintf("        if: %s\n", detectionStepCondition),
 	}
-	if !data.activationJobOmitted {
-		steps = append(steps,
-			"        env:\n",
-			"          ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps."+detectionActivationDownloadID+".outcome }}\n",
-		)
-	} else if len(c.compileState.deferredPromptExpressions) > 0 {
+	if prompt.hasActivation || len(prompt.bindings) > 0 {
 		steps = append(steps, "        env:\n")
 	}
-	for _, mapping := range c.compileState.deferredPromptExpressions {
-		steps = append(steps, fmt.Sprintf("          %s: ${{ %s }}\n", mapping.EnvVar, mapping.Content))
-	}
-	activationDir := "\"${RUNNER_TEMP}" + detectionActivationArtifactDir + "\""
-	if data.activationJobOmitted {
-		activationDir = "--no-activation"
+	activationDir := "--no-activation"
+	if prompt.hasActivation {
+		activationDir = "\"${RUNNER_TEMP}" + detectionActivationArtifactDir + "\""
+		steps = append(steps, "          ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps."+detectionActivationDownloadID+".outcome }}\n")
 	}
 	var command strings.Builder
 	command.WriteString("          bash \"${RUNNER_TEMP}/gh-aw/actions/prepare_detection_inputs.sh\" " + activationDir + " \"/tmp/gh-aw\"")
-	for _, mapping := range c.compileState.deferredPromptExpressions {
+	for _, mapping := range prompt.bindings {
+		steps = append(steps, fmt.Sprintf("          %s: ${{ %s }}\n", mapping.EnvVar, mapping.Content))
 		command.WriteString(" ")
 		command.WriteString(shellEscapeArg(mapping.EnvVar))
 	}
@@ -433,63 +411,9 @@ func (c *Compiler) buildDetectionTokenUsageSummaryStep(data *WorkflowData) []str
 	}
 }
 
-// buildThreatDetectionAnalysisStep creates the main threat analysis step
-func (c *Compiler) buildThreatDetectionAnalysisStep(data *WorkflowData) []string {
-	var steps []string
-
-	// Determine continue-on-error mode (same logic as buildDetectionConclusionStep).
-	continueOnError, continueOnErrorExpr := resolveThreatDetectionContinueOnError(data)
-
-	// Setup step
-	steps = append(steps, []string{
-		"      - name: Setup threat detection\n",
-		"        id: detection_setup\n",
-		fmt.Sprintf("        if: %s\n", detectionPreparedCondition),
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
-		"        env:\n",
-	}...)
-	steps = append(steps, c.buildThreatDetectionContextEnvVars(data, continueOnError, continueOnErrorExpr)...)
-
-	steps = append(steps, []string{
-		"        with:\n",
-		"          script: |\n",
-	}...)
-
-	// Require the setup_threat_detection.cjs module and call main with the template
-	setupScript := c.buildSetupScriptRequire()
-	formattedSetupScript := FormatJavaScriptForYAML(setupScript)
-	steps = append(steps, formattedSetupScript...)
-
-	// Only the legacy inline engine writes a sandboxed step summary.
-	ensureSteps := []string{
-		"      - name: Ensure threat-detection directory and log\n",
-		fmt.Sprintf("        if: %s\n", detectionStepCondition),
-		"        run: |\n",
-		"          mkdir -p /tmp/gh-aw/threat-detection\n",
-		"          touch /tmp/gh-aw/threat-detection/detection.log\n",
-		fmt.Sprintf("          rm -f %s\n", constants.ThreatDetectionStepSummaryPath),
-		fmt.Sprintf("          touch %s\n", constants.ThreatDetectionStepSummaryPath),
-	}
-	steps = append(steps, ensureSteps...)
-
-	return steps
-}
-
-// buildSetupScriptRequire creates the setup script that requires the .cjs module
-func (c *Compiler) buildSetupScriptRequire() string {
-	// Build a simple require statement that calls the main function
-	// The template is now read from file at runtime by the JavaScript module
-	script := `const { setupGlobals } = require('` + SetupActionDestination + `/setup_globals.cjs');
-setupGlobals(core, github, context, exec, io, getOctokit);
-const { main } = require('` + SetupActionDestination + `/setup_threat_detection.cjs');
-await main();`
-
-	return script
-}
-
 // buildWorkflowContextEnvVars creates environment variables for workflow context
 func (c *Compiler) buildWorkflowContextEnvVars(data *WorkflowData) []string {
-	workflowName := data.Name
+	workflowName := data.DisplayName
 	if workflowName == "" {
 		workflowName = "Unnamed Workflow"
 	}
@@ -587,37 +511,6 @@ func (c *Compiler) buildCustomThreatDetectionSteps(steps []any) []string {
 	return result
 }
 
-// buildUploadDetectionLogStep creates the step to upload the detection-artifact.
-// In workflow_call context, the artifact name is prefixed to avoid name clashes when the
-// same reusable workflow is called multiple times within a single workflow run.
-// The prefix comes from the agent job output since the detection job depends on the agent job.
-func (c *Compiler) buildUploadDetectionLogStep(data *WorkflowData) []string {
-	detectionArtifactName := artifactPrefixExprForAgentDownstreamJob(data) + constants.DetectionArtifactName.String()
-	threatLog.Printf("Building detection log upload step with artifact name %s", detectionArtifactName)
-	steps := []string{
-		"      - name: Upload threat detection log\n",
-		"        if: " + detectionArtifactsRedactedCondition + "\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/upload-artifact")),
-		"        with:\n",
-		"          name: " + detectionArtifactName + "\n",
-		"          path: |\n",
-		"            /tmp/gh-aw/threat-detection/detection.log\n",
-		"            " + detectionExecutionEvidencePath + "\n",
-		"            " + constants.TmpGhAwDir + "/threat-detection/detection_usage.json\n",
-		"            " + constants.TmpGhAwDir + "/threat-detection/detection_usage.jsonl\n",
-		"            " + constants.TmpGhAwDir + "/threat-detection/detection_harness_retry.json\n",
-	}
-	if isFirewallEnabled(data) {
-		threatLog.Print("Including firewall logs in detection log upload artifact")
-		steps = append(steps,
-			"            "+detectionFirewallLogsDir+"/logs/\n",
-			"            "+detectionFirewallLogsDir+"/audit/\n",
-		)
-	}
-	steps = append(steps, "          if-no-files-found: ignore\n")
-	return steps
-}
-
 // No-output runs publish only compiler-generated execution evidence, never
 // downloaded payloads or logs that did not pass redaction.
 func (c *Compiler) buildUploadSkippedDetectionEvidenceStep(data *WorkflowData) []string {
@@ -630,47 +523,4 @@ func (c *Compiler) buildUploadSkippedDetectionEvidenceStep(data *WorkflowData) [
 		"          path: " + detectionExecutionEvidencePath + "\n",
 		"          if-no-files-found: ignore\n",
 	}
-}
-
-// buildDetectionStepSummaryEchoStep creates a step that echoes the detection engine's
-// sanitized step-summary file content. Runner console masking is only defence in depth.
-//
-// The detection engine execution step overrides $GITHUB_STEP_SUMMARY at the step level
-// to ThreatDetectionStepSummaryPath so the AWF chroot can write to a reachable path.
-// This step then echoes the file content; the runner will apply secret masking to the output.
-func (c *Compiler) buildDetectionStepSummaryEchoStep() []string {
-	summaryPath := constants.ThreatDetectionStepSummaryPath
-	return []string{
-		"      - name: Echo detection step summary\n",
-		"        if: " + detectionArtifactsRedactedCondition + "\n",
-		"        continue-on-error: true\n",
-		"        run: |\n",
-		fmt.Sprintf("          if [ -s %s ]; then\n", shellEscapeArg(summaryPath)),
-		fmt.Sprintf("            cat %s\n", shellEscapeArg(summaryPath)),
-		"          fi\n",
-	}
-}
-
-// buildRenderDetectionLogStep creates a step that reads detection.log and pipes
-// it to stdout wrapped in GitHub Actions group and stop-commands macros so that:
-//   - the output is folded into a collapsible section in the Actions log UI, and
-//   - any workflow-command-shaped lines in the log are not interpreted by the runner.
-//
-// Secret redaction (built-in patterns + MCP gateway tokens) is applied before
-// the content is written, providing a defence-in-depth layer on top of the
-// file-level redaction performed by redact_secrets.cjs.
-func (c *Compiler) buildRenderDetectionLogStep(data *WorkflowData) []string {
-	steps := []string{
-		"      - name: Render detection log\n",
-		"        if: " + detectionArtifactsRedactedCondition + "\n",
-		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
-		"        with:\n",
-		"          script: |\n",
-		"            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n",
-		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
-		"            const { main } = require('" + SetupActionDestination + "/render_detection_log.cjs');\n",
-		"            await main();\n",
-	}
-	return steps
 }

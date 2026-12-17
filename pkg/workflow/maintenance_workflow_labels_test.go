@@ -16,7 +16,7 @@ import (
 func TestGenerateMaintenanceWorkflow_LabelTriggers_Disabled(t *testing.T) {
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{Expires: 48},
 			},
@@ -70,7 +70,7 @@ func TestGenerateMaintenanceWorkflow_LabelTriggers_Disabled(t *testing.T) {
 func TestGenerateMaintenanceWorkflow_LabelTriggers_Default(t *testing.T) {
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{Expires: 48},
 			},
@@ -116,7 +116,7 @@ func TestGenerateMaintenanceWorkflow_LabelTriggers_Default(t *testing.T) {
 func TestGenerateMaintenanceWorkflow_LabelTriggers_ExplicitTrue(t *testing.T) {
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{Expires: 48},
 			},
@@ -351,7 +351,7 @@ func TestGenerateMaintenanceWorkflow_DefaultRejectsUnsafeActionPin(t *testing.T)
 	cache.Set("actions/setup-node", nodeVersion, strings.Repeat("a", 40))
 	err := GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 		WorkflowDataList: []*WorkflowData{{
-			Name:        "test",
+			DisplayName: "test",
 			SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
 		}},
 		WorkflowDir: dir,
@@ -431,7 +431,7 @@ func TestGenerateMaintenanceWorkflow_LabelTriggers_ActionMappings(t *testing.T) 
 			enabled := true
 			require.NoError(t, GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 				WorkflowDataList: []*WorkflowData{{
-					Name:        "test",
+					DisplayName: "test",
 					SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
 				}},
 				WorkflowDir: dir,
@@ -457,7 +457,7 @@ func TestGenerateMaintenanceWorkflow_LabelTriggers_ActionMappings(t *testing.T) 
 func TestGenerateMaintenanceWorkflow_DisabledJobs(t *testing.T) {
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{Expires: 48},
 			},
@@ -531,7 +531,7 @@ func TestGenerateMaintenanceWorkflow_DisabledJobs(t *testing.T) {
 func TestGenerateMaintenanceWorkflow_DisabledJobs_PartialLabelTrigger(t *testing.T) {
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{Expires: 48},
 			},

@@ -13,18 +13,19 @@ import (
 var mcpSetupScriptsLog = logger.New("workflow:mcp_setup_scripts")
 
 func generateMCPScriptsSetup(yaml *strings.Builder, workflowData *WorkflowData) error {
-	if !IsMCPScriptsEnabled(workflowData.MCPScripts) {
+	if !workflowData.MCPScripts.Enabled() {
 		mcpSetupScriptsLog.Print("MCP scripts not enabled, skipping setup generation")
 		return nil
 	}
 
-	mcpSetupScriptsLog.Printf("Generating MCP scripts setup: tools=%d", len(workflowData.MCPScripts.Tools))
+	mcpScripts := &workflowData.MCPScripts
+	mcpSetupScriptsLog.Printf("Generating MCP scripts setup: tools=%d", len(mcpScripts.Tools))
 	yaml.WriteString("      - name: Write MCP Scripts Config\n")
 	yaml.WriteString("        # runner-guard:ignore RGS-018 -- writes first-party mcp-scripts tools.json manifest and mcp-server.cjs shim generated verbatim from the gh-aw compiler template, not an attacker-controlled dropper.\n")
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/mcp-scripts/logs\"\n")
 
-	toolsJSON := GenerateMCPScriptsToolsConfig(workflowData.MCPScripts)
+	toolsJSON := GenerateMCPScriptsToolsConfig(mcpScripts)
 	toolsDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_TOOLS", toolsJSON)
 	if err := ValidateHeredocContent(toolsJSON, toolsDelimiter); err != nil {
 		return fmt.Errorf("mcp-scripts tools.json: %w", err)
@@ -35,7 +36,7 @@ func generateMCPScriptsSetup(yaml *strings.Builder, workflowData *WorkflowData) 
 	}
 	yaml.WriteString("          " + toolsDelimiter + "\n")
 
-	mcpScriptsMCPServer := GenerateMCPScriptsMCPServerScript(workflowData.MCPScripts)
+	mcpScriptsMCPServer := GenerateMCPScriptsMCPServerScript(mcpScripts)
 	serverDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_SERVER", mcpScriptsMCPServer)
 	if err := ValidateHeredocContent(mcpScriptsMCPServer, serverDelimiter); err != nil {
 		return fmt.Errorf("mcp-scripts mcp-server.cjs: %w", err)
@@ -50,11 +51,11 @@ func generateMCPScriptsSetup(yaml *strings.Builder, workflowData *WorkflowData) 
 
 	yaml.WriteString("      - name: Write MCP Scripts Tool Files\n")
 	yaml.WriteString("        run: |\n")
-	mcpScriptToolNames := sliceutil.MapKeys(workflowData.MCPScripts.Tools)
+	mcpScriptToolNames := sliceutil.MapKeys(mcpScripts.Tools)
 	slices.Sort(mcpScriptToolNames)
 	mcpSetupScriptsLog.Printf("Writing %d MCP script tool file(s)", len(mcpScriptToolNames))
 	for _, toolName := range mcpScriptToolNames {
-		toolConfig := workflowData.MCPScripts.Tools[toolName]
+		toolConfig := mcpScripts.Tools[toolName]
 		if err := appendMCPScriptToolFile(yaml, workflowData, toolName, toolConfig); err != nil {
 			return err
 		}
@@ -84,7 +85,7 @@ func generateMCPScriptsSetup(yaml *strings.Builder, workflowData *WorkflowData) 
 	yaml.WriteString("          DEBUG: " + mcpDebugEnv + "\n")
 	yaml.WriteString("          GH_AW_MCP_SCRIPTS_PORT: ${{ steps.mcp-scripts-config.outputs.mcp_scripts_port }}\n")
 	yaml.WriteString("          GH_AW_MCP_SCRIPTS_API_KEY: ${{ steps.mcp-scripts-config.outputs.mcp_scripts_api_key }}\n")
-	mcpScriptsSecrets := collectMCPScriptsSecrets(workflowData.MCPScripts)
+	mcpScriptsSecrets := collectMCPScriptsSecrets(mcpScripts)
 	if len(mcpScriptsSecrets) > 0 {
 		envVarNames := sliceutil.MapKeys(mcpScriptsSecrets)
 		slices.Sort(envVarNames)

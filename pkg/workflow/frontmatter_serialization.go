@@ -1,49 +1,5 @@
 package workflow
 
-func hostedWebPolicyToMap(policy *HostedWebPolicy) map[string]any {
-	m := make(map[string]any)
-	if len(policy.Allowed) > 0 {
-		m["allowed"] = policy.Allowed
-	}
-	if len(policy.Blocked) > 0 {
-		m["blocked"] = policy.Blocked
-	}
-	if policy.MaxUses != 0 {
-		m["max-uses"] = policy.MaxUses
-	}
-	return m
-}
-
-// countRuntimes counts the number of non-nil runtimes in RuntimesConfig
-func countRuntimes(config *RuntimesConfig) int {
-	if config == nil {
-		return 0
-	}
-	count := 0
-	if config.Node != nil {
-		count++
-	}
-	if config.Python != nil {
-		count++
-	}
-	if config.Go != nil {
-		count++
-	}
-	if config.UV != nil {
-		count++
-	}
-	if config.Bun != nil {
-		count++
-	}
-	if config.Deno != nil {
-		count++
-	}
-	if config.GhAw != nil {
-		count++
-	}
-	return count
-}
-
 // ExtractMapField is a convenience wrapper for extracting map[string]any fields
 // from frontmatter. This maintains backward compatibility with existing extraction
 // patterns while preserving original types (avoiding JSON conversion which would
@@ -86,9 +42,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	if fc.Intent != "" {
 		result["intent"] = fc.Intent
 	}
-	if fc.Engine != nil {
-		result["engine"] = fc.Engine
-	}
 	if fc.Source != "" {
 		result["source"] = fc.Source
 	}
@@ -101,69 +54,15 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	if fc.TimeoutMinutes != nil {
 		result["timeout-minutes"] = fc.TimeoutMinutes.ToValue()
 	}
-	if fc.Strict != nil {
-		result["strict"] = *fc.Strict
-	}
 	if len(fc.Labels) > 0 {
 		result["labels"] = fc.Labels
 	}
-	if fc.GitHubApp != nil {
-		result["github-app"] = githubAppConfigToMap(fc.GitHubApp)
-	}
 
-	// Configuration sections
-	// Prefer RuntimesTyped over Runtimes for conversion
-	if fc.RuntimesTyped != nil {
-		result["runtimes"] = runtimesConfigToMap(fc.RuntimesTyped)
-	} else if fc.Runtimes != nil {
-		result["runtimes"] = fc.Runtimes
-	}
-
-	// Event and trigger configuration
-	if fc.On != nil {
-		result["on"] = fc.On
-	}
 	if fc.If != "" {
 		result["if"] = fc.If
 	}
 
-	// Network
-	if fc.Network != nil {
-		// Convert NetworkPermissions to map format
-		// If allowed list is just ["defaults"], convert to string format "defaults"
-		if len(fc.Network.Allowed) == 1 && fc.Network.Allowed[0] == "defaults" && !fc.Network.AllowedInput && fc.Network.Firewall == nil && fc.Network.HostedWeb == nil && len(fc.Network.Blocked) == 0 { //nolint:uncheckedsliceindex // The length check ensures index zero exists.
-			result["network"] = "defaults"
-		} else {
-			networkMap := make(map[string]any)
-			if len(fc.Network.Allowed) > 0 {
-				networkMap["allowed"] = fc.Network.Allowed
-			}
-			if fc.Network.AllowedInput {
-				networkMap["allowed-input"] = true
-			}
-			if len(fc.Network.Blocked) > 0 {
-				networkMap["blocked"] = fc.Network.Blocked
-			}
-			if fc.Network.HostedWeb != nil {
-				if fc.Network.HostedWeb.Enabled {
-					networkMap["hosted-web"] = hostedWebPolicyToMap(fc.Network.HostedWeb)
-				} else {
-					networkMap["hosted-web"] = false
-				}
-			}
-			if fc.Network.Firewall != nil {
-				networkMap["firewall"] = fc.Network.Firewall
-			}
-			if len(networkMap) > 0 {
-				result["network"] = networkMap
-			}
-		}
-	}
-
-	// Features and secrets
-	if fc.Features != nil {
-		result["features"] = fc.Features
-	}
+	// Secrets
 	if fc.Secrets != nil {
 		result["secrets"] = fc.Secrets
 	}
@@ -179,110 +78,9 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 		result["container"] = fc.Container
 	}
 
-	// Import and inclusion
-	if fc.Imports != nil {
-		result["imports"] = fc.Imports
-	}
-
 	// Metadata
 	if fc.Metadata != nil {
 		result["metadata"] = fc.Metadata
-	}
-
-	return result
-}
-
-func githubAppConfigToMap(app *GitHubAppConfig) map[string]any {
-	result := make(map[string]any)
-	if app.AppID != "" {
-		result["client-id"] = app.AppID
-	}
-	if app.PrivateKey != "" {
-		result["private-key"] = app.PrivateKey
-	}
-	if app.IgnoreIfMissing {
-		result["ignore-if-missing"] = true
-	}
-	if app.Owner != "" {
-		result["owner"] = app.Owner
-	}
-	if len(app.Repositories) > 0 {
-		repositories := make([]any, 0, len(app.Repositories))
-		for _, repository := range app.Repositories {
-			repositories = append(repositories, repository)
-		}
-		result["repositories"] = repositories
-	}
-	if len(app.Permissions) > 0 {
-		permissions := make(map[string]any, len(app.Permissions))
-		for permission, level := range app.Permissions {
-			permissions[permission] = level
-		}
-		result["permissions"] = permissions
-	}
-	return result
-}
-
-// runtimeConfigToMap converts a single RuntimeConfig to map[string]any
-func runtimeConfigToMap(rc *RuntimeConfig) map[string]any {
-	m := map[string]any{}
-	if rc.Version != "" {
-		m["version"] = rc.Version
-	}
-	if rc.If != "" {
-		m["if"] = rc.If
-	}
-	if rc.ActionRepo != "" {
-		m["action-repo"] = rc.ActionRepo
-	}
-	if rc.ActionVersion != "" {
-		m["action-version"] = rc.ActionVersion
-	}
-	if rc.Cooldown != nil {
-		m["cooldown"] = *rc.Cooldown
-	}
-	if rc.RunInstallScripts != nil {
-		m["run-install-scripts"] = *rc.RunInstallScripts
-	}
-	return m
-}
-
-// runtimesConfigToMap converts RuntimesConfig back to map[string]any
-func runtimesConfigToMap(config *RuntimesConfig) map[string]any {
-	if config == nil {
-		return nil
-	}
-	frontmatterTypesLog.Printf("Converting RuntimesConfig to map: %d runtime(s) configured", countRuntimes(config))
-
-	result := make(map[string]any)
-
-	runtimes := []struct {
-		key string
-		rc  *RuntimeConfig
-	}{
-		{"node", config.Node},
-		{"python", config.Python},
-		{"go", config.Go},
-		{"uv", config.UV},
-		{"bun", config.Bun},
-		{"deno", config.Deno},
-		{"dotnet", config.Dotnet},
-		{"elixir", config.Elixir},
-		{"gh-aw", config.GhAw},
-		{"haskell", config.Haskell},
-		{"java", config.Java},
-		{"ruby", config.Ruby},
-	}
-	for _, r := range runtimes {
-		if r.rc != nil {
-			if m := runtimeConfigToMap(r.rc); len(m) > 0 {
-				result[r.key] = m
-			}
-		}
-	}
-
-	if len(result) == 0 {
-		return nil
 	}
 
 	return result

@@ -51,7 +51,8 @@ type modelRoutingRuntimeConflict struct {
 // modelRoutingRuntimeCompatibility returns the first runtime, topology, mount,
 // or host setting that prevents AWF from routing the primary agent, or nil when
 // the compiler cannot rule routing out.
-func modelRoutingRuntimeCompatibility(data *WorkflowData) *modelRoutingRuntimeConflict {
+func modelRoutingRuntimeCompatibility(input engineInput) *modelRoutingRuntimeConflict {
+	data := engineSettings(input)
 	agentConfig := getAgentConfig(data)
 	if agentConfig != nil && agentConfig.Disabled {
 		return nil
@@ -75,7 +76,7 @@ func modelRoutingRuntimeCompatibility(data *WorkflowData) *modelRoutingRuntimeCo
 			Detail: "This mount exposes the host Docker socket, or a directory containing it, to the agent. Remove the mount, or bind the socket only at /var/run/docker.sock or /run/docker.sock, where AWF masks it.",
 		}
 	}
-	if labels, ok := nativeNonLinuxRunsOnLabels(data.RunsOn); ok {
+	if labels, ok := nativeNonLinuxRunsOnLabels(data.RunsOn()); ok {
 		return &modelRoutingRuntimeConflict{
 			Field:  "runs-on",
 			Value:  strings.Join(labels, ", "),
@@ -88,7 +89,7 @@ func modelRoutingRuntimeCompatibility(data *WorkflowData) *modelRoutingRuntimeCo
 
 // modelRoutingRuntimeSupportConflict reports a sandbox runtime, or a
 // cloud-hypervisor AWF version, that does not support primary-agent routing.
-func modelRoutingRuntimeSupportConflict(data *WorkflowData, agentConfig *AgentSandboxConfig) *modelRoutingRuntimeConflict {
+func modelRoutingRuntimeSupportConflict(data *EngineRun, agentConfig *AgentSandboxConfig) *modelRoutingRuntimeConflict {
 	if agentConfig == nil {
 		return nil
 	}
@@ -125,7 +126,8 @@ func modelRoutingRuntimeSupportConflict(data *WorkflowData, agentConfig *AgentSa
 
 // validateModelRoutingRuntimeCompatibility rejects explicit model routing on a
 // runtime, topology, mount, or host that AWF refuses to route.
-func validateModelRoutingRuntimeCompatibility(data *WorkflowData) error {
+func validateModelRoutingRuntimeCompatibility(input engineInput) error {
+	data := engineSettings(input)
 	if !isModelRoutingEnabled(data) {
 		return nil
 	}
@@ -144,7 +146,7 @@ func validateModelRoutingRuntimeCompatibility(data *WorkflowData) error {
 // findDockerSocketExposingMount: a bind of the socket or of any directory
 // containing it exposes the socket unless it lands at the masked
 // /var/run/docker.sock or /run/docker.sock path inside the agent.
-func modelRoutingDockerSocketExposingMount(data *WorkflowData, agentConfig *AgentSandboxConfig) string {
+func modelRoutingDockerSocketExposingMount(data *EngineRun, agentConfig *AgentSandboxConfig) string {
 	// Custom mounts are not emitted for these runtimes; see appendCustomMountArgs.
 	if agentConfig == nil || isCloudHypervisorRuntime(data) || isNVXRuntime(data) {
 		return ""

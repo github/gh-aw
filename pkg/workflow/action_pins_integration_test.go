@@ -4,9 +4,11 @@ package workflow
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +17,44 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
+
+// Exercise the real 30-second per-command deadline, not the caller's context.
+func TestActionResolverSubprocessDeadlines(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake gh is not supported on Windows")
+	}
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	fakeGHBin(t, `case "$*" in
+  *"/git/ref/tags/commit"*) exit 1 ;;
+  *"/git/ref/tags/peel"*) printf '`+sha+`\ttag\n' ;;
+  *"/git/ref/tags/tag"*|*"/git/ref/tags/fallback"*|*"/commits/commit"*|*"/git/tags/`+sha+`"*) exec sleep 60 ;;
+  *"/commits/fallback"*) echo '`+sha+`' ;;
+  *) exit 1 ;;
+esac
+`)
+	for _, ref := range []string{"tag", "commit", "peel", "fallback"} {
+		t.Run(ref, func(t *testing.T) {
+			t.Parallel()
+			resolver := NewActionResolver(NewActionCache(""))
+			got, err := resolver.ResolveSHA(t.Context(), "example/action", ref)
+			if ref == "fallback" {
+				require.NoError(t, err)
+				require.Equal(t, sha, got)
+				return
+			}
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+			require.ErrorContains(t, err, "example/action@"+ref)
+			located := fmt.Errorf("workflow.md:1:1: error: plugins[0]: %w", err)
+			require.Equal(t, []string{located.Error()}, ExpandErrorMessages(located))
+			require.NoError(t, t.Context().Err())
+
+			resolver.lookup = func(context.Context, string, string) (string, error) { return sha, nil }
+			got, err = resolver.ResolveSHA(t.Context(), "example/action", ref)
+			require.NoError(t, err)
+			require.Equal(t, sha, got)
+		})
+	}
+}
 
 // TestActionsLockParityIntegration requires an authenticated gh and the
 // github/gh-actions-lock extension. It never executes workflow steps.

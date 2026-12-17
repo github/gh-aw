@@ -62,6 +62,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/goccy/go-yaml"
 )
 
@@ -79,37 +80,15 @@ func hasDIFCGuardsConfigured(data *WorkflowData) bool {
 		difcProxyLog.Print("integrity-proxy disabled via tools.github.integrity-proxy: false, skipping DIFC proxy injection")
 		return false
 	}
-	githubTool, hasGitHub := data.Tools["github"]
-	if !hasGitHub || githubTool == false {
-		return false
-	}
-	toolConfig, _ := githubTool.(map[string]any)
-	return len(getGitHubGuardPolicies(toolConfig)) > 0
+	return len(getGitHubGuardPolicies(data.EffectiveTools().GitHub.ToMap())) > 0
 }
 
 // isIntegrityProxyEnabled returns true unless the user has explicitly disabled the DIFC proxy
 // by setting tools.github.integrity-proxy: false.
 // The proxy is enabled by default (opt-out model): absent or true → enabled; false → disabled.
 func isIntegrityProxyEnabled(data *WorkflowData) bool {
-	if data == nil {
-		return true
-	}
-	githubTool, hasGitHub := data.Tools["github"]
-	if !hasGitHub {
-		return true
-	}
-	toolConfig, ok := githubTool.(map[string]any)
-	if !ok {
-		return true
-	}
-	val, hasField := toolConfig["integrity-proxy"]
-	if !hasField {
-		return true // default: enabled
-	}
-	if enabled, ok := val.(bool); ok {
-		return enabled
-	}
-	return true
+	github := data.EffectiveTools().GitHub
+	return github == nil || github.IntegrityProxy == nil || *github.IntegrityProxy
 }
 
 // hasDIFCProxyNeeded returns true if the DIFC proxy should be injected in the main job.
@@ -119,14 +98,14 @@ func isIntegrityProxyEnabled(data *WorkflowData) bool {
 //  2. There are pre-agent steps that may call the gh CLI (identified by GH_TOKEN use
 //     in custom steps, or by the presence of repo-memory configuration whose clone
 //     steps always set GH_TOKEN).
-func hasDIFCProxyNeeded(data *WorkflowData) bool {
+func hasDIFCProxyNeeded(data *WorkflowData, customSteps string) bool {
 	if !hasDIFCGuardsConfigured(data) {
 		difcProxyLog.Print("No explicit guard policies configured, skipping DIFC proxy injection")
 		return false
 	}
 
 	// Check if there are pre-agent steps that set GH_TOKEN
-	if !hasPreAgentStepsWithGHToken(data) {
+	if !hasPreAgentStepsWithGHToken(customSteps) {
 		difcProxyLog.Print("No pre-agent steps with GH_TOKEN, skipping DIFC proxy injection")
 		return false
 	}
@@ -135,20 +114,13 @@ func hasDIFCProxyNeeded(data *WorkflowData) bool {
 	return true
 }
 
-// hasPreAgentStepsWithGHToken returns true if there are pre-agent steps that set GH_TOKEN.
-//
-// The heuristic checks whether custom steps (from data.CustomSteps) reference GH_TOKEN.
+// hasPreAgentStepsWithGHToken returns true if custom steps reference GH_TOKEN.
 //
 // Note: repo-memory clone steps use a direct "git clone https://x-access-token:${GH_TOKEN}@..."
 // URL derived from GITHUB_SERVER_URL, not GH_HOST, so they are not intercepted by the proxy
 // and are therefore not counted here.
-func hasPreAgentStepsWithGHToken(data *WorkflowData) bool {
-	if data == nil {
-		return false
-	}
-
-	// Check if custom steps reference GH_TOKEN
-	if strings.Contains(data.CustomSteps, "GH_TOKEN") {
+func hasPreAgentStepsWithGHToken(customSteps string) bool {
+	if strings.Contains(customSteps, "GH_TOKEN") {
 		difcProxyLog.Print("Custom steps contain GH_TOKEN, proxy needed")
 		return true
 	}
@@ -168,7 +140,7 @@ func hasPreAgentStepsWithGHToken(data *WorkflowData) bool {
 // endorser-min-integrity) are also included in the proxy policy.
 //
 // Returns an empty string if no guard policy fields are found.
-func getDIFCProxyPolicyJSON(githubTool map[string]any, data *WorkflowData, gatewayConfig *MCPGatewayRuntimeConfig) string {
+func getDIFCProxyPolicyJSON(githubTool map[string]any, data *WorkflowData, gatewayConfig *sandbox.MCPConfig) string {
 	policy := make(map[string]any)
 
 	repos, hasRepos := githubGuardRepositoryScope(githubTool)
@@ -207,11 +179,11 @@ func getDIFCProxyPolicyJSON(githubTool map[string]any, data *WorkflowData, gatew
 
 // resolveProxyContainerImage returns the pinned container image reference for the
 // DIFC/CLI proxy, using the same version fallback and pins as the MCP gateway.
-func resolveProxyContainerImage(gatewayConfig *MCPGatewayRuntimeConfig, data *WorkflowData) string {
+func resolveProxyContainerImage(gatewayConfig *sandbox.MCPConfig, data *WorkflowData) string {
 	return resolveProxyContainerImageWithPins(gatewayConfig, data, actionPinServices{})
 }
 
-func resolveProxyContainerImageWithPins(gatewayConfig *MCPGatewayRuntimeConfig, data *WorkflowData, pins actionPinServices) string {
+func resolveProxyContainerImageWithPins(gatewayConfig *sandbox.MCPConfig, data *WorkflowData, pins actionPinServices) string {
 	version := gatewayConfig.Version
 	if version == "" {
 		version = effectiveMCPGatewayVersion(data)
@@ -219,7 +191,7 @@ func resolveProxyContainerImageWithPins(gatewayConfig *MCPGatewayRuntimeConfig, 
 	return resolveContainerImageWithPins(gatewayConfig.Container+":"+version, data, pins)
 }
 
-func (c *Compiler) resolveProxyContainerImage(gatewayConfig *MCPGatewayRuntimeConfig, data *WorkflowData) string {
+func (c *Compiler) resolveProxyContainerImage(gatewayConfig *sandbox.MCPConfig, data *WorkflowData) string {
 	return resolveProxyContainerImageWithPins(gatewayConfig, data, c.pinServices())
 }
 
@@ -243,7 +215,7 @@ func writeProxyUpstreamEnv(sb *strings.Builder) {
 func (c *Compiler) buildStartDIFCProxyStepYAML(data *WorkflowData) string {
 	difcProxyLog.Print("Building Start DIFC proxy step YAML")
 
-	githubToolConfig, _ := data.Tools["github"].(map[string]any)
+	githubToolConfig := data.EffectiveTools().GitHub.ToMap()
 
 	// Get MCP server token (same token the gateway uses for the GitHub MCP server)
 	customGitHubToken := getGitHubToken(githubToolConfig)
@@ -251,8 +223,8 @@ func (c *Compiler) buildStartDIFCProxyStepYAML(data *WorkflowData) string {
 
 	// Build the simplified guard policy JSON (static fields only)
 	// (plus reaction fields when integrity-reactions feature flag is enabled)
-	ensureDefaultMCPGatewayConfig(data)
-	policyJSON := getDIFCProxyPolicyJSON(githubToolConfig, data, data.SandboxConfig.MCP)
+	gatewayConfig := resolvedMCPGatewaySandbox(data).MCP
+	policyJSON := getDIFCProxyPolicyJSON(githubToolConfig, data, gatewayConfig)
 	if policyJSON == "" {
 		difcProxyLog.Print("Could not build DIFC proxy policy JSON, skipping proxy start")
 		return ""
@@ -260,7 +232,7 @@ func (c *Compiler) buildStartDIFCProxyStepYAML(data *WorkflowData) string {
 
 	// Resolve the container image from the MCP gateway configuration
 	// (proxy uses the same image as the gateway, just in "proxy" mode)
-	containerImage := c.resolveProxyContainerImage(data.SandboxConfig.MCP, data)
+	containerImage := c.resolveProxyContainerImage(gatewayConfig, data)
 
 	var sb strings.Builder
 	sb.WriteString("      - name: Start DIFC Proxy\n")
@@ -284,8 +256,8 @@ func (c *Compiler) buildStartDIFCProxyStepYAML(data *WorkflowData) string {
 //
 // The step is only emitted when hasDIFCProxyNeeded returns true.
 // The generated step calls start_difc_proxy.sh with the guard policy JSON and container image.
-func (c *Compiler) generateStartDIFCProxyStep(yaml *strings.Builder, data *WorkflowData) {
-	if !hasDIFCProxyNeeded(data) {
+func (c *Compiler) generateStartDIFCProxyStep(yaml *strings.Builder, data *WorkflowData, customSteps string) {
+	if !hasDIFCProxyNeeded(data, customSteps) {
 		return
 	}
 
@@ -443,8 +415,8 @@ func injectProxyEnvIntoCustomSteps(customSteps string) string {
 // to ensure the proxy container and CA cert are always cleaned up.
 //
 // The step is only emitted when hasDIFCProxyNeeded returns true.
-func (c *Compiler) generateStopDIFCProxyStep(yaml *strings.Builder, data *WorkflowData) {
-	if !hasDIFCProxyNeeded(data) {
+func (c *Compiler) generateStopDIFCProxyStep(yaml *strings.Builder, data *WorkflowData, customSteps string) {
+	if !hasDIFCProxyNeeded(data, customSteps) {
 		return
 	}
 
@@ -465,7 +437,8 @@ func (c *Compiler) generateStopDIFCProxyStep(yaml *strings.Builder, data *Workfl
 //
 // The cli-proxy feature is implicitly enabled when integrity-reactions is enabled,
 // because reaction-based integrity decisions require the proxy to identify reaction authors.
-func isCliProxyNeeded(data *WorkflowData) bool {
+func isCliProxyNeeded(input engineInput) bool {
+	data := engineSettings(input)
 	cliProxyEnabled := isGitHubCLIModeEnabled(data)
 	integrityReactionsEnabled := isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data)
 
@@ -519,8 +492,8 @@ const defaultMinIntegrityStepOutputTemplate = "${{ steps.determine-automatic-loc
 
 // buildCLIProxyPolicyJSON applies runtime defaults for any guard-policy fields omitted
 // in workflow frontmatter while preserving explicitly configured fields.
-func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data *WorkflowData) string {
-	policyJSON := getDIFCProxyPolicyJSON(githubToolConfig, data, data.SandboxConfig.MCP)
+func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data *WorkflowData, gatewayConfig *sandbox.MCPConfig) string {
+	policyJSON := getDIFCProxyPolicyJSON(githubToolConfig, data, gatewayConfig)
 	if policyJSON == "" {
 		return defaultCliProxyPolicyJSONTemplate
 	}
@@ -560,7 +533,7 @@ func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data *WorkflowData
 func (c *Compiler) buildStartCliProxyStepYAML(data *WorkflowData) string {
 	difcProxyLog.Print("Building Start CLI proxy step YAML")
 
-	githubToolConfig, _ := data.Tools["github"].(map[string]any)
+	githubToolConfig := data.EffectiveTools().GitHub.ToMap()
 
 	// Get token for the proxy
 	var resolvedToken string
@@ -577,11 +550,11 @@ func (c *Compiler) buildStartCliProxyStepYAML(data *WorkflowData) string {
 	// is explicitly configured, reference the determine-automatic-lockdown step outputs
 	// so the repos restriction reflects repo visibility at runtime, matching the MCP
 	// Gateway's behavior.
-	ensureDefaultMCPGatewayConfig(data)
-	policyJSON := buildCLIProxyPolicyJSON(githubToolConfig, data)
+	gatewayConfig := resolvedMCPGatewaySandbox(data).MCP
+	policyJSON := buildCLIProxyPolicyJSON(githubToolConfig, data, gatewayConfig)
 
 	// Resolve the container image from the MCP gateway configuration
-	containerImage := c.resolveProxyContainerImage(data.SandboxConfig.MCP, data)
+	containerImage := c.resolveProxyContainerImage(gatewayConfig, data)
 
 	var sb strings.Builder
 	sb.WriteString("      - name: Start CLI Proxy\n")

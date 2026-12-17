@@ -141,21 +141,20 @@ func TestDailyBYOKOllamaDetectionUsesHostedProvider(t *testing.T) {
 	require.NotNil(t, detection.EngineConfig)
 	require.Equal(t, "write", source.Permissions["copilot-requests"])
 	data := &WorkflowData{
-		AI: "copilot", EngineConfig: &source.Engine,
-		Permissions:        "contents: read\ncopilot-requests: write",
-		SafeOutputs:        &SafeOutputsConfig{ThreatDetection: detection},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Engine:      &source.Engine,
+		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: detection},
+		Network:     NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
 	assert.Equal(t, "http://host.docker.internal:11434/v1", source.Engine.Env["COPILOT_PROVIDER_BASE_URL"])
 	assert.Equal(t, "qwen2.5:0.5b", source.Engine.Env["COPILOT_MODEL"])
 	compiler := NewCompiler()
 	require.Equal(t, "claude", compiler.getThreatDetectionEngineID(data))
-	detector := buildExternalDetectorWorkflowData(data, "claude")
-	assert.Empty(t, detector.EngineConfig.Env)
+	detector := bundledDetectorSetup(data, "claude")
+	assert.Empty(t, detector.EngineConfig().Env)
 	assert.Equal(t, LLMProviderGitHub, NewClaudeEngine().ResolveLLMProvider(detector))
 	for name, build := range map[string]func(*WorkflowData) []string{
 		"external": compiler.buildExternalDetectorExecutionStep,
-		"inline":   compiler.buildDetectionEngineExecutionStep,
 	} {
 		t.Run(name, func(t *testing.T) {
 			steps := strings.Join(build(data), "\n")

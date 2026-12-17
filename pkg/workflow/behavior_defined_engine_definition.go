@@ -124,22 +124,28 @@ func isEngineAuthConfigMapping(auth any) bool {
 	return ok && authType == "github-oidc"
 }
 
-func (c *Compiler) registerNamedEngineDefinitionFromJSON(engineJSON string) error {
+func (c engineBinding) registerNamedEngineDefinitionFromJSON(engineJSON string) error {
 	def, err := parseEngineDefinitionFromJSON(engineJSON)
 	if err != nil || !isEngineDefinitionForm(def) {
 		return err
 	}
 	behaviorDefinedEngineLog.Printf("Registering named engine definition: id=%s behaviorDefined=%t", def.ID, def.Behaviors != nil)
 	if def.Behaviors != nil {
-		engine, buildErr := NewBehaviorDefinedEngine(def)
-		if buildErr != nil {
-			return buildErr
+		if err := c.engineRegistry.registerDeclaredRuntime(def); err != nil {
+			return err
 		}
-		if regErr := c.engineRegistry.Register(engine); regErr != nil {
-			return regErr
-		}
-		def.RuntimeID = engine.GetID()
+		def.RuntimeID = def.ID
+		c.engineCatalog.declaredRuntimes = append(c.engineCatalog.declaredRuntimes, def)
 	}
+
 	c.engineCatalog.Register(def)
 	return nil
+}
+
+func (r *EngineRegistry) registerDeclaredRuntime(def *EngineDefinition) error {
+	engine, err := NewBehaviorDefinedEngine(def)
+	if err != nil {
+		return err
+	}
+	return r.Register(engine)
 }

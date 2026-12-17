@@ -25,3 +25,18 @@ func TestBuildDetectionAcceptedCondition(t *testing.T) {
 		}
 	}
 }
+
+func TestInjectStepConditionPreservesInlineFormatting(t *testing.T) {
+	gate := &ExpressionNode{Expression: "first || second"}
+	for _, tc := range []struct {
+		name, existing, want string
+	}{
+		{"raw", "ready", "first || second && (ready)"},
+		{"wrapped", "${{ ready }}", "${{ (first || second) && (ready) }}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			steps := injectStepCondition([]string{"      - name: Test\n        if: " + tc.existing + "\n"}, gate)
+			require.Equal(t, []string{"      - name: Test\n        if: " + tc.want + "\n"}, steps)
+		})
+	}
+}

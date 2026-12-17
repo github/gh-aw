@@ -62,7 +62,7 @@ func TestCompilerMarkdownMetadataExtendsCollidingHashPrefixes(t *testing.T) {
 }
 
 func TestCompilerMarkdownMetadataReusesHeaderFields(t *testing.T) {
-	manifest := NewGHAWManifest(nil, nil, nil, nil, "", []string{"local/reader"}, nil, nil)
+	manifest := NewGHAWManifest(nil, nil, nil, nil, "", []string{"local/reader"}, nil, false, false)
 	manifest.MarkdownMetadata = &GHAWMarkdownMetadata{
 		Version: 2,
 		Records: []GHAWMarkdownMetadataRecord{{

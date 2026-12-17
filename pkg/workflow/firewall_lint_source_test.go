@@ -84,13 +84,13 @@ func TestFirewallLintSourceToCompiler(t *testing.T) {
 				return
 			}
 			require.NoError(t, err, "lint fixtures must pass the actual compiler schema and source validation")
-			require.NotNil(t, data.SandboxConfig)
-			require.NotNil(t, data.SandboxConfig.Agent)
-			require.NotEmpty(t, data.SandboxConfig.Agent.Args)
+			require.True(t, data.Sandbox.Configured())
+			require.NotNil(t, data.Sandbox.Agent)
+			require.NotEmpty(t, data.Sandbox.Agent.Args)
 			compiled, err := compiler.CompileToYAML(data, "firewall.md")
 			require.NoError(t, err, "the SSL remedy must compile without skipping validation")
 			assert.Contains(t, compiled, "awf --config ")
-			for _, arg := range data.SandboxConfig.Agent.Args {
+			for _, arg := range data.Sandbox.Agent.Args {
 				assert.Contains(t, compiled, arg)
 			}
 		})

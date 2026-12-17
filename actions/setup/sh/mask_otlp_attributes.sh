@@ -13,8 +13,7 @@ set +o histexpand
 # the gh-aw compiler from the `observability.otlp.attributes` frontmatter field.
 # Each value is masked individually; values shorter than 4 characters are not masked.
 #
-# Requires node to be available on PATH (it is always present on GitHub Actions
-# runners when the gh-aw setup step has run).
+# Uses the Node executable provided by setup, falling back to node on PATH.
 #
 # Exit codes:
 #   0 - Success (variable may be absent or empty, which is a no-op)
@@ -29,7 +28,7 @@ _attrs="${GH_AW_OTLP_ATTRIBUTES:-}"
 
 # Use node to extract the string values from the JSON object and print one
 # per line (null/empty values are omitted).
-_GH_AW_NODE=$(which node 2>/dev/null || command -v node 2>/dev/null || echo node)
+_GH_AW_NODE="${GH_AW_NODE:-node}"
 
 # Read the values into an array, then issue ::add-mask:: for each non-empty one.
 mapfile -t _values < <(

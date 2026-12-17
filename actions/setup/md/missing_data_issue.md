@@ -28,19 +28,19 @@ To help the agent succeed, please:
 ## Agent Instructions
 
 **Agent:** `agentic-workflows`
-**Task:** Debug and resolve missing data issue
+**Task:** Audit and fix the missing data issue if possible
 
 **Steps:**
 
 1. Invoke skill: `agentic-workflows`
-2. Command: "Debug this missing data issue"
+2. Command: "Audit and fix this missing data issue if possible"
 3. Analyze what data the agent needs and why
 4. Determine the appropriate solution:
    - Add data sources to the workflow configuration
    - Adjust permissions to make data accessible
    - Create APIs or endpoints for data access
    - Clarify requirements if the agent's understanding is incomplete
-5. Implement the fix and validate data is now accessible
+5. If possible, implement the fix and validate data is now accessible; otherwise, report the remaining blocker
 
 ## References
 

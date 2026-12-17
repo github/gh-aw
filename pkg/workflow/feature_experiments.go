@@ -6,17 +6,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 )
 
-func decodeMainExperiments(frontmatter map[string]any) (experiments.Config, error) {
-	cfg, err := decodeSection(frontmatter, experiments.FieldName, experiments.Decode)
-	if err != nil {
-		return experiments.Config{}, &frontmatterConfigError{
-			field: experiments.FieldName,
-			cause: err,
-		}
-	}
-	return cfg, nil
-}
-
 func (c *Compiler) resolveExperiments(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
@@ -34,13 +23,7 @@ func (c *Compiler) resolveExperiments(
 	if err != nil {
 		return err
 	}
-	workflowData.Slices.Experiments = resolved
-	// Compatibility copies populated for downstream compiler builders until 02n
-	// switches readers directly onto workflowData.Slices.Experiments.
-	workflowData.ExperimentConfigs = resolved.Experiments
-	workflowData.Experiments = resolved.Variants()
-	workflowData.ExperimentsStorage = resolved.EffectiveStorage()
-	workflowData.ExperimentsBrokerURL = resolved.BrokerURL
+	workflowData.Experiments = resolved
 	return nil
 }
 

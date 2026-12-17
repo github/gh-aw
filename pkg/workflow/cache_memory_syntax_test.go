@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -232,8 +233,8 @@ func TestCacheMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	assert.Empty(t, config.Caches[1].Validation.Script)
 
 	data := &WorkflowData{
-		CacheMemoryConfig: config,
-		SafeOutputs:       &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		Tools:       &ToolsConfig{Memory: memory.Config{Cache: config}},
 	}
 
 	var validation strings.Builder

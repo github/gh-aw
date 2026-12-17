@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,11 +31,16 @@ func (m *ExpressionMapping) environmentValue() string {
 }
 
 type ExpressionExtractor struct {
+	diagnosticSink
 	mappings map[string]*ExpressionMapping
 }
 
 func NewExpressionExtractor() *ExpressionExtractor {
-	return &ExpressionExtractor{mappings: make(map[string]*ExpressionMapping)}
+	return newExpressionExtractor(diagnosticSink{})
+}
+
+func newExpressionExtractor(sink diagnosticSink) *ExpressionExtractor {
+	return &ExpressionExtractor{diagnosticSink: sink, mappings: make(map[string]*ExpressionMapping)}
 }
 
 type contentTransformer func(string) string
@@ -86,7 +90,7 @@ func (e *ExpressionExtractor) processMatch(original, rawContent string) error {
 		return nil
 	}
 	if content != originalContent && strings.HasPrefix(content, "steps.sanitized.outputs.") {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+		e.emitDiagnostic(console.FormatWarningMessage(
 			fmt.Sprintf("Deprecated expression ${{ %s }}: use ${{ %s }} instead.", originalContent, content)))
 	}
 	envVar := e.generateEnvVarName(content)

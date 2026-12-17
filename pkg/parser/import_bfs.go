@@ -51,10 +51,9 @@ func processImportsFromFrontmatterWithManifestAndSource(frontmatter map[string]a
 	if err != nil {
 		return nil, err
 	}
-	for _, fullPath := range topologicalOrder {
-		item := state.processedItems[fullPath]
-		if item.frontmatter != nil {
-			state.acc.extractOrderedStepFields(item.frontmatter)
+	for i, fullPath := range topologicalOrder {
+		if idx, ok := state.frontmatterIndex[fullPath]; ok {
+			state.acc.frontmatters[idx].DependencyOrder = i + 1
 		}
 	}
 	displayOrder := make([]string, 0, len(topologicalOrder))
@@ -91,6 +90,7 @@ type importBFSState struct {
 	processedItems   map[string]importQueueItem
 	dependencies     map[string][]string
 	importPaths      map[string]string
+	frontmatterIndex map[string]int
 	envConflictIndex map[string]string
 	acc              *importAccumulator
 }
@@ -103,6 +103,7 @@ func newImportBFSState() *importBFSState {
 		processedItems:   make(map[string]importQueueItem),
 		dependencies:     make(map[string][]string),
 		importPaths:      make(map[string]string),
+		frontmatterIndex: make(map[string]int),
 		envConflictIndex: make(map[string]string),
 		acc:              newImportAccumulator(),
 	}
@@ -284,7 +285,7 @@ func processQueueItem(item importQueueItem, baseDir string, cache *ImportCache, 
 	state.processedOrder = append(state.processedOrder, item.fullPath)
 	state.importPaths[item.fullPath] = item.importPath
 	state.processedItems[item.fullPath] = item
-	handled, err := handleAgentImportItem(item, state)
+	handled, err := handleAgentImportItem(item, state, cache)
 	if handled || err != nil {
 		return err
 	}
@@ -295,7 +296,7 @@ func processQueueItem(item importQueueItem, baseDir string, cache *ImportCache, 
 	return handleStandardImportItem(item, baseDir, cache, workflowFilePath, yamlContent, state)
 }
 
-func handleAgentImportItem(item importQueueItem, state *importBFSState) (bool, error) {
+func handleAgentImportItem(item importQueueItem, state *importBFSState, cache *ImportCache) (bool, error) {
 	fullPathSlash := filepath.ToSlash(item.fullPath)
 	isAgentFile := strings.Contains(fullPathSlash, "/.github/agents/") && strings.HasSuffix(strings.ToLower(fullPathSlash), ".md")
 	if !isAgentFile {
@@ -323,17 +324,15 @@ func handleAgentImportItem(item importQueueItem, state *importBFSState) (bool, e
 	}
 	importRelPath := assignAgentFilePath(state.acc, fullPathSlash, item.importPath, item.fullPath)
 	if len(item.inputs) == 0 {
-		state.acc.importPaths = append(state.acc.importPaths, importRelPath)
 		state.acc.promptImports = append(state.acc.promptImports, PromptImportEntry{ImportPath: importRelPath})
 		parserLog.Printf("Added agent import path for runtime-import: %s", importRelPath)
 		return true, nil
 	}
 	parserLog.Printf("Agent file has inputs - will be inlined instead of runtime-imported")
-	markdownContent, err := processIncludedFileWithVisited(item.fullPath, item.sectionName, false, state.visited)
+	markdownContent, err := processIncludedFileWithVisited(item.fullPath, item.sectionName, false, state.visited, cache)
 	if err != nil {
 		return true, fmt.Errorf("failed to process markdown from agent file '%s': %w", item.fullPath, err)
 	}
-	appendMarkdownWithSeparator(&state.acc.markdownBuilder, markdownContent)
 	state.acc.promptImports = append(state.acc.promptImports, PromptImportEntry{Markdown: markdownContent})
 	return true, nil
 }
@@ -363,16 +362,6 @@ func handleYAMLWorkflowImportItem(item importQueueItem, state *importBFSState) (
 	imported.Path = item.importPath
 	imported.Sequence = state.acc.nextImportSequence()
 	state.acc.yamlWorkflowImports = append(state.acc.yamlWorkflowImports, imported)
-	if imported.IsCopilotSetupSteps {
-		stepsYAML, err := marshalCopilotSetupStepsYAML(imported.SetupSteps)
-		if err != nil {
-			return true, fmt.Errorf("failed to process YAML workflow '%s': %w", item.importPath, err)
-		}
-		if stepsYAML != "" {
-			state.acc.copilotSetupStepsBuilder.WriteString(stepsYAML + "\n")
-			parserLog.Printf("Added copilot-setup steps (will be inserted at start): %s", item.importPath)
-		}
-	}
 	return true, nil
 }
 
@@ -395,14 +384,16 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 	// Field extraction reparses imports independently. Supply literal YAML when
 	// aliases required an imported constant, while retaining authored content for
 	// provenance and action-pin version comments.
+	resolvedAliases := false
 	if _, err := ExtractFrontmatterFromContent(string(content)); err != nil && parseErr == nil {
+		resolvedAliases = true
 		state.acc.collectActionPinSourceVersions([]byte(strings.Join(result.FrontmatterLines, "\n")))
 		original, err := extractFrontmatterForImport(item.fullPath, content, frontmatterImportContext(item, cache, state))
 		if err != nil {
 			return err
 		}
 		isWorkflowFile := isUnderWorkflowsDirectory(item.fullPath)
-		if err := validateIncludedFrontmatterWithFallback(item.fullPath, original.Frontmatter, isWorkflowFile, false); err != nil && isWorkflowFile {
+		if err := validateIncludedFrontmatterWithFallback(item.fullPath, original.Frontmatter, isWorkflowFile, false, cache); err != nil && isWorkflowFile {
 			return fmt.Errorf("invalid frontmatter in included file %s: %w", item.fullPath, err)
 		}
 		literals, err := yaml.Marshal(original.Frontmatter)
@@ -411,7 +402,22 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 		}
 		content = []byte("---\n" + string(literals) + "---\n" + original.Markdown)
 	}
-	return state.extractImportFields(content, item, false)
+	if err := state.extractImportFields(content, item, cache); err != nil {
+		return err
+	}
+	idx := len(state.acc.frontmatters) - 1
+	// When alias resolution re-marshaled frontmatter before input substitution,
+	// keep item.frontmatter's ordered step sections so quoted input substitutions
+	// (such as `if: "${{ github.aw.import-inputs.enabled }}"`) stay strings.
+	if resolvedAliases && item.frontmatter != nil {
+		for _, key := range []string{"steps", "pre-agent-steps", "post-steps"} {
+			if val, ok := item.frontmatter[key]; ok {
+				state.acc.frontmatters[idx].Frontmatter[key] = val
+			}
+		}
+	}
+	state.frontmatterIndex[item.fullPath] = idx
+	return nil
 }
 
 func extractImportFrontmatterForNested(content []byte, item importQueueItem, cache *ImportCache, state *importBFSState) (*FrontmatterResult, error) {

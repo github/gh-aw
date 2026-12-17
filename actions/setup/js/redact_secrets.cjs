@@ -814,7 +814,8 @@ function processFile(filePath, secretValues, maskedValues = [], prepareForCustom
         return redactionCount;
       }
     }
-    const encodedResult = path.extname(filePath).toLowerCase() === ".html" ? redactPiSessionHTML(content, text => redactArtifactContent(text, secretValues, maskedValues)) : { content, redactionCount: 0 };
+    const installedPiTemplate = /(?:^|\/)node_modules\/@earendil-works\/pi-coding-agent\/dist\/core\/export-html\/template\.html$/.test(filePath.split(path.sep).join("/"));
+    const encodedResult = path.extname(filePath).toLowerCase() === ".html" ? redactPiSessionHTML(content, text => redactArtifactContent(text, secretValues, maskedValues), installedPiTemplate) : { content, redactionCount: 0 };
     const genericResult = redactArtifactContent(encodedResult.content, secretValues, maskedValues);
     const redacted = genericResult.content;
     const totalRedactions = encodedResult.redactionCount + genericResult.redactionCount;

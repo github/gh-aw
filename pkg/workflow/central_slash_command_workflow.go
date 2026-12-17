@@ -134,8 +134,8 @@ func centralRoutingCommandNames(wd *WorkflowData) []string {
 	if wd == nil {
 		return nil
 	}
-	if len(wd.Command) > 0 {
-		return wd.Command
+	if wd.Triggers.Commands.Slash.Enabled() {
+		return wd.Triggers.Commands.Slash.Names
 	}
 	return nil
 }
@@ -168,11 +168,11 @@ func collectCentralSlashCommandRoutes(workflowDataList []*WorkflowData) (map[str
 
 	for _, wd := range workflowDataList {
 		commandNames := centralRoutingCommandNames(wd)
-		if wd == nil || !wd.CommandCentralized || len(commandNames) == 0 {
+		if wd == nil || !wd.Triggers.Commands.Slash.Centralized || len(commandNames) == 0 {
 			continue
 		}
 
-		filteredEvents := FilterCommentEvents(wd.CommandEvents)
+		filteredEvents := FilterCommentEvents(wd.Triggers.Commands.Slash.Events)
 		if len(filteredEvents) == 0 {
 			continue
 		}
@@ -236,17 +236,17 @@ func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEv
 	routesByLabel := make(map[string][]slashCommandRoute)
 
 	for _, wd := range workflowDataList {
-		if wd == nil || len(wd.LabelCommand) == 0 {
+		if wd == nil || !wd.Triggers.Commands.Label.Enabled() {
 			continue
 		}
 		// Label-command routes participate in centralized dispatch when either:
 		//   1) label_command.strategy is decentralized, or
 		//   2) slash_command.strategy is centralized (label checks compile against aw_context).
-		if !wd.LabelCommandDecentralized && !wd.CommandCentralized {
+		if !wd.Triggers.Commands.Label.Decentralized && !wd.Triggers.Commands.Slash.Centralized {
 			continue
 		}
 
-		filteredEvents := FilterLabelCommandEvents(wd.LabelCommandEvents)
+		filteredEvents := FilterLabelCommandEvents(wd.Triggers.Commands.Label.Events)
 		routeEvents := sliceutil.Deduplicate(filteredEvents)
 		slices.Sort(routeEvents)
 		if len(routeEvents) == 0 {
@@ -260,7 +260,7 @@ func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEv
 			mergedEvents[eventName]["labeled"] = struct{}{}
 		}
 
-		for _, labelName := range wd.LabelCommand {
+		for _, labelName := range wd.Triggers.Commands.Label.Names {
 			routesByLabel[labelName] = append(routesByLabel[labelName], buildCentralizedRoutes(wd, routeEvents)...)
 		}
 	}
@@ -287,7 +287,7 @@ func buildCentralizedRoutes(wd *WorkflowData, routeEvents []string) []slashComma
 		reaction, statusComment := resolveCentralizedEventFeedback(wd, eventName)
 		groupKey := routeGroup{
 			reaction:      reaction,
-			emoji:         wd.FrontmatterEmoji,
+			emoji:         wd.Emoji,
 			statusComment: statusComment,
 		}
 		if _, exists := eventGroups[groupKey]; !exists {
@@ -408,12 +408,12 @@ func buildHelpCommandEntries(workflowDataList []*WorkflowData) []helpCommandEntr
 	byLabel := make(map[string]aggregate)
 
 	for _, wd := range workflowDataList {
-		if wd == nil || (len(wd.Command) == 0 && len(wd.LabelCommand) == 0) {
+		if wd == nil || !wd.Triggers.Commands.HasAny() {
 			continue
 		}
 		description := strings.TrimSpace(wd.Description)
 
-		for _, commandName := range wd.Command {
+		for _, commandName := range wd.Triggers.Commands.Slash.Names {
 			trimmed := strings.TrimSpace(commandName)
 			if trimmed == "" {
 				continue
@@ -445,17 +445,17 @@ func buildHelpCommandEntries(workflowDataList []*WorkflowData) []helpCommandEntr
 			if existing.SourceFile == "" {
 				existing.SourceFile = wd.WorkflowID
 			}
-			if wd.CommandCentralized {
+			if wd.Triggers.Commands.Slash.Centralized {
 				existing.Centralized = true
 			} else {
 				// Slash commands are either centralized or decentralized in current workflow metadata:
-				// CommandCentralized=false indicates the command is handled in its own workflow.
+				// Slash.Centralized=false indicates the command is handled in its own workflow.
 				existing.Decentralized = true
 			}
 			byCommand[trimmed] = existing
 		}
 
-		for _, labelName := range wd.LabelCommand {
+		for _, labelName := range wd.Triggers.Commands.Label.Names {
 			trimmed := strings.TrimSpace(labelName)
 			if trimmed == "" {
 				continue
@@ -618,7 +618,8 @@ func resolveCentralSlashRunsOn(workflowDataList []*WorkflowData) string {
 		if wd == nil {
 			continue
 		}
-		participates := (wd.CommandCentralized && len(wd.Command) > 0) || (wd.LabelCommandDecentralized && len(wd.LabelCommand) > 0)
+		cmds := wd.Triggers.Commands
+		participates := (cmds.Slash.Centralized && cmds.Slash.Enabled()) || (cmds.Label.Decentralized && cmds.Label.Enabled())
 		if !participates {
 			continue
 		}

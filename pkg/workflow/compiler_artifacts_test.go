@@ -3,9 +3,9 @@
 package workflow
 
 import (
-	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,53 +13,49 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func extractWorkflowStepByName(t *testing.T, workflowYAML, stepName string) string {
-	t.Helper()
+func TestMCPScriptsPostAgentPlacement(t *testing.T) {
+	compiler := NewCompiler()
+	engine := NewCopilotEngine()
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
+	data.MCPScripts.Tools = map[string]*MCPScriptToolConfig{"echo": {Run: "echo ok"}}
+	outputs := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil)
+	logs := slices.Index(outputs.artifactPaths, constants.TmpMcpLogsDir)
+	require.GreaterOrEqual(t, logs, 0)
+	assert.Equal(t, logs+1, slices.Index(outputs.artifactPaths, constants.TmpMcpScriptsLogsDir))
 
-	marker := "- name: " + stepName
-	nameIdx := strings.Index(workflowYAML, marker)
-	if nameIdx == -1 {
-		t.Fatalf("Expected %q step in generated workflow", stepName)
-	}
-
-	lineStart := nameIdx
-	for lineStart > 0 && workflowYAML[lineStart-1] != '\n' {
-		lineStart--
-	}
-	indent := workflowYAML[lineStart:nameIdx]
-	stepSection := workflowYAML[lineStart:]
-	nextStepMarker := "\n" + indent + "- name:"
-	if next := strings.Index(stepSection[1:], nextStepMarker); next != -1 {
-		stepSection = stepSection[:next+1]
-	}
-	return stepSection
+	var summary strings.Builder
+	compiler.generateSummarySteps(&summary, data, engine, outputs.summaryStep)
+	scripts := strings.Index(summary.String(), "Parse MCP Scripts logs")
+	require.GreaterOrEqual(t, scripts, 0)
+	assert.Less(t, scripts, strings.Index(summary.String(), "Parse MCP Gateway logs"))
 }
 
 func TestUnifiedArtifactUploadRequiresProtectedParserSuccess(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	var protected strings.Builder
-	compiler.generateUnifiedArtifactUpload(&protected, []string{"/tmp/gh-aw/agent-session.jsonl"}, "", &WorkflowData{}, true)
+	compiler.generateUnifiedArtifactUpload(compiler.stepOrderTracker, &protected, []string{"/tmp/gh-aw/agent-session.jsonl"}, "", &WorkflowData{}, true)
 	assert.Contains(t, protected.String(), "steps.parse_agent_logs.outcome == 'success'")
 
 	var unprotected strings.Builder
-	compiler.generateUnifiedArtifactUpload(&unprotected, []string{"/tmp/gh-aw/agent-session.jsonl"}, "", &WorkflowData{}, false)
+	compiler.generateUnifiedArtifactUpload(compiler.stepOrderTracker, &unprotected, []string{"/tmp/gh-aw/agent-session.jsonl"}, "", &WorkflowData{}, false)
 	assert.NotContains(t, unprotected.String(), "parse_agent_logs")
 }
 
 func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
 	for _, arcDind := range []bool{false, true} {
 		t.Run(map[bool]string{false: "standard", true: "arc-dind"}[arcDind], func(t *testing.T) {
-			data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}}
+			data := &WorkflowData{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}}
 			if arcDind {
-				data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind}
+				data.Runner = runner.Config{Topology: runner.TopologyArcDind}
 			}
-			compiler := NewCompiler()
-			paths := compiler.collectArtifactPaths(data, NewCopilotEngine(), "/tmp/gh-aw/agent-stdio.log", nil)
+			compiler := newJobBuilderCompiler()
+			paths := compiler.collectPostAgentOutputs(data, NewCopilotEngine(), "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths
 			reflectPath := buildConditionalAWFReflectArtifactPath(arcDind)
 			require.Contains(t, paths, reflectPath)
 			assert.Contains(t, reflectPath, "steps.awf_reflect_summary.outputs.artifact_ready == 'true'")
@@ -71,7 +67,7 @@ func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
 
 			var summary, upload strings.Builder
 			compiler.generateAWFReflectSummary(&summary, data)
-			compiler.generateUnifiedArtifactUpload(&upload, paths, "", data, false)
+			compiler.generateUnifiedArtifactUpload(compiler.stepOrderTracker, &upload, paths, "", data, false)
 			assert.Contains(t, summary.String(), "id: awf_reflect_summary")
 			assert.Contains(t, upload.String(), reflectPath)
 		})
@@ -210,91 +206,6 @@ func TestDownloadArtifactInputLinesUsePatternOnlyWhenSupported(t *testing.T) {
 	assert.Contains(t, v3Lines, "name: evals")
 	assert.NotContains(t, v3Lines, "pattern: evals")
 	assert.NotContains(t, v3Lines, "merge-multiple: true")
-}
-
-func TestAccessLogUploadConditional(t *testing.T) {
-	compiler := NewCompiler()
-
-	tests := []struct {
-		name        string
-		tools       map[string]any
-		mcpServers  map[string]any
-		expectSteps bool
-	}{
-		{
-			name: "no tools - no access log steps",
-			tools: map[string]any{
-				"github": map[string]any{
-					"allowed": []any{"list_issues"},
-				},
-			},
-			expectSteps: false,
-		},
-		{
-			name: "mcp server with container but no network permissions - no access log steps",
-			mcpServers: map[string]any{
-				"simple": map[string]any{
-					"container": "simple/tool",
-					"allowed":   []any{"test"},
-				},
-			},
-			expectSteps: false,
-		},
-		{
-			name: "mcp server with container - no access log steps (proxy removed)",
-			mcpServers: map[string]any{
-				"fetch": map[string]any{
-					"container": "mcp/fetch",
-					"allowed":   []any{"fetch"},
-				},
-			},
-			expectSteps: false, // Changed from true - per-tool proxy removed
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var yaml strings.Builder
-
-			// Combine tools and mcpServers for testing
-			testTools := tt.tools
-			if testTools == nil {
-				testTools = make(map[string]any)
-			}
-			if tt.mcpServers != nil {
-				// Add mcp servers to tools map for the test
-				maps.Copy(testTools, tt.mcpServers)
-			}
-
-			// Test generateExtractAccessLogs
-			compiler.generateExtractAccessLogs(&yaml, testTools)
-			extractContent := yaml.String()
-
-			// Test generateUploadAccessLogs
-			yaml.Reset()
-			compiler.generateUploadAccessLogs(&yaml, testTools)
-			uploadContent := yaml.String()
-
-			hasExtractStep := strings.Contains(extractContent, "name: Extract squid access logs")
-			hasUploadStep := strings.Contains(uploadContent, "name: Upload squid access logs")
-
-			if tt.expectSteps {
-				if !hasExtractStep {
-					t.Errorf("Expected extract step to be generated but it wasn't")
-				}
-				if !hasUploadStep {
-					t.Errorf("Expected upload step to be generated but it wasn't")
-				}
-			} else {
-				if hasExtractStep {
-					t.Errorf("Expected no extract step but one was generated")
-				}
-				if hasUploadStep {
-					t.Errorf("Expected no upload step but one was generated")
-				}
-			}
-		})
-	}
 }
 
 // TestPullRequestForksArrayFilter tests the pull_request forks: []string filter functionality with glob support
@@ -902,8 +813,7 @@ safe-outputs:
 		t.Fatal(err)
 	}
 
-	compiler := NewCompiler()
-	compiler.SetUseSamples(true)
+	compiler := NewFileCompiler(CompilerOptions{UseSamples: true})
 	if err := compiler.CompileWorkflow(testFile); err != nil {
 		t.Fatalf("Failed to compile workflow: %v", err)
 	}
@@ -1033,7 +943,7 @@ Body.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(testFile)
 	require.NoError(t, err)
-	require.True(t, data.AdaptiveRouting)
+	require.True(t, data.ModelPolicy.AdaptiveSetting.Enabled)
 	require.True(t, data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue)
 
 	lockYAML, err := compiler.CompileToYAML(data, testFile)
@@ -1068,13 +978,15 @@ Body.
 	// Direct unit checks: adaptive opt-in emits fallback even when SafeOutputs is nil,
 	// including ARC/DinD path rewriting.
 	var nilSafeOutputs strings.Builder
-	NewCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{AdaptiveRouting: true}, "", false)
+	newJobBuilderCompiler().generateAgentOutputFallbackUpload(NewStepOrderTracker(), &nilSafeOutputs, &WorkflowData{
+		ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
+	}, "", false)
 	assert.Contains(t, nilSafeOutputs.String(), "name: agent-output-fallback\n")
 
 	var arcDindAdaptive strings.Builder
-	NewCompiler().generateAgentOutputFallbackUpload(&arcDindAdaptive, &WorkflowData{
-		AdaptiveRouting: true,
-		Slices:          FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+	newJobBuilderCompiler().generateAgentOutputFallbackUpload(NewStepOrderTracker(), &arcDindAdaptive, &WorkflowData{
+		ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
+		Runner:      runner.Config{Topology: runner.TopologyArcDind},
 	}, "", false)
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/routing-refusal.json")
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/upstream-errors-fallback.jsonl")
