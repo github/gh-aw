@@ -75,8 +75,8 @@ type dryRunEffects struct {
 // Trial, dry-run and environment settings are fixed by the receiving host;
 // validate original declarations before narrowing or overriding emitted jobs.
 type compilePolicy struct {
-	Strict             bool
-	UseSamples         bool
+	Strict     bool
+	UseSamples bool
 }
 
 func (c *compilerInputs) dryRunEffects() dryRunEffects {

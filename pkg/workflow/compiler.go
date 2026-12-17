@@ -82,15 +82,16 @@ func (c *Compiler) CompileWorkflow(markdownPath string) error {
 }
 
 func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs) (*compilation, error) {
-	c.workflowReads = workflowReadRecorder{}
 	engines := c.newEngineBinding()
 	maps.Copy(engines.engineCatalog.definitions, workflowData.EngineDefinitions.ByID)
 	for _, def := range workflowData.EngineDefinitions.DeclaredRuntimes {
 		if err := engines.engineRegistry.registerDeclaredRuntime(def); err != nil {
+			c.workflowReads = workflowReadRecorder{} // Setup failed before any file reads.
 			return nil, formatCompilerError(file.path, "error", err.Error(), err)
 		}
 	}
 	c.ensureSharedActionCacheAndResolver()
+	c.ensureEngineReleaseCache()
 	if c.importCache != nil {
 		c.importCache.SetContext(file.ctx)
 	}
@@ -103,12 +104,12 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 	inputs.ctx, inputs.markdownPath = file.ctx, file.path
 	inputs.workflowIdentifier, inputs.repositorySlug = file.identifier, file.repositorySlug
 	inputs.stringInput = inputs.stringInput || (workflowData.Document.Source != nil && workflowData.Document.Source.IsVirtual())
-	inputs.sandboxedSteps.count = workflowData.SandboxedAgentStepCount
 	inputs.engineBinding = engines
 	inputs.workflowReads = workflowReadRecorder{}
 	return &compilation{compilerInputs: inputs, compileState: compileState{
-		cache: &buildCache{}, pins: &pinEvidence{},
-		policy: compilePolicy{Strict: c.workflowStrict(workflowData), UseSamples: c.effectiveUseSamples(workflowData)},
+		sandboxedSteps: sandboxedStepExpansion{count: workflowData.SandboxedAgentStepCount},
+		cache:          &buildCache{}, pins: &pinEvidence{},
+		policy:   compilePolicy{Strict: c.workflowStrict(workflowData), UseSamples: c.effectiveUseSamples(workflowData)},
 		features: featureBindings{adaptive: c.bindAdaptiveRouting(workflowData)},
 	}}, nil
 }
@@ -116,10 +117,8 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 // Include observations go to the worker's recorder. Direct reads also count
 // when validation fails, before there is a result to return.
 func (c *Compiler) acceptCompilation(build *compilation) {
-	build.workflowReads.absorb(c.workflowReads)
 	c.workflowReads = build.workflowReads
 	c.collectWorkflowReads()
-	c.engineReleaseCache = build.engineReleaseCache
 	c.importCache = build.importCache
 	c.importRequestBound = false
 	if c.importCache != nil {
@@ -704,9 +703,9 @@ func (c *compilation) compileFile(workflowData *WorkflowData, output workflowOut
 	// CompileWorkflowData is also a public entry point, so enforce the
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
-	if err := c.withStrictMode(c.compileState.policy.Strict, func() error {
-		return c.validateStrictFirewall("", nil, &workflowData.Sandbox)
-	}); err != nil {
+	strictInputs := c.compilerInputs
+	strictInputs.strictMode = c.policy.Strict
+	if err := strictInputs.validateStrictFirewall("", nil, &workflowData.Sandbox); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 

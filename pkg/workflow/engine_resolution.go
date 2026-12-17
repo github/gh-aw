@@ -56,8 +56,8 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 func (c *compilerInputs) sourceResolver(path string, cache *parser.ImportCache) *Compiler {
 	return &Compiler{
 		compilerInputs: compilerInputs{
-			baseCatalog: c.baseCatalog,
-			batchState:  newBatchState(), verifyAuthorization: c.verifyAuthorization, compilerBuild: c.compilerBuild,
+			engineBinding: c.engineBinding,
+			batchState:    newBatchState(), verifyAuthorization: c.verifyAuthorization, compilerBuild: c.compilerBuild,
 			importCache: cache, readOnly: c.readOnly, ctx: cache.Context(), markdownPath: path,
 			gitRoot: c.gitRoot, repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
 			engineOverride: c.engineOverride, strictMode: c.strictMode, failFast: c.failFast,

@@ -2602,7 +2602,11 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 				"        env:\n",
 				"          PRIVATE_TOKEN: ${{ secrets.PRIVATE_TOKEN }}\n",
 			}
-			content := strings.Join(compiler.appendFinalSafeOutputSteps(NewStepOrderTracker(), data, before, ""), "")
+			order := NewStepOrderTracker()
+			order.MarkAgentExecutionComplete()
+			content := strings.Join(compiler.appendFinalSafeOutputSteps(order, data, before, ""), "")
+			require.Equal(t, test.worker, order.secretRedactionAdded)
+			require.Empty(t, compiler.stepOrderTracker.steps)
 			require.NotContains(t, content, "/tmp/gh-aw/claims/*/delivery-receipt.json")
 			if test.worker {
 				require.Contains(t, content, "/tmp/gh-aw/claims/*/safe-output-items.jsonl")

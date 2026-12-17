@@ -46,6 +46,14 @@ func newBatchState() *batchState {
 	}
 }
 
+// Standalone helpers also accept a zero-value Compiler.
+func (c *compilerInputs) reporting() *batchState {
+	if c.batchState == nil {
+		c.batchState = newBatchState()
+	}
+	return c.batchState
+}
+
 // BatchReport is a detached snapshot of the accepted workflows, in publication order.
 type BatchReport struct {
 	WarningCount, ExperimentalWarnings, LowSeverityWarnings int
@@ -59,6 +67,9 @@ type BatchReport struct {
 }
 
 func (c *compilerInputs) BatchReport() BatchReport {
+	if c.batchState == nil {
+		return BatchReport{}
+	}
 	return BatchReport{
 		WarningCount: c.warningCount, ExperimentalWarnings: c.experimentalWarnings,
 		LowSeverityWarnings: c.lowSeverityWarnings, EngineReleaseMetadataWarnings: c.engineReleaseMetadataWarnings,

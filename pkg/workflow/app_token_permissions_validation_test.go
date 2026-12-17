@@ -205,7 +205,8 @@ func TestAppTokenPermissionsGeneratedWildcardRepositories(t *testing.T) {
 }
 
 func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testing.T) {
-	compiler := newJobBuilderCompiler()
+	host := NewCompiler()
+	compiler := host.standaloneSteps()
 	compiler.buildGitHubAppTokenMintStepForJob(
 		"agent",
 		&GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key", Repositories: []string{"*"}},
@@ -249,7 +250,7 @@ func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testi
 	if err := compiler.validateAppTokenPermissions(workflow, true, false, compiler.compileState.wildcardAppTokenSteps); err == nil || !strings.Contains(err.Error(), "repositories input") {
 		t.Fatalf("matching steps in another job must still require repository scoping, got %v", err)
 	}
-	compiler = newJobBuilderCompiler()
+	compiler = host.standaloneSteps()
 	workflow = map[string]any{"jobs": map[string]any{"agent": map[string]any{"steps": []any{generated}}}}
 	if err := compiler.validateAppTokenPermissions(workflow, true, false, compiler.compileState.wildcardAppTokenSteps); err == nil || !strings.Contains(err.Error(), "repositories input") {
 		t.Fatalf("a lookalike in a later build must not inherit a wildcard exemption, got %v", err)

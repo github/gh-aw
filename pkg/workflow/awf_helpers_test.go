@@ -1403,10 +1403,10 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 						data.Engine.Env["GEMINI_API_BASE_URL"] = tt.customURL
 					}
 					inputs := compiler.inputsFor(path)
-						if cache == "workflow" {
-							inputs.path = ""
-						}
-						run := compiler.testBuild(t, data, inputs)
+					if cache == "workflow" {
+						inputs.path = ""
+					}
+					run := compiler.testBuild(t, data, inputs)
 					if cache != "cold" {
 						sanitizerDomains, err := run.computeAllowedDomainsForSanitization(data)
 						require.NoError(t, err)

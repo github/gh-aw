@@ -207,7 +207,7 @@ func TestCompileValidationUsesLocalEngines(t *testing.T) {
 				require.Equal(t, tc.runtime, engine.GetID())
 				require.Same(t, data.SelectedEngine(), engines.engineCatalog.Get(data.Engine.ID))
 				require.NotSame(t, data.SelectedEngine(), c.engineCatalog.Get(data.Engine.ID))
-				require.False(t, c.baseCatalog.registry.IsValidEngine("harness-engine"))
+				require.False(t, c.engineRegistry.IsValidEngine("harness-engine"))
 				require.Equal(t, before, snapshotWorkflowData(data))
 			}
 		})

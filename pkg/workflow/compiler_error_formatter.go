@@ -181,7 +181,7 @@ func (c *compilerInputs) writeCheckedDiagnostic(operation, line string) error {
 
 // emitTipOnce prints each distinct tip only once across workflows compiled by c.
 func (c *compilerInputs) emitTipOnce(filePath, message string) {
-	if c.quiet || c.tipsShown[message] {
+	if c.quiet || c.reporting().tipsShown[message] {
 		return
 	}
 	c.tipsShown[message] = true

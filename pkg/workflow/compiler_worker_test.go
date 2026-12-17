@@ -58,8 +58,10 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	worker := parent.CloneForWorker()
 
 	src, dst := reflect.ValueOf(parent).Elem(), reflect.ValueOf(worker).Elem()
+	inputs, ok := src.Type().FieldByName("compilerInputs")
+	require.True(t, ok)
 	for _, field := range reflect.VisibleFields(src.Type()) {
-		if len(field.Index) > 2 || (len(field.Index) == 2 && field.Index[0] != 0) || field.Anonymous && len(field.Index) == 1 {
+		if field.Name == inputs.Name || len(field.Index) > 2 || (len(field.Index) == 2 && field.Index[0] != inputs.Index[0]) {
 			continue
 		}
 		name := field.Name
@@ -71,7 +73,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 			require.Equal(t, parent.ctx.Done(), worker.ctx.Done())
 			require.Nil(t, parent.ctx.Value(actionUsageKey{}))
 			require.Same(t, &worker.worker.actionUsage, worker.ctx.Value(actionUsageKey{}))
-		case "stringInput", "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "compilerBuild", "defaultGHHost", "baseCatalog",
+		case "stringInput", "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "compilerBuild", "defaultGHHost",
 			"skipValidation", "lint", "noEmit", "readOnly", "verifyAuthorization", "strictMode",
 			"allowActionRefs", "approve", "forceStaged", "dryRun", "environmentOverride", "trialMode",
 			"trialLogicalRepoSlug", "useSamples", "refreshStopTime", "forceRefreshActionPins", "failFast",

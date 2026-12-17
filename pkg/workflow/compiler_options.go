@@ -116,10 +116,12 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 	} else {
 		baseCatalog = NewEngineCatalog(NewEngineRegistry())
 	}
+	baseCatalog.version = build.version
+	baseCatalog.offline = false
 	c := &Compiler{
 		fileTracker: o.FileTracker, configuredModelValidator: o.ConfiguredModelValidator,
 		compilerInputs: compilerInputs{
-			baseCatalog:    baseCatalog,
+			engineBinding:  engineBinding{engineRegistry: baseCatalog.registry, engineCatalog: baseCatalog},
 			diagnosticSink: diagnosticSink{writer: o.DiagnosticSink},
 			ctx:            context.Background(), gitRoot: findGitRoot(),
 			compilerBuild: build, defaultGHHost: defaultHost,
@@ -144,7 +146,6 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 // Hosts and workers own their bookkeeping, even when they share lookup services.
 func (c *Compiler) initLocalState(prior map[string]*GHAWManifest) {
 	c.batchState = newBatchState()
-	c.engineBinding = c.newEngineBinding()
 	c.actionPinWarnings = make(map[string]bool)
 	c.permissionWarningShown = make(map[string]string)
 	c.allowedDomainsCache = make(map[string]allowedDomain)

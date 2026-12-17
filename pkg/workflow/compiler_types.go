@@ -39,6 +39,7 @@ type EngineReleaseMetadataWarning struct {
 // Compiler owns the reusable settings, base registrations and reporting services.
 type Compiler struct {
 	compilerInputs
+	sandboxedSteps           sandboxedStepExpansion // Used only by the source resolver.
 	importRequestBound       bool
 	fileTracker              FileCreationTracker
 	configuredModelValidator func(data *WorkflowData) []string
@@ -47,13 +48,11 @@ type Compiler struct {
 // Operations snapshot settings by value. Lookup services and the reporting
 // destination stay shared, but no operation points back to the host.
 type compilerInputs struct {
-	baseCatalog *EngineCatalog // Immutable registration snapshot shared by workers.
 	diagnosticSink
 	repositoryPins repositoryPins
 	*batchState
-	stringInput    bool
-	sandboxedSteps sandboxedStepExpansion
-	engineBinding
+	stringInput   bool
+	engineBinding // Base registrations on the host; private indexes on a build.
 	compilerBuild
 	defaultGHHost          string
 	ctx                    context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
@@ -111,7 +110,7 @@ type compilerInputs struct {
 	engineReleaseCache     *engineReleaseCache
 	engineReleaseClient    *http.Client
 	engineReleaseNow       func() time.Time
-	workflowReads          workflowReadRecorder // Current operation, also observed by the worker's import cache.
+	workflowReads          workflowReadRecorder // Direct observations, or the last completed operation on the host.
 	worker                 *deferredWorkflowOutput
 }
 
@@ -146,7 +145,7 @@ type compilation struct {
 
 // Each source and each build gets independent indexes over the host's adapters.
 func (c *compilerInputs) newEngineBinding() engineBinding {
-	catalog := c.baseCatalog.clone()
+	catalog := c.engineCatalog.clone()
 	catalog.offline = c.verifyAuthorization
 	catalog.version = c.version
 	return engineBinding{engineRegistry: catalog.registry, engineCatalog: catalog}
@@ -167,6 +166,7 @@ type CompileResult struct {
 
 // compileState belongs to one use of a resolved workflow.
 type compileState struct {
+	sandboxedSteps          sandboxedStepExpansion
 	features                featureBindings
 	policy                  compilePolicy // effective host compilation policy bound for this compile run
 	jobEnv                  *workflowEnvView

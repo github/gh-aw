@@ -91,12 +91,12 @@ func (c *Compiler) GetVersion() string {
 
 // IncrementWarningCount increments the warning counter
 func (c *compilerInputs) IncrementWarningCount() {
-	c.warningCount++
+	c.reporting().warningCount++
 }
 
 // IncrementExperimentalWarningCount records a feature notice without changing its visibility.
 func (c *compilerInputs) IncrementExperimentalWarningCount() {
-	c.warningCount++
+	c.IncrementWarningCount()
 	c.experimentalWarnings++
 }
 
@@ -108,6 +108,9 @@ func (c *compilerInputs) recordLowSeverityWarning(path, message string) {
 
 // ResetWarningCount resets the warning counter to zero
 func (c *compilerInputs) ResetWarningCount() {
+	if c.batchState == nil {
+		return
+	}
 	c.warningCount = 0
 	c.experimentalWarnings = 0
 	c.lowSeverityWarnings = 0
@@ -151,10 +154,8 @@ func (c *Compiler) GetRepositorySlug() string {
 // returning a compilation error, so that compilation still succeeds and the agent
 // receives actionable guidance.
 func (c *compilerInputs) AddSafeUpdateWarning(warning string) {
-	if c.safeUpdateWarnings == nil {
-		c.safeUpdateWarnings = []string{}
-	}
-	c.safeUpdateWarnings = append(c.safeUpdateWarnings, warning)
+	report := c.reporting()
+	report.safeUpdateWarnings = append(report.safeUpdateWarnings, warning)
 }
 
 // ensureSharedActionCacheAndResolver lazily initializes (on first call) and returns the
@@ -292,7 +293,9 @@ func (c *compilation) pinServicesFor(engines engineBinding) actionPinServices {
 	services.recordGeneratedRef = c.pins.recordGeneratedActionRef
 	services.recordResolutionFailure = c.pins.recordActionResolutionFailure
 	services.recordDockerImages = c.pins.recordDockerImages
-	services.allowedDomains = c.cache.agentDomains
+	if c.cache != nil {
+		services.allowedDomains = c.cache.agentDomains
+	}
 	return services
 }
 

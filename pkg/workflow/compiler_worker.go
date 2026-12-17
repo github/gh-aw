@@ -32,8 +32,8 @@ func (c *Compiler) CloneForWorker() *Compiler {
 	w := &Compiler{
 		configuredModelValidator: c.configuredModelValidator,
 		compilerInputs: compilerInputs{
-			baseCatalog: c.baseCatalog,
-			worker:      out, diagnosticSink: diagnosticSink{writer: out},
+			engineBinding: c.newEngineBinding(),
+			worker:        out, diagnosticSink: diagnosticSink{writer: out},
 			compilerBuild: c.compilerBuild, defaultGHHost: c.defaultGHHost,
 			stringInput: c.stringInput, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
 			engineOverride: c.engineOverride, customOutput: c.customOutput, environmentOverride: c.environmentOverride,
@@ -60,7 +60,7 @@ func (c *Compiler) CloneForWorker() *Compiler {
 	w.initLocalState(c.priorManifests)
 	w.SetContext(c.ctx)
 	cache := w.getSharedImportCache()
-	cache.SetLocalIncludeObserver(w.workflowReads.recordRuntimeImport)
+	cache.SetLocalIncludeObserver(out.includes.recordRuntimeImport)
 	if w.verifyAuthorization {
 		cache.SetLocalOnlyRoot(w.gitRoot)
 	}
@@ -77,6 +77,7 @@ type deferredWorkflowOutput struct {
 	postLint                     *postLintReport
 	actionUsage                  actionUsage
 	reads                        workflowReadRecorder
+	includes                     workflowReadRecorder
 }
 
 func (out *deferredWorkflowOutput) enqueue(effect func(*Compiler)) {
@@ -129,7 +130,8 @@ func (c *compilerInputs) recordDiagnostic(d CompilerDiagnostic) {
 		})
 		return
 	}
-	c.diagnostics = append(c.diagnostics, d)
+	report := c.reporting()
+	report.diagnostics = append(report.diagnostics, d)
 }
 
 // WorkerOutcome retains one attempted file's effects independently of its
@@ -141,13 +143,14 @@ type WorkerOutcome struct {
 	fileContribution
 }
 
-// Transfer paths to the single-file worker, leaving the last operation's
-// flags available to ReadOtherWorkflow. The cache observes the same field
-// address across resets, not a particular operation's path map.
+// The import cache reports includes (even from nested inspections) directly
+// to the attempt. Combine them with direct reads on each operation's exit.
 func (c *Compiler) collectWorkflowReads() workflowReadRecorder {
 	if c.worker == nil {
 		return c.workflowReads
 	}
+	c.workflowReads.absorb(c.worker.includes)
+	c.worker.includes = workflowReadRecorder{}
 	c.worker.reads.absorb(c.workflowReads)
 	c.workflowReads.paths = nil
 	return c.worker.reads

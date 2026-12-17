@@ -292,7 +292,7 @@ func (c engineResolution) runStrictFrontmatterValidations(frontmatter map[string
 	})
 }
 
-func (c *compilerInputs) withStrictMode(strict bool, fn func() error) error {
+func (c *Compiler) withStrictMode(strict bool, fn func() error) error {
 	previous := c.strictMode
 	c.strictMode = strict
 	defer func() { c.strictMode = previous }()
