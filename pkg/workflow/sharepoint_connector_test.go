@@ -18,6 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
 
@@ -104,20 +105,37 @@ func TestSharePointFederatedReaderConfiguration(t *testing.T) {
 	require.Len(t, config.Agent.Secrets(), 1)
 	require.True(t, strings.HasPrefix(config.Agent.Secrets()[0], "GH_AW_CONNECTOR_APP_"))
 	require.Nil(t, config.SafeOutputs, "the SharePoint declaration has no provider writer")
+	require.NotNil(t, data.SafeOutputs.ReportIssues)
+	require.False(t, *data.SafeOutputs.ReportIssues)
 	output, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
 	require.Contains(t, output, "id-token: write")
 	require.Contains(t, output, `GH_AW_AZURE_SCOPE: "https://graph.microsoft.com/.default"`)
 	require.NotContains(t, output, "SHAREPOINT_READ_ACCESS_TOKEN")
+	var compiled struct {
+		Jobs map[string]struct {
+			Permissions map[string]string `yaml:"permissions"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(output), &compiled))
+	conclusion, ok := compiled.Jobs["conclusion"]
+	require.True(t, ok)
+	require.NotEqual(t, "write", conclusion.Permissions["issues"])
 }
 
 func TestSharePointConnectorRequestAndResponseEvidence(t *testing.T) {
 	plan := sharepointPlan(t, true)
 	for name, body := range map[string]string{
 		"valid":            sharepointContent,
+		"empty-layout":     strings.Replace(sharepointContent, `"canvasLayout":{"horizontalSections":[{"columns":[{"webparts":[{"innerHtml":"Rollback checks"}]}]}]}`, `"canvasLayout":{}`, 1),
 		"wrong-identity":   strings.Replace(sharepointContent, sharepointPageID, sharepointOtherPageID, 1),
 		"wrong-title-type": strings.Replace(sharepointContent, `"title":"Deployment runbook"`, `"title":7`, 1),
 		"missing-layout":   strings.Replace(sharepointContent, `,"canvasLayout":{"horizontalSections":[{"columns":[{"webparts":[{"innerHtml":"Rollback checks"}]}]}]}`, "", 1),
+		"layout-null":      strings.Replace(sharepointContent, `"canvasLayout":{"horizontalSections":[{"columns":[{"webparts":[{"innerHtml":"Rollback checks"}]}]}]}`, `"canvasLayout":null`, 1),
+		"layout-boolean":   strings.Replace(sharepointContent, `"canvasLayout":{"horizontalSections":[{"columns":[{"webparts":[{"innerHtml":"Rollback checks"}]}]}]}`, `"canvasLayout":true`, 1),
+		"layout-string":    strings.Replace(sharepointContent, `"canvasLayout":{"horizontalSections":[{"columns":[{"webparts":[{"innerHtml":"Rollback checks"}]}]}]}`, `"canvasLayout":"invalid"`, 1),
+		"layout-array":     strings.Replace(sharepointContent, `"canvasLayout":{"horizontalSections":[{"columns":[{"webparts":[{"innerHtml":"Rollback checks"}]}]}]}`, `"canvasLayout":[]`, 1),
+		"layout-number":    strings.Replace(sharepointContent, `"canvasLayout":{"horizontalSections":[{"columns":[{"webparts":[{"innerHtml":"Rollback checks"}]}]}]}`, `"canvasLayout":1`, 1),
 		"wrong-url-type":   strings.Replace(sharepointContent, `"webUrl":"https://contoso.sharepoint.com/sites/ops/SitePages/runbook.aspx"`, `"webUrl":false`, 1),
 		"malformed":        `{`,
 		"oversized":        strings.TrimSuffix(sharepointContent, "}") + `,"private":"` + strings.Repeat("x", 65536) + `"}`,
@@ -149,10 +167,14 @@ func TestSharePointConnectorRequestAndResponseEvidence(t *testing.T) {
 				})},
 			}
 			result, err := plan.Execute(t.Context(), runtime, "mcp", "get-page", sharepointArguments())
-			if name == "valid" {
+			if name == "valid" || name == "empty-layout" {
 				require.NoError(t, err)
 				require.True(t, result.Untrusted)
-				require.JSONEq(t, `{"canvas-layout":{"horizontalSections":[{"columns":[{"webparts":[{"innerHtml":"Rollback checks"}]}]}]},"last-modified":"2026-10-12T10:00:00Z","page":"`+sharepointPageID+`","title":"Deployment runbook","web-url":"https://contoso.sharepoint.com/sites/ops/SitePages/runbook.aspx"}`, string(result.Data))
+				if name == "valid" {
+					require.JSONEq(t, `{"canvas-layout":{"horizontalSections":[{"columns":[{"webparts":[{"innerHtml":"Rollback checks"}]}]}]},"last-modified":"2026-10-12T10:00:00Z","page":"`+sharepointPageID+`","title":"Deployment runbook","web-url":"https://contoso.sharepoint.com/sites/ops/SitePages/runbook.aspx"}`, string(result.Data))
+				} else {
+					require.JSONEq(t, `{"canvas-layout":{},"last-modified":"2026-10-12T10:00:00Z","page":"`+sharepointPageID+`","title":"Deployment runbook","web-url":"https://contoso.sharepoint.com/sites/ops/SitePages/runbook.aspx"}`, string(result.Data))
+				}
 			} else {
 				require.Error(t, err)
 			}
@@ -187,9 +209,15 @@ func TestSharePointConnectorBundledNodeParity(t *testing.T) {
 	require.NoError(t, err)
 	secrets := plan.Secrets()
 	require.Len(t, secrets, 1)
+	var wrongLayouts []string
+	for _, value := range []string{"null", "true", `"invalid"`, "[]", "1"} {
+		wrongLayouts = append(wrongLayouts, strings.Replace(sharepointContent, `"canvasLayout":{"horizontalSections":[{"columns":[{"webparts":[{"innerHtml":"Rollback checks"}]}]}]}`, `"canvasLayout":`+value, 1))
+	}
 	payload, err := json.Marshal(map[string]any{
 		"plan": encoded, "secret": secrets[0], "site": sharepointSiteID, "page": sharepointPageID,
 		"response": sharepointContent, "invalidArgs": sharepointInvalidArguments(),
+		"wrongLayouts":   wrongLayouts,
+		"emptyLayout":    strings.Replace(sharepointContent, `"canvasLayout":{"horizontalSections":[{"columns":[{"webparts":[{"innerHtml":"Rollback checks"}]}]}]}`, `"canvasLayout":{}`, 1),
 		"wrongIdentity":  strings.Replace(sharepointContent, sharepointPageID, sharepointOtherPageID, 1),
 		"wrongTitleType": strings.Replace(sharepointContent, `"title":"Deployment runbook"`, `"title":7`, 1),
 		"missingLayout":  strings.Replace(sharepointContent, `,"canvasLayout":{"horizontalSections":[{"columns":[{"webparts":[{"innerHtml":"Rollback checks"}]}]}]}`, "", 1),

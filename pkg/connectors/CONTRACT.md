@@ -162,8 +162,8 @@ JSON Pointers to required literal values (e.g. `/ok: true`); `responseRequired`
 lists required non-null/nonempty evidence. `responseResources` maps JSON
 Pointers to connection resource allowlists. `project` maps output field names
 to JSON Pointers and excludes all other response fields. `responseTypes` maps
-pointers to primitive `string`, `integer`, `number`, or `boolean` types;
-use it to reject objects accidentally projected as metadata. `responseInputs`
+pointers to `string`, `integer`, `number`, `boolean`, or `object` types;
+use it to reject incorrectly typed evidence. `responseInputs`
 maps pointers to required input names and enforces exact returned-resource
 equality with the request, not just membership in a broad connection allowlist.
 GraphQL `errors` are

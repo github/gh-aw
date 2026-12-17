@@ -58,8 +58,10 @@ const env = { ["GH_AW_CONNECTOR_SECRET_" + fixture.secret]: "synthetic-token" };
     "web-url": "https://contoso.sharepoint.com/sites/ops/SitePages/runbook.aspx",
   });
   assert.equal(result.untrusted, true);
+  assert.deepEqual(JSON.parse(JSON.stringify((await execute(fixture.emptyLayout)).data["canvas-layout"])), {});
   await assert.rejects(execute(fixture.wrongIdentity));
   await assert.rejects(execute(fixture.wrongTitleType));
   await assert.rejects(execute(fixture.missingLayout));
+  for (const body of fixture.wrongLayouts) await assert.rejects(execute(body));
   await assert.rejects(execute(fixture.oversized));
 })();

@@ -495,7 +495,7 @@ uncertain write outcome and MUST NOT trigger an automatic retry.
 | --- | --- |
 | `responseChecks` | JSON Pointer to exact authored expected JSON value. |
 | `responseRequired` | Required JSON Pointers. |
-| `responseTypes` | Pointer to primitive string/number/integer/boolean type. |
+| `responseTypes` | Pointer to string, number, integer, boolean, or object type. |
 | `responseInputs` | Pointer to exact required request input; no coercion. |
 | `responseResourceInputs` | Pointer to required resource-constrained string input; canonical string/integer response identity MUST equal that requested ID. |
 | `responseResources` | Pointer to exact granted resource collection. |

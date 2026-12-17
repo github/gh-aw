@@ -76,8 +76,18 @@ func validateResponseConstraints(op Operation) error {
 			return err
 		}
 	}
-	if err := validatePrimitiveTypes(op.ResponseTypes); err != nil {
-		return err
+	primitiveTypes := make(map[string]string, len(op.ResponseTypes))
+	for pointer, kind := range op.ResponseTypes {
+		if kind == "object" {
+			if !validPointer(pointer) {
+				return errors.New("responseTypes requires valid JSON Pointers")
+			}
+			continue
+		}
+		primitiveTypes[pointer] = kind
+	}
+	if err := validatePrimitiveTypes(primitiveTypes); err != nil {
+		return errors.New("responseTypes requires JSON Pointers and string/number/integer/boolean/object types")
 	}
 	for pointer, input := range op.ResponseInputs {
 		field, ok := op.Inputs[input]

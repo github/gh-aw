@@ -211,6 +211,21 @@ func TestResponseTypesAndExactInputBinding(t *testing.T) {
 	if _, err := plan.validateResponse(op, []byte(`{"id":"ISSUE-1","state":"open","private":"excluded"}`), args); err != nil {
 		t.Fatal(err)
 	}
+	op.ResponseTypes["/state"] = "object"
+	for _, response := range []string{
+		`{"id":"ISSUE-1","state":null}`,
+		`{"id":"ISSUE-1","state":[]}`,
+		`{"id":"ISSUE-1","state":"open"}`,
+		`{"id":"ISSUE-1","state":true}`,
+		`{"id":"ISSUE-1","state":1}`,
+	} {
+		if _, err := plan.validateResponse(op, []byte(response), args); err == nil {
+			t.Fatal("invalid object response accepted", response)
+		}
+	}
+	if _, err := plan.validateResponse(op, []byte(`{"id":"ISSUE-1","state":{}}`), args); err != nil {
+		t.Fatal(err)
+	}
 	op.Resources = nil
 	op.ResponseResources = map[string]string{"/project": "projects"}
 	plan.spec.Context["issue-details"] = op

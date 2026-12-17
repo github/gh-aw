@@ -141,6 +141,13 @@ func responseResourceIdentity(value any) (string, bool) {
 func checkPrimitiveTypes(document any, types map[string]string) error {
 	for pointer, kind := range types {
 		value, ok := lookupPointer(document, pointer)
+		if kind == "object" {
+			object, isObject := value.(map[string]any)
+			if !ok || !isObject || object == nil {
+				return fmt.Errorf("connector response has unexpected type at %q", pointer)
+			}
+			continue
+		}
 		// Primitive outputs use the same type validator as primitive inputs.
 		if !ok || validateArgument(Input{Type: kind, MaxLength: MaxDocumentBytes}, value) != nil {
 			return fmt.Errorf("connector response has unexpected type at %q", pointer)

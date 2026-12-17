@@ -61,6 +61,7 @@ connectors:
           - /lastModifiedDateTime
           - /canvasLayout
         responseTypes:
+          /canvasLayout: object
           /id: string
           /title: string
           /webUrl: string
@@ -203,7 +204,7 @@ permissions:
 network:
   allowed: [defaults, graph.microsoft.com]
 imports:
-  - uses: "connector:sharepoint"
+  - uses: .github/workflows/connectors/sharepoint.md
     with:
       sites:
         - contoso.sharepoint.com,11111111-2222-4333-8444-555555555555,66666666-7777-4888-8999-aaaaaaaaaaaa
@@ -218,6 +219,7 @@ tools:
   sharepoint: [get-page]
 safe-outputs:
   staged: true
+  report-issues: false
   create-issue:
     max: 1
     title-prefix: "[SharePoint runbook] "

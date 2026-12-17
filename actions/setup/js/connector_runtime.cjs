@@ -375,7 +375,7 @@ function validateOperation(spec, op, phase, readTool = false) {
     for (const [pointer, value] of entries(op[key])) {
       assert(pointerValid(pointer));
       if (key === "responseResources") assert(fixedPattern(namePattern, value));
-      if (key === "responseTypes") assert(["string", "boolean", "number", "integer"].includes(value));
+      if (key === "responseTypes") assert(["string", "boolean", "number", "integer", "object"].includes(value));
       if (key === "responseInputs") assert(op.inputs?.[value]?.required);
       if (key === "responseResourceInputs") assert(op.inputs?.[value]?.required && op.inputs[value].type === "string" && own(op.resources || {}, value), "Connector response resource inputs require required resource-constrained strings");
     }
@@ -926,7 +926,11 @@ async function validateResponse(op, text, args, allowed) {
       assert((typeof value === "string" || typeof value === "number") && allowed[resource]?.includes(text), "Connector response is outside approved resources");
     }
   }
-  for (const [pointer, type] of entries(op.responseTypes)) await validateArgument({ type, maxLength: MAX_DOCUMENT }, lookup(document, pointer));
+  for (const [pointer, type] of entries(op.responseTypes)) {
+    const value = lookup(document, pointer);
+    if (type === "object") assert(value !== null && typeof value === "object" && !Array.isArray(value), "Connector response must be an object");
+    else await validateArgument({ type, maxLength: MAX_DOCUMENT }, value);
+  }
   for (const [pointer, input] of entries(op.responseInputs))
     for (const current of responsePointers(document, pointer)) assert(own(args, input) && compareResponse(document, current, args[input], numberTokens.get(args)?.get(input)), "Connector response does not match its request input");
   for (const [input, pointers] of entries(op.responseAnyInputs)) {
