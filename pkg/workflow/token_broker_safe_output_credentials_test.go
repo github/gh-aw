@@ -86,7 +86,7 @@ func TestAssetGitCredentialSelection(t *testing.T) {
 					}},
 				}}
 				compiler := NewFileCompiler(CompilerOptions{ActionMode: mode})
-				job, err := compiler.buildUploadAssetsJob(data, "agent", false)
+				job, err := compiler.buildUploadAssetsJob(compiler.outputInputs(compiler.markdownPath), data, "agent", false)
 				require.NoError(t, err)
 				steps := strings.Join(job.Steps, "")
 				require.Contains(t, steps, "persist-credentials: false")

@@ -9,7 +9,7 @@ import (
 
 var consolidatedSafeOutputsJobLog = logger.New("workflow:compiler_safe_outputs_job")
 
-// buildConsolidatedSafeOutputsJob builds a single job containing all safe output operations
+// assembleConsolidatedSafeOutputsJob builds a single job containing all safe output operations
 // as separate steps within that job. This reduces the number of jobs in the workflow
 // while maintaining observability through distinct step names, IDs, and outputs.
 //
@@ -17,7 +17,7 @@ var consolidatedSafeOutputsJobLog = logger.New("workflow:compiler_safe_outputs_j
 // 1. Collects all JavaScript files needed by enabled safe outputs
 // 2. Generates a "Setup JavaScript files" step to write them to /tmp/gh-aw/scripts/
 // 3. Each safe output step requires from the local filesystem
-func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobName, markdownPath string) (*Job, []string, error) {
+func (c *Compiler) assembleConsolidatedSafeOutputsJob(in outputJobInputs, data *WorkflowData, mainJobName string) (*Job, []string, error) {
 	if data.SafeOutputs == nil {
 		if !isWorkQueueParticipant(data) {
 			consolidatedSafeOutputsJobLog.Print("No safe outputs configured, skipping consolidated job")
@@ -37,13 +37,13 @@ func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobNa
 
 	// Phase 1: Setup action, artifact downloads, and user-provided steps
 	job := &Job{Name: "safe_outputs"}
-	err := c.buildSafeOutputsSetupAndDownloadSteps(job, data, agentArtifactPrefix)
+	err := c.buildSafeOutputsSetupAndDownloadSteps(in.engines, job, data, agentArtifactPrefix)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	// Phase 2: Handler manager, SARIF, custom actions, and named outputs
-	handlerSteps, outputs, safeOutputStepNames, err := c.buildSafeOutputsHandlerOutputsAndActionSteps(data, agentArtifactPrefix, markdownPath)
+	handlerSteps, outputs, safeOutputStepNames, err := c.buildSafeOutputsHandlerOutputsAndActionSteps(in, data, agentArtifactPrefix)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -61,7 +61,7 @@ func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobNa
 	return c.buildSafeOutputsJobFromParts(buildSafeOutputsJobFromPartsOptions{
 		data:                   data,
 		mainJobName:            mainJobName,
-		markdownPath:           markdownPath,
+		in:                     in,
 		agentArtifactPrefix:    agentArtifactPrefix,
 		job:                    job,
 		outputs:                outputs,
@@ -110,8 +110,8 @@ func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) 
 // outputs job: setup action (with optional actions-folder checkout), OTLP header masking,
 // agent artifact downloads, patch artifact download (when PR operations are configured),
 // shared PR checkout, GH Enterprise host configuration, and user-provided steps.
-func (c *Compiler) buildSafeOutputsSetupAndDownloadSteps(job *Job, data *WorkflowData, agentArtifactPrefix string) error {
-	job.Steps = append(job.Steps, c.buildSafeOutputsSetupSteps(data)...)
+func (c *Compiler) buildSafeOutputsSetupAndDownloadSteps(engines engineBinding, job *Job, data *WorkflowData, agentArtifactPrefix string) error {
+	job.Steps = append(job.Steps, c.buildSafeOutputsSetupSteps(engines, data)...)
 	job.Steps = append(job.Steps, c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix)...)
 	if !isWorkQueueEnabled(data) && usesPatchesAndCheckouts(data.SafeOutputs) {
 		c.appendSharedPRCheckoutSteps(job, data)
@@ -145,7 +145,7 @@ func (c *Compiler) buildSafeOutputsSetupAndDownloadSteps(job *Job, data *Workflo
 // buildSafeOutputsSetupSteps returns the setup action and OTLP header/attribute
 // masking steps that must run first in the consolidated safe-outputs job, then the
 // gh-aw CLI install of a queue workflow (its handlers and queue steps run the CLI).
-func (c *Compiler) buildSafeOutputsSetupSteps(data *WorkflowData) []string {
+func (c *Compiler) buildSafeOutputsSetupSteps(engines engineBinding, data *WorkflowData) []string {
 	var steps []string
 	workQueueCLI := false
 
@@ -162,7 +162,7 @@ func (c *Compiler) buildSafeOutputsSetupSteps(data *WorkflowData) []string {
 		// Safe outputs job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
 		safeOutputsTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		safeOutputsParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		steps = append(steps, c.generateSetupStepForJob("safe_outputs", data, setupActionRef, SetupActionDestination, enableArtifactClient, safeOutputsTraceID, safeOutputsParentSpanID, "")...)
+		steps = append(steps, c.generateBoundSetupStep(engines, "safe_outputs", data, setupActionRef, SetupActionDestination, enableArtifactClient, safeOutputsTraceID, safeOutputsParentSpanID, "")...)
 	}
 
 	// Mask OTLP telemetry headers immediately after setup so authentication tokens cannot
@@ -246,9 +246,9 @@ func (c *Compiler) buildSafeOutputsUserProvidedSteps(data *WorkflowData) ([]stri
 // buildSafeOutputsJobFromPartsOptions bundles the inputs required by buildSafeOutputsJobFromParts
 // to assemble the final safe_outputs job.
 type buildSafeOutputsJobFromPartsOptions struct {
+	in                     outputJobInputs
 	data                   *WorkflowData
 	mainJobName            string
-	markdownPath           string
 	agentArtifactPrefix    string
 	job                    *Job
 	outputs                map[string]string
@@ -265,7 +265,6 @@ func (c *Compiler) buildSafeOutputsJobFromParts(
 ) (*Job, []string, error) {
 	data := opts.data
 	mainJobName := opts.mainJobName
-	markdownPath := opts.markdownPath
 	agentArtifactPrefix := opts.agentArtifactPrefix
 	job := opts.job
 	outputs := opts.outputs
@@ -284,15 +283,14 @@ func (c *Compiler) buildSafeOutputsJobFromParts(
 	// Build and insert preamble token minting steps (GitHub App tokens) before checkout/safe-output steps.
 	preambleTokenSteps := c.buildPreambleTokenSteps(data, outputs)
 	if len(preambleTokenSteps) > 0 {
-		job.insertLegacySteps(c.preambleTokenStepBoundary(job.Steps, data, agentArtifactPrefix), preambleTokenSteps)
+		job.insertLegacySteps(c.preambleTokenStepBoundary(opts.in.engines, job.Steps, data, agentArtifactPrefix), preambleTokenSteps)
 	}
 
 	job.Steps = c.appendFinalSafeOutputSteps(data, job.Steps, agentArtifactPrefix)
 
 	jobCondition := buildSafeOutputsJobCondition(data, threatDetectionEnabled)
-	needs := c.buildSafeOutputsJobNeeds(data, mainJobName, threatDetectionEnabled)
-	workflowID := GetWorkflowIDFromPath(markdownPath)
-	jobEnv := c.buildJobLevelSafeOutputEnvVars(data, workflowID)
+	needs := buildSafeOutputsJobNeeds(opts.in.jobs, data, mainJobName, threatDetectionEnabled)
+	jobEnv := c.buildJobLevelSafeOutputEnvVars(data, opts.in.markdownPath)
 
 	concurrencyConfig, err := generateSafeOutputsConcurrencyConfig(data)
 	if err != nil {

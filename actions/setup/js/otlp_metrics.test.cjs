@@ -246,11 +246,11 @@ describe("buildBuiltinRunMetrics", () => {
     expect(attributes.map(attribute => attribute.key)).not.toContain("vcs.ref.head.revision");
   });
 
-  it("adds the GenAI schema URL only in the opt-in mode", () => {
+  it("adds the GenAI schema URL unless the compatibility mode is selected", () => {
     const metric = metrics.buildOTLPMetric({ name: "test", value: 1 });
-    vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", "");
+    vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", "gen_ai_compat");
     expect(metrics.buildOTLPMetricsPayload({ serviceName: "gh-aw", metrics: [metric] }).resourceMetrics[0].scopeMetrics[0]).not.toHaveProperty("schemaUrl");
-    vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", "gen_ai_v1");
+    vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", "");
     expect(metrics.buildOTLPMetricsPayload({ serviceName: "gh-aw", metrics: [metric] }).resourceMetrics[0].scopeMetrics[0].schemaUrl).toBe("https://opentelemetry.io/schemas/1.45.0");
   });
 

@@ -114,6 +114,8 @@ describe("gh-aw OpenTelemetry compatibility contract", () => {
     process.env.GITHUB_EVENT_NAME = "workflow_dispatch";
     process.env.GITHUB_JOB = "agent";
     process.env.GH_AW_AGENT_CONCLUSION = "success";
+    // Customer-facing compatibility contract: pin the legacy shape (spec §6.7).
+    process.env.OTEL_SEMCONV_STABILITY_OPT_IN = "gen_ai_compat";
 
     appendFileSyncSpy = vi.spyOn(fs, "appendFileSync").mockImplementation(() => {});
     mkdirSyncSpy = vi.spyOn(fs, "mkdirSync").mockImplementation(() => undefined);

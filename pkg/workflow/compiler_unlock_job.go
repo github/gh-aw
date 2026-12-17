@@ -17,7 +17,7 @@ var compilerUnlockJobLog = logger.New("workflow:compiler_unlock_job")
 // 2. activation.outputs.issue_locked == 'true' - only if issue was actually locked
 // 3. Event type is 'issues' or 'issue_comment' - only for applicable events
 // The job depends on agent and detection (if enabled) to ensure unlock happens after workflow execution.
-func (c *Compiler) buildUnlockJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
+func (c *Compiler) buildUnlockJob(engines engineBinding, data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
 	compilerUnlockJobLog.Print("Building dedicated unlock job")
 
 	if !data.Triggers.ActivationFeedback.LockForAgent {
@@ -40,7 +40,7 @@ func (c *Compiler) buildUnlockJob(data *WorkflowData, threatDetectionEnabled boo
 	// Unlock job depends on activation, reuse its trace ID
 	unlockTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 	unlockParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-	steps = append(steps, c.generateSetupStepForJob("unlock", data, setupActionRef, SetupActionDestination, false, unlockTraceID, unlockParentSpanID, "")...)
+	steps = append(steps, c.generateBoundSetupStep(engines, "unlock", data, setupActionRef, SetupActionDestination, false, unlockTraceID, unlockParentSpanID, "")...)
 
 	// Add unlock step
 	// Build condition: only unlock if issue was locked by activation job
