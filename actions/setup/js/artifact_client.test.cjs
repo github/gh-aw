@@ -328,11 +328,14 @@ describe("DefaultArtifactClient.uploadArtifact", () => {
     fs.writeFileSync(path.join(root, "dir", "file.txt"), "inside");
     fs.symlinkSync(root, path.join(tmpDir, "root-link"));
     fs.symlinkSync(path.join(root, "dir"), path.join(root, "dir-link"));
-    vi.stubGlobal("fetch", vi.fn().mockImplementation(async url => {
-      if (String(url).includes("CreateArtifact")) return makeFetchResponse(200, { ok: true, signedUploadUrl: "https://storage.example.com/upload" });
-      if (String(url).includes("FinalizeArtifact")) return makeFetchResponse(200, { ok: true, artifactId: "1" });
-      return makeFetchResponse(200, "");
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async url => {
+        if (String(url).includes("CreateArtifact")) return makeFetchResponse(200, { ok: true, signedUploadUrl: "https://storage.example.com/upload" });
+        if (String(url).includes("FinalizeArtifact")) return makeFetchResponse(200, { ok: true, artifactId: "1" });
+        return makeFetchResponse(200, "");
+      })
+    );
     vi.stubEnv("ACTIONS_RUNTIME_TOKEN", buildFakeToken("runId:jobId"));
     vi.stubEnv("ACTIONS_RESULTS_URL", "https://results.example.com");
     const client = new DefaultArtifactClient();
@@ -357,14 +360,17 @@ describe("DefaultArtifactClient.uploadArtifact", () => {
     expect(fetch).not.toHaveBeenCalled();
 
     let uploaded;
-    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (url, opts) => {
-      if (String(url).includes("CreateArtifact")) return makeFetchResponse(200, { ok: true, signedUploadUrl: "https://storage.example.com/upload" });
-      if (String(url).includes("FinalizeArtifact")) return makeFetchResponse(200, { ok: true, artifactId: "1" });
-      const chunks = [];
-      for await (const chunk of opts.body) chunks.push(chunk);
-      uploaded = Buffer.concat(chunks);
-      return makeFetchResponse(200, "");
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url, opts) => {
+        if (String(url).includes("CreateArtifact")) return makeFetchResponse(200, { ok: true, signedUploadUrl: "https://storage.example.com/upload" });
+        if (String(url).includes("FinalizeArtifact")) return makeFetchResponse(200, { ok: true, artifactId: "1" });
+        const chunks = [];
+        for await (const chunk of opts.body) chunks.push(chunk);
+        uploaded = Buffer.concat(chunks);
+        return makeFetchResponse(200, "");
+      })
+    );
     vi.stubEnv("ACTIONS_RUNTIME_TOKEN", buildFakeToken("runId:jobId"));
     vi.stubEnv("ACTIONS_RESULTS_URL", "https://results.example.com");
     const unnormalizedRoot = `${root}/inner/hop/../..`;
