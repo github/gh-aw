@@ -282,7 +282,7 @@ or bypass profiles/effect scope.
 | `continuation_authorizer_unavailable`|Node runtime, admission script and result.|Restore the authorizer; never bypass.|
 | `continuation_authorization_scope_changed`|Successor vs admission.|Stay within authorized scope.|
 | `continuation_writes_prohibited`|Work effect scope.|Use a permitted route; no approval Issue for prohibited writes.|
-| `continuation_config_invalid`, `continuation_route_failed`|Route (`workqueue` or `issue`), max depth (1-16), handler, error code.|Fix config/request before retrying.|
+| `continuation_config_invalid`, `continuation_route_failed`|Queue: `workqueue` or `issue`. Non-queue: `dispatch` with compiled local `workflow_file`. Check max depth (1-16) and handler error.|Fix config/request before retrying.|
 | `continuation_dispatch_rejected`|Dispatch response.|Correct workflow/ref before retrying.|
 | `continuation_dispatch_outcome_unknown`|Response/matching run.|Verify acceptance before any retry; no automatic resend.|
 | `continuation_inbound_invalid`|Payload schema.|Fix input; not routed.|
