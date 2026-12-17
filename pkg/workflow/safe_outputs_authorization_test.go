@@ -52,7 +52,7 @@ func TestSafeOutputAuthorizationWorkflowLaunchBoundary(t *testing.T) {
 		data := &WorkflowData{SafeOutputs: config}
 		require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
 		compiler := newJobBuilderCompiler()
-		names, err := compiler.buildCallWorkflowJobs(data, "")
+		names, err := compiler.buildCallWorkflowJobs(compiler.outputInputs(""), data)
 		require.NoError(t, err)
 		require.Len(t, names, 2)
 		launch, exists := compiler.jobManager.GetJob("call-worker")
@@ -242,7 +242,7 @@ func TestSafeOutputAuthorizationSharedWorkflowImports(t *testing.T) {
 			require.Equal(t, test.source, data.SafeOutputs.AuthorizationRequirements[tool].Source)
 			if test.name == "custom-job" {
 				compiler := newJobBuilderCompiler()
-				_, err := compiler.buildSafeJobs(data, false)
+				_, err := compiler.buildSafeJobs(compiler.outputInputs(compiler.markdownPath), data, false)
 				require.NoError(t, err)
 				job, exists := compiler.jobManager.GetJob(tool)
 				require.True(t, exists)
@@ -280,7 +280,8 @@ func TestSafeOutputAuthorizationStagingAndExecutorOIDC(t *testing.T) {
 		"upload-code-coverage": map[string]any{"authorization": authorizationTestAuthority("https://authority.example/a")},
 	})
 	require.NotContains(t, ComputePermissionsForSafeOutputs(config).RenderToYAML(), "id-token:")
-	job, err := NewCompiler().buildUploadCodeCoverageJob(&WorkflowData{SafeOutputs: config}, "agent")
+	compiler := NewCompiler()
+	job, err := compiler.buildUploadCodeCoverageJob(compiler.outputInputs(""), &WorkflowData{SafeOutputs: config}, "agent")
 	require.NoError(t, err)
 	require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 	steps := strings.Join(job.Steps, "")
@@ -412,7 +413,7 @@ func TestSafeOutputAuthorizationCustomJobBoundary(t *testing.T) {
 				},
 			}},
 		})
-		_, err := c.buildSafeJobs(&WorkflowData{SafeOutputs: config}, false)
+		_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{SafeOutputs: config}, false)
 		require.NoError(t, err)
 		job, exists := c.jobManager.GetJob("notify")
 		require.True(t, exists)
@@ -433,7 +434,7 @@ func TestSafeOutputAuthorizationCustomJobBoundary(t *testing.T) {
 			"steps":         []any{map[string]any{"run": "echo reviewed"}},
 		}},
 	})
-	_, err := c.buildSafeJobs(&WorkflowData{SafeOutputs: config}, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{SafeOutputs: config}, false)
 	require.ErrorContains(t, err, "requires id-token: write")
 }
 

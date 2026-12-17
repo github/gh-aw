@@ -107,9 +107,9 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices, safeOutputInpu
 
 // newDetectionEngineRun selects execution policy independently of the main
 // agent. In particular, neither its tool grants nor its MCP servers are inputs.
-func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine) *EngineRun {
+func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) *EngineRun {
 	id := engine.GetID()
-	opts := newDetectorSetup(data, id, c.pinServices())
+	opts := newDetectorSetup(data, id, pins)
 	hasDetectorEnv := opts.EngineConfig.Env != nil
 	configureBundledDetector(data, &opts)
 	// Gemini's detector-only execution allowlist includes both installation bindings.

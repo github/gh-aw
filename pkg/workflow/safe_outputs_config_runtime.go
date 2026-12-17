@@ -25,7 +25,7 @@ type SafeOutputStepConfig struct {
 }
 
 //nolint:largefunc // Existing handler configuration assembly remains centralized and sequential.
-func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
+func (c *Compiler) addBoundHandlerManagerConfigEnvVar(engines engineBinding, steps *[]string, data *WorkflowData) {
 	if data.SafeOutputs == nil {
 		safeOutputsConfigLog.Print("No safe-outputs configuration, skipping handler manager config")
 		return
@@ -45,7 +45,7 @@ func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *Workflow
 	// Collect engine-specific manifest files and path prefixes (AgentFileProvider interface).
 	// These are merged with the global runtime-derived lists so that engine-specific
 	// instruction files (e.g. CLAUDE.md, .claude/, AGENTS.md) are automatically protected.
-	extraManifestFiles, extraPathPrefixes := c.getEngineAgentFileInfo(data)
+	extraManifestFiles, extraPathPrefixes := engines.getEngineAgentFileInfo(data)
 	fullManifestFiles := getAllManifestFiles(extraManifestFiles...)
 	fullPathPrefixes := getProtectedPathPrefixes(extraPathPrefixes...)
 
@@ -199,7 +199,7 @@ func safeOutputsWithDispatchTargetRef(cfg *SafeOutputsConfig, targetRef string) 
 // getEngineAgentFileInfo returns the engine-specific manifest filenames and path prefixes
 // by type-asserting the active engine to AgentFileProvider.  Returns empty slices when
 // the engine is not set or does not implement the interface.
-func (c *Compiler) getEngineAgentFileInfo(data *WorkflowData) (manifestFiles []string, pathPrefixes []string) {
+func (c engineBinding) getEngineAgentFileInfo(data *WorkflowData) (manifestFiles []string, pathPrefixes []string) {
 	if data == nil || data.Engine == nil {
 		return nil, nil
 	}

@@ -13,11 +13,8 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 )
 
-// buildDetectionJobSteps builds the threat detection steps to be run in the separate detection job.
-// These steps run after the agent job completes and analyze agent output for threats using the
-// same agentic engine with sandbox.agent and fully blocked network.
-// The detection job downloads the agent artifact to access the output files.
-func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
+// assembleDetectionSteps uses the build's engine binding, including any separate detector.
+func (c *Compiler) assembleDetectionSteps(engines engineBinding, data *WorkflowData, prompt activationResult, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
 	threatLog.Print("Building threat detection steps for detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		return nil
@@ -28,6 +25,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationR
 	// Comment separator
 	steps = append(steps, "      # --- Threat Detection ---\n")
 	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
+	engineID := engines.getThreatDetectionEngineID(data)
 	steps = append(steps, buildResetDetectionResultsStep(data)...)
 	steps = append(steps, generateComponentExecutionEvidenceStep("detection", "not_started", detectionExecutionEvidencePath, "")...)
 
@@ -43,7 +41,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationR
 	//
 	// Bundled detection does not call MCP setup, so emit the download step here.
 	if engineEnabled {
-		steps = append(steps, c.buildPullAWFContainersStep(data)...)
+		steps = append(steps, c.buildPullAWFContainersStep(engines, data)...)
 	}
 
 	// Step 2: Detection guard - determines whether detection should run
@@ -72,16 +70,15 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationR
 		steps = append(steps, c.buildInstallAWFForExternalDetectorStep(data)...)
 
 		// Step 8: Install the selected agentic engine binary for threat-detect execution
-		steps = append(steps, c.buildInstallDetectionEngineForExternalDetectorStep(data)...)
+		steps = append(steps, c.installDetectorEngine(engines, data, engineID)...)
 
 		// Step 9: Prepare any engine-specific config files needed by threat-detect.
-		steps = append(steps, c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data)...)
+		steps = append(steps, c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data, engineID)...)
 
 		// Step 11: Run threat-detect under AWF with a read-write mount for the result file
-		steps = append(steps, c.buildExternalDetectorExecutionStep(data)...)
+		steps = append(steps, c.executeDetectorEngine(engines, data, engineID)...)
 
 		// Collect staged results before post-steps, accounting, upload, and conclusion.
-		engineID := c.getExternalThreatDetectionEngineID(data)
 		if detectorUsesHostPublication(engineID) || useCodexDetectorAWFSandbox(data, engineID) {
 			steps = append(steps, buildPublishDetectionCandidateStep()...)
 		} else {
@@ -90,7 +87,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationR
 	}
 
 	logData := detectionBaseOptions(data, "", c.detectorSetupPins())
-	logData.CodexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, c.getExternalThreatDetectionEngineID(data))
+	logData.CodexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, engineID)
 	steps = append(steps, c.buildCopyDetectionFirewallLogsStep(agentrun.NewDetection(data, logData))...)
 	if len(data.SafeOutputs.ThreatDetection.PostSteps) > 0 {
 		steps = append(steps, c.buildCustomThreatDetectionSteps(data.SafeOutputs.ThreatDetection.PostSteps)...)

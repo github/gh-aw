@@ -835,7 +835,7 @@ func TestAddSafeOutputCoreEnvVars(t *testing.T) {
 			}
 
 			var steps []string
-			err := compiler.addSafeOutputCoreEnvVars(&steps, workflowData)
+			err := compiler.addSafeOutputCoreEnvVars(compiler.engineBinding, &steps, workflowData)
 			require.NoError(t, err)
 			require.NotEmpty(t, steps)
 
