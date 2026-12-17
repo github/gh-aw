@@ -20,7 +20,7 @@ var onNeedsOutputExpressionPattern = actionslanguageservice.ReferencePattern(tru
 	return nil
 })
 
-func (c *Compiler) validateOnNeeds(data *WorkflowData) error {
+func (c *compilerInputs) validateOnNeeds(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}
@@ -46,7 +46,7 @@ func (c *Compiler) validateOnNeeds(data *WorkflowData) error {
 	return nil
 }
 
-func (c *Compiler) validatePromptNeedsAvailableBeforeActivation(data *WorkflowData) error {
+func (c *compilerInputs) validatePromptNeedsAvailableBeforeActivation(data *WorkflowData) error {
 	if data == nil || len(data.Jobs) == 0 {
 		return nil
 	}
@@ -81,7 +81,7 @@ func (c *Compiler) validatePromptNeedsAvailableBeforeActivation(data *WorkflowDa
 	return nil
 }
 
-func (c *Compiler) activationDependencySetForPromptNeeds(data *WorkflowData) map[string]struct{} {
+func (c *compilerInputs) activationDependencySetForPromptNeeds(data *WorkflowData) map[string]struct{} {
 	allowed := make(map[string]struct{})
 	for _, jobName := range data.Triggers.ActivationHooks.Needs {
 		allowed[jobName] = struct{}{}
@@ -157,7 +157,7 @@ func validateOnNeedsTargets(data *WorkflowData) error {
 	return nil
 }
 
-func (c *Compiler) validateOnNeedsDependencyChains(data *WorkflowData) error {
+func (c *compilerInputs) validateOnNeedsDependencyChains(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}

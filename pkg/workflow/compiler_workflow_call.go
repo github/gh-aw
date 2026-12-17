@@ -77,7 +77,7 @@ func artifactPrefixExprForAgentDownstreamJob(data *WorkflowData) string {
 //
 // The function is a no-op if safeOutputs is nil or workflow_call is not in the on section.
 // Any outputs the user has already declared in the on.workflow_call.outputs section are preserved.
-func (c *Compiler) injectWorkflowCallOutputs(onSection string, safeOutputs *SafeOutputsConfig) string {
+func injectWorkflowCallOutputs(onSection string, safeOutputs *SafeOutputsConfig) string {
 	if safeOutputs == nil || !strings.Contains(onSection, "workflow_call") {
 		return onSection
 	}

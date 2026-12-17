@@ -25,7 +25,8 @@ Run with Lean 4.24.0:
 stdin is one JSON array of cases. Each case has `id`, `evidence`, optional
 `threshold` (number or null), and optional `direction` (string). Evidence keys:
 `tools: [{name,key,failed,completed}]`, `retries: [bool]`,
-`usage: [{input,output,duration}]`, `fallbackDurations: [number|null]`,
+`usage: [{input,output,duration,provider,cacheRead,cacheCreation,inputIncludesCache}]`,
+`fallbackDurations: [number|null]`,
 `artifacts: [bool]`. Numeric evidence fields are numbers or null. Missing lists
 default to empty; malformed fields fail with a nonzero exit, not a grade.
 stdout is an array of `{id,value,status,passed}`.
@@ -43,6 +44,10 @@ structure Usage where
   input : Option Float
   output : Option Float
   duration : Option Float
+  provider : String
+  cacheRead : Option Float
+  cacheCreation : Option Float
+  inputIncludesCache : Option Bool
 
 structure Evidence where
   tools : List Tool := []
@@ -62,6 +67,20 @@ def nonnegative (x : Option Float) : Option Float :=
 def token (x : Option Float) : Option Nat :=
   (nonnegative x).bind fun n =>
     if decide (n <= maxSafe) && (n.floor == n) then some n.toUInt64.toNat else none
+
+def legacyInputIncludesReads (provider : String) : Bool :=
+  ["", "openai", "azure-openai", "azure_openai", "github-copilot", "github", "copilot",
+    "github_models"].contains provider.trim.toLower
+
+def inclusiveInput (u : Usage) : Option Nat := do
+  let input ← token u.input
+  if u.inputIncludesCache == some true then return input
+  let read ← token u.cacheRead
+  let creation ← token u.cacheCreation
+  let base := if u.inputIncludesCache.isNone && legacyInputIncludesReads u.provider
+    then input - read else input
+  let total := base + read + creation
+  if total <= 9007199254740991 then some total else none
 
 /-- Round a nonnegative rational to binary64, once, with ties to even.
 Lean's general Nat/decimal Float conversion first truncates to 64 mantissa bits,
@@ -102,7 +121,7 @@ def addFloat (a b : Option Float) : Option Float := do
   return (← a) + (← b)
 
 def peakStep (a : Float) (u : Usage) : Float :=
-  match floatToken u.input with
+  match (inclusiveInput u).map natFloat with
   | none => a
   | some n => if a < n then n else a
 
@@ -166,15 +185,15 @@ structure Totals where
 def initial : Totals := ⟨some 0, some 0, some 0, some 0, 0⟩
 
 def totalsStep (a : Totals) (u : Usage) : Totals :=
-  ⟨addNat a.inputExact (token u.input),
-   addFloat a.inputFloat (floatToken u.input),
+  ⟨addNat a.inputExact (inclusiveInput u),
+   addFloat a.inputFloat ((inclusiveInput u).map natFloat),
    addFloat a.outputFloat (floatToken u.output),
    addFloat a.duration (nonnegative u.duration),
    peakStep a.peak u⟩
 
 def separateTotals (xs : List Usage) : Totals :=
-  ⟨xs.foldl (fun a u => addNat a (token u.input)) (some 0),
-   xs.foldl (fun a u => addFloat a (floatToken u.input)) (some 0),
+  ⟨xs.foldl (fun a u => addNat a (inclusiveInput u)) (some 0),
+   xs.foldl (fun a u => addFloat a ((inclusiveInput u).map natFloat)) (some 0),
    xs.foldl (fun a u => addFloat a (floatToken u.output)) (some 0),
    xs.foldl (fun a u => addFloat a (nonnegative u.duration)) (some 0),
    xs.foldl peakStep 0⟩
@@ -192,9 +211,9 @@ theorem fold_projection (step : α → γ → α) (next : β → γ → β)
 theorem totals_equivalent (xs : List Usage) :
     fusedTotals xs = separateTotals xs := by
   have h₁ := fold_projection totalsStep
-    (fun a u => addNat a (token u.input)) Totals.inputExact (by intros; rfl) xs initial
+    (fun a u => addNat a (inclusiveInput u)) Totals.inputExact (by intros; rfl) xs initial
   have h₂ := fold_projection totalsStep
-    (fun a u => addFloat a (floatToken u.input)) Totals.inputFloat (by intros; rfl) xs initial
+    (fun a u => addFloat a ((inclusiveInput u).map natFloat)) Totals.inputFloat (by intros; rfl) xs initial
   have h₃ := fold_projection totalsStep
     (fun a u => addFloat a (floatToken u.output)) Totals.outputFloat (by intros; rfl) xs initial
   have h₄ := fold_projection totalsStep
@@ -211,7 +230,7 @@ theorem totals_equivalent (xs : List Usage) :
     simp only [separateTotals, ← h₁, ← h₂, ← h₃, ← h₄, ← h₅]
 
 def rate (numerator denominator : Nat) : Option Float :=
-  finite (if denominator == 0 then 1 else natFloat numerator / natFloat denominator)
+  if denominator == 0 then none else finite (natFloat numerator / natFloat denominator)
 
 def stepValue (requests : Nat) : Option Float :=
   if requests == 0 then none else finite (natFloat requests)
@@ -228,7 +247,7 @@ def workingSetValue (a : Totals) : Option Float := do
 
 def contextValue (usage : List Usage) (a : Totals) : Option Float := do
   let head ← usage.head?
-  let firstInput ← floatToken head.input
+  let firstInput ← (inclusiveInput head).map natFloat
   let firstOutput ← floatToken head.output
   let inputs ← a.inputFloat
   let outputs ← a.outputFloat
@@ -412,8 +431,12 @@ def decodeTool (j : Json) : Except String Tool := do
     ← (← field j "failed").getBool?, ← (← field j "completed").getBool?⟩
 
 def decodeUsage (j : Json) : Except String Usage := do
+  let flag ← match ← optionalField j "inputIncludesCache" with
+    | .null => pure none
+    | value => some <$> value.getBool?
   return ⟨← number (← optionalField j "input"), ← number (← optionalField j "output"),
-    ← number (← optionalField j "duration")⟩
+    ← number (← optionalField j "duration"), ← (← optionalField j "provider" (.str "")).getStr?,
+    ← number (← optionalField j "cacheRead"), ← number (← optionalField j "cacheCreation"), flag⟩
 
 def decodeEvidence (j : Json) : Except String Evidence := do
   return ⟨← (← listField j "tools").mapM decodeTool,

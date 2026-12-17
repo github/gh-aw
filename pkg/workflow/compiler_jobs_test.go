@@ -339,8 +339,7 @@ func TestGetCustomJobsDependingOnPreActivationExcludesActivationDependents(t *te
 // buildCustomJobs does NOT auto-add needs: activation to custom jobs whose outputs
 // are referenced in the markdown body (they must run before activation).
 func TestBuildCustomJobsDoesNotAutoAddActivationToOutputReferencedJobs(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 
 	// Add activation job to manager
 	activationJob := &Job{Name: string(constants.ActivationJobName)}

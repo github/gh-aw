@@ -170,7 +170,7 @@ describe("generic fail-closed safe-output authorization", () => {
       expect(spans.map(span => span.name)).toEqual(["safe_output.authorization.oidc.run", "safe_output.authorization.authority.run", "safe_output.authorization.decision.run"]);
       for (const span of spans) expect(span).toMatchObject({ traceId: "a".repeat(32), parentSpanId: "b".repeat(16) });
       const final = spans.at(-1);
-      expect(final.status.code).toBe(decision === "allow" ? 1 : 2);
+      expect(final.status.code).toBe(decision === "allow" ? 0 : 2);
       const attrs = Object.fromEntries(final.attributes.map(({ key, value }) => [key, Object.values(value)[0]]));
       expect(attrs).toMatchObject({
         "gh-aw.safe_output.gate.phase": "decision",

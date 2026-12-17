@@ -22,8 +22,9 @@ func TestCreatePullRequestReviewCredentials(t *testing.T) {
 				}}
 				expected = "${{ steps.create-pull-request-review-app-token.outputs.token }}"
 			}
-			compiler := NewCompiler()
-			pr := compiler.parseCreatePullRequestsConfig(map[string]any{
+			host := NewCompiler()
+			compiler := withTestJobs(host)
+			pr := host.parseCreatePullRequestsConfig(map[string]any{
 				"create-pull-request": map[string]any{
 					"github-token": "${{ secrets.AUTHOR_TOKEN }}", "target-repo": "upstream/project",
 					"head-repo": "fork/project", "review": reviewMap,
@@ -137,8 +138,8 @@ func TestCreatePullRequestReviewMintTargets(t *testing.T) {
 			data := &WorkflowData{Triggers: TriggerSummary{YAML: tc.on}, SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{
 				Review: &CreatePullRequestReviewConfig{GitHubApp: tc.app},
 			}}}
-			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
+			compiler := newJobBuilderCompiler()
+
 			job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, "agent", "review-test.md")
 			require.NoError(t, err)
 			steps := strings.Join(job.Steps, "")

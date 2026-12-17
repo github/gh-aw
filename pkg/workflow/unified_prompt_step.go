@@ -53,7 +53,7 @@ func removeConsecutiveEmptyLines(content string) string {
 }
 
 // collectPromptSections keeps cross-feature policy and prompt order in one place.
-func (c *Compiler) collectBoundPromptSections(catalog *EngineCatalog, data *WorkflowData) []PromptSection {
+func (c *compilerInputs) collectBoundPromptSections(catalog *EngineCatalog, data *WorkflowData) []PromptSection {
 	var sections []PromptSection
 	if !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) {
 		sections = append(sections, PromptSection{Content: xpiaPromptFile, IsFile: true})
@@ -154,12 +154,12 @@ func buildSafeOutputsPromptSections(sink diagnosticSink, config *SafeOutputsConf
 //
 // The function handles chunking for large content and ensures proper environment variable handling.
 // Returns the combined expression mappings for use in the placeholder substitution step.
-func (c *Compiler) generateUnifiedPromptCreationStep(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData) []*ExpressionMapping {
+func (c *compilation) generateUnifiedPromptCreationStep(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData) []*ExpressionMapping {
 	mappings, _ := c.generateUnifiedPromptCreationStepWithContent(c.engineCatalog, yaml, builtinSections, assembledPrompt{chunks: userPromptChunks}, expressionMappings, data)
 	return mappings
 }
 
-func (c *Compiler) generateUnifiedPromptCreationStepWithContent(catalog *EngineCatalog, yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) { //nolint:largefunc // Existing prompt generation preserves emitted YAML ordering.
+func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *EngineCatalog, yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) { //nolint:largefunc // Existing prompt generation preserves emitted YAML ordering.
 	unifiedPromptLog.Print("Generating unified prompt creation step")
 	unifiedPromptLog.Printf("Built-in sections: %d, User prompt chunks: %d", len(builtinSections), len(prompt.chunks))
 

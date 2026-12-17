@@ -7,7 +7,7 @@ import (
 )
 
 // loadRepoConfig loads and caches repository-level configuration from aw.json.
-func (c *Compiler) loadRepoConfig() (*RepoConfig, error) {
+func (c *compilerInputs) loadRepoConfig() (*RepoConfig, error) {
 	if c.repoConfigLoaded {
 		repoConfigLog.Print("loadRepoConfig: returning cached repo config")
 		return c.repoConfig, c.repoConfigErr
@@ -52,7 +52,7 @@ func (c *Compiler) loadRepoConfig() (*RepoConfig, error) {
 
 // getCompiledProjectUTCOffset returns the validated repo-configured UTC offset
 // that should be baked into compiled workflow job env for runtime scripts.
-func (c *Compiler) getCompiledProjectUTCOffset() string {
+func (c *compilerInputs) getCompiledProjectUTCOffset() string {
 	repoConfig, err := c.loadRepoConfig()
 	if err != nil || repoConfig == nil {
 		return ""
@@ -60,7 +60,7 @@ func (c *Compiler) getCompiledProjectUTCOffset() string {
 	return strings.TrimSpace(repoConfig.UTC)
 }
 
-func (c *Compiler) addIssueLabelEnv(env map[string]string) map[string]string {
+func (c *compilerInputs) addIssueLabelEnv(env map[string]string) map[string]string {
 	config, err := c.loadRepoConfig()
 	if err != nil || config == nil || config.IssueLabel == "" {
 		return env
@@ -77,7 +77,7 @@ type repositoryPins struct {
 	actions, prefixes, containers map[string]string
 }
 
-func (c *Compiler) protectedFileExclusions() []string {
+func (c *compilerInputs) protectedFileExclusions() []string {
 	if c.repoConfig == nil || c.repoConfigErr != nil {
 		return nil
 	}

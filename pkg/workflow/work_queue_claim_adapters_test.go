@@ -43,7 +43,7 @@ func TestWorkQueueClaimAdapterParsingRejectsMalformedDeclarations(t *testing.T) 
 func TestWorkQueuePreparedAdapterChunkedPolicy(t *testing.T) {
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: &SafeOutputsConfig{}}
 	data.Tools.WorkQueue.PolicyResolved = true
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"workers":[` + strings.Repeat(`"worker",`, 2000) + `"worker"]}`
 	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engineBinding, data, "custom", []byte("{}"))
 	var compiled struct {
@@ -138,8 +138,12 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	compiler := newJobBuilderCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"version":5}`
 	jobs := NewJobManager()
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(outputJobInputs{jobs: jobs, engines: compiler.engineBinding}, data, false)
+	order := NewStepOrderTracker()
+	order.MarkAgentExecutionComplete()
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(outputJobInputs{jobs: jobs, order: order, engines: compiler.engineBinding}, data, false)
 	require.NoError(t, err)
+	require.True(t, order.secretRedactionAdded)
+	require.Empty(t, compiler.stepOrderTracker.steps)
 	require.Equal(t, []string{"work_queue_prepare_custom_0"}, names)
 	require.Empty(t, compiler.jobManager.GetAllJobs())
 	require.Len(t, jobs.GetAllJobs(), 1)
@@ -309,8 +313,9 @@ func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *test
 }
 
 func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
-	compiler := newJobBuilderCompiler()
-	config := compiler.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
+	host := NewCompiler()
+	compiler := withTestJobs(host)
+	config := host.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
 		"jobs": map[string]any{"code": map[string]any{"steps": []any{map[string]any{"run": "node prepare-code.cjs"}}}},
 		"claim-adapters": map[string]any{"code": map[string]any{
 			"mode": "prepared", "effect-type": "git_tree", "target-repo": "owner/repo",
@@ -359,8 +364,9 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 }
 
 func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testing.T) {
-	compiler := newJobBuilderCompiler()
-	config := compiler.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
+	host := NewCompiler()
+	compiler := withTestJobs(host)
+	config := host.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
 		"jobs": map[string]any{"discussion": map[string]any{"steps": []any{map[string]any{"run": "node prepare-discussion.cjs"}}}},
 		"claim-adapters": map[string]any{"discussion": map[string]any{
 			"mode": "prepared", "effect-type": "github_graphql", "target-repo": "owner/repo",
@@ -410,8 +416,9 @@ func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testin
 }
 
 func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
-	compiler := newJobBuilderCompiler()
-	config := compiler.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
+	host := NewCompiler()
+	compiler := withTestJobs(host)
+	config := host.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
 		"scripts": map[string]any{"custom": map[string]any{"script": "return async input => ({success: true});"}},
 		"claim-adapters": map[string]any{"custom": map[string]any{
 			"mode": "script", "effect-type": "update_issue", "target-repo": "owner/repo",
@@ -434,8 +441,9 @@ func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
 }
 
 func TestWorkQueueActionAdapterIsPreparedAndHasNoCredentialedFallback(t *testing.T) {
-	compiler := newJobBuilderCompiler()
-	config := compiler.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
+	host := NewCompiler()
+	compiler := withTestJobs(host)
+	config := host.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
 		"actions": map[string]any{"custom": map[string]any{
 			"uses": "actions/github-script@v9.0.0",
 			"inputs": map[string]any{"script": map[string]any{

@@ -495,41 +495,18 @@ func TestCompilerJobTrackingLifetime(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const path = "test.md"
 	c := newHostContractCompiler(t, "string", path)
-	requireIdle := func() {
-		t.Helper()
-		require.Nil(t, c.jobManager)
-		require.Nil(t, c.stepOrderTracker)
-	}
-	requireIdle()
 	id, err := c.ResolveEffectiveEngineID("---\nengine: copilot\n---\n", "inspect.md")
 	require.NoError(t, err)
 	require.Equal(t, "copilot", id)
-	requireIdle()
 	data, err := c.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nRun the task.\n", path)
 	require.NoError(t, err)
-	requireIdle()
 
-	// Inspect the real build before the public entry point discards it.
-	host := c.engineCatalog
-	first, err := c.compileToYAML(data, path)
+	first, err := c.CompileToYAML(data, path)
 	require.NoError(t, err)
-	jobs, order := c.jobManager, c.stepOrderTracker
-	require.NotNil(t, jobs)
-	require.NotNil(t, order)
-	require.Contains(t, jobs.GetAllJobs(), "agent")
-	require.True(t, order.secretRedactionAdded)
-	require.Greater(t, len(order.steps), order.secretRedactionOrder+1, "expected uploads after redaction")
-	c.finishRun(host)
-	requireIdle()
-
-	again, err := c.compileToYAML(data, path)
+	require.NotEmpty(t, extractJobSection(first, "agent"))
+	again, err := c.CompileToYAML(data, path)
 	require.NoError(t, err)
 	require.Equal(t, first, again)
-	require.NotSame(t, jobs, c.jobManager)
-	require.NotSame(t, order, c.stepOrderTracker)
-	require.Equal(t, order.steps, c.stepOrderTracker.steps)
-	c.finishRun(host)
-	requireIdle()
 }
 
 // TestValidateWorkflowData tests the validateWorkflowData function
@@ -636,7 +613,7 @@ func TestValidateWorkflowData(t *testing.T) {
 			tmpDir := testutil.TempDir(t, "validate-test")
 			markdownPath := filepath.Join(tmpDir, "test.md")
 
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			compiler.strictMode = tt.strictMode
 			err := compiler.validateWorkflowData(compiler.engineBinding, tt.workflowData, markdownPath)
 
@@ -708,11 +685,11 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 				Tools:       tt.tools,
 			}
 			compiler := NewCompiler()
-			defer compiler.finishRun(compiler.engineCatalog)
-			require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor(markdownPath)))
-			require.NoError(t, compiler.populateWorkflowHashes(data, markdownPath))
 
-			yamlContent, _, _, err := compiler.generateAndValidateYAML(data, jobInputs{compiler.engineBinding, markdownPath}, lockFile, compiler.workflowOutput())
+			run := compiler.testBuild(t, data, compiler.inputsFor(markdownPath))
+			require.NoError(t, run.populateWorkflowHashes(data, markdownPath))
+
+			yamlContent, _, _, err := run.generateAndValidateYAML(data, jobInputs{run.engineBinding, markdownPath}, lockFile, compiler.workflowOutput())
 			require.NoError(t, err)
 			assert.Contains(t, yamlContent, tt.title)
 			assert.Contains(t, yamlContent, "jobs:")

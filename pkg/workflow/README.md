@@ -44,6 +44,8 @@ Only the agent job stages durable session files and passes its plan to redaction
 
 One Markdown scan covers the workflow, its imports and the assembled prompt fragments. Activation receives self-contained records for that workflow only. The lock header also includes repository agents the workflow did not reference. It deduplicates a copy of the records without reading the sources again.
 
+The compiler renders jobs once. Document finalization collects secrets and mapped actions before adding the header, so the manifest and safe updates describe the body, not the header itself. Adding secret declarations to a reusable workflow rebuilds only the preamble. After all document rewrites, the calling build validates and lints the exact bytes it will return, verify or write.
+
 During activation, prompt construction leaves placeholders for values that arrive later, such as a release ID from a custom job. It returns the bindings with the activation result. The agent and detection receive the same bindings: the agent substitutes the values into its copy of the prompt, while detection waits for the producer jobs and stages their values separately as untrusted evidence.
 
 Only the activation artifact supplies instructions and restores metadata. If activation exists, a failed download stops preparation. Without activation, detection skips that download and rejects any staged prompt. The assessment records "No prompt file found" rather than using the agent's copy, so workflow intent remains unavailable. Structural analysis requires activation and unified-session publication and excludes work-queue participants.
@@ -850,6 +852,14 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 - `go.yaml.in/yaml/v3` — typed YAML decoding and node-tree parsing/editing
 - `github.com/cli/go-gh/v2` — GitHub CLI API and repository integration
 - `github.com/santhosh-tekuri/jsonschema/v6` — JSON schema validation
+
+## Choosing where compiler state belongs
+
+- **Resolution** reads one source and its imports. Return declarations on `WorkflowData`, not working engine registrations or jobs.
+- **Compilation** builds one resolved workflow. Treat the supplied data as read-only, bind declarations using the receiving compiler's settings, and keep derived facts on the private build. Pass the graph and step history to the builders that need them. Never store a build on `Compiler` or retain the compiler in a builder callback.
+- **File attempt** keeps the observations and pending effects needed to accept or replay one file, even if resolution or compilation fails. Retain the facts, not the resolver or build.
+
+For example, a retry starts with fresh step history but can reuse action lookups. Previously published warnings still count. See the [ownership decision](../../docs/adr/88818-isolate-per-workflow-run-state.md).
 
 ## Thread Safety
 

@@ -33,6 +33,15 @@ func TestNativeBuiltinGradersMatchJavaScript(t *testing.T) {
 					require.NoError(t, err)
 					require.True(t, handled)
 					require.JSONEq(t, string(jsResults[fixtureIndex][graderIndex]), nativeOutput.String())
+					if want, ok := fixture.expectedValues[grader.ID]; ok {
+						var got graderOutcome
+						require.NoError(t, json.Unmarshal(nativeOutput.Bytes(), &got))
+						require.Equal(t, want, got.Value, "%s", got)
+						if want == nil {
+							require.Equal(t, "unavailable", got.Status)
+							require.Nil(t, got.Passed)
+						}
+					}
 				})
 			}
 		})
@@ -95,7 +104,8 @@ type nativeGraderParityFixture struct {
 	// evidence is the hand-written canonical projection consumed by the Lean
 	// grader model. It is derived from the session by reading it, never by
 	// running either runtime implementation.
-	evidence *leanGraderEvidence
+	evidence       *leanGraderEvidence
+	expectedValues map[string]*float64
 }
 
 func nativeGraderParityFixtures() []nativeGraderParityFixture {
@@ -104,6 +114,10 @@ func nativeGraderParityFixtures() []nativeGraderParityFixture {
 			name:     "empty",
 			session:  `[]`,
 			evidence: &leanGraderEvidence{},
+			expectedValues: map[string]*float64{
+				"tool-success-rate": nil, "trajectory-efficiency": nil,
+				"tool-failure-count": new(0.0), "loops": new(0.0),
+			},
 		},
 		{
 			name: "measured-session",
@@ -118,9 +132,9 @@ func nativeGraderParityFixtures() []nativeGraderParityFixture {
 				{"type":"mcp.rpc.response","data":{"serverName":"github","toolName":"search","method":"tools/call","rpcId":"g1","status":"success","sessionId":"s1","agentId":"main"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":7}},
 				{"type":"mcp.tool_call","data":{"serverName":"github","toolName":"search","rpcId":"g1","status":"success","sessionId":"s1","agentId":"main"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":8}},
 				{"type":"mcp.event","data":{"message":"retrying request"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":9}},
-				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":10,"outputTokens":2},"durationMs":3},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":0}},
+				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":10,"outputTokens":2,"inputTokensIncludeCache":true},"durationMs":3},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":0}},
 				{"type":"usage.report","data":{"usage":{"inputTokens":500,"outputTokens":500},"durationMs":500},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":10}},
-				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":20,"outputTokens":4},"durationMs":5},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":1}},
+				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":20,"outputTokens":4,"inputTokensIncludeCache":true},"durationMs":5},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":1}},
 				{"type":"safe_output.result","data":{"type":"create_issue","status":"success"},"provenance":{"component":"safe_output","phase":"safe_outputs","path":"usage/aw_session.jsonl","index":0}},
 				{"type":"safe_output.result","data":{"type":"create_issue"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":11}},
 				{"type":"safe_output.result","data":{"type":"add_comment"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":12}}
@@ -132,7 +146,7 @@ func nativeGraderParityFixtures() []nativeGraderParityFixture {
 					leanCompletedTool("search", "s1/main/agent.jsonl/|search|{query:test}", false),
 				},
 				Retries:   []bool{true},
-				Usage:     []leanUsageEvidence{leanUsage(10, 2, 3), leanUsage(20, 4, 5)},
+				Usage:     []leanUsageEvidence{leanInclusiveUsage(10, 2, 3), leanInclusiveUsage(20, 4, 5)},
 				Artifacts: []bool{true, false, true},
 			},
 		},
@@ -143,7 +157,7 @@ func nativeGraderParityFixtures() []nativeGraderParityFixture {
 				{"type":"mcp.rpc.request","data":{"serverName":"github","toolName":"search","method":"tools/call","rpcId":"unanswered"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}},
 				{"type":"harness.attempt","data":{"attempt":2,"layer":"harness"},"provenance":{"component":"harness","phase":"agent","path":"agent.jsonl","index":2}},
 				{"type":"harness.retry","data":{"attemptResults":[{"attempt":2,"layer":"harness"},{"attempt":3,"attemptId":"retry-3","startedAt":20}]},"provenance":{"component":"harness","phase":"agent","path":"agent.jsonl","index":3}},
-				{"type":"usage.report","data":{"usage":{"inputTokens":50}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":4}},
+				{"type":"usage.report","data":{"usage":{"inputTokens":50,"inputTokensIncludeCache":true}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":4}},
 				{"type":"execution.result","data":{"durationMs":12},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":5}}
 			]`,
 			evidence: &leanGraderEvidence{
@@ -152,7 +166,7 @@ func nativeGraderParityFixtures() []nativeGraderParityFixture {
 					{Name: "search", Key: "//agent.jsonl/|search|"},
 				},
 				Retries:           []bool{true, true},
-				Usage:             []leanUsageEvidence{{Input: new(50.0)}},
+				Usage:             []leanUsageEvidence{{Input: new(50.0), InputIncludesCache: new(true)}},
 				FallbackDurations: []*float64{new(12.0)},
 			},
 		},
@@ -321,48 +335,76 @@ func nativeGraderParityFixtures() []nativeGraderParityFixture {
 		{
 			name: "usage-invalid-and-fallback-duration",
 			session: `[
-				{"type":"usage.report","data":{"usage":{"inputTokens":1.5,"outputTokens":2},"durationMs":-1},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
-				{"type":"usage.report","data":{"usage":{"inputTokens":4,"outputTokens":1},"durationMs":2},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}},
+				{"type":"usage.report","data":{"usage":{"inputTokens":1.5,"outputTokens":2,"inputTokensIncludeCache":true},"durationMs":-1},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"usage.report","data":{"usage":{"inputTokens":4,"outputTokens":1,"inputTokensIncludeCache":true},"durationMs":2},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}},
 				{"type":"execution.result","data":{"durationMs":-5},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2}},
 				{"type":"execution.result","data":{"durationMs":7},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":3}}
 			]`,
 			evidence: &leanGraderEvidence{
-				Usage:             []leanUsageEvidence{leanUsage(1.5, 2, -1), leanUsage(4, 1, 2)},
+				Usage:             []leanUsageEvidence{leanInclusiveUsage(1.5, 2, -1), leanInclusiveUsage(4, 1, 2)},
 				FallbackDurations: []*float64{new(-5.0), new(7.0)},
 			},
 		},
 		{
 			name: "zero-first-tokens-and-peak",
 			session: `[
-				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":0,"outputTokens":0},"durationMs":0},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":0}},
-				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":0,"outputTokens":3},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":1}},
+				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":0,"outputTokens":0,"inputTokensIncludeCache":true},"durationMs":0},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":0}},
+				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":0,"outputTokens":3,"inputTokensIncludeCache":true},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":1}},
 				{"type":"usage.report","data":{"usage":{"inputTokens":100,"outputTokens":100},"durationMs":100},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}}
 			]`,
 			evidence: &leanGraderEvidence{
-				Usage: []leanUsageEvidence{leanUsage(0, 0, 0), leanUsage(0, 3, 1)},
+				Usage: []leanUsageEvidence{leanInclusiveUsage(0, 0, 0), leanInclusiveUsage(0, 3, 1)},
 			},
 		},
 		{
 			name: "safe-integer-boundary-totals",
 			session: `[
-				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":9007199254740991,"outputTokens":0},"durationMs":9007199254740991},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":0}},
-				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":1,"outputTokens":0},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":1}}
+				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":9007199254740991,"outputTokens":0,"inputTokensIncludeCache":true},"durationMs":9007199254740991},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":0}},
+				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":1,"outputTokens":0,"inputTokensIncludeCache":true},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":1}}
 			]`,
 			evidence: &leanGraderEvidence{
-				Usage: []leanUsageEvidence{leanUsage(9007199254740991, 0, 9007199254740991), leanUsage(1, 0, 1)},
+				Usage: []leanUsageEvidence{leanInclusiveUsage(9007199254740991, 0, 9007199254740991), leanInclusiveUsage(1, 0, 1)},
 			},
 		},
 		{
 			name: "working-set-exact-input-total",
 			session: `[
-				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":9007199254740991,"outputTokens":0},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":0}},
-				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":2,"outputTokens":0},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":1}},
-				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":1,"outputTokens":0},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":2}}
+				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":9007199254740991,"outputTokens":0,"inputTokensIncludeCache":true},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":0}},
+				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":2,"outputTokens":0,"inputTokensIncludeCache":true},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":1}},
+				{"type":"firewall.token_usage","data":{"usage":{"inputTokens":1,"outputTokens":0,"inputTokensIncludeCache":true},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":2}}
 			]`,
 			evidence: &leanGraderEvidence{
-				Usage: []leanUsageEvidence{leanUsage(9007199254740991, 0, 1), leanUsage(2, 0, 1), leanUsage(1, 0, 1)},
+				Usage: []leanUsageEvidence{leanInclusiveUsage(9007199254740991, 0, 1), leanInclusiveUsage(2, 0, 1), leanInclusiveUsage(1, 0, 1)},
 			},
 		},
+		cacheAccountingFixture("explicit-exclusive-input",
+			`"provider":"openai","usage":{"inputTokens":20,"outputTokens":10,"inputTokensIncludeCache":false,"cacheReadInputTokens":60,"cacheCreationInputTokens":20}`,
+			leanUsageEvidence{Input: new(20.0), Provider: "openai", InputIncludesCache: new(false), CacheRead: new(60.0), CacheCreation: new(20.0)},
+			new(300.0/200), new(340.0/110)),
+		cacheAccountingFixture("explicit-inclusive-input-without-cache-counters",
+			`"provider":"openai","usage":{"inputTokens":100,"outputTokens":10,"inputTokensIncludeCache":true}`,
+			leanUsageEvidence{Input: new(100.0), Provider: "openai", InputIncludesCache: new(true)},
+			new(300.0/200), new(340.0/110)),
+		cacheAccountingFixture("exclusive-input-missing-cache-creation",
+			`"provider":"openai","usage":{"inputTokens":20,"outputTokens":10,"inputTokensIncludeCache":false,"cacheReadInputTokens":60}`,
+			leanUsageEvidence{Input: new(20.0), Provider: "openai", InputIncludesCache: new(false), CacheRead: new(60.0)},
+			nil, nil),
+		cacheAccountingFixture("legacy-input-missing-cache-read",
+			`"provider":"openai","usage":{"inputTokens":80,"outputTokens":10,"cacheCreationInputTokens":20}`,
+			leanUsageEvidence{Input: new(80.0), Provider: "openai", CacheCreation: new(20.0)},
+			nil, nil),
+		cacheAccountingFixture("legacy-openai-input-with-cache-read-included",
+			`"provider":"openai","usage":{"inputTokens":80,"outputTokens":10,"cacheReadInputTokens":60,"cacheCreationInputTokens":20}`,
+			leanUsageEvidence{Input: new(80.0), Provider: "openai", CacheRead: new(60.0), CacheCreation: new(20.0)},
+			new(300.0/200), new(340.0/110)),
+		cacheAccountingFixture("legacy-anthropic-input-adds-both-counters",
+			`"provider":"anthropic","usage":{"inputTokens":3,"outputTokens":10,"cacheReadInputTokens":25589,"cacheCreationInputTokens":689}`,
+			leanUsageEvidence{Input: new(3.0), Provider: "anthropic", CacheRead: new(25589.0), CacheCreation: new(689.0)},
+			new(26481.0/26281), new(26521.0/26291)),
+		cacheAccountingFixture("exclusive-input-overflows-after-adding-cache",
+			`"usage":{"inputTokens":9007199254740991,"outputTokens":10,"inputTokensIncludeCache":false,"cacheReadInputTokens":1,"cacheCreationInputTokens":0}`,
+			leanUsageEvidence{Input: new(9007199254740991.0), InputIncludesCache: new(false), CacheRead: new(1.0), CacheCreation: new(0.0)},
+			nil, nil),
 		{
 			name: "artifact-outcome-suppression",
 			session: `[
@@ -424,6 +466,21 @@ func nativeGraderParityFixtures() []nativeGraderParityFixture {
 	}
 }
 
+func cacheAccountingFixture(name, firstUsage string, first leanUsageEvidence, workingSet, contextGrowth *float64) nativeGraderParityFixture {
+	first.Output, first.Duration = new(10.0), new(1.0)
+	return nativeGraderParityFixture{
+		name: name,
+		session: `[
+			{"type":"firewall.token_usage","data":{` + firstUsage + `,"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":0}},
+			{"type":"firewall.token_usage","data":{"usage":{"inputTokens":200,"outputTokens":30,"inputTokensIncludeCache":true},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":1}}
+		]`,
+		evidence: &leanGraderEvidence{Usage: []leanUsageEvidence{first, leanInclusiveUsage(200, 30, 1)}},
+		expectedValues: map[string]*float64{
+			"working-set-rebuild-factor": workingSet, "context-growth": contextGrowth,
+		},
+	}
+}
+
 // largeWorkingSetFixture sums input tokens to 2^64+2049, beyond both float64
 // exactness and UInt64, so the working-set ratio depends on rounding the exact
 // total once.
@@ -441,9 +498,9 @@ func largeWorkingSetFixture() nativeGraderParityFixture {
 		if index > 0 {
 			session.WriteString(",")
 		}
-		fmt.Fprintf(&session, `{"type":"firewall.token_usage","data":{"usage":{"inputTokens":%s,"outputTokens":0},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":%d}}`,
+		fmt.Fprintf(&session, `{"type":"firewall.token_usage","data":{"usage":{"inputTokens":%s,"outputTokens":0,"inputTokensIncludeCache":true},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":%d}}`,
 			strconv.FormatFloat(input, 'f', -1, 64), index)
-		evidence.Usage = append(evidence.Usage, leanUsage(input, 0, 1))
+		evidence.Usage = append(evidence.Usage, leanInclusiveUsage(input, 0, 1))
 	}
 	session.WriteString("]")
 	return nativeGraderParityFixture{name: "working-set-input-total-beyond-uint64", session: session.String(), evidence: evidence}

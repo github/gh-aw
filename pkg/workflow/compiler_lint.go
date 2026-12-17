@@ -15,8 +15,12 @@ import (
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 )
 
-func (c *Compiler) lintFinalWorkflow(data *WorkflowData, content, sourcePath string, generatedRefs map[string]struct{}) error {
-	defer func() { c.compileState.pullRequestTargetWarned = false }()
+type lintOrigins struct {
+	actions   map[string]struct{}
+	checkouts checkoutPositions
+}
+
+func (c *compilation) lintFinalWorkflow(data *WorkflowData, content, sourcePath string, origins lintOrigins) error {
 	workflowLog.Print("Linting generated Actions graph and authored AW document")
 	graph, err := actions.Parse([]byte(content))
 	if err != nil {
@@ -31,12 +35,12 @@ func (c *Compiler) lintFinalWorkflow(data *WorkflowData, content, sourcePath str
 		return fmt.Errorf("configure compiler workflow linter: %w", err)
 	}
 	input := c.compilerLintInput(data, graph, sourcePath)
-	input.GeneratedActionRefs = generatedRefs
+	input.GeneratedActionRefs = origins.actions
 	input.ActionAdvisories = c.actionAdvisoryIndex(content)
-	checkouts, checkoutErr := c.artipackedCheckoutLintPaths(graph)
+	checkouts, checkoutErr := artipackedCheckoutLintPaths(graph, origins.checkouts)
 	warned := c.compileState.pullRequestTargetWarned
 	suppressions := data.ThreatDetectionSuppressions
-	report := func(parent *Compiler, diagnostics []workflowlint.Diagnostic, analysisErr error) error {
+	report := func(parent *compilerInputs, diagnostics []workflowlint.Diagnostic, analysisErr error) error {
 		var failures []error
 		if analysisErr != nil {
 			failures = append(failures, fmt.Errorf("workflow lint analysis failed: %w", analysisErr))
@@ -61,15 +65,15 @@ func (c *Compiler) lintFinalWorkflow(data *WorkflowData, content, sourcePath str
 		finish := runner.PrepareWorkerLint(c.requestContext(), input)
 		c.worker.finishLint = func(parent *Compiler) error {
 			diagnostics, err := finish()
-			return report(parent, diagnostics, err)
+			return report(&parent.compilerInputs, diagnostics, err)
 		}
 		return nil
 	}
 	diagnostics, err := runner.Run(c.requestContext(), input)
-	return report(c, diagnostics, err)
+	return report(&c.compilerInputs, diagnostics, err)
 }
 
-func (c *Compiler) reportCompilerLintDiagnostic(sourcePath string, diagnostic workflowlint.Diagnostic, suppressions []ThreatDetectionSuppression) error {
+func (c *compilerInputs) reportCompilerLintDiagnostic(sourcePath string, diagnostic workflowlint.Diagnostic, suppressions []ThreatDetectionSuppression) error {
 	message := fmt.Sprintf("[%s] %s at %s (script line %d)",
 		diagnostic.RuleID, diagnostic.Message, diagnostic.Path, diagnostic.Line)
 	if diagnostic.ThreatRuleID != "" {
@@ -90,7 +94,7 @@ func (c *Compiler) reportCompilerLintDiagnostic(sourcePath string, diagnostic wo
 // actionAdvisoryIndex resolves compiled action pins against GitHub Security
 // Advisories. Lookup failures (offline, unauthenticated, WASM) only warn so
 // that advisory checks never block compilation on network availability.
-func (c *Compiler) actionAdvisoryIndex(content string) map[string][]workflowlint.ActionAdvisory {
+func (c *compilerInputs) actionAdvisoryIndex(content string) map[string][]workflowlint.ActionAdvisory {
 	if c.actionAdvisories == nil {
 		return nil
 	}
@@ -108,7 +112,7 @@ func (c *Compiler) actionAdvisoryIndex(content string) map[string][]workflowlint
 	return index
 }
 
-func (c *Compiler) warnAdvisoryUnavailable(err error) {
+func (c *compilerInputs) warnAdvisoryUnavailable(err error) {
 	if c.actionAdvisories.reportOnce(err) != nil {
 		c.emitDiagnostic(console.FormatWarningMessage(
 			"Skipped GitHub Security Advisory checks for the remaining actions: " + err.Error() +
@@ -132,7 +136,7 @@ func omitCompilerLintWarning(diagnostic workflowlint.Diagnostic, checkouts map[s
 		diagnostic.RuleID == "template-injection" && strings.HasPrefix(diagnostic.Message, "Incomplete template-injection output-flow analysis:")
 }
 
-func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow, sourcePath string) workflowlint.Input {
+func (c *compilerInputs) compilerLintInput(data *WorkflowData, graph *actions.Workflow, sourcePath string) workflowlint.Input {
 	resolvedTools := data.Tools.ToMap()
 	if _, disabled := data.EffectiveTools().ExplicitlyDisabledTools["github"]; disabled {
 		resolvedTools["github"] = false
@@ -173,7 +177,7 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 
 // The final YAML tells lint which references are used, not who chose them.
 // Match authored declarations against the references emitted by this build.
-func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData, rendered *SafeOutputsConfig) map[string]struct{} {
+func (c *compilation) compilerGeneratedActionRefs(data *WorkflowData, rendered *SafeOutputsConfig) map[string]struct{} {
 	// An explicit --action-tag is caller-selected, not a compiler fallback.
 	if c.actionTag != "" {
 		return nil
@@ -249,7 +253,7 @@ func removeAuthoredActionRef(generated map[string]struct{}, value map[string]any
 	}
 }
 
-func (c *Compiler) lintPolicyDocument(data *WorkflowData) *aw.Document {
+func (c *compilerInputs) lintPolicyDocument(data *WorkflowData) *aw.Document {
 	if data.Document.Source == nil {
 		return nil
 	}

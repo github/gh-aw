@@ -29,7 +29,7 @@ func evalsTestData() *WorkflowData {
 }
 
 func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := evalsTestData()
 	graders, err := ParseGradersFromFrontmatter(map[string]any{"graders": map[string]any{
 		"custom-count": map[string]any{"script": "return 1"},
@@ -72,7 +72,7 @@ func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
 	assert.Equal(t, wantGrader, gotGrader)
 }
 
-func evalsDecisionSteps(c *Compiler, data *WorkflowData) []string {
+func evalsDecisionSteps(c *jobBuilder, data *WorkflowData) []string {
 	return buildEvalsDecisionSteps(c.getCachedActionPin("actions/github-script", data), c.buildEvalsDecisionData(data))
 }
 
@@ -82,7 +82,7 @@ func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
 			data := evalsTestData()
 			data.Model = "unrelated-agent-model"
 			data.Engine = &EngineConfig{ID: engine, Command: "custom-command", HarnessScript: "custom.cjs", Agent: "custom-agent"}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			steps := strings.Join(compiler.buildEvalsJobSteps(data, compiler.buildEvalsDecisionData(data)), "")
 			assert.Contains(t, steps, "name: Execute BinEval Decisions")
 			assert.Contains(t, steps, "id: evals_decisions_execution")
@@ -104,7 +104,7 @@ func TestEvalsDecisionsQuestionsAreYAMLData(t *testing.T) {
 	var steps []struct {
 		Env map[string]string `yaml:"env"`
 	}
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	require.NoError(t, yaml.Unmarshal([]byte(strings.Join(evalsDecisionSteps(compiler, data), "")), &steps))
 	require.Len(t, steps, 1)
 	var decoded []struct{ ID, Question string }
@@ -115,7 +115,7 @@ func TestEvalsDecisionsQuestionsAreYAMLData(t *testing.T) {
 }
 
 func TestEvalsDecisionsModelAndProvider(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := evalsTestData()
 	data.Model = "claude-sonnet-4.6"
 	assert.Equal(t, "copilot/gpt-6-luna-decisions", compiler.resolveEvalsExecutionModel(data))
@@ -131,7 +131,7 @@ func TestEvalsDecisionsModelAndProvider(t *testing.T) {
 }
 
 func TestEvalsDecisionsIndependentOfSandboxTopology(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := evalsTestData()
 	expected := strings.Join(evalsDecisionSteps(compiler, data), "")
 	data.Runner = runner.Config{Topology: runner.TopologyArcDind}
@@ -142,7 +142,7 @@ func TestEvalsDecisionsIndependentOfSandboxTopology(t *testing.T) {
 func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 	for _, model := range []string{"copilot/gpt-6-luna-decisions", "openai/gpt-6-luna", "${{ inputs.model }}"} {
 		t.Run(model, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := evalsTestData()
 			data.Evals.Model = model
 			before := strings.Join(compiler.buildEvalsJobSteps(data, compiler.buildEvalsDecisionData(data)), "")
@@ -184,7 +184,7 @@ func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 func TestEvalsDecisionsFailureAndPublicationContract(t *testing.T) {
 	data := evalsTestData()
 	data.Evals.Model = "${{ inputs.model }}"
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	steps := strings.Join(compiler.buildEvalsJobSteps(data, compiler.buildEvalsDecisionData(data)), "")
 	assert.Contains(t, steps, "GH_AW_EVALS_MODEL: ${{ inputs.model }}")
 	assert.Contains(t, steps, "GH_AW_MODEL_FALLBACK: ${{ vars.GH_AW_DEFAULT_EVALS_MODEL || 'copilot/gpt-6-luna-decisions' }}")
@@ -206,7 +206,7 @@ func TestEvalsDecisionsSecretRedaction(t *testing.T) {
 	data := evalsTestData()
 	data.Evals.Model = "${{ secrets.EVAL_MODEL }}"
 	data.Evals.Questions[0].Question = "Does it use ${{ secrets.EVAL_PROMPT }}?"
-	redaction := strings.Join(NewCompiler().buildRedactEvalsSecretsStep(data, data.Evals.Model), "")
+	redaction := strings.Join(newJobBuilderCompiler().buildRedactEvalsSecretsStep(data, data.Evals.Model), "")
 	assert.Contains(t, redaction, "SECRET_EVAL_MODEL: ${{ secrets.EVAL_MODEL }}")
 	assert.Contains(t, redaction, "SECRET_EVAL_PROMPT: ${{ secrets.EVAL_PROMPT }}")
 }
@@ -214,7 +214,7 @@ func TestEvalsDecisionsSecretRedaction(t *testing.T) {
 func TestEvalsDecisionsPermissions(t *testing.T) {
 	data := evalsTestData()
 	data.Permissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite})
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	decisionsData := compiler.buildEvalsDecisionData(data)
 	permissions := compiler.buildEvalsJobPermissions(data, decisionsData)
 	assert.Contains(t, permissions.RenderToYAML(), "copilot-requests: write")
@@ -253,7 +253,7 @@ func TestEvalsDecisionsCompiledJob(t *testing.T) {
 }
 
 func TestDailyAICEvalsAccountingTransport(t *testing.T) {
-	steps := strings.Join(NewCompiler().buildUploadEvalsArtifactStep(&WorkflowData{}), "")
+	steps := strings.Join(newJobBuilderCompiler().buildUploadEvalsArtifactStep(&WorkflowData{}), "")
 	for _, expected := range []string{
 		"name: Parse evals token usage", "if: always()", "/tmp/gh-aw/evals_token_usage.jsonl",
 		evalsExecutionEvidencePath, evalsResultsPath, evalsStatusPath,

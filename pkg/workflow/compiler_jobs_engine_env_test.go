@@ -23,8 +23,7 @@ import (
 // needs.<customJob>.outputs.* expressions, the referenced custom job is added as a direct
 // dependency of the agent job (issue: agent 'needs' does not incorporate jobs in engine.env).
 func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.stepOrderTracker = NewStepOrderTracker()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -73,8 +72,7 @@ func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
 // TestBuildMainJobEngineEnvNeedsNotDuplicated verifies that a job referenced in both
 // engine.env and regular job dependencies is not duplicated in the agent's needs list.
 func TestBuildMainJobEngineEnvNeedsNotDuplicated(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.stepOrderTracker = NewStepOrderTracker()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -169,8 +167,7 @@ This workflow tests that engine.env needs expressions create agent job dependenc
 // built-in job in engine.env does NOT emit a warning, since activation is always a direct
 // dependency of the agent job and the expression is valid.
 func TestBuildMainJobEngineEnvActivationNoFalseWarning(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.stepOrderTracker = NewStepOrderTracker()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -196,8 +193,7 @@ func TestBuildMainJobEngineEnvActivationNoFalseWarning(t *testing.T) {
 // TestBuildDetectionJobEngineEnvBuiltinWarning verifies that detection-job engine.env
 // references to built-in jobs that are not direct detection dependencies emit a compiler warning.
 func TestBuildDetectionJobEngineEnvBuiltinWarning(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.stepOrderTracker = NewStepOrderTracker()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -266,8 +262,7 @@ func TestBuildDetectionJobInheritedTargetNeedsReferences(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.stepOrderTracker = NewStepOrderTracker()
+			compiler := newJobBuilderCompiler()
 			detectionConfig := &ThreatDetectionConfig{}
 			if tt.detectionEngineID != "" {
 				detectionConfig.EngineConfig = &EngineConfig{ID: tt.detectionEngineID}
@@ -317,8 +312,7 @@ func TestBuildDetectionJobInheritedTargetNeedsReferences(t *testing.T) {
 // custom job dependencies. Both the detection-specific env and the main engine env are
 // included so that expressions merged into the detection step have their jobs listed in needs.
 func TestBuildDetectionJobEngineEnvNeedsExpression(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.stepOrderTracker = NewStepOrderTracker()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -386,8 +380,7 @@ func TestBuildDetectionJobEngineEnvNeedsExpression(t *testing.T) {
 // TestBuildDetectionJobEngineEnvNeedsNotDuplicated verifies that a job referenced in
 // engine.env is not duplicated in the detection job's needs list.
 func TestBuildDetectionJobEngineEnvNeedsNotDuplicated(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.stepOrderTracker = NewStepOrderTracker()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",

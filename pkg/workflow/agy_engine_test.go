@@ -359,7 +359,7 @@ func TestAgyProductionConformancePermissionsAreBoundedAndScoped(t *testing.T) {
 				if entry.id == "engine-conformance-agy" {
 					switch name {
 					case "activation":
-						// v4 binding writes only the queue branch; Issue projection runs later.
+						// Binding writes only the queue branch; Issue projection runs later.
 						allowedPermissions = map[string]string{"actions": "read", "contents": "write", "id-token": "write"}
 					case "conclusion":
 						allowedPermissions = map[string]string{"actions": "read", "contents": "write", "issues": "write", "id-token": "write"}

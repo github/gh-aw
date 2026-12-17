@@ -2,17 +2,17 @@
 
 package workflow
 
-func (c *Compiler) validatePythonPackagesWithPip(packages []string, packageType string, pipCmd string) {
+func (c *compilerInputs) validatePythonPackagesWithPip(packages []string, packageType string, pipCmd string) {
 }
 
-func (c *Compiler) validatePipPackages(workflowData *WorkflowData) error {
+func (c *compilerInputs) validatePipPackages(workflowData *WorkflowData) error {
 	return nil
 }
 
-func (c *Compiler) validateUvPackages(workflowData *WorkflowData) error {
+func (c *compilerInputs) validateUvPackages(workflowData *WorkflowData) error {
 	return nil
 }
 
-func (c *Compiler) validateUvPackagesWithPip(packages []string, pipCmd string) error {
+func (c *compilerInputs) validateUvPackagesWithPip(packages []string, pipCmd string) error {
 	return nil
 }

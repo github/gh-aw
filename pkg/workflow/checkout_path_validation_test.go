@@ -134,7 +134,7 @@ func TestDeriveAndWarnCrossRepoCheckoutPathsViaCompiler(t *testing.T) {
 		}
 
 		markdownPath := "test.md"
-		err := c.validateWorkflowData(c.engineBinding, workflowData, markdownPath)
+		err := c.standaloneSteps().validateWorkflowData(c.engineBinding, workflowData, markdownPath)
 		require.NoError(t, err, "missing path should be a warning, not an error")
 		assert.Equal(t, 1, c.BatchReport().WarningCount, "expected one warning for missing path")
 		// Confirm auto-derivation happened
@@ -150,7 +150,7 @@ func TestDeriveAndWarnCrossRepoCheckoutPathsViaCompiler(t *testing.T) {
 		}
 
 		markdownPath := "test.md"
-		err := c.validateWorkflowData(c.engineBinding, workflowData, markdownPath)
+		err := c.standaloneSteps().validateWorkflowData(c.engineBinding, workflowData, markdownPath)
 		require.NoError(t, err)
 		assert.Equal(t, 0, c.BatchReport().WarningCount)
 	})

@@ -4,7 +4,7 @@ import "fmt"
 
 // buildWorkQueueTerminationStep releases the run's Claims that are still open
 // when the worker run ends without a finish commit, then projects Issues.
-func (c *Compiler) buildWorkQueueTerminationStep(data *WorkflowData) []string {
+func (c *compilation) buildWorkQueueTerminationStep(data *WorkflowData) []string {
 	if !workQueueRequiresAssignment(data) {
 		return nil
 	}

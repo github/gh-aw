@@ -37,7 +37,7 @@ type postAgentOutputs struct {
 // It starts from the initial paths already accumulated by generateAgentRunSteps and appends
 // engine-declared output paths, log directories, observability files, safe-outputs files,
 // patch/bundle paths, and firewall audit paths.
-func (c *Compiler) collectPostAgentOutputs(data *WorkflowData, engine CodingAgentEngine, logFileFull string, initialPaths []string) postAgentOutputs { //nolint:largefunc // Existing artifact policy remains explicit and ordered.
+func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingAgentEngine, logFileFull string, initialPaths []string) postAgentOutputs { //nolint:largefunc // Existing artifact policy remains explicit and ordered.
 	paths := initialPaths
 	paths = append(paths, agentExecutionEvidencePath, agentExecutionExitCodePath,
 		constants.TmpGhAwDirSlash+"agent-session.jsonl", constants.TmpGhAwDirSlash+"agent-errors.jsonl",
@@ -201,7 +201,7 @@ func (c *Compiler) collectPostAgentOutputs(data *WorkflowData, engine CodingAgen
 // generateSummarySteps emits all GITHUB_STEP_SUMMARY log-parsing steps for the agent job.
 // It covers agent log parsing, MCP scripts, MCP gateway, firewall logs, token usage,
 // AWF reflect summary, and observability summary.
-func (c *Compiler) generateSummarySteps(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, scriptsSummary string) {
+func (c *compilation) generateSummarySteps(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, scriptsSummary string) {
 	// Parse agent logs for GITHUB_STEP_SUMMARY
 	if protectedSessionCaptureParserID(engine) == "" {
 		c.generateLogParsing(yaml, data, engine)
@@ -241,7 +241,7 @@ func (c *Compiler) generateSummarySteps(yaml *strings.Builder, data *WorkflowDat
 	c.generateObservabilitySummary(yaml, data)
 }
 
-func (c *Compiler) generateOTLPMetricsConclusionStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generateOTLPMetricsConclusionStep(yaml *strings.Builder, data *WorkflowData) {
 	if !isOTLPLocalTelemetryEnabled(data) {
 		return
 	}
@@ -260,7 +260,7 @@ func (c *Compiler) generateOTLPMetricsConclusionStep(yaml *strings.Builder, data
 // step-summary generation via generateSummarySteps, safe-outputs/memory/staging artifact uploads,
 // post-steps, the unified artifact upload, token invalidation, dev-mode actions restore,
 // and step-order validation.
-func (c *Compiler) generatePostAgentCollectionAndUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) error { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
+func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) error { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
 	compilerYamlLog.Print("Generating post-agent collection and upload steps")
 	generateEnclaveDiagnosticsCollect(yaml, data)
 
@@ -396,7 +396,7 @@ func generateFirewallLogOwnershipRecovery(yaml *strings.Builder, data *WorkflowD
 	}
 }
 
-func (c *Compiler) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {
 	if !hasSandboxedAgentRunSteps(data) {
 		return
 	}

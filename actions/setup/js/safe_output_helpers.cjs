@@ -28,6 +28,18 @@ function parseAllowedItems(envValue) {
 }
 
 /**
+ * Parse branch pattern configuration from array or comma-separated string.
+ * @param {string[]|string|undefined} value
+ * @returns {string[]}
+ */
+function parseAllowedBranchPatterns(value) {
+  if (Array.isArray(value)) {
+    return value.map(item => String(item).trim()).filter(Boolean);
+  }
+  return (typeof value === "string" && parseAllowedItems(value)) || [];
+}
+
+/**
  * Parse and validate max count from environment variable
  * @param {string|undefined} envValue - Environment variable value
  * @param {number} defaultValue - Default value if not specified
@@ -559,6 +571,7 @@ async function checkRequiredFilter(githubClient, repoParts, itemNumber, required
 
 module.exports = {
   parseAllowedItems,
+  parseAllowedBranchPatterns,
   parseMaxCount,
   resolveTarget,
   assertTargetAuthorizationInvariant,

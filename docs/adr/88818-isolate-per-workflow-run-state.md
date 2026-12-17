@@ -17,24 +17,23 @@ Problems, as described in issue #88799:
 
 Constraints:
 
-- Lock-file output does not change. The PR reports all 381 repository workflows recompiled with zero lock-file changes.
+- Recompiling all repository workflows must leave every lock file unchanged.
 - Compiler option setters, batch getters, and process globals are out of scope (issue non-goals).
 - Batch reporting is unchanged, so long-lived caches and batch accumulators must keep their current behavior.
 
 ## Decision
 
-Create fresh per-workflow state (`workflowRun`) for each parse and compile, separate from the compiler's host settings, shared caches, and batch reporting.
+The reusable `Compiler` supplies configured defaults, base registrations, shared lookup services and reporting. It never installs a current build. Three lifetimes replace the original reset-and-restore mechanism:
 
-- `workflowRun` holds the engine registry and catalog, job manager, step-order tracker, artifact manager, schedule metadata, wildcard app-token steps, sandboxed-step expansion state, and `compileState`.
-- Parsing starts from a fresh catalog. The parsed `WorkflowData` retains that catalog as a read-only snapshot for compilation and dependency reporting, including imported detectors. A compilation shares the definitions read-only and sets offline resolution for its own host.
-- Each public entry point (`CompileWorkflow`, `CompileWorkflowDataWithResult`, `CompileToYAML`, `ParseWorkflowFile`, `ParseWorkflowString`, and `CompileAuthorizationSnapshot`) defers `finishRun`, which discards the run when the call ends. A failed attempt keeps only the workflow read recorder, which the worker outcome needs.
-- Phase-specific values move to their owners. `activationJobOmitted`, `agentJobNeeds`, and `pullRequestTargetWarned` move to `compileState`. The sandboxed step counter moves to `sandboxedStepExpansion`, and the parsed count is carried on `WorkflowData` as `sandboxedAgentStepCount`.
+- **Resolution** interprets one source and its imports using private registration indexes. The [resolved workflow](./89221-separate-resolved-workflows-from-compilation.md) carries declarations and the parsed sandboxed-step count, not executable adapters or a job graph.
+- **Compilation** uses a working copy of the supplied workflow and binds its declarations to the receiving host's adapters. Each call owns its decisions, caches, job graph and generated-step evidence. The agent, safe outputs and prepared Claim adapters receive the same step history explicitly. A failed build can be discarded without restoring a catalog or clearing a graph on the host.
+- **File attempt** covers resolution and any subsequent compilation, even if either fails. A worker keeps observed reads and pending effects for ordered replay, not the build. The parent publishes only accepted outcomes. Immediate reporting still goes to the configured destination.
 
 ## Alternatives Considered
 
 1. **Keep resetting overlapping fields on the long-lived compiler.** Rejected. This is the current pattern. Reset logic is spread across three phases, every new field needs the correct reset point, and a failed compile must clean up the right subset. The PR removes this pattern.
 2. **Create a new `Compiler` for each workflow.** This would either lose the shared caches and batch reporting or require a separate mechanism to share them. Keeping those on the compiler preserves their current behavior.
-3. **Key a shared engine catalog by workflow path.** A second parse of the same path could still replace an earlier parse's registrations. Retaining the catalog on the parsed workflow makes its lifetime match that parse result.
+3. **Key a shared engine catalog by workflow path.** A second parse of the same path could still replace an earlier parse's registrations. Keeping declarations on the resolved workflow avoids this dependency.
 
 ## Consequences
 
@@ -48,7 +47,7 @@ Create fresh per-workflow state (`workflowRun`) for each parse and compile, sepa
 **Negative**
 
 - Public Go API change: `WorkflowData.AgentJobNeeds` is removed. Callers must read `jobs.agent.needs` from the generated YAML instead.
-- Every entry point must defer `finishRun`. A missed call would leak state, and the tests cover only the paths listed above.
+- Entry points still need to deliver completed observations and release shared service bindings on failure as well as success.
 - Each compile allocates new job, step-order, and artifact trackers while reusing the parsed engine definitions.
 - Per-parse state and per-compile state now live in different owners. Contributors must choose the right one for each new field.
 

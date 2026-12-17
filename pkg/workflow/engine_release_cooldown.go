@@ -23,6 +23,15 @@ var engineReleaseCooldownLog = logger.New("workflow:engine_release_cooldown")
 
 const engineReleaseCacheTTL = 5 * time.Minute
 
+// Full npm packuments embed every version and readme, so the streaming parser
+// intentionally accepts bodies larger than the buffered 8 MiB metadata limit.
+// These bounds only stop a hostile or misbehaving registry from exhausting
+// memory (byte cap) or the goroutine stack (nesting depth while skipping values).
+const (
+	maxNPMMetadataBytes = 256 * 1024 * 1024
+	maxNPMMetadataDepth = 128
+)
+
 type engineReleaseMetadata struct {
 	published time.Time
 	fetched   time.Time
@@ -45,7 +54,7 @@ func literalEngineReleaseVersion(version string) bool {
 	return engineReleaseVersionPattern.MatchString(version)
 }
 
-func (c *Compiler) validateEngineReleaseCooldowns(engines engineBinding, data *WorkflowData, markdownPath string) error {
+func (c *compilerInputs) validateEngineReleaseCooldowns(engines engineBinding, data *WorkflowData, markdownPath string) error {
 	if data == nil {
 		return nil
 	}
@@ -129,7 +138,7 @@ func (c engineBinding) engineReleaseTarget(config *EngineConfig, def *EngineDefi
 	return engineReleaseTarget{id: id, version: version, packageName: packageName, endpoint: endpoint}, true
 }
 
-func (c *Compiler) validateReleaseCooldown(engines engineBinding, config *EngineConfig, def *EngineDefinition, markdownPath string) error {
+func (c *compilerInputs) validateReleaseCooldown(engines engineBinding, config *EngineConfig, def *EngineDefinition, markdownPath string) error {
 	if config == nil || config.Command != "" {
 		return nil
 	}
@@ -142,7 +151,7 @@ func (c *Compiler) validateReleaseCooldown(engines engineBinding, config *Engine
 		return nil
 	}
 	now := c.releaseCheckTime()
-	metadata := c.engineReleaseMetadata(target, c.stringInput || c.stringRun)
+	metadata := c.engineReleaseMetadata(target, c.stringInput)
 	if err := c.requestContext().Err(); err != nil {
 		return err
 	}
@@ -158,14 +167,14 @@ func (c *Compiler) validateReleaseCooldown(engines engineBinding, config *Engine
 	return nil
 }
 
-func (c *Compiler) releaseCheckTime() time.Time {
+func (c *compilerInputs) releaseCheckTime() time.Time {
 	if c.engineReleaseNow != nil {
 		return c.engineReleaseNow()
 	}
 	return time.Now()
 }
 
-func (c *Compiler) ensureEngineReleaseCache() *engineReleaseCache {
+func (c *compilerInputs) ensureEngineReleaseCache() *engineReleaseCache {
 	cache := c.engineReleaseCache
 	if cache == nil {
 		cache = sharedEngineReleaseCache
@@ -177,7 +186,7 @@ func (c *Compiler) ensureEngineReleaseCache() *engineReleaseCache {
 	return cache
 }
 
-func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, stringSource bool) engineReleaseMetadata {
+func (c *compilerInputs) engineReleaseMetadata(target engineReleaseTarget, stringSource bool) engineReleaseMetadata {
 	if c.verifyAuthorization || stringSource {
 		return engineReleaseMetadata{err: errors.New("metadata lookup is unavailable during offline or editor compilation")}
 	}
@@ -185,7 +194,7 @@ func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, stringSourc
 	key := target.endpoint + "@" + target.version
 	ctx := c.requestContext()
 	// A canceled caller may reuse its Compiler before the fetch unwinds.
-	lookup := &Compiler{ctx: ctx, engineReleaseClient: c.engineReleaseClient, engineReleaseNow: c.engineReleaseNow}
+	lookup := &Compiler{compilerInputs: compilerInputs{ctx: ctx, engineReleaseClient: c.engineReleaseClient, engineReleaseNow: c.engineReleaseNow}}
 	for ctx.Err() == nil {
 		pending := cache.inflight.DoChan(key, func() (any, error) {
 			return cache.load(lookup, target, key)
@@ -235,7 +244,7 @@ func (cache *engineReleaseCache) load(c *Compiler, target engineReleaseTarget, k
 	return metadata, nil
 }
 
-func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdownPath string, cause error) {
+func (c *compilerInputs) warnEngineReleaseCooldown(target engineReleaseTarget, markdownPath string, cause error) {
 	key := target.endpoint + "@" + target.version
 	if c.engineReleaseWarnings == nil {
 		c.engineReleaseWarnings = map[string]bool{}
@@ -294,7 +303,7 @@ func (c *Compiler) fetchEngineReleaseTime(endpoint, packageName, version string)
 		return time.Time{}, fmt.Errorf("release metadata returned HTTP %d", response.StatusCode)
 	}
 	if packageName != "" {
-		return parseNPMReleaseTime(response.Body, packageName, version)
+		return parseNPMReleaseTime(io.LimitReader(response.Body, maxNPMMetadataBytes), packageName, version)
 	}
 	const maxMetadataBytes = 8 * 1024 * 1024
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxMetadataBytes+1))
@@ -368,7 +377,7 @@ func parseNPMReleaseTime(body io.Reader, packageName, version string) (time.Time
 					if err := decoder.Decode(&timestamp); err != nil {
 						return time.Time{}, err
 					}
-				} else if err := skipJSONValue(decoder); err != nil {
+				} else if err := skipJSONValue(decoder, 0); err != nil {
 					return time.Time{}, err
 				}
 			}
@@ -380,7 +389,7 @@ func parseNPMReleaseTime(body io.Reader, packageName, version string) (time.Time
 				return time.Time{}, errors.New("npm release timestamps are not properly closed")
 			}
 		default:
-			if err := skipJSONValue(decoder); err != nil {
+			if err := skipJSONValue(decoder, 0); err != nil {
 				return time.Time{}, err
 			}
 		}
@@ -407,7 +416,10 @@ func parseNPMReleaseTime(body io.Reader, packageName, version string) (time.Time
 	return time.Parse(time.RFC3339Nano, timestamp)
 }
 
-func skipJSONValue(decoder *json.Decoder) error {
+func skipJSONValue(decoder *json.Decoder, depth int) error {
+	if depth > maxNPMMetadataDepth {
+		return errors.New("npm release metadata is nested too deeply")
+	}
 	token, err := decoder.Token()
 	if err != nil {
 		return err
@@ -422,7 +434,7 @@ func skipJSONValue(decoder *json.Decoder) error {
 			if _, err := decoder.Token(); err != nil {
 				return err
 			}
-			if err := skipJSONValue(decoder); err != nil {
+			if err := skipJSONValue(decoder, depth+1); err != nil {
 				return err
 			}
 		}
@@ -436,7 +448,7 @@ func skipJSONValue(decoder *json.Decoder) error {
 		return nil
 	case '[':
 		for decoder.More() {
-			if err := skipJSONValue(decoder); err != nil {
+			if err := skipJSONValue(decoder, depth+1); err != nil {
 				return err
 			}
 		}

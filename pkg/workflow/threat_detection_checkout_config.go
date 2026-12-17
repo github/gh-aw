@@ -16,7 +16,7 @@ type detectionCheckout struct {
 
 // Describe the checkouts in agent execution order. Authored checkout actions are
 // replayed as checkouts, without copying arbitrary setup commands into detection.
-func (c *Compiler) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
+func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
 	sections, err := prepareDetectionCheckoutStepSections(data)
 	if err != nil {
 		return nil, err

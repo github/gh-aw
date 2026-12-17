@@ -997,7 +997,7 @@ Analyze outputs.
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				compiler := NewCompiler()
+				compiler := newJobBuilderCompiler()
 				prepare := strings.Join(compiler.buildPrepareDetectionEngineConfigForExternalDetectorStep(tc.data, compiler.getThreatDetectionEngineID(tc.data)), "")
 				execStep := strings.Join(compiler.buildExternalDetectorExecutionStep(tc.data), "")
 				for _, forbidden := range []string{"--direct-tools", "models.json", "model_catalog_json", "[features]", "code_mode"} {
@@ -1378,7 +1378,7 @@ func TestCommittedDefaultCopilotDetectionLockfileDoesNotAllowNpmRegistry(t *test
 func TestStandaloneCLIProxyStep(t *testing.T) {
 	data := &WorkflowData{Tools: NewTools(map[string]any{"github": map[string]any{"mode": "cli"}})}
 	wantImage := resolveProxyContainerImage(resolvedMCPGatewaySandbox(data).MCP, data)
-	gotStep := NewCompiler().buildStartCliProxyStepYAML(data)
+	gotStep := newJobBuilderCompiler().buildStartCliProxyStepYAML(data)
 	if data.Sandbox.MCP != nil {
 		t.Fatal("rendering the CLI proxy step mutated the workflow's MCP configuration")
 	}

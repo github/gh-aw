@@ -12,10 +12,10 @@ import (
 // capped jittered backoff) plus git/network overhead.
 const pushRepoMemoryTimeoutMinutes = 10
 
-// buildPushRepoMemoryJob creates a job that downloads repo-memory artifacts and pushes them to git branches
+// assemblePushRepoMemoryJob creates a job that downloads repo-memory artifacts and pushes them to git branches
 // This job runs after the agent job completes, unless agent success is required and it fails.
 // If threat detection is enabled, only runs if no threats were detected
-func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
+func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
 	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return nil, nil
 	}
@@ -24,7 +24,7 @@ func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEna
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	steps := c.buildPushRepoMemorySetupAndCheckoutSteps(data, setupActionRef)
-	_, hasConsolidatedSafeOutputsJob := c.jobManager.GetJob(string(constants.SafeOutputsJobName))
+	_, hasConsolidatedSafeOutputsJob := jobs.GetJob(string(constants.SafeOutputsJobName))
 	steps = append(steps, c.buildPushRepoMemoryDownloadSteps(data, hasConsolidatedSafeOutputsJob)...)
 	hasEvals := data.Evals.HasEvals()
 	steps = append(steps, c.generateDailyAICRepoMemoryLedgerSteps(data, hasEvals)...)
@@ -79,7 +79,7 @@ func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEna
 }
 
 // buildPushRepoMemorySetupAndCheckoutSteps builds setup, checkout, and git configuration steps.
-func (c *Compiler) buildPushRepoMemorySetupAndCheckoutSteps(data *WorkflowData, setupActionRef string) []string {
+func (c *compilation) buildPushRepoMemorySetupAndCheckoutSteps(data *WorkflowData, setupActionRef string) []string {
 	var steps []string
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
@@ -98,7 +98,7 @@ func (c *Compiler) buildPushRepoMemorySetupAndCheckoutSteps(data *WorkflowData, 
 }
 
 // buildPushRepoMemoryDownloadSteps builds download-artifact steps for all memory entries.
-func (c *Compiler) buildPushRepoMemoryDownloadSteps(data *WorkflowData, hasConsolidatedSafeOutputsJob bool) []string {
+func (c *compilerInputs) buildPushRepoMemoryDownloadSteps(data *WorkflowData, hasConsolidatedSafeOutputsJob bool) []string {
 	repoMemoryPrefix := artifactPrefixExprForAgentDownstreamJob(data)
 	var steps []string
 	if hasConsolidatedSafeOutputsJob {
@@ -130,7 +130,7 @@ func (c *Compiler) buildPushRepoMemoryDownloadSteps(data *WorkflowData, hasConso
 }
 
 // buildSinglePushRepoMemoryStep builds a single push-repo-memory step for one memory entry.
-func (c *Compiler) buildSinglePushRepoMemoryStep(data *WorkflowData, memory RepoMemoryEntry, useRequire, hasConsolidatedSafeOutputsJob bool) string {
+func (c *compilation) buildSinglePushRepoMemoryStep(data *WorkflowData, memory RepoMemoryEntry, useRequire, hasConsolidatedSafeOutputsJob bool) string {
 	targetRepo := repoMemoryTargetRepo(memory, PermissionWrite)
 	artifactDir := constants.TmpRepoMemoryDir + memory.ID
 	fileGlobFilter := ""
@@ -226,7 +226,7 @@ func buildRepoMemoryGitHubEnv(data *WorkflowData, hasConsolidatedSafeOutputsJob 
 }
 
 // buildPushRepoMemoryJobCondition computes the job condition and needs list.
-func (c *Compiler) buildPushRepoMemoryJobCondition(threatDetectionEnabled bool, safeOutputs *SafeOutputsConfig) (string, []string) {
+func (c *compilerInputs) buildPushRepoMemoryJobCondition(threatDetectionEnabled bool, safeOutputs *SafeOutputsConfig) (string, []string) {
 	agentCompleted := BuildNotEquals(
 		BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)),
 		BuildStringLiteral("skipped"),

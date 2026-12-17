@@ -63,7 +63,6 @@ func (c *Compiler) workflowResolver(file fileInputs) *Compiler {
 	r := c.sourceResolver(file.path, cache)
 	r.workflowIdentifier, r.repositorySlug = file.identifier, file.repositorySlug
 	r.stringInput, r.inlinePrompt = c.stringInput, c.inlinePrompt
-	r.engineBinding = c.engineBinding
 	r.configuredModelValidator = c.configuredModelValidator
 	r.dryRun, r.forceStaged, r.trialMode = c.dryRun, c.forceStaged, c.trialMode
 	r.useSamples, r.refreshStopTime = c.useSamples, c.refreshStopTime
@@ -73,9 +72,8 @@ func (c *Compiler) workflowResolver(file fileInputs) *Compiler {
 	r.actionCache, r.actionResolver, r.actionPinWarnings = c.actionCache, c.actionResolver, c.actionPinWarnings
 	r.featureUsage, r.tipsShown = make(map[string]int), c.tipsShown
 	r.worker = c.worker
-	c.workflowReads = workflowReadRecorder{}
 	if r.worker != nil && file.path != "" {
-		c.workflowReads.recordPath(file.path)
+		r.workflowReads.recordPath(file.path)
 	}
 	return r
 }
@@ -86,9 +84,7 @@ func (c *Compiler) acceptResolution(r *Compiler) {
 	c.importCache.SetContext(c.ctx)
 	c.addFileContribution(r.fileContribution)
 	c.diagnostics = append(c.diagnostics, r.diagnostics...)
-	// The worker's cache observes includes, including those from nested engine
-	// inspection. Direct reads such as the stop-time lock belong to the resolver.
-	c.workflowReads.absorb(r.workflowReads)
+	c.workflowReads = r.workflowReads
 	c.collectWorkflowReads()
 }
 
@@ -238,7 +234,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		return c.formatEngineSetupError(ctx, err)
 	}
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
-	ctx.workflowData.EngineDefinitions = engineSetup.engines.workflowEngineDefinitions(c.baseCatalog, engineSetup.engineSetting)
+	ctx.workflowData.EngineDefinitions = engineSetup.engines.workflowEngineDefinitions(c.engineCatalog, engineSetup.engineSetting)
 	ctx.workflowData.Document.Source = model.NewSourceDocument(ctx.document)
 	return nil
 }
@@ -678,6 +674,9 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// Auto-inject create-issues if safe-outputs is configured but has no non-builtin outputs.
 	// This ensures every workflow with safe-outputs has at least one meaningful action handler.
 	applyDefaultCreateIssue(workflowData)
+	if err := resolveDraftIssueStatus(workflowData); err != nil {
+		return err
+	}
 	if err := c.applyRepoSafeOutputAuthorization(workflowData); err != nil {
 		return err
 	}

@@ -52,34 +52,56 @@ func collectConnectorConfigsForManifest(data *WorkflowData) []GHAWManifestConnec
 }
 
 type headerInventory struct {
-	markdown GHAWMarkdownMetadata
-	secrets  []string
-	actions  []string
+	markdown                GHAWMarkdownMetadata // Full catalog from the activation metadata scan.
+	dockerImages            []string             // Display order from job construction.
+	dockerImagePins         []GHAWManifestContainer
+	resolutionFailures      []GHAWManifestResolutionFailure // Source and build lookups.
+	admission               bool                            // Bound before dry-run narrowing.
+	dynamicSecretReferences []string                        // Frontmatter plus the transformed body.
+	secrets                 []string                        // Body references and workflow_call declarations.
+	actions                 []string                        // Body references after pin mapping.
+}
+
+type headerInputs struct {
+	compilerBuild
+	engineBinding
+	skipHeader, noLogo         bool
+	strict, dryRun, useSamples bool
+	hasActionTag               bool
+}
+
+func (c *compilerInputs) headerInputs(data *WorkflowData) headerInputs {
+	return headerInputs{
+		compilerBuild: c.compilerBuild, engineBinding: c.engineBinding,
+		skipHeader: c.skipHeader, noLogo: c.noLogo,
+		strict: c.workflowStrict(data), dryRun: c.dryRun, useSamples: c.effectiveUseSamples(data),
+		hasActionTag: c.GetActionTag() != "",
+	}
 }
 
 // generateWorkflowHeader generates the YAML header section including comments
 // for description, source, imports/includes, frontmatter-hash, stop-time, and manual-approval.
 // All ANSI escape codes are stripped from the output.
 // The gh-aw-metadata line is placed first for easy machine parsing.
-func (c *Compiler) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string, inventory headerInventory, repoConfig *RepoConfig) error {
+func (h headerInputs) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string, inventory headerInventory, repoConfig *RepoConfig) error {
 	// Skip the ASCII art banner in wasm/editor mode — it takes up too much space
-	if c.skipHeader || c.yamlOutput {
+	if h.skipHeader {
 		compilerYAMLHeaderLog.Print("Skipping workflow header generation (skipHeader set)")
 		return nil
 	}
 	compilerYAMLHeaderLog.Printf("Generating workflow header: secrets=%d, actions=%d, has_frontmatter_hash=%t", len(inventory.secrets), len(inventory.actions), frontmatterHash != "")
-	c.generateLockMetadataHeader(yaml, data, frontmatterHash, bodyHash)
-	if err := c.generateManifestHeader(yaml, data, inventory); err != nil {
+	h.generateLockMetadataHeader(yaml, data, frontmatterHash, bodyHash)
+	if err := generateManifestHeader(yaml, data, inventory, h.useSamples); err != nil {
 		return err
 	}
-	c.generateDescriptiveHeader(yaml, data, shouldIncludeLockFileLogo(repoConfig, c.noLogo))
+	h.generateDescriptiveHeader(yaml, data, shouldIncludeLockFileLogo(repoConfig, h.noLogo))
 	generateSourceHeader(yaml, data)
-	generateConfigHeader(yaml, data, inventory.secrets, inventory.actions, c.compileState.pinInventory().dockerImages)
-	c.generateApprovalHeader(yaml, data)
+	generateConfigHeader(yaml, data, inventory.secrets, inventory.actions, inventory.dockerImages)
+	generateApprovalHeader(yaml, data)
 	return nil
 }
 
-func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string) {
+func (h headerInputs) generateLockMetadataHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string) {
 	// Add lock metadata as the very first line for easy machine parsing.
 	// Single-line JSON format to minimize merge conflicts.
 	if frontmatterHash != "" {
@@ -101,13 +123,13 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 			agentInfo.DetectionAgentID = data.SafeOutputs.ThreatDetection.EngineConfig.ID
 			agentInfo.DetectionAgentModel = data.SafeOutputs.ThreatDetection.Model
 		}
-		agentInfo.EngineVersions = c.collectEngineVersionsForMetadata(data)
+		agentInfo.EngineVersions = h.collectEngineVersionsForMetadata(data)
 		agentInfo.AgentImageRunner = data.AgentImageRunner
-		metadata := c.lockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Triggers.RunGating.StopAfter, c.workflowStrict(data), agentInfo)
+		metadata := h.lockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Triggers.RunGating.StopAfter, h.strict, agentInfo)
 		metadata.Docs = data.Metadata.Docs
-		metadata.DryRun = c.dryRun
-		if metadata.CompilerVersion == "" && c.GetActionTag() != "" {
-			metadata.CompilerVersion = c.GetVersion()
+		metadata.DryRun = h.dryRun
+		if metadata.CompilerVersion == "" && h.hasActionTag {
+			metadata.CompilerVersion = h.version
 		}
 		metadataJSON, err := metadata.ToJSON()
 		if err != nil {
@@ -120,13 +142,12 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 	}
 }
 
-func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory headerInventory) error {
+func generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory headerInventory, useSamples bool) error {
 	// Embed the gh-aw-manifest immediately after gh-aw-metadata for easy machine parsing.
 	// The manifest records safe-update inventory and normalized webhook declarations
 	// for CAO discovery without interpreting generated workflow steps.
-	pins := c.compileState.pinInventory()
-	manifest := NewGHAWManifest(inventory.secrets, inventory.actions, pins.allActionResolutionFailures(data), pins.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.HasPullRequest, data.Triggers.HasPullRequestTarget)
-	manifest.DynamicSecretReferences = normalizeDynamicSecretReferences(c.compileState.dynamicSecretReferences)
+	manifest := NewGHAWManifest(inventory.secrets, inventory.actions, inventory.resolutionFailures, inventory.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.HasPullRequest, data.Triggers.HasPullRequestTarget)
+	manifest.DynamicSecretReferences = normalizeDynamicSecretReferences(inventory.dynamicSecretReferences)
 	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data)
 	// Deduplication replaces records with header references, not self-contained values.
 	metadata := inventory.markdown
@@ -137,9 +158,9 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	}
 	manifest.ThreatDetectionSuppressions = data.ThreatDetectionSuppressions
 	manifest.MemoryValidationScripts = collectMemoryValidationScripts(data)
-	manifest.MCPServers = manifestInventory(data, c.effectiveUseSamples(data))
+	manifest.MCPServers = manifestInventory(data, useSamples)
 	manifest.ThreatDetection = collectDetectionPolicyForManifest(data)
-	manifest.Admission = c.compileState.features.admission
+	manifest.Admission = inventory.admission
 	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {
 		manifest.SafeOutputAuthorization = data.SafeOutputs.AuthorizationCoverage
 	}
@@ -158,13 +179,13 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	return nil
 }
 
-func (c *Compiler) generateDescriptiveHeader(yaml *strings.Builder, data *WorkflowData, logo bool) {
+func (b compilerBuild) generateDescriptiveHeader(yaml *strings.Builder, data *WorkflowData, logo bool) {
 	// Add workflow header with logo and instructions
 	sourceFile := "the corresponding .md file"
 	if data.Source != "" {
 		sourceFile = data.Source
 	}
-	header := c.workflowHeader(sourceFile, "gh-aw", "", logo)
+	header := b.workflowHeader(sourceFile, "gh-aw", "", logo)
 	yaml.WriteString(header)
 
 	// Add description comment if provided
@@ -290,7 +311,7 @@ func generateConfigHeader(yaml *strings.Builder, data *WorkflowData, secrets, ac
 	}
 }
 
-func (c *Compiler) generateApprovalHeader(yaml *strings.Builder, data *WorkflowData) {
+func generateApprovalHeader(yaml *strings.Builder, data *WorkflowData) {
 	// Add stop-time comment if configured
 	if data.Triggers.RunGating.HasStopTime() {
 		yaml.WriteString("#\n")

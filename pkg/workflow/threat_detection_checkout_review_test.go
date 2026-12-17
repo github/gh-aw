@@ -53,7 +53,7 @@ func TestDetectionDynamicCheckoutRequiresPreparedPlan(t *testing.T) {
 	data := &WorkflowData{
 		Checkout: checkout.Resolved{Disabled: true, Entries: []*CheckoutConfig{{Multi: true, Repository: "${{ inputs.repos }}", Path: "targets", AllowedRepos: []string{"org/*"}}}},
 	}
-	for _, step := range detectionReviewSteps(t, strings.Join(NewCompiler().buildWorkspaceCheckoutForDetectionStep(data), "")) {
+	for _, step := range detectionReviewSteps(t, strings.Join(newJobBuilderCompiler().buildWorkspaceCheckoutForDetectionStep(data), "")) {
 		if step["uses"] == "./.gh-aw/checkouts/0" || step["name"] == "Finalize runtime checkouts (0)" {
 			require.Contains(t, step["if"], "always()")
 			require.Contains(t, step["if"], "steps.checkout-validate-0.outcome == 'success'")

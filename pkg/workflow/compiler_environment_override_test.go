@@ -28,10 +28,10 @@ func TestEnvironmentOverrideSerializesLiteralNames(t *testing.T) {
 	for _, name := range []string{"debug", "true", "123", "test: #1", `debug "quoted" \ name`, "- debug", "é"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			compiler := NewFileCompiler(CompilerOptions{EnvironmentOverride: name})
-			compiler.startJobTracking()
+			compiler := withTestJobs(NewFileCompiler(CompilerOptions{EnvironmentOverride: name}))
+
 			require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "test", RunsOn: "runs-on: ubuntu-latest"}))
-			require.NoError(t, compiler.applyEnvironmentOverride())
+			require.NoError(t, compiler.jobManager.applyEnvironmentOverride(compiler.environmentOverride))
 
 			var compiled struct {
 				Jobs map[string]struct {
@@ -49,12 +49,12 @@ func TestEnvironmentOverrideSerializesLiteralNames(t *testing.T) {
 
 func TestEnvironmentOverrideReusableCallerFailsWithoutPartialChanges(t *testing.T) {
 	t.Parallel()
-	compiler := NewFileCompiler(CompilerOptions{EnvironmentOverride: "debug"})
-	compiler.startJobTracking()
+	compiler := withTestJobs(NewFileCompiler(CompilerOptions{EnvironmentOverride: "debug"}))
+
 	normal := &Job{Name: "normal", Environment: "environment: production"}
 	require.NoError(t, compiler.jobManager.AddJob(normal))
 	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "caller", Uses: "./.github/workflows/reusable.yml"}))
-	err := compiler.applyEnvironmentOverride()
+	err := compiler.jobManager.applyEnvironmentOverride(compiler.environmentOverride)
 	require.ErrorContains(t, err, "--environment cannot override job 'caller'")
 	require.ErrorContains(t, err, "reusable-workflow callers")
 	assert.Equal(t, "environment: production", normal.Environment)

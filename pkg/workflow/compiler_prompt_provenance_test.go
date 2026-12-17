@@ -36,7 +36,7 @@ func TestGeneratedPromptSequencePreservesLiteralContext(t *testing.T) {
 		Prompt: PromptConfig{MarkdownContent: "Context: ${GH_AW_EXPR_CONTEXT}"},
 	}
 	var generated strings.Builder
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.generateInterpolationAndTemplateStep(compiler.engineBinding, &generated, mappings, data, false)
 	generatePlaceholderSubstitutionStep(&generated, mappings, "      ", data)
 	compiler.generateDeferredPromptSubstitutionStep(compiler.engineBinding, &generated, data, []*ExpressionMapping{

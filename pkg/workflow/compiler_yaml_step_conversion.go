@@ -162,7 +162,7 @@ func unquoteUsesWithComments(yamlStr string) string {
 }
 
 // renderStepFromMap renders a GitHub Actions step from a map to YAML
-func (c *Compiler) renderStepFromMap(out *strings.Builder, step map[string]any, data *WorkflowData, indent string) {
+func (c *compilerInputs) renderStepFromMap(out *strings.Builder, step map[string]any, data *WorkflowData, indent string) {
 	// Before rendering, extract any ${{ ... }} expressions from the run: field into
 	// env: variables to prevent shell injection attacks.  A compiler warning is emitted
 	// for every expression that is moved so that authors know their script was changed.

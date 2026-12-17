@@ -228,6 +228,83 @@ connectors:
           /data/searchIssues/nodes: 25
         project:
           issues: /data/searchIssues
+      get-team-issue:
+        tool: get-team-issue
+        credential: reader
+        inputs: &linear-team-issue-inputs
+          organization-id: *linear-read-id
+          team-id: *linear-read-id
+          issue-id:
+            type: string
+            required: true
+            maxLength: 36
+            pattern: ^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Z][A-Z0-9]{0,15}-[1-9][0-9]{0,14})$
+        resources: *linear-team-page-resources
+        request:
+          endpoint: api
+          method: POST
+          path: /graphql
+          query:
+            id: { input: issue-id }
+          graphql: |
+            query ConnectorLinearTeamIssue($id: String!) {
+              issue(id: $id) {
+                id identifier title description url
+                team { id organization { id } }
+              }
+            }
+        maxResponseBytes: 131072
+        responseRequired:
+          - /data/issue/id
+          - /data/issue/identifier
+          - /data/issue/title
+        responseTypes: &linear-team-issue-types
+          /data/issue/id: string
+          /data/issue/identifier: string
+        responseInputs: &linear-team-issue-response
+          /data/issue/team/id: team-id
+          /data/issue/team/organization/id: organization-id
+        responseAnyInputs: &linear-team-issue-identity
+          issue-id: [/data/issue/id, /data/issue/identifier]
+        project:
+          issue: /data/issue
+      list-team-issue-comments:
+        tool: list-team-issue-comments
+        credential: reader
+        inputs:
+          <<: *linear-team-issue-inputs
+          first: *linear-page-size
+          after: *linear-page-cursor
+        resources: *linear-team-page-resources
+        request:
+          endpoint: api
+          method: POST
+          path: /graphql
+          query:
+            id: { input: issue-id }
+            first: { input: first }
+            after: { input: after }
+          graphql: |
+            query ConnectorLinearTeamIssueComments($id: String!, $first: Int!, $after: String) {
+              issue(id: $id) {
+                id identifier team { id organization { id } }
+                comments(first: $first, after: $after) {
+                  nodes { id body url }
+                  pageInfo { hasNextPage endCursor }
+                }
+              }
+            }
+        maxResponseBytes: 131072
+        responseRequired:
+          - /data/issue/id
+          - /data/issue/identifier
+        responseTypes: *linear-team-issue-types
+        responseInputs: *linear-team-issue-response
+        responseLimits:
+          /data/issue/comments/nodes: 25
+        responseAnyInputs: *linear-team-issue-identity
+        project:
+          comments: /data/issue/comments
       list-comments:
         tool: list-comments
         credential: reader
@@ -1884,6 +1961,16 @@ import-schema:
     <tool selection="list-comments" arguments="organization-id team-id issue-id first after" credential="reader">
       Issue.comments returns actual comment id, body and URL. The approved
       issue, exact requested team, and organization are checked before projection.
+    </tool>
+    <tool selection="get-team-issue" arguments="organization-id team-id issue-id" credential="reader">
+      Read an issue chosen at runtime by lowercase UUID or uppercase key such as
+      ENG-123. Only organizations and teams grants are required. The returned
+      identity, exact requested team, and organization are checked before projection.
+    </tool>
+    <tool selection="list-team-issue-comments" arguments="organization-id team-id issue-id first after" credential="reader">
+      Read one bounded page of comments for an issue selected by UUID or key.
+      The same identity, team, and organization checks apply before projection;
+      inspect pageInfo before treating the discussion as complete.
     </tool>
     <tool selection="get-issue-status" arguments="organization-id team-id status-id" credential="reader">
       workflowState returns id, name and type with exact status/team/organization

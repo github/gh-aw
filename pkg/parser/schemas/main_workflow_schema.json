@@ -3412,6 +3412,11 @@
           "description": "Mark the workflow as one that is intentionally expected to fail (e.g., guardrail stress-tests). Workflows tagged with features.intentional-failure: true are excluded from fleet-health and prod-main success-rate rollups so they do not depress real-regression baselines.",
           "examples": [true, false]
         },
+        "draft-issues": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable the experimental Draft repository issue status for create-issue and set-issue-status. Set this flag in the main workflow, not an import."
+        },
         "samples": {
           "type": "boolean",
           "default": false,
@@ -5639,7 +5644,7 @@
           "examples": [true, null]
         },
         "work-queue": {
-          "description": "Read the version-5 activation snapshot of the Git-backed work queue. Workflows without approved dispatch targets are read-only observers; workers and approved dispatchers may stage queue intents that trusted steps publish. Pool limits come from aw.json work_queue at compile time. Only Git storage is supported.",
+          "description": "Read the version-6 activation snapshot of the Git-backed work queue. Observers have read-only access. Workers and dispatchers can stage queue intents for trusted steps to publish. Pool limits come from work_queue in aw.json at compile time.",
           "oneOf": [
             {
               "type": "boolean",
@@ -5660,7 +5665,7 @@
                 },
                 "worker": {
                   "type": "boolean",
-                  "description": "Declare this workflow as a work-queue worker. Every pool may route Claims to it; it receives work_queue_assignment {version: 5, dispatch_id} when dispatched."
+                  "description": "Declare this workflow as a work-queue worker. Any pool can dispatch it with a work_queue_assignment containing the protocol version and dispatch_id. The activation snapshot contains its Claim."
                 },
                 "allow-submit": {
                   "type": "boolean",
@@ -5699,7 +5704,7 @@
                           "maxLength": 33,
                           "pattern": "\\S",
                           "default": "work",
-                          "description": "Label applied to projected Issues; at most 33 bytes."
+                          "description": "Base label for projected Issues (at most 33 UTF-8 bytes); project-mode task Issues also carry <label>:<pool>."
                         }
                       }
                     }
@@ -6855,6 +6860,10 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "draft": {
+                  "type": "boolean",
+                  "description": "Enforce creation with the native Draft issue status when true, or disallow that status when false. True requires features.draft-issues: true in the main workflow. When omitted, planning-status and allowed-statuses control status selection."
                 },
                 "planning-status": {
                   "$ref": "#/$defs/issuePlanningStatus",

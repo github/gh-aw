@@ -23,7 +23,7 @@ import (
 )
 
 func TestAdmissionCompilationSetting(t *testing.T) {
-	var activationPermissions, conclusionPermissions *Permissions
+	var activationPermissions, conclusionPermissions any
 	for _, repo := range []string{"", "{}", "false", "true"} {
 		for _, workflow := range []string{"", "false", "true"} {
 			t.Run("repo="+repo+"/workflow="+workflow, func(t *testing.T) {
@@ -48,10 +48,12 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				enabled := repo == "true" || (repo != "false" && workflow == "true")
 				require.Equal(t, workflow == "true", data.Triggers.RunGating.Admission)
 				assert.Zero(t, compiler.BatchReport().WarningCount)
-				output, err := compiler.compileToYAML(data, filepath.Join(root, "workflow.md"))
+				run := compiler.testBuild(t, data, compiler.inputsFor(filepath.Join(root, "workflow.md")))
+				output, err := run.compileToYAML(workflowForCompile(data))
 				require.NoError(t, err)
 				var header strings.Builder
-				require.NoError(t, compiler.generateManifestHeader(&header, data, headerInventory{}))
+				inventory := run.compileState.headerInventory(data, GHAWMarkdownMetadata{})
+				require.NoError(t, compiler.generateManifestHeader(&header, data, inventory))
 				manifest, err := ExtractGHAWManifestFromLockFile(header.String())
 				require.NoError(t, err)
 				require.NotNil(t, manifest)
@@ -65,32 +67,33 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				roundtrip, err := ExtractGHAWManifestFromLockFile("# gh-aw-manifest: " + manifestJSON + "\n")
 				require.NoError(t, err)
 				assert.Equal(t, manifest, roundtrip)
-				_, admissionJob := compiler.jobManager.GetJob("admission")
+				emitted := lockJobs(t, output)
+				_, admissionJob := emitted["admission"]
 				assert.False(t, admissionJob)
-				_, callbackJob := compiler.jobManager.GetJob("conclusion_admission")
+				_, callbackJob := emitted["conclusion_admission"]
 				assert.False(t, callbackJob)
-				activation, exists := compiler.jobManager.GetJob("activation")
+				activation, exists := emitted["activation"]
 				require.True(t, exists)
-				conclusion, exists := compiler.jobManager.GetJob("conclusion")
+				conclusion, exists := emitted["conclusion"]
 				require.True(t, exists)
 				if activationPermissions == nil {
-					activationPermissions, conclusionPermissions = activation.Permissions, conclusion.Permissions
+					activationPermissions, conclusionPermissions = activation["permissions"], conclusion["permissions"]
 				}
-				assert.Equal(t, activationPermissions, activation.Permissions, "admission controls code generation, not job permissions")
-				assert.Equal(t, conclusionPermissions, conclusion.Permissions, "admission controls code generation, not job permissions")
-				agent, exists := compiler.jobManager.GetJob("agent")
+				assert.Equal(t, activationPermissions, activation["permissions"], "admission controls code generation, not job permissions")
+				assert.Equal(t, conclusionPermissions, conclusion["permissions"], "admission controls code generation, not job permissions")
+				agent, exists := emitted["agent"]
 				require.True(t, exists)
-				assert.NotContains(t, agent.Permissions.RenderToYAML(), "id-token: write")
-				_, admissionOutput := activation.Outputs["admission-result"]
+				assert.NotEqual(t, "write", agent["permissions"].(map[string]any)["id-token"])
+				_, admissionOutput := activation["outputs"].(map[string]any)["admission-result"]
 				assert.Equal(t, enabled, admissionOutput)
-				assert.NotContains(t, conclusion.Outputs, "admission_compact_session")
-				assert.Equal(t, enabled, strings.Contains(strings.Join(conclusion.Steps, ""), "Report admission conclusion"))
-				assert.Contains(t, activation.Permissions.RenderToYAML(), "id-token: write")
-				assert.Contains(t, conclusion.Permissions.RenderToYAML(), "id-token: write")
-				assert.Equal(t, enabled, strings.Contains(strings.Join(activation.Steps, ""), "activation_admission.cjs"))
+				assert.NotContains(t, ExtractMapField(conclusion, "outputs"), "admission_compact_session")
+				assert.Equal(t, enabled, strings.Contains(extractJobSection(output, "conclusion"), "Report admission conclusion"))
+				assert.Equal(t, "write", activation["permissions"].(map[string]any)["id-token"])
+				assert.Equal(t, "write", conclusion["permissions"].(map[string]any)["id-token"])
+				assert.Equal(t, enabled, strings.Contains(extractJobSection(output, "activation"), "activation_admission.cjs"))
 				assert.NotContains(t, output, "needs.admission.")
 				assert.Equal(t, enabled, strings.Contains(output, "needs.activation.outputs.admission-"))
-				assert.NotContains(t, activation.Needs, "admission")
+				assert.NotContains(t, parseNeedsField(activation["needs"]), "admission")
 				var rendered map[string]any
 				require.NoError(t, yaml.Unmarshal([]byte(output), &rendered))
 				require.IsType(t, map[string]any{}, rendered["on"])
@@ -131,22 +134,23 @@ func TestAdmissionOutputGatingCompilesWithLint(t *testing.T) {
 					compiler.readOnly = true
 					compiler.skipValidation = true
 					compiler.dryRun = dryRun
-					require.NoError(t, compiler.compileWorkflow(path))
+					require.NoError(t, compiler.CompileWorkflow(path))
 					require.Zero(t, compiler.BatchReport().WarningCount)
 					lock, err := os.ReadFile(filepath.Join(dir, "admission.lock.yml"))
 					require.NoError(t, err)
 					require.Equal(t, admission, strings.Contains(string(lock), "needs.activation.outputs.admission-"))
 
-					_, admissionJob := compiler.jobManager.GetJob("admission")
+					emitted := lockJobs(t, string(lock))
+					_, admissionJob := emitted["admission"]
 					assert.False(t, admissionJob)
-					_, callbackJob := compiler.jobManager.GetJob("conclusion_admission")
+					_, callbackJob := emitted["conclusion_admission"]
 					assert.False(t, callbackJob)
-					activation, exists := compiler.jobManager.GetJob("activation")
+					activation, exists := emitted["activation"]
 					require.True(t, exists)
-					conclusion, exists := compiler.jobManager.GetJob("conclusion")
+					conclusion, exists := emitted["conclusion"]
 					require.True(t, exists)
-					assert.Contains(t, conclusion.Needs, "activation")
-					conclusionSteps := strings.Join(conclusion.Steps, "")
+					assert.Contains(t, parseNeedsField(conclusion["needs"]), "activation")
+					conclusionSteps := extractJobSection(string(lock), "conclusion")
 					for env, output := range map[string]string{
 						"GH_AW_ADMISSION_RESULT":                          "admission-result",
 						"GH_AW_ADMISSION_MAX_AI_CREDITS":                  "admission-max-ai-credits",
@@ -154,23 +158,22 @@ func TestAdmissionOutputGatingCompilesWithLint(t *testing.T) {
 						"GH_AW_ADMISSION_MAX_AI_CREDITS_EVALS":            "admission-max-ai-credits-evals",
 					} {
 						if admission {
-							assert.Equal(t, "${{ steps.admission.outputs."+strings.TrimPrefix(output, "admission-")+" }}", activation.Outputs[output])
+							assert.Equal(t, "${{ steps.admission.outputs."+strings.TrimPrefix(output, "admission-")+" }}", activation["outputs"].(map[string]any)[output])
 						} else {
-							assert.NotContains(t, activation.Outputs, output)
+							assert.NotContains(t, activation["outputs"], output)
 						}
 						assert.Equal(t, admission, strings.Contains(conclusionSteps, env+": ${{ needs.activation.outputs."+output+" }}"), env)
 					}
 					assert.Equal(t, admission, strings.Contains(conclusionSteps, "Report admission conclusion"))
-					assert.NotContains(t, conclusion.Outputs, "admission_compact_session")
+					assert.NotContains(t, ExtractMapField(conclusion, "outputs"), "admission_compact_session")
 
 					jobs := []string{"agent"}
 					if variant != "admission-only" {
 						jobs = append(jobs, "detection", "evals")
 					}
 					for _, name := range jobs {
-						job, exists := compiler.jobManager.GetJob(name)
-						require.True(t, exists, name)
-						steps := strings.Join(job.Steps, "")
+						require.Contains(t, emitted, name)
+						steps := extractJobSection(string(lock), name)
 						assert.Equal(t, admission && !dryRun && name != "evals", strings.Contains(steps, "GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}"), name)
 						assert.Equal(t, admission && !dryRun && name != "evals", strings.Contains(steps, "GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits"), name)
 					}
@@ -287,7 +290,7 @@ func TestAdmissionComponentExecutionWiring(t *testing.T) {
 					Engine:      &EngineConfig{ID: engine},
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}
-				compiler := NewCompiler()
+				compiler := newJobBuilderCompiler()
 				evals := strings.Join(evalsDecisionSteps(compiler, data), "")
 				assert.NotContains(t, evals, "GH_AW_ADMISSION_MAX_AI_CREDITS")
 				assert.NotContains(t, evals, "GH_AW_ADMISSION_RESULT")
@@ -313,7 +316,7 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 	file := filepath.Join(dir, "admission.md")
 	require.NoError(t, os.WriteFile(file, []byte("---\non:\n  workflow_dispatch:\n  admission: true\n  stale-check: false\nsafe-outputs:\n  add-comment:\n    max: 1\n---\nAdmission runtime\n"), 0o644))
 	compiler := NewCompiler()
-	require.NoError(t, compiler.compileWorkflow(file))
+	require.NoError(t, compiler.CompileWorkflow(file))
 	content, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
 	require.NoError(t, err)
 	yaml := string(content)
@@ -340,30 +343,32 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 		"            await require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actions', 'activation_admission.cjs')).main(core, github, context, exec, io, getOctokit);",
 	}, "\n"))
 	assert.Contains(t, yaml, admissionDailyAICFallbackIfExpr)
-	_, exists := compiler.jobManager.GetJob("admission")
+	emitted := lockJobs(t, yaml)
+	_, exists := emitted["admission"]
 	require.False(t, exists)
-	activation, exists := compiler.jobManager.GetJob("activation")
+	activation, exists := emitted["activation"]
 	require.True(t, exists)
-	assert.NotContains(t, activation.Needs, "admission")
+	assert.NotContains(t, parseNeedsField(activation["needs"]), "admission")
 	assert.NotContains(t, yaml, "needs.admission.")
-	assert.NotContains(t, activation.If, "GH_AW_DEFAULT_ADMISSION_URL")
-	assert.Contains(t, activation.Permissions.RenderToYAML(), "id-token: write")
-	assert.NotContains(t, activation.Env, "GH_AW_ADMISSION_RESULT")
-	activationSteps := strings.Join(activation.Steps, "")
+	assert.NotContains(t, activation["if"], "GH_AW_DEFAULT_ADMISSION_URL")
+	assert.Equal(t, "write", activation["permissions"].(map[string]any)["id-token"])
+	assert.NotContains(t, activation["env"], "GH_AW_ADMISSION_RESULT")
+	_, activationSteps, found := strings.Cut(extractJobSection(yaml, "activation"), "\n    steps:\n")
+	require.True(t, found)
 	assert.Contains(t, activationSteps, "id: admission\n        if: vars.GH_AW_DEFAULT_ADMISSION_URL != ''")
 	assert.Contains(t, activationSteps, "activation_admission.cjs")
 	assert.Contains(t, activationSteps, "daily-ai-credits-workflow-guardrail")
 	assert.Less(t, strings.Index(activationSteps, "activation_admission.cjs"), strings.Index(activationSteps, "daily-ai-credits-workflow-guardrail"))
-	conclusion, exists := compiler.jobManager.GetJob("conclusion")
+	conclusion, exists := emitted["conclusion"]
 	require.True(t, exists)
-	assert.Contains(t, conclusion.Permissions.RenderToYAML(), "id-token: write")
-	conclusionSteps := strings.Join(conclusion.Steps, "")
+	assert.Equal(t, "write", conclusion["permissions"].(map[string]any)["id-token"])
+	conclusionSteps := extractJobSection(yaml, "conclusion")
 	assert.Contains(t, conclusionSteps, "conclusion_admission.cjs")
 	assert.NotContains(t, conclusionSteps, "Prepare admission conclusion metadata")
 	assert.NotContains(t, conclusionSteps, "GH_AW_ADMISSION_COMPACT_SESSION")
-	assert.NotContains(t, conclusion.Outputs, "admission_compact_session")
-	assert.NotContains(t, conclusion.Outputs, "usage_artifact_id")
-	assert.NotContains(t, conclusion.Outputs, "usage_artifact_retry_id")
+	assert.NotContains(t, conclusion["outputs"], "admission_compact_session")
+	assert.NotContains(t, conclusion["outputs"], "usage_artifact_id")
+	assert.NotContains(t, conclusion["outputs"], "usage_artifact_retry_id")
 	assert.Less(t, strings.Index(conclusionSteps, "Generate usage activity summary and unified session"), strings.Index(conclusionSteps, "Upload usage artifact"))
 	assert.Greater(t, strings.Index(conclusionSteps, "Retry upload usage artifact"), strings.Index(conclusionSteps, "Upload usage artifact"))
 	assert.Less(t, strings.Index(conclusionSteps, "Retry upload usage artifact"), strings.Index(conclusionSteps, "Report admission conclusion"))
@@ -371,11 +376,11 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 	assert.Contains(t, conclusionSteps, "GH_AW_USAGE_ARTIFACT_RETRY_ID: ${{ steps.upload-usage-artifact-retry.outputs.artifact-id }}")
 	assert.Contains(t, conclusionSteps, "GH_AW_ADMISSION_WORKFLOW_HASH: \""+hashes[1]+":"+hashes[2]+"\"")
 	assert.Contains(t, conclusionSteps, "name: Report admission conclusion\n        if: always() && vars.GH_AW_DEFAULT_ADMISSION_URL != ''\n        continue-on-error: true\n        timeout-minutes: 2\n")
-	_, exists = compiler.jobManager.GetJob(string(constants.ConclusionAdmissionJobName))
+	_, exists = emitted[string(constants.ConclusionAdmissionJobName)]
 	require.False(t, exists)
-	for name, job := range compiler.jobManager.jobs {
+	for name, job := range emitted {
 		if name == "activation" {
-			assert.Equal(t, "${{ steps.admission.outputs.max-ai-credits }}", job.Outputs["admission-max-ai-credits"])
+			assert.Equal(t, "${{ steps.admission.outputs.max-ai-credits }}", job["outputs"].(map[string]any)["admission-max-ai-credits"])
 		}
 		encoded, err := json.Marshal(job)
 		require.NoError(t, err)
@@ -479,8 +484,8 @@ func TestAdmissionJobCannotBeCustomized(t *testing.T) {
 		} {
 			data := &WorkflowData{Jobs: map[string]any{name: config}}
 			compiler := newJobBuilderCompiler()
-			require.ErrorContains(t, compiler.applyBuiltinJobPreSteps(data), "jobs."+name+" is compiler-owned")
-			require.ErrorContains(t, compiler.applyBuiltinJobAugmentations(data), "jobs."+name+" is compiler-owned")
+			require.ErrorContains(t, compiler.applyBuiltinJobPreSteps(compiler.jobManager, data), "jobs."+name+" is compiler-owned")
+			require.ErrorContains(t, compiler.applyBuiltinJobAugmentations(compiler.jobManager, data), "jobs."+name+" is compiler-owned")
 		}
 	}
 
@@ -511,15 +516,16 @@ Admission ordering
 `
 			data, err := compiler.ParseWorkflowString(source, filepath.Join(root, "workflow.md"))
 			require.NoError(t, err)
-			_, err = compiler.compileToYAML(data, filepath.Join(root, "workflow.md"))
+			output, err := compiler.CompileToYAML(data, filepath.Join(root, "workflow.md"))
 			require.NoError(t, err)
-			activation, exists := compiler.jobManager.GetJob("activation")
+			emitted := lockJobs(t, output)
+			activation, exists := emitted["activation"]
 			require.True(t, exists)
-			assert.Equal(t, []string{"pre_activation"}, activation.Needs)
-			assert.Contains(t, activation.If, "needs.pre_activation.outputs.activated == 'true'")
-			assert.NotContains(t, activation.If, "admission")
-			assert.NotContains(t, activation.If, "cancelled()")
-			steps := strings.Join(activation.Steps, "")
+			assert.Equal(t, []string{"pre_activation"}, parseNeedsField(activation["needs"]))
+			assert.Contains(t, activation["if"], "needs.pre_activation.outputs.activated == 'true'")
+			assert.NotContains(t, activation["if"], "admission")
+			assert.NotContains(t, activation["if"], "cancelled()")
+			steps := extractJobSection(output, "activation")
 			if admission {
 				check := strings.Index(steps, "name: Check workflow admission")
 				require.NotEqual(t, -1, check)
@@ -531,9 +537,9 @@ Admission ordering
 			} else {
 				assert.NotContains(t, steps, "id: admission")
 			}
-			agent, exists := compiler.jobManager.GetJob("agent")
+			agent, exists := emitted["agent"]
 			require.True(t, exists)
-			assert.NotContains(t, agent.Permissions.RenderToYAML(), "id-token: write")
+			assert.NotEqual(t, "write", agent["permissions"].(map[string]any)["id-token"])
 		})
 	}
 }

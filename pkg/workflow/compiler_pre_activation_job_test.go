@@ -62,7 +62,7 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 
 func TestBuildPreActivationPermissions(t *testing.T) {
 	t.Run("release mode without optional checks keeps permissions empty", func(t *testing.T) {
-		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
+		c := withTestJobs(NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease}))
 
 		steps, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{DisplayName: "wf"}, "./actions/setup")
 		stepsStr := strings.Join(steps, "\n")
@@ -74,7 +74,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	})
 
 	t.Run("centralized command grants pull request read", func(t *testing.T) {
-		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
+		c := withTestJobs(NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease}))
 
 		_, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{
 			DisplayName: "wf",
@@ -92,7 +92,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	})
 
 	t.Run("non-centralized command keeps permissions empty", func(t *testing.T) {
-		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
+		c := withTestJobs(NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease}))
 
 		_, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{
 			DisplayName: "wf",
@@ -107,7 +107,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	})
 
 	t.Run("script mode merges inferred and explicit permissions", func(t *testing.T) {
-		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeScript})
+		c := withTestJobs(NewFileCompiler(CompilerOptions{ActionMode: ActionModeScript}))
 
 		data := &WorkflowData{
 			DisplayName: "wf",
@@ -236,7 +236,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 }
 
 func TestBuildPreActivationJob(t *testing.T) {
-	c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeDev})
+	c := withTestJobs(NewFileCompiler(CompilerOptions{ActionMode: ActionModeDev}))
 
 	data := &WorkflowData{
 		DisplayName: "pre-activation unit test",

@@ -10,7 +10,7 @@ import (
 
 // compiler_activation_permissions contains activation permission calculation and app-token minting gates.
 
-func (c *Compiler) maybeAddActivationAppTokenMintStep(ctx *activationJobBuildContext) {
+func (c *compilerInputs) maybeAddActivationAppTokenMintStep(ctx *activationJobBuildContext) {
 	if !activationJobNeedsAppToken(ctx) {
 		compilerActivationJobLog.Print("Skipping activation app-token mint step (no reaction/status-comment/label/access/guardrail trigger requires it)")
 		return
@@ -112,7 +112,7 @@ func addActivationAppInferredPermissions(appPerms *Permissions, ctx *activationJ
 
 // buildActivationPermissions builds activation job permissions from workflow features and selected interactions.
 // Returns an error if any activation job step section contains write gh CLI commands that would require write permissions.
-func (c *Compiler) buildActivationPermissions(ctx *activationJobBuildContext) (*Permissions, error) {
+func (c *compilation) buildActivationPermissions(ctx *activationJobBuildContext) (*Permissions, error) {
 	permsMap := c.buildActivationBasePermissions(ctx)
 	c.addCentralizedCommandActivationPermissions(permsMap, ctx)
 	c.addWorkflowCallActivationPermissions(permsMap, ctx)
@@ -124,7 +124,7 @@ func (c *Compiler) buildActivationPermissions(ctx *activationJobBuildContext) (*
 	return NewPermissionsFromMap(permsMap), nil
 }
 
-func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext) map[PermissionScope]PermissionLevel {
+func (c *compilation) buildActivationBasePermissions(ctx *activationJobBuildContext) map[PermissionScope]PermissionLevel {
 	permsMap := map[PermissionScope]PermissionLevel{
 		PermissionContents: PermissionRead,
 	}
@@ -163,7 +163,7 @@ func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext
 // on.report-blocked-version: false, which is a narrower toggle that only
 // affects this notification and does not disable check-for-updates or its
 // hard failure.
-func (c *Compiler) activationBlockedVersionIssueEnabled(ctx *activationJobBuildContext) bool {
+func (c *compilerInputs) activationBlockedVersionIssueEnabled(ctx *activationJobBuildContext) bool {
 	checks := ctx.data.Triggers.ActivationChecks
 	return checks.UpdateCheckEnabled() && checks.ReportBlockedVersionEnabled() && c.release && conclusionReportFailureAsIssueEnabled(ctx.data)
 }
@@ -192,7 +192,7 @@ func activationBlockedVersionReportAsIssueValue(ctx *activationJobBuildContext) 
 	return &v
 }
 
-func (c *Compiler) addCentralizedCommandActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
+func (c *compilerInputs) addCentralizedCommandActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
 	slash := ctx.data.Triggers.Commands.Slash
 	if slash.Centralized && ctx.data.NeedsTextOutput {
 		for _, event := range FilterCommentEvents(slash.Events) {
@@ -235,7 +235,7 @@ func (c *Compiler) addCentralizedCommandActivationPermissions(permsMap map[Permi
 //
 // Because the caller event type is unknown at compile time, this path always uses the broad
 // fallback (addBroadActivationInteractionPermissions) instead of event-aware trigger parsing.
-func (c *Compiler) addWorkflowCallActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
+func (c *compilerInputs) addWorkflowCallActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
 	if !hasWorkflowCallTrigger(ctx.data.Triggers.YAML) {
 		return
 	}
@@ -246,7 +246,7 @@ func (c *Compiler) addWorkflowCallActivationPermissions(permsMap map[PermissionS
 	addBroadActivationInteractionPermissions(permsMap, ctx.interactionPermissionsOptions(""))
 }
 
-func (c *Compiler) addActivationLabelPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
+func (c *compilerInputs) addActivationLabelPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
 	if ctx.data.Triggers.ActivationFeedback.LockForAgent {
 		permsMap[PermissionIssues] = PermissionWrite
 	}
@@ -260,7 +260,7 @@ func (c *Compiler) addActivationLabelPermissions(permsMap map[PermissionScope]Pe
 	}
 }
 
-func (c *Compiler) addActivationScriptPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) error {
+func (c *compilerInputs) addActivationScriptPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) error {
 	// Infer permissions required by gh CLI calls in jobs.activation step sections
 	// (pre-steps, steps, post-steps). This ensures that user-defined steps that call
 	// `gh pr diff`, `gh issue view`, etc. get the permissions they need without requiring

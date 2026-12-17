@@ -17,7 +17,7 @@ var dispatchRepositoryValidationLog = logger.New("workflow:dispatch_repository_v
 var repoSlugPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+/[a-zA-Z0-9._-]+$`)
 
 // validateDispatchRepository validates that the dispatch_repository configuration is correct.
-func (c *Compiler) validateDispatchRepository(data *WorkflowData, workflowPath string) error {
+func (c *compilerInputs) validateDispatchRepository(data *WorkflowData, workflowPath string) error {
 	dispatchRepositoryValidationLog.Print("Starting dispatch_repository validation")
 
 	if data.SafeOutputs == nil || data.SafeOutputs.DispatchRepository == nil {

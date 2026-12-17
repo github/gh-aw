@@ -15,7 +15,7 @@ import (
 )
 
 func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
@@ -44,7 +44,7 @@ func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
 }
 
 func TestBuildEvalsJobForRoutingJudgeOnly(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		WorkflowID:  "example",
 		ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
@@ -64,7 +64,7 @@ func TestBuildEvalsJobForRoutingJudgeOnly(t *testing.T) {
 }
 
 func TestBuildEvalsJobNeedsWithDetection(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
@@ -96,6 +96,7 @@ func TestBuildEvalsJobNeedsWithDetection(t *testing.T) {
 
 func TestBuildEvalsJobWrapperAddsJob(t *testing.T) {
 	compiler := newJobBuilderCompiler()
+	jobs := NewJobManager()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
 		Evals: evals.Config{
@@ -106,17 +107,17 @@ func TestBuildEvalsJobWrapperAddsJob(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	err := compiler.buildEvalsJobWrapper(data)
+	err := compiler.buildEvalsJobWrapper(jobs, data)
 	require.NoError(t, err)
 
-	job, exists := compiler.jobManager.GetJob(string(constants.EvalsJobName))
+	job, exists := jobs.GetJob(string(constants.EvalsJobName))
 	require.True(t, exists)
 	assert.Equal(t, string(constants.EvalsJobName), job.Name)
 	assert.Contains(t, job.Needs, string(constants.AgentJobName))
 }
 
 func TestBuildEvalsJobRestoresSetupActionInDevMode(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
 		Evals: evals.Config{

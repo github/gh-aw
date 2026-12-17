@@ -10,7 +10,7 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
-func (c *Compiler) configureCustomJobExecution(job *Job, jobName string, configMap map[string]any, data *WorkflowData) error {
+func (c *compilation) configureCustomJobExecution(job *Job, jobName string, configMap map[string]any, data *WorkflowData) error {
 	uses, hasUses := configMap["uses"]
 	if hasUses {
 		if usesStr, ok := uses.(string); ok {
@@ -64,7 +64,7 @@ func configureCustomReusableWorkflow(job *Job, jobName string, usesStr string, c
 	return nil
 }
 
-func (c *Compiler) configureCustomJobSteps(job *Job, jobName string, configMap map[string]any, data *WorkflowData) error {
+func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMap map[string]any, data *WorkflowData) error {
 	if job.RunsOn == "" {
 		job.RunsOn = c.indentYAMLLines(data.RunsOn, "    ")
 		if job.RunsOn == "" {
@@ -83,7 +83,7 @@ func (c *Compiler) configureCustomJobSteps(job *Job, jobName string, configMap m
 	_, hasPreStepsField := configMap["pre-steps"]
 	_, hasStepsField := configMap["steps"]
 
-	configMap, hasSandboxedRunSteps, err := c.sandboxedSteps.expandCustomJobSandboxedRunSteps(jobName, configMap, data, c.actionCache)
+	configMap, hasSandboxedRunSteps, err := c.compileState.sandboxedSteps.expandCustomJobSandboxedRunSteps(jobName, configMap, data, c.actionCache)
 	if err != nil {
 		return err
 	}
@@ -215,7 +215,7 @@ func (s *sandboxedStepExpansion) expandCustomJobSandboxedRunSteps(jobName string
 
 // buildCustomJobAWFInstallSteps returns the steps that install AWF in a custom
 // job, reusing the install step of the agent job's sandboxed run steps.
-func (c *Compiler) buildCustomJobAWFInstallSteps(jobName string, data *WorkflowData, includeSetup bool) ([]string, error) {
+func (c *compilation) buildCustomJobAWFInstallSteps(jobName string, data *WorkflowData, includeSetup bool) ([]string, error) {
 	var lines []string
 	if includeSetup {
 		setupActionRef := c.resolveActionReference("./actions/setup", data)

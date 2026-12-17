@@ -43,7 +43,7 @@ func TestRepoMemoryAppReadExpressionGatesCloneAndMint(t *testing.T) {
 	}
 
 	var steps strings.Builder
-	NewCompiler().generateRepoMemorySteps(&steps, data, "agent")
+	newJobBuilderCompiler().generateRepoMemorySteps(&steps, data, "agent")
 	generated := steps.String()
 	condition := "steps.repo-memory-app-read-target-default.outcome == 'success'"
 	require.Equal(t, 2, strings.Count(generated, condition), "both mint and clone must be gated on target resolution")

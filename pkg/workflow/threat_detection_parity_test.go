@@ -84,7 +84,7 @@ func TestBundledDetectionGoogleSettingsShareMainToolPolicy(t *testing.T) {
 }
 
 func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	overrides := map[string]string{"GEMINI_API_KEY": "${{ secrets.DETECTOR_KEY }}"}
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "gemini"},

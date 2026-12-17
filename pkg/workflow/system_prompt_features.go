@@ -135,7 +135,7 @@ func systemPromptSandboxSupported(data *WorkflowData) bool {
 
 // Only project fields intended for the model. Execution configs may also contain
 // credentials, source code, or writable paths and must not be passed through.
-func (c *Compiler) systemPromptFeatures(catalog *EngineCatalog, data *WorkflowData, checkouts []map[string]any) map[string]any {
+func (c *compilerInputs) systemPromptFeatures(catalog *EngineCatalog, data *WorkflowData, checkouts []map[string]any) map[string]any {
 	cliServers := getMCPCLIServerNames(data)
 	cliOnly := getMCPCLIExcludeFromAgentConfig(data)
 	contentsRead := data.Permissions.HasContentsReadAccess()
@@ -345,7 +345,7 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 	}
 }
 
-func (c *Compiler) emitSystemPromptFeatures(yaml *strings.Builder, data *WorkflowData, mode string, featureJSON string, checkoutBindings map[string]string) {
+func (c *compilerInputs) emitSystemPromptFeatures(yaml *strings.Builder, data *WorkflowData, mode string, featureJSON string, checkoutBindings map[string]string) {
 	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", mode)
 	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_FEATURES", featureJSON)
 	for _, key := range slices.Sorted(maps.Keys(checkoutBindings)) {

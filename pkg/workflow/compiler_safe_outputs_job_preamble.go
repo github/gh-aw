@@ -19,7 +19,7 @@ const uploadArtifactStagingDownloadStepCount = 7
 
 // buildPreambleTokenSteps builds GitHub App token minting steps that must be inserted before
 // checkout and safe-output handler steps. It also mutates outputs to track minting failures.
-func (c *Compiler) buildPreambleTokenSteps(data *WorkflowData, outputs map[string]string) []string {
+func (c *compilation) buildPreambleTokenSteps(data *WorkflowData, outputs map[string]string) []string {
 	var preambleTokenSteps []string
 	if usesTokenBrokerSafeOutputs(data) {
 		preambleTokenSteps = append(preambleTokenSteps, c.buildGitHubBrokerTokenStep(data, "safe-outputs-app-token")...)
@@ -85,7 +85,7 @@ func (c *Compiler) buildPreambleTokenSteps(data *WorkflowData, outputs map[strin
 
 // preambleTokenStepBoundary locates the complete-step boundary after setup and
 // downloads but before checkout and safe-output handlers.
-func (c *Compiler) preambleTokenStepBoundary(engines engineBinding, steps []string, data *WorkflowData, agentArtifactPrefix string) int {
+func (c *compilation) preambleTokenStepBoundary(engines engineBinding, steps []string, data *WorkflowData, agentArtifactPrefix string) int {
 	insertIndex := c.calculatePreambleInsertIndex(engines, steps, data, agentArtifactPrefix)
 
 	// The insertion index is line-oriented; if it lands in the middle of a
@@ -105,7 +105,7 @@ func (c *Compiler) preambleTokenStepBoundary(engines engineBinding, steps []stri
 
 // calculatePreambleInsertIndex computes the line-offset index at which preamble token steps
 // should be inserted: after setup, OTLP mask, artifact download, and patch download steps.
-func (c *Compiler) calculatePreambleInsertIndex(engines engineBinding, steps []string, data *WorkflowData, agentArtifactPrefix string) int {
+func (c *compilation) calculatePreambleInsertIndex(engines engineBinding, steps []string, data *WorkflowData, agentArtifactPrefix string) int {
 	if isWorkQueueEnabled(data) {
 		// Queue workflows mint preamble tokens right before the trusted control step.
 		for i, line := range steps {
@@ -158,14 +158,14 @@ func (c *Compiler) calculatePreambleInsertIndex(engines engineBinding, steps []s
 
 // appendFinalSafeOutputSteps appends the manifest upload, dev-mode restore, and script-mode
 // cleanup steps that must come after all safe-output handler steps.
-func (c *Compiler) appendFinalSafeOutputSteps(data *WorkflowData, steps []string, agentArtifactPrefix string) []string {
+func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *WorkflowData, steps []string, agentArtifactPrefix string) []string {
 	isStaged := c.trialMode || templatableBoolIsTrue(data.SafeOutputs.Staged)
 	hasMergeDecisions := data.SafeOutputs.MergePullRequest != nil
 	if !isStaged || hasMergeDecisions {
 		claimArtifacts := isWorkQueueWorker(data)
 		if claimArtifacts || hasMergeDecisions {
 			var redaction strings.Builder
-			c.generateTrackedSecretRedactionStep(c.stepOrderTracker, &redaction, strings.Join(steps, ""), data, nil)
+			c.generateTrackedSecretRedactionStep(order, &redaction, strings.Join(steps, ""), data, nil)
 			steps = append(steps, redaction.String())
 		}
 		steps = append(steps, buildSafeOutputManifestUploadStep(agentArtifactPrefix, c.getActionPin, claimArtifacts, data, !isStaged)...)

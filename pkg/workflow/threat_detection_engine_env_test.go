@@ -64,7 +64,7 @@ func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
 // GitHub API quota exhaustion reaches the final summary as an explicit, non-passing
 // outcome without making further API calls.
 func TestConclusionReportsQuotaBlockedDetection(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
@@ -89,7 +89,7 @@ func TestConclusionReportsQuotaBlockedDetection(t *testing.T) {
 // --copilot-api-target and the GHE domains in --allow-domains.
 // Regression test for: Threat detection AWF run missing --copilot-api-target on data residency.
 func TestBuildDetectionEngineExecutionStepPropagatesAPITarget(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	tests := []struct {
 		name             string
@@ -191,7 +191,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesAPITarget(t *testing.T) {
 }
 
 func TestBuildDetectionEngineExecutionStepDoesNotInheritBYOKProviderHost(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	const providerHost = "llm.corp.example.com"
 	for _, baseURL := range []string{"", "${{ secrets.PROVIDER_BASE_URL }}", "https://llm.corp.example.com/v1"} {
 		for name, build := range map[string]func(*WorkflowData) []string{
@@ -223,7 +223,7 @@ func TestBuildDetectionEngineExecutionStepDoesNotInheritBYOKProviderHost(t *test
 }
 
 func TestBuildDetectionEngineExecutionStepEmitsNodeSetupForCopilot(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	tests := []struct {
 		name                string
@@ -301,7 +301,7 @@ func TestBuildDetectionEngineExecutionStepEmitsNodeSetupForCopilot(t *testing.T)
 }
 
 func TestBuildDetectionEngineExecutionStepHonorsNodeActionOverride(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	const customRef = "myorg/myrepo/.github/actions/setup-node@main"
 
 	for _, engineID := range []string{"copilot", "claude", "codex"} {
@@ -328,7 +328,7 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeActionOverride(t *testing.T)
 }
 
 func TestBuildDetectionEngineExecutionStepHonorsNodeVersion(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	for _, engineID := range []string{"copilot", "claude", "codex"} {
 		t.Run(engineID, func(t *testing.T) {
 			data := &WorkflowData{
@@ -350,7 +350,7 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeVersion(t *testing.T) {
 }
 
 func TestBundledDetectorKeepsMainNodePinWhenImportOmitsVersion(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine:      &EngineConfig{ID: "codex"},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
@@ -608,7 +608,7 @@ func TestInstallStepsContainNodeSetup(t *testing.T) {
 }
 
 func TestBuildDetectionEngineExecutionStepUsesExplicitCopilotForPi(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}},
@@ -641,7 +641,7 @@ func TestBuildDetectionEngineExecutionStepUsesExplicitCopilotForPi(t *testing.T)
 // was never emitted and the engine was spawned as /usr/local/bin/copilot (ENOENT inside
 // the AWF chroot which uses the dind daemon's filesystem).
 func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("arc-dind: emits daemon-visible staging step and uses RUNNER_TEMP copilot path", func(t *testing.T) {
 		data := &WorkflowData{
@@ -715,7 +715,7 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 // Without this, copilot_harness.cjs cannot resolve alias model names (e.g. "small")
 // to concrete ids before spawning the Copilot CLI in the detection job.
 func TestBuildDetectionEngineExecutionStepPropagatesModelMappings(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Model: "small",
@@ -756,7 +756,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelMappings(t *testing.T) 
 }
 
 func TestBuildDetectionEngineExecutionStepPropagatesModelCostsProviders(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Model: "accounts/fireworks/models/minimax-m3",

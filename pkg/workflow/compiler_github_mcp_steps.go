@@ -11,7 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func (c *Compiler) buildAgentRateLimitSteps(data *WorkflowData) executionStepPair {
+func (c *compilation) buildAgentRateLimitSteps(data *WorkflowData) executionStepPair {
 	setup := gatewaySetupServers(data)
 	if !slices.Contains(setup.names, "github") {
 		return executionStepPair{}
@@ -108,7 +108,7 @@ func githubLockdownStepConfiguredGuardValues(githubTool any) (minIntegrity strin
 // repos to "all" if they are not already configured.
 // This applies regardless of whether a GitHub App token is configured, because repo-scoping
 // is not a substitute for author-integrity filtering inside a repository.
-func (c *Compiler) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder, data *WorkflowData) error {
+func (c *compilation) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder, data *WorkflowData) error {
 	githubTool := data.EffectiveTools().GitHub.ToMap()
 	if !githubLockdownDetectionStepEnabled(data) {
 		githubConfigLog.Print("Skipping GitHub MCP lockdown detection step: GitHub tool not enabled")
@@ -205,7 +205,7 @@ func quoteYAMLEnvValue(s string) string {
 // Minting happens inside the agent job (not the activation job) because
 // actions/create-github-app-token calls ::add-mask:: on the produced token, and the
 // GitHub Actions runner silently drops masked values when used as job outputs (runner v2.308+).
-func (c *Compiler) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) []string {
+func (c *compilation) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) []string {
 	if usesTokenBrokerGitHubTool(data) {
 		return c.buildGitHubBrokerTokenStep(data, "github-mcp-app-token")
 	}
@@ -303,7 +303,7 @@ func parseGuardVarsStepExtraValues(data *WorkflowData) (blockedUsers string, tru
 	return blockedUsers, trustedUsers, approvalLabels
 }
 
-func (c *Compiler) generateParseGuardVarsStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generateParseGuardVarsStep(yaml *strings.Builder, data *WorkflowData) {
 	githubToolMap := data.EffectiveTools().GitHub.ToMap()
 	if githubToolMap == nil {
 		githubConfigLog.Print("Skipping parse-guard-vars step: GitHub tool not enabled")

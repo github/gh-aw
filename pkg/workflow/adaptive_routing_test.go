@@ -11,7 +11,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
-	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -76,25 +75,17 @@ func compileAdaptiveRouting(t *testing.T, source, repoConfig string, files map[s
 	}
 	compiler := NewCompiler(WithNoEmit(true))
 	compiler.gitRoot = root
-	defer compiler.finishRun(compiler.engineCatalog)
+
 	var result adaptiveRoutingCompilation
 	result.stderr = testutil.CaptureStderr(t, func() {
 		result.data, result.err = compiler.ParseWorkflowFile(workflowPath)
 		if result.err == nil {
-			result.lock, result.err = compiler.compileToYAML(result.data, workflowPath)
-			result.hashes = compiler.compileState.hashes
+			run := compiler.testBuild(t, result.data, compiler.inputsFor(workflowPath))
+			result.lock, result.err = run.compileToYAML(workflowForCompile(result.data))
+			result.hashes = run.compileState.hashes
 		}
 	})
 	return result
-}
-
-func lockJobs(t *testing.T, lock string) map[string]map[string]any {
-	t.Helper()
-	var workflow struct {
-		Jobs map[string]map[string]any `yaml:"jobs"`
-	}
-	require.NoError(t, yaml.Unmarshal([]byte(lock), &workflow))
-	return workflow.Jobs
 }
 
 func stepEnv(t *testing.T, job map[string]any, id string) map[string]any {

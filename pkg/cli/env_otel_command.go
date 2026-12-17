@@ -89,7 +89,7 @@ OTLP settings still win.`,
 		},
 	}
 	cmd.Flags().StringVar(&o.scope, "scope", "", "Restrict targets to repo|org|ent")
-	cmd.Flags().StringSliceVarP(&o.repos, "repo", "r", nil, "Target repository owner/repo (repeatable)")
+	cmd.Flags().StringSliceVarP(&o.repos, "repo", "r", nil, repoNoHostUsage+" (repeatable)")
 	cmd.Flags().StringSliceVar(&o.orgs, "org", nil, "Target organization (repeatable)")
 	cmd.Flags().StringSliceVar(&o.enterprises, "enterprise", nil, "Target enterprise slug (repeatable)")
 	cmd.Flags().StringVar(&o.endpoint, "endpoint", "", "OTLP URL (HTTPS, or HTTP on literal loopback; percent-encode quotes and backslashes)")

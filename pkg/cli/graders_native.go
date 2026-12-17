@@ -12,7 +12,7 @@ import (
 )
 
 const nativeGraderImplementationID = "gh-aw/graders"
-const nativeGraderImplementationVersion = 2
+const nativeGraderImplementationVersion = 3
 const nativeMaxSafeCount = 1<<53 - 1
 
 var nativeDefaultGraderIDs = map[string]struct{}{
@@ -113,7 +113,11 @@ func runNativeBuiltinGrader(grader graderRunDefinition, payload json.RawMessage,
 		if err := json.Unmarshal(payload, &events); err != nil {
 			return true, fmt.Errorf("cannot decode unified session for native grader: %w", err)
 		}
-		result.Value = nativeGraderValue(grader.ID, events)
+		lookups := makeNativeSessionLookups(events)
+		result.Value = lookups.graderValue(grader.ID)
+		if len(lookups.toolCalls) == 0 && (grader.ID == "tool-success-rate" || grader.ID == "trajectory-efficiency") {
+			result.Message = "no tool calls recorded"
+		}
 	}
 	value := result.Value
 	if value != nil {
@@ -147,16 +151,14 @@ func runNativeBuiltinGrader(grader graderRunDefinition, payload json.RawMessage,
 	return true, nil
 }
 
-func nativeGraderValue(id string, events []nativeSessionEvent) *float64 {
-	lookups := makeNativeSessionLookups(events)
+func (lookups nativeSessionLookups) graderValue(id string) *float64 {
 	var value float64
 	switch id {
 	case "tool-success-rate":
 		if len(lookups.toolCalls) == 0 {
-			value = 1
-		} else {
-			value = float64(len(lookups.toolCalls)-lookups.failedToolCalls) / float64(len(lookups.toolCalls))
+			return nil
 		}
+		value = float64(len(lookups.toolCalls)-lookups.failedToolCalls) / float64(len(lookups.toolCalls))
 	case "tool-failure-count":
 		value = float64(lookups.failedToolCalls)
 	case "retries":
@@ -165,14 +167,13 @@ func nativeGraderValue(id string, events []nativeSessionEvent) *float64 {
 		value = float64(countNativeLoops(lookups.toolCalls))
 	case "trajectory-efficiency":
 		if len(lookups.toolCalls) == 0 {
-			value = 1
-		} else {
-			names := make(map[string]struct{}, len(lookups.toolCalls))
-			for _, call := range lookups.toolCalls {
-				names[call.name] = struct{}{}
-			}
-			value = float64(len(names)) / float64(len(lookups.toolCalls))
+			return nil
 		}
+		names := make(map[string]struct{}, len(lookups.toolCalls))
+		for _, call := range lookups.toolCalls {
+			names[call.name] = struct{}{}
+		}
+		value = float64(len(names)) / float64(len(lookups.toolCalls))
 	case "execution-step-count":
 		if lookups.requestCount == 0 {
 			return nil
@@ -251,7 +252,8 @@ func makeNativeSessionLookups(events []nativeSessionEvent) nativeSessionLookups 
 	var workingSetInputTotal, inputTokens big.Int
 	for index, event := range usageEvents {
 		usage, _ := event.Data["usage"].(map[string]any)
-		if n, ok := safeInteger(usage["inputTokens"]); ok {
+		provider, _ := event.Data["provider"].(string)
+		if n, ok := nativeInclusiveInputTokens(provider, usage); ok {
 			if index == 0 {
 				firstInputTokens = n
 			}
@@ -914,6 +916,42 @@ func safeInteger(value any) (float64, bool) {
 		return 0, false
 	}
 	return number, true
+}
+
+// Keep the legacy provider convention in sync with input_token_accounting.cjs.
+func nativeInclusiveInputTokens(provider string, usage map[string]any) (float64, bool) {
+	overflow, hasOverflow := usage["overflowedTokens"]
+	overflowed, validOverflow := overflow.([]any)
+	observed := func(key string) (float64, bool) {
+		if hasOverflow && (!validOverflow || slices.Contains(overflowed, any(key))) {
+			return 0, false
+		}
+		return safeInteger(usage[key])
+	}
+	input, validInput := observed("inputTokens")
+	if !validInput {
+		return 0, false
+	}
+	flag, hasFlag := usage["inputTokensIncludeCache"]
+	included, validFlag := flag.(bool)
+	if hasFlag && !validFlag {
+		return 0, false
+	}
+	if included {
+		return input, true
+	}
+	read, validRead := observed("cacheReadInputTokens")
+	write, validWrite := observed("cacheCreationInputTokens")
+	if !validRead || !validWrite {
+		return 0, false
+	}
+	if !hasFlag {
+		switch strings.ToLower(strings.TrimSpace(provider)) {
+		case "", "openai", "azure-openai", "azure_openai", "github-copilot", "github", "copilot", "github_models":
+			input = math.Max(input-read, 0)
+		}
+	}
+	return safeInteger(input + read + write)
 }
 
 func nonnegativeFinite(value any) (float64, bool) {

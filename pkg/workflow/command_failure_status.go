@@ -35,7 +35,7 @@ func commandFailureStatusPermissions(data *WorkflowData) *Permissions {
 	return perms
 }
 
-func (c *Compiler) commandFailureStatusCondition(data *WorkflowData) (string, error) {
+func commandFailureStatusCondition(jobs *JobManager, data *WorkflowData) (string, error) {
 	cmds := data.Triggers.Commands
 	var matches []ConditionNode
 	if cmds.Slash.Enabled() {
@@ -67,7 +67,7 @@ func (c *Compiler) commandFailureStatusCondition(data *WorkflowData) (string, er
 		&ExpressionNode{Expression: "failure() && !cancelled()"},
 		BuildDisjunction(false, matches...),
 	)
-	if _, exists := c.jobManager.GetJob(string(constants.PreActivationJobName)); exists {
+	if _, exists := jobs.GetJob(string(constants.PreActivationJobName)); exists {
 		condition = BuildAnd(condition, &ExpressionNode{
 			Expression: "needs.pre_activation.result == 'success' && needs.pre_activation.outputs.activated == 'true'",
 		})
@@ -93,14 +93,14 @@ func commandFailureStatusNativeSlashEvents(data *WorkflowData) ConditionNode {
 	return BuildDisjunction(false, events...)
 }
 
-func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
+func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *WorkflowData) error {
 	if !data.Triggers.ActivationFeedback.StatusComment.FailureOnly() {
 		return nil
 	}
 	if _, exists := data.Jobs[commandFailureStatusJob]; exists {
 		return errors.New("jobs.command_failure_status is reserved when on.status-comment is failure-only; rename the custom job")
 	}
-	condition, err := c.commandFailureStatusCondition(data)
+	condition, err := commandFailureStatusCondition(jobs, data)
 	if err != nil {
 		return err
 	}
@@ -154,11 +154,11 @@ func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
 		generateCommandFailureStatusScript(),
 	)
 	var environment string
-	if activation, ok := c.jobManager.GetJob(string(constants.ActivationJobName)); ok {
+	if activation, ok := jobs.GetJob(string(constants.ActivationJobName)); ok {
 		environment = activation.Environment
 	}
 	// Every other job must have settled, including jobs that run after conclusion.
-	return c.jobManager.AddJob(&Job{
+	return jobs.AddJob(&Job{
 		Name:             commandFailureStatusJob,
 		DisplayName:      "Command failure status",
 		RunsOn:           c.formatFrameworkJobRunsOn(data),
@@ -166,7 +166,7 @@ func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
 		actionsCondition: true,
 		Permissions:      jobPerms,
 		Environment:      environment,
-		Needs:            sliceutil.SortedKeys(c.jobManager.GetAllJobs()),
+		Needs:            sliceutil.SortedKeys(jobs.GetAllJobs()),
 		Steps:            steps,
 	})
 }

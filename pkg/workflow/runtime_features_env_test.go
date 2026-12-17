@@ -66,7 +66,7 @@ func TestBuildRenderedJobEnv_DoesNotAddRuntimeFeaturesForUsesJobs(t *testing.T) 
 }
 
 func TestActivationJobIncludesRuntimeFeatureSummaryStep(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{}
 
@@ -104,7 +104,7 @@ func TestActivationJobIncludesRuntimeFeatureSummaryStep(t *testing.T) {
 }
 
 func TestActivationJobIncludesPolicyStrictEnforcementStepForNonStrictWorkflows(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{}
 
@@ -128,7 +128,7 @@ func TestActivationJobIncludesPolicyStrictEnforcementStepForNonStrictWorkflows(t
 }
 
 func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForStrictWorkflows(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{}
 
@@ -150,7 +150,7 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForStrictWorkflow
 }
 
 func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForDefaultStrictness(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{}
 
@@ -166,7 +166,7 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForDefaultStrictn
 }
 
 func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepWhenCLIStrictFlagSet(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{}
 	compiler.strictMode = true

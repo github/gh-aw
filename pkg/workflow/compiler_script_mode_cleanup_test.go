@@ -14,7 +14,7 @@ import (
 func TestScriptModeUnlockCleanupCarriesGenAIAttribution(t *testing.T) {
 	findCleanupStep := func(t *testing.T, engine *EngineConfig) string {
 		t.Helper()
-		compiler := NewCompiler(WithVersion("1.0.0"))
+		compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 		compiler.actionMode = ActionModeScript
 		job, err := compiler.buildUnlockJob(compiler.engineBinding, &WorkflowData{
 			DisplayName: "Test",

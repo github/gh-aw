@@ -52,7 +52,7 @@ type SafeOutputJobConfig struct {
 // 2. Build custom environment variables
 // 3. Invoke buildGitHubScriptStep
 // 4. Create Job with standard metadata
-func (c *Compiler) buildSafeOutputJob(markdownPath string, data *WorkflowData, config SafeOutputJobConfig) (*Job, error) {
+func (c *compilation) buildSafeOutputJob(markdownPath string, data *WorkflowData, config SafeOutputJobConfig) (*Job, error) {
 	safeOutputsJobsLog.Printf("Building safe output job: %s (actionMode=%s)", config.JobName, c.GetActionMode())
 	var steps []string
 	if config.JobName == "upload_assets" && data.SafeOutputs.AuthorizationRequirements["upload_asset"] != nil &&

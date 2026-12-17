@@ -14,12 +14,7 @@ For the normative file-format definition, see the
 
 ## Package reference formats
 
-Repository references support two forms:
-
-- `OWNER/REPO`
-- `OWNER/REPO/PATH/TO/PACKAGE`
-
-The package root is the folder that contains `aw.yml`.
+Repository references take the form `OWNER/REPO` or `OWNER/REPO/PATH/TO/PACKAGE`. The package root is the folder that contains `aw.yml`.
 
 ## Fields
 
@@ -33,8 +28,8 @@ The package root is the folder that contains `aw.yml`.
 | `description` | string | No | Optional package description. `gh aw add` warns when it exceeds 255 characters. |
 | `private` | boolean | No | Marks the package as unavailable for installation. Defaults to `false`; `gh aw add` refuses packages set to `true`. |
 | `experimental` | boolean | No | Marks the package as experimental. Defaults to `false`; `gh aw add` displays a warning when set to `true`. |
-| `files` | array of strings | No | Deprecated; use `includes`. Package-root-relative paths. Agentic markdown workflows under `workflows/` or `.github/workflows/`; raw GitHub Actions YAML (`.yml`) is also accepted as direct children of `.github/workflows/`. |
-| `includes` | array | No | Installable entries, or paths to other `aw.yml` manifests whose installable files are included recursively. Each entry is either a path string (same rules as `files`, plus skill and agent paths), a path ending in `/*` that matches supported direct children, or a source-to-destination mapping. |
+| `files` | array of strings | No | Deprecated; use `includes`. Package-root-relative paths, following the rules in [Installable workflows](#installable-workflows). |
+| `includes` | array | No | Installable entries or paths to other `aw.yml` manifests, included recursively. Entries are path strings (including skill and agent paths), `/*` wildcards, or source-to-destination mappings. See [Installable workflows](#installable-workflows). |
 | `resources` | array | No | Repository assets copied from package-relative `source` paths to allowlisted repository-relative `destination` paths. |
 | `config` | array | No | Experimental ordered repository setup actions applied by `gh aw add-wizard`. |
 
@@ -67,35 +62,27 @@ includes:
   - dashboard/aw.yml
 ```
 
-These paths are resolved relative to the manifest that declares them and must name an
-`aw.yml` file within the repository. A nested package may import a manifest above it (for
-example `../aw.yml`) as long as that manifest does not import the nested package back.
-Imports are recursive. The imported
-manifests' workflows, resources, skills, and agents are combined into one install list;
-metadata and `config` continue to come from the top-level manifest.
+Import paths resolve relative to the declaring manifest and must name an `aw.yml` file within the repository. A nested package may import a manifest above it (for example `../aw.yml`) as long as that manifest does not import the nested package back. Imports that reach above the repository root are rejected. An entry that resolves to the declaring manifest itself (for example `./aw.yml` inside `child/aw.yml`) is ignored with a warning.
 
-An entry that resolves to the manifest declaring it (for example `./aw.yml` inside
-`child/aw.yml`) is ignored with a warning, because imports resolve relative to the manifest
-that declares them. Imports that reach above the repository root are rejected.
-
-`gh aw` rejects import cycles and any files that would install to the same destination,
-including case-insensitive destination clashes. A manifest that only declares imports does
-not auto-discover workflows from its own directory.
+Imports are recursive. The imported manifests' workflows, resources, skills, and agents join one install list, while metadata and `config` come from the top-level manifest. `gh aw` rejects import cycles and any files that would install to the same destination, including case-insensitive clashes. A manifest that only declares imports does not auto-discover workflows from its own directory.
 
 ## Installable workflows
 
 If `files` is present, valid entries become the install bundle. Two entry kinds are supported:
 
-- **Agentic workflow markdown** — paths ending in `.md` under `workflows/` or `.github/workflows/`. `gh aw add` compiles these to lock files and fetches their dependencies.
-- **Raw GitHub Actions YAML** — paths ending in `.yml` (but not `.lock.yml`) that are direct children of `.github/workflows/`. `gh aw add` copies these verbatim to `.github/workflows/<name>.yml` with no frontmatter processing, no dependency fetch, and no compilation. Nested subdirectories under `.github/workflows/` and `.yml` files under `workflows/` are not accepted.
+- **Agentic workflow markdown**: `.md` paths under `workflows/` or `.github/workflows/`. `gh aw add` compiles these to lock files and fetches their dependencies.
+- **Raw GitHub Actions YAML**: `.yml` paths (not `.lock.yml`) that are direct children of `.github/workflows/`. `gh aw add` copies them verbatim to `.github/workflows/<name>.yml` with no frontmatter processing, dependency fetch, or compilation. Nested subdirectories and `.yml` files under `workflows/` are not accepted.
 
 ### Path resolution rules
 
-- A **string entry** that starts with `.github/` is resolved relative to the **consuming repository root**, even inside a nested package. For example, `.github/workflows/nightly.md` in `factory/aw.yml` refers to the repository-root file, not to `factory/.github/workflows/nightly.md`.
-- Every other string entry (such as `workflows/review.md`) is resolved relative to the package root.
-- A string entry may end in a single `/*` wildcard (such as `workflows/*`) to include supported direct children of that directory. The wildcard does not recurse, and `*` is not supported in any other position. Matches are filtered by the same workflow, skill, and agent path rules as explicit entries.
-- A **mapping entry** always resolves `source` relative to the package root and `destination` relative to the consuming repository root.
-- A mapping `source` may end in `/*`. For wildcard mappings, `destination` must be the `.github/workflows/` folder, and each matching file keeps its source filename.
+| Path | Resolved against | Notes |
+| --- | --- | --- |
+| String entry starting with `.github/` | Consuming repository root | Applies even inside a nested package. `.github/workflows/nightly.md` in `factory/aw.yml` is the repository-root file. |
+| Other string entry (such as `workflows/review.md`) | Package root | |
+| Mapping `source` | Package root | |
+| Mapping `destination` | Consuming repository root | |
+
+A string entry or mapping `source` may end in a single `/*` wildcard to include supported direct children. The wildcard does not recurse, and `*` is not supported elsewhere. Matches follow the same workflow, skill, and agent path rules as explicit entries. For wildcard mappings, `destination` must be the `.github/workflows/` folder, and each matching file keeps its source filename.
 
 ### Source-to-destination mappings
 
@@ -118,41 +105,25 @@ With a nested package reference such as `owner/repo/factory`, the files above ar
 
 The optional `kind` field is either `agentic-workflow` (`.md`) or `action-workflow` (`.yml`) and must match the source extension.
 
-Mappings are rejected when `source` or `destination` is absolute, contains `..`, points at a symbolic link, uses an unsupported extension (or `.lock.yml`), changes the file extension between source and destination, or targets anything other than a direct child of `.github/workflows/`. A wildcard mapping is the exception: it targets the `.github/workflows/` folder, then preserves each matching source filename. Two entries installing to the same destination are rejected before any file is written.
+Mappings are rejected when `source` or `destination` is absolute, contains `..`, points at a symbolic link, uses an unsupported extension (or `.lock.yml`), changes the file extension between source and destination, or targets anything other than a direct child of `.github/workflows/` (wildcard mappings target the folder itself). Two entries installing to the same destination are rejected before any file is written.
 
 `gh aw add`, `gh aw add-wizard`, and `gh aw update` all use these same mapping rules.
 
 String entries can also install skill directories under `skills/` or `.github/skills/` when they contain `SKILL.md`, and agent Markdown files under `agents/` or `.github/agents/`.
 
-If `files` is omitted, or no valid entries remain after filtering,
-`gh aw add` discovers installable markdown files under:
-
-- `workflows/`
-- `.github/workflows/`
-
-If no installable workflow files are resolved, validation fails.
+If `files` is omitted or no valid entries remain after filtering, `gh aw add` discovers installable Markdown files under `workflows/` and `.github/workflows/`. If none resolve, validation fails.
 
 ## Resources
 
-The `resources` field copies repository assets as-is without executing them during installation. Each entry maps a package-relative `source` to a repository-relative `destination`. Supported destinations are:
-
-- Direct children of `.github/ISSUE_TEMPLATE/` with a `.yml` or `.yaml` extension
-- `.github/CODEOWNERS`
-- Files under `.github/aw/`
-- `.mjs` and `.cjs` helper scripts under `.github/workflows/shared/`
+The `resources` field copies repository assets as-is without executing them during installation. Each entry maps a package-relative `source` to a repository-relative `destination`. Supported destinations are direct `.yml`/`.yaml` children of `.github/ISSUE_TEMPLATE/`, `.github/CODEOWNERS`, files under `.github/aw/`, and `.mjs`/`.cjs` helper scripts under `.github/workflows/shared/`.
 
 Resource destinations must be unique, including case-insensitive comparisons. Path traversal, symbolic links, non-regular local files, and destinations outside the allowlist are rejected. Installed resources are tracked with package-scoped ownership metadata in `.github/aw/packages/*.json`.
 
-When the last workflow from a package is removed, unchanged package-owned files are deleted; locally modified files are retained. Cleanup rejects malformed ownership records and destinations that escape the repository, including through symbolic links, before hashing or deleting any recorded file. Recorded hashes detect local modifications; they do not authorize deletion outside the repository.
+When the last workflow from a package is removed, unchanged package-owned files are deleted and locally modified files are retained. Cleanup rejects malformed ownership records and destinations that escape the repository (including through symbolic links) before hashing or deleting anything. Recorded hashes detect local modifications but never authorize deletion outside the repository.
 
 ## Package documentation
 
-Package documentation must be `README.md` at the package root.
-The manifest does not support a `docs` field.
-
-Missing `README.md` causes package validation to fail.
-
-The embedded JSON schema source of truth is `pkg/parser/schemas/aw_manifest_schema.json`.
+Package documentation must be `README.md` at the package root; a missing file fails validation. The manifest does not support a `docs` field. The embedded JSON schema source of truth is `pkg/parser/schemas/aw_manifest_schema.json`.
 
 ## Example
 

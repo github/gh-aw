@@ -21,7 +21,7 @@ type arcDindArtifactCopy struct {
 // generateArcDindArtifactConsolidationStep emits a workflow step that copies files
 // from /tmp/gh-aw/ to ${{ runner.temp }}/gh-aw/ and stages extra files from shared
 // paths so the artifact upload has a single root directory.
-func (c *Compiler) generateArcDindArtifactConsolidationStep(yaml *strings.Builder, extraCopies ...arcDindArtifactCopy) {
+func (c *compilerInputs) generateArcDindArtifactConsolidationStep(yaml *strings.Builder, extraCopies ...arcDindArtifactCopy) {
 	arcDindLog.Print("Generating ARC/DinD artifact consolidation step")
 	yaml.WriteString("      - name: Consolidate artifacts for ARC/DinD\n")
 	yaml.WriteString("        if: always()\n")

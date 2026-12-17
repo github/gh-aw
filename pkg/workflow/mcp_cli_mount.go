@@ -258,7 +258,7 @@ func getMCPCLIExcludeFromAgentConfig(input engineInput) []string {
 // generateMCPCLIMountStep generates the "Mount MCP servers as CLIs" workflow step.
 // This step runs after the MCP gateway is started and creates executable CLI wrapper
 // scripts for each MCP server in a read-only directory on $PATH.
-func (c *Compiler) generateMCPCLIMountStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generateMCPCLIMountStep(yaml *strings.Builder, data *WorkflowData) {
 	servers := getMCPCLIServerNames(data)
 	if len(servers) == 0 {
 		return

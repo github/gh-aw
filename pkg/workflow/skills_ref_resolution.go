@@ -14,7 +14,7 @@ import (
 // no ref specified (owner/repo[/path]@) are left unpinned and trigger an advisory warning
 // recommending an explicit ref. Local skill paths and GitHub Actions expressions are
 // ignored.
-func (c *Compiler) resolveFrontmatterSkillRefs(data *WorkflowData, markdownPath string) {
+func (c *compilerInputs) resolveFrontmatterSkillRefs(data *WorkflowData, markdownPath string) {
 	if data == nil {
 		return
 	}
@@ -30,7 +30,7 @@ func (c *Compiler) resolveFrontmatterSkillRefs(data *WorkflowData, markdownPath 
 // SHA-pinned) spec to use going forward. It never returns an error: resolution
 // failures degrade to a warning and the original, unpinned spec is kept so
 // compilation can proceed.
-func (c *Compiler) resolveSkillRefSpec(markdownPath, spec string, idx int) string {
+func (c *compilerInputs) resolveSkillRefSpec(markdownPath, spec string, idx int) string {
 	parsed := skills.ParseSpec(spec)
 	if !parsed.IsRemote {
 		return spec

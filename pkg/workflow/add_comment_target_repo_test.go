@@ -390,7 +390,7 @@ func TestAddCommentMentionsInHandlerConfig(t *testing.T) {
 				SafeOutputs: tt.safeOutputs,
 			}
 
-			steps, err := compiler.buildHandlerManagerStep(workflowData)
+			steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 			if err != nil {
 				t.Fatalf("buildHandlerManagerStep returned error: %v", err)
 			}

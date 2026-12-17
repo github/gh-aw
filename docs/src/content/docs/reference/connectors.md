@@ -750,6 +750,30 @@ Personal-key access does not prove hosted MCP compatibility. See
 | Safe outputs | Create, update, and comment operations, plus projectless creation, title-only or body-only updates, and explicit clearing. Each destination needs its own exact grant. |
 | Context | Bounded, untrusted reader data. Returned identifiers never add mutation grants. Pagination needs explicit cursor arguments, not automatic traversal. |
 
+#### Read an issue in an approved team
+
+Select `get-team-issue` and `list-team-issue-comments` to read any issue in an
+approved team without per-issue or project grants:
+
+```aw wrap
+imports:
+  - uses: connector:linear
+    with:
+      organizations: [11111111-1111-4111-8111-111111111111]
+      teams: [33333333-3333-4333-8333-333333333333]
+tools:
+  linear: [get-team-issue, list-team-issue-comments]
+```
+
+Replace the specimen UUIDs with approved values. Both tools take
+`organization-id`, `team-id`, and a runtime `issue-id`: a lowercase UUID or an
+uppercase key such as `ENG-123`. Normalize keys extracted from branch names to
+uppercase. The comments reader also requires `first` (1–25) and accepts `after`.
+Check `pageInfo` for additional pages. The host verifies the requested identity
+and exact team and organization before exposing either response. These grants
+permit reading any issue in the selected team, not writing to it; existing
+per-issue readers and safe outputs retain their separate grant requirements.
+
 #### Migration from built-in Linear
 
 Import `.github/workflows/connectors/linear.md`, pass approved arrays through `with`, and select

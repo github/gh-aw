@@ -25,7 +25,7 @@ func TestConclusionFailureAnnotationAppPermissions(t *testing.T) {
 						},
 					},
 				}
-				compiler := NewCompiler()
+				compiler := newJobBuilderCompiler()
 				steps := compiler.buildConclusionSetupSteps(compiler.engineBinding, data)
 				if steering {
 					tokenSteps, token := compiler.buildConclusionSteeringIssueTokenSteps(data)
@@ -154,7 +154,7 @@ func TestIssueOnlyAddCommentBrokeredPROutput(t *testing.T) {
 			if ok {
 				require.Equal(t, PermissionRead, level)
 			}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			env := map[string]string{}
 			compiler.addJobLevelSafeOutputConfig(env, data)
 			_, issueOnly := env["GH_AW_ISSUE_ONLY"]

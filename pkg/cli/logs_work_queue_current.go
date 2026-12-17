@@ -120,7 +120,7 @@ func parseCurrentWorkQueueSnapshot(data []byte) (*WorkQueueSnapshot, error) {
 	return buildCurrentWorkQueueSnapshot(replay.Envelope, replay.State)
 }
 
-// replayCurrentWorkQueueSnapshot validates a v5 activation snapshot and replays its captured ledger.
+// replayCurrentWorkQueueSnapshot validates the activation snapshot and replays its captured ledger.
 func replayCurrentWorkQueueSnapshot(ctx context.Context, data []byte, finishPath string, prediction *workqueue.PredictionRequest) (currentWorkQueueReplay, error) {
 	replayed, err := workqueue.ReplaySnapshot(ctx, data, finishPath, prediction)
 	if err != nil {

@@ -60,7 +60,7 @@ func TestMCPScriptsStepCodeGenerationStability(t *testing.T) {
 	// Generate MCP setup code multiple times using the actual compiler method
 	iterations := 10
 	outputs := make([]string, iterations)
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 
 	// Create a mock engine that does nothing for MCP config
 	mockEngine := NewClaudeEngine()
@@ -243,7 +243,7 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 			assert.True(t, found, "MCP gateway container should be in docker images list")
 
 			// Test 2: Verify MCP gateway setup command uses the correct version
-			compiler := &Compiler{}
+			compiler := withTestJobs(&Compiler{})
 			var yaml strings.Builder
 			mockEngine := NewClaudeEngine()
 

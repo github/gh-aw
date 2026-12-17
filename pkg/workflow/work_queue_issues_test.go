@@ -12,7 +12,7 @@ import (
 )
 
 func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubApp: &GitHubAppConfig{
 		AppID: "${{ secrets.PROJECTOR_APP_ID }}", PrivateKey: "${{ secrets.PROJECTOR_APP_KEY }}",
 	}}}
@@ -33,7 +33,7 @@ func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
 }
 
 func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	wq, err := decodeWorkQueue(nil, map[string]any{"work-queue": map[string]any{"worker": true, "issues": true}})
 	require.NoError(t, err)
 	data := &WorkflowData{

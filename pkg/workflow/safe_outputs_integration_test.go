@@ -284,7 +284,7 @@ func TestConsolidatedSafeOutputsJobIntegration(t *testing.T) {
 				t.Skip("Known issue: This safe output type doesn't generate a consolidated job when configured alone.")
 			}
 
-			c := NewCompiler()
+			c := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: "test-workflow",
@@ -349,7 +349,7 @@ func TestConsolidatedSafeOutputsJobIntegration(t *testing.T) {
 }
 
 func TestConsolidatedSafeOutputsJobWithCustomEnv(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "test-workflow",

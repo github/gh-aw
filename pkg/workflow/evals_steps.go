@@ -19,7 +19,7 @@ const (
 )
 
 // Evals use a standalone Decisions client, not an agent engine or MCP tools.
-func (c *Compiler) buildEvalsJobSteps(data *WorkflowData, input DecisionsInput) []string {
+func (c *compilation) buildEvalsJobSteps(data *WorkflowData, input DecisionsInput) []string {
 	steps := generateComponentExecutionEvidenceStep("evals", "not_started", evalsExecutionEvidencePath, "always()")
 	judge := c.adaptiveRoutingActive(data)
 	var workflowEvalsCondition ConditionNode
@@ -67,7 +67,7 @@ type DecisionsInput = agentrun.DecisionsInput
 
 const decisionsGitHubToken = "${{ github.token }}"
 
-func (c *Compiler) buildEvalsDecisionData(data *WorkflowData) DecisionsInput {
+func (c *compilerInputs) buildEvalsDecisionData(data *WorkflowData) DecisionsInput {
 	key := "${{ secrets.COPILOT_GITHUB_TOKEN }}"
 	if tokenBrokerRequestEnabled(data) {
 		key = tokenBrokerCopilotRequestOutput
@@ -153,7 +153,7 @@ func buildParseEvalsResultsStep(scriptPin string, input DecisionsInput) []string
 	return steps
 }
 
-func (c *Compiler) buildRedactEvalsSecretsStep(data *WorkflowData, model string) []string {
+func (c *compilation) buildRedactEvalsSecretsStep(data *WorkflowData, model string) []string {
 	steps := []string{
 		"      - name: Redact secrets in evals results\n",
 		"        id: redact_evals_results\n",
@@ -183,7 +183,7 @@ func (c *Compiler) buildRedactEvalsSecretsStep(data *WorkflowData, model string)
 	)
 }
 
-func (c *Compiler) buildRenderEvalsSummaryStep(data *WorkflowData) []string {
+func (c *compilation) buildRenderEvalsSummaryStep(data *WorkflowData) []string {
 	return []string{
 		"      - name: Render evals results to step summary\n",
 		"        if: always() && steps.redact_evals_results.outcome == 'success'\n",
@@ -198,7 +198,7 @@ func (c *Compiler) buildRenderEvalsSummaryStep(data *WorkflowData) []string {
 	}
 }
 
-func (c *Compiler) buildUploadEvalsArtifactStep(data *WorkflowData) []string {
+func (c *compilation) buildUploadEvalsArtifactStep(data *WorkflowData) []string {
 	name := artifactPrefixExprForDownstreamJob(data) + constants.EvalsArtifactName.String()
 	steps := []string{
 		"      - name: Parse evals token usage for step summary\n",
@@ -237,7 +237,7 @@ func (c *Compiler) buildUploadEvalsArtifactStep(data *WorkflowData) []string {
 	)
 }
 
-func (c *Compiler) resolveEvalsExecutionModel(data *WorkflowData) string {
+func (c *compilerInputs) resolveEvalsExecutionModel(data *WorkflowData) string {
 	if data.Evals.Model != "" {
 		return data.Evals.Model
 	}

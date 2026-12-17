@@ -48,7 +48,7 @@ func RoutingHistoryBranchName(workflowID string) (string, bool) {
 	return RoutingHistoryBranchPrefix + workflowID, true
 }
 
-func (c *Compiler) adaptiveRoutingActive(data *WorkflowData) bool {
+func (c *compilerInputs) adaptiveRoutingActive(data *WorkflowData) bool {
 	return !c.useSamples && adaptiveRoutingActive(data)
 }
 
@@ -369,7 +369,7 @@ func writeAdaptiveRoutingCoreEnv(yaml *strings.Builder, data *WorkflowData, engi
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.Engine.ModelRouting.Goal)
 }
 
-func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) {
 	if !c.adaptiveRoutingActive(data) {
 		return
 	}
@@ -405,15 +405,15 @@ func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, dat
 
 // finalizeAdaptiveRoutingMaxRunTime patches GH_AW_ROUTING_MAX_RUN_TIME_MINUTES in the
 // agent job's prepare step once all workflow jobs and needs edges have been finalized.
-func (c *Compiler) finalizeAdaptiveRoutingMaxRunTime(data *WorkflowData) {
+func (c *compilerInputs) finalizeAdaptiveRoutingMaxRunTime(jobs *JobManager, data *WorkflowData) {
 	if !c.adaptiveRoutingActive(data) {
 		return
 	}
-	agentJob, exists := c.jobManager.GetJob(string(constants.AgentJobName))
+	agentJob, exists := jobs.GetJob(string(constants.AgentJobName))
 	if !exists || agentJob == nil {
 		return
 	}
-	maxMinutes := strconv.Itoa(adaptiveRoutingMaxRunTimeMinutes(c.jobManager.GetAllJobs()))
+	maxMinutes := strconv.Itoa(adaptiveRoutingMaxRunTimeMinutes(jobs.GetAllJobs()))
 	for i, step := range agentJob.Steps {
 		if strings.Contains(step, adaptiveRoutingMaxRunTimePlaceholder) {
 			agentJob.Steps[i] = strings.ReplaceAll(step, adaptiveRoutingMaxRunTimePlaceholder, maxMinutes)
@@ -424,7 +424,7 @@ func (c *Compiler) finalizeAdaptiveRoutingMaxRunTime(data *WorkflowData) {
 // augmentPermissionsForAdaptiveRouting grants the agent job missing read permissions
 // required by the prepare step without ever overriding explicit
 // denials (permissions: {} or explicit none).
-func (c *Compiler) augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permissions) {
+func (c *compilerInputs) augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permissions) {
 	if !c.adaptiveRoutingActive(data) || permissions.IsExplicitEmpty() {
 		return
 	}
@@ -439,11 +439,11 @@ func (c *Compiler) augmentPermissionsForAdaptiveRouting(data *WorkflowData, perm
 // It runs after conclusion, which builds the unified session the verdict lives in,
 // and writes through repo-memory's save loop with its own contents: write token.
 // No concurrency group: the save loop converges concurrent writers itself.
-func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
+func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowData) error {
 	if !c.adaptiveRoutingActive(data) {
 		return nil
 	}
-	if _, exists := c.jobManager.GetJob(string(constants.ConclusionJobName)); !exists {
+	if _, exists := jobs.GetJob(string(constants.ConclusionJobName)); !exists {
 		return errors.New("model-routing.adaptive requires the conclusion job, which publishes the run's unified session")
 	}
 	permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
@@ -452,7 +452,7 @@ func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
 	if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
 		jobCond = BuildAnd(jobCond, prCond)
 	}
-	return c.jobManager.AddJob(&Job{
+	return jobs.AddJob(&Job{
 		Name:           pushRoutingHistoryJobName,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Needs:          []string{string(constants.ActivationJobName), string(constants.AgentJobName), string(constants.ConclusionJobName)},
@@ -467,7 +467,7 @@ func shouldVerifyPullRequestRoutingTrust(data *WorkflowData) bool {
 	return adaptiveRoutingActive(data) && onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request")
 }
 
-func (c *Compiler) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) string {
+func (c *compilation) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) string {
 	var step strings.Builder
 	step.WriteString("      - name: Verify pull request routing lockfile\n")
 	step.WriteString("        id: " + verifyRoutingTrustStepID + "\n")
@@ -487,7 +487,7 @@ func (c *Compiler) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) st
 	return step.String()
 }
 
-func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
+func (c *compilation) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 	var steps []string
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	if setupRef != "" || c.GetActionMode().IsScript() {
@@ -529,7 +529,7 @@ func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 	return steps
 }
 
-func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCondition string) string {
+func (c *compilation) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCondition string) string {
 	engineID := strings.ToLower(data.Engine.ID)
 	var step strings.Builder
 	step.WriteString("      - name: Record the run in the routing history\n")

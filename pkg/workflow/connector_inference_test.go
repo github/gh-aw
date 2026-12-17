@@ -203,7 +203,7 @@ func TestConnectorInferenceAutoAllowsSelectedProfileHosts(t *testing.T) {
 			})
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
-			domains, err := compiler.computeAllowedDomainsForFirewall(data)
+			domains, err := compiler.standaloneSteps().computeAllowedDomainsForFirewall(data)
 			require.NoError(t, err)
 			allowed := strings.Split(domains, ",")
 			for _, host := range tc.want {
@@ -222,7 +222,7 @@ func TestConnectorInferenceExplicitHostsAreNotDuplicated(t *testing.T) {
 	})
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	domains, err := compiler.computeAllowedDomainsForFirewall(data)
+	domains, err := compiler.standaloneSteps().computeAllowedDomainsForFirewall(data)
 	require.NoError(t, err)
 	for _, host := range []string{"example.ai.gateway.azure.com", "login.microsoftonline.com"} {
 		require.Equal(t, 1, strings.Count(","+domains+",", ","+host+","))
@@ -420,7 +420,7 @@ func TestConnectorInferenceOIDCAuthProvenance(t *testing.T) {
 		c := newJobBuilderCompiler()
 		job := &Job{Name: "agent"}
 		require.NoError(t, c.jobManager.AddJob(job))
-		c.ensureConnectorOIDCJobPermissions(data)
+		c.ensureConnectorOIDCJobPermissions(c.jobManager, data)
 		return job.Permissions.RenderToYAML()
 	}
 	require.Contains(t, agentPermission(t, data), "id-token: write")

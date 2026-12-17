@@ -7,7 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func (c *Compiler) buildWorkQueueSafeOutputDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []string {
+func (c *compilerInputs) buildWorkQueueSafeOutputDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []string {
 	var steps []string
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForActivationJob(data) + constants.ActivationArtifactName.String(),
@@ -39,7 +39,7 @@ func (c *Compiler) buildWorkQueueSafeOutputDownloadSteps(data *WorkflowData, age
 	return steps
 }
 
-func (c *Compiler) buildWorkQueuePreparedAdapterDownloadSteps(data *WorkflowData) []string {
+func (c *compilerInputs) buildWorkQueuePreparedAdapterDownloadSteps(data *WorkflowData) []string {
 	var steps []string
 	for _, name := range workQueuePreparedAdapterNames(data) {
 		artifactID := fmt.Sprintf("needs.%s.outputs.artifact_id", workQueuePreparedJobName(name))
@@ -58,7 +58,7 @@ func (c *Compiler) buildWorkQueuePreparedAdapterDownloadSteps(data *WorkflowData
 
 // buildWorkQueueFinishStep publishes the worker's finish commit after Process Safe Outputs
 // has applied (and recorded) the Claim-scoped effects.
-func (c *Compiler) buildWorkQueueFinishStep(engines engineBinding, data *WorkflowData) []string {
+func (c *compilation) buildWorkQueueFinishStep(engines engineBinding, data *WorkflowData) []string {
 	if !isWorkQueueParticipant(data) || !workQueueRequiresAssignment(data) {
 		return nil
 	}
@@ -90,7 +90,7 @@ func (c *Compiler) buildWorkQueueFinishStep(engines engineBinding, data *Workflo
 	return append(steps, workQueueStepRun("finish", "--require-assignment")...)
 }
 
-func (c *Compiler) buildWorkQueueControlProcessingStep(data *WorkflowData) ([]string, error) {
+func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([]string, error) {
 	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return nil, nil
 	}

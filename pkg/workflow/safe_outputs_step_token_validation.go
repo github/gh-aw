@@ -103,7 +103,7 @@ func stepMintingHint(jobName string, stepID string) string {
 // available inside the job that produced them, so an undeclared reference compiles to an
 // empty value at runtime (and fails actionlint). Reporting this at compile time points
 // authors at the `pre-steps` hook of the job that needs the minting step.
-func (c *Compiler) validateSafeOutputStepTokenReferences(data *WorkflowData) error {
+func (jm *JobManager) validateSafeOutputStepTokenReferences(data *WorkflowData) error {
 	if data == nil || data.SafeOutputs == nil {
 		return nil
 	}
@@ -116,7 +116,7 @@ func (c *Compiler) validateSafeOutputStepTokenReferences(data *WorkflowData) err
 	sortedIDs := sliceutil.SortedKeys(ids)
 	safeOutputsStepTokenValidationLog.Printf("Validating %d same-job step token reference(s)", len(sortedIDs))
 
-	jobs := c.jobManager.GetAllJobs()
+	jobs := jm.GetAllJobs()
 	for _, jobName := range sliceutil.SortedKeys(jobs) {
 		jobYAML := strings.Join(jobs[jobName].Steps, "")
 		for _, stepID := range sortedIDs {

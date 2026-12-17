@@ -58,9 +58,14 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	worker := parent.CloneForWorker()
 
 	src, dst := reflect.ValueOf(parent).Elem(), reflect.ValueOf(worker).Elem()
-	for i := range src.NumField() {
-		name := src.Type().Field(i).Name
-		a, b := src.Field(i), dst.Field(i)
+	inputs, ok := src.Type().FieldByName("compilerInputs")
+	require.True(t, ok)
+	for _, field := range reflect.VisibleFields(src.Type()) {
+		if field.Name == inputs.Name || len(field.Index) > 2 || (len(field.Index) == 2 && field.Index[0] != inputs.Index[0]) {
+			continue
+		}
+		name := field.Name
+		a, b := src.FieldByIndex(field.Index), dst.FieldByIndex(field.Index)
 		switch name {
 		case "diagnosticSink":
 			require.Same(t, worker.worker, worker.destination())
@@ -68,7 +73,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 			require.Equal(t, parent.ctx.Done(), worker.ctx.Done())
 			require.Nil(t, parent.ctx.Value(actionUsageKey{}))
 			require.Same(t, &worker.worker.actionUsage, worker.ctx.Value(actionUsageKey{}))
-		case "stringInput", "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "compilerBuild", "defaultGHHost", "baseCatalog",
+		case "stringInput", "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "compilerBuild", "defaultGHHost",
 			"skipValidation", "lint", "noEmit", "readOnly", "verifyAuthorization", "strictMode",
 			"allowActionRefs", "approve", "forceStaged", "dryRun", "environmentOverride", "trialMode",
 			"trialLogicalRepoSlug", "useSamples", "refreshStopTime", "forceRefreshActionPins", "failFast",
@@ -96,7 +101,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "batchState":
 			require.Equal(t, newBatchState(), worker.batchState)
 			require.NotEqual(t, reflect.ValueOf(parent.featureUsage).Pointer(), reflect.ValueOf(worker.featureUsage).Pointer())
-		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "workflowRun", "importRequestBound":
+		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "sandboxedSteps", "importRequestBound":
 			require.True(t, b.IsZero(), "inherited scratch %s", name)
 		default:
 			t.Errorf("classify Compiler.%s as copied, synchronized or isolated", name)
@@ -446,8 +451,8 @@ func TestCompilerWorkerCancelsFinalPinMapping(t *testing.T) {
 	}
 	const input = "        uses: source/action@0123456789012345678901234567890123456789 # v1\n"
 	doc := yamlFinalization{
-		compiler: parent.CloneForWorker(),
-		content:  input,
+		pins:    parent.CloneForWorker().standaloneSteps().finalPinContext(),
+		content: input,
 	}
 	err := doc.mapPinsAndCollectActions()
 	require.ErrorIs(t, lookupErr, context.Canceled)
@@ -457,7 +462,7 @@ func TestCompilerWorkerCancelsFinalPinMapping(t *testing.T) {
 	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	resolver.lookup = func(context.Context, string, string) (string, error) { return sha, nil }
 	parent.SetContext(t.Context())
-	retry := yamlFinalization{compiler: parent, content: input}
+	retry := yamlFinalization{pins: parent.standaloneSteps().finalPinContext(), content: input}
 	require.NoError(t, retry.mapPinsAndCollectActions())
 	require.Contains(t, retry.content, "actions/checkout@"+sha)
 }
@@ -482,8 +487,8 @@ func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
 		name   string
 	}{{discarded, "discarded"}, {discarded, "accepted"}, {accepted, "accepted"}} {
 		doc := yamlFinalization{
-			compiler: entry.worker,
-			content:  "        uses: source/" + entry.name + "@" + sha + " # v1\n",
+			pins:    entry.worker.standaloneSteps().finalPinContext(),
+			content: "        uses: source/" + entry.name + "@" + sha + " # v1\n",
 		}
 		require.NoError(t, doc.mapPinsAndCollectActions())
 		require.Contains(t, doc.content, "example/"+entry.name+"@"+sha)
@@ -852,7 +857,7 @@ func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
 			w.repositoryPins.containers = map[string]string{source: target}
 			require.NoError(t, w.validateBYOKProviderHostAllowlist(w.engineBinding, data, "test.md"))
 			require.NoError(t, w.validateWIFEngineAuth(w.engineBinding, data))
-			job, err := w.buildDetectionJob(data, activationResult{hasActivation: true})
+			job, err := w.standaloneSteps().buildDetectionJob(data, activationResult{hasActivation: true})
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			accepted = append(accepted, w.WorkerOutcome())

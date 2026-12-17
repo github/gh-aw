@@ -16,7 +16,7 @@ var compilerYamlArtifactsLog = logger.New("workflow:compiler_yaml_artifacts")
 // and reliability. The step always runs (even on cancellation) and ignores missing files.
 // Uploads require successful built-in and custom secret redaction.
 // prefix is prepended to the artifact name to avoid clashes in workflow_call context.
-func (c *Compiler) generateUnifiedArtifactUpload(order *StepOrderTracker, yaml *strings.Builder, paths []string, prefix string, data *WorkflowData, protectedSessionCapture bool) {
+func (c *compilerInputs) generateUnifiedArtifactUpload(order *StepOrderTracker, yaml *strings.Builder, paths []string, prefix string, data *WorkflowData, protectedSessionCapture bool) {
 	if len(paths) == 0 {
 		compilerYamlArtifactsLog.Print("No paths to upload, skipping unified artifact upload")
 		return
@@ -53,7 +53,7 @@ func (c *Compiler) generateUnifiedArtifactUpload(order *StepOrderTracker, yaml *
 	compilerYamlArtifactsLog.Printf("Generated unified artifact upload step with %d paths", len(paths))
 }
 
-func (c *Compiler) generateTrackedSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) {
+func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) {
 	var step strings.Builder
 	c.generateSecretRedactionStep(order, &step, yamlContent, data, stagedPlan)
 	yaml.WriteString(strings.Replace(step.String(),
@@ -113,7 +113,7 @@ func recoveryArtifactScanRoots(paths []string) []string {
 // are dropped or misclassified. Uploading the small payload separately gives those jobs a
 // reliable fallback source.
 // prefix is prepended to the artifact name to avoid clashes in workflow_call context.
-func (c *Compiler) generateAgentOutputFallbackUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, prefix string, protectedSessionCapture bool) {
+func (c *compilerInputs) generateAgentOutputFallbackUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, prefix string, protectedSessionCapture bool) {
 	if (data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue) && !c.adaptiveRoutingActive(data) {
 		return
 	}

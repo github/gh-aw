@@ -9,7 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func (c *Compiler) applyBuiltinJobPreSteps(data *WorkflowData) error {
+func (c *compilation) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowData) error {
 	if data == nil || data.Jobs == nil {
 		return nil
 	}
@@ -51,7 +51,7 @@ func (c *Compiler) applyBuiltinJobPreSteps(data *WorkflowData) error {
 			}
 		}
 
-		job, exists := c.jobManager.GetJob(targetJobName)
+		job, exists := jobs.GetJob(targetJobName)
 		if !exists {
 			continue
 		}
@@ -113,7 +113,7 @@ func setupStepsRequireContentsRead(steps []any) bool {
 	return false
 }
 
-func (c *Compiler) extractBuiltinJobPreSteps(jobName, targetJobName string, configMap map[string]any, data *WorkflowData, hasSetupSteps, hasPreSteps, hasSteps bool) ([]string, []string, []string, error) {
+func (c *compilation) extractBuiltinJobPreSteps(jobName, targetJobName string, configMap map[string]any, data *WorkflowData, hasSetupSteps, hasPreSteps, hasSteps bool) ([]string, []string, []string, error) {
 	setupSteps, err := c.extractOptionalBuiltinJobSteps("setup-steps", jobName, configMap, data, hasSetupSteps)
 	if err != nil {
 		return nil, nil, nil, err
@@ -129,7 +129,7 @@ func (c *Compiler) extractBuiltinJobPreSteps(jobName, targetJobName string, conf
 	return setupSteps, preSteps, regularSteps, nil
 }
 
-func (c *Compiler) extractOptionalBuiltinJobSteps(field, jobName string, configMap map[string]any, data *WorkflowData, enabled bool) ([]string, error) {
+func (c *compilation) extractOptionalBuiltinJobSteps(field, jobName string, configMap map[string]any, data *WorkflowData, enabled bool) ([]string, error) {
 	if !enabled {
 		return nil, nil
 	}
@@ -215,12 +215,12 @@ func extractBuiltinJobIfAugmentation(jobName string, configMap map[string]any) (
 // applyBuiltinJobAugmentations merges supported jobs.<built-in> fields into
 // compiler-generated jobs. needs entries are added additively; if conditions are combined
 // with compiler-generated conditions via logical AND.
-func (c *Compiler) applyBuiltinJobAugmentations(data *WorkflowData) error {
+func (c *compilerInputs) applyBuiltinJobAugmentations(jobs *JobManager, data *WorkflowData) error {
 	if data == nil || data.Jobs == nil {
 		return nil
 	}
 
-	allJobs := c.jobManager.GetAllJobs()
+	allJobs := jobs.GetAllJobs()
 	for configuredJobName, rawConfig := range data.Jobs {
 		if err := c.applyBuiltinJobAugmentation(configuredJobName, rawConfig, data, allJobs); err != nil {
 			return err
@@ -268,7 +268,7 @@ func parseBuiltinJobAugmentation(jobName, targetJobName string, rawConfig any) (
 	}, configMap, nil
 }
 
-func (c *Compiler) applyBuiltinJobAugmentation(jobName string, rawConfig any, data *WorkflowData, allJobs map[string]*Job) error {
+func (c *compilerInputs) applyBuiltinJobAugmentation(jobName string, rawConfig any, data *WorkflowData, allJobs map[string]*Job) error {
 	if err := validateCompilerOwnedJobCustomization(jobName, data); err != nil {
 		return err
 	}
@@ -286,7 +286,7 @@ func (c *Compiler) applyBuiltinJobAugmentation(jobName string, rawConfig any, da
 	if len(augmentation.needs) == 0 && augmentation.ifCondition == "" && !augmentation.hasPermissions && !augmentation.hasTimeout && !augmentation.hasContinueOnError {
 		return nil
 	}
-	targetJob, exists := c.jobManager.GetJob(targetJobName)
+	targetJob, exists := allJobs[targetJobName]
 	if !exists {
 		return fmt.Errorf("jobs.%s requires an existing built-in job %q, but this workflow does not generate it. Add the corresponding trigger/feature, or rename the job", augmentedBuiltinJobField(jobName, targetJobName, augmentation), targetJobName)
 	}
@@ -333,7 +333,7 @@ func augmentedBuiltinJobField(jobName, targetJobName string, augmentation builti
 	return targetJobName + ".permissions"
 }
 
-func (c *Compiler) applyBuiltinJobNeedsAndIf(jobName, targetJobName string, targetJob *Job, customJobs map[string]any, allJobs map[string]*Job, augmentation builtinJobAugmentation) error {
+func (c *compilerInputs) applyBuiltinJobNeedsAndIf(jobName, targetJobName string, targetJob *Job, customJobs map[string]any, allJobs map[string]*Job, augmentation builtinJobAugmentation) error {
 	normalizedNeeds, err := normalizeBuiltinJobAugmentationNeeds(jobName, targetJobName, augmentation.needs, allJobs)
 	if err != nil {
 		return err
@@ -407,7 +407,7 @@ func selectCompilerOwnedNeeds(needs []string, customJobs map[string]any) []strin
 // target job runs. This function makes those guards explicit so user-supplied status functions
 // cannot inadvertently (or intentionally) bypass them. User-supplied needs are intentionally
 // excluded: authors choose their own result semantics for setup jobs they own.
-func (c *Compiler) guardIfAgainstStatusFuncBypass(userCondition string, compilerNeeds []string) string {
+func (c *compilerInputs) guardIfAgainstStatusFuncBypass(userCondition string, compilerNeeds []string) string {
 	if len(compilerNeeds) == 0 {
 		return userCondition
 	}
