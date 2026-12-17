@@ -171,7 +171,7 @@ func TestConclusionCustomPrerequisiteFailureReportingPath(t *testing.T) {
 	conclusion, err := compiler.buildConclusionJob(data, "agent", nil)
 	require.NoError(t, err)
 	require.NoError(t, compiler.jobManager.AddJob(conclusion))
-	require.NoError(t, compiler.buildFrontmatterCustomJobs(data, true))
+	require.NoError(t, compiler.buildCustomJobs(data, true))
 	require.NoError(t, compiler.finalizeBuiltJobs(data))
 
 	require.Contains(t, agent.Needs, "snapshot")
