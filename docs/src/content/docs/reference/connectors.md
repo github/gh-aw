@@ -21,7 +21,7 @@ Each integration includes an example and its credential and resource requirement
 | --- | --- |
 | Issues and tasks | [Linear](#linear), [Jira](#jira), [Azure DevOps](#azure-devops), [GitLab](#gitlab), [Asana](#asana) |
 | Conversations and knowledge | [Slack](#slack), [Microsoft Teams](#microsoft-teams), [Confluence](#confluence), [Notion](#notion) |
-| Incidents and support | [Sentry](#sentry), [ServiceNow](#servicenow), [PagerDuty](#pagerduty), [Datadog](#datadog), [Azure Monitor](#azure-monitor), [Zendesk](#zendesk) |
+| Incidents and support | [Sentry](#sentry), [ServiceNow](#servicenow), [PagerDuty](#pagerduty), [Datadog](#datadog), [Splunk](#splunk), [Azure Monitor](#azure-monitor), [Zendesk](#zendesk) |
 | Research and retrieval | [Microsoft Web IQ](#microsoft-web-iq), [Foundry IQ](#foundry-iq) |
 | Data and analytics | [Azure Databricks](#azure-databricks) |
 | Workflow inference | [Azure AI Gateway](#azure-ai-gateway) |
@@ -183,6 +183,7 @@ credential references are removed from the agent snapshot.
 | Linear | `tools.linear: [get-issue]` | `linear-add-comment` | One reader and one effect |
 | Jira | `tools.jira: {personal: [getJiraIssue]}` | `jira-add-comment` | One reader and one effect |
 | Azure DevOps | `tools.azure-devops: [get-work-item-description]` | `azure-devops-comment-on-work-item` | One reader and one effect |
+| Splunk | `tools.splunk: {platform: [splunk_run_query]}` | `create-issue` (GitHub handoff) | One exact native MCP method; no Splunk writer |
 | Azure Monitor | `tools.azure-monitor: [get-activity-count]` | `create-issue` (GitHub handoff) | One fixed GET reader; no Azure writer |
 | Web IQ | `tools.azure-web-iq: {search: [web]}` | `create-issue` (GitHub handoff) | One native reader; no provider writer |
 | Foundry IQ | `tools.azure-foundry-iq: {knowledge-base: [knowledge_base_retrieve]}` | GitHub `create-issue`, staged | One read-only native method; no provider writer |
@@ -231,6 +232,7 @@ duplicate detection.
 | GitLab | Open/draft merge-request intake and human-review handoff | [gitlab-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/gitlab-golden.md) |
 | PagerDuty | Active-incident handoff with observed facts and suggested responder checks | [pagerduty-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/pagerduty-golden.md) |
 | Datadog | Alert/Warn monitor metadata to a GitHub investigation issue | [datadog-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/datadog-golden.md) |
+| Splunk | One exact approved search query to a staged GitHub investigation handoff | [splunk-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/splunk-golden.md) |
 | Azure Monitor | Fixed last-hour workspace activity count to a minimal GitHub handoff | [azure-monitor-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/azure-monitor-golden.md) |
 | Zendesk | Unresolved-ticket metadata to a private engineering-ownership handoff | [zendesk-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/zendesk-golden.md) |
 | Notion | Older page-edit metadata to a human reference-maintenance request | [notion-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/notion-golden.md) |
@@ -1781,6 +1783,42 @@ renaming a bearer secret.
 
 The golden turns an Alert/Warn monitor snapshot into a staged investigation handoff, not a root-cause claim or an
 incident rename. OAuth approval and renewal remain a deployment gate even when mocks and compilation pass.
+
+### Splunk
+
+Declaration: `.github/workflows/connectors/splunk.md`.
+
+Run one exact, reviewed search through the official Splunk MCP Server and stage
+at most one GitHub investigation issue. The
+[source-only consumer](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/splunk-golden.md)
+uses the embedded `connector:splunk` declaration. Importing it selects no
+capability. A reviewed local copy may be used when customizing the contract.
+Install and configure the Splunk MCP Server app, bind its Splunk hostname, and
+approve that host in `network.allowed`. This declaration uses the direct
+`https://host:8089/services/mcp` endpoint; Splunk Cloud may require the runner
+source IP in the `search-api` deployment allowlist. The Splunk Web URL endpoint
+on port 443 is not declared.
+
+Create an encrypted MCP token using the Splunk app and provision it as
+`SPLUNK_MCP_READ_TOKEN`. The associated user needs `mcp_tool_execute`, API
+access, search access to the granted indexes, and authorization for
+`splunk_run_query`. The token is only for MCP authentication, not direct Splunk
+REST calls. Token rotation and revocation are external. See Splunk's
+[MCP Server setup](https://help.splunk.com/en/splunk-enterprise/mcp-server-for-splunk-platform/2.0/set-up-the-splunk-mcp-server),
+[tool reference](https://help.splunk.com/en/splunk-enterprise/mcp-server-for-splunk-platform/2.0/mcp-server-tools),
+and [encrypted token configuration](https://help.splunk.com/en/splunk-enterprise/mcp-server-for-splunk-platform/2.0/connecting-to-the-mcp-server-and-settings).
+
+| Surface | Current declaration |
+| --- | --- |
+| Read | `splunk_run_query` accepts only exact query strings listed in the import's `queries` grant. The workflow author must review each query; the connector does not parse SPL. |
+| Bounds | The specimen uses a 24-hour window, projects metadata without raw event text, returns at most 20 rows, and rejects responses above 65536 bytes. Splunk documents additional server guardrails, including a one-minute execution limit and a 1000-event ceiling. |
+| Authority | Splunk user roles and index permissions remain the provider-side boundary. Exact query grants constrain tool arguments, not data access beyond those roles. |
+| Writes and triggers | No Splunk mutation or event trigger is declared. The specimen stages only a GitHub issue; staging does not prevent the Splunk read or inference. |
+
+Search results are untrusted evidence and may still contain sensitive metadata.
+A query result does not prove incident status, event identity, completeness,
+root cause or impact. Compilation does not prove endpoint reachability, token
+validity, provider authorization or useful results.
 
 ### Zendesk
 
