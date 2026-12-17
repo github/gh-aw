@@ -4,17 +4,13 @@ on:
   pull_request:
     paths:
       - '.github/workflows/work-queue-stress.yml'
-      - '.github/scripts/work-queue-stress*.cjs'
-      - 'actions/setup/js/**/*work_queue*.cjs'
-      - 'actions/setup/js/**/*work_queue*.js'
+      - 'pkg/workqueue/**'
       - 'specs/work-queue/**'
   push:
     branches: [main]
     paths:
       - '.github/workflows/work-queue-stress.yml'
-      - '.github/scripts/work-queue-stress*.cjs'
-      - 'actions/setup/js/**/*work_queue*.cjs'
-      - 'actions/setup/js/**/*work_queue*.js'
+      - 'pkg/workqueue/**'
       - 'specs/work-queue/**'
   workflow_dispatch:
     inputs:
@@ -46,60 +42,57 @@ jobs:
     env:
       HISTORY_ITEMS: ${{ github.event_name == 'workflow_dispatch' && inputs.history_items || github.event_name == 'pull_request' && '256' || '100000' }}
       LIFECYCLE_ITEMS: ${{ github.event_name == 'workflow_dispatch' && inputs.lifecycle_items || github.event_name == 'pull_request' && '128' || '1024' }}
+      WQ_STRESS_SEED: '7'
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          node-version: '24'
+          go-version-file: go.mod
+          cache: true
 
-      - name: Verify simulator invariants
-        id: invariants
-        run: |
-          mkdir -p stress-results
-          node --test --test-skip-pattern='checkpoint loses real-Git' \
-            .github/scripts/work-queue-stress.test.cjs .github/scripts/work-queue-stress-summary.test.cjs \
-            | tee stress-results/invariants.tap
+      - name: Prepare results directory
+        run: mkdir -p stress-results
 
-      - name: Exercise checkpoint publication races
-        id: checkpoint
+      - name: Exercise checkpoint request window and publication races
         run: |
-          node --test --test-name-pattern='checkpoint loses real-Git' .github/scripts/work-queue-stress.test.cjs \
-            | tee stress-results/checkpoint.tap
+          go test -tags stress ./pkg/workqueue -run 'TestStress/^checkpoint_' -count=1 -v \
+            | tee stress-results/checkpoint.log
 
       - name: Replay retained Work and Claim items
-        id: history
+        env:
+          WQ_STRESS_MODE: history
+          WQ_STRESS_ITEMS: ${{ env.HISTORY_ITEMS }}
+          WQ_STRESS_WORKERS: '2'
+          WQ_STRESS_TIMEOUT_SECONDS: '600'
         run: |
-          node .github/scripts/work-queue-stress.cjs \
-            --mode history --items "$HISTORY_ITEMS" --workers 2 --seed 7 \
-            --timeout-seconds 600 > stress-results/history.json
+          go test -tags stress ./pkg/workqueue -run 'TestStress/^history$' -count=1 -timeout 15m -v \
+            | tee stress-results/history.log
 
       - name: Complete concurrent worker lifecycles
-        id: lifecycle
+        env:
+          WQ_STRESS_MODE: lifecycle
+          WQ_STRESS_ITEMS: ${{ env.LIFECYCLE_ITEMS }}
+          WQ_STRESS_WORKERS: '4'
+          WQ_STRESS_QUEUE_ITEMS: '64'
+          WQ_STRESS_TIMEOUT_SECONDS: '600'
         run: |
-          node .github/scripts/work-queue-stress.cjs \
-            --items "$LIFECYCLE_ITEMS" --workers 4 --queue-items 64 --seed 7 \
-            --timeout-seconds 600 > stress-results/lifecycle.json
+          go test -tags stress ./pkg/workqueue -run 'TestStress/^lifecycle$' -count=1 -timeout 15m -v \
+            | tee stress-results/lifecycle.log
 
       - name: Verify single-queue admission saturation
-        id: saturation
-        run: |
-          node .github/scripts/work-queue-stress.cjs \
-            --mode saturation --items 100000 --workers 4 --seed 7 \
-            --timeout-seconds 60 > stress-results/saturation.json
-
-      - name: Publish stress performance summary
-        if: always()
         env:
-          INVARIANTS_OUTCOME: ${{ steps.invariants.outcome }}
-          HISTORY_OUTCOME: ${{ steps.history.outcome }}
-          LIFECYCLE_OUTCOME: ${{ steps.lifecycle.outcome }}
-          SATURATION_OUTCOME: ${{ steps.saturation.outcome }}
-        run: node .github/scripts/work-queue-stress-summary.cjs stress-results
+          WQ_STRESS_MODE: saturation
+          WQ_STRESS_ITEMS: '100000'
+          WQ_STRESS_WORKERS: '4'
+          WQ_STRESS_TIMEOUT_SECONDS: '60'
+        run: |
+          go test -tags stress ./pkg/workqueue -run 'TestStress/^saturation$' -count=1 -timeout 5m -v \
+            | tee stress-results/saturation.log
 
       - name: Upload stress diagnostics
         if: always()

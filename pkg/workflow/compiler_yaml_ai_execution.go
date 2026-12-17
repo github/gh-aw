@@ -746,7 +746,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, agent *preparedA
 		c.generateLogParsing(yaml, data, engine)
 	}
 
-	buildWorkQueueAgentSteps(data.EffectiveTools().WorkQueue, c.getActionPin).beforeRedaction.writeTo(yaml)
+	buildWorkQueueAgentSteps(data.EffectiveTools().WorkQueue).beforeRedaction.writeTo(yaml)
 
 	// Add secret redaction step BEFORE any artifact uploads
 	// This ensures all artifacts are scanned for secrets before being uploaded

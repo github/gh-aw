@@ -3,13 +3,9 @@ package workflow
 import (
 	"encoding/json"
 	"maps"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/nodejs"
-	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/stretchr/testify/require"
 )
@@ -140,27 +136,22 @@ func TestWorkQueueMemoryConflictsAndRepeatedValidation(t *testing.T) {
 }
 
 func TestWorkQueueMemoryGeneratedWrapper(t *testing.T) {
-	if _, err := nodejs.Executable(); err != nil {
-		t.Skip("node is required to execute the generated preparation wrapper")
-	}
 	data := memoryWorker(workQueueMemoryFixture())
 	require.NoError(t, configureWorkQueueMemory(data))
-	directory := t.TempDir()
-	runtime, err := filepath.Abs("../../actions/setup/js")
-	require.NoError(t, err)
-	for _, name := range []string{"work_queue_memory.cjs", "sanitize_content.cjs"} {
-		require.NoError(t, os.Symlink(filepath.Join(runtime, name), filepath.Join(directory, name)))
-	}
-	filename := filepath.Join(directory, "safe_output_script_persist_work_queue_memory.cjs")
-	require.NoError(t, os.WriteFile(filename, []byte(generateSafeOutputScriptContent("persist_work_queue_memory", data.SafeOutputs.Scripts["persist_work_queue_memory"])), 0o600))
-	assignment := `{"dispatch_id":"d","claims":[{"handle":"h1","claim_id":"c1","work_id":"w1","work":{},"result_refs":[]}]}`
-	assignmentFile := filepath.Join(directory, "assignment.json")
-	require.NoError(t, os.WriteFile(assignmentFile, []byte(assignment), 0o400))
-	command := nodejstest.Command(t, nodejstest.Fixture(t, "work_queue_memory_work_queue_memory_generated_wrapper.cjs"), filename)
-	command.Env = append(os.Environ(), "GH_AW_CLAIM_ASSIGNMENT="+assignmentFile)
-	output, err := command.Output()
-	require.NoError(t, err)
-	var prepared map[string]any
-	require.NoError(t, json.Unmarshal(output, &prepared))
-	require.Equal(t, []any{map[string]any{"path": "memory/snapshot.json", "content": "{\"work_id\":\"w1\"}\n"}}, prepared["files"])
+	script := data.SafeOutputs.Scripts["persist_work_queue_memory"]
+	const prefix = `return require("./work_queue_client.cjs").prepareMemorySnapshot(item, JSON.parse(`
+	require.True(t, strings.HasPrefix(script.Script, prefix), script.Script)
+	require.True(t, strings.HasSuffix(script.Script, "));"), script.Script)
+	var literal string
+	require.NoError(t, json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(script.Script, prefix), "));")), &literal))
+	var preparation map[string]any
+	require.NoError(t, json.Unmarshal([]byte(literal), &preparation))
+	require.Equal(t, "memory/snapshot.json", preparation["path"])
+	require.Equal(t, workQueueMemoryFixture()["schema"], preparation["schema"])
+	require.Contains(t, preparation, "max_bytes")
+
+	generated := generateSafeOutputScriptContent("persist_work_queue_memory", script)
+	require.Contains(t, generated, "    "+script.Script+"\n")
+	require.NotContains(t, generated, "work_queue_memory.cjs")
+	require.Contains(t, generated, "module.exports = { main };")
 }

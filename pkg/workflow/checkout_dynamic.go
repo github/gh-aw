@@ -16,11 +16,19 @@ func generateSingleCheckoutValidationStep(entry *resolvedCheckout, index int, ge
 }
 
 func generateDynamicCheckoutSteps(entry *resolvedCheckout, index int, keepCredentials bool, pushToken string, getActionPin func(string) string) []string {
+	return generateDynamicCheckoutStepsWithVerification(entry, index, keepCredentials, pushToken, getActionPin, false)
+}
+
+func generateDynamicCheckoutStepsWithVerification(entry *resolvedCheckout, index int, keepCredentials bool, pushToken string, getActionPin func(string) string, verifyRemote bool) []string {
 	env := buildDynamicCheckoutEnvironment(entry, index, keepCredentials, pushToken, getActionPin)
 	prepare := buildDynamicCheckoutScriptStep("Validate runtime checkout repositories", "prepare", "await prepare({ core, github, getOctokit });", index, env, getActionPin)
 	checkout := fmt.Sprintf("      - name: Checkout runtime repositories (%d)\n        uses: ./.gh-aw/checkouts/%d\n        env:\n%s", index, index, env)
+	finishEnv := env
+	if verifyRemote {
+		finishEnv += formatYAMLEnv("          ", "GH_AW_DYNAMIC_VERIFY_REMOTE", "true")
+	}
 	finish := buildDynamicCheckoutScriptStep("Finalize runtime checkouts", "finish",
-		fmt.Sprintf("await finish({ cleanCredentials: %t });", !keepCredentials), index, env, getActionPin)
+		fmt.Sprintf("await finish({ cleanCredentials: %t });", !keepCredentials), index, finishEnv, getActionPin)
 	if entry.detectionState != "" {
 		// Detection tolerates preparation errors. Never run a local action (or
 		// consume its plan) unless this job successfully created it itself.

@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -14,7 +13,6 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 	workflowBuilderLog.Print("Extracting YAML sections from frontmatter")
 
 	workflowData.Triggers.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
-	workflowData.Triggers.ScheduleSources = slices.Clone(c.scheduleSources)
 	workflowData.Permissions = extractPermissions(frontmatter)
 	workflowData.ConcurrencyJobDiscriminator = extractConcurrencyJobDiscriminator(frontmatter)
 	if workflowData.Concurrency == "" {

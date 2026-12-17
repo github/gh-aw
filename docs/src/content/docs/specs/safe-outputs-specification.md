@@ -641,7 +641,7 @@ Temporary-ID resolution MUST preserve the referenced repository and MUST NOT byp
 
 Conformance tests MUST assert zero API calls to disallowed repositories for numeric, qualified, URL, and temporary blocker references, including deferred retries, and for temporary parent/sub-issue pairs resolving to the same disallowed repository. Tests MUST preserve permitted explicit and wildcard policies and fixed/triggering parent selection. The bounded [`IssueRelationshipAuthorization.tla`](https://github.com/github/gh-aw/blob/main/specs/workflow-security/IssueRelationshipAuthorization.tla) model checks this boundary with synthetic negative controls; it does not prove refinement of the runtime handlers.
 
-Internal work-queue Claim adapters use the authenticated worker profile's `effect_scope` as a singleton repository allowlist. Declared adapters MUST specify a fixed literal `target-repo`, validated by `work_queue_claim_adapters.cjs`. Every selected repository, including native adapter runtime fallbacks and independently resolved mutation targets, MUST match the profile allowlist through `assertClaimAuthorized` before effects execute. Repository allowlist rejection carries error code E004 while preserving the queue protocol message `work_queue_effect_scope_denied`. This queue-specific authorization does not replace type-specific or global allowlists for user-facing safe-output handlers.
+Internal work-queue Claim adapters use the authenticated worker profile's `effect_scope` as a singleton repository allowlist. Declared adapters MUST specify a fixed literal `target-repo`, validated by `pkg/workqueue/adapters.go`. Every selected repository, including native adapter runtime fallbacks and independently resolved mutation targets, MUST match the profile allowlist through `assertClaimAuthorized` before effects execute. Repository allowlist rejection carries error code E004 while preserving the queue protocol message `work_queue_effect_scope_denied`. This queue-specific authorization does not replace type-specific or global allowlists for user-facing safe-output handlers.
 
 **Security Properties**
 
@@ -2351,8 +2351,8 @@ and unrelated network or log channels remain outside this boundary. Existing
 artifact upload gates, content sanitization, and authorization remain independent.
 Regression evidence is in `redact_secrets.test.cjs`,
 `diagnostic_sanitization.test.cjs`, `pi_provider_error.test.cjs`,
-`durable_files.test.cjs`, and `unified_session_payload.test.cjs` under
-`actions/setup/js/`.
+`durable_files.test.cjs`, `unified_session_payload.test.cjs`, and
+`pi_session_redaction.test.cjs` under `actions/setup/js/`.
 
 #### Email autolink neutralization
 
@@ -3296,7 +3296,7 @@ safe-outputs:
 
 ##### Signed Commit Delivery Requirements
 
-These requirements apply to `create_pull_request` and `push_to_pull_request_branch` when rebasing stale commits before GraphQL signed delivery.
+These requirements apply to `create_pull_request` and `push_to_pull_request_branch` signed delivery, including new-branch GraphQL publication and rebasing stale commits before GraphQL signed delivery.
 
 **SCD-001**: After a successful rebase onto the current GraphQL parent, `HEAD` MUST remain attached to the checked-out delivery branch, and that named branch MUST point to the rebased tip. A rebase MUST NOT leave the named branch at its pre-rebase tip while advancing a detached `HEAD`.
 
@@ -3304,7 +3304,21 @@ These requirements apply to `create_pull_request` and `push_to_pull_request_bran
 
 **SCD-003**: Rebase attachment MUST NOT broaden fallback policy or change signing defaults, credential selection, or head-repository routing. When the shared delivery helper is invoked with `allowGitPushFallback: false`, a signed-delivery failure MUST fail without attempting an unsigned push. Unsupported commit shapes and policy violations MUST continue to refuse unsigned fallback.
 
-**Conformance Evidence**: The real-git regression in `actions/setup/js/push_signed_commits.test.cjs` advances the base, seeds the remote delivery branch at that base, and simulates GraphQL signing failure with fallback enabled. It verifies attached `HEAD`, the updated named branch, advanced-base ancestry, and delivery of both agent and upstream file contents.
+**SCD-004 — Confirmed recovery of an unacknowledged new-branch publication**: For a new signed GraphQL `create_pull_request` branch publication where the target branch is required to be absent and execution is not a staged replay, the implementation MUST include a unique per-publication `GH-AW-Publication-ID <UUID>` marker in the commit message before the submitted body. The marker MUST remain outside the final Git trailer block so existing `Signed-off-by` and `Co-authored-by` trailers retain their meaning. Only an HTTP timeout or server error, or a network/fetch failure after dispatching the GraphQL mutation, is an ambiguous write eligible for reconciliation. Claim pre-dispatch failures, definite HTTP rejections, and workflows-scope timeout rejections MUST NOT be classified as indeterminate. Reconciliation MUST NOT replay the mutation and MUST verify all of the following:
+
+1. The branch head is a valid commit different from the expected parent.
+2. The commit has exactly one parent, equal to the expected head OID.
+3. GitHub reports the commit signature as verified.
+4. The complete commit message, including the publication-ID marker and original trailer block, exactly matches the submitted message.
+5. The resulting tree differs from the expected parent by exactly the submitted additions and deletions, using the transformed addition contents actually submitted to GraphQL.
+6. If the branch still points to the expected parent, the implementation MAY perform a short, bounded series of read-only head checks for delayed visibility. It MUST stop polling immediately when the head changes.
+7. A final branch read returns the same verified head OID.
+
+If any verification step is absent, fails, is mismatched, or the branch remains unchanged or is advanced by a competing commit, the publication MUST be indeterminate. The handler result, execution evidence, retry decision, and user-facing message MUST preserve `operation_outcome: "indeterminate"` only for this uncertain remote-write outcome. The message MUST identify the branch and a sanitized error category and instruct the user to inspect the branch before retrying. An indeterminate publication MUST fail the `create_pull_request` operation and MUST NOT create the pull request, create a fallback issue, replay the commit, or publish a CI-trigger empty commit. A pre-write validation failure MUST remain a definite failure and MUST NOT carry the indeterminate marker.
+
+On verified recovery in a queue Claim, the original GraphQL effect receipt MUST be reconciled exactly once to `outcome: "succeeded"` with the recovered commit OID; it MUST NOT remain `unknown` or be duplicated. When a CI-trigger token is configured, the handler MUST retain the normal CI-trigger operation using the verified recovered head as its expected remote head. If that head changes or cannot be synchronized, the CI-trigger write MUST stop without replacing the competing tip. Existing replacement, staged-replay, and REST delivery behavior MUST remain unchanged.
+
+**Conformance Evidence**: `actions/setup/js/push_signed_commits.test.cjs` verifies marker placement before sign-off/co-author trailers on successful and recovered commits, reconciles delayed head visibility after HTTP 408 and structured connection-reset errors without replaying the mutation, stops after a competing head appears, and records the recovered Claim effect once with its commit OID. `actions/setup/js/create_pull_request.test.cjs` distinguishes recovered PR creation from indeterminate publication and confirms CI triggering uses the recovered head. `actions/setup/js/extra_empty_commit.test.cjs` verifies the CI helper stops when that expected head changes and does not fall back to a branch-overwriting push.
 
 ##### Patch and Bundle Transport Integrity Requirements
 
@@ -8887,6 +8901,10 @@ safe-outputs:
 ## Appendix F: Document History
 
 ### Changelog Alignment (Reviewer, Status-Comment, and Hardening Updates)
+
+**Version 1.42.0** (2026-12-16):
+
+- **Added**: SCD-004 requirements for recovering a new signed GraphQL `create_pull_request` publication after a lost server, transient, or fetch acknowledgement only when the unique publication trailer, exact parent, GitHub-verified signature, exact message, exact transformed tree delta, and stable branch head are confirmed.
 
 This specification revision aligns with directly relevant `CHANGELOG.md` entries and with the current reviewer/status-comment PR updates:
 

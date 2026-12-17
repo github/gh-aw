@@ -13,7 +13,7 @@ var byokProviderHostLog = logger.New("workflow:byok_provider_host_validation")
 
 // validateBYOKProviderHostAllowlist reports an expression-valued Copilot provider base URL
 // whose host the pinned AWF version cannot add to the firewall allow-list.
-func (c *Compiler) validateBYOKProviderHostAllowlist(workflowData *WorkflowData, markdownPath string) error {
+func (c *Compiler) validateBYOKProviderHostAllowlist(engines engineBinding, workflowData *WorkflowData, markdownPath string) error {
 	if workflowData == nil || awfVersionAtLeast(getFirewallConfig(workflowData), constants.AWFCopilotProviderHostAllowlistMinVersion) {
 		return nil
 	}
@@ -26,7 +26,7 @@ func (c *Compiler) validateBYOKProviderHostAllowlist(workflowData *WorkflowData,
 		}
 	}
 	if target == "" && IsDetectionJobEnabled(workflowData.SafeOutputs) && !workflowData.SafeOutputs.ThreatDetection.EngineDisabled &&
-		c.getThreatDetectionEngineID(workflowData) == "copilot" {
+		engines.getThreatDetectionEngineID(workflowData) == "copilot" {
 		detector := newDetectionBase(workflowData, "copilot", c.detectorSetupPins())
 		detectionConfig := resolveExternalDetectorEngineConfig(workflowData, "copilot")
 		env := mergeThreatDetectionEngineEnv(workflowData, "copilot", detectionConfig.Env)

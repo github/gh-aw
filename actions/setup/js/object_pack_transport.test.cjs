@@ -15,7 +15,7 @@ import { useExecutionProvenanceFixture } from "./test_execution_provenance.js";
 
 useExecutionProvenanceFixture();
 const require = createRequire(import.meta.url);
-const { withClaimExecution } = require("./work_queue_claim_scope.cjs");
+const { withClaimExecution } = require("./work_queue_client.cjs");
 const { OBJECT_PACK_LIMIT_ENV } = require("./object_pack_limits.cjs");
 
 describe("object-pack preview header", () => {

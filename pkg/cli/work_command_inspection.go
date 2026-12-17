@@ -207,7 +207,7 @@ func workQueueDependencyText(state workqueue.Projection, workID string, edges []
 	if len(edges) == 0 {
 		lines = append(lines, "None")
 	}
-	gates := state.View.Gates[workID]
+	gates := state.Gates(state.Works[workID])
 	for index, edge := range edges {
 		if edge.Kind == "work" {
 			status := "missing"

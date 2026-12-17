@@ -833,7 +833,7 @@ imports:
 	inspectedEngine, err := compiler.ResolveEffectiveEngineID("---\nengine: copilot\n---\n", inspectedPath)
 	require.NoError(t, err)
 	assert.Equal(t, "copilot", inspectedEngine)
-	assert.Equal(t, withImportFile, compiler.markdownPath)
+	assert.Empty(t, compiler.markdownPath, "parsing and inspection must not install a source on the host")
 	require.NotNil(t, fileData.EngineDefinitions.ByID["reuse-custom"], "engine inspection must preserve the parsed workflow's custom engine")
 	require.Nil(t, compiler.engineCatalog.Get("reuse-custom"), "imports must not modify the host's catalog")
 	require.NoError(t, compiler.CompileWorkflowData(fileData, withImportFile))
@@ -876,14 +876,14 @@ engine: copilot
 `
 	plainData, err := compiler.ParseWorkflowString(plainWorkflow, "plain.md")
 	require.NoError(t, err)
-	compiler.wildcardAppTokenSteps = map[appTokenStepKey]bool{
+	compiler.compileState.wildcardAppTokenSteps = appTokenOrigins{
 		{jobName: "previous", id: "stale", clientID: "id", privateKey: "key"}: true,
 	}
 	_, err = compiler.CompileToYAML(plainData, "plain.md")
 	require.NoError(t, err)
-	assert.Empty(t, compiler.wildcardAppTokenSteps, "CompileToYAML must reset wildcardAppTokenSteps")
+	assert.Empty(t, compiler.compileState.wildcardAppTokenSteps, "CompileToYAML must reset wildcardAppTokenSteps")
 
-	// 6. Back-to-back parses without compiling clear scheduleFriendlyFormats.
+	// 6. Back-to-back parses without compiling keep schedule comments separate.
 	friendlyScheduleWorkflow := `---
 name: friendly-schedule
 on:
@@ -907,7 +907,7 @@ engine: copilot
 	require.NoError(t, err)
 	rawCronData, err := compiler.ParseWorkflowString(rawCronWorkflow, "raw-cron.md")
 	require.NoError(t, err)
-	assert.NotContains(t, rawCronData.Triggers.YAML, "Friendly format:", "second parse must not inherit previous scheduleFriendlyFormats")
+	assert.NotContains(t, rawCronData.Triggers.YAML, "Friendly format:", "second parse must not inherit previous schedule comments")
 
 	// 7. Long-lived caches, batch warnings, and workflowIdentifier stay intact.
 	assert.Same(t, actionCache, compiler.GetSharedActionCache(), "shared actionCache must persist across resets")

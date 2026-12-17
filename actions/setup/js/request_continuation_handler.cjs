@@ -2,7 +2,7 @@
 /// <reference types="@actions/github-script" />
 
 const routes = require("./request_continuation_routes.cjs");
-const { currentClaimAssignment, currentClaimHandle, readClaimScopeContext } = require("./work_queue_claim_scope.cjs");
+const { currentClaimAssignment, currentClaimHandle, readClaimScopeContext } = require("./work_queue_client.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 const { ERR_CONFIG } = require("./error_codes.cjs");
 

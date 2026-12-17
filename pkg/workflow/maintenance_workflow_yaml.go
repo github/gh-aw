@@ -85,7 +85,7 @@ func buildMaintenanceWorkflowYAML(
 	}
 	yaml.WriteString(ledgerJobs)
 	if opts.hasWorkQueue {
-		yaml.WriteString(buildMaintenanceWorkQueueCompactionJobs(opts, setupActionRef))
+		yaml.WriteString(buildMaintenanceWorkQueueCompactionJobs(ctx, opts, setupActionRef))
 	}
 	if pinValidator != nil && pinValidator.err != nil {
 		return "", pinValidator.err

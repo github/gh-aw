@@ -133,7 +133,7 @@ Source evidence is limited to implementation and tests; this table lists emitter
 | Evals | `eval.result`, `eval.status` events; `gh-aw.evals.*` | `send_otlp_span.cjs` `buildEvalTelemetry` | Signals |
 | Experiments | `gh-aw.experiment.<name>`, `gh-aw.experiments` | `send_otlp_span.cjs` `buildExperimentAttributes` | Identity |
 | Admission | `gh-aw.admission`, `gh-aw.admission.http` (HTTP spans carry `traceparent`) | `actions/setup/js/check_admission.cjs` `main` | Signals |
-| Work queue | `work_queue.read`, `work_queue.publish` (nested operations fold into the outer span) | `actions/setup/js/work_queue_telemetry.cjs` `observeQueueOperation` (via `otlp.cjs` `logSpan`) | Work-queue attributes |
+| Work queue | `work_queue.read`, `work_queue.publish` (nested operations fold into the outer span) | `pkg/workqueue/telemetry.go` `observeQueueOperation` (exported by `pkg/workqueue/otlp.go`) | Work-queue attributes |
 | Custom spans | `<toolName>.run` | `actions/setup/js/otlp.cjs` `logSpan` | Signals |
 | Session logs | `otel.log` records in the `gh-aw.session` scope | `actions/setup/js/send_otlp_session_logs.cjs` `sendSessionLogs` | Signals |
 | Usage and firewall | `gh-aw.aic`, `gen_ai.usage.*`, `gh-aw.firewall.*`, `gh-aw.mcp.*` on the owning span | `send_otlp_span.cjs` `sendJobConclusionSpan` | Measurements |

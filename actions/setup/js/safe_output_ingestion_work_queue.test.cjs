@@ -9,8 +9,8 @@ const require = createRequire(import.meta.url);
 function queueFixture({ count }) {
   return { assignment: { dispatch_id: "d1", claims: Array.from({ length: count }, (_, index) => ({ handle: `h${index + 1}`, claim_id: `c${index + 1}`, work_id: `w${index + 1}`, work: {}, result_refs: [] })) } };
 }
-const { temporaryDirectory } = require("./work_queue_effect_test_helpers.cjs");
-const claimScope = require("./work_queue_claim_scope.cjs");
+const { temporaryDirectory } = require("./work_queue_client.test_helpers.cjs");
+const claimScope = require("./work_queue_client.cjs");
 const constants = require("./constants.cjs");
 const ENV_KEYS = ["RUNNER_TEMP", "GH_AW_AGENT_OUTPUT", "GH_AW_SAFE_OUTPUTS", "GH_AW_SAFE_OUTPUTS_CONFIG_PATH", "GH_AW_VALIDATION_CONFIG_PATH", "GH_AW_VALIDATION_CONFIG", "GH_AW_WORK_QUEUE_ENABLED", "GH_AW_WORK_QUEUE_ROLE"];
 const validation = {
@@ -23,7 +23,7 @@ async function fixture(options, callback) {
   const savedEnv = ENV_KEYS.map(key => process.env[key]);
   const savedCore = global.core;
   const savedContext = global.context;
-  const modules = ["./constants.cjs", "./work_queue_claim_scope.cjs", "./collect_ndjson_output.cjs", "./load_agent_output.cjs"].map(name => require.resolve(name));
+  const modules = ["./constants.cjs", "./work_queue_client.cjs", "./collect_ndjson_output.cjs", "./load_agent_output.cjs"].map(name => require.resolve(name));
   const savedModules = modules.map(name => require.cache[name]);
   const outputs = new Map();
   const warnings = [];
@@ -31,6 +31,12 @@ async function fixture(options, callback) {
   const failures = [];
   const queue = options.claims ? queueFixture({ count: options.claims }) : null;
   let normalizationCalls = 0;
+  const normalize = item => {
+    normalizationCalls++;
+    assert.ok(queue, "Disabled ingestion must not invoke queue normalization");
+    if (options.privateExecution) return claimScope.normalizeRuntimeMessage(item);
+    return claimScope.normalizeClaimScope(item, queue.assignment);
+  };
   try {
     const constantsModule = require.cache[modules[0]];
     const scopeModule = require.cache[modules[1]];
@@ -47,12 +53,15 @@ async function fixture(options, callback) {
         },
         currentClaimHandle: () => (options.privateExecution ? claimScope.currentClaimHandle() : options.handle || null),
         currentClaimAssignment: () => (options.privateExecution ? claimScope.currentClaimAssignment() : options.handle ? queue?.assignment : undefined),
-        normalizeRuntimeMessage: item => {
-          normalizationCalls++;
-          assert.ok(queue, "Disabled ingestion must not invoke queue normalization");
-          if (options.privateExecution) return claimScope.normalizeRuntimeMessage(item);
-          return claimScope.normalizeClaimScope(item, queue.assignment);
-        },
+        normalizeRuntimeMessage: item => normalize(item),
+        normalizeRuntimeMessages: items =>
+          items.map(item => {
+            try {
+              return { ok: true, message: normalize(item) };
+            } catch (error) {
+              return { ok: false, error };
+            }
+          }),
       },
     };
     delete require.cache[modules[2]];

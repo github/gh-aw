@@ -50,7 +50,7 @@ func (c *Compiler) resolvePlugins(
 }
 
 // CompileToYAML callers can supply or change plugins after parsing.
-func (c *Compiler) validateResolvedPlugins(workflowData *WorkflowData) error {
+func (c engineBinding) validateResolvedPlugins(workflowData *WorkflowData) error {
 	if !isPluginsEnabled(workflowData) {
 		return nil
 	}

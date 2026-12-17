@@ -1,0 +1,19 @@
+{"ok":true,"value":{"scope":null}}
+{"ok":true,"value":{"assignment":{"claims":[{"claim_id":"c1","handle":"h1","result_refs":[],"work":{"task":"x"},"work_id":"w1"}],"dispatch_id":"d1"},"identity":{"claim_handle":"h1","claim_id":"c1","dispatch_id":"d1","work_id":"w1"},"namespace":"7a521a54e115fee86af74f06e7e1636613643950ecc9f57a6e82039311a49d94","role":"worker","snapshot":{"empty_log":true,"sha":"abc","worker_null":false}}}
+{"ok":true,"value":{"assignment":{"claims":[{"claim_id":"c1","handle":"h1","result_refs":[],"work":{"task":"x"},"work_id":"w1"}],"dispatch_id":"d1"},"identity":{"claim_handle":"h1","claim_id":"c1","dispatch_id":"d1","work_id":"w1"},"namespace":"7a521a54e115fee86af74f06e7e1636613643950ecc9f57a6e82039311a49d94","role":"worker","snapshot":{"empty_log":true,"sha":"abc","worker_null":false}}}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"ok":true,"value":{"scope":null}}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"ok":true,"value":{"assignment":null,"role":"dispatcher","snapshot":{"empty_log":true,"sha":null,"worker_null":true}}}
+{"code":"only a worker snapshot carries an assignment","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"ok":true,"value":{"scope":null}}
+{"ok":true,"value":{"assignment":null,"role":"worker","snapshot":{"empty_log":true,"sha":"abc","worker_null":true}}}
+{"ok":true,"value":{"assignment":null,"role":"dispatcher","snapshot":{"empty_log":true,"sha":null,"visible_work_ids":["a","b"],"worker_null":true}}}
+{"code":"ledger_invalid","ok":false}
+{"code":"work queue snapshot must be protocol v6","ok":false}
+{"code":"work_queue_snapshot_invalid","ok":false}
+{"code":"codec_invalid","ok":false}

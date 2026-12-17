@@ -9,7 +9,7 @@ import (
 )
 
 // Detection never silently substitutes a harness.
-func (c *Compiler) validateBundledDetectionEngine(data *WorkflowData) error {
+func (c engineBinding) validateBundledDetectionEngine(data *WorkflowData) error {
 	if !IsDetectionJobEnabled(data.SafeOutputs) || data.SafeOutputs.ThreatDetection.EngineDisabled {
 		return nil
 	}

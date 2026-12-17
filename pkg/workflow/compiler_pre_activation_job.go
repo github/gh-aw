@@ -83,12 +83,16 @@ func (c *Compiler) buildPreActivationPermissions(data *WorkflowData, setupAction
 	// Add setup step to copy activation scripts (required - no inline fallback).
 	// For dev mode (local action path), checkout the actions folder first.
 	// This requires contents: read permission.
-	steps := c.generateCheckoutActionsFolder(data)
+	workQueueCLI := preActivationRunsWorkQueueCLI(data)
+	steps := c.generateCheckoutActionsFolderForJob(data, workQueueCLI)
 	needsContentsRead := (c.GetActionMode().IsDev() || c.GetActionMode().IsScript()) && len(steps) > 0
 
 	// Pre-activation job doesn't need project support (no safe outputs processed here).
 	// Pre-activation generates the root trace ID; activation will reuse it via setup-trace-id output.
 	steps = append(steps, c.generateSetupStepForJob("pre_activation", data, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	if workQueueCLI {
+		steps = append(steps, c.generateWorkQueueCLIInstallSteps(data)...)
+	}
 
 	var perms *Permissions
 	if needsContentsRead {
@@ -151,12 +155,13 @@ func (c *Compiler) buildPreActivationCheckSteps(data *WorkflowData, steps []stri
 		return steps
 	}
 
-	compilerActivationJobsLog.Printf("Adding stop-time check step: stop_time=%s", c.stopTime(data))
+	stopTime := data.Triggers.RunGating.StopAfter
+	compilerActivationJobsLog.Printf("Adding stop-time check step: stop_time=%s", stopTime)
 	steps = append(steps, "      - name: Check stop-time limit\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckStopTimeStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_STOP_TIME: %q\n", stringutil.StripANSI(c.stopTime(data))))
+	steps = append(steps, fmt.Sprintf("          GH_AW_STOP_TIME: %q\n", stringutil.StripANSI(stopTime)))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
 	steps = append(steps, "        with:\n")
 	steps = append(steps, "          script: |\n")
