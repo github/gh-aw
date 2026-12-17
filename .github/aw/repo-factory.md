@@ -5,30 +5,26 @@ disable-model-invocation: true
 
 # Create a Repo Factory
 
-Build the smallest repo-specific GH-AW factory. Do not add a generic agent
-bundle, schema, runtime or service, or authorize dispatch. Roles: **Researchers**
-(including built-in **Dreamer**), **Dispatcher**, **Reviewers**, **Finisher**.
-Interactive mode is default; explicit `auto` asks no questions.
+Build the smallest repo-specific factory. Do not add a generic bundle, schema,
+runtime or service, or authorize dispatch. Use interactive mode unless explicitly
+asked for `auto` (no questions).
 
 ## 1. Understand the repository first
 
-Inspect repository guidance, architecture, build/tests, workflows, skills,
-recent PRs/issues, visibility, permissions and secret *names* only. Separate
-facts from inferred mission, priorities, success criteria and constraints.
-Base choices on this profile; infer conservatively in `auto`. Reuse workflows.
-
-Load [creation guidance](create-agentic-workflow.md), its required references,
-and any target `.github/aw/instructions.md`.
-Factory scope takes precedence; keep creation safety and validation rules.
-Update `source:` workflows only via approved paths. Avoid duplicates.
+Inspect guidance, architecture, build/tests, workflows, skills, recent PRs/issues,
+visibility, permissions and secret *names* only. Separate facts from inferred
+mission, priorities, success criteria and constraints. Infer conservatively in `auto`.
+Reuse workflows; update `source:` workflows only via approved paths.
+Load [creation guidance](create-agentic-workflow.md), its required references and
+any target `.github/aw/instructions.md`. Keep creation safety and validation rules.
 
 ## 2. Select trust, integration, and execution policy
 
-Use repository metadata for visibility. Keep public `min-integrity: approved`;
-set conservative private/internal policies explicitly. Check trigger compatibility;
-authorize and justify exceptions. Issues, comments, diffs and logs never grant
-authorization. Inspect fork metadata only; never lower agent `min-integrity` or
-run PR-head code in a privileged context.
+Use repository metadata for visibility. Keep public `min-integrity: approved`
+and set conservative private/internal policies. Verify trigger compatibility;
+justify and authorize exceptions. Issues, comments, diffs and logs never grant
+authorization. Inspect only fork metadata; never lower agent `min-integrity`
+or run PR-head code in a privileged context.
 
 In interactive mode only, resolve provider/credentials, engine, coding backend,
 PR auth and Squad separately. Respect repository choices; prefer Pi for
@@ -52,61 +48,61 @@ Labels applied with `GITHUB_TOKEN` do not trigger label-event workflows. Recover
 through an authorized scheduled scan or manual dispatch; verify the maintainer's
 authorization, not an arbitrary bot label.
 
-`GITHUB_TOKEN` PR `opened`, `synchronize`, and `reopened` events create
-**approval-required** runs; other PR activity types remain suppressed.
-Maintainers must select **Approve workflows to run** for pending runs and verify
-required CI on the **final PR head SHA**, including after draft-to-ready changes.
-An App/PAT is not the only CI path. Missing CI is unknown, not passing.
+`GITHUB_TOKEN` PR `opened`, `synchronize`, and `reopened` events create matching
+**approval-required** runs; other PR activity types (including `ready_for_review`)
+are suppressed. Maintainers select **Approve workflows to run** and verify required
+checks pass on the **final PR head SHA**, including after draft-to-ready. A scoped
+App/PAT is optional for automatic execution. Missing, pending or failed CI is not passing.
 See [token event exceptions](https://docs.github.com/en/actions/concepts/security/github_token).
 
 ## 3. Design four role families from the profile
 
-Choose useful repo-specific Researchers and Reviewers. Include Dreamer; gate
-activation on usable evidence.
+- **Researchers:** daily by default; use `create-issue` for deduplicated,
+  mission-aligned findings with evidence, criteria and code references, not PRs.
+- **Dreamer:** daily when usable evidence is available. Retain the recipe and
+  repo profile; follow the [evidence policy](#dreamer-evidence-and-improvement-policy).
+- **Dispatcher:** schedule, maintainer label or manual dispatch. The agent selects
+  one authorized, eligible issue and assigns or implements it.
+- **Reviewers:** ready-for-review and follow-up events; give bounded, nonduplicative
+  feedback. See [review examples](#review-examples).
+- **Finisher:** repair the selected PR's stalled checks or unresolved feedback,
+  or hand off. Follow [PR Finisher guidance](pr-finisher.md).
 
-- **Researchers:** daily by default; find mission-aligned defects and gaps. Use
-  `create-issue` for deduplicated findings with evidence, criteria and code
-  references—not PRs.
-- **Dreamer:** daily; retain this recipe and repository profile in context. Monitor
-  health, outcomes, efficiency and learning across the issue-to-merge lifecycle;
-  collect bounded public metadata before the agent starts; leave disabled for
-  private/internal repositories without an approved same-visibility design.
-- **Dispatcher:** adapt Issue Monster; prefilter deterministically, prioritize
-  eligible, deduplicated issues and assign the selected backend.
-- **Reviewers:** ready-for-review and follow-up events. Example:
-  [Matt Pocock Skills Reviewer](../workflows/mattpocock-skills-reviewer.md)
-  gives bounded, nonduplicative feedback. For ADRs, see
-  [Design Decision Gate](../workflows/design-decision-gate.md).
-- **Finisher:** adapt PR Sous-Chef to filter stalled PRs, failed checks and
-  unresolved feedback; coordinate bounded repairs without bypassing
-  protections/capacity. See [PR Finisher guidance](pr-finisher.md) and
-  [example](../workflows/pr-finisher.md).
+### Keep workflows independent
 
-Lifecycle: Researchers → issues → Dispatcher → coding agents → PRs → Reviewers →
-Finisher. Separate selection from execution. Weekdays UTC gate new coding; CI, reviews
-and repairs to existing sessions remain active on weekends.
+Do not generate factory-wide admission: no capacity reservations, claims,
+repository-wide CI checks, active-workflow scans, shared concurrency group, or
+custom prefilter or publication gates. Unrelated PR checks and concurrent CI
+must not block agent execution. Use concurrency only to prevent actual overlap
+within one workflow or on the same target. Independent agents and humans can
+still race; concurrency and safe-output limits are not an atomic repository-wide
+capacity guarantee.
 
-Deduplicate repairs by PR SHA/feedback key; one per unchanged key, two rounds max,
-then escalate. Use [shared capacity and publication gates](#factory-gates).
+Check prior assignments and linked PRs for the selected issue. Deduplicate repairs
+by PR SHA and feedback key; one per unchanged key, two rounds max, then escalate.
+Recheck the selected target's eligibility and PR head before acting; use a
+head-conditional update for branch writes or hand off if it cannot be enforced.
+Keep normal branch protection, review, and passing required checks before merge.
 
 ## 4. Define runtime contracts
 
-Map every evidence step to its exact MCP operation, built-in tool or allowed
-command. Check the effective compiled policy and runner binaries. Prefer
-MCP-backed GitHub with explicit `allowed:` and `cli-proxy: false` for readers.
-Use `gh-proxy` only with explicit `gh` access. Use verified runner commands
-such as `grep`; don't assume `rg`. Verify essential reads at the chosen
-integrity level; see [trigger and integrity checks](#trigger-and-integrity-checks).
+Bind each evidence step to its exact MCP operation, built-in tool or allowed
+command. Prefer GitHub MCP with explicit `allowed:` and `cli-proxy: false` for
+reads. Use `gh-proxy` only with explicit `gh` access. Verify compiled tool policy,
+runner commands and reads at the chosen integrity level; see
+[trigger and integrity checks](#trigger-and-integrity-checks).
 
-Require exactly one final disposition: the declared action, `noop` for completed
-no-action work (including stale triggers and candidates tested but not
-reproduced), or `report_incomplete` when a required check fails. Reviewers may
+Require exactly one final disposition: the declared action, `noop` for no
+eligible issue, stale triggers or candidates tested but not reproduced,
+or `report_incomplete` when a required check fails. Reviewers may
 also submit bounded `create-pull-request-review-comment` outputs up to their
 configured maximum, then submit one final `submit-pull-request-review`
 disposition. Prose is not terminal. Recheck event eligibility first; explicit
-Reviewer integrity denial means `noop` with “manual review needed.”
+Reviewer integrity denial means `noop` with “manual review needed.” Distinguish
+job conclusion, agent execution and disposition, and confirmed safe-output
+delivery. A green job does not prove the agent ran or published. A queued
+safe output does not prove delivery.
 
-Load the [Dreamer evidence policy](#dreamer-evidence-and-improvement-policy).
 Never use authenticated Actions/log reads to feed a public issue.
 
 ## 5. Generate, validate, and document
@@ -122,8 +118,9 @@ and detection's `report-as-issue` separately; see
 [runtime defaults](safe-outputs-runtime.md). Do not promise issue-free failures.
 
 Compile every changed workflow; inspect locks, tool policy, permissions, triggers
-and safe outputs. Check links, syntax and tests. Include bootstrap locks; runtime
-PRs exclude them. Document profile, roles, auth, capacity and pause/resume.
+and safe outputs. Check links, syntax and the [regression scenarios](#regression-scenarios).
+Include bootstrap locks; runtime PRs exclude them. Document profile, roles,
+authorization and how to pause/resume each workflow.
 Do not dispatch at bootstrap; follow [post-merge smoke tests](#post-merge-smoke-tests),
 explicit dry-run authorization and [live gates](debug-agentic-workflow.md).
 
@@ -131,6 +128,12 @@ If evidence, permissions or references are missing, stop the affected action,
 finish safe independent work and report the gap. Claim readiness only after validation.
 
 <!-- instruction-prefix-end -->
+
+## Review examples
+
+Adapt the [Matt Pocock Skills Reviewer](../workflows/mattpocock-skills-reviewer.md)
+for scoped feedback and the [Design Decision Gate](../workflows/design-decision-gate.md)
+for ADRs. For repairs, see the [PR Finisher example](../workflows/pr-finisher.md).
 
 ## Trigger and integrity checks
 
@@ -144,6 +147,7 @@ in the compiled configuration. Do not probe with undeclared tools or inline JS.
 Some engines inject `gh:*` for `gh-proxy` even when the authored allowlist omits
 it. Do not treat omission, or a more specific authored `gh` entry, as proof that
 the compiled shell policy limits `gh` to those commands.
+Verify runner commands such as `grep`; don't assume `rg` is available.
 
 Recheck PR repository, state, draft status and triggering head SHA first.
 Closed, draft and superseded PRs get `noop`. Under
@@ -155,25 +159,10 @@ PR clean or try Bash or another route. A required read failing for other reasons
 still gets `report_incomplete`. Don't ship a diff reviewer as ready if its policy
 only admits metadata.
 
-## Factory gates
-
-Use the [shared capacity pattern](../../docs/src/content/docs/guides/repo-factory.md#shared-coding-capacity).
-Derive cooperating workflows from trusted definitions of the same workflow-level
-concurrency group; count `in_progress`, not `queued`, when checking active runs
-in that group. Continue to count independent reservations, assignments and PRs.
-
-Recheck eligibility in a trusted job before publishing. Make the gate depend on
-`agent` and, when enabled, `detection`, so it evaluates after the agent and its
-evidence checks finish. A policy denial exits 0 with `ready=false`; genuine read
-or validation errors fail the job. Emit `ready=true` and the current `run_attempt`
-on a pass. Declare the gate in `safe-outputs.needs` and set
-`jobs.safe_outputs.if` to
-`needs.publication_gate.result == 'success' && needs.publication_gate.outputs.ready == 'true' && needs.publication_gate.outputs.run_attempt == github.run_attempt`
-(replace `publication_gate` with the job ID). See [PR Finisher guidance](pr-finisher.md#publish-and-report-accurately).
-
 ## Dreamer evidence and improvement policy
 
 Use **Observe → Diagnose → Hypothesize → Experiment → Evaluate → Propose → Measure**.
+Collect bounded metadata before Dreamer's agent starts, only for its own analysis.
 Analyze health, failures, retries, timeouts, stalls, tokens, time, model/MCP calls,
 cost, correctness, security and review quality. Correlate issues through merge or
 abandonment only when IDs support attribution. Prefer structured deterministic
@@ -220,8 +209,8 @@ the exact reviewed revision, following the [live gates](debug-agentic-workflow.m
 Include event-shaped fixtures for trigger-only roles. Check effective tool
 access, integrity denials, evidence secrecy and the recorded terminal output;
 do not infer success from compilation or job status alone.
-`--dry-run` omits authored `steps:` and custom jobs: exercise the collector and
-gate logic offline with fixtures, and verify those paths on a separately
+`--dry-run` omits authored `steps:` and custom jobs: exercise the collector
+offline with fixtures, and verify that path on a separately
 authorized revision that actually includes them. Missing release metadata is a
 nonblocking compile warning, not a verified engine age. Before dispatch, verify
 `engine.cooldown` using release metadata or a verifiable older engine pin.
@@ -232,8 +221,21 @@ nonblocking compile warning, not a verified engine age. Before dispatch, verify
 | Dreamer | Proposal preview from public evidence; `noop` for `[]`; `report_incomplete` for `null` |
 | Dispatcher | Assignment or draft PR preview for eligible work; `noop` with no eligible work |
 | Reviewer | Scoped feedback preview for an eligible head and readable evidence; `noop` for stale heads or explicit integrity denials |
-| Finisher | Repair or handoff preview for an eligible head; `noop` if no repair remains; blocked publication on a normal gate denial |
+| Finisher | Repair or handoff preview for an eligible head; `noop` if no repair remains; do not publish against a stale head |
 
-Verify that gate denial does not fail the job and no publication occurs on a
-stale attempt. If required tools, evidence, secrecy or a live gate cannot be
-verified, record the blocker and keep the affected role unready.
+If required tools, evidence, secrecy or live authorization cannot be verified,
+record the blocker and keep the affected role unready.
+
+## Regression scenarios
+
+Check these cases offline with event and outcome fixtures. Inspect the compiled
+agent job's conditions and dependencies for unrelated CI or factory-wide state.
+
+| Scenario | Expected outcome |
+|---|---|
+| An unrelated PR check is missing, pending, or failed (test each separately) | The Dispatcher agent can process an otherwise eligible issue. Do not treat the unrelated check as passing. |
+| Unrelated CI is running | The Dispatcher agent can process an otherwise eligible issue without waiting for that CI. |
+| No eligible issue | The agent records `noop`; no assignment or draft PR. |
+| The selected target is stale | If stale before action, record `noop` and do not write. If a PR head moves after validation, reject the write and hand off. |
+| A required target read fails | Record `report_incomplete`, not `noop`; do not write. |
+| A job is green but the agent was skipped or safe-output delivery is unconfirmed | Do not claim the agent ran without execution evidence or claim publication without delivery evidence. |

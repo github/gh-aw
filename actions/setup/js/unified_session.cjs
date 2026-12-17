@@ -15,8 +15,16 @@ const { normalizeEngineLogEntries, normalizeEngineSessionEvents, parseEngineLog 
 const { sessionTimestamp, orderSessionSources } = require("./unified_session_order.cjs");
 const { normalizeOtelEvents } = require("./unified_session_otel.cjs");
 const { getApiProxyEventName } = require("./steering_helpers.cjs");
-const { estimateBaseline, projectModelConfig, resolveDeclaredSubAgentModels } = require("./routing_analytics.cjs");
-const { PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS, PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, isProtectedFirewallPath, normalizeAgentRuntimeOutcome, warningAffectsFirewallPaths } = require("./routing_firewall_paths.cjs");
+const { baselineQuote, estimateBaseline, projectModelConfig, resolveDeclaredSubAgentModels } = require("./routing_analytics.cjs");
+const {
+  PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS,
+  PROTECTED_MODEL_ROUTING_LOG_PATHS,
+  PROTECTED_RECEIPT_PATHS,
+  PROTECTED_TOKEN_USAGE_PATHS,
+  isProtectedFirewallPath,
+  normalizeAgentRuntimeOutcome,
+  warningAffectsFirewallPaths,
+} = require("./routing_firewall_paths.cjs");
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict, safeOutputsContractRejected } = require("./routing_observation.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_retry_session.cjs");
@@ -129,6 +137,9 @@ function mergeSessionSources(sources, engine) {
         /** @type {SessionEvent} */
         const sourceEvent = legacyAgyCheckpoint ? { ...event, type: "agy.checkpoint" } : event;
         const normalized = normalizeUnifiedSessionEvent(fallbackShutdown ? withoutAccountingSnapshot(sourceEvent) : sourceEvent, source.phase, copilotSource);
+        if (event.type === "firewall.token_usage" && isProtectedAgentLog(source, PROTECTED_TOKEN_USAGE_PATHS)) {
+          Object.assign(normalized.data, baselineQuote(event.data));
+        }
         if (source.component === "mcp") delete normalized.data.integrityBelowMinimum;
         if (source.component === "mcp" && source.phase === "agent" && source.path === "mcp-logs/rpc-messages.jsonl" && isIntegrityBelowMinimumDenial(event.data)) {
           normalized.data.integrityBelowMinimum = true;
@@ -231,18 +242,20 @@ function parseEngineSession(content, engine, options = {}) {
   return [...events.filter(event => event.type !== "agent.execution"), ...(execution ? [execution] : [])];
 }
 
-/**
- * Extract protected proxy-written sub-agent selection records from agent-phase
- * firewall routing logs outside the agent container.
- * @param {SessionSource[]} sources
- * @param {SessionEvent[]} warnings
- * @returns {Record<string, any>[]}
- */
+/** @param {SessionSource} source @param {readonly string[]} paths */
+function isProtectedAgentLog(source, paths) {
+  return source.component === "firewall" && source.phase === "agent" && isProtectedFirewallPath(source.path, paths);
+}
+
+/** @param {SessionSource[]} sources @param {readonly string[]} paths @param {string} type */
+function protectedProxyRecords(sources, paths, type) {
+  return sources.filter(source => isProtectedAgentLog(source, paths)).flatMap(source => source.events.filter(event => event.type === type).map(event => event.data));
+}
+
+/** @param {SessionSource[]} sources @param {SessionEvent[]} warnings */
 function protectedSubAgentSelections(sources, warnings) {
   if (warnings.some(event => warningAffectsFirewallPaths(event.data?.path, PROTECTED_MODEL_ROUTING_LOG_PATHS))) return [];
-  return sources
-    .filter(source => source.component === "firewall" && source.phase === "agent" && isProtectedFirewallPath(source.path, PROTECTED_MODEL_ROUTING_LOG_PATHS))
-    .flatMap(source => source.events.filter(event => event.type === "firewall.model_routing" && event.data?.stage === "subagent_selection").map(event => event.data));
+  return protectedProxyRecords(sources, PROTECTED_MODEL_ROUTING_LOG_PATHS, "firewall.model_routing").filter(record => record.stage === "subagent_selection");
 }
 
 /**
@@ -1252,10 +1265,14 @@ function collectUnifiedSession({
       report(metadata, "invalid_model_config", undefined);
     } else {
       infoSource.events.push({ type: "model.config", data: config });
-      const firewall = sources.filter(source => source.component === "firewall" && source.phase === "agent");
-      const proxyRecords = type => firewall.flatMap(source => source.events.filter(event => event.type === type).map(event => event.data));
       const effectiveSubAgentModels = resolveDeclaredSubAgentModels(runInfo.sub_agent_models, protectedSubAgentSelections(sources, warnings));
-      const estimate = estimateBaseline({ config, subAgentModels: effectiveSubAgentModels, tokenUsage: proxyRecords("firewall.token_usage"), routing: proxyRecords("firewall.model_routing") });
+      const estimate = estimateBaseline({
+        config,
+        subAgentModels: effectiveSubAgentModels,
+        tokenUsage: protectedProxyRecords(sources, PROTECTED_TOKEN_USAGE_PATHS, "firewall.token_usage"),
+        routing: protectedProxyRecords(sources, PROTECTED_MODEL_ROUTING_LOG_PATHS, "firewall.model_routing"),
+      });
+      if (estimate && warnings.some(event => warningAffectsFirewallPaths(event.data?.path, [...PROTECTED_TOKEN_USAGE_PATHS, ...PROTECTED_MODEL_ROUTING_LOG_PATHS]))) estimate.complete = false;
       if (estimate) routingEstimates.push({ type: "model.baseline_estimate", data: estimate });
     }
   }
@@ -1363,12 +1380,13 @@ function collectUnifiedSession({
   // Do not accept collector-owned evidence from native or agent-supplied event streams.
   for (const source of sources) {
     const isLegacyAgyCheckpoint = event => event.type === "session.checkpoint" && source.component === "agent" && engine === "agy" && isLegacyAgyCheckpointData(event);
-    const isProtectedFirewallSource = paths => source.component === "firewall" && source.phase === "agent" && isProtectedFirewallPath(source.path, paths);
     const isSpoofed = event =>
       (event.type === "session.checkpoint" && !isLegacyAgyCheckpoint(event)) ||
+      event.type === "model.baseline_estimate" ||
+      (event.type === "model.config" && source !== infoSource) ||
       event.type === "routing.observation" ||
-      (event.type === "firewall.agent_runtime_outcome" && !isProtectedFirewallSource(PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS)) ||
-      (isAdaptiveRoutingReceiptType(event.type) && !isProtectedFirewallSource(PROTECTED_RECEIPT_PATHS)) ||
+      (event.type === "firewall.agent_runtime_outcome" && !isProtectedAgentLog(source, PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS)) ||
+      (isAdaptiveRoutingReceiptType(event.type) && !isProtectedAgentLog(source, PROTECTED_RECEIPT_PATHS)) ||
       isStructuralDiffEventType(event.type) ||
       event.type.startsWith("structural_diff.") ||
       (event.type === "connector.azure_token_broker" && !brokerSources.has(source));

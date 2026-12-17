@@ -26,6 +26,7 @@ func TestSizeAliasRouting(t *testing.T) {
 			compiled := compileDefaultRoutingSource(t, source)
 			objective, _ := routedObjective(t, compiled)
 			require.Equal(t, tc.mode, objective["mode"])
+			require.Contains(t, compiled.lock, `GH_AW_INFO_MODEL: "`+tc.alias+`"`)
 			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_PROVIDER: "`+tc.provider+`"`)
 			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "helper"`)
 		})
@@ -95,6 +96,28 @@ func TestSizeAliasRouting(t *testing.T) {
 		require.Equal(t, "large?effort=high", compiled.data.Model)
 		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "helper"`)
 	})
+}
+
+func TestRoutedBaselineAuthoredModelMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		name, model string
+		authored    bool
+	}{
+		{"omitted", "", false},
+		{"auto", "model: auto\n", true},
+		{"agent", "model: agent\n", true},
+		{"pin", "model: gpt-5.4\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			compiled := compileDefaultRoutingSource(t, routerValueBase+"engine:\n  id: copilot\n  model-routing:\n    goal: cost\n    mode: balanced\n"+tc.model+"---\nMain.\n")
+			require.NoError(t, compiled.err)
+			if tc.authored {
+				require.Contains(t, compiled.lock, `GH_AW_INFO_MODEL_AUTHORED: "true"`)
+			} else {
+				require.NotContains(t, compiled.lock, "GH_AW_INFO_MODEL_AUTHORED")
+			}
+		})
+	}
 }
 
 func TestInlineSubAgentRouterValues_CompiledEngines(t *testing.T) {

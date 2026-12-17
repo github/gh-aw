@@ -58,8 +58,7 @@ func (c *compilerInputs) validateExpressions(workflowData *WorkflowData, markdow
 		// so they are counted and consistently formatted with all other warnings.
 		for _, w := range subAgentWarnings {
 			expressionValidationLog.Printf("%s", w)
-			c.emitDiagnostic(console.FormatWarningMessageStderr(w))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(console.FormatWarningMessageStderr(w))
 		}
 		if err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
@@ -151,8 +150,7 @@ func warnPromptTmpPaths(content string) string {
 // references /tmp/ or /tmp/gh-aw/ instead of the recommended /tmp/gh-aw/agent/ root.
 func (c *compilerInputs) validatePromptTmpPaths(workflowData *WorkflowData, markdownPath string) {
 	if msg := warnPromptTmpPaths(workflowData.Prompt.MarkdownContent); msg != "" {
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", msg))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
 	}
 }
 
@@ -176,8 +174,7 @@ func (c *compilerInputs) validateFeatureConfig(workflowData *WorkflowData, markd
 		return "", formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if message := codexDaybreakBlueAWFVersionWarning(workflowData); message != "" {
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 	}
 
 	for feature := range features {
@@ -328,8 +325,7 @@ func (c *compilerInputs) warnLegacyBehaviorInstallationCooldown(definition *Engi
 		"engine definition %q uses deprecated behaviors.installation.cooldown, which is ignored; set workflow engine.cooldown instead (0 disables cooldown, including in strict mode)",
 		definition.ID,
 	)
-	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-	c.IncrementWarningCount()
+	c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 }
 
 //nolint:largefunc // Keep the ordered core validation table and its dispatch together.
@@ -387,8 +383,7 @@ func (c *compilerInputs) validateCoreToolConfiguration(engines engineBinding, wo
 		if c.effectiveStrictMode() {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", err.Error()))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", err.Error()))
 	}
 	workflowLog.Printf("Validating BYOK provider host firewall coverage")
 	if err := c.validateBYOKProviderHostAllowlist(engines, c.applyCompileTimeSamplesPolicy(workflowData), markdownPath); err != nil {
@@ -413,8 +408,7 @@ func (c *compilerInputs) validateCoreToolConfiguration(engines engineBinding, wo
 
 func (c *compilerInputs) validateStaticEnclaveGitHubScopeOverrideWarning(workflowData *WorkflowData) {
 	if warning := staticEnclaveGitHubScopeOverrideWarning(workflowData); warning != "" {
-		c.emitDiagnostic(console.FormatWarningMessageStderr(warning))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessageStderr(warning))
 	}
 }
 
@@ -1105,13 +1099,12 @@ func (c *compilerInputs) emitSamplesCoverageWarnings(workflowData *WorkflowData,
 	if len(missing) == 0 {
 		return
 	}
-	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
+	c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
 		fmt.Sprintf("samples replay is enabled but no samples are configured for: %s. "+
 			"These safe outputs will not be exercised — the replay driver replaces the agent, "+
 			"so the run succeeds without producing any output for them. "+
 			"Add a `samples:` list under each safe output to replay it deterministically.",
 			strings.Join(missing, ", "))))
-	c.IncrementWarningCount()
 }
 
 func parseEnvYAMLSection(envYAML string) map[string]any {

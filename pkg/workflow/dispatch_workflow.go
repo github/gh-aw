@@ -54,8 +54,7 @@ func (c *compilerInputs) warnWorkflowRunDispatchToken(data *WorkflowData, markdo
 	if conditionalFallback {
 		message += " Alternatively, set the GH_AW_GITHUB_TOKEN secret to a PAT with Actions: write."
 	}
-	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-	c.IncrementWarningCount()
+	c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 }
 
 // parseDispatchWorkflowConfig handles dispatch-workflow configuration
