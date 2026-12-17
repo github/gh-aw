@@ -48,9 +48,13 @@ type leanToolEvidence struct {
 }
 
 type leanUsageEvidence struct {
-	Input    *float64 `json:"input"`
-	Output   *float64 `json:"output"`
-	Duration *float64 `json:"duration"`
+	Input              *float64 `json:"input"`
+	Output             *float64 `json:"output"`
+	Duration           *float64 `json:"duration"`
+	Provider           string   `json:"provider,omitempty"`
+	CacheRead          *float64 `json:"cacheRead,omitempty"`
+	CacheCreation      *float64 `json:"cacheCreation,omitempty"`
+	InputIncludesCache *bool    `json:"inputIncludesCache,omitempty"`
 }
 
 type leanGraderCase struct {
@@ -79,8 +83,10 @@ func (outcome graderOutcome) String() string {
 	return fmt.Sprintf("%s value=%s status=%s passed=%s", outcome.ID, value, outcome.Status, passed)
 }
 
-func leanUsage(input, output, duration float64) leanUsageEvidence {
-	return leanUsageEvidence{Input: new(input), Output: new(output), Duration: new(duration)}
+func leanInclusiveUsage(input, output, duration float64) leanUsageEvidence {
+	return leanUsageEvidence{
+		Input: new(input), Output: new(output), Duration: new(duration), InputIncludesCache: new(true),
+	}
 }
 
 func leanCompletedTool(name, key string, failed bool) leanToolEvidence {

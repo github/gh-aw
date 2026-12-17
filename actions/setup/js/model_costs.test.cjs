@@ -70,7 +70,7 @@ describe("model_costs.cjs", () => {
       reasoningTokens: 25,
     });
 
-    expect(aic).toBeCloseTo(0.54825, 6);
+    expect(aic).toBeCloseTo(0.66825, 6);
   });
 
   it("formats AI Credits with their existing precision", async () => {
@@ -242,16 +242,16 @@ describe("model_costs.cjs", () => {
     expect(aic).toBeCloseTo(0.336, 6);
   });
 
-  it("keeps inclusive input at least as large as cache reads when provider defaults apply", async () => {
+  it("adds Anthropic cache tokens to the uncached input when no explicit flag is present", async () => {
     const { computeInclusiveInputTokens } = await import("./model_costs.cjs");
     expect(
       computeInclusiveInputTokens({
         provider: "anthropic",
-        inputTokens: 38719,
-        cacheReadTokens: 112640,
-        cacheWriteTokens: 0,
+        inputTokens: 3,
+        cacheReadTokens: 25589,
+        cacheWriteTokens: 689,
       })
-    ).toBe(112640);
+    ).toBe(26281);
   });
 
   it("uses explicit inclusive cache semantics when present", async () => {

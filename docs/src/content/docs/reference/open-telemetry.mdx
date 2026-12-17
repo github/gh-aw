@@ -5,12 +5,17 @@ sidebar:
   order: 340
 ---
 
+import { Image } from 'astro:assets';
+import openTelemetryFlow from '../../../assets/diagrams/open-telemetry-2026-12-14.svg';
+
 OpenTelemetry is the observability layer for GitHub Agentic Workflows. It lets workflows export traces and spans to an external backend, and it gives workflows a way to read that telemetry back when they need to inspect behavior across runs.
 
 This guide covers the two ways gh-aw uses OpenTelemetry:
 
 - [Write-side OTLP](#write-telemetry-through-otlp) sends new workflow spans to a backend such as Sentry.
 - [Read-side MCP](#read-telemetry-through-mcp) lets a workflow query traces and spans that already exist in that backend.
+
+<Image src={openTelemetryFlow} alt="A workflow run writes spans through the OTLP exporter to a telemetry backend, and the workflow later reads those traces back through MCP." />
 
 Keep reusable telemetry setup in [shared workflow files](/gh-aw/reference/imports/) when multiple workflows use the same configuration.
 

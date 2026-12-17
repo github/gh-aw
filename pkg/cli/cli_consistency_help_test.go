@@ -33,10 +33,28 @@ func TestCLIHelpClarifiesToolsAndFilters(t *testing.T) {
 	assert.Equal(t, "use --only-dry-run to filter workflow runs", logsCmd.Flags().Lookup("dry-run").Deprecated)
 	assert.Contains(t, NewDeployCommand(validateEngineStub).Long, "hidden --pr alias")
 	assert.Contains(t, NewEditCommand().Long, "typed bindings")
+	assert.Contains(t, NewEditCommand().Long, `positional "path: value"`)
+	assert.Contains(t, NewEditCommand().Long, `"path=value"`)
 
 	for _, cmd := range []*cobra.Command{NewLogsCommand(), NewForecastCommand(), NewTrialCommand(validateEngineStub)} {
 		assert.Contains(t, cmd.UsageString(), "--timeout minutes|duration")
 	}
+}
+
+func TestRestrictedRepositoryFlagHelp(t *testing.T) {
+	t.Parallel()
+
+	env := NewEnvCommand()
+	for _, name := range []string{"get", "update", "otel"} {
+		cmd, _, err := env.Find([]string{name})
+		require.NoError(t, err)
+		flag := cmd.Flags().Lookup("repo")
+		require.NotNil(t, flag)
+		assert.Contains(t, flag.Usage, repoNoHostUsage)
+	}
+	assert.Contains(t, newEnvOTELCommand().Flags().Lookup("repo").Usage, "repeatable")
+	assert.Contains(t, repoNoHostUsage, "owner/repo format only")
+	assert.Contains(t, repoNoHostUsage, "select the host separately with GH_HOST")
 }
 
 func TestCLIValueAndExperimentsDocsOptions(t *testing.T) {

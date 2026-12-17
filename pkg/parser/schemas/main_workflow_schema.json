@@ -3412,6 +3412,11 @@
           "description": "Mark the workflow as one that is intentionally expected to fail (e.g., guardrail stress-tests). Workflows tagged with features.intentional-failure: true are excluded from fleet-health and prod-main success-rate rollups so they do not depress real-regression baselines.",
           "examples": [true, false]
         },
+        "draft-issues": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable the experimental Draft repository issue status for create-issue and set-issue-status. Set this flag in the main workflow, not an import."
+        },
         "samples": {
           "type": "boolean",
           "default": false,
@@ -6855,6 +6860,10 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "draft": {
+                  "type": "boolean",
+                  "description": "Enforce creation with the native Draft issue status when true, or disallow that status when false. True requires features.draft-issues: true in the main workflow. When omitted, planning-status and allowed-statuses control status selection."
                 },
                 "planning-status": {
                   "$ref": "#/$defs/issuePlanningStatus",

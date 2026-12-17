@@ -270,7 +270,7 @@ Test.
 		var result nativeGraderResult
 		require.NoError(t, json.Unmarshal([]byte(output), &result))
 		require.Equal(t, new(9.0), result.Value)
-		require.Equal(t, nativeImplementation{ID: "gh-aw/graders", Version: 2}, result.Implementation)
+		require.Equal(t, nativeImplementation{ID: "gh-aw/graders", Version: 3}, result.Implementation)
 
 		_, err = replay(t, "token-accounting-coverage")
 		require.ErrorContains(t, err, "node is required")

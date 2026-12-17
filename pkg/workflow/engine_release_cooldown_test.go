@@ -372,6 +372,20 @@ func TestEngineReleaseCooldownNPMStreamingMetadata(t *testing.T) {
 	assert.Equal(t, time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), published)
 }
 
+func TestEngineReleaseCooldownNPMRejectsDeepNesting(t *testing.T) {
+	depth := maxNPMMetadataDepth + 2
+	nested := strings.Repeat("[", depth) + strings.Repeat("]", depth)
+	body := `{"name":"@openai/codex","dist-tags":` + nested + `,"time":{"1.2.3":"2020-01-01T00:00:00Z"}}`
+	_, err := parseNPMReleaseTime(strings.NewReader(body), "@openai/codex", "1.2.3")
+	require.ErrorContains(t, err, "nested too deeply")
+
+	shallow := strings.Repeat("[", 8) + strings.Repeat("]", 8)
+	body = `{"name":"@openai/codex","dist-tags":` + shallow + `,"time":{"1.2.3":"2020-01-01T00:00:00Z"}}`
+	published, err := parseNPMReleaseTime(strings.NewReader(body), "@openai/codex", "1.2.3")
+	require.NoError(t, err)
+	assert.Equal(t, time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), published)
+}
+
 func TestEngineReleaseCooldownDetection(t *testing.T) {
 	c := newCooldownTestCompiler()
 	days := 7

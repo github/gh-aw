@@ -9,7 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func (c *Compiler) applyBuiltinJobPreSteps(data *WorkflowData) error {
+func (c *Compiler) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowData) error {
 	if data == nil || data.Jobs == nil {
 		return nil
 	}
@@ -51,7 +51,7 @@ func (c *Compiler) applyBuiltinJobPreSteps(data *WorkflowData) error {
 			}
 		}
 
-		job, exists := c.jobManager.GetJob(targetJobName)
+		job, exists := jobs.GetJob(targetJobName)
 		if !exists {
 			continue
 		}

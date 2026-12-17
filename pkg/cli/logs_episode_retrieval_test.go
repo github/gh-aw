@@ -594,6 +594,18 @@ func TestEpisodeRetrievalCompactArchiveGuards(t *testing.T) {
 		require.NoError(t, writer.Close())
 		require.ErrorContains(t, extractEpisodeArtifact(context.Background(), data.Bytes(), t.TempDir()), tc.want)
 	}
+	var manyEntries bytes.Buffer
+	manyWriter := zip.NewWriter(&manyEntries)
+	for i := 0; i <= maxZipEntryCount; i++ {
+		_, err := manyWriter.Create(fmt.Sprintf("e%d", i))
+		require.NoError(t, err)
+	}
+	require.NoError(t, manyWriter.Close())
+	extractDir := t.TempDir()
+	require.ErrorContains(t, extractEpisodeArtifact(context.Background(), manyEntries.Bytes(), extractDir), "too many entries")
+	extracted, err := os.ReadDir(extractDir)
+	require.NoError(t, err)
+	require.Empty(t, extracted, "entry-count guard must reject the archive before extracting anything")
 	f := newEpisodeRetrievalFixture(t)
 	f.add("org/one", 2, "canonical", "org/one", 2)
 	request := func(ctx context.Context, host, endpoint string) ([]byte, error) {
@@ -603,7 +615,7 @@ func TestEpisodeRetrievalCompactArchiveGuards(t *testing.T) {
 		}
 		return f.request(ctx, host, endpoint)
 	}
-	_, err := retrieveEpisodeLogs(context.Background(), episodeRetrievalTestOptions(t), request)
+	_, err = retrieveEpisodeLogs(context.Background(), episodeRetrievalTestOptions(t), request)
 	require.ErrorContains(t, err, "archive limit")
 	require.Len(t, f.calls, 2)
 }

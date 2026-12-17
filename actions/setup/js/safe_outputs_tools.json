@@ -2344,14 +2344,14 @@
   },
   {
     "name": "push_repo_memory",
-    "description": "Validate repo-memory files are within configured size limits before the workflow completes. Call this after writing files to memory to check that the total size is within limits. Returns an error if files are too large, with guidance on how to reduce memory size so the memory can be saved successfully.",
+    "description": "Validate repo-memory files are within configured size limits before the workflow completes. Call this after writing files to memory to check that the total size is within limits. Returns an error if files are too large, with guidance on how to reduce memory size so the memory can be saved successfully. Usually call with no arguments: memory_id is optional and defaults to 'default', which is the directory name under /tmp/gh-aw/repo-memory/.",
     "inputSchema": {
       "type": "object",
       "required": [],
       "properties": {
         "memory_id": {
           "type": "string",
-          "description": "Memory identifier to validate. Defaults to 'default' if not specified.",
+          "description": "Optional. Memory identifier to validate: the directory name under /tmp/gh-aw/repo-memory/ (usually 'default'). Defaults to 'default' if not specified. Do NOT use the repo-memory branch-name suffix (e.g. from memory/<suffix>), the workflow name, or any other guess; an unknown ID fails with the list of available IDs.",
           "x-synonyms": ["memoryId"]
         }
       },
