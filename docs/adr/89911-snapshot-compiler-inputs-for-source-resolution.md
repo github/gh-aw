@@ -1,6 +1,6 @@
 # Snapshot compiler inputs for source resolution
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-17
 - **PR:** [#89911](https://github.com/github/gh-aw/pull/89911)
@@ -8,55 +8,23 @@
 
 ## Context
 
-The compiler has three kinds of source resolution that build a short-lived `Compiler` from the host:
-
-- Full workflow parsing (`workflowResolver` in `compiler_orchestrator_workflow.go`).
-- Engine inspection (`resolveEffectiveEngineConfig` in `engine_resolution.go`).
-- Continuation target inspection (`workQueueWorkerContinuationRoute` in `request_continuation.go`).
-
-Before this change, each path copied host settings by hand. Full parsing used a shared `sourceResolver` field list and then assigned about fifteen more fields. Engine inspection used a separate, shorter field list. The two lists were not the same. For example, the engine list did not set `defaultGHHost`, `actionMode`, `repositoryPins`, or `dryRun`, which full parsing set separately. The PR evidence does not show whether these omissions were defects.
-
-Compilation and parallel workers already had protection. `CloneForWorker()` copies fields explicitly, and `TestCompilerWorkerFieldOwnership` fails when a new `Compiler` field is not classified. Parsing and inspection had no equivalent guard, so a new host setting could reach compilation but be missing from inspection (the problem described in #89907).
-
-Each resolution also has forces that a shared copy must not break:
-
-- Each file needs fresh direct-read tracking and its own file identity and import-cache context.
-- Full parses must accumulate their own totals and diagnostics, merge them on exit (including on failure), and share tip deduplication.
-- Engine inspection must share batch feature-usage counts but keep its own totals.
-- Continuation inspection must share the enclosing report and diagnostic destination.
-- Worker output must be deferred only for full parses.
-- The public compiler API and generated lock output must not change.
+Compilation snapshots the host's settings, but parsing and inspection copied them from two manual lists. A new option could disappear from source resolution without a failing test. Copying the entire host instead would carry over the previous file's reads and could count warnings twice when a parse returns.
 
 ## Decision
 
-Resolvers copy the host settings from one snapshot instead of listing fields by hand:
+Copy `compilerInputs` by value and replace file identity and direct reads. Leave prior manifests, permission-warning history and allowed-domain caches on the host. Reuse the configured import handle: replacing it would lose worker include observations and protected verification's local root and dependencies.
 
-- `compilerInputs.sourceResolver(file)` copies the whole `compilerInputs` struct by value. It then sets the per-request state: file identity, a fresh `workflowReads` recorder, and empty prior-manifest, permission-warning, and allowed-domain caches.
-- Three named constructors express each caller's contract on top of that snapshot:
-  - `workflowResolver` (full parse) binds the request on the shared import cache, uses a fresh batch state, and shares tip deduplication. Its worker output stays deferred.
-  - `engineResolver` (engine inspection) uses a fresh batch state, shares only feature-usage counts, and clears worker and action-pin-warning deferral.
-  - `inspectionResolver` (continuation inspection) clears worker and action-pin-warning deferral and turns off `forceStaged`. It shares the enclosing batch state and diagnostic destination.
-- Workers keep their explicit `CloneForWorker()` copy. That copy is still guarded by `TestCompilerWorkerFieldOwnership`.
-- A shared `compilerFields` helper enumerates every `Compiler` field. `TestCompilerResolverFieldOwnership` requires each field to be classified for the parse, engine, and target resolvers, and its `default` case fails the test for any unclassified field.
-- `pkg/workflow/README.md` documents the ownership rule: a new `Compiler` field must be classified in both ownership tests and exercised with a non-default value.
+- File and string parsing bind the file request and restore the host context on exit. They keep deferred worker output and share tip suppression, but merge their own counts and diagnostics exactly once, even on failure.
+- Both inspections follow the request already bound to the cache. They keep the diagnostic destination without scheduling worker effects or forcing the inspected target into staged mode. Continuation inspection shares the enclosing report. Engine inspection shares only feature counts.
+
+Inspection inherits configured strictness. Temporary validation overrides affect the disposable resolver, not the host. The host owns action-cache initialization and the one-time refresh. Inspections may see prepared lookup services but do not refresh them, approve updates or emit workflows.
 
 ## Alternatives Considered
 
-1. **Keep hand-maintained field lists per caller and rely on review.** This is the state before the PR. It already produced different lists for full parsing and engine inspection, and it gives no test signal when a new field is left out.
-2. **Extend the explicit-copy pattern from `CloneForWorker()` to every resolver.** This would give each resolver its own copy list, with the ownership test as a backstop. It would still require every resolver to be edited when a field is added, and it keeps the duplicated lists that the change removes.
-
-Splitting the shared settings struct into additional layers was excluded by the issue's non-goals, so it is not considered here.
+Explicit lists with an ownership test could detect omissions but would still duplicate settings. An explicit copy remains appropriate for parallel workers: each attempt needs private mutable state and a separate import handle. A deep copy for resolution would break the active request's import tracking.
 
 ## Consequences
 
-Positive:
+New settings reach resolution by default. A value copy still shares maps and pointers, so contributors must classify each field in both `TestCompilerResolverFieldOwnership` and `TestCompilerWorkerFieldOwnership`. The public API, validation order and generated locks stay unchanged.
 
-- A new `compilerInputs` field reaches full parsing, engine inspection, and continuation inspection by default. The ownership test fails until the field is classified for each resolver, so it cannot default to zero silently.
-- The hand-copied field lists in `sourceResolver` and `workflowResolver` are replaced by one snapshot. The three resolvers differ only in their documented overrides.
-- Test coverage now includes resolution as well as worker clones, using a fixture with non-default values.
-
-Negative:
-
-- Copying by value means that any new field holding mutable state is shared by every resolver unless `sourceResolver` resets it. Correctness depends on the ownership tests and review, not on the type system.
-- Each new `Compiler` field must be classified in two ownership tests, which adds maintenance cost for every new setting.
-- Workers still use their own explicit copy in `CloneForWorker()`. The snapshot pattern is not yet used for all four paths.
+Reviewed by the PR author.
