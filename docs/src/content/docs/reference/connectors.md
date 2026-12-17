@@ -20,7 +20,7 @@ Each integration includes an example and its credential and resource requirement
 | Use case | Integrations |
 | --- | --- |
 | Issues and tasks | [Linear](#linear), [Jira](#jira), [Azure DevOps](#azure-devops), [GitLab](#gitlab), [Asana](#asana) |
-| Conversations and knowledge | [Slack](#slack), [Microsoft Teams](#microsoft-teams), [Confluence](#confluence), [Notion](#notion) |
+| Conversations and knowledge | [Slack](#slack), [Microsoft Teams](#microsoft-teams), [Confluence](#confluence), [Notion](#notion), [SharePoint](#sharepoint) |
 | Incidents and support | [Sentry](#sentry), [ServiceNow](#servicenow), [PagerDuty](#pagerduty), [Datadog](#datadog), [Azure Monitor](#azure-monitor), [Zendesk](#zendesk) |
 | Research and retrieval | [Microsoft Web IQ](#microsoft-web-iq), [Foundry IQ](#foundry-iq) |
 | Data and analytics | [Azure Databricks](#azure-databricks) |
@@ -183,6 +183,7 @@ credential references are removed from the agent snapshot.
 | Linear | `tools.linear: [get-issue]` | `linear-add-comment` | One reader and one effect |
 | Jira | `tools.jira: {personal: [getJiraIssue]}` | `jira-add-comment` | One reader and one effect |
 | Azure DevOps | `tools.azure-devops: [get-work-item-description]` | `azure-devops-comment-on-work-item` | One reader and one effect |
+| SharePoint | `tools.sharepoint: [get-page]` | `create-issue` (GitHub handoff) | One modern site-page reader; no SharePoint writer |
 | Azure Monitor | `tools.azure-monitor: [get-activity-count]` | `create-issue` (GitHub handoff) | One fixed GET reader; no Azure writer |
 | Web IQ | `tools.azure-web-iq: {search: [web]}` | `create-issue` (GitHub handoff) | One native reader; no provider writer |
 | Foundry IQ | `tools.azure-foundry-iq: {knowledge-base: [knowledge_base_retrieve]}` | GitHub `create-issue`, staged | One read-only native method; no provider writer |
@@ -226,6 +227,7 @@ duplicate detection.
 | Slack | Short-thread decisions, action items and open questions | [slack-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/slack-golden.md) |
 | Teams | Approved root-message action items to a GitHub follow-up | [teams-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/teams-golden.md) |
 | Confluence | Deployment/rollback runbook readiness review with a deduplicated follow-up | [confluence-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/confluence-golden.md) |
+| SharePoint | Modern site-page runbook review with one staged GitHub handoff | [sharepoint-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/sharepoint-golden.md) |
 | Sentry | Known-error diagnostic evidence to an engineering investigation | [sentry-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/sentry-golden.md) |
 | ServiceNow | On-call incident shift handoff combining operator facts and record metadata | [servicenow-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/servicenow-golden.md) |
 | GitLab | Open/draft merge-request intake and human-review handoff | [gitlab-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/gitlab-golden.md) |
@@ -1243,6 +1245,38 @@ perform no space-membership preflight.
 linked pages, or attachments. The writes contain a fixed title and paragraph, not generated runbooks or review
 findings, so the golden proposes a deduplicated GitHub follow-up. Read the `<authentication>` guidance: OAuth
 audience, consent, cloud discovery, ACLs, and renewal are prerequisites.
+
+### SharePoint
+
+Declaration: `.github/workflows/connectors/sharepoint.md`.
+
+The bundled declaration is available as `uses: connector:sharepoint`.
+
+Read one approved modern SharePoint site page's `canvasLayout` and stage at
+most one GitHub follow-up. The reader calls Microsoft Graph v1.0
+`GET /sites/{site-id}/pages/{page-id}/microsoft.graph.sitePage?$expand=canvasLayout`.
+Select `tools.sharepoint: [get-page]`; approve `graph.microsoft.com` in
+`network.allowed` and bind exact site and page IDs. The included
+[source-only consumer](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/sharepoint-golden.md)
+is a manual runbook-review specimen, not an installed workflow.
+
+The reader uses GitHub workload identity federation to an Entra application.
+Microsoft documents `Sites.Read.All` as the least-privileged application
+permission for this API; it remains tenant-wide. Connector grants restrict
+selected calls but do not narrow the application's provider-side role. The
+site and page grants are independent, so verify their relationship externally.
+The token uses the application permission assignment through the Graph
+`/.default` scope, as required by the
+[client credentials flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow).
+No token secret, delegated login, SharePoint writer, file download, search,
+list enumeration, attachment read, or event ingress is configured.
+
+`canvasLayout` is structured page data, not normalized plain text. Web parts
+vary, and linked or embedded content is not fetched. Treat it as untrusted
+evidence; do not infer that information absent from one page is absent from
+SharePoint. Confirm the GitHub issue audience may receive any proposed summary.
+The fixture stages the GitHub effect only; staging does not suppress the
+SharePoint read or prove that an issue was published.
 
 ### Foundry IQ
 

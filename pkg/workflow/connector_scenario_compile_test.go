@@ -38,6 +38,7 @@ var connectorCompilerScenarios = []connectorCompilerScenario{
 	{"slack", []string{"read-thread"}, "SLACK_READ_TOKEN", "slack-reply-in-thread"},
 	{"teams", []string{"get-channel-message"}, "TEAMS_GRAPH_READ_ACCESS_TOKEN", "create-issue"},
 	{"confluence", []string{"get-page"}, "CONFLUENCE_READ_ACCESS_TOKEN", "create-issue"},
+	{"sharepoint", []string{"get_page"}, "", "create-issue"},
 	{"sentry", []string{"sentry__get_issue_details"}, "SENTRY_MCP_OAUTH_TOKEN", "create-issue"},
 	{"servicenow", []string{"get-incident"}, "SERVICENOW_READ_TOKEN", "servicenow-append-incident-work-note"},
 	{"gitlab", []string{"gitlab_get_merge_request"}, "GITLAB_READ_TOKEN", "gitlab-add-merge-request-note"},
@@ -316,11 +317,19 @@ func prepareConnectorScenario(t *testing.T, scenario connectorCompilerScenario, 
 		imports := consumer.Frontmatter["imports"].([]any)
 		for _, raw := range imports {
 			entry := raw.(map[string]any)
-			if entry["uses"] == declarationPath {
+			if entry["uses"] == declarationPath || entry["uses"] == "connector:"+scenario.provider {
 				entry["uses"] = "github/gh-aw/" + declarationPath + "@" + revision
 			}
 		}
 	} else {
+		if mutate != nil {
+			for _, raw := range consumer.Frontmatter["imports"].([]any) {
+				entry := raw.(map[string]any)
+				if entry["uses"] == "connector:"+scenario.provider {
+					entry["uses"] = declarationPath
+				}
+			}
+		}
 		local := filepath.Join(root, declarationPath)
 		require.NoError(t, os.MkdirAll(filepath.Dir(local), 0700))
 		require.NoError(t, os.WriteFile(local, []byte(declarationSource), 0600))

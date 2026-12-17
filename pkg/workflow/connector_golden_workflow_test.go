@@ -84,13 +84,19 @@ func TestConnectorShortNameGoldenWorkflows(t *testing.T) {
 			require.NoError(t, err)
 			localImport := ".github/workflows/connectors/" + scenario.provider + ".md"
 			text := string(source)
-			matches := 0
-			for _, quote := range []string{"", `"`} {
-				old := "uses: " + quote + localImport
-				matches += strings.Count(text, old)
-				text = strings.Replace(text, old, "uses: "+quote+"connector:"+scenario.provider, 1)
+			bundledImport := "uses: connector:" + scenario.provider
+			quotedBundledImport := `uses: "connector:` + scenario.provider + `"`
+			if strings.Contains(text, bundledImport) || strings.Contains(text, quotedBundledImport) {
+				require.Equal(t, 1, strings.Count(text, bundledImport)+strings.Count(text, quotedBundledImport))
+			} else {
+				matches := 0
+				for _, quote := range []string{"", `"`} {
+					old := "uses: " + quote + localImport
+					matches += strings.Count(text, old)
+					text = strings.Replace(text, old, "uses: "+quote+"connector:"+scenario.provider, 1)
+				}
+				require.Equal(t, 1, matches)
 			}
-			require.Equal(t, 1, matches)
 			source = []byte(text)
 
 			root := t.TempDir()
