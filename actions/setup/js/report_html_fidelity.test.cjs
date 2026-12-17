@@ -249,6 +249,42 @@ describe("report HTML import boundary", () => {
     expect(renderReport(parse("<kbd>\\&amp;nbsp;</kbd>")).body).toBe("<kbd>&amp;nbsp;</kbd>\n");
   });
 
+  it.each([
+    ["`&amp;nbsp; &amp;mdash; &amp;ndash;`", "`&nbsp; &mdash; &ndash;`\n"],
+    ["![&amp;nbsp; &amp;mdash;](https://github.com/image?x=&amp;ndash;)", "![&amp;nbsp; &amp;mdash;](https://github.com/image?x=&amp;ndash;)\n"],
+    ["[link](https://github.com/path?x=&amp;nbsp;&y=&amp;mdash;)", "[link](https://github.com/path?x=&amp;nbsp;&y=&amp;mdash;)\n"],
+    ['<img src="https://github.com/image" alt="&amp;ndash;">', "![&amp;ndash;](https://github.com/image)\n"],
+    ['<span title="&amp;nbsp;">literal</span>', '&lt;span title="&amp;nbsp;"&gt;literal&lt;/span&gt;\n'],
+    ["<https://github.com/path?x=&amp;mdash;>", "[https://github.com/path?x=&amp;mdash;](https://github.com/path?x=&amp;mdash;)\n"],
+    ["https://github.com/path?x=&amp;nbsp;", "[https://github.com/path?x=&amp;nbsp;](https://github.com/path?x=&amp;nbsp;)\n"],
+    ["![&amp;nbsp;](https://outside.invalid/image)", "&amp;nbsp; (image unavailable: URL must use an allowed HTTPS domain)\n"],
+  ])("restores escaped entities in whole inline captures: %s", (source, expected) => {
+    for (const input of [source, source, expected]) {
+      const parsed = parse(input);
+      expect(JSON.stringify(parsed)).not.toContain("gh-aw-literal-entity-");
+      const body = renderReport(parsed).body;
+      expect(body).toBe(expected);
+      expect(body).not.toContain("gh-aw-literal-entity-");
+    }
+  });
+
+  it("keeps literal entity-looking URL query values in rendered Markdown", () => {
+    const body = renderReport(parse("[link](https://github.com/path?x=&amp;nbsp;)")).body;
+    const link = new Parser().parse(body).firstChild.firstChild;
+    expect(link.destination).toBe("https://github.com/path?x=&nbsp;");
+  });
+
+  it("still redacts secrets and rejects untrusted destinations in captured fields", () => {
+    vi.stubEnv("GH_AW_SECRET_NAMES", "ENTITY_FIXTURE");
+    vi.stubEnv("SECRET_ENTITY_FIXTURE", "sensitive-entity-fixture");
+    const body = renderReport(parse("`sensitive-entity-fixture &amp;nbsp;` ![sensitive-entity-fixture &amp;mdash;](https://github.com/image) [link](https://github.com@outside.invalid/?x=&amp;ndash;)")).body;
+    expect(body).not.toContain("sensitive-entity-fixture");
+    expect(body).not.toContain("gh-aw-literal-entity-");
+    expect(body).not.toContain("outside.invalid");
+    expect(body).toContain("[REDACTED]");
+    expect(body).toContain("link unavailable");
+  });
+
   it("does not consume user text that resembles the private literal-entity marker", () => {
     const marker = "\uE000gh-aw-literal-entity-0\uE001";
     expect(parseReportMarkdown(marker)[0].children[0].value).toBe(marker);

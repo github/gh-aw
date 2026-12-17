@@ -975,6 +975,26 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
     }
   });
 
+  it("publishes stable literal entities in code, image alt text, and link destinations", async () => {
+    let issue = { number: 100, title: "Test", body: "Old body", html_url: "https://github.com/testowner/testrepo/issues/100" };
+    mockGithub.rest.issues.get.mockImplementation(async () => ({ data: issue }));
+    mockGithub.rest.issues.update.mockImplementation(async ({ body }) => {
+      issue = { ...issue, body };
+      return { data: issue };
+    });
+
+    const source = "`&amp;nbsp;` ![&amp;mdash;](https://github.com/image) [link](https://github.com/path?x=&amp;ndash;)";
+    const expected = "`&nbsp;` ![&amp;mdash;](https://github.com/image) [link](https://github.com/path?x=&amp;ndash;)";
+    const { main } = await import("./update_issue.cjs");
+    const handler = await main({ target: "*" });
+    for (const body of [source, expected]) {
+      const result = await handler({ issue_number: 100, operation: "replace", body }, {});
+      expect(result.success).toBe(true);
+      expect(issue.body.split("\n\n", 1)[0]).toBe(expected);
+      expect(issue.body).not.toContain("gh-aw-literal-entity-");
+    }
+  });
+
   it("replaces issue bodies with typed inline formatting and supported block elements", async () => {
     const issue = { number: 100, title: "Test", body: "Old body to replace", html_url: "https://github.com/testowner/testrepo/issues/100" };
     mockGithub.rest.issues.get.mockResolvedValue({ data: issue });

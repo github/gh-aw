@@ -433,18 +433,18 @@ function parseReportMarkdown(
       ) {
         nodes.push(fromSource({ type: "mention", login: match[1] }));
       } else if ((match = /^(`+)(?!`)([\s\S]*?)(?<!`)\1(?!`)/.exec(source))) {
-        nodes.push(fromSource({ type: "code", value: substitute(match[2]) }));
+        nodes.push(fromSource({ type: "code", value: substitute(restoreLiteralEntities(match[2])) }));
       } else if ((match = /^`+/.exec(source))) {
         text(match[0]);
       } else if (link && (!inLink || link.image)) {
         /** @type {ReportInline[]} */
-        const label = link.image ? [fromSource({ type: "text", value: substitute(link.label) })] : inline(link.label, inlineDepth + 1, true, entityContext);
-        const url = substitute(link.destination);
+        const label = link.image ? [fromSource({ type: "text", value: substitute(restoreLiteralEntities(link.label)) })] : inline(link.label, inlineDepth + 1, true, entityContext);
+        const url = substitute(restoreLiteralEntities(link.destination));
         try {
           nodes.push(
             fromSource(
               link.image
-                ? normalizeReportImage({ type: "image", url, alt: substitute(link.label.replace(/\\([\\`*_[\]{}()#+.!|>~-])/g, "$1")) })
+                ? normalizeReportImage({ type: "image", url, alt: substitute(restoreLiteralEntities(link.label).replace(/\\([\\`*_[\]{}()#+.!|>~-])/g, "$1")) })
                 : { type: "link", url: allowTemporaryIdLinks && isTemporaryIdLink(url) ? url : normalizeReportAllowedURL(url), children: label }
             )
           );
@@ -455,7 +455,7 @@ function parseReportMarkdown(
         source = source.slice(link.raw.length);
         continue;
       } else if (!inLink && (match = /^<(https:\/\/[^<>\s]+)>/.exec(source))) {
-        const url = substitute(match[1]);
+        const url = substitute(restoreLiteralEntities(match[1]));
         try {
           nodes.push(fromSource({ type: "link", url: normalizeReportAllowedURL(url), children: [fromSource({ type: "text", value: url })] }));
         } catch (error) {
@@ -463,7 +463,7 @@ function parseReportMarkdown(
           text("Link unavailable: invalid HTTPS URL");
         }
       } else if (!inLink && autolink && !/[A-Za-z0-9_]/.test(original[original.length - source.length - 1] || "")) {
-        const url = substitute(autolink);
+        const url = substitute(restoreLiteralEntities(autolink));
         try {
           nodes.push(fromSource({ type: "link", url: normalizeReportAllowedURL(url), children: [fromSource({ type: "text", value: url })] }));
         } catch (error) {
@@ -484,9 +484,10 @@ function parseReportMarkdown(
       } else if ((match = /^&nbsp;/.exec(source))) {
         nodes.push(fromSource({ type: "nonbreaking_space" }));
       } else if (tag) {
-        const image = tag.name === "img" ? htmlImage(tag.raw, substitute) : undefined;
+        const raw = restoreLiteralEntities(tag.raw);
+        const image = tag.name === "img" ? htmlImage(raw, substitute) : undefined;
         if (image) nodes.push(fromSource(image));
-        else text(sanitizeUrlDomains(sanitizeUrlProtocols(substitute(tag.raw)), buildAllowedDomains()));
+        else text(sanitizeUrlDomains(sanitizeUrlProtocols(substitute(raw)), buildAllowedDomains()));
         source = source.slice(tag.raw.length);
         continue;
       } else if ((match = /^~~(?=\S)([\s\S]*?\S)~~/.exec(source))) {

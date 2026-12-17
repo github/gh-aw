@@ -676,7 +676,7 @@ function escapeHTMLAttribute(value) {
 
 /** @param {string} url */
 function escapeURLDestination(url) {
-  return url.replace(/[()<>"'`]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+  return url.replace(/&(?=(?:nbsp|mdash|ndash);)/gi, "&amp;").replace(/[()<>"'`]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
 /**
