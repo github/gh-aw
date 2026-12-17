@@ -72,7 +72,26 @@ func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData)
 			if entry.key.multi {
 				repository = ""
 			}
-			mint := collapseYAMLLinesIntoSteps(c.buildGitHubAppTokenMintStepForJob("detection", entry.githubApp, c.resolveCheckoutAppTokenPermissions(data), "", repository,
+			permissions := c.resolveCheckoutAppTokenPermissions(data)
+			var scopeSteps []string
+			if entry.detectionApp != nil {
+				// An independent detector credential starts with read-only contents
+				// access, not the agent's potentially broader API permissions.
+				permissions = NewPermissionsContentsRead()
+				app := entry.githubApp.Clone()
+				if len(app.Repositories) == 0 {
+					stepID := fmt.Sprintf("checkout-app-token-%d", checkout.index)
+					owner, scope := buildGitHubAppScopeResolutionSteps(repository, "Generate GitHub App token", stepID, true)
+					scopeSteps = collapseYAMLLinesIntoSteps(scope)
+					if app.Owner == "" {
+						app.Owner = owner
+					}
+					app.Repositories = []string{"${{ steps." + stepID + "-owner.outputs.repository }}"}
+				}
+				entry.githubApp = app
+			}
+			steps = append(steps, injectStepCondition(scopeSteps, present)...)
+			mint := collapseYAMLLinesIntoSteps(c.buildGitHubAppTokenMintStepForJob("detection", entry.githubApp, permissions, "", repository,
 				fmt.Sprintf("Generate GitHub App token for checkout (%d)", checkout.index), fmt.Sprintf("checkout-app-token-%d", checkout.index)))
 			steps = append(steps, injectStepCondition(mint, present)...)
 		}

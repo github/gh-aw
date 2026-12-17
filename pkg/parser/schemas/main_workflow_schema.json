@@ -18080,6 +18080,15 @@
           "$ref": "#/$defs/github_app",
           "description": "GitHub App authentication used only by safe_outputs checkout/fetch/push operations for this checkout target. Does not change activation/agent checkout authentication."
         },
+        "detection-github-token": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Token used only to replay this checkout in threat detection. Replaces the checkout's agent authentication without changing agent or safe-output credentials. Mutually exclusive with detection-github-app. Job-local steps and env references are not supported."
+        },
+        "detection-github-app": {
+          "$ref": "#/$defs/github_app",
+          "description": "GitHub App credentials used only to replay this checkout in threat detection. Mints a separate token in detection using the shared checkout machinery. Does not change agent or safe-output credentials. Mutually exclusive with detection-github-token."
+        },
         "current": {
           "type": "boolean",
           "description": "Marks this checkout as the logical current repository for the workflow. When set to true, the AI agent will treat this repository as its primary working target. Only one checkout may have current set to true. Useful for central-repo workflows targeting a different repository."

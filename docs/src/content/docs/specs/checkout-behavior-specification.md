@@ -8,9 +8,9 @@ sidebar:
 
 # Checkout Behavior Specification
 
-**Version**: 1.4.0<br>
+**Version**: 1.4.1<br>
 **Status**: Working Draft  
-**Publication Date**: 2026-12-16<br>
+**Publication Date**: 2026-12-17<br>
 **Editor**: GitHub Agentic Workflows Team  
 **This Version**: [checkout-behavior-specification](/gh-aw/specs/checkout-behavior-specification/)  
 **Latest Published Version**: This document
@@ -341,6 +341,28 @@ when such a checkout may contain an unsigned push destination.
 
 ---
 
+### 4.6 Detection Checkout Authentication
+
+Detection MUST replay the recorded checkout repositories and commits. Per-entry
+`detection-github-token` and `detection-github-app` are mutually exclusive and
+MUST replace authentication only in detection. They MUST NOT change activation,
+agent, or safe-output authentication. Omission MUST preserve existing checkout
+authentication. Merged entries MUST retain the first explicit detection auth choice.
+
+A detection-specific App MUST default to the recorded repository and
+`contents: read`, without inheriting agent API permissions. Explicit App scope and
+permission settings take precedence. Runtime repository-list checkouts MUST
+require explicit App owner and repositories. Shared checkout credential cleanup
+and token revocation behavior MUST remain in effect.
+
+Replay authentication MAY reference declared workflow-level environment values
+whose expressions depend only on workflow-level contexts. Job-local variables,
+step outputs, and job/matrix/strategy contexts MUST fail compilation unless an
+independent replayable detection override replaces that authentication. Detection
+MUST evaluate workflow environment declarations independently; agent changes via
+`GITHUB_ENV` MUST NOT be transferred. Custom detection steps execute after checkout
+and MUST NOT be treated as checkout credential producers.
+
 ## 5. Sparse, Shallow, Fetch, Symlink, and Submodule Behavior
 
 ### 5.1 Shallow and Additional Fetch
@@ -435,6 +457,8 @@ When `GH_AW_TARGET_REPO_SLUG` is set but equals `GITHUB_REPOSITORY`, the impleme
 ## 7. Compliance Testing
 
 ### 7.1 Required Tests
+
+- **T-CHK-023**: Detection auth overrides preserve other jobs, recorded checkout scope, and cleanup ordering; App overrides default to repository contents read; workflow-level env works while unavailable contexts fail; merged and runtime-list entries preserve credential selection and scope requirements
 
 - **T-CHK-001**: `checkout.github-token` and `checkout.github-app` mutual exclusivity validation
 - **T-CHK-002**: Merge behavior by `(repository,path,wiki)` key
@@ -534,6 +558,11 @@ The following MUST-level norms govern credential and token safety during checkou
 ---
 
 ## 9. Change Log
+
+### Version 1.4.1 (Working Draft)
+
+- Added independent detection checkout credentials and workflow-level environment
+  replay rules, with repository-scoped App defaults and T-CHK-023 coverage.
 
 ### Version 1.4.0 (Working Draft)
 

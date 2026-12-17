@@ -53,7 +53,13 @@ func inferSingleCheckoutRepositoryForGitHubAppOwner(data *WorkflowData) string {
 }
 
 func buildGitHubAppOwnerResolutionSteps(repositoryExpr, stepName, stepID string) (string, []string) {
-	if owner, ok := deriveLiteralGitHubAppOwner(repositoryExpr); ok {
+	return buildGitHubAppScopeResolutionSteps(repositoryExpr, stepName, stepID, false)
+}
+
+// includeRepository also exposes the short repository name for callers that
+// scope a token to a captured repository rather than the triggering repository.
+func buildGitHubAppScopeResolutionSteps(repositoryExpr, stepName, stepID string, includeRepository bool) (string, []string) {
+	if owner, ok := deriveLiteralGitHubAppOwner(repositoryExpr); ok && !includeRepository {
 		githubAppOwnerDerivationLog.Printf("Resolved GitHub App owner %q from literal repository %q", owner, repositoryExpr)
 		return owner, nil
 	}
@@ -86,6 +92,9 @@ func buildGitHubAppOwnerResolutionSteps(repositoryExpr, stepName, stepID string)
 	steps = append(steps, "          fi\n")
 	steps = append(steps, "          echo \"[gh-aw] Derived GitHub App owner: $owner\"\n")
 	steps = append(steps, "          echo \"owner=$owner\" >> \"$GITHUB_OUTPUT\"\n")
+	if includeRepository {
+		steps = append(steps, "          echo \"repository=${repo#*/}\" >> \"$GITHUB_OUTPUT\"\n")
+	}
 
 	return "${{ steps." + ownerStepID + ".outputs.owner }}", steps
 }
