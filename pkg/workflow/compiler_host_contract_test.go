@@ -344,6 +344,14 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	require.True(t, firstOrder.secretRedactionAdded)
 	require.Greater(t, len(firstOrder.steps), firstOrder.secretRedactionOrder+1)
 
+	// A checkpoint uploaded too early cannot rely on the failed build's redaction.
+	early := NewStepOrderTracker()
+	early.MarkAgentExecutionComplete()
+	early.RecordArtifactUpload("Upload durable checkpoint artifact", []string{durableStateDirectory + "/bundle/"})
+	_, _, err = c.buildInitialJobs(in, data, NewJobManager(), early)
+	require.ErrorContains(t, err, "must happen before artifact uploads")
+	require.ErrorContains(t, err, "Upload durable checkpoint artifact")
+
 	next, order := NewJobManager(), NewStepOrderTracker()
 	installed, result, err := c.buildInitialJobs(in, data, next, order)
 	require.NoError(t, err)
