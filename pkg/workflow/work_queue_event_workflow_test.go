@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/stretchr/testify/require"
 )
 
@@ -16,7 +16,7 @@ func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T)
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
 	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueueslice.IssuesConfig{Label: "work"}, PolicyJSON: `{"version":6}`}},
+		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueue.IssuesSettings{Label: "work"}, PolicyJSON: `{"version":6}`}},
 		WorkflowDir:       dir,
 	}))
 	content, err := os.ReadFile(filepath.Join(dir, workQueueEventWorkflowFilename))
@@ -24,7 +24,11 @@ func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T)
 	require.Contains(t, string(content), "name: Agentic Workqueue")
 	require.Contains(t, string(content), "  issues:\n    types: [closed]")
 	require.Contains(t, string(content), "  issue_comment:\n    types: [created]")
-	require.Contains(t, string(content), "work_queue_issue_events.cjs")
+	require.Contains(t, string(content), `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step issue-event`)
+	// Dev mode builds the binary from the checked-out sources.
+	require.Contains(t, string(content), "sparse-checkout: |\n            actions\n            cmd\n            pkg\n")
+	require.Contains(t, string(content), "- name: Build gh-aw CLI\n        uses: ./actions/setup-cli/dev\n")
+	require.Contains(t, string(content), "GH_AW_WORK_QUEUE_TOKEN: ${{ github.token }}")
 	require.Contains(t, string(content), "github.event.comment.user.type != 'Bot'")
 	require.Contains(t, string(content), `GH_AW_WORKFLOW_ID: "agentic-workqueue"`)
 	require.Contains(t, string(content), `GH_AW_WORK_QUEUE_POLICY: "{\"version\":6}"`)
@@ -57,12 +61,12 @@ func TestGenerateWorkQueueEventWorkflowSeparatesIssueAndRunEvents(t *testing.T) 
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
 	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueueslice.IssuesConfig{Label: "work"}}},
+		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueue.IssuesSettings{Label: "work"}}},
 		WorkflowDir:       dir,
 	}))
 	content, err := os.ReadFile(filepath.Join(dir, workQueueEventWorkflowFilename))
 	require.NoError(t, err)
 	require.NotContains(t, string(content), "workflow_run")
 	require.NotContains(t, string(content), "worker_termination")
-	require.Contains(t, string(content), "work_queue_issue_events.cjs")
+	require.Contains(t, string(content), "work-queue step issue-event")
 }

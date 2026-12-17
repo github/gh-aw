@@ -50,7 +50,7 @@ enclaves:
 
 ## Docker enclave credential staging and diagnostics
 
-- The default AWF release is `v0.29.26`. Compilation installs and probes an authenticated, same-release, runner-UID-scoped Docker enclave storage helper. Only helper provisioning is privileged; AWF stays rootless with network isolation and `noexec` writable invocation storage.
+- The default AWF release is `v0.29.31`. Compilation installs and probes an authenticated, same-release, runner-UID-scoped Docker enclave storage helper. Only helper provisioning is privileged; AWF stays rootless with network isolation and `noexec` writable invocation storage.
 - Set `sandbox.agent.host-github-token` to stage private host-side repository content for Docker enclaves, e.g. `host-github-token: ${{ secrets.GH_AW_GITHUB_TOKEN }}`. Requires `enclaves` and AWF `v0.29.5` or newer. Compilation rejects a missing staging credential and binds it only as host `GH_TOKEN`, excluded from the primary agent environment. This is separate from the enclave's own GitHub-tool credential and is never persisted through `GITHUB_ENV`. Grant only the repository read access needed for staging.
 - Set `sandbox.agent.enclave-debug-public: true` only for static, public-only Docker enclaves using official release images; default is `false`. Confidential, private, mixed, dynamic, custom-image, and unsupported-runtime configurations cannot opt in; AWF verifies visibility before capture. Public artifacts have a one-day retention ceiling; redaction does not cover private content.
 
@@ -58,7 +58,7 @@ enclaves:
 
 `enclaves[].runtime: cloud-hypervisor` is an experimental preview. Unsupported hosts, artifacts, or configurations fail closed without Docker fallback.
 
-GitHub-hosted Ubuntu x86_64 KVM runners are supported. Self-hosted enclaves require a dedicated host and a verified AWF release newer than `v0.29.29` that accepts the self-hosted profile; pin `sandbox.agent.version`, not `latest`, and omit `sandbox.agent.command`. The `v0.29.26` minimum applies only to self-hosted primary agents. For host provisioning and capacity, see [enclave prerequisites](../../docs/src/content/docs/experimental/enclaves.md).
+GitHub-hosted Ubuntu x86_64 KVM runners are supported. Self-hosted enclaves require a dedicated host and a verified AWF release newer than `v0.29.30` that accepts the self-hosted profile; pin `sandbox.agent.version`, not `latest`, and omit `sandbox.agent.command`. The `v0.29.26` minimum applies only to self-hosted primary agents. For host provisioning and capacity, see [enclave prerequisites](../../docs/src/content/docs/experimental/enclaves.md).
 
 Starting with AWF `v0.29.29`, set `sandbox.agent.runtime: cloud-hypervisor` and use matching enclave runtimes. Static agent enclaves with a VM primary remain restricted to the experimental acceptance fixture. For a two-VM HTTP server, use one `enclaves[].server` with `server.runtime: cloud-hypervisor` (default), a digest-pinned Linux/amd64 image and MCPG `v0.5.20` or newer. Access it through `enclave_http_request`.
 

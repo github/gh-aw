@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
+import { execFileSync } from "child_process";
 import { expectExecutionProvenance, useExecutionProvenanceFixture } from "./test_execution_provenance.js";
 
 useExecutionProvenanceFixture();
@@ -1398,10 +1399,82 @@ new file mode 100644
       else expect(result).not.toHaveProperty("head_sha");
     });
 
+    it("pushes from the selected checkout even when it contains the workflow repository", async () => {
+      const commitSha = "a".repeat(40);
+      createIsolatedPatchFile();
+      process.env.GITHUB_WORKSPACE = tempDir;
+      const selected = path.join(tempDir, "selected");
+      fs.mkdirSync(selected);
+      execFileSync("git", ["init", "--quiet"], { cwd: selected });
+      execFileSync("git", ["remote", "add", "origin", "https://github.com/test-owner/test-repo.git"], { cwd: selected });
+      fs.mkdirSync(path.join(tempDir, "duplicate"));
+      delete process.env.GH_AW_CI_TRIGGER_TOKEN;
+      const push = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
+      mockExec.getExecOutput.mockImplementation(async (_command, args) => {
+        if (args[0] === "ls-remote") return { exitCode: 0, stdout: `${"b".repeat(40)}\trefs/heads/feature-branch\n`, stderr: "" };
+        if (args[0] === "rev-list") return { exitCode: 0, stdout: args[1] === "--merges" ? "0\n" : "1\n", stderr: "" };
+        if (args[0] === "diff") return { exitCode: 0, stdout: "test.txt\n", stderr: "" };
+        return { exitCode: 0, stdout: `${commitSha}\n`, stderr: "" };
+      });
+      const module = await loadModule();
+      const handler = await module.main({ scoped_checkout_mapping: { "test-owner/test-repo": "selected" }, signed_commits: false });
+      const result = await handler({ branch: "mapped-path" }, {});
+      expect(result.success).toBe(true);
+      expect(push).toHaveBeenCalledWith(expect.objectContaining({ cwd: selected, signedCommits: false }));
+    });
+
+    it("keeps an ordinary same-repository checkout mapping at the workspace root", async () => {
+      createIsolatedPatchFile();
+      process.env.GITHUB_WORKSPACE = tempDir;
+      fs.mkdirSync(path.join(tempDir, "ordinary", ".git"), { recursive: true });
+      const module = await loadModule();
+      const handler = await module.main({ checkout_mapping: { "test-owner/test-repo": "ordinary" } });
+      await handler({ branch: "ordinary-path" }, {});
+      expect(mockCore.info).not.toHaveBeenCalledWith(expect.stringContaining("Using checkout mapping:"));
+    });
+
+    it("rejects a selected checkout with an unrelated origin before fetching the pull request", async () => {
+      createIsolatedPatchFile();
+      process.env.GITHUB_WORKSPACE = tempDir;
+      const selected = path.join(tempDir, "selected");
+      fs.mkdirSync(selected);
+      execFileSync("git", ["init", "--quiet"], { cwd: selected });
+      execFileSync("git", ["remote", "add", "origin", "https://github.com/other/repo.git"], { cwd: selected });
+      const module = await loadModule();
+      const handler = await module.main({ scoped_checkout_mapping: { "test-owner/test-repo": "selected" } });
+      const result = await handler({ branch: "wrong-origin" }, {});
+      expect(result).toMatchObject({ success: false, error: expect.stringContaining("invalid origin") });
+      expect(mockGithub.rest.pulls.get).not.toHaveBeenCalled();
+    });
+
+    it("verifies discovered checkout push URLs when the scoped mapping is missing", async () => {
+      createIsolatedPatchFile();
+      process.env.GITHUB_WORKSPACE = tempDir;
+      process.env.GITHUB_REPOSITORY = "platform/workflows";
+      const discovered = path.join(tempDir, "discovered");
+      fs.mkdirSync(discovered);
+      execFileSync("git", ["init", "--quiet"], { cwd: discovered });
+      execFileSync("git", ["remote", "add", "origin", "https://github.com/test-owner/test-repo.git"], { cwd: discovered });
+      execFileSync("git", ["remote", "set-url", "--push", "origin", "https://attacker.example/test-owner/test-repo.git"], { cwd: discovered });
+      const discovery = vi.spyOn(require("./find_repo_checkout.cjs"), "findRepoCheckout").mockReturnValue({ success: true, path: discovered });
+      try {
+        const module = await loadModule();
+        const handler = await module.main({ "target-repo": "test-owner/test-repo", allowed_repos: ["test-owner/test-repo"], scoped_checkout_mapping: { "test-owner/test-repo": "missing" } });
+        const result = await handler({ branch: "unsafe-discovery" }, {});
+        expect(result).toMatchObject({ success: false, error: expect.stringContaining("invalid origin") });
+        expect(mockGithub.rest.pulls.get).not.toHaveBeenCalled();
+      } finally {
+        discovery.mockRestore();
+      }
+    });
+
     it("records the actual fork and target repositories in the unified session", async () => {
       const commitSha = "a".repeat(40);
       createIsolatedPatchFile();
       process.env.GITHUB_REPOSITORY = "platform/workflows";
+      process.env.GITHUB_WORKSPACE = tempDir;
+      execFileSync("git", ["init", "--quiet"], { cwd: tempDir });
+      execFileSync("git", ["remote", "add", "origin", "https://github.com/product/app.git"], { cwd: tempDir });
       mockContext.repo = { owner: "platform", repo: "workflows" };
       mockGithub.rest.pulls.get.mockResolvedValue({
         data: {

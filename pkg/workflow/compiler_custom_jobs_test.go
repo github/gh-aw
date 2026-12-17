@@ -1603,28 +1603,21 @@ func TestValidateRestrictedBuiltinSetupSteps(t *testing.T) {
 
 func TestShouldSkipCustomJob(t *testing.T) {
 	t.Run("pre_activation job always skipped", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.jobManager = NewJobManager()
-		assert.True(t, compiler.shouldSkipCustomJob(string(constants.PreActivationJobName)))
+		assert.True(t, NewJobManager().shouldSkipCustomJob(string(constants.PreActivationJobName)))
 	})
 
 	t.Run("pre-activation hyphen alias skipped", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.jobManager = NewJobManager()
-		assert.True(t, compiler.shouldSkipCustomJob("pre-activation"))
+		assert.True(t, NewJobManager().shouldSkipCustomJob("pre-activation"))
 	})
 
 	t.Run("builtin job that already exists is skipped", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.jobManager = NewJobManager()
-		require.NoError(t, compiler.jobManager.AddJob(&Job{Name: string(constants.ActivationJobName)}))
-		assert.True(t, compiler.shouldSkipCustomJob(string(constants.ActivationJobName)))
+		jobs := NewJobManager()
+		require.NoError(t, jobs.AddJob(&Job{Name: string(constants.ActivationJobName)}))
+		assert.True(t, jobs.shouldSkipCustomJob(string(constants.ActivationJobName)))
 	})
 
 	t.Run("custom job that does not exist is not skipped", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.jobManager = NewJobManager()
-		assert.False(t, compiler.shouldSkipCustomJob("my-new-job"))
+		assert.False(t, NewJobManager().shouldSkipCustomJob("my-new-job"))
 	})
 }
 

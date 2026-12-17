@@ -93,7 +93,7 @@ Skill says ` + message + `.
 				assert.NotContains(t, data.Prompt.MainWorkflowMarkdown, "Say hello from greeter.")
 				assert.Contains(t, data.Prompt.PromptMarkdown, "Say hello from greeter.")
 				warnings := compiler.BatchReport().WarningCount
-				compiler.validatePromptTools(data, workflowPath)
+				compiler.validatePromptTools(compiler.engineBinding, data, workflowPath)
 				assert.Equal(t, warnings, compiler.BatchReport().WarningCount, "inline definitions must not affect main-prompt tool validation")
 				require.NoError(t, compiler.CompileWorkflow(workflowPath))
 
@@ -195,8 +195,8 @@ func TestInlinedImports_RuntimeImportExpressionsInDefinitions(t *testing.T) {
 			data, err := compiler.ParseWorkflowFile(workflowPath)
 			require.NoError(t, err)
 			compiler.markdownPath = workflowPath
-			assert.NotContains(t, compiler.collectRuntimeImportMarkdownForCompilerAnalysis(data), imported)
-			assert.Contains(t, compiler.collectRuntimeImportMarkdownForPromptExpressions(data), imported)
+			assert.NotContains(t, compiler.collectRuntimeImportMarkdownForCompilerAnalysis(compiler.markdownPath, data), imported)
+			assert.Contains(t, compiler.collectRuntimeImportMarkdownForPromptExpressions(compiler.markdownPath, data), imported)
 			require.NoError(t, compiler.CompileWorkflow(workflowPath))
 			lockContent, err := os.ReadFile(filepath.Join(workflowDir, "workflow.lock.yml"))
 			require.NoError(t, err)

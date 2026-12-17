@@ -44,7 +44,7 @@ func (c *Compiler) pinActivationHookSteps(steps []map[string]any, workflowData *
 		activationHooksLog.Printf("Failed to convert on.steps to typed steps for action pinning: %v", convErr)
 		return steps, nil
 	}
-	typedSteps, convErr = c.applyActionPinsToTypedSteps(typedSteps, workflowData)
+	typedSteps, convErr = c.applySourceActionPins(typedSteps, workflowData)
 	if convErr != nil {
 		return nil, fmt.Errorf("on.steps: %w", convErr)
 	}

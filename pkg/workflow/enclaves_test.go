@@ -905,7 +905,7 @@ func TestServerEnclaveAWFConfigValidation(t *testing.T) {
 		Image: "ghcr.io/example/api@sha256:" + strings.Repeat("a", 64),
 		Port:  3000, Healthcheck: "/health", Sensitivity: "public",
 	}}}
-	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, pins)})
+	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, pins, nil)})
 	require.NoError(t, err)
 	require.NoError(t, validateAWFConfigJSON(configJSON))
 	require.Error(t, validateAWFConfigJSON(`{"enclaves":[{"server":{"image":"x","port":0,"healthcheck":"/"}}]}`))

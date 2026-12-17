@@ -29,7 +29,7 @@ func TestBuildPreActivationJobWithPermissionCheck(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, true)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, true)
 	if err != nil {
 		t.Fatalf("buildPreActivationJob() returned error: %v", err)
 	}
@@ -64,7 +64,7 @@ func TestBuildPreActivationJobWithStopTime(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	job, err := compiler.buildPreActivationJob(workflowData, false)
+	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
 	if err != nil {
 		t.Fatalf("buildPreActivationJob() returned error: %v", err)
 	}
@@ -172,7 +172,7 @@ func TestBuildMainJobWithActivation(t *testing.T) {
 		Permissions: NewPermissionsContentsRead(),
 	}
 
-	job, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildMainJob() returned error: %v", err)
 	}
@@ -240,7 +240,7 @@ func TestBuildMainJobSkipsBuiltInJobCustomizationsFromNeeds(t *testing.T) {
 				},
 			}
 
-			job, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
+			job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 			if err != nil {
 				t.Fatalf("buildMainJob() returned error: %v", err)
 			}

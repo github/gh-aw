@@ -353,7 +353,7 @@ func TestCompilerLintImpostorCommitSuppression(t *testing.T) {
 	for _, strict := range []string{"true", "false"} {
 		t.Run(strict, func(t *testing.T) {
 			stub := &stubGHAPI{responses: impostorResponses()}
-			compiler := NewCompiler(WithLint(true))
+			compiler := newJobBuilderCompiler(WithLint(true))
 			compiler.GetSharedActionResolver().ghAPI = stub.call
 			source := "---\nstrict: " + strict + "\npre-steps:\n" + ignore +
 				"  - uses: " + reachRepo + "@" + reachSHA + "\n---\nPrompt.\n"
@@ -389,7 +389,10 @@ func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
 		compiled := "jobs:\n  agent:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n" +
 			"      - uses: " + repo + "@" + reachSHA + "\n"
 		worker := parent.CloneForWorker()
+		worker.startJobTracking()
 		require.NoError(t, worker.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, compiled, path))
+		// Ordinary diagnostics precede accepted lint regardless of registration order.
+		worker.emitDiagnostic("prepared " + path)
 		return worker.WorkerOutcome()
 	}
 	second := compile(later, "b.md")
@@ -400,6 +403,7 @@ func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
 		_, err := parent.MergeBatchState(first)
 		require.NoError(t, err)
 	}))
+	require.True(t, strings.HasPrefix(diagnostics.String(), "prepared a.md\n"), diagnostics.String())
 	require.Contains(t, diagnostics.String(), "[impostor-commit]")
 	require.Equal(t, []string{reachCmp, reachRefs}, stub.calls)
 	require.Equal(t, first.warningCount+1, parent.BatchReport().WarningCount)

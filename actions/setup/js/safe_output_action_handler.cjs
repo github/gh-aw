@@ -9,7 +9,7 @@ const { SAFE_OUTPUT_E001 } = require("./error_codes.cjs");
 const { replaceTemporaryIdReferences } = require("./temporary_id.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { sanitizeContent } = require("./sanitize_content.cjs");
-const { currentClaimHandle, claimIdentity, assertClaimIdentity } = require("./work_queue_claim_scope.cjs");
+const { currentClaimHandle, claimIdentity, assertClaimIdentity } = require("./work_queue_client.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 const { logStagedPreviewInfo } = require("./staged_preview.cjs");
 

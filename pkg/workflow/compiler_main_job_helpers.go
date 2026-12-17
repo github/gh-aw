@@ -107,7 +107,7 @@ func (c *Compiler) buildMainJobDependencies(data *WorkflowData, activationJobCre
 		compilerMainJobLog.Printf("Including %d engine.env values in agent job dependency scan", len(data.Engine.Env))
 	}
 
-	referencedJobs := c.getReferencedCustomJobs(contentBuilder.String(), data.Jobs)
+	referencedJobs := getReferencedCustomJobs(contentBuilder.String(), data.Jobs)
 	for _, jobName := range referencedJobs {
 		// References cannot make post-agent jobs available before the agent.
 		if isBuiltinJobName(jobName) || graph.DependsOn(jobName, string(constants.AgentJobName)) {
@@ -190,7 +190,7 @@ func buildMainJobCoreOutputs(data *WorkflowData) map[string]string {
 
 // addMainJobEngineErrorOutputs adds engine error detection output declarations to outputs when the
 // configured engine provides an error-detection script ID.
-func (c *Compiler) addMainJobEngineErrorOutputs(outputs map[string]string, data *WorkflowData) {
+func (c engineBinding) addMainJobEngineErrorOutputs(outputs map[string]string, data *WorkflowData) {
 	// Add inference_access_error, mcp_policy_error, agentic_engine_timeout,
 	// model_not_supported_error, model_endpoint_mismatch_error, http_400_response_error, invocation_cap_exceeded,
 	// and shell_expansion_guard_rejected outputs for engines
@@ -231,7 +231,7 @@ func (c *Compiler) addMainJobEngineErrorOutputs(outputs map[string]string, data 
 }
 
 // buildMainJobOutputs builds the complete outputs map for the main agent job.
-func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
+func (c *Compiler) buildMainJobOutputs(engines engineBinding, data *WorkflowData) map[string]string {
 	outputs := buildMainJobCoreOutputs(data)
 	if needsDetectionCheckoutState(data) {
 		outputs["checkout_state"] = "${{ steps.capture_checkout_state.outputs.state }}"
@@ -291,7 +291,7 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 		}
 	}
 
-	c.addMainJobEngineErrorOutputs(outputs, data)
+	engines.addMainJobEngineErrorOutputs(outputs, data)
 	addRepoMemoryBaseCommitOutputs(outputs, data)
 	if c.adaptiveRoutingActive(data) {
 		// Default to 'false' only when prepare was skipped (earlier agent step failed before AWF ran),

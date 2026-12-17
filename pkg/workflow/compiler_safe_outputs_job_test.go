@@ -24,6 +24,112 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
+	c := NewCompiler()
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: "copilot"},
+		Jobs:   map[string]any{"prepare": map[string]any{}, "publish": map[string]any{}},
+		SafeOutputs: &SafeOutputsConfig{
+			ThreatDetection:    &ThreatDetectionConfig{},
+			CreatePullRequests: &CreatePullRequestsConfig{},
+			Messages:           &SafeOutputMessagesConfig{Footer: "${{ needs.pre_activation.outputs.footer }}"},
+			ReportFailedJobs:   templatableBoolPtr("true"),
+			Jobs: map[string]*SafeJobConfig{
+				"notify": {Needs: []string{"publish"}, Steps: []any{map[string]any{"run": "echo done"}}},
+			},
+		},
+	}
+	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding(), markdownPath: "example.md"}
+	require.NoError(t, in.jobs.AddJob(&Job{Name: "pre_activation"}))
+	require.NoError(t, in.jobs.AddJob(&Job{Name: "activation"}))
+	require.NoError(t, in.jobs.AddJob(&Job{Name: "agent", Needs: []string{"activation", "prepare"}}))
+	require.NoError(t, c.assembleOutputJobs(in, data, "agent", activationResult{hasActivation: true}))
+	first := in.jobs.GetAllJobs()
+	require.Contains(t, strings.Join(first["detection"].Steps, ""), "Download activation artifact")
+	require.Contains(t, first["safe_outputs"].Needs, "pre_activation")
+	require.Contains(t, first["conclusion"].Needs, "pre_activation")
+	require.Contains(t, first["conclusion"].If, "needs.prepare.result")
+	require.NotContains(t, first["conclusion"].If, "needs.publish.result")
+	require.Equal(t, []string{"agent", "detection", "publish"}, first["notify"].Needs)
+	require.NoError(t, first["safe_outputs"].indexCheckoutOrigins())
+	require.NotEmpty(t, first["safe_outputs"].checkoutOrigins)
+
+	require.ErrorContains(t, c.assembleOutputJobs(in, data, "agent", activationResult{}), "job 'detection' already exists")
+	in.jobs = NewJobManager()
+	require.NoError(t, in.jobs.AddJob(&Job{Name: "agent"}))
+	data.SafeOutputs.CreatePullRequests = nil
+	data.SafeOutputs.CreateIssues = &CreateIssuesConfig{}
+	require.NoError(t, c.assembleOutputJobs(in, data, "agent", activationResult{}))
+	second := in.jobs.GetAllJobs()
+	require.NotContains(t, second["detection"].Needs, "activation")
+	require.NotContains(t, strings.Join(second["detection"].Steps, ""), "Download activation artifact")
+	require.NotContains(t, second["safe_outputs"].Needs, "pre_activation")
+	require.NotContains(t, second["conclusion"].If, "needs.prepare.result")
+	require.Empty(t, second["safe_outputs"].checkoutStepStarts)
+	require.Contains(t, first["detection"].Needs, "activation")
+	require.Nil(t, c.jobManager)
+}
+
+func TestOutputAssemblyUsesBuildEngineAndSource(t *testing.T) {
+	c := NewCompiler()
+	c.markdownPath = ".github/workflows/other.md"
+	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding(), markdownPath: ".github/workflows/example.md"}
+	def := &EngineDefinition{ID: "project-engine", Behaviors: &EngineBehaviorDefinition{
+		Manifest:     &EngineManifestDefinition{Files: []string{"PROJECT_RULES.md"}, PathPrefixes: []string{"instructions/"}},
+		Installation: &EngineInstallationDefinition{Version: "3.2.1"},
+	}}
+	engine, err := NewBehaviorDefinedEngine(def)
+	require.NoError(t, err)
+	require.NoError(t, in.engines.engineRegistry.Register(engine))
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: def.ID},
+		SafeOutputs: &SafeOutputsConfig{
+			CreatePullRequests: &CreatePullRequestsConfig{},
+			ReportFailedJobs:   templatableBoolPtr("true"),
+			Jobs:               map[string]*SafeJobConfig{"notify": {Steps: []any{map[string]any{"run": "echo done"}}}},
+		},
+	}
+	require.NoError(t, c.assembleOutputJobs(in, data, "agent", activationResult{hasActivation: true}))
+	jobs := in.jobs.GetAllJobs()
+	for _, name := range []string{"safe_outputs", "notify"} {
+		require.Equal(t, `"example"`, jobs[name].Env["GH_AW_WORKFLOW_ID"])
+		require.Contains(t, jobs[name].Env["GH_AW_WORKFLOW_SOURCE_URL"], in.markdownPath)
+	}
+	steps := strings.Join(jobs["safe_outputs"].Steps, "")
+	require.Contains(t, steps, "PROJECT_RULES.md")
+	require.Contains(t, steps, "instructions/")
+	require.Contains(t, steps, `GH_AW_INFO_VERSION: "3.2.1"`)
+	conclusion := strings.Join(jobs["conclusion"].Steps, "")
+	require.Contains(t, conclusion, in.markdownPath)
+	require.NotContains(t, conclusion, c.markdownPath)
+}
+
+func TestOutputAssemblyCountsOnlyBoundSetupSteps(t *testing.T) {
+	c := NewCompiler()
+	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding()}
+	def := &EngineDefinition{ID: "project-engine", Behaviors: &EngineBehaviorDefinition{
+		Installation: &EngineInstallationDefinition{Version: "3.2.1"},
+	}}
+	engine, err := NewBehaviorDefinedEngine(def)
+	require.NoError(t, err)
+	require.NoError(t, c.engineRegistry.Register(engine))
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: def.ID},
+		SafeOutputs: &SafeOutputsConfig{
+			GitHubApp:          &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}"},
+			CreatePullRequests: &CreatePullRequestsConfig{},
+		},
+	}
+	job, _, err := c.assembleConsolidatedSafeOutputsJob(in, data, "agent")
+	require.NoError(t, err)
+	steps := strings.Join(job.Steps, "")
+	mint := strings.Index(steps, "id: safe-outputs-app-token")
+	checkout := strings.Index(steps, "name: Checkout repository")
+	require.NotEqual(t, -1, mint)
+	require.NotEqual(t, -1, checkout)
+	require.Less(t, mint, checkout)
+}
+
 func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 	stagedFileScript := &SafeScriptConfig{ConnectorInputSchema: map[string]any{
 		"properties": map[string]any{
@@ -107,7 +213,7 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 		state := &safeOutputsHandlerOutputsAndActionState{}
 		compiler.appendUploadArtifactStagingDownloadStep(after, "", state)
 		assert.Equal(t, len(state.steps),
-			compiler.calculatePreambleInsertIndex(nil, after, "")-compiler.calculatePreambleInsertIndex(nil, before, ""))
+			compiler.calculatePreambleInsertIndex(compiler.engineBinding, nil, after, "")-compiler.calculatePreambleInsertIndex(compiler.engineBinding, nil, before, ""))
 	})
 	t.Run("no staged-file consumer emits no download", func(t *testing.T) {
 		compiler := NewCompiler()
@@ -128,7 +234,7 @@ func TestSafeOutputsHandlerActionResolutionError(t *testing.T) {
 	}
 	compiler := NewCompiler()
 	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "./invalid-mapped-action"}
-	steps, outputs, names, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(data, "", "workflow.md")
+	steps, outputs, names, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(compiler.outputInputs("workflow.md"), data, "")
 	require.ErrorContains(t, err, "invalid action pin mapping")
 	require.Nil(t, steps)
 	require.Nil(t, outputs)
@@ -1254,7 +1360,7 @@ func TestBuildJobLevelSafeOutputEnvVarsIncludesCompiledProjectUTC(t *testing.T) 
 func TestCompiledIssueLabelEnvironments(t *testing.T) {
 	for _, label := range []string{"", "area:agentic-workflows", `area: team's "workflows"`} {
 		t.Run(label, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			compiler.repoConfigLoaded = true
 			compiler.repoConfig = &RepoConfig{IssueLabel: label}
 			data := &WorkflowData{DisplayName: "Test", SafeOutputs: &SafeOutputsConfig{}}
@@ -1740,7 +1846,7 @@ func TestBuildSafeOutputJobPreStepsRunBeforeGitHubAppToken(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildSafeOutputJob(workflowData, SafeOutputJobConfig{
+	job, err := compiler.buildSafeOutputJob(compiler.markdownPath, workflowData, SafeOutputJobConfig{
 		JobName:     "add_comment",
 		StepName:    "Add Comment",
 		StepID:      "add_comment",
@@ -2419,9 +2525,8 @@ func TestMergePullRequestDecisionUploadsRequireRedactionInAllModes(t *testing.T)
 	for _, worker := range []bool{false, true} {
 		for _, mode := range []string{"applied", "handler-staged", "global-staged", "trial"} {
 			t.Run(mode+map[bool]string{false: "-ordinary", true: "-worker"}[worker], func(t *testing.T) {
-				compiler := NewCompiler()
+				compiler := newJobBuilderCompiler()
 				compiler.trialMode = mode == "trial"
-				compiler.jobManager = NewJobManager()
 				data := &WorkflowData{
 					DisplayName: "Merge audit",
 					SafeOutputs: &SafeOutputsConfig{
@@ -2501,7 +2606,7 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 		{name: "staged-worker", queue: map[string]any{"worker": true}, staged: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			compiler.trialMode = test.staged
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: NewTools(map[string]any{})}
 			if test.queue != nil {
@@ -2607,8 +2712,7 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 }
 
 func TestWorkQueueSafeOutputsPRCheckoutFollowsAppToken(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{

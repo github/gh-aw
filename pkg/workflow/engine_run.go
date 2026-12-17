@@ -81,20 +81,16 @@ func (p actionPinServices) mainOptions(data *WorkflowData) agentrun.MainOptions 
 
 // NewMainEngineRun projects execution grants after tool defaults and MCP setup.
 func NewMainEngineRun(data *WorkflowData) *EngineRun {
-	return newMainEngineRun(data, actionPinServices{})
+	return newMainEngineRun(data, actionPinServices{}, nil)
 }
 
-func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
+func newMainEngineRun(data *WorkflowData, pins actionPinServices, safeOutputInputs map[string]string) *EngineRun {
 	if data == nil {
 		return nil
 	}
 	opts := pins.mainOptions(data)
 	opts.AgentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
-	if pins.allowedDomains != nil {
-		if domains, ok := pins.allowedDomains(data); ok {
-			opts.AllowedDomains = &domains
-		}
-	}
+	opts.AllowedDomains = pins.allowedDomains
 	useSamples := effectiveSamplesFlag(data, pins.useSamples)
 	opts.SkipTimeoutHeadroom = useSamples
 	opts.AdaptiveRouting = !useSamples && opts.AdaptiveRouting
@@ -104,16 +100,16 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 		opts.SafeOutputsConfigured = true
 		opts.StageSafeOutputArtifacts = usesSafeOutputsArtifactStaging(data.SafeOutputs)
 		opts.SafeOutputEnv = map[string]string{}
-		applySafeOutputEnvToMap(opts.SafeOutputEnv, data, pins.safeOutputsInputEnvVars, pins.trial)
+		applySafeOutputEnvToMap(opts.SafeOutputEnv, data, safeOutputInputs, pins.trial)
 	}
 	return agentrun.NewMain(data, opts)
 }
 
 // newDetectionEngineRun selects execution policy independently of the main
 // agent. In particular, neither its tool grants nor its MCP servers are inputs.
-func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine) *EngineRun {
+func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) *EngineRun {
 	id := engine.GetID()
-	opts := newDetectorSetup(data, id, c.pinServices())
+	opts := newDetectorSetup(data, id, pins)
 	hasDetectorEnv := opts.EngineConfig.Env != nil
 	configureBundledDetector(data, &opts)
 	// Gemini's detector-only execution allowlist includes both installation bindings.

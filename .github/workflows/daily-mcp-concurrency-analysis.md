@@ -180,7 +180,7 @@ Using a **round-robin scheme with priority for recently modified tools**:
    - Read `attachHandlers` in `actions/setup/js/safe_outputs_tools_loader.cjs`, including `handlerMap`, `defaultHandler`, and ledger/dynamic-tool overrides, to map the MCP tool name to its actual handler function.
    - Locate that function in `actions/setup/js/safe_outputs_handlers.cjs` using native search or Serena, and follow relevant imports.
    - For downstream safe-output processing, inspect `actions/setup/js/safe_output_handler_manager.cjs` and verify the implementation path with native `glob`.
-   - Do not assume a tool named `<tool_name>` has a file named `<tool_name>.cjs`. For example, `upload_asset` maps to `uploadAssetHandler` in `safe_outputs_handlers.cjs`; its downstream upload job uses `upload_assets.cjs` (plural), and its work-queue adapter uses `work_queue_upload_assets.cjs`.
+   - Do not assume a tool named `<tool_name>` has a file named `<tool_name>.cjs`. For example, `upload_asset` maps to `uploadAssetHandler` in `safe_outputs_handlers.cjs`, and its downstream upload job uses `upload_assets.cjs` (plural).
    - If a candidate's implementation cannot be resolved, record the discovery gap and select the next resolvable candidate. A missing guessed filename is not a concurrency finding.
 3. Get recent implementation changes with this exact allowed command:
    ```bash

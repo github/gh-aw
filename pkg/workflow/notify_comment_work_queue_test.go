@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
-	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/stretchr/testify/require"
 )
@@ -22,13 +21,14 @@ func TestConclusionWorkQueueSummary(t *testing.T) {
 			if enabled {
 				data.Tools = &ToolsConfig{WorkQueue: workQueueObserverSlice()}
 			}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			job, err := compiler.buildConclusionJob(data, "agent", []string{"safe_outputs"})
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			steps := strings.Join(job.Steps, "")
 			if !enabled {
-				require.NotContains(t, steps, "work_queue_summary.cjs")
+				require.NotContains(t, steps, "work-queue step summary")
+				require.NotContains(t, steps, "setup-cli")
 				require.NotContains(t, steps, "Download activation artifact for work queue summary")
 				return
 			}
@@ -37,9 +37,10 @@ func TestConclusionWorkQueueSummary(t *testing.T) {
 			require.Contains(t, steps, "Download activation artifact for work queue summary\n        if: always()")
 			require.Contains(t, steps, "Summarize work queue activity\n        if: always()")
 			require.Contains(t, steps, "Summarize work queue activity\n        if: always()\n        continue-on-error: true")
-			require.Contains(t, steps, "work_queue_summary.cjs")
+			require.Contains(t, steps, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step summary`)
 			require.Contains(t, steps, "path: ${{ runner.temp }}/gh-aw-activation\n")
-			require.Contains(t, steps, "snapshotPath: '${{ runner.temp }}/gh-aw-activation/work-queue.snapshot.json'")
+			require.Contains(t, steps, `--snapshot "${RUNNER_TEMP}/gh-aw-activation/work-queue.snapshot.json"`)
+			require.Less(t, strings.Index(steps, "name: Copy gh-aw binary for MCP Server"), strings.Index(steps, "work-queue step summary"))
 			require.Less(t, strings.Index(steps, "Download activation artifact for work queue summary"), strings.Index(steps, "Summarize work queue activity"))
 		})
 	}
@@ -76,21 +77,21 @@ func TestConclusionWorkerTerminationIsInlineAndAlwaysRuns(t *testing.T) {
 			Tools:       &ToolsConfig{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"worker": required, "issues": true})},
 			SafeOutputs: &SafeOutputsConfig{},
 		}
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		job, err := compiler.buildConclusionJob(data, "agent", []string{"safe_outputs"})
 		require.NoError(t, err)
 		steps := strings.Join(job.Steps, "")
 		if !required {
-			require.NotContains(t, steps, "reconcile_work_queue_run.cjs")
+			require.NotContains(t, steps, "work-queue step terminate")
 			continue
 		}
 		require.Equal(t, "always()", job.If)
 		require.Contains(t, job.Needs, "safe_outputs")
 		require.Contains(t, steps, "id: worker_termination\n        if: always()")
 		require.NotContains(t, steps, "worker_termination\n        if: always()\n        continue-on-error")
-		require.Contains(t, steps, "reconcile_work_queue_run.cjs")
+		require.Contains(t, steps, "work-queue step terminate")
 		require.NotContains(t, steps, "work_queue_issues.cjs")
-		require.Less(t, strings.Index(steps, "reconcile_work_queue_run.cjs"), strings.Index(steps, "work_queue_summary.cjs"))
+		require.Less(t, strings.Index(steps, "work-queue step terminate"), strings.Index(steps, "work-queue step summary"))
 		require.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
 	}
 }
@@ -109,7 +110,6 @@ func TestConclusionWorkQueueReferencesOnlyGeneratedSteps(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Triggers: TriggerSummary{RunGating: rungating.Resolved{Admission: true}},
 				Tools:    &ToolsConfig{WorkQueue: tc.queue},
 				Document: WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 				SafeOutputs: &SafeOutputsConfig{
@@ -121,7 +121,9 @@ func TestConclusionWorkQueueReferencesOnlyGeneratedSteps(t *testing.T) {
 			if tc.dispatch {
 				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
 			}
-			job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+			compiler := newJobBuilderCompiler()
+			compiler.compileState.features.admission = true
+			job, err := compiler.buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			steps := strings.Join(job.Steps, "")
@@ -177,7 +179,7 @@ func TestConclusionWorkQueueSummaryArtifactPrefix(t *testing.T) {
 				Tools:       &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 				SafeOutputs: &SafeOutputsConfig{},
 			}
-			job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
+			job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			require.Contains(t, job.Needs, "activation")

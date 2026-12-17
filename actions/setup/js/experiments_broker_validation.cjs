@@ -2,7 +2,7 @@
 "use strict";
 
 const { isWellFormedUnicodeString } = require("./service_correlation.cjs");
-const { parseStrictJSON } = require("./work_queue_codec.cjs");
+const { parseStrictJSON } = require("./strict_json.cjs");
 
 const LIMIT = 65536;
 const MESSAGES = Object.freeze({

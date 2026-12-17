@@ -27,6 +27,7 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
+			inputs:           c.builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
@@ -57,6 +58,7 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
+			inputs:           c.builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
@@ -82,6 +84,7 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
+			inputs:           c.builderInputs(),
 			data:             data,
 			preActivationJob: true,
 		}
@@ -111,6 +114,7 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
+			inputs:           c.builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
@@ -138,6 +142,7 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
+			inputs:           c.builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
@@ -164,6 +169,7 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
+			inputs:           c.builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
@@ -187,6 +193,7 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			Jobs: map[string]any{},
 		}
 		ctx := &activationJobBuildContext{
+			inputs:           c.builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
@@ -205,6 +212,7 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
+			inputs:           c.builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
@@ -231,6 +239,7 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
+			inputs:           c.builderInputs(),
 			data:             data,
 			preActivationJob: true,
 		}

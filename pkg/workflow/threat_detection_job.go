@@ -12,11 +12,11 @@ import (
 	yamlparser "github.com/goccy/go-yaml"
 )
 
-// buildDetectionJob creates a separate detection job that runs after the agent job.
+// assembleDetectionJob creates a separate detection job that runs after the agent job.
 // The job downloads the agent artifact to access output files, then runs all threat detection
 // steps. It outputs detection_success and detection_conclusion for downstream jobs.
 // Returns nil if threat detection is not configured.
-func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult) (*Job, error) { //nolint:largefunc // Keep detection job assembly and its ordered setup steps together.
+func (c *Compiler) assembleDetectionJob(engines engineBinding, data *WorkflowData, prompt activationResult) (*Job, error) { //nolint:largefunc // Keep detection job assembly and its ordered setup steps together.
 	threatLog.Print("Building separate detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		threatLog.Print("Threat detection not configured, skipping detection job")
@@ -30,20 +30,20 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult
 		threatLog.Print("Threat detection engine disabled with no custom steps, skipping detection job")
 		return nil, nil
 	}
-	if err := c.validateBundledDetectionEngine(data); err != nil {
+	if err := engines.validateBundledDetectionEngine(data); err != nil {
 		return nil, err
 	}
 	if _, err := c.detectionCheckouts(data); err != nil {
 		return nil, err
 	}
-	detectionEngineID := c.getThreatDetectionEngineID(data)
+	detectionEngineID := engines.getThreatDetectionEngineID(data)
 	needs := []string{string(constants.AgentJobName)}
 	if prompt.hasActivation {
 		needs = append(needs, string(constants.ActivationJobName))
 	}
 	needs = appendDeferredPromptProducers(needs, prompt.bindings)
 	if !data.SafeOutputs.ThreatDetection.EngineDisabled && !isThreatDetectionCapableEngineID(detectionEngineID) {
-		engine, err := c.getAgenticEngine(detectionEngineID)
+		engine, err := engines.getAgenticEngine(detectionEngineID)
 		if err != nil {
 			return nil, fmt.Errorf("resolving imported detection engine %q: %w", detectionEngineID, err)
 		}
@@ -69,7 +69,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult
 		if model == "" || (!isExpression(model) && ((qualified && (provider == "" || name == "")) || (!qualified && providerPrefix == ""))) {
 			return nil, fmt.Errorf("imported detection engine %q requires a provider-qualified model in safe-outputs.threat-detection.model or engine.models.default", detectionEngineID)
 		}
-		detectionData := c.externalDetectorSetupData(data, detectionEngineID)
+		detectionData := engines.externalDetectorSetupData(data, detectionEngineID, c.pinServicesFor(engines))
 		if imported.behavior() == nil || imported.behavior().Execution == nil || imported.behavior().Execution.CommandName == "" {
 			return nil, fmt.Errorf("imported detection engine %q requires behaviors.execution.command-name", detectionEngineID)
 		}
@@ -94,7 +94,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult
 		}
 		detectionTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", traceSourceJob)
 		detectionParentSpanID := setupParentSpanNeedsExpr(traceSourceJob)
-		steps = append(steps, c.generateSetupStepForJob("detection", data, setupActionRef, SetupActionDestination, false, detectionTraceID, detectionParentSpanID, "")...)
+		steps = append(steps, c.generateBoundSetupStep(engines, "detection", data, setupActionRef, SetupActionDestination, false, detectionTraceID, detectionParentSpanID, "")...)
 	}
 
 	// Keep activation's prompt separate from the agent's diagnostic copy.
@@ -125,7 +125,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult
 	steps = append(steps, checkoutSteps...)
 
 	// Add all threat detection steps
-	detectionStepsContent := c.buildDetectionJobSteps(data, prompt, steps...)
+	detectionStepsContent := c.assembleDetectionSteps(engines, data, prompt, steps...)
 	steps = append(steps, detectionStepsContent...)
 
 	// Build job outputs
@@ -181,7 +181,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult
 	if engineConfigContent != "" {
 		hasNeedsReference := strings.Contains(engineConfigContent, "needs.")
 		if len(data.Jobs) > 0 {
-			engineConfigJobs := c.getReferencedCustomJobs(engineConfigContent, data.Jobs)
+			engineConfigJobs := getReferencedCustomJobs(engineConfigContent, data.Jobs)
 			for _, jobName := range engineConfigJobs {
 				if isBuiltinJobName(jobName) {
 					continue

@@ -96,7 +96,7 @@ func TestEngineReleaseCooldownMetadata(t *testing.T) {
 			data := &WorkflowData{Engine: &EngineConfig{ID: "copilot", Version: "v1.2.3"}}
 			output := captureStderrOutput(t, func() {
 				for range 2 {
-					err := c.validateEngineReleaseCooldown(data, "workflow.md")
+					err := c.validateEngineReleaseCooldowns(c.engineBinding, data, "workflow.md")
 					if test.young {
 						require.ErrorContains(t, err, "3-day cooldown")
 					} else {
@@ -146,7 +146,7 @@ func TestEngineReleaseCooldownCacheDoesNotSerializeLookups(t *testing.T) {
 			c.engineReleaseClient = client
 			c.engineReleaseNow = func() time.Time { return time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC) }
 			data := &WorkflowData{Engine: &EngineConfig{ID: "copilot", Version: version}}
-			assert.ErrorContains(t, c.validateEngineReleaseCooldown(data, "workflow.md"), "3-day cooldown")
+			assert.ErrorContains(t, c.validateEngineReleaseCooldowns(c.engineBinding, data, "workflow.md"), "3-day cooldown")
 		}
 		for range 8 {
 			go check("1.2.3")
@@ -213,15 +213,15 @@ func TestEngineReleaseCooldownCachePolicyAndExpiry(t *testing.T) {
 	})}
 	days := 3
 	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot", Version: "1.2.3", Cooldown: &days}}
-	require.NoError(t, c.validateEngineReleaseCooldown(data, "first.md"))
+	require.NoError(t, c.validateEngineReleaseCooldowns(c.engineBinding, data, "first.md"))
 	days = 7
-	require.Error(t, c.validateEngineReleaseCooldown(data, "second.md"))
+	require.Error(t, c.validateEngineReleaseCooldowns(c.engineBinding, data, "second.md"))
 	assert.Equal(t, 1, calls, "cache must not remember a successful policy decision")
 	days = math.MaxInt
-	require.Error(t, c.validateEngineReleaseCooldown(data, "second.md"), "days must not overflow a duration")
+	require.Error(t, c.validateEngineReleaseCooldowns(c.engineBinding, data, "second.md"), "days must not overflow a duration")
 	now = now.Add(4 * 24 * time.Hour)
 	days = 7
-	require.NoError(t, c.validateEngineReleaseCooldown(data, "third.md"))
+	require.NoError(t, c.validateEngineReleaseCooldowns(c.engineBinding, data, "third.md"))
 	assert.Equal(t, 2, calls, "expired metadata is refreshed")
 }
 
@@ -252,7 +252,7 @@ func TestEngineReleaseCooldownSkippedLookups(t *testing.T) {
 			})}
 			output := captureStderrOutput(t, func() {
 				c.stringInput = test.editor
-				require.NoError(t, c.validateEngineReleaseCooldown(&WorkflowData{Engine: &test.config}, "workflow.md"))
+				require.NoError(t, c.validateEngineReleaseCooldowns(c.engineBinding, &WorkflowData{Engine: &test.config}, "workflow.md"))
 			})
 			if test.warn {
 				assert.Contains(t, output, "validate the release age manually")
@@ -304,7 +304,7 @@ func TestEngineReleaseCooldownNPMAndDefaults(t *testing.T) {
 				}
 				return engineReleaseResponse(string(body), 200), nil
 			})}
-			require.NoError(t, c.validateEngineReleaseCooldown(data, "workflow.md"))
+			require.NoError(t, c.validateEngineReleaseCooldowns(c.engineBinding, data, "workflow.md"))
 			require.Equal(t, 1, calls)
 			require.Len(t, versionsSeen, 1)
 			require.Len(t, packagesSeen, 1)
@@ -323,7 +323,7 @@ func TestEngineReleaseCooldownNPMAndDefaults(t *testing.T) {
 			return engineReleaseResponse(body, 200), nil
 		})}
 		output := captureStderrOutput(t, func() {
-			require.NoError(t, c.validateEngineReleaseCooldown(&WorkflowData{Engine: &EngineConfig{ID: "codex", Version: "1.2.3"}}, "workflow.md"))
+			require.NoError(t, c.validateEngineReleaseCooldowns(c.engineBinding, &WorkflowData{Engine: &EngineConfig{ID: "codex", Version: "1.2.3"}}, "workflow.md"))
 		})
 		assert.Contains(t, output, "validate the release age manually")
 	}
@@ -353,7 +353,7 @@ func TestEngineReleaseCooldownPiMetadataNegotiation(t *testing.T) {
 				require.NoError(t, err)
 				return engineReleaseResponse(string(body), 200), nil
 			})}
-			err := c.validateEngineReleaseCooldown(&WorkflowData{Engine: &EngineConfig{ID: "pi"}}, "workflow.md")
+			err := c.validateEngineReleaseCooldowns(c.engineBinding, &WorkflowData{Engine: &EngineConfig{ID: "pi"}}, "workflow.md")
 			if young {
 				require.ErrorContains(t, err, "younger than the required 3-day cooldown")
 			} else {
@@ -367,6 +367,20 @@ func TestEngineReleaseCooldownPiMetadataNegotiation(t *testing.T) {
 func TestEngineReleaseCooldownNPMStreamingMetadata(t *testing.T) {
 	body := `{"name":"@openai/codex","time":{"1.2.3":"2020-01-01T00:00:00Z"},"readme":"` +
 		strings.Repeat("x", 8*1024*1024+1) + `"}`
+	published, err := parseNPMReleaseTime(strings.NewReader(body), "@openai/codex", "1.2.3")
+	require.NoError(t, err)
+	assert.Equal(t, time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), published)
+}
+
+func TestEngineReleaseCooldownNPMRejectsDeepNesting(t *testing.T) {
+	depth := maxNPMMetadataDepth + 2
+	nested := strings.Repeat("[", depth) + strings.Repeat("]", depth)
+	body := `{"name":"@openai/codex","dist-tags":` + nested + `,"time":{"1.2.3":"2020-01-01T00:00:00Z"}}`
+	_, err := parseNPMReleaseTime(strings.NewReader(body), "@openai/codex", "1.2.3")
+	require.ErrorContains(t, err, "nested too deeply")
+
+	shallow := strings.Repeat("[", 8) + strings.Repeat("]", 8)
+	body = `{"name":"@openai/codex","dist-tags":` + shallow + `,"time":{"1.2.3":"2020-01-01T00:00:00Z"}}`
 	published, err := parseNPMReleaseTime(strings.NewReader(body), "@openai/codex", "1.2.3")
 	require.NoError(t, err)
 	assert.Equal(t, time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), published)
@@ -387,15 +401,15 @@ func TestEngineReleaseCooldownDetection(t *testing.T) {
 		return engineReleaseResponse(string(body), 200), nil
 	})}
 	// Same-engine detection uses the already-old Pi release.
-	require.NoError(t, c.validateEngineReleaseCooldowns(data, "workflow.md"))
+	require.NoError(t, c.validateEngineReleaseCooldowns(c.engineBinding, data, "workflow.md"))
 	// Explicit replacement must still enforce its own release age.
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "copilot", Cooldown: &days}
-	require.ErrorContains(t, c.validateEngineReleaseCooldowns(data, "workflow.md"), "safe-outputs.threat-detection")
+	require.ErrorContains(t, c.validateEngineReleaseCooldowns(c.engineBinding, data, "workflow.md"), "safe-outputs.threat-detection")
 	zero := 0
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "copilot", Cooldown: &zero}
-	require.NoError(t, c.validateEngineReleaseCooldowns(data, "workflow.md"))
+	require.NoError(t, c.validateEngineReleaseCooldowns(c.engineBinding, data, "workflow.md"))
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "copilot", Version: "${{ inputs.version }}"}
-	require.NoError(t, c.validateEngineReleaseCooldowns(data, "workflow.md"))
+	require.NoError(t, c.validateEngineReleaseCooldowns(c.engineBinding, data, "workflow.md"))
 }
 
 func TestEngineReleaseCooldownWarningCoversAllApplicableSettings(t *testing.T) {
@@ -413,7 +427,7 @@ func TestEngineReleaseCooldownWarningCoversAllApplicableSettings(t *testing.T) {
 		}},
 	}
 	output := captureStderrOutput(t, func() {
-		require.NoError(t, c.validateEngineReleaseCooldowns(data, "workflow.md"))
+		require.NoError(t, c.validateEngineReleaseCooldowns(c.engineBinding, data, "workflow.md"))
 	})
 	assert.Equal(t, 1, requests)
 	assert.Equal(t, 1, c.BatchReport().WarningCount)
@@ -439,7 +453,7 @@ func TestEngineReleaseCooldownDeprecatedFlagPreservesCopilotSDK(t *testing.T) {
 		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false}},
 		SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: detectorConfig}},
 	}
-	require.NoError(t, c.validateEngineReleaseCooldowns(data, "workflow.md"))
+	require.NoError(t, c.validateEngineReleaseCooldowns(c.engineBinding, data, "workflow.md"))
 	assert.Contains(t, requestedURL, "/v"+string(constants.DefaultCopilotSDKNPMCLIVersion), "bundled SDK detection validates its paired CLI release")
 	assert.True(t, detectorConfig.CopilotSDK, "validation must not mutate the configured detector")
 }
@@ -459,7 +473,7 @@ func TestEngineReleaseCooldownNetworkSafety(t *testing.T) {
 		return response, nil
 	})}
 	output := captureStderrOutput(t, func() {
-		require.NoError(t, c.validateEngineReleaseCooldown(&WorkflowData{Engine: &EngineConfig{ID: "copilot", Version: "1.2.3"}}, "workflow.md"))
+		require.NoError(t, c.validateEngineReleaseCooldowns(c.engineBinding, &WorkflowData{Engine: &EngineConfig{ID: "copilot", Version: "1.2.3"}}, "workflow.md"))
 	})
 	assert.Equal(t, 1, calls, "redirects must not reach arbitrary hosts")
 	assert.Contains(t, output, "validate the release age manually")
@@ -470,7 +484,7 @@ func TestEngineReleaseCooldownNetworkSafety(t *testing.T) {
 	c.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(request *http.Request) (*http.Response, error) {
 		return nil, request.Context().Err()
 	})}
-	require.ErrorIs(t, c.validateEngineReleaseCooldown(&WorkflowData{Engine: &EngineConfig{ID: "copilot", Version: "1.2.3"}}, "workflow.md"), context.Canceled)
+	require.ErrorIs(t, c.validateEngineReleaseCooldowns(c.engineBinding, &WorkflowData{Engine: &EngineConfig{ID: "copilot", Version: "1.2.3"}}, "workflow.md"), context.Canceled)
 }
 
 func TestCopilotCooldownCompileTimeOnly(t *testing.T) {
@@ -534,7 +548,7 @@ func TestEngineReleaseCooldownExternalCommand(t *testing.T) {
 			Engine:      &EngineConfig{ID: "pi", Command: "custom-pi"},
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
-		require.ErrorContains(t, c.validateEngineReleaseCooldowns(data, "workflow.md"), "safe-outputs.threat-detection")
+		require.ErrorContains(t, c.validateEngineReleaseCooldowns(c.engineBinding, data, "workflow.md"), "safe-outputs.threat-detection")
 		assert.Equal(t, "custom-pi", data.Engine.Command)
 	})
 
@@ -553,7 +567,7 @@ func TestEngineReleaseCooldownExternalCommand(t *testing.T) {
 				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}},
 				SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			}
-			err := c.validateEngineReleaseCooldowns(data, "workflow.md")
+			err := c.validateEngineReleaseCooldowns(c.engineBinding, data, "workflow.md")
 			require.ErrorContains(t, err, "safe-outputs.threat-detection")
 			assert.Equal(t, 1, calls, "bundled detection installs the standard CLI despite main command")
 			assert.Equal(t, "custom", data.Engine.Command, "validation must not mutate the main config")

@@ -13,7 +13,7 @@ import (
 )
 
 func TestSafeJobOutcomeOutputsPropagation(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	outputs := map[string]string{
 		"status": "${{ steps.publish.outputs.status }}",
 		"url":    "${{ steps.publish.outputs.url }}",
@@ -29,7 +29,7 @@ func TestSafeJobOutcomeOutputsPropagation(t *testing.T) {
 		"url":    fmt.Sprintf("%q", outputs["url"]),
 	}
 	require.Equal(t, renderedOutputs, jobs["publish-report"].Outputs)
-	names, err := c.buildSafeJobs(&WorkflowData{SafeOutputs: &SafeOutputsConfig{Jobs: jobs}}, false)
+	names, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{SafeOutputs: &SafeOutputsConfig{Jobs: jobs}}, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"publish_report"}, names)
 	job, ok := c.jobManager.GetJob("publish_report")
@@ -63,7 +63,7 @@ func TestConclusionSafeJobOutcomeAllowlist(t *testing.T) {
 		{name: "work-queue-prepares-only", jobs: map[string]*SafeJobConfig{"publish": {}}, workQueue: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := NewCompiler()
+			c := newJobBuilderCompiler()
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Jobs: tc.jobs}}
 			if tc.workQueue {
 				data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
@@ -123,7 +123,7 @@ func TestConclusionSafeJobOutcomeAllowlist(t *testing.T) {
 }
 
 func TestConclusionSafeJobOutcomesPreserveAllJobResults(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	job, err := c.buildConclusionJob(&WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{Jobs: map[string]*SafeJobConfig{"publish-report": {
 			Outputs: map[string]string{"status": "${{ steps.publish.outputs.status }}", "url": "${{ steps.publish.outputs.url }}"},

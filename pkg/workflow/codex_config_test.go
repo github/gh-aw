@@ -544,7 +544,7 @@ func TestCodexCompatibilityValidation(t *testing.T) {
 		{"Runtime model keeps default provider", "", "${{ inputs.model }}", true, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := compiler.validateCodexCompatibility(&WorkflowData{
+			err := compiler.validateCodexCompatibility(compiler.engineBinding, &WorkflowData{
 				Engine:  &EngineConfig{ID: "codex", LLMProvider: test.provider},
 				Model:   test.model,
 				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: test.firewall}},
@@ -566,7 +566,7 @@ func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
 		Plugins:     testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 	}
 	var generated strings.Builder
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(&generated, data, data.Steps, data.PreAgentSteps, false, nil)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, false, nil)
 	require.NoError(t, err)
 	output := generated.String()
 	checkout := strings.Index(output, "name: Checkout agent plugin")

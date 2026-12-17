@@ -19,6 +19,8 @@ var createIssueHandler = staticSafeOutput[CreateIssuesConfig]{
 			AddIfTrue("require_temporary_id", c.RequireTemporaryID).
 			AddStringSlice("allowed_labels", c.AllowedLabels).
 			AddStringSlice("allowed_fields", c.AllowedFields).
+			AddIfTrue("allow_draft", cfg.AllowDraftIssueStatus).
+			AddBoolPtr("draft", c.Draft).
 			AddDefault("max_issue_artifacts", c.EffectiveMaxIssueArtifacts()).
 			AddDefault("max_issue_artifact_size", c.EffectiveMaxIssueArtifactSize()).
 			AddStringSlice("allowed_repos", c.AllowedRepos).
@@ -175,9 +177,10 @@ var setIssueStatusHandler = staticSafeOutput[SetIssueStatusConfig]{
 	constraints: setIssueStatusConstraints,
 	repoTarget:  (*SetIssueStatusConfig).RepoTarget,
 	permissions: fixedPermissions[SetIssueStatusConfig](NewPermissionsIssuesWrite, PermissionIssues),
-	build: func(_ *SafeOutputsConfig, c *SetIssueStatusConfig) map[string]any {
+	build: func(cfg *SafeOutputsConfig, c *SetIssueStatusConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
+			AddIfTrue("allow_draft", cfg.AllowDraftIssueStatus).
 			AddDefault("allow_close", c.AllowClose).
 			AddDefault("allow_reopen", c.AllowReopen).
 			AddTemplatableString("target", c.Target).

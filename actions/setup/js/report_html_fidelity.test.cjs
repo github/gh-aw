@@ -166,6 +166,305 @@ describe("typed report image presentation", () => {
 });
 
 describe("report HTML import boundary", () => {
+  it.each(["<br>", "<br/>", "<BR />"])("imports %s and nonbreaking spaces as explicit formatting", markup => {
+    const input = parse(`prod:&nbsp;never${markup}stg:&nbsp;ready`);
+    expect(input.children[0].children.map(node => node.type)).toEqual(["text", "nonbreaking_space", "text", "line_break", "text", "nonbreaking_space", "text"]);
+    expect(renderReport(input).body).toBe("prod:&nbsp;never<br>stg:&nbsp;ready\n");
+  });
+
+  it("imports safe inline HTML and named dash entities as typed formatting", () => {
+    const source = "<p>Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.</p>";
+    const input = parse(source);
+    expect(input.children).toMatchObject([
+      {
+        type: "paragraph",
+        children: [
+          { type: "text", value: "Press " },
+          { type: "keyboard", children: [{ type: "text", value: "Ctrl" }] },
+          { type: "text", value: "+" },
+          { type: "keyboard", children: [{ type: "text", value: "C" }] },
+          { type: "text", value: ", then run " },
+          { type: "code", value: "copy()", html: true },
+          { type: "superscript", children: [{ type: "text", value: "1" }] },
+          { type: "text", value: " " },
+          { type: "text", value: "\u2014", entity: "mdash" },
+          { type: "text", value: " safely." },
+        ],
+      },
+    ]);
+    const body = renderReport(input).body;
+    expect(body).toBe("Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.\n");
+    expect(renderReport(parse(body)).body).toBe(body);
+    expect(renderReport(parse(sanitizeContent(source))).body).toBe(body);
+    const redacted = redactReport(input, node => node.type === "text" && node.value === "Ctrl");
+    expect(renderReport(redacted).body).not.toContain("<kbd>Ctrl</kbd>");
+    expect(renderReport(redacted).body).toContain("Content redacted.");
+  });
+
+  it("balances nested keyboard tags and keeps Markdown syntax inside code literal", () => {
+    const source = "<p><kbd><kbd>Ctrl</kbd>+[C](https://github.com)</kbd> <code>![x](https://github.com/image.png) [link](https://github.com)</code></p>";
+    const input = parse(source);
+    expect(input.children[0].children[0]).toMatchObject({
+      type: "keyboard",
+      children: [
+        { type: "keyboard", children: [{ type: "text", value: "Ctrl" }] },
+        { type: "text", value: "+" },
+        { type: "link", url: "https://github.com/" },
+      ],
+    });
+
+    const body = renderReport(input).body;
+    expect(body).toContain("<kbd><kbd>Ctrl</kbd>+[C](https://github.com/)</kbd>");
+    expect(body).toContain("`![x](https://github.com/image.png) [link](https://github.com)`");
+    const walker = new Parser().parse(body).walker();
+    const links = [];
+    const images = [];
+    let event;
+    while ((event = walker.next())) {
+      if (!event.entering) continue;
+      if (event.node.type === "link") links.push(event.node.destination);
+      if (event.node.type === "image") images.push(event.node.destination);
+    }
+    expect(links).toEqual(["https://github.com/"]);
+    expect(images).toEqual([]);
+    expect(renderReport(parse(body)).body).toBe(body);
+
+    const substituted = report(
+      parseReportMarkdown("<p><code>{value}</code></p>", {
+        context: { value: "![x](https://github.com/image.png) [link](https://github.com)" },
+        agentTainted: true,
+      })
+    );
+    const substitutedBody = renderReport(substituted).body;
+    expect(substitutedBody).toContain("`![x](https://github.com/image.png) [link](https://github.com)`");
+    expect(renderReport(parse(substitutedBody)).body).toBe(substitutedBody);
+  });
+
+  it("keeps escaped named spaces and dashes literal across repeated round trips", () => {
+    const source = "\\&nbsp; \\&mdash; \\&ndash;";
+    const body = "&amp;nbsp; &amp;mdash; &amp;ndash;\n";
+    expect(renderReport(parse(source)).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+    expect(renderReport(parse("\\&amp;nbsp; \\&amp;mdash; \\&amp;ndash;")).body).toBe(body);
+    expect(renderReport(parse("<kbd>\\&amp;nbsp;</kbd>")).body).toBe("<kbd>&amp;nbsp;</kbd>\n");
+  });
+
+  it.each([
+    ["`&amp;nbsp; &amp;mdash; &amp;ndash;`", "`&nbsp; &mdash; &ndash;`\n"],
+    ["![&amp;nbsp; &amp;mdash;](https://github.com/image?x=&amp;ndash;)", "![&amp;nbsp; &amp;mdash;](https://github.com/image?x=&amp;ndash;)\n"],
+    ["[link](https://github.com/path?x=&amp;nbsp;&y=&amp;mdash;)", "[link](https://github.com/path?x=&amp;nbsp;&y=&amp;mdash;)\n"],
+    ['<img src="https://github.com/image" alt="&amp;ndash;">', "![&amp;ndash;](https://github.com/image)\n"],
+    ['<span title="&amp;nbsp;">literal</span>', '&lt;span title="&amp;nbsp;"&gt;literal&lt;/span&gt;\n'],
+    ["<https://github.com/path?x=&amp;mdash;>", "[https://github.com/path?x=&amp;mdash;](https://github.com/path?x=&amp;mdash;)\n"],
+    ["https://github.com/path?x=&amp;nbsp;", "[https://github.com/path?x=&amp;nbsp;](https://github.com/path?x=&amp;nbsp;)\n"],
+    ["![&amp;nbsp;](https://outside.invalid/image)", "&amp;nbsp; (image unavailable: URL must use an allowed HTTPS domain)\n"],
+  ])("restores escaped entities in whole inline captures: %s", (source, expected) => {
+    for (const input of [source, source, expected]) {
+      const parsed = parse(input);
+      expect(JSON.stringify(parsed)).not.toContain("gh-aw-literal-entity-");
+      const body = renderReport(parsed).body;
+      expect(body).toBe(expected);
+      expect(body).not.toContain("gh-aw-literal-entity-");
+    }
+  });
+
+  it("keeps literal entity-looking URL query values in rendered Markdown", () => {
+    const body = renderReport(parse("[link](https://github.com/path?x=&amp;nbsp;)")).body;
+    const link = new Parser().parse(body).firstChild.firstChild;
+    expect(link.destination).toBe("https://github.com/path?x=&nbsp;");
+  });
+
+  it("still redacts secrets and rejects untrusted destinations in captured fields", () => {
+    vi.stubEnv("GH_AW_SECRET_NAMES", "ENTITY_FIXTURE");
+    vi.stubEnv("SECRET_ENTITY_FIXTURE", "sensitive-entity-fixture");
+    const body = renderReport(parse("`sensitive-entity-fixture &amp;nbsp;` ![sensitive-entity-fixture &amp;mdash;](https://github.com/image) [link](https://github.com@outside.invalid/?x=&amp;ndash;)")).body;
+    expect(body).not.toContain("sensitive-entity-fixture");
+    expect(body).not.toContain("gh-aw-literal-entity-");
+    expect(body).not.toContain("outside.invalid");
+    expect(body).toContain("[REDACTED]");
+    expect(body).toContain("link unavailable");
+  });
+
+  it("does not consume user text that resembles the private literal-entity marker", () => {
+    const marker = "\uE000gh-aw-literal-entity-0\uE001";
+    expect(parseReportMarkdown(marker)[0].children[0].value).toBe(marker);
+    expect(() => parseReportMarkdown(`\uE000gh-aw-literal-entity-${"_".repeat(40000)}`)).not.toThrow();
+  });
+
+  it.each([
+    ["<p><EM>value</EM></p>", "emphasis", "*value*\n"],
+    ["<p><STRONG>value</STRONG></p>", "strong", "**value**\n"],
+    ["<p><B>value</B></p>", "strong", "**value**\n"],
+  ])("normalizes mixed-case inline formatting in %s", (source, type, expected) => {
+    const input = parse(source);
+    expect(input.children[0].children[0].type).toBe(type);
+    expect(renderReport(input).body).toBe(expected);
+    expect(renderReport(parse(expected)).body).toBe(expected);
+  });
+
+  it("collapses physical HTML cell wraps while retaining explicit breaks", () => {
+    const source = "<table><tr><th>Key</th><th>Value</th></tr><tr><td>a</td><td>First\nsecond<br>third</td></tr></table>";
+    const input = parse(source);
+    const body = "| Key | Value |\n| --- | --- |\n| a | First second<br>third |\n";
+    expect(input.children[0].type).toBe("table");
+    expect(renderReport(input).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+  });
+
+  it("collapses heading wraps while retaining explicit breaks", () => {
+    const input = parse("<h2>First\nsecond<br>third</h2>");
+    const body = "### First second<br>third\n";
+    expect(input.children[0]).toMatchObject({
+      type: "heading",
+      children: [{ type: "text", value: "First second" }, { type: "line_break" }, { type: "text", value: "third" }],
+    });
+    expect(renderReport(input).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+  });
+
+  it("substitutes templates in preformatted HTML blocks", () => {
+    const input = report(parseReportMarkdown("<pre><code>{workflow_name}</code></pre>", { context: { workflow_name: "Worker" }, agentTainted: true }));
+    const body = "```\nWorker\n```\n";
+    expect(input.children[0]).toMatchObject({ type: "code_block", value: "Worker" });
+    expect(renderReport(input).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+  });
+
+  it("unwraps a sole multiline code child in preformatted HTML and retains surrounding whitespace", () => {
+    const input = report(
+      parseReportMarkdown("<pre>\n<code>{workflow_name}</code>\n</pre>", {
+        context: { workflow_name: "Worker" },
+        agentTainted: true,
+      })
+    );
+    expect(input.children[0]).toMatchObject({ type: "code_block", value: "\nWorker\n" });
+    const body = "```\n\nWorker\n```\n";
+    expect(renderReport(input).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+  });
+
+  it("keeps indented Markdown continuations in their paragraph", () => {
+    const source = "Paragraph\n  # continuation";
+    const input = parse(source);
+    expect(input.children).toHaveLength(1);
+    expect(input.children[0].type).toBe("paragraph");
+    const body = "Paragraph\n \\# continuation\n";
+    expect(renderReport(input).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+  });
+
+  it("preserves headerless HTML table cells and their formatting across round trips", () => {
+    const source = "<table><tr><td>First<br>line</td><td><code>value</code> &mdash; <kbd>K</kbd></td></tr></table>";
+    const input = parse(source);
+    expect(input.children[0]).toMatchObject({
+      type: "table",
+      headers: [],
+      rows: [
+        [
+          [{ type: "text", value: "First" }, { type: "line_break" }, { type: "text", value: "line" }],
+          [{ type: "code", value: "value", html: true }, { type: "text", value: " " }, { type: "text", entity: "mdash" }, { type: "text", value: " " }, { type: "keyboard" }],
+        ],
+      ],
+    });
+    const body = `${source}\n`;
+    expect(renderReport(input).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+    expect(renderReport(parse(sanitizeContent(source))).body).toBe(body);
+  });
+
+  it("escapes code and unsupported table markup while preserving named dash references", () => {
+    const source = "<table><tr><td><code>&lt;script&gt;attack()&lt;/script&gt;</code></td><td><span>unsafe</span> &ndash;</td></tr></table>";
+    const body = "<table><tr><td><code>&lt;script&gt;attack()&lt;/script&gt;</code></td><td>&lt;span&gt;unsafe&lt;/span&gt; &ndash;</td></tr></table>\n";
+    expect(renderReport(parse(source)).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+    expect(renderReport(parse('<table><tr><td class="x">unsafe</td></tr></table>')).body).toContain('&lt;td class="x"&gt;');
+  });
+
+  it("redacts secrets spanning HTML code and named dashes in headerless cells", () => {
+    vi.stubEnv("GH_AW_SECRET_NAMES", "REPORT_DASH_SECRET");
+    vi.stubEnv("SECRET_REPORT_DASH_SECRET", "secret-prefix\u2014secret-suffix");
+    const source = "<table><tr><td><code>secret-prefix</code>&mdash;secret-suffix</td></tr></table>";
+    const body = renderReport(parse(source)).body;
+    expect(body).not.toContain("secret-prefix");
+    expect(body).not.toContain("secret-suffix");
+    expect(renderReport(parse(body)).body).toBe(body);
+  });
+
+  it("keeps HTML tables with Markdown links escaped rather than importing attributed anchors", () => {
+    const source = "<table><tr><td>[link](https://github.com)</td></tr></table>";
+    const body = renderReport(parse(source)).body;
+    expect(body).toContain("&lt;table&gt;");
+    expect(body).not.toContain("<a ");
+    expect(renderReport(parse(body)).body).toBe(body);
+  });
+
+  it.each([
+    ["<p>Paragraph</p>", "paragraph", "Paragraph\n"],
+    ["<h2>Heading</h2>", "heading", "### Heading\n"],
+    ["<blockquote><p>Quote</p></blockquote>", "quote", "> Quote\n"],
+    ["<ul><li>one</li><li>two</li></ul>", "list", "- one\n- two\n"],
+    ["<ol><li>one</li><li>two</li></ol>", "list", "1. one\n2. two\n"],
+    ["<hr>", "separator", "---\n"],
+    ["<pre><code><br>&nbsp;</code></pre>", "code_block", "```\n<br>&nbsp;\n```\n"],
+    ["<table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>", "table", "| Key | Value |\n| --- | --- |\n| a | b |\n"],
+  ])("imports attribute-free block markup %s as a typed %s", (source, type, expected) => {
+    const input = parse(source);
+    expect(input.children[0].type).toBe(type);
+    expect(renderReport(input).body).toBe(expected);
+    expect(renderReport(parse(expected)).body).toBe(expected);
+    expect(renderReport(parse(sanitizeContent(source))).body).toBe(expected);
+  });
+
+  it.each([
+    ["  <h4>Indented heading</h4>", "heading", "#### Indented heading\n"],
+    ["  <ol><li>first</li><li>second</li></ol>", "list", "1. first\n2. second\n"],
+  ])("preserves indentation when importing %s", (source, type, expected) => {
+    const input = parse(source);
+    expect(input.children[0].type).toBe(type);
+    if (type === "list") expect(input.children[0].ordered).toBe(true);
+    expect(renderReport(input).body).toBe(expected);
+    expect(renderReport(parse(expected)).body).toBe(expected);
+    expect(renderReport(parse(sanitizeContent(source))).body).toBe(expected);
+  });
+
+  it("keeps many plain Markdown paragraphs on the ordinary import path", () => {
+    const source = Array.from({ length: 3000 }, (_, index) => `Plain paragraph ${index}`).join("\n\n");
+    const body = renderReport(parse(source)).body;
+
+    expect(body).toBe(`${source}\n`);
+    expect(parse(body).children).toHaveLength(3000);
+  });
+
+  it("indexes many short HTML blocks without rebuilding the remaining document", () => {
+    const source = Array.from({ length: 1000 }, (_, index) => `<p>Block ${index}</p>`).join("\n");
+    const input = parse(source);
+    expect(input.children).toHaveLength(1000);
+    expect(renderReport(input).body).toBe(Array.from({ length: 1000 }, (_, index) => `Block ${index}`).join("\n\n") + "\n");
+  });
+
+  it("handles many HTML block candidates with no closing tags", () => {
+    const source = Array.from({ length: 1000 }, (_, index) => `<p>Unclosed ${index}`).join("\n");
+    const input = parse(source);
+    expect(input.children).toHaveLength(1000);
+    expect(renderReport(input).body).toContain("&lt;p&gt;Unclosed 0");
+    expect(renderReport(input).body).toContain("&lt;p&gt;Unclosed 999");
+  });
+
+  it.each(["code", "kbd", "sup"])("bounds repeated unmatched <%s> candidates", name => {
+    const source = `<${name}>literal `.repeat(2000);
+    const body = renderReport(parse(source)).body;
+    expect(body).toContain(`&lt;${name}&gt;literal`);
+    expect(body.length).toBeGreaterThan(source.length);
+  });
+
+  it("keeps line breaks and entities literal in code and escapes unsupported markup", () => {
+    const literal = "`<br>&nbsp;<kbd>x</kbd><sup>2</sup>&mdash;`\n\n```html\n<br>&nbsp;<kbd>x</kbd><sup>2</sup>&mdash;\n```";
+    expect(renderReport(parse(literal)).body).toBe(`${literal}\n`);
+    expect(renderReport(parse('<br class="example"> <span>text</span> <script>code</script> <p class="extra">paragraph</p> &unknown; \\<br> \\&nbsp; \\&mdash;')).body).toBe(
+      '&lt;br class="example"&gt; &lt;span&gt;text&lt;/span&gt; &lt;script&gt;code&lt;/script&gt; &lt;p class="extra"&gt;paragraph&lt;/p&gt; &amp;unknown; &lt;br&gt; &amp;nbsp; &amp;mdash;\n'
+    );
+  });
+
   it.each(["<details open><summary>Open</summary>", "<details open>\n<summary>Open</summary>"])("preserves expanded details blocks: %s", opening => {
     const source = `${opening}\n\nbody\n\n</details>`;
     const input = parse(source);

@@ -75,7 +75,7 @@ func TestThreatSuppression_TCTR025_AuditFields(t *testing.T) {
 	var header strings.Builder
 	require.NoError(t, (&Compiler{}).generateWorkflowHeader(&header, &WorkflowData{
 		ThreatDetectionSuppressions: []ThreatDetectionSuppression{suppression},
-	}, "", "", nil, nil, nil))
+	}, "", "", headerInventory{}, nil))
 	assert.Contains(t, header.String(), `"threat_detection_suppressions":[{"rule":"CTR-006","reason":"Reviewed safe","expires":"2000-01-01"}]`)
 }
 
