@@ -1,6 +1,6 @@
 ---
 title: How to Create a Repo Factory
-description: Bootstrap a repository-aware GH-AW factory with four role families, shared coding capacity, and evidence-driven improvement.
+description: Bootstrap a repository-aware GH-AW factory with independent workflows and evidence-driven improvement.
 sidebar:
   order: 296
 ---
@@ -27,7 +27,7 @@ Interactive creation is the default. For example:
 Read https://github.com/github/gh-aw/blob/main/.github/aw/repo-factory.md
 and create a Repo Factory in this repository. First profile the repository and
 reuse existing workflows. Ask only for missing provider/engine, backend/PR
-authentication, Squad preference, or capacity choices; then open a bootstrap PR.
+authentication, or Squad preference; then open a bootstrap PR.
 ```
 
 To use conservative defaults without an interview:
@@ -37,8 +37,8 @@ Read https://github.com/github/gh-aw/blob/main/.github/aw/repo-factory.md
 and create a Repo Factory in auto mode. Reuse the established engine;
 prefer Pi where consistent, use native GH-AW coding if Cloud Agent credentials
 are not configured, and do not install Squad.
-Allow three active coding work items, admit new work only on weekdays
-in UTC, and open a bootstrap PR. Do not dispatch workflows.
+Use simple triggers without a shared admission system.
+Open a bootstrap PR. Do not dispatch workflows.
 ```
 
 These are prompts, not executable workflow definitions. The result is the smallest
@@ -89,7 +89,7 @@ in its prompt.
 | Role family | Default activation | Output and next owner |
 | --- | --- | --- |
 | Researchers (including Dreamer) | Daily; collect bounded evidence before Dreamer activation | Scoped issues; Dispatcher owns implementation assignment |
-| Dispatcher | Weekdays by default; manual runs obey the same admission policy | One eligible issue assigned to the selected backend |
+| Dispatcher | Simple schedule, maintainer label event, or manual dispatch | One maintainer-authorized, eligible issue assigned or implemented |
 | Reviewers | Ready-for-review and follow-up review requests, including weekends | At most three actionable findings; Finisher coordinates follow-up |
 | Finisher | Stalled PR/check/review events, including weekends | Deduplicated bounded repair or escalation |
 
@@ -138,64 +138,36 @@ document `allow-workflows` where supported and use least-privilege permissions.
 Without an authorized path, Dreamer/Researchers may file a proposal but must not
 bypass protected-file restrictions.
 
-Default `GITHUB_TOKEN` PR creation does not trigger downstream GitHub Actions
-workflows. If required CI needs a separate trigger, configure a supported App or
-CI-trigger token, such as `github-token-for-extra-empty-commit: "app"` or the
-`GH_AW_CI_TRIGGER_TOKEN` secret. Verify checks start against the expected PR SHA
-and surface failures. Do not infer successful CI from PR creation.
+When `GITHUB_TOKEN` generates PR `opened`, `synchronize`, or `reopened` events,
+matching `pull_request` workflows create **approval-required** runs. A maintainer
+with write access can select **Approve workflows to run**. Other PR activity
+types, including `ready_for_review`, are suppressed when generated with that
+token; this does not suppress a maintainer's own ready-for-review action.
+For matching workflows that need to run automatically, use a suitably scoped
+App or PAT as appropriate for the event. See
+[GitHub's token event rules](https://docs.github.com/en/actions/concepts/security/github_token).
+Before merge, verify passing required checks on the final PR head SHA, including
+after a draft-to-ready change. Missing CI is unknown; pending or failed CI is
+not passing. Keep branch protection and required review in place.
 
-## Shared coding capacity
+## Keep workflows independent
 
-Default capacity is **three active coding work items**, not three new PRs per run.
-Count the union of pending assignments, reservations, in-flight native runs and
-open coding PRs, including drafts. An assignment and its linked PR occupy one
-slot; an assignment without a PR still occupies a slot. Include known coding
-producers outside the factory. Even fully paginated GitHub MCP reads and
-pre-agent `gh` calls can omit outside contributors' fork PRs under
-`min-integrity: approved`. Require an authorized, read-only capacity check with
-complete pagination and visibility across all coding producers. Limit the check
-to metadata and keep the agent's integrity policy unchanged. Pause admission if
-visibility, coding state, or required CI evidence is incomplete.
+Do not configure factory-wide admission. Use simple triggers and run agents
+without capacity reservations, claims, repository-wide CI checks, active-workflow
+scans, or custom prefilter or publication gates. Missing, pending, or failed
+checks on an unrelated PR must not suppress useful work; neither should unrelated
+CI running in parallel. Use workflow- or target-scoped concurrency only to
+prevent actual overlap. Independent agents and humans can still race: concurrency
+and safe-output limits are not an atomic repository-wide capacity guarantee.
 
-Dispatcher is the only factory role admitting new issue-to-PR work. Serialize
-coding admission and repair requests with one shared repository-wide Actions
-workflow-level concurrency group. Set `cancel-in-progress: false` and explicitly
-set `queue: max` so newer triggers do not replace the only pending run; custom
-groups do not inherit that queue setting. Hold the group through safe-output
-completion and reread capacity inside the serialized run. Derive the
-cooperating workflow set from trusted definitions of that group, not a second
-hand-maintained list. When checking active runs in the group, count
-`in_progress`, not `queued`: the group already serializes queued runs.
-Keep a trusted issue-linked reservation while remote assignment or PR delivery
-is pending; use verified terminal state to release it. Reconcile a delivered PR with its reservation
-without double counting. A cancelled workflow does not prove Cloud Agent stopped.
-Reservations must come from trusted workflow identity/delivery metadata, not an
-arbitrary issue comment. Use existing safe outputs for coordination mutations.
-
-Concurrency serializes participating workflows; it cannot impose a hard cap on
-independent humans or outside automations. Document those producers and pause
-new work if their state cannot be reconciled. Neither safe-output `max` nor a
-prompt-only capacity check provides an atomic repository-wide reservation.
-
-Use stable issue work keys to prevent duplicate assignment. Before retrying,
-inspect delivered outputs, prior assignments and linked open/closed PRs.
-Required CI must be healthy before admitting work; pending or unavailable results
-are not passing checks. Default weekday gating uses UTC and also applies to
-manual entrypoints.
-
-Finisher keys repairs by PR head SHA and unresolved-feedback fingerprint.
-Request at most one fix per unchanged key and two repair rounds per PR before
-escalating to a human. Existing-PR repairs reuse its slot; an additional coding
-session consumes capacity. Weekends prohibit new background sessions, including
-Finisher-created ones, while reviews, CI and repairs in existing sessions remain
-active. Never bypass branch protections, approvals, or merge checks.
-
-A publication recheck job depends on `agent` and, when enabled, `detection`, so
-eligibility is checked after the agent and its evidence checks finish. It exits
-successfully with `ready=false` for an ordinary policy denial and fails only for
-read or validation errors. Add the recheck as a safe-output dependency; require
-a successful result, `ready=true`, and a `run_attempt` matching the current run
-in `jobs.safe_outputs.if`.
+Authorize implementation through maintainers. If a label was applied with
+`GITHUB_TOKEN`, it does not dispatch a label-event workflow; use an authorized
+scheduled scan or manual dispatch and verify maintainer authorization directly.
+Before assigning or opening a draft, check prior assignments and linked PRs
+for the selected issue. Deduplicate repairs by PR head SHA and feedback key:
+one fix per unchanged key, at most two rounds before human escalation.
+Recheck the selected target's eligibility and PR head where needed before acting.
+For a branch write, require the validated head in the update or hand off.
 
 ## Select the coding backend
 
@@ -231,8 +203,7 @@ using the established engine. Publish through
 
 `create-pull-request` defaults to drafts. Assign an authorized maintainer to mark
 completed native PRs ready for review and verify the `ready_for_review` event
-starts the reviewer workflow. A draft still occupies a coding slot but does not
-pass the PR Sous-Chef prefilter.
+starts the reviewer workflow. Review and repair only eligible targets.
 
 The exclusion drops compiled `.github/workflows/*.lock.yml`, not all workflow
 YAML. If workflow Markdown changes, an authorized maintainer must run
@@ -321,12 +292,17 @@ prefixes. Agent jobs remain read-only, with explicit network boundaries and safe
 outputs for writes. Privileged Reviewer, Dispatcher, and Finisher contexts must not
 execute PR-head code; issue, PR and log content is untrusted data.
 
-Record the role map, UTC/selected schedule, capacity, backend prerequisites,
-budgets, reservation reconciliation, pause/resume procedure, and test evidence
-in the bootstrap PR and target repository's operator notes. To pause admission,
-disable Dispatcher and any Finisher new-session path; keep reviews/CI active.
-Resume only after reconciling pending assignments and CI. Setup blockers must be
-reported rather than claiming the factory is operational.
+Record the role map, schedules, backend prerequisites, budgets, pause/resume
+procedure, and test evidence in the bootstrap PR and operator notes. Pause only
+the affected workflow; leave unrelated workflows and CI running.
+
+Report job conclusion, agent execution and disposition, and confirmed safe-output
+delivery separately. A green job does not prove the agent ran or published,
+and a queued safe output is not proof of delivery. If no eligible issue exists
+or the target is stale before acting, record `noop` and make no write. If a
+required target read fails, record `report_incomplete`, not `noop`.
+Use the recipe's [regression scenarios](https://github.com/github/gh-aw/blob/main/.github/aw/repo-factory.md#regression-scenarios)
+to check those outcomes and confirm that unrelated CI cannot delay the agent.
 
 Bootstrap does not authorize dispatch. Live testing requires a separately
 requested dry-run test and the
@@ -354,10 +330,7 @@ examples. Token workflows are provenance-managed from `githubnext/agentic-ops`.
 | --- | --- |
 | [Matt Pocock Skills Reviewer](https://github.com/github/gh-aw/blob/main/.github/workflows/mattpocock-skills-reviewer.md) | Diff-first review, selective pinned skills, cached PR context, bounded feedback |
 | [Design Decision Gate](https://github.com/github/gh-aw/blob/main/.github/workflows/design-decision-gate.md) | Architecture review: flag missing ADRs and changes that diverge from approved decisions |
-| [PR Sous-Chef](https://github.com/github/gh-aw/blob/main/.github/workflows/pr-sous-chef.md) | Deterministic prefilter, stalled PR detection, work/state fingerprints, coding follow-up |
-| [Issue Monster](https://github.com/github/gh-aw/blob/main/.github/workflows/issue-monster.md) | Eligible issue selection, CI checks, topic/retry deduplication, scoped assignment |
+| [PR Sous-Chef](https://github.com/github/gh-aw/blob/main/.github/workflows/pr-sous-chef.md) | Stalled PR detection and per-PR repair deduplication |
+| [Issue Monster](https://github.com/github/gh-aw/blob/main/.github/workflows/issue-monster.md) | Eligible issue selection, topic/retry deduplication, scoped assignment |
 | [Test-improver pattern](https://github.com/githubnext/agentics/blob/main/docs/test-improver.md) and [Code Simplifier](https://github.com/githubnext/agentics/blob/main/docs/code-simplifier.md) | Repository-specific discovery; use issue-only Researcher outputs |
 | [Agentic Token Optimizer](https://github.com/github/gh-aw/blob/main/.github/workflows/agentic-token-optimizer.md) and [Token Audit](https://github.com/github/gh-aw/blob/main/.github/workflows/agentic-token-audit.md) | Deterministic evidence bundles, prior optimization history, bounded cost analysis |
-
-The recipe deliberately applies conservative policies: three shared coding
-slots, weekday admission, issue-only Researchers and human-reviewed architecture.
