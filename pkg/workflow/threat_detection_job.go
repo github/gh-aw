@@ -126,7 +126,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt activationResult
 	steps = append(steps, checkoutSteps...)
 
 	// Add all threat detection steps
-	detectionStepsContent := c.buildDetectionJobSteps(data, prompt, steps...)
+	detectionStepsContent := c.buildDetectionJobStepsWithSetup(data, prompt, hasSetup, steps...)
 	steps = append(steps, detectionStepsContent...)
 
 	// Build job outputs

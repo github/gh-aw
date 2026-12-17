@@ -18,6 +18,10 @@ import (
 // same agentic engine with sandbox.agent and fully blocked network.
 // The detection job downloads the agent artifact to access the output files.
 func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
+	return c.buildDetectionJobStepsWithSetup(data, prompt, false, precedingSteps...)
+}
+
+func (c *Compiler) buildDetectionJobStepsWithSetup(data *WorkflowData, prompt activationResult, hasSetup bool, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
 	threatLog.Print("Building threat detection steps for detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		return nil
@@ -27,7 +31,6 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt activationR
 
 	// Comment separator
 	steps = append(steps, "      # --- Threat Detection ---\n")
-	hasSetup := slices.Contains(precedingSteps, "        id: setup\n")
 	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
 	steps = append(steps, buildResetDetectionResultsStep(data, hasSetup)...)
 	steps = append(steps, generateComponentExecutionEvidenceStep("detection", "not_started", detectionExecutionEvidencePath, "")...)

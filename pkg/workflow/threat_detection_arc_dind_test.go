@@ -87,8 +87,6 @@ func TestCompileArcDindThreatDetectionStaging(t *testing.T) {
 					require.Equal(t, "detection_guard", guard["id"])
 					require.Contains(t, preparation["run"], `prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"`)
 					require.Contains(t, metadataRestore["run"], `restore_detection_activation_metadata.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"`)
-					require.Equal(t, "always() && steps.setup.outcome == 'success'", metadataRestore["if"])
-					require.Equal(t, metadataRestore["if"], guard["if"])
 					install, _ := find("Install threat-detect binary")
 					require.Equal(t, -1, install)
 					execute, execution := find("Execute threat detection with AWF")

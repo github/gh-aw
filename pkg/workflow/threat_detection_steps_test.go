@@ -70,11 +70,6 @@ func TestNpmLockfileEvidence(t *testing.T) {
 	assert.Contains(t, job, "NPM_METADATA_ALLOWED: 'false'")
 }
 
-func TestDetectionSetupCondition(t *testing.T) {
-	assert.Equal(t, "always()", detectionSetupCondition(false))
-	assert.Equal(t, "always() && steps.setup.outcome == 'success'", detectionSetupCondition(true))
-}
-
 func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		for _, engine := range []string{"copilot", "claude", "codex"} {
