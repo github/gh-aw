@@ -485,7 +485,7 @@ jobs:
             const { main } = require(path.join(actionsDir, 'write_work_queue_snapshot.cjs'));
             await main();
       - name: Inventory installed skills
-        if: success() || failure()
+        if: (success() || failure()) && steps.setup.outcome == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_SKILL_DIR: ".factory/skills"

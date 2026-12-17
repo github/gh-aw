@@ -445,6 +445,24 @@ func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 	}
 }
 
+func TestDetectionJobScriptModeSetupDependentSteps(t *testing.T) {
+	compiler := NewCompiler()
+	compiler.actionMode = ActionModeScript
+
+	data := &WorkflowData{
+		Engine:      &EngineConfig{ID: "copilot"},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+	}
+	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
+	require.NoError(t, err)
+	require.NotNil(t, job)
+
+	steps := strings.Join(job.Steps, "")
+	require.Contains(t, steps, "name: Setup Scripts\n        id: setup\n")
+	require.Contains(t, steps, "name: Restore activation metadata\n        if: always() && steps.setup.outcome == 'success'\n")
+	require.Contains(t, steps, "name: Check if detection needed\n        id: detection_guard\n        if: always() && steps.setup.outcome == 'success'\n")
+}
+
 func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
