@@ -1,5 +1,6 @@
 {
-  "last_updated": "2026-12-15T00:00:00Z",
+  "last_updated": "2026-12-17T00:00:00Z",
+  "tool_change_R159": "STABLE 24 tools (serena --help list, names match snapshot), activate_project OK (go/typescript/bash), find_referencing_symbols OK. Plain git status OK; git -C DENIED. go test not run.",
   "tool_count": 24,
   "tool_change_R158": "STABLE 24 tools (serena --help), activate_project OK (go/typescript/bash).",
   "tool_change_R157": "STABLE 24 tools (serena --help), activate_project OK (go/typescript/bash).",
