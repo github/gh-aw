@@ -126,7 +126,8 @@ func TestBuildJobsAndValidate(t *testing.T) {
 			compiler := NewCompiler()
 			data := tt.setupData()
 
-			_, err := compiler.buildJobsAndValidate(data, jobInputs{compiler.engineBinding, "test.md"})
+			jobs := NewJobManager()
+			_, err := compiler.buildJobsAndValidate(jobs, data, jobInputs{compiler.engineBinding, "test.md"})
 
 			if tt.shouldError && err == nil {
 				t.Errorf("buildJobsAndValidate() expected error but got none")
@@ -141,7 +142,7 @@ func TestBuildJobsAndValidate(t *testing.T) {
 			}
 
 			// Verify job manager was initialized
-			if !tt.shouldError && compiler.jobManager == nil {
+			if !tt.shouldError && len(jobs.GetAllJobs()) == 0 {
 				t.Error("buildJobsAndValidate() should initialize jobManager")
 			}
 		})
@@ -372,14 +373,14 @@ func TestGenerateWorkflowBody(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
-			compiler.jobManager = NewJobManager()
 
 			if tt.setupJobs != nil {
 				tt.setupJobs(compiler)
 			}
 
 			var yaml strings.Builder
-			compiler.generateWorkflowBody(&yaml, tt.data)
+			compiler.generateWorkflowPreamble(&yaml, tt.data, tt.data.Triggers.YAML)
+			compiler.generateWorkflowJobsBody(&yaml, tt.data, NewJobManager())
 			result := yaml.String()
 
 			for _, expected := range tt.expectInStr {

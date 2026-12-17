@@ -117,7 +117,7 @@ func TestAddCommentTargetRepoIntegration(t *testing.T) {
 			}
 
 			// Create compiler with trial mode if needed
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			if tt.trialLogicalRepoSlug != "" {
 				compiler.trialMode = true
 				compiler.trialLogicalRepoSlug = tt.trialLogicalRepoSlug

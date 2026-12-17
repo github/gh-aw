@@ -15,7 +15,12 @@ import (
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 )
 
-func (c *Compiler) lintFinalWorkflow(data *WorkflowData, content, sourcePath string, generatedRefs map[string]struct{}) error {
+type lintOrigins struct {
+	actions   map[string]struct{}
+	checkouts checkoutPositions
+}
+
+func (c *Compiler) lintFinalWorkflow(data *WorkflowData, content, sourcePath string, origins lintOrigins) error {
 	defer func() { c.compileState.pullRequestTargetWarned = false }()
 	workflowLog.Print("Linting generated Actions graph and authored AW document")
 	graph, err := actions.Parse([]byte(content))
@@ -31,9 +36,9 @@ func (c *Compiler) lintFinalWorkflow(data *WorkflowData, content, sourcePath str
 		return fmt.Errorf("configure compiler workflow linter: %w", err)
 	}
 	input := c.compilerLintInput(data, graph, sourcePath)
-	input.GeneratedActionRefs = generatedRefs
+	input.GeneratedActionRefs = origins.actions
 	input.ActionAdvisories = c.actionAdvisoryIndex(content)
-	checkouts, checkoutErr := c.artipackedCheckoutLintPaths(graph)
+	checkouts, checkoutErr := artipackedCheckoutLintPaths(graph, origins.checkouts)
 	warned := c.compileState.pullRequestTargetWarned
 	suppressions := data.ThreatDetectionSuppressions
 	report := func(parent *Compiler, diagnostics []workflowlint.Diagnostic, analysisErr error) error {

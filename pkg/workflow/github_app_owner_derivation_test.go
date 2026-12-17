@@ -135,8 +135,7 @@ func TestBuildGitHubAppTokenMintStepOwnerDerivation(t *testing.T) {
 }
 
 func TestWorkflowBuildersDeriveGitHubAppOwnerFromCheckoutRepository(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -235,8 +234,7 @@ func TestInferSingleCheckoutRepositoryForGitHubAppOwner(t *testing.T) {
 }
 
 func TestWorkflowCallSafeOutputsAppTokenUsesRepositoryOwnerSource(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
 
 	data := &WorkflowData{
 		DisplayName: "workflow-call-safe-outputs",

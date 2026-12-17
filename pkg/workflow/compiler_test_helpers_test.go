@@ -4,30 +4,49 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-// Individual builder tests bypass buildJobs, which normally starts tracking.
-func (c *Compiler) startJobTracking() {
-	c.jobManager, c.stepOrderTracker = NewJobManager(), NewStepOrderTracker()
+func lockJobs(t *testing.T, lock string) map[string]map[string]any {
+	t.Helper()
+	var workflow struct {
+		Jobs map[string]map[string]any `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(lock), &workflow))
+	return workflow.Jobs
 }
 
-func newJobBuilderCompiler(opts ...CompilerOption) *Compiler {
-	c := NewCompiler(opts...)
+// Standalone builders share a fixture graph, never a graph on the host.
+type jobBuilder struct {
+	*Compiler
+	jobManager *JobManager
+}
+
+func (c *Compiler) startJobTracking() {
+	c.stepOrderTracker = NewStepOrderTracker()
+}
+
+func newJobBuilderCompiler(opts ...CompilerOption) *jobBuilder {
+	return withTestJobs(NewCompiler(opts...))
+}
+
+func withTestJobs(c *Compiler) *jobBuilder {
 	c.startJobTracking()
-	return c
+	return &jobBuilder{Compiler: c, jobManager: NewJobManager()}
 }
 
 // Standalone output fixtures supply the graph and adapters they configured.
-func (c *Compiler) outputInputs(path string) outputJobInputs {
+func (c *jobBuilder) outputInputs(path string) outputJobInputs {
 	return outputJobInputs{jobs: c.jobManager, engines: c.engineBinding, markdownPath: path}
 }
 
-func (c *Compiler) buildCustomJobs(data *WorkflowData, hasActivation bool) error {
+func (c *jobBuilder) buildCustomJobs(data *WorkflowData, hasActivation bool) error {
 	return c.assembleCustomJobs(c.outputInputs(c.markdownPath), data, hasActivation)
 }
 
-func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, detection bool) (*Job, error) {
+func (c *jobBuilder) buildPushRepoMemoryJob(data *WorkflowData, detection bool) (*Job, error) {
 	return c.assemblePushRepoMemoryJob(c.jobManager, data, detection)
 }
 
@@ -35,7 +54,7 @@ func (c *Compiler) generateSetupStep(data *WorkflowData, setupActionRef string, 
 	return c.generateSetupStepForJob("", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
 }
 
-func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
+func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
 	return c.assembleConsolidatedSafeOutputsJob(c.outputInputs(path), data, name)
 }
 
@@ -51,7 +70,7 @@ func (c *Compiler) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name str
 	return c.assembleWorkQueuePreparedAdapterJob(c.engineBinding, data, name, config, detection)
 }
 
-func (c *Compiler) buildConclusionJob(data *WorkflowData, name string, outputs []string) (*Job, error) {
+func (c *jobBuilder) buildConclusionJob(data *WorkflowData, name string, outputs []string) (*Job, error) {
 	return c.assembleConclusionJob(c.outputInputs(c.markdownPath), data, name, outputs)
 }
 
@@ -101,7 +120,7 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 	if !c.lint {
 		return nil
 	}
-	return c.lintFinalWorkflow(data, content, sourcePath, c.compilerGeneratedActionRefs(data, nil))
+	return c.lintFinalWorkflow(data, content, sourcePath, lintOrigins{actions: c.compilerGeneratedActionRefs(data, nil)})
 }
 
 // Generation-only fixtures can omit host validation, unlike production callers.

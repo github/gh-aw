@@ -155,20 +155,22 @@ jobs:
 }
 
 func TestOptionalGeneratedJobAnnotations(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = &JobManager{jobs: map[string]*Job{
-		"evals":                  {Name: "evals", Permissions: NewPermissionsContentsRead()},
-		"update_cache_memory":    {Name: "update_cache_memory", Permissions: NewPermissionsContentsWrite()},
-		updateDriveMemoryJobName: {Name: updateDriveMemoryJobName, Permissions: NewPermissionsContentsWrite()},
-		"custom":                 {Name: "custom", Permissions: NewPermissionsContentsRead()},
-	}}
-	compiler.annotateGeneratedJobs(&WorkflowData{})
+	jobs := NewJobManager()
+	for _, job := range []*Job{
+		{Name: "evals", Permissions: NewPermissionsContentsRead()},
+		{Name: "update_cache_memory", Permissions: NewPermissionsContentsWrite()},
+		{Name: updateDriveMemoryJobName, Permissions: NewPermissionsContentsWrite()},
+		{Name: "custom", Permissions: NewPermissionsContentsRead()},
+	} {
+		require.NoError(t, jobs.AddJob(job))
+	}
+	jobs.annotateGeneratedJobs(&WorkflowData{})
 
-	require.Equal(t, "evals", compiler.jobManager.jobs["evals"].DisplayName)
-	require.Equal(t, "update_cache_memory", compiler.jobManager.jobs["update_cache_memory"].DisplayName)
-	require.Equal(t, updateDriveMemoryJobName, compiler.jobManager.jobs[updateDriveMemoryJobName].DisplayName)
-	require.Equal(t, "custom", compiler.jobManager.jobs["custom"].DisplayName)
-	for _, job := range compiler.jobManager.jobs {
+	require.Equal(t, "evals", jobs.jobs["evals"].DisplayName)
+	require.Equal(t, "update_cache_memory", jobs.jobs["update_cache_memory"].DisplayName)
+	require.Equal(t, updateDriveMemoryJobName, jobs.jobs[updateDriveMemoryJobName].DisplayName)
+	require.Equal(t, "custom", jobs.jobs["custom"].DisplayName)
+	for _, job := range jobs.jobs {
 		require.Contains(t, job.PermissionsComment, "# Permissions for the")
 	}
 }

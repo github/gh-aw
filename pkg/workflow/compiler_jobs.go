@@ -32,11 +32,11 @@ func (c *Compiler) isActivationJobNeeded() bool {
 
 // ensureDriveMemoryJobPermissions grants the preview drive and OIDC permissions only
 // to jobs containing compiler-generated drive-memory steps.
-func (c *Compiler) ensureDriveMemoryJobPermissions(data *WorkflowData) {
+func (jm *JobManager) ensureDriveMemoryJobPermissions(data *WorkflowData) {
 	if data == nil || data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return
 	}
-	for _, job := range c.jobManager.GetAllJobs() {
+	for _, job := range jm.ordered {
 		hasCheckout := false
 		hasCommit := false
 		for _, step := range job.Steps {
@@ -316,14 +316,14 @@ type jobInputs struct {
 
 // buildJobs creates all jobs for the workflow and adds them to the job manager.
 // It returns the render settings in effect after building the agent.
-func (c *Compiler) buildJobs(data *WorkflowData, in jobInputs) (*WorkflowData, error) {
+func (c *Compiler) buildJobs(jobs *JobManager, data *WorkflowData, in jobInputs) (*WorkflowData, error) {
 	compilerJobsLog.Printf("Building jobs for workflow: %s", in.markdownPath)
 
 	// Only share the current projection, after dry-run filtering, for this build.
 	c.compileState.jobEnv = readWorkflowEnv(data.Env)
 	defer func() { c.compileState.jobEnv = nil }()
 
-	jobs, order := NewJobManager(), NewStepOrderTracker()
+	order := NewStepOrderTracker()
 	data, activation, err := c.buildInitialJobs(in, data, jobs, order)
 	if err != nil {
 		return nil, err
@@ -343,8 +343,7 @@ func (c *Compiler) buildJobs(data *WorkflowData, in jobInputs) (*WorkflowData, e
 
 	// Completion needs the full graph: augment dependencies before closing
 	// conclusion, then add the failure reporter that observes all prior jobs.
-	c.jobManager = jobs
-	if err := c.finalizeBuiltJobs(data); err != nil {
+	if err := c.finalizeBuiltJobs(jobs, data); err != nil {
 		return nil, err
 	}
 
@@ -406,45 +405,45 @@ func (c *Compiler) buildEvalsJobWrapper(jobs *JobManager, data *WorkflowData) er
 }
 
 // finalizeBuiltJobs applies final dependency, permission, and token-reference passes.
-func (c *Compiler) finalizeBuiltJobs(data *WorkflowData) error {
-	if err := c.applyBuiltinJobAugmentations(data); err != nil {
+func (c *Compiler) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData) error {
+	if err := c.applyBuiltinJobAugmentations(jobs, data); err != nil {
 		return fmt.Errorf("built-in job needs augmentations could not be applied: %w. Check that jobs referenced in needs actually exist in the workflow", err)
 	}
 
-	if err := c.ensureConclusionIsLastJob(usesExperimentsBroker(data)); err != nil {
+	if err := jobs.ensureConclusionIsLastJob(usesExperimentsBroker(data)); err != nil {
 		return err
 	}
-	if err := c.addCommandFailureStatusJob(c.jobManager, data); err != nil {
-		return err
-	}
-
-	c.ensureOTLPOIDCJobPermissions(data)
-	c.ensureConnectorOIDCJobPermissions(data)
-	c.ensureDriveMemoryJobPermissions(data)
-	c.ensureDurableArtifactJobPermissions(data)
-	if err := c.validateConnectorAzureBrokerRunners(data); err != nil {
-		return err
-	}
-	if err := c.isolateConnectorWriterEnvironment(data); err != nil {
-		return err
-	}
-	c.annotateGeneratedJobs(data)
-	if err := c.finalizeConclusionJobInventory(); err != nil {
+	if err := c.addCommandFailureStatusJob(jobs, data); err != nil {
 		return err
 	}
 
-	if err := c.validateSafeOutputStepTokenReferences(data); err != nil {
+	jobs.ensureOTLPOIDCJobPermissions(data)
+	c.ensureConnectorOIDCJobPermissions(jobs, data)
+	jobs.ensureDriveMemoryJobPermissions(data)
+	jobs.ensureDurableArtifactJobPermissions(data)
+	if err := c.validateConnectorAzureBrokerRunners(jobs, data); err != nil {
+		return err
+	}
+	if err := c.isolateConnectorWriterEnvironment(jobs, data); err != nil {
+		return err
+	}
+	jobs.annotateGeneratedJobs(data)
+	if err := jobs.finalizeConclusionJobInventory(); err != nil {
+		return err
+	}
+
+	if err := jobs.validateSafeOutputStepTokenReferences(data); err != nil {
 		return err
 	}
 
 	return nil
 }
 
-func (c *Compiler) ensureDurableArtifactJobPermissions(data *WorkflowData) {
+func (jm *JobManager) ensureDurableArtifactJobPermissions(data *WorkflowData) {
 	if data.Engine == nil || data.Engine.Durable == nil {
 		return
 	}
-	for _, job := range c.jobManager.GetAllJobs() {
+	for _, job := range jm.ordered {
 		for _, step := range job.Steps {
 			if strings.Contains(step, "id: durable_checkpoint") {
 				job.ensurePermissions().Set(PermissionActions, PermissionRead)
@@ -457,11 +456,11 @@ func (c *Compiler) ensureDurableArtifactJobPermissions(data *WorkflowData) {
 // ensureOTLPOIDCJobPermissions grants id-token: write to every job that contains an
 // OTLP OIDC token mint or workload identity exchange step. core.getIDToken() fails when the job-level permissions
 // block omits id-token: write, even if the workflow-level block grants it.
-func (c *Compiler) ensureOTLPOIDCJobPermissions(data *WorkflowData) {
+func (jm *JobManager) ensureOTLPOIDCJobPermissions(data *WorkflowData) {
 	if !hasOTLPGitHubOIDCAuth(data) {
 		return
 	}
-	for _, job := range c.jobManager.GetAllJobs() {
+	for _, job := range jm.ordered {
 		if !jobStepsMintOTLPOIDCToken(job) {
 			continue
 		}
@@ -770,8 +769,8 @@ func (c *Compiler) buildPushEvalsStateJobWrapper(jobs *JobManager, data *Workflo
 //   - "conclusion" itself
 //   - "graders" – consumes conclusion's published session
 //   - "pre_activation" / "pre-activation" – runs at the very start, before activation
-func (c *Compiler) ensureConclusionIsLastJob(hasBrokerReporter bool) error {
-	conclusionJob, exists := c.jobManager.GetJob("conclusion")
+func (jm *JobManager) ensureConclusionIsLastJob(hasBrokerReporter bool) error {
+	conclusionJob, exists := jm.GetJob("conclusion")
 	if !exists {
 		return nil
 	}
@@ -798,11 +797,7 @@ func (c *Compiler) ensureConclusionIsLastJob(hasBrokerReporter bool) error {
 		exclude[string(constants.ReportExperimentsJobName)] = struct{}{}
 	}
 
-	// Iterate over all jobs in alphabetical order for deterministic output
-	allJobs := c.jobManager.GetAllJobs()
-	jobNames := sliceutil.SortedKeys(allJobs)
-
-	for _, jobName := range jobNames {
+	for jobName := range jm.ordered {
 		if setutil.Contains(exclude, jobName) || setutil.Contains(currentNeeds, jobName) {
 			continue
 		}

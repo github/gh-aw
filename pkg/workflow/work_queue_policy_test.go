@@ -219,7 +219,7 @@ func TestWorkQueueWorkerRunNameUsesDispatchCorrelation(t *testing.T) {
 func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: &SafeOutputsConfig{}}
 	require.NoError(t, validateWorkQueueConfiguration(data))
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	controlSteps, err := compiler.buildWorkQueueControlProcessingStep(data)
 	require.NoError(t, err)
 	step := strings.Join(controlSteps, "")

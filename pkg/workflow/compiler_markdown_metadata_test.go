@@ -260,7 +260,7 @@ func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 	const authored = "      - name: Lookalike\n        id: generate_aw_info\n        env:\n          USER: authored\n        run: echo authored\n"
 	job.insertPreStepsAtEarliestBoundary([]string{authored}, false)
 	catalog := &GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{{Value: json.RawMessage(`{"model":"small"}`)}}}
-	require.NoError(t, compiler.embedActivationMarkdownMetadata(catalog))
+	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog))
 	require.Equal(t, authored, job.Steps[1])
 	require.Contains(t, job.Steps[2], "          GH_AW_INFO_MARKDOWN_METADATA: '")
 }
@@ -272,7 +272,7 @@ func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	value := json.RawMessage(`{"description":"See # example uses: ","model":"` + strings.Repeat("x", activationMetadataChunkSize) + `"}`)
 	catalog := &GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{{Value: value}}}
-	require.NoError(t, compiler.embedActivationMarkdownMetadata(catalog))
+	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog))
 	runInfo := job.Steps[job.stepSlot(activationRunInfoSlot).before]
 	require.Contains(t, runInfo, "GH_AW_INFO_MARKDOWN_METADATA_FILE")
 	require.Contains(t, runInfo, "GH_AW_INFO_ENGINE_ID", "augmentation must see run info as a single step")
@@ -285,15 +285,15 @@ func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
 func TestCompilerActivationMarkdownMetadataErrors(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	catalog := &GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{}}
-	require.NoError(t, compiler.embedActivationMarkdownMetadata(catalog), "an empty catalog embeds nothing")
+	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog), "an empty catalog embeds nothing")
 	catalog.Records = append(catalog.Records, GHAWMarkdownMetadataRecord{SHA256: strings.Repeat("a", 64), Kind: "artifact", Value: json.RawMessage(`{"model":"small"}`)})
-	require.ErrorContains(t, compiler.embedActivationMarkdownMetadata(catalog), "activation job missing")
+	require.ErrorContains(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog), "activation job missing")
 	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "activation"}))
-	require.ErrorContains(t, compiler.embedActivationMarkdownMetadata(catalog), "run info step missing")
+	require.ErrorContains(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog), "run info step missing")
 	catalog.Records[0].Value = json.RawMessage(`{"model":"` + strings.Repeat("x", maxActivationMetadataBytes) + `"}`)
-	require.ErrorContains(t, compiler.embedActivationMarkdownMetadata(catalog), "4194304-byte limit")
+	require.ErrorContains(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog), "4194304-byte limit")
 	catalog.Records[0].Value = json.RawMessage(`{"model":"` + strings.Repeat("$", maxActivationMetadataBytes/2) + `"}`)
-	require.ErrorContains(t, compiler.embedActivationMarkdownMetadata(catalog), "4194304-byte limit", "the limit applies to the escaped payload the runtime reads")
+	require.ErrorContains(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog), "4194304-byte limit", "the limit applies to the escaped payload the runtime reads")
 }
 
 func TestCompilerMarkdownMetadataStaysWithPreparedDocument(t *testing.T) {
@@ -327,11 +327,11 @@ func TestCompilerMarkdownMetadataWithoutActivation(t *testing.T) {
 		Prompt:   PromptConfig{ImportedMarkdown: agent},
 	})
 	require.Len(t, workflow.Records, 1)
-	require.ErrorContains(t, compiler.embedActivationMarkdownMetadata(workflow), "activation job missing")
+	require.ErrorContains(t, compiler.jobManager.embedActivationMarkdownMetadata(workflow), "activation job missing")
 
 	data := &WorkflowData{}
 	full, workflow := compiler.collectMarkdownMetadataCatalogs(data)
-	require.NoError(t, compiler.embedActivationMarkdownMetadata(workflow))
+	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(workflow))
 	var header strings.Builder
 	require.NoError(t, compiler.generateManifestHeader(&header, data, headerInventory{markdown: *full}))
 	require.Contains(t, header.String(), `"agent_metadata":{}`)

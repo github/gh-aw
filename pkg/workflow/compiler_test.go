@@ -497,7 +497,7 @@ func TestCompilerJobTrackingLifetime(t *testing.T) {
 	c := newHostContractCompiler(t, "string", path)
 	requireIdle := func() {
 		t.Helper()
-		require.Nil(t, c.jobManager)
+
 		require.Nil(t, c.stepOrderTracker)
 	}
 	requireIdle()
@@ -513,10 +513,9 @@ func TestCompilerJobTrackingLifetime(t *testing.T) {
 	host := c.engineCatalog
 	first, err := c.compileToYAML(data, path)
 	require.NoError(t, err)
-	jobs, order := c.jobManager, c.stepOrderTracker
-	require.NotNil(t, jobs)
+	order := c.stepOrderTracker
 	require.NotNil(t, order)
-	require.Contains(t, jobs.GetAllJobs(), "agent")
+	require.NotEmpty(t, extractJobSection(first, "agent"))
 	require.True(t, order.secretRedactionAdded)
 	require.Greater(t, len(order.steps), order.secretRedactionOrder+1, "expected uploads after redaction")
 	c.finishRun(host)
@@ -525,7 +524,6 @@ func TestCompilerJobTrackingLifetime(t *testing.T) {
 	again, err := c.compileToYAML(data, path)
 	require.NoError(t, err)
 	require.Equal(t, first, again)
-	require.NotSame(t, jobs, c.jobManager)
 	require.NotSame(t, order, c.stepOrderTracker)
 	require.Equal(t, order.steps, c.stepOrderTracker.steps)
 	c.finishRun(host)

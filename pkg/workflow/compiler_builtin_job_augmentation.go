@@ -215,12 +215,12 @@ func extractBuiltinJobIfAugmentation(jobName string, configMap map[string]any) (
 // applyBuiltinJobAugmentations merges supported jobs.<built-in> fields into
 // compiler-generated jobs. needs entries are added additively; if conditions are combined
 // with compiler-generated conditions via logical AND.
-func (c *Compiler) applyBuiltinJobAugmentations(data *WorkflowData) error {
+func (c *Compiler) applyBuiltinJobAugmentations(jobs *JobManager, data *WorkflowData) error {
 	if data == nil || data.Jobs == nil {
 		return nil
 	}
 
-	allJobs := c.jobManager.GetAllJobs()
+	allJobs := jobs.GetAllJobs()
 	for configuredJobName, rawConfig := range data.Jobs {
 		if err := c.applyBuiltinJobAugmentation(configuredJobName, rawConfig, data, allJobs); err != nil {
 			return err
@@ -286,7 +286,7 @@ func (c *Compiler) applyBuiltinJobAugmentation(jobName string, rawConfig any, da
 	if len(augmentation.needs) == 0 && augmentation.ifCondition == "" && !augmentation.hasPermissions && !augmentation.hasTimeout && !augmentation.hasContinueOnError {
 		return nil
 	}
-	targetJob, exists := c.jobManager.GetJob(targetJobName)
+	targetJob, exists := allJobs[targetJobName]
 	if !exists {
 		return fmt.Errorf("jobs.%s requires an existing built-in job %q, but this workflow does not generate it. Add the corresponding trigger/feature, or rename the job", augmentedBuiltinJobField(jobName, targetJobName, augmentation), targetJobName)
 	}

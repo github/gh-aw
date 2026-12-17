@@ -9,8 +9,8 @@ import (
 
 // wireCreateTokenJobs runs after step insertion so token references stay local to
 // jobs that actually mint them, and only compiler-owned consumers after the mint are rewritten.
-func (c *Compiler) wireCreateTokenJobs(data *WorkflowData) error {
-	for _, job := range c.jobManager.GetAllJobs() {
+func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData) error {
+	for _, job := range jm.ordered {
 		content := strings.Join(job.Steps, "")
 		if !strings.Contains(content, "create-token") {
 			continue

@@ -150,8 +150,8 @@ Analyze the repository.
 func TestDryRunCustomJobsAreInert(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(map[bool]string{false: "normal", true: "dry-run"}[enabled], func(t *testing.T) {
-			c := NewFileCompiler(CompilerOptions{DryRun: enabled})
-			c.startJobTracking()
+			c := withTestJobs(NewFileCompiler(CompilerOptions{DryRun: enabled}))
+
 			for _, name := range []string{"cleanup", "publish_summary", "reusable", "agent"} {
 				job := &Job{
 					Name: name, If: "${{ always() }}", Permissions: NewPermissionsIssuesWrite(),
@@ -172,7 +172,7 @@ func TestDryRunCustomJobsAreInert(t *testing.T) {
 					Jobs: map[string]*SafeJobConfig{"publish-summary": {}},
 				},
 			}
-			c.disableDryRunCustomJobs(data)
+			c.disableDryRunCustomJobs(c.jobManager, data)
 			for _, name := range []string{"cleanup", "publish_summary", "reusable", "agent"} {
 				job, exists := c.jobManager.GetJob(name)
 				require.True(t, exists)
