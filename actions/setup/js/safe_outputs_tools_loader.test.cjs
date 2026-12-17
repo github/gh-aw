@@ -771,6 +771,26 @@ describe("safe_outputs_tools_loader", () => {
       expect(registeredTool.inputSchema.properties.repo.description).toContain("Configured default: 'octo/docs'");
     });
 
+    it.each([
+      { config: { allowed_branches: [" fix/* ", "", "docs/**"] }, suffix: " Allowed patterns: fix/*, docs/**." },
+      { config: { allowed_branches: " fix/*, , docs/** " }, suffix: " Allowed patterns: fix/*, docs/**." },
+      { config: {}, suffix: "" },
+      { config: { allowed_branches: [] }, suffix: "" },
+      { config: { allowed_branches: " , " }, suffix: "" },
+    ])("sets the create_pull_request branch description for config $config", ({ config, suffix }) => {
+      const tool = {
+        name: "create_pull_request",
+        description: "Create PR",
+        inputSchema: { properties: { branch: { description: "Source branch" } } },
+      };
+      const registerTool = vi.fn();
+
+      registerPredefinedTools(mockServer, [tool], { create_pull_request: config }, registerTool, name => name);
+
+      expect(registerTool.mock.calls[0][1].inputSchema.properties.branch.description).toBe(`Source branch${suffix}`);
+      expect(tool.inputSchema.properties.branch.description).toBe("Source branch");
+    });
+
     it("should enrich other write-intent tool descriptions with safety guidance", () => {
       const tools = [
         { name: "create_issue", description: "Create issue" },
