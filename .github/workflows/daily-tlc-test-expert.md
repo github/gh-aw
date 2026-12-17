@@ -206,10 +206,9 @@ blocker, not a reason to alter unrelated code.
 Write a concise report and sanitized logs under
 `/tmp/gh-aw/agent/tlc-test-expert/evidence/`, excluding TLC state directories,
 credentials, and large generated data. Copy the sanitized evidence to
-`$RUNNER_TEMP/gh-aw/safeoutputs/upload-artifacts/tlc-test-expert-evidence/`,
-then call `upload_artifact` with the staging-relative path
-`tlc-test-expert-evidence`. Leave the staged files for the safe-outputs job;
-never include them in a PR. Upload one artifact even when checking is
+`tlc-test-expert-evidence/` in the checkout root, then call `upload_artifact`
+with the workspace-relative path `tlc-test-expert-evidence`. Do not commit
+the evidence or include it in a PR. Upload one artifact even when checking is
 inconclusive or no PR is needed.
 Use `###` or lower headings. Structure the report as a concise overview and
 verdict → key configuration results and coverage gaps → collapsible per-config

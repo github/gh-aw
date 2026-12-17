@@ -126,6 +126,23 @@ describe("upload_artifact actual disabled/single-Claim entrypoints", () => {
     expect(f.effects.get("d1")).toMatchObject([{ outcome: "succeeded", id: "101", claim_handle: "h1" }]);
   });
 
+  it.each(["rai-spec-review.md", "tlc-test-expert-evidence/report.txt"])("copies workspace path %s into claim-scoped staging", async file => {
+    const workspace = path.join(root, "workspace");
+    process.env.GITHUB_WORKSPACE = workspace;
+    const source = path.join(workspace, file);
+    fs.mkdirSync(path.dirname(source), { recursive: true });
+    fs.writeFileSync(source, "evidence");
+    const requested = file.startsWith("tlc") ? "tlc-test-expert-evidence" : file;
+    const f = setup();
+    await f.complete();
+    const handler = await f.execute("d1", () => runtime.main({}));
+    const result = await f.execute("d1", () => handler({ type: "upload_artifact", path: requested, name: "evidence" }));
+    expect(result.success).toBe(true);
+    const directory = await f.execute("d1", () => claimArtifactPath(path.join(root, "gh-aw", "safeoutputs", "upload-artifacts"), "h1"));
+    expect(fs.readFileSync(path.join(directory, file), "utf8")).toBe("evidence");
+    expect(upload).toHaveBeenCalledWith(expect.stringMatching(/^claim-[a-f0-9]{64}-evidence$/), [path.join(directory, file)], directory + path.sep, { retentionDays: 30 });
+  });
+
   it("authorizes Claim artifact uploads on the configured enterprise host", async () => {
     process.env.GITHUB_SERVER_URL = "https://contoso.example";
     const f = setup();

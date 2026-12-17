@@ -140,7 +140,7 @@ If a selected fix requires a disallowed path, a product-policy decision, unsafe 
 
 ## 5. Preserve the analysis and deliver
 
-Write `/tmp/gh-aw/agent/rai-spec-review.md` and upload it with `upload_artifact` on every completed review, including a no-finding or duplicate result. Use the same report to preserve partial evidence on a blocked run, explicitly marked incomplete. If upload fails, report that failure rather than claiming the analysis was preserved.
+Write `/tmp/gh-aw/agent/rai-spec-review.md`, copy it to `rai-spec-review.md` in the checkout root without committing it, and call `upload_artifact` with the workspace-relative path `rai-spec-review.md` on every completed review, including a no-finding or duplicate result. Use the same report to preserve partial evidence on a blocked run, explicitly marked incomplete. If upload fails, report that failure rather than claiming the analysis was preserved.
 
 The report must contain the selected key, rotation/cold-start status, reviewed revision, requirement-to-code-to-test mapping, all six principle assessments, ranked findings, duplicate references, implemented fixes, exact validation commands/results, deferred blockers, residual risks, and human decisions. Keep the summary visible and long evidence in collapsible details. Never include secrets, raw personal data, or sensitive exploit payloads.
 
