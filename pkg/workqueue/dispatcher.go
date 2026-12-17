@@ -87,6 +87,10 @@ type garbageCounts struct {
 	MaxCountExceeded int `json:"max_count_exceeded"`
 }
 
+// overflowRounds bounds the max_count passes of one collection; each pass
+// re-plans from the latest state, replacing Work another dispatcher claimed.
+const overflowRounds = 4
+
 // collectGarbage cancels three kinds of available Work of one pool as reconciler,
 // in commits of at most OperationsPerCommit cancellations: expired Work, then
 // unreachable Work, then the Work above the pool's max_count (lowest priority,
@@ -142,7 +146,7 @@ func collectGarbage(ctx context.Context, runtime *runtime, policy *PolicyEnv, po
 		return unreachable
 	}
 	overflowPlan := func(state Projection, candidates map[string]struct{}) []string {
-		return overflowWork(state, pool, maxCount, candidates)
+		return overflowWork(state, pool, maxCount, cutoff, candidates)
 	}
 	if err := cancelBatch(expiredPlan(latest, nil), "deadline_exceeded", &counts.DeadlineExceeded, expiredPlan); err != nil {
 		return counts, err
@@ -153,11 +157,18 @@ func collectGarbage(ctx context.Context, runtime *runtime, policy *PolicyEnv, po
 	if err := collectUnreachable(); err != nil {
 		return counts, err
 	}
-	// Dead Work goes first, so live Work is never evicted to make room for it.
-	if overflow := overflowPlan(latest, nil); len(overflow) > 0 {
+	// Dead Work goes first, so live Work is never evicted to make room for it. A
+	// retried publication skips Work claimed meanwhile, so the next round replaces it.
+	for range overflowRounds {
+		overflow := overflowPlan(latest, nil)
+		if len(overflow) == 0 {
+			break
+		}
 		if err := cancelBatch(overflow, "max_count_exceeded", &counts.MaxCountExceeded, overflowPlan); err != nil {
 			return counts, err
 		}
+	}
+	if counts.MaxCountExceeded > 0 {
 		if err := collectUnreachable(); err != nil {
 			return counts, err
 		}

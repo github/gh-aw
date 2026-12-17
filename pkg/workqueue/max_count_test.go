@@ -89,6 +89,7 @@ func TestOverflowWork(t *testing.T) {
 		name       string
 		works      []func(*testing.T) WorkDefinition
 		claims     int
+		cancelled  []string
 		maxCount   int
 		candidates []string
 		want       []string
@@ -100,6 +101,12 @@ func TestOverflowWork(t *testing.T) {
 		}}, maxCount: 1, want: []string{"a"}},
 		{name: "claimed counts, never planned", works: []func(*testing.T) WorkDefinition{prioritized("a", 1), prioritized("b", 3), prioritized("c", 3)}, claims: 1, maxCount: 1, want: []string{"b", "c"}},
 		{name: "candidates restrict plan, not count", works: mixed, maxCount: 2, candidates: []string{"d", "a"}, want: []string{"d", "a"}},
+		{name: "unreachable Work neither counted nor planned", works: []func(*testing.T) WorkDefinition{prioritized("p", 3), prioritized("a", 3), prioritized("b", 3), func(t *testing.T) WorkDefinition {
+			return testWork(t, "c", func(work *WorkDefinition) {
+				work.Priority = 1
+				work.DependsOn = []Dependency{{Kind: "work", WorkID: NodeID("graph", "p")}}
+			})
+		}}, cancelled: []string{"p"}, maxCount: 2, want: []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			works := make([]WorkDefinition, len(tc.works))
@@ -111,6 +118,10 @@ func TestOverflowWork(t *testing.T) {
 				var decision Decision
 				log, decision = testDispatchNext(t, log, testDispatchParameters(func(parameters *DispatchParameters) { parameters.MaxClaims = tc.claims }))
 				require.NotEmpty(t, decision.Operations)
+			}
+			for _, key := range tc.cancelled {
+				id := NodeID("graph", key)
+				log = appendTestCommit(t, log, testProducer, "cancel_work", CancelWorkParameters{WorkIDs: []string{id}, Reason: "operator"}, mustOps(t, WorkCancellationOperation{Kind: "WorkCancellation", WorkID: id, Reason: "operator"}))
 			}
 			state, err := replay(log)
 			require.NoError(t, err)
@@ -125,7 +136,7 @@ func TestOverflowWork(t *testing.T) {
 			for index, key := range tc.want {
 				want[index] = NodeID("graph", key)
 			}
-			got := overflowWork(state, "default", tc.maxCount, candidates)
+			got := overflowWork(state, "default", tc.maxCount, 1, candidates)
 			require.NotNil(t, got)
 			assert.Equal(t, want, got)
 		})
@@ -159,4 +170,38 @@ func TestDispatcherTickCollectsOverMaxCount(t *testing.T) {
 		assert.NotEqual(t, "cancelled", state.Works[NodeID("graph", key)].State, key)
 	}
 	assert.Contains(t, report.Summary, "Work queue garbage collection: 0 expired, 1 unreachable, 3 over max_count.")
+}
+
+// TestDispatcherTickReplansOverflowAfterConcurrentClaim races the first
+// max_count publication with another dispatcher claiming planned Work: the
+// retry skips the claimed Work and a further round cancels its replacement.
+func TestDispatcherTickReplansOverflowAfterConcurrentClaim(t *testing.T) {
+	works := []WorkDefinition{}
+	for _, key := range []string{"w1", "w2", "w3", "w4", "w5"} {
+		works = append(works, testWork(t, key, nil))
+	}
+	submitted := testSubmit(t, nil, works...)
+	claimed, decision := testDispatchNext(t, submitted, testDispatchParameters(func(parameters *DispatchParameters) { parameters.MaxClaims, parameters.Concurrency = 1, 2 }))
+	require.NotEmpty(t, decision.Operations)
+	initial, err := Serialize(submitted)
+	require.NoError(t, err)
+	raced, err := Serialize(claimed)
+	require.NoError(t, err)
+	policy := controlScenarioPolicy(16, 2)
+	policy["pools"].(map[string]any)["default"].(map[string]any)["max_count"] = 3
+	reports := runGoScenario(t, scenario{Ledger: string(initial), Policy: policy, GitHub: map[string]any{"race": []any{string(raced)}}, Steps: []scenarioStep{dispatchTick(200000, 2, 2)}, scope: "control"})
+	var report scenarioReport
+	require.NoError(t, json.Unmarshal([]byte(reports[0]), &report))
+	state, err := ReplayLedger([]byte(report.Ledger))
+	require.NoError(t, err)
+	assert.Equal(t, "claimed", state.Works[NodeID("graph", "w1")].State, "the concurrent claim stands")
+	for _, key := range []string{"w2", "w3"} {
+		work := state.Works[NodeID("graph", key)]
+		assert.Equal(t, "cancelled", work.State, key)
+		assert.Equal(t, "max_count_exceeded", work.CancellationReason, key)
+	}
+	for _, key := range []string{"w4", "w5"} {
+		assert.NotEqual(t, "cancelled", state.Works[NodeID("graph", key)].State, key)
+	}
+	assert.Contains(t, report.Summary, "Work queue garbage collection: 0 expired, 0 unreachable, 2 over max_count.")
 }

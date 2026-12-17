@@ -57,20 +57,30 @@ func garbageWork(state Projection, pool string, now int64, candidates map[string
 	return expired, unreachable
 }
 
-// overflowWork plans the max_count garbage of one pool: while its pending Work
-// (available or claimed) exceeds maxCount, the excess available Work, lowest
-// priority (largest number) first, then causal admission order (oldest first).
-// Claimed Work counts but is never planned; maxCount 0 plans nothing. A non-nil
+// overflowWork plans the max_count garbage of one pool at now (ms): while its
+// pending Work (available or claimed) exceeds maxCount, the excess available Work,
+// lowest priority (largest number) first, then causal admission order (oldest first).
+// Claimed Work counts but is never planned; maxCount 0 plans nothing. Expired and
+// unreachable Work (garbageWork) is neither counted nor planned: its own collection
+// frees its slot, so live Work is never evicted to make room for it. A non-nil
 // candidates set restricts the plan, not the count.
-func overflowWork(state Projection, pool string, maxCount int, candidates map[string]struct{}) []string {
+func overflowWork(state Projection, pool string, maxCount int, now int64, candidates map[string]struct{}) []string {
 	overflow := []string{}
 	if maxCount == 0 {
 		return overflow
+	}
+	expired, unreachable := garbageWork(state, pool, now, nil)
+	dead := make(map[string]struct{}, len(expired)+len(unreachable))
+	for _, id := range slices.Concat(expired, unreachable) {
+		dead[id] = struct{}{}
 	}
 	available := []*WorkState{}
 	pending := 0
 	for _, work := range state.Works {
 		if work.Pool != pool || work.State != "available" && work.State != "claimed" {
+			continue
+		}
+		if _, gone := dead[work.WorkID]; gone {
 			continue
 		}
 		pending++
