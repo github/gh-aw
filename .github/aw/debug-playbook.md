@@ -182,7 +182,7 @@ Nonempty `safeoutputs.jsonl` != publication.
 | `ERR_NOT_FOUND`, `TARGET_NOT_FOUND`|Target/repository/visibility.|Correct target/access; 404 may hide resources.|
 | `ERR_PARSE`|JSON/NDJSON framing/schema/producer.|Fix producer/format; retain private evidence.|
 | `ERR_SYSTEM`, `E099`|First file/git/process failure.|Fix I/O/runtime/checkout; wrapper is not cause.|
-| `no_new_commits`, `missing_pr_head`, `shallow_history`|Commits/refs/history.|Verify no-op; prepare PR refs/full history before agent.|
+| `no_new_commits`, `missing_pr_head`, `shallow_history`, `patch_too_large`, `signed_commit_publication_indeterminate`|Commits/refs/size/remote.|Verify no-op; fix refs/size; check remote.|
 | `E009`, `CONFIG_HASH_MISMATCH`|Source vs lock hash.|Recompile/publish source+lock together; no manual hash edit.|
 | `E010`, `RATE_LIMIT_EXCEEDED`|Retry budget; reset headers.|Stop exhausted retries; respect reset/backoff; reduce API work.|
 | `POLICY_FILE_PROTECTION_DENIED`, `contract_file_protection`|Patch paths vs allowed/protected files.|Respect intentional skip; constrain change, retain protection.|
@@ -258,13 +258,14 @@ or bypass profiles/effect scope.
 | `dependency_cycle`, `dependency_invalid`, `dependency_pending`, `observation_invalid`|DAG edges, predecessor state, Observation fields.|Fix graph; never fabricate completion.|
 | `resource_limit`, `assignment_limit`, `work_queue_pending_limit`|GRAPH_NODES/MAX_PENDING_WORK, 48 KiB assignment, `pending_limit`.|Wait for drain or batch; keep limits.|
 | `work_queue_graph_limit`|Submitted graph nodes.|Split into bounded submissions.|
-| `work_queue_intent_invalid`|Staged queue intent and tool calls.|Fix malformed intent; never replay invalid input.|
+| `work_queue_intent_invalid`, `finish_intents_invalid`, `snapshot_invalid`|Intent/snapshot.|Fix input.|
 | `dispatcher_invalid`|Compiled `GH_AW_WORK_QUEUE_DISPATCHER` JSON and pool, parallel, retry, and frequency values.|Fix configuration; recompile.|
 | `schedule_invalid`|Worker `GH_AW_WORKFLOW_ID` and `GH_AW_WORK_QUEUE_SCHEDULE_POOL`.|Recompile to restore missing values.|
 | `backoff_invalid`|`GH_AW_WORK_QUEUE_BACKOFF` and producer schedules.|Fix source settings; recompile.|
 | `work_queue_dispatch_budget_exceeded`|Requested dispatches vs remaining run budget.|Reduce `max_dispatches` or adjust the safe-output dispatch maximum.|
 | `work_queue_profile_not_approved`|Worker profile vs pool policy.|Use a configured profile; recompile.|
 | `work_queue_worker_not_allowlisted`|Pool profiles vs dispatcher allowlist.|Allowlist the worker in the dispatcher; recompile.|
+| `work_queue_worker_submit_disabled`|`allow-submit`.|Enable; recompile.|
 | `work_queue_worker_dispatch_unsupported`|Worker/dispatcher role and requested operation.|Run `dispatch_next` from a dispatcher; workers cannot claim Work.|
 | `work_queue_control_claim_not_authorized`|Open Claim and run binding.|Submit child Work only from the worker's bound, open Claim.|
 | `external_admission_unverified`|External dependency, subject, or backing Issue identity.|Correct the reference and verify dependency-read access.|
