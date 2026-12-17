@@ -8,7 +8,7 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.42.0<br>
+**Version**: 1.43.0<br>
 **Status**: Working Draft<br>
 **Publication Date**: 2026-12-16<br>
 **Editor**: GitHub Agentic Workflows Team<br>
@@ -2877,6 +2877,7 @@ Fields used for privileged transport metadata, including patch anchoring and upl
         }
       },
       "parent": {"type": ["number", "string"], "description": "Parent issue for sub-issues"},
+      "planning_status": {"type": ["string", "integer"], "minLength": 1, "maxLength": 256, "pattern": ".*\\S.*", "minimum": 1, "maximum": 9007199254740991, "description": "Initial native issue planning status by name or positive integer ID"},
       "blocked_by": {
         "oneOf": [
           {"type": ["number", "string"]},
@@ -2908,6 +2909,7 @@ Fields used for privileged transport metadata, including patch anchoring and upl
 9. **Blocked-By Authorization**: All resolved blocker repositories MUST pass the handler repository policy before per-item mention lookups, issue creation, blocker reads, or dependency mutation. A disallowed blocker MUST reject the entire item without creating an issue or attaching any dependencies, including when mixed with permitted blockers.
 10. **Blocked-By Attachment**: After issue creation, the handler reads each authorized blocker to obtain its issue ID and uses GitHub's native blocked-by dependency API on the newly created issue. Attachment failures MUST produce warnings and `blocked_by_errors` while retaining the successful creation result.
 11. **Issue Artifacts**: Optional artifact requests MUST follow the schema, limits, sanitization, and partial-failure requirements below. They are distinct from blocked-by dependencies and GitHub Actions artifacts.
+12. **Initial Planning Status**: Requirements CIS1–CIS4 below apply to the child issue and, when `draft: true` creates a grouping parent, to that new parent.
 
 **Configuration Parameters**:
 
@@ -2919,6 +2921,9 @@ Fields used for privileged transport metadata, including patch anchoring and upl
 - `assignees`: Auto-assign users/agents
 - `expires`: Days until auto-close
 - `group`: Group issues under parent
+- `planning-status`: Default initial native status name or positive integer ID
+- `allowed-statuses`: Optional allowlist of initial status names or positive integer IDs
+- `draft`: When `true`, enforce Draft; when `false`, reject explicitly selected Draft. Requires main-workflow `features.draft-issues: true` when `true`.
 - `close-older-issues`: Close previous workflow issues
 - `target-repo`: Cross-repository target
 - `allowed-repos`: Cross-repo allowlist
@@ -2948,6 +2953,25 @@ Fields used for privileged transport metadata, including patch anchoring and upl
 
 - Both permission modes require the same write scopes
 - GitHub App permissions provide access but MUST NOT bypass the handler repository policy
+
+##### Initial Planning Status Requirements
+
+**Requirement CIS1 (Selection and opt-in)**: The tool's `planning_status` overrides the configured `planning-status`, except that `draft: true` enforces Draft regardless of the tool selector. The compiler MUST reject a configured `planning-status` that conflicts with an explicit `draft` policy. The main workflow MUST enable `features.draft-issues: true` to select Draft or explicitly allow it by name. `draft: false` MUST reject a selected Draft. Without a selector or enforced Draft, the handler leaves the repository default unchanged; `draft: false` does not verify that default.
+
+**Requirement CIS2 (Validation)**: Before creation, the handler MUST resolve the selector against the destination repository, enforce `allowed-statuses` against the resolved status, and accept only open categories (`backlog`, `planned`, `started`). Draft MUST belong to `backlog`. Missing, ambiguous, unsupported, or disallowed statuses MUST fail closed without a Backlog fallback. Selectors and allowlist IDs MUST be positive; native ID `0` is valid only for Draft in discovery and verification responses.
+
+**Requirement CIS3 (Creation and verification)**: The resolved status name and preview API version MUST be included in the create request. The returned status ID, name, category, and open state MUST match before reporting success. If verification fails after creation, the handler MUST report the created issue identity and failure, rather than claim no issue was created.
+
+**Requirement CIS4 (Grouping and staging)**: With `draft: true`, any newly created grouping parent MUST use and verify the same resolved Draft status. Existing or explicitly supplied parents MUST NOT be modified. A parent status verification failure MUST report the created parent and child rather than report success. Staged previews MUST validate selection without creating issues.
+
+**Conformance Tests**:
+
+| Requirement | Test ID | Reference coverage |
+| --- | --- | --- |
+| CIS1 | T-CIS-001 | `initial native planning status` Draft enforcement, feature opt-in, and `draft: false` tests in `actions/setup/js/create_issue.test.cjs` |
+| CIS2 | T-CIS-002 | Allowlist, unavailable Draft, and invalid initial status tests in `actions/setup/js/create_issue.test.cjs` |
+| CIS3 | T-CIS-003 | Draft creation and ignored-status partial failure tests in `actions/setup/js/create_issue.test.cjs` |
+| CIS4 | T-CIS-004 | Group parent Draft verification and staged preview tests in `actions/setup/js/create_issue.test.cjs` |
 
 ##### Issue Artifact Requirements
 
@@ -6054,6 +6078,14 @@ same-repository duplicate target. Common safe-output provenance fields apply.
    after trimming surrounding whitespace;
    numeric IDs MUST belong to that repository. `allowed`, when configured,
    restricts the resolved status by name or ID. Clearing is unsupported.
+   Both `set_issue_status` and `create_issue` MUST reject a request to set
+   the native Draft status unless the main workflow sets
+   `features.draft-issues: true`. `safe-outputs.create-issue.draft: true`
+   enforces Draft over the agent's status request while still applying the
+   status allowlist; `draft: false` disallows Draft on creation.
+   Draft belongs to the `backlog` category.
+   Callers select it by name; the API's native Draft ID `0` is valid in
+   discovery and verification responses, not as a caller-supplied selector.
 3. Missing preview support, unavailable statuses, ambiguous names, unknown
    categories, and API errors MUST fail closed, without a state-only fallback.
    The implementation MUST NOT assume that status IDs are universal.
@@ -8914,6 +8946,10 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **v0.40.1**: append-only status comment behavior was documented for smoke workflow execution.
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
+
+**Version 1.43.0** (2026-12-16):
+
+- **Specified**: `create_issue` Draft opt-in, selection, allowlist, native ID 0, grouped parent verification, and conformance coverage.
 
 **Version 1.42.0** (2026-12-16):
 

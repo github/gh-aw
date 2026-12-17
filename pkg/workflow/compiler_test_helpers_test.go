@@ -23,6 +23,14 @@ func (c *Compiler) outputInputs(path string) outputJobInputs {
 	return outputJobInputs{jobs: c.jobManager, engines: c.engineBinding, markdownPath: path}
 }
 
+func (c *Compiler) buildCustomJobs(data *WorkflowData, hasActivation bool) error {
+	return c.assembleCustomJobs(c.outputInputs(c.markdownPath), data, hasActivation)
+}
+
+func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, detection bool) (*Job, error) {
+	return c.assemblePushRepoMemoryJob(c.jobManager, data, detection)
+}
+
 func (c *Compiler) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
 	return c.generateSetupStepForJob("", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
 }

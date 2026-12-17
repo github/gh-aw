@@ -24,7 +24,7 @@ engine:
   id: copilot
   copilot-sdk: true
 strict: true
-timeout-minutes: 45
+timeout-minutes: 90
 network:
   allowed: [defaults, github]
 tools:
@@ -165,15 +165,16 @@ evidence, and validate and submit without another exploratory pass.
    Exact repeated title/body evidence is represented once with all member numbers.
    These groups are
    hypotheses, not proof of a shared fix. Use the inline `cluster-evidence-reader`
-   once for each nonempty shard, at most four concurrent workers. Process further
+   once for each nonempty shard, at most eight concurrent workers. Process further
    shards in batches, checkpointing the plan between batches. Give each worker its
    shard path and a unique `review-result-N.json` path in the same directory.
    Workers must write complete structured results to their own files and return
    only the path and counts; do not accept progress notes as results. Verify all
-   shard results exist and cover their inputs before synthesis. If a worker cannot
-   complete its shard, call `report_incomplete`; do not publish partial coverage.
-   Do not retry or take over incomplete shards, accept placeholder results, or
-   replace the reader's result schema with a larger per-issue schema.
+   shard results exist and cover their inputs before synthesis. If a worker fails
+   or returns incomplete results, retry that shard once with a fresh reader and
+   its existing checkpoint. Verify coverage again; if still incomplete, call
+   `report_incomplete`. Do not accept placeholder results, publish partial
+   coverage, or replace the reader's result schema with a larger per-issue schema.
    Review every eligible issue and the complete report index, including every deep
    report, through these shards. Read full dossiers where the compact excerpt is
    insufficient or evidence conflicts, and directly inspect evidence for final fixes.
@@ -267,7 +268,7 @@ with generic words to fit a tool limit. The write-isolated safe-output job
 refetches evidence, verifies provenance/coverage, closes only superseded unassigned
 summaries before creating replacements, caps the live queue at ten, preserves
 operator text outside the managed island, and refreshes the single
-**AW Essential 10** discussion in `audits`. No expiry is attached to assignments.
+**AW Essential 10** discussion in `audits`. New assignments expire after 48 hours; refreshes preserve their original expiry.
 Read current owned issues as durable state; do not depend on cache-memory.
 Every summary carries the **`aw-essential`** label; the operator can save the
 issue view `is:issue is:open label:aw-essential`. The publisher creates the label
@@ -300,12 +301,16 @@ keep every member number. Exact-text groups and TF-IDF seeds are hints only;
 split or merge them when the evidence warrants it.
 
 Write the supplied unique `review-result-N.json` file as JSON with `candidates`,
-`deferred`, and `reviewed_reports` arrays before reading dossiers; initialize
-these arrays empty, never premark unread evidence as reviewed.
+`deferred`, and `reviewed_reports` arrays before reading dossiers. For a new
+shard, initialize these arrays empty, never premark unread evidence as reviewed.
+On a retry, retain valid checkpointed reviews and finish the uncovered inputs;
+if the checkpoint is invalid JSON, start that shard again from empty arrays.
 Read at most five dossiers per batch.
 Checkpoint after each batch, recording completed reviews before more investigation.
 Keep evidence concise; do not copy dossier bodies or repeat identical findings
-per member. Do not retry failed reads or expand into unrelated repository exploration.
+per member. This is a first-pass evidence review: do not investigate source code
+or run history for every candidate. The parent verifies final proposed fixes.
+Do not retry failed reads or expand into unrelated repository exploration.
 If required evidence is unavailable, stop and report the blocker.
 List every reviewed report number in `reviewed_reports`.
 Each candidate contains `members`, `reports`, `fix`,

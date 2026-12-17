@@ -1511,9 +1511,10 @@ describe("parse_token_usage", () => {
         expected: { input_tokens: 100, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 5 },
         inclusiveInput: 105,
         total: 100,
+        genAiAttributes: { "gen_ai.usage.input_tokens": 105, "gen_ai.usage.output_tokens": 0, "gen_ai.usage.cache_read.input_tokens": 0, "gen_ai.usage.cache_write.input_tokens": 5 },
       },
-      { records: [{ input_tokens: 100, output_tokens: 0 }, { input_tokens: 0 }], expected: { input_tokens: 100 }, inclusiveInput: undefined, total: undefined },
-    ])("preserves proxy token availability through artifacts and OTLP export: $records", async ({ records, expected, inclusiveInput, total }) => {
+      { records: [{ input_tokens: 100, output_tokens: 0 }, { input_tokens: 0 }], expected: { input_tokens: 100 }, inclusiveInput: undefined, total: undefined, genAiAttributes: {} },
+    ])("preserves proxy token availability through artifacts and OTLP export: $records", async ({ records, expected, inclusiveInput, total, genAiAttributes }) => {
       process.env.GH_AW_TMP_DIR = tmpDir;
       const tokenUsagePath = path.join(tmpDir, "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl");
       fs.mkdirSync(path.dirname(tokenUsagePath), { recursive: true });
@@ -1537,10 +1538,18 @@ describe("parse_token_usage", () => {
         if (p === "/tmp/gh-aw/agent_usage.json") return usageJSON;
         throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
       });
-      try {
+      const exportedUsage = async () => {
+        appendSpy.mockClear();
         await sendJobConclusionSpan("gh-aw.agent.conclusion");
         const spans = appendSpy.mock.calls.flatMap(([, content]) => JSON.parse(content).resourceSpans[0].scopeSpans[0].spans);
         const attributes = spans.flatMap(span => span.attributes).filter(attr => attr.key.startsWith("gen_ai.usage."));
+        return Object.fromEntries(attributes.map(attr => [attr.key, attr.value.intValue]));
+      };
+      try {
+        // GenAI default omits input tokens when the cache-inclusive count is unavailable.
+        expect(await exportedUsage()).toEqual(genAiAttributes);
+
+        vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", "gen_ai_compat");
         const expectedAttributes = Object.fromEntries(
           Object.entries(expected).flatMap(([key, value]) => [
             [`gen_ai.usage.${key === "cache_read_tokens" ? "cache_read.input_tokens" : key === "cache_write_tokens" ? "cache_creation.input_tokens" : key}`, value],
@@ -1548,7 +1557,7 @@ describe("parse_token_usage", () => {
           ])
         );
         if (total !== undefined) expectedAttributes["gen_ai.usage.total_tokens"] = total;
-        expect(Object.fromEntries(attributes.map(attr => [attr.key, attr.value.intValue]))).toEqual(expectedAttributes);
+        expect(await exportedUsage()).toEqual(expectedAttributes);
       } finally {
         fs.readFileSync = previousReadFileSync;
         mkdirSpy.mockRestore();
