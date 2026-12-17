@@ -54,8 +54,8 @@ const nodePath = require("path");
 const fs = require("fs");
 const {
   readClaimScopeContext,
-  normalizeClaimScope,
   normalizeRuntimeMessage,
+  normalizeRuntimeMessages,
   assertClaimAuthorized,
   withClaimExecution,
   withClaimOutputType,
@@ -63,10 +63,15 @@ const {
   currentClaimAssignment,
   claimIdentity,
   assertClaimIdentity,
-} = require("./work_queue_claim_scope.cjs");
-const { appendClaimEffects, withClaimEffectClients } = require("./work_queue_effect_client.cjs");
+  appendClaimEffects,
+  withClaimEffectClients,
+  createClaimAdapterHandler,
+  createClaimEffectHandler,
+  preparedAdapterPath,
+  stageFailureNote,
+  CLAIM_EFFECT_KINDS,
+} = require("./work_queue_client.cjs");
 const { normalizeSafeOutputName } = require("./safe_output_names.cjs");
-const { createClaimAdapterHandler, preparedAdapterPath } = require("./work_queue_claim_adapters.cjs");
 
 /**
  * @typedef {Function & {
@@ -143,7 +148,7 @@ const HANDLER_MAP = {
   create_project_status_update: "./create_project_status_update.cjs",
   update_project: "./update_project.cjs",
   upload_artifact: "./upload_artifact.cjs",
-  upload_asset: "./work_queue_upload_assets.cjs",
+  upload_asset: "./work_queue_client.cjs",
   upload_code_coverage: "./upload_code_coverage.cjs",
 };
 
@@ -857,8 +862,8 @@ async function initializeHandlers(config, prReviewBufferRegistry, resolvedAllowe
       if (type === "upload_asset" && !currentClaimHandle()) continue;
       if (currentClaimHandle() && ["prepared", "script"].includes(config.claim_adapters?.[type]?.mode)) continue;
       try {
-        const effectivePath = currentClaimHandle() && type === "create_code_scanning_alert" ? "./work_queue_code_scanning.cjs" : currentClaimHandle() && type === "upload_code_coverage" ? "./work_queue_code_coverage.cjs" : handlerPath;
-        const handlerModule = require(effectivePath);
+        const claimEffectKind = currentClaimHandle() ? CLAIM_EFFECT_KINDS[type] : undefined;
+        const handlerModule = claimEffectKind ? { main: handlerConfig => createClaimEffectHandler(claimEffectKind, handlerConfig) } : require(handlerPath);
         if (handlerModule && typeof handlerModule.main === "function") {
           // Call the factory function with config to get the message handler
           const handlerConfig = { ...(config[type] || {}) };
@@ -1495,19 +1500,12 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
     authorizations.set(index, { state: "error", reason_code: "invalid_preparation" });
     const invocationBatchDigest = sourceBatch?.digests?.[index] || batchDigest || protocol.canonicalDigest(originalMessages);
     const implementationPath = preparedAdapter
-      ? nodePath.join(__dirname, "work_queue_claim_adapters.cjs")
+      ? nodePath.join(__dirname, "work_queue_client.cjs")
       : phase !== "primary"
         ? __filename
         : scriptTypes.has(type)
           ? nodePath.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw", "actions", nodePath.basename(scriptTypes.get(type) || ""))
-          : nodePath.join(
-              __dirname,
-              currentClaimHandle() && type === "create_code_scanning_alert"
-                ? "work_queue_code_scanning.cjs"
-                : currentClaimHandle() && type === "upload_code_coverage"
-                  ? "work_queue_code_coverage.cjs"
-                  : HANDLER_MAP[type] || "safe_output_action_handler.cjs"
-            );
+          : nodePath.join(__dirname, currentClaimHandle() && Object.hasOwn(CLAIM_EFFECT_KINDS, type) ? "work_queue_client.cjs" : HANDLER_MAP[type] || "safe_output_action_handler.cjs");
     const implementationPaths = [implementationPath];
     if (phase === "primary" && !preparedAdapter && !scriptTypes.has(type) && !actionTypes.has(type) && ["add_labels", "remove_labels", "replace_label"].includes(type)) {
       implementationPaths.push(nodePath.join(__dirname, "label_target_helpers.cjs"));
@@ -2971,12 +2969,19 @@ async function main(options = {}) {
   const indices = [];
   authorizationBatchContexts.set(scopedMessages, { digest: require("./safe_output_authorization.cjs").canonicalDigest(JSON.parse(JSON.stringify(messages))), indices });
   const rejected = [];
+  const normalized = normalizeRuntimeMessages(
+    messages.filter(message => !message._claimScopeError),
+    { assignment: scope.assignment }
+  );
+  let next = 0;
   for (const [sourceIndex, message] of messages.entries()) {
-    try {
-      if (message._claimScopeError) throw new Error(message._claimScopeError);
-      scopedMessages.push(normalizeClaimScope(message, scope.assignment));
+    /** @type {{ok: true, message: any} | {ok: false, error: Error & {code?: string}}} */
+    const item = message._claimScopeError ? { ok: false, error: new Error(message._claimScopeError) } : normalized[next++];
+    if (item.ok === true) {
+      scopedMessages.push(item.message);
       indices.push(sourceIndex);
-    } catch (error) {
+    } else {
+      const error = item.error;
       rejected.push({ success: false, type: message.type, claim_handle: message.claim_handle, error: getErrorMessage(error), errorCode: message._claimScopeErrorCode || error.code || "claim_scope_invalid" });
     }
   }
@@ -2988,15 +2993,14 @@ async function main(options = {}) {
   const effects = [];
   let settlement;
   try {
-    const unscopedGithub = github;
-    const authorize = options.authorize || (request => require("./finish_work_queue_claim.cjs").authorizeWorkerClaim({ ...request, github: unscopedGithub, queueClient }));
+    const authorize = options.authorize;
     const undeclared = undeclaredOutputTypes(member.work, scopedMessages, noWriteTypes);
     if (undeclared.length > 0 && !isStagedMode()) {
       core.warning(`Claim ${handle}: refusing ${scopedMessages.length} scoped output(s); undeclared type(s): ${undeclared.join(", ")}`);
       settlement = { success: false, error: `Undeclared output type(s) in Work effect_contract: ${undeclared.join(", ")}` };
     } else {
-      settlement = await withClaimExecution({ ...scope, claim_handle: handle, authorize, effects }, () =>
-        withClaimEffectClients({ claim_handle: handle, authorize, authorizeGithub: unscopedGithub, context }, async () => {
+      settlement = await withClaimExecution({ ...scope, claim_handle: handle, authorize, github: queueClient, effects }, () =>
+        withClaimEffectClients({ claim_handle: handle, authorizeGithub: queueClient }, async () => {
           try {
             await assertClaimAuthorized({ type: "work_queue_effect_pass", claim_handle: handle }, { requireCompletion: !isStagedMode() });
           } catch (error) {
@@ -3004,7 +3008,7 @@ async function main(options = {}) {
               // The note becomes ledger text and task-card content, so it leaves only a run that threat detection cleared.
               if (error.state === "failed" && detectionCleared()) {
                 try {
-                  require("./finish_work_queue_claim.cjs").stageFailureNote(handle, scopedMessages);
+                  stageFailureNote(handle, scopedMessages);
                 } catch (noteError) {
                   core.warning(`Claim ${handle}: failure note was not recorded: ${getErrorMessage(noteError)}`);
                 }

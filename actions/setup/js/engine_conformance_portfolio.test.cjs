@@ -3,15 +3,12 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { ENGINES, SUPPORTED, POOL, DAILY_LIMIT, changedEngines, buildEngineConformancePlan } from "./engine_conformance_portfolio.cjs";
-import { policyAllowsWorker, workerWorkflow } from "./work_queue_policy.cjs";
-import { normalizeSubmitParameters } from "./work_queue_intents.cjs";
-import { replayTransactions } from "./work_queue_replay.cjs";
 
 const require = createRequire(import.meta.url);
-const h = require("./work_queue_test_helpers.cjs");
+const { compiledDispatcherPolicy, policyAllowsWorker, testLedger, workerWorkflow } = require("./work_queue_client.test_helpers.cjs");
 const options = { repository: "owner/repo", repositoryId: "7", date: "2026-10-09" };
 const workers = ENGINES.map(engine => `engine-conformance-${engine}`);
-const policy = h.compiledDispatcherPolicy("engine-conformance-dispatcher", options.repository);
+const policy = compiledDispatcherPolicy("engine-conformance-dispatcher", options.repository);
 
 describe("engine conformance queue portfolio", () => {
   it("selects supported engines first, recent changes next and eventually covers every engine", () => {
@@ -46,16 +43,17 @@ describe("engine conformance queue portfolio", () => {
     expect(policy.pools[POOL]).toMatchObject({ concurrency: 3 });
     expect(plan).not.toHaveProperty("dispatch");
     expect(plan.nodes.every(node => node.payload.effect_contract.kind === "none" && node.worker_profile === `engine-conformance-${node.payload.engine}`)).toBe(true);
-    const works = normalizeSubmitParameters({ nodes: plan.nodes }, policy);
-    expect(normalizeSubmitParameters({ nodes: plan.nodes }, policy)).toEqual(works);
+    const queue = testLedger();
+    expect(queue.admit(plan.nodes, policy)).toHaveLength(3);
+    expect(queue.admit(plan.nodes, policy)).toEqual([]);
     const pool = policy.pools[POOL];
     // The dispatcher may launch only the engine conformance workers.
     const profiles = Object.fromEntries(workers.map(worker => [worker, { workflow: workerWorkflow(worker) }]));
-    const planned = h.dispatchNext(h.submit([], works), { pool: POOL, max_claims: DAILY_LIMIT, max_dispatches: DAILY_LIMIT, concurrency: pool.concurrency, profiles });
-    const state = replayTransactions(planned.log);
-    expect(state.works.size).toBe(3);
-    expect(state.claims.size).toBe(3);
-    expect(state.dispatches.size).toBe(3);
+    queue.dispatchNext({ pool: POOL, max_claims: DAILY_LIMIT, max_dispatches: DAILY_LIMIT, concurrency: pool.concurrency, profiles });
+    const state = queue.state();
+    expect(Object.keys(state.works)).toHaveLength(3);
+    expect(Object.keys(state.claims)).toHaveLength(3);
+    expect(Object.keys(state.dispatches)).toHaveLength(3);
   });
 
   it("keeps dispatcher, workers and their compiled assignment protocol in sync", () => {
@@ -72,7 +70,7 @@ describe("engine conformance queue portfolio", () => {
     expect(shared).toContain("missing-tool:\n    create-issue: false");
     expect(dispatcher.match(/^      - engine-conformance-[a-z-]+$/gm)).toHaveLength(ENGINES.length);
     expect(dispatcher).toContain("if: github.run_attempt == 1");
-    expect(dispatcher).toContain("stagePlanIntents(");
+    expect(dispatcher).toMatch(/\["work-queue", "plan", "stage", "--file", "[^"]+"\]/);
     expect(dispatcher).toContain("shared/work-queue-staged-plan.md");
     expect(fs.readFileSync(new URL("../../../.github/workflows/shared/work-queue-staged-plan.md", import.meta.url), "utf8")).toContain("Do not submit, dispatch, edit intent files");
     expect(compiled("engine-conformance-dispatcher")).toContain("engine_conformance_portfolio.cjs");

@@ -224,11 +224,11 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.NoError(t, err)
 	step := strings.Join(controlSteps, "")
 	require.Contains(t, step, "GH_AW_WORK_QUEUE_CONTROL_CONFIG")
-	require.Contains(t, step, "JSON.parse(process.env.GH_AW_WORK_QUEUE_CONTROL_CONFIG)")
-	require.Contains(t, step, "work_queue_control_adapter.cjs")
-	require.Contains(t, step, "requireAssignment: true")
+	require.Contains(t, step, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step controls --require-assignment`)
+	require.Contains(t, step, "GH_AW_WORK_QUEUE_TOKEN: ")
 	require.NotContains(t, step, "work_queue_dispatch_credential")
-	require.Equal(t, 1, strings.Count(step, "setupGlobals(core, github, context, exec, io, getOctokit, process.env.GH_AW_GITHUB_TOKEN_SOURCE);"))
+	require.NotContains(t, step, "GH_AW_WORK_QUEUE_DISPATCH_TOKEN")
+	require.NotContains(t, step, "uses:")
 
 	setup := &Job{}
 	require.NoError(t, compiler.buildSafeOutputsSetupAndDownloadSteps(setup, data, ""))
@@ -238,7 +238,7 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	all := strings.Join(handler, "")
 	require.Less(t, strings.Index(all, "id: process_safe_outputs"), strings.Index(all, "- name: Finish work queue claim"))
 	require.Contains(t, all, "id: work_queue_finish")
-	require.Contains(t, all, "finish_work_queue_claim.cjs")
+	require.Contains(t, all, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step finish --require-assignment`)
 	intentEnv := "GH_AW_WORK_QUEUE_FINISH_INTENT: /tmp/gh-aw/work-queue.finish.jsonl"
 	require.Equal(t, 2, strings.Count(all, intentEnv))
 	manager := all[strings.Index(all, "id: process_safe_outputs"):strings.Index(all, "- name: Finish work queue claim")]
@@ -247,13 +247,19 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.Equal(t, "${{ steps.work_queue_finish.outputs.work_queue_outcome }}", outputs["work_queue_outcome"])
 
 	dispatcher := &WorkflowData{
-		Tools:       &ToolsConfig{WorkQueue: workQueueObserverSlice()},
-		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}},
+		Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()},
+		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{
+			BaseSafeOutputConfig: BaseSafeOutputConfig{GitHubToken: "${{ secrets.LAUNCH_TOKEN }}"}, Workflows: []string{"worker"},
+		}},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(dispatcher))
 	controlSteps, err = compiler.buildWorkQueueControlProcessingStep(dispatcher)
 	require.NoError(t, err)
-	require.NotContains(t, strings.Join(controlSteps, ""), "requireAssignment:")
+	step = strings.Join(controlSteps, "")
+	require.Contains(t, step, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step controls`+"\n")
+	// The worker-launch credential is its own variable, never part of the control config.
+	require.Contains(t, step, "GH_AW_WORK_QUEUE_DISPATCH_TOKEN: ${{ secrets.LAUNCH_TOKEN }}\n")
+	require.Equal(t, 1, strings.Count(step, "secrets.LAUNCH_TOKEN"))
 	require.Empty(t, compiler.buildWorkQueueFinishStep(dispatcher))
 }
 
@@ -445,9 +451,9 @@ func TestWorkQueueDecodeErrorSurvivesInterleavedParse(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = compiler.PrepareWorkQueuePolicy(data, path)
-	require.ErrorContains(t, err, "tools.work-queue.issues.label")
+	require.ErrorContains(t, err, "tools.work-queue.issues: work_queue.issues.label")
 	_, err = compiler.CompileToYAML(data, path)
-	require.ErrorContains(t, err, "tools.work-queue.issues.label")
+	require.ErrorContains(t, err, "tools.work-queue.issues: work_queue.issues.label")
 }
 
 func TestWorkQueueCrossFieldBackoffErrorDeferredToPreparePolicy(t *testing.T) {

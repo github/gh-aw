@@ -96,6 +96,12 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 		}
 		// Dev mode: localhost/gh-aw:dev is built locally, not pulled
 	}
+	// The work-queue MCP server runs the mounted gh-aw binary in alpine:latest in every mode.
+	if isWorkQueueEnabled(workflowData) && !setutil.Contains(imageSet, constants.DefaultAlpineImage) {
+		images = append(images, constants.DefaultAlpineImage)
+		imageSet[constants.DefaultAlpineImage] = struct{}{}
+		dockerLog.Printf("Added work-queue MCP server container: %s", constants.DefaultAlpineImage)
+	}
 
 	// Collect AWF (firewall) container images when firewall is enabled
 	// AWF uses three containers: squid (proxy), agent, and api-proxy (for engines with LLM gateway support)

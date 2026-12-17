@@ -17,9 +17,17 @@ const { getErrorMessage, getErrorStatus } = require("./error_helpers.cjs");
 const { isTransientError, isWorkflowsScopeTimeoutError } = require("./error_recovery.cjs");
 const { getPromptPath, renderTemplateFromFile } = require("./messages_core.cjs");
 const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
-const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
-const { claimGraphqlRequestState, isClaimEffectClient } = require("./work_queue_effect_client.cjs");
-const { currentClaimHandle, readClaimScopeContext, createClaimEffectBatch, withClaimEffectBatch, discardClaimEffectBatch, reconcileClaimEffect } = require("./work_queue_claim_scope.cjs");
+const {
+  withGitClaimEffects,
+  claimGraphqlRequestState,
+  isClaimEffectClient,
+  currentClaimHandle,
+  readClaimScopeContext,
+  createClaimEffectBatch,
+  withClaimEffectBatch,
+  discardClaimEffectBatch,
+  reconcileClaimEffect,
+} = require("./work_queue_client.cjs");
 const ERROR_CODE_PREFIX_RE = /^(?:ERR_[A-Z_]+|E\d{3}):\s*/;
 const AMBIGUOUS_NETWORK_ERROR_CODES = new Set([
   "ABORT_ERR",
@@ -489,7 +497,7 @@ async function pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl
       pushArgs.push(`--force-with-lease=refs/heads/${branch}:${expectedHead}`);
     }
     pushArgs.push(pushRemoteUrl || "origin", expectedRemoteHead ? `refs/heads/${branch}:refs/heads/${branch}` : branch);
-    await require("./work_queue_git_effects.cjs").assertGitPushAuthorized({ remote: pushRemoteUrl || "origin", branch, cwd, gitAuthEnv });
+    await require("./work_queue_client.cjs").assertGitPushAuthorized({ remote: pushRemoteUrl || "origin", branch, cwd, gitAuthEnv });
     assertTransportUnchanged?.();
     await beforeBranchUpdate?.();
     const result = await getGitExecOutput(pushArgs, {
@@ -512,7 +520,7 @@ async function pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl
     return pushOnce();
   }
 
-  await require("./work_queue_git_effects.cjs").assertGitPushAuthorized({ remote: pushRemoteUrl, branch, cwd, gitAuthEnv });
+  await require("./work_queue_client.cjs").assertGitPushAuthorized({ remote: pushRemoteUrl, branch, cwd, gitAuthEnv });
   const githubServerUrl = (process.env.GITHUB_SERVER_URL || "https://github.com").replace(/\/+$/, "");
   let previousExtraheaders = [];
   let overrideApplied = false;
