@@ -10,8 +10,10 @@ ARG DOCKERFILE_HASH=""
 ARG NPM_VERSION=11.19.0
 
 # CVE-2026-143945: reject vulnerable Node.js 26 builds on each target platform.
-RUN node -e 'const [major, minor, patch] = process.versions.node.split(".").map(Number); \
-    if (major === 26 && (minor < 15 || (minor === 15 && patch < 1))) throw new Error("Node.js 26 requires 26.15.1 or later")'
+RUN node -e 'const version = process.versions.node.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/); \
+    if (!version) throw new Error("Unable to parse Node.js version"); \
+    const [, major, minor, patch, prerelease] = version; \
+    if (Number(major) === 26 && (Number(minor) < 15 || (Number(minor) === 15 && (Number(patch) < 1 || prerelease)))) throw new Error("Node.js 26 requires 26.15.1 or later")'
 
 # Intentional: upgrade all packages to pick up security fixes; downstream digest pins the result.
 # Require zlib/libexpat fixes for CVE-2026-4738 and CVE-2026-113351, CVE-2026-115506,

@@ -78,12 +78,25 @@ describe("daily container image scan analysis", () => {
     expect(references).toBeGreaterThan(0);
   });
 
-  it.each(["26.13.1", "26.15.0", "26.15.1", "26.16.0"])("checks Node.js %s during the safe-output build", version => {
+  it.each([
+    ["26.13.1", true],
+    ["26.15.0", true],
+    ["26.15.0-rc.1", true],
+    ["26.15.1-rc.1", true],
+    ["26.15.1", false],
+    ["26.16.0", false],
+  ])("checks Node.js %s during the safe-output build", (version, rejected) => {
     const dockerfile = readFileSync(new URL("./Dockerfile.safe-outputs-mcp", import.meta.url), "utf8");
     const check = dockerfile.replaceAll("\\\n", "").match(/RUN node -e '([^']+)'/);
     expect(check).not.toBeNull();
     const result = spawnSync(process.execPath, ["-e", `Object.defineProperty(process.versions, "node", { value: process.argv[1] }); ${check[1]}`, version]);
-    expect(result.status).toBe(["26.13.1", "26.15.0"].includes(version) ? 1 : 0);
+    expect(result.status).toBe(rejected ? 1 : 0);
+  });
+
+  it("checks the selected base image at build time, including NODE_IMAGE overrides", () => {
+    const dockerfile = readFileSync(new URL("./Dockerfile.safe-outputs-mcp", import.meta.url), "utf8");
+    expect(dockerfile).toContain("ARG NODE_IMAGE=node:lts-alpine\nFROM ${NODE_IMAGE}");
+    expect(dockerfile.indexOf("FROM ${NODE_IMAGE}")).toBeLessThan(dockerfile.indexOf("RUN node -e"));
   });
 
   it("requires fixed brotli, zlib, libexpat, and undici versions in the vendored Node rebuild", () => {
