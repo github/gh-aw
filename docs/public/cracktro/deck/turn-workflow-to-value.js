@@ -11,8 +11,9 @@ window.CracktroDeck.slide({
       Y1 = 320,
       START = 1.1,
       DUR = 4.4;
-    const xs = i => X0 + ((X1 - X0) * i) / (N - 1);
-    const ys = (v, lo, hi) => Y1 - ((Y1 - Y0) * (v - lo)) / (hi - lo);
+    const { linear } = window.CracktroPlot;
+    const { position: xs } = linear([0, N - 1], [X0, X1]);
+    const ys = (v, lo, hi) => linear([lo, hi], [Y1, Y0]).position(v);
     const at = (d, w) => {
       const i = Math.min(N - 1, Math.floor(w)),
         j = Math.min(N - 1, i + 1);
@@ -77,7 +78,9 @@ window.CracktroDeck.slide({
             ])
         );
         g = [g, endGroup];
-        for (let k = 0; k <= 4; k++) g = [g, svgElement("line", { class: "grid", x1: String(X0 - 14), x2: String(X1 + 14), y1: String(Y0 + ((Y1 - Y0) * k) / 4), y2: String(Y0 + ((Y1 - Y0) * k) / 4) })];
+        linear([0, 1], [Y0, Y1])
+          .ticks(4)
+          .forEach(({ position: gy }) => (g = [g, svgElement("line", { class: "grid", x1: String(X0 - 14), x2: String(X1 + 14), y1: String(gy), y2: String(gy) })]));
         [0, 3, 7, 11].forEach(i => (g = [g, svgElement("text", { x: String(xs(i)), y: "350", "text-anchor": "middle" }, "W", i + 1)]));
         let lx = X0 - 14;
         legend.forEach(([l, c, dash]) => {

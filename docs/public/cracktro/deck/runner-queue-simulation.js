@@ -70,7 +70,10 @@ window.CracktroDeck.slide({
           if (s.runId === sim.runId && s.position.time === time) resolve(s.state);
         });
       });
-      return sim.seek({ time }).then(() => snapshot).finally(() => off());
+      return sim
+        .seek({ time })
+        .then(() => snapshot)
+        .finally(() => off());
     };
     const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     let live = null;

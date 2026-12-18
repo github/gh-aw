@@ -4,17 +4,19 @@ description: Trace a producer and consumer across a real boundary to find demons
 intent: Catch real user-facing or downstream behavioral defects where isolated unit tests pass on both sides but the contract between them is broken.
 on:
   schedule:
-    - cron: "17 16 * * 1-5"
+    - cron: "17 3,9,15,21 * * 1-5"
   workflow_dispatch:
     inputs:
       target:
         description: "Optional file path or directory to inspect instead of sampling"
         required: false
         type: string
+# Queue both reviews from the shared backlog check through publication.
+concurrency:
+  group: gh-aw-code-health
+  queue: max
 permissions:
   contents: read
-  issues: read
-  pull-requests: read
   copilot-requests: write
 model: router/balanced
 strict: true
@@ -26,7 +28,6 @@ imports:
       check: Contracts
       layer: code-correctness
       cooldown_days: "14"
-      expires: 30d
 ---
 
 # Behavioral Contracts & Correctness
@@ -46,7 +47,8 @@ Unlike Architecture (which targets change cost in working code), **Contracts is 
 
 1. **Authoritative expectation:** Establish expected behavior independently from a schema, doc, CLI help, behavioral test, or authoritative caller — never guesswork.
 2. **Reachable end-to-end trace:** Follow one concrete supported input across producer, normalization/validation, and consumer (even across languages or untouched files), confirming upstream checks do not already reject it.
-3. **Observable wrong effect & regression test:** Include decisive verbatim excerpts from **both** disagreeing sides, state expected vs. actual behavior (labeling static reasoning as static), and give one concrete regression test case that fails today.
+3. **Tests that challenge the finding:** Look for tests that expect the disputed behavior. If found, cite them in **Scope & evidence** and explain what they establish, what they leave untested, and why the observed result still violates the independent expectation. If a tested step is intentional, report only a proven downstream defect. If intent remains unclear, do not file that finding.
+4. **Observable wrong effect & regression test:** Include decisive verbatim excerpts from **both** disagreeing sides, state expected vs. actual behavior (labeling static reasoning as static), and give one concrete regression test case that fails today.
 
 ## Not a Finding (Mark `clean`)
 

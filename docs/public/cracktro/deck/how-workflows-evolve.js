@@ -24,7 +24,7 @@ window.CracktroDeck.slide({
       SLOT = (W - CX - 70) / N,
       BW = SLOT * 0.6;
     const xs = p => CX + p * SLOT;
-    const y = v => BASE - ((BASE - TOP) * v) / YMAX;
+    const { position: y } = window.CracktroPlot.linear([0, YMAX], [BASE, TOP]);
     const main = document.createElementNS(NS, "svg");
     main.setAttribute("class", "evo-svg");
     main.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -81,7 +81,7 @@ window.CracktroDeck.slide({
       SYMAX = 900,
       sslot = (SW - SX) / SIZE.length,
       sbw = sslot * 0.66;
-    const sy = v => BASE - ((BASE - TOP) * v) / SYMAX;
+    const { position: sy } = window.CracktroPlot.linear([0, SYMAX], [BASE, TOP]);
     const side = document.createElementNS(NS, "svg");
     side.setAttribute("class", "evo-svg");
     side.setAttribute("viewBox", `0 0 ${SW} ${H}`);

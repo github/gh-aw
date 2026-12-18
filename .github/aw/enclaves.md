@@ -60,7 +60,9 @@ enclaves:
 
 GitHub-hosted Ubuntu x86_64 KVM runners are supported. Self-hosted enclaves require a dedicated host and a verified AWF release newer than `v0.29.30` that accepts the self-hosted profile; pin `sandbox.agent.version`, not `latest`, and omit `sandbox.agent.command`. The `v0.29.26` minimum applies only to self-hosted primary agents. For host provisioning and capacity, see [enclave prerequisites](../../docs/src/content/docs/experimental/enclaves.md).
 
-Starting with AWF `v0.29.29`, set `sandbox.agent.runtime: cloud-hypervisor` and use matching enclave runtimes. Static agent enclaves with a VM primary remain restricted to the experimental acceptance fixture. For a two-VM HTTP server, use one `enclaves[].server` with `server.runtime: cloud-hypervisor` (default), a digest-pinned Linux/amd64 image and MCPG `v0.5.20` or newer. Access it through `enclave_http_request`.
+For a two-VM HTTP server on AWF `v0.29.29` or newer, set `sandbox.agent.runtime` and `server.runtime` to `cloud-hypervisor`; use a digest-pinned Linux/amd64 image, MCPG `v0.5.20` or newer, and `enclave_http_request`. Static agent enclaves with a VM primary remain restricted to the experimental acceptance fixture.
+
+[Browser enclave guidance](../../docs/src/content/docs/experimental/enclaves.md#pair-a-browser-with-the-server).
 
 ### Legacy GitHub-hosted Docker primary with VM repository enclaves (AWF `v0.28.47`–`v0.29.28`)
 

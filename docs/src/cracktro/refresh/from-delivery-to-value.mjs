@@ -3,13 +3,15 @@
 // Coverage value report: weekly first-parent main snapshots of the workflow's own textual check, the workflow's
 // delivered and merged pull requests, exact-parent merge deltas, and seven-day before/after windows sampled daily.
 // Uses git and gh only; prints one JSON object. Run from the repository root on an up-to-date origin/main:
-//   node docs/src/cracktro/refresh/from-delivery-to-value.mjs [END] [REF] [WITNESSES] [EARLY_END]
-//   defaults: 2026-11-17 origin/main 63949,72028,74061 2026-06-30
+//   node docs/src/cracktro/refresh/from-delivery-to-value.mjs [END] [REF] [WITNESSES] [EARLY_END] [VALUE]
+//   defaults: 2026-11-17 origin/main 53325,63949,70183,72028,74061 2026-06-30
+// VALUE is an optional `gh aw value --json` report; credit per window comes only from it (the production evaluator).
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { repo, repoRoot } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 
-const [, , END = "2026-11-17", REF = "origin/main", WITNESSES = "63949,72028,74061", EARLY_END = "2026-06-30"] = process.argv;
+const [, , END = "2026-11-17", REF = "origin/main", WITNESSES = "53325,63949,70183,72028,74061", EARLY_END = "2026-06-30", VALUE = ""] = process.argv;
 if (![END, EARLY_END].every(d => /^\d{4}-\d{2}-\d{2}$/.test(d))) throw new Error("Usage: from-delivery-to-value.mjs [END] [REF] [WITNESSES] [EARLY_END]; dates are YYYY-MM-DD UTC.");
 const START = "2026-03-22";
 const SCHEMA = "pkg/parser/schemas/main_workflow_schema.json";
@@ -155,6 +157,18 @@ const windows = cases.map(c => {
   };
 });
 
+// Credit: each window sums its merges' attributed values from the value report; null when none passed every gate.
+const value = VALUE ? JSON.parse(readFileSync(VALUE, "utf8")) : null;
+if (value) {
+  const byPr = new Map(value.windows.map(w => [w.pr, w]));
+  for (const w of windows) {
+    const rows = w.prs.map(pr => byPr.get(pr));
+    if (rows.some(r => !r)) throw new Error(`Value report has no window for PR ${w.prs.find(pr => !byPr.has(pr))}`);
+    const credited = rows.filter(r => r.attributed_value != null);
+    w.credited = credited.length ? credited.reduce((n, r) => n + r.attributed_value, 0) : null;
+    w.credit = rows.map(r => ({ pr: r.pr, kind: r.acceptance_kind ?? null, reason: r.reason, value: r.attributed_value ?? null }));
+  }
+}
 const inspected = new Set(cases.flatMap(c => c.members.map(m => m.pr)));
 console.log(
   JSON.stringify(
@@ -167,6 +181,7 @@ console.log(
       outputs: { delivered: outputs.length, merged: merges.length, items: outputs.map(o => [o.delivered.slice(0, 16), o.merged?.slice(0, 16) ?? null]) },
       merges: merges.map(m => ({ pr: m.pr, merged: m.merged, before: pair(m.before), after: pair(m.after), closed: m.closed, removed: m.removed, added: m.added, inspected: inspected.has(m.pr) })),
       windows,
+      ...(value && { attributed: { value: value.attributed_value, credited: value.windows.filter(w => w.attributed_value != null).length, merges: value.windows.length, policy: value.window_policy } }),
     },
     null,
     1

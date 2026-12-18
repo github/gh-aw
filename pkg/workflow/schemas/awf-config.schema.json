@@ -162,6 +162,7 @@
         },
         "hostedWeb": {
           "type": "object",
+          "description": "AWF v0.30.0 disables hosted retrieval for omitted providers. Network allowlists do not authorize provider-hosted web tools.",
           "additionalProperties": false,
           "properties": {
             "claude": {
@@ -1395,6 +1396,85 @@
                 }
               },
               "receipts": { "type": "boolean" },
+              "browser": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["image"],
+                "description": "Optional Cloud Hypervisor browser enclave microVM paired with this server enclave. Runs headless Chromium in a zero-NIC microVM whose HTTP/WS traffic is forced exclusively through a host-side origin-pinned, receipt-signing forward proxy over vsock.",
+                "properties": {
+                  "image": {
+                    "$ref": "#/properties/enclaves/items/properties/server/properties/image",
+                    "description": "Registry-qualified OCI image pinned by SHA-256 digest containing headless Chromium and the minimal guest runner."
+                  },
+                  "runtime": {
+                    "enum": ["cloud-hypervisor"],
+                    "default": "cloud-hypervisor",
+                    "description": "Browser enclaves require the Cloud Hypervisor microVM backend and fail closed with no Docker fallback."
+                  },
+                  "readiness_timeout": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 300,
+                    "default": 60,
+                    "description": "Maximum seconds to wait for the browser runner control plane to return 2xx on /health during startup (capped by enclave timeout)."
+                  },
+                  "writable_paths": {
+                    "$ref": "#/properties/enclaves/items/properties/server/properties/writable_paths",
+                    "description": "Additional container paths mounted as private, ephemeral, noexec tmpfs volumes sized by limits.tmpfs_limit."
+                  },
+                  "receipts": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Sign proxied HTTP/WS exchanges with Ed25519 awf-enclave-http-receipt-v1 receipts correlated to active browser steps."
+                  },
+                  "redact_headers": {
+                    "type": "array",
+                    "maxItems": 32,
+                    "uniqueItems": true,
+                    "default": ["authorization", "cookie", "set-cookie", "proxy-authorization"],
+                    "items": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-z0-9-]+$" },
+                    "description": "Lowercase HTTP header names whose values are redacted in the host-side JSONL audit log."
+                  },
+                  "limits": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "memory_limit": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[bkmgBKMG]$", "default": "2g" },
+                      "cpu_limit": {
+                        "type": "string",
+                        "pattern": "^[0-9]{1,2}(\\.[0-9]{1,3})?$",
+                        "not": { "pattern": "^0{1,2}(\\.0+)?$" },
+                        "default": "2"
+                      },
+                      "pids_limit": { "type": "integer", "minimum": 1, "maximum": 4096, "default": 512 },
+                      "tmpfs_limit": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[bkmgBKMG]$", "default": "256m" },
+                      "shm_limit": {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]{0,8}[bkmgBKMG]$",
+                        "default": "256m",
+                        "description": "Size limit for the ephemeral /dev/shm tmpfs required by Chromium."
+                      },
+                      "max_requests": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000,
+                        "default": 512,
+                        "description": "Maximum proxied requests (or document/XHR/fetch requests when max_static_asset_requests is set)."
+                      },
+                      "max_static_asset_requests": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000,
+                        "description": "Optional separate request budget for static assets (JS, CSS, images, fonts, sourcemaps) so SPA page loads do not starve document/XHR/fetch quotas."
+                      },
+                      "max_request_bytes": { "type": "integer", "minimum": 1, "maximum": 1048576, "default": 131072 },
+                      "max_response_bytes": { "type": "integer", "minimum": 1, "maximum": 16777216, "default": 4194304 },
+                      "requests_per_second": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 },
+                      "request_timeout_ms": { "type": "integer", "minimum": 1, "maximum": 60000, "default": 15000 }
+                    }
+                  }
+                }
+              },
               "limits": {
                 "type": "object",
                 "additionalProperties": false,

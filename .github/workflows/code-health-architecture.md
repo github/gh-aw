@@ -1,20 +1,22 @@
 ---
 name: "Code Health: Architecture"
-description: Follow one responsibility across its owners, callers and tests. Preview at most one design change that would remove a demonstrated recurring burden.
+description: Follow one responsibility across its owners, callers and tests. Report at most one design flaw with a demonstrated recurring cost.
 intent: Help maintainers make ordinary changes, tests and reuse less costly without unnecessary redesign.
 on:
   schedule:
-    - cron: "17 6 * * 1-5"
+    - cron: "17 0,6,12,18 * * 1-5"
   workflow_dispatch:
     inputs:
       target:
         description: "Optional file path or directory to inspect instead of sampling"
         required: false
         type: string
+# Queue both reviews from the shared backlog check through publication.
+concurrency:
+  group: gh-aw-code-health
+  queue: max
 permissions:
   contents: read
-  issues: read
-  pull-requests: read
   copilot-requests: write
 model: router/balanced
 strict: true
@@ -25,8 +27,6 @@ imports:
     with:
       check: Architecture
 safe-outputs:
-  # Pilot: the Actions summary shows the title. Read agent_output.json in the agent artifact for the full proposal.
-  staged: true
   report-failure-as-issue: false
   report-failed-jobs: false
   threat-detection:
@@ -67,14 +67,10 @@ Require **all three** before proposing a change:
 
 1. **Ordinary task.** Use a supported case, past change or current task to show the extra work an ordinary change, test or reuse would still require. Reject costs that depend on a hypothetical redesign.
 2. **Unnecessary cost.** Similarity alone is not evidence. For parallel paths, show who still uses each and what ordinary change forces edits to both. Otherwise show a concrete obstacle, such as a local test requiring an unrelated service. Cite callers, code and tests. Check for deliberate differences, compatibility constraints and existing solutions.
-3. **Lasting improvement.** After any bug fix, what burden remains? Name the right owner, the smallest behavior-preserving change, the work it removes and a check that future edits stay local. Before recommending shared logic, show one case where the paths differ and how the fix preserves that difference.
+3. **Lasting improvement.** After any bug fix, what burden remains? Identify the right owner, one possible small improvement, the work it removes and a check that future edits stay local. Before suggesting shared logic, show one case where the paths differ and how to preserve that difference.
 
 One bad key is a bug. If each format migration forces edits in three independent clients, lookup by identity could keep key construction in storage and retries local. Reject cosmetic cleanup, size alone, speculative frameworks and similar code serving different policies.
 
-## Preview only
+## Publish at most one verified finding
 
-Use the shared completion protocol. `create_issue` only stages a preview. Never publish.
-
-Architecture explicitly allows a flagged preview only if searches succeed, filtering alone leaves duplicate status uncertain and the finding meets all criteria with no known duplicate or rejection. In that case follow **One verified issue**, prefix the title with `[Duplicate status unknown]` and explain the gap in **Summary**.
-
-Name the primary lens in the title and use the ordinary task as the before/after scenario. Report one root cause. For `noop`, name the starting lens if used and why the evidence fell short.
+Follow the shared protocol. Name the demonstrated flaw (not necessarily the starting lens) in the title. Use the ordinary task as the before/after scenario. Report one root cause. For `noop`, name the starting lens if used and why the evidence fell short.

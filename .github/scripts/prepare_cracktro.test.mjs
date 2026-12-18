@@ -73,7 +73,12 @@ test("Fuzzy schedules compares identical workloads under different arrival patte
   const { CracktroSim, nodeWorker } = await import(pathToFileURL(join(skill, "sim.mjs")).href);
   // Mirrors docs/public/cracktro/deck/runner-queue-simulation.js: a release stage hands 12 four-minute runs to the runner pool.
   const timeline = async (releaseWorkers, slots) => {
-    const spec = CracktroSim.pipeline({ stages: [{ name: "Release", serviceTime: 1, workers: releaseWorkers }, { name: "Runners", serviceTime: 4 }] });
+    const spec = CracktroSim.pipeline({
+      stages: [
+        { name: "Release", serviceTime: 1, workers: releaseWorkers },
+        { name: "Runners", serviceTime: 4 },
+      ],
+    });
     const sim = CracktroSim.create({ ...spec, delivery: { mode: "queue" }, worker: nodeWorker(join(skill, "engine/pipeline.js")) });
     t.after(() => sim.close());
     await sim.ready;

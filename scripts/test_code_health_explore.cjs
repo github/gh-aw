@@ -155,6 +155,36 @@ test("architecture rotates one starting lens per run and suggests only repeated 
   assert.throws(() => run("focus", "1", "src/untracked.ts"), /not a tracked repository file/);
 });
 
+test("sampling and co-changes need no historical blobs for rename detection", t => {
+  const { repo, git, write } = makeFixture(t);
+  write("old.go", "one\ntwo\nthree\n");
+  write("peer.go", "before");
+  git("add", "-A");
+  git("commit", "-qm", "initial");
+  git("mv", "old.go", "new.go");
+  for (const revision of ["four", "five"]) {
+    write("new.go", `one\ntwo\nthree\n${revision}\n`);
+    write("peer.go", revision);
+    git("commit", "-qam", revision);
+  }
+
+  git("config", "uploadpack.allowFilter", "true");
+  git("clone", "-q", "--no-local", "--depth=128", "--filter=blob:none", ".", "partial");
+  const run = (...args) =>
+    JSON.parse(
+      execFileSync(process.execPath, [SCRIPT, ...args], {
+        cwd: join(repo, "partial"),
+        env: { ...process.env, GIT_ALLOW_PROTOCOL: "", GH_AW_CACHE_DIR: join(repo, "cache") },
+        encoding: "utf8",
+      })
+    );
+  assert.deepEqual(
+    run("pick").picked.map(item => item.recentCommits),
+    [2, 2]
+  );
+  assert.deepEqual(run("focus", "1", "new.go").changedTogether, [{ path: "peer.go", commits: 2 }]);
+});
+
 test("unavailable history does not prevent sampling or choosing a lens", t => {
   const { git, write, run, invoke } = makeFixture(t);
   write("src/app.ts", "export const app = true;");
@@ -167,12 +197,13 @@ test("unavailable history does not prevent sampling or choosing a lens", t => {
   assert.deepEqual(run("focus", "3", "src/app.ts"), { startingLens: "Coupling", changedTogether: null });
 });
 
-test("only Architecture previews findings; both code-health reviews keep guarded searches and a read-only checkout", () => {
+test("both code-health reviews publish from a read-only checkout without duplicate searches and share a bounded weekday queue", () => {
   const lockFiles = readdirSync(WORKFLOWS_DIR)
     .filter(name => /^code-health-.*\.lock\.yml$/.test(name))
     .sort();
   assert.deepEqual(lockFiles, ["code-health-architecture.lock.yml", "code-health-contracts.lock.yml"]);
 
+  const slots = new Set();
   for (const name of lockFiles) {
     const content = readFileSync(join(WORKFLOWS_DIR, name), "utf8");
     // Shell redirection and utility output flags are writes at the filesystem layer, not SDK edit requests.
@@ -188,21 +219,36 @@ test("only Architecture previews findings; both code-health reviews keep guarded
     assert.equal(toolConfig.capabilities?.edit, false, `${name}: expected edit capability disabled`);
 
     const handler = buildCopilotSDKPermissionHandler(toolConfig.permissions, () => ({ kind: "approve-once" }), { workspaceRoot: "/repo" });
-    const githubTools = toolConfig.permissions.allowedTools.filter(tool => tool === "github" || tool.startsWith("github("));
-    assert.deepEqual(githubTools.sort(), ["github(search_issues)", "github(search_pull_requests)"], `${name}: only allow duplicate searches`);
-    assert.ok(content.includes('"repos": "public"'), `${name}: retain public repository scope`);
-    assert.ok(content.includes('"min-integrity": "approved"'), `${name}: retain approved integrity policy`);
-    assert.ok(content.includes('"blocked-users": ${GH_AW_GUARD_BLOCKED_USERS}'), `${name}: retain configured user filters`);
-    assert.ok(!content.includes('"tool-call-limits":'), `${name}: gateway v0.5.21 rejects call limits during guard initialization`);
+    for (const toolName of ["search_issues", "search_pull_requests"]) {
+      assert.equal(handler({ kind: "mcp", serverName: "github", toolName }).kind, "reject", `${name}: disallow ${toolName}`);
+    }
+    assert.equal(handler({ kind: "mcp", serverName: "safeoutputs", toolName: "create_issue" }).kind, "approve-once", `${name}: allow verified findings`);
 
-    const preview = name === "code-health-architecture.lock.yml";
-    assert.ok(content.includes(`GH_AW_INFO_STAGED: "${preview}"`), `${name}: incorrect preview mode`);
-    assert.equal(/GH_AW_SAFE_OUTPUTS_STAGED: "true"/.test(content), preview, `${name}: unexpected safe output staging`);
-    assert.equal(/^\s*issues: write/m.test(content), !preview, `${name}: unexpected issue write permission`);
+    const schedule = content.match(/- cron: "(\d+) ([\d,]+) \* \* 1-5"/);
+    assert.ok(schedule, `${name}: expected weekday schedule`);
+    const hours = schedule[2].split(",");
+    assert.equal(hours.length, 4);
+    for (const hour of hours) slots.add(`${hour}:${schedule[1]}`);
+    assert.match(content, /^concurrency:\r?\n  group: "?gh-aw-code-health"?\r?\n  queue: max\r?$/m);
+    assert.ok(content.includes('GH_AW_SKIP_QUERY: "is:issue is:open label:code-health-finding"'));
+    assert.ok(content.includes('GH_AW_SKIP_MAX_MATCHES: "20"'));
+    assert.ok(content.includes('GH_AW_INFO_STAGED: "false"'));
+    assert.doesNotMatch(content, /GH_AW_SAFE_OUTPUTS_STAGED: "true"/);
+    assert.match(content, /^\s*issues: write/m);
 
-    const cooldown = preview ? 30 : 14;
+    const architecture = name === "code-health-architecture.lock.yml";
+    const config = content.match(/GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: (".*")/);
+    assert.ok(config, `${name}: expected a safe-output handler`);
+    const issue = JSON.parse(JSON.parse(config[1])).create_issue;
+    assert.deepEqual(issue.labels, ["code-health", "code-health-finding", architecture ? "code-structure" : "code-correctness"]);
+    assert.equal(issue.max, 1);
+    assert.equal(issue.expires, 7 * 24);
+    assert.equal(issue.deduplicate_by_title, undefined);
+    assert.equal(issue.deduplicate_by_labels, undefined);
+
+    const cooldown = architecture ? 30 : 14;
     const sampler = "node .github/workflows/shared/code-health-explore.cjs";
-    if (preview) {
+    if (architecture) {
       assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} focus 6 'src/module.ts'` }).kind, "approve-once", `${name}: focus must be allowed`);
     }
     assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} pick --cooldown-days=${cooldown}` }).kind, "approve-once", `${name}: pick must be allowed`);
@@ -210,4 +256,5 @@ test("only Architecture previews findings; both code-health reviews keep guarded
     assert.equal(handler({ kind: "shell", fullCommandText: "node -e 'process.exit(0)'" }).kind, "reject", `${name}: arbitrary node -e must be rejected`);
     assert.equal(handler({ kind: "write", fileName: "/repo/pkg/workflow/compiler.go" }).kind, "reject", `${name}: writes must be rejected`);
   }
+  assert.equal(slots.size, 8, "weekday reviews must not be scheduled together");
 });

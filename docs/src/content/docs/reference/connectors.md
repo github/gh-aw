@@ -21,7 +21,7 @@ Each integration includes an example and its credential and resource requirement
 | --- | --- |
 | Issues and tasks | [Linear](#linear), [Jira](#jira), [Azure DevOps](#azure-devops), [GitLab](#gitlab), [Asana](#asana) |
 | Conversations and knowledge | [Slack](#slack), [Microsoft Teams](#microsoft-teams), [Confluence](#confluence), [Notion](#notion) |
-| Incidents and support | [Sentry](#sentry), [ServiceNow](#servicenow), [PagerDuty](#pagerduty), [Datadog](#datadog), [Azure Monitor](#azure-monitor), [Zendesk](#zendesk) |
+| Incidents and support | [Salesforce](#salesforce), [Sentry](#sentry), [ServiceNow](#servicenow), [PagerDuty](#pagerduty), [Datadog](#datadog), [Splunk](#splunk), [Azure Monitor](#azure-monitor), [Zendesk](#zendesk) |
 | Browser operations | [Cloudbrowser](#cloudbrowser) |
 | Research and retrieval | [Microsoft Web IQ](#microsoft-web-iq), [Foundry IQ](#foundry-iq) |
 | Data and analytics | [Azure Databricks](#azure-databricks) |
@@ -184,6 +184,7 @@ credential references are removed from the agent snapshot.
 | Linear | `tools.linear: [get-issue]` | `linear-add-comment` | One reader and one effect |
 | Jira | `tools.jira: {personal: [getJiraIssue]}` | `jira-add-comment` | One reader and one effect |
 | Azure DevOps | `tools.azure-devops: [get-work-item-description]` | `azure-devops-comment-on-work-item` | One reader and one effect |
+| Splunk | `tools.splunk: {platform: [splunk_run_query]}` | `create-issue` (GitHub handoff) | One exact native MCP method; no Splunk writer |
 | Azure Monitor | `tools.azure-monitor: [get-activity-count]` | `create-issue` (GitHub handoff) | One fixed GET reader; no Azure writer |
 | Cloudbrowser | `tools.cloudbrowser: [get-browser-status]` | None (`noop` summary) | One fixed GET reader; no provider writer |
 | Web IQ | `tools.azure-web-iq: {search: [web]}` | `create-issue` (GitHub handoff) | One native reader; no provider writer |
@@ -230,9 +231,11 @@ duplicate detection.
 | Confluence | Deployment/rollback runbook readiness review with a deduplicated follow-up | [confluence-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/confluence-golden.md) |
 | Sentry | Known-error diagnostic evidence to an engineering investigation | [sentry-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/sentry-golden.md) |
 | ServiceNow | On-call incident shift handoff combining operator facts and record metadata | [servicenow-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/servicenow-golden.md) |
+| Salesforce | Approved Case metadata to a staged unpublished comment linking an engineering issue | [salesforce-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/salesforce-golden.md) |
 | GitLab | Open/draft merge-request intake and human-review handoff | [gitlab-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/gitlab-golden.md) |
 | PagerDuty | Active-incident handoff with observed facts and suggested responder checks | [pagerduty-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/pagerduty-golden.md) |
 | Datadog | Alert/Warn monitor metadata to a GitHub investigation issue | [datadog-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/datadog-golden.md) |
+| Splunk | One exact approved search query to a staged GitHub investigation handoff | [splunk-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/splunk-golden.md) |
 | Azure Monitor | Fixed last-hour workspace activity count to a minimal GitHub handoff | [azure-monitor-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/azure-monitor-golden.md) |
 | Cloudbrowser | One approved browser's lifecycle status | [cloudbrowser-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/cloudbrowser-golden.md) |
 | Zendesk | Unresolved-ticket metadata to a private engineering-ownership handoff | [zendesk-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/zendesk-golden.md) |
@@ -1539,6 +1542,48 @@ A record receipt does not prove a durable journal entry. Field ACL filtering can
 Do not retry an ambiguous append. The golden combines a non-sensitive shift briefing with number, state, and
 revision metadata, and invents no diagnosis.
 
+### Salesforce
+
+Declaration: `.github/workflows/connectors/salesforce.md`.
+
+Read the number and status of one approved Salesforce Case, then stage an
+unpublished CaseComment linking it to a human-approved engineering issue.
+Released builds also provide the bundled declaration as `uses: connector:salesforce`;
+importing it selects no capabilities. Use the local declaration path while
+customizing the contract.
+Replace the example My Domain and 18-character Case ID in the import, prompt,
+and network policy together. The endpoint and API version are fixed to
+`https://<MyDomain>.my.salesforce.com` and REST API `v67.0`.
+
+Provision separate reader and writer integration users and OAuth apps. The
+reader needs only approved Case visibility and access to `Id`, `CaseNumber`,
+and `Status`; the writer needs CaseComment creation access to that Case.
+Provision raw bearer access tokens as `SALESFORCE_READ_ACCESS_TOKEN` and
+`SALESFORCE_WRITE_ACCESS_TOKEN`. The OAuth `api` scope enables API access but
+does not grant record permissions. Salesforce permissions and sharing remain
+authoritative. The connector does not exchange or renew tokens.
+
+See Salesforce's [OAuth authorization](https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_res/intro_oauth_and_connected_apps.htm),
+[client credentials flow](https://help.salesforce.com/s/articleView?id=xcloud.remoteaccess_oauth_client_credentials_flow.htm&language=en_US&type=5),
+[sObject record read](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-get.html),
+[record creation](https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api/dome_sobject_create.htm),
+and [CaseComment fields and visibility](https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-casecomment.html).
+
+| Surface | Current declaration |
+| --- | --- |
+| Read | `get-case` returns only CaseNumber and Status for the exact granted Case ID. It does not expose subject, description, contacts, history, attachments, or related records. |
+| Safe output | `salesforce-add-case-comment` creates one CaseComment with `IsPublished:false`; the comment is capped at 850 code points. No Case field or status updates are available. |
+| Evidence | The read response ID must match the requested and granted Case ID. The create response must report success, a comment ID, and no errors; no readback verifies the comment's parent or visibility. |
+| Triggers | None. No event subscription, webhook, signature verification, or ingress is declared. |
+
+`IsPublished:false` means the CaseComment is not visible to customers in the
+Self-Service portal; it is not private from Salesforce users with Case access.
+Salesforce automations and notifications may still react. The golden stages
+only; staging performs the selected Case read but resolves no writer token and
+sends no comment request. Without `staged: true`, the selected operation can
+resolve the writer token and post a live comment. A successful provider response, if separately
+authorized later, is not independent proof of persistence or visibility.
+
 ### GitLab
 
 Declaration: `.github/workflows/connectors/gitlab.md`.
@@ -1830,6 +1875,43 @@ renaming a bearer secret.
 
 The golden turns an Alert/Warn monitor snapshot into a staged investigation handoff, not a root-cause claim or an
 incident rename. OAuth approval and renewal remain a deployment gate even when mocks and compilation pass.
+
+### Splunk
+
+Declaration: `.github/workflows/connectors/splunk.md`.
+
+Run one exact, reviewed search through the official Splunk MCP Server and stage
+at most one GitHub investigation issue. The
+[source-only consumer](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/splunk-golden.md)
+uses the local `.github/workflows/connectors/splunk.md` declaration. Importing
+it selects no capability. A reviewed local copy may be used when customizing
+the contract. Bind a lowercase hostname without a scheme, port, or path.
+Install and configure the Splunk MCP Server app, bind its Splunk hostname, and
+approve that host in `network.allowed`. This declaration uses the direct
+`https://host:8089/services/mcp` endpoint; Splunk Cloud may require the runner
+source IP in the `search-api` deployment allowlist. The Splunk Web URL endpoint
+on port 443 is not declared.
+
+Create an encrypted MCP token using the Splunk app and provision it as
+`SPLUNK_MCP_READ_TOKEN`. The associated user needs `mcp_tool_execute`, API
+access, search access to the granted indexes, and authorization for
+`splunk_run_query`. The token is only for MCP authentication, not direct Splunk
+REST calls. Token rotation and revocation are external. See Splunk's
+[MCP Server setup](https://help.splunk.com/en/splunk-enterprise/mcp-server-for-splunk-platform/2.0/set-up-the-splunk-mcp-server),
+[tool reference](https://help.splunk.com/en/splunk-enterprise/mcp-server-for-splunk-platform/2.0/mcp-server-tools),
+and [encrypted token configuration](https://help.splunk.com/en/splunk-enterprise/mcp-server-for-splunk-platform/2.0/connecting-to-the-mcp-server-and-settings).
+
+| Surface | Current declaration |
+| --- | --- |
+| Read | `splunk_run_query` accepts only exact query strings listed in the import's `queries` grant. The workflow author must review each query; the connector does not parse SPL. |
+| Bounds | The specimen uses a 24-hour window, projects metadata without raw event text, returns at most 20 rows, and rejects responses above 65536 bytes. The shared adapter aborts each MCP HTTP request after 20 seconds, shorter than Splunk's one-minute execution limit; Splunk also caps results at 1000 events. |
+| Authority | Splunk user roles and index permissions remain the provider-side boundary. Exact query grants constrain tool arguments, not data access beyond those roles. |
+| Writes and triggers | No Splunk mutation or event trigger is declared. The specimen stages only a GitHub issue; staging does not prevent the Splunk read or inference. |
+
+Search results are untrusted evidence and may still contain sensitive metadata.
+A query result does not prove incident status, event identity, completeness,
+root cause or impact. Compilation does not prove endpoint reachability, token
+validity, provider authorization or useful results.
 
 ### Zendesk
 

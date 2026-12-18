@@ -156,6 +156,9 @@ func applyFormatCodemods(content, filePath string, codemods []Codemod, readOnly 
 	var appliedCodemods []string
 
 	for _, codemod := range codemods {
+		if isAdvisoryOnly(codemod) {
+			continue
+		}
 		currentResult, err := parser.ExtractFrontmatterFromContent(currentContent)
 		if err != nil {
 			return "", nil, err
