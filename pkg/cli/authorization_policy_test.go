@@ -120,6 +120,55 @@ func TestAuthorizationCandidateDirectoryUsesExplicitSnapshotRoot(t *testing.T) {
 	require.Len(t, result.Workflows, 1)
 }
 
+func TestAuthorizationPolicyQueueAdmissionCoverage(t *testing.T) {
+	root := t.TempDir()
+	policy := mustParseAuthorizationPolicy(t)
+	relative := policy.RequiredWorkflows[0]
+	source := filepath.Join(root, relative)
+	writeAuthorizationTestFile(t, filepath.Join(root, workflow.RepoConfigFileName),
+		`{"safe_output_authorization":{"endpoint":"https://authority.example.org/authorize","audience":"safe-outputs"}}`)
+	writeAuthorizationTestFile(t, source, `---
+on: workflow_dispatch
+permissions:
+  contents: read
+tools:
+  work-queue:
+    worker: true
+safe-outputs:
+  request-continuation:
+    route: workqueue
+---
+# Triage
+Do nothing.
+`)
+	data, generated, dependencies, err := workflow.NewAuthorizationVerificationCompiler(root).CompileAuthorizationSnapshot(source)
+	require.NoError(t, err)
+	writeAuthorizationTestFile(t, filepath.Join(root, ".github/workflows/triage.lock.yml"), generated)
+
+	const admission = "request_continuation:admit"
+	require.Equal(t, "queue", data.SafeOutputs.AuthorizationCoverage[admission])
+	result := &AuthorizationPolicyResult{}
+	verifyAuthorizationWorkflow(root, relative, data, generated, dependencies, policy, result)
+	require.Empty(t, result.Findings)
+	require.Len(t, result.Workflows, 1)
+	require.Contains(t, result.Workflows[0].Routes, AuthorizationRouteResult{
+		AuthorizationRoute: workflow.AuthorizationRoute{
+			Name: admission, Executor: "queue", Coverage: "queue",
+			Authorization: data.SafeOutputs.AuthorizationRequirements["request_continuation"],
+		},
+		Binding: authorizationBinding(data.SafeOutputs.AuthorizationRequirements["request_continuation"]),
+	})
+
+	for _, coverage := range []string{"unknown", ""} {
+		data.SafeOutputs.AuthorizationCoverage[admission] = coverage
+		result := &AuthorizationPolicyResult{}
+		verifyAuthorizationWorkflow(root, relative, data, generated, dependencies, policy, result)
+		require.Len(t, result.Findings, 1, "coverage %q", coverage)
+		require.Equal(t, "executor_uncovered", result.Findings[0].Code)
+		require.Equal(t, admission, result.Findings[0].Route)
+	}
+}
+
 func TestAuthorizationGitEnvironmentIsolated(t *testing.T) {
 	root, other := t.TempDir(), t.TempDir()
 	for _, repo := range []string{root, other} {

@@ -15,13 +15,14 @@ import (
 func TestAuthorizationInventoryIncludesUnconfiguredRoutes(t *testing.T) {
 	for _, authorized := range []bool{false, true} {
 		raw := map[string]any{
-			"create-issue":   map[string]any{},
-			"upload-asset":   map[string]any{},
-			"call-workflow":  map[string]any{"workflows": []any{"worker"}},
-			"scripts":        map[string]any{"custom": map[string]any{"script": "throw new Error('must not initialize')"}},
-			"actions":        map[string]any{"publish": map[string]any{"uses": "./action"}},
-			"jobs":           map[string]any{"notify": map[string]any{"steps": []any{map[string]any{"run": "exit 93"}}}},
-			"claim-adapters": map[string]any{"custom": map[string]any{"mode": "prepared", "effect-type": "update_issue", "target-repo": "owner/repo"}},
+			"create-issue":         map[string]any{},
+			"upload-asset":         map[string]any{},
+			"call-workflow":        map[string]any{"workflows": []any{"worker"}},
+			"request-continuation": map[string]any{"route": "workqueue"},
+			"scripts":              map[string]any{"custom": map[string]any{"script": "throw new Error('must not initialize')"}},
+			"actions":              map[string]any{"publish": map[string]any{"uses": "./action"}},
+			"jobs":                 map[string]any{"notify": map[string]any{"steps": []any{map[string]any{"run": "exit 93"}}}},
+			"claim-adapters":       map[string]any{"custom": map[string]any{"mode": "prepared", "effect-type": "update_issue", "target-repo": "owner/repo"}},
 		}
 		if authorized {
 			raw["authorization"] = authorizationTestAuthority("https://authority.example/a")
@@ -41,6 +42,7 @@ func TestAuthorizationInventoryIncludesUnconfiguredRoutes(t *testing.T) {
 		}
 		for _, name := range []string{
 			"create_issue", "upload_asset", "call_workflow", "call_workflow:launch:worker",
+			"request_continuation", requestContinuationAdmitAuthorization,
 			"custom", "custom:prepare_claim_adapter", "publish", "notify",
 			commentMemoryHandlerKey, ledgerMutationHandlerKey, "ledger_append", ledgerRequestCompactionHandlerKey,
 		} {
@@ -48,6 +50,13 @@ func TestAuthorizationInventoryIncludesUnconfiguredRoutes(t *testing.T) {
 			require.True(t, exists, name)
 			require.False(t, route.Exempt, name)
 			require.Equal(t, authorized, route.Authorization != nil, name)
+		}
+		admission := routes[requestContinuationAdmitAuthorization]
+		require.Equal(t, "queue", admission.Executor)
+		if authorized {
+			require.Equal(t, "queue", admission.Coverage)
+		} else {
+			require.Equal(t, "unconfigured", admission.Coverage)
 		}
 		for _, name := range []string{"noop", "report_missing_tool", "report_missing_data", "report_incomplete"} {
 			require.True(t, routes[name].Exempt, name)

@@ -365,8 +365,8 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 	if isQueueRoutedRequestContinuation(config) {
 		// Queue child admission is authorized independently by the worker finalizer.
 		coverage := config.AuthorizationCoverage["request_continuation"]
-		if coverage == "manager" {
-			coverage = "queue"
+		if coverage == authorizationExecutorManager {
+			coverage = safeOutputAuthorizationExecutor(requestContinuationAdmitAuthorization)
 		}
 		config.AuthorizationCoverage[requestContinuationAdmitAuthorization] = coverage
 	}
@@ -382,24 +382,51 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 		}
 		if config.Authorization == nil {
 			config.AuthorizationRequirements[name] = nil
-			config.AuthorizationCoverage[name] = "unconfigured"
+			config.AuthorizationCoverage[name] = authorizationCoverageUnconfigured
 			continue
 		}
 		requirement := *config.Authorization
 		requirement.Source = "global"
 		config.AuthorizationRequirements[name] = &requirement
-		config.AuthorizationCoverage[name] = "manager"
+		config.AuthorizationCoverage[name] = authorizationExecutorManager
 		staged := templatableBoolIsTrue(config.Staged)
 		if name == commentMemoryHandlerKey && data.EffectiveTools().Memory.Comment != nil {
 			staged = staged || data.EffectiveTools().Memory.Comment.IsStaged()
 		}
 		if staged {
-			config.AuthorizationCoverage[name] = "staged"
+			config.AuthorizationCoverage[name] = authorizationCoverageStaged
 		} else if !dryRun && config.IDToken != nil && *config.IDToken == "none" {
 			return fmt.Errorf("safe-output %q authorization requires id-token: write; remove safe-outputs.id-token: none", name)
 		}
 	}
 	return nil
+}
+
+const (
+	authorizationExecutorManager    = "manager"
+	authorizationExecutorStandalone = "standalone"
+	authorizationExecutorWorkflow   = "workflow"
+	authorizationExecutorScript     = "script"
+	authorizationExecutorAction     = "action"
+	authorizationExecutorJob        = "job"
+	authorizationExecutorQueue      = "queue"
+
+	authorizationCoverageStaged        = "staged"
+	authorizationCoverageBuiltinExempt = "builtin-exempt"
+	authorizationCoverageUnconfigured  = "unconfigured"
+)
+
+// IsRecognizedAuthorizationCoverage reports whether coverage names a compiler
+// executor or an explicit non-executing coverage state.
+func IsRecognizedAuthorizationCoverage(coverage string) bool {
+	switch coverage {
+	case authorizationExecutorManager, authorizationExecutorStandalone, authorizationExecutorWorkflow,
+		authorizationExecutorScript, authorizationExecutorAction, authorizationExecutorJob, authorizationExecutorQueue,
+		authorizationCoverageStaged, authorizationCoverageBuiltinExempt, authorizationCoverageUnconfigured:
+		return true
+	default:
+		return false
+	}
 }
 
 func buildSafeOutputAuthorizationCoverage(config *SafeOutputsConfig) error {
@@ -408,13 +435,13 @@ func buildSafeOutputAuthorizationCoverage(config *SafeOutputsConfig) error {
 		requirement := config.AuthorizationRequirements[name]
 		switch {
 		case requirement != nil && isHandlerStaged(templatableBoolIsTrue(config.Staged), staged):
-			config.AuthorizationCoverage[name] = "staged"
+			config.AuthorizationCoverage[name] = authorizationCoverageStaged
 		case requirement != nil:
 			config.AuthorizationCoverage[name] = executor
 		case config.Authorization != nil && builtin:
-			config.AuthorizationCoverage[name] = "builtin-exempt"
+			config.AuthorizationCoverage[name] = authorizationCoverageBuiltinExempt
 		default:
-			config.AuthorizationCoverage[name] = "unconfigured"
+			config.AuthorizationCoverage[name] = authorizationCoverageUnconfigured
 		}
 	}
 	for _, handler := range safeOutputHandlers {
@@ -423,17 +450,17 @@ func buildSafeOutputAuthorizationCoverage(config *SafeOutputsConfig) error {
 		}
 	}
 	for name, script := range config.Scripts {
-		add(stringutil.NormalizeSafeOutputIdentifier(name), "script", false, safeScriptAuthorizationStaged(script))
+		add(stringutil.NormalizeSafeOutputIdentifier(name), authorizationExecutorScript, false, safeScriptAuthorizationStaged(script))
 	}
 	for name, action := range config.Actions {
-		add(stringutil.NormalizeSafeOutputIdentifier(name), "action", false, action.Staged)
+		add(stringutil.NormalizeSafeOutputIdentifier(name), authorizationExecutorAction, false, action.Staged)
 	}
 	for name, job := range config.Jobs {
-		add(stringutil.NormalizeSafeOutputIdentifier(name), "job", false, job.Staged)
+		add(stringutil.NormalizeSafeOutputIdentifier(name), authorizationExecutorJob, false, job.Staged)
 	}
 	if config.DispatchRepository != nil {
 		for name, tool := range config.DispatchRepository.Tools {
-			add(stringutil.NormalizeSafeOutputIdentifier(name), "manager", false, tool.Staged)
+			add(stringutil.NormalizeSafeOutputIdentifier(name), authorizationExecutorManager, false, tool.Staged)
 		}
 	}
 	for name, requirement := range config.AuthorizationRequirements {
@@ -555,11 +582,13 @@ func safeOutputsAuthorizationNeedsOIDCForExecutor(config *SafeOutputsConfig, con
 func safeOutputAuthorizationExecutor(name string) string {
 	switch name {
 	case "upload_asset", "upload_artifact", "upload_code_coverage":
-		return "standalone"
+		return authorizationExecutorStandalone
 	case "call_workflow":
-		return "workflow"
+		return authorizationExecutorWorkflow
+	case requestContinuationAdmitAuthorization:
+		return authorizationExecutorQueue
 	default:
-		return "manager"
+		return authorizationExecutorManager
 	}
 }
 
