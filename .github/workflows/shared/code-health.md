@@ -85,7 +85,7 @@ If sampling returns an empty `picked` list, call `noop` ("all eligible files rev
 
 **`noop` is a normal, valuable outcome.** Never file a weak or speculative issue.
 
-- **Blocked run:** Call `report_incomplete` without recording the blocked review if sampling fails, required files are unreadable, duplicate searches are unavailable, or filtering prevents ruling out a likely duplicate.
+- **Blocked run:** Call `report_incomplete` without recording the review if sampling fails, required files are unreadable, or duplicate searches fail or are unavailable. If filtering prevents ruling out a likely duplicate, do the same unless this review explicitly allows a flagged preview. Never publish with unresolved duplicate status.
 - **Nothing clears the bar:** record completed reviews as `clean` or `known`, then call `noop` summarizing what you checked and why.
 - **One verified issue:** record the primary starting file as `proposed`, then call `create_issue` once with a short, specific title (without the automatic prefix) and these sections:
   - **Summary:** 2–3 plain-English sentences naming the flaw and its concrete cost or wrong behavior today.

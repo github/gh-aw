@@ -66,9 +66,15 @@ Use `startingLens` for the first investigation, **not** as a quota or a five-pas
 Require **all** of the following before proposing anything:
 
 1. **Ordinary task.** Ground a realistic next change, test or reuse in an existing feature or variant. Trace the work a maintainer must do today, not just a possible failure.
-2. **Unnecessary cost.** Show two independent sites that must coordinate, or a concrete obstacle such as an otherwise local test requiring an unrelated service. Cite the relevant callers, implementation and tests. Check for deliberate differences, compatibility constraints and existing boundaries that already solve it.
+2. **Unnecessary cost.** Similarity alone is not evidence. For parallel paths, show who still uses each and what ordinary change forces edits to both. Otherwise show a concrete obstacle, such as a local test requiring an unrelated service. Cite callers, code and tests. Check for deliberate differences, compatibility constraints and existing solutions.
 3. **Lasting improvement.** Assume the narrow bug is patched. Identify the remaining burden, who should own the decision, and the smallest behavior-preserving change. Name the work that disappears and an observable check that the change stays local.
 
-For example, one bad storage key is a bug. If three independent clients must still reconstruct the key, a format change forces three coordinated edits. A lookup by identity could keep the next format change inside the storage owner and its tests. Reject cosmetic cleanup, size alone, speculative frameworks and similar code serving different policies.
+One bad storage key is a bug. If three independent clients build keys, a format change forces three edits. Lookup by identity could keep the change in the storage owner and its tests. Reject cosmetic cleanup, size alone, speculative frameworks and similar code serving different policies.
 
-Use the shared completion protocol. Name the primary lens in the title and use the ordinary task as the before/after scenario. Report only one root cause, even if several lenses apply. `create_issue` stages a preview, not a published issue. For `noop`, name the starting lens if used and the concrete reason the evidence fell short.
+## Preview only
+
+Use the shared completion protocol. `create_issue` only stages a preview. Never publish.
+
+Architecture explicitly allows a flagged preview only if searches succeed, filtering alone leaves duplicate status uncertain and the finding meets all criteria with no known duplicate or rejection. In that case follow **One verified issue**, prefix the title with `[Duplicate status unknown]` and explain the gap in **Summary**.
+
+Name the primary lens in the title and use the ordinary task as the before/after scenario. Report one root cause. For `noop`, name the starting lens if used and why the evidence fell short.
