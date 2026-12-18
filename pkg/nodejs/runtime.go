@@ -493,12 +493,25 @@ func (r *Runtime) startProcess() (*hostProcess, error) {
 			return nil, ErrUnavailable
 		}
 	}
-	nodePath, err = filepath.Abs(nodePath)
+	nodeDir, nodeName := filepath.Split(nodePath)
+	if nodeDir == "" {
+		nodeDir = "."
+	}
+	nodeDir, err = filepath.EvalSymlinks(nodeDir)
 	if err != nil {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
+	nodeDir, err = filepath.Abs(nodeDir)
+	if err != nil {
+		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
+	}
+	nodePath = filepath.Join(nodeDir, nodeName)
 
-	tempDir, err := filepath.Abs(os.TempDir())
+	tempDir, err := filepath.EvalSymlinks(os.TempDir())
+	if err != nil {
+		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
+	}
+	tempDir, err = filepath.Abs(tempDir)
 	if err != nil {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
