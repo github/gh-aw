@@ -74,7 +74,7 @@ window.CracktroDeck.slide({
     const code = h("div", { class: "xp-code" }, h("div", { class: "xp-file" }, "fix-bot.md"), h("pre", {}, lines));
 
     const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
-    const xOf = v => X0 + (v - LO) * PX;
+    const { position: xOf } = window.CracktroPlot.linear([LO, LO + 1], [X0, X0 + PX]);
     // two-sided Mann–Whitney U with tie correction (normal approximation), as the analyzer computes it
     const erf = x => {
       const s = Math.sign(x),

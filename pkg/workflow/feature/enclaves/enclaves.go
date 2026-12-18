@@ -277,6 +277,9 @@ func (c Config) EnabledTools() []string {
 		}
 		if entry.Server != nil {
 			tools = append(tools, "enclave_http_request")
+			if entry.Server.Browser != nil {
+				tools = append(tools, "enclave_browser_run", "enclave_browser_open", "enclave_browser_action", "enclave_browser_close")
+			}
 		}
 	}
 	return tools

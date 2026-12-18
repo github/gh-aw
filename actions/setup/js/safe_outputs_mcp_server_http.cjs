@@ -48,7 +48,7 @@ const { attachHandlers, registerPredefinedTools, registerDynamicTools } = requir
 moduleLogger.debug("Loaded safe_outputs_tools_loader.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { runHttpServer, logStartupError, requireHttpApiKey } = require("./mcp_http_server_runner.cjs");
-const { normalizeSafeOutputToolArguments, stripInternalSafeOutputSchemaMetadata } = require("./safe_outputs_mcp_arguments.cjs");
+const { normalizeSafeOutputToolArguments, publicSafeOutputToolSchema } = require("./safe_outputs_mcp_arguments.cjs");
 moduleLogger.debug("All modules loaded successfully");
 
 /**
@@ -125,7 +125,7 @@ function createMCPServer(options = {}) {
   for (const tool of toolsWithHandlers) {
     if (tool?.name && tool?.inputSchema) {
       normalizationSchemas.set(normalizeTool(tool.name), tool.inputSchema);
-      tool.inputSchema = stripInternalSafeOutputSchemaMetadata(tool.inputSchema);
+      tool.inputSchema = publicSafeOutputToolSchema(tool.name, tool.inputSchema);
     }
   }
 

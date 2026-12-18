@@ -132,3 +132,73 @@ func TestServerVMResourceBounds(t *testing.T) {
 		require.NoError(t, cfg.Validate())
 	}
 }
+
+func TestBrowserContract(t *testing.T) {
+	for _, browser := range []map[string]any{
+		{},
+		{"receipts": false, "redact_headers": []string{}},
+		{
+			"runtime": "cloud-hypervisor", "readiness_timeout": 300,
+			"writable_paths": []string{"/data"}, "receipts": true,
+			"redact_headers": []string{"x-api-key", "cookie"},
+			"limits": map[string]any{
+				"memory_limit": "256m", "cpu_limit": "0.01", "pids_limit": 4096,
+				"tmpfs_limit": "64m", "shm_limit": "64m",
+				"max_requests": 10000, "max_static_asset_requests": 10000,
+				"max_request_bytes": 1048576, "max_response_bytes": 16777216,
+				"requests_per_second": 200, "request_timeout_ms": 60000,
+			},
+		},
+	} {
+		server := validServer()
+		browser["image"] = "ghcr.io/example/browser@sha256:" + strings.Repeat("b", 64)
+		server["browser"] = browser
+		cfg, err := enclaves.Decode([]any{map[string]any{"server": server}})
+		require.NoError(t, err)
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, []string{"enclave_http_request", "enclave_browser_run", "enclave_browser_open", "enclave_browser_action", "enclave_browser_close"}, cfg.EnabledTools())
+		assert.False(t, cfg.GitHubDelegationEnabled())
+		delete(server, "sensitivity")
+		want, err := json.Marshal(server)
+		require.NoError(t, err)
+		got, err := json.Marshal(cfg.Server().AWFConfig())
+		require.NoError(t, err)
+		assert.JSONEq(t, string(want), string(got))
+		cfg.Server().Runtime = "docker"
+		require.ErrorContains(t, cfg.Validate(), "cloud-hypervisor")
+	}
+}
+
+func TestBrowserInvalidSettings(t *testing.T) {
+	for _, tc := range []struct {
+		key   string
+		value any
+	}{
+		{"image", "ghcr.io/example/browser:latest"}, {"runtime", "docker"},
+		{"readiness_timeout", 301}, {"writable_paths", []string{"/tmp/profile"}},
+		{"redact_headers", []string{"cookie", "cookie"}}, {"redact_headers", []string{"Authorization"}},
+		{"redact_headers", []string{strings.Repeat("a", 129)}}, {"redact_headers", []string{"bad_name"}},
+		{"limits.shm_limit", "256MB"}, {"limits.shm_limit", "769m"},
+		{"limits.memory_limit", "1023m"}, {"limits.memory_limit", "8193m"},
+		{"limits.memory_limit", "1073741825b"}, {"limits.cpu_limit", "0.009"}, {"limits.cpu_limit", "8.001"},
+		{"limits.max_static_asset_requests", 10001}, {"limits.max_requests", 10001},
+		{"limits.max_request_bytes", 1048577}, {"limits.max_response_bytes", 16777217},
+		{"limits.requests_per_second", 201}, {"limits.request_timeout_ms", 60001},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			server := validServer()
+			browser := map[string]any{"image": server["image"]}
+			if name, ok := strings.CutPrefix(tc.key, "limits."); ok {
+				browser["limits"] = map[string]any{name: tc.value}
+			} else {
+				browser[tc.key] = tc.value
+			}
+			server["browser"] = browser
+			cfg, err := enclaves.Decode([]any{map[string]any{"server": server}})
+			require.NoError(t, err)
+			err = cfg.Validate()
+			require.ErrorContains(t, err, "server.browser")
+			require.ErrorContains(t, err, strings.TrimPrefix(tc.key, "limits."))
+		})
+	}
+}

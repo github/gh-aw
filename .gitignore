@@ -206,6 +206,7 @@ test-inline-*.lock.yml
 /docs/public/cracktro/runtime.d.ts
 /docs/public/cracktro/sim.js
 /docs/public/cracktro/pipeline.js
+/docs/public/cracktro/plot.js
 /docs/public/cracktro/knobs.js
 /docs/public/cracktro/pdf.js
 /docs/public/cracktro/debug.js
