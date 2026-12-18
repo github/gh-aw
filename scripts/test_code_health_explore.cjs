@@ -231,8 +231,8 @@ test("both code-health reviews publish into one bounded weekday queue with guard
     const hours = schedule[2].split(",");
     assert.equal(hours.length, 4);
     for (const hour of hours) slots.add(`${hour}:${schedule[1]}`);
-    assert.match(content, /^concurrency:\r?\n  group: "?gh-aw-code-health"?\r?$/m);
-    assert.ok(content.includes('GH_AW_SKIP_QUERY: "is:issue is:open label:code-health label:code-structure,code-correctness"'));
+    assert.match(content, /^concurrency:\r?\n  group: "?gh-aw-code-health"?\r?\n  queue: max\r?$/m);
+    assert.ok(content.includes('GH_AW_SKIP_QUERY: "is:issue is:open label:code-health-finding"'));
     assert.ok(content.includes('GH_AW_SKIP_MAX_MATCHES: "20"'));
     assert.ok(content.includes('GH_AW_INFO_STAGED: "false"'));
     assert.doesNotMatch(content, /GH_AW_SAFE_OUTPUTS_STAGED: "true"/);
@@ -242,11 +242,9 @@ test("both code-health reviews publish into one bounded weekday queue with guard
     const config = content.match(/GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: (".*")/);
     assert.ok(config, `${name}: expected a safe-output handler`);
     const issue = JSON.parse(JSON.parse(config[1])).create_issue;
-    assert.deepEqual(issue.labels, ["code-health", architecture ? "code-structure" : "code-correctness"]);
+    assert.deepEqual(issue.labels, ["code-health", "code-health-finding", architecture ? "code-structure" : "code-correctness"]);
     assert.equal(issue.max, 1);
     assert.equal(issue.expires, 7 * 24);
-    assert.equal(issue.deduplicate_by_title, true);
-    assert.deepEqual(issue.deduplicate_by_labels, ["code-health"]);
 
     const cooldown = architecture ? 30 : 14;
     const sampler = "node .github/workflows/shared/code-health-explore.cjs";

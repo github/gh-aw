@@ -11,6 +11,10 @@ on:
         description: "Optional file path or directory to inspect instead of sampling"
         required: false
         type: string
+# Queue both reviews from the shared backlog check through publication.
+concurrency:
+  group: gh-aw-code-health
+  queue: max
 permissions:
   contents: read
   issues: read
@@ -69,6 +73,6 @@ Require **all three** before proposing a change:
 
 One bad key is a bug. If each format migration forces edits in three independent clients, lookup by identity could keep key construction in storage and retries local. Reject cosmetic cleanup, size alone, speculative frameworks and similar code serving different policies.
 
-## Report the finding
+## Publish at most one verified finding
 
 Follow the shared protocol. Name the demonstrated flaw (not necessarily the starting lens) in the title. Use the ordinary task as the before/after scenario. Report one root cause. For `noop`, name the starting lens if used and why the evidence fell short.

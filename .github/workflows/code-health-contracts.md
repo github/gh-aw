@@ -11,6 +11,10 @@ on:
         description: "Optional file path or directory to inspect instead of sampling"
         required: false
         type: string
+# Queue both reviews from the shared backlog check through publication.
+concurrency:
+  group: gh-aw-code-health
+  queue: max
 permissions:
   contents: read
   issues: read

@@ -102,17 +102,6 @@ initialize_cache_memory_git_repo() {
   echo "Cache memory git repository initialized with branches: ${LEVELS[*]}"
 }
 
-has_symlinked_git_metadata() {
-  local repo_root="$1"
-  local path
-  for path in "$repo_root/.git" "$repo_root/.git/config" "$repo_root/.git/info" "$repo_root/.git/hooks" "$repo_root/.git/refs" "$repo_root/.git/packed-refs"; do
-    if [ -L "$path" ]; then
-      return 0
-    fi
-  done
-  return 1
-}
-
 # --- Security: a symlinked cache root or parent would redirect every write ---
 if path_has_symlink_component "$CACHE_DIR"; then
   echo "ERROR: Refusing to set up cache-memory through a symlinked path: $CACHE_DIR" >&2
@@ -162,7 +151,11 @@ else
 fi
 
 # --- Security: reject symlinked git metadata before any .git operations ---
-if { [ -L .git ] || [ -d .git ]; } && has_symlinked_git_metadata "$CACHE_DIR"; then
+linked_metadata=""
+if [ -L .git ] || [ -d .git ]; then
+  linked_metadata=$(find -P .git -type l -print -quit)
+fi
+if [ -n "$linked_metadata" ]; then
   echo "WARNING: Detected symlinked cache-memory git metadata; reinitializing git metadata"
   rm -rf .git
   IS_CACHE_HIT=false

@@ -11,11 +11,11 @@ import-schema:
     default: "30"
 on:
   skip-if-match:
-    query: 'is:issue is:open label:code-health label:code-structure,code-correctness'
+    # Count findings directly, not unrelated code-health work or indexed title matches.
+    query: 'is:issue is:open label:code-health-finding'
     max: 20
 concurrency:
-  # Serialize both reviews from the shared backlog check through publication.
-  group: gh-aw-code-health
+  job-discriminator: "${{ github.run_id }}"
 checkout:
   fetch-depth: 128
 max-daily-ai-credits: 10000
@@ -47,11 +47,9 @@ tools:
 safe-outputs:
   create-issue:
     title-prefix: "[code-health] ${{ github.aw.import-inputs.check }}: "
-    labels: [code-health, "${{ github.aw.import-inputs.layer }}"]
+    labels: [code-health, code-health-finding, "${{ github.aw.import-inputs.layer }}"]
     max: 1
     expires: 7d
-    deduplicate-by-title: true
-    deduplicate-by-labels: [code-health]
   noop:
     report-as-issue: false
   report-incomplete:

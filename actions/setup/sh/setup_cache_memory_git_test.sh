@@ -213,6 +213,14 @@ assert "reinitialized config sets safe user.email" \
   "[ \"${EMAIL_CFG_2C}\" = 'gh-aw@github.com' ]"
 echo ""
 
+echo "Test 2d: Nested links in restored refs are rejected"
+D="${WORKSPACE}/test2d"
+make_cache_dir "${D}" "file.txt"
+ln -s "${WORKSPACE}" "${D}/.git/refs/nested"
+GH_AW_CACHE_DIR="${D}" GH_AW_MIN_INTEGRITY=none bash "${SCRIPT}" >/dev/null
+assert "nested link removed before using restored refs" "[ ! -L '${D}/.git/refs/nested' ]"
+echo ""
+
 # ── Test 3: No extension filter — all files kept when GH_AW_ALLOWED_EXTENSIONS is empty ─
 echo "Test 3: No extension filter when GH_AW_ALLOWED_EXTENSIONS is unset"
 D="${WORKSPACE}/test3"
