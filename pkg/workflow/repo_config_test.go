@@ -14,6 +14,38 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestRepoConfigCompilerVersion(t *testing.T) {
+	dir := t.TempDir()
+	for _, value := range []string{`""`, `"  "`, `null`, `true`, `"latest"`, `">=1.0.0,"`, `">=1.0.0,  "`, `">=1.0.0,,<2.0.0"`, `">=3.0.0 <oops"`, `"1.2.3 || 2"`} {
+		writeAWJSON(t, dir, `{"gh_aw_version":`+value+`}`)
+		_, err := LoadRepoConfig(dir)
+		require.ErrorIs(t, err, ErrCompilerVersion, value)
+	}
+	for _, constraint := range []string{">= v1.2.0, <2.0.0", ">=1.2.0,<2.0.0", ">=1.2.0 <2.0.0"} {
+		writeAWJSON(t, dir, `{"gh_aw_version":"`+constraint+`"}`)
+		_, err := LoadRepoConfig(dir)
+		require.NoError(t, err, constraint)
+		for _, tc := range []struct {
+			version string
+			allowed bool
+		}{
+			{"v1.2.0", true},
+			{"1.2.0-rc.1", false},
+			{"v1.2.0-27-gabc1234-dirty", true},
+			{"1.10.1+build", true},
+			{"2.0.0", false},
+			{"dev", false},
+		} {
+			err := checkCompilerVersion(constraint, &tc.version)
+			if tc.allowed {
+				require.NoError(t, err, constraint, tc.version)
+			} else {
+				require.ErrorIs(t, err, ErrCompilerVersion, constraint, tc.version)
+			}
+		}
+	}
+}
+
 func TestLoadRepoConfig_IssueLabel(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
