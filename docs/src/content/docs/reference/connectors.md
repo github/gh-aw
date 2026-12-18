@@ -1885,7 +1885,7 @@ at most one GitHub investigation issue. The
 [source-only consumer](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/splunk-golden.md)
 uses the local `.github/workflows/connectors/splunk.md` declaration. Importing
 it selects no capability. A reviewed local copy may be used when customizing
-the contract.
+the contract. Bind a lowercase hostname without a scheme, port, or path.
 Install and configure the Splunk MCP Server app, bind its Splunk hostname, and
 approve that host in `network.allowed`. This declaration uses the direct
 `https://host:8089/services/mcp` endpoint; Splunk Cloud may require the runner
@@ -1904,7 +1904,7 @@ and [encrypted token configuration](https://help.splunk.com/en/splunk-enterprise
 | Surface | Current declaration |
 | --- | --- |
 | Read | `splunk_run_query` accepts only exact query strings listed in the import's `queries` grant. The workflow author must review each query; the connector does not parse SPL. |
-| Bounds | The specimen uses a 24-hour window, projects metadata without raw event text, returns at most 20 rows, and rejects responses above 65536 bytes. Splunk documents additional server guardrails, including a one-minute execution limit and a 1000-event ceiling. |
+| Bounds | The specimen uses a 24-hour window, projects metadata without raw event text, returns at most 20 rows, and rejects responses above 65536 bytes. The shared adapter aborts each MCP HTTP request after 20 seconds, shorter than Splunk's one-minute execution limit; Splunk also caps results at 1000 events. |
 | Authority | Splunk user roles and index permissions remain the provider-side boundary. Exact query grants constrain tool arguments, not data access beyond those roles. |
 | Writes and triggers | No Splunk mutation or event trigger is declared. The specimen stages only a GitHub issue; staging does not prevent the Splunk read or inference. |
 
