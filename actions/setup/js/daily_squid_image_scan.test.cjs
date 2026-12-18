@@ -60,6 +60,8 @@ describe("daily container image scan analysis", () => {
       const blockedDigest = "ghcr.io/github/gh-aw-node@sha256:23746305eeded20dc2726ab18bb081962d66ee3b2e09a54291afd1869ab3ef6d";
       // This build contains the vulnerable brotli-libs and libcurl packages found by the scanner.
       expect(pins[0], `Do not use ${blockedDigest}: it contains vulnerable brotli-libs and libcurl packages`).not.toBe(blockedDigest);
+    } else if (image === "node:lts-alpine") {
+      expect(pins[0], "Node.js 26.14.0 is affected by CVE-2026-143945").not.toBe("node:lts-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f");
     }
     const workflowDir = new URL("../../../.github/workflows/", import.meta.url);
     let references = 0;
@@ -74,6 +76,14 @@ describe("daily container image scan analysis", () => {
       }
     }
     expect(references).toBeGreaterThan(0);
+  });
+
+  it.each(["26.13.1", "26.15.0", "26.15.1", "26.16.0"])("checks Node.js %s during the safe-output build", version => {
+    const dockerfile = readFileSync(new URL("./Dockerfile.safe-outputs-mcp", import.meta.url), "utf8");
+    const check = dockerfile.replaceAll("\\\n", "").match(/RUN node -e '([^']+)'/);
+    expect(check).not.toBeNull();
+    const result = spawnSync(process.execPath, ["-e", `Object.defineProperty(process.versions, "node", { value: process.argv[1] }); ${check[1]}`, version]);
+    expect(result.status).toBe(["26.13.1", "26.15.0"].includes(version) ? 1 : 0);
   });
 
   it("requires fixed brotli, zlib, libexpat, and undici versions in the vendored Node rebuild", () => {
