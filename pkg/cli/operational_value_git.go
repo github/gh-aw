@@ -110,7 +110,7 @@ func (g valueGit) changedPaths(base, sha string) ([]string, error) {
 	return strings.Split(strings.TrimSuffix(files, "\x00"), "\x00"), nil
 }
 
-func (g valueGit) survival(tip, base, sha string, end time.Time) (valueSurvival, error) {
+func (g valueGit) survival(tip, base, sha string, end time.Time, policy ...valueWindowPolicy) (valueSurvival, error) {
 	result := valueSurvival{Through: end}
 	endSHA, err := g.run("rev-list", "--first-parent", "-1", "--before="+end.Format(time.RFC3339), tip)
 	if err != nil {
@@ -141,7 +141,11 @@ func (g valueGit) survival(tip, base, sha string, end time.Time) (valueSurvival,
 	}
 	result.Commits, result.Files, result.Touched = valueLineCount(commits), len(paths), valueLineCount(touched)
 	result.Intact = result.Touched == 0
-	if !result.Intact {
+	survivalPolicy := defaultValueWindowPolicy().Survival
+	if len(policy) > 0 {
+		survivalPolicy = policy[0].resolved().Survival
+	}
+	if !result.Intact && survivalPolicy == "merged_change" {
 		if result.Intact, err = g.mergedChangeIntact(base, sha, endSHA, paths); err != nil {
 			return result, err
 		}

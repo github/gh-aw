@@ -261,7 +261,7 @@ func collectValueWindowEvidence(git valueGit, measurement valueMeasurement, tip 
 		if window.Before.SHA == "" {
 			return nil // Repository snapshots remain descriptive without a whole-PR baseline.
 		}
-		survival, err := git.survival(tip, window.Before.SHA, window.After.SHA, end)
+		survival, err := git.survival(tip, window.Before.SHA, window.After.SHA, end, policy)
 		if err != nil {
 			return err
 		}
@@ -308,7 +308,7 @@ func valueAcceptanceKind(window *valueWindow) string {
 		}
 		return a.AcceptanceKind
 	}
-	if policyVersion == 2 && window.adoptionRecords == 0 && window.mergeVerified &&
+	if policyVersion >= 2 && window.adoptionRecords == 0 && window.mergeVerified &&
 		window.producerVerified && !window.MergedAt.IsZero() {
 		return "merge_record"
 	}
@@ -335,7 +335,9 @@ func assessValueWindow(window *valueWindow, outputs []valueOutput) {
 		window.Reason = "delayed_outcome_attribution_requires_subject_linkage"
 	case valueOverlapReason(window, outputs) != "":
 		window.Reason = valueOverlapReason(window, outputs)
-	case !window.Survival.Intact:
+	case policy.Survival == "files_untouched" && window.Survival.Touched > 0:
+		window.Reason = "changed_files_touched_in_window"
+	case policy.Survival == "merged_change" && !window.Survival.Intact:
 		window.Reason = "merged_change_not_intact"
 	default:
 		window.Status, window.Reason, window.Attributed = "attributed", "all_gates_passed", window.Change.Value

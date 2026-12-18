@@ -21,13 +21,15 @@ type valueWindowPolicy struct {
 	IsolationBeforeDays int    `json:"isolation_before_days"`
 	IsolationAfterDays  int    `json:"isolation_after_days"`
 	Overlap             string `json:"overlap"`
+	Survival            string `json:"survival"`
 }
 
 func defaultValueWindowPolicy() valueWindowPolicy {
 	return valueWindowPolicy{
-		Version: 2, Baseline: "exact_parent", BeforeDays: 7, AfterDays: 7,
+		Version: 3, Baseline: "exact_parent", BeforeDays: 7, AfterDays: 7,
 		DurabilityDays: 7, SampleEveryHours: 24, TrendEveryDays: 7,
 		MinimumBefore: 7, MinimumAfter: 7, IsolationBeforeDays: 7, IsolationAfterDays: 7, Overlap: "none",
+		Survival: "merged_change",
 	}
 }
 
@@ -38,16 +40,22 @@ func resolveValueWindowPolicy(recipe *valueRecipe) (valueWindowPolicy, error) {
 func resolveValuePolicy(recipe *valueRecipe, baseline string) (valueWindowPolicy, error) {
 	policy := defaultValueWindowPolicy()
 	policy.Baseline = baseline
-	if recipe != nil && recipe.Version == 1 {
-		policy.Version, policy.Overlap = 1, "workflow"
+	if recipe != nil {
+		switch recipe.Version {
+		case 1:
+			policy.Version, policy.Overlap, policy.Survival = 1, "workflow", "files_untouched"
+		case 2:
+			policy.Version, policy.Overlap, policy.Survival = 2, "changed_files", "files_untouched"
+		}
 	}
 	if baseline == "paired_observation" {
 		policy.Overlap = "workflow"
 	}
 	if recipe != nil && len(recipe.Window) != 0 {
 		var overrides struct {
-			Version *int    `json:"version"`
-			Overlap *string `json:"overlap"`
+			Version  *int    `json:"version"`
+			Overlap  *string `json:"overlap"`
+			Survival *string `json:"survival"`
 		}
 		if err := json.Unmarshal(recipe.Window, &overrides); err != nil {
 			return policy, err
@@ -55,9 +63,11 @@ func resolveValuePolicy(recipe *valueRecipe, baseline string) (valueWindowPolicy
 		if overrides.Version != nil && overrides.Overlap == nil && baseline != "paired_observation" {
 			switch *overrides.Version {
 			case 1:
-				policy.Overlap = "workflow"
+				policy.Overlap, policy.Survival = "workflow", "files_untouched"
 			case 2:
-				policy.Overlap = "none"
+				policy.Overlap, policy.Survival = "changed_files", "files_untouched"
+			case 3:
+				policy.Overlap, policy.Survival = "none", "merged_change"
 			}
 		}
 		if err := decodeValueDeclaration(recipe.Window, &policy); err != nil {
@@ -68,9 +78,10 @@ func resolveValuePolicy(recipe *valueRecipe, baseline string) (valueWindowPolicy
 }
 
 func validateValueWindowPolicy(p valueWindowPolicy) error {
-	if !slices.Contains([]int{1, 2}, p.Version) || !slices.Contains([]string{"exact_parent", "paired_observation"}, p.Baseline) ||
-		!slices.Contains([]string{"none", "workflow", "changed_files"}, p.Overlap) {
-		return errors.New("window requires version 1 or 2, baseline exact_parent or paired_observation, and overlap none, workflow or changed_files")
+	if !slices.Contains([]int{1, 2, 3}, p.Version) || !slices.Contains([]string{"exact_parent", "paired_observation"}, p.Baseline) ||
+		!slices.Contains([]string{"none", "workflow", "changed_files"}, p.Overlap) ||
+		!slices.Contains([]string{"files_untouched", "merged_change"}, p.Survival) {
+		return errors.New("window requires version 1, 2 or 3, baseline exact_parent or paired_observation, overlap none, workflow or changed_files, and survival files_untouched or merged_change")
 	}
 	for _, days := range []int{p.BeforeDays, p.AfterDays, p.DurabilityDays, p.TrendEveryDays} {
 		if days < 1 || days > 365 {

@@ -100,6 +100,15 @@ func TestOperationalValueAttributionGates(t *testing.T) {
 		{"invalid measurement delta", func(w *valueWindow, _ *[]valueOutput) { w.Change = valueChange{Reason: "schema_population_changed"} }, "unavailable", "schema_population_changed", nil},
 		{"touched file with the merged change intact", func(w *valueWindow, _ *[]valueOutput) { w.Survival.Touched = 1 }, "attributed", "all_gates_passed", new(5.0)},
 		{"merged change undone", func(w *valueWindow, _ *[]valueOutput) { w.Survival.Touched, w.Survival.Intact = 1, false }, "unavailable", "merged_change_not_intact", nil},
+		{"legacy policy rejects any touching commit", func(w *valueWindow, _ *[]valueOutput) {
+			w.Policy = defaultValueWindowPolicy()
+			w.Policy.Version, w.Policy.Overlap, w.Policy.Survival = 2, "changed_files", "files_untouched"
+			w.Survival.Touched = 1
+			w.Samples = make([]*valueSnapshot, 14)
+			for i := range w.Samples {
+				w.Samples[i] = &valueSnapshot{Value: new(1.0)}
+			}
+		}, "unavailable", "changed_files_touched_in_window", nil},
 		{"same-workflow neighbors do not block by default", func(_ *valueWindow, outputs *[]valueOutput) {
 			*outputs = append(*outputs, valueOutput{PR: 2, Merged: merged.Add(-valueWindowDuration)}, valueOutput{PR: 3, Merged: merged.Add(valueWindowDuration)})
 		}, "attributed", "all_gates_passed", new(5.0)},
@@ -246,6 +255,12 @@ func TestOperationalValueGitReplay(t *testing.T) {
 	assert.Equal(t, 1, survival.Touched)
 	assert.True(t, survival.Intact, "appending to the file the merge created keeps its line")
 	// A later commit may edit the same file elsewhere; the merge's own lines still stand.
+	_, err = git.run("config", "color.diff", "always")
+	require.NoError(t, err)
+	_, err = git.run("config", "diff.noprefix", "true")
+	require.NoError(t, err)
+	_, err = git.run("config", "diff.relative", "true")
+	require.NoError(t, err)
 	lines := func(edit map[int]string) string {
 		var b strings.Builder
 		for i := 1; i <= 12; i++ {
@@ -269,6 +284,11 @@ func TestOperationalValueGitReplay(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, survival.Touched)
 	assert.False(t, survival.Intact, "rewriting the merged line undoes it")
+	legacy, err := resolveValueWindowPolicy(&valueRecipe{Version: 2})
+	require.NoError(t, err)
+	legacySurvival, err := git.survival("main", base, merged, valueTestTime(t, "2026-10-18T12:00:00Z"), legacy)
+	require.NoError(t, err)
+	assert.False(t, legacySurvival.Intact, "version-2 policy preserves the files-untouched survival rule")
 	// Identical content elsewhere in the file cannot stand in for a reverted change.
 	block := func(first string) string {
 		return "ctx1\nctx2\nctx3\n" + first + "\nctx4\nctx5\nctx6\n" + "ctx1\nctx2\nctx3\nnew\nctx4\nctx5\nctx6\n"

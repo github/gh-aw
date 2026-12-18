@@ -59,8 +59,9 @@ func TestOperationalValuePolicySampling(t *testing.T) {
 func TestOperationalValuePolicyOverlap(t *testing.T) {
 	at := valueTestTime(t, "2026-09-28T16:37:55Z")
 	policy := defaultValueWindowPolicy()
-	assert.Equal(t, 2, policy.Version)
+	assert.Equal(t, 3, policy.Version)
 	assert.Equal(t, "none", policy.Overlap)
+	assert.Equal(t, "merged_change", policy.Survival)
 	policy.IsolationBeforeDays, policy.IsolationAfterDays = 1, 2
 	window := valueWindow{PR: 1, MergedAt: at, ChangedFiles: []string{"a.go"}, Policy: policy}
 	outputs := []valueOutput{{PR: 2, Merged: at.Add(24 * time.Hour), Files: []string{"a.go"}}}
@@ -85,25 +86,44 @@ func TestOperationalValueVersionOneRecipePreservesAttributionPolicy(t *testing.T
 	require.NoError(t, err)
 	assert.Equal(t, 1, legacy.Version)
 	assert.Equal(t, "workflow", legacy.Overlap)
+	assert.Equal(t, "files_untouched", legacy.Survival)
 
 	current, err := resolveValueWindowPolicy(&valueRecipe{Version: 2})
 	require.NoError(t, err)
 	assert.Equal(t, 2, current.Version)
-	assert.Equal(t, "none", current.Overlap)
+	assert.Equal(t, "changed_files", current.Overlap)
+	assert.Equal(t, "files_untouched", current.Survival)
 
 	explicitCurrent, err := resolveValueWindowPolicy(&valueRecipe{
 		Version: 1, Window: json.RawMessage(`{"version":2}`),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 2, explicitCurrent.Version)
-	assert.Equal(t, "none", explicitCurrent.Overlap)
+	assert.Equal(t, "changed_files", explicitCurrent.Overlap)
+	assert.Equal(t, "files_untouched", explicitCurrent.Survival)
+
+	next, err := resolveValueWindowPolicy(&valueRecipe{
+		Version: 2, Window: json.RawMessage(`{"version":3}`),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 3, next.Version)
+	assert.Equal(t, "none", next.Overlap)
+	assert.Equal(t, "merged_change", next.Survival)
+
+	optIn, err := resolveValueWindowPolicy(&valueRecipe{
+		Version: 2, Window: json.RawMessage(`{"survival":"merged_change","overlap":"none"}`),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 2, optIn.Version)
+	assert.Equal(t, "none", optIn.Overlap)
+	assert.Equal(t, "merged_change", optIn.Survival)
 }
 
 func TestOperationalValuePolicyValidation(t *testing.T) {
 	for _, invalid := range []string{
-		`{"version":3}`, `{"baseline":"best_observed"}`, `{"before_days":0}`, `{"after_days":366}`,
+		`{"version":4}`, `{"baseline":"best_observed"}`, `{"before_days":0}`, `{"after_days":366}`,
 		`{"sample_every_hours":7}`, `{"minimum_before_samples":0}`, `{"before_days":2}`,
-		`{"outcome_lag_days":8}`, `{"overlap":"ignore"}`, `{"sample_every_hours":1,"before_days":365}`,
+		`{"outcome_lag_days":8}`, `{"overlap":"ignore"}`, `{"survival":"ignore"}`, `{"sample_every_hours":1,"before_days":365}`,
 		`{"unknown_policy":true}`,
 	} {
 		_, err := resolveValueWindowPolicy(&valueRecipe{Window: json.RawMessage(invalid)})
