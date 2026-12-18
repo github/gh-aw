@@ -197,6 +197,7 @@ Splunk. Report whether a proposal was staged.
     <source url="https://help.splunk.com/en/splunk-enterprise/mcp-server-for-splunk-platform/2.0/mcp-server-tools">splunk_run_query tool and server-side search limits</source>
     <source url="https://help.splunk.com/en/splunk-enterprise/mcp-server-for-splunk-platform/2.0/connecting-to-the-mcp-server-and-settings">MCP endpoint and encrypted bearer token configuration</source>
     <source url="https://help.splunk.com/en/splunk-enterprise/mcp-server-for-splunk-platform/2.0/set-up-the-splunk-mcp-server">Tool execution capability and server configuration</source>
+    <source url="https://help.splunk.com/en/splunk-cloud-platform/mcp-server-for-splunk-platform/2.2/set-up-and-connect-to-splunk-mcp-server/connecting-to-the-mcp-server-and-settings">Splunk Cloud endpoint and deployment configuration</source>
   </sources>
 </connector-documentation>
 -->
