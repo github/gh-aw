@@ -11,9 +11,12 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
+
+var modelRoutingLog = logger.New("workflow:model_routing")
 
 const modelRoutingConversationFile = "/tmp/gh-aw/routing-conversation.json"
 
@@ -189,6 +192,7 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *ActionCache
 	if len(data.SubAgentModels) == 0 {
 		return warnings
 	}
+	modelRoutingLog.Printf("Collecting sub-agent model routing warnings: sub_agents=%d, warnings_so_far=%d", len(data.SubAgentModels), len(warnings))
 	namespace := modelRoutingNamespace(data, data.Engine.ID)
 	routedRoles := routedInlineSubAgentRolesWithCache(data, cache)
 	for _, agent := range data.SubAgentModels {
@@ -443,6 +447,7 @@ func validateModelRoutingWithCache(input engineInput, engineName string, cache *
 	}
 	routing := workflowData.EngineConfig().ModelRouting
 	engineName = strings.ToLower(engineName)
+	modelRoutingLog.Printf("Validating model routing: engine=%s, mode=%s, requested=%s", engineName, routing.Mode, routing.Requested)
 	declarativeName := declarativeTaskRoutingEngines[engineName]
 	policy := builtinEnginePolicies[engineName].routing
 	if policy.defaultProvider == "" {
@@ -508,6 +513,7 @@ func validateModelRoutingWithCache(input engineInput, engineName string, cache *
 		return NewValidationError("engine.model-routing.allowed-models", "", "model-routing candidates violate model policy", err.Error())
 	}
 	version := getAWFImageTag(getFirewallConfig(workflowData))
+	modelRoutingLog.Printf("Checking AWF version for model routing: engine=%s, awf_version=%s, candidate_groups=%d", engineName, version, len(groups))
 	if !versionAtLeast(version, string(constants.DefaultFirewallVersion), string(constants.AWFModelRoutingMinVersion)) {
 		return NewValidationError("engine.model-routing", version, fmt.Sprintf("task-level model routing requires AWF %s or newer", constants.AWFModelRoutingMinVersion), fmt.Sprintf("The effective AWF version is %s. Set sandbox.agent.version or firewall.version to %s or newer.", version, constants.AWFModelRoutingMinVersion))
 	}
