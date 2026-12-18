@@ -338,4 +338,16 @@ describe("create_pull_request artifacts", () => {
     expect(results.map(result => result.success)).toEqual([false, true]);
     expect(results[0].error).toContain("invalid_name");
   });
+
+  it("isolates malformed names and continues publishing", async () => {
+    const results = await publishCreatedPullRequestArtifacts(
+      [
+        { name: { toString: null }, content: "x" },
+        { name: "Ok", content: "y" },
+      ],
+      target
+    );
+    expect(results[0]).toMatchObject({ name: "", success: false });
+    expect(results[1]).toMatchObject({ name: "Ok", success: true });
+  });
 });

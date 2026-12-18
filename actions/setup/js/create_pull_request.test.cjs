@@ -795,6 +795,7 @@ new file mode 100644
     global.github.rest.pulls.create.mockResolvedValue({
       data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: commitSha } },
     });
+
     const codePush = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
     const ciPush = vi.spyOn(require("./extra_empty_commit.cjs"), "pushExtraEmptyCommit").mockResolvedValue(ciResult);
     try {
@@ -804,6 +805,65 @@ new file mode 100644
       expect(result).toMatchObject({ success: true, repo: "test-owner/test-repo", head_repo: "test-owner/test-repo", commit_sha: commitSha, revision_status: revisionStatus });
       if (headSha) expect(result.head_sha).toBe(headSha);
       else expect(result).not.toHaveProperty("head_sha");
+    } finally {
+      codePush.mockRestore();
+      ciPush.mockRestore();
+    }
+  });
+
+  it("guards the CI-trigger push against an unexpected head when artifacts are requested", async () => {
+    const commitSha = "a".repeat(40);
+    global.github.rest.pulls.create.mockResolvedValue({
+      data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: commitSha } },
+    });
+    const codePush = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
+    const ciPush = vi.spyOn(require("./extra_empty_commit.cjs"), "pushExtraEmptyCommit").mockResolvedValue({ success: false });
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true });
+      const result = await handler({ title: "Test PR", body: "Test body", artifacts: [{ name: "Report", content: "x" }] }, {});
+      expect(ciPush).toHaveBeenCalledWith(expect.objectContaining({ expectedRemoteHead: commitSha, requireExistingBranch: true }));
+      expect(result).toMatchObject({ success: true, revision_status: "unavailable", artifacts: [{ success: false }] });
+    } finally {
+      codePush.mockRestore();
+      ciPush.mockRestore();
+    }
+  });
+
+  it("keeps a created PR successful when an artifact has a malformed name", async () => {
+    const commitSha = "a".repeat(40);
+    process.env.GH_AW_DETECTION_CONCLUSION = "success";
+    global.github.rest.pulls.create.mockResolvedValue({
+      data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: commitSha } },
+    });
+    const codePush = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
+    const ciPush = vi.spyOn(require("./extra_empty_commit.cjs"), "pushExtraEmptyCommit").mockResolvedValue({ success: true, skipped: true });
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true });
+      const result = await handler({ title: "Test PR", body: "Test body", artifacts: [{ name: { toString: null }, content: "x" }] }, {});
+      expect(result).toMatchObject({ success: true, artifacts: [{ name: "", success: false }] });
+      expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
+    } finally {
+      codePush.mockRestore();
+      ciPush.mockRestore();
+    }
+  });
+
+  it("keeps a created PR successful when artifact reference replacement throws", async () => {
+    const commitSha = "a".repeat(40);
+    process.env.GH_AW_DETECTION_CONCLUSION = "success";
+    global.github.rest.pulls.create.mockResolvedValue({
+      data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: commitSha } },
+    });
+    const codePush = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
+    const ciPush = vi.spyOn(require("./extra_empty_commit.cjs"), "pushExtraEmptyCommit").mockResolvedValue({ success: true, skipped: true });
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true });
+      const result = await handler({ title: "Test PR", body: "Test body", artifacts: [{ name: "Report", content: "#aw_issue" }] }, { aw_issue: { repo: "other/repo", number: { toString: null } } });
+      expect(result).toMatchObject({ success: true, artifacts: [{ name: "Report", success: false, error: "artifact publication failed" }] });
+      expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
     } finally {
       codePush.mockRestore();
       ciPush.mockRestore();

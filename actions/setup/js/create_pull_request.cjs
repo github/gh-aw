@@ -703,7 +703,7 @@ async function publishCreatedPullRequestArtifacts(artifacts, { client, pullNumbe
   if (artifacts.length === 0) return [];
   const skipAll = error => {
     core.warning(`Pull request #${pullNumber} was created, but its artifacts were not published: ${error}`);
-    return artifacts.map(artifact => ({ name: String(artifact?.name ?? ""), success: false, error }));
+    return artifacts.map(artifact => ({ name: typeof artifact?.name === "string" ? artifact.name : "", success: false, error }));
   };
   const detectionConclusion = getEffectiveDetectionConclusion(process.env.GH_AW_DETECTION_CONCLUSION, process.env.GH_AW_DETECTION_REASON);
   if (detectionConclusion !== "success") return skipAll("pull request artifacts require a successful threat detection conclusion");
@@ -715,14 +715,19 @@ async function publishCreatedPullRequestArtifacts(artifacts, { client, pullNumbe
 
   const results = [];
   for (const artifact of artifacts) {
-    const name = String(artifact?.name ?? "");
-    const content = typeof artifact?.content === "string" ? replaceTemporaryIdReferences(artifact.content, tempIdMap, itemRepo) : artifact?.content;
-    /** @type {Record<string, any>} */
-    const result = await publishPullRequestArtifact({ ...artifact, content }, false, {}, { pullNumber, headSha, client });
-    if (result.success) {
-      results.push({ name, success: true, ...(result.url ? { url: result.url } : {}), ...(Number.isSafeInteger(result.artifact?.identifier) ? { number: result.artifact.identifier } : {}) });
-    } else {
-      results.push({ name, success: false, error: result.error || result.reason || "artifact was not published" });
+    const name = typeof artifact?.name === "string" ? artifact.name : "";
+    try {
+      const content = typeof artifact?.content === "string" ? replaceTemporaryIdReferences(artifact.content, tempIdMap, itemRepo) : artifact?.content;
+      /** @type {Record<string, any>} */
+      const result = await publishPullRequestArtifact({ ...artifact, content }, false, {}, { pullNumber, headSha, client });
+      if (result.success) {
+        results.push({ name, success: true, ...(result.url ? { url: result.url } : {}), ...(Number.isSafeInteger(result.artifact?.identifier) ? { number: result.artifact.identifier } : {}) });
+      } else {
+        results.push({ name, success: false, error: result.error || result.reason || "artifact was not published" });
+      }
+    } catch (error) {
+      core.warning(`Failed to publish pull request artifact: ${getErrorMessage(error)}`);
+      results.push({ name, success: false, error: "artifact publication failed" });
     }
   }
   return results;
@@ -3117,14 +3122,18 @@ async function main(config = {}) {
         // Restricting to exactly 1 new commit prevents the CI trigger token being used on
         // multi-commit branches where workflow files may have been iteratively modified.
         transport.assertUnchanged();
-        const ciTriggerResult = await pushExtraEmptyCommit({
-          assertTransportUnchanged: transport.assertUnchanged,
-          branchName,
-          repoOwner: pushRepoParts.owner,
-          repoName: pushRepoParts.repo,
-          newCommitCount,
-          ...(recoveredSignedCommit ? { requireExistingBranch: true, expectedRemoteHead: pushedCommitSha } : {}),
-        });
+        const validPushedCommit = typeof pushedCommitSha === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(pushedCommitSha);
+        const ciTriggerResult =
+          pullRequestArtifacts.length > 0 && !validPushedCommit
+            ? { success: false, skipped: true }
+            : await pushExtraEmptyCommit({
+                assertTransportUnchanged: transport.assertUnchanged,
+                branchName,
+                repoOwner: pushRepoParts.owner,
+                repoName: pushRepoParts.repo,
+                newCommitCount,
+                ...(recoveredSignedCommit || pullRequestArtifacts.length > 0 ? { requireExistingBranch: true, expectedRemoteHead: pushedCommitSha } : {}),
+              });
         if (ciTriggerResult.success && !ciTriggerResult.skipped) {
           core.info("Extra empty commit pushed - CI checks should start shortly");
         }
@@ -3139,14 +3148,20 @@ async function main(config = {}) {
         }
         const revisionStatus = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(headSha) ? "confirmed" : "unavailable";
 
-        const artifactResults = await publishCreatedPullRequestArtifacts(pullRequestArtifacts, {
-          client: githubClient,
-          pullNumber: pullRequest.number,
-          headSha: revisionStatus === "confirmed" ? headSha : undefined,
-          itemRepo,
-          temporaryId,
-          resolvedTemporaryIds,
-        });
+        let artifactResults;
+        try {
+          artifactResults = await publishCreatedPullRequestArtifacts(pullRequestArtifacts, {
+            client: githubClient,
+            pullNumber: pullRequest.number,
+            headSha: revisionStatus === "confirmed" ? headSha : undefined,
+            itemRepo,
+            temporaryId,
+            resolvedTemporaryIds,
+          });
+        } catch (error) {
+          core.warning(`Failed to publish pull request artifacts: ${getErrorMessage(error)}`);
+          artifactResults = pullRequestArtifacts.map(artifact => ({ name: typeof artifact?.name === "string" ? artifact.name : "", success: false, error: "artifact publication failed" }));
+        }
 
         // Return success with PR details
         trace("capt");
