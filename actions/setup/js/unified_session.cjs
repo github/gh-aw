@@ -104,6 +104,11 @@ function isModelResolutionData(data) {
 function observedSkillLoads(sources) {
   const loaded = new Set();
   const uncertain = new Set();
+  let unknownTarget = false;
+  const markUncertain = name => {
+    if (name === null) unknownTarget = true;
+    else uncertain.add(name);
+  };
   for (const source of sources) {
     const pending = new Map();
     for (const event of source.events) {
@@ -113,25 +118,25 @@ function observedSkillLoads(sources) {
       const key = JSON.stringify([sessionScopeKey(event), data.toolCallId]);
       if (type === "tool.execution_start") {
         if (pending.has(key)) {
-          uncertain.add(pending.get(key));
+          markUncertain(pending.get(key));
           pending.delete(key);
         }
         if (data.mcpServerName || data.mcpToolName || typeof data.toolName !== "string" || data.toolName.toLowerCase() !== "skill") continue;
         const input = data.input ?? data.arguments;
-        if (input && typeof input === "object" && "skill" in input && typeof input.skill === "string") {
-          if (data.toolCallId) pending.set(key, input.skill);
-          else uncertain.add(input.skill);
-        }
+        const name = input && typeof input === "object" && "skill" in input && typeof input.skill === "string" && input.skill ? input.skill : null;
+        if (data.toolCallId) pending.set(key, name);
+        else markUncertain(name);
       } else if (pending.has(key)) {
         const success = sessionToolSuccess(data);
-        if (success === undefined || data.mcpServerName || data.mcpToolName) uncertain.add(pending.get(key));
-        else if (success) loaded.add(pending.get(key));
+        const name = pending.get(key);
+        if (success === undefined || data.mcpServerName || data.mcpToolName || (success && name === null)) markUncertain(name);
+        else if (success) loaded.add(name);
         pending.delete(key);
       }
     }
-    for (const name of pending.values()) uncertain.add(name);
+    for (const name of pending.values()) markUncertain(name);
   }
-  return { loaded, uncertain };
+  return { loaded, uncertain, unknownTarget };
 }
 
 /** @param {SessionEvent[]} events */
@@ -749,12 +754,12 @@ function collectUnifiedSession({
       );
       if (Array.isArray(inventory.declarations)) {
         // A name-only invocation cannot identify which copy supplied the skill.
-        for (const conflict of conflicts) if (conflict.kind === "name_collision") ambiguousSkills.add(conflict.name);
-        const digests = new Map();
+        const identities = new Map();
         const stagedNames = new Set();
         for (const skill of skills) {
-          if (digests.has(skill.name) && digests.get(skill.name) !== skill.digest) ambiguousSkills.add(skill.name);
-          digests.set(skill.name, skill.digest);
+          const identity = JSON.stringify([skill.scope, skill.digest]);
+          if (identities.has(skill.name) && identities.get(skill.name) !== identity) ambiguousSkills.add(skill.name);
+          identities.set(skill.name, identity);
           if (skill.scope === "engine") stagedNames.add(skill.name);
         }
         for (const item of inventory.declarations) {
@@ -1471,13 +1476,14 @@ function collectUnifiedSession({
   }
   if (declarations.length && skillInventory) {
     const agentSources = sources.filter(source => source.component === "agent" && source.phase === "agent");
-    const { loaded: invoked, uncertain } = observedSkillLoads(agentSources);
+    const { loaded: invoked, uncertain, unknownTarget } = observedSkillLoads(agentSources);
     // Only a complete skill-aware trace can turn absence into negative evidence.
     const traces = agentSources.filter(source => source.path === "agent-session.jsonl" || isNativePath(source.path));
-    const complete = engine === "copilot" && traces.length > 0 && traces.every(source => !incompleteSources.has(path.join(rootDir, source.path)) && hasCompleteSkillTrace(source.events));
+    const complete =
+      engine === "copilot" && !contextSourceIncomplete && !incompleteSources.has(canonical) && traces.length > 0 && traces.every(source => !incompleteSources.has(path.join(rootDir, source.path)) && hasCompleteSkillTrace(source.events));
     const skills = declarations.map(({ skill, enabled, names }) => {
       const loaded = names.filter(name => invoked.has(name) && !ambiguousSkills.has(name));
-      const knownUnused = complete && names.length > 0 && !names.some(name => uncertain.has(name) || ambiguousSkills.has(name));
+      const knownUnused = complete && !unknownTarget && names.length > 0 && !names.some(name => uncertain.has(name) || ambiguousSkills.has(name));
       const loadStatus = !enabled ? "disabled" : loaded.length ? "loaded" : knownUnused ? "not_loaded" : "unknown";
       return { skill, enabled, names, loaded, loadStatus };
     });

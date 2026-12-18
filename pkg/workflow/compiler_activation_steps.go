@@ -261,7 +261,15 @@ func (c *compilation) addActivationSkillInstallSteps(ctx *activationJobBuildCont
 		skillInstallAgentName = engine.GetGHSkillAgentName()
 	}
 
-	c.addActivationSkillUpgradeStep(ctx)
+	var upgradeConditions []string
+	for i, ref := range skillRefs {
+		if ref.Enabled == nil {
+			upgradeConditions = nil
+			break
+		}
+		upgradeConditions = append(upgradeConditions, fmt.Sprintf("steps.resolve-skills.outputs.skill_%d == 'true'", i+1))
+	}
+	c.addActivationSkillUpgradeStep(ctx, strings.Join(upgradeConditions, " || "))
 
 	for i, skillRef := range skillRefs {
 		c.addActivationSingleSkillInstallStep(ctx, skillRef, i+1, engineID, skillInstallAgentName, skillDir)
@@ -271,8 +279,11 @@ func (c *compilation) addActivationSkillInstallSteps(ctx *activationJobBuildCont
 	return nil
 }
 
-func (c *compilerInputs) addActivationSkillUpgradeStep(ctx *activationJobBuildContext) {
+func (c *compilerInputs) addActivationSkillUpgradeStep(ctx *activationJobBuildContext, condition string) {
 	ctx.steps = append(ctx.steps, "      - name: Upgrade gh CLI for frontmatter skills\n")
+	if condition != "" {
+		ctx.steps = append(ctx.steps, "        if: "+condition+"\n")
+	}
 	ctx.steps = append(ctx.steps, fmt.Sprintf("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/ensure_gh_cli_min_version.sh\" \"%s\"\n", constants.GhSkillsMinVersion))
 }
 

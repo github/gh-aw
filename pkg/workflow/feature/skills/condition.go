@@ -50,6 +50,12 @@ func booleanCondition(expr *actionslanguageservice.Expression) (*Condition, erro
 		return result, nil
 	case "==", "!=":
 		left, right := expr.Child(0), expr.Child(1)
+		for left.Kind == "group" {
+			left = left.Child(0)
+		}
+		for right.Kind == "group" {
+			right = right.Child(0)
+		}
 		if left.Token.Kind == "string" {
 			left, right = right, left
 		}

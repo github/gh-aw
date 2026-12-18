@@ -64,10 +64,11 @@ function main({ stagedRoot = "/tmp/gh-aw", inventoryPath = INVENTORY_PATH, histo
   const conflicts = detectSkillConflicts(skills);
   const infoPath = path.join(resolvedStagedRoot, "aw_info.json");
   const specs = fs.existsSync(infoPath) ? (JSON.parse(fs.readFileSync(infoPath, "utf8")).skills ?? []) : [];
-  const decisions = JSON.parse(process.env.GH_AW_SKILL_DECISIONS ?? "{}");
+  const rawDecisions = process.env.GH_AW_SKILL_DECISIONS;
+  const decisions = JSON.parse(rawDecisions || "{}");
   if (!Array.isArray(specs) || !specs.every(spec => typeof spec === "string")) throw new Error("Invalid frontmatter skill declarations");
   /** @type {{skill: string, enabled: boolean, names: string[]}[]} */
-  const declarations = specs.map((skill, i) => {
+  const declarations = (rawDecisions === "" ? [] : specs).map((skill, i) => {
     const enabled = Object.hasOwn(decisions, i + 1) ? decisions[i + 1] : true;
     if (typeof enabled !== "boolean") throw new Error(`Invalid skills[${i}].enabled decision`);
     return { skill, enabled, names: [] };

@@ -52,6 +52,25 @@ describe("skill inventory", () => {
     expect(global.core.setOutput).toHaveBeenCalledWith("skill_2", "true");
   });
 
+  it("preserves inventory without inventing decisions when the resolver produced no output", () => {
+    process.env.GH_AW_SKILL_DIR = ".claude/skills";
+    vi.stubEnv("GITHUB_WORKSPACE", root);
+    vi.stubEnv("GH_AW_SKILL_DECISIONS", "");
+    const staged = path.join(root, ".claude/skills/review");
+    fs.mkdirSync(staged, { recursive: true });
+    fs.writeFileSync(path.join(staged, "SKILL.md"), "# review");
+    fs.writeFileSync(path.join(root, "aw_info.json"), JSON.stringify({ skills: ["skills/review"] }));
+    const inventoryPath = path.join(root, "inventory.json");
+    main({ stagedRoot: root, inventoryPath, historyPath: path.join(root, "history.json") });
+    const evidence = JSON.parse(fs.readFileSync(inventoryPath, "utf8"));
+    expect(evidence.skills).toHaveLength(1);
+    expect(evidence.conflicts).toEqual([]);
+    expect(evidence).not.toHaveProperty("declarations");
+    vi.stubEnv("GH_AW_SKILL_DECISIONS", undefined);
+    main({ stagedRoot: root, inventoryPath, historyPath: path.join(root, "history.json") });
+    expect(JSON.parse(fs.readFileSync(inventoryPath, "utf8")).declarations).toEqual([{ skill: "skills/review", enabled: true, names: [] }]);
+  });
+
   it("includes verified AW system skills without disclosing their bodies", () => {
     const handoff = path.join(fs.realpathSync(root), "system-prompt-handoff");
     const rendered = renderSystemPrompt({}, {}, { mode: "lazy", promptsDir: path.join(__dirname, "../md") });

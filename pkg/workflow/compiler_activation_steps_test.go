@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
@@ -493,6 +494,23 @@ func TestActivationStepsAddSkillInstallSteps(t *testing.T) {
 
 		assert.Empty(t, ctx.steps)
 		assert.Empty(t, ctx.outputs)
+	})
+
+	t.Run("gates the upgrade unless a declaration is unconditional", func(t *testing.T) {
+		for _, tt := range []struct {
+			name string
+			refs []skills.Reference
+			want string
+		}{
+			{"all gated", []skills.Reference{{Skill: "skills/a", Enabled: &skills.Condition{Op: "false"}}, {Skill: "skills/b", Enabled: &skills.Condition{Op: "true"}}}, "        if: steps.resolve-skills.outputs.skill_1 == 'true' || steps.resolve-skills.outputs.skill_2 == 'true'\n"},
+			{"one unconditional", []skills.Reference{{Skill: "skills/a", Enabled: &skills.Condition{Op: "false"}}, {Skill: "skills/b"}}, "        run:"},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				ctx := newActivationStepsTestContext(&WorkflowData{Skills: skills.Config{References: tt.refs}})
+				require.NoError(t, compiler.addActivationSkillInstallSteps(ctx))
+				assert.Contains(t, strings.Join(ctx.steps, ""), "- name: Upgrade gh CLI for frontmatter skills\n"+tt.want)
+			})
+		}
 	})
 }
 
