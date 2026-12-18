@@ -1105,7 +1105,15 @@ function sendOTLPViaCurl(url, headers, body, allowRedirects = true, timeoutMs = 
     }
     headerLines.push(`${key}: ${value}\n`);
   }
-  const headerDir = headerLines.length > 0 ? fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-otlp-")) : "";
+  let headerDir = "";
+  if (headerLines.length > 0) {
+    const prefix = path.join(os.tmpdir(), "gh-aw-otlp-");
+    try {
+      headerDir = fs.mkdtempSync(prefix);
+    } catch (error) {
+      throw new Error(`Failed to create OTLP header directory with prefix ${prefix}`, { cause: error });
+    }
+  }
   /** @type {ReturnType<typeof childProcess.spawnSync>} */
   let result;
   try {
@@ -1127,7 +1135,14 @@ function sendOTLPViaCurl(url, headers, body, allowRedirects = true, timeoutMs = 
       timeout: timeoutMs,
     });
   } finally {
-    if (headerDir) fs.rmSync(headerDir, { recursive: true, force: true });
+    if (headerDir) {
+      try {
+        fs.rmSync(headerDir, { recursive: true, force: true });
+      } catch (error) {
+        // The directory is private to this user; cleanup failure must not drop the export result.
+        console.warn(`[otlp] failed to remove OTLP header directory: ${getErrorMessage(error)}`);
+      }
+    }
   }
 
   const interrupted = result.error && "code" in result.error && (result.error.code === "ENOBUFS" || result.error.code === "ETIMEDOUT");

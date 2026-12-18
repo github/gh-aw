@@ -103,8 +103,18 @@ async function httpGet(url, authorization) {
     if (result.error || result.status !== 0 || !/\n[1-5]\d{2}$/.test(result.stdout || "")) throw new Error("request failed");
     return { status: Number(result.stdout.slice(-3)), body: result.stdout.slice(0, -4) };
   }
-  const response = await fetch(url, { headers: { Authorization: authorization, Accept: "application/json" }, redirect: "error", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(30_000) });
-  const body = await response.text();
+  let response;
+  try {
+    response = await fetch(url, { headers: { Authorization: authorization, Accept: "application/json" }, redirect: "error", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(30_000) });
+  } catch (error) {
+    throw new Error("request failed", { cause: error });
+  }
+  let body;
+  try {
+    body = await response.text();
+  } catch (error) {
+    throw new Error("failed to read response body", { cause: error });
+  }
   if (Buffer.byteLength(body) > MAX_RESPONSE_BYTES) throw new Error("response too large");
   return { status: response.status, body };
 }
