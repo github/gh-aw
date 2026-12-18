@@ -75,6 +75,7 @@ type CompilerOptions struct {
 	Approve, ForceStaged, DryRun, TrialMode, UseSamples                  bool
 	EnvironmentOverride, TrialLogicalRepoSlug                            string
 	RefreshStopTime, ForceRefreshActionPins, NoLogo, GHESCompat          bool
+	Split                                                                bool
 	ActionMode                                                           ActionMode
 	ActionTag, ActionsRepo                                               string
 	RepositorySlug                                                       string
@@ -134,7 +135,7 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 			dryRun: o.DryRun, trialMode: o.TrialMode, useSamples: o.UseSamples, environmentOverride: o.EnvironmentOverride,
 			trialLogicalRepoSlug: o.TrialLogicalRepoSlug, refreshStopTime: o.RefreshStopTime,
 			forceRefreshActionPins: o.ForceRefreshActionPins, noLogo: o.NoLogo, ghesCompatFromCLI: o.GHESCompat,
-			actionMode: o.ActionMode, actionTag: o.ActionTag, actionsRepo: o.ActionsRepo,
+			actionMode: o.ActionMode, actionTag: o.ActionTag, actionsRepo: o.ActionsRepo, split: o.Split,
 			repositorySlug: o.RepositorySlug, repositorySlugLocked: o.RepositorySlugLocked,
 			actionAdvisories: o.ActionAdvisoryChecker,
 		},

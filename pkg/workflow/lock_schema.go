@@ -33,6 +33,7 @@ const (
 
 // LockMetadata represents the structured metadata embedded in lock files
 type LockMetadata struct {
+	*SplitMetadata
 	SchemaVersion   LockSchemaVersion `json:"schema_version"`
 	FrontmatterHash string            `json:"frontmatter_hash,omitempty"`
 	BodyHash        string            `json:"body_hash,omitempty"`

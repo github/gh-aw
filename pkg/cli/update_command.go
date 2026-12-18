@@ -245,6 +245,9 @@ func RunUpdateWorkflows(ctx context.Context, opts UpdateWorkflowsOptions) (runEr
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if onlySplitCallers(opts.WorkflowsDir, opts.WorkflowNames) {
+		return nil
+	}
 	var snapshotTargets []string
 	if updateReporter(ctx) != nil {
 		var err error

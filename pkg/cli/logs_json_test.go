@@ -310,6 +310,49 @@ func writeTestAwInfo(t *testing.T, runDir string, payload map[string]any) {
 	}
 }
 
+func TestSplitRunProvenanceFromRunArtifacts(t *testing.T) {
+	t.Parallel()
+	expected := &SplitRunProvenance{
+		Caller:    "org/app/.github/workflows/daily.lock.yml@refs/heads/main",
+		Callee:    "org/platform/.github/workflows/daily.lock.yml@refs/heads/stable",
+		CalleeSHA: strings.Repeat("a", 40), CalleeVersion: "v1.2.3",
+		Signature: "sha256:" + strings.Repeat("c", 64), FormatVersion: 1,
+	}
+	for _, source := range []string{"aw_info.json", "aw_session.jsonl"} {
+		t.Run(source, func(t *testing.T) {
+			dir := t.TempDir()
+			if source == "aw_info.json" {
+				writeTestAwInfo(t, dir, map[string]any{
+					"engine_id": "copilot", "caller_workflow_ref": expected.Caller, "workflow_ref": expected.Callee,
+					"workflow_sha": expected.CalleeSHA, "split_signature": expected.Signature,
+					"split_format_version": 1, "split_callee_version": expected.CalleeVersion,
+				})
+			} else {
+				event, err := json.Marshal(map[string]any{
+					"type": "workflow.info", "provenance": map[string]string{"component": "workflow", "phase": "activation", "path": "aw_info.json"},
+					"data": map[string]any{
+						"engineId": "copilot", "callerWorkflowRef": expected.Caller, "workflowRef": expected.Callee,
+						"workflowSha": expected.CalleeSHA, "splitSignature": expected.Signature,
+						"splitFormatVersion": 1, "splitCalleeVersion": expected.CalleeVersion,
+					},
+				})
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(filepath.Join(dir, source), event, 0o600))
+			}
+			data := buildLogsData([]ProcessedRun{{Run: WorkflowRun{DatabaseID: 200, LogsPath: dir}}}, dir, nil)
+			require.Len(t, data.Runs, 1)
+			assert.Equal(t, expected, data.Runs[0].Split)
+			config := extractEngineConfigWithInferredEngine(dir, "")
+			require.NotNil(t, config)
+			assert.Equal(t, expected, config.Split)
+		})
+	}
+	info := &AwInfo{WorkflowRef: expected.Callee, SHA: strings.Repeat("b", 40)}
+	assert.Nil(t, info.splitProvenance())
+	info.SplitSignature = expected.Signature
+	assert.Empty(t, info.splitProvenance().CalleeSHA, "never substitute the run head for the callee's revision")
+}
+
 func TestBuildLogsDataPreservesCanonicalContextFromAwInfo(t *testing.T) {
 	t.Parallel()
 

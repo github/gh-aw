@@ -624,6 +624,9 @@ const EVENT_FIELDS = {
     workflowSha: ["workflowSha", "workflow_sha"],
     workflowCallId: ["workflowCallId", "workflow_call_id"],
     callerWorkflowRef: ["callerWorkflowRef", "caller_workflow_ref"],
+    splitSignature: ["splitSignature", "split_signature"],
+    splitFormatVersion: ["splitFormatVersion", "split_format_version"],
+    splitCalleeVersion: ["splitCalleeVersion", "split_callee_version"],
     repository: ["repository"],
     runId: ["runId", "run_id"],
     runAttempt: ["runAttempt", "run_attempt"],
@@ -1084,6 +1087,9 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
       });
     }
     if (Object.hasOwn(data, "engineHarness") && !normalizeEngineHarness(data.engineHarness)) delete data.engineHarness;
+    if (typeof data.splitSignature !== "string" || !/^sha256:[0-9a-f]{64}$/.test(data.splitSignature)) delete data.splitSignature;
+    if (!data.splitSignature || !isInventoryIdentifier(data.splitCalleeVersion)) delete data.splitCalleeVersion;
+    if (!data.splitSignature || !Number.isSafeInteger(data.splitFormatVersion) || data.splitFormatVersion < 1 || data.splitFormatVersion > 999999999) delete data.splitFormatVersion;
     if (Object.hasOwn(data, "workflowSha") && !(typeof data.workflowSha === "string" && [40, 64].includes(data.workflowSha.length) && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(data.workflowSha))) delete data.workflowSha;
     const environment = source.executionEnvironment ?? source.execution_environment;
     if (environment && typeof environment === "object" && !Array.isArray(environment)) {

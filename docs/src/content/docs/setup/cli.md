@@ -1524,6 +1524,23 @@ Org mode (`--org`) deploys workflows across every repository in an organization 
 
 The `--repo` flag accepts `[HOST/]owner/repo` form and is required unless `--org` is provided. The repository argument is passed to `gh repo clone`. The target repository is checked out under `.github/aw/updates/<sanitized-repo-id>` inside the current working tree, so the command must be run from inside a git repository. Workflows already present in the target with a `source` frontmatter field are refreshed through the update phase and skipped by the add phase to avoid duplicate-add errors. The pull request commit title is `chore: deploy agentic workflows`. The default `--cool-down` value is `7d`.
 
+##### Split deployment
+
+Use `compile --split` in the source repository to build a reusable lock with inlined imports. Review and publish the Markdown and lock together before deploying callers. Use a release build with remote setup actions.
+
+```bash wrap
+gh aw compile --split triage
+# After publishing the central lock on the protected stable branch:
+gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --repo team/app --split-events issues
+gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --org team --repos '*-service' --yes
+```
+
+`--split` accepts one source with an explicit branch, tag or commit SHA. It installs only a caller lock. `--split-events` selects a comma-separated subset of compiled GitHub events (default: all). Organization mode includes active repositories without existing workflows and excludes the source. The CLI skips unchanged callers, including comment-only changes.
+
+Protect mutable refs: advancing one changes the code that receives consumer permissions and secrets. Promote reviewed commits, keep a rollback SHA, and publish breaking contracts on a separate channel. Redeploy callers when their triggers or contract change. Pinning a SHA instead requires a consumer PR to change implementations.
+
+The CLI needs source read and target workflow and PR write access. Check Actions sharing and target policies separately; a PAT cannot override them. Configure the forwarded secrets in each consumer. See the [split specification](https://github.com/github/gh-aw/blob/main/specs/split-compilation.md) for supported configurations and compatibility diagnostics.
+
 #### `upgrade`
 
 Refresh repository setup and apply codemods to all workflows.

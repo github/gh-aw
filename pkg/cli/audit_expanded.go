@@ -24,6 +24,7 @@ var auditExpandedLog = logger.New("cli:audit_expanded")
 
 // AuditEngineConfig represents the engine configuration extracted from aw_info.json
 type AuditEngineConfig struct {
+	Split                *SplitRunProvenance         `json:"split,omitempty" console:"-"`
 	EngineID             string                      `json:"engine_id" console:"header:Engine ID"`
 	EngineName           string                      `json:"engine_name,omitempty" console:"header:Engine Name,omitempty"`
 	Model                string                      `json:"model,omitempty" console:"header:Model,omitempty"`
@@ -245,6 +246,7 @@ func extractEngineConfigWithInferredEngine(logsPath, inferredEngineID string) *A
 
 	routing := analyzeModelRouting(logsPath)
 	config := &AuditEngineConfig{
+		Split:           awInfo.splitProvenance(),
 		EngineID:        awInfo.EngineID,
 		EngineName:      awInfo.EngineName,
 		Version:         awInfo.Version,

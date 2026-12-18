@@ -71,7 +71,7 @@ func createAndConfigureCompiler(config CompileConfig, count int) *workflow.Compi
 		Validate: config.Validate, Lint: !config.SkipLint, FailFast: config.FailFast, ReadOnly: config.ReadOnly,
 		NoEmit: config.NoEmit || config.ReadOnly, StrictMode: config.Strict, AllowActionRefs: config.AllowActionRefs,
 		ForceStaged: config.Staged, DryRun: config.DryRun, EnvironmentOverride: config.EnvironmentOverride,
-		RequireSelfHostedRunners: config.RequireSelfHostedRunners, NoLogo: config.NoLogo,
+		RequireSelfHostedRunners: config.RequireSelfHostedRunners, NoLogo: config.NoLogo, Split: config.Split,
 		TrialMode: config.TrialMode, UseSamples: config.UseSamples, RefreshStopTime: config.RefreshStopTime,
 		ForceRefreshActionPins: config.ForceRefreshActionPins, Approve: config.Approve,
 		RequireDocker: config.ValidateImages, GHESCompat: config.GHESCompat,

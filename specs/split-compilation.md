@@ -1,0 +1,181 @@
+---
+title: Split compilation and deployment
+description: Caller format, compatibility and deployment protocol for shared agentic workflows
+---
+
+# Split compilation and deployment
+
+**Version**: 1.0.0
+
+**Status**: Draft
+
+**Editors**: GitHub Next (GitHub, Inc.)
+
+The keywords MUST, MUST NOT and SHOULD have the meanings in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
+This specification defines split format 1, independently of the lock schema and gh-aw release.
+
+## 1. Ownership and compilation
+
+`gh aw compile --split NAME` MUST resolve the source Markdown and its transitive
+imports in the central checkout, force `inlined-imports: true` before prompt
+assembly, and emit `.github/workflows/NAME.lock.yml`. Maintainers MUST publish
+this reusable workflow before deploying its callers. They SHOULD review source
+and central lock changes in the same PR and enforce split compilation in CI.
+No central event other than `workflow_call` may start the implementation.
+
+The compiler MUST build the ordinary event-aware job graph, including access,
+activation context, sandbox, firewall, prompts, engines, tools, MCP configuration,
+threat detection, safe outputs, dependencies, telemetry and conclusion. These
+MUST stay central. Checkout of code under analysis MUST retain consumer context.
+The caller MUST NOT contain Markdown, implementation jobs, scripts or the
+central manifest. It MUST consist of trigger configuration, scheduling, explicit
+grants and forwarding, metadata, and one call to the published lock.
+
+Version 1 requires portable jobs. Local actions, runtime source imports,
+repository-only imports, external agent or skill files, SDK staging, custom
+jobs or steps, MCP scripts, local MCP commands or host mounts, nested workflow
+calls, work queues, separate command routers,
+dynamic secret selection, dynamic network inputs, trial mode and full Markdown
+stale checks MUST be rejected rather than resolved in the consumer. Runtime
+scripts supplied by setup MUST come from the referenced runtime, not a local
+`./actions` path. Embedded scripts operate on consumer data. The signature gate
+replaces the absent consumer Markdown freshness check, not actor authorization,
+admission, version checks or fork protections.
+
+## 2. Partition and interface
+
+The compiler MUST lower `on` using normal trigger compilation, including
+filters, slash-command event expansion and compiler-managed dispatch inputs.
+It MUST export the resulting event definitions, workflow `concurrency` and
+`run-name` as the caller plan. Job concurrency, event-specific conditions,
+slash-command matching and authorization MUST remain on the original jobs.
+The caller MUST use the original GitHub event; a synthetic dispatch MUST NOT
+replace it. `--split-events` selects a nonempty subset by **compiled** event
+name. Omitting it selects all. Unknown events MUST fail. Fuzzy schedules MUST
+use the ordinary scatter function with seed `owner/repo/.github/workflows/NAME.md`
+for the target, preserving explicit crons and sequence order.
+
+The callee MUST declare required string inputs `split_signature` and
+`split_format_version`. Dispatch inputs MUST be forwarded by name from
+`inputs`, preserving boolean, number and string types; choice and environment
+selectors yield strings. Typed, required or nonempty-default manual inputs
+MUST use dispatch-only triggers in v1 to avoid coercion on other events.
+An authored `workflow_call` may supply declarations alongside consumer events;
+it MUST NOT become a consumer trigger. Required inputs without a dispatch
+binding and collisions with protocol names MUST fail. The caller consumes no
+outputs in v1. A protocol consuming outputs MUST bind their names and semantics
+in a future contract.
+
+Top-level permissions MUST be empty. The call job MUST request the maximum
+effective level per `GITHUB_TOKEN` scope across jobs (`write` > `read` > absent),
+excluding App-only scopes. Jobs MUST retain their own narrower grants. Secret
+declarations MUST preserve explicit requirements and include statically
+referenced secrets as optional unless declared required. The caller MUST pass
+each by the same name, never `inherit` or the automatic `GITHUB_TOKEN`.
+The runtime MUST NOT reuse deployment credentials, combine read/write tokens,
+or elevate caller grants.
+
+## 3. Metadata and canonical signature
+
+Both files MUST start with `# gh-aw-metadata: ` and one JSON object using
+`schema_version: "v4"`. `compiler_version` describes **that file's** compiler.
+The following additional fields define the split relationship:
+
+| Field | Value |
+| --- | --- |
+| `compilation_mode` | `"split"` |
+| `split_role` | `"caller"` or `"callee"` |
+| `split_format_version` | integer `1` |
+| `split_signature` | `sha256:` followed by 64 lowercase hex digits |
+| `split_callee` (caller) | object with `repository`, `path` and exact `ref` strings |
+| `source` (caller) | `repository/path@ref`, identical to `jobs.agentic.uses` |
+| `split_events` (caller) | sorted selected event names |
+| `split_triggers` (callee) | object with `on` and optional `concurrency` and `run-name` |
+| `split_schedules` (callee) | aligned fuzzy cron strings, empty string for fixed cron; absent without schedules |
+
+Implementations MUST hash the UTF-8 bytes of the following closed record
+with SHA-256 and prepend `sha256:` to the lowercase hex digest. Use compact
+Go `encoding/json.Marshal` serialization, no trailing newline or BOM, default
+HTML escaping (including `&`, `<`, `>`), no Unicode normalization. Record
+fields MUST occur in the order shown; dynamic map keys and name lists MUST
+sort by ascending UTF-8 bytes. Empty maps are `{}`; empty name lists are `null`.
+Input records are `type`, `required`, then `default` only for a non-null
+default, preserving scalar type including false, zero and empty string. Secret
+records contain `required` only. The protocol fixes identity forwarding, GitHub
+event propagation and the empty caller output set. `events` is the **shared**
+allowed set, not a target's selection; `dispatch` lists forwarded dispatch keys.
+
+```json
+{"call":{"inputs":{"split_format_version":{"type":"string","required":true},"split_signature":{"type":"string","required":true}},"secrets":{"BOT_TOKEN":{"required":true}}},"events":["push"],"dispatch":null,"permissions":{"contents":"read"},"protocol":"github-event/dispatch-by-name/secrets-by-name/no-outputs/v1"}
+```
+
+Digest: `sha256:6aa26a6581b9b1bb8654d371d2336765516d16f51160ea3fc6d15fda31966ec2`.
+Comments, descriptions, prompts, compiler and runtime versions, timestamps,
+internal jobs, action pins, target schedules, filters and references MUST NOT
+enter the digest. Only their effects on the defined contract may affect it.
+
+## 4. Compatibility and execution
+
+Format and signature MUST match exactly. Incompatible changes to caller
+generation, trigger interpretation, validation, metadata or the call protocol
+MUST change the format version. A compiler release alone MUST NOT. Future
+compatibility exceptions require a specification revision and conformance tests.
+
+The first activation gate MUST have no token grants. It MUST compare both
+identifiers byte-for-byte, check the event against the allowed set and fail
+closed. Every other job, including `always()` jobs, MUST explicitly depend on
+successful validation. A mismatch MUST report `SPLIT_CONTRACT_INCOMPATIBLE`,
+expected and received identifiers, caller and callee, event and redeployment
+instructions. GitHub itself rejects missing required arguments before any
+callee job can produce a diagnostic. Empty or malformed delivered values MUST
+fail in the gate. These identifiers are public and MUST NOT authenticate callers.
+
+Run information and unified sessions MUST use execution evidence: caller ref,
+`job.workflow_ref`, `job.workflow_sha`, contract identifiers, callee compiler
+and runtime versions where available. Logs and audit MUST NOT reconstruct
+missing historical values by dereferencing today's branch or tag.
+
+## 5. Deployment and upgrades
+
+`gh aw deploy --split OWNER/REPO/.github/workflows/NAME.md@REF` MUST fetch
+the published lock at the requested ref, verify its interface against metadata,
+and render the selected plan per target. Branches, tags, release channels and
+commit SHAs are permitted. Pins MUST NOT be silently replaced. A mutable ref
+allows future implementations to use the granted secrets and permissions.
+Operators SHOULD protect release branches, review and promote tested commits,
+retain the previous SHA for rollback and use a parallel channel for breaking
+changes until all consumers migrate.
+
+Deployment requires source read, target clone, workflow branch write and PR
+access via `gh` (scoped installation token or PAT). This MUST NOT be treated
+as Actions sharing authorization. Public targets require public sources;
+internal targets admit public or authorized internal sources; private targets
+also admit authorized private sources. Nonpublic sharing requires the applicable
+owner or enterprise relationship and repository access settings. The CLI MUST
+reject known denials and report unverified relationships and allowlists;
+operators MUST verify outstanding policies before merging. Public reuse across
+unrelated organizations remains subject to target policy.
+
+Comparison MUST parse one YAML document per caller, ignore comments and
+mapping order, and retain scalar contents, types, expressions and sequence
+order. Compatibility and location MUST be checked separately. A valid match
+MUST preserve existing bytes and skip PR creation. A missing caller, changed
+selection, effective YAML, ref, signature, format or invalid metadata requires
+installation or repair. A header-only compiler upgrade MUST NOT create a PR.
+Ordinary compile, purge, watch, update and upgrade MUST NOT treat a source-less
+caller as an orphan or install central Markdown. Status SHOULD identify its
+central dependency.
+
+Deployment MUST report per-target outcomes with caller and callee, including
+`compatible`, `new_split_deployment`, `trigger_configuration_changed`,
+`trigger_compilation_changed`, `split_reference_changed`, `split_signature_changed`,
+`split_format_incompatible`, `invalid_split_metadata`, `invalid_caller_yaml`,
+`reusable_workflow_inaccessible`, `compilation_failed` or `deployment_failed`.
+Publication failures MUST stop rollout before installation. Target failures
+MUST NOT create a successful outcome or undo other targets' PRs. Retrying a
+merged rollout SHOULD be a no-op. For 100 identical targets the expected PR
+counts are 100 initial, zero for each compatible central or comment change,
+one for one target selection change, and 100 for a shared breaking change.
+
+See [reusing workflows](https://docs.github.com/actions/how-tos/reuse-automations/reuse-workflows)
+and [reusable workflow limits and access](https://docs.github.com/actions/reference/workflows-and-actions/reusing-workflow-configurations).

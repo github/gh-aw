@@ -63,6 +63,7 @@ type headerInventory struct {
 }
 
 type headerInputs struct {
+	split *SplitMetadata
 	compilerBuild
 	engineBinding
 	skipHeader, noLogo         bool
@@ -127,6 +128,7 @@ func (h headerInputs) generateLockMetadataHeader(yaml *strings.Builder, data *Wo
 		agentInfo.AgentImageRunner = data.AgentImageRunner
 		metadata := h.lockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Triggers.RunGating.StopAfter, h.strict, agentInfo)
 		metadata.Docs = data.Metadata.Docs
+		metadata.SplitMetadata = h.split
 		metadata.DryRun = h.dryRun
 		if metadata.CompilerVersion == "" && h.hasActionTag {
 			metadata.CompilerVersion = h.version

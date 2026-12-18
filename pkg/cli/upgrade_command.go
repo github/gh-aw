@@ -328,6 +328,9 @@ func runUpgradeCommand(opts upgradeOptions) (runErr error) {
 	if workflowDirExists && !info.IsDir() {
 		return fmt.Errorf("workflow directory %s is not a directory", workflowDir)
 	}
+	if workflowDirExists && onlySplitCallers(workflowDir, nil) {
+		return nil
+	}
 	finish, err := observeUpdateChanges(opts.ctx, workflowDir)
 	if err != nil {
 		return err
