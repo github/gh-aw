@@ -20,10 +20,13 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/gitutil"
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow"
 	"go.yaml.in/yaml/v3"
 )
+
+var updatePRSummaryLog = logger.New("cli:update_pr_summary")
 
 type updatePRFile struct {
 	hash         [32]byte
@@ -57,6 +60,7 @@ func newUpdatePRSummary(ctx context.Context, dir string, workflowNames ...string
 	if dir == "" {
 		dir = constants.GetWorkflowDir()
 	}
+	updatePRSummaryLog.Printf("Capturing PR summary snapshot: dir=%s, workflows=%d", dir, len(workflowNames))
 
 	targets, err := updatePRPackageSnapshotTargets(ctx, workflowNames)
 	if err != nil {
@@ -66,6 +70,7 @@ func newUpdatePRSummary(ctx context.Context, dir string, workflowNames ...string
 	if err != nil {
 		return nil, err
 	}
+	updatePRSummaryLog.Printf("Captured PR summary snapshot: files=%d, targets=%d", len(before), len(targets))
 	return &updatePRSummary{before: before, dir: dir, targets: targets}, nil
 }
 
@@ -126,6 +131,7 @@ func updatePRSnapshotRoot(ctx context.Context) (string, bool, error) {
 			return root, true, nil
 		}
 	}
+	updatePRSummaryLog.Print("Git root unavailable; falling back to working directory for snapshot root")
 	root, err := os.Getwd()
 	if err != nil {
 		return "", false, fmt.Errorf("cannot locate snapshot root: %w", err)
