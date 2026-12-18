@@ -1510,6 +1510,8 @@ absent, overrides this output's `retention-days`. See
 
 :::caution[Prefer `upload-artifact` with `skip-archive`]
 For uploading images, charts, and screenshots, prefer using `upload-artifact` with `skip-archive: true` instead (see the [shared upload-artifact configuration](https://github.com/github/gh-aw/blob/main/.github/workflows/shared/safe-output-upload-artifact.md)). It puts less pressure on the git storage system and automatically destroys the image once the artifact expires. Use `upload-asset` only when you need persistent, publicly addressable URLs that survive artifact expiration.
+
+For screenshots used as PR review evidence, use PNG attachments with [`create-pull-request-artifact`](/gh-aw/reference/safe-outputs-pull-requests/#pull-request-artifacts-create-pull-request-artifact). `gh aw fix` recommends this option when `upload-asset` allows images, but does not change how the workflow publishes them.
 :::
 
 Uploads files (screenshots, charts, reports) to orphaned git branch with predictable URLs: `https://github.com/{owner}/{repo}/blob/{branch}/{filename}?raw=true`. Agent registers files via `upload_asset` tool; separate job with `contents: write` commits them.
