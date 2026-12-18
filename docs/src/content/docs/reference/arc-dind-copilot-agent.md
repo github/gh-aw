@@ -217,7 +217,7 @@ The file must define `jobs.copilot-setup-steps.steps`. gh-aw imports only those 
 
 ## Known limitations
 
-- **MCP gateway Docker socket access** — AWF's TCP `DOCKER_HOST` handling does not remove the gateway's Unix socket requirement. Expose the DinD sidecar's socket on the runner through a shared volume with the correct owning-group access; a symlink alone does not expose a daemon-private socket. See [#44251](https://github.com/github/gh-aw/issues/44251) for tracking.
+- **MCP gateway Docker socket access** — AWF's TCP `DOCKER_HOST` handling does not remove the gateway's Unix socket requirement. Expose the DinD sidecar's socket on the runner through a shared volume with the correct owning-group access; a symlink alone does not expose a daemon-private socket. For a non-default socket path, configure the [Docker socket override](/gh-aw/reference/self-hosted-runners/#docker-socket-override-for-split-daemon-topologies).
 
 ## Troubleshooting
 
@@ -248,9 +248,9 @@ The AWF firewall's CLI proxy cannot reach the DIFC proxy at startup. Check the a
 
 ### `Docker daemon is not accessible` in MCP gateway
 
-The MCP gateway cannot connect to the Docker daemon. On the default ARC chart setup, verify that `/var/run/docker.sock` is available to the runner. A custom TCP setup may not expose a Unix socket at this path.
+The MCP gateway cannot connect to the Docker daemon. On the default ARC chart setup, verify that `/var/run/docker.sock` is available to the runner and that the socket's owning group has access. A custom TCP setup must also expose the daemon's Unix socket to the runner through a shared volume.
 
-Set `GH_AW_DOCKER_SOCK_PATH` and `GH_AW_DOCKER_SOCK_GID` in the runner pod spec to locate the socket for the MCP gateway. See [Docker socket override for split-daemon topologies](/gh-aw/reference/self-hosted-runners/#docker-socket-override-for-split-daemon-topologies) for a YAML example.
+For a non-default socket path, set `GH_AW_DOCKER_SOCK_PATH` in the runner pod spec. If the socket group cannot be detected, also set `GH_AW_DOCKER_SOCK_GID`. See [Docker socket override for split-daemon topologies](/gh-aw/reference/self-hosted-runners/#docker-socket-override-for-split-daemon-topologies) for a YAML example.
 
 ### `chmod: Operation not permitted` on log or audit directories
 
@@ -259,4 +259,4 @@ Post-job cleanup cannot make sandbox logs world-readable on non-root containers.
 ## Learn More
 
 - [ARC Helm charts](https://github.com/actions/actions-runner-controller/tree/master/charts)
-- [Rootless Copilot CLI install tracking](https://github.com/github/gh-aw/issues/46046) — removes the last `sudo` requirement for ARC/DinD
+- [Pod security and rootless install](#pod-security-and-rootless-install) — install the Copilot CLI without `sudo` on ARC/DinD
