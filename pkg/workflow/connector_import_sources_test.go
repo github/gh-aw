@@ -117,6 +117,33 @@ func TestConnectorShortNameImportsUseEmbeddedDeclarations(t *testing.T) {
 	}
 }
 
+func TestSplunkEmbeddedImportIsExperimentalAndImportOnly(t *testing.T) {
+	c, root := awConnectorCompiler(t)
+	content := awConnectorHeader + `imports:
+  - uses: connector:splunk
+    with:
+      host: splunk.example.com
+---
+Review approved evidence.
+`
+	data, err := c.ParseWorkflowString(content, filepath.Join(root, ".github", "workflows", "review.md"))
+	require.NoError(t, err)
+	require.Empty(t, data.Connectors.Resolved, "importing alone must not select a capability")
+
+	frontmatter := map[string]any{"imports": []any{
+		map[string]any{
+			"uses": "connector:splunk",
+			"with": map[string]any{"host": "splunk.example.com"},
+		},
+	}}
+	require.NoError(t, c.normalizeImportedConnectors(frontmatter, filepath.Join(root, ".github", "workflows", "review.md"), ""))
+	registrations, ok := frontmatter["connectors"].(map[string]any)
+	require.True(t, ok)
+	connector, ok := registrations["splunk"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, true, connector["experimental"])
+}
+
 func TestCompilerRejectsBrokenLocalConnectorImports(t *testing.T) {
 	for _, test := range []struct {
 		path, message string
