@@ -1,46 +1,8 @@
-package cli
+package workflow
 
-import (
-	"fmt"
-	"os"
-	"strings"
+import "github.com/github/gh-aw/pkg/bom"
 
-	"github.com/github/gh-aw/pkg/console"
-	"github.com/github/gh-aw/pkg/workflow"
-)
-
-const raiAssessmentVersion = "1"
-
-// RAIAssessment contains compile-time configuration evidence, not a compliance
-// determination or an evaluation of a workflow's runtime behavior.
-type RAIAssessment struct {
-	Version                string                 `json:"version"`
-	Standard               string                 `json:"standard"`
-	StandardURL            string                 `json:"standard_url"`
-	Workflow               string                 `json:"workflow"`
-	CompiledWorkflowSHA256 string                 `json:"compiled_workflow_sha256"`
-	Scope                  string                 `json:"scope"`
-	Disclaimer             string                 `json:"disclaimer"`
-	Findings               []RAIAssessmentFinding `json:"findings"`
-}
-
-// RAIAssessmentFinding links a local compile-time check to a goal in the
-// Microsoft Responsible AI Standard.
-type RAIAssessmentFinding struct {
-	ID          string   `json:"id"`
-	Principle   string   `json:"principle"`
-	Goal        string   `json:"goal"`
-	Status      string   `json:"status"`
-	Evidence    []string `json:"evidence"`
-	Limitations string   `json:"limitations"`
-	NextStep    string   `json:"next_step"`
-}
-
-func buildRAIAssessment(workflowName, compiledYAMLSHA256 string, data *workflow.WorkflowData) *RAIAssessment {
-	if data == nil {
-		return nil
-	}
-
+func buildSBOMRAIAssessment(data *WorkflowData) *bom.RAIAssessment {
 	impactEvidence := []string{"Compilation cannot identify affected stakeholders or assess impact."}
 	if data.Intent != "" {
 		impactEvidence = append(impactEvidence, "A workflow intent is declared.")
@@ -79,15 +41,12 @@ func buildRAIAssessment(workflowName, compiledYAMLSHA256 string, data *workflow.
 		reliabilityEvidence = append(reliabilityEvidence, "Built-in safe-output policy is configured.")
 	}
 
-	return &RAIAssessment{
-		Version:                raiAssessmentVersion,
-		Standard:               "Microsoft Responsible AI Standard v2",
-		StandardURL:            "https://go.microsoft.com/fwlink/?linkid=2311742",
-		Workflow:               workflowName,
-		CompiledWorkflowSHA256: compiledYAMLSHA256,
-		Scope:                  "resolved workflow configuration only",
-		Disclaimer:             "This advisory report is not a Microsoft Standard assessment, legal opinion, or certification. A present finding confirms only the named configuration signal.",
-		Findings: []RAIAssessmentFinding{
+	return &bom.RAIAssessment{
+		Standard:    "Microsoft Responsible AI Standard v2",
+		StandardURL: "https://go.microsoft.com/fwlink/?linkid=2311742",
+		Scope:       "resolved workflow configuration only",
+		Disclaimer:  "This advisory report is not a Microsoft Standard assessment, legal opinion, or certification. A present finding confirms only the named configuration signal.",
+		Findings: []bom.RAIAssessmentFinding{
 			{
 				ID:          "accountability-impact-assessment",
 				Principle:   "accountability",
@@ -170,31 +129,5 @@ func buildRAIAssessment(workflowName, compiledYAMLSHA256 string, data *workflow.
 				NextStep:    "Trace sensitive data and credentials through the selected engine, tools, logs, artifacts, and outputs.",
 			},
 		},
-	}
-}
-
-func formatRAIAssessment(assessment *RAIAssessment) string {
-	if assessment == nil {
-		return ""
-	}
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "Responsible AI compile-time assessment for %s\n", assessment.Workflow)
-	fmt.Fprintf(&b, "Standard: %s; report version %s\n", assessment.Standard, assessment.Version)
-	fmt.Fprintf(&b, "Compiled workflow SHA-256: %s\n", assessment.CompiledWorkflowSHA256)
-	fmt.Fprintf(&b, "%s\n", assessment.Disclaimer)
-	for _, finding := range assessment.Findings {
-		fmt.Fprintf(&b, "  %s (%s, %s): %s\n", finding.ID, finding.Principle, finding.Goal, finding.Status)
-		for _, evidence := range finding.Evidence {
-			fmt.Fprintf(&b, "    Evidence: %s\n", evidence)
-		}
-		fmt.Fprintf(&b, "    Next step: %s\n", finding.NextStep)
-	}
-	return strings.TrimRight(b.String(), "\n")
-}
-
-func printRAIAssessment(assessment *RAIAssessment) {
-	if assessment != nil {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(formatRAIAssessment(assessment)))
 	}
 }

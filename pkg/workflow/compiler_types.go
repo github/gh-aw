@@ -158,7 +158,6 @@ type CompileResult struct {
 	DynamicSecretReferences  []string
 	ActionResolutionFailures []GHAWManifestResolutionFailure
 	CompiledVersion          string
-	CompiledYAMLSHA256       string `json:"-"`
 	RuntimeRequirements      []RuntimeRequirement
 	FrontmatterHash          string
 	BodyHash                 string

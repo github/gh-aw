@@ -234,6 +234,7 @@ func runtimeRAIRecord(compiled *bom.RAIRecord, info, execution map[string]any) *
 	}
 	record := *compiled
 	record.Phase = "runtime_posture"
+	record.Assessment = nil
 	record.SafeOutputs.Outputs = slices.Clone(compiled.SafeOutputs.Outputs)
 	record.SBOM = &bom.RAISBOMLink{State: bom.RAIStateUnresolved}
 	if ref, ok := execution["sbom_ref"].(string); ok && ref != "" {

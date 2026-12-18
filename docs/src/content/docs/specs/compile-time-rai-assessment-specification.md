@@ -1,7 +1,7 @@
 ---
 title: Compile-Time Responsible AI Assessment Specification
 spec: true
-description: Requirements for the advisory Responsible AI assessment produced during workflow compilation.
+description: Requirements for the advisory Responsible AI assessment in workflow SBOMs.
 sidebar:
   order: 1372
 ---
@@ -42,30 +42,27 @@ that unlisted goals were evaluated.
 
 ## 2. Invocation and compilation behavior
 
-The assessment MUST be opt-in through `gh aw compile --rai-assessment`. Without
-the flag, compilation output and JSON result shape MUST remain unchanged.
+The compiler MUST generate an assessment as part of `gh aw compile --sbom`
+when it emits a companion for a successfully compiled workflow with resolved
+workflow data. There is no separate assessment flag or report in terminal
+output or compile JSON. Compiling without `--sbom` MUST NOT generate a
+standalone report. `--no-emit` and `--read-only` MUST NOT write a companion or
+modify the lock to record an assessment.
 
-The assessment MUST be generated only for a successfully compiled workflow
-with resolved workflow data. It MUST NOT change compilation success, generated
-workflow semantics, or the contents of the generated YAML. Assessment failure
-MUST NOT be represented as a successful assessment.
-
-In text mode, the report MUST be written to standard error. With `--json`, the
-compile result MUST include the report under `rai_assessment`. The report MUST
-also be available when compilation uses `--no-emit`; this mode MUST NOT write a
-lock file merely to produce the assessment.
+The compiler MUST preserve the assessment in SBOM lock metadata so the
+companion can be reproduced from the exact historical lock. The added metadata
+MUST NOT change the executable workflow or its compile-time validation
+criteria. Failure to generate or validate the assessment MUST be reported as
+an SBOM error, not represented as a successful assessment.
 
 ## 3. Report contract
 
-The version 1 JSON object MUST contain:
+The `assessment` object in the SBOM's `gh-aw:rai-assessment` record MUST contain:
 
 | Field | Requirement |
 |---|---|
-| `version` | Report schema version, currently `"1"`. |
 | `standard` | Standard name, currently `Microsoft Responsible AI Standard v2`. |
 | `standard_url` | Stable reference to the Standard. |
-| `workflow` | Name of the workflow being compiled. |
-| `compiled_workflow_sha256` | Lowercase hexadecimal SHA-256 of the exact finalized generated YAML bytes. |
 | `scope` | Scope statement, currently `resolved workflow configuration only`. |
 | `disclaimer` | Explicit statement that the report is advisory and not an assessment, legal opinion, or certification. |
 | `findings` | Ordered array of goal-level findings. |
@@ -73,15 +70,10 @@ The version 1 JSON object MUST contain:
 Each finding MUST contain a stable `id`, `principle`, Standard `goal`,
 `status`, `evidence` array, `limitations`, and actionable `next_step`.
 Findings MUST be emitted in stable order for identical resolved configuration.
-The text report MAY present a subset of the JSON fields but MUST identify the
-workflow, Standard, report version, compiled YAML digest, disclaimer, each
-finding's status and evidence, and its next step.
-
-The digest MUST be computed from the same finalized YAML string that would be
-written as the lock file, after all compiler transformations. It MUST NOT be a
-digest of Markdown source, an intermediate representation, or a separately
-re-serialized approximation. The digest MUST be identical between emitted and
-`--no-emit` compilation for identical inputs.
+The SBOM root component identifies the compiled lock and binds it by SHA-256.
+The digest MUST identify the exact lock bytes after all postprocessing,
+including the assessment metadata. The assessment MUST NOT duplicate the
+digest or include a digest of a pre-metadata intermediate.
 
 ## 4. Finding semantics
 
@@ -139,18 +131,19 @@ finding identity, or the set of evaluated goals MUST increment the report
 version when it could change how a consumer interprets an existing field.
 Additive optional fields MAY be introduced without changing the version.
 
-The compiler MUST preserve the optional report through all result conversion,
-validation, sanitization, and JSON serialization paths. Omitting the option
-MUST preserve backward-compatible output.
+Readers MUST accept earlier SBOMs with no RAI record or a posture-only record.
+Historical SBOM regeneration MUST NOT infer missing findings from current
+configuration or compiler defaults.
 
 ## 7. Artifact records
 
-When `gh aw compile --sbom` exports a CycloneDX SBOM, its
-`metadata.properties` MAY contain a `gh-aw:rai-assessment` property. The
-property value is JSON text containing the shared RAI record. Its `version`
-identifies the RAI record schema independently of CycloneDX and ACS versions.
-The `phase` is `compile_assessment` for SBOM records and `runtime_posture` for
-AGBOM records.
+For a compiled workflow with resolved data, the CycloneDX SBOM's
+`metadata.properties` MUST include `gh-aw:rai-assessment`. The property value
+is JSON text containing the shared RAI record with `phase: "compile_assessment"`
+and the `assessment` object. The record's `version` is independent of
+CycloneDX and ACS versions. AGBOM records use `phase: "runtime_posture"` and
+MUST NOT include the `assessment` object; the link to the exact SBOM identifies
+the compile-time evidence separately.
 
 The shared record contains `safe_outputs`, `threat_detection`, and `sandbox`.
 Each control and setting uses one of four states:
@@ -178,7 +171,8 @@ global staging expression is unresolved. At runtime, `workflow.info` resolves
 it to `true`, so the AGBOM reports the enabled output as staged. This is not a
 claim that the output was approved or executed.
 
-The SBOM stores the compact JSON record as a CycloneDX property value:
+The SBOM stores the compact JSON record as a CycloneDX property value (the
+`assessment` member is omitted here to focus on the posture fields):
 
 ```json
 {
@@ -231,23 +225,22 @@ to that exact SBOM by the same CycloneDX BOM-Link and SHA-256 recorded under
 }
 ```
 
-An absent RAI property in a CycloneDX SBOM or absent `x-gh-aw.rai` in an
-AGBOM is valid for older artifacts. Absence means that the artifact does not
-carry an RAI record; readers MUST NOT interpret it as disabled or compliant.
+Readers MUST NOT interpret a missing RAI record or missing findings as evidence
+that a control was disabled or that the workflow complies with the Standard.
 
 ## 8. Acceptance requirements
 
 An implementation conforms to this specification when tests demonstrate that:
 
-1. The option is disabled by default and does not change default JSON output.
-2. The option produces the documented text report and a `rai_assessment` JSON
-   field when requested.
-3. Reports are produced for emitted and `--no-emit` compilations without
-   changing generated workflow YAML or compilation success.
-4. The reported digest equals the SHA-256 of the exact emitted lock-file bytes
-   and is stable for equivalent no-emit compilation.
+1. Default compilation produces no assessment metadata or companion. Compile
+   JSON has no standalone assessment, including with `--sbom`.
+2. `--sbom` emits the advisory findings and control posture in the companion.
+   The emitted YAML differs only in SBOM metadata.
+3. `--no-emit` does not write or modify a companion or lock metadata.
+4. The SBOM binds the exact emitted lock bytes and can be regenerated from
+   them without recompilation.
 5. Statuses, evidence, limitations, and next steps follow the rules in
    Section 4, including that only a configured manual-approval gate can produce
    `present` in version 1.
 6. Findings are stable in identity and ordering and do not claim overall
-   compliance or certification.
+   compliance or certification. The runtime AGBOM does not repeat them.

@@ -129,8 +129,9 @@ func WithSBOMMetadata(lock []byte, data *WorkflowData, result *CompileResult) ([
 
 func compileRAIRecord(data *WorkflowData) *bom.RAIRecord {
 	record := &bom.RAIRecord{
-		Version: bom.RAIRecordVersion,
-		Phase:   "compile_assessment",
+		Version:    bom.RAIRecordVersion,
+		Phase:      "compile_assessment",
+		Assessment: buildSBOMRAIAssessment(data),
 		SafeOutputs: bom.RAISafeOutputs{
 			State:         bom.RAIStateDisabled,
 			GlobalStaging: bom.RAISetting{State: bom.RAIStateNotApplicable},

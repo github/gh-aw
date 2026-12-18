@@ -341,6 +341,7 @@ func TestSBOMIncludesRedactedRAIAssessment(t *testing.T) {
 	lock := []byte("name: test\njobs: {}\n")
 	enabled := "${{ inputs.detect }}"
 	data := &WorkflowData{
+		Intent: "PRIVATE_WORKFLOW_INTENT",
 		SafeOutputs: &SafeOutputsConfig{
 			Staged:       templatableBoolPtr("${{ inputs.staged }}"),
 			CreateIssues: &CreateIssuesConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Staged: templatableBoolPtr("false")}},
@@ -354,8 +355,9 @@ func TestSBOMIncludesRedactedRAIAssessment(t *testing.T) {
 			Type: SandboxTypeAWF, Runtime: AgentRuntimeCloudHypervisor,
 		}},
 		Network: network.Config{
-			Allowed:  []string{"github"},
-			Firewall: &network.FirewallConfig{Enabled: true},
+			Allowed:           []string{"github"},
+			ExplicitlyDefined: true,
+			Firewall:          &network.FirewallConfig{Enabled: true},
 		},
 		Tools: &ToolsConfig{GitHub: &GitHubToolConfig{Allowed: GitHubAllowedTools{"issue_read"}}},
 	}
@@ -365,6 +367,7 @@ func TestSBOMIncludesRedactedRAIAssessment(t *testing.T) {
 	require.NotContains(t, string(withMetadata), "inputs.detect")
 	require.NotContains(t, string(withMetadata), "PRIVATE_DETECTOR_PROMPT")
 	require.NotContains(t, string(withMetadata), "PRIVATE_SAFE_OUTPUT_SECRET")
+	require.NotContains(t, string(withMetadata), "PRIVATE_WORKFLOW_INTENT")
 
 	input, err := collectSBOM(withMetadata, "test.lock.yml")
 	require.NoError(t, err)
@@ -378,6 +381,16 @@ func TestSBOMIncludesRedactedRAIAssessment(t *testing.T) {
 	require.Equal(t, "cloud-hypervisor", input.RAI.Sandbox.AgentRuntime.Value)
 	require.Equal(t, "allowlist", input.RAI.Sandbox.Network.Value)
 	require.Equal(t, "github_allowlist", input.RAI.Sandbox.ToolRestrictions.Value)
+	require.NotNil(t, input.RAI.Assessment)
+	require.Contains(t, input.RAI.Assessment.Disclaimer, "not a Microsoft Standard assessment")
+	findings := make(map[string]bom.RAIAssessmentFinding)
+	for _, finding := range input.RAI.Assessment.Findings {
+		require.Equal(t, "needs_review", finding.Status, "there is no manual approval gate")
+		findings[finding.ID] = finding
+	}
+	require.Contains(t, findings["privacy-protection"].Evidence, "A network policy is declared.")
+	require.Contains(t, findings["privacy-protection"].Evidence, "A sandbox configuration is declared.")
+	require.Contains(t, findings["accountability-impact-assessment"].Evidence, "A workflow intent is declared.")
 
 	exported, err := ExportSBOM(withMetadata, "test.lock.yml")
 	require.NoError(t, err)

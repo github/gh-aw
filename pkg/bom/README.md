@@ -39,11 +39,12 @@ uses embedded schemas offline.
 | `CheckBinding` | `func CheckBinding(data, lock []byte, workflowHash string) error` | Verifies that an SBOM's root component binds the exact lock bytes and supplied workflow hash. It rejects OBOMs and is not a signature or authenticity check. |
 | `RAIRecordFromSBOM` | `func RAIRecordFromSBOM(data []byte) (*RAIRecord, error)` | Reads and validates the optional `gh-aw:rai-assessment` CycloneDX metadata property; returns `nil` when absent in an older SBOM. |
 
-CycloneDX SBOMs serialize the compile-time record as JSON text in the
-`gh-aw:rai-assessment` metadata property. Runtime AGBOMs use the `rai` member
-of `x-gh-aw`, with a `sbom` link to the exact companion SBOM. The record's own
-version is independent of CycloneDX and ACS AgBOM versions. An absent record
-is valid for older artifacts and does not mean that controls were disabled.
+CycloneDX SBOMs serialize the compile-time control posture and advisory Standard
+findings as JSON text in the `gh-aw:rai-assessment` metadata property. Runtime
+AGBOMs use the `rai` member of `x-gh-aw`, with a `sbom` link to the exact
+companion SBOM instead of repeating compile-time findings. The record's own
+version is independent of CycloneDX and ACS AgBOM versions. Older artifacts
+may lack a record or findings; absence does not mean that controls were disabled.
 
 The internal method `offlineLoader.Load` loads embedded schemas and is excluded
 from the public API because its receiver is private.

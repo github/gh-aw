@@ -484,7 +484,6 @@ type compileCmdOptions struct {
 	yamllint                  bool
 	shellcheck                bool
 	jsonOutput                bool
-	raiAssessment             bool
 	showAllErrors             bool
 	fix                       bool
 	stats                     bool
@@ -542,7 +541,6 @@ func getCompileCmdOptions(cmd *cobra.Command) compileCmdOptions {
 	yamllint, _ := cmd.Flags().GetBool("yamllint")
 	shellcheck, _ := cmd.Flags().GetBool("shellcheck")
 	jsonOutput, _ := cmd.Flags().GetBool("json")
-	raiAssessment, _ := cmd.Flags().GetBool("rai-assessment")
 	showAllErrors, _ := cmd.Flags().GetBool("show-all")
 	fix, _ := cmd.Flags().GetBool("fix")
 	stats, _ := cmd.Flags().GetBool("stats")
@@ -565,7 +563,7 @@ func getCompileCmdOptions(cmd *cobra.Command) compileCmdOptions {
 		workers:     workers,
 		actionsLock: actionsLock, sbom: sbom, forceOverwrite: forceOverwrite, refreshStopTime: refreshStopTime, forceRefreshActionPins: forceRefreshActionPins, forceRefreshContainerPins: forceRefreshContainerPins, allowActionRefs: allowActionRefs,
 		zizmor: zizmor, poutine: poutine, actionlint: actionlint, skipLint: skipLint, runnerGuard: runnerGuard, syft: syft, grype: grype, grant: grant, yamllint: yamllint, shellcheck: shellcheck,
-		jsonOutput: jsonOutput, raiAssessment: raiAssessment, showAllErrors: showAllErrors, fix: fix, stats: stats, models: models, failFast: failFast, noCheckUpdate: noCheckUpdate,
+		jsonOutput: jsonOutput, showAllErrors: showAllErrors, fix: fix, stats: stats, models: models, failFast: failFast, noCheckUpdate: noCheckUpdate,
 		staged: staged, approve: approve, validateImages: validateImages, ghes: ghes, verbose: verbose, useSamples: useSamples,
 	}
 }
@@ -633,7 +631,6 @@ func (o *compileCmdOptions) toCompileConfig(args []string) cli.CompileConfig {
 		Syft: o.syft, Grype: o.grype, Grant: o.grant, Yamllint: o.yamllint, Shellcheck: o.shellcheck, JSONOutput: o.jsonOutput, ShowAllErrors: o.showAllErrors,
 		Stats: o.stats, Models: o.models, FailFast: o.failFast, ScheduleSeed: o.scheduleSeed, Staged: o.staged, Approve: o.approve,
 		ValidateImages: o.validateImages, PriorManifestFile: o.priorManifestFile, MCPProgressFile: o.mcpProgressFile, GHESCompat: o.ghes, UseSamples: o.useSamples,
-		RAIAssessment: o.raiAssessment,
 	}
 }
 
@@ -941,7 +938,7 @@ func configureCompileBuildFlags() {
 
 func configureCompileToolFlags() {
 	compileCmd.Flags().Bool("actions-lock", false, "Run gh actions-lock --no-narrow after successful compilation (requires the separately installed github/gh-actions-lock extension)")
-	compileCmd.Flags().Bool("sbom", false, "Generate a deterministic CycloneDX .lock.cdx.json companion bound to each compiled lock file")
+	compileCmd.Flags().Bool("sbom", false, "Generate a deterministic CycloneDX .lock.cdx.json companion with an advisory Responsible AI assessment")
 	compileCmd.Flags().Bool("dependabot", false, "Generate dependency manifests (package.json, requirements.txt, go.mod) and Dependabot config when dependencies are detected")
 	compileCmd.Flags().BoolP("force", "f", false, "Force overwrite of existing dependency files (only applies when --dependabot is set; e.g., dependabot.yml)")
 	compileCmd.Flags().Bool("refresh-stop-time", false, "Force regeneration of stop-after times instead of preserving existing values from lock files")
@@ -962,7 +959,6 @@ func configureCompileToolFlags() {
 	_ = compileCmd.Flags().MarkDeprecated("no-shellcheck", "shellcheck is now opt-in; use --shellcheck to enable it. This flag has no effect and will be removed in a future release")
 	compileCmd.Flags().Bool("fix", false, "Apply automatic codemod fixes to workflows before compiling")
 	compileCmd.Flags().BoolP("json", "j", false, "Output results in JSON format")
-	compileCmd.Flags().Bool("rai-assessment", false, "Include an advisory compile-time Responsible AI assessment (use --json for structured output)")
 	compileCmd.Flags().Bool("show-all", false, "Display all compilation errors instead of only the highest-priority subset (default: top 5)")
 	compileCmd.Flags().Bool("stats", false, "Display statistics table sorted by workflow file size (shows jobs, steps, scripts, and shells)")
 	compileCmd.Flags().Bool("models", false, "Warn when models configured in models or engine.models are absent from the active model inventory")

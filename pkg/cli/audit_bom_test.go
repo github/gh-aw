@@ -305,6 +305,15 @@ func TestAuditBOMRecordsRuntimeRAIPostureAndSBOMLink(t *testing.T) {
 	t.Parallel()
 	compiled := &bom.RAIRecord{
 		Version: bom.RAIRecordVersion, Phase: "compile_assessment",
+		Assessment: &bom.RAIAssessment{
+			Standard: "Microsoft Responsible AI Standard v2", StandardURL: "https://go.microsoft.com/fwlink/?linkid=2311742",
+			Scope: "resolved workflow configuration only", Disclaimer: "Advisory only",
+			Findings: []bom.RAIAssessmentFinding{{
+				ID: "accountability-human-oversight", Principle: "accountability", Goal: "A5", Status: "present",
+				Evidence: []string{"An approval gate is configured."}, Limitations: "Reviewer settings are not verified.",
+				NextStep: "Verify reviewer settings.",
+			}},
+		},
 		SafeOutputs: bom.RAISafeOutputs{
 			State:         bom.RAIStateUnresolved,
 			GlobalStaging: bom.RAISetting{State: bom.RAIStateUnresolved},
@@ -355,7 +364,8 @@ func TestAuditBOMRecordsRuntimeRAIPostureAndSBOMLink(t *testing.T) {
 	require.Empty(t, record.ThreatDetection.Mode.Value)
 	require.Equal(t, "cloud-hypervisor", record.Sandbox.AgentRuntime.Value)
 	require.Equal(t, "enabled", record.Sandbox.Firewall.Value)
-	require.NotContains(t, string(data), `"findings"`)
+	require.Nil(t, record.Assessment, "compile-time findings remain on the linked SBOM")
+	require.NotNil(t, compiled.Assessment, "runtime projection must not mutate the source")
 }
 
 func TestAuditBOMRuntimeRAILeavesLocalStagingSeparate(t *testing.T) {

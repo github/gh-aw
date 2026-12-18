@@ -81,20 +81,6 @@ func TestCompileCommandShortFlags(t *testing.T) {
 	if forceRefreshContainerPinsFlag.DefValue != "false" {
 		t.Fatalf("expected --force-refresh-container-pins default to be false, got %s", forceRefreshContainerPinsFlag.DefValue)
 	}
-
-	raiAssessmentFlag := compileCmd.Flags().Lookup("rai-assessment")
-	if raiAssessmentFlag == nil || raiAssessmentFlag.DefValue != "false" {
-		t.Fatal("expected --rai-assessment to default to false")
-	}
-	cmd := &cobra.Command{}
-	cmd.Flags().Bool("rai-assessment", false, "")
-	if err := cmd.ParseFlags([]string{"--rai-assessment"}); err != nil {
-		t.Fatal(err)
-	}
-	options := getCompileCmdOptions(cmd)
-	if !options.toCompileConfig(nil).RAIAssessment {
-		t.Fatal("expected --rai-assessment to enable the compile assessment")
-	}
 }
 
 func TestCompileNoLintFlag(t *testing.T) {

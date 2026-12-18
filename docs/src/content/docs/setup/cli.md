@@ -524,6 +524,7 @@ With `--dry-run`, actionable workflow warnings invalidate only the affected work
 
 **CycloneDX inventory (`--sbom`):** Emits a deterministic `.lock.cdx.json` companion
 for each compiled workflow, bound to its lock-file SHA-256 and workflow body hash.
+The companion includes an advisory compile-time Responsible AI assessment.
 No companion is emitted by default or with `--no-emit`. See
 [workflow inventories](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories)
 for dependency coverage, unresolved entries, and validation behavior. This is

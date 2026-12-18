@@ -62,12 +62,32 @@ type RAISBOMLink struct {
 	SHA256 string   `json:"sha256,omitempty"`
 }
 
+// RAIAssessment maps compile-time configuration evidence to Standard goals.
+type RAIAssessment struct {
+	Standard    string                 `json:"standard"`
+	StandardURL string                 `json:"standard_url"`
+	Scope       string                 `json:"scope"`
+	Disclaimer  string                 `json:"disclaimer"`
+	Findings    []RAIAssessmentFinding `json:"findings"`
+}
+
+type RAIAssessmentFinding struct {
+	ID          string   `json:"id"`
+	Principle   string   `json:"principle"`
+	Goal        string   `json:"goal"`
+	Status      string   `json:"status"`
+	Evidence    []string `json:"evidence"`
+	Limitations string   `json:"limitations"`
+	NextStep    string   `json:"next_step"`
+}
+
 type RAIRecord struct {
 	Version         int                `json:"version"`
 	Phase           string             `json:"phase"`
 	SafeOutputs     RAISafeOutputs     `json:"safe_outputs"`
 	ThreatDetection RAIThreatDetection `json:"threat_detection"`
 	Sandbox         RAISandbox         `json:"sandbox"`
+	Assessment      *RAIAssessment     `json:"assessment,omitempty"`
 	SBOM            *RAISBOMLink       `json:"sbom,omitempty"`
 }
 
@@ -77,6 +97,14 @@ func (r RAIRecord) Validate() error {
 	}
 	if r.Phase != "compile_assessment" && r.Phase != "runtime_posture" {
 		return errors.New("invalid RAI record phase")
+	}
+	if r.Assessment != nil {
+		if r.Phase != "compile_assessment" {
+			return errors.New("runtime RAI records must not include compile-time findings")
+		}
+		if err := r.Assessment.validate(); err != nil {
+			return fmt.Errorf("assessment: %w", err)
+		}
 	}
 	if err := validateRAIState(r.SafeOutputs.State); err != nil {
 		return fmt.Errorf("safe_outputs: %w", err)
@@ -171,6 +199,26 @@ func (r RAIRecord) Validate() error {
 		}
 	} else if r.Phase == "runtime_posture" {
 		return errors.New("runtime RAI records require an SBOM link state")
+	}
+	return nil
+}
+
+func (a RAIAssessment) validate() error {
+	if a.Standard == "" || a.StandardURL == "" || a.Scope == "" || a.Disclaimer == "" || len(a.Findings) == 0 {
+		return errors.New("RAI assessment requires a standard, URL, scope, disclaimer, and findings")
+	}
+	seen := make(map[string]bool, len(a.Findings))
+	for _, finding := range a.Findings {
+		if finding.ID == "" || seen[finding.ID] {
+			return errors.New("RAI assessment finding IDs must be nonempty and unique")
+		}
+		seen[finding.ID] = true
+		if finding.Principle == "" || finding.Goal == "" || len(finding.Evidence) == 0 || finding.Limitations == "" || finding.NextStep == "" {
+			return fmt.Errorf("RAI finding %q requires a principle, goal, evidence, limitations, and next step", finding.ID)
+		}
+		if finding.Status != "needs_review" && (finding.Status != "present" || finding.ID != "accountability-human-oversight") {
+			return fmt.Errorf("RAI finding %q has an invalid status", finding.ID)
+		}
 	}
 	return nil
 }

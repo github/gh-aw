@@ -23,13 +23,15 @@ func TestCompileSBOMCompanion(t *testing.T) {
 	dir := filepath.Join(root, ".github", "workflows")
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 	source := filepath.Join(dir, "test.md")
-	require.NoError(t, os.WriteFile(source, []byte("---\non: workflow_dispatch\nengine: copilot\nstrict: false\n---\nTest.\n"), 0o644))
+	content := "---\non:\n  workflow_dispatch:\n  manual-approval: approvals\nengine: copilot\nstrict: false\n---\nTest.\n"
+	require.NoError(t, os.WriteFile(source, []byte(content), 0o644))
 	config := CompileConfig{MarkdownFiles: []string{source}}
 	_, err := CompileWorkflows(context.Background(), config)
 	require.NoError(t, err)
 	lockFile := filepath.Join(dir, "test.lock.yml")
 	lock, err := os.ReadFile(lockFile)
 	require.NoError(t, err)
+	require.NotContains(t, string(lock), "# gh-aw-rai-assessment: ")
 	companion := compileSBOMPath(lockFile)
 	_, err = os.Stat(companion)
 	require.True(t, os.IsNotExist(err), "default compile must not emit SBOM")
@@ -56,6 +58,19 @@ func TestCompileSBOMCompanion(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, raiRecord)
 	require.Equal(t, "compile_assessment", raiRecord.Phase)
+	require.NotNil(t, raiRecord.Assessment)
+	require.Equal(t, "Microsoft Responsible AI Standard v2", raiRecord.Assessment.Standard)
+	require.Len(t, raiRecord.Assessment.Findings, 9)
+	var presentGoals []string
+	for _, finding := range raiRecord.Assessment.Findings {
+		if finding.Status == "present" {
+			presentGoals = append(presentGoals, finding.Goal)
+		} else {
+			require.Equal(t, "needs_review", finding.Status)
+		}
+	}
+	require.Equal(t, []string{"A5"}, presentGoals)
+	require.NoError(t, bom.CheckBinding(exported, lockWithSBOM, workflow.SBOMWorkflowHash(lockWithSBOM)))
 
 	config.SBOM = false
 	config.Validate = true
@@ -74,6 +89,9 @@ func TestCompileSBOMCompanion(t *testing.T) {
 	require.NoError(t, err)
 	_, err = os.Stat(companion)
 	require.True(t, os.IsNotExist(err), "--no-emit --sbom must not create companion")
+	noEmitLock, err := os.ReadFile(lockFile)
+	require.NoError(t, err)
+	require.Equal(t, lockWithSBOM, noEmitLock, "--no-emit --sbom must not rewrite the lock")
 	require.NoError(t, os.WriteFile(companion, exported, 0o644))
 	_, err = CompileWorkflows(context.Background(), config)
 	require.NoError(t, err)

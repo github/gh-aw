@@ -34,8 +34,7 @@ func (stage *compilePipelineStage) compile(ctx context.Context, files []string, 
 		verbose: stage.config.Verbose, jsonOutput: stage.config.JSONOutput,
 		noEmit: stage.config.NoEmit, strict: stage.config.Strict,
 		validate: validate, failOnWarnings: stage.config.DryRun,
-		validateSBOM:  stage.config.validateSBOM() && (!stage.config.SBOM || stage.config.NoEmit),
-		raiAssessment: stage.config.RAIAssessment,
+		validateSBOM: stage.config.validateSBOM() && (!stage.config.SBOM || stage.config.NoEmit),
 	}
 	if !resolve && stage.config.directoryWorkers(len(files)) > 1 {
 		if err := stage.compileParallel(ctx, files, opts); err != nil {

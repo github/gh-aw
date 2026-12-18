@@ -246,7 +246,6 @@ func sanitizeValidationResults(results []ValidationResult) []ValidationResult {
 			Warnings:             sliceutil.Map(result.Warnings, sanitizeError),
 			Labels:               result.Labels,
 			DryRun:               result.DryRun,
-			RAIAssessment:        result.RAIAssessment,
 			WebhookSubscriptions: result.WebhookSubscriptions,
 			ConnectorRemediation: sanitizeConnectorRemediation(result.ConnectorRemediation),
 		}
