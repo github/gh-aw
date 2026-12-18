@@ -1,8 +1,8 @@
 {
   "repository": "github/gh-aw",
-  "generated_at": "2026-12-18T06:23:51Z",
-  "run_id": "50239253629",
-  "run_url": "https://github.com/github/gh-aw/actions/runs/50239253629",
+  "generated_at": "2026-12-18T12:21:56Z",
+  "run_id": "50293708250",
+  "run_url": "https://github.com/github/gh-aw/actions/runs/50293708250",
   "cooldown_hours": 1,
   "eligible_total": 0,
   "selected_candidates": [],
@@ -41,8 +41,8 @@
   },
   "notes": [
     "Reviewed 21 open PRs in github/gh-aw via list_pull_requests.",
-    "No open PRs were authored by app/github-copilot after filtering the current open set.",
-    "The 1-hour cooldown gate does not exclude any PRs in this run because none were eligible to begin with.",
-    "No labels, comments, or per-PR actions were added because there were no eligible Copilot-authored PRs to triage."
+    "Filtered on user login app/github-copilot; no open PRs matched the author filter.",
+    "No PRs passed the 1-hour cooldown gate for the current run, so no labels or comments were applied.",
+    "The report therefore contains no actionable Copilot-authored PR triage items for this review window."
   ]
 }
