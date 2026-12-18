@@ -162,6 +162,11 @@ func valueTestGit(t *testing.T) (valueGit, func(string, map[string]string) strin
 	require.NoError(t, err)
 	_, err = git.run("remote", "add", "origin", "https://github.com/github/gh-aw")
 	require.NoError(t, err)
+	// Presentation settings must not leak into the diffs the report parses.
+	for _, setting := range [][2]string{{"color.diff", "always"}, {"diff.noprefix", "true"}, {"diff.relative", "true"}} {
+		_, err = git.run("config", setting[0], setting[1])
+		require.NoError(t, err)
+	}
 	commit := func(clock string, files map[string]string) string {
 		t.Helper()
 		for name, content := range files {
@@ -239,7 +244,7 @@ func TestOperationalValueGitReplay(t *testing.T) {
 	survival, err = git.survival(tip, parent, merge, valueTestTime(t, "2026-10-13T12:00:00Z"))
 	require.NoError(t, err)
 	assert.Equal(t, 1, survival.Touched)
-	assert.False(t, survival.Intact, "rewriting the merged file's content undoes the merge's exact change")
+	assert.True(t, survival.Intact, "appending to the file the merge created keeps its line")
 	// A later commit may edit the same file elsewhere; the merge's own lines still stand.
 	lines := func(edit map[int]string) string {
 		var b strings.Builder
@@ -264,6 +269,23 @@ func TestOperationalValueGitReplay(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, survival.Touched)
 	assert.False(t, survival.Intact, "rewriting the merged line undoes it")
+	// Identical content elsewhere in the file cannot stand in for a reverted change.
+	block := func(first string) string {
+		return "ctx1\nctx2\nctx3\n" + first + "\nctx4\nctx5\nctx6\n" + "ctx1\nctx2\nctx3\nnew\nctx4\nctx5\nctx6\n"
+	}
+	base = commit("2026-10-19T12:00:00Z", map[string]string{"blocks.md": block("old")})
+	merged = commit("2026-10-20T12:00:00Z", map[string]string{"blocks.md": block("new")})
+	commit("2026-10-21T12:00:00Z", map[string]string{"blocks.md": block("old")})
+	survival, err = git.survival("main", base, merged, valueTestTime(t, "2026-10-22T12:00:00Z"))
+	require.NoError(t, err)
+	assert.False(t, survival.Intact, "a reverted block must not match an identical block elsewhere")
+	// A later commit restoring lines the merge deleted undoes the deletion.
+	base = commit("2026-10-23T12:00:00Z", map[string]string{"gone.md": "keep\ndrop\nkeep too\n"})
+	merged = commit("2026-10-24T12:00:00Z", map[string]string{"gone.md": "keep\nkeep too\n"})
+	commit("2026-10-25T12:00:00Z", map[string]string{"gone.md": "keep\ndrop\nkeep too\n"})
+	survival, err = git.survival("main", base, merged, valueTestTime(t, "2026-10-26T12:00:00Z"))
+	require.NoError(t, err)
+	assert.False(t, survival.Intact, "restoring deleted lines undoes the merge")
 	_, err = git.prepare(measurement.definition(), "main", valueTestTime(t, "2026-12-01T12:00:00Z"))
 	require.ErrorContains(t, err, "does not cover")
 	_, err = git.prepare(measurement.definition(), "--help", cutoff)
@@ -317,19 +339,17 @@ esac`)
 			report, err := buildOperationalValueReport(git, schemaCoverageMeasurement{}, tip, options, outputs, records)
 			require.NoError(t, err)
 			require.Len(t, report.Windows, 2)
-			if shared { // The second merge rewrites the file the first created: only the first change no longer stands.
-				assert.Equal(t, "merged_change_not_intact", report.Windows[0].Reason)
-				assert.Equal(t, "all_gates_passed", report.Windows[1].Reason)
-				assert.Equal(t, new(1.0), report.AttributedValue)
-			} else {
-				for _, window := range report.Windows {
-					assert.Equal(t, "all_gates_passed", window.Reason)
-					assert.Equal(t, new(1.0), window.Attributed)
-				}
-				assert.Equal(t, "explicit_human", report.Windows[0].AcceptanceKind)
-				assert.Equal(t, "merge_record", report.Windows[1].AcceptanceKind)
-				assert.Equal(t, new(2.0), report.AttributedValue)
+			if shared { // The second merge appends to the file the first created; the first merge's line still stands.
+				assert.Equal(t, 1, report.Windows[0].Survival.Touched)
+				assert.True(t, report.Windows[0].Survival.Intact)
 			}
+			for _, window := range report.Windows {
+				assert.Equal(t, "all_gates_passed", window.Reason)
+				assert.Equal(t, new(1.0), window.Attributed)
+			}
+			assert.Equal(t, "explicit_human", report.Windows[0].AcceptanceKind)
+			assert.Equal(t, "merge_record", report.Windows[1].AcceptanceKind)
+			assert.Equal(t, new(2.0), report.AttributedValue)
 		})
 	}
 }

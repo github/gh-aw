@@ -1,13 +1,14 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -96,8 +97,8 @@ type valueSurvival struct {
 	Commits int       `json:"commits"`
 	Files   int       `json:"files"`
 	Touched int       `json:"touched"`
-	// Intact reports that the merge's own changes still stand at the window end: its whole-PR diff
-	// reverse-applies cleanly there. Later commits may touch the same files without undoing it.
+	// Intact reports that every line the merge changed still stands at the window end. Later commits
+	// may touch the same files, beside those lines, without undoing it.
 	Intact bool `json:"intact"`
 }
 
@@ -141,43 +142,115 @@ func (g valueGit) survival(tip, base, sha string, end time.Time) (valueSurvival,
 	result.Commits, result.Files, result.Touched = valueLineCount(commits), len(paths), valueLineCount(touched)
 	result.Intact = result.Touched == 0
 	if !result.Intact {
-		if result.Intact, err = g.reverseApplies(base, sha, endSHA); err != nil {
+		if result.Intact, err = g.mergedChangeIntact(base, sha, endSHA, paths); err != nil {
 			return result, err
 		}
 	}
 	return result, nil
 }
 
-// reverseApplies reports whether the base..sha diff reverse-applies cleanly to the tree at end,
-// checked in a temporary index so the checkout and its index are never modified.
-func (g valueGit) reverseApplies(base, sha, end string) (bool, error) {
-	patch, err := g.output("diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", base, sha)
-	if err != nil {
-		return false, err
+// valueDiffArgs pins diff output against user configuration (color, external drivers, textconv, rename detection, relative paths).
+var valueDiffArgs = []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-relative"}
+
+// mergedChangeIntact reports whether every line the merge changed (base..sha) still stands at end.
+// It compares hunk locations in the merge's own coordinates, so identical content elsewhere in a file
+// can never stand in for a reverted change. Edits and insertions beside the merge's lines leave it intact.
+func (g valueGit) mergedChangeIntact(base, sha, end string, paths []string) (bool, error) {
+	args := append(slices.Clone(valueDiffArgs), "--name-only", "-z", sha, end, "--")
+	for _, path := range paths {
+		args = append(args, ":(literal)"+path)
 	}
-	index, err := os.CreateTemp("", "gh-aw-value-index-*")
-	if err != nil {
-		return false, err
+	later, err := g.run(args...)
+	if err != nil || later == "" {
+		return err == nil, err
 	}
-	name := index.Name()
-	index.Close()
-	defer os.Remove(name)
-	env := append(os.Environ(), "GIT_NO_LAZY_FETCH=1", "GIT_NO_REPLACE_OBJECTS=1", "GIT_INDEX_FILE="+name)
-	read := exec.CommandContext(g.ctx, "git", "--no-pager", "read-tree", end)
-	read.Dir, read.Env = g.dir, env
-	if _, err := valueCommandOutput(read, valueCommandLimit); err != nil {
-		return false, fmt.Errorf("git read-tree: %w", err)
-	}
-	check := exec.CommandContext(g.ctx, "git", "--no-pager", "apply", "--cached", "--reverse", "--check")
-	check.Dir, check.Env, check.Stdin = g.dir, env, bytes.NewReader(patch)
-	if _, err := valueCommandOutput(check, valueCommandLimit); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) && exit.ExitCode() == 1 {
-			return false, nil // A hunk no longer matches: later commits altered or reverted the merge's changes.
+	for _, path := range strings.Split(strings.TrimSuffix(later, "\x00"), "\x00") {
+		merged, err := g.diffHunks(base, sha, path)
+		if err != nil || merged == nil {
+			return false, err
 		}
-		return false, fmt.Errorf("git apply --check: %w", err)
+		after, err := g.diffHunks(sha, end, path)
+		if err != nil || after == nil || valueHunksOverlap(merged, after) {
+			return false, err
+		}
 	}
 	return true, nil
+}
+
+// valueHunk is one -U0 hunk: lines [Old, Old+OldLines) replaced by [New, New+NewLines); a zero count
+// marks the gap after that line.
+type valueHunk struct{ Old, OldLines, New, NewLines int }
+
+// diffHunks returns the zero-context hunks for one path, or nil when the change is binary and has no line hunks.
+func (g valueGit) diffHunks(from, to, path string) ([]valueHunk, error) {
+	stat, err := g.run(append(slices.Clone(valueDiffArgs), "--numstat", from, to, "--", ":(literal)"+path)...)
+	if err != nil || strings.HasPrefix(stat, "-\t-\t") {
+		return nil, err
+	}
+	patch, err := g.run(append(slices.Clone(valueDiffArgs), "-U0", from, to, "--", ":(literal)"+path)...)
+	if err != nil {
+		return nil, err
+	}
+	hunks := []valueHunk{}
+	for line := range strings.SplitSeq(patch, "\n") {
+		if !strings.HasPrefix(line, "@@ -") {
+			continue
+		}
+		var h valueHunk
+		ranges := strings.Fields(line)
+		if len(ranges) < 3 {
+			return nil, fmt.Errorf("unexpected diff hunk header %q", line)
+		}
+		if h.Old, h.OldLines, err = valueHunkRange(ranges[1], "-"); err == nil {
+			h.New, h.NewLines, err = valueHunkRange(ranges[2], "+")
+		}
+		if err != nil {
+			return nil, err
+		}
+		hunks = append(hunks, h)
+	}
+	return hunks, nil
+}
+
+func valueHunkRange(field, sign string) (int, int, error) {
+	start, count, found := strings.Cut(strings.TrimPrefix(field, sign), ",")
+	n, err := strconv.Atoi(start)
+	if err != nil || !strings.HasPrefix(field, sign) {
+		return 0, 0, fmt.Errorf("unexpected diff hunk range %q", field)
+	}
+	if !found {
+		return n, 1, nil
+	}
+	c, err := strconv.Atoi(count)
+	return n, c, err
+}
+
+// valueHunksOverlap reports whether a later change (old side, in the merge's coordinates) alters any line the
+// merge produced (new side), deletes across it, or inserts at the gap a merge deletion left.
+func valueHunksOverlap(merged, later []valueHunk) bool {
+	for _, m := range merged {
+		for _, l := range later {
+			switch {
+			case m.NewLines > 0 && l.OldLines > 0:
+				if l.Old <= m.New+m.NewLines-1 && m.New <= l.Old+l.OldLines-1 {
+					return true
+				}
+			case m.NewLines > 0: // later insertion strictly between two merged lines
+				if m.New <= l.Old && l.Old < m.New+m.NewLines-1 {
+					return true
+				}
+			case l.OldLines > 0: // later edit to a line bordering the merge's deletion
+				if l.Old <= m.New+1 && m.New <= l.Old+l.OldLines-1 {
+					return true
+				}
+			default: // both are pure gaps: a later insertion where the merge deleted lines
+				if l.Old == m.New {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func valueLineCount(text string) int {
