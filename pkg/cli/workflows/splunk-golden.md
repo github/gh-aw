@@ -10,7 +10,7 @@ permissions:
 network:
   allowed: [defaults, splunk.example.com]
 imports:
-  - uses: connector:splunk
+  - uses: .github/workflows/connectors/splunk.md
     with:
       host: splunk.example.com
       queries:

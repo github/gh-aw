@@ -1883,8 +1883,9 @@ Declaration: `.github/workflows/connectors/splunk.md`.
 Run one exact, reviewed search through the official Splunk MCP Server and stage
 at most one GitHub investigation issue. The
 [source-only consumer](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/splunk-golden.md)
-uses the embedded `connector:splunk` declaration. Importing it selects no
-capability. A reviewed local copy may be used when customizing the contract.
+uses the local `.github/workflows/connectors/splunk.md` declaration. Importing
+it selects no capability. A reviewed local copy may be used when customizing
+the contract.
 Install and configure the Splunk MCP Server app, bind its Splunk hostname, and
 approve that host in `network.allowed`. This declaration uses the direct
 `https://host:8089/services/mcp` endpoint; Splunk Cloud may require the runner
