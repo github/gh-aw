@@ -17,8 +17,6 @@ concurrency:
   queue: max
 permissions:
   contents: read
-  issues: read
-  pull-requests: read
   copilot-requests: write
 model: router/balanced
 strict: true
