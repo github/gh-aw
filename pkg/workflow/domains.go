@@ -870,7 +870,7 @@ func rejectRawAWFDomainOverrides(data *WorkflowData) error {
 	for _, entry := range args {
 		for _, arg := range entry.values {
 			flag, _, _ := strings.Cut(arg, "=")
-			if flag == "--allow-domains" || flag == "--block-domains" {
+			if flag == "--allow-domains" || flag == "--block-domains" || flag == "--config" {
 				return fmt.Errorf("%s contains raw AWF domain override %q; remove it to inspect the effective firewall policy", entry.source, flag)
 			}
 		}

@@ -81,6 +81,37 @@ Do something.
 	})
 }
 
+func TestRunListDomainsReturnsErrorForUnresolvableWorkflow(t *testing.T) {
+	tmpDir := t.TempDir()
+	originalDir, err := os.Getwd()
+	require.NoError(t, err)
+	require.NoError(t, os.Chdir(tmpDir))
+	defer os.Chdir(originalDir) //nolint:errcheck
+
+	require.NoError(t, os.MkdirAll(".github/workflows", 0755))
+	require.NoError(t, os.WriteFile(filepath.Join(".github", "workflows", "01-valid.md"), []byte(`---
+on: workflow_dispatch
+engine: copilot
+---
+# Valid workflow
+`), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(".github", "workflows", "02-invalid.md"), []byte(`---
+on: workflow_dispatch
+engine: copilot
+strict: false
+sandbox:
+  agent:
+    args:
+      - --allow-domains=extra.example.com
+---
+# Invalid workflow
+`), 0600))
+
+	err = RunListDomains(true)
+	require.ErrorContains(t, err, "resolve domains for")
+	require.ErrorContains(t, err, "02-invalid.md")
+}
+
 func TestRunWorkflowDomains_JSONOutput(t *testing.T) {
 	tmpDir := t.TempDir()
 	originalDir, err := os.Getwd()
@@ -419,6 +450,7 @@ runtimes:
 			{"--allow-domains=extra.example.com"},
 			{"--allow-domains", "extra.example.com"},
 			{"--block-domains=blocked.example.com"},
+			{"--config=/tmp/custom-awf-config.json"},
 		} {
 			path := filepath.Join(tmpDir, "raw-awf-args.md")
 			content, err := json.Marshal(map[string]any{
@@ -435,6 +467,23 @@ runtimes:
 			_, _, _, err = extractWorkflowDomainConfig(path)
 			require.ErrorContains(t, err, "raw AWF domain override")
 		}
+	})
+
+	t.Run("raw AWF config override in firewall args is rejected", func(t *testing.T) {
+		path := filepath.Join(tmpDir, "raw-awf-firewall-args.md")
+		require.NoError(t, os.WriteFile(path, []byte(`---
+on: workflow_dispatch
+engine: claude
+strict: false
+network:
+  firewall:
+    args:
+      - --config=/tmp/custom-awf-config.json
+---
+# Test
+`), 0600))
+		_, _, _, err := extractWorkflowDomainConfig(path)
+		require.ErrorContains(t, err, "raw AWF domain override")
 	})
 
 	t.Run("workflow with network config", func(t *testing.T) {
